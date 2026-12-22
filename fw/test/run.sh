@@ -1,0 +1,11 @@
+#!/bin/bash
+# Host tests of the hardware-independent firmware parts, with address and undefined-behaviour checks.
+cd "$(dirname "$0")" || exit 1
+O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
+CF="-std=gnu11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all"
+pids=()
+( gcc $CF test_store.c ../main/store_core.c ../main/proto_core.c -o $O/store && $O/store ) & pids+=($!)
+( gcc $CF test_proto.c ../main/proto_core.c -o $O/proto && $O/proto ) & pids+=($!)
+( gcc $CF test_rules.c -o $O/rules && $O/rules ) & pids+=($!)
+rc=0; for p in "${pids[@]}"; do wait $p || rc=1; done
+[ $rc = 0 ] && echo "ALL HOST TESTS PASSED"; exit $rc

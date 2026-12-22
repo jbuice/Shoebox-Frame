@@ -1,0 +1,171 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+/* Panel driver for the PICPAK 4.2" 400x300 black/white/yellow/red e-paper (UC81xx-class controller).
+ * Derived from open-picpak firmware/main/epd.c, Copyright (c) 2026 Jan-Stefan Janetzky, MPL-2.0.
+ * Changes: errors and timeouts are reported, optional light sleep while busy, controller revision readback, and the
+ * register values are the ones found in the init table of this unit's own stock firmware (V1.1.21). */
+#include "epd.h"
+#include "board.h"
+#include <string.h>
+#include "driver/gpio.h"
+#include "esp_check.h"
+#include "esp_log.h"
+#include "esp_sleep.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+static const char *TAG = "epd";
+#define HOST SPI2_HOST
+static spi_device_handle_t s_dev;
+
+spi_host_device_t epd_spi_host(void) { return HOST; }
+
+esp_err_t epd_bus_init(void)
+{
+    if (s_dev) return ESP_OK;
+    gpio_set_level(PIN_EPD_RST, 1);
+    gpio_set_level(PIN_IMU_CS, 1);
+    gpio_config_t out = { .pin_bit_mask = 1ULL << PIN_EPD_DC | 1ULL << PIN_EPD_RST | 1ULL << PIN_IMU_CS,
+                          .mode = GPIO_MODE_OUTPUT };
+    ESP_RETURN_ON_ERROR(gpio_config(&out), TAG, "out pins");
+    gpio_config_t in = { .pin_bit_mask = 1ULL << PIN_EPD_BUSY, .mode = GPIO_MODE_INPUT };
+    ESP_RETURN_ON_ERROR(gpio_config(&in), TAG, "busy pin");
+    spi_bus_config_t bus = { .mosi_io_num = PIN_EPD_MOSI, .miso_io_num = PIN_EPD_MISO, .sclk_io_num = PIN_EPD_SCLK,
+                             .quadwp_io_num = -1, .quadhd_io_num = -1, .max_transfer_sz = FRAME_BYTES + 16 };
+    ESP_RETURN_ON_ERROR(spi_bus_initialize(HOST, &bus, SPI_DMA_CH_AUTO), TAG, "bus");
+    spi_device_interface_config_t dev = { .clock_speed_hz = 1000000, .mode = 0, .spics_io_num = PIN_EPD_CS,
+                                          .queue_size = 1, .flags = SPI_DEVICE_HALFDUPLEX };
+    ESP_RETURN_ON_ERROR(spi_bus_add_device(HOST, &dev, &s_dev), TAG, "device");
+    // By default the chip floats its pins in light sleep. A floating RST would abort a refresh.
+    const int keep[] = { PIN_EPD_SCLK, PIN_EPD_MOSI, PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY, PIN_IMU_CS, PIN_LED };
+    for (size_t i = 0; i < sizeof keep / sizeof keep[0]; i++) gpio_sleep_sel_dis(keep[i]);
+    return ESP_OK;
+}
+
+static esp_err_t send(uint8_t cmd, const void *data, size_t len)
+{
+    gpio_set_level(PIN_EPD_DC, 0);
+    spi_transaction_t c = { .length = 8, .flags = SPI_TRANS_USE_TXDATA, .tx_data = { cmd } };
+    ESP_RETURN_ON_ERROR(spi_device_polling_transmit(s_dev, &c), TAG, "cmd %02x", cmd);
+    if (!len) return ESP_OK;
+    gpio_set_level(PIN_EPD_DC, 1);
+    spi_transaction_t d = { .length = 8 * len };
+    if (len <= 4) {
+        d.flags = SPI_TRANS_USE_TXDATA;
+        memcpy(d.tx_data, data, len);
+    } else {
+        d.tx_buffer = data;
+    }
+    // Long transfers use the interrupt version so that other tasks (USB) keep running.
+    return len > 64 ? spi_device_transmit(s_dev, &d) : spi_device_polling_transmit(s_dev, &d);
+}
+
+static bool ready(void) { return gpio_get_level(PIN_EPD_BUSY) != 0; }
+
+static esp_err_t wait_ready(const char *what, uint32_t timeout_ms, bool low_power, uint32_t *took_ms)
+{
+    int64_t t0 = esp_timer_get_time();
+    bool ok;
+    while (!(ok = ready()) && esp_timer_get_time() - t0 < (int64_t)timeout_ms * 1000) {
+        if (low_power) {
+            gpio_wakeup_enable(PIN_EPD_BUSY, GPIO_INTR_HIGH_LEVEL);
+            esp_sleep_enable_gpio_wakeup();
+            esp_sleep_enable_timer_wakeup(1000000);
+            esp_light_sleep_start();
+            esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+            gpio_wakeup_disable(PIN_EPD_BUSY);
+            vTaskDelay(1);   // let the idle task feed the watchdog
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+    }
+    uint32_t ms = (uint32_t)((esp_timer_get_time() - t0) / 1000);
+    if (took_ms) *took_ms = ms;
+    if (!ok) {
+        ESP_LOGE(TAG, "%s: panel still busy after %lu ms", what, (unsigned long)ms);
+        return ESP_ERR_TIMEOUT;
+    }
+    ESP_LOGI(TAG, "%s: %lu ms", what, (unsigned long)ms);
+    return ESP_OK;
+}
+
+typedef struct { uint8_t cmd, len, data[8]; } reg_t;
+static const reg_t INIT[] = {
+    { 0x00, 2, { 0x07, 0x29 } },              // PSR   panel setting
+    { 0x01, 2, { 0x07, 0x00 } },              // PWR   power setting
+    { 0x03, 3, { 0x10, 0x54, 0x44 } },        // POFS  power-off sequence
+    { 0x06, 3, { 0xC0, 0xC0, 0xC0 } },        // BTST  booster soft start
+    { 0x30, 1, { 0x08 } },                    // PLL   frame rate
+    { 0x41, 1, { 0x00 } },                    // TSE   temperature sensor: internal
+    { 0x50, 1, { 0x37 } },                    // CDI   data interval
+    { 0x61, 4, { EPD_W >> 8, EPD_W & 0xFF, EPD_H >> 8, EPD_H & 0xFF } },   // TRES  resolution
+    { 0x65, 4, { 0, 0, 0, 0 } },              // GSST  start position
+    { 0xE3, 1, { 0x22 } },                    // PWS   power saving
+    { 0xE7, 1, { 0x1C } }, { 0xE9, 1, { 0x01 } }, { 0xFF, 1, { 0xA5 } },     // vendor registers from here on
+    { 0xEF, 8, { 0x01, 0x32, 0x08, 0x32, 0x0A, 0x32, 0x0F, 0x19 } },
+    { 0xFD, 1, { 0x01 } }, { 0xE8, 1, { 0x00 } }, { 0xDF, 1, { 0x3C } }, { 0xDC, 1, { 0x00 } },
+    { 0xDD, 1, { 0x01 } }, { 0xDE, 1, { 0x14 } }, { 0xFF, 1, { 0xE3 } },
+};
+
+static void read_rev(uint8_t rev[3])
+{
+    gpio_set_level(PIN_EPD_DC, 1);
+    spi_transaction_ext_t t = { .base = { .flags = SPI_TRANS_USE_RXDATA | SPI_TRANS_CS_KEEP_ACTIVE, .rxlength = 24 } };
+    // Command and answer must share one chip-select window: hold the bus and keep CS low in between.
+    if (spi_device_acquire_bus(s_dev, portMAX_DELAY)) return;
+    gpio_set_level(PIN_EPD_DC, 0);
+    spi_transaction_t c = { .length = 8, .flags = SPI_TRANS_USE_TXDATA | SPI_TRANS_CS_KEEP_ACTIVE, .tx_data = { 0x70 } };
+    esp_err_t e = spi_device_polling_transmit(s_dev, &c);
+    gpio_set_level(PIN_EPD_DC, 1);
+    t.base.flags = SPI_TRANS_USE_RXDATA;
+    if (!e) e = spi_device_polling_transmit(s_dev, &t.base);
+    spi_device_release_bus(s_dev);
+    if (!e) memcpy(rev, t.base.rx_data, 3);
+}
+
+static esp_err_t run(const uint8_t *frame, bool low_power, epd_stats_t *st)
+{
+    gpio_set_level(PIN_EPD_RST, 1); vTaskDelay(pdMS_TO_TICKS(20));
+    gpio_set_level(PIN_EPD_RST, 0); vTaskDelay(pdMS_TO_TICKS(20));
+    gpio_set_level(PIN_EPD_RST, 1); vTaskDelay(pdMS_TO_TICKS(20));
+    ESP_RETURN_ON_ERROR(wait_ready("reset", 5000, false, NULL), TAG, "reset");
+    read_rev(st->rev);
+    for (size_t i = 0; i < sizeof INIT / sizeof INIT[0]; i++)
+        ESP_RETURN_ON_ERROR(send(INIT[i].cmd, INIT[i].data, INIT[i].len), TAG, "init");
+    ESP_RETURN_ON_ERROR(wait_ready("init", 5000, false, NULL), TAG, "init busy");
+    ESP_RETURN_ON_ERROR(send(0x10, frame, FRAME_BYTES), TAG, "data");
+    ESP_RETURN_ON_ERROR(send(0x04, NULL, 0), TAG, "power on");
+    vTaskDelay(pdMS_TO_TICKS(2));
+    ESP_RETURN_ON_ERROR(wait_ready("power on", 10000, false, &st->power_on_ms), TAG, "power on busy");
+    ESP_RETURN_ON_ERROR(send(0x12, (const uint8_t[]){ 0x00 }, 1), TAG, "refresh");
+    vTaskDelay(pdMS_TO_TICKS(2));
+    return wait_ready("refresh", 50000, low_power, &st->refresh_ms);
+}
+
+esp_err_t epd_show(const uint8_t *frame, bool low_power, epd_stats_t *stats)
+{
+    epd_stats_t st = { 0 };
+    int64_t t0 = esp_timer_get_time();
+    esp_err_t e = epd_bus_init();
+    if (!e) {
+        e = run(frame, low_power, &st);
+        // Always try to switch the panel's high voltage off, also after an error.
+        send(0x02, (const uint8_t[]){ 0x00 }, 1);
+        vTaskDelay(pdMS_TO_TICKS(2));
+        esp_err_t off = wait_ready("power off", 10000, false, NULL);
+        send(0x07, (const uint8_t[]){ 0xA5 }, 1);
+        if (!e) e = off;
+    }
+    // A picture change takes many seconds. "Done" almost at once means the panel never ran it.
+    if (!e && st.refresh_ms < 1000) {
+        ESP_LOGE(TAG, "refresh finished after only %lu ms: panel not responding", (unsigned long)st.refresh_ms);
+        e = ESP_ERR_INVALID_RESPONSE;
+    }
+    st.total_ms = (uint32_t)((esp_timer_get_time() - t0) / 1000);
+    ESP_LOGI(TAG, "show: %s, %lu ms, rev %02x%02x%02x", esp_err_to_name(e), (unsigned long)st.total_ms,
+             st.rev[0], st.rev[1], st.rev[2]);
+    if (stats) *stats = st;
+    return e;
+}

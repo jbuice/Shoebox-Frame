@@ -1,0 +1,20 @@
+[package]
+name = "picpak-heic"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Tiny WebAssembly wrapper around the heifer HEIC decoder for the PICPAK photo page"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+heifer = "=0.3.26"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
