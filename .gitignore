@@ -3,3 +3,10 @@ backups/
 chain.*
 *.log
 review/
+logs/
+node_modules/
+fw/build/
+fw/sdkconfig
+__pycache__/
+build_*.json
+build_*.stderr
