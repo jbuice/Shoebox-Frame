@@ -31,6 +31,7 @@
 static const char *TAG = "app";
 #define HOST_WAIT_MS  5000     // time a computer gets to recognise the frame after a start
 #define HOST_LOST_MS  3000     // unplugged for this long = running on battery
+#define CONFIRM_MS    1000
 #define HEALTHY_MS    20000
 
 static bool s_safe;
@@ -262,12 +263,16 @@ void app_main(void)
 
         if (s_due_us && sleep_now_us() >= s_due_us) { app_step(1); app_settings_changed(); }
 
-        if (s_pending && !display_busy() && !presses) {
+        // Battery mode light-sleeps during a refresh, which takes USB down. So while a computer may still be about to
+        // recognise the frame, wait for the outcome first.
+        bool undecided = may_wait && !seen && !s_as_battery && up_ms() < HOST_WAIT_MS;
+        if (s_pending && !display_busy() && !presses && !undecided) {
             if (by_button) app_settings_changed();   // a photo chosen by hand stays for the full interval
-            draw_pending(host || (may_wait && !seen && host_hint), by_button);
+            draw_pending(host, by_button);
             by_button = false;
         }
 
+        if (up_ms() > CONFIRM_MS) guard_confirm_update();
         if (up_ms() > HEALTHY_MS) guard_healthy();
 
         uint32_t grace = s_as_battery ? 0 : seen ? HOST_LOST_MS : may_wait ? HOST_WAIT_MS : 0;

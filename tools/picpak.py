@@ -31,8 +31,9 @@ class Picpak:
         import serial
         self.s = serial.Serial()
         self.s.port, self.s.baudrate, self.s.timeout = port, 115200, 0.05
-        # Both lines low: the USB block treats RTS without DTR as "reset".
-        self.s.dtr = self.s.rts = False
+        # Leave both lines on, as the system opens the port. Switching DTR off first would leave RTS alone, which the
+        # chip's USB block takes as "reset".
+        self.s.dtr = self.s.rts = True
         self.s.open()
         self.buf, self.seq, self.log = b"", int(time.time()) & 0x7FFF, log
 

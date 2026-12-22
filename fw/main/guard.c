@@ -42,16 +42,21 @@ void guard_clear(void)
     cfg_set("crashes", &s_count, 1);
 }
 
-void guard_healthy(void)
+void guard_confirm_update(void)
 {
     if (s_confirmed) return;
     s_confirmed = true;
-    guard_clear();
     esp_ota_img_states_t st;
     if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
         esp_ota_mark_app_valid_cancel_rollback();
         ESP_LOGI("guard", "update confirmed");
     }
+}
+
+void guard_healthy(void)
+{
+    guard_confirm_update();
+    guard_clear();
 }
 
 uint8_t guard_count(void) { return s_count; }

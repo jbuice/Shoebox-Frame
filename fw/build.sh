@@ -1,13 +1,13 @@
 #!/bin/bash
-# Reproducible build: clean build with the pinned ESP-IDF, host tests, then fw/prebuilt/ with manifest and SHA256SUMS.
+# Reproducible build: host tests, clean build with the pinned ESP-IDF, then fw/prebuilt/ with manifest and SHA256SUMS.
+# --quick: incremental build without the host tests, for development only.
 set -euo pipefail
 cd "$(dirname "$0")"
 PIN=v5.5.7
 export IDF_PATH=${IDF_PATH:-$HOME/esp/esp-idf-$PIN}
 have=$(git -C "$IDF_PATH" describe --tags --exact-match 2>/dev/null || true)
 [ "$have" = "$PIN" ] || { echo "ESP-IDF $PIN required, found '$have' in $IDF_PATH"; exit 1; }
-./test/run.sh
-rm -rf build sdkconfig
+if [ "${1:-}" != --quick ]; then ./test/run.sh; rm -rf build sdkconfig; fi
 ./idf.sh build > build.log 2>&1 || { tail -40 build.log; exit 1; }
 if grep -E "esp_wifi|libbt|esp_netif|lwip|nimble|libphy|libpp\.a|libnet80211" build/picpak_family.map | grep -E "^ +0x[0-9a-f]+ " | grep -v "0x0 " | head -3 | grep .; then
   echo "radio or network code found in the image"; exit 1

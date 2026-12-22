@@ -7,6 +7,7 @@
 #include "guard_core.h"
 
 bool guard_boot(void);        // call first; true = stay in safe mode
-void guard_healthy(void);     // the firmware has proven itself: clears the count and confirms an update
+void guard_confirm_update(void);   // main loop and USB work: from now on a reset no longer returns to the previous version
+void guard_healthy(void);     // the firmware has proven itself: also clears the crash count
 void guard_clear(void);       // leave safe mode at the next boot
 uint8_t guard_count(void);
