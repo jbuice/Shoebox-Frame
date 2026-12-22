@@ -79,3 +79,19 @@ Daily. Selectable in the web page settings, stored on the device, survives reboo
 let the owner pick the time of day if practical (the device has no clock: set it from the PC's time when connected
 and keep it with the RTC across deep sleep; document drift). Timer wake from deep sleep on battery; a button press
 does not reset the schedule unless you document why it should. Add a unit/hardware test for the setting round-trip.
+
+## AMENDMENT 2 (J.T., 2026-12-22 22:50Z) - battery life, binding; overrides "stay awake while USB is connected"
+Battery life must be at least as good as the factory firmware. The device must NEVER stay awake polling or
+waiting for USB on battery. Design:
+- Deep sleep with everything off between events (target <= ~40 uA, which ref/picpak-tesserae-client measured on
+  this hardware; check how the stock firmware sleeps from the backup/boot log and match or beat it: GPIO hold/
+  isolation, panel and divider power off, no leakage paths).
+- Wake sources only: button, rotation timer, and USB plug-in IF the board routes VBUS/charger status to an RTC-
+  capable GPIO (find out from the schematic notes / probing; document the answer). If it does not, connecting
+  is: plug in + one button press, and the web page tells the user exactly that.
+- Awake on USB power is fine (it is charging), but only while VBUS is actually present / the host is talking; after
+  the cable is pulled, or after a few minutes with no host traffic and no VBUS, go back to deep sleep.
+- On battery, each wake does its job (refresh ~19 s) and sleeps immediately; no lingering.
+- Report the evidence in REPORT.md: measured awake time per wake (from logs/timestamps), estimated mAh per day for
+  each rotation setting (OFF/1/2/4/6 h/Daily) with the assumptions, and compare against stock. Put a request in
+  NEEDS_JT.md if a current measurement with a USB power meter / multimeter would settle it (J.T. has electronics gear).
