@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "guard.h"
 #include "settings.h"
+#include "sleep.h"
 #include <string.h>
 #include "esp_app_desc.h"
 #include "esp_log.h"
@@ -18,6 +19,7 @@ bool guard_boot(void)
     case ESP_RST_CPU_LOCKUP:
         why = BOOT_CRASH; break;
     case ESP_RST_POWERON: why = BOOT_POWER_ON; break;
+    case ESP_RST_DEEPSLEEP: if (sleep_wake_reason() == WAKE_BUTTON) why = BOOT_POWER_ON; break;   // the owner tries again
     default: break;
     }
     char sha[17] = "", old[17] = "";

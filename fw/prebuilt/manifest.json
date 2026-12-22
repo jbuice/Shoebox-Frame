@@ -21,7 +21,8 @@
       1900544
     ],
     "slot_size": 1572864,
-    "sha256": "dc2dc914cca924bb43ed45071cc88ec818ee2b0a22922df04ccb7d0bd3838814"
+    "sha256": "49b521c4499b0792ed2655a531ff7b76de1485bf6c1b8eb5c602db54bab34c0c",
+    "build": "bd5df23e9"
   },
   "otadata": {
     "offset": 299008,

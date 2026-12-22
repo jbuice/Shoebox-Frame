@@ -4,7 +4,7 @@
 
   picpak.py info | list | next | prev | screen | clear
   picpak.py upload FRAME.bin [TITLE]     30,000-byte packed frame
-  picpak.py show ID | delete ID | read ID OUT.bin | set KEY=VALUE.. | reboot | bootloader
+  picpak.py show ID | delete ID | read ID OUT.bin | set KEY=VALUE.. | reboot
 """
 import json, struct, sys, os, time, zlib
 
@@ -131,8 +131,12 @@ class Picpak:
     def step(self, n): self.request(0x40, struct.pack("<BI", 1 if n > 0 else 2, 0))
     def info_screen(self): self.request(0x40, struct.pack("<BI", 3, 0))
     def settings(self, **kv): return json.loads(self.request(0x50, "\n".join("%s=%s" % i for i in kv.items()).encode()))
-    def set_time(self): self.request(0x51, struct.pack("<I", int(time.time())))
-    def reboot(self, bootloader=False): self.request(0x60, bytes([1 if bootloader else 0]))
+    def set_time(self, at=None, offset=None, change_at=0, offset_after=0):
+        """returns how many seconds the frame's clock was off"""
+        if offset is None: offset = time.localtime().tm_gmtoff // 60
+        return struct.unpack("<i", self.request(0x51, struct.pack("<IhIh", int(at or time.time()), offset, change_at, offset_after)))[0]
+    def pins(self): return json.loads(self.request(0x7E, b"PICPAK-TEST" + struct.pack("<BI", 6, 0)))
+    def reboot(self): self.request(0x60, b"\0")
     def test(self, what, arg=0): self.request(0x7E, b"PICPAK-TEST" + struct.pack("<BI", what, arg))
 
     def wait_idle(self, timeout=60):
@@ -166,7 +170,6 @@ def main():
     elif c == "read": open(a[2], "wb").write(p.read(int(a[1])))
     elif c == "set": print(p.settings(**dict(x.split("=", 1) for x in a[1:])))
     elif c == "reboot": p.reboot()
-    elif c == "bootloader": p.reboot(True)
     else: sys.exit(__doc__)
 
 

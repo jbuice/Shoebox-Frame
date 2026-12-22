@@ -23,7 +23,9 @@ m = {
     "flash_limit": 0x1000000,
     "bootloader": {"file": "bootloader.bin", "offset": 0x0, "sha256": sha("bootloader.bin")},
     "partition_table": {"file": "partition-table.bin", "offset": 0x8000, "sha256": sha("partition-table.bin")},
-    "app": {"file": "picpak_family.bin", "slots": [0x50000, 0x1d0000], "slot_size": 0x180000, "sha256": sha("picpak_family.bin")},
+    "app": {"file": "picpak_family.bin", "slots": [0x50000, 0x1d0000], "slot_size": 0x180000, "sha256": sha("picpak_family.bin"),
+            # as reported by INFO: start of the ELF checksum in the app description
+            "build": open("prebuilt/picpak_family.bin", "rb").read()[0x20 + 144:][:32].hex()[:9]},
     "otadata": {"offset": 0x49000, "size": 0x2000},
     "settings": {"offset": 0x4c000, "size": 0x4000},
     "photos": {"offset": 0x350000, "size": 0xcb0000},

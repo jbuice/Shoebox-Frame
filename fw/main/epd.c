@@ -7,6 +7,7 @@
  * register values are the ones found in the init table of this unit's own stock firmware (V1.1.21). */
 #include "epd.h"
 #include "board.h"
+#include "sleep.h"
 #include <string.h>
 #include "driver/gpio.h"
 #include "esp_check.h"
@@ -73,7 +74,9 @@ static esp_err_t wait_ready(const char *what, uint32_t timeout_ms, bool low_powe
             gpio_wakeup_enable(PIN_EPD_BUSY, GPIO_INTR_HIGH_LEVEL);
             esp_sleep_enable_gpio_wakeup();
             esp_sleep_enable_timer_wakeup(1000000);
+            int64_t t = esp_timer_get_time();
             esp_light_sleep_start();
+            sleep_add_light((uint32_t)((esp_timer_get_time() - t) / 1000));
             esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
             gpio_wakeup_disable(PIN_EPD_BUSY);
             vTaskDelay(1);   // let the idle task feed the watchdog

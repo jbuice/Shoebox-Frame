@@ -12,7 +12,7 @@ static inline guard_result_t guard_decide(uint8_t count, guard_reason_t why, boo
 {
     if (new_firmware) count = 0;
     if (why == BOOT_CRASH && count < 255) count++;
-    // Power removed and restored: allow one normal attempt, one more crash brings safe mode back.
+    // Power removed and restored, or the button pressed while asleep: allow one normal attempt, one more crash brings safe mode back.
     if (why == BOOT_POWER_ON && count >= GUARD_LIMIT) count = GUARD_LIMIT - 1;
     return (guard_result_t){ .count = count, .safe = count >= GUARD_LIMIT };
 }

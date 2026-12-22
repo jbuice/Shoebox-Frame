@@ -1,28 +1,30 @@
 // SPDX-License-Identifier: MIT
-// Deep sleep, and noticing a USB cable while asleep.
+// Deep sleep. Only the button and the timer of the next picture change wake the frame up; nothing runs in between.
 //
-// The board has no wire that tells the chip about USB power. While asleep, a tiny routine in RTC memory runs every few
-// seconds for about a millisecond: it switches weak pull-ups onto the two USB data lines. A USB host pulls both lines
-// down with 15 kOhm resistors, an open plug leaves them high. Only when a host seems to be there does the firmware start.
+// The board has no wire that tells the chip about USB power (see docs/DEVELOPER.md), so after plugging in the cable the
+// owner presses the button once. After such a wake-up a single look at the two USB data lines, 0.1 ms long, tells
+// whether a computer is there: its 15 kOhm resistors hold both lines low, an open plug leaves them high.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
 
-#define USB_POLL_S 8
-
-typedef enum { WAKE_RESET, WAKE_BUTTON, WAKE_TIMER, WAKE_USB } wake_t;
+typedef enum { WAKE_RESET, WAKE_BUTTON, WAKE_TIMER } wake_t;
 
 typedef struct {
-    uint32_t polls;          // short checks during the last sleep
-    uint32_t false_alarms;   // in a row: lines looked like a host but none answered
-    uint8_t lines;           // last probe: bit 0 = D-, bit 1 = D+ (0 = pulled down by a host)
-    uint32_t stub_us;        // CPU time of the last check
+    uint8_t lines;           // USB data lines at the last wake-up: bit 0 = D-, bit 1 = D+ (0 = held low by a computer)
+    uint8_t lines_driven;    // the same with the chip's strong D+ pull-up on: shows that "high" can be read at all
+    uint32_t check_us;       // how long that look took
+    uint32_t boot_ms;        // from the wake-up to the start of the application
+    uint32_t awake_ms;       // application time of the previous waking period, from start to deep sleep
+    uint32_t light_ms;       // part of it spent in light sleep
+    uint32_t wakes;
 } sleep_info_t;
 
+void sleep_init(void);                               // once, first thing after the start
 wake_t sleep_wake_reason(void);
+bool sleep_computer_likely(void);                    // after a wake-up: are the data lines held low?
 sleep_info_t sleep_info(void);
-void sleep_usb_result(bool host_found);              // after WAKE_USB: was there really a host?
+void sleep_add_light(uint32_t ms);                   // light sleep during this waking period
 uint64_t sleep_now_us(void);                         // clock that keeps running in deep sleep
-// due_us: next automatic picture change on that clock, 0 = none. Does not return.
+// due_us: next automatic picture change on that clock, 0 = none (button only). Does not return.
 void sleep_enter(uint64_t due_us) __attribute__((noreturn));
-void sleep_plain(uint32_t seconds) __attribute__((noreturn));   // safe mode: timer and button only

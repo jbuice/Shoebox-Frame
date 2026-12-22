@@ -2,6 +2,7 @@
 #include "commands.h"
 #include "app.h"
 #include "board.h"
+#include "battery.h"
 #include "display.h"
 #include "guard.h"
 #include "power_core.h"
@@ -23,7 +24,6 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "soc/rtc_cntl_reg.h"
 
 #define CLEAR_TOKEN "ERASE-ALL-PHOTOS"
 #define TEST_TOKEN  "PICPAK-TEST"
@@ -96,8 +96,8 @@ static void cmd_info(void)
     add(",\"photos\":%u,\"slots\":%u,\"free\":%d", g_store.count, g_store.slots, g_store.slots - g_store.count);
     add(",\"shown\":%lu,\"pending\":%lu,\"busy\":%s", (unsigned long)g_shown.shown_id, (unsigned long)app_pending(),
         display_busy() ? "true" : "false");
-    add(",\"name\":\"%s\",\"interval\":%lu,\"shuffle\":%u,\"battery_mark\":%u,\"next_change_s\":%ld", g_settings.name,
-        (unsigned long)g_settings.interval_s, g_settings.shuffle, g_settings.battery_mark, (long)app_next_change_s());
+    add(",\"name\":\"%s\",\"interval\":%lu,\"shuffle\":%u,\"battery_mark\":%u,\"daily_at\":%u,\"next_change_s\":%ld", g_settings.name,
+        (unsigned long)g_settings.interval_s, g_settings.shuffle, g_settings.battery_mark, g_settings.daily_min, (long)app_next_change_s());
     add(",\"time\":%lld,\"uptime_s\":%lld", (long long)time(NULL), (long long)(esp_timer_get_time() / 1000000));
     add(",\"safe_mode\":%s,\"crashes\":%u,\"reset\":\"%s\",\"wake\":\"%s\"", app_safe_mode() ? "true" : "false", guard_count(),
         reset_name(), app_wake_name());
@@ -106,8 +106,8 @@ static void cmd_info(void)
     add(",\"panel\":{\"ever\":%s,\"ok\":%s,\"count\":%lu,\"power_on_ms\":%lu,\"refresh_ms\":%lu,\"total_ms\":%lu,\"rev\":\"%02x%02x%02x\"}",
         d.ever ? "true" : "false", d.ok ? "true" : "false", (unsigned long)d.count, (unsigned long)d.stats.power_on_ms,
         (unsigned long)d.stats.refresh_ms, (unsigned long)d.stats.total_ms, d.stats.rev[0], d.stats.rev[1], d.stats.rev[2]);
-    add(",\"sleep\":{\"polls\":%lu,\"lines\":%u,\"false_alarms\":%lu,\"check_us\":%lu}}", (unsigned long)z.polls, z.lines,
-        (unsigned long)z.false_alarms, (unsigned long)z.stub_us);
+    add(",\"sleep\":{\"lines\":%u,\"lines_driven\":%u,\"check_us\":%lu,\"boot_ms\":%lu,\"awake_ms\":%lu,\"light_ms\":%lu,\"wakes\":%lu}}", z.lines,
+        z.lines_driven, (unsigned long)z.check_us, (unsigned long)z.boot_ms, (unsigned long)z.awake_ms, (unsigned long)z.light_ms, (unsigned long)z.wakes);
     reply(RSP_OK, s_len);
 }
 
@@ -254,19 +254,33 @@ static void cmd_settings(void)
         if (!eq || !settings_set(line, eq + 1)) { g_settings = old; fail(RSP_BAD_REQUEST, "unknown setting or value"); return; }
     }
     if (memcmp(&old, &g_settings, sizeof old)) settings_save();
-    if (old.interval_s != g_settings.interval_s) app_settings_changed();
+    if (old.interval_s != g_settings.interval_s || old.daily_min != g_settings.daily_min) app_plan_change(true);
     cmd_info();
+}
+
+// UTC seconds u32 | minutes east of UTC i16 | UTC seconds of the next daylight saving change u32 (0 = none) | minutes after it i16
+static void cmd_time(void)
+{
+    const uint8_t *p = s_f->payload;
+    if (s_f->len != 12) { fail(RSP_BAD_REQUEST, "bad time"); return; }
+    local_time_t z = { .offset_min = (int16_t)rd16(p + 4), .change_at = rd32(p + 6), .offset_after_min = (int16_t)rd16(p + 10) };
+    if (rd32(p) < CLOCK_MIN_S || !local_time_ok(&z)) { fail(RSP_BAD_REQUEST, "bad time"); return; }
+    int64_t drift = (int64_t)time(NULL) - rd32(p);
+    settimeofday(&(struct timeval){ .tv_sec = rd32(p) }, NULL);
+    if (memcmp(&z, &g_settings.local, sizeof z)) { g_settings.local = z; settings_save(); }
+    if (g_settings.interval_s == DAILY_S) app_plan_change(true);
+    wr32(s_out + 1, (uint32_t)(int32_t)(drift > 0x7FFFFFFF ? 0x7FFFFFFF : drift < -0x7FFFFFFF ? -0x7FFFFFFF : drift));   // how far the clock was off
+    reply(RSP_OK, 4);
 }
 
 static void cmd_reboot(void)
 {
-    if (s_f->len != 1 || s_f->payload[0] > 1) { fail(RSP_BAD_REQUEST, "bad reboot request"); return; }
+    if (s_f->len != 1 || s_f->payload[0]) { fail(RSP_BAD_REQUEST, "bad reboot request"); return; }
     if (display_busy()) { fail(RSP_STATE, "picture change in progress"); return; }
     guard_clear();
     reply(RSP_OK, 0);
     transport_flush();
     vTaskDelay(pdMS_TO_TICKS(50));
-    if (s_f->payload[0] == 1) REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);   // ROM loader, for an update
     esp_restart();
 }
 
@@ -291,14 +305,13 @@ void commands_handle(void *send, const proto_frame_t *f)
     case CMD_SHOW:         cmd_show(); break;
     case CMD_SETTINGS:     cmd_settings(); break;
     case CMD_TIME:
-        if (f->len != 4) { fail(RSP_BAD_REQUEST, "bad time"); break; }
-        settimeofday(&(struct timeval){ .tv_sec = rd32(f->payload) }, NULL);
-        reply(RSP_OK, 0);
+        cmd_time();
         break;
     case CMD_REBOOT:       cmd_reboot(); break;
     case CMD_TEST: {       // bench only: token | what u8 | arg u32
         size_t t = strlen(TEST_TOKEN);
         if (f->len != t + 5 || memcmp(f->payload, TEST_TOKEN, t)) { fail(RSP_UNKNOWN, "unknown command"); break; }
+        if (f->payload[t] == TEST_PINS) { s_len = 0; board_pin_report(add); reply(RSP_OK, s_len); break; }
         reply(RSP_OK, 0);
         transport_flush();
         app_test(f->payload[t], rd32(f->payload + t + 1));

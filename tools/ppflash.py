@@ -68,6 +68,8 @@ def write(pairs):
 
 def restore(path):
     data = open(path, "rb").read()
+    if bytes.fromhex(ttycheck.ALLOWED_MAC.replace(":", "")) not in data[0x9000:0x49000]:
+        sys.exit("REFUSED: %s is a backup of another frame" % path)      # stock keeps the frame's own address there
     if len(data) != LIMIT or data[0] != 0xE9 or data[0x8000:0x8002] != b"\xaa\x50":
         sys.exit("REFUSED: %s is not a 16 MiB PICPAK flash backup" % path)
     # Bootloader region last, so that an interrupted restore stays in the ROM download mode or is simply rerun.
@@ -160,6 +162,12 @@ def bootlog(seconds):
     print(buf.decode("utf8", "replace"))
 
 
+def run_firmware():
+    """leave the ROM loader; also clears the chip's "always start the loader" flag, which survives a reset"""
+    esptool(["write-mem", "0x600080F4", "0x0", "0x1"], capture=True)
+    reset_run(port()).close()
+
+
 def main():
     a = sys.argv[1:]
     if not a:
@@ -177,9 +185,9 @@ def main():
         esptool(["read-mac"])  # parks it in the bootloader
     elif a[0] in ("install", "update"):
         (install if a[0] == "install" else update)(package(a[1] if len(a) > 1 else None))
-        reset_run(port()).close()
+        run_firmware()
     elif a[0] == "run":
-        reset_run(port()).close()
+        run_firmware()
     else:
         sys.exit(__doc__)
 

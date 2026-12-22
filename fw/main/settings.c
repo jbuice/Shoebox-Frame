@@ -7,7 +7,7 @@
 #include "nvs_flash.h"
 
 #define PART "cfg"
-settings_t g_settings = { .interval_s = 86400, .shuffle = 0, .battery_mark = 1, .name = "" };
+settings_t g_settings = { .interval_s = DAILY_S, .shuffle = 0, .battery_mark = 1, .name = "", .daily_min = 8 * 60 };
 shown_t g_shown;
 
 void cfg_get(const char *key, void *buf, size_t len)
@@ -15,7 +15,7 @@ void cfg_get(const char *key, void *buf, size_t len)
     nvs_handle_t h;
     if (nvs_open_from_partition(PART, "picpak", NVS_READONLY, &h)) return;
     size_t n = 0;
-    if (nvs_get_blob(h, key, NULL, &n) == ESP_OK && n == len) nvs_get_blob(h, key, buf, &n);
+    if (nvs_get_blob(h, key, NULL, &n) == ESP_OK && n <= len) nvs_get_blob(h, key, buf, &n);
     nvs_close(h);
 }
 
@@ -41,6 +41,8 @@ void settings_init(void)
     if (e) ESP_LOGE("cfg", "settings unavailable, using defaults: %s", esp_err_to_name(e));
     cfg_get("settings", &g_settings, sizeof g_settings);
     g_settings.name[NAME_MAX_LEN - 1] = 0;
+    if (!interval_ok(g_settings.interval_s)) g_settings.interval_s = DAILY_S;
+    if (g_settings.daily_min >= 24 * 60 || !local_time_ok(&g_settings.local)) { g_settings.daily_min = 8 * 60; g_settings.local = (local_time_t){ 0 }; }
     cfg_get("shown", &g_shown, sizeof g_shown);
 }
 
@@ -68,8 +70,10 @@ bool settings_set(const char *key, const char *value)
     unsigned long v = strtoul(value, &end, 10);
     if (end == value || *end) return false;
     if (!strcmp(key, "interval")) {
-        if (v && (v < 300 || v > 31 * 86400UL)) return false;   // 5 minutes to 31 days, or off
+        if (!interval_ok(v)) return false;
         g_settings.interval_s = v;
+    } else if (!strcmp(key, "daily_at") && v < 24 * 60) {
+        g_settings.daily_min = (uint16_t)v;
     } else if (!strcmp(key, "shuffle") && v < 2) {
         g_settings.shuffle = (uint8_t)v;
     } else if (!strcmp(key, "battery_mark") && v < 2) {

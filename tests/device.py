@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """End-to-end tests against the real test unit (identified by MAC; no other unit is touched).
 
-  device.py storage | panel | sleep | crash [...]      each part takes about a minute or less
+  device.py storage | schedule | panel | sleep | wake | battery | crash [...]      each part takes about a minute or less
 
 Photos already on the frame are kept: the tests delete only what they uploaded. "clear" is tested only on an empty frame."""
 import os, struct, sys, time, zlib
@@ -74,7 +74,6 @@ def storage():
     refuses(p, 3, 0x21, struct.pack("<IIH", 0xFFFFFF, 0, 10), "read of a missing photo")
     refuses(p, 1, 0x21, struct.pack("<IIH", ids[0], 29999, 2), "read past the end")
     refuses(p, 2, 0x55, b"", "unknown command")
-    refuses(p, 1, 0x50, b"interval=7", "silly interval")
     refuses(p, 2, 0x7E, b"nope", "test command without the token")
     p.s.write(b"\xa5\x5a\x01\x01garbage" + os.urandom(500)); time.sleep(1.2)
     check(p.info()["photos"] == len(want), "still answers after garbage")
@@ -121,25 +120,82 @@ def panel():
     log("left on screen by delete:", p.wait_idle()["shown"])
 
 
+CHOICES = (0, 3600, 7200, 14400, 21600, 86400)          # off, 1, 2, 4, 6 hours, daily
+
+def schedule():
+    """rotation settings: exactly the agreed choices, kept over a restart; the plan is not moved by choosing a photo"""
+    p = pp_session.connect(); p.wait_idle()
+    old = p.info()
+    for v in ("7", "300", "1800", "10800", "43200", "172800", "-3600", "3600x", ""):
+        refuses(p, 1, 0x50, ("interval=" + v).encode(), "interval %r" % v)
+    for v in ("1440", "-1", "8:00"):
+        refuses(p, 1, 0x50, ("daily_at=" + v).encode(), "daily_at %r" % v)
+    for v in CHOICES:
+        s = p.settings(interval=v)
+        ok = s["interval"] == v and (s["next_change_s"] == -1 if v == 0 else v == 86400 or v - 3 <= s["next_change_s"] <= v)
+        p.reboot(); p.close(); time.sleep(1.2)
+        p = pp_session.connect(); i = p.info()
+        check(ok and i["interval"] == v and i["reset"] == "software", "interval %d stored and kept over a restart" % v)
+    refuses(p, 1, 0x51, struct.pack("<IhIh", 1000, 0, 0, 0), "time in 1970")
+    refuses(p, 1, 0x51, struct.pack("<IhIh", 1800000000, 2000, 0, 0), "impossible time zone")
+    base = 1800000000 // 86400 * 86400                   # some midnight UTC; the frame is told it is 07:58:20 local
+    p.settings(interval=86400, daily_at=480)
+    p.set_time(base + 6 * 3600 + 3500, 60)
+    n = p.info()["next_change_s"]
+    check(97 <= n <= 100, "daily at 08:00, told it is 07:58:20: next change in %d s" % n)
+    n = p.settings(daily_at=477)["next_change_s"]
+    check(86310 <= n <= 86321, "daily at 07:57: tomorrow (%d s)" % n)
+    p.set_time(base + 6 * 3600 + 3500, 60, base + 6 * 3600 + 3600, 120)
+    n = p.info()["next_change_s"]
+    check(82710 <= n <= 82721, "daylight saving change in between is taken into account (%d s)" % n)
+    log("clock was off by", p.set_time(), "s (set to the real time again)")
+    p.settings(interval=3600)
+    a = p.upload(pattern("bars"), "plan")
+    n0, t0 = p.info()["next_change_s"], time.time()
+    p.show(a); time.sleep(1); i = p.wait_idle()
+    check(abs(n0 - i["next_change_s"] - (time.time() - t0)) < 2.5, "choosing a photo does not move the plan (%d -> %d)" % (n0, i["next_change_s"]))
+    p.delete(a); p.wait_idle()
+    p.settings(interval=old["interval"], daily_at=old["daily_at"])
+
+
 def sleep():
-    p = pp_session.connect()
-    p.wait_idle()
+    """deep sleep without any activity until the timer; needs no button because the timer always runs in these tests"""
+    p = pp_session.connect(); p.wait_idle()
     a, b = p.upload(pattern("bars"), "s1"), p.upload(pattern("check"), "s2")
-    p.show(a); p.wait_idle()
-    p.test(2, 86400); p.close()                      # deep sleep; next change far away
-    t = time.time()
+    p.show(a); i = p.wait_idle(); n = i["panel"]["count"]
+    p.set_time()
+    t = time.time(); p.test(2, 45); p.close()
     while ttycheck.find() and time.time() - t < 5: time.sleep(0.02)
     check(not ttycheck.find(), "asleep: USB device gone after %.1f s" % (time.time() - t))
-    while not ttycheck.find() and time.time() - t < 30: time.sleep(0.02)
+    while not ttycheck.find() and time.time() - t < 60: time.sleep(0.02)
     up = time.time() - t
-    p = pp_session.connect(); i = p.info()
-    log(i["sleep"], "next change", i["next_change_s"])
-    check(i["wake"] == "usb" and up < 12, "computer noticed without a button press after %.1f s" % up)
-    check(i["shown"] == a and 86000 < i["next_change_s"] < 86400, "picture and timer kept over sleep")
-    n = i["panel"]["count"]
-    p.test(2, 3); p.close(); time.sleep(3)
+    check(44 < up < 48, "stays asleep although a computer is connected, until the timer (45 s) wakes it after %.1f s" % up)
     p = pp_session.connect(); i = p.wait_idle()
+    log(i["sleep"])
     check(i["wake"] == "timer" and i["shown"] == b and i["panel"]["count"] == n + 1, "timer changes the picture")
+    check(i["sleep"]["lines"] == 0, "computer recognised on the data lines")
+    check(i["sleep"]["lines_driven"] & 2, "D+ reads high when the chip pulls it up, so the check can tell the difference")
+    off = p.set_time()
+    log("clock after sleep off by", off, "s")
+    check(abs(off) <= 1, "clock kept through deep sleep")
+    p.delete(a); p.delete(b); p.wait_idle()
+
+
+def wake():
+    """one complete timer wake-up as on battery: how long is the chip awake? (numbers for the battery estimate)"""
+    p = pp_session.connect(); p.wait_idle()
+    a, b = p.upload(pattern("bars"), "w1"), p.upload(pattern("check"), "w2")
+    p.show(a); i = p.wait_idle(); n = i["panel"]["count"]
+    p.test(8, 30)                                    # the next wake-up ignores the computer, the one after comes 30 s later
+    p.test(2, 2); p.close(); t = time.time()         # sleep 2 s, change the picture, sleep, wake up again
+    time.sleep(24)
+    check(not ttycheck.find(), "asleep again after the picture change")
+    while not ttycheck.find() and time.time() - t < 60: time.sleep(0.02)
+    p = pp_session.connect(); i = p.info(); z = i["sleep"]
+    log("second wake-up after %.1f s" % (time.time() - t), i["panel"], z)
+    check(z["wakes"] >= 2 and 18000 < z["awake_ms"] < 20000, "awake for %.2f s per change, %.2f s of it in light sleep" % (z["awake_ms"] / 1000, z["light_ms"] / 1000))
+    check(z["awake_ms"] - z["light_ms"] < 1500, "processor running for %.2f s per change, start %.2f s" % ((z["awake_ms"] - z["light_ms"]) / 1000, z["boot_ms"] / 1000))
+    i = p.wait_idle(); check(i["panel"]["ok"] and i["panel"]["count"] == n + 2, "both pictures drawn")
     p.delete(a); p.delete(b); p.wait_idle()
 
 
@@ -150,12 +206,19 @@ def battery():
     p.test(5, 3200)
     check(p.info()["battery_low"], "low battery reported")
     p.test(5, 0)
-    p.test(4); p.close(); t = time.time()             # as on battery: refresh with light sleep, then deep sleep, then USB found
+    # As on battery: refresh with light sleep, then deep sleep at once. The timer brings the unit back.
+    p.settings(interval=3600)
+    p.test(7, 60); p.test(4); p.close(); t = time.time()
     time.sleep(24)
-    p = pp_session.connect(45); i = p.info()
-    log("%.0f s" % (time.time() - t), i["panel"], i["sleep"])
-    check(i["shown"] == b and i["panel"]["ok"] and i["panel"]["count"] == n + 1, "battery-mode refresh finished")
-    check(i["wake"] == "usb" and i["reset"] == "sleep", "went to deep sleep afterwards and came back on USB")
+    check(not ttycheck.find(), "asleep after the refresh")
+    while not ttycheck.find() and time.time() - t < 80: time.sleep(0.02)
+    log("back after %.1f s" % (time.time() - t))
+    p = pp_session.connect(); i = p.info()
+    z = i["sleep"]
+    log(i["panel"], z)
+    check(i["wake"] == "timer" and i["reset"] == "sleep", "one refresh, then deep sleep until the timer")
+    i = p.wait_idle()
+    check(i["panel"]["ok"] and i["panel"]["count"] == n + 2, "both refreshes finished")
     p.delete(a); p.delete(b); p.wait_idle()
 
 
@@ -174,17 +237,20 @@ def crash():
     check(i["reset"] == "watchdog" and i["crashes"] == 1, "a hang is ended by the watchdog")
     p.reboot(); p.close(); time.sleep(1.5)
     p = pp_session.connect()
-    p.reboot(True); p.close(); time.sleep(1)
+    refuses(p, 1, 0x60, b"\1", "any other kind of restart")
+    # What the installer does: straight from the running firmware into the ROM loader and back, by USB reset signals only.
+    p.close()
     import subprocess
     r = subprocess.run([os.path.expanduser("~/.local/share/espenv/bin/esptool"), "--chip", "esp32c3", "-p", ttycheck.find(), "--no-stub",
-                        "--before", "no-reset", "--after", "hard-reset", "read-mac"], capture_output=True, text=True)
-    check(ttycheck.ALLOWED_MAC.lower() in r.stdout.lower(), "reboot into the ROM loader (used by the updater)")
+                        "--after", "hard-reset", "read-mac"], capture_output=True, text=True)
+    check(ttycheck.ALLOWED_MAC.lower() in r.stdout.lower(), "USB reset into the ROM loader (used by the updater)")
     time.sleep(2)
-    check(pp_session.connect().info()["reset"] == "usb", "and back")
+    p = pp_session.connect()
+    check(p.info()["reset"] == "usb", "and back")
 
 
 if __name__ == "__main__":
-    for part in sys.argv[1:] or ["storage", "panel", "sleep", "battery", "crash"]:
+    for part in sys.argv[1:] or ["storage", "schedule", "panel", "sleep", "wake", "battery", "crash"]:
         log("==", part)
-        {"storage": storage, "panel": panel, "sleep": sleep, "battery": battery, "crash": crash}[part]()
+        {"storage": storage, "schedule": schedule, "panel": panel, "sleep": sleep, "wake": wake, "battery": battery, "crash": crash}[part]()
     print("DEVICE TESTS PASSED")
