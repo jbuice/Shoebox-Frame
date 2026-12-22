@@ -1,48 +1,48 @@
-   0.2 ok   opened from disk, secure context
-   0.2 Web Serial in this browser: true
-   3.9 ok   six photos and two unreadable files: plain, turned, plain, plain, turned, face, broken.jpg, broken.heic
-   3.9 ok   clear messages: This file is not a photo that can be opened here (JPEG, PNG, WebP or HEIC). | This iPhone photo could not be opened (container: unexpected end of data).
-   3.9 ok   photo 1: only the four inks, 400x300
-   4.0 ok   photo 2: only the four inks, 300x400
-   4.0 ok   photo 3: only the four inks, 400x300
-   4.0 ok   photo 4: only the four inks, 400x300
-   4.0 ok   photo 5: only the four inks, 300x400
-   4.0 ok   photo 6: only the four inks, 400x300
-   4.0 ok   EXIF and HEIC rotation give upright photos the upright shape
-   4.0 ok   red corner in place: PNG
-   4.0 ok   red corner in place: HEIC
-   4.0 ok   red corner in place: turned JPEG
-   4.0 ok   red corner in place: turned HEIC
-   4.0 ok   no yellow line at the edge (13,12.25)
-   4.4 ok   mouse wheel changes the preview
-   4.7 ok   dragging changes the preview
-   4.9 ok   zoom slider changes the preview
-   5.0 ok   Automatic changes the preview
-   5.2 ok   Upright changes the preview
-   5.2 ok   upright is 300 wide
-   5.3 ok   Wide changes the preview
-   5.5 ok   Whole photo changes the preview
-   5.6 ok   border colour changes the preview
-   5.6 ok   border is solid red
-   5.6 ok   preview shows the edge of the case 243,243,243,243,164
-   5.8 ok   Fill the frame changes the preview
-   5.9 ok   Turn changes the preview
-   6.3 ok   bright changes the preview
-   6.5 ok   contrast changes the preview
-   6.6 ok   sat changes the preview
-   6.7 ok   style atkinson changes the preview
-   6.9 ok   style ordered changes the preview
-   7.0 ok   style none changes the preview
-   7.2 ok   Reset look changes the preview
-   7.4 ok   live preview: 28 ms per change
-   7.5 ok   tab frame
-   7.6 ok   tab settings
-   7.6 ok   tab software
-   7.7 ok   tab photos
-   7.7 console error Connecting to 'https://example.com/' violates the following Content Security Policy directive: "connect-src 'none'". The action has been blocked.
-   7.7 console error Fetch API cannot load https://example.com/. Refused to connect because it violates the document's Content Security Policy.
-   7.7 console error Loading the image 'https://example.com/x.png' violates the following Content Security Policy directive: "img-src data: blob:". The action has been blocked.
-   7.7 ok   the page rules block every connection
-   7.7 ok   the page loads nothing but itself
-   7.7 ok   no script errors 
+   0.3 ok   opened from disk, secure context
+   0.3 Web Serial in this browser: true
+   4.0 ok   six photos and two unreadable files: plain, turned, plain, plain, turned, face, broken.jpg, broken.heic
+   4.1 ok   clear messages: This file is not a photo that can be opened here (JPEG, PNG, WebP or HEIC). | This iPhone photo could not be opened (container: unexpected end of data).
+   4.1 ok   photo 1: only the four inks, 400x300
+   4.1 ok   photo 2: only the four inks, 300x400
+   4.1 ok   photo 3: only the four inks, 400x300
+   4.1 ok   photo 4: only the four inks, 400x300
+   4.1 ok   photo 5: only the four inks, 300x400
+   4.1 ok   photo 6: only the four inks, 400x300
+   4.1 ok   EXIF and HEIC rotation give upright photos the upright shape
+   4.1 ok   red corner in place: PNG
+   4.2 ok   red corner in place: HEIC
+   4.2 ok   red corner in place: turned JPEG
+   4.2 ok   red corner in place: turned HEIC
+   4.2 ok   no yellow line at the edge (13,12.25)
+   4.6 ok   mouse wheel changes the preview
+   4.9 ok   dragging changes the preview
+   5.0 ok   zoom slider changes the preview
+   5.2 ok   Automatic changes the preview
+   5.3 ok   Upright changes the preview
+   5.3 ok   upright is 300 wide
+   5.5 ok   Wide changes the preview
+   5.6 ok   Whole photo changes the preview
+   5.8 ok   border colour changes the preview
+   5.8 ok   border is solid red
+   5.8 ok   preview shows the edge of the case 243,243,243,243,164
+   6.0 ok   Fill the frame changes the preview
+   6.2 ok   Turn changes the preview
+   6.5 ok   bright changes the preview
+   6.7 ok   contrast changes the preview
+   6.8 ok   sat changes the preview
+   6.9 ok   style atkinson changes the preview
+   7.1 ok   style ordered changes the preview
+   7.2 ok   style none changes the preview
+   7.4 ok   Reset look changes the preview
+   7.7 ok   live preview: 28 ms per change
+   7.7 ok   tab frame
+   7.8 ok   tab settings
+   7.8 ok   tab software
+   7.9 ok   tab photos
+   7.9 console error Connecting to 'https://example.com/' violates the following Content Security Policy directive: "connect-src 'none'". The action has been blocked.
+   7.9 console error Fetch API cannot load https://example.com/. Refused to connect because it violates the document's Content Security Policy.
+   7.9 console error Loading the image 'https://example.com/x.png' violates the following Content Security Policy directive: "img-src data: blob:". The action has been blocked.
+   7.9 ok   the page rules block every connection
+   7.9 ok   the page loads nothing but itself
+   7.9 ok   no script errors 
 OFFLINE PAGE TESTS PASSED

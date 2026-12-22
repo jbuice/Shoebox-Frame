@@ -72,6 +72,7 @@ When the battery is nearly empty, the frame keeps the last photo and stops chang
 | The computer was asleep | Press the button on the frame once. |
 | Upright photos stand on their heads | Settings → "Upright photos" → choose the other side, then send them again. |
 | Colours look pale or dark | Click the photo in the list and use the sliders. The screen has only four colours. |
+| The frame was unplugged while its original software was being replaced, and now does nothing | It is waiting for the computer. Plug it in, open "Software", click "Check the frame" and finish, or click "Stop here, change nothing". |
 | "Safe mode" | Page "Software" → "Check the frame" → "Update now". Your photos stay. |
 
 ## New software for the frame

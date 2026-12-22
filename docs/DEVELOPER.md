@@ -14,6 +14,8 @@
 fw/build.sh                                   host tests, clean build, prebuilt/     (needs ESP-IDF v5.5.7 in ~/esp/esp-idf-v5.5.7)
 cd web && npm ci && npm test && npm run build unit tests, web/picpak.html
 node web/test/browser/offline.mjs             page in Chromium, no frame             (Playwright in ~/esp/pw)
+node web/test/browser/fake.mjs                page with a simulated frame
+node web/test/browser/many.mjs                60 photos of 12 megapixels at once
 PY=~/.local/share/espenv/bin/python           a Python with esptool 5 and pyserial
 $PY tests/device.py                           all device tests, one after another, about 13 minutes
 node web/test/browser/device.mjs photos       page in Chromium with the real frame
@@ -33,6 +35,8 @@ Pins are in `fw/main/board.h`. Facts worth knowing:
   SPI bus, 5 the motion sensor. GPIO0 and GPIO1 were probed on the test unit with USB connected: both simply follow the
   chip's own pull-up and pull-down, so nothing drives them. (A charger status output that only pulls low *while* charging
   would look the same once charging has ended; the cell was at 4.1 V.) Hence "plug in, press the button once".
+- **The case covers the edge of the screen**: 8 to 11 pixels left and right, about 10 at the top, measured on a photo of the test
+  frame (one frame, one photo). `EDGE` in `web/src/crop.js` is 10: "Whole photo" stays inside, and the preview draws the case.
 - GPIO2 carries the button (active low) and the battery divider (×1.45), so the voltage is only measured while the button is up.
 - Setting DTR low while RTS is high resets the chip. Open the port with both lines high.
 - `erase-flash` must never be used; the stub loader corrupts large transfers. Everything here uses the ROM loader and checks MD5.

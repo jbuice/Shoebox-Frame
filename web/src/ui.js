@@ -305,7 +305,7 @@ async function withLoader(first, job) {
   return ok;
 }
 $('#sw-leave').onclick = guard(async () => { const f = held; held = null; found = null; haveCopy = false; lastPort = null; await f?.finish(); showSoftware(); notice('Nothing was changed. The frame has started again with its original software.'); });
-serial?.addEventListener('disconnect', () => { if (held && !flashing) { held = null; found = null; haveCopy = false; lastPort = null; showSoftware(); notice('The frame was disconnected. Nothing was changed.', true); } });
+serial?.addEventListener('disconnect', () => { if (held && !flashing) { held = null; found = null; haveCopy = false; lastPort = null; showSoftware(); notice('The frame was disconnected. Nothing was changed, but it is still waiting for the computer and will empty its battery. Plug it in again, click "Check the frame", then "Stop here, change nothing".', true); } });
 /** Our software starts after a job: connect to it. The computer may need a moment to see the frame again. */
 async function reconnect() {
   const p = lastPort; found = null; lastPort = null;

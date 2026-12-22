@@ -6,17 +6,18 @@ Please write the answer under each item. Nothing here blocks the build; the test
 Asked 2026-12-22 22:30 UTC, because my first reset had started the original software, which switched USB off. The frame came
 back at 22:32 UTC. No action needed.
 
-## 2. Is the picture right? (5 minutes, most important)
-The screen was never seen by anyone during the build: the chip reports successful refreshes, but not what they look like.
-Open `web/picpak.html` in Chrome, connect the test frame, send `web/test/fixtures/plain.png` and compare with the preview:
-- Is it the right way up, not mirrored, with the **red** rectangle in the **top left** corner and the white circle right of
-  the middle? Frame standing on its long side, the way it is meant to stand.
-- Are red, yellow, black and white the same as in the preview (none swapped)?
-- Is the picture free of stripes, shifted lines and noise at the edges?
+## 2. Is the picture right? (mostly answered by your two photos, 2 minutes left)
+`jt_photo_bars.jpg` and `jt_photo_welcome.jpg` settle the main points: right way up, not mirrored, black, white, yellow and red
+in the right places, no stripes or shifted lines. They also showed that the case covers about 10 pixels at every edge. The
+bottom line of the welcome page touched the case; that line, the longest line of the info page and the battery sign have been
+moved inwards since. Still open:
+- Send one or two real photos and compare them with the preview: brightness and colours about the same? Too dark or too pale?
+- In the preview, the cream edge shows what the case covers. Does the same part of the photo disappear on the frame?
 
 ## 3. Upright photos
 Send `web/test/fixtures/turned.jpg`. The page assumes that the frame is stood up with its **right** side on top. Which side is
-up when it stands on its short side the natural way (cable, stand)? If it is the left side: change it in the page under
+up when it stands on its short side the natural way? (On your photos the button is below the screen, so standing upright the
+button is on the left or on the right.) If it is the left side: change it in the page under
 Settings, and tell me, so that it becomes the default.
 
 ## 4. Button
