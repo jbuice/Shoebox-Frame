@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """End-to-end tests against the real test unit (identified by MAC; no other unit is touched).
 
-  device.py storage | schedule | panel | sleep | wake | battery | crash [...]      each part takes about a minute or less
+  device.py storage | schedule | panel | sleep | wake | drift | battery | crash [...]      each part takes about a minute, drift takes six
 
 Photos already on the frame are kept: the tests delete only what they uploaded. "clear" is tested only on an empty frame."""
 import os, struct, sys, time, zlib
@@ -181,6 +181,26 @@ def sleep():
     p.delete(a); p.delete(b); p.wait_idle()
 
 
+def tick(p):
+    """computer time minus frame time, to a few milliseconds: watch the frame's seconds change"""
+    last = p.info()["time"]
+    while True:
+        i = p.info()["time"]
+        if i != last: return time.time() - i
+        last = i
+
+def drift():
+    """how well does the clock keep time in deep sleep? five minutes, because a short sleep shows too little"""
+    p = pp_session.connect(); p.wait_idle(); p.set_time(); a = tick(p); time.sleep(20); b = tick(p)
+    log("awake: %+.1f s per day" % ((a - b) / 20 * 86400))
+    n = p.info()["photos"]; check(n == 0, "no photos on the frame, so nothing is drawn")
+    b = tick(p); t = time.time(); p.test(2, 300); p.close()
+    while not ttycheck.find() and time.time() - t < 5 or time.time() - t < 295: time.sleep(0.5)
+    p = pp_session.connect(60); c = tick(p); T = time.time() - t
+    log("asleep: %+.0f ms in %.0f s = %+.1f minutes per month" % ((b - c) * 1000, T, (b - c) / T * 30 * 1440))
+    check(abs(b - c) / T < 0.005, "clock error below 0.5 %")
+
+
 def wake():
     """one complete timer wake-up as on battery: how long is the chip awake? (numbers for the battery estimate)"""
     p = pp_session.connect(); p.wait_idle()
@@ -252,5 +272,5 @@ def crash():
 if __name__ == "__main__":
     for part in sys.argv[1:] or ["storage", "schedule", "panel", "sleep", "wake", "battery", "crash"]:
         log("==", part)
-        {"storage": storage, "schedule": schedule, "panel": panel, "sleep": sleep, "wake": wake, "battery": battery, "crash": crash}[part]()
+        {"storage": storage, "schedule": schedule, "panel": panel, "sleep": sleep, "wake": wake, "drift": drift, "battery": battery, "crash": crash}[part]()
     print("DEVICE TESTS PASSED")

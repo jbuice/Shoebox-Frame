@@ -1,10 +1,45 @@
 # Things only J.T. can do or see
 
-## 1. URGENT, blocks all hardware work: press the button on the test frame once
-- **Do:** with the frame (MAC AA:BB:CC:DD:EE:FF) still plugged into the machine by USB, press its button once, briefly.
-- **Why:** I reset the unit to record its boot log. That took it out of the bootloader it had been parked in and started
-  the stock firmware, which went into deep sleep and switched USB off. Its saved refresh interval is 24 h with motion
-  wake off, so it may not wake by itself for up to a day.
-- **Then:** nothing else. `tools/catch.sh` is watching for the port and parks the unit in the bootloader when it appears.
-- **If the port does not appear:** unplug USB, hold the button, plug USB back in while holding, release after 2 seconds.
-- **Status:** OPEN (asked 2026-12-22 22:30 UTC). Nothing has been written to the unit's flash by this project.
+Please write the answer under each item. Nothing here blocks the build; the test unit has our software on it.
+
+## 1. (closed) Press the button on the sleeping test frame
+Asked 2026-12-22 22:30 UTC, because my first reset had started the original software, which switched USB off. The frame came
+back at 22:32 UTC. No action needed.
+
+## 2. Is the picture right? (5 minutes, most important)
+The screen was never seen by anyone during the build: the chip reports successful refreshes, but not what they look like.
+Open `web/picpak.html` in Chrome, connect the test frame, send `web/test/fixtures/plain.png` and compare with the preview:
+- Is it the right way up, not mirrored, with the **red** rectangle in the **top left** corner and the white circle right of
+  the middle? Frame standing on its long side, the way it is meant to stand.
+- Are red, yellow, black and white the same as in the preview (none swapped)?
+- Is the picture free of stripes, shifted lines and noise at the edges?
+
+## 3. Upright photos
+Send `web/test/fixtures/turned.jpg`. The page assumes that the frame is stood up with its **right** side on top. Which side is
+up when it stands on its short side the natural way (cable, stand)? If it is the left side: change it in the page under
+Settings, and tell me, so that it becomes the default.
+
+## 4. Button
+Cable unplugged. Tell me for each whether it happens:
+- short press: next photo, after about 20 seconds; three quick presses: three photos further
+- hold 2 seconds, the light blinks once, let go: previous photo
+- hold 5 seconds until the light stays on: info page; is the text readable?
+
+## 5. Connecting
+- Unplug, wait 10 seconds, plug into the PC: Windows should **not** notice it (it sleeps). Press the button once: Windows
+  makes its sound, the page connects, and the photo does **not** change. Correct?
+- While it is connected, unplug it and press the button after 10 seconds: next photo?
+
+## 6. The page on Windows
+Everything was tested in Chromium on Linux. Please try in Chrome on Windows: choosing the frame in the list, sending an iPhone
+photo (HEIC), and Software → "Check the frame".
+
+## 7. Sleep current (needs a multimeter or power profiler in the battery line)
+Unplug USB, wait until the frame sleeps (30 seconds after the last change), measure the current: expected about 40 µA (that is
+what the Tesserae firmware was measured at on the same board). With the original software on another frame, for comparison: ?
+If it is much more than 60 µA, tell me the value. If you can record a whole picture change, its charge in mAh would replace the
+biggest assumption in the battery estimate (REPORT.md).
+
+## 8. Copies of the original software of the other frames
+The page refuses to install before it has saved a copy of that very frame. Please keep these copies somewhere safe: they
+contain each frame's serial number and calibration, and cannot be made again later.

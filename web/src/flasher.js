@@ -134,7 +134,13 @@ export class Flasher {
     }
     return out;
   }
-  sum(offset, size) { return this.loader.flashMd5sum(offset, size); }
+  /** MD5 of a flash area, calculated by the chip. The ROM answers with 32 hexadecimal characters. */
+  async sum(offset, size) {
+    const p = new Uint8Array(16), v = new DataView(p.buffer); v.setUint32(0, offset, true); v.setUint32(4, size, true);
+    const s = new TextDecoder().decode(await this.loader.checkCommand('check flash', 0x13, p, 0, 32, 10000 + size / 100)).toLowerCase();
+    if (!/^[0-9a-f]{32}$/.test(s)) throw new Error('Reading the frame failed.');
+    return s;
+  }
 
   _allowed(offset, size) {
     const m = this.pkg.manifest, inside = (o, s) => offset >= o && offset + size <= o + s;
@@ -147,6 +153,7 @@ export class Flasher {
     await this._write(offset, data, progress);
   }
   async _write(offset, data, progress) {
+    this.changed = true;
     if (await this.sum(offset, data.length) === md5(data)) { progress(1); return; }   // already there
     await this.loader.writeFlash({ fileArray: [{ data, address: offset }], flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false,
       compress: true, reportProgress: (_, done, total) => progress(done / total) });

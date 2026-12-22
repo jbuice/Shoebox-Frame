@@ -54,11 +54,15 @@ export function compose(p, portraitTurns = 1) {
   const g = work.getContext('2d', { willReadFrequently: true });
   g.fillStyle = `rgb(${INK[p.border]})`; g.fillRect(0, 0, w, h);
   g.imageSmoothingQuality = 'high';
-  g.setTransform(s, 0, 0, s, -r.x * s, -r.y * s);
-  if (p.rot === 1) g.transform(0, 1, -1, 0, iw, 0);
-  if (p.rot === 2) g.transform(-1, 0, 0, -1, iw, ih);
-  if (p.rot === 3) g.transform(0, -1, 1, 0, 0, ih);
-  g.drawImage(p.src, 0, 0);
+  // Twice: resizing mixes the outermost pixels with whatever lies behind, and that should be the photo itself.
+  for (const more of [3, 0]) {
+    const kx = 1 + 2 * more / (iw * s), ky = 1 + 2 * more / (ih * s);
+    g.setTransform(s * kx, 0, 0, s * ky, -r.x * s - more, -r.y * s - more);
+    if (p.rot === 1) g.transform(0, 1, -1, 0, iw, 0);
+    if (p.rot === 2) g.transform(-1, 0, 0, -1, iw, ih);
+    if (p.rot === 3) g.transform(0, -1, 1, 0, 0, ih);
+    g.drawImage(p.src, 0, 0);
+  }
   const codes = dither(adjust(g.getImageData(0, 0, w, h).data, p.look), w, h, p.look.method);
   if (p.crop.fit) {                                          // the border is one solid colour
     const x0 = Math.round(-r.x * s), x1 = Math.round((iw - r.x) * s), y0 = Math.round(-r.y * s), y1 = Math.round((ih - r.y) * s);

@@ -112,17 +112,22 @@ export function dither(rgba, w, h, method = 'floyd') {
     return out;
   }
   if (!kernel) { for (let i = 0; i < n; i++) out[i] = nearest(a[i], b[i], c[i]); return out; }
-  for (let y = 0; y < h; y++) {
+  // Error diffusion needs a run-up: with no errors carried over yet, greys would fall to the nearest ink, yellow, and leave
+  // a yellow line along the edges. So it starts outside the picture, on mirrored pixels.
+  const B = Math.min(12, w - 1, h - 1), pw = w + 2 * B, ph = h + B, mirror = (v, m) => (v < 0 ? -v : v >= m ? 2 * m - 2 - v : v);
+  const pa = new Float32Array(pw * ph), pb = new Float32Array(pw * ph), pc = new Float32Array(pw * ph);
+  for (let y = 0, m = 0; y < ph; y++) for (let x = 0; x < pw; x++, m++) { const i = mirror(y - B, h) * w + mirror(x - B, w); pa[m] = a[i]; pb[m] = b[i]; pc[m] = c[i]; }
+  for (let y = 0; y < ph; y++) {
     const back = y & 1;   // every second row runs right to left, which avoids worm patterns
-    for (let j = 0; j < w; j++) {
-      const x = back ? w - 1 - j : j, i = y * w + x, k = nearest(a[i], b[i], c[i]);
-      out[i] = k;
-      const e0 = a[i] - P[k][0], e1 = b[i] - P[k][1], e2 = c[i] - P[k][2];
+    for (let j = 0; j < pw; j++) {
+      const x = back ? pw - 1 - j : j, i = y * pw + x, k = nearest(pa[i], pb[i], pc[i]);
+      if (y >= B && x >= B && x < w + B) out[(y - B) * w + x - B] = k;
+      const e0 = pa[i] - P[k][0], e1 = pb[i] - P[k][1], e2 = pc[i] - P[k][2];
       for (const [dx, dy, f] of kernel) {
         const nx = back ? x - dx : x + dx, ny = y + dy;
-        if (nx < 0 || nx >= w || ny >= h) continue;
-        const m = ny * w + nx;
-        a[m] += e0 * f; b[m] += e1 * f; c[m] += e2 * f;
+        if (nx < 0 || nx >= pw || ny >= ph) continue;
+        const m = ny * pw + nx;
+        pa[m] += e0 * f; pb[m] += e1 * f; pc[m] += e2 * f;
       }
     }
   }

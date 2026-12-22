@@ -64,7 +64,7 @@
       <div class="row"><button id="sw-backup" class="primary">Save a copy…</button><label class="button">I already have the copy of this frame…<input id="sw-have" type="file" accept=".bin" hidden></label></div>
       <h3>Step 2: Install the new software</h3>
       <p>Photos that are on the frame now will be gone, and the frame no longer works with its phone app.</p>
-      <button id="sw-install" class="primary" disabled>Install</button>
+      <div class="row"><button id="sw-install" class="primary" disabled>Install</button><button id="sw-leave">Stop here, change nothing</button></div>
     </div>
     <div id="sw-ours" hidden><p>Photos and settings stay on the frame.</p><button id="sw-update" class="primary">Update now</button></div>
     <div id="sw-progress" hidden><p id="sw-step"></p><progress max="1" value="0"></progress><p class="hint"><b>Do not unplug the frame</b> and keep this window open.</p></div>
@@ -84,7 +84,7 @@
 <dialog id="editor"><div class="edit">
   <div class="stage"><canvas id="preview" tabindex="0" aria-label="Preview. Drag to move the photo, use the mouse wheel to zoom."></canvas><p class="hint">This is exactly how the frame will show it. Drag to move, mouse wheel to zoom.</p></div>
   <div class="tools">
-    <div class="seg" role="group" aria-label="Shape"><button data-shape="landscape">▭ Wide</button><button data-shape="portrait">▯ Upright</button></div>
+    <div class="seg" role="group" aria-label="Shape"><button data-shape="landscape"><i class="box"></i> Wide</button><button data-shape="portrait"><i class="box up"></i> Upright</button></div>
     <div class="seg" role="group" aria-label="Fit"><button data-fit="0">Fill the frame</button><button data-fit="1">Whole photo</button></div>
     <div id="border" class="row">Border: </div>
     <label id="zoom-row" class="slide">Zoom<input id="zoom" type="range" min="0" max="1" step="0.001"></label>

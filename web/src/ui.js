@@ -117,7 +117,7 @@ $('#send').onclick = guard(async () => {
     notice(`${plural(done, 'photo')} sent and checked.` + ($('#show-new').checked ? ' The frame needs about 20 seconds to draw the new photo.' : ''));
   } finally { sending = false; bar.hidden = true; updateSendbar(); if (frame.client) await updateInfo(); }
 });
-addEventListener('beforeunload', e => { if (sending || flashing) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (sending || flashing || held) e.preventDefault(); });
 
 // ---------- editor ----------
 const ed = $('#editor'), pv = $('#preview'); let cur, raf = 0;
@@ -165,12 +165,12 @@ function showStatus() {
   $('#connect').hidden = on || !!connecting || !serial;
   $('#frame-title').textContent = on ? `On the frame: ${plural(i.photos, 'photo')}, room for ${i.free} more` : 'On the frame'; $('#show-next').disabled = $('#clear').disabled = !on || !i.photos;
   $('#settings').querySelectorAll('input,button').forEach(x => { x.disabled = !on; });
-  $('#next-change').textContent = on && i.next_change_s >= 0 ? `Next change: ${new Date(Date.now() + i.next_change_s * 1000).toLocaleString([], { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
+  $('#next-change').textContent = on && i.next_change_s >= 0 ? `Next change: ${new Date(Math.round(Date.now() / 60000 + i.next_change_s / 60) * 60000).toLocaleString([], { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
   showSoftware();
 }
 async function updateInfo() { frame.info = await frame.client.info(); showStatus(); if (!$('#tab-frame').hidden) await refreshGallery(); }
 async function attach(port, quiet) {
-  if (connecting || frame.client || flashing) return !!frame.client;
+  if (connecting || frame.client || flashing || held) return !!frame.client;
   connecting = (async () => {
     const link = new SerialLink(port, lost); let client;
     try { client = await link.open(); } catch (e) { throw new Error(/already open|Failed to open/i.test(e.message) ? 'The frame is in use by another window or program. Close it and try again.' : e.message); }
@@ -199,12 +199,13 @@ async function choosePort(more = '') {
   });
 }
 async function connect() {
+  if (held) { openTab('software'); return false; }
   if (!serial) { notice('Please open this page in Chrome or Edge to connect the frame.', true); return false; }
   const known = await serial.getPorts(); if (known.length === 1 && await attach(known[0], true)) return true;
   const port = await choosePort(); return port ? attach(port) : false;
 }
 $('#connect').onclick = guard(connect);
-serial?.addEventListener('connect', async e => { await sleep(400); if (!flashing) attach(e.target, true); });
+serial?.addEventListener('connect', async e => { await sleep(400); if (!flashing && !held) attach(e.target, true); });
 serial?.getPorts().then(p => { if (p.length === 1) attach(p[0], true); });
 setInterval(() => { if (frame.client && !sending && !flashing && !document.hidden) frame.client.info().then(i => { const o = frame.info; frame.info = i; showStatus(); if (o.shown !== i.shown || o.photos !== i.photos || o.busy !== i.busy || o.pending !== i.pending) refreshGallery(); }).catch(() => {}); }, 5000);
 
@@ -265,26 +266,34 @@ function showSoftware() {
     : on ? (i.build === build ? `The frame has the newest software (version ${i.fw}).` : `The frame has version ${i.fw} (${i.build}). This page brings version ${manifest.version} (${build}).`) : 'Plug in the frame, press its button once, then click "Check the frame". Checking changes nothing.';
 }
 let lastPort = null;
-/** Run one job with the frame in its loader. Always starts the frame again afterwards. */
+let held = null;      // a frame with its original software stays in the loader between the steps, or it would fall asleep
+/** Run one job with the frame in its loader. Afterwards the frame starts again, except between the steps of an installation. */
 async function withLoader(first, job) {
   if (!serial) throw new Error('Please open this page in Chrome or Edge.');
-  let port = lastPort || frame.link?.port;
+  let f = held, port = held?.port || lastPort || frame.link?.port; held = null;
   if (!port) { const known = await serial.getPorts(); port = known.length === 1 ? known[0] : null; }
   if (!port) port = await choosePort('For a frame with its original software: hold the button down, plug in the cable, and let go after two seconds. Then choose it here.');
   if (!port) return;
   flashing = true; await drop(); lastPort = port;
   const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, progress = p => { bar.value = p; };
-  box.hidden = false; $$('#tab-software button, #tab-software input, #tab-software .button').forEach(b => { b.disabled = true; b.inert = true; }); step(first); progress(0);
-  const f = new Flasher(port, pkg, t => console.debug(t)); let ok = false;
+  const controls = $$('#tab-software button, #tab-software input, #tab-software .button'); controls.forEach(b => { b.disabled = true; b.inert = true; });
+  box.hidden = false; step(first); progress(0);
+  let ok = false;
   try {
-    try { await f.open(); } catch (e) { if (/PICPAK/.test(e.message)) throw e; console.warn(e); lastPort = null; throw new Error('The frame cannot be reached. Unplug it, hold its button down, plug it in again, and let go after two seconds. Then try again.'); }
+    if (!f) {
+      f = new Flasher(port, pkg, t => console.debug(t));
+      try { await f.open(); } catch (e) { if (/PICPAK/.test(e.message)) throw e; console.warn(e); lastPort = null; throw new Error('The frame cannot be reached. Unplug it, hold its button down, plug it in again, and let go after two seconds. Then try again.'); }
+    }
     if (found && found.mac !== f.mac) { found = null; haveCopy = false; throw new Error('This is a different frame than before. Please check it again.'); }
     await job(f, step, progress); ok = true;
-  } finally {
-    await f.finish(); flashing = false; box.hidden = true; $$('#tab-software button, #tab-software input, #tab-software .button').forEach(b => { b.disabled = false; b.inert = false; }); showSoftware();
+  } catch (e) { found = null; haveCopy = false; throw e; } finally {
+    if (ok && f.kind === 'stock' && !f.changed) held = f; else await f?.finish();
+    flashing = false; box.hidden = true; controls.forEach(b => { b.disabled = false; b.inert = false; }); showSoftware();
   }
   return ok;
 }
+$('#sw-leave').onclick = guard(async () => { const f = held; held = null; found = null; haveCopy = false; lastPort = null; await f?.finish(); showSoftware(); notice('Nothing was changed. The frame has started again with its original software.'); });
+serial?.addEventListener('disconnect', () => { if (held && !flashing) { held = null; found = null; haveCopy = false; lastPort = null; showSoftware(); notice('The frame was disconnected. Nothing was changed.', true); } });
 /** Our software starts after a job: connect to it. */
 async function reconnect() { const p = lastPort; await sleep(3500); found = null; const now = await serial.getPorts(); lastPort = null; await attach(now.includes(p) || !now.length ? p : now[now.length - 1]); showSoftware(); }
 

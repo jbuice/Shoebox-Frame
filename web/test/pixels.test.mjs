@@ -61,6 +61,13 @@ test('impossible colours (blue, green) do not leave streaks', () => {
   const p = [0.5, 0, 0]; assert.deepEqual(toGamut(p), p);
 });
 
+test('no line of another colour along the edges', () => {
+  for (const m of ['floyd', 'atkinson']) {
+    const w = 200, h = 150, c = dither(flat(w, h, [120, 120, 120]), w, h, m), col = (x0, x1, y0, y1) => { let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) n += c[y * w + x] >= YELLOW; return n / ((x1 - x0) * (y1 - y0)); };
+    for (const [n, v] of Object.entries({ top: col(0, w, 0, 2), bottom: col(0, w, h - 2, h), left: col(0, 2, 0, h), right: col(w - 2, w, 0, h) })) assert.ok(v < col(20, w - 20, 20, h - 20) + 0.12, `${m} ${n}: ${v}`);
+  }
+});
+
 test('sliders', () => {
   const g = [100, 120, 140], one = o => [...adjust(flat(1, 1, g), o).subarray(0, 3)], sum = a => a[0] + a[1] + a[2];
   assert.deepEqual(one({}), g);
