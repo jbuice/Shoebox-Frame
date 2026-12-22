@@ -29,7 +29,8 @@ try {
   await page.fill('#zoom', '0.5'); await changes('zoom slider'); await page.click('#auto'); await changes('Automatic');
   await page.click('[data-shape=portrait]'); await changes('Upright'); check(last.startsWith('300:'), 'upright is 300 wide'); await page.click('[data-shape=landscape]'); await changes('Wide');
   await page.click('[data-fit="1"]'); await changes('Whole photo'); await page.click('.swatch[data-ink="3"]'); await changes('border colour');
-  const border = await page.$eval('#preview', c => { const d = c.getContext('2d').getImageData(0, 0, 40, 300).data; for (let i = 0; i < d.length; i += 4) if (d[i] !== 164) return false; return true; }); check(border, 'border is solid red');
+  const border = await page.$eval('#queue .item:nth-child(6) canvas', c => { const d = c.getContext('2d').getImageData(0, 0, 40, 300).data; for (let i = 0; i < d.length; i += 4) if (d[i] !== 164) return false; return true; }); check(border, 'border is solid red');
+  const cover = await page.$eval('#preview', c => [[9, 150], [390, 150], [200, 9], [200, 290], [10, 150]].map(([x, y]) => c.getContext('2d').getImageData(x, y, 1, 1).data[0]).join()); check(cover === '243,243,243,243,164', 'preview shows the edge of the case ' + cover);
   await page.click('[data-fit="0"]'); await changes('Fill the frame'); await page.click('#rotate'); await changes('Turn'); for (let i = 0; i < 3; i++) await page.click('#rotate'); await page.waitForTimeout(120); last = await shot();
   for (const [k, v] of [['bright', 60], ['contrast', 50], ['sat', 70]]) { await page.fill(`[data-look=${k}]`, String(v)); await changes(k); }
   for (const m of ['atkinson', 'ordered', 'none']) { await page.selectOption('#method', m); await changes('style ' + m); }

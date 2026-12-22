@@ -18,7 +18,7 @@ export async function openPage(init, opts = {}) {
   page.on('request', r => { if (!/^(data|blob):/.test(r.url())) requests.push(r.url()); });
   page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error' || process.env.VERBOSE) { log('console', m.type(), m.text().slice(0, 300)); if (m.type() === 'error') errors.push(m.text()); } });
   if (init) await init(page);
-  await page.goto('file://' + at('../../picpak.html')); await page.waitForSelector('body[data-ready]');
+  await page.goto('file://' + (process.env.PAGE || at('../../picpak.html'))); await page.waitForSelector('body[data-ready]');
   return { browser, page, requests, errors };
 }
 

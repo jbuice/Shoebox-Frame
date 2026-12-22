@@ -115,7 +115,7 @@ static void draw_welcome(uint8_t *f)
     const char *L[] = { "1. Plug me into the computer.", "2. Press my button once.", "3. Open the photo page:", "   picpak.html in Chrome.",
                         "4. Drop your photos on it." };
     for (int i = 0; i < 5; i++) draw_text(f, 40, 138 + i * 26, 1, COL_BLACK, L[i]);
-    draw_text_center(f, 276, 1, COL_BLACK, "No internet. No accounts. Your photos stay here.");
+    draw_text_center(f, 276, 1, COL_BLACK, "No internet. No account. Photos stay here.");
 }
 
 static void draw_info(uint8_t *f)
@@ -125,8 +125,8 @@ static void draw_info(uint8_t *f)
     esp_efuse_mac_get_default(mac);
     draw_clear(f, COL_WHITE);
     draw_rect(f, 0, 0, EPD_W, 44, COL_BLACK);
-    char name[25];
-    snprintf(name, sizeof name, "%.24s", g_settings.name[0] ? g_settings.name : "Photo frame");
+    char name[24];
+    snprintf(name, sizeof name, "%.23s", g_settings.name[0] ? g_settings.name : "Photo frame");
     draw_text_center(f, 14, 2, COL_WHITE, name);
     int y = 62, mv = app_battery_mv();
     if (mv >= 0) snprintf(t, sizeof t, "Battery  %d%% (%d.%02d V)", batt_percent(mv), mv / 1000, mv % 1000 / 10);
@@ -145,7 +145,7 @@ static void draw_info(uint8_t *f)
     draw_text(f, 24, y, 1, COL_BLACK, "Button:  short press = next photo"); y += 16;
     draw_text(f, 24, y, 1, COL_BLACK, "         hold 2 seconds = previous photo"); y += 16;
     draw_text(f, 24, y, 1, COL_BLACK, "         hold 5 seconds = this page"); y += 24;
-    draw_text(f, 24, y, 1, COL_BLACK, "New photos: plug in USB, press the button once,"); y += 16;
+    draw_text(f, 24, y, 1, COL_BLACK, "New photos: plug in USB, press the button,"); y += 16;
     draw_text(f, 24, y, 1, COL_BLACK, "         then open picpak.html"); y += 20;
     snprintf(t, sizeof t, "Software %s   %02X:%02X:%02X:%02X:%02X:%02X", esp_app_get_description()->version,
              mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);

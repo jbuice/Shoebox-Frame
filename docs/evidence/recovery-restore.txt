@@ -1,0 +1,354 @@
+# 2026-12-22: original software written back with tools/ppflash.py restore-stock (progress lines removed)
+== region 0x100000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00100000 to 0x001fffff...
+Wrote 1048576 bytes at 0x00100000 in 19.2 seconds (436.7 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0x200000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00200000 to 0x002fffff...
+Wrote 1048576 bytes at 0x00200000 in 19.4 seconds (432.7 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0x300000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00300000 to 0x003fffff...
+Wrote 1048576 bytes at 0x00300000 in 19.2 seconds (437.5 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0x400000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00400000 to 0x004fffff...
+Wrote 1048576 bytes at 0x00400000 in 19.2 seconds (436.3 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0x500000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00500000 to 0x005fffff...
+Wrote 1048576 bytes at 0x00500000 in 19.0 seconds (440.7 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0x600000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00600000 to 0x006fffff...
+Wrote 1048576 bytes at 0x00600000 in 19.2 seconds (437.1 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0x700000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00700000 to 0x007fffff...
+Wrote 1048576 bytes at 0x00700000 in 19.0 seconds (441.4 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0x800000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00800000 to 0x008fffff...
+Wrote 1048576 bytes at 0x00800000 in 19.1 seconds (439.6 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0x900000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00900000 to 0x009fffff...
+Wrote 1048576 bytes at 0x00900000 in 19.2 seconds (437.2 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0xa00000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00a00000 to 0x00afffff...
+Wrote 1048576 bytes at 0x00a00000 in 19.0 seconds (440.8 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0xb00000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00b00000 to 0x00bfffff...
+Wrote 1048576 bytes at 0x00b00000 in 19.0 seconds (441.3 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0xc00000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00c00000 to 0x00cfffff...
+Wrote 1048576 bytes at 0x00c00000 in 19.3 seconds (434.4 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0xd00000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00d00000 to 0x00dfffff...
+Wrote 1048576 bytes at 0x00d00000 in 17.7 seconds (473.2 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0xe00000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00e00000 to 0x00efffff...
+Wrote 1048576 bytes at 0x00e00000 in 15.0 seconds (559.1 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0xf00000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00f00000 to 0x00ffffff...
+Wrote 1048576 bytes at 0x00f00000 in 19.1 seconds (439.6 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+== region 0x000000
+MAC checked: AA:BB:CC:DD:EE:FF
+esptool v5.7.0
+Serial port /dev/ttyACM0:
+Connecting...
+Connected to ESP32-C3 on /dev/ttyACM0:
+Chip type:          ESP32-C3 (QFN32) (revision v0.4)
+Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                AA:BB:CC:DD:EE:FF
+Changing baud rate to 921600...
+Changed.
+Enabling default SPI flash mode...
+Configuring flash size...
+NOTE: In case of failure, please set a specific flash size.
+NOTE: Flash sizes larger than 16MB are not fully supported. Change the flash size argument in case of a failure.
+Flash will be erased from 0x00000000 to 0x000fffff...
+Wrote 1048576 bytes at 0x00000000 in 18.9 seconds (443.8 kbit/s).
+Verifying written data...
+Hash of data verified.
+Staying in bootloader.
+RESTORE DONE in 441 s

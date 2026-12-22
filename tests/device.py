@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """End-to-end tests against the real test unit (identified by MAC; no other unit is touched).
 
-  device.py storage | schedule | panel | sleep | wake | drift | full | battery | crash [...]      each part takes about a minute, drift six, full four
+  device.py storage | schedule | panel | sleep | wake | drift | full | keep | battery | crash [...]      each part takes about a minute, drift six, full four
 
 Photos already on the frame are kept: the tests delete only what they uploaded. "clear" is tested only on an empty frame."""
 import os, struct, sys, time, zlib
@@ -200,6 +200,23 @@ def full():
     p.settings(interval=86400); t = time.time(); p.clear(); check(p.info()["photos"] == 0, "cleared in %.1f s" % (time.time() - t)); p.wait_idle()
 
 
+def keep():
+    """photos and settings survive an update through the page (needs Playwright, see docs/DEVELOPER.md)"""
+    import subprocess
+    p = pp_session.connect(); p.wait_idle(); old = p.info(); before = p.list()
+    f = {p.upload(d, "keep %d" % k): d for k, d in enumerate([os.urandom(30000) for _ in range(5)])}
+    p.settings(interval=14400, name="Keep me", shuffle=1); order = [x["id"] for x in p.list()][::-1]; p.reorder(order); p.close()
+    r = subprocess.run(["node", os.path.join(ROOT, "web/test/browser/device.mjs"), "update"], capture_output=True, text=True)
+    print(r.stdout, end=""); check(r.returncode == 0, "update through the page")
+    p = pp_session.connect(); i = p.info()
+    check(i["partition"] != old["partition"], "now running from %s instead of %s" % (i["partition"], old["partition"]))
+    check([x["id"] for x in p.list()] == order and all(p.read(k) == d for k, d in f.items()), "all photos and their order are unchanged, byte for byte")
+    check((i["interval"], i["name"], i["shuffle"]) == (14400, "Keep me", 1), "settings kept")
+    p.settings(interval=old["interval"], name=old["name"], shuffle=old["shuffle"]); p.wait_idle()
+    for k in f: p.delete(k)
+    check(len(p.list()) == len(before), "test photos removed"); p.wait_idle()
+
+
 def tick(p):
     """computer time minus frame time, to a few milliseconds: watch the frame's seconds change"""
     last = p.info()["time"]
@@ -291,5 +308,5 @@ def crash():
 if __name__ == "__main__":
     for part in sys.argv[1:] or ["storage", "schedule", "panel", "sleep", "wake", "battery", "crash"]:
         log("==", part)
-        {"storage": storage, "schedule": schedule, "panel": panel, "sleep": sleep, "wake": wake, "drift": drift, "full": full, "battery": battery, "crash": crash}[part]()
+        {"storage": storage, "schedule": schedule, "panel": panel, "sleep": sleep, "wake": wake, "drift": drift, "full": full, "keep": keep, "battery": battery, "crash": crash}[part]()
     print("DEVICE TESTS PASSED")

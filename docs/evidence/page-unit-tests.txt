@@ -1,0 +1,148 @@
+TAP version 13
+# Subtest: HEIC equals the libheif result, rotation property included
+ok 1 - HEIC equals the libheif result, rotation property included
+  ---
+  duration_ms: 55.439158
+  type: 'test'
+  ...
+# Subtest: damaged HEIC files give an error, not a crash
+ok 2 - damaged HEIC files give an error, not a crash
+  ---
+  duration_ms: 83.411581
+  type: 'test'
+  ...
+# Subtest: date taken
+ok 3 - date taken
+  ---
+  duration_ms: 1.435992
+  type: 'test'
+  ...
+# Subtest: faces: same place as the reference run of the network
+ok 4 - faces: same place as the reference run of the network
+  ---
+  duration_ms: 394.836617
+  type: 'test'
+  ...
+# Subtest: crop: always inside the picture, right shape
+ok 5 - crop: always inside the picture, right shape
+  ---
+  duration_ms: 3.453125
+  type: 'test'
+  ...
+# Subtest: automatic crop keeps faces in view
+ok 6 - automatic crop keeps faces in view
+  ---
+  duration_ms: 0.592646
+  type: 'test'
+  ...
+# Subtest: face boxes turn with the picture
+ok 7 - face boxes turn with the picture
+  ---
+  duration_ms: 0.293115
+  type: 'test'
+  ...
+# Subtest: frame format: 2 bits per pixel, left pixel in the top bits, bottom row first
+ok 8 - frame format: 2 bits per pixel, left pixel in the top bits, bottom row first
+  ---
+  duration_ms: 9.034179
+  type: 'test'
+  ...
+# Subtest: turned pictures land where a turned frame shows them
+ok 9 - turned pictures land where a turned frame shows them
+  ---
+  duration_ms: 99.587369
+  type: 'test'
+  ...
+# Subtest: pure ink colours stay pure with every method
+ok 10 - pure ink colours stay pure with every method
+  ---
+  duration_ms: 67.238627
+  type: 'test'
+  ...
+# Subtest: average brightness is kept for greys
+ok 11 - average brightness is kept for greys
+  ---
+  duration_ms: 33.424777
+  type: 'test'
+  ...
+# Subtest: impossible colours (blue, green) do not leave streaks
+ok 12 - impossible colours (blue, green) do not leave streaks
+  ---
+  duration_ms: 17.797472
+  type: 'test'
+  ...
+# Subtest: no line of another colour along the edges
+ok 13 - no line of another colour along the edges
+  ---
+  duration_ms: 22.633488
+  type: 'test'
+  ...
+# Subtest: sliders
+ok 14 - sliders
+  ---
+  duration_ms: 0.485448
+  type: 'test'
+  ...
+# Subtest: the preview is drawn from the packed bytes
+ok 15 - the preview is drawn from the packed bytes
+  ---
+  duration_ms: 13.62165
+  type: 'test'
+  ...
+# Subtest: CRC32 and MD5 agree with other implementations
+ok 16 - CRC32 and MD5 agree with other implementations
+  ---
+  duration_ms: 11.364301
+  type: 'test'
+  ...
+# Subtest: frames equal those of the Python client
+ok 17 - frames equal those of the Python client
+  ---
+  duration_ms: 37.03216
+  type: 'test'
+  ...
+# Subtest: parser: any split, log text in between, damaged frames
+ok 18 - parser: any split, log text in between, damaged frames
+  ---
+  duration_ms: 8.457295
+  type: 'test'
+  ...
+# Subtest: upload, read back, refusal, lost connection
+ok 19 - upload, read back, refusal, lost connection
+  ---
+  duration_ms: 247.362522
+  type: 'test'
+  ...
+# Subtest: text is cut at whole characters
+ok 20 - text is cut at whole characters
+  ---
+  duration_ms: 0.33848
+  type: 'test'
+  ...
+# Subtest: time zone and next daylight saving change
+ok 21 - time zone and next daylight saving change
+  ---
+  duration_ms: 62.275507
+  type: 'test'
+  ...
+# Subtest: update records equal those of the Python tool, and the bootloader rules
+ok 22 - update records equal those of the Python tool, and the bootloader rules
+  ---
+  duration_ms: 89.647645
+  type: 'test'
+  ...
+# Subtest: partition table and backup check
+ok 23 - partition table and backup check
+  ---
+  duration_ms: 23.477893
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 605.580782

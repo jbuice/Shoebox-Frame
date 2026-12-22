@@ -1,9 +1,0 @@
-   0.4 status: Frame · battery 93 % · 0 photos
-   0.4 The frame has the newest software (version 1.0.0).
-   1.3 ok   Frame AA:BB:CC:DD:EE:FF: our software is installed.
-  12.4 ok   Updated. The photos are still on the frame. (11 s)
-  12.4 ok   still 0 photos
-  12.4 The frame has the newest software (version 1.0.0).
-  12.4 ok   no network requests
-  12.4 ok   no script errors 
-PAGE WITH REAL FRAME: PASSED (update)

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Crop geometry. A crop is a centre (0..1 of the turned picture) and a zoom (1 = just fills the frame).
+/** The case covers about this many screen pixels at every edge (8 to 11, measured on a photo of the test frame). */
+export const EDGE = 10;
+
 export function turnedSize(w, h, rot) { return rot & 1 ? [h, w] : [w, h]; }
 
 /** Rectangle of the turned picture (iw x ih) that is visible in a frame with aspect tw:th. */
 export function cropRect(iw, ih, tw, th, { cx = 0.5, cy = 0.5, zoom = 1, fit = false } = {}) {
-  const s = fit ? Math.max(iw / tw, ih / th) : Math.min(iw / tw, ih / th);   // picture pixels per frame pixel at zoom 1
+  const s = fit ? Math.max(iw / (tw - 2 * EDGE), ih / (th - 2 * EDGE)) : Math.min(iw / tw, ih / th);   // picture pixels per frame pixel at zoom 1
   const w = tw * s / zoom, h = th * s / zoom;
   const clamp = (c, len, full) => (len >= full ? (full - len) / 2 : Math.min(Math.max(c * full - len / 2, 0), full - len));
   return { x: clamp(cx, w, iw), y: clamp(cy, h, ih), w, h };

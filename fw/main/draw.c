@@ -39,7 +39,7 @@ void draw_text_center(uint8_t *f, int y, int scale, uint8_t c, const char *t)
 
 void draw_battery_mark(uint8_t *f, uint8_t o)
 {
-    enum { W = 30, H = 16, M = 6 };
+    enum { W = 30, H = 16, M = 14 };                                  // the case covers about 10 pixels at every edge
     int pw = (o & 1) ? EPD_H : EPD_W, ph = (o & 1) ? EPD_W : EPD_H;   // size of the upright picture
     for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
         uint8_t c = COL_WHITE;

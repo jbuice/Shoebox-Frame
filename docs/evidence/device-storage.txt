@@ -1,0 +1,26 @@
+   0.0 == storage
+   0.0 ok   MAC is the test unit
+   0.4 ok   clear without the token refused (bad request: confirmation missing)
+   0.4 ok   clear empties the frame
+   4.6 12 uploads in 4.2 s
+   5.1 ok   all read back byte for byte
+   5.1 ok   list: title, date, orientation, CRC
+   5.2 ok   reorder
+   5.2 ok   wrong size refused (bad request: bad upload header)
+   5.2 ok   bad orientation refused (bad request: bad upload header)
+   5.2 ok   title length beyond the packet refused (bad request: bad upload header)
+   5.2 ok   gap in the upload refused (bad request: block out of place)
+   5.2 ok   commit of a half upload refused (wrong state: upload incomplete)
+   5.2 ok   write past the end refused (bad request: block out of place)
+   5.2 ok   upload with a wrong CRC refused (data check failed: picture arrived damaged)
+   5.2 ok   read of a missing photo refused (not found: no such photo)
+   5.2 ok   read past the end refused (bad request: bad argument)
+   5.2 ok   unknown command refused (unknown command: unknown command)
+   5.2 ok   test command without the token refused (unknown command: unknown command)
+   6.4 ok   still answers after garbage
+   6.4 ok   settings stored
+   7.9 ok   settings survive a restart
+   8.0 ok   photos and order survive a restart
+   8.4 ok   delete; earlier photos untouched
+   8.4 info {'heap': 227804, 'bad_frames': 0, 'crashes': 0}
+DEVICE TESTS PASSED

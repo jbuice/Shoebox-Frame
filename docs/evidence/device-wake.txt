@@ -1,0 +1,2 @@
+   0.0 == wake
+  43.4 ok   asleep again after the picture change

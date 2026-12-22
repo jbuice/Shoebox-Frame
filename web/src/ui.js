@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { METHODS, render, uprightSize } from './pixels.js';
-import { cropRect, settle } from './crop.js';
+import { cropRect, settle, EDGE } from './crop.js';
 import { crc32, NoAnswer, FrameRefused, VERSION } from './protocol.js';
 import { decodeHeic } from './heic.js';
 import { findFaces, loadWeights } from './faces.js';
-import { loadPhoto, compose, recrop, rotate, photoSize, frameSize, BORDERS, LOOK } from './photo.js';
+import { loadPhoto, thaw, freeze, compose, recrop, rotate, photoSize, frameSize, BORDERS, LOOK } from './photo.js';
 import { SerialLink, USB_FILTER } from './link.js';
 import { Flasher, checkBackup } from './flasher.js';
 
@@ -63,7 +63,10 @@ function paint(canvas, frame, turns) {
   const [w, h] = uprightSize(turns); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   canvas.getContext('2d').putImageData(new ImageData(render(frame, turns), w, h), 0, 0);
 }
-function redraw(p) { Object.assign(p, compose(p, side)); paint(p.canvas, p.frame, p.turns); if (p.state === 'sent' || p.state === 'failed') setState(p, 'ready'); }
+/** The case of the frame covers the outermost pixels of the screen. */
+function drawCase(canvas) { const g = canvas.getContext('2d'), { width: w, height: h } = canvas; g.fillStyle = '#f3eee4'; g.fillRect(0, 0, w, EDGE); g.fillRect(0, h - EDGE, w, EDGE); g.fillRect(0, 0, EDGE, h); g.fillRect(w - EDGE, 0, EDGE, h); }
+async function redrawAll(list) { for (const p of list) { while (!p.src) await thaw(p); redraw(p); if (p !== cur) freeze(p); } }
+function redraw(p) { p.stale = false; Object.assign(p, compose(p, side)); paint(p.canvas, p.frame, p.turns); if (p.state === 'sent' || p.state === 'failed') setState(p, 'ready'); }
 function setState(p, state, text = '') {
   p.state = state; const s = p.card.querySelector('.state'); s.className = 'state' + (state === 'sent' ? ' ok' : state === 'failed' ? ' bad' : '');
   s.textContent = text || { ready: 'Ready to send', sending: 'Sending…', sent: '✓ On the frame', failed: 'Not sent' }[state]; updateSendbar();
@@ -80,7 +83,7 @@ async function addFiles(files) {
   for (const f of files) {
     const wait = el('div', { className: 'item' }, el('div', { className: 'pic', textContent: 'Opening…' }), el('div', { className: 'name', textContent: f.name })); $('#queue').append(wait);
     loading++; updateSendbar();
-    try { const p = await loadPhoto(f, jobs); queue.push(p); addCard(p); wait.replaceWith(p.card); redraw(p); setState(p, 'ready'); }
+    try { const p = await loadPhoto(f, jobs); queue.push(p); addCard(p); wait.replaceWith(p.card); await redrawAll([p]); setState(p, 'ready'); }
     catch (e) { console.warn(e); wait.replaceChildren(el('div', { className: 'pic', textContent: '😕' }), el('div', { className: 'name', textContent: f.name }), el('div', { className: 'state bad', textContent: e.message }), button('Remove', () => wait.remove())); }
     finally { loading--; updateSendbar(); }
   }
@@ -124,14 +127,22 @@ const ed = $('#editor'), pv = $('#preview'); let cur, raf = 0;
 const MAXZOOM = 6;
 $('#method').append(...Object.entries(METHODS).map(([value, textContent]) => el('option', { value, textContent })));
 $('#border').append(...BORDERS.map(([name, ink]) => { const b = button('', () => { cur.border = ink; edited(); }, { className: 'swatch', title: name }); b.setAttribute('aria-label', name); b.dataset.ink = ink; b.style.background = ['#121412', '#fff', '#caae3e', '#a43f37'][ink]; return b; }));
-function openEditor(p) { cur = p; $('#title').value = p.name; edited(false); if (!ed.open) ed.showModal(); }
+const openEditor = guard(async p => {
+  const old = cur; cur = p; if (old && old !== p) putAway(old);
+  while (cur === p && !p.src) await thaw(p); if (cur !== p) { freeze(p); return; }
+  $('#title').value = p.name; edited(false); if (!ed.open) ed.showModal();
+});
+/** The last change may still wait for the next screen refresh. */
+function putAway(p) { cancelAnimationFrame(raf); if (p.src && p.stale) redraw(p); freeze(p); }
+ed.onclose = () => { const p = cur; cur = undefined; if (p) putAway(p); };
 function edited(changed = true) {
   const p = cur, fit = p.crop.fit;
   $$('[data-shape]').forEach(b => b.setAttribute('aria-pressed', b.dataset.shape === p.shape)); $$('[data-fit]').forEach(b => b.setAttribute('aria-pressed', !!+b.dataset.fit === fit));
   $$('.swatch').forEach(b => b.setAttribute('aria-pressed', +b.dataset.ink === p.border)); $$('[data-look]').forEach(i => { i.value = p.look[i.dataset.look]; }); $('#method').value = p.look.method;
   $('#border').hidden = !fit; $('#zoom-row').hidden = fit; $('#zoom').value = Math.log(p.crop.zoom) / Math.log(MAXZOOM); pv.classList.toggle('fit', fit);
   const i = queue.indexOf(p); $('#prev').disabled = i <= 0; $('#next').disabled = i >= queue.length - 1;
-  cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (changed) redraw(p); paint(pv, p.frame, p.turns); pv.style.width = p.shape === 'portrait' ? '450px' : '640px'; });
+  if (changed) p.stale = true;
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (!p.src) return; if (p.stale) redraw(p); paint(pv, p.frame, p.turns); drawCase(pv); pv.style.width = p.shape === 'portrait' ? '450px' : '640px'; });
 }
 const moveCrop = c => { cur.crop = settle(...photoSize(cur), ...frameSize(cur), c); edited(); };
 $$('[data-shape]').forEach(b => { b.onclick = () => { if (cur.shape === b.dataset.shape) return; cur.shape = b.dataset.shape; const fit = cur.crop.fit; recrop(cur); cur.crop.fit = fit; edited(); }; });
@@ -140,7 +151,7 @@ $('#rotate').onclick = () => { rotate(cur); edited(); }; $('#auto').onclick = ()
 $('#zoom').oninput = e => moveCrop({ ...cur.crop, zoom: MAXZOOM ** +e.target.value });
 $$('[data-look]').forEach(i => { i.oninput = () => { cur.look[i.dataset.look] = +i.value; edited(); }; }); $('#method').onchange = e => { cur.look.method = e.target.value; edited(); };
 $('#look-reset').onclick = () => { cur.look = { ...LOOK }; edited(); };
-$('#look-all').onclick = () => { for (const p of queue) if (p !== cur) { p.look = { ...cur.look }; redraw(p); } $('#look-all').textContent = '✓ Done'; setTimeout(() => { $('#look-all').textContent = 'Same look for all photos'; }, 1500); };
+$('#look-all').onclick = guard(async () => { const others = queue.filter(p => p !== cur); for (const p of others) p.look = { ...cur.look }; $('#look-all').disabled = true; try { await redrawAll(others); } finally { $('#look-all').disabled = false; } $('#look-all').textContent = '✓ Done'; setTimeout(() => { $('#look-all').textContent = 'Same look for all photos'; }, 1500); });
 $('#title').oninput = e => { cur.name = e.target.value; const n = cur.card.querySelector('.name'); n.textContent = n.title = cur.name; if (cur.state === 'sent') setState(cur, 'ready'); };
 $('#prev').onclick = () => openEditor(queue[queue.indexOf(cur) - 1]); $('#next').onclick = () => openEditor(queue[queue.indexOf(cur) + 1]); $('#done').onclick = () => ed.close();
 let drag;
@@ -253,7 +264,7 @@ form.onsubmit = guard(async e => {
   frame.info = await frame.client.settings({ name: f.name.value, interval: f.interval.value, daily_at: +h * 60 + +m, shuffle: +f.shuffle.checked, battery_mark: +f.battery_mark.checked }); fillSettings(); showStatus(); notice('Saved on the frame.');
 });
 $('#show-info').onclick = guard(async () => { await frame.client.showInfo(); notice('The frame needs about 20 seconds to draw the page. Press its button to go back to the photos.'); });
-$$('[name=side]').forEach(r => { r.checked = +r.value === side; r.onchange = () => { side = +r.value; store.set('side', side); queue.filter(p => p.shape === 'portrait').forEach(redraw); }; });
+$$('[name=side]').forEach(r => { r.checked = +r.value === side; r.onchange = () => { side = +r.value; store.set('side', side); redrawAll(queue.filter(p => p.shape === 'portrait')).catch(e => notice(e.message, true)); }; });
 
 // ---------- software ----------
 const manifest = JSON.parse($('#fw-manifest').textContent);
@@ -295,8 +306,13 @@ async function withLoader(first, job) {
 }
 $('#sw-leave').onclick = guard(async () => { const f = held; held = null; found = null; haveCopy = false; lastPort = null; await f?.finish(); showSoftware(); notice('Nothing was changed. The frame has started again with its original software.'); });
 serial?.addEventListener('disconnect', () => { if (held && !flashing) { held = null; found = null; haveCopy = false; lastPort = null; showSoftware(); notice('The frame was disconnected. Nothing was changed.', true); } });
-/** Our software starts after a job: connect to it. */
-async function reconnect() { const p = lastPort; await sleep(3500); found = null; const now = await serial.getPorts(); lastPort = null; await attach(now.includes(p) || !now.length ? p : now[now.length - 1]); showSoftware(); }
+/** Our software starts after a job: connect to it. The computer may need a moment to see the frame again. */
+async function reconnect() {
+  const p = lastPort; found = null; lastPort = null;
+  for (let i = 0; i < 4 && !frame.client; i++) { await sleep(i ? 2000 : 3500); const now = await serial.getPorts(); if (now.length) await attach(now.includes(p) ? p : now[now.length - 1], true); }
+  if (!frame.client) notice('The software is on the frame. To connect, press the button on the frame once and click "Connect frame".');
+  showSoftware();
+}
 
 $('#sw-check').onclick = guard(async () => {
   haveCopy = false; found = null;
@@ -318,7 +334,7 @@ $('#sw-backup').onclick = guard(async () => {
 $('#sw-have').onchange = guard(async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const bad = checkBackup(new Uint8Array(await f.arrayBuffer()), found.mac); if (bad) throw new Error(bad); haveCopy = true; showSoftware(); notice('This is the right copy. Now you can install the new software.'); });
 $('#sw-install').onclick = guard(async () => {
   if (!haveCopy || !await ask('Install the new software?', `The original software of frame ${found.mac} will be replaced. The photos that are on it now will be gone. It takes about a minute.`, 'Install')) return;
-  if (await withLoader('Installing…', async (f, step, progress) => { if (f.kind !== 'stock') throw new Error('This frame does not have its original software any more. Please check it again.'); await f.install(progress); })) { notice('Installed. The frame is starting and shows a welcome page.'); haveCopy = false; await reconnect(); }
+  if (await withLoader('Installing…', async (f, step, progress) => { if (f.kind !== 'stock') throw new Error('This frame does not have its original software any more. Please check it again.'); await f.install(progress); })) { haveCopy = false; await reconnect(); if (frame.client) notice('Installed. The frame now draws its welcome page, which takes about 20 seconds.'); }
 });
 $('#sw-update').onclick = guard(async () => { if (await withLoader('Updating…', (f, step, progress) => f.update(progress))) { await reconnect(); if (frame.client) notice(frame.info.build === build ? 'Updated. The photos are still on the frame.' : 'The frame went back to its previous software. Please try again.', frame.info.build !== build); } });
 $('#sw-restore').onchange = guard(async e => {

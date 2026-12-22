@@ -54,7 +54,7 @@ test('crop: always inside the picture, right shape', () => {
     assert.ok(Math.abs(r.w / r.h - tw / th) < 1e-9);
     const s = settle(iw, ih, tw, th, { cx, cy: cx, zoom }), q = cropRect(iw, ih, tw, th, s); assert.ok(Math.abs(q.x - r.x) < 1e-6 && Math.abs(q.y - r.y) < 1e-6);
   }
-  const fit = cropRect(1000, 200, 400, 300, { fit: true }); assert.ok(fit.x === 0 && fit.w === 1000 && fit.y < 0 && fit.h === 750);   // whole photo, border above and below
+  const fit = cropRect(1000, 200, 400, 300, { fit: true }); const k = 400 / fit.w; assert.ok(Math.abs(-fit.x * k - 10) < 1e-9 && Math.abs((1000 - fit.x) * k - 390) < 1e-9 && fit.y < 0 && Math.abs(fit.w / fit.h - 4 / 3) < 1e-9);   // whole photo inside the part that the case leaves free
 });
 test('automatic crop keeps faces in view', () => {
   const inView = (r, f) => f.x >= r.x && f.y >= r.y && f.x + f.w <= r.x + r.w && f.y + f.h <= r.y + r.h;

@@ -27,12 +27,17 @@ export async function loadPhoto(file, jobs) {
   const c = canvas(w, h), g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);             // transparent pictures get a white background
   g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h); src.close();
-  const p = { name: file.name.replace(/\.[^.]*$/, ''), taken: takenDate(bytes) || Math.floor((file.lastModified || 0) / 1000), src: c, w, h, faces: [], rot: 0, border: WHITE, look: { ...LOOK } };
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); if (!blob) throw new Error('There is not enough memory for this photo.');
+  const p = { name: file.name.replace(/\.[^.]*$/, ''), taken: takenDate(bytes) || Math.floor((file.lastModified || 0) / 1000), src: null, blob, w, h, faces: [], rot: 0, border: WHITE, look: { ...LOOK } };
   try { p.faces = await findFacesIn(c, jobs); } catch { /* cropping works without faces */ }
   p.shape = bestShape(w, h);
   recrop(p);
   return p;
 }
+/** Decoded photos need up to 20 MB each, so only those being worked on stay decoded. */
+export async function thaw(p) { if (!p.src) { const b = await createImageBitmap(p.blob); if (p.src) b.close(); else p.src = b; } }
+export function freeze(p) { p.src?.close(); p.src = null; }
+
 async function findFacesIn(c, jobs) {
   const k = 640 / Math.max(c.width, c.height), w = Math.round(c.width * k), h = Math.round(c.height * k), W = Math.ceil(w / 32) * 32, H = Math.ceil(h / 32) * 32;
   const s = canvas(W, H), g = s.getContext('2d', { willReadFrequently: true });
