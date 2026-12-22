@@ -214,6 +214,7 @@ let galleryRun = 0;
 async function refreshGallery() {
   const box = $('#gallery'), run = ++galleryRun; if ($('#tab-frame').hidden) return;
   if (!frame.client) { box.replaceChildren(el('p', { className: 'hint', textContent: 'Connect the frame to see its photos.' })); return; }
+  if (!box.children.length || !box.querySelector('.item')) box.replaceChildren(el('p', { className: 'hint', textContent: 'Reading the photos from the frame…' }));
   try {
     const c = frame.client; photos = await c.list(); if (run !== galleryRun) return;
     box.replaceChildren(...photos.map(card)); if (!photos.length) box.append(el('p', { className: 'hint', textContent: 'There are no photos on the frame yet.' }));
@@ -274,7 +275,7 @@ async function withLoader(first, job) {
   if (!port) { const known = await serial.getPorts(); port = known.length === 1 ? known[0] : null; }
   if (!port) port = await choosePort('For a frame with its original software: hold the button down, plug in the cable, and let go after two seconds. Then choose it here.');
   if (!port) return;
-  flashing = true; await drop(); lastPort = port;
+  $('#notice').hidden = true; flashing = true; await drop(); lastPort = port;
   const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, progress = p => { bar.value = p; };
   const controls = $$('#tab-software button, #tab-software input, #tab-software .button'); controls.forEach(b => { b.disabled = true; b.inert = true; });
   box.hidden = false; step(first); progress(0);

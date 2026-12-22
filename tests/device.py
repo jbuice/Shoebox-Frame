@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """End-to-end tests against the real test unit (identified by MAC; no other unit is touched).
 
-  device.py storage | schedule | panel | sleep | wake | drift | battery | crash [...]      each part takes about a minute, drift takes six
+  device.py storage | schedule | panel | sleep | wake | drift | full | battery | crash [...]      each part takes about a minute, drift six, full four
 
 Photos already on the frame are kept: the tests delete only what they uploaded. "clear" is tested only on an empty frame."""
 import os, struct, sys, time, zlib
@@ -181,6 +181,25 @@ def sleep():
     p.delete(a); p.delete(b); p.wait_idle()
 
 
+def full():
+    """fill the frame completely; only on an empty frame, about four minutes"""
+    p = pp_session.connect(); p.wait_idle(); i = p.info(); n = i["slots"]
+    check(i["photos"] == 0, "frame is empty, so this test may fill and clear it")
+    f = [bytearray(pattern(k)) for k in ("bars", "check")]; t = time.time(); crc = {}
+    for k in range(n):
+        g = f[k % 2]; struct.pack_into("<I", g, 0, k); crc[p.upload(bytes(g), "Photo %d with a rather long title, as families like them" % k)] = zlib.crc32(g)
+    log("%d photos in %.0f s" % (n, time.time() - t))
+    refuses(p, 4, 0x10, struct.pack("<IIIIBBB", 30000, 0, 0, 0, 0, 0, 0), "one more photo")
+    l = p.list(); check([x["id"] for x in l] == list(crc) and all(x["crc"] == crc[x["id"]] for x in l), "all %d listed in order" % n)
+    check(all(zlib.crc32(p.read(x)) == crc[x] for x in list(crc)[::37]), "samples read back")
+    ids = list(crc)[::-1]; p.reorder(ids); check([x["id"] for x in p.list()] == ids, "all reordered")
+    p.wait_idle(); p.settings(interval=3600); p.test(8, 30); p.test(2, 2); p.close(); time.sleep(27)
+    p = pp_session.connect(60); z = p.info()["sleep"]
+    check(z["awake_ms"] - z["light_ms"] < 2500, "a full frame changes its picture on battery with %.2f s of processor time" % ((z["awake_ms"] - z["light_ms"]) / 1000))
+    check(p.info()["photos"] == n, "nothing lost over sleep"); p.wait_idle()
+    p.settings(interval=86400); t = time.time(); p.clear(); check(p.info()["photos"] == 0, "cleared in %.1f s" % (time.time() - t)); p.wait_idle()
+
+
 def tick(p):
     """computer time minus frame time, to a few milliseconds: watch the frame's seconds change"""
     last = p.info()["time"]
@@ -272,5 +291,5 @@ def crash():
 if __name__ == "__main__":
     for part in sys.argv[1:] or ["storage", "schedule", "panel", "sleep", "wake", "battery", "crash"]:
         log("==", part)
-        {"storage": storage, "schedule": schedule, "panel": panel, "sleep": sleep, "wake": wake, "drift": drift, "battery": battery, "crash": crash}[part]()
+        {"storage": storage, "schedule": schedule, "panel": panel, "sleep": sleep, "wake": wake, "drift": drift, "full": full, "battery": battery, "crash": crash}[part]()
     print("DEVICE TESTS PASSED")

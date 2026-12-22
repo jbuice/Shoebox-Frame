@@ -59,8 +59,9 @@ export class FrameClient {
   }
   /** The connection is gone: fail the running and all later requests. */
   close(err = new Error('The frame was disconnected.')) { this.closed = err; if (this.waiting) { this.waiting.fail(err); this.waiting = null; } }
-  request(type, payload, timeout = 4000) {   // one at a time, in order
-    const run = this.queue.then(() => this._request(type, payload, timeout));
+  request(type, payload, timeout = 2500) {   // one at a time, in order
+    const again = !(type === C.END || type === C.DELETE || (type === C.SHOW && payload[0]));   // doing it twice changes nothing
+    const run = this.queue.then(() => this._request(type, payload, timeout).catch(e => { if (again && e instanceof NoAnswer) return this._request(type, payload, timeout); throw e; }));
     this.queue = run.catch(() => {});
     return run;
   }

@@ -34,7 +34,7 @@ frame. A damaged request gets no answer: repeat it after a timeout. The frame dr
 | 20 | LIST | start u16 | total u16, start u16, n u8, n × (id u32, crc u32, taken u32, added u32, orientation u8, flags u8, title length u8, title) |
 | 21 | READ | id u32, offset u32, length u16 (≤ 4096) | data |
 | 30 | DELETE | id u32 | |
-| 31 | REORDER | all ids in the new order, u32 each | |
+| 31 | REORDER | ids in the new order, u32 each; photos not named follow after them | |
 | 32 | CLEAR | the text `ERASE-ALL-PHOTOS` | |
 | 40 | SHOW | what u8 (0 photo id, 1 next, 2 previous, 3 info page), id u32 | |
 | 50 | SETTINGS | lines `key=value` separated by `\n`; all or nothing | JSON like INFO |

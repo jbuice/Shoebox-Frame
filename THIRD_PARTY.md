@@ -24,3 +24,6 @@ This project is MIT licensed (see LICENSE), except the files listed here. Full t
 
 ## Only read for hardware facts, no code taken
 - picpak-tesserae-client (AGPL-3.0) and picpak-ble (MIT).
+
+## Pictures in the user guide
+Astronaut: NASA, public domain. Coffee (Rachel Michetti), cat (Stefan van der Walt) and rocket (SpaceX): CC0. All from scikit-image.

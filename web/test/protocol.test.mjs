@@ -57,7 +57,9 @@ test('upload, read back, refusal, lost connection', async () => {
   assert.deepEqual(Buffer.from(await c.read(id)), f);
   await assert.rejects(c.remove(9), e => e instanceof FrameRefused && e.status === 3 && e.message === 'no such photo');
   fake.lie = true; await assert.rejects(c.upload(f), /did not arrive correctly/); fake.lie = false;
-  const q = fake({ mute: 1 }).c, r = q.request(1, undefined, 50); await assert.rejects(r, NoAnswer);
+  await assert.rejects(fake({ mute: 2 }).c.request(0x51, new Uint8Array(12), 50), NoAnswer);
+  assert.equal((await fake({ mute: 1 }).c.request(0x51, new Uint8Array(12), 50)).length, 4);            // a lost request is repeated
+  await assert.rejects(fake({ mute: 1 }).c.request(0x12, undefined, 50), NoAnswer);                       // but not one that would act twice
   const g = fake({ mute: 9 }).c, s = g.request(1); setTimeout(() => g.close()); await assert.rejects(s, /disconnected/); await assert.rejects(g.request(1), /disconnected/);
 });
 

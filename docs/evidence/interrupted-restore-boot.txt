@@ -1,0 +1,21 @@
+# Boot after a restore that was cut off part way: program slot 1 is destroyed, the bootloader starts slot 0 by itself
+ESP-ROM:esp32c3-api1-20210207
+Build:Feb  7 2021
+rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+Saved PC:0x40383758
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fcd5820,len:0x113c
+load:0x403cbf10,len:0x9e8
+load:0x403ce710,len:0x2fdc
+entry 0x403cbf10
+E (15) esp_image: image at 0x1d0000 has invalid magic byte (nothing flashed here?)
+E (15) boot: OTA app partition slot 1 is not bootable
+I (62) cpu_start: Unicore app
+I (71) cpu_start: Pro cpu start user code
+I (71) cpu_start: cpu freq: 160000000 Hz
+I (71) app_init: Application information:
+I (71) app_init: Project name:     picpak_family
+I (71) app_init: App version:      1.0.0
+I (71) app_init: ELF file SHA256:  bd5df23e9...
+I (71) app_init: ESP-IDF:          v5.5.7

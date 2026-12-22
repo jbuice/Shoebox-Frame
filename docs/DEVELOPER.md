@@ -39,8 +39,9 @@ Pins are in `fw/main/board.h`. Facts worth knowing:
 - Never set `RTC_CNTL_FORCE_DOWNLOAD_BOOT`: it survives a reset, and with a battery connected the frame stays in the loader.
 
 ## Firmware
-- `store_core.c`: photo store in 32 KiB slots, 404 of them; the index is a log in 16 sectors. A photo is written, read back,
-  checked, and only then entered in the index, so a power cut never leaves half a photo. Slots are used in turn (wear).
+- `store_core.c`: photo store in 32 KiB slots, 404 of them; the viewing order is a log in 16 sectors. A
+  photo is written, read back and checked, and its header is written last, so a power cut never leaves half a photo. Slots are
+  used in turn (wear).
 - `schedule_core.h`: when the picture changes. Off, 1, 2, 4, 6 hours, daily. The rhythm is fixed: neither the button nor
   choosing a photo in the page moves the next automatic change. "Daily" uses the computer's time, sent at every connection
   together with the next daylight saving change. Without a clock (never connected since the battery was empty) it means every 24 h.
