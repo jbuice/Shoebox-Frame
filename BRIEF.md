@@ -72,3 +72,10 @@ family members, simple, with screenshots of the page; DEVELOPER.md; PROTOCOL.md;
 NEEDS_JT.md), and a final docs/REPORT.md: what works (tested on hardware, with evidence), what is untested, known
 limits. Commit to a local git repo in ~/workspace/projects/picpak as you go (small commits). Take the time to do it
 well; test on the real unit.
+
+## AMENDMENT 1 (J.T., 2026-12-22 22:40Z) - binding, overrides the auto-advance example above
+Auto-advance (rotate to the next photo) options must be exactly: OFF, every 1 hour, 2 hours, 4 hours, 6 hours,
+Daily. Selectable in the web page settings, stored on the device, survives reboots and firmware updates. "Daily":
+let the owner pick the time of day if practical (the device has no clock: set it from the PC's time when connected
+and keep it with the RTC across deep sleep; document drift). Timer wake from deep sleep on battery; a button press
+does not reset the schedule unless you document why it should. Add a unit/hardware test for the setting round-trip.
