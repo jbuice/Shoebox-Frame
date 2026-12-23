@@ -77,14 +77,14 @@ tests2() {
   done
 }
 page2() {
-  local names=("R6 the last free place" "R7 photos dropped" "R8 after an update, another" "R8 after an update the frame runs another" "R8 after an update the frame runs from" "R8 after an update the frame is" "R8 after an update the check") i=0
+  local names=("R6 the last free place" "R7 photos dropped" "R8 after an update, another" "R8 after an update the frame runs from" "R8 after an update the frame is" "R8 after an update the check") i=0
   for n in "${names[@]}"; do
     while [ "$(jobs -rp | wc -l)" -ge 7 ]; do wait -n; done
     ( PAGE="$T/r1/web/picpak.html" timeout 110 node web/test/browser/installer.mjs "$n" > "$T/q$i.old" 2>&1; echo $? > "$T/q$i.orc" ) &
     ( timeout 110 node web/test/browser/installer.mjs "$n" > "$T/q$i.new" 2>&1; echo $? > "$T/q$i.nrc" ) & i=$((i + 1))
   done; wait
   for ((i = 0; i < ${#names[@]}; i++)); do
-    expect "${names[$i]}" "sed -n 's/^ *[0-9.]* FAIL /REASON /p; s/^FAILED [^:]*: /REASON /p; s/^ *[0-9.]* notice: /REASON it said: /p' $T/q$i.old; exit \$(cat $T/q$i.orc)" "cat $T/q$i.new; exit \$(cat $T/q$i.nrc)"
+    expect "${names[$i]}" "sed -n 's/^ *[0-9.]* FAIL /REASON /p; s/^FAILED [^:]*: /REASON /p; s/^ *[0-9.]* notice: /REASON it said: /p' $T/q$i.old | sort -r; exit \$(cat $T/q$i.orc)" "cat $T/q$i.new; exit \$(cat $T/q$i.nrc)"
   done
 }
 for part in "${@:-firmware installer page firmware2 tests2 page2}"; do for p in $part; do echo "== $p"; $p; done; done

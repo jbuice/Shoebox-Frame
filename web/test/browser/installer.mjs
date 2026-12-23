@@ -44,8 +44,8 @@ async function afterUpdate(on, says, re, what, other = false) {
   a.build = await t.page.evaluate(() => JSON.parse(document.querySelector('#fw-manifest').textContent).app.build); await t.page.evaluate(m => localStorage.setItem('picpak.frames', m), B); await t.ctl.unplug(0); await t.ctl.pick(1);
   await t.look(); await t.page.setInputFiles('#sw-have', bin('x.bin', image)); await t.ready(); await t.page.click('#sw-install'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => /Installed/.test(document.querySelector('#notice span').textContent)); check(true, 'installed: ' + await t.notice());
   await t.software(); await t.page.click('#sw-check'); await t.page.waitForSelector('#sw-ours:not([hidden])', { timeout: 30000 }); await t.page.evaluate(() => { document.querySelector('#notice span').textContent = ''; });
-  a.says = says?.(a); const n = b.app.log.length; await t.page.click('#sw-update'); if (other) { await t.wait(() => !document.querySelector('#sw-progress').hidden); await t.ctl.plug(0); }
-  await t.wait(s => new RegExp(s).test(document.querySelector('#notice span').textContent), re, 60000); check(true, what + ': ' + await t.notice()); if (says) { check(!/Updated/.test(await t.notice()), 'not called a success'); return; }
+  a.says = says?.(a); const n = b.app.log.length; await t.page.click('#sw-update'); if (other) { await t.wait(() => !document.querySelector('#sw-progress').hidden); await t.busy(); await t.ctl.plug(0); }      // just when the first one starts again
+  await t.wait(s => new RegExp(s).test(document.querySelector('#notice span').textContent), re, 45000); check(true, what + ': ' + await t.notice()); if (says) { check(!/Updated/.test(await t.notice()), 'not called a success'); return; }
   check((await t.text('#frame-id')).includes(A), 'the frame that was updated is connected again, not the other known one'); check(!b.app.log.slice(n).some(x => x !== 1), 'the other frame was asked who it is, nothing else');
 }
 
