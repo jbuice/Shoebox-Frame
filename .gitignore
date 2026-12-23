@@ -13,3 +13,6 @@ build_*.stderr
 web/heic-wasm/target/
 backup_stock.sh
 fw/build-*/
+
+# what belongs to the owner of the test unit: tests/owner.py
+owner-photos*/
