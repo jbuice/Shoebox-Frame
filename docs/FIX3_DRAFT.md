@@ -119,6 +119,8 @@ Most of these were found by the simulated board, above all by its random lives, 
   anything any more, until the frame was unplugged. 1.2.0 did that too (story `months`, 60 days: it stops on day 26).
 - **A worn-out sector of the photo index.** In 1.2.0, one of the 16 sectors that takes nothing any more left up to 51 deleted photos in the memory for good, or "Delete all" was refused again and again. Now one or two changes
   fail, then its pair is left out, also if the frame sleeps right after the failure (story `worn`, every one of the 16).
+- **A gap in the first version of the fix for S2:** the list is written twice, and if only one of the two copies was taken the frame answered "data check failed", which says that nothing has changed. Now it says
+  "flash error": the change may have happened. The page then reads the list again (`test_store3 life`, page test "S8 a change that ends with …").
 - **Three gaps in the first version of the fix for S3**, found by thousands of random lives: on the cable of a computer that is switched off the limit of 8 crashes did not hold, and the frame would have gone on restarting on its
   battery (story `crash`, "on a dead cable"). And if the button could not be switched on for the wake-up, every power failure counted one crash more, until safe mode ended the planned changes although nothing else was wrong
   (story `nowake`). And if neither the button nor the timer could be switched on, a press of 50 ms was not noticed.
