@@ -1,0 +1,18 @@
+   0.0 commit 05549c4, tests/device.py a80bd52fe276 2026-12-23 07:45 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.2.0-bench1, build 1c5675495, runs from ota_1, BENCH PROGRAM
+   0.0 that is fw/build-bench/picpak_family.bin, SHA-256 b56a2a19263af45b2da2291e98c0a8fee1f0b1bfeab625008cbcf7ab1033cf62
+   0.0 == full
+   0.0 ok   MAC is the test unit
+   0.0 ok   photo memory and settings in order, version confirmed
+   0.0 ok   frame is empty, so this test may fill and clear it
+  83.7 404 photos in 84 s
+  83.7 ok   one more photo refused (full: frame is full)
+  83.7 ok   all 404 listed in order
+ 103.0 ok   all 404 read back
+ 103.1 ok   all reordered
+ 131.1 ok   a full frame changes its picture on battery with 0.80 s of processor time
+ 131.1 ok   nothing lost
+ 146.9 ok   deleted from the list in 0.1 s
+ 260.8 ok   all erased after 114 s
+ 260.9 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: full

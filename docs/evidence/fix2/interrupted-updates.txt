@@ -1,0 +1,74 @@
+   0.0 commit 05549c4, tests/device.py a80bd52fe276 2026-12-23 08:05 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.2.0, build e48b8290e, runs from ota_0
+   0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c
+   0.0 ok   our software e48b8290e runs from ota_0
+   1.0 ok   before: build e48b8290e runs from ota_0, 3 photos byte for byte, order, settings and time zone as before
+   1.0 $ ppflash.mjs info --stay
+   1.7 $ ppflash.mjs run
+   2.7 ok   after a look: build e48b8290e runs from ota_0, 3 photos byte for byte, order, settings and time zone as before
+   2.7 $ ppflash.mjs update --cut 0x1d0000:erase
+          running now: {"slot":0,"build":"e48b8290e","confirmed":true,"version":"1.2.0"}
+            RESET while 0x1d0000 is written (erase), 5.5 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (94) boot: Loaded app from partition at offset 0x50000
+          I (104) app_init: Project name:     picpak_family
+          I (104) app_init: App version:      1.2.0
+          I (104) app_init: ELF file SHA256:  e48b8290e...
+          I (113) app: PICPAK family firmware 1.2.0, start by reset
+          I (154) store: 3 photos, 404 slots, 0 to erase
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":0,"seq":9,"state":2,"slot":0},{"sector":1,"seq":8,"state":2,"slot":1}]}
+  11.4 ok   cut at 0x1d0000:erase; something started, USB and loader reachable
+  11.4 $ ppflash.mjs run
+  12.4 ok   after the cut: build e48b8290e runs from ota_0, 3 photos byte for byte, order, settings and time zone as before
+  12.4 $ ppflash.mjs update --cut 0x1d0000:0.5
+          running now: {"slot":0,"build":"e48b8290e","confirmed":true,"version":"1.2.0"}
+            RESET while 0x1d0000 is written (0.5), 8.2 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (71) boot: Loaded app from partition at offset 0x50000
+          I (80) app_init: Project name:     picpak_family
+          I (80) app_init: App version:      1.2.0
+          I (81) app_init: ELF file SHA256:  e48b8290e...
+          I (89) app: PICPAK family firmware 1.2.0, start by reset
+          I (130) store: 3 photos, 404 slots, 0 to erase
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":0,"seq":9,"state":2,"slot":0},{"sector":1,"seq":8,"state":2,"slot":1}]}
+  23.9 ok   cut at 0x1d0000:0.5; something started, USB and loader reachable
+  23.9 $ ppflash.mjs run
+  24.9 ok   after the cut: build e48b8290e runs from ota_0, 3 photos byte for byte, order, settings and time zone as before
+  24.9 $ ppflash.mjs update --cut 0x1d0000:0.9
+          running now: {"slot":0,"build":"e48b8290e","confirmed":true,"version":"1.2.0"}
+            RESET while 0x1d0000 is written (0.9), 9.2 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (71) boot: Loaded app from partition at offset 0x50000
+          I (80) app_init: Project name:     picpak_family
+          I (80) app_init: App version:      1.2.0
+          I (81) app_init: ELF file SHA256:  e48b8290e...
+          I (89) app: PICPAK family firmware 1.2.0, start by reset
+          I (130) store: 3 photos, 404 slots, 0 to erase
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":0,"seq":9,"state":2,"slot":0},{"sector":1,"seq":8,"state":2,"slot":1}]}
+  37.4 ok   cut at 0x1d0000:0.9; something started, USB and loader reachable
+  37.4 $ ppflash.mjs run
+  38.4 ok   after the cut: build e48b8290e runs from ota_0, 3 photos byte for byte, order, settings and time zone as before
+  38.4 $ ppflash.mjs update --cut 0x4a000:erase
+          running now: {"slot":0,"build":"e48b8290e","confirmed":true,"version":"1.2.0"}
+            RESET while 0x4a000 is written (erase), 10.5 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (75) boot: Loaded app from partition at offset 0x50000
+          I (84) app_init: Project name:     picpak_family
+          I (85) app_init: App version:      1.2.0
+          I (85) app_init: ELF file SHA256:  e48b8290e...
+          I (93) app: PICPAK family firmware 1.2.0, start by reset
+          I (134) store: 3 photos, 404 slots, 0 to erase
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":0,"seq":9,"state":2,"slot":0}]}
+  52.2 ok   cut at 0x4a000:erase; something started, USB and loader reachable
+  52.2 $ ppflash.mjs run
+  53.2 ok   after the cut: build e48b8290e runs from ota_0, 3 photos byte for byte, order, settings and time zone as before
+  53.2 $ ppflash.mjs update --app fw/build-bad/picpak_family.bin
+          running now: {"slot":0,"build":"e48b8290e","confirmed":true,"version":"1.2.0"}
+          written, has to run next: {"slot":1,"build":"75cc88592"}
+  69.1 ok   after an update to a program that crashes at once: build e48b8290e runs from ota_0, 3 photos byte for byte, order, settings and time zone as before
+  69.1 $ ppflash.mjs update
+          running now: {"slot":0,"build":"e48b8290e","confirmed":true,"version":"1.2.0"}
+          written, has to run next: {"slot":1,"build":"e48b8290e"}
+  87.0 ok   after a complete update: build e48b8290e runs from ota_1, 3 photos byte for byte, order, settings and time zone as before
+  87.8 ok   own photos and settings removed again
+INTERRUPTED WRITES: PASSED (updates)

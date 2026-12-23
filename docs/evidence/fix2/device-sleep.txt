@@ -1,0 +1,14 @@
+   0.0 commit 13a7d63, tests/device.py 6bfb2495468f 2026-12-23 07:30 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.2.0-bench1, build 1c5675495, runs from ota_1, BENCH PROGRAM
+   0.0 that is fw/build-bench/picpak_family.bin, SHA-256 b56a2a19263af45b2da2291e98c0a8fee1f0b1bfeab625008cbcf7ab1033cf62
+   0.0 == sleep
+   0.0 ok   MAC is the test unit
+   0.0 ok   photo memory and settings in order, version confirmed
+  19.0 ok   asleep: USB device gone after 0.0 s
+  64.3 ok   stays asleep although a computer is connected, until the timer (45 s) wakes it after 45.3 s
+  82.7 {'lines': 0, 'lines_driven': 2, 'check_us': 135, 'boot_ms': 33, 'wakes': 1, 'cal_sleep': 3621519, 'cal_cold': 3607258, 'fix_ms': -177, 'log': [['reset', 0, 20210, 0, 1]]}
+  82.7 ok   timer changes the picture
+  82.7 clock after sleep off by -1 s
+  82.7 ok   clock kept through deep sleep
+ 101.8 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: sleep

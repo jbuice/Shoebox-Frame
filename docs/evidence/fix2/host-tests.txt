@@ -1,0 +1,59 @@
+# 2026-12-23T07:23Z commit 13a7d63, program 1ab7abcf4a6f99e0, page 594c7d44e52130a4: fw/test/run.sh
+  wear after 240 times upload, empty, restart: slots 20..21 erases
+  wear after 600 uploads: slots 49..52 erases, index 112..113
+store ok
+clock ok
+rules ok
+  708 power cuts survived
+proto ok
+  a fault at each of 32 accesses during a trial, three kinds: 46 confirmed after a retry, 50 went back or restarted; settings never lost
+  loader record unreadable or odd, confirming fails, photo memory broken: never taken for confirmed
+  a failed or silently lost saving is noticed; unreadable settings are never written over
+  no settings yet, settings of version 1.0 and of today are accepted; any other length is not
+  an unreadable program identity does not reset the crash count
+health ok
+  708 power cuts survived
+  the review's probes (1,2,1 - 1,3,1 twice - reorder) and the rules for button, page and info page
+  a damaged photo is passed over and tried again later
+  a deleted photo on the screen, a failing panel and a failing record: remembered over restarts until a drawing has succeeded
+  wear: 1600 picture changes erased each of the 16 index sectors 200..200 times and the photos 0 times.
+  One change every hour for 10 years: 10950 erasures per sector (the chip is rated for 100,000)
+rounds ok
+schedule ok
+  seed 7: 1960 drawings in 404 rounds, 115 by name or again; 262 uploads, 225 deletions, 55 reorders, 448 starts, 297 power cuts (51 between the end of a drawing and its record), 54 panel failures
+  seed 6: 1603 drawings in 205 rounds, 102 by name or again; 252 uploads, 204 deletions, 33 reorders, 381 starts, 236 power cuts (37 between the end of a drawing and its record), 33 panel failures
+  seed 3: 2455 drawings in 384 rounds, 228 by name or again; 254 uploads, 231 deletions, 52 reorders, 507 starts, 341 power cuts (65 between the end of a drawing and its record), 66 panel failures
+  seed 1: 2174 drawings in 463 rounds, 163 by name or again; 271 uploads, 237 deletions, 40 reorders, 463 starts, 312 power cuts (49 between the end of a drawing and its record), 72 panel failures
+  seed 4: 2351 drawings in 324 rounds, 188 by name or again; 291 uploads, 249 deletions, 50 reorders, 490 starts, 330 power cuts (60 between the end of a drawing and its record), 69 panel failures
+radio check ok
+  seed 5: 2189 drawings in 434 rounds, 175 by name or again; 264 uploads, 214 deletions, 49 reorders, 512 starts, 326 power cuts (64 between the end of a drawing and its record), 60 panel failures
+  seed 8: 2111 drawings in 374 rounds, 141 by name or again; 253 uploads, 232 deletions, 41 reorders, 432 starts, 289 power cuts (56 between the end of a drawing and its record), 64 panel failures
+  seed 2: 2470 drawings in 377 rounds, 201 by name or again; 296 uploads, 258 deletions, 74 reorders, 477 starts, 331 power cuts (52 between the end of a drawing and its record), 75 panel failures
+  1224 power cuts survived
+  1882 power cuts survived
+  41 reads of the start-up scan failed one at a time: 41 mounts refused, no photo lost
+  41 reads of the start-up scan disturbed one at a time: 0 mounts refused, no photo lost
+  427 runs with one failing flash access each: nothing lost, nothing half cleared
+  a deleted photo leaves no bytes behind, its neighbours are untouched
+  128 uploads with one failed reading, deleted, restarted: no copy left behind
+  erasing cut off at any sector, header damaged in three ways: erased to the last byte after the restart, or not deleted at all
+  170 headers with a bit that is always read wrong, frame full: nothing erased, nothing overwritten
+  deleting that fails at any step: ids are never used twice
+store faults ok
+ALL HOST TESTS PASSED
+exit code 0
+
+# longer random runs: test_round SEED 6000
+  seed 101: 2293 drawings in 400 rounds, 125 by name or again; 381 uploads, 342 deletions, 55 reorders, 627 starts, 400 power cuts (53 between the end of a drawing and its record), 59 panel failures
+  seed 102: 3219 drawings in 723 rounds, 227 by name or again; 403 uploads, 369 deletions, 72 reorders, 700 starts, 470 power cuts (81 between the end of a drawing and its record), 97 panel failures
+  seed 103: 3424 drawings in 639 rounds, 255 by name or again; 431 uploads, 375 deletions, 75 reorders, 732 starts, 495 power cuts (89 between the end of a drawing and its record), 108 panel failures
+  seed 104: 3372 drawings in 615 rounds, 253 by name or again; 411 uploads, 365 deletions, 74 reorders, 720 starts, 476 power cuts (97 between the end of a drawing and its record), 94 panel failures
+  seed 105: 3340 drawings in 610 rounds, 239 by name or again; 430 uploads, 317 deletions, 75 reorders, 729 starts, 475 power cuts (82 between the end of a drawing and its record), 95 panel failures
+  seed 106: 3423 drawings in 635 rounds, 250 by name or again; 412 uploads, 357 deletions, 76 reorders, 726 starts, 464 power cuts (80 between the end of a drawing and its record), 124 panel failures
+  seed 107: 2982 drawings in 474 rounds, 197 by name or again; 397 uploads, 380 deletions, 66 reorders, 654 starts, 425 power cuts (61 between the end of a drawing and its record), 91 panel failures
+  seed 108: 3586 drawings in 498 rounds, 289 by name or again; 441 uploads, 384 deletions, 96 reorders, 711 starts, 458 power cuts (96 between the end of a drawing and its record), 121 panel failures
+  seed 109: 3527 drawings in 605 rounds, 273 by name or again; 424 uploads, 344 deletions, 86 reorders, 731 starts, 473 power cuts (95 between the end of a drawing and its record), 93 panel failures
+  seed 110: 3626 drawings in 540 rounds, 276 by name or again; 420 uploads, 365 deletions, 100 reorders, 719 starts, 486 power cuts (91 between the end of a drawing and its record), 102 panel failures
+  seed 111: 3174 drawings in 571 rounds, 222 by name or again; 393 uploads, 346 deletions, 68 reorders, 725 starts, 460 power cuts (85 between the end of a drawing and its record), 83 panel failures
+  seed 112: 3931 drawings in 605 rounds, 332 by name or again; 403 uploads, 348 deletions, 104 reorders, 776 starts, 537 power cuts (109 between the end of a drawing and its record), 109 panel failures
+  100 more seeds (201 to 300) of 6000 events, all passed: 324418 drawings in 59001 rounds, 24041 by name or again; 41016 uploads, 35424 deletions, 8065 reorders, 69971 starts, 45913 power cuts (7902 between the end of a drawing and its record)

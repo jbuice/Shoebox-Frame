@@ -1,0 +1,48 @@
+# 2026-12-23T07:20Z commit 13a7d63, program 1ab7abcf4a6f99e0, page 594c7d44e52130a4: fw/build.sh
+  wear after 240 times upload, empty, restart: slots 20..21 erases
+  wear after 600 uploads: slots 49..52 erases, index 112..113
+store ok
+clock ok
+  708 power cuts survived
+rules ok
+  708 power cuts survived
+proto ok
+  a fault at each of 32 accesses during a trial, three kinds: 46 confirmed after a retry, 50 went back or restarted; settings never lost
+  loader record unreadable or odd, confirming fails, photo memory broken: never taken for confirmed
+  a failed or silently lost saving is noticed; unreadable settings are never written over
+  no settings yet, settings of version 1.0 and of today are accepted; any other length is not
+  an unreadable program identity does not reset the crash count
+health ok
+  the review's probes (1,2,1 - 1,3,1 twice - reorder) and the rules for button, page and info page
+  a damaged photo is passed over and tried again later
+  a deleted photo on the screen, a failing panel and a failing record: remembered over restarts until a drawing has succeeded
+  wear: 1600 picture changes erased each of the 16 index sectors 200..200 times and the photos 0 times.
+  One change every hour for 10 years: 10950 erasures per sector (the chip is rated for 100,000)
+rounds ok
+schedule ok
+  seed 6: 1603 drawings in 205 rounds, 102 by name or again; 252 uploads, 204 deletions, 33 reorders, 381 starts, 236 power cuts (37 between the end of a drawing and its record), 33 panel failures
+  seed 1: 2174 drawings in 463 rounds, 163 by name or again; 271 uploads, 237 deletions, 40 reorders, 463 starts, 312 power cuts (49 between the end of a drawing and its record), 72 panel failures
+  seed 8: 2111 drawings in 374 rounds, 141 by name or again; 253 uploads, 232 deletions, 41 reorders, 432 starts, 289 power cuts (56 between the end of a drawing and its record), 64 panel failures
+  1224 power cuts survived
+  seed 7: 1960 drawings in 404 rounds, 115 by name or again; 262 uploads, 225 deletions, 55 reorders, 448 starts, 297 power cuts (51 between the end of a drawing and its record), 54 panel failures
+radio check ok
+  seed 3: 2455 drawings in 384 rounds, 228 by name or again; 254 uploads, 231 deletions, 52 reorders, 507 starts, 341 power cuts (65 between the end of a drawing and its record), 66 panel failures
+  seed 5: 2189 drawings in 434 rounds, 175 by name or again; 264 uploads, 214 deletions, 49 reorders, 512 starts, 326 power cuts (64 between the end of a drawing and its record), 60 panel failures
+  seed 2: 2470 drawings in 377 rounds, 201 by name or again; 296 uploads, 258 deletions, 74 reorders, 477 starts, 331 power cuts (52 between the end of a drawing and its record), 75 panel failures
+  seed 4: 2351 drawings in 324 rounds, 188 by name or again; 291 uploads, 249 deletions, 50 reorders, 490 starts, 330 power cuts (60 between the end of a drawing and its record), 69 panel failures
+  1882 power cuts survived
+  41 reads of the start-up scan failed one at a time: 41 mounts refused, no photo lost
+  41 reads of the start-up scan disturbed one at a time: 0 mounts refused, no photo lost
+  427 runs with one failing flash access each: nothing lost, nothing half cleared
+  a deleted photo leaves no bytes behind, its neighbours are untouched
+  128 uploads with one failed reading, deleted, restarted: no copy left behind
+  erasing cut off at any sector, header damaged in three ways: erased to the last byte after the restart, or not deleted at all
+  170 headers with a bit that is always read wrong, frame full: nothing erased, nothing overwritten
+  deleting that fails at any step: ids are never used twice
+store faults ok
+ALL HOST TESTS PASSED
+no radio or network code: exactly the 32 reviewed libraries, 347271 bytes, 4387 symbols looked at
+1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c  picpak_family.bin
+71ac55145399fb3a0376320e5140917931aaf094ea94eb79778076cc67a4de7c  link-audit.json
+3e7ec5536bc5dd9b76f0755a2a47d124fde62bcdf119345f7c44e525000dd9ec  manifest.json
+exit code 0

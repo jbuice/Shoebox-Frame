@@ -14,8 +14,8 @@ State of 2026-12-23, after fix round 2. What became of each finding: `FIX2_REPOR
    - a copy counts only if it equals the whole frame; loader and table are never written; doubtful start records stop everything
    - uploads without an answer are cleared up first; one photo is opened at a time; "Updated" only when the frame itself has said so
    - the reviewer's counterexamples are tests that fail on the code of fix round 1 and pass now
-4. **On the test frame**: rounds, faults, interrupted updates, going back and first installations, a real update from 1.1.0. They found one serious mistake of
-   this round (the panel driver never drew), now fixed.
+4. **On the test frame**: rounds, faults, interrupted updates, going back and first installations, a real update from 1.1.0. They found two serious mistakes of
+   this round (the panel driver never drew; a button press on battery could be lost), both fixed.
 
 ## Waiting for J.T. (NEEDS_JT.md)
 Chrome on Windows, the button with the cable unplugged, real photos on the screen, which side is up for upright photos, current

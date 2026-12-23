@@ -1,0 +1,4 @@
+running now: {"slot":1,"build":"5792cb6c7","confirmed":true,"version":"1.2.0-bench1"}
+MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+  0 %  6.9 s
+FAILED: Failed to write compressed data to flash after seq 46 failed with status 1,5

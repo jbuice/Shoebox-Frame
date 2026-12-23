@@ -1,7 +1,7 @@
 # Report
 
-State of 2026-12-23, after fix round 2. Firmware 1.2.0, build `@BUILD@`, program SHA-256 `@APP@`.
-Page `web/picpak.html`, SHA-256 `@PAGE@`. All hardware tests ran on
+State of 2026-12-23, after fix round 2. Firmware 1.2.0, build `e48b8290e`, program SHA-256 `1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c`.
+Page `web/picpak.html`, SHA-256 `594c7d44e52130a4002c5dac9309e77fc110f303d55a35de6eb53e544e917abe`. All hardware tests ran on
 the one test unit, AA:BB:CC:DD:EE:FF. What became of each finding of the second review: `FIX2_REPORT.md`; of the first: `FIX1_REPORT.md`.
 
 **How to read the evidence.** Files in `evidence/fix2/` belong to this version. Device logs name commit, files changed since, test script, program and
@@ -17,14 +17,14 @@ screen in both directions, and the current compared with the original software (
 ## What was tested on the real frame, version 1.2.0
 | What | Result | Evidence |
 |---|---|---|
-| **No repeats (A3)** | @DEVROUNDS@ | `device-rounds.txt` (bench) |
-| Update from the released version 1.1.0 | through the page, five photos, order and five settings unchanged, byte for byte. (Done with the first build of 1.2.0, `ae5f84f33`, whose panel driver was broken; installer and storage code are the same) | `device-migration-110-120.txt` |
+| **No repeats (A3)** | 16 picture changes by USB, button, timer and on battery, in order and mixed, with quick presses, one photo added, one deleted, a restart and a reset in the middle of drawing: no photo twice in a round, none left out | `device-rounds.txt` (bench) |
+| Update from version 1.1.0 | 1.1.0 really installed first, next to the original software; then the update through the page: five photos byte for byte, their order and five settings unchanged | `device-migration-110-120.txt` |
 | First installation | under the original loader; loader, table and the original program in the other half unchanged, read back byte by byte | `interrupted-original.txt` |
-| First installation cut off by a reset at @NCUT@ | the original V1.1.21 started each time, USB and loader reachable | `interrupted-original.txt` |
+| First installation cut off by a reset at four moments (three while the program was written, one while the start record was) | the original V1.1.21 started each time, USB and loader reachable | `interrupted-original.txt` |
 | First installation of a program that crashes | one try, then the loader started the original software by itself | `interrupted-original.txt` |
 | Update cut off by a reset at four moments; to a program that crashes; complete | the version before, or at the end the new one; three photos, order, settings and time zone unchanged each time | `interrupted-updates.txt` |
 | Going back, cut off in the photo area and while a program was written; then completed | our software started both times; at the end all 16 MiB identical to the backup | `interrupted-original.txt` |
-| Round trip through the page | @CYCLE@ | `page-cycle.txt` |
+| Round trip through the page | original software back in 3.2 min; a new copy in 2.2 min, byte for byte equal to the backup; installed, running and confirmed after 0.3 min; four wrong copies refused | `page-cycle.txt` |
 | Refresh fails, panel never answers | not called shown, drawn at the next try; after 77 s panel off and restart, then drawn | `device-doubts.txt` (bench) |
 | Restart at six moments while the list is written, and while a deleted photo is erased | the old list or the new one, photos whole; erasing goes on by itself | `device-doubts.txt` (bench) |
 | Settings or the loader's records cannot be read after the start | said so, nothing changed meanwhile, the owner's settings back by themselves | `device-doubts.txt` (bench) |
@@ -34,27 +34,27 @@ screen in both directions, and the current compared with the original software (
 | Deleted photo | 30 marks and the title found in the flash before, nothing after, in the whole photo area | `device-erased.txt` |
 | Deleted photo on the screen | replaced; also after a hard reset in the middle of drawing it | `device-offscreen.txt` (bench), `device-offscreen-release.txt` |
 | Low battery, failing measurement, button held at the start | no refresh without a good voltage measured right then | `device-lowbatt.txt` (bench) |
-| Stuck button | @STUCK@ | `device-stuck.txt` (bench) |
+| Stuck button | gave up after 9.9 s, slept without drawing, and the timer still woke it | `device-stuck.txt` (bench) |
 | Awake time per start | see Battery | `device-wake.txt` (bench) |
-| Deep sleep with a computer attached | @SLEEP@ | `device-sleep.txt` (bench) |
-| Full frame | @FULL@ | `device-full.txt` (bench) |
+| Deep sleep with a computer attached | USB gone at once, stayed asleep until its timer after 45.3 s, picture changed, clock within a second | `device-sleep.txt` (bench) |
+| Full frame | 404 photos listed, read back and reordered, the next one refused; a picture change on battery takes 0.80 s of processor time; all erased in 114 s | `device-full.txt` (bench) |
 | Rotation setting | exactly Off, 1, 2, 4, 6 h, Daily, each over a restart; clock changes; showing a photo does not move the plan | `device-schedule.txt` (bench) |
 | Panel, motion sensor | refresh 17.9 s; panel switched off and deaf in its sleep; sensor read back as off | `device-panel.txt`, `device-failures.txt` (bench) |
 | Crash guard | four crashes → safe mode, USB answers; a hang is ended by the watchdog | `device-crash.txt` (bench) |
 | Release has no test commands | 19 commands with the right token refused | `device-release.txt` |
 | Screen | upright, not mirrored, colours in the right places: your two photos, of version 1.0 | `../../jt_photo_bars.jpg`, `../../jt_photo_welcome.jpg` |
 
-(bench) = the same source built with fault injection, build `@BENCH@`. It is never part of the page. "Cut off" means a reset by the USB lines some
+(bench) = the same source built with fault injection, build `1c5675495`. It is never part of the page. "Cut off" means a reset by the USB lines some
 milliseconds after a write was begun, or when the library reported a certain progress. It is not a measured phase of the flash chip, and not a loss of power.
 In the round trip a normal download was used, the refused "copy of another frame" was this copy with a changed address, and the test suppressed the restart after going back.
 
 ## What was only tested without the frame
-- **Rounds**: @ROUNDS@. Between any two picture changes a round had no repeat and left nothing out, except photos whose refresh was cut off.
-- **Photo store**: @STORE@ simulated power cuts, reads that fail or lie once or for good, raw search of all slots for bytes of deleted photos (`host-tests.txt`).
+- **Rounds**: 120 random sequences on the real round and storage code: 381,628 drawings in 68,881 rounds, 48,105 uploads, 41,566 deletions, 9,406 new orders, 82,231 starts, 53,994 power cuts (9,355 of them between the end of a drawing and its record), and the reviewer's sequences (`host-tests.txt`). Between any two picture changes a round had no repeat and left nothing out, except photos whose refresh was cut off.
+- **Photo store**: 708 + 1,224 + 1,882 simulated power cuts, reads that fail or lie once or for good, raw search of all slots for bytes of deleted photos (`host-tests.txt`).
 - **Settings and confirmation**: a fault at every single access during a trial (`host-tests.txt`).
-- **Page unit tests**, @UNIT@ of them, with the installer running against a simulated flash and a simplified loader: installation, update and going back cut off at sampled
+- **Page unit tests**, 58 of them, with the installer running against a simulated flash and a simplified loader: installation, update and going back cut off at sampled
   moments (every small write; beginning, middle and end of long ones); something always starts (`page-unit-tests.txt`).
-- **Page in Chromium with simulated frames**: @BROWSER@ scenarios for the installer, uploads and frames that change places, a frame that loses requests, damaged photos, 60 photos
+- **Page in Chromium with simulated frames**: 19 scenarios for the installer, uploads and frames that change places, a frame that loses requests, damaged photos, 60 photos
   of 12 megapixels, no network request at all (`page-browser-tests.txt`).
 - **The tests catch the reviewed code** of both reviews: `old-code-must-fail.txt`.
 
@@ -96,7 +96,14 @@ button once", and page, welcome page and guide say so. The button frees the fram
 **Measured on the real frame** (application time from the frame's own log; simulated battery starts with the cable in, because the test needs it; the code does not see the
 computer in them):
 
-@WAKE@
+| Started by | Awake | of it light sleep | Processor running | Refreshes |
+|---|---|---|---|---|
+| timer, picture changes | 18.64 s | 17.88 s | 0.80 s | 1 |
+| button, next picture | 19.23 s | 17.88 s | 1.38 s | 1 |
+| reset, nothing to draw | 0.10 s | 0.00 s | 0.10 s | 0 |
+| timer, battery too low to draw | 0.11 s | 0.00 s | 0.14 s | 0 |
+| button, battery too low to draw | 1.27 s | 0.00 s | 1.30 s | 0 |
+| button held for 2 s, previous picture | 20.60 s | 17.88 s | 2.75 s | 1 |
 
 "Processor running" includes 0.03 s from the wake-up to our code. Evidence: `device-wake.txt`, `device-stuck.txt`.
 
@@ -105,14 +112,23 @@ computer in them):
 - processor 25 mA, light sleep 0.4 mA: typical chip values. Panel while refreshing: 5, 10 or 20 mA, a guess
 - 400 mAh usable of about 500 mAh; self-discharge ignored, so long times are too optimistic
 
-@EST@
+One change: 0.032 / 0.057 / 0.107 mAh at a panel current of 5 / 10 / 20 mA
+
+| Rotation | mAh per day at 5 / 10 / 20 mA | Days at 5 / 10 / 20 mA |
+|---|---|---|
+| Off | 0.94 / 0.94 / 0.94 | 425 / 425 / 425 |
+| Daily | 0.97 / 1.00 / 1.05 | 411 / 401 / 382 |
+| 6 h | 1.07 / 1.17 / 1.37 | 374 / 342 / 292 |
+| 4 h | 1.13 / 1.28 / 1.58 | 353 / 312 / 253 |
+| 2 h | 1.33 / 1.63 / 2.22 | 301 / 246 / 180 |
+| 1 h | 1.72 / 2.31 / 3.50 | 233 / 173 / 114 |
 
 Each button press costs about the same as one change.
 
 **Compared with the original software: not known, and not claimed.** We did not measure its consumption. "At least as good as the original" is the goal of
 amendment 2; reasons to expect it are that ours has no Bluetooth, no WiFi and no wake-up by the motion sensor. `NEEDS_JT.md` describes the measurement that settles it.
 
-**Wear.** The round is recorded in flash: a picture change writes the index twice, a list change once, each time into the next of 16 sectors. @WEAR@
+**Wear.** The round is recorded in flash: a picture change writes the index twice, a list change once, each time into the next of 16 sectors. 1600 picture changes erased each of the 16 index sectors 200 times. One change every hour for 10 years: 10,950 erasures per sector; the chip is rated for 100,000 (`host-tests.txt`).
 
 ## Clock (amendment 1)
 The computer sets the clock at every connection. Asleep, the chip's slow oscillator keeps the time; the firmware measures it again after each

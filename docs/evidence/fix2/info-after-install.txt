@@ -1,0 +1,117 @@
+# 2026-12-23T08:30Z commit 7a92d2f: state of the test unit at the end of fix round 2
+MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+{
+ "mac": "AA:BB:CC:DD:EE:FF",
+ "kind": "ours",
+ "layout": "stock",
+ "records": [
+  {
+   "sector": 1,
+   "seq": 4,
+   "state": 2,
+   "slot": 1
+  },
+  {
+   "sector": 0,
+   "seq": 3,
+   "state": 2,
+   "slot": 0
+  }
+ ],
+ "receipt": {
+  "mac": "AA:BB:CC:DD:EE:FF",
+  "sha256": "1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2",
+  "size": 16777216,
+  "original": "V1.1.21",
+  "installed": "1.2.0",
+  "at": 1798014608
+ }
+}
+info done, 0.6 s
+# what the running program says
+{
+ "product": "picpak-family",
+ "proto": 1,
+ "fw": "1.2.0",
+ "build": "e48b8290e",
+ "mac": "AA:BB:CC:DD:EE:FF",
+ "width": 400,
+ "height": 300,
+ "frame_bytes": 30000,
+ "battery_mv": 4122,
+ "battery_pct": 96,
+ "battery_low": false,
+ "battery_locked": false,
+ "photos": 0,
+ "slots": 404,
+ "free": 404,
+ "damaged": 0,
+ "store": "ok",
+ "erasing": 0,
+ "settings_ok": true,
+ "update": "confirmed",
+ "shown": 4294967293,
+ "pending": 0,
+ "busy": false,
+ "replacing": false,
+ "deferred": 0,
+ "round": [
+  0,
+  0
+ ],
+ "records": 2,
+ "zone": [
+  0
+ ],
+ "name": "",
+ "interval": 86400,
+ "shuffle": 0,
+ "battery_mark": 1,
+ "daily_at": 480,
+ "next_change_s": 84542,
+ "time": 1798014657,
+ "uptime_s": 5,
+ "safe_mode": false,
+ "crashes": 0,
+ "reset": "usb",
+ "wake": "reset",
+ "partition": "ota_1",
+ "heap": 216612,
+ "bad_frames": 0,
+ "panel": {
+  "ever": false,
+  "ok": false,
+  "count": 0,
+  "power_on_ms": 0,
+  "refresh_ms": 0,
+  "total_ms": 0,
+  "rev": "000000"
+ },
+ "off": {
+  "panel": true,
+  "imu": true,
+  "imu_id": 106,
+  "wake": true
+ },
+ "sleep": {
+  "lines": 0,
+  "lines_driven": 0,
+  "check_us": 0,
+  "boot_ms": 0,
+  "wakes": 0,
+  "cal_sleep": 0,
+  "cal_cold": 0,
+  "fix_ms": 0,
+  "log": []
+ }
+}
+# program and backups
+1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c  fw/prebuilt/picpak_family.bin
+1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2  backups/AABBCCDDEEFF/stock_backup_1.bin
+1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2  backups/AABBCCDDEEFF/stock_backup_2.bin
+total 36468
+-rw-rw-r-- 1 jbuice jbuice      908 Dec 22 22:18 progress.log
+-rw-rw-r-- 1 jbuice jbuice  3774934 Dec 22 22:18 read.log
+-r--r--r-- 1 jbuice jbuice      170 Dec 22 22:18 SHA256SUMS
+-r--r--r-- 1 jbuice jbuice 16777216 Dec 22 22:11 stock_backup_1.bin
+-r--r--r-- 1 jbuice jbuice 16777216 Dec 22 22:18 stock_backup_2.bin

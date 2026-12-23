@@ -1,7 +1,7 @@
 # Fix round 2: what became of every finding
 
-Final version: program 1.2.0, build `@BUILD@`, SHA-256 `@APP@`; bench program with fault injection from the same
-source, build `@BENCH@`; page SHA-256 `@PAGE@`. All tests on real
+Final version: program 1.2.0, build `e48b8290e`, SHA-256 `1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c`; bench program with fault injection from the same
+source, build `1c5675495`; page SHA-256 `594c7d44e52130a4002c5dac9309e77fc110f303d55a35de6eb53e544e917abe`. All tests on real
 hardware ran on AA:BB:CC:DD:EE:FF only. Reviewed code: `1aba9fd` (fix round 1). Evidence files are in `docs/evidence/fix2/`.
 
 "Old code fails" means: the same test, run on the code of fix round 1 by `tests/on_old_code.sh`, fails there, with the reason printed
@@ -11,7 +11,7 @@ hardware ran on AA:BB:CC:DD:EE:FF only. Reviewed code: `1aba9fd` (fix round 1). 
 
 | Finding | Status | What changed | Regression test → evidence |
 |---|---|---|---|
-| **R0 = A3** every photo once before any photo again | FIXED | One round of photo ids for button, timer and page, kept in the photo index. Mixed: a new permutation per round, never beginning with the photo shown last. New photos join, deleted ones leave, a new order starts again at its first photo. A photo counts only when its refresh was completed and recorded. Skipped photos stay in line. | host: `test_round probes` with the reviewer's 1,2,1 and 1,3,1 (both ways) and reorder 3,1,2; `test_round SEED EVENTS`: @ROUNDS@. Old code fails (4 cases). Real frame: `rounds` → `device-rounds.txt`; page update from 1.1.0 → `device-migration-110-120.txt` |
+| **R0 = A3** every photo once before any photo again | FIXED | One round of photo ids for button, timer and page, kept in the photo index. Mixed: a new permutation per round, never beginning with the photo shown last. New photos join, deleted ones leave, a new order starts again at its first photo. A photo counts only when its refresh was completed and recorded. Skipped photos stay in line. | host: `test_round probes` with the reviewer's 1,2,1 and 1,3,1 (both ways) and reorder 3,1,2; `test_round SEED EVENTS`: 120 random sequences on the real round and storage code: 381,628 drawings in 68,881 rounds, 48,105 uploads, 41,566 deletions, 9,406 new orders, 82,231 starts, 53,994 power cuts (9,355 of them between the end of a drawing and its record), and the reviewer's sequences (`host-tests.txt`). Old code fails (4 cases). Real frame: `rounds` → `device-rounds.txt`; page update from 1.1.0 → `device-migration-110-120.txt` |
 | **R1** a changed copy could become the original | FIXED | Before the first installation all 16 MiB of the frame must equal the copy, also after the page was reopened. The receipt is written once and never replaced; afterwards only the copy with exactly its checksum is accepted. Copies that contain our software are refused. Loader and partition table are in no list of writable areas; if they differ, going back is refused. The page asks for a tick that a second copy exists. | unit: `R1 …` (3 tests: a changed byte in every region, reopened page, receipt cut off, other loader); old code fails (3). Real frame: `interrupted-original.txt`, `page-cycle.txt` |
 | **R2** doubtful start records risk the confirmed version | FIXED | One record must be complete, known and VALID. Missing, tied, contradictory, unknown and unfinished ones stop everything before the first erase. Update also wants the running program to say its half, build and "confirmed", and that must agree with the memory. The command line does the same. | unit: `R2 …`, `B3 R2 …` with the reviewer's states 5 and all ones, and both records missing; compared: not one byte changed; old code fails (2). Real frame: `interrupted-updates.txt` |
 | **R3** wrong reads turn photos into free space | FIXED | The index is the only authority on what a slot is for. An unreadable header makes a photo "damaged", never free; what nobody can explain is left alone. Not finding any index where one has been is a loss, not a first use. | host: `test_faults lasting`: full store, one bit wrong for good at mount and before the erase; no write, all bytes the same after remount; old code fails |
@@ -29,7 +29,7 @@ hardware ran on AA:BB:CC:DD:EE:FF only. Reviewed code: `1aba9fd` (fix round 1). 
 |---|---|---|
 | Page cycle used 1 MiB, not half a copy; the "foreign copy" was made from this one | FIXED | REPORT.md says "the first 1 MiB of a copy" and "this copy with a changed address", and that a plain download was used and the restart suppressed. |
 | Cuts: time after the start or progress of the library, not a phase of the flash chip | FIXED | Said in REPORT.md, in `tests/interrupted.py` and on top of its logs. |
-| Bench → release is no update between released versions | FIXED | Real update 1.1.0 → 1.2.0 through the page with five photos, their order and five settings → `device-migration-110-120.txt`. |
+| Bench → release is no update between released versions | FIXED | 1.1.0 installed next to the original software, then a real update 1.1.0 → 1.2.0 through the page with five photos, their order and five settings → `device-migration-110-120.txt`. |
 | Stamps not uniform | FIXED | Every device log names commit, changed files if any, test script, program, frame. Page logs name the page. REPORT.md no longer claims more than that. |
 | "at worst" | FIXED | "worst observed, extrapolated". |
 | "every flash step" | FIXED | "at sampled moments of a simulated flash and loader". |
@@ -54,22 +54,29 @@ hardware ran on AA:BB:CC:DD:EE:FF only. Reviewed code: `1aba9fd` (fix round 1). 
   is still identical. Repairing a frame of version 1.0 (none exists besides the test unit, which has its original loader again) is not part of the page any more.
 - **R1, two copies:** the page asks for a tick; it cannot see whether the second copy exists. After the receipt was cut off *and* the original software ran, the
   old copy no longer equals the frame; the page then asks for a new one.
-- **R3/R4, writing the index with every picture change:** needed for the round. Measured on the simulated flash: @WEAR@
+- **R3/R4, writing the index with every picture change:** needed for the round. Measured on the simulated flash: 1600 picture changes erased each of the 16 index sectors 200 times. One change every hour for 10 years: 10,950 erasures per sector; the chip is rated for 100,000 (`host-tests.txt`).
 - **R6:** the numbers of an unanswered upload are kept in the open page, not on the disk. Close the page at that moment, send the same file again, and it can be
   stored twice; it can be deleted then. Keeping a list of family photos in the browser's storage seemed the worse choice.
 - **R8, checking the address before every command:** done for everything that destroys something, not for "show" and "new order".
+- **Going back to 1.1 by hand and forward again** (not offered by the page) leaves the old list of 1.2 in charge: old order, deleted photos listed as damaged. Found on the
+  test frame (`device-120-110-120.txt`), described in RESTORE.md, not repaired: no frame except the test unit ever had 1.1, and a version that fails its trial has not written to the list.
 - **R9:** the wait for the SPI bus before a short transfer has no limit of its own, because the driver offers none; the watch covers it. Current and comparison
   with the original software need instruments.
 
 ## 3. Found during this round, not in the review
 - **My first 1.2.0 never drew anything.** ESP-IDF refuses a time limit at the start of a short SPI transfer, so every refresh failed after 0.1 s. All host tests had passed; the
   first refresh on the real frame showed it. The frame behaved as planned meanwhile: nothing was called shown, it kept trying, and it took the repaired program.
+- **A button press that woke the frame on battery could be lost**: the program decided to sleep before it had looked at the button's event, so the frame woke and slept again without a
+  new picture. The test `wake` on the frame found it. Now it does not sleep while a press is unread or its release is being reported → `device-wake.txt`.
 - After several quick presses into a new round the photo on the screen was ticked off without having been drawn. The random test found it.
 - One update of the test frame stopped in the middle with "invalid message" from the chip's loader. The frame started with the version it had, and the second try worked
-  (`update-failed-write.txt`). The cause is not known; it did not happen again in @UPDATES@ later writes of a program.
+  (`update-failed-write.txt`). The cause is not known; it did not happen again in any later write of a program (this counts the bench and release updates, `interrupted-updates.txt`, `interrupted-original.txt`, `device-migration-110-120.txt` and `page-cycle.txt`, apart from the cuts made on purpose).
 - The flash tool died when the program reading its output had ended, and left the frame in its loader, which empties the battery. It now finishes properly.
 - The main loop never erased deleted photos while a computer was connected (a mistake of this round, found before the first commit).
+- **One slip outside the project folder:** the session's folder for temporary files lies in `~/.hermes/cache/scratch`, so temporary test folders of some early commands were created there, and
+  removed again by the scripts. Nothing else there was read or changed; later commands used `/tmp`.
 
 ## 4. How to repeat it
 `docs/DEVELOPER.md`, "Build and test". Results in detail, battery table and open points: `REPORT.md`, `NEEDS_JT.md`.
 
+FIX2_REPORT_DONE

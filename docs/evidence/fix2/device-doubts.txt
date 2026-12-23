@@ -1,0 +1,24 @@
+   0.0 commit 13a7d63, tests/device.py 6bfb2495468f 2026-12-23 07:32 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.2.0-bench1, build 1c5675495, runs from ota_1, BENCH PROGRAM
+   0.0 that is fw/build-bench/picpak_family.bin, SHA-256 b56a2a19263af45b2da2291e98c0a8fee1f0b1bfeab625008cbcf7ab1033cf62
+   0.0 == doubts
+   0.0 ok   MAC is the test unit
+   0.0 ok   photo memory and settings in order, version confirmed
+  37.9 ok   the panel reports a failed refresh: what is on the screen counts as unknown, and the photo is still to be drawn
+  61.4 ok   drawn at the next try, 42 s later
+ 121.4 ok   the panel never answers: after 60 s the frame still answers and does not call the photo shown
+ 138.3 ok   it switched the panel off and started again 77 s after the request
+ 156.2 ok   then the photo was drawn
+ 182.6 ok   6 restarts while the list of photos was written: afterwards the old order (5 times) or the new one (1), every photo whole
+ 182.6 ok   a new order that could not be written refused (flash error: flash error)
+ 182.8 ok   the memory is looked at again by itself, everything is there
+ 188.5 ok   restart in the middle of erasing a deleted photo
+ 188.7 ok   it went on erasing by itself; the photo stays deleted, the others are whole
+ 190.2 ok   settings cannot be read for 9 s after the start: the frame says so
+ 190.2 ok   changing settings nobody could read refused (flash error: settings could not be saved)
+ 209.0 ok   read again by itself: the owner's settings, not the usual ones
+ 210.5 ok   the state of this version cannot be found out: it is not called confirmed
+ 210.5 ok   deleting a photo meanwhile refused (wrong state: still starting, try again in a few seconds)
+ 214.3 ok   confirmed when the records could be read
+ 251.8 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: doubts
