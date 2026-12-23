@@ -430,7 +430,7 @@ static const struct { const char *name; void (*run)(int); int parts; } STORY[] =
     { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "refused", refused, 2 },
     { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
-#define MOST 64
+#define MOST 200
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.
 int main(int n, char **v)
 {
