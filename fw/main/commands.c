@@ -8,6 +8,7 @@
 #include "guard.h"
 #include "power_core.h"
 #include "settings.h"
+#include "show_core.h"
 #include "sleep.h"
 #include "store.h"
 #include "transport.h"
@@ -109,7 +110,7 @@ static void cmd_info(void)
     // lost: the photo list is damaged beyond doubt, only "delete all" helps. foreign: slots with bytes that belong to no photo in the list. unreadable:
     // photos set aside because their picture cannot be read. stuck: drawings in a row that the panel did not end
     add(",\"lost\":%s,\"foreign\":%d,\"unreadable\":%d,\"stuck\":%u", store_lost() ? "true" : "false", st_foreign(&g_store), st_unreadable(&g_store),
-        g_store.glass.stuck);
+        show_stuck(&g_store.glass));
     if (BENCH) add(",\"bench\":true");
     add(",\"shown\":%lu,\"pending\":%lu,\"busy\":%s", (unsigned long)g_store.glass.shown, (unsigned long)app_pending(),
         app_drawing() ? "true" : "false");

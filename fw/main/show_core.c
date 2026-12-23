@@ -22,8 +22,7 @@ static bool repeat(const show_t *w)
     return id && w->st->glass.how != HOW_INSTEAD && (st_is_photo(id) ? here(w, id) : id != SHOWN_WELCOME || !w->st->count);
 }
 
-// The one that is running has been counted already, and may still succeed
-bool show_gave_up(const show_t *w) { const st_glass_t *g = &w->st->glass; return g->stuck >= SHOW_STUCK_MAX + (g->draw == DRAW_RUNNING); }
+bool show_gave_up(const show_t *w) { return show_stuck(&w->st->glass) >= SHOW_STUCK_MAX; }
 
 void show_settle(show_t *w)
 {

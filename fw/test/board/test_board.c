@@ -18,6 +18,35 @@ static void rotation(int part)
     EXPECT(s.mah < 2.5 && s.longest < 20, "%.2f mAh a day, awake for %.1f s", s.mah, s.longest);
     rounds_complete(ALONE, 5);
 }
+// Nothing is wrong with the frame, and a computer asks it how it is, all the time, whatever it is doing. It must never complain: the page would pass that on
+static void well(void)
+{
+    static const char *const FINE[] = { "\"store\":\"ok\"", "\"settings_ok\":true", "\"safe_mode\":false", "\"lost\":false", "\"damaged\":0,", "\"unreadable\":0,", "\"stuck\":0,", "\"crashes\":0,", "\"arm_fails\":0", "\"battery_low\":false",
+        "\"battery_locked\":false", "\"update\":\"confirmed\"" };
+    for (unsigned i = 0; i < sizeof FINE / sizeof FINE[0]; i++) EXPECT(shows(FINE[i]), "%s is missing, although nothing is wrong: %.700s", FINE[i], answer);
+    EXPECT(!shows("\"ever\":true,\"ok\":false"), "the last picture change is called a failure: %.900s", answer);
+    W->step += shows("\"busy\":true");
+}
+static void asks_all_the_time(void)
+{
+    static const uint8_t next[5] = { 1 };
+    for (int n = 1; n <= 4; n++) { EXPECT(!upload((uint32_t)n), "photo %d was not taken", n); well(); }
+    for (int k = 0; k < 12 && connected(); k++) {
+        if (k == 3) { uint32_t ids[] = { 3, 1, 2, 4 }; EXPECT(!ask(0x31, ids, sizeof ids), "no new order"); }
+        if (k == 5) { uint32_t id = 2; EXPECT(!ask(0x30, &id, 4), "not deleted"); }
+        if (k == 7) EXPECT(!ask(0x50, "shuffle=1\ninterval=3600", 24), "settings were not taken");
+        if (k == 10) EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16), "not deleted");
+        well(); if (k < 10) ask(0x40, next, sizeof next);
+        for (int i = 0; i < 100; i++) { well(); pause_us(200000); }
+    }
+    while (connected()) { well(); pause_us(5 * SEC); }
+}
+static void calm(int part)
+{
+    (void)part;
+    world_new(); W->verbose = verbose; press(30 * SEC, 200000); plug(20 * SEC, HOUR, COMPUTER); computer = asks_all_the_time; run(5 * HOUR); sound();
+    EXPECT(W->step > 500, "it was asked only %d times while it was drawing", W->step); SAID("  asked how it is all the time, %d times while it was drawing: nothing to complain about\n", W->step);
+}
 // The motion sensor runs and does not take the order to stop, for five hours. It gets it again with every start
 static void sensor(int part)
 {
@@ -428,7 +457,7 @@ static void update(int part)
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 11 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 },
     { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "refused", refused, 2 },
-    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 } };
+    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 }, { "calm", calm, 1 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 200
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.

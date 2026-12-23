@@ -36,7 +36,9 @@ go simulated-device-3.txt     python3 tests/simulated.py rounds
 go simulated-device-4.txt     python3 tests/simulated.py -release release storage schedule panel offscreen rounds
 go simulated-device-5.txt     python3 tests/simulated.py gate miss arming hangs damaged
 go simulated-device-6.txt     python3 tests/simulated.py endless shortwakes
-go page-on-board.txt          env PY="$PWD/tests/simulated_bridge.py" node web/test/browser/device.mjs photos
+go page-on-board-1.txt        env PY="$PWD/tests/simulated_bridge.py" node web/test/browser/device.mjs photos
+go page-on-board-2.txt        node web/test/browser/board.mjs calm lost settings
+go page-on-board-3.txt        node web/test/browser/board.mjs picture cable erase
 go migration.txt              tests/migration.sh
 go board-stories.txt          stories
 go host-tests.txt             bash fw/test/run.sh
