@@ -22,7 +22,7 @@ typedef struct {
     uint8_t failures;        // drawings, or records of them, that failed in a row since the start
     uint8_t waits;           // times in a row that no photo could be read, since the start
     uint32_t now;            // milliseconds since the start, as far as this program has been told
-    uint32_t not_before;     // the next try
+    uint32_t not_before;     // the next try. See show_time
     uint32_t at[ST_MAX_SLOTS];       // when a photo in this slot was last counted as not readable, see st_count_misses
 } show_t;
 
@@ -38,12 +38,12 @@ typedef enum { PICK_NOTHING, PICK_DRAW, PICK_WAIT,
                PICK_LATER } pick_t;              // a photo is due, but none of those left in this round can be read now. The round stays open and the request stays
 // Which one exactly? A photo is read into frame, checked, and tried up to SHOW_READS times: a short disturbance does not cost it its turn. Those that cannot be
 // read are left out for now. Nothing to do: the request is over. One call reads at most SHOW_READS_MOST pictures, because a watchdog and perhaps a computer are
-// waiting. If that is not enough it says PICK_WAIT, and the next call goes on from there, unless something else has been asked for. Not to be called before the
-// time not_before.
+// waiting. If that is not enough it says PICK_WAIT, and the next call goes on from there, unless something else has been asked for. Only when show_time allows it.
 #define SHOW_READS      4
 #define SHOW_READS_MOST 24
 pick_t show_pick(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how);
 bool show_begin(show_t *w, uint32_t id, st_how_t how, uint32_t now_ms, bool host);   // false: could not be recorded, do not draw
+bool show_time(show_t *w, uint32_t now_ms);      // has the time for the next try come? To be asked all the time, also when nothing is to be drawn
 void show_drop(show_t *w);                       // the battery does not allow it
 void show_ended(show_t *w, bool ok);             // the panel is done
 bool show_record(show_t *w, uint32_t now_ms, bool host);     // call until true: the end is recorded

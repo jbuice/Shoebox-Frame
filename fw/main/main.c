@@ -445,7 +445,8 @@ void app_main(void)
         bool over = awake_over(&a), by_itself = !P.enough && !show_gave_up(&s_show);
         bool may_draw = ready && !over && !s_show.running && (s_wanted || by_itself) && (host || s_show.failures < SHOW_TRIES);
         if (may_draw) show_settle(&s_show);
-        if (may_draw && s_show.rq != RQ_NONE && !presses && !undecided && (int32_t)(up_ms() - s_show.not_before) >= 0) draw_wanted(host, &by_button);
+        bool may_try = show_time(&s_show, up_ms());
+        if (may_draw && s_show.rq != RQ_NONE && !presses && !undecided && may_try) draw_wanted(host, &by_button);
         else if (ready && host && !s_show.running && st_has_work(&g_store) && !bench_scrub_waits()) st_scrub_step(&g_store);
 
         a.now = up_ms();

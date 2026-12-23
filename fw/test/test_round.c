@@ -187,7 +187,7 @@ static void work(int mishap)
         if (w.running) { if (!show_record(&w, now, true) && !dead) continue; if (w.running) continue; recorded = last_photo; unrecorded = 0; if (ended) stuck = 0; ended = broke = false; }
         uint32_t id, whole = 0; st_how_t how;
         show_settle(&w);
-        if ((int32_t)(now - w.not_before) < 0) return;
+        if (!show_time(&w, now)) return;
         request_t rq = w.rq;
         bool asked = w.asked, renew = !st_is_photo(s.glass.shown) || s.glass.replace || s.glass.draw != DRAW_IDLE;
         looks();
@@ -640,8 +640,26 @@ static void damaged(void)
 }
 
 // R4: the screen is not as it should be (deleted photo, failed panel): that is remembered until a drawing has succeeded.
+// Awake at a computer for months. The milliseconds begin anew after 50 days, and after half of that a time long gone looks like one still to come. Nothing may be put off
+// by that; the pause after a failure lasts as long as ever
+static void months(void)
+{
+    uint32_t id; st_how_t how;
+    fresh(4, false); sees(1, "start");
+    for (int day = 0; day < 130; day++) {
+        for (int h = 0; h < 24; h++) { now += 3600000; assert(show_time(&w, now)); }
+        if (day % 13) continue;
+        uint32_t before = panel;
+        show_next(&w, day % 2); assert(show_time(&w, now) && show_pick(&w, buf, &id, &how) == PICK_DRAW && show_begin(&w, id, how, now, true));
+        show_ended(&w, false); assert(show_record(&w, now, true) && !show_time(&w, now));
+        uint32_t pause = w.not_before - now; assert(pause >= 5000 && pause <= 600000 && !show_time(&w, now + pause - 1) && show_time(&w, now + pause));
+        now += pause; work(0); assert(panel != before && !w.failures);
+    }
+}
+
 static void retry(void)
 {
+    months();
     uint32_t id; st_how_t how;
     fresh(3, false); sees(1, "start");
     assert(!st_delete(&s, 1)); drop(present, &n_present, 1); show_settle(&w);

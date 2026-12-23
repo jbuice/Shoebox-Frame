@@ -163,6 +163,14 @@ bool show_begin(show_t *w, uint32_t id, st_how_t how, uint32_t now_ms, bool host
     return true;
 }
 
+bool show_time(show_t *w, uint32_t now_ms)
+{
+    w->now = now_ms;
+    if ((int32_t)(now_ms - w->not_before) < 0) return false;
+    w->not_before = now_ms;                      // moves along, or it would seem to lie ahead again after 24 days at a computer that never sleeps
+    return true;
+}
+
 void show_drop(show_t *w) { w->rq = RQ_NONE; w->asked = false; }
 
 void show_later(show_t *w, uint32_t now_ms, bool host)
