@@ -1,5 +1,5 @@
 THIRD PARTY NOTICES
-Made by tools/make_notices.py from the linked parts of firmware 1ab7abcf4a6f99e0... and the contents of the page.
+Made by tools/make_notices.py from the linked parts of firmware 967eaaa7b0dd6895... and the contents of the page.
 
 ------------------------------------------------------------
 
@@ -8,7 +8,7 @@ Made by tools/make_notices.py from the linked parts of firmware 1ab7abcf4a6f99e0
 ------------------------------------------------------------
 
 ESP-IDF v5.5.7, Copyright (c) 2015-2026 Espressif Systems (Shanghai) CO LTD. Apache License 2.0, full text at the end.
-(linked: app_update, bootloader_support, cxx, efuse, esp_adc, esp_app_format, esp_common, esp_driver_gpio, esp_driver_spi, esp_driver_usb_serial_jtag, esp_hw_support, esp_mm, esp_partition, esp_ringbuf, esp_security, esp_system, esp_timer, hal, log, newlib, nvs_flash, pthread, riscv, soc, spi_flash)
+(linked: app_update, bootloader_support, cxx, efuse, esp_adc, esp_app_format, esp_common, esp_driver_gpio, esp_driver_spi, esp_driver_usb_serial_jtag, esp_hw_support, esp_mm, esp_partition, esp_ringbuf, esp_security, esp_system, esp_timer, hal, log, newlib, pthread, riscv, soc, spi_flash)
 
 ------------------------------------------------------------
 
@@ -1365,8 +1365,8 @@ SUCH DAMAGE.
 
 ------------------------------------------------------------
 
-GCC runtime libraries (libgcc, libstdc++), Copyright (C) Free Software Foundation, Inc. GNU General Public License version 3 with the GCC Runtime Library Exception 3.1, which allows programs compiled with GCC to be distributed under any terms. The exception:
-(linked: gcc, stdc++)
+GCC runtime library (libgcc), Copyright (C) Free Software Foundation, Inc. GNU General Public License version 3 with the GCC Runtime Library Exception 3.1, which allows programs compiled with GCC to be distributed under any terms. The exception:
+(linked: gcc)
 
 GCC RUNTIME LIBRARY EXCEPTION
 
