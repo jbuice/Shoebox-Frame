@@ -21,7 +21,12 @@ uint32_t app_pending(void) { return 0; }
 uint32_t app_deferred(void) { return 0; }
 int32_t app_next_change_s(void) { return -1; }
 const char *app_wake_name(void) { return "reset"; }
+#ifdef FIX2
 void app_plan_change(bool fresh) { }
+#else
+void app_plan_change(plan_why_t why) { }
+bool store_settle(void) { return false; }
+#endif
 void app_show(uint32_t id) { }
 void app_show_info(void) { }
 void app_step(int n) { }

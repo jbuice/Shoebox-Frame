@@ -380,6 +380,7 @@ static void bits(void)
 
 // The third fix round: a bit of our own sector has changed for good. A single one, wherever it is, does no harm: all values are right at every start, and as soon as
 // something may be written the sector is written anew. With two of them no value is ever wrong, but the settings may be unreadable; then the frame says so.
+#ifndef FIX2                                      // version 1.2 had no sector of its own to mend
 static void mends(void)
 {
     static uint8_t good[sizeof cfg]; const int step = getenv("STEP") ? atoi(getenv("STEP")) : 7; long single = 0, twos = 0, lost = 0;
@@ -422,6 +423,9 @@ static void mends(void)
     }
     printf("  one bit of our sector is wrong for good, %ld times: all values right, and the sector written anew; two of them, %ld times: never a wrong value, %ld times the settings unreadable, and said so\n", single, twos, lost);
 }
+#else
+static void mends(void) { }
+#endif
 
 // The power fails at every single access: of a trial, of a saving, of a reset. Then once more, while the next start puts things right; or what was being written
 // or erased reads differently each time, until it is written or erased again.
