@@ -995,6 +995,7 @@ static void part_life(unsigned seed, int events)
         } else if (dead) { N.cuts++; life_start(); }
         else {
             N.errors++;
+            if (e != ST_ERR_FLASH) life_after = L;                                                                  // every other error says that nothing has changed, and nobody looks again
             if (op == ADD && !s.suspect) { assert(same_list(&s, &L)); life_after = L; }                              // no room, or no good place: nothing has changed
             else if (op == DEL && !s.suspect) { assert(same_list(&s, &life_after)); L = life_after; }                // it is gone, only its place could not be erased
             else life_start();

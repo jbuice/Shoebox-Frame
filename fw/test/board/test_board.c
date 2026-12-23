@@ -286,7 +286,9 @@ static void clear_worn(void)
 {
     if (W->step >= 1000) return;
     load(); W->step = 1000; W->worn_from = W->now;
-    int refused = 0; while (ask(0x32, "ERASE-ALL-PHOTOS", 16)) { EXPECT(++refused < 3, "Delete all is refused again and again"); pause_us(6 * SEC); }
+    int refused = 0; for (int s; (s = ask(0x32, "ERASE-ALL-PHOTOS", 16));) {
+        EXPECT(++refused < 3, "Delete all is refused again and again"); EXPECT(s == 6, "status %d says that nothing has changed, but nobody can know that", s); pause_us(6 * SEC);
+    }
     plug(W->now + SEC, W->now + 2 * SEC, NOTHING); W->cable[0].to = W->now + 500000;
 }
 static void worn(int sector)

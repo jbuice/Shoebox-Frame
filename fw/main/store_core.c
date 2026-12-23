@@ -308,7 +308,8 @@ static void make_record(const store_t *s, uint32_t seq, int from, int p)
     r->crc = crc32_update(0, r, offsetof(index_rec_t, crc));
 }
 
-// s_rec into one sector, and read back. A disturbed reading does not make the sector a bad one.
+// s_rec into one sector, and read back. A disturbed reading does not make the sector a bad one. A record that reads wrong is a flash error like any other, never
+// ST_ERR_VERIFY: that says "nothing has changed", and the other sector may have taken this record
 static st_err_t put_record(store_t *s, int sector)
 {
     const uint8_t *want = (const uint8_t *)&s_rec.v4;
@@ -317,16 +318,15 @@ static st_err_t put_record(store_t *s, int sector)
     s->gen[sector] = 0;
     s->sick |= (uint16_t)(1u << sector);
     if (s->f.erase(s->f.ctx, off, ST_SECTOR) || s->f.write(s->f.ctx, off, want, sizeof s_rec.v4)) return ST_ERR_FLASH;
-    st_err_t e = ST_ERR_VERIFY;
-    for (int t = 0; t < 3 && e; t++) {
-        e = ST_OK;
-        for (uint32_t o = 0; o < sizeof s_rec.v4 && !e; o += n) {
+    bool same = false;
+    for (int t = 0; t < 3 && !same; t++) {
+        same = true;
+        for (uint32_t o = 0; o < sizeof s_rec.v4 && same; o += n) {
             n = sizeof s_rec.v4 - o < sizeof buf ? sizeof s_rec.v4 - o : sizeof buf;
-            if (s->f.read(s->f.ctx, off + o, buf, n)) e = ST_ERR_FLASH;
-            else if (memcmp(buf, want + o, n)) e = ST_ERR_VERIFY;
+            same = !s->f.read(s->f.ctx, off + o, buf, n) && !memcmp(buf, want + o, n);
         }
     }
-    if (e) return e;
+    if (!same) return ST_ERR_FLASH;
     s->gen[sector] = s_rec.v4.front.seq;
     s->sick &= (uint16_t)~(1u << sector);
     s_failed &= (uint16_t)~(1u << sector);
@@ -1290,7 +1290,7 @@ st_err_t st_delete(store_t *s, uint32_t id)
     if ((e = write_index(s))) return e;          // decided. From here on the photo is gone, whatever happens to the rest
     uint32_t zero = 0;
     s->f.write(s->f.ctx, slot_off(slot) + ST_HDR_OFF + offsetof(slot_hdr_t, live), &zero, 4);     // a second, independent sign of it
-    return erase_slot(s, slot);
+    return erase_slot(s, slot) ? ST_ERR_FLASH : ST_OK;
 }
 
 st_err_t st_reorder(store_t *s, const uint32_t *ids, uint32_t n)

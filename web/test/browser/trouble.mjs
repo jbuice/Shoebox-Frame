@@ -75,6 +75,13 @@ const TESTS = {
     await t.close(); a.app.info.safe_mode = true; await t.page.click('#show-info'); n = await message(t, /safe mode/); check(/started in safe mode/.test(n) && !/only info/.test(n), 'safe mode: ' + n);
     await t.wait(() => /safe mode/.test(document.querySelector('#status-text').textContent), null, 8000); n = await t.notice(); check(n.split('started in safe mode').length === 2 && !/only info/.test(n), 'said once: ' + n);
   },
+  async 'S8 a change that ends with a flash error may have happened: the page shows what is on the frame'(on) {
+    const a = frameOf(A, {}, 3), t = await on([a]), titles = () => t.page.$$eval('#gallery .name', l => l.map(x => x.textContent).join()); await t.connect(); await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 3);
+    check(await titles() === 'photo 1,photo 2,photo 3', 'three photos'); a.app.half = [0x31]; await t.page.click('#gallery .item:first-child button[title=Later]'); let n = await message(t, /could not write/);
+    check(/could not write to its memory/.test(n) && await isBad(t), 'a new order: ' + n); await t.wait(() => [...document.querySelectorAll('#gallery .name')].map(x => x.textContent).join() === 'photo 2,photo 1,photo 3').catch(() => {}); check(await titles() === 'photo 2,photo 1,photo 3', 'the order that the frame has now: ' + await titles());
+    await t.close(); a.app.half = [0x30]; await t.page.click('#gallery .item:first-child button.danger'); await t.yes(); n = await message(t, /could not write/); check(/look at the photos before trying again/.test(n), 'a deletion: ' + n);
+    await t.wait(() => document.querySelectorAll('#gallery .item').length === 2).catch(() => {}); check(await titles() === 'photo 1,photo 3', 'and the photo is gone from the page, too: ' + await titles());
+  },
   async 'S9 how an update ended is told when the frame comes back late'(on) {
     const a = new SimFrame(A, ourImage(A)); for (let i = 1; i < 4; i++) a.app.addPhoto(i); const t = await on([a], { granted: [0] }); await t.page.evaluate(m => localStorage.setItem('picpak.frames', m), A); await t.page.click('#connect'); await connected(t); await t.software();
     for (const [what, says, tells] of [['with the new version', undefined, /^Updated\. The frame lists 3 photos, as before\./], ['with the old one', { build: '0123456ab' }, /went back to the software it had before/]]) {

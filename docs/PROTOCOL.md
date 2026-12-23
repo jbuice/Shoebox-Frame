@@ -14,12 +14,15 @@ after an error, a short English text follows.
 
 | Status | Meaning | | Status | Meaning |
 |---|---|---|---|---|
-| 0 | done | | 5 | picture data damaged (CRC) |
-| 1 | bad request | | 6 | flash error |
+| 0 | done | | 5 | the picture is not stored: it arrived damaged, or no place in the memory took it |
+| 1 | bad request | | 6 | flash error: the change may have happened or not |
 | 2 | unknown command | | 7 | not possible right now |
 | 3 | no such photo | | 8 | safe mode: only INFO and REBOOT |
 | 4 | frame is full | | 9 | other protocol version |
 | | | | 10 | photo memory: it cannot be read, or its list is lost (nothing is listed and nothing changed then), or UPLOAD_END cannot say whether a photo is there |
+
+**After status 6 look before you go on** (LIST, INFO): the list is written twice, and one of the two may have been taken. After every other error nothing has changed; only UPLOAD_END with status 10 says
+that it cannot tell.
 
 The frame also prints log text on the same port, never inside an answer. Receivers skip everything that is not a valid
 frame. A damaged request gets no answer: repeat it after a timeout. The frame drops a half received request after 1 s.

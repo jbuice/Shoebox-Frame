@@ -45,6 +45,7 @@ const WAITING = 'The frame may still be waiting for the computer, and that empti
 const plain = e => {
   if (e instanceof NoAnswer) return 'The frame does not answer. Unplug it, plug it in again and press its button once.';
   if (e instanceof FrameRefused) return { [S.FULL]: 'The frame is full. Delete some photos first.', [S.STORE]: frame.info?.lost ? LOST : UNREADABLE, [S.STATE]: 'The frame is busy just now. Please try again in a few seconds.',
+    [S.CRC]: 'What was sent did not get into the memory of the frame undamaged. Look at the photos there, then try again.',
     [S.FLASH]: 'The frame could not write to its memory. Unplug it, plug it in again, press its button once and look at the photos before trying again.',
     [S.SAFE_MODE]: SAFE }[e.status] || e.message;
   return e?.message || String(e);
@@ -375,7 +376,8 @@ function card(p, i) {
   e.ondrop = x => { const from = x.dataTransfer.getData('text/x-photo'); if (from !== '') { x.preventDefault(); move(+from, i); } };
   return p.card = e;
 }
-const move = guard(async (from, to) => { const c = frame.client, now = [...photos], [x] = now.splice(from, 1); if (!c || !x || from === to) return; now.splice(to, 0, x); await c.reorder(now.map(p => p.id)); if (frame.client === c) { photos = now; refreshGallery(); } });
+const move = guard(async (from, to) => { const c = frame.client, now = [...photos], [x] = now.splice(from, 1); if (!c || !x || from === to) return; now.splice(to, 0, x);
+  try { await c.reorder(now.map(p => p.id)); if (frame.client === c) photos = now; } finally { if (frame.client === c) await updateInfo(); } });      // also after an error: it may have happened all the same
 $('#show-next').onclick = guard(async () => { await live().showNext(); await updateInfo(); });
 $('#clear').onclick = guard(async () => {
   const c = frame.client, i = await sure(c), q = everything(i, who()); if (!await askFor(() => frame.client === c && c, q.title, q.text, q.yes)) return;
