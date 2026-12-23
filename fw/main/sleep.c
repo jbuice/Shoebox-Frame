@@ -147,7 +147,7 @@ void sleep_light(int pin)
 {
     // While the button is down the chip stays awake: somebody has to see how long, or three short presses look like a long one. Without the timer it stays
     // awake too: if the panel hangs nothing else would end the light sleep, and all watchdogs stand still in it.
-    if (!input_idle() || bench_arm_fails(true) || esp_sleep_enable_timer_wakeup(1000000)) { vTaskDelay(pdMS_TO_TICKS(10)); return; }
+    if (!input_idle() || esp_sleep_enable_timer_wakeup(1000000)) { vTaskDelay(pdMS_TO_TICKS(10)); return; }
     gpio_wakeup_enable(pin, GPIO_INTR_HIGH_LEVEL);
     if (!input_button_stuck()) gpio_wakeup_enable(PIN_BUTTON, GPIO_INTR_LOW_LEVEL);
     esp_sleep_enable_gpio_wakeup();

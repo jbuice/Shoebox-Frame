@@ -379,7 +379,7 @@ def doubts():
         whole = lambda: all(f.read(n) == d for n, d in data.items())
 
         f.test(16, 1, 1); f.show(b); time.sleep(0.5); t = time.time(); i = f.info()
-        while i["panel"]["ok"] and time.time() - t < 60: time.sleep(0.2); i = f.info()
+        while (i["panel"]["ok"] or i["shown"]) and time.time() - t < 60: time.sleep(0.2); i = f.info()      # the end of a drawing counts when it is written down
         check(not i["panel"]["ok"] and i["shown"] == 0 and i["pending"] == b, "the panel reports a failed refresh: what is on the screen counts as unknown, and the photo is still to be drawn")
         i = f.wait_idle(90); check(i["shown"] == b and i["panel"]["ok"], "drawn at the next try, %.0f s later" % (time.time() - t))
 
@@ -583,6 +583,7 @@ def rounds():
         time.sleep(0.5); i = f.info()
         if i["shown"] in name or i["pending"]: watch("first")
         for how in (usb, timer, finger, restart): how()
+        if {x["id"] for x in f.list()} <= seen: usb()                       # somebody has to be left in this round
         gone = next(n for n in name if n not in seen); f.delete(gone); f.mine.remove(gone); n = new(4); story.append("-%s+%s" % (name[gone], name[n])); watch("replaced")
         while not {x["id"] for x in f.list()} <= seen: finger()
         check(n in seen and gone not in seen, "photo added in the middle of a round is shown in this round, the deleted one never")
