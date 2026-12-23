@@ -60,7 +60,7 @@ const need = (r, n, what) => { if (r.length !== n) throw new BadAnswer(`${what}:
 // Every field that this page acts upon, what it has to be, and the version that brought it (1.2.x = 1002). Which of them have to be there follows from the
 // version the frame reports: one that leaves out a field of its own version is not an older frame, it is one that cannot be trusted. Versions newer than
 // this page have to send what the newest known one sends.
-const whole = (max, min = 0) => v => Number.isInteger(v) && v >= min && v <= max, one = (...list) => v => list.includes(v), text = re => v => typeof v === 'string' && re.test(v), flag = one(true, false), places = whole(1000), screen = whole(0xFFFFFFFE);
+const whole = (max, min = 0) => v => Number.isInteger(v) && v >= min && v <= max, one = (...list) => v => list.includes(v), text = re => v => typeof v === 'string' && re.test(v), flag = one(true, false), places = whole(1000), screen = whole(0xFFFFFFFE), number = whole(0xFFFFFFFB, 1);      // screen: what is on it, a photo by its number or a page
 const FIELDS = [
   [1000, { mac: text(/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/), build: text(/^[0-9a-f]{8,64}$/), partition: text(/^ota_[01]$/), width: one(400), height: one(300), frame_bytes: one(FRAME_BYTES), battery_mv: whole(6000, -1), battery_pct: whole(100, -1), battery_low: flag,
     battery_locked: flag, slots: places, photos: places, free: places, shown: screen, pending: screen, busy: flag, name: v => typeof v === 'string' && v.length <= 64, interval: one(0, 3600, 7200, 14400, 21600, 86400), daily_at: whole(1439), shuffle: whole(1),
@@ -80,6 +80,8 @@ function checkInfo(i) {
   return version;
 }
 
+/** A photo in the list whose notes cannot be read: it could be any one. */
+export const nameless = p => !p.crc && !p.added;
 /** The end of an upload was refused in a way that can mean: it is not stored. Everything else says nothing about that. */
 const absent = e => e instanceof FrameRefused && [S.STATE, S.CRC, S.FULL].includes(e.status);
 let lastAdded = 0;
@@ -131,10 +133,12 @@ export class FrameClient {
   /** The number of one upload. It belongs to one picture, one frame and one attempt of the user's, and has to be kept until it is known what
    *  became of it: with it that upload is recognised again, after lost answers, a new connection or a restart. No two have the same time. */
   ticket() { return { tx: 1 + Math.floor(Math.random() * 65535), added: lastAdded = Math.max(lastAdded + 1, Math.floor(Date.now() / 1000)), crc: 0, sent: false }; }
-  /** Has this upload arrived? -> the id of the photo, or 0: surely not stored. Throws if the frame cannot say; then the ticket stays open. */
+  /** Has this upload arrived? -> the id of the photo, or 0: surely not stored. Throws if the frame cannot say; then the ticket stays open. This is only a question.
+   *  To the frame it looks like the end of the upload, and if that never came, the photo may still be complete in its working memory. It would be stored
+   *  now, though perhaps nobody wants it any more. So that is dropped first. */
   async arrived(t) {
     if (!t.sent) return 0;
-    if (this.modern && t.tx) try { return await this._ended(t); } catch (e) { if (!absent(e)) throw e; }
+    if (this.modern && t.tx) try { await this._do(C.ABORT); return await this._ended(t); } catch (e) { if (!absent(e)) throw e; }
     return this._listed(t);
   }
   /** "No such upload" alone is no proof, from no version: 1.0 forgets the number, 1.1 and 1.2 pass over a photo whose notes cannot be read, and a
@@ -142,7 +146,7 @@ export class FrameClient {
    *  after that the frame has to say that its photo memory works. */
   async _listed(t) {
     const list = await this.list(), p = list.find(p => p.crc === t.crc && p.added === t.added); if (p) return p.id;
-    const i = await this.info(), unsure = i.safe_mode || i.store === 'error' ? 'the photo memory cannot be read' : list.some(p => !p.crc && !p.added) && 'a photo cannot be read';
+    const i = await this.info(), unsure = i.safe_mode || i.store === 'error' ? 'the photo memory cannot be read' : list.some(nameless) && 'a photo cannot be read';
     if (unsure) throw new FrameRefused(S.STORE, 'cannot say: ' + unsure); return 0;
   }
   /** Store one photo, exactly once, even if answers get lost: the frame recognises a repeated end of the same upload. When this throws and
@@ -171,7 +175,7 @@ export class FrameClient {
     const end = t.tx ? bytes([t.tx, 2], [t.crc, 4], [t.added, 4]) : undefined;
     for (let tries = 0; ; tries++) try {
       const v = need(await this.request(C.END, end, end ? 6000 : 15000), 8, 'end of upload'), id = v.getUint32(0, true);
-      if (v.getUint32(4, true) !== t.crc || !id || id >= 0xFFFFFFFC) throw new BadAnswer('end of upload, another picture'); return id;
+      if (v.getUint32(4, true) !== t.crc || !number(id)) throw new BadAnswer('end of upload, another picture'); return id;
     } catch (e) { if (!(e instanceof NoAnswer) || !end || tries === 2) throw e; }
   }
   async list() {
@@ -188,7 +192,7 @@ export class FrameClient {
       }
       if (o !== r.length || out.length > total || (!r[4] && out.length < total)) bad('incomplete');
     }
-    if (new Set(out.map(p => p.id)).size !== out.length) throw new BadAnswer('list of photos, one twice');
+    if (!out.every(p => number(p.id)) || new Set(out.map(p => p.id)).size !== out.length) throw new BadAnswer('list of photos, their numbers');
     return out;
   }
   async read(id) {
@@ -204,7 +208,8 @@ export class FrameClient {
     }
   }
   async reorder(ids) { await this._do(C.REORDER, bytes(...ids.map(i => [i, 4]))); }
-  async clear() { await this._do(C.CLEAR, bytes('ERASE-ALL-PHOTOS'), 15000); }
+  /** Also of what is only in its working memory: an upload whose end never came. */
+  async clear() { await this._do(C.ABORT); await this._do(C.CLEAR, bytes('ERASE-ALL-PHOTOS'), 15000); }
   async show(id) { await this._do(C.SHOW, bytes([0, 1], [id, 4])); }
   async showNext() { await this._do(C.SHOW, bytes([1, 1], [0, 4])); }
   async showInfo() { await this._do(C.SHOW, bytes([3, 1], [0, 4])); }

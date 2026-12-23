@@ -48,9 +48,11 @@ function fake({ lose = () => false, twist = (q, p) => p, fw = '1.3.0', say = {} 
     else if (q.type === 0x10) { const n = 19 + p[18]; up.open = { buf: new Uint8Array(v.getUint32(0, true)), crc: v.getUint32(4, true), added: v.getUint32(12, true), title: new TextDecoder().decode(p.subarray(19, n)), tx: p.length > n ? v.getUint16(n, true) : 0 }; ok(); }
     else if (q.type === 0x11) { const o = v.getUint32(0, true); up.open.buf.set(p.subarray(4), o); ok(...u32(o + p.length - 4)); }
     else if (q.type === 0x12) {
-      if (p.length && !legacy) { for (const [i, x] of store) if (!x.headless && x.tx === v.getUint16(0, true) && x.crc === v.getUint32(2, true) && x.added === v.getUint32(6, true)) return ok(...u32(i), ...u32(x.crc)); if (v13 && [...store.values()].some(x => x.headless)) return no(10, 'cannot say: a photo cannot be read'); }
+      const same = x => x?.tx === v.getUint16(0, true) && x.crc === v.getUint32(2, true) && x.added === v.getUint32(6, true);
+      if (p.length && !legacy) { for (const [i, x] of store) if (!x.headless && same(x)) return ok(...u32(i), ...u32(x.crc)); if (v13 && !same(up.open) && [...store.values()].some(x => x.headless)) return no(10, 'cannot say: a photo cannot be read'); }
       if (!up.open) return no(7, 'no upload running'); store.set(++id, up.open); up.open = null; ok(...u32(id), ...u32(store.get(id).crc));
     }
+    else if (q.type === 0x13) { up.open = null; ok(); }
     else if (q.type === 0x20) { const s = v.getUint16(0, true), l = [...store].slice(s, s + 2); ok(...u16(store.size), ...u16(s), l.length, ...l.flatMap(([i, x]) => [...u32(i), ...u32(x.headless ? 0 : x.crc), 0, 0, 0, 0, ...u32(x.headless ? 0 : x.added), 0, 0, 1, 65])); }
     else if (q.type === 0x21) ok(...store.get(v.getUint32(0, true)).buf.subarray(v.getUint32(4, true), v.getUint32(4, true) + v.getUint16(8, true)));
     else if (q.type === 0x30) store.delete(v.getUint32(0, true)) ? ok() : no(3, 'no such photo');
@@ -83,7 +85,7 @@ test('R6 all answers lost: nobody knows, and the next attempt asks before it sen
   // the review's case: three answers lost, then "Send" again
   let n = 0; const { c, store, log } = fake({ lose: (q, w) => w === 'out' && q.type === 0x12 && ++n <= 3 }), f = randomBytes(30000), t = c.ticket(); await c.info();
   await assert.rejects(c.upload(f, { ticket: t }), NoAnswer); assert.ok(t.sent); assert.equal(store.size, 1); log.length = 0;
-  assert.equal(await c.upload(f, { ticket: t }), 1); assert.equal(store.size, 1); assert.deepEqual(log, [0x12], 'only asked, nothing sent again'); assert.ok(!t.sent);
+  assert.equal(await c.upload(f, { ticket: t }), 1); assert.equal(store.size, 1); assert.deepEqual(log, [0x13, 0x12], 'only asked, nothing sent again'); assert.ok(!t.sent);
   await assert.rejects(c.upload(randomBytes(30000), { ticket: { ...t, sent: true } }), /still open/);                        // another picture never takes over a number in doubt
   // it had not arrived: then it is sent
   n = 0; const g = fake({ lose: (q, w) => w === 'in' && q.type === 0x12 && ++n <= 3 }), u = g.c.ticket(); await g.c.info(); await assert.rejects(g.c.upload(f, { ticket: u }), NoAnswer); assert.ok(u.sent); assert.equal(g.store.size, 0);
@@ -131,14 +133,19 @@ test('S9 within one connection a frame stays the same frame with the same softwa
 });
 test('S8 when the frame cannot say whether an upload has arrived, the page keeps asking and stores nothing twice', async () => {
   for (const fw of ['1.3.0', '1.2.0', '1.1.0']) {
-    // stored, every answer lost, and then the notes of that photo cannot be read for a while: 1.3 says so, the older ones say "no such upload"
+    // stored, every answer lost, and then the notes of that photo cannot be read for a while: 1.3 says so (if that was before its last eight uploads), the older ones say "no such upload"
     let mute = true; const { c, store, log } = fake({ fw, lose: (q, w) => mute && w === 'out' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info();
     await assert.rejects(c.upload(f, { ticket }), NoAnswer); assert.ok(ticket.sent && store.size === 1); mute = false; store.get(1).headless = true; log.length = 0;
     await assert.rejects(c.arrived(ticket), e => e.status === 10, `${fw}: taken for "not stored"`); await assert.rejects(c.upload(f, { ticket }), e => e.status === 10); assert.ok(ticket.sent, 'still open'); assert.ok(!log.includes(0x10), 'nothing is sent');
     store.get(1).headless = false; assert.equal(await c.upload(f, { ticket }), 1); assert.equal(store.size, 1, 'once on the frame'); assert.ok(!ticket.sent);
-    // another photo is the one that cannot be read: after it was deleted the answer is clear
-    const g = fake({ fw }), u = g.c.ticket(); await g.c.info(); await g.c.upload(randomBytes(30000)); g.store.get(1).headless = true; if (fw !== '1.3.0') continue;
-    await assert.rejects(g.c.upload(f, { ticket: u }), e => e.status === 10); assert.ok(u.sent && g.store.size === 1); await g.c.remove(1); assert.equal(await g.c.upload(f, { ticket: u }), 2); assert.equal(g.store.size, 1);
+  }
+});
+test('S8 asking for an upload never stores it; a photo without notes is in the way of nothing but a clear answer', async () => {
+  for (const fw of ['1.3.0', '1.2.0', '1.1.0']) for (const broken of [false, true]) {
+    let deaf = false; const { c, store, up } = fake({ fw, lose: (q, w) => deaf && w === 'in' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info(); await c.upload(randomBytes(30000)); if (broken) store.get(1).headless = true;
+    assert.equal(await c.upload(randomBytes(30000)), 2, 'other photos can be sent'); deaf = true; await assert.rejects(c.upload(f, { ticket }), NoAnswer); deaf = false; assert.ok(ticket.sent && up.open, 'the whole photo is in the working memory of the frame, only the end never came');
+    if (broken) { await assert.rejects(c.arrived(ticket), e => e.status === 10); await c.remove(1); }        // it could be that one, until it was deleted
+    const n = store.size; assert.equal(await c.arrived(ticket), 0, 'surely not there'); assert.equal(store.size, n, `${fw}: the question has stored it`); assert.equal(await c.upload(f, { ticket }), 3); assert.equal(store.size, n + 1);
   }
 });
 test('S8 "no such upload" proves nothing while the photo memory does not work', async () => {
@@ -166,6 +173,7 @@ test('M2 a deletion whose answer got lost counts as done, a wrong id does not', 
 test('M2 answers that cannot be right are refused', async () => {
   const cases = [
     [0x20, p => p.slice(0, 4), c => c.list()], [0x20, p => { p[1] = p[2] = 0xFF; return p; }, c => c.list()], [0x20, p => p.slice(0, -1), c => c.list()], [0x20, p => { p[1] = 200; p[5] = 0; return p.slice(0, 6); }, c => c.list()], [0x20, p => { p[3] = 7; return p; }, c => c.list()], [0x20, p => Uint8Array.from([...p, 1]), c => c.list()],
+    ...[0, 2, 0xFFFFFFFC].map(id => [0x20, p => { if (!p[3]) new DataView(p.buffer).setUint32(6, id, true); return p; }, c => c.list()]),      // no number, the one of another photo, one that is reserved
     [0x21, p => p.slice(0, -1), c => c.read(1)], [0x21, p => Uint8Array.from([...p, 0]), c => c.read(1)], [0x12, p => p.slice(0, 5), c => c.upload(randomBytes(30000))], [0x11, p => { p[1] = p[2] = 0; return p; }, c => c.upload(randomBytes(30000))],
     [0x51, p => p.slice(0, 2), c => c.setTime()], [1, p => p.slice(0, 20), c => c.info()], [1, () => Uint8Array.of(0, 0x34, 0x32), c => c.info()], [1, () => new Uint8Array(0), c => c.info()] ];
   for (const [i, [type, twist, act]] of cases.entries()) {
