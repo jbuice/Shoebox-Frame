@@ -6,6 +6,7 @@
 // Time is counted, not waited for: it passes only when all tasks wait, or when something is done that takes long on the real frame (erasing, transfers).
 // Times of flash and panel are the ones measured on the test unit. Not simulated: how long the processor needs for calculations (about 0.1 s per picture),
 // interrupts, and that one task can interrupt another at any place.
+#undef _FORTIFY_SOURCE       // the checked longjmp refuses to change to another stack
 #define BOARD_ITSELF
 #include "world.h"
 #include "../../main/board.h"
@@ -13,6 +14,7 @@
 #include <errno.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
+#include <setjmp.h>
 #include <ucontext.h>
 #include <unistd.h>
 
@@ -42,13 +44,14 @@ static void end_of_start(int end)
 
 // ---- time and tasks ----
 
-struct sim_task { ucontext_t c; void (*fn)(void *); void *arg; const char *name; int prio; uint64_t wake; const void *waits_for; uint32_t notes; bool works, far; };
+// swapcontext asks the system twice for every change of tasks, and there are millions of them. So it is used only to begin a task.
+struct sim_task { ucontext_t c; jmp_buf at; bool begun; void (*fn)(void *); void *arg; const char *name; int prio; uint64_t wake; const void *waits_for; uint32_t notes; bool works, far; };
 struct sim_timer { esp_timer_create_args_t a; uint64_t at, every; };
 struct sim_queue { int size, cap, n; uint8_t *d; bool taken; };
 static struct sim_task T[8], *me;
 static struct sim_timer TM[8];
 static int nT, nTM;
-static ucontext_t scheduler;
+static jmp_buf scheduler;
 static bool wdt_on;
 static uint64_t wdt_fed, idle_at;
 #define WDT_US (15 * SEC)
@@ -89,7 +92,7 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
     }
 }
 static void burn(uint64_t us) { pass(W->now + us); }                                                       // the processor is busy, no other task has its turn
-static void wait_for(const void *what, uint64_t until) { me->waits_for = what; me->wake = until; swapcontext(&me->c, &scheduler); }
+static void wait_for(const void *what, uint64_t until) { me->waits_for = what; me->wake = until; if (!_setjmp(me->at)) _longjmp(scheduler, 1); }
 static void work(uint64_t us) { me->works = true; wait_for(NULL, W->now + us); me->works = false; }        // takes long, others run meanwhile
 static uint64_t deadline(TickType_t wait) { return wait == portMAX_DELAY ? NEVER : W->now + wait * 1000ull; }
 static void ready(const void *what) { for (int i = 0; i < nT; i++) if (T[i].waits_for == what) { T[i].wake = W->now; T[i].waits_for = NULL; } }
@@ -125,7 +128,10 @@ static void schedule(void)
             continue;
         }
         me = t; me->waits_for = NULL;
-        swapcontext(&scheduler, &t->c);
+        if (_setjmp(scheduler)) continue;
+        if (me->begun) _longjmp(me->at, 1);
+        me->begun = true;
+        setcontext(&me->c);
     }
 }
 
