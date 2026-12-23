@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-// The settings partition on a simulated flash chip, where every single access can go wrong. On top of it ESP-IDF's own storage library (-DREAL_NVS, see
-// ../nvs.sh), or, so that the tests also run without ESP-IDF, the part of it that is used here: the same bytes in the flash and the same habits. Above all:
-// whatever cannot be read when it is looked at is erased and "not found" from then on; in a read-only partition that is an error, and it is forgotten
-// until the next start. (Taken from reading ESP-IDF v5.5.7, nvs_page.cpp, nvs_pagemanager.cpp, nvs_storage.cpp.)
+// The settings partition on a simulated flash chip, where every single access can go wrong. And the storage library with which versions 1.0 to 1.2 wrote into
+// it: ESP-IDF's own one (-DREAL_NVS, see ../nvs.sh), or, so that the tests also run without ESP-IDF, the part of it that is used here: the same bytes in the
+// flash and the same habits. Above all: whatever cannot be read when it is looked at is erased and "not found" from then on. (Taken from reading ESP-IDF
+// v5.5.7, nvs_page.cpp, nvs_pagemanager.cpp, nvs_storage.cpp.)
 #pragma once
 #include "idf.h"
 #include <assert.h>
@@ -10,10 +10,10 @@
 #include <string.h>
 uint32_t crc32_update(uint32_t crc, const void *data, size_t len);
 
-static uint8_t cfg[0x3000];                       // the raw sectors
-static esp_partition_t P = { .type = ESP_PARTITION_TYPE_DATA, .subtype = ESP_PARTITION_SUBTYPE_DATA_NVS, .address = 0x4C000, .size = sizeof cfg, .erase_size = 4096, .label = "cfg" };
+static uint8_t cfg[0x4000];                       // the raw sectors: three of them, or four on a frame with the partition table of version 1.0 (old_table)
+static esp_partition_t P = { .type = ESP_PARTITION_TYPE_DATA, .subtype = ESP_PARTITION_SUBTYPE_DATA_NVS, .address = 0x4C000, .size = 0x3000, .erase_size = 4096, .label = "cfg" };
 static const esp_partition_t APP = { .address = 0x50000, .size = 0x180000, .label = "ota_0" };
-static bool registered;                           // the partition is known since this start
+static bool registered, old_table;                // the partition is known since this start
 static long calls, bad = -1, lasting;             // the access that fails; lasting: this one and all later ones
 static bool rubbish;                              // the failing one reports success but does not do it, or not rightly: see `way`
 static int way;                                   // reading: one wrong bit at the beginning, in the middle, at the end; all ones; all zeros; nothing delivered
@@ -23,15 +23,19 @@ static int scope = 15;                            // which accesses can fail tha
 static bool no_reading;                           // no value can be read
 static long flip = -1, flip_from, flip_to;        // this bit reads wrong, from one access to another
 static long cut = -1; static bool dead;           // the power fails in the middle of this access: nothing works from then on
+static bool unsteady; static uint8_t weak[sizeof cfg];      // what was being written or erased then can read differently each time, until it is written or erased again
+static uint8_t did[1 << 15];                      // what each access was, see scope
+static int proofs;                                // how often a complete value named "proof" was in the flash when its sector was erased
 enum { FINE, FAILS, LIES, DIES };
 static int fate(int what)
 {
     long c = calls++;
+    if (c < (long)sizeof did) did[c] = (uint8_t)what;
     if (dead) return FAILS;
     if (c == cut) { dead = true; return DIES; }
     return bad >= 0 && (scope & what) && (c == bad || (lasting && c > bad)) ? rubbish ? LIES : FAILS : FINE;
 }
-static void no_faults(void) { calls = 0; bad = cut = flip = -1; lasting = way = 0; scope = 15; rubbish = no_reading = dead = false; }
+static void no_faults(void) { calls = proofs = 0; bad = cut = flip = -1; lasting = way = 0; scope = 15; rubbish = no_reading = dead = false; }
 
 const esp_partition_t *esp_ota_get_running_partition(void) { return &APP; }
 esp_err_t esp_partition_read(const esp_partition_t *p, size_t o, void *b, size_t n)
@@ -40,7 +44,8 @@ esp_err_t esp_partition_read(const esp_partition_t *p, size_t o, void *b, size_t
     uint8_t *d = b;
     if (f == FAILS || f == DIES || (no_reading && p == &P)) return -1;
     if (f == LIES && way == 5) return 0;
-    if (p == &P) { assert(o + n <= sizeof cfg); memcpy(d, cfg + o, n); } else { memset(d, 0x55, n); if (!o) d[0] = 0xE9; }
+    if (p == &P) { assert(o + n <= P.size); memcpy(d, cfg + o, n); } else { memset(d, 0x55, n); if (!o) d[0] = 0xE9; }
+    if (p == &P && unsteady) for (size_t i = 0; i < n; i++) d[i] ^= weak[o + i] & (uint8_t)rand();
     if (p == &P && flip >= 0 && calls > flip_from && calls <= flip_to && (size_t)flip / 8 >= o && (size_t)flip / 8 < o + n) d[(size_t)flip / 8 - o] ^= (uint8_t)(1 << flip % 8);
     if (f == LIES && way < 3) d[(size_t)way * (n - 1) / 2] ^= (uint8_t)(1 << way * 3);
     if (f == LIES && way > 2) memset(d, way == 3 ? 0xFF : 0, n);
@@ -49,37 +54,47 @@ esp_err_t esp_partition_read(const esp_partition_t *p, size_t o, void *b, size_t
 esp_err_t esp_partition_write(const esp_partition_t *p, size_t o, const void *b, size_t n)
 {
     const uint8_t *s = b;
-    assert(p == &P && o + n <= sizeof cfg);
-    if (p->readonly) return ESP_ERR_NOT_ALLOWED;
+    assert(p == &P && o + n <= P.size);
     int f = fate(2);
     if (f == FAILS) return -1;
     size_t m = f == DIES ? n / 2 : f == LIES ? way % 3 == 0 ? 0 : way % 3 == 2 ? n - (n + 3) / 4 : n : n;
-    bool weak = f == LIES && way % 3 == 1;
+    bool soft = f == LIES && way % 3 == 1;
     for (size_t i = 0; i < m; i++) {
         uint8_t was = cfg[o + i], gone = was & (uint8_t)~s[i];
-        if (weak && gone) { weak = false; gone &= (uint8_t)(gone - 1); }
+        if (soft && gone) { soft = false; gone &= (uint8_t)(gone - 1); }
         cfg[o + i] = was & (uint8_t)~gone;
+        weak[o + i] &= s[i];
     }
     if (f == DIES) cfg[o + m] &= s[m] | (uint8_t)rand();
+    for (size_t i = m; f == DIES && i < n && i < m + 16; i++) weak[o + i] = (uint8_t)~s[i];
     return f == DIES ? -1 : 0;
+}
+static bool has_proof(const uint8_t *page)        // "proof" as a complete value: data item, data, index item, all checksums right
+{
+    for (const uint8_t *e = page + 64; e < page + 4096 - 64; e += 32) {
+        uint32_t c, d; memcpy(&c, e + 4, 4); memcpy(&d, e + 28, 4);
+        if (e[1] != 0x42 || strncmp((const char *)e + 8, "proof", 16) || crc32_update(crc32_update(0xFFFFFFFF, e, 4), e + 8, 24) != c || crc32_update(0xFFFFFFFF, e + 32, e[24]) != d) continue;
+        memcpy(&c, e + 68, 4);
+        if (e[65] == 0x48 && !strncmp((const char *)e + 72, "proof", 16) && crc32_update(crc32_update(0xFFFFFFFF, e + 64, 4), e + 72, 24) == c) return true;
+    }
+    return false;
 }
 esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t o, size_t n)
 {
-    assert(p == &P && o % 4096 == 0 && n % 4096 == 0 && o + n <= sizeof cfg);
-    if (p->readonly) return ESP_ERR_NOT_ALLOWED;
+    assert(p == &P && o % 4096 == 0 && n % 4096 == 0 && o + n <= P.size);
     for (size_t s = o; s < o + n; s += 4096) {
         int f = fate(4);
-        if (f == DIES) for (int i = 0; i < 4096; i++) cfg[s + (size_t)i] |= (uint8_t)rand();
+        if (f == DIES) for (size_t i = s; i < s + 4096; i++) { cfg[i] |= (uint8_t)rand(); weak[i] = (uint8_t)~cfg[i] & (uint8_t)rand(); }
         if (f == DIES || f == FAILS) return -1;
-        if (f == FINE) memset(cfg + s, 0xFF, 4096);
+        if (f == FINE) { proofs += has_proof(cfg + s); memset(cfg + s, 0xFF, 4096); memset(weak + s, 0, 4096); }
     }
     return 0;
 }
-const esp_partition_t *esp_partition_find_first(int type, int sub, const char *l) { (void)type; (void)sub; return registered && !strcmp(l, "cfg") ? &P : NULL; }
+const esp_partition_t *esp_partition_find_first(int type, int sub, const char *l) { (void)type; (void)sub; return (registered || old_table) && !strcmp(l, "cfg") ? &P : NULL; }
 esp_err_t esp_partition_register_external(void *c, size_t o, size_t s, const char *l, int t, int u, const esp_partition_t **p)
 {
     (void)c; (void)t; (void)u;
-    assert(o == P.address && s == sizeof cfg && !strcmp(l, "cfg"));
+    assert(o == P.address && s == P.size && !strcmp(l, "cfg"));
     registered = true;
     if (p) *p = &P;
     return 0;
@@ -90,13 +105,13 @@ esp_err_t esp_partition_write_raw(const esp_partition_t *p, size_t o, const void
 uint32_t esp_partition_get_main_flash_sector_size(void) { return 4096; }
 uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *b, uint32_t n) { return crc32_update(crc, b, n); }
 #endif
-static void sim_restart(void) { no_faults(); nvs_flash_deinit_partition("cfg"); registered = P.readonly = false; }     // forgets everything that is only in memory
+static void sim_restart(void) { no_faults(); nvs_flash_deinit_partition("cfg"); registered = false; }     // forgets everything that is only in memory
 
 static const uint8_t *live(const char *key)       // the index item in use of this key, whatever the software under test thinks; NULL = none
 {
     char name[16] = { 0 }; const uint8_t *r = NULL;
     memcpy(name, key, strlen(key));
-    for (int p = 0; p < 3; p++) for (int i = 0; i < 126; i++) {
+    for (size_t p = 0; p < P.size / 4096; p++) for (size_t i = 0; i < 126; i++) {
         const uint8_t *e = cfg + p * 4096 + 64 + 32 * i;
         if (e[1] == 0x48 && !memcmp(e + 8, name, 16) && (cfg[p * 4096 + 32 + i / 4] >> 2 * (i % 4) & 3) == 2) r = e;
     }
@@ -107,8 +122,9 @@ static int at(const char *key) { const uint8_t *e = live(key); return e ? (int)(
 #ifndef REAL_NVS
 // ---- the storage library in short: one namespace, values up to 128 bytes, one sector in use ----
 typedef struct { uint8_t ns, type, span, chunk; uint32_t crc; char key[16]; union { struct { uint16_t size, r; uint32_t crc; } d; struct { uint32_t size; uint8_t count, start; uint16_t r; } x; uint8_t raw[8]; } u; } item_t;
-static struct { uint32_t state, seq; uint8_t tab[32]; int next; } pg[3];                // what it knows in memory
+static struct { uint32_t state, seq; uint8_t tab[32]; int next; } pg[4];                // what it knows in memory
 static int cur; static bool nvs_up, nvs_ns;
+#define PAGES ((int)(P.size / 4096))
 static esp_err_t nvs_rd(int p, size_t o, void *b, size_t n) { return esp_partition_read(&P, (size_t)p * 4096 + o, b, n); }
 static esp_err_t nvs_wr(int p, size_t o, const void *b, size_t n) { return esp_partition_write(&P, (size_t)p * 4096 + o, b, n); }
 static uint32_t nvs_sum(const item_t *t) { return crc32_update(crc32_update(0xFFFFFFFF, t, 4), t->key, 24); }
@@ -173,7 +189,7 @@ static esp_err_t nvs_move(void)                   // everything in use into the 
 {
     int from = cur; const uint32_t moving = 0xFFFFFFF8;
     esp_err_t e = nvs_wr(from, 0, &moving, 4);
-    if (!e) e = nvs_page((from + 1) % 3, pg[from].seq + 1);
+    if (!e) e = nvs_page((from + 1) % PAGES, pg[from].seq + 1);
     for (int i = 0, span; i < 126 && !e; i += span) {
         item_t t; uint8_t d[32];
         span = 1;
@@ -194,18 +210,18 @@ esp_err_t nvs_flash_init_partition(const char *name)
     (void)name;
     if (nvs_up) return 0;
     static uint8_t all[4096]; item_t t, u; esp_err_t e; int moving = -1; nvs_ns = false; cur = -1;
-    for (int p = 0; p < 3; p++) {                 // a sector that cannot be read counts as free
+    for (int p = 0; p < PAGES; p++) {             // a sector that cannot be read counts as free
         if ((e = nvs_rd(p, 0, all, 4096))) return e;
         memcpy(&pg[p].state, all, 4); memcpy(&pg[p].seq, all + 4, 4); memcpy(pg[p].tab, all + 32, 32); uint32_t c; memcpy(&c, all + 28, 4);
         if (pg[p].state == 0xFFFFFFFF) { for (int i = 0; i < 4096; i++) if (all[i] != 0xFF) pg[p].state = 0; continue; }
-        if (c != crc32_update(0xFFFFFFFF, all + 4, 24)) { pg[p].state = 0; continue; }
+        if (c != crc32_update(0xFFFFFFFF, all + 4, 24) || (pg[p].state != 0xFFFFFFFE && pg[p].state != 0xFFFFFFFC && pg[p].state != 0xFFFFFFF8)) { pg[p].state = 0; continue; }
         if (pg[p].state == 0xFFFFFFF8) moving = p; else if (cur < 0 || pg[p].seq > pg[cur].seq) cur = p;
     }
-    if (moving >= 0 && !P.readonly) {             // a power cut has interrupted nvs_move: once more
+    if (moving >= 0) {                            // a power cut has interrupted nvs_move: once more
         if (cur >= 0) { if ((e = esp_partition_erase_range(&P, (size_t)cur * 4096, 4096))) return e; pg[cur].state = 0xFFFFFFFF; }
         cur = moving; if ((e = nvs_move())) return e;
-    } else if (moving >= 0 && cur < 0) cur = moving;
-    if (cur < 0) { nvs_up = P.readonly; cur = 0; memset(pg[0].tab, 0xFF, 32); if (P.readonly) return 0; if ((e = nvs_page(0, 0))) return e; }
+    }
+    if (cur < 0 && (e = nvs_page(0, 0))) return e;
     int *n = &pg[cur].next; *n = 0;
     while (*n < 126 && nvs_st(cur, *n) != 3) ++*n;
     for (uint32_t w; *n < 126; ++*n) { if ((e = nvs_rd(cur, 64 + 32 * (size_t)*n, &w, 4))) return e; if (w == 0xFFFFFFFF) break; if ((e = nvs_mark(cur, *n, 1, 0))) return e; }     // half written
@@ -218,7 +234,7 @@ esp_err_t nvs_flash_init_partition(const char *name)
         if (!whole) { if ((e = nvs_drop(cur, i))) return e; continue; }
         span = t.span;
         int j = 0;
-        if (!P.readonly && nvs_seek(t.type, t.key, t.chunk, &j, &u) && j < i && (e = nvs_drop(cur, j))) return e;    // the older one of two
+        if (nvs_seek(t.type, t.key, t.chunk, &j, &u) && j < i && (e = nvs_drop(cur, j))) return e;    // the older one of two
     }
     int i = 0; nvs_ns = nvs_seek(1, "picpak", -1, &i, &t);
     for (i = 0; nvs_seek(0x48, NULL, -1, &i, &t); i++) { int j = 0; if (!nvs_seek(0x42, t.key, t.u.x.start, &j, &u) || u.u.d.size != t.u.x.size) nvs_drop(cur, i); }
@@ -227,12 +243,11 @@ esp_err_t nvs_flash_init_partition(const char *name)
     return 0;
 }
 esp_err_t nvs_flash_deinit_partition(const char *p) { (void)p; nvs_up = false; return 0; }
-esp_err_t nvs_flash_erase_partition(const char *p) { (void)p; nvs_up = false; return esp_partition_erase_range(&P, 0, sizeof cfg); }
+esp_err_t nvs_flash_erase_partition(const char *p) { (void)p; nvs_up = false; return esp_partition_erase_range(&P, 0, P.size); }
 esp_err_t nvs_open_from_partition(const char *p, const char *ns, int mode, nvs_handle_t *h)
 {
     (void)p;
     if (!nvs_up) return 0x1101;
-    if (mode == NVS_READWRITE && P.readonly) return ESP_ERR_NOT_ALLOWED;
     if (!nvs_ns && mode == NVS_READONLY) return ESP_ERR_NVS_NOT_FOUND;
     uint8_t one = 1;
     esp_err_t e = nvs_ns ? 0 : nvs_put(1, 0xFF, ns, &one, 1);
@@ -248,7 +263,7 @@ esp_err_t nvs_get_blob(nvs_handle_t h, const char *k, void *o, size_t *n)
     if (x.u.x.size > *n) return ESP_ERR_NVS_INVALID_LENGTH;
     esp_err_t e = nvs_rd(cur, 64 + 32 * (size_t)(j + 1), v, d.u.d.size);
     if (e) return e;
-    if (crc32_update(0xFFFFFFFF, v, d.u.d.size) != d.u.d.crc) { if ((e = nvs_drop(cur, j)) || (e = nvs_drop(cur, i))) return e; return ESP_ERR_NVS_NOT_FOUND; }
+    if (crc32_update(0xFFFFFFFF, v, d.u.d.size) != d.u.d.crc) return (e = nvs_drop(cur, j)) ? e : ESP_ERR_NVS_NOT_FOUND;      // the index item goes at the next start
     memcpy(o, v, *n = d.u.d.size);
     return 0;
 }

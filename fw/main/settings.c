@@ -9,135 +9,248 @@
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include "esp_random.h"
-#include "nvs.h"
-#include "nvs_flash.h"
 
 #define PART "cfg"
-#define SPACE "picpak"
 #define DEFAULTS { .interval_s = DAILY_S, .shuffle = 0, .battery_mark = 1, .name = "", .daily_min = 8 * 60 }
 settings_t g_settings = DEFAULTS;
-static esp_partition_t *s_part;                         // read-only except inside put() and settings_reset()
-static bool s_loaded, s_save_failed, s_used, s_allowed, s_proven;
+static settings_t s_saved;                              // what the storage says, valid while s_loaded
+static const esp_partition_t *s_part;
+static bool s_loaded, s_save_failed, s_used, s_allowed;
+static bool s_remains;                                  // a power cut has left something behind
 
 bool settings_loaded(void) { return s_loaded; }
 bool settings_ok(void) { return s_loaded && !s_save_failed; }
-void settings_allow(bool on) { s_allowed = on; }
 
-// ---- reading ----
-// The values are kept by NVS, the storage library of ESP-IDF, but it is only used to change them. What it cannot read at the moment it erases, and
-// calls it "never written" (nvs_page.cpp: findItem, readVariableLengthItemData; nvs_storage.cpp: eraseOrphanDataBlobs). Forbidden to write, it
-// still says so after a disturbed reading. So reading is done here, from the raw sectors: it changes nothing, and "never written" is certain.
-// Layout (ESP-IDF Programming Guide, NVS, "Internals"): a sector has a header, two bits of state for each of its 126 entries, then the entries of
-// 32 bytes. A value is a data item with the bytes after it and an index item, written last. There is only one namespace here.
+// ---- the storage ----
+// Versions 1.0 to 1.2 used NVS, the storage library of ESP-IDF. Its format stays: their values are taken over, and 1.1 and 1.2 can read ours if the loader
+// ever has to go back to them. The library itself no longer runs: when it is opened it completes, moves and erases; and what it cannot read at the moment it
+// erases, and calls it "never written" from then on (nvs_page.cpp: findItem, eraseEntryAndSpan; nvs_storage.cpp: readMultiPageBlob).
+// Layout (ESP-IDF Programming Guide, NVS, "Internals"): a sector has a header, two bits of state for each of its 126 entries, then the entries of 32 bytes. A
+// value is a data item with the bytes after it, then an index item. All items have checksums, the bits of state have none.
+//
+// Reading: from the raw sectors, and it changes nothing. "Never written" is only said when it is certain.
+// Writing: a change is a complete new sector with all values, somewhere where nothing is needed. When all of it has been read back, one single bit puts it into
+// force. Then the old ones are erased. So a power cut leaves the old values or the new ones. (One erasing for each change; the flash stands 100,000.)
 #define SECTOR    4096u
+#define SECTORS   4                                     // at most: the partition table of version 1.0 has four, the gap in the original one three
 #define ENTRIES   126
 #define VALUE_MAX 128u
-#define NVS_CRC(crc, p, n) crc32_update(crc, p, n)      // begins with 0xFFFFFFFF
+enum { SEQ = 4, VERSION = 8, MARK = 12, SUM = 16, HEADER_CRC = 28, TABLE = 32, ENTRY0 = 64 };       // offsets in a sector. NVS does not use 9 to 27
+#define OURS    0x31435050u                             // "PPC1" at MARK: a complete sector, written here. At SUM a checksum of everything after the header
+#define IN_USE  0xFFFFFFFEu
+#define RETIRED 0x54534150u                             // "PAST" as the state: nothing in this sector counts any more. For NVS it is a damaged one, which is free
 enum { ENTRY_ERASED = 0, ENTRY_WRITTEN = 2, ENTRY_FREE = 3 };
-enum { ITEM_NAME = 0x01, ITEM_DATA = 0x42, ITEM_INDEX = 0x48 };
-#define PAGE_ACTIVE 0xFFFFFFFEu
-#define PAGE_FULL   0xFFFFFFFCu
-#define PAGE_MOVING 0xFFFFFFF8u                         // being copied to another sector, then erased
+enum { ITEM_SPACE = 0x01, ITEM_DATA = 0x42, ITEM_INDEX = 0x48 };
+static const char *const KEYS[] = { "settings", "store", "app", "crashes", "shown" };               // all others are forgotten at the next change
+#define KEY_COUNT (sizeof KEYS / sizeof *KEYS)
 
-static bool blank(const uint8_t *p, size_t n) { while (n && *p == 0xFF) { p++; n--; } return !n; }
-static int entry(const uint8_t *page, int i) { return page[32 + i / 4] >> 2 * (i % 4) & 3; }
-
-typedef struct {
-    const uint8_t *index, *data[2];     // the newest value of the key. data: NVS writes a new value under the other one of two numbers
-    bool doubt;                         // "never written" would not be certain
-    bool disorder;                      // NVS must not run: it would take items in use for remains, and erase them
-    bool named;                         // the name of our namespace is there; without it NVS, and so every earlier version, would find nothing
-} scan_t;
-
-// Looks at everything in an image of the storage. Doubt: a sector or an item in use cannot be read, or an index item with this key is left in whatever
-// state (erasing only changes the two bits, the item stays until its sector is needed again; and one wrong bit makes an item look erased or free).
-// A data item alone proves nothing: the first saving may have been cut off after it. Disorder is what no power cut can leave behind, only wrong bits.
-static scan_t scan(const uint8_t *img, const char *key)
+static uint32_t nvs_crc(const void *p, size_t n) { return crc32_update(0xFFFFFFFF, p, n); }
+static int zeros(const uint8_t *p, size_t n)            // bits that have been written; counts no further than necessary
 {
-    scan_t r = { 0 };
-    char name[16] = { 0 };
-    const uint8_t *seen[16];
-    uint32_t index_seq = 0, data_seq[2] = { 0, 0 };
-    int n = 0;
-    memcpy(name, key, strnlen(key, sizeof name - 1));
-    for (const uint8_t *page = img; page < img + s_part->size; page += SECTOR) {
-        uint32_t state = rd32(page), seq = rd32(page + 4);
-        if ((state != PAGE_ACTIVE && state != PAGE_FULL && state != PAGE_MOVING) || page[8] != 0xFE || NVS_CRC(0xFFFFFFFF, page + 4, 24) != rd32(page + 28)) {
-            r.doubt |= !blank(page + 32, SECTOR - 32);           // cut off while the header was written: there is nothing in it yet
-            continue;
-        }
-        bool end = false;                                        // after the first free entry there can only be free ones
-        int rest = 0;                                            // up to here: bytes of an erased item, which a power cut may have left in use
-        for (int i = 0, span; i < ENTRIES; i += span) {
-            const uint8_t *e = page + 64 + 32 * i;
-            int st = entry(page, i), v = e[3] >> 7;
-            bool mine = !memcmp(e + 8, name, sizeof name), whole = true;
-            bool item = e[2] && e[2] <= ENTRIES - i && NVS_CRC(NVS_CRC(0xFFFFFFFF, e, 4), e + 8, 24) == rd32(e + 4);
-            span = item && st == ENTRY_WRITTEN ? e[2] : 1;
-            if (st != ENTRY_FREE && (end || st == 1 || (st == ENTRY_WRITTEN && !item && i >= rest))) r.disorder = true;
-            for (int k = 0; k < span; k++) { whole &= entry(page, i + k) == ENTRY_WRITTEN; end |= entry(page, i + k) == ENTRY_FREE; }
-            if (st != ENTRY_WRITTEN) r.doubt |= mine && e[1] == ITEM_INDEX;
-            if (st == ENTRY_ERASED && item) rest = i + e[2];
-            if (st != ENTRY_WRITTEN || !item) continue;
-            r.named |= !e[0] && e[1] == ITEM_NAME && !strncmp((const char *)e + 8, SPACE, 16);
-            if (mine && e[1] == ITEM_DATA && whole && !(e[3] & 0x7F) && seq >= data_seq[v]) { r.data[v] = e; data_seq[v] = seq; }
-            if (e[1] != ITEM_INDEX) continue;
-            if (mine && seq >= index_seq) { r.index = e; index_seq = seq; }
-            if (state == PAGE_MOVING) continue;                  // its copies are in another sector
-            for (int k = 0; k < n; k++) r.disorder |= !memcmp(seen[k] + 8, e + 8, 16) && seen[k][29] == e[29];
-            if (n < 16) seen[n++] = e;
-        }
+    int z = 0;
+    for (; n && z < 2; n--) for (unsigned v = (uint8_t)~*p++; v; v &= v - 1) z++;
+    return z;
+}
+static bool blank(const uint8_t *p, size_t n) { return !zeros(p, n); }
+static int entry_state(const uint8_t *page, int i) { return page[TABLE + i / 4] >> 2 * (i % 4) & 3; }
+static int ones(uint32_t v) { int n = 0; for (; v; v &= v - 1) n++; return n; }
+static bool sealed(const uint8_t *e) { return crc32_update(nvs_crc(e, 4), e + 8, 24) == rd32(e + 4); }
+static bool header_ok(const uint8_t *page) { return page[VERSION] == 0xFE && nvs_crc(page + SEQ, HEADER_CRC - SEQ) == rd32(page + HEADER_CRC); }
+
+static void item(uint8_t *e, int type, int span, int chunk, const char *key, uint32_t a, uint32_t b)
+{
+    e[0] = type != ITEM_SPACE;                          // the number of our namespace
+    e[1] = (uint8_t)type;
+    e[2] = (uint8_t)span;
+    e[3] = (uint8_t)chunk;
+    memset(e + 8, 0, 16);
+    memcpy(e + 8, key, strnlen(key, 15));
+    wr32(e + 24, a);
+    wr32(e + 28, b);
+    wr32(e + 4, crc32_update(nvs_crc(e, 4), e + 8, 24));
+}
+static void index_item(uint8_t *e, const char *key, size_t len, int chunk) { item(e, ITEM_INDEX, 1, 0xFF, key, len, 0xFFFF0001 | (uint32_t)chunk << 8); }      // one piece
+
+// What is in a sector? One wrong bit never makes something out of nothing, or nothing out of something in force.
+typedef enum { NOTHING, STRANGE, READY, IN_FORCE } kind_t;
+static kind_t kind(const uint8_t *page)
+{
+    uint32_t state = rd32(page);
+    if (zeros(page + TABLE, SECTOR - TABLE) < 2) return NOTHING;                 // a header alone, whole or not, is nothing either
+    if (ones(state) < 28 && ones(RETIRED & ~state) < 2) return NOTHING;          // also when the retiring or the erasing after it was cut off
+    if (ones(state) < 28 || !header_ok(page)) return STRANGE;
+    // One of ours without its last bit. It was cut off before the states of the entries were written, or it is complete. In a sector of NVS that bit is wrong:
+    // there it is written together with the header.
+    if (state & 1 && rd32(page + MARK) == OURS) return zeros(page + TABLE, 32) < 2 ? NOTHING : READY;
+    return IN_FORCE;
+}
+
+// The sectors that count, the oldest first. whole = it is a single one of ours, and nothing has touched it since: then nothing else can mean anything, and what
+// is not in it has never been written.
+typedef struct { const uint8_t *img, *page[SECTORS], *strange[SECTORS]; int n, strangers; bool sure, full, whole; } force_t;
+static force_t in_force(const uint8_t *img, const uint8_t *without)              // `without`: as if this sector were not there. NULL = all count
+{
+    force_t r = { .img = img };
+    kind_t k[SECTORS], best = READY;
+    for (size_t i = 0; i < s_part->size / SECTOR; i++) {
+        k[i] = img + i * SECTOR == without ? NOTHING : kind(img + i * SECTOR);
+        if (k[i] == IN_FORCE) best = IN_FORCE;
+        if (k[i] == STRANGE) r.strange[r.strangers++] = img + i * SECTOR;
     }
-    r.doubt |= r.disorder;
+    for (size_t i = 0; i < s_part->size / SECTOR; i++) {
+        const uint8_t *p = img + i * SECTOR;
+        if (k[i] != best) continue;
+        int at = r.n++;
+        for (; at && rd32(r.page[at - 1] + SEQ) > rd32(p + SEQ); at--) r.page[at] = r.page[at - 1];
+        r.page[at] = p;
+    }
+    if (best == READY && r.strangers) r.n = 0;                                   // the one in force may be the strange one, and newer
+    // One of ours has all values in it, so nothing older counts. Of those that are only ready the last one is meant.
+    for (int i = r.n - 1; i > 0; i--) if (rd32(r.page[i] + MARK) == OURS) { r.n -= i; memmove(r.page, r.page + i, (size_t)r.n * sizeof *r.page); break; }
+    if (!r.n) return r;
+    const uint8_t *old = r.page[0], *new = r.page[r.n - 1];
+    bool ours = rd32(old + MARK) == OURS;
+    // NVS marks a sector as full just before it begins another one: that one is missing. Or it was us, see moving(): then our new sector is there.
+    r.full = (rd32(new) & 6) == 4;
+    for (const uint8_t *p = img; p < img + s_part->size; p += SECTOR) if (rd32(p + MARK) == OURS && header_ok(p) && rd32(p + SEQ) > rd32(new + SEQ)) r.full = false;
+    r.whole = r.n == 1 && ours && !r.full && nvs_crc(old + TABLE, SECTOR - TABLE) == rd32(old + SUM);
+    // sure = a strange one next to them has never counted, for no number is missing: the oldest is ours or the first there ever was, the newest is the last
+    r.sure = best == IN_FORCE && !r.full && (ours || !rd32(old + SEQ)) && rd32(new + SEQ) - rd32(old + SEQ) == (uint32_t)r.n - 1;
     return r;
 }
 
-// The newest value of a key. CFG_ABSENT: certainly never written.
-static cfg_t find(const uint8_t *img, const char *key, uint8_t *value, size_t *len)
+static bool belongs(const uint8_t *data, const uint8_t *index, uint32_t n)
 {
-    scan_t r = scan(img, key);
-    if (!r.index) return r.doubt ? CFG_FAIL : CFG_ABSENT;
-    const uint8_t *d = r.data[r.index[29] >> 7];
-    uint32_t n = rd32(r.index + 24);
-    if (!d || r.index[28] != 1 || n > VALUE_MAX || rd16(d + 24) != n || 32u * (d[2] - 1u) < n || NVS_CRC(0xFFFFFFFF, d + 32, n) != rd32(d + 28)) return CFG_FAIL;
+    return data[1] == ITEM_DATA && data[2] == 1 + (n + 31) / 32 && data[3] == index[29] && !memcmp(data + 8, index + 8, 16) && rd16(data + 24) == n && sealed(data);
+}
+
+static bool mentions(const uint8_t *page, const char *name)                      // is there an item with this name? NULL = any item at all
+{
+    for (const uint8_t *e = page + ENTRY0; e < page + SECTOR; e += 32) if ((name ? !memcmp(e + 8, name, 16) : e[2] != 0) && sealed(e)) return true;
+    return false;
+}
+
+// Something that is not a whole item: can it have been the index item of this key? `data`: the data item of the key in front of it, or NULL. Not if it was cut off
+// while it was being written. Then nothing is written there that would not be in the end, and more than one bit is missing.
+static bool was_index(const uint8_t *e, const char *name, const uint8_t *data)
+{
+    uint8_t x[32];
+    memcpy(x, e, sizeof x);
+    for (int b = 0; b < 256; b++) {                     // with one bit changed?
+        x[b / 8] ^= (uint8_t)(1 << b % 8);
+        if (!memcmp(x + 8, name, 16) && sealed(x)) return true;
+        x[b / 8] ^= (uint8_t)(1 << b % 8);
+    }
+    if (!data) return false;
+    index_item(x, name, rd16(data + 24), data[3]);
+    for (int i = 0; i < 32; i++) if ((e[i] | x[i]) != e[i]) return true;
+    return false;
+}
+
+// The value of a key. It counts by its index item, and the newest one in use is the right one. If none is in use, but there are some, then either one of the
+// two bits is wrong, or a power cut came before they were written, or NVS has erased the item after a disturbed reading. The last one written is meant then, if
+// it is certain that it was the last. A data item without an index item is the beginning of a saving that was cut off.
+static cfg_t find(const force_t *f, const char *key, uint8_t *value, size_t *len)
+{
+    const uint8_t *used = NULL, *last = NULL, *data[2] = { NULL, NULL };
+    bool odd = false, later = false;                    // something that may have been this value: anywhere; after `last`, so it was a newer one
+    char name[16] = { 0 };
+    memcpy(name, key, strnlen(key, sizeof name - 1));
+    for (int p = 0; p < f->n; p++) {
+        later = true;                                   // a newer sector. A newer item may have come and gone in between
+        const uint8_t *begun = NULL;                    // the data item of this key that ends here, with a complete value: its index item comes next
+        for (int i = 0, known = 0; i < ENTRIES; i++) {
+            const uint8_t *e = f->page[p] + ENTRY0 + 32 * i;
+            const int state = entry_state(f->page[p], i);
+            if (!e[2] || e[2] > ENTRIES - i || !sealed(e)) {
+                // One that is still free was cut off and never counted. At its next start NVS has marked such a one as erased.
+                if (i >= known && state != ENTRY_FREE && (state != ENTRY_ERASED || was_index(e, name, i == known ? begun : NULL))) odd = later = true;
+                continue;
+            }
+            if (i + e[2] > known) {                     // its data follow. They are looked at too: after a power cut NVS goes on right behind the item
+                known = i + e[2];
+                const size_t n = rd16(e + 24);
+                begun = e[1] == ITEM_DATA && !memcmp(e + 8, name, sizeof name) && n <= 32u * (e[2] - 1u) && nvs_crc(e + 32, n) == rd32(e + 28) ? e : NULL;
+            }
+            if (memcmp(e + 8, name, sizeof name)) continue;
+            bool whole = true;
+            for (int k = 0; k < e[2]; k++) whole &= entry_state(f->page[p], i + k) == ENTRY_WRITTEN;
+            if (e[1] == ITEM_DATA && whole) data[e[3] >> 7] = e;                 // the number changes with every new value
+            if (e[1] != ITEM_INDEX) continue;
+            last = e;
+            later = false;
+            if (whole) used = e;
+        }
+    }
+    if (f->full) odd = later = true;
+    for (int i = 0; i < f->strangers && !f->whole; i++) if (!f->sure || mentions(f->strange[i], name)) odd = later = true;
+    const uint8_t *x = used || later ? used : last;
+    if (!x) return last || odd ? CFG_FAIL : CFG_ABSENT;
+    uint32_t n = rd32(x + 24);
+    if (x[28] != 1 || n > VALUE_MAX) return CFG_FAIL;
+    size_t back = 32 * (1 + (n + 31) / 32);
+    const uint8_t *d = (size_t)(x - f->img) % SECTOR >= ENTRY0 + back && belongs(x - back, x, n) ? x - back : NULL;       // written right before it,
+    if (!d && used) d = data[x[29] >> 7];                                        // or in the sector before, or moved since
+    if (!d || !belongs(d, x, n) || nvs_crc(d + 32, n) != rd32(d + 28)) return CFG_FAIL;
     memcpy(value, d + 32, n);
     *len = n;
     return CFG_OK;
 }
 
-// The whole storage, read until two readings in a row agree. If it looks blank from end to end, the flash must show that it can say something else:
-// our own program begins with E9.
-static bool read_all(uint8_t *img)
+static bool reads(size_t at, const uint8_t *want)       // does the sector say exactly this now? NULL = blank
 {
-    uint8_t again[256], first = 0;
-    bool same = false;
-    if (bench_nvs_fails(false)) return false;
-    for (int tries = 0; tries < 5 && !same; tries++) {
-        memset(img, 0, s_part->size);
-        same = esp_partition_read(s_part, 0, img, s_part->size) == ESP_OK;
-        for (size_t o = 0; o < s_part->size && same; o += sizeof again) {
-            memset(again, ~img[o], sizeof again);
-            same = esp_partition_read(s_part, o, again, sizeof again) == ESP_OK && !memcmp(img + o, again, sizeof again);
-        }
+    uint8_t b[512];
+    for (size_t o = 0; o < SECTOR; o += sizeof b) {
+        for (size_t i = 0; i < sizeof b; i++) b[i] = want ? (uint8_t)~want[o + i] : 0;              // what is not delivered shall be noticed
+        if (esp_partition_read(s_part, at + o, b, sizeof b) != ESP_OK || (want ? memcmp(b, want + o, sizeof b) : !blank(b, sizeof b))) return false;
     }
-    if (!same || !blank(img, s_part->size)) return same;
+    return true;
+}
+static bool verify(size_t at, const uint8_t *want) { return reads(at, want) || reads(at, want) || reads(at, want); }
+
+// A flash that delivers nothing but ones makes everything look blank. So "blank" is only believed if it can say something else: our own program begins with E9.
+static bool speaks(void)
+{
     const esp_partition_t *me = esp_ota_get_running_partition();
-    return me && esp_partition_read(me, 0, &first, 1) == ESP_OK && first == 0xE9;
+    uint8_t first = 0;
+    for (int tries = 0; tries < 3 && me && first != 0xE9; tries++) if (esp_partition_read(me, 0, &first, 1) != ESP_OK) first = 0;
+    return first == 0xE9;
 }
 
-static uint8_t *image(void)                             // NULL = cannot be read. To be freed
+// One sector: read until two readings in a row agree, in pieces of different size. After a power cut there may be bits that read differently each time, and it
+// never comes to that. Then the majority of three counts: a single false reading is outvoted, and whichever way the unsteady bits fall, it is a state in which the
+// writing may have been cut off. But if those three agree, and only the pieces say something else, then nothing is unsteady: the flash does not tell the truth.
+static bool sector(size_t at, uint8_t *to)
 {
-    uint8_t *img = s_part ? malloc(s_part->size) : NULL;
-    if (img && read_all(img)) return img;
-    free(img);
-    return NULL;
+    for (int tries = 0; tries < 5; tries++) if (esp_partition_read(s_part, at, to, SECTOR) == ESP_OK && reads(at, to)) return !blank(to, SECTOR) || speaks();
+    uint8_t *b = malloc(2 * SECTOR), *c = b + SECTOR;
+    if (!b) return false;
+    memset(to, 0, SECTOR);                              // what is not delivered shall not be what happened to be in the memory
+    memset(b, 0xFF, SECTOR);
+    memset(c, 0, SECTOR);
+    bool ok = esp_partition_read(s_part, at, to, SECTOR) == ESP_OK && esp_partition_read(s_part, at, b, SECTOR) == ESP_OK && esp_partition_read(s_part, at, c, SECTOR) == ESP_OK
+           && (memcmp(to, b, SECTOR) || memcmp(to, c, SECTOR));
+    for (size_t i = 0; ok && i < SECTOR; i++) to[i] = (uint8_t)((to[i] & b[i]) | (to[i] & c[i]) | (b[i] & c[i]));
+    free(b);
+    return ok;
+}
+
+static uint8_t *image(void)                             // all sectors. One that cannot be read is strange, see kind(). NULL = no memory. To be freed
+{
+    uint8_t *img = s_part && !bench_nvs_fails(false) ? malloc(s_part->size) : NULL;
+    for (size_t at = 0; img && at < s_part->size; at += SECTOR) if (!sector(at, img + at)) memset(img + at, 0, SECTOR);
+    return img;
 }
 
 cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len)
 {
     uint8_t *img = image(), v[VALUE_MAX];
     size_t n = 0;
-    cfg_t r = img ? find(img, key, v, &n) : CFG_FAIL;
+    cfg_t r = CFG_FAIL;
+    if (img) {
+        force_t f = in_force(img, NULL);
+        r = find(&f, key, v, &n);
+    }
     free(img);
     if (r == CFG_OK && n > cap) r = CFG_FAIL;
     if (r != CFG_OK) return r;
@@ -146,184 +259,299 @@ cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len)
     return CFG_OK;
 }
 
-// The saved settings have a frame of their own around them. Versions 1.1 and 1.2 stored the bare 104 bytes, version 1.0 only 48 of them, without the
-// later daylight saving changes.
-typedef struct { uint32_t magic; uint16_t format, len; settings_t s; uint32_t crc; } record_t;
-#define RECORD_MAGIC 0x53435050u                        // "PPCS"
-#define LEN_V1_0 48
-_Static_assert(sizeof(record_t) == 116 && sizeof(record_t) <= VALUE_MAX, "fits, no padding");
+// ---- the settings in it ----
+#define LEN_V1_0 48                                     // version 1.0 did not have the later daylight saving changes. From 1.1 on it is the whole structure
 
-// false = not ours, damaged, or something that no version has ever saved. Nothing is corrected.
-static bool unpack(const uint8_t *v, size_t n, settings_t *s)
+// false = not ours, or something that no version has ever saved. Nothing is corrected.
+static bool unpack(const void *v, size_t n, settings_t *s)
 {
-    record_t r;
     char name[NAME_MAX_LEN];
-    if (n == sizeof r) {
-        memcpy(&r, v, n);
-        if (r.magic != RECORD_MAGIC || r.format != 1 || r.len != sizeof r.s || r.crc != crc32_update(0, &r, offsetof(record_t, crc))) return false;
-        *s = r.s;
-    } else if (n == sizeof *s || n == LEN_V1_0) {
-        *s = (settings_t)DEFAULTS;
-        memcpy(s, v, n);
-    } else return false;
+    if (n != sizeof *s && n != LEN_V1_0) return false;
+    *s = (settings_t)DEFAULTS;
+    memcpy(s, v, n);
     if (s->name[NAME_MAX_LEN - 1]) return false;
     sanitize_text(name, s->name, sizeof name);
     return interval_ok(s->interval_s) && s->shuffle <= 1 && s->battery_mark <= 1 && s->daily_min < 24 * 60 && local_time_ok(&s->local) && !memcmp(name, s->name, sizeof name);
 }
 
-static cfg_t saved(const uint8_t *img, settings_t *s)   // CFG_ABSENT: none have ever been saved, *s = the defaults
+static cfg_t saved(const force_t *f, settings_t *s)     // CFG_ABSENT: none have ever been saved, *s = the defaults
 {
     uint8_t v[VALUE_MAX];
     size_t n = 0;
-    cfg_t r = find(img, "settings", v, &n);
+    cfg_t r = find(f, KEYS[0], v, &n);
     if (r == CFG_ABSENT) *s = (settings_t)DEFAULTS;
     return r == CFG_OK && !unpack(v, n, s) ? CFG_FAIL : r;
 }
+static bool says(const force_t *f, const settings_t *want) { settings_t s; return saved(f, &s) != CFG_FAIL && !memcmp(&s, want, sizeof s); }
 
 // ---- writing ----
-static const char *const KEYS[] = { "settings", "store", "app", "crashes", "shown", "proof" };      // all that any version has ever stored
 
-static bool holds(const uint8_t *img, const char *key, const void *value, size_t len)
+static void written(uint8_t *page, int *n, int span) { for (; span; span--, ++*n) page[TABLE + *n / 4] &= (uint8_t)~((ENTRY_FREE ^ ENTRY_WRITTEN) << 2 * (*n % 4)); }
+static void add(uint8_t *page, int *n, const char *key, const void *value, size_t len)
 {
-    uint8_t v[VALUE_MAX];
-    size_t n = 0;
-    return find(img, key, v, &n) == CFG_OK && n == len && !memcmp(v, value, n);
+    uint8_t *e = page + ENTRY0 + 32 * *n;
+    const int span = 1 + (int)(len + 31) / 32;
+    item(e, ITEM_DATA, span, 0, key, 0xFFFF0000 | len, nvs_crc(value, len));
+    memcpy(e + 32, value, len);
+    index_item(e + 32 * span, key, len, 0);
+    written(page, n, span + 1);
 }
 
-static bool same(const uint8_t *old, const uint8_t *now, const char *key)     // does the storage say the same about it as before?
+// A complete sector: one new value, and all others as they are. The settings are always in it. What cannot be read is left out.
+static void build(uint8_t *page, const force_t *f, const char *key, const void *value, size_t len)
 {
-    uint8_t v[VALUE_MAX];
-    size_t n = 0;
-    cfg_t was = find(old, key, v, &n);
-    return was == CFG_FAIL || (was == CFG_OK ? holds(now, key, v, n) : find(now, key, v, &n) == CFG_ABSENT);
-}
-
-static void nvs_store(const char *key, const void *value, size_t len)
-{
-    nvs_handle_t h;
-    esp_err_t e = nvs_flash_init_partition(PART);
-    if (!e) e = nvs_open_from_partition(PART, SPACE, NVS_READWRITE, &h);
-    if (!e) {
-        e = nvs_set_blob(h, key, value, len);
-        if (!e) e = nvs_commit(h);
-        nvs_close(h);
+    uint32_t seq = 0;
+    int n = 0;
+    for (const uint8_t *p = f->img; p < f->img + s_part->size; p += SECTOR) if (header_ok(p) && rd32(p + SEQ) >= seq) seq = rd32(p + SEQ) + 1;
+    memset(page, 0xFF, SECTOR);
+    item(page + ENTRY0, ITEM_SPACE, 1, 0xFF, "picpak", 0xFFFFFF01, 0xFFFFFFFF);
+    written(page, &n, 1);
+    add(page, &n, key, value, len);
+    for (size_t k = 0; k < KEY_COUNT; k++) {
+        uint8_t v[VALUE_MAX] = { 1 };
+        size_t m = 1;
+        settings_t s;
+        if (!strcmp(KEYS[k], key)) continue;
+        cfg_t r = k ? find(f, KEYS[k], v, &m) : saved(f, &s);
+        if (!k) add(page, &n, KEYS[k], &s, sizeof s);
+        else if (r == CFG_OK || (r == CFG_FAIL && k == 1)) add(page, &n, KEYS[k], v, m);             // "store" cannot be read: then the answer is yes
     }
-    nvs_flash_deinit_partition(PART);
-    if (e) ESP_LOGE("cfg", "saving %s: %s", key, esp_err_to_name(e));
+    wr32(page + SEQ, seq);
+    page[VERSION] = 0xFE;
+    wr32(page + MARK, OURS);
+    wr32(page + SUM, nvs_crc(page + TABLE, SECTOR - TABLE));
+    wr32(page + HEADER_CRC, nvs_crc(page + SEQ, HEADER_CRC - SEQ));
 }
 
-// The only place where a value is changed, and the only one where NVS runs. It writes more than it is asked to: on opening it finishes what a power cut
-// has interrupted, moves values to other sectors, and erases what it cannot read just then. So it is let in only while everything is in order, and there
-// is a copy from before. What NVS says about its work does not count, only what is read afterwards. If anything else has changed, the copy is put back.
-static bool put(const char *key, const void *value, size_t len)
+static bool retire(size_t at)
 {
-    uint8_t *old = image(), *now = s_part ? malloc(s_part->size) : NULL;
-    settings_t s;
+    const uint32_t past = RETIRED;
+    uint32_t now = 0;
+    esp_partition_write(s_part, at, &past, sizeof past);
+    return esp_partition_read(s_part, at, &now, sizeof now) == ESP_OK && now == RETIRED;
+}
+static bool empty(size_t at) { return reads(at, NULL) && reads(at, NULL) && reads(at, NULL) && speaks(); }      // three times: no bit is only half erased
+static bool drop(size_t at)                             // afterwards the sector is blank
+{
+    for (int tries = 0; tries < 3; tries++) {
+        if (empty(at)) return true;
+        retire(at);                                     // first, so that nothing of it counts when the power fails during the erasing
+        esp_partition_erase_range(s_part, at, SECTOR);
+    }
+    return empty(at);
+}
+
+// Writes a complete sector, except for the bit that puts it into force. The order matters, see kind(). `vacant`: the sector looked blank. If it does not any more,
+// then something was read wrongly, and it is left alone: only what is known not to be needed is ever erased.
+static bool fill(size_t at, const uint8_t *page, bool vacant)
+{
+    if (!(vacant ? empty(at) : drop(at))) return false;
+    bool ok = esp_partition_write(s_part, at + SEQ, page + SEQ, TABLE - SEQ) == ESP_OK
+           && esp_partition_write(s_part, at + ENTRY0, page + ENTRY0, SECTOR - ENTRY0) == ESP_OK
+           && esp_partition_write(s_part, at + TABLE, page + TABLE, ENTRY0 - TABLE) == ESP_OK && verify(at, page);
+    if (!ok) drop(at);
+    return ok;
+}
+
+// Version 1.2 finds the same value in two sectors and erases both. So as long as the old sector is there, NVS shall take that one and nothing else: its state for
+// "is just being copied into the newest one" says so. Bit by bit, for in between it must be a state that NVS knows, "full".
+static void moving(size_t at)
+{
+    for (uint32_t bit = 2, state = 0xFFFFFFFC, now = 0; bit <= 4; bit <<= 1, state = 0xFFFFFFF8) {
+        esp_partition_write(s_part, at, &state, sizeof state);
+        if (esp_partition_read(s_part, at, &now, sizeof now) == ESP_OK && now & bit) return;
+    }
+}
+
+// Puts it into force. Then everything is read once more: does it count, by the rules of the next start? If so, the others are erased; also because an old name
+// has no business in the flash. If that fails, nothing is lost: they do not count any more. First all of them are retired, which is quick, see moving().
+static bool enforce(size_t at, uint8_t *page)
+{
     bool ok = false;
-    // Nothing is written next to settings that cannot be used: they may be readable again later, or the owner decides (settings_reset).
-    bool may = old && now && len <= VALUE_MAX && !bench_nvs_fails(true) && saved(old, &s) != CFG_FAIL && !scan(old, key).disorder;
-    if (may && !(ok = holds(old, key, value, len))) {
-        // Free entries hold nothing: a bit that only reads wrong there must not be made a lasting one by putting the copy back.
-        for (uint8_t *page = old; page < old + s_part->size; page += SECTOR)
-            for (int i = 0; i < ENTRIES; i++) if (entry(page, i) == ENTRY_FREE) memset(page + 64 + 32 * i, 0xFF, 32);
-        s_part->readonly = false;
-        nvs_store(key, value, len);
-        for (int tries = 0; tries < 3; tries++) {
-            bool readable = read_all(now);
-            scan_t r = readable ? scan(now, key) : (scan_t){ 0 };
-            bool whole = r.named && !r.disorder;
-            ok = whole && holds(now, key, value, len);
-            for (size_t i = 0; i < sizeof KEYS / sizeof *KEYS && whole; i++) whole = (ok && !strcmp(KEYS[i], key)) || same(old, now, KEYS[i]);
-            if (whole) break;
-            ok = false;
-            for (size_t o = 0; o < s_part->size; o += SECTOR)
-                if ((!readable || memcmp(old + o, now + o, SECTOR)) && !esp_partition_erase_range(s_part, o, SECTOR)) esp_partition_write(s_part, o, old + o, SECTOR);
-        }
-        s_part->readonly = true;
+    wr32(page, IN_USE);
+    for (int tries = 0; tries < 3 && !ok; tries++) {
+        esp_partition_write(s_part, at, page, sizeof(uint32_t));
+        ok = verify(at, page);
     }
-    free(old);
+    uint8_t *now = ok ? image() : NULL;
+    force_t f = now ? in_force(now, NULL) : (force_t){ 0 };
+    ok = f.whole && f.page[0] == now + at;
+    for (int step = 0; ok && step < 2; step++) for (size_t o = 0; o < s_part->size; o += SECTOR) if (o != at && !blank(now + o, SECTOR)) step ? drop(o) : retire(o);
     free(now);
+    wr32(page, 0xFFFFFFFF);
+    return ok;
+}
+
+// Does everything read the same in both? What could not be read before does not matter, except for the settings and the mark of the photo memory.
+static bool alike(const force_t *before, const force_t *after)
+{
+    uint8_t a[VALUE_MAX], b[VALUE_MAX];
+    size_t m = 0, n = 0;
+    for (size_t k = 0; k < KEY_COUNT; k++) {
+        cfg_t was = find(before, KEYS[k], a, &m), is = find(after, KEYS[k], b, &n);
+        if (was == CFG_OK ? is != CFG_OK || n != m || memcmp(a, b, n) : k < 2 && is != was) return false;
+    }
+    return true;
+}
+static bool spare(const force_t *f, const uint8_t *page) { force_t less = in_force(f->img, page); return alike(f, &less); }     // not needed for anything
+static bool holds(const force_t *f, const char *key, const void *value, size_t len)
+{
+    uint8_t v[VALUE_MAX];
+    size_t n = 0;
+    return find(f, key, v, &n) == CFG_OK && n == len && !memcmp(v, value, n);
+}
+
+// After an attempt, is its sector really out of the game: would the next start find everything as it was, and not this value? A flash that fails may also have
+// taken it, and not be able to say so.
+static bool as_before(const force_t *f, const char *key, const void *value, size_t len)
+{
+    uint8_t *now = image();
+    force_t g = now ? in_force(now, NULL) : (force_t){ 0 };
+    bool same = now && alike(f, &g) && !holds(&g, key, value, len);
+    free(now);
+    return same;
+}
+
+// Where can something new go? The n-th place to try, -1 = there are no more; everything twice. `most`: the last kind of place that may be taken.
+typedef enum { EMPTY, NOT_NEEDED, NOT_UNDERSTOOD, ANY } place_t;                 // NOT_UNDERSTOOD: there are items in it, but all we need can be read without them
+static int place(const force_t *f, int n, place_t most)
+{
+    for (unsigned step = 0; step < 2 * (most + 1u); step++)
+        for (size_t at = 0; at < s_part->size; at += SECTOR) {
+            const uint8_t *p = f->img + at;
+            place_t is = blank(p, SECTOR) ? EMPTY : !spare(f, p) ? ANY : kind(p) == STRANGE && mentions(p, NULL) ? NOT_UNDERSTOOD : NOT_NEEDED;
+            if (is == step % (most + 1u) && !n--) return (int)at;
+        }
+    return -1;
+}
+
+// The only function that changes a value. reset: whatever is there now.
+static bool put(const char *key, const void *value, size_t len, bool reset)
+{
+    uint8_t *img = image(), *page = malloc(SECTOR);
+    force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
+    size_t known = 0;
+    bool ok = false, may = img && page && len <= VALUE_MAX && !bench_nvs_fails(true);
+    while (known < KEY_COUNT && strcmp(KEYS[known], key)) known++;
+    // Nothing is written next to settings that cannot be used, or are not those that were loaded. settings_retry reads them again, or the owner decides.
+    if (may && !reset) may = s_loaded = says(&f, &s_saved);
+    if (may && !reset) ok = holds(&f, key, value, len);                          // already there
+    if (may && !ok && known < KEY_COUNT) {
+        build(page, &f, key, value, len);
+        for (int t = 0, at; !ok && (at = place(&f, t, reset ? ANY : NOT_UNDERSTOOD)) >= 0; t++) {
+            const bool filled = fill((size_t)at, page, blank(img + at, SECTOR));
+            if (filled && f.n && f.page[f.n - 1] != img + at) moving((size_t)(f.page[f.n - 1] - img));
+            ok = filled && enforce((size_t)at, page);
+            if (ok) break;
+            if (filled) drop((size_t)at);
+            s_loaded = as_before(&f, key, value, len);
+            if (!s_loaded && !reset) break;                                      // old or new is open: settings_retry finds out. Otherwise another place
+        }
+    }
+    free(img);
+    free(page);
     return ok;
 }
 
 bool cfg_set(const char *key, const void *buf, size_t len)
 {
-    if (!s_allowed) return false;                       // a refusal, not a failure
-    s_save_failed = !put(key, buf, len);
+    if (!s_allowed || !s_loaded) return false;          // a refusal, not a failure
+    s_save_failed = !put(key, buf, len, false);
     if (s_save_failed) ESP_LOGE("cfg", "%s not saved", key);
+    else if (!strcmp(key, KEYS[0])) memcpy(&s_saved, buf, sizeof s_saved);
     return !s_save_failed;
 }
 
 bool settings_prove(void)
 {
-    uint32_t proof = esp_random();
-    settings_t s;
-    if (s_proven || !s_loaded) return s_proven;
-    uint8_t *img = put("proof", &proof, sizeof proof) ? image() : NULL;
-    s_proven = img && saved(img, &s) != CFG_FAIL && !memcmp(&s, &g_settings, sizeof s);
+    const uint32_t proof = esp_random();
+    uint8_t *img = image(), *page = malloc(SECTOR);
+    force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
+    bool ok = false;
+    if (img && page && s_loaded && !bench_nvs_fails(true) && (s_loaded = says(&f, &g_settings))) {
+        // Erasing is part of the proof. But a sector that was half erased when the power failed looks like anything. That does no harm where a value can be read;
+        // where one has never been written, this could not be told with certainty any more. Then the sector is only retired, and goes with the next change.
+        uint8_t v[VALUE_MAX];
+        size_t n;
+        const bool erase = find(&f, KEYS[0], v, &n) == CFG_OK && find(&f, KEYS[1], v, &n) == CFG_OK;
+        build(page, &f, "proof", &proof, sizeof proof);
+        for (int t = 0, at; !ok && (at = place(&f, t, NOT_NEEDED)) >= 0; t++) {
+            ok = fill((size_t)at, page, blank(img + at, SECTOR)) && (erase ? drop((size_t)at) : retire((size_t)at)) && as_before(&f, "proof", &proof, sizeof proof);
+        }
+    }
     free(img);
-    return s_proven;
+    free(page);
+    return ok;
 }
 
-// ---- the settings ----
-
-void settings_init(void)
+void settings_allow(bool on)
 {
+    bool first = on && !s_allowed;
+    s_allowed = on;
+    if (!first || !s_remains) return;
+    // The deciding bit may have been written so weakly that it reads differently each time: once more, and the rest away.
+    uint8_t *img = image();
+    force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
+    size_t at = f.whole ? (size_t)(f.page[0] - img) : 0;
+    if (f.whole) enforce(at, img + at);
+    free(img);
+    s_remains = false;
+}
+
+// ---- loading, saving ----
+
+static bool attach(void)
+{
+    if (s_part) return true;
     const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, PART);     // table of version 1.0
     // The original partition table has no entry for our settings: they live in a gap that the original software leaves empty.
     esp_err_t e = p ? ESP_OK : esp_partition_register_external(NULL, CFG_OFFSET, CFG_SIZE, PART, ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, &p);
     if (e) ESP_LOGE("cfg", "partition: %s", esp_err_to_name(e));
-    s_part = e ? NULL : (esp_partition_t *)p;           // the entry that ESP-IDF itself looks at, in RAM: with this flag it refuses every write and erase
-    if (s_part) s_part->readonly = true;
-    // Whatever is wrong, nothing is erased here: the frame runs with defaults, says so, and the owner decides (settings_reset).
-    for (int i = 0; i < 3 && !s_loaded; i++) settings_retry();
+    if (!e && p->size <= SECTORS * SECTOR) s_part = p;
+    return s_part;
 }
 
+// Whatever is wrong, nothing is erased here: the frame runs with defaults, says so, and the owner decides (settings_reset).
 void settings_retry(void)
 {
-    if (s_loaded) return;
+    if (s_loaded || !s_part) return;
     uint8_t *img = image(), v[VALUE_MAX];
+    force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
     size_t n;
     settings_t s;
-    s_used = !img || find(img, "store", v, &n) != CFG_ABSENT;
-    if (img && saved(img, &s) != CFG_FAIL) {
-        g_settings = s;
+    s_used = !img || find(&f, KEYS[1], v, &n) != CFG_ABSENT;
+    if (img && saved(&f, &s) != CFG_FAIL) {
+        g_settings = s_saved = s;
         s_loaded = true;
-        s_save_failed = false;
+        s_remains = f.whole && rd32(f.page[0]) != IN_USE;
+        for (const uint8_t *p = img; p < img + s_part->size; p += SECTOR) s_remains |= f.whole && p != f.page[0] && !blank(p, SECTOR);
     }
     free(img);
 }
+static void load(void) { for (int i = 0; i < 3 && !s_loaded; i++) settings_retry(); }
+void settings_init(void) { if (attach()) load(); }
 
 bool settings_save(void)
 {
-    record_t r = { .magic = RECORD_MAGIC, .format = 1, .len = sizeof r.s, .s = g_settings };
-    settings_t back;
-    r.crc = crc32_update(0, &r, offsetof(record_t, crc));
-    return s_loaded && unpack((const uint8_t *)&r, sizeof r, &back) && cfg_set("settings", &r, sizeof r);     // nothing that would not be accepted again
+    settings_t s = g_settings, back;
+    return unpack(&s, sizeof s, &back) && cfg_set(KEYS[0], &s, sizeof s);        // nothing that would not be accepted again
 }
 
 bool settings_reset(void)
 {
-    const uint8_t one = 1;
-    bool used = s_used;
-    if (!s_allowed || !s_part || bench_nvs_fails(true)) return false;
-    s_part->readonly = false;
-    esp_err_t e = esp_partition_erase_range(s_part, 0, s_part->size);      // our own 12 KiB only
-    s_part->readonly = true;
+    const settings_t usual = DEFAULTS;
+    if (!s_allowed || !attach()) return false;
+    s_save_failed = !put(KEYS[0], &usual, sizeof usual, true);
     s_loaded = false;
-    settings_retry();                                   // now none have ever been saved
-    s_used = used;
-    if (e || !s_loaded) return false;
-    g_settings = (settings_t)DEFAULTS;
-    s_used = used && cfg_set("store", &one, 1);         // if that fails main.c does it later
-    return settings_save() && s_used == used;
+    load();                                             // what the storage says now
+    return settings_ok();
 }
 
-bool settings_store_used(void) { return s_used; }
+bool settings_store_used(void) { return s_used || !s_part; }
 void settings_mark_store_used(void)
 {
     uint8_t one = 1;
-    if (!s_used && settings_loaded()) s_used = cfg_set("store", &one, 1);
+    if (!s_used && s_loaded) s_used = cfg_set(KEYS[1], &one, 1);
 }
 
 void settings_old_screen(uint32_t *shown, uint32_t *photo)

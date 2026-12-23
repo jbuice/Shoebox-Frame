@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // An update may only be confirmed when the owner's settings are in force and the storage really keeps what it is given; and whatever goes wrong, the owner's
 // settings are never lost and never silently replaced. The real settings.c and guard.c on a simulated flash with a fault at every single access in turn
-// (stubs/simnvs.h). nvs.sh builds the same tests on ESP-IDF's original storage library.
-// test_health [review|reads|bits|cuts|saves|lookup|schemas|absent|gate|identity]; ALL=1: every single bit in "bits" instead of a sample.
+// (stubs/simnvs.h). nvs.sh builds the same tests with ESP-IDF's original storage library in the place of the versions before.
+// test_health [PART]: see the list at the end. ALL=1: every single bit in "bits" instead of a sample. PAST=n: only this one of the frames with a past.
 // Inside the code of an earlier fix round, with -DFIX1 (only "review") or -DFIX2, it has to fail.
 #include <assert.h>
 #include <limits.h>
@@ -21,13 +21,20 @@ static void counted_restart(void) __attribute__((noreturn));
 static jmp_buf out;
 static enum { RUNS, RESTARTED, WENT_BACK } end;
 static esp_ota_img_states_t state; static bool lookup_fails, mark_fails, no_previous;
-static char build[17]; static esp_reset_reason_t why;
+static char build_id[17]; static esp_reset_reason_t why;
+static bool watching; static void at_confirmation(void);
 
 static void counted_restart(void) { end = RESTARTED; longjmp(out, 1); }
 esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { *st = state; return lookup_fails || fate(8) != FINE ? -1 : 0; }
-esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) { int f = mark_fails ? FAILS : fate(8); if (f == FINE) state = ESP_OTA_IMG_VALID; return f == FINE || f == LIES ? 0 : -1; }
+esp_err_t esp_ota_mark_app_valid_cancel_rollback(void)
+{
+    if (watching) at_confirmation();
+    int f = mark_fails ? FAILS : fate(8);
+    if (f == FINE) state = ESP_OTA_IMG_VALID;
+    return f == FINE || f == LIES ? 0 : -1;
+}
 esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { if (no_previous) return -1; end = WENT_BACK; longjmp(out, 1); }
-int esp_app_get_elf_sha256(char *d, size_t n) { memcpy(d, build, n); return 16; }
+int esp_app_get_elf_sha256(char *d, size_t n) { memcpy(d, build_id, n); return 16; }
 uint32_t esp_random(void) { return (uint32_t)rand() * 2654435761u; }
 esp_reset_reason_t esp_reset_reason(void) { return why; }
 wake_t sleep_wake_reason(void) { return WAKE_RESET; }
@@ -37,8 +44,14 @@ static bool settings_loaded(void) { return settings_ok(); }
 static void settings_retry(void) { }
 static void settings_mark_store_used(void) { }
 #endif
-#if defined FIX1 || defined FIX2
+#if defined FIX1 || defined FIX2                  // before the third review some things did not exist
 static void settings_allow(bool on) { }
+static void guard_early(void) { }
+static bool guard_settings(void) { return true; }
+static void guard_adopt(void) { }
+static __attribute__((noinline)) bool ask(health_t h, uint32_t ms) { return guard_confirm_update(h, ms, false); }
+#else
+static __attribute__((noinline)) bool ask(health_t h, uint32_t ms) { return guard_confirm_update(h, ms); }
 #endif
 static void power_up(void)                        // forgets everything that is only in memory
 {
@@ -49,7 +62,8 @@ static void power_up(void)                        // forgets everything that is 
 #ifdef FIX2
     s_open = false;
 #else
-    s_part = NULL; s_allowed = s_proven = false;
+    s_part = NULL; s_allowed = s_remains = false; memset(&s_saved, 0, sizeof s_saved);
+    s_ram = 0; s_why = BOOT_NORMAL; s_trial = (trial_t){ 0 }; s_early = s_leave = s_stored = false;
 #endif
     s_loaded = s_save_failed = s_used = false;
     s_version = VERSION_UNKNOWN;
@@ -57,30 +71,39 @@ static void power_up(void)                        // forgets everything that is 
     g_settings = (settings_t)DEFAULTS; s_count = 0; end = RUNS;
 }
 static const settings_t MINE = { .interval_s = 7200, .shuffle = 1, .battery_mark = 0, .name = "Grandma", .daily_min = 555, .local = { .offset_min = 60 } };
-static bool mine(void) { return !memcmp(&g_settings, &MINE, sizeof MINE); }
-static void on_trial(void) { strcpy(build, "00000000000000b2"); state = ESP_OTA_IMG_PENDING_VERIFY; why = ESP_RST_SW; memset(&R, 0, sizeof R); power_up(); }
+static const settings_t USUAL = DEFAULTS;
+static bool same(const settings_t *a, const settings_t *b) { return !memcmp(a, b, sizeof *a); }
+static bool mine(void) { return same(&g_settings, &MINE); }
+static settings_t theirs;                         // what the owner has saved last
+static uint8_t start_with[sizeof cfg];            // the flash when the trial began
+static void on_trial(void) { memcpy(start_with, cfg, sizeof cfg); strcpy(build_id, "00000000000000b2"); state = ESP_OTA_IMG_PENDING_VERIFY; why = ESP_RST_SW; memset(&R, 0, sizeof R); power_up(); }
+static void first_frame(void)                     // with nothing in its settings area
+{
+    old_table = unsteady = false; P.size = 0x3000; memset(weak, 0, sizeof weak); memset(cfg, 0xFF, sizeof cfg);
+    power_up();
+    strcpy(build_id, "00000000000000a1"); why = ESP_RST_SW; state = ESP_OTA_IMG_VALID; lookup_fails = mark_fails = no_previous = false; memset(&R, 0, sizeof R);
+}
 static void frame(void)                           // a frame in use, a new version on trial
 {
-    power_up();
-    memset(cfg, 0xFF, sizeof cfg);
-    strcpy(build, "00000000000000a1"); why = ESP_RST_SW; state = ESP_OTA_IMG_VALID; lookup_fails = mark_fails = no_previous = false;
-    settings_init(); settings_allow(true); g_settings = MINE; assert(settings_save()); settings_mark_store_used(); guard_boot();
+    first_frame();
+    settings_init(); settings_allow(true); g_settings = theirs = MINE; assert(settings_save()); settings_mark_store_used(); guard_boot();
     on_trial();
 }
-// main.c in short: start, then ask until something is decided. Writing is allowed as soon as the version is confirmed
+// main.c in short: start, then ask until something is decided
 static bool confirmed;
+static uint32_t begin = 300;                      // tests that repeat this thousands of times begin later: fewer rounds until the time is over
 static void run(bool store_ok)
 {
     confirmed = false;
     if (setjmp(out)) return;
-    settings_init();
-    if (guard_version() == VERSION_CONFIRMED) settings_allow(true);
+    guard_early();
+    if (guard_settings()) settings_init();
     guard_boot();
-    for (volatile uint32_t ms = 300; ms < 20000 && !confirmed; ms += 20) {
-        if (!settings_loaded() && ms % 5000 == 0) settings_retry();
-        confirmed = guard_confirm_update((health_t){ store_ok, settings_ok(), true, true }, ms, false);
+    for (volatile uint32_t ms = begin; ms < 20000 && !confirmed; ms += 20) {
+        if (!settings_loaded() && (ms % 5000 == 0 || ms == begin + 400)) settings_retry();
+        confirmed = ask((health_t){ store_ok, settings_ok(), true, true }, ms);
     }
-    if (confirmed) settings_allow(true);
+    if (confirmed) guard_adopt();
 }
 
 // The two cases of the second review: values that cannot be read, and a loader's record that cannot be read. Neither may be confirmed.
@@ -91,177 +114,327 @@ static void review(void)
 }
 #ifndef FIX1
 
-// ---- frames with a past ----
-static bool nvs_way(const char *key, const void *v, size_t n)      // as versions 1.0 to 1.2 saved a value: the storage library alone
+// The case of the third review: one reading during the trial delivers something wrong, and nobody says so.
+static void silent(void)
 {
-    nvs_handle_t h; bool ro = P.readonly; const esp_partition_t *p;
-    if (!registered) esp_partition_register_external(NULL, P.address, P.size, "cfg", 1, 2, &p);
-    P.readonly = false;
+    frame(); run(true); assert(confirmed && mine()); long n = calls, kept = 0;
+    for (long k = 0; k < n; k++) for (int w = 0; w < WAYS; w++) {
+        frame(); bad = k; rubbish = true; way = w; scope = 1; run(true);
+        if (confirmed && !mine()) { printf("  WRONG: reading %ld, way %d: confirmed with interval %u instead of %u, settings_ok %d\n", k, w, g_settings.interval_s, MINE.interval_s, settings_ok()); assert(!"a confirmed version uses the owner's settings"); }
+        kept += confirmed;
+    }
+    printf("  one wrong reading, %ld times: %ld confirmed, always with the owner's settings\n", n * WAYS, kept);
+}
+
+// ---- frames with a past ----
+static bool nvs_way(const char *key, const void *v, size_t n)      // as versions 1.0 to 1.2 saved a value: the storage library
+{
+    nvs_handle_t h; const esp_partition_t *p;
+    if (!registered && !old_table) esp_partition_register_external(NULL, P.address, P.size, "cfg", 1, 2, &p);
     esp_err_t e = nvs_flash_init_partition("cfg");
     if (!e) e = nvs_open_from_partition("cfg", "picpak", NVS_READWRITE, &h);
-    if (!e) { e = n ? nvs_set_blob(h, key, v, n) : 0; if (!e) e = nvs_commit(h); nvs_close(h); }
+    if (!e) { e = nvs_set_blob(h, key, v, n); if (!e) e = nvs_commit(h); nvs_close(h); }
     nvs_flash_deinit_partition("cfg");
-    P.readonly = ro;
     return !e;
 }
-static size_t nvs_reads(const char *key, void *v, size_t n)        // what the previous version would find; 0 = nothing. On a copy: looking can erase
+static bool looking_changes;                      // the library has written something when it was only asked
+static size_t nvs_reads(const char *key, void *v, size_t n)        // what the version before would find; 0 = nothing. On a copy
 {
-    static uint8_t keep[sizeof cfg]; nvs_handle_t h; bool ro = P.readonly; const esp_partition_t *p;
-    memcpy(keep, cfg, sizeof cfg);
-    if (!registered) esp_partition_register_external(NULL, P.address, P.size, "cfg", 1, 2, &p);
-    P.readonly = false;
+    static uint8_t keep[sizeof cfg]; nvs_handle_t h; const esp_partition_t *p; bool was = unsteady;
+    memcpy(keep, cfg, sizeof cfg); unsteady = false;
+    if (!registered && !old_table) esp_partition_register_external(NULL, P.address, P.size, "cfg", 1, 2, &p);
     esp_err_t e = nvs_flash_init_partition("cfg");
     if (!e) e = nvs_open_from_partition("cfg", "picpak", NVS_READONLY, &h);
     if (!e) { e = nvs_get_blob(h, key, v, &n); nvs_close(h); }
     nvs_flash_deinit_partition("cfg");
-    P.readonly = ro;
-    memcpy(cfg, keep, sizeof cfg);
+    looking_changes = memcmp(keep, cfg, sizeof cfg);
+    memcpy(cfg, keep, sizeof cfg); unsteady = was;
     return e ? 0 : n;
 }
-static const char *const PAST[] = { "new", "saved by version 1.2", "saved by version 1.0", "often changed", "in two sectors", "a sector change later", "a saving cut off", "a sector change cut off" };
-enum { PASTS = sizeof PAST / sizeof *PAST };
-static uint8_t start_with[sizeof cfg];
-static settings_t theirs;                         // what the owner has saved last
-static void again(void) { memcpy(cfg, start_with, sizeof cfg); on_trial(); }
-static bool sector_used(int p) { for (int i = 0; i < 4096; i++) if (cfg[p * 4096 + i] != 0xFF) return true; return false; }
+static const char *const PAST[] = { "new", "saved by version 1.2", "saved by version 1.0", "often changed", "in two sectors", "a sector change later", "a saving cut off", "a sector change cut off",
+                                    "taken over from 1.2", "back to 1.2 for a while", "a saving of ours cut off", "with the table of version 1.0", "never saved with 1.2", "never used" };
+enum { PASTS = sizeof PAST / sizeof *PAST, NEVER_USED = PASTS - 1, NEVER_SAVED = PASTS - 2 };
+static void again(void) { memcpy(cfg, start_with, sizeof cfg); memset(weak, 0, sizeof weak); on_trial(); }
+static bool sector_used(size_t p) { return p < P.size / 4096 && memcmp(cfg + p * 4096, "\xFF\xFF\xFF\xFF", 4); }
+static int sectors(void) { return sector_used(0) + 2 * sector_used(1) + 4 * sector_used(2) + 8 * sector_used(3); }
 static void past(int n)                           // everything as if this had happened before; then a new version on trial
 {
-    frame(); theirs = MINE;
-    if (n == 1 || n == 2) {
-        memset(cfg, 0xFF, sizeof cfg); uint8_t one = 1, none = 0;
-        if (n == 2) memset(&theirs.local.more, 0, sizeof theirs.local.more);
-        assert(nvs_way("app", "00000000000000a1", 17) && nvs_way("crashes", &none, 1) && nvs_way("settings", &theirs, n == 1 ? 104 : 48));
-        assert(n == 1 ? nvs_way("store", &one, 1) && nvs_way("proof", &theirs, 4) : nvs_way("shown", &theirs, 12));
+    uint8_t one = 1, none = 0, count = 0;
+    frame();
+    if (n) first_frame();
+    if (n == 11) { old_table = true; P.size = 0x4000; }
+    if (n == 2) memset(&theirs.local.more, 0, sizeof theirs.local.more);
+    if (n && n != NEVER_USED) assert(nvs_way("app", "00000000000000a1", 17) && nvs_way("crashes", &none, 1) && (n == NEVER_SAVED || nvs_way("settings", &theirs, n == 2 ? 48 : 104)));
+    if (n == 2) assert(nvs_way("shown", &theirs, 12)); else if (n && n < NEVER_SAVED) assert(nvs_way("store", &one, 1) && nvs_way("proof", &theirs, 4));
+    for (int i = 0; n == 3 ? i < 4 : n == 4 ? !sector_used(1) : ((n >= 5 && n <= 8) || n == 11) && i < 74; i++) {
+        settings_t s = theirs; s.daily_min = (uint16_t)i; count = (uint8_t)(i + 1);
+        assert(nvs_way("settings", &s, sizeof s) && nvs_way("crashes", &count, 1) && nvs_way("settings", &theirs, sizeof theirs));
     }
-    if (n >= 3) {
-        settings_init(); settings_allow(true);
-        for (int i = 0; n == 3 ? i < 7 : n == 4 ? !sector_used(1) : i < 34; i++) { g_settings.daily_min = (uint16_t)i; s_count = (uint8_t)i; assert(settings_save() && cfg_set("crashes", &s_count, 1)); }
-        g_settings = MINE; assert(settings_save());
-        for (int k = 0; n == 4 && k < 2; k++) { s_count++; assert(cfg_set("crashes", &s_count, 1)); }
-    }
-    if (n == 6) { calls = 0; uint8_t c = 99; cut = 1 << 20; assert(nvs_way("crashes", &c, 1)); long all = calls; past(5); calls = 0; cut = all - 3; nvs_way("crashes", &c, 1); assert(dead); }
+    if (n == 6) { calls = 0; count++; memcpy(start_with, cfg, sizeof cfg); assert(nvs_way("crashes", &count, 1)); long all = calls; memcpy(cfg, start_with, sizeof cfg); power_up(); cut = all - 3; nvs_way("crashes", &count, 1); assert(dead); }
     if (n == 7) {                                 // cut off in the middle of the copying
-        static uint8_t keep[sizeof cfg]; int sectors = sector_used(0) + 2 * sector_used(1) + 4 * sector_used(2); uint8_t c = 100;
-        do { memcpy(keep, cfg, sizeof cfg); c++; calls = 0; assert(nvs_way("crashes", &c, 1)); } while (sector_used(0) + 2 * sector_used(1) + 4 * sector_used(2) == sectors && c < 250);
-        assert(c < 250); long all = calls; memcpy(cfg, keep, sizeof cfg); power_up(); cut = all - all / 5; nvs_way("crashes", &c, 1); assert(dead);
+        int before; long all;
+        do { memcpy(start_with, cfg, sizeof cfg); before = sectors(); count++; calls = 0; assert(nvs_way("crashes", &count, 1)); all = calls; } while (sectors() == before && count < 250);
+        assert(count < 250); memcpy(cfg, start_with, sizeof cfg); power_up(); cut = all - all / 5; nvs_way("crashes", &count, 1); assert(dead);
     }
-    memcpy(start_with, cfg, sizeof cfg); again();
+    if (n >= 8 && n <= 10) {
+        settings_init(); settings_allow(true); assert(same(&g_settings, &theirs)); g_settings.daily_min = 5; assert(settings_save()); g_settings = theirs; assert(settings_save());
+    }
+    if (n == 9) { settings_t s = theirs; s.shuffle = 0; assert(nvs_way("crashes", &one, 1) && nvs_way("settings", &s, sizeof s) && nvs_way("proof", &one, 1) && nvs_way("settings", &theirs, sizeof theirs)); }
+    if (n == 10) {                                // while the new sector is being written
+        long k = 0; g_settings.daily_min = 5; calls = 0; assert(settings_save()); for (int w = 0; w < 2; k++) w += did[k] == 2;
+        g_settings = theirs; assert(settings_save()); g_settings.daily_min = 5; calls = 0; cut = k - 1; assert(!settings_save() && dead);
+    }
+    if (n >= NEVER_SAVED) theirs = USUAL;
+    on_trial();
+}
+#define EACH_PAST(h) const char *only_ = getenv("PAST"); for (int h = only_ ? atoi(only_) : 0; h < (only_ ? atoi(only_) + 1 : PASTS); h++)
+
+// A version on trial changes no value: every sector that has any in use is the same, byte for byte. (Except when a power cut has interrupted the library while it
+// was copying a sector. One that holds nothing but such copies may go, as at the next start of the library.)
+static uint32_t sum(const void *a, size_t n, const void *b, size_t m) { return crc32_update(crc32_update(0xFFFFFFFF, a, n), b, m); }
+static bool used_item(const uint8_t *page, int i)                   // whole, and all of it in use
+{
+    const uint8_t *e = page + 64 + 32 * i;
+    if (!e[2] || e[2] > 126 - i || sum(e, 4, e + 8, 24) != rd32(e + 4)) return false;
+    for (int k = i; k < i + e[2]; k++) if ((page[32 + k / 4] >> 2 * (k % 4) & 3) != 2) return false;
+    return true;
+}
+static bool has_values(const uint8_t *page)
+{
+    if (rd32(page) == 0xFFFFFFFF || rd32(page) < 0xFFFFFFF8 || sum(page + 4, 24, page, 0) != rd32(page + 28)) return false;
+    for (int i = 0; i < 126; i++) if (used_item(page, i)) return true;
+    return false;
+}
+static bool only_copies(size_t s)
+{
+    for (int i = 0; i < 126; i++) {
+        const uint8_t *e = start_with + s + 64 + 32 * i; bool there = false;
+        if (!used_item(start_with + s, i)) continue;
+        for (size_t t = 0; t < P.size && !there; t += 4096) for (int k = 0; k < 126 && !there; k++)
+            there = t != s && !memcmp(cfg + t, start_with + t, 4096) && has_values(cfg + t) && used_item(cfg + t, k) && !memcmp(cfg + t + 64 + 32 * k, e, 32u * e[2]);
+        if (!there) return false;
+        i += e[2] - 1;
+    }
+    return true;
+}
+static void untouched(const char *what)
+{
+    for (size_t s = 0; s < P.size; s += 4096) {
+        if (!memcmp(cfg + s, start_with + s, 4096) || !has_values(start_with + s) || only_copies(s)) continue;
+        printf("  CHANGED (%s): sector %zu\n", what, s / 4096); assert(!"a version on trial changes no value");
+    }
 }
 
-// Whatever it was, it is over, and the frame starts again: the owner's settings are in force, the previous version would find the same ones, and new
-// ones can be saved.
-static void unharmed(const char *what, const settings_t *want)
+// Confirmed means: the owner's settings are in force, the storage has just kept a new value and given it back, and nothing else has been changed.
+static void at_confirmation(void)
 {
-    uint8_t v[256]; settings_t s = *want;
+    if (!settings_ok() || !same(&g_settings, &theirs)) { printf("  WRONG: confirmed with interval %u instead of %u, settings_ok %d\n", g_settings.interval_s, theirs.interval_s, settings_ok()); assert(!"a confirmed version uses the owner's settings"); }
+    assert(proofs || at("proof") >= 0);
+    untouched("at the moment of the confirmation");
+}
+
+// ... and its library still finds every value.
+static const char *const VALUES[] = { "settings", "store", "app", "crashes", "shown", "proof" };
+typedef struct { size_t n[6]; uint8_t v[6][256]; } library_t;
+static library_t before;
+static void library_finds(library_t *l) { memset(l, 0, sizeof *l); for (int i = 0; i < 6; i++) l->n[i] = nvs_reads(VALUES[i], l->v[i], sizeof l->v[i]); }
+static void went_back(const char *what)
+{
+    library_t now; untouched(what); power_up(); library_finds(&now);
+    for (int i = 0; i < 6; i++) if (now.n[i] != before.n[i] || memcmp(now.v[i], before.v[i], now.n[i])) { printf("  LOST for the version before (%s): %s, %zu bytes instead of %zu\n", what, VALUES[i], now.n[i], before.n[i]); assert(!"after going back everything is still there"); }
+}
+
+// Version 1.2 loses values that are in two sectors at the same time. With one old sector it never comes to that. With more there is a moment that cannot be
+// avoided, between two writings of four bytes: ours is in force, the first of the old ones is retired and the last one not yet. Only then may its library find
+// something else, and it is counted.
+static long gaps;
+static bool in_the_gap(void)
+{
+    int old = 0, then = 0; bool ours = false;
+    for (size_t p = 0; p < P.size; p += 4096) {
+        then += has_values(start_with + p); if (!has_values(cfg + p)) continue;
+        if (rd32(cfg + p) == IN_USE && rd32(cfg + p + 12) == OURS) ours = true; else old++;
+    }
+    return ours && old && old < then;
+}
+
+// Whatever it was, it is over, and the frame starts again: the owner's settings are in force, the version before would find the same ones, and new ones can be
+// saved. After that one sector is in use and all others are blank: there is always a place for the next change. `or_these`: a saving was cut off, or the flash
+// has stopped working in the middle of it. Then the two versions may disagree whether it had already happened, until this one has tidied up.
+// `damaged`: a bit in the flash is wrong. Until this version has written, that one finds what it would have found without us.
+static bool damaged;
+static void unharmed(const char *what, const settings_t *want, const settings_t *or_these)
+{
+    uint8_t v[256]; settings_t s = *want; int blanks = 0;
     power_up(); why = ESP_RST_POWERON; settings_init();
-    if (!settings_loaded() || memcmp(&g_settings, want, sizeof *want)) { printf("  LOST (%s): loaded %d, interval %u, daily_min %u\n", what, settings_loaded(), g_settings.interval_s, g_settings.daily_min); assert(!"the owner's settings are still there"); }
+    if (!settings_loaded() || !same(&g_settings, want)) { printf("  LOST (%s): loaded %d, interval %u, daily_min %u\n", what, settings_loaded(), g_settings.interval_s, g_settings.daily_min); assert(!"the owner's settings are still there"); }
     size_t n = nvs_reads("settings", v, sizeof v);
-    if (n != 48 && n != 104 && n != 116) { printf("  GONE (%s): %zu bytes\n", what, n); assert(!"the storage library finds them too"); }
-    assert(!memcmp(v + (n == 116 ? 8 : 0), want, n == 116 ? 104 : n));
+    if (in_the_gap()) { gaps++; memcpy(v, want, sizeof *want); n = sizeof *want; }
+    if (damaged && n == before.n[0] && !memcmp(v, before.v[0], n)) { memcpy(v, want, sizeof *want); n = sizeof *want; }
+    if (or_these && !memcmp(v, or_these, n)) { settings_allow(true); n = nvs_reads("settings", v, sizeof v); if (n) or_these = NULL; }
+    if (!or_these && ((n != 48 && n != 104 && !same(want, &USUAL)) || memcmp(v, want, n))) { printf("  GONE (%s): the library finds %zu bytes\n", what, n); assert(!"the version before finds them too"); }
     settings_allow(true); g_settings.daily_min = s.daily_min = 77;
     if (!settings_save()) { printf("  STUCK (%s)\n", what); assert(!"new settings can be saved"); }
-    power_up(); settings_init(); assert(settings_ok() && !memcmp(&g_settings, &s, sizeof s));
+    for (size_t i = 0; i < P.size; i += 4096) blanks += blank(cfg + i, 4096);
+    if (blanks != (int)(P.size / 4096) - 1) { printf("  FULL (%s): %d blank sectors\n", what, blanks); assert(!"one sector in use, the others blank"); }
+    power_up(); settings_init(); assert(settings_ok() && same(&g_settings, &s) && nvs_reads("settings", v, sizeof v) == sizeof s && !memcmp(v, &s, sizeof s) && !looking_changes);
 }
 
-// One thing goes wrong during a trial, at every single access in turn: an error or wrong data that nobody reports, once or from then on, everywhere or
-// only when reading or only when writing.
-static void reads(void)
+// The faults: an access fails, or it reports success and does not do it rightly (`way`); once or from then on; from then on also only readings or only
+// writings. next_fault sets the next one; those that would be the same as another one are left out.
+typedef struct { int kind, way, scope; long k, n; } fault_t;
+static uint8_t was[sizeof did];
+static fault_t faults(void) { memcpy(was, did, sizeof was); assert(calls <= (long)sizeof was); return (fault_t){ .k = -1, .n = calls }; }      // after a run without a fault
+static bool next_fault(fault_t *f, char *text, size_t cap, const char *what)
 {
-    for (int h = 0; h < PASTS; h++) {
-        past(h); run(true); assert(confirmed && state == ESP_OTA_IMG_VALID && !memcmp(&g_settings, &theirs, sizeof theirs)); unharmed(PAST[h], &theirs);
-        again(); run(true); long n = calls, back = 0, kept = 0;
-        for (int kind = 0; kind < 4; kind++) for (int w = 0; w < (kind > 1 ? WAYS : 1); w++) for (int sc = 0; sc < 3; sc++) for (long k = 0; k < n; k++) {
-            char t[120]; again();
-            bad = k; lasting = kind & 1; rubbish = kind > 1; way = w; scope = (const int[]){ 15, 1, 6 }[sc];
-            snprintf(t, sizeof t, "%s; access %ld %s%s, way %d, scope %d", PAST[h], k, rubbish ? "lies" : "fails", lasting ? " from then on" : "", w, scope);
-            run(true);
-            // Confirmed means: the loader's record says so, the owner's settings are in force, and the storage has just kept a new value.
-            if (confirmed) {
-                kept++;
-                if (memcmp(&g_settings, &theirs, sizeof theirs)) { printf("  WRONG (%s): confirmed with interval %u\n", t, g_settings.interval_s); assert(!"a confirmed version uses the owner's settings"); }
-                assert(state == ESP_OTA_IMG_VALID && settings_ok() && at("proof") >= 0);
-            }
-            // (Marked, and only the look at the mark failed: everything had been proven before. It restarts and looks again.)
-            else { back++; assert(end != RUNS && (state != ESP_OTA_IMG_VALID || (at("proof") >= 0 && end == RESTARTED))); }
-            unharmed(t, &theirs);
+    for (;;) {
+        if (++f->k >= f->n) {
+            f->k = 0;
+            if (!(f->kind & 1) || ++f->scope > 2) { f->scope = 0; if (f->kind < 2 || ++f->way >= WAYS) { f->way = 0; if (++f->kind > 3) return false; } }
         }
-        printf("  %-24s a fault at each of %ld accesses during a trial, 42 kinds: %ld confirmed, %ld went back or restarted; settings never lost, never wrong ones confirmed\n", PAST[h], n, kept, back);
+        int sc = f->kind & 1 ? (const int[]){ 15, 1, 6 }[f->scope] : 15, ways = f->kind < 2 ? 1 : was[f->k] == 1 || f->kind & 1 ? WAYS : was[f->k] == 2 ? 3 : 1;
+        if (!(was[f->k] & sc) || f->way >= ways) continue;
+        bad = f->k; lasting = f->kind & 1; rubbish = f->kind > 1; way = f->way; scope = sc;
+        snprintf(text, cap, "%s; access %ld %s%s, way %d, scope %d", what, f->k, rubbish ? "lies" : "fails", lasting ? " from then on" : "", way, sc);
+        return true;
+    }
+}
+
+// One thing goes wrong during a trial, at every single access in turn.
+static void one_fault(void)
+{
+    begin = 8600; watching = true;
+    EACH_PAST(h) {
+        past(h); run(true); assert(confirmed && state == ESP_OTA_IMG_VALID && same(&g_settings, &theirs)); unharmed(PAST[h], &theirs, NULL);
+        again(); library_finds(&before); run(true); long tries = 0, back = 0, kept = 0; char t[160]; fault_t f = faults();
+        for (;;) {
+            again();
+            if (!next_fault(&f, t, sizeof t, PAST[h])) break;
+            run(true); tries++;
+            // (Marked, and only the look at the mark failed: everything had been proven before. It restarts and looks again.)
+            if (confirmed) { kept++; assert(state == ESP_OTA_IMG_VALID && same(&g_settings, &theirs)); }
+            else { back++; assert(end != RUNS && (state != ESP_OTA_IMG_VALID || end == RESTARTED)); went_back(t); }
+            unharmed(t, &theirs, NULL);
+        }
+        printf("  %-29s a fault at each of %ld accesses during a trial, %ld in all: %ld confirmed, %ld went back or restarted; settings never lost, never wrong ones confirmed\n", PAST[h], f.n, tries, kept, back);
     }
     frame(); no_reading = true; run(true); assert(!confirmed && end == WENT_BACK && state != ESP_OTA_IMG_VALID);
 }
 
-// One bit reads wrong for as long as the frame runs, from the start or from some moment on; on trial, and in a confirmed version that has something to save.
+// One bit reads wrong for as long as the frame runs, from the start or from some moment on, or it really is wrong in the flash; on trial, and in a confirmed
+// version that has something to save.
 static void bits(void)
 {
-    const bool all = getenv("ALL") != NULL; long tries = 0, kept = 0, saved_ = 0;
-    const char *only = getenv("PAST"); int part = getenv("PART") ? atoi(getenv("PART")) : 0, parts = getenv("PARTS") ? atoi(getenv("PARTS")) : 1;
-    for (int h = only ? atoi(only) : 0; h < (only ? atoi(only) + 1 : PASTS); h++) {
-        past(h); run(true); long n = calls;
-        for (long b = part; b < (long)sizeof cfg * 8; b += parts * (all ? 1 : start_with[b / 8] == 0xFF ? 331 : 29)) for (int from = 0; from < 2; from++) for (int trial = 0; trial < 2; trial++) {
-            char t[120]; again(); tries++;
-            if (!trial) state = ESP_OTA_IMG_VALID;
-            flip = b; flip_from = from ? rand() % n : 0; flip_to = LONG_MAX;
-            snprintf(t, sizeof t, "%s; bit %ld of byte 0x%lx wrong from access %ld on%s", PAST[h], b % 8, b / 8, flip_from, trial ? ", on trial" : "");
-            run(true);
-            if (confirmed && memcmp(&g_settings, &theirs, sizeof theirs)) { if (settings_ok()) { printf("  WRONG (%s)\n", t); assert(!"wrong settings are never called right"); } }
-            kept += confirmed && trial;
-            if (trial && !confirmed && memcmp(cfg, start_with, sizeof cfg)) {
-                // It may have finished what a power cut had begun, and tried to write its proof: but all values are as they were
-                power_up(); settings_init(); if (!settings_loaded() || memcmp(&g_settings, &theirs, sizeof theirs)) { printf("  CHANGED (%s)\n", t); assert(!"a version that goes back changes no value"); }
-            }
+    static uint8_t good[sizeof cfg]; const bool all = getenv("ALL") != NULL; long tries = 0, kept = 0, done = 0, unread = 0;
+    begin = 8600; watching = true;
+    EACH_PAST(h) {
+        past(h); run(true); long n = calls; memcpy(good, start_with, sizeof good);
+        for (long b = rand() % 29; b < (long)P.size * 8; b += all ? 1 : good[b / 8] == 0xFF ? 331 : 29) for (int from = 0; from < 3; from++) for (int trial = 0; trial < 2; trial++) {
+            char t[160]; const bool lasts = from == 2; tries++;
+            memcpy(cfg, good, sizeof cfg); if (lasts) cfg[b / 8] ^= (uint8_t)(1 << b % 8);
+            on_trial(); if (!trial) state = ESP_OTA_IMG_VALID;
+            damaged = lasts; if (lasts) library_finds(&before);
+            if (!lasts) { flip = b; flip_from = from ? rand() % n : 0; flip_to = LONG_MAX; }
+            snprintf(t, sizeof t, "%s; bit %ld of byte 0x%lx wrong %s %ld%s", PAST[h], b % 8, b / 8, lasts ? "in the flash" : "from access", flip_from, trial ? ", on trial" : "");
+            run(true); kept += confirmed && trial;
+            if ((trial ? confirmed : settings_loaded()) && !same(&g_settings, &theirs)) { printf("  WRONG (%s): interval %u, daily_min %u\n", t, g_settings.interval_s, g_settings.daily_min); assert(!"wrong settings are never called right"); }
+            if (trial && !confirmed) untouched(t);
             settings_t want = theirs;
-            if (!trial) { g_settings.daily_min = 78; if (settings_loaded() && settings_save()) { want.daily_min = 78; saved_++; } }
-            unharmed(t, &want);
+            if (!trial) { g_settings.daily_min = 78; if (settings_save()) { want.daily_min = 78; done++; } }
+            if (lasts) {                          // it may make the settings unreadable. But then the frame says so, and leaves them alone until the owner resets them
+                power_up(); settings_init(); assert(!settings_loaded() || same(&g_settings, &want));
+                if (!settings_loaded()) { unread++; assert(!memcmp(cfg, start_with, sizeof cfg) && !settings_ok()); settings_allow(true); assert(!settings_save() && settings_reset() && settings_ok()); }
+                if (trial && !confirmed) continue;            // (the version before may see it in another way)
+            }
+            if (!lasts || settings_loaded()) unharmed(t, same(&g_settings, &USUAL) && lasts ? &USUAL : &want, NULL);
         }
     }
-    printf("  %ld times one bit read wrong all the time (%ld trials confirmed, %ld savings done): never wrong settings called right, nothing lost, saving works afterwards\n", tries, kept, saved_);
+    damaged = false;
+    printf("  %ld times one bit was wrong (%ld trials confirmed, %ld savings done, %ld times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards\n", tries, kept, done, unread);
 }
 
-// The power fails at every single access: of a trial, of a saving, of a reset, and once more while the next start puts things right.
+// The power fails at every single access: of a trial, of a saving, of a reset. Then once more, while the next start puts things right; or what was being written
+// or erased reads differently each time, until it is written or erased again.
 static void cuts(void)
 {
-    long tries = 0;
-    for (int h = 0; h < PASTS; h++) for (int what = 0; what < 3; what++) for (long k = 0, n = 1; k < n; k++) for (int twice = 0; twice < 2; twice++) {
-        char t[120]; again(); tries++;
-        if (!k && !twice) past(h);
-        if (what) state = ESP_OTA_IMG_VALID;
-        snprintf(t, sizeof t, "%s; %s cut off at access %ld%s", PAST[h], (const char *[]){ "trial", "saving", "reset" }[what], k, twice ? ", twice" : "");
+    static const char *const WHAT[] = { "trial", "saving", "reset" }, *const THEN[] = { "", ", twice", ", unsteady" }; long tries = 0;
+    begin = 8600; watching = true;
+    EACH_PAST(h) for (int what = 0; what < 3; what++) for (long k = 0, n = 1; k < n; k++) for (int then = 0; then < 3; then++) {
+        char t[160]; const settings_t neu = { .interval_s = 3600, .name = "New", .daily_min = 5 };
+        if (!k && !then) { past(h); library_finds(&before); } else again();
+        tries++; if (what) state = ESP_OTA_IMG_VALID;
+        snprintf(t, sizeof t, "%s; %s cut off at access %ld%s", PAST[h], WHAT[what], k, THEN[then]);
         if (!what) { cut = k; run(true); }
-        else { settings_init(); settings_allow(true); calls = 0; cut = k; if (what == 1) { g_settings.daily_min = 5; settings_save(); } else settings_reset(); }
+        else { settings_init(); settings_allow(true); calls = 0; cut = k; if (what == 1) { g_settings = neu; settings_save(); } else settings_reset(); }
         if (!dead) { n = 0; continue; }
-        n = k + 2;
-        if (twice) { power_up(); settings_init(); settings_allow(true); calls = 0; cut = rand() % 260; s_count++; cfg_set("crashes", &s_count, 1); }
-        power_up(); settings_init(); assert(settings_loaded());
-        settings_t now = g_settings, neu = theirs; neu.daily_min = 5;
-        bool old = !memcmp(&now, &theirs, sizeof now), fresh = !memcmp(&now, &neu, sizeof now), none = !memcmp(&now, &(settings_t)DEFAULTS, sizeof now);
-        if (!(old || (what == 1 && fresh) || (what == 2 && none))) { printf("  WRONG (%s): interval %u, daily_min %u\n", t, now.interval_s, now.daily_min); assert(!"the old settings or the new ones"); }
-        if (what < 2 || at("settings") >= 0) unharmed(t, &now);
+        if (!what && state != ESP_OTA_IMG_VALID) went_back(t);
+        n = k + 2; unsteady = then == 2;
+        if (then == 1) { power_up(); settings_init(); calls = 0; cut = rand() % 130; settings_allow(true); s_count = 9; cfg_set("crashes", &s_count, 1); }
+        power_up(); settings_init(); for (int i = 0; i < 50 && !settings_loaded(); i++) settings_retry();
+        if (!settings_loaded()) { printf("  UNREADABLE (%s)\n", t); assert(!"readable after a power cut"); }
+        settings_t now = g_settings;
+        if (!(same(&now, &theirs) || (what == 1 && same(&now, &neu)) || (what == 2 && same(&now, &USUAL)))) { printf("  WRONG (%s): interval %u, daily_min %u\n", t, now.interval_s, now.daily_min); assert(!"the old settings or the new ones"); }
+        // Unsteady bits may decide between old and new at each start, but only until this version is confirmed and tidies up
+        if (then == 2) { settings_allow(true); s_count = 9; cfg_set("crashes", &s_count, 1); now = g_settings; }
+        for (int i = 0; then == 2 && i < 5; i++) { power_up(); settings_init(); if (!settings_ok() || !same(&g_settings, &now)) { printf("  UNSTEADY (%s)\n", t); assert(!"settled for good"); } }
+        unharmed(t, &now, what == 1 ? same(&now, &neu) ? &theirs : &neu : what == 2 ? same(&now, &USUAL) ? &theirs : &USUAL : NULL);
     }
-    printf("  the power failed at %ld moments of trials, savings and resets: afterwards the old settings or the new ones\n", tries);
+    printf("  the power failed at %ld moments of trials, savings and resets: afterwards the old settings or the new ones (%ld times between two old sectors)\n", tries, gaps);
 }
 
 static void saves(void)
 {
     // each access of one saving goes wrong in turn: success is only reported when it is true, otherwise the old settings stay, and a repetition saves
-    long good = 0, no = 0;
-    for (int h = 0; h < PASTS; h++) for (int kind = 0; kind < 4; kind++) for (int w = 0; w < (kind > 1 ? WAYS : 1); w++) for (int sc = 0; sc < 3; sc++) for (long k = 0, n = 1; k < n; k++) {
-        char t[120];
-        if (!k) past(h); else again();
-        state = ESP_OTA_IMG_VALID; settings_init(); settings_allow(true); g_settings.daily_min = 1; calls = 0;
-        bad = k; lasting = kind & 1; rubbish = kind > 1; way = w; scope = (const int[]){ 15, 1, 6 }[sc];
-        snprintf(t, sizeof t, "%s; saving, access %ld %s%s, way %d, scope %d", PAST[h], k, rubbish ? "lies" : "fails", lasting ? " from then on" : "", w, scope);
-        bool ok = settings_save(); n = calls > n ? calls : n;
-        settings_t want = theirs; if (ok) want.daily_min = 1;
-        assert(ok == settings_ok()); ok ? good++ : no++;
-        if (!lasting) { no_faults(); if (!ok) assert(settings_save() && settings_ok()); want.daily_min = 1; }
-        unharmed(t, &want);
+    long good = 0, no = 0, unsure = 0;
+    EACH_PAST(h) {
+        past(h); state = ESP_OTA_IMG_VALID; settings_init(); settings_allow(true); g_settings.daily_min = 1; calls = 0; assert(settings_save());
+        char t[160]; fault_t f = faults();
+        for (;;) {
+            again(); state = ESP_OTA_IMG_VALID; settings_init(); settings_allow(true); g_settings.daily_min = 1; calls = 0;
+            if (!next_fault(&f, t, sizeof t, PAST[h])) break;
+            bool ok = settings_save(), either = !ok && !settings_loaded();
+            settings_t want = theirs, neu = theirs; neu.daily_min = 1; if (ok) want = neu;
+            assert(ok == settings_ok()); if (ok) good++; else no++;
+            // "not sure" is only for a flash that cannot be read any more; or on a new frame, where a sector without its last bit is the only one there is
+            assert(!either || (lasting && (scope & 1 || h == NEVER_USED)));
+            if (!lasting) { no_faults(); if (!ok) { settings_retry(); g_settings = neu; assert(settings_save() && settings_ok()); } want = neu; }
+            else if (either) {                    // the flash has stopped working right after the deciding bit: the frame says that it does not know
+                unsure++; power_up(); settings_init(); if (same(&g_settings, &neu)) want = neu;
+            }
+            unharmed(t, &want, lasting && ok ? &theirs : either ? same(&want, &neu) ? &theirs : &neu : NULL);
+        }
     }
     // settings that are there but unreadable are not written over by defaults, and come back
     frame(); no_reading = true; settings_init(); settings_allow(true); no_reading = false;
     assert(!settings_loaded() && !settings_save() && !settings_ok()); settings_retry(); assert(settings_ok() && mine());
-    printf("  a saving that fails or is silently lost is noticed (%ld done, %ld refused), and the old settings stay; unreadable ones are never written over\n", good, no);
+    printf("  a saving that fails or is silently lost is noticed (%ld done, %ld refused, %ld of them not sure), and the old settings stay; unreadable ones are never written over (%ld times it stopped between two old sectors)\n", good, no, unsure, gaps);
 }
 
+// Kept are only versions in which everything works for half a second without a break, and is looked at ten times or more in that time.
+static bool stays(int what, uint32_t step, uint32_t gap)      // one of the four things fails for one round in every `gap` ms
+{
+    frame(); confirmed = false;
+    if (setjmp(out)) return false;
+    settings_init(); guard_boot();
+    for (volatile uint32_t ms = 300; ms < 20000 && !confirmed; ms += step) {
+        bool h[4] = { true, true, true, true }; h[what] = (ms - 300) % gap >= step;
+        confirmed = ask((health_t){ h[0], h[1] && settings_ok(), h[2], h[3] }, ms);
+    }
+    return confirmed;
+}
+static void trial(void)
+{
+    watching = true;
+    for (int what = 0; what < 4; what++) {
+        assert(!stays(what, 20, 500) && end == WENT_BACK && state != ESP_OTA_IMG_VALID && !memcmp(cfg, start_with, sizeof cfg));    // comes and goes: never kept
+        assert(stays(what, 20, 540) && state == ESP_OTA_IMG_VALID && mine());
+        assert(!stays(what, 100, 1000) && end == WENT_BACK);                                                                       // a loop that hardly gets round
+        assert(stays(what, 100, 1100));
+    }
+    puts("  health that comes and goes never confirms, whichever of the four things it is; half a second without a break does");
+}
+
+static bool asks(uint32_t from, uint32_t to) { bool ok = false; for (uint32_t ms = from; ms < to && !ok; ms += 20) ok = ask((health_t){ true, settings_ok(), true, true }, ms); return ok; }
 static void lookup(void)
 {
     // the reviewer's second case: the loader's record cannot be read and the photo memory does not work
@@ -273,9 +446,7 @@ static void lookup(void)
     for (int i = 0; i < GUARD_LIMIT; i++) { run(true); assert(end == RESTARTED); why = ESP_RST_PANIC; power_up(); }
     settings_init(); assert(guard_boot());
     // the record becomes readable in time
-    frame(); lookup_fails = true; settings_init(); guard_boot();
-    assert(!guard_confirm_update((health_t){ true, settings_ok(), true, true }, 900, false)); lookup_fails = false;
-    assert(guard_confirm_update((health_t){ true, settings_ok(), true, true }, 1500, false));
+    frame(); lookup_fails = true; settings_init(); guard_boot(); assert(!asks(300, 900)); lookup_fails = false; assert(asks(900, 1500));
     // confirming does not work: not confirmed, goes back; without a previous version: restart, counted
     frame(); mark_fails = true; run(true); assert(!confirmed && end == WENT_BACK);
     frame(); mark_fails = no_previous = true; run(true); assert(!confirmed && end == RESTARTED);
@@ -287,87 +458,187 @@ static void lookup(void)
 // not confirmed, not corrected, not written over, until the owner resets it.
 static void refused(const char *what)
 {
-    static uint8_t before[sizeof cfg]; memcpy(before, cfg, sizeof cfg);
-    run(true); if (confirmed || settings_ok() || settings_loaded()) { printf("  ACCEPTED: %s\n", what); assert(!"settings that make no sense are not accepted"); }
-    assert(end == WENT_BACK && !memcmp(before, cfg, sizeof cfg));
+    on_trial(); run(true); if (confirmed || settings_ok() || settings_loaded()) { printf("  ACCEPTED: %s\n", what); assert(!"settings that make no sense are not accepted"); }
+    assert(end == WENT_BACK && !memcmp(start_with, cfg, sizeof cfg));
     state = ESP_OTA_IMG_VALID; power_up(); settings_init(); settings_allow(true); uint8_t c = 3;
-    assert(g_settings.interval_s == DAILY_S && !g_settings.name[0]);                      // the usual ones meanwhile
-    assert(!settings_save() && !cfg_set("crashes", &c, 1) && !memcmp(before, cfg, sizeof cfg));
-    assert(settings_reset() && settings_ok() && g_settings.interval_s == DAILY_S);
-    power_up(); settings_init(); assert(settings_ok() && g_settings.interval_s == DAILY_S);
+    assert(same(&g_settings, &USUAL));            // the usual ones meanwhile
+    assert(!settings_save() && !cfg_set("crashes", &c, 1) && !memcmp(start_with, cfg, sizeof cfg));
+    assert(settings_reset() && settings_ok() && same(&g_settings, &USUAL));
+    power_up(); settings_init(); assert(settings_ok() && same(&g_settings, &USUAL) && settings_store_used());
 }
-static void with(const char *what, const settings_t *s)      // as version 1.2 saved it, and as it is saved today, with the right checksum
+static void with(const char *what, const settings_t *s)      // with right checksums, in a sector of version 1.2 and in one of ours
 {
-    uint8_t raw[128];
     past(1); assert(nvs_way("settings", s, sizeof *s)); refused(what);
-    past(0); size_t n = nvs_reads("settings", raw, sizeof raw);
-    if (n != 116) return;
-    memcpy(raw + 8, s, sizeof *s); wr32(raw + 112, crc32_update(0, raw, 112));
-    assert(nvs_way("settings", raw, n)); refused(what);
+    past(0); assert(nvs_way("settings", s, sizeof *s)); refused(what);
 }
 static void schemas(void)
 {
-    frame(); memset(cfg, 0xFF, sizeof cfg); run(true); assert(confirmed && g_settings.interval_s == DAILY_S);      // first installation
+    frame(); memset(cfg, 0xFF, sizeof cfg); on_trial(); run(true); assert(confirmed && g_settings.interval_s == DAILY_S);      // first installation
     uint8_t v[128]; memset(v, 0, sizeof v);
     for (size_t n = 1; n <= 128; n++) if (n != 48 && n != 104) { past(1); memcpy(v, &MINE, sizeof MINE); assert(nvs_way("settings", v, n)); char t[40]; snprintf(t, sizeof t, "%zu bytes", n); refused(t); }
 #define WITH(change) { settings_t s = MINE; change; with(#change, &s); }
     WITH(s.interval_s = 0x15181) WITH(s.shuffle = 2) WITH(s.battery_mark = 255) WITH(s.daily_min = 1440) WITH(s.local.offset_min = 901) WITH(s.local.more[2].at = 5)
     WITH(memset(s.name, 'x', sizeof s.name)) WITH(s.name[3] = '"') WITH(s.name[2] = 0) WITH(s.name[31] = 1)
-    for (size_t i = 0; i < 116; i++) {            // the frame around the settings: every byte of it counts
-        uint8_t raw[128]; past(0); size_t n = nvs_reads("settings", raw, sizeof raw);
-        if (n != 116) { printf("  the settings are saved without a frame of their own (%zu bytes)\n", n); assert(!"saved with magic number, version, length and checksum"); }
-        raw[i] ^= 0x40; assert(nvs_way("settings", raw, n)); char t[40]; snprintf(t, sizeof t, "byte %zu changed", i); refused(t);
+    // and what the settings themselves are written with is always accepted again
+    for (int i = 0; i < 3000; i++) {
+        char text[80]; int n = rand() % 60; frame(); settings_init(); settings_allow(true);
+        for (int k = 0; k < n; k++) text[k] = (char)(1 + rand() % 255);
+        text[n] = 0; assert(settings_set("name", text) && settings_save()); settings_t s = g_settings; power_up(); settings_init(); assert(settings_ok() && same(&g_settings, &s));
     }
-    frame(); assert(settings_store_used() == false); settings_init(); assert(settings_store_used());
+    frame(); assert(settings_store_used() == true); settings_init(); assert(settings_store_used());                // before anything is read the answer is yes
+    first_frame(); settings_init(); assert(settings_loaded() && !settings_store_used());
     frame(); no_reading = true; settings_init(); assert(settings_store_used());                                     // unreadable = yes
-    puts("  settings of versions 1.0, 1.1, 1.2 and of today are accepted; any other length, value or checksum is not, until the owner resets them");
+    puts("  settings of versions 1.0, 1.1, 1.2 and of today are accepted; any other length or value is not, until the owner resets them");
 }
 
 // "Never saved" is certain, or it is not said.
+static void library_loses(long bit)               // one bit reads wrong while the storage library of version 1.2 has something to do
+{
+    uint8_t one = 1, v[256]; flip = bit; flip_to = LONG_MAX;
+    assert(nvs_way("crashes", &one, 1)); nvs_handle_t h; size_t n = sizeof v;
+    assert(!nvs_flash_init_partition("cfg") && !nvs_open_from_partition("cfg", "picpak", NVS_READONLY, &h) && nvs_get_blob(h, "settings", v, &n) == ESP_ERR_NVS_NOT_FOUND);
+    no_faults(); nvs_flash_deinit_partition("cfg"); assert(!nvs_reads("settings", v, sizeof v));
+}
 static void absent(void)
 {
     uint8_t one = 1, none = 0;
-    frame(); memset(cfg, 0xFF, sizeof cfg); run(true); assert(confirmed && settings_ok() && g_settings.interval_s == DAILY_S);
+    first_frame(); on_trial(); run(true); assert(confirmed && settings_ok() && g_settings.interval_s == DAILY_S);
     // a frame with version 1.2 whose owner has never saved any settings
-    frame(); memset(cfg, 0xFF, sizeof cfg); assert(nvs_way("app", "00000000000000a1", 17) && nvs_way("crashes", &none, 1) && nvs_way("store", &one, 1) && nvs_way("proof", &MINE, 4));
-    memcpy(start_with, cfg, sizeof cfg); again(); run(true); assert(confirmed && settings_ok() && g_settings.interval_s == DAILY_S);
-    // one with settings that the storage library has erased after a disturbed reading: it says they never existed, and what it has erased tells otherwise
+    first_frame(); assert(nvs_way("app", "00000000000000a1", 17) && nvs_way("crashes", &none, 1) && nvs_way("store", &one, 1) && nvs_way("proof", &MINE, 4));
+    on_trial(); run(true); assert(confirmed && settings_ok() && g_settings.interval_s == DAILY_S);
+    // Version 1.2 has lost the settings: after one disturbed reading its library has erased them, and says they never existed. But they are still there, and it
+    // is certain that they were the last ones: they are back.
     for (int b = 0; b < 2; b++) {
-        past(1); const uint8_t *e = live("settings"); assert(e);
-        flip = (e - cfg + (b ? 12 : -40)) * 8;              // in the name in its index item; in the value
-        flip_to = LONG_MAX; assert(nvs_way("crashes", &one, 1)); uint8_t v[256]; nvs_handle_t h; size_t n = sizeof v;
-        assert(!nvs_flash_init_partition("cfg") && !nvs_open_from_partition("cfg", "picpak", NVS_READONLY, &h) && nvs_get_blob(h, "settings", v, &n) == ESP_ERR_NVS_NOT_FOUND);
-        no_faults(); assert(at("settings") < 0); memcpy(start_with, cfg, sizeof cfg); again(); refused("settings that were lost");
+        past(1); const uint8_t *e = live("settings"); assert(e); library_loses((e - cfg + (b ? 12 : -40)) * 8);      // in the name in its index item; in the value
+        on_trial(); run(true); assert(confirmed && settings_ok() && mine());
     }
-    // one whose sector cannot be recognised any more
-    past(1); for (int i = 0; i < 3; i++) if (sector_used(i)) { cfg[i * 4096 + 9] &= 0xFE; } memcpy(start_with, cfg, sizeof cfg); again(); refused("an unreadable sector");
+    // Something else has been written since, but not the settings: the same. If it cannot be certain any more, they are unreadable, not "never saved".
+    past(1); const uint8_t *e = live("settings"); library_loses((e - cfg - 40) * 8); assert(nvs_way("crashes", &none, 1)); on_trial(); run(true); assert(confirmed && mine());
+    past(1); e = live("settings"); library_loses((e - cfg - 40) * 8); cfg[e - cfg - 40] ^= 1; refused("a value that was erased, and is damaged");
+    past(3); e = live("settings"); library_loses((e - cfg + 12) * 8); cfg[e - cfg + 12] ^= 1; refused("an index item that was erased, and is damaged. There are older ones");
+    past(3); e = live("settings"); cfg[e - cfg + 12] ^= 1; refused("an index item in use that is damaged. There are older ones");
+    past(1); e = live("settings"); library_loses((e - cfg - 40) * 8);
+    for (int i = 0; !sector_used(1) && i < 200; i++) { one = (uint8_t)i; assert(nvs_way("crashes", &one, 1)); }      // the rest is in another sector
+    on_trial(); run(true); assert(!confirmed || settings_ok());
+#ifdef REAL_NVS
+    refused("settings in an older sector");       // (the short library has erased that one)
+#endif
+    // The library did not recognise its sector any more, one bit in the header was wrong, and began anew in another one. The settings still lie there.
+    past(1); for (size_t i = 0; i < 3; i++) if (sector_used(i)) { if (i) continue; memcpy(cfg + 4096, cfg, 4096); memset(cfg, 0xFF, 4096); cfg[4096 + 9] &= 0xFE; break; }
+    assert(nvs_way("crashes", &none, 1) && nvs_way("app", "00000000000000a1", 17) && sector_used(0) && sector_used(1)); refused("a sector that the library did not recognise");
+    // the only sector cannot be recognised any more
+    past(1); for (size_t i = 0; i < 3; i++) if (sector_used(i)) cfg[i * 4096 + 9] &= 0xFE;
+    refused("an unreadable sector");
+    past(1); memset(cfg, 0, 4); refused("a sector whose state is lost");
+    past(1); memset(cfg, 0, 32); refused("a sector whose header is lost");
+    past(1); memset(cfg, 0, 4096); refused("nothing but zeros");
+    past(1); for (int i = 0; i < 4096; i++) cfg[i] = (uint8_t)rand(); refused("rubbish");
     // the flash delivers nothing but ones: that looks like a new frame
     frame(); bad = 0; lasting = 1; rubbish = true; way = 3; scope = 1; run(true); assert(!confirmed && !settings_loaded());
     puts("  a new frame and one without saved settings start with the usual ones; lost or unreadable settings are never taken for \"never saved\"");
 }
 
-// A version on trial cannot change anything, whatever it calls: the storage driver refuses, not only the command layer.
+// A version on trial cannot change anything, whatever it calls: the storage refuses, not only the command layer. The reviewer's case: a reset.
 static void gate(void)
 {
-    static uint8_t before[sizeof cfg]; uint8_t c = 7;
-    for (int h = 0; h < PASTS; h++) for (int unknown = 0; unknown < 2; unknown++) {
-        past(h); lookup_fails = unknown; settings_init(); guard_boot(); memcpy(before, cfg, sizeof cfg);
+    uint8_t c = 7;
+    EACH_PAST(h) for (int unknown = 0; unknown < 2; unknown++) {
+        past(h); lookup_fails = unknown; settings_init(); guard_boot();
+        if (memcmp(start_with, cfg, sizeof cfg)) { puts("  CHANGED by the start"); assert(!"a version that is not confirmed changes no byte of the settings"); }
         g_settings.interval_s = 0;
         bool a = settings_save(), b = settings_reset(), d = cfg_set("crashes", &c, 1);
         settings_mark_store_used(); s_count = 3; guard_clear(); settings_retry();
-        if (a || b || d || memcmp(before, cfg, sizeof cfg)) { printf("  CHANGED: saved %d, reset %d, set %d\n", a, b, d); assert(!"a version that is not confirmed changes no byte of the settings"); }
-        assert(P.readonly && esp_partition_write(&P, 0, "", 1) == ESP_ERR_NOT_ALLOWED && esp_partition_erase_range(&P, 0, 4096) == ESP_ERR_NOT_ALLOWED);
-        settings_allow(true); assert(settings_reset() && P.readonly);
+        if (a || b || d || memcmp(start_with, cfg, sizeof cfg)) { printf("  CHANGED: saved %d, reset %d, set %d\n", a, b, d); assert(!"a version that is not confirmed changes no byte of the settings"); }
+        settings_allow(true); assert(settings_reset() && settings_ok() && same(&g_settings, &USUAL));
     }
     puts("  before the version is confirmed neither saving nor resetting nor counting changes a byte");
+}
+
+// Safe mode may have to do without the settings, because the crashes come from there: then nothing has been read. Nothing may be written, or called certain.
+static void without(void)
+{
+    uint8_t v[128]; size_t n;
+    frame(); state = ESP_OTA_IMG_VALID; guard_boot(); settings_retry();
+    assert(!settings_loaded() && !settings_ok() && settings_store_used() && cfg_get("app", v, sizeof v, &n) == CFG_FAIL && !settings_prove());
+    settings_allow(true); settings_mark_store_used(); assert(!settings_save() && !cfg_set("crashes", v, 1) && !memcmp(start_with, cfg, sizeof cfg));
+    assert(settings_reset() && settings_ok() && settings_store_used());                                             // the owner may still ask for it
+    puts("  without having been read the settings are neither used nor written; a reset is possible");
+}
+
+// Random histories: the version before and this one write in turn, and sometimes the power fails. Then both must find the last value of each key. Where the
+// power failed it may also be the one before.
+static void mixed(void)
+{
+    static const char *const K[] = { "settings", "store", "app", "crashes", "shown" };
+    typedef struct { uint8_t v[128]; size_t n; } val_t;
+    int first = getenv("SEED") ? atoi(getenv("SEED")) : 0, count = getenv("SEEDS") ? atoi(getenv("SEEDS")) : 30; long steps = 0, failed = 0, stuck = 0;
+    for (int seed = first; seed < first + count; seed++) {
+        val_t may[5][8]; int n[5] = { 1, 1, 1, 1, 1 }; memset(may, 0, sizeof may);      // what each key can be, at first nothing
+        srand((unsigned)seed); first_frame(); if (seed % 4 == 3) { old_table = true; P.size = 0x4000; }
+        int ours_of = (const int[]){ 0, 5, 50, 20 }[seed / 4 % 4];         // so many of a hundred are written by this version
+        for (int step = 0; step < 200; step++) {
+            int k = rand() % 5; val_t v = { .n = k ? 1 + (size_t)rand() % 40 : 104 }; settings_t s = MINE;
+            for (size_t i = 0; i < v.n; i++) v.v[i] = (uint8_t)rand();
+            s.daily_min = (uint16_t)(rand() % 1440); s.shuffle = rand() & 1; if (!k) memcpy(v.v, &s, sizeof s);
+            bool ours = rand() % 100 < ours_of, ok; power_up(); steps++;
+            if (rand() % 8 == 0) cut = rand() % (ours ? 100 : 60);
+            if (ours) { settings_init(); settings_allow(true); if (!k) g_settings = s; ok = k ? cfg_set(K[k], v.v, v.n) : settings_save(); }
+            else ok = nvs_way(K[k], v.v, v.n);
+            failed += dead; if (!ok && !dead) { stuck++; assert(!ours); }       // the library can get stuck when the power fails in the middle of a change of sectors
+            if (ok) n[k] = 0;
+            if (ok || dead) may[k][n[k]++] = v;
+            if (ours && !may[0][0].n) { may[0][n[0]].n = sizeof USUAL; memcpy(may[0][n[0]++].v, &USUAL, sizeof USUAL); }   // we always write the settings too
+            power_up(); settings_init();
+            for (int i = 0; i < 5; i++) {
+                val_t got = { .n = 0 }, lib = { .n = 0 }; cfg_t r = cfg_get(K[i], got.v, sizeof got.v, &got.n); lib.n = nvs_reads(K[i], lib.v, sizeof lib.v); bool a = false, b = !ok && !dead;
+                for (int m = 0; m < n[i]; m++) { a |= got.n == may[i][m].n && !memcmp(got.v, may[i][m].v, got.n); b |= lib.n == may[i][m].n && !memcmp(lib.v, may[i][m].v, lib.n); }
+                if (r == CFG_FAIL || !a || (!b && !stuck)) { printf("  seed %d step %d, %s written by %s%s: %s is %zu bytes (answer %d), the library finds %zu\n", seed, step, K[k], ours ? "us" : "the library", dead ? ", cut off" : "", K[i], got.n, r, lib.n); assert(!"both find the last value"); }
+                if (!i) assert(settings_loaded() && (r != CFG_OK || !memcmp(&g_settings, got.v, sizeof g_settings)));
+                may[i][0] = got; n[i] = 1; if (b) may[i][n[i]++] = lib;                            // nothing else can come out of it later
+            }
+        }
+    }
+    printf("  %ld savings in %d random histories, %ld of them cut off: every value is the last one that was saved (the library got stuck %ld times)\n", steps, count, failed, stuck);
+}
+
+// The library of the versions before is cut off at every access of a saving, whatever had happened until then. We find all values, the new one or the one before;
+// at once, and after they have been taken over.
+static void library(void)
+{
+    static uint8_t good[sizeof cfg]; long tries = 0, fresh = 0; uint8_t v[256]; size_t n;
+    begin = 8600;
+    EACH_PAST(h) for (int key = 0; key < 5; key++) for (long k = 0; ; k++) {
+        settings_t neu = MINE; neu.interval_s = 3600; const void *value = key ? (const void *)"another value" : &neu; size_t len = key ? 13 : sizeof neu;
+        if (!k) { past(h); library_finds(&before); memcpy(good, start_with, sizeof good); }
+        memcpy(cfg, good, sizeof cfg); power_up(); cut = k; nvs_way(VALUES[key], value, len); if (!dead) break;
+        tries++; on_trial(); settings_init();
+        for (int over = 0; over < 2; over++) {
+            if (over) { on_trial(); run(true); assert(confirmed); }
+            bool ok = settings_ok() && (same(&g_settings, &theirs) || (!key && same(&g_settings, &neu)));
+            for (int i = 1; i < 5 && ok; i++) {
+                cfg_t r = cfg_get(VALUES[i], v, sizeof v, &n); if (r != CFG_OK) n = 0;
+                bool is_new = i == key && n == len && !memcmp(v, value, n); fresh += is_new && !over;
+                ok = is_new || (n == before.n[i] && !memcmp(v, before.v[i], n) && (r != CFG_FAIL || !n));      // (one that was never there may have become uncertain)
+                if (over && i == 2) ok = n == 17 && !strcmp((char *)v, build_id);                    // now it is the name of this version,
+                if (over && i == 3) ok = r != CFG_FAIL && (!n ? !before.n[i] : n == 1 && !v[0]);       // and its count
+                if (!ok) printf("  %s: answer %d, %zu bytes\n", VALUES[i], r, n);
+            }
+            if (!ok) { printf("  WRONG (%s, saving %s cut off at access %ld%s): loaded %d, interval %u\n", PAST[h], VALUES[key], k, over ? ", taken over" : "", settings_loaded(), g_settings.interval_s); assert(!"what the version before has written is read rightly"); }
+        }
+    }
+    printf("  the library was cut off at %ld moments: all values were found and taken over (%ld times the new one of a small value)\n", tries, fresh);
 }
 
 static void identity(void)
 {
     // three crashes; then the stored name of the program cannot be read: that is no new program, the count goes on
     frame(); run(true); why = ESP_RST_PANIC;
-    for (int i = 0; i < 3; i++) { power_up(); settings_init(); settings_allow(true); assert(!guard_boot() && guard_count() == i + 1); }
-    power_up(); settings_init(); settings_allow(true); no_reading = true; assert(guard_boot() && guard_count() == 4);
+    for (int i = 0; i < 3; i++) { power_up(); settings_init(); assert(!guard_boot() && guard_count() == i + 1); }
+    power_up(); settings_init(); no_reading = true; assert(guard_boot() && guard_count() == 4);
+    // the count also outlives a power failure, but not another program
+    frame(); run(true); why = ESP_RST_PANIC; for (int i = 0; i < 3; i++) { power_up(); settings_init(); guard_boot(); }
+    memset(&R, 0, sizeof R); why = ESP_RST_POWERON; power_up(); settings_init(); assert(!guard_boot() && guard_count() == 3);
+    memset(&R, 0, sizeof R); strcpy(build_id, "00000000000000c3"); power_up(); settings_init(); assert(!guard_boot() && guard_count() == 0);
     puts("  an unreadable program identity does not reset the crash count");
 }
 
@@ -378,8 +649,9 @@ int main(int c, char **v)
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (!*p || !strcmp(p, "review")) review();
 #ifndef FIX1
-    static const struct { const char *name; void (*test)(void); } T[] = { { "reads", reads }, { "bits", bits }, { "cuts", cuts }, { "saves", saves }, { "lookup", lookup }, { "schemas", schemas }, { "absent", absent }, { "gate", gate }, { "identity", identity } };
-    for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!*p || !strcmp(p, T[i].name)) T[i].test();
+    static const struct { const char *name; void (*test)(void); } T[] = { { "silent", silent }, { "reads", one_fault }, { "bits", bits }, { "cuts", cuts }, { "saves", saves }, { "trial", trial },
+        { "lookup", lookup }, { "schemas", schemas }, { "absent", absent }, { "gate", gate }, { "without", without }, { "library", library }, { "mixed", mixed }, { "identity", identity } };
+    for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!*p || !strcmp(p, T[i].name)) { begin = 300; watching = false; gaps = 0; T[i].test(); }
 #endif
     puts("health ok");
 }
