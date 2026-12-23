@@ -37,6 +37,8 @@ def on_frame(p, j, pictures):
     return here, found
 
 def save(p, i, d):
+    t = time.time()
+    while i["erasing"] and time.time() - t < 400: time.sleep(1); i = p.info()          # deleted a moment ago
     check(i["store"] == "ok" and i["settings_ok"] and not i["erasing"], "photo memory and settings in order (version %s, build %s)" % (i["fw"], i["build"]))
     photos = p.list(); os.mkdir(d, 0o700)
     for k, x in enumerate(photos):

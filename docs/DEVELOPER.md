@@ -28,6 +28,7 @@ PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the p
 web/test/browser/board.mjs [PART ...]   the same pair while something is wrong: a panel that hangs, an index that is lost, settings that cannot be read, a cable that comes out
 tests/simulated_cycle.sh            the page's hardware test that writes programs, on a simulated chip with its loader: update, original back, copy, installation
 tests/test_interrupted.py [PART]    tests/interrupted.py on that simulated chip
+tests/test_owner.py [COMMIT]        tests/owner.py on the simulated board: photos saved and taken away from an older version, put back on the present one
 tests/on_old_code.sh [PART ...]     the reviews' findings on the old and the new code
 ```
 **Memory.** All scripts that start compilers or simulations share the limits in `fw/test/limits.sh`: at most 8 at a time in one script (`PICPAK_JOBS`), 3 GB of addresses
