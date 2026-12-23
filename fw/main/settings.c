@@ -5,6 +5,7 @@
 #include "proto_core.h"
 #include <stdlib.h>
 #include <string.h>
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
@@ -17,6 +18,9 @@ static settings_t s_saved;                              // what the storage says
 static const esp_partition_t *s_part;
 static bool s_loaded, s_save_failed, s_used, s_allowed;
 static bool s_remains;                                  // a power cut has left something behind
+static unsigned s_mended;                               // the sectors in which the last reading has put a wrong bit right, one bit for each
+static bool s_sick;                                     // the one in force is among them
+static RTC_DATA_ATTR bool s_renewed;                    // ... and has been written anew, or that did not work: not again before the next restart
 static bool s_expected;                                 // something has been written here before, see settings_expect
 
 void settings_expect(bool something) { s_expected = something; }
@@ -56,6 +60,7 @@ static int zeros(const uint8_t *p, size_t n)            // bits that have been w
 static bool blank(const uint8_t *p, size_t n) { return !zeros(p, n); }
 static int entry_state(const uint8_t *page, int i) { return page[TABLE + i / 4] >> 2 * (i % 4) & 3; }
 static int ones(uint32_t v) { int n = 0; for (; v; v &= v - 1) n++; return n; }
+static bool state_ok(uint32_t state) { return ones(state | 7) > 28; }           // the last three bits say how far it is. Of the others, which are never written, three may be wrong
 static bool sealed(const uint8_t *e) { return crc32_update(nvs_crc(e, 4), e + 8, 24) == rd32(e + 4); }
 static bool header_ok(const uint8_t *page) { return page[VERSION] == 0xFE && nvs_crc(page + SEQ, HEADER_CRC - SEQ) == rd32(page + HEADER_CRC); }
 
@@ -79,8 +84,8 @@ static kind_t kind(const uint8_t *page)
 {
     uint32_t state = rd32(page);
     if (zeros(page + TABLE, SECTOR - TABLE) < 2) return NOTHING;                 // a header alone, whole or not, is nothing either
-    if (ones(state) < 28 && ones(RETIRED & ~state) < 2) return NOTHING;          // also when the retiring or the erasing after it was cut off
-    if (ones(state) < 28 || !header_ok(page)) return STRANGE;
+    if (!state_ok(state) && ones(RETIRED & ~state) < 2) return NOTHING;          // also when the retiring or the erasing after it was cut off
+    if (!state_ok(state) || !header_ok(page)) return STRANGE;
     // One of ours without its last bit. It was cut off before the states of the entries were written, or it is complete. In a sector of NVS that bit is wrong:
     // there it is written together with the header.
     if (state & 1 && rd32(page + MARK) == OURS) return zeros(page + TABLE, 32) < 2 ? NOTHING : READY;
@@ -247,12 +252,38 @@ static bool sector(size_t at, uint8_t *to)
 
 // All sectors. One that cannot be read is all zeros; then it is strange, see kind(), and nobody can say what is in it. NULL = no memory. To be freed
 static bool unread(const uint8_t *page) { return !page[0] && !memcmp(page, page + 1, SECTOR - 1); }
+// A bit can change for good while the frame lies around for months. The checksums of a sector of ours do not only notice that, they also say which one it was. That is
+// certain: at this length CRC-32 never takes two or three wrong bits for a single one. So a single one does no harm, and settings_allow writes the sector anew.
+static bool mend(uint8_t *page)
+{
+    const bool whole = header_ok(page);
+    if (!whole && ones(rd32(page + MARK) ^ OURS) < 2)
+        for (int b = 8 * SEQ; b < 8 * TABLE; b++) {
+            page[b / 8] ^= (uint8_t)(1 << b % 8);
+            if (header_ok(page)) break;
+            page[b / 8] ^= (uint8_t)(1 << b % 8);
+        }
+    if (!header_ok(page) || rd32(page + MARK) != OURS) return false;
+    const uint32_t wrong = nvs_crc(page + TABLE, SECTOR - TABLE) ^ rd32(page + SUM);
+    uint32_t one = 1;                                   // what a wrong bit at the place b makes of the checksum
+    for (int b = 8 * SECTOR - 1; wrong && b >= 8 * TABLE; b--) {
+        one = one >> 1 ^ (one & 1 ? 0xEDB88320 : 0);
+        if (one == wrong) { page[b / 8] ^= (uint8_t)(1 << b % 8); return true; }
+    }
+    return !whole;
+}
 static uint8_t *image(void)
 {
     uint8_t *img = s_part && !bench_nvs_fails(false) ? malloc(s_part->size) : NULL;
-    for (size_t at = 0; img && at < s_part->size; at += SECTOR) if (!sector(at, img + at)) memset(img + at, 0, SECTOR);
+    s_mended = 0;
+    for (size_t at = 0; img && at < s_part->size; at += SECTOR) {
+        if (!sector(at, img + at)) memset(img + at, 0, SECTOR);
+        else if (mend(img + at)) s_mended |= 1u << at / SECTOR;
+    }
     return img;
 }
+// The sector in force has a wrong bit (as the last image() has found), or one too many in its state
+static bool sick(const force_t *f) { return f->whole && (s_mended >> (size_t)(f->page[0] - f->img) / SECTOR & 1 || (rd32(f->page[0]) & IN_USE) != IN_USE); }
 
 cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len)
 {
@@ -419,7 +450,7 @@ static bool old_ones_first(const force_t *f)
     uint32_t now = ~0u;                                 // Bit by bit, as far as it has really come, for in between it must be a state that NVS knows: "full"
     for (int tries = 0; tries < 8 && now & 7; tries++) {
         now = 0;
-        if (esp_partition_read(s_part, at, &now, sizeof now) != ESP_OK || ones(now) < 28) now = ~0u;       // that is no answer
+        if (esp_partition_read(s_part, at, &now, sizeof now) != ESP_OK || !state_ok(now)) now = ~0u;       // that is no answer
         const uint32_t next = ~0u << (now & 1 ? 1 : now & 2 ? 2 : 3);
         if (now & 7) esp_partition_write(s_part, at, &next, sizeof next);
     }
@@ -465,7 +496,7 @@ static bool put(const char *key, const void *value, size_t len, bool reset)
         // Nothing is written next to settings that cannot be used, or are not those that were loaded. settings_retry reads them again, or the owner decides.
         if (!reset) s_loaded = img && says(&f, &s_saved);
         if (!img || !(reset || s_loaded) || bench_nvs_fails(true)) break;
-        if (!reset && (ok = holds(&f, key, value, len))) break;                  // already there
+        if (!reset && !sick(&f) && (ok = holds(&f, key, value, len))) break;     // already there
         // Values are only given up, if only until the new sector counts, when there was no other place from the beginning. Not because a flash fails.
         const int at = place(&f, tried, reset ? ANY : tried ? NOT_NEEDED : UNIMPORTANT);
         if (at < 0) break;
@@ -527,6 +558,11 @@ void settings_allow(bool on)
 {
     bool first = on && !s_allowed;
     s_allowed = on;
+    if (first && s_sick && !s_renewed) {
+        s_renewed = true;
+        if (cfg_set(KEYS[0], &s_saved, sizeof s_saved)) ESP_LOGW("cfg", "one wrong bit: written anew");
+        return;
+    }
     if (!first || !s_remains) return;
     // The deciding bit may have been written so weakly that it reads differently each time: once more, and the rest away.
     uint8_t *img = image();
@@ -562,6 +598,7 @@ void settings_retry(void)
     if (img && saved(&f, &s) != CFG_FAIL) {
         g_settings = s_saved = s;
         s_loaded = true;
+        s_sick = sick(&f);
         s_remains = f.whole && rd32(f.page[0]) != IN_USE;
         for (const uint8_t *p = img; p < img + s_part->size; p += SECTOR) s_remains |= f.whole && p != f.page[0] && !blank(p, SECTOR);
     }

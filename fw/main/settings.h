@@ -35,7 +35,8 @@ bool cfg_set(const char *key, const void *buf, size_t len);
 void settings_expect(bool something);
 void settings_init(void);                                   // partition "cfg"; before all that follows. Reads only
 // Writing. Off after the start: a version on trial cannot change the settings, whatever command arrives or whatever mistake it has. guard.c
-// switches it on when this version is confirmed. The first time this also puts away what a power cut has left behind. The one exception: settings_prove.
+// switches it on when this version is confirmed. The first time this also puts away what a power cut has left behind, and writes anew what has a wrong bit.
+// The one exception: settings_prove.
 void settings_allow(bool on);
 // True when the settings in use are exactly the saved ones, and the storage keeps what it is given: a new value of its own is written into a sector in which
 // nothing is in force, read back and taken away again. All other values stay as they are, byte for byte. If there is no such sector, the answer is no.

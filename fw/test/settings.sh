@@ -14,7 +14,8 @@ for p in review silent trial lookup schemas values absent gate without wear iden
 export PAST SEED SEEDS=350
 for PAST in 7 11 1; do for p in cuts bits saves library stuck; do job part health $p; done; done
 PAST=13; job part health reads
-for PAST in {0..13}; do for p in reads cuts bits saves library stuck; do job part long $p; done; done
+PAST=0 STEP=61 job part health mends
+for PAST in {0..13}; do for p in reads cuts bits mends saves library stuck; do job part long $p; done; done
 unset PAST
 for SEED in 0 350 700; do job part long mixed; done
 jobs_done && echo "ALL TESTS OF THE SETTINGS PASSED"

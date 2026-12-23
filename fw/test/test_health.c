@@ -2,7 +2,7 @@
 // An update may only be confirmed when the owner's settings are in force and the storage really keeps what it is given; and whatever goes wrong, the owner's
 // settings are never lost and never silently replaced. The real settings.c and guard.c on a simulated flash with a fault at every single access in turn
 // (stubs/simnvs.h). nvs.sh builds the same tests with ESP-IDF's original storage library in the place of the versions before.
-// test_health [PART]: see the list at the end. ALL=1: every single bit in "bits" instead of a sample. PAST=n: only this one of the frames with a past.
+// test_health [PART]: see the list at the end. ALL=1: every single bit in "bits" instead of a sample; STEP=n: every n-th one in "mends". PAST=n: only this one of the frames with a past.
 // Inside the code of an earlier fix round, with -DFIX1 (only "review") or -DFIX2, it has to fail.
 #include <assert.h>
 #include <limits.h>
@@ -83,7 +83,7 @@ static void power_up(void)                        // forgets everything that is 
 #ifdef FIX2
     s_open = false;
 #else
-    s_part = NULL; s_allowed = s_remains = false; settings_expect(list); memset(&s_saved, 0, sizeof s_saved);
+    s_part = NULL; s_allowed = s_remains = s_sick = s_renewed = false; settings_expect(list); memset(&s_saved, 0, sizeof s_saved);
     s_ram = 0; s_why = BOOT_NORMAL; s_trial = (trial_t){ 0 }; s_early = s_leave = s_stored = false;
 #endif
     s_loaded = s_save_failed = s_used = false;
@@ -368,7 +368,7 @@ static void bits(void)
             if (!trial) { g_settings.daily_min = 78; if (settings_save()) { want.daily_min = 78; done++; } }
             if (lasts) {                          // it may make the settings unreadable. But then the frame says so, and leaves them alone until the owner resets them
                 power_up(); settings_init(); assert(!settings_loaded() || same(&g_settings, &want));
-                if (!settings_loaded()) { unread++; assert(!memcmp(cfg, start_with, sizeof cfg) && !settings_ok()); settings_allow(true); assert(!settings_save() && settings_reset() && settings_ok()); }
+                if (!settings_loaded()) { unread++; assert(h && h != 8 && h != 10); assert(!memcmp(cfg, start_with, sizeof cfg) && !settings_ok()); settings_allow(true); assert(!settings_save() && settings_reset() && settings_ok()); }
                 if (trial && !confirmed) continue;            // (the version before may see it in another way)
             }
             if (!lasts || settings_loaded()) unharmed(t, same(&g_settings, &USUAL) && lasts ? &USUAL : &want, NULL);
@@ -376,6 +376,51 @@ static void bits(void)
     }
     damaged = false;
     printf("  %ld times one bit was wrong (%ld trials confirmed, %ld savings done, %ld times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards\n", tries, kept, done, unread);
+}
+
+// The third fix round: a bit of our own sector has changed for good. A single one, wherever it is, does no harm: all values are right at every start, and as soon as
+// something may be written the sector is written anew. With two of them no value is ever wrong, but the settings may be unreadable; then the frame says so.
+static void mends(void)
+{
+    static uint8_t good[sizeof cfg]; const int step = getenv("STEP") ? atoi(getenv("STEP")) : 7; long single = 0, twos = 0, lost = 0;
+    EACH_PAST(h) {
+        begin = 8600; past(h); succeeds(); assert(in_use(cfg) + in_use(cfg + 4096) + in_use(cfg + 8192) + in_use(cfg + 12288) == 1);
+        const size_t s = in_use(cfg) ? 0 : in_use(cfg + 4096) ? 4096 : in_use(cfg + 8192) ? 8192 : 12288; assert(rd32(cfg + s + 12) == OURS);
+        memcpy(good, cfg, sizeof good); library_t is = { 0 }; for (int i = 0; i < 4; i++) if (cfg_get(KEYS[i], is.v[i], VALUE_MAX, &is.n[i]) != CFG_OK) is.n[i] = 0;
+        for (long k = 0; k < 32768 + 56000 / step; k++) {
+            const long a = k < 32768 ? k : rand() % 32768, b = k < 32768 ? a : rand() % 3 ? a / 8 * 8 + rand() % 200 : rand() % 32768; const bool two = a != b && b < 32768;
+            if (k < 32768 && k % step && (step > 7 || (k >= 512 && good[s + (size_t)k / 8] == 0xFF))) continue;
+            memcpy(cfg, good, sizeof cfg); cfg[s + (size_t)a / 8] ^= (uint8_t)(1 << a % 8); if (two) cfg[s + (size_t)b / 8] ^= (uint8_t)(1 << b % 8);
+            char t[100]; snprintf(t, sizeof t, "%s; bit %ld%s", PAST[h], a, two ? " and another one" : ""); if (two) twos++; else single++;
+            for (int start = 0; start < 3; start++) {
+                power_up(); settings_init(); if (start) settings_allow(true);
+                if (two && !settings_loaded()) {
+                    if (!start) lost++;
+                    if (!same(&g_settings, &USUAL)) { printf("  LOST LATER (%s, start %d): bits %ld and %ld\n", t, start, a, b); assert(!"unreadable from the beginning, or not at all"); }
+                    continue;
+                }
+                if (!settings_ok() || !same(&g_settings, &theirs)) { printf("  LOST (%s): loaded %d, interval %u\n", t, settings_loaded(), g_settings.interval_s); assert(!"one wrong bit costs nothing"); }
+                for (int i = 1; i < 4; i++) {
+                    uint8_t v[VALUE_MAX]; size_t n = 0; cfg_t r = cfg_get(KEYS[i], v, sizeof v, &n);
+                    if (!(two && r == CFG_FAIL) && (n != is.n[i] || memcmp(v, is.v[i], n) || r == CFG_FAIL)) { printf("  WRONG (%s): %s, answer %d, %zu bytes\n", t, KEYS[i], r, n); assert(!"all values are right"); }
+                }
+            }
+            if (!settings_loaded()) continue;
+            int blanks = 0; for (size_t i = 0; i < P.size; i += 4096) blanks += blank(cfg + i, 4096);
+            uint8_t *img = image(); force_t f = in_force(img, NULL);
+            if (!two && (!f.whole || sick(&f) || blanks != (int)(P.size / 4096) - 1)) { printf("  NOT WRITTEN ANEW (%s): %d blank sectors\n", t, blanks); assert(!"one intact sector"); }
+            free(img);
+        }
+        // There is no other place that takes it: tried once, and then left alone until the next restart. The settings go on working
+        memcpy(cfg, good, sizeof cfg); cfg[s + 500] ^= 4; memset(erased, 0, sizeof erased);
+        for (int start = 0; start < 5; start++) {
+            power_up(); s_renewed = start; settings_init(); assert(settings_ok() && same(&g_settings, &theirs));
+            bad = calls; lasting = 1; scope = 2; settings_allow(true); no_faults();
+        }
+        for (int i = 0; i < 4; i++) assert(erased[i] <= 4);
+        settings_retry(); power_up(); settings_init(); assert(settings_ok() && same(&g_settings, &theirs));
+    }
+    printf("  one bit of our sector is wrong for good, %ld times: all values right, and the sector written anew; two of them, %ld times: never a wrong value, %ld times the settings unreadable, and said so\n", single, twos, lost);
 }
 
 // The power fails at every single access: of a trial, of a saving, of a reset. Then once more, while the next start puts things right; or what was being written
@@ -762,7 +807,7 @@ int main(int c, char **v)
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (ran) review();
 #ifndef FIX1
-    static const struct { const char *name; void (*test)(void); } T[] = { { "silent", silent }, { "reads", one_fault }, { "bits", bits }, { "cuts", cuts }, { "saves", saves }, { "trial", trial },
+    static const struct { const char *name; void (*test)(void); } T[] = { { "silent", silent }, { "reads", one_fault }, { "bits", bits }, { "mends", mends }, { "cuts", cuts }, { "saves", saves }, { "trial", trial },
         { "lookup", lookup }, { "schemas", schemas }, { "values", values }, { "absent", absent }, { "gate", gate }, { "without", without }, { "library", library }, { "mixed", mixed }, { "wear", wear }, { "stuck", stuck }, { "identity", identity } };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!*p || !strcmp(p, T[i].name)) { ran = true; begin = 300; watching = false; gaps = 0; T[i].test(); }
 #endif
