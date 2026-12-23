@@ -43,6 +43,13 @@ wake_t sleep_wake_reason(void) { return WAKE_RESET; }
 static bool settings_loaded(void) { return settings_ok(); }
 static void settings_retry(void) { }
 static void settings_mark_store_used(void) { }
+static void at_confirmation(void) { }
+#endif
+#ifdef FIX2
+#define OURS   0x31435050u
+#define IN_USE 0xFFFFFFFEu
+static bool blank(const uint8_t *p, size_t n) { while (n && *p == 0xFF) p++, n--; return !n; }
+static bool settings_prove(void) { uint32_t any = esp_random(); return cfg_set("proof", &any, sizeof any); }
 #endif
 #if defined FIX1 || defined FIX2                  // before the third review some things did not exist
 static void settings_allow(bool on) { }
@@ -264,16 +271,16 @@ static bool in_the_gap(void)
 // has stopped working in the middle of it. Then the two versions may disagree whether it had already happened, until this one has tidied up.
 // `damaged`: a bit in the flash is wrong. Until this version has written, that one finds what it would have found without us.
 static bool damaged;
+static bool fits(const settings_t *s, const uint8_t *v, size_t n) { return n ? (n == 48 || n == 104) && !memcmp(v, s, n) : same(s, &USUAL); }      // n = 0: nothing found
 static void unharmed(const char *what, const settings_t *want, const settings_t *or_these)
 {
     uint8_t v[256]; settings_t s = *want; int blanks = 0;
     power_up(); why = ESP_RST_POWERON; settings_init();
     if (!settings_loaded() || !same(&g_settings, want)) { printf("  LOST (%s): loaded %d, interval %u, daily_min %u\n", what, settings_loaded(), g_settings.interval_s, g_settings.daily_min); assert(!"the owner's settings are still there"); }
-    size_t n = nvs_reads("settings", v, sizeof v);
-    if (in_the_gap()) { gaps++; memcpy(v, want, sizeof *want); n = sizeof *want; }
-    if (damaged && n == before.n[0] && !memcmp(v, before.v[0], n)) { memcpy(v, want, sizeof *want); n = sizeof *want; }
-    if (or_these && !memcmp(v, or_these, n)) { settings_allow(true); n = nvs_reads("settings", v, sizeof v); if (n) or_these = NULL; }
-    if (!or_these && ((n != 48 && n != 104 && !same(want, &USUAL)) || memcmp(v, want, n))) { printf("  GONE (%s): the library finds %zu bytes\n", what, n); assert(!"the version before finds them too"); }
+    size_t n = nvs_reads("settings", v, sizeof v); bool found = fits(want, v, n);
+    if (!found && or_these && fits(or_these, v, n)) { settings_allow(true); found = fits(want, v, n = nvs_reads("settings", v, sizeof v)); }
+    if (!found && in_the_gap()) { gaps++; found = true; }
+    if (!found && !(damaged && n == before.n[0] && !memcmp(v, before.v[0], n))) { printf("  GONE (%s): the library finds %zu bytes\n", what, n); assert(!"the version before finds them too"); }
     settings_allow(true); g_settings.daily_min = s.daily_min = 77;
     if (!settings_save()) { printf("  STUCK (%s)\n", what); assert(!"new settings can be saved"); }
     for (size_t i = 0; i < P.size; i += 4096) blanks += blank(cfg + i, 4096);
@@ -472,14 +479,18 @@ static void with(const char *what, const settings_t *s)      // with right check
     past(1); assert(nvs_way("settings", s, sizeof *s)); refused(what);
     past(0); assert(nvs_way("settings", s, sizeof *s)); refused(what);
 }
+static void values(void)
+{
+#define WITH(change) { settings_t s = MINE; change; with(#change, &s); }
+    WITH(s.interval_s = 0x15181) WITH(s.shuffle = 2) WITH(s.battery_mark = 255) WITH(s.daily_min = 1440) WITH(s.local.offset_min = 901) WITH(s.local.more[2].at = 5)
+    WITH(memset(s.name, 'x', sizeof s.name)) WITH(s.name[3] = '"') WITH(s.name[2] = 0) WITH(s.name[31] = 1)
+    puts("  settings that make no sense are neither corrected nor written over nor confirmed, until the owner resets them");
+}
 static void schemas(void)
 {
     frame(); memset(cfg, 0xFF, sizeof cfg); on_trial(); run(true); assert(confirmed && g_settings.interval_s == DAILY_S);      // first installation
     uint8_t v[128]; memset(v, 0, sizeof v);
     for (size_t n = 1; n <= 128; n++) if (n != 48 && n != 104) { past(1); memcpy(v, &MINE, sizeof MINE); assert(nvs_way("settings", v, n)); char t[40]; snprintf(t, sizeof t, "%zu bytes", n); refused(t); }
-#define WITH(change) { settings_t s = MINE; change; with(#change, &s); }
-    WITH(s.interval_s = 0x15181) WITH(s.shuffle = 2) WITH(s.battery_mark = 255) WITH(s.daily_min = 1440) WITH(s.local.offset_min = 901) WITH(s.local.more[2].at = 5)
-    WITH(memset(s.name, 'x', sizeof s.name)) WITH(s.name[3] = '"') WITH(s.name[2] = 0) WITH(s.name[31] = 1)
     // and what the settings themselves are written with is always accepted again
     for (int i = 0; i < 3000; i++) {
         char text[80]; int n = rand() % 60; frame(); settings_init(); settings_allow(true);
@@ -489,7 +500,7 @@ static void schemas(void)
     frame(); assert(settings_store_used() == true); settings_init(); assert(settings_store_used());                // before anything is read the answer is yes
     first_frame(); settings_init(); assert(settings_loaded() && !settings_store_used());
     frame(); no_reading = true; settings_init(); assert(settings_store_used());                                     // unreadable = yes
-    puts("  settings of versions 1.0, 1.1, 1.2 and of today are accepted; any other length or value is not, until the owner resets them");
+    puts("  settings of versions 1.0, 1.1, 1.2 and of today are accepted; those of any other length are not, until the owner resets them");
 }
 
 // "Never saved" is certain, or it is not said.
@@ -511,7 +522,9 @@ static void absent(void)
     // is certain that they were the last ones: they are back.
     for (int b = 0; b < 2; b++) {
         past(1); const uint8_t *e = live("settings"); assert(e); library_loses((e - cfg + (b ? 12 : -40)) * 8);      // in the name in its index item; in the value
-        on_trial(); run(true); assert(confirmed && settings_ok() && mine());
+        on_trial(); run(true);
+        if (!mine()) { printf("  LOST: one bit was read wrong once by version 1.2, and the interval is %u instead of %u. settings_ok %d\n", g_settings.interval_s, MINE.interval_s, settings_ok()); assert(!"the owner's settings are still there"); }
+        assert(confirmed && settings_ok());
     }
     // Something else has been written since, but not the settings: the same. If it cannot be certain any more, they are unreadable, not "never saved".
     past(1); const uint8_t *e = live("settings"); library_loses((e - cfg - 40) * 8); assert(nvs_way("crashes", &none, 1)); on_trial(); run(true); assert(confirmed && mine());
@@ -576,12 +589,12 @@ static void mixed(void)
     for (int seed = first; seed < first + count; seed++) {
         val_t may[5][8]; int n[5] = { 1, 1, 1, 1, 1 }; memset(may, 0, sizeof may);      // what each key can be, at first nothing
         srand((unsigned)seed); first_frame(); if (seed % 4 == 3) { old_table = true; P.size = 0x4000; }
-        int ours_of = (const int[]){ 0, 5, 50, 20 }[seed / 4 % 4];         // so many of a hundred are written by this version
+        int ours_of = (const int[]){ 0, 5, 50, 20 }[seed / 4 % 4]; bool gap = false;      // so many of a hundred are written by this version
         for (int step = 0; step < 200; step++) {
             int k = rand() % 5; val_t v = { .n = k ? 1 + (size_t)rand() % 40 : 104 }; settings_t s = MINE;
             for (size_t i = 0; i < v.n; i++) v.v[i] = (uint8_t)rand();
             s.daily_min = (uint16_t)(rand() % 1440); s.shuffle = rand() & 1; if (!k) memcpy(v.v, &s, sizeof s);
-            bool ours = rand() % 100 < ours_of, ok; power_up(); steps++;
+            bool ours = rand() % 100 < ours_of || gap, ok; power_up(); steps++; memcpy(start_with, cfg, sizeof cfg);
             if (rand() % 8 == 0) cut = rand() % (ours ? 100 : 60);
             if (ours) { settings_init(); settings_allow(true); if (!k) g_settings = s; ok = k ? cfg_set(K[k], v.v, v.n) : settings_save(); }
             else ok = nvs_way(K[k], v.v, v.n);
@@ -589,29 +602,38 @@ static void mixed(void)
             if (ok) n[k] = 0;
             if (ok || dead) may[k][n[k]++] = v;
             if (ours && !may[0][0].n) { may[0][n[0]].n = sizeof USUAL; memcpy(may[0][n[0]++].v, &USUAL, sizeof USUAL); }   // we always write the settings too
-            power_up(); settings_init();
+            power_up(); settings_init(); gap = in_the_gap();            // (then this version comes next: the other one only if the loader goes back at that very moment)
             for (int i = 0; i < 5; i++) {
                 val_t got = { .n = 0 }, lib = { .n = 0 }; cfg_t r = cfg_get(K[i], got.v, sizeof got.v, &got.n); lib.n = nvs_reads(K[i], lib.v, sizeof lib.v); bool a = false, b = !ok && !dead;
                 for (int m = 0; m < n[i]; m++) { a |= got.n == may[i][m].n && !memcmp(got.v, may[i][m].v, got.n); b |= lib.n == may[i][m].n && !memcmp(lib.v, may[i][m].v, lib.n); }
-                if (r == CFG_FAIL || !a || (!b && !stuck)) { printf("  seed %d step %d, %s written by %s%s: %s is %zu bytes (answer %d), the library finds %zu\n", seed, step, K[k], ours ? "us" : "the library", dead ? ", cut off" : "", K[i], got.n, r, lib.n); assert(!"both find the last value"); }
+                if (r == CFG_FAIL || !a || (!b && !stuck && !(gap && ++gaps))) { printf("  seed %d step %d, %s written by %s%s: %s is %zu bytes (answer %d), the library finds %zu\n", seed, step, K[k], ours ? "us" : "the library", dead ? ", cut off" : "", K[i], got.n, r, lib.n); assert(!"both find the last value"); }
                 if (!i) assert(settings_loaded() && (r != CFG_OK || !memcmp(&g_settings, got.v, sizeof g_settings)));
                 may[i][0] = got; n[i] = 1; if (b) may[i][n[i]++] = lib;                            // nothing else can come out of it later
             }
         }
     }
-    printf("  %ld savings in %d random histories, %ld of them cut off: every value is the last one that was saved (the library got stuck %ld times)\n", steps, count, failed, stuck);
+    printf("  %ld savings in %d random histories, %ld of them cut off: every value is the last one that was saved (the library got stuck %ld times; %ld times between two old sectors)\n", steps, count, failed, stuck, gaps);
 }
 
-// The library of the versions before is cut off at every access of a saving, whatever had happened until then. We find all values, the new one or the one before;
-// at once, and after they have been taken over.
+// The library of the versions before is cut off at every access of a saving, whatever had happened until then; and then version 1.2 has perhaps started once more,
+// and its library has put in order what it found, before ours comes. (There it sometimes erases the old value and the new one, see stubs/simnvs.h. They are
+// still there, only marked as erased.) We find all values, the new one or the one before; at once, and after they have been taken over.
+static void nvs_starts(void)
+{
+    nvs_handle_t h; const esp_partition_t *p; uint8_t v[256]; power_up();
+    if (!old_table) esp_partition_register_external(NULL, P.address, P.size, "cfg", 1, 2, &p);
+    if (!nvs_flash_init_partition("cfg") && !nvs_open_from_partition("cfg", "picpak", NVS_READONLY, &h)) for (int i = 0; i < 6; i++) { size_t n = sizeof v; nvs_get_blob(h, VALUES[i], v, &n); }
+    nvs_flash_deinit_partition("cfg");
+}
 static void library(void)
 {
-    static uint8_t good[sizeof cfg]; long tries = 0, fresh = 0; uint8_t v[256]; size_t n;
+    static uint8_t good[sizeof cfg]; long tries = 0, fresh = 0, lost = 0; uint8_t v[256]; size_t n;
     begin = 8600;
-    EACH_PAST(h) for (int key = 0; key < 5; key++) for (long k = 0; ; k++) {
+    EACH_PAST(h) for (int key = 0; key < 5; key++) for (long k = 0, more = 1; more; k++) for (int once = 0; once < 2; once++) {
         settings_t neu = MINE; neu.interval_s = 3600; const void *value = key ? (const void *)"another value" : &neu; size_t len = key ? 13 : sizeof neu;
-        if (!k) { past(h); library_finds(&before); memcpy(good, start_with, sizeof good); }
-        memcpy(cfg, good, sizeof cfg); power_up(); cut = k; nvs_way(VALUES[key], value, len); if (!dead) break;
+        if (!k && !once) { past(h); library_finds(&before); memcpy(good, start_with, sizeof good); }
+        memcpy(cfg, good, sizeof cfg); power_up(); cut = k; nvs_way(VALUES[key], value, len); if (!dead) { more = 0; break; }
+        if (once) { nvs_starts(); lost += h < NEVER_SAVED && !nvs_reads("settings", v, sizeof v); }
         tries++; on_trial(); settings_init();
         for (int over = 0; over < 2; over++) {
             if (over) succeeds();
@@ -624,10 +646,10 @@ static void library(void)
                 if (over && i == 3) ok = r != CFG_FAIL && (!n ? !before.n[i] : n == 1 && !v[0]);       // and its count
                 if (!ok) printf("  %s: answer %d, %zu bytes\n", VALUES[i], r, n);
             }
-            if (!ok) { printf("  WRONG (%s, saving %s cut off at access %ld%s): loaded %d, interval %u\n", PAST[h], VALUES[key], k, over ? ", taken over" : "", settings_loaded(), g_settings.interval_s); assert(!"what the version before has written is read rightly"); }
+            if (!ok) { printf("  WRONG (%s, saving %s cut off at access %ld%s%s): loaded %d, interval %u\n", PAST[h], VALUES[key], k, once ? ", 1.2 started again" : "", over ? ", taken over" : "", settings_loaded(), g_settings.interval_s); assert(!"what the version before has written is read rightly"); }
         }
     }
-    printf("  the library was cut off at %ld moments: all values were found and taken over (%ld times the new one of a small value)\n", tries, fresh);
+    printf("  the library was cut off at %ld moments: all values were found and taken over (%ld times the new one of a small value; %ld times version 1.2 had lost the settings itself)\n", tries, fresh, lost);
 }
 
 static void identity(void)
@@ -651,7 +673,7 @@ int main(int c, char **v)
     if (!*p || !strcmp(p, "review")) review();
 #ifndef FIX1
     static const struct { const char *name; void (*test)(void); } T[] = { { "silent", silent }, { "reads", one_fault }, { "bits", bits }, { "cuts", cuts }, { "saves", saves }, { "trial", trial },
-        { "lookup", lookup }, { "schemas", schemas }, { "absent", absent }, { "gate", gate }, { "without", without }, { "library", library }, { "mixed", mixed }, { "identity", identity } };
+        { "lookup", lookup }, { "schemas", schemas }, { "values", values }, { "absent", absent }, { "gate", gate }, { "without", without }, { "library", library }, { "mixed", mixed }, { "identity", identity } };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!*p || !strcmp(p, T[i].name)) { begin = 300; watching = false; gaps = 0; T[i].test(); }
 #endif
     puts("health ok");

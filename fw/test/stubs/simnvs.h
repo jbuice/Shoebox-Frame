@@ -225,18 +225,23 @@ esp_err_t nvs_flash_init_partition(const char *name)
     int *n = &pg[cur].next; *n = 0;
     while (*n < 126 && nvs_st(cur, *n) != 3) ++*n;
     for (uint32_t w; *n < 126; ++*n) { if ((e = nvs_rd(cur, 64 + 32 * (size_t)*n, &w, 4))) return e; if (w == 0xFFFFFFFF) break; if ((e = nvs_mark(cur, *n, 1, 0))) return e; }     // half written
+    int last = -1; item_t l;
     for (int i = 0, span; i < *n; i += span) {
         span = 1;
         if (nvs_st(cur, i) == 0) continue;
         if ((e = nvs_rd(cur, 64 + 32 * (size_t)i, &t, 32))) return e;
         bool whole = nvs_sum(&t) == t.crc && t.span && t.span <= 126 - i;
         for (int k = 1; whole && k < t.span; k++) whole = nvs_st(cur, i + k) == 2;
+        last = whole ? i : -1; l = t;
         if (!whole) { if ((e = nvs_drop(cur, i))) return e; continue; }
         span = t.span;
         int j = 0;
         if (nvs_seek(t.type, t.key, t.chunk, &j, &u) && j < i && (e = nvs_drop(cur, j))) return e;    // the older one of two
     }
-    int i = 0; nvs_ns = nvs_seek(1, "picpak", -1, &i, &t);
+    // The last item once more, now without looking at the number of the chunk. So when the power fails between a new value and its index item, both are lost, the
+    // old value and the new one (Page::mLoadEntryTable, "check that last item is not duplicate")
+    int i = 0; if (last >= 0 && nvs_seek(l.type, l.key, -1, &i, &u) && i < last && (e = nvs_drop(cur, i))) return e;
+    i = 0; nvs_ns = nvs_seek(1, "picpak", -1, &i, &t);
     for (i = 0; nvs_seek(0x48, NULL, -1, &i, &t); i++) { int j = 0; if (!nvs_seek(0x42, t.key, t.u.x.start, &j, &u) || u.u.d.size != t.u.x.size) nvs_drop(cur, i); }
     for (i = 0; nvs_seek(0x42, NULL, -1, &i, &t); i += t.span) { int j = 0; if (!nvs_seek(0x48, t.key, -1, &j, &u) || u.u.x.start != t.chunk) nvs_drop(cur, i); }
     nvs_up = true;

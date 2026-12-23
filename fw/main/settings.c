@@ -40,7 +40,7 @@ enum { SEQ = 4, VERSION = 8, MARK = 12, SUM = 16, HEADER_CRC = 28, TABLE = 32, E
 #define IN_USE  0xFFFFFFFEu
 #define RETIRED 0x54534150u                             // "PAST" as the state: nothing in this sector counts any more. For NVS it is a damaged one, which is free
 enum { ENTRY_ERASED = 0, ENTRY_WRITTEN = 2, ENTRY_FREE = 3 };
-enum { ITEM_SPACE = 0x01, ITEM_DATA = 0x42, ITEM_INDEX = 0x48 };
+enum { ITEM_SPACE = 0x01, ITEM_NUMBER = 0x04, ITEM_DATA = 0x42, ITEM_INDEX = 0x48 };
 static const char *const KEYS[] = { "settings", "store", "app", "crashes", "shown" };               // all others are forgotten at the next change
 #define KEY_COUNT (sizeof KEYS / sizeof *KEYS)
 
@@ -86,7 +86,7 @@ static kind_t kind(const uint8_t *page)
 }
 
 // The sectors that count, the oldest first. whole = it is a single one of ours, and nothing has touched it since: then nothing else can mean anything, and what
-// is not in it has never been written.
+// is not in it has never been written. full = the newest one that there must have been is missing.
 typedef struct { const uint8_t *img, *page[SECTORS], *strange[SECTORS]; int n, strangers; bool sure, full, whole; } force_t;
 static force_t in_force(const uint8_t *img, const uint8_t *without)              // `without`: as if this sector were not there. NULL = all count
 {
@@ -109,11 +109,12 @@ static force_t in_force(const uint8_t *img, const uint8_t *without)             
     for (int i = r.n - 1; i > 0; i--) if (rd32(r.page[i] + MARK) == OURS) { r.n -= i; memmove(r.page, r.page + i, (size_t)r.n * sizeof *r.page); break; }
     if (!r.n) return r;
     const uint8_t *old = r.page[0], *new = r.page[r.n - 1];
-    bool ours = rd32(old + MARK) == OURS;
-    // NVS marks a sector as full just before it begins another one: that one is missing. Or it was us, see moving(): then our new sector is there.
-    r.full = (rd32(new) & 6) == 4;
-    for (const uint8_t *p = img; p < img + s_part->size; p += SECTOR) if (rd32(p + MARK) == OURS && header_ok(p) && rd32(p + SEQ) > rd32(new + SEQ)) r.full = false;
-    r.whole = r.n == 1 && ours && !r.full && nvs_crc(old + TABLE, SECTOR - TABLE) == rd32(old + SUM);
+    const bool ours = rd32(old + MARK) == OURS, untouched = rd32(new + MARK) == OURS && nvs_crc(new + TABLE, SECTOR - TABLE) == rd32(new + SUM);
+    // NVS marks a sector as full just before it begins another one: that one is missing. Or it was us, see old_ones_first(). It was, if NVS has written nothing
+    // else into it, for it is not full at all; or if our new sector is there.
+    r.full = (rd32(new) & 6) == 4 && !untouched;
+    for (const uint8_t *p = img; p < img + s_part->size; p += SECTOR) if (p != without && rd32(p + MARK) == OURS && header_ok(p) && rd32(p + SEQ) > rd32(new + SEQ)) r.full = false;
+    r.whole = r.n == 1 && untouched;
     // sure = a strange one next to them has never counted, for no number is missing: the oldest is ours or the first there ever was, the newest is the last
     r.sure = best == IN_FORCE && !r.full && (ours || !rd32(old + SEQ)) && rd32(new + SEQ) - rd32(old + SEQ) == (uint32_t)r.n - 1;
     return r;
@@ -236,7 +237,9 @@ static bool sector(size_t at, uint8_t *to)
     return ok;
 }
 
-static uint8_t *image(void)                             // all sectors. One that cannot be read is strange, see kind(). NULL = no memory. To be freed
+// All sectors. One that cannot be read is all zeros; then it is strange, see kind(), and nobody can say what is in it. NULL = no memory. To be freed
+static bool unread(const uint8_t *page) { return !page[0] && !memcmp(page, page + 1, SECTOR - 1); }
+static uint8_t *image(void)
 {
     uint8_t *img = s_part && !bench_nvs_fails(false) ? malloc(s_part->size) : NULL;
     for (size_t at = 0; img && at < s_part->size; at += SECTOR) if (!sector(at, img + at)) memset(img + at, 0, SECTOR);
@@ -317,6 +320,9 @@ static void build(uint8_t *page, const force_t *f, const char *key, const void *
         if (!k) add(page, &n, KEYS[k], &s, sizeof s);
         else if (r == CFG_OK || (r == CFG_FAIL && k == 1)) add(page, &n, KEYS[k], v, m);             // "store" cannot be read: then the answer is yes
     }
+    // The last item means nothing: when NVS starts, it erases the item with the same name as the last one in an older sector, before it looks what is to be done.
+    item(page + ENTRY0 + 32 * n, ITEM_NUMBER, 1, 0xFF, "end", 0, 0xFFFFFFFF);
+    written(page, &n, 1);
     wr32(page + SEQ, seq);
     page[VERSION] = 0xFE;
     wr32(page + MARK, OURS);
@@ -327,9 +333,12 @@ static void build(uint8_t *page, const force_t *f, const char *key, const void *
 static bool retire(size_t at)
 {
     const uint32_t past = RETIRED;
-    uint32_t now = 0;
-    esp_partition_write(s_part, at, &past, sizeof past);
-    return esp_partition_read(s_part, at, &now, sizeof now) == ESP_OK && now == RETIRED;
+    for (int tries = 0; tries < 3; tries++) {
+        uint32_t now = 0;
+        esp_partition_write(s_part, at, &past, sizeof past);
+        if (esp_partition_read(s_part, at, &now, sizeof now) == ESP_OK && now == RETIRED) return true;
+    }
+    return false;
 }
 static bool empty(size_t at) { return reads(at, NULL) && reads(at, NULL) && reads(at, NULL) && speaks(); }      // three times: no bit is only half erased
 static bool drop(size_t at)                             // afterwards the sector is blank
@@ -354,18 +363,8 @@ static bool fill(size_t at, const uint8_t *page, bool vacant)
     return ok;
 }
 
-// Version 1.2 finds the same value in two sectors and erases both. So as long as the old sector is there, NVS shall take that one and nothing else: its state for
-// "is just being copied into the newest one" says so. Bit by bit, for in between it must be a state that NVS knows, "full".
-static void moving(size_t at)
-{
-    for (uint32_t bit = 2, state = 0xFFFFFFFC, now = 0; bit <= 4; bit <<= 1, state = 0xFFFFFFF8) {
-        esp_partition_write(s_part, at, &state, sizeof state);
-        if (esp_partition_read(s_part, at, &now, sizeof now) == ESP_OK && now & bit && !(now & 1)) return;       // (nothing but ones is not an answer)
-    }
-}
-
 // Puts it into force. Then everything is read once more: does it count, by the rules of the next start? If so, the others are erased; also because an old name
-// has no business in the flash. If that fails, nothing is lost: they do not count any more. First all of them are retired, which is quick, see moving().
+// has no business in the flash. If that fails, nothing is lost: they do not count any more. First all of them are retired, which is quick.
 static bool enforce(size_t at, uint8_t *page)
 {
     bool ok = false;
@@ -395,6 +394,29 @@ static bool alike(const force_t *before, const force_t *after, size_t keys)
     }
     return true;
 }
+// Version 1.2 finds the same value in two sectors and erases both. So as long as old sectors are there, NVS shall take those and nothing else. It does if one of
+// them says "is just being copied into the newest one": then it erases the newest one and begins again. false = nobody can say what the old ones say now, for the
+// flash cannot be read any more. (A bit that does not take is no reason to give up.)
+static bool old_ones_first(const force_t *f)
+{
+    const uint8_t *newest = f->page[f->n - 1];
+    const size_t at = (size_t)(newest - f->img);
+    for (int i = 0; i < f->n - 1; i++) {
+        if (rd32(f->page[i]) & 6) continue;
+        // The power failed while NVS was doing just that. What it had copied goes, or it would find all of that twice.
+        force_t less = in_force(f->img, newest);
+        if (alike(f, &less, KEY_COUNT)) retire(at);
+        return true;
+    }
+    uint32_t now = ~0u;                                 // Bit by bit, as far as it has really come, for in between it must be a state that NVS knows: "full"
+    for (int tries = 0; tries < 8 && now & 7; tries++) {
+        now = 0;
+        if (esp_partition_read(s_part, at, &now, sizeof now) != ESP_OK || ones(now) < 28) now = ~0u;       // that is no answer
+        const uint32_t next = ~0u << (now & 1 ? 1 : now & 2 ? 2 : 3);
+        if (now & 7) esp_partition_write(s_part, at, &next, sizeof next);
+    }
+    return !(now & 1);
+}
 static bool holds(const force_t *f, const char *key, const void *value, size_t len)
 {
     uint8_t v[VALUE_MAX];
@@ -404,7 +426,7 @@ static bool holds(const force_t *f, const char *key, const void *value, size_t l
 
 // Where can something new go? The best place that has not been `tried`, -1 = there is none. `most`: the last kind of place that may be taken.
 // NOT_NEEDED: it has content, but nothing in it is in force. UNIMPORTANT: the settings and the mark of the photo memory can be read without this sector. It may be
-// one that is not understood, or hold the count of crashes.
+// one that cannot be read or is not understood, or hold the count of crashes.
 typedef enum { EMPTY, NOT_NEEDED, UNIMPORTANT, ANY } place_t;
 static int place(const force_t *f, unsigned tried, place_t most)
 {
@@ -413,7 +435,7 @@ static int place(const force_t *f, unsigned tried, place_t most)
             const uint8_t *p = f->img + at;
             const kind_t k = kind(p);
             force_t less = in_force(f->img, p);
-            const bool idle = k != IN_FORCE && !(k == STRANGE && mentions(p, NULL));
+            const bool idle = k != IN_FORCE && !(k == STRANGE && (mentions(p, NULL) || unread(p)));
             const place_t is = blank(p, SECTOR) ? EMPTY : idle && alike(f, &less, KEY_COUNT) ? NOT_NEEDED : alike(f, &less, IMPORTANT) ? UNIMPORTANT : ANY;
             if (is == kind_of && !(tried >> at / SECTOR & 1)) return (int)at;
         }
@@ -442,9 +464,12 @@ static bool put(const char *key, const void *value, size_t len, bool reset)
         tried |= 1u << (size_t)at / SECTOR;
         build(page, &f, key, value, len);
         if (!fill((size_t)at, page, blank(img + at, SECTOR))) continue;
-        if (f.n && f.page[f.n - 1] != img + at) moving((size_t)(f.page[f.n - 1] - img));
+        memcpy(img + at, page, SECTOR);
+        f = in_force(img, NULL);
+        // If something goes wrong from here on the new sector is not erased, only retired: it says who has marked the old one as full, see in_force().
+        if (f.n && f.page[f.n - 1] != img + at && !old_ones_first(&f)) { retire((size_t)at); continue; }
         ok = enforce((size_t)at, page);
-        if (!ok) drop((size_t)at);
+        if (!ok && !retire((size_t)at)) drop((size_t)at);
     }
     free(img);
     free(page);
