@@ -121,7 +121,7 @@ finds everything as it was. If somebody installs an older one all the same (comm
 | 1.2 → 1.1 | 1.1 finds all photos and can add new ones, but their order may be lost |
 | 1.2 → 1.1 → 1.2 | **mixes up the list.** 1.2 takes its own old list for the newest one: photos deleted under 1.1 are listed as damaged, and one with a number used twice can be missing. Nothing is overwritten. Seen on the test frame too (`evidence/fix2/device-120-110-120.txt`). The way out is "Delete all" and sending them again. No frame except the test unit ever had 1.1 |
 
-So before somebody goes back to 1.2: delete what has to go, and leave the frame plugged in until the page says that no picture of it is left to be erased.
+So before somebody goes back to 1.2: delete what has to go, and leave the frame plugged in until the page no longer mentions deleted photos.
 
 ## What our installation changes
 | Area | First installation | Update |
