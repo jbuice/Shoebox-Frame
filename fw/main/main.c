@@ -442,7 +442,7 @@ void app_main(void)
         bool may_draw = ready && !over && !s_show.running && (s_wanted || by_itself) && (host || s_show.failures < SHOW_TRIES);
         if (may_draw) show_settle(&s_show);
         if (may_draw && s_show.rq != RQ_NONE && !presses && !undecided && (int32_t)(up_ms() - s_show.not_before) >= 0) draw_wanted(host, &by_button);
-        else if (ready && host && !s_show.running && st_has_work(&g_store)) st_scrub_step(&g_store);
+        else if (ready && host && !s_show.running && st_has_work(&g_store) && !bench_scrub_waits()) st_scrub_step(&g_store);
 
         a.now = up_ms();
         a.drawing = display_busy();

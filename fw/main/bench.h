@@ -23,6 +23,7 @@ uint64_t bench_due(uint64_t due_us);      // a simulated battery run always ends
 bool bench_arm_fails(bool timer);         // switching on a wake-up source reports an error: the timer, or the button
 void bench_last_chance(void);             // right before deep sleep: on the bench a timer runs in any case, whatever the program believes
 uint32_t bench_scrub_ms(uint32_t normal); // on battery: so long for erasing per waking period
+bool bench_scrub_waits(void);             // while such a time is set, a computer's presence does not erase anything
 // false = not a bench command. ack: called before something that does not return
 bool bench_command(const proto_frame_t *f, void (*add)(const char *fmt, ...), void (*ack)(void), bool *ok);
 #else
@@ -38,6 +39,7 @@ static inline bool bench_write_fails(uint32_t off) { (void)off; return false; }
 static inline int bench_panel(void) { return 0; }
 static inline uint64_t bench_due(uint64_t due_us) { return due_us; }
 static inline bool bench_arm_fails(bool timer) { (void)timer; return false; }
+static inline bool bench_scrub_waits(void) { return false; }
 static inline void bench_last_chance(void) { }
 static inline uint32_t bench_scrub_ms(uint32_t normal) { return normal; }
 #endif
