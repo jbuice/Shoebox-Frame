@@ -25,6 +25,7 @@ import { Flasher } from '../web/src/flasher.js';
 import { SerialLink } from '../web/src/link.js';
 import { imageInfo, FLASH_LIMIT } from '../web/src/stock.js';
 import { md5 } from '../web/src/md5.js';
+for (const s of [process.stdout, process.stderr]) s.on('error', () => {});      // whoever read the output has gone: finish properly all the same
 const at = f => fileURLToPath(new URL(f, import.meta.url)), ALLOWED = /ALLOWED_MAC = "([0-9A-F:]{17})"/.exec(readFileSync(at('ttycheck.py'), 'utf8'))[1];
 const a = process.argv.slice(2), flag = (n, value) => { const i = a.indexOf('--' + n); return i < 0 ? undefined : a.splice(i, value ? 2 : 1)[value ? 1 : 0]; };
 const appFile = flag('app', true), stay = flag('stay'), cut = flag('cut', true), [cmd, ...args] = a, say = (...x) => console.log(...x), sleep = ms => new Promise(r => setTimeout(r, ms));

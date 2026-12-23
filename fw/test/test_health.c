@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Second review, R5: an update may only be confirmed when the settings have really been read and the storage really keeps what it is
 // given. The real settings.c and guard.c, with one fault at every single access in turn.
-// test_health [reads|lookup|saves|schemas|identity]
+// test_health [review|reads|lookup|saves|schemas|identity]; built with -DFIX1 inside the code of fix round 1 it is only "review", and has to fail
 #include <assert.h>
 #include <setjmp.h>
 #include <stdlib.h>
@@ -72,11 +72,20 @@ uint32_t esp_random(void) { return (uint32_t)rand() * 2654435761u; }
 esp_reset_reason_t esp_reset_reason(void) { return why; }
 wake_t sleep_wake_reason(void) { return WAKE_RESET; }
 
+#ifdef FIX1
+static bool settings_loaded(void) { return settings_ok(); }
+static void settings_retry(void) { }
+static void settings_mark_store_used(void) { }
+#endif
 static void power_up(void)                        // forgets everything that is only in memory
 {
+#ifdef FIX1
+    s_ok = s_confirmed = false;
+#else
     s_open = s_loaded = s_save_failed = s_used = false;
-    g_settings = (settings_t)DEFAULTS;
-    s_version = VERSION_UNKNOWN; s_count = 0;
+    s_version = VERSION_UNKNOWN;
+#endif
+    g_settings = (settings_t)DEFAULTS; s_count = 0;
     calls = 0; bad = -1; lasting = 0; rubbish = false; end = RUNS;
 }
 static const settings_t MINE = { .interval_s = 7200, .shuffle = 1, .battery_mark = 0, .name = "Grandma", .daily_min = 555, .local = { .offset_min = 60 } };
@@ -103,6 +112,14 @@ static void run(bool store_ok)
         confirmed = guard_confirm_update((health_t){ store_ok, settings_ok(), true, true }, ms, false);
     }
 }
+
+// The two cases of the second review: values that cannot be read, and a loader's record that cannot be read. Neither may be confirmed.
+static void review(void)
+{
+    frame(); no_reading = true; run(true); assert(!confirmed && state != ESP_OTA_IMG_VALID);
+    frame(); lookup_fails = true; run(false); assert(!confirmed && state != ESP_OTA_IMG_VALID);
+}
+#ifndef FIX1
 
 static void reads(void)
 {
@@ -185,13 +202,17 @@ static void identity(void)
     puts("  an unreadable program identity does not reset the crash count");
 }
 
+#endif
 int main(int c, char **v)
 {
     const char *p = c > 1 ? v[1] : "";
+    if (!*p || !strcmp(p, "review")) review();
+#ifndef FIX1
     if (!*p || !strcmp(p, "reads")) reads();
     if (!*p || !strcmp(p, "lookup")) lookup();
     if (!*p || !strcmp(p, "saves")) saves();
     if (!*p || !strcmp(p, "schemas")) schemas();
     if (!*p || !strcmp(p, "identity")) identity();
+#endif
     puts("health ok");
 }

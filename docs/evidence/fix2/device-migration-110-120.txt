@@ -1,0 +1,22 @@
+   0.0 commit 42efff2 + changes, tests/device.py 8163238ab3b8 2026-12-23 06:43 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.1.0, build 820d6a5f9, runs from ota_1
+   0.0 that is /home/jbuice/esp/tmp/v11/picpak_family.bin, SHA-256 0530518dc1c512c358fc789844f76bac36560ed94ff8089b30766334d9826ae8
+   0.0 == keep
+   0.0 ok   MAC is the test unit
+   0.0 ok   photo memory and settings in order, version confirmed
+   0.0 page SHA-256 1e9626a1725ac59ab764f85efe891f15ac0b115316ab40b8b97bb92622f7c2c9 2026-12-23T06:43:19.270Z
+   0.4 status: Keep me · battery 96 % · 5 photos
+   0.4 The frame has version 1.1.0 (820d6a5f9). This page brings version 1.2.0 (ae5f84f33).
+   5.3 ok   Frame "Keep me" (AA:BB:CC:DD:EE:FF): our software is installed.
+  24.5 ok   Updated. The photos are still on the frame. (19 s)
+  24.5 ok   still 5 photos
+  24.5 The frame has the newest software (version 1.2.0).
+  24.5 ok   no network requests
+  24.5 ok   no script errors 
+PAGE WITH REAL FRAME: PASSED (update)
+  26.7 ok   update through the page
+  26.7 ok   build 820d6a5f9 in ota_1 before, now build ae5f84f33 in ota_0
+  26.9 ok   all photos and their order are unchanged, byte for byte
+  26.9 ok   all five settings kept
+  28.5 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: keep

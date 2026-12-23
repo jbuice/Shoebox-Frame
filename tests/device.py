@@ -141,7 +141,7 @@ def stamp():
     sh = lambda *a: subprocess.run(a, cwd=ROOT, capture_output=True, text=True).stdout.strip()
     app = lambda f: open(os.path.join(ROOT, f), "rb").read() if os.path.exists(os.path.join(ROOT, f)) else b""
     p = pp_session.connect(); i = p.info(); p.close()
-    log("commit %s%s, tests/device.py %s" % (sh("git", "rev-parse", "--short", "HEAD"), " + changes" if sh("git", "status", "--porcelain", "--untracked-files=no") else "",
+    log("commit %s%s, tests/device.py %s" % (sh("git", "rev-parse", "--short", "HEAD"), " with changes in " + sh("git", "diff", "--name-only", "HEAD").replace("\n", " ") if sh("git", "status", "--porcelain", "--untracked-files=no") else "",
         hashlib.sha256(open(__file__, "rb").read()).hexdigest()[:12]), time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()))
     log("frame %s, firmware %s, build %s, runs from %s%s" % (i["mac"], i["fw"], i["build"], i["partition"], ", BENCH PROGRAM" if i.get("bench") else ""))
     for f in ("fw/prebuilt/picpak_family.bin", "fw/build-bench/picpak_family.bin", os.environ.get("PICPAK_ALSO", "")):
