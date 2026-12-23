@@ -352,7 +352,7 @@ static void cmd_settings(void)
         if (!eq || !settings_set(line, eq + 1)) { g_settings = old; fail(RSP_BAD_REQUEST, "unknown setting or value"); return; }
     }
     if (memcmp(&old, &g_settings, sizeof old) && !settings_save()) { g_settings = old; fail(RSP_FLASH, "settings could not be saved"); return; }
-    if (old.interval_s != g_settings.interval_s || old.daily_min != g_settings.daily_min) app_plan_change(true);
+    if (old.interval_s != g_settings.interval_s || old.daily_min != g_settings.daily_min) app_plan_change(PLAN_NEW);
     cmd_info();
 }
 
@@ -373,7 +373,7 @@ static void cmd_time(void)
         g_settings.local = z;
         if (!(saved = settings_save())) g_settings.local = old;          // or the same request would not try to save it again
     }
-    if (g_settings.interval_s == DAILY_S) app_plan_change(true);
+    if (g_settings.interval_s == DAILY_S) app_plan_change(PLAN_CLOCK);
     if (!saved) { fail(RSP_FLASH, "clock set, but the time zone could not be saved"); return; }
     wr32(s_out + 1, (uint32_t)(int32_t)(drift > 0x7FFFFFFF ? 0x7FFFFFFF : drift < -0x7FFFFFFF ? -0x7FFFFFFF : drift));   // how far the clock was off
     reply(RSP_OK, 4);
@@ -384,7 +384,7 @@ static void cmd_settings_reset(void)
     if (s_f->len != strlen(RESET_TOKEN) || memcmp(s_f->payload, RESET_TOKEN, s_f->len)) { fail(RSP_BAD_REQUEST, "confirmation missing"); return; }
     if (app_drawing()) { fail(RSP_STATE, "picture change in progress"); return; }
     if (!settings_reset()) { fail(RSP_FLASH, "settings could not be saved"); return; }
-    app_plan_change(true);
+    app_plan_change(PLAN_NEW);
     cmd_info();
 }
 

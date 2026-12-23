@@ -4,8 +4,8 @@
 #include "esp.h"
 
 enum { NOTHING, COMPUTER, HUB, CHARGER };                             // at the other end of the cable; HUB: a hub or computer that never talks to the frame
-enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, END_GO_BACK, END_STORY };
-#define END_NAMES { "?", "sleep", "restart", "crash", "watchdog", "power cut", "reset", "goes back", "end" }
+enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, END_GO_BACK, END_STORY, END_DIP };      // DIP: the supply has broken down for a moment (brown-out)
+#define END_NAMES { "?", "sleep", "restart", "crash", "watchdog", "power cut", "reset", "goes back", "end", "brown-out" }
 
 typedef struct {                       // one waking period: from a start to the end of it
     uint64_t at, awake, light, panel;  // when; microseconds awake, of it in light sleep, with the panel's high voltage on
@@ -21,7 +21,7 @@ typedef struct {
     uint64_t now, until;               // microseconds since the story began
     // what the story decides
     struct { uint64_t from, to; int kind; } cable[64];
-    struct { uint64_t from, to; } press[4096];
+    struct { uint64_t from, to; } press[16384];
     int cables, presses;
     int mv;                            // battery; 0 = cannot be measured
     uint64_t busy_from, busy_to;       // a refresh begun in this time never ends: the panel stays busy
@@ -43,6 +43,11 @@ typedef struct {
     bool flip_stays;                   // ... or at every read
     int chance_in; uint64_t chance_at; uint32_t chance;    // one wrong bit wherever the next read after that time takes place: 1 in the settings, 2 in the photo index;
                                        // 3: a written bit of the index has changed for good, 4: the same in the settings
+    uint64_t dip_from, dip_to; int dip;              // in this time the supply breaks down, 3 ms after the panel has been let out of its reset; dip = 1: the memory for
+                                                     // deep sleep survives that, 2: it does not, 3: it is no brown-out but a crash
+    uint64_t unseen_from, unseen_to;                 // in this time the sleeping chip does not notice that the button is let go
+    uint64_t misread_at; int misread;                // the first look at the loader's records after that time has this wrong bit in the state
+    int ppm;                                         // so many millionths the slow clock, which counts the time asleep, runs faster than the crystal, which counts the time awake
     uint64_t slow_from, slow_to; int slow;           // in this time every pause of the program lasts so many times as long: months at a computer in a few seconds
     bool verbose;
     // the chip

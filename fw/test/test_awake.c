@@ -24,19 +24,20 @@ int main(void)
     busy.drawing = true; assert(awake_why(&busy) == AWAKE_DRAWING); busy.drawing = false;       // never in the middle of a refresh
     busy.here = true; assert(awake_why(&busy) == AWAKE_COMPUTER && !awake_over(&busy));
 
-    // The allowance: whoever presses the button however often, over a day the frame is awake for half an hour and a twelfth of the time at most
-    for (int pause = 0; pause < 200; pause += 7) {
-        uint32_t left = ALLOW_MOST_MS; uint64_t t = 0, awake = 0, day = 86400000ull;
-        while (t < day) {
-            left = allow_after_sleep(left, pause * 1000ull, true); t += pause;
-            uint32_t use = left < ALLOW_NEED_MS ? 60 : left < 600000 ? left : 600000;       // refused, or awake until it is used up
-            left = allow_after_waking(left, use * 1000ull); t += use; awake += use;
-            if (use == 60) { t += 1000; left = allow_after_sleep(left, 1000000, true); }
+    // The allowance: whoever presses the button however often, over ten days the frame is awake for half an hour and a twelfth of the time at most. That includes the
+    // starts themselves, and pictures that were begun with the last bit of it (up to 76 s, see display.h)
+    for (int pause = 0; pause < 200; pause += 7) for (int late = 0; late <= 76000; late += 19000) {
+        int32_t left = ALLOW_MOST_MS; uint64_t t = 0, awake = 0, days = 864000000ull;
+        while (t < days) {
+            left = allow_after_sleep(left, (uint64_t)pause * 1000, true); t += (uint64_t)pause;
+            uint32_t use = left < ALLOW_NEED_MS ? 25 : (uint32_t)(left < 600000 ? left : 600000) + (uint32_t)late;       // refused; or awake until it is used up, and a bit longer
+            left = allow_after_waking(left, use * 1000ull); t += use + ALLOW_START_MS; awake += use + ALLOW_START_MS;
+            if (use == 25) { t += 5000 + ALLOW_START_MS; awake += ALLOW_START_MS; left = allow_after_sleep(left, 5000000, true); }      // then it rests for five seconds
         }
-        assert(awake <= ALLOW_MOST_MS + day / ALLOW_GROWS + day / 1060 * 60 + 600000);
+        assert(awake <= ALLOW_MOST_MS + days / ALLOW_GROWS + 76000);
     }
-    assert(allow_after_sleep(0, 0, false) == ALLOW_NEED_MS && allow_after_sleep(0, 0, true) == 0);     // a planned change always has the time for one picture
-    assert(allow_after_sleep(ALLOW_MOST_MS, UINT64_MAX / 2, true) == ALLOW_MOST_MS && allow_after_waking(5, 1000000) == 0);
+    assert(allow_after_sleep(0, 0, false) == ALLOW_NEED_MS && allow_after_sleep(-50000, 0, false) == ALLOW_NEED_MS && allow_after_sleep(1000, 0, true) == 1000 - ALLOW_START_MS);     // a planned change always has the time for one picture
+    assert(allow_after_sleep(ALLOW_MOST_MS, UINT64_MAX / 2, true) == ALLOW_MOST_MS && allow_after_waking(5, 1000000) == -995 && allow_after_waking(5, UINT64_MAX) == ALLOW_LEAST_MS && allow_after_waking(ALLOW_LEAST_MS, 0) == ALLOW_LEAST_MS);
 
     // Coming back. Nothing to do: no alarm at all, only the planned change
     comeback_t c = come_back(&(unfinished_t){ 0 });
@@ -70,7 +71,7 @@ int main(void)
     p = q; assert(plan_check(&p, 1000) && p.due_us == 1000 + due && p.wake_us == 1000 + 900 * 1000000ull);
     p = q; p.due_us = day - 5; assert(plan_check(&p, 1000) && p.due_us == 1000);              // overdue stays due
     p = q; p.due_us = day + 30 * day; assert(!plan_check(&p, day));                           // senseless: planned anew
-    p = q; p.allow_ms = ALLOW_MOST_MS + 1; assert(!plan_check(&p, day));
+    p = q; p.allow_ms = ALLOW_MOST_MS + 1; assert(!plan_check(&p, day)); p.allow_ms = ALLOW_LEAST_MS - 1; assert(!plan_check(&p, day)); p.allow_ms = ALLOW_LEAST_MS; assert(plan_check(&p, day));
     // ... and one wrong bit anywhere in it is noticed
     struct { uint32_t magic; plan_t plan; uint32_t check; } k;
     memset(&k, 0, sizeof k); k.plan = q; KEPT_SEAL(k, 0x1234); assert(KEPT_OK(k, 0x1234) && !KEPT_OK(k, 0x1235));

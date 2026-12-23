@@ -46,7 +46,7 @@ static inline sum_t sum(uint64_t from, uint64_t to)
         const start_t *t = &W->start[i];
         if (t->at < from || t->at >= to) continue;
         s.awake += t->awake / 1e6; s.light += t->light / 1e6; s.panel += t->panel / 1e6; s.starts++; s.draws += t->draws;
-        s.crashes += t->end == END_CRASH || t->end == END_WATCHDOG;
+        s.crashes += t->end == END_CRASH || t->end == END_WATCHDOG || t->end == END_DIP;
         if (t->alone / 1e6 > s.longest) s.longest = t->alone / 1e6;
     }
     // the assumptions of tools/battery_estimate.py: processor 25 mA, light sleep 0.4 mA, panel 10 mA, deep sleep 0.03918 mA

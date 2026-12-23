@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef enum { WAKE_RESET, WAKE_BUTTON, WAKE_TIMER, WAKE_RELEASE } wake_t;   // RELEASE: a stuck button came free
+typedef enum { WAKE_RESET, WAKE_BUTTON, WAKE_TIMER, WAKE_RELEASE } wake_t;   // RELEASE: a stuck button came free, or the rest is over (AFTER_REST)
 #define WAKE_NAMES { "reset", "button", "timer", "release" }
 
 typedef struct { uint8_t why, draws; uint16_t boot_ms; uint32_t awake_ms, light_ms; } wake_log_t;
@@ -42,11 +42,15 @@ void sleep_add_draw(void);
 // Light sleep, for the time that the panel needs: until this pin is high, somebody presses the button, or a second has passed. USB drops out meanwhile.
 void sleep_light(int pin);
 uint64_t sleep_now_us(void);                         // clock that keeps running in deep sleep
-// due_us: when the timer is to wake the frame, 0 = the button alone. stuck: the button is held for good. in_order: out of normal operation, which
+// What may the button do meanwhile? ON_PRESS: a press wakes the frame; a button that is still down does it by its release. ON_RELEASE: it is held for good, and nothing
+// but its release counts. AFTER_REST: for five seconds nothing at all. A bad contact that opens and closes all the time would start the chip each time. Then the timer
+// wakes the frame up for WAKE_RELEASE, so that it can go to sleep as usual.
+typedef enum { ON_PRESS, ON_RELEASE, AFTER_REST } button_wakes_t;
+// due_us: when the timer is to wake the frame, 0 = the button alone. in_order: out of normal operation, which
 // proves that this start has come to its proper end (guard_core.h). The panel is put to sleep first if it is not.
 // If one of the two cannot be switched on, a restart may put that right: it gets one, which counts as a crash. If it still cannot then, the button alone has to
 // do without the timer, or the timer alone, within an hour, without the button. Returns only if neither can:
 // a frame that nothing could wake up is never put to sleep. Then sleep_until_pressed is the last resort: light sleep takes ten times as much, 0.4 mA, but it
 // has a way of its own to wake up by the button.
-void sleep_enter(uint64_t due_us, bool stuck, bool in_order);
+void sleep_enter(uint64_t due_us, button_wakes_t button, bool in_order);
 void sleep_until_pressed(void);

@@ -50,8 +50,8 @@ print("\nWhat the limits allow at most when something goes wrong (from fw/main/*
 for what, awake, mah in (
     ("nobody presses any more, and something keeps it awake", "%d s, once" % quiet, cost(quiet, 0, 0)[-1]),
     ("one waking period, whatever happens in it (a drawing under way still ends)", "%d s, once" % (most + watch), cost(most + watch, 0, watch)[-1]),
-    ("the button is pressed all the time: the allowance", "%d s, once" % allow, cost(allow, 0, 0)[-1]),
-    ("... and what grows again, as long as that goes on", "%d s a day" % (86400 / grows), cost(86400 / grows, 0, 0)[-1]),
+    ("the button is pressed all the time: the allowance, processor and panel at work", "%d s, once" % allow, cost(allow, 0, allow)[-1]),
+    ("... and what grows again, as long as that goes on", "%d s a day" % (86400 / grows), cost(86400 / grows, 0, 86400 / grows)[-1]),
     ("the panel hangs at every drawing, until the frame gives up", "%d x %d s, once" % (stuck, watch), cost(stuck * watch, 0, stuck * watch)[-1]),
     ("all 404 places for photos have to be erased, %d s at a time" % scrub, "about 125 s, once", cost(125, 0, 0)[-1]),
     ("neither timer nor button can wake it: light sleep until the button is pressed", "all day", LIGHT_MA * 24)):

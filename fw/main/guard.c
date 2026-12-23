@@ -116,11 +116,13 @@ static bool torn(const esp_partition_t *me, esp_ota_img_states_t st)
 version_t guard_version(void)
 {
     if (s_version == VERSION_CONFIRMED) return s_version;
-    esp_ota_img_states_t st;
+    // To go back is final, and the record has no checksum over the state. So it is believed when it says the same twice in a row; it is read from the flash each time
+    esp_ota_img_states_t st = 0, again = 0;
     const esp_partition_t *me = esp_ota_get_running_partition();
-    esp_err_t e = ESP_FAIL;
-    for (int i = 0; i < 3 && e; i++) e = !me || bench_ota_fails() ? ESP_FAIL : esp_ota_get_state_partition(me, &st);
-    if (e) return s_version = VERSION_UNKNOWN;
+    bool ok = false;
+    for (int i = 0; i < 5 && me && !ok && !bench_ota_fails(); i++)
+        ok = esp_ota_get_state_partition(me, &st) == ESP_OK && esp_ota_get_state_partition(me, &again) == ESP_OK && st == again;
+    if (!ok) return s_version = VERSION_UNKNOWN;
     return s_version = st == ESP_OTA_IMG_VALID ? VERSION_CONFIRMED : st == ESP_OTA_IMG_PENDING_VERIFY || st == ESP_OTA_IMG_NEW || torn(me, st) ? VERSION_TRIAL : VERSION_UNKNOWN;
 }
 

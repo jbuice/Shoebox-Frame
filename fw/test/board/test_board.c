@@ -134,6 +134,16 @@ static void crash(int part)
     sum_t a = sum(ALONE, 2 * DAY); report(t, a);
     EXPECT(a.awake / a.days < 2000 && a.crashes < 100, "awake for %.0f s a day, %d crashes", a.awake / a.days, a.crashes);
 }
+// The battery is so weak that the supply breaks down whenever the panel is let out of its reset, and every way to sleep leads through that. Then it is charged
+static void dip(int part)
+{
+    static const char *const WHAT[] = { "a brown-out", "a brown-out that also clears the memory", "a crash" };
+    begin(3, "interval=3600"); W->dip = part + 1; W->dip_from = ALONE + 1800 * SEC; W->dip_to = 2 * DAY; press(DAY, 200000); press(2 * DAY + HOUR, 200000); run(4 * DAY); sound();
+    sum_t a = sum(ALONE, DAY), b = sum(DAY, 2 * DAY), c = sum(3 * DAY, 4 * DAY); char t[80]; snprintf(t, sizeof t, "%s whenever the panel is started: first day", WHAT[part]);
+    report(t, a); report("... a press, the second day", b); report("... charged, a press, the second day after it", c);
+    EXPECT(a.starts < 30 && b.starts < 30 && a.awake < 300 && b.awake < 300, "%d and %d starts, awake for %.0f and %.0f s", a.starts, b.starts, a.awake, b.awake);
+    EXPECT(pictures(3 * DAY, 4 * DAY) >= 23, "%d pictures on the second day after it", pictures(3 * DAY, 4 * DAY)); rounds_complete(3 * DAY, 3);
+}
 // One of three photos cannot be read for a while. It keeps its turn, and the others wait for it: three tries, an hour or so. If they are all in vain the others
 // go on, and it gets one more try at the end of each round. Once it can be read again it comes like any other
 static void look_unreadable(void) { look(); if (W->now > ALONE) EXPECT(number("unreadable") == 1, "the frame does not say that a photo cannot be read"); }
@@ -177,7 +187,7 @@ static void ask_settings(void)
            "%s: the owner's settings are gone: %.*s", where, answer_len, answer);
 }
 // One bit is read wrong, once, somewhere in the settings: at an ordinary start, and at the first start of a new version on trial. ESP-IDF's settings
-// storage erases an entry whose checksum does not fit, for good, and then says that it never existed.
+// storage erases an entry whose checksum does not fit, for good, and then says that it never existed. Or the bit has changed for good while the frame slept.
 static void bit(int part)
 {
     begin(2, "interval=3600\nname=Oma\ndaily_at=481"); run(ALONE + 60 * SEC); sound();
@@ -185,19 +195,19 @@ static void bit(int part)
     world_keep(4);
     static uint8_t before[CFG_SIZE]; memcpy(before, W->flash + CFG_OFFSET, CFG_SIZE);
     int places = 0, back = 0, kept_ = 0;
-    for (int trial = 0; trial < 2; trial++)
+    for (int trial = 0; trial < 3; trial++)                                       // 2: it has changed for good
         for (uint32_t i = trial + 5 * (uint32_t)part; i < CFG_SIZE * 8; i += 5 * 8) {      // eight parts
             if (before[i / 8] == 0xFF) continue;                                  // nothing is written there
             world_back();
-            W->flip = CFG_OFFSET * 8 + i; W->flip_at = W->now;
+            if (trial < 2) { W->flip = CFG_OFFSET * 8 + i; W->flip_at = W->now; } else W->flash[CFG_OFFSET + i / 8] ^= (uint8_t)(1 << i % 8);
             uint64_t t = W->now + 2 * HOUR;
-            if (trial) { W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->cut_at = W->now + SEC; }
+            if (trial == 1) { W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->cut_at = W->now + SEC; }
             places++;
             run(t); sound();
             if (W->ota == ESP_OTA_IMG_VALID) {
-                kept_ += trial;
+                kept_ += trial == 1;
                 computer = NULL; W->step = 0; plug(t - 20 * SEC + 2 * HOUR, t + 3 * HOUR, COMPUTER); press(t + 2 * HOUR, 200000);
-                snprintf(where, sizeof where, "bit %u of byte 0x%x was read wrong once%s", i % 8, i / 8, trial ? " while a new version was on trial, and it confirmed itself" : "");
+                snprintf(where, sizeof where, "bit %u of byte 0x%x %s", i % 8, i / 8, trial > 1 ? "has changed for good" : trial ? "was read wrong once while a new version was on trial, and it confirmed itself" : "was read wrong once");
                 computer = ask_settings; run(t + 2 * HOUR + 30 * SEC); sound();
                 EXPECT(W->step == 1000, "the frame did not answer");
             } else {
@@ -322,6 +332,59 @@ static void fidget(int k)
     // the allowance of half an hour (awake_core.h), a twelfth of the time, the last picture, and what noticing a press costs
     EXPECT(a.awake < 1800 + (double)(to - 2 * HOUR) / 12e6 + 20 + a.starts * 0.12, "awake for %.0f s", a.awake);
     EXPECT(b.awake < 30 && b.draws == 1, "an hour after it was over a press brings the next photo, as usual: %d refreshes, awake for %.0f s", b.draws, b.awake);
+}
+// The allowance is used up, and then a bad contact closes and opens all the time: every closing starts the chip
+static void chatter(int k)
+{
+    static const struct { uint64_t every, closed; } HOW[] = { { 100000, 50000 }, { SEC, 100000 }, { 5200000, 5100000 } };
+    begin(8, "interval=0"); W->most = 5950; uint64_t t = 2 * HOUR; for (int i = 0; i < 1300; i++, t += 5 * SEC) press(t, 2 * SEC);
+    const uint64_t from = t += SEC; for (; t < from + 1300 * SEC; t += HOW[k].every) press(t, HOW[k].closed);
+    press(t + 6 * HOUR, 200000); run(t + 7 * HOUR); sound();
+    // 30 ms for the loader and the start of the system each time, with the processor at work. The allowance goes on growing: it pays for a picture now and then
+    sum_t a = sum(from, t), b = sum(t + 6 * HOUR, t + 7 * HOUR); double awake = a.awake + a.starts * 0.03, mah = a.mah + a.starts * 0.03 * 25 / 3600 / a.days;
+    SAID("  nothing is left of the allowance, and the contact closes for %.0f ms every %.0f ms: %d starts in %.0f s; the chip runs for %.1f%% of the time, that would be %.0f mAh a day\n",
+         HOW[k].closed / 1e3, HOW[k].every / 1e3, a.starts, a.days * 86400, awake / a.days / 864, mah);
+    EXPECT(a.starts < 2 * a.days * 86400 / 5.05 + 10 && mah < 70, "%d starts in %.0f s, %.0f mAh a day", a.starts, a.days * 86400, mah);
+    EXPECT(b.draws == 1, "hours after that a press brings %d pictures", b.draws);
+}
+// Something holds the button for half an hour, and the sleeping chip does not notice that it is let go: a weak battery lifts the pin only halfway. It has a look now and then
+static void unseen(int part)
+{
+    begin(3, part ? "interval=3600" : "interval=0"); press(3 * HOUR, HOUR / 2); W->unseen_from = 3 * HOUR; W->unseen_to = 100 * DAY; press(DAY, 300000); press(DAY + HOUR, 300000); run(2 * DAY); sound();
+    sum_t a = sum(4 * HOUR, DAY); report(part ? "a release nobody notices, a new picture every hour" : "a release nobody notices, rotation off", a);
+    int n = 0; for (int i = 0; i < W->starts; i++) n += W->start[i].at >= DAY && W->start[i].by_button && W->start[i].draws;
+    EXPECT(n == 2, "of two presses on the next day %d brought a picture", n); EXPECT(a.starts < (part ? 45 : 3), "%d starts until then", a.starts);
+}
+// "Daily" means once for each day of the calendar. The chip has two clocks, one for the time awake and one for the time asleep, and a computer puts the time right, shortly before the
+// moment of the change or shortly after it. `wrong`: so many seconds the frame's clock is ahead, until a computer comes on day 3, so many seconds after midnight
+static struct { int ppm, wrong; uint32_t comes; } const CLOCKS[] = { { 500, 0, 0 }, { -500, 0, 0 }, { 5000, 0, 28700 }, { -5000, 0, 28700 }, { 0, 300, 28520 }, { 0, 300, 28700 }, { 0, 300, 28860 }, { 0, -300, 28700 },
+    { 0, -300, 28860 }, { 0, -300, 29150 }, { 500, 5000, 25200 }, { 500, -5000, 32000 }, { 0, 20000, 14400 }, { 0, -20000, 43200 } };
+enum { MIDNIGHT = 1798761600 };                  // 2027-01-01, UTC: the time 0 of the story
+static void sets_the_clock(void)
+{
+    int k = W->own[0], wrong = CLOCKS[k].wrong; uint8_t c[12] = { 0 };
+    if (W->step >= 1001 || (W->step == 1000 && W->now < 3 * DAY)) return;
+    wr32(c, (uint32_t)((int64_t)(MIDNIGHT + W->now / SEC) + (W->step < 1000 ? wrong : 0))); EXPECT(!ask(0x51, c, 12), "TIME refused");
+    if (W->step < 1000) load();
+    W->step = W->step == 1000 ? 1001 : 1000;
+}
+static void daily(int k)
+{
+    begin(6, "interval=86400\ndaily_at=480"); W->own[0] = (uint8_t)k; W->ppm = CLOCKS[k].ppm; computer = sets_the_clock;
+    if (CLOCKS[k].comes) { plug(3 * DAY + CLOCKS[k].comes * SEC, 3 * DAY + (CLOCKS[k].comes + 100) * SEC, COMPUTER); press(3 * DAY + (CLOCKS[k].comes + 2) * SEC, 200000); }
+    else { plug(DAY + 5 * HOUR, DAY + 10 * HOUR, COMPUTER); press(DAY + 5 * HOUR + 2 * SEC, 200000); }      // at a computer over the moment itself: the clocks have three hours to run apart
+    run(12 * DAY); sound(); int days[12] = { 0 };
+    for (int i = 0; i < W->pics; i++) if (W->pic[i].at > HOUR && PHOTO(i)) days[W->pic[i].at / DAY]++;
+    for (int d = 0; d < 12; d++) EXPECT(days[d] == 1 || (abs(CLOCKS[k].wrong) > 10000 && d == 3), "%d pictures on day %d (slow clock %+d ppm, wrong by %d s until a computer comes at %u s on day 3)", days[d], d, CLOCKS[k].ppm, CLOCKS[k].wrong, (unsigned)CLOCKS[k].comes);
+    SAID("  daily at 08:00, slow clock %+5d ppm, clock wrong by %+6d s until %02u:%02u on day 3: one picture on each of 12 days\n", CLOCKS[k].ppm, CLOCKS[k].wrong, (unsigned)CLOCKS[k].comes / 3600, (unsigned)CLOCKS[k].comes / 60 % 60);
+}
+// A confirmed version crashes once, and right after that one bit of the loader's record reads wrong, also once. To go back is only right for a version on trial
+static void misread(int bit_)
+{
+    begin(3, "interval=3600"); run(ALONE + 60 * SEC); EXPECT(W->sleeping, "the frame should sleep now"); const uint64_t t = W->now + 600 * SEC;
+    press(t, 200000); W->strike[W->strikes].at = t + 5 * SEC; W->strike[W->strikes++].end = END_CRASH; W->misread_at = t + 5 * SEC; W->misread = bit_; run(DAY); sound();
+    EXPECT(!W->misread_at && W->ota == ESP_OTA_IMG_VALID, "one crash and one wrong bit (%d) in one reading of the loader's record: the confirmed version is thrown away", bit_); rounds_complete(ALONE, 3);
+    if (bit_ == 3) SAID("  a crash, and one of four bits of the loader's record is read wrong once after it: the confirmed version stays\n");
 }
 // A cable without a computer at the other end that talks: a charger, a hub without power, a computer that sleeps
 static void cables(int k)
@@ -569,8 +632,8 @@ static void update(int part)
 }
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
-    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 16 },
-    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
+    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "dip", dip, 3 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 16 },
+    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
     { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 200

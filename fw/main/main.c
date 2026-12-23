@@ -46,7 +46,7 @@ static bool s_confirmed;         // this version is not, or no longer, on trial
 static bool s_started;           // the store's records about the screen have been looked at after the start
 static bool s_wanted;            // a person or a command wants something drawn: that is done once, also when nothing is drawn by itself any more
 static uint32_t s_over_ms;
-#define PLAN_MAGIC 0x504C4E31u
+#define PLAN_MAGIC 0x504C4E32u
 static RTC_NOINIT_ATTR struct { uint32_t magic; plan_t plan; uint32_t check; } K;
 static plan_t P;                 // the same, in use
 
@@ -84,7 +84,7 @@ int app_battery_mv(void) { return battery_mv(); }
 bool app_battery_locked(void) { return P.locked; }
 uint32_t app_deferred(void) { return P.deferred; }
 bool app_update_confirmed(void) { return s_confirmed; }
-void app_set_due(uint32_t s) { if (s) P.due_us = sleep_now_us() + (uint64_t)s * 1000000; }
+void app_set_due(uint32_t s) { if (s) { P.due_us = sleep_now_us() + (uint64_t)s * 1000000; P.day = 0; } }
 
 uint32_t app_pending(void)
 {
@@ -97,7 +97,7 @@ void app_sleep_now(uint32_t s)
     app_set_due(s);
     P.wake_us = P.due_us;
     plan_keep();
-    sleep_enter(P.wake_us, false, true);
+    sleep_enter(P.wake_us, ON_PRESS, true);
     abort();
 }
 
@@ -116,10 +116,10 @@ int32_t app_next_change_s(void)
 
 // Nothing but the timer itself, new settings, a clock correction or a power failure touches the plan: pressing the button, choosing a photo
 // or a restart does not move the next automatic change.
-void app_plan_change(bool fresh)
+void app_plan_change(plan_why_t why)
 {
     P.guessed = !settings_loaded();
-    P.due_us = next_change(sleep_now_us(), fresh ? 0 : P.due_us, g_settings.interval_s, g_settings.daily_min, time(NULL), &g_settings.local);
+    P.due_us = next_change(why, sleep_now_us(), P.due_us, &P.day, g_settings.interval_s, g_settings.daily_min, time(NULL), &g_settings.local);
 }
 
 void app_show(uint32_t id) { show_photo(&s_show, id); s_wanted = true; }
@@ -284,7 +284,7 @@ static void go_to_sleep(bool over)
     P.stuck = input_button_stuck();
     ESP_LOGI(TAG, "sleeping, next change in %ld s, next try in %lu s", (long)app_next_change_s(), (unsigned long)c.retry_s);
     plan_keep();
-    sleep_enter(P.wake_us, P.stuck, true);
+    sleep_enter(P.wake_us, P.stuck ? ON_RELEASE : ON_PRESS, true);
     // Neither the button nor the timer can wake it. A restart may put that right, and it is counted: in the end safe mode stays awake for USB.
     abort();
 }
@@ -295,7 +295,9 @@ static void sleep_for_button(void)
     P.wake_us = 0;
     P.stuck = false;
     plan_keep();
-    sleep_enter(0, false, false);
+    // Every sleep sends the panel to sleep first. If the supply breaks down each time that happens, the panel has to be left alone, or this never ends
+    if (guard_count() > GUARD_DEAD) epd_leave_alone();
+    sleep_enter(0, ON_PRESS, false);
     sleep_until_pressed();                       // nothing could have ended a deep sleep
     guard_retry();
     esp_restart();
@@ -329,13 +331,13 @@ void app_main(void)
     sleep_simulate(s_wake);
     // Nothing to do: a stuck button came free, the timer fired early (after the clock was put right, or to look at a stuck button), or the button
     // has been pressed far too often. Sleep on.
-    if (s_wake == WAKE_RELEASE) P.stuck = false;
     bool early = s_wake == WAKE_TIMER && !bench_battery() && (!P.wake_us || P.wake_us > sleep_now_us() + 500000);
     bool too_much = s_wake == WAKE_BUTTON && P.allow_ms < ALLOW_NEED_MS && !sleep_computer_likely();
+    if (s_wake == WAKE_RELEASE || (early && P.stuck && !input_look())) P.stuck = false;
     if (planned && (s_wake == WAKE_RELEASE || early || too_much)) {
         if (too_much) input_flash();
         plan_keep();
-        sleep_enter(P.wake_us, P.stuck, sleep_in_order());
+        sleep_enter(P.wake_us, too_much ? AFTER_REST : P.stuck ? ON_RELEASE : ON_PRESS, sleep_in_order());
         abort();
     }
     if (guard_settings()) {
@@ -368,8 +370,8 @@ void app_main(void)
     }
     bool due = s_wake == WAKE_TIMER && (bench_battery() || (P.due_us && P.due_us <= sleep_now_us() + 500000));      // otherwise it is a retry
     if (due) P.planned = true;
-    if (!planned || (settings_loaded() && (P.guessed || !P.due_us != !g_settings.interval_s))) app_plan_change(true);
-    else if (due) app_plan_change(false);
+    if (!planned || (settings_loaded() && (P.guessed || !P.due_us != !g_settings.interval_s))) app_plan_change(PLAN_NEW);
+    else if (due) app_plan_change(PLAN_NEXT);
 
     // On battery there is nothing to wait for: draw and sleep. Only while the data lines show that a computer is there does
     // the frame wait for it, a few seconds at most.
@@ -410,14 +412,14 @@ void app_main(void)
             by_button = true;
         }
 
-        if (P.due_us && sleep_now_us() >= P.due_us) { P.planned = true; app_plan_change(false); }
+        if (P.due_us && sleep_now_us() >= P.due_us) { P.planned = true; app_plan_change(PLAN_NEXT); }
 
         // The records, and what may be done with them
         if (!store_works()) store_recover();
         if (!settings_loaded() && up_ms() - tried > 5000) {
             tried = up_ms();
             settings_retry();
-            if (settings_loaded() && (P.guessed || !P.due_us != !g_settings.interval_s)) app_plan_change(true);
+            if (settings_loaded() && (P.guessed || !P.due_us != !g_settings.interval_s)) app_plan_change(PLAN_NEW);
         }
         health.store = store_works();
         health.settings = settings_ok();
@@ -444,7 +446,7 @@ void app_main(void)
             if (s_show.rq == RQ_NONE) P.planned = false;           // nothing to change
         }
         if (s_show.rq == RQ_NONE) s_wanted = false;
-        awake_t a = { .now = up_ms(), .host = last_host, .press = last_press, .here = host, .expected = waiting, .spent = !P.allow_ms };
+        awake_t a = { .now = up_ms(), .host = last_host, .press = last_press, .here = host, .expected = waiting, .spent = P.allow_ms <= 0 };
         bool over = awake_over(&a), by_itself = !P.enough && !show_gave_up(&s_show);
         bool may_draw = ready && !over && !s_show.running && (s_wanted || by_itself) && (host || s_show.failures < SHOW_TRIES);
         if (may_draw) show_settle(&s_show);

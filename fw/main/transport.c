@@ -64,6 +64,7 @@ bool transport_send(uint8_t type, uint16_t seq, const void *payload, size_t len)
     return n && sent == n;
 }
 
-bool transport_host_present(void) { return usb_serial_jtag_is_connected(); }
+// ESP-IDF says "connected" from the start on, until four milliseconds have passed without a sign of life (usb_serial_jtag_connection_monitor.c)
+bool transport_host_present(void) { return xTaskGetTickCount() >= pdMS_TO_TICKS(10) && usb_serial_jtag_is_connected(); }
 uint32_t transport_bad_frames(void) { return s_parser.bad_crc; }
 void transport_flush(void) { usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(500)); }

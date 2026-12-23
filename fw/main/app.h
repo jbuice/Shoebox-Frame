@@ -3,12 +3,13 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include "schedule_core.h"
 
 void app_show(uint32_t id);                // this photo
 void app_show_info(void);
 void app_step(int n);                      // +1 next, -1 previous
 void app_photos_changed(void);             // after delete, clear
-void app_plan_change(bool fresh);          // plan the next automatic change; fresh = forget the running rhythm
+void app_plan_change(plan_why_t why);      // plan the next automatic change, see next_change
 uint32_t app_pending(void);                // being drawn or waiting for it: photo id or SHOWN_*, 0 = none
 bool app_drawing(void);                    // begun and not yet recorded as ended
 int32_t app_next_change_s(void);           // seconds to the next automatic change, -1 = off

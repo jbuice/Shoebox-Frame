@@ -28,9 +28,11 @@ void app_main(void);
 static void wrong(const char *what) { if (!*W->error) snprintf(W->error, sizeof W->error, "%s (%.1f s after the beginning, %.3f s after the start)", what, W->now / 1e6, (W->now - W->boot) / 1e6); }
 static void end_of_start(int end) __attribute__((noreturn));
 static void panel_until(uint64_t t);
+static int64_t ahead(void) { return (int64_t)(W->now - W->boot) * W->ppm / 1000000; }      // the slow clock of the crystal, in this start
 static void end_of_start(int end)
 {
     panel_until(W->now);
+    int64_t a = ahead(); W->power -= (uint64_t)a; if (end == END_SLEEP || end == END_RESTART) W->clock -= a;      // it stays ahead. Then ESP-IDF puts the system clock right, after a crash it cannot
     memcpy(W->rtc_data, __start_rtc_data, (size_t)(__stop_rtc_data - __start_rtc_data));
     memcpy(W->rtc_noinit, __start_rtc_noinit, (size_t)(__stop_rtc_noinit - __start_rtc_noinit));
     start_t *s = &W->start[W->starts];
@@ -214,12 +216,12 @@ time_t sim_time(time_t *t) { time_t s = (time_t)(((int64_t)(W->now - W->power) +
 int sim_gettimeofday(struct timeval *t, void *z) { (void)z; int64_t u = (int64_t)(W->now - W->power) + W->clock; t->tv_sec = u / 1000000; t->tv_usec = u % 1000000; return 0; }
 int sim_settimeofday(const struct timeval *t, const void *z) { (void)z; W->clock = t->tv_sec * 1000000ll + t->tv_usec - (int64_t)(W->now - W->power); return 0; }
 #define CAL 3855059u                   // microseconds per tick of the slow clock (136 kHz), 19 fractional bits
-uint64_t rtc_time_get(void) { return (uint64_t)((unsigned __int128)(W->now - W->power) * (1 << 19) / CAL); }
+uint64_t rtc_time_get(void) { return (uint64_t)((unsigned __int128)(W->now - W->power + (uint64_t)ahead()) * (1 << 19) / CAL); }
 uint64_t rtc_cntl_ll_get_rtc_time(void) { return rtc_time_get(); }
 uint64_t rtc_time_slowclk_to_us(uint64_t ticks, uint32_t cal) { return (uint64_t)((unsigned __int128)ticks * cal >> 19); }
 uint32_t rtc_clk_cal(int src, uint32_t cycles) { (void)src; burn(cycles * 1000 / 136); return CAL; }
 uint32_t esp_clk_slowclk_cal_get(void) { return CAL; }
-uint64_t esp_rtc_get_time_us(void) { return W->now - W->power; }
+uint64_t esp_rtc_get_time_us(void) { return W->now - W->power + (uint64_t)ahead(); }
 uint32_t esp_cpu_get_cycle_count(void) { return (uint32_t)(W->now * ESP_ROM_TICKS); }
 void esp_rom_delay_us(uint32_t us) { burn(us); }
 
@@ -317,7 +319,7 @@ esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_de
 void world_other(const char *project) { memset(W->flash + OTHER + 0x50, 0, 32); strcpy((char *)W->flash + OTHER + 0x50, project); }
 const esp_partition_t *esp_ota_get_running_partition(void) { static const esp_partition_t p = { .type = ESP_PARTITION_TYPE_APP, .subtype = ESP_PARTITION_SUBTYPE_APP_OTA_0, .address = PROGRAM, .size = 0x180000, .erase_size = 4096, .label = "ota_0" }; return &p; }
 const esp_partition_t *esp_ota_get_boot_partition(void) { return W->no_records ? NULL : esp_ota_get_running_partition(); }
-esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { (void)p; if (W->no_records) return ESP_FAIL; *st = (esp_ota_img_states_t)W->ota; return ESP_OK; }
+esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { (void)p; if (W->no_records) return ESP_FAIL; *st = (esp_ota_img_states_t)W->ota; if (W->misread_at && W->now >= W->misread_at) { W->misread_at = 0; *st ^= 1u << W->misread; } return ESP_OK; }
 esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) { if (W->no_records) return ESP_FAIL; work(36000); W->ota = ESP_OTA_IMG_VALID; return ESP_OK; }
 esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { W->ota = ESP_OTA_IMG_INVALID; end_of_start(END_GO_BACK); }
 
@@ -404,7 +406,12 @@ esp_err_t gpio_config(const gpio_config_t *c)
 }
 esp_err_t gpio_reset_pin(int pin) { is_out[pin] = false; return ESP_OK; }
 esp_err_t gpio_set_direction(int pin, gpio_mode_t m) { is_out[pin] = m >= GPIO_MODE_OUTPUT; return ESP_OK; }
-esp_err_t gpio_set_level(int pin, uint32_t level) { out[pin] = level != 0; if (pin == PIN_EPD_DC) W->panel.dc = level; if (pin == PIN_EPD_RST && is_out[pin]) panel_reset((int)level); return ESP_OK; }
+esp_err_t gpio_set_level(int pin, uint32_t level)
+{
+    if (pin == PIN_EPD_RST && level && is_out[pin] && !W->panel.reset && W->now >= W->dip_from && W->now < W->dip_to) { burn(3000); end_of_start(W->dip == 3 ? END_CRASH : END_DIP); }
+    out[pin] = level != 0; if (pin == PIN_EPD_DC) W->panel.dc = level; if (pin == PIN_EPD_RST && is_out[pin]) panel_reset((int)level);
+    return ESP_OK;
+}
 int gpio_get_level(int pin)
 {
     burn(1);
@@ -460,7 +467,7 @@ static proto_parser_t heard;
 void (*computer)(void), (*outside)(void); bool (*outside_asleep)(uint64_t wake);
 uint8_t answer[4300]; int answer_len;
 static int answer_status = -1; static uint16_t answer_seq;
-bool usb_serial_jtag_is_connected(void) { return connected(); }
+bool usb_serial_jtag_is_connected(void) { return connected() || W->now < W->boot + 4000; }       // as ESP-IDF does: yes, until it is sure of the opposite
 esp_err_t usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t *c) { (void)c; return ESP_OK; }
 esp_err_t usb_serial_jtag_wait_tx_done(TickType_t wait) { (void)wait; return ESP_OK; }
 int usb_serial_jtag_read_bytes(void *b, uint32_t n, TickType_t wait)
@@ -650,7 +657,7 @@ void run(uint64_t until)
     W->until = until;
     while (W->now < until && !*W->error) {
         if (W->sleeping) {
-            uint64_t t = W->wake_timer ? W->wake_timer : NEVER, b = W->wake_pin ? button_next(W->now, W->wake_level) : NEVER, w = t < b ? t : b;
+            uint64_t t = W->wake_timer ? W->wake_timer : NEVER, b = W->wake_pin && !(W->wake_level && W->now >= W->unseen_from && W->now < W->unseen_to) ? button_next(W->now, W->wake_level) : NEVER, w = t < b ? t : b;
             uint64_t cut = W->cut_at > W->now ? W->cut_at : NEVER;      // a sleeping chip notices no reset by the USB lines, but the battery being taken out
             for (int i = 0; i < W->strikes; i++) if (W->strike[i].end == END_CUT && W->strike[i].at > W->now && W->strike[i].at < cut) cut = W->strike[i].at;
             if (cut < w && cut < until) { W->now = cut + 1000; W->sleeping = false; W->causes = 0; power_on(); continue; }
@@ -671,6 +678,7 @@ void run(uint64_t until)
         case END_RESET: W->reason = ESP_RST_USB; break;
         case END_GO_BACK: W->now = until; return;             // the version before is back: not this story's any more
         case END_CUT: power_on(); break;
+        case END_DIP: W->reason = ESP_RST_BROWNOUT; if (W->dip == 2) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); break;
         default: W->reason = ESP_RST_PANIC;
         }
     }

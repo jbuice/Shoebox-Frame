@@ -15,5 +15,6 @@ button_event_t input_get(TickType_t wait);
 bool input_button_down(void);                // false also when it is stuck
 bool input_idle(void);                       // not pressed (or stuck), and no event waiting to be fetched
 bool input_button_stuck(void);               // held for longer than any gesture; ends with the release
+bool input_look(void);                       // is it down at this moment? With the pull-up, also before input_init. Takes some milliseconds
 void led_blink(int times);                   // blocks 200 ms per blink
 void input_flash(void);                      // one short flash, also before input_init

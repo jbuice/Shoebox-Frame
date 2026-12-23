@@ -31,10 +31,10 @@ static const int KEEP[] = { PIN_EPD_SCLK, PIN_EPD_MOSI, PIN_EPD_CS, PIN_EPD_DC, 
 
 // The panel does not notice when the chip restarts: in the middle of a refresh it goes on by itself, and then keeps its high voltage on for good. So it is
 // always in one of these states: refreshing (display.c watches the time), in its own deep sleep, or held in reset, which switches the voltage off.
-// Only the second one is worth remembering. Anything else, a power failure included, means: reset, and to sleep before the chip sleeps.
+// Only the second one is worth remembering, as long as the supply lasts. Anything else means: reset, and to sleep before the chip sleeps.
 #define PANEL_MAGIC 0x45504431u
 enum { PANEL_AWAKE, PANEL_ASLEEP, PANEL_RESTING };      // RESTING: epd_rest is talking to it
-static RTC_NOINIT_ATTR struct { uint32_t magic; uint8_t state, mute, pad[2]; uint32_t check; } K;       // mute: the chip has crashed in epd_rest
+static RTC_NOINIT_ATTR struct { uint32_t magic; uint8_t state, mute, pad[2]; uint32_t check; } K;       // mute: a start has ended in epd_rest, by a crash or a dip of the supply
 
 static void note(uint8_t state) { K.state = state; KEPT_SEAL(K, PANEL_MAGIC); }
 
@@ -44,7 +44,8 @@ bool epd_asleep(void) { return K.state == PANEL_ASLEEP; }
 void epd_start(void)
 {
     esp_reset_reason_t r = esp_reset_reason();
-    if (!KEPT_OK(K, PANEL_MAGIC) || r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT || r == ESP_RST_UNKNOWN) memset(&K, 0, sizeof K);
+    if (!KEPT_OK(K, PANEL_MAGIC)) memset(&K, 0, sizeof K);
+    if (epd_asleep() && (r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT || r == ESP_RST_UNKNOWN)) K.state = PANEL_AWAKE;      // it had no supply either, for a moment
     if (K.state == PANEL_RESTING && r != ESP_RST_USB) K.mute = 1;
     if (epd_asleep()) return;                    // a reset would only wake it up
     note(PANEL_AWAKE);
@@ -188,6 +189,8 @@ static esp_err_t switch_off(void)
     else { K.mute = 0; note(PANEL_ASLEEP); }
     return e;
 }
+
+void epd_leave_alone(void) { K.mute = 1; note(K.state); }
 
 // While the chip sleeps nothing holds the reset line (sleep.c isolates all pins): a panel that was only reset would stand by all the time.
 bool epd_rest(void)

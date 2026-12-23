@@ -83,16 +83,21 @@ static void led_init(void)
 }
 void input_flash(void) { led_init(); led(true); vTaskDelay(pdMS_TO_TICKS(20)); led(false); }
 
+bool input_look(void)
+{
+    gpio_config(&(gpio_config_t){ .pin_bit_mask = 1ULL << PIN_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE });
+    vTaskDelay(pdMS_TO_TICKS(2));
+    return raw_down();
+}
+
 bool input_init(bool woke_by_button, bool was_stuck)
 {
     led_init();
-    gpio_config_t b = { .pin_bit_mask = 1ULL << PIN_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE };
-    gpio_config(&b);
-    vTaskDelay(pdMS_TO_TICKS(2));
+    bool down = input_look();
     s_q = xQueueCreate(16, sizeof(button_event_t));
     s_led = xSemaphoreCreateMutex();
     if (!s_q || !s_led) return false;
-    s_down = raw_down();
+    s_down = down;
     s_stuck = s_down && was_stuck;
     if (!s_down) {
         battery_measure();

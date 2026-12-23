@@ -2,8 +2,44 @@
 #include "../main/schedule_core.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #define S 1000000ull
 #define H (3600 * S)
+
+static uint16_t day_;                      // the day in the plan
+static uint64_t fresh(uint64_t now, uint32_t every, uint16_t min, int64_t utc, const local_time_t *z) { return next_change(PLAN_NEW, now, 0, &day_, every, min, utc, z); }
+static uint64_t after(uint64_t now, uint64_t prev, uint32_t every, uint16_t min, int64_t utc, const local_time_t *z) { return next_change(PLAN_NEXT, now, prev, &day_, every, min, utc, z); }
+static uint64_t clock_set(uint64_t now, uint64_t prev, uint32_t every, uint16_t min, int64_t utc, const local_time_t *z) { return next_change(PLAN_CLOCK, now, prev, &day_, every, min, utc, z); }
+
+// The frame's clock is wrong, by up to six hours, and every now and then a computer puts it right; besides, the clock that counts the plan runs up to 1 % faster or slower
+// than the one that shows the time. Whatever happens: one change for each day of the calendar, none twice and none left out, and never further from its moment than the clock was wrong.
+static void corrections(void)
+{
+    local_time_t z = { .offset_min = 60, .change_at = 1774746000, .offset_after_min = 120, .more = { { 1792890000, 60, 0 } } };
+    long changes = 0, puts = 0, jumped = 0;
+    for (int life = 0; life < 3000; life++) {
+        srand((unsigned)life);
+        const uint16_t min = (uint16_t)(rand() % 1440); const double rate = 1 + (rand() % 20001 - 10000) / 1e6;
+        double t = 1774746000 - 10 * 86400 - rand() % 86400, now = 1e6, wrong = 0;      // t: the true time; now: seconds on the plan's clock; wrong: the shown time is t + wrong
+        day_ = 0; uint64_t due = fresh((uint64_t)(now * 1e6), 86400, min, (int64_t)t, &z); int last = 0;
+        for (int step = 0; step < 60; step++) {
+            double wait = (double)due / 1e6 - now, visit = rand() % 3 ? 1e9 : rand() % 100000 / rate;
+            if (wait < 0) wait = 0;
+            assert(due && day_ && wait < 31.1 * 3600 && (!last || day_ == last + 1 || day_ == last));
+            if (visit < wait / rate) {                                                  // a computer comes first
+                t += visit; now += visit * rate; const double new_ = rand() % 4 ? 0 : rand() % 21000 - 10500;      // ... whose own clock may be wrong as well
+                due = clock_set((uint64_t)(now * 1e6), due, 86400, min, (int64_t)(t + new_), &z);
+                puts++; jumped += due <= (uint64_t)(now * 1e6); wrong = new_; assert(day_ && (!last || day_ == last + 1)); continue;
+            }
+            t += wait / rate; now += wait;                                               // the change for the day in the plan
+            const double off = t - (double)daily_moment(&z, day_, min); assert(off > -21600 - 1000 && off < 21600 + 1000);
+            assert(!last || day_ == last + 1); last = day_; changes++;
+            due = after((uint64_t)(now * 1e6), due, 86400, min, (int64_t)(t + wrong), &z); assert(day_ == last + 1);
+            if (rand() % 3 == 0) { wrong += rand() % 1201 - 600; if (wrong > 10500) wrong = 10500; if (wrong < -10500) wrong = -10500; }
+        }
+    }
+    printf("daily: %ld changes, the clock put right %ld times (%ld times over the moment of a change): one for each day, none twice\n", changes, puts, jumped);
+}
 
 int main(void)
 {
@@ -13,33 +49,41 @@ int main(void)
     assert(n == 6 && interval_ok(0) && interval_ok(3600) && interval_ok(7200) && interval_ok(14400) && interval_ok(21600) && interval_ok(86400));
 
     local_time_t z = { .offset_min = 60 };
-    assert(next_change(5 * H, 0, 0, 480, 0, &z) == 0);                        // off
-    assert(next_change(5 * H, 0, 7200, 480, 0, &z) == 7 * H);                 // fresh start
-    assert(next_change(7 * H, 7 * H, 7200, 480, 0, &z) == 9 * H);             // after firing
-    assert(next_change(7 * H + 20 * S, 7 * H, 7200, 480, 0, &z) == 9 * H);    // a late change does not shift the rhythm
-    assert(next_change(7 * H - 2 * S, 7 * H, 7200, 480, 0, &z) == 9 * H);     // an early timer does not change twice
-    assert(next_change(30 * H + 1, 7 * H, 7200, 480, 0, &z) == 31 * H);       // long pause: next point of the rhythm
-    assert(next_change(5 * H, 0, 86400, 480, 1000, &z) == 29 * H);            // daily with unknown clock: every 24 hours
+    assert(fresh(5 * H, 0, 480, 0, &z) == 0);                        // off
+    assert(fresh(5 * H, 7200, 480, 0, &z) == 7 * H);                 // fresh start
+    assert(after(7 * H, 7 * H, 7200, 480, 0, &z) == 9 * H);             // after firing
+    assert(after(7 * H + 20 * S, 7 * H, 7200, 480, 0, &z) == 9 * H);    // a late change does not shift the rhythm
+    assert(after(7 * H - 2 * S, 7 * H, 7200, 480, 0, &z) == 9 * H);     // an early timer does not change twice
+    assert(after(30 * H + 1, 7 * H, 7200, 480, 0, &z) == 31 * H);       // long pause: next point of the rhythm
+    assert(fresh(5 * H, 86400, 480, 1000, &z) == 29 * H);            // daily with unknown clock: every 24 hours
 
     const int64_t day = 1767225600;                                           // 2026-01-01 00:00 UTC
     // 06:59:00 UTC = 07:59 local, change at 08:00
-    assert(next_change(5 * H, 0, 86400, 480, day + 7 * 3600 - 60, &z) == 5 * H + 60 * S);
-    assert(next_change(5 * H, 0, 86400, 480, day + 7 * 3600, &z) == 29 * H);  // exactly then: tomorrow
-    assert(next_change(5 * H, 5 * H, 86400, 480, day + 7 * 3600, &z) == 29 * H);
-    uint64_t e = next_change(5 * H - 300 * S, 5 * H, 86400, 480, day + 7 * 3600 - 300, &z);   // fired 5 minutes early
-    assert(e >= 29 * H - 2 * S && e <= 29 * H);
+    assert(fresh(5 * H, 86400, 480, day + 7 * 3600 - 60, &z) == 5 * H + 60 * S);
+    assert(fresh(5 * H, 86400, 480, day + 7 * 3600, &z) == 29 * H);  // exactly then: tomorrow
+    fresh(0, 86400, 480, day + 2 * 3600, &z); assert(day_ == day / 86400);
+    assert(after(5 * H, 5 * H, 86400, 480, day + 7 * 3600, &z) == 29 * H && day_ == day / 86400 + 1);
+    fresh(0, 86400, 480, day + 2 * 3600, &z);
+    assert(after(5 * H - 300 * S, 5 * H, 86400, 480, day + 7 * 3600 - 300, &z) == 29 * H);     // fired 5 minutes early: tomorrow, not once more today
+    // the same change at its proper time, whatever was wrong; at once if its moment has gone by; from now on if the clock was more than six hours off
+    assert(clock_set(5 * H, 9 * H, 86400, 480, day + 86400 + 6 * 3600, &z) == 6 * H && clock_set(5 * H, 9 * H, 86400, 480, day + 86400 + 12 * 3600, &z) == 5 * H);
+    assert(clock_set(5 * H, 9 * H, 86400, 480, day + 86400 + 13 * 3600, &z) == 23 * H && day_ == day / 86400 + 2);
+    assert(clock_set(5 * H, 9 * H, 86400, 480, day + 86400 + 2 * 3600, &z) == 34 * H && clock_set(5 * H, 9 * H, 86400, 480, day + 86400 - 3600, &z) == 13 * H && day_ == day / 86400 + 1);
+    day_ = 0; assert(clock_set(5 * H, 9 * H, 86400, 480, day + 6 * 3600, &z) == 6 * H && day_ == day / 86400);       // it was not known before
+    assert(clock_set(5 * H, 6 * H, 7200, 480, day, &z) == 6 * H && !day_ && clock_set(5 * H, 6 * H, 86400, 480, 1000, &z) == 6 * H);      // no difference for the other choices
+    assert(!clock_set(5 * H, 6 * H, 0, 480, day, &z));
     z.offset_min = -300;                                                      // west of Greenwich, local date is yesterday
-    assert(next_change(0, 0, 86400, 0, day, &z) == 5 * H);                    // midnight local = 05:00 UTC
-    assert(next_change(0, 0, 86400, 1439, day, &z) == 5 * H - 60 * S);
+    assert(fresh(0, 86400, 0, day, &z) == 5 * H);                    // midnight local = 05:00 UTC
+    assert(fresh(0, 86400, 1439, day, &z) == 5 * H - 60 * S);
     // daylight saving: +60 to +120 at 01:00 UTC on 2026-03-29; 08:00 local moves from 07:00 to 06:00 UTC
     z = (local_time_t){ .offset_min = 60, .change_at = 1774746000, .offset_after_min = 120 };
     int64_t before = 1774746000 - 10 * 3600;                                  // 15:00 UTC the day before
-    assert(next_change(0, 0, 86400, 480, before, &z) == 15 * H);              // 06:00 UTC
-    assert(next_change(0, 0, 86400, 480, before + 15 * 3600, &z) == 24 * H);
+    assert(fresh(0, 86400, 480, before, &z) == 15 * H);              // 06:00 UTC
+    assert(fresh(0, 86400, 480, before + 15 * 3600, &z) == 24 * H);
     // any time of day and moment: always in the future, at most 25 hours away, and at the right local time
     for (int64_t t = before - 86400; t < before + 2 * 86400; t += 977)
         for (int m = 0; m < 1440; m += 37) {
-            uint64_t w = next_change(0, 0, 86400, (uint16_t)m, t, &z) / S;
+            uint64_t w = fresh(0, 86400, (uint16_t)m, t, &z) / S;
             assert(w > 0 && w <= 26 * 3600);
             int64_t u = t + (int64_t)w, l = (u + local_offset_s(&z, u)) % 86400;
             assert(l == m * 60 || (m >= 120 && m < 180 && l == m * 60 + 3600));   // 02:00-03:00 does not exist on that day: an hour later
@@ -54,7 +98,7 @@ int main(void)
         int64_t t = day, last = 0;
         int n2 = 0;
         while (t < day + 1090 * 86400ll) {
-            t += (int64_t)(next_change(0, 0, 86400, (uint16_t)m, t, &z) / S);
+            t += (int64_t)(fresh(0, 86400, (uint16_t)m, t, &z) / S);
             int64_t w = t + local_offset_s(&z, t);
             assert((w % 86400 == m * 60) || (m >= 120 && m < 180 && w % 86400 == m * 60 + 3600));
             assert(!last || w / 86400 == last + 1);                                // not twice when the hour repeats, no day left out
@@ -64,12 +108,13 @@ int main(void)
         assert(n2 >= 1090);
     }
     // the first of the two 02:30 on 2026-10-25 is 00:30 UTC
-    assert(next_change(0, 0, 86400, 150, 1792886400, &z) == 1800 * S);
+    assert(fresh(0, 86400, 150, 1792886400, &z) == 1800 * S);
     // lists that cannot be right
     local_time_t bad = z; bad.more[1].at = bad.more[0].at; assert(!local_time_ok(&bad));
     bad = z; bad.change_at = 0; assert(!local_time_ok(&bad));
     bad = z; bad.more[2].at = 0; assert(!local_time_ok(&bad));
     bad = z; bad.more[4].offset_min = 2000; assert(!local_time_ok(&bad));
     bad = (local_time_t){ .offset_min = 330 }; assert(local_time_ok(&bad));
+    corrections();
     puts("schedule ok");
 }

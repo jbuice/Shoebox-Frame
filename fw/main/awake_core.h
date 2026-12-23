@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // On battery: how long does the frame stay awake at most, when does it come back by itself, and what must it not forget? No hardware access (host tested).
 #pragma once
+#include "schedule_core.h"
 #include "show_core.h"
 
 // ---- staying awake ----
@@ -37,18 +38,25 @@ static inline awake_why_t awake_why(const awake_t *a)
 // ---- the allowance ----
 // Each press alone is limited, but nobody knows who presses: a child, or the bag that the frame has been put into. So the time awake on battery is taken from an
 // allowance of half an hour, enough for ninety pictures in a row. It grows again while the frame sleeps, one minute in twelve. When it is used up nothing new
-// is begun, and a press only makes the light flash; some minutes later it brings a picture again. A start for any other reason, like a planned
-// change, always gets the time for one picture. At a computer nothing is counted.
-#define ALLOW_MOST_MS 1800000u
-#define ALLOW_NEED_MS 30000u
-#define ALLOW_GROWS   12
-static inline uint32_t allow_after_sleep(uint32_t ms, uint64_t slept_us, bool by_button)
+// is begun, and a press only makes the light flash; some minutes later it brings a picture again. A picture that has begun is always finished: what it takes too
+// much is a debt, below 0, and has to grow back as well. A start for any other reason, like a planned change, always gets the time for one picture. At a computer
+// nothing is counted.
+#define ALLOW_MOST_MS  1800000
+#define ALLOW_LEAST_MS (-120000)
+#define ALLOW_NEED_MS  30000
+#define ALLOW_GROWS    12
+#define ALLOW_START_MS 45        // each start: 30 ms until our program begins (measured), and the way into the sleep
+static inline int32_t allow_after_sleep(int32_t ms, uint64_t slept_us, bool by_button)
 {
-    uint64_t more = slept_us / 1000 / ALLOW_GROWS;
-    ms = more >= ALLOW_MOST_MS - ms ? ALLOW_MOST_MS : ms + (uint32_t)more;
-    return !by_button && ms < ALLOW_NEED_MS ? ALLOW_NEED_MS : ms;
+    int64_t now = ms - ALLOW_START_MS + (int64_t)(slept_us / 1000 / ALLOW_GROWS);
+    if (now > ALLOW_MOST_MS) now = ALLOW_MOST_MS;
+    if (now < ALLOW_LEAST_MS) now = ALLOW_LEAST_MS;
+    return !by_button && now < ALLOW_NEED_MS ? ALLOW_NEED_MS : (int32_t)now;
 }
-static inline uint32_t allow_after_waking(uint32_t ms, uint64_t awake_us) { return awake_us / 1000 >= ms ? 0 : ms - (uint32_t)(awake_us / 1000); }
+static inline int32_t allow_after_waking(int32_t ms, uint64_t awake_us)
+{
+    return awake_us / 1000 >= (uint64_t)(ms - ALLOW_LEAST_MS) ? ALLOW_LEAST_MS : ms - (int32_t)(awake_us / 1000);
+}
 
 // ---- coming back ----
 // Besides the planned picture changes only these reasons set the timer. "Later and later" is show_retry_s: 15 minutes, 1 hour, 6 hours, then once a day,
@@ -102,7 +110,8 @@ typedef struct {
     uint64_t due_us;             // next automatic change, 0 = off
     uint64_t wake_us;            // for this moment the timer was set, 0 = for none
     uint32_t deferred;           // picture changes left out in a row because of the battery
-    uint32_t allow_ms;           // what is left of the allowance
+    int32_t allow_ms;            // what is left of the allowance
+    uint16_t day;                // "daily": due_us is the change for this day, see next_change
     uint8_t tries;               // waking periods in a row that ended without success
     bool planned;                // an automatic change is due; stays so until its drawing begins
     bool locked;                 // battery too low for picture changes, see power_may_refresh
@@ -110,7 +119,7 @@ typedef struct {
     bool guessed;                // the settings could not be read: due_us comes from the defaults, and is planned anew as soon as they can
     bool enough;                 // nothing more is drawn by itself before the next sleep, however often the chip restarts until then
 } plan_t;
-#define PLAN_MAX_US (26 * 3600 * 1000000ull)      // "daily", with the clocks put back
+#define PLAN_MAX_US ((26 * 3600 + CLOCK_OFF_S) * 1000000ull)      // "daily", with the clocks put back, and right after the frame's own clock has been
 
 // Some resets begin the clock anew as well: then the distances count, not the times. false = the next change has to be planned anew.
 static inline bool plan_check(plan_t *p, uint64_t now_us)
@@ -121,5 +130,5 @@ static inline bool plan_check(plan_t *p, uint64_t now_us)
         if (p->wake_us) p->wake_us = p->wake_us > p->seen_us ? p->wake_us - back : now_us;
     }
     p->seen_us = now_us;
-    return p->due_us < now_us + PLAN_MAX_US && p->wake_us < now_us + PLAN_MAX_US && p->allow_ms <= ALLOW_MOST_MS;
+    return p->due_us < now_us + PLAN_MAX_US && p->wake_us < now_us + PLAN_MAX_US && p->allow_ms >= ALLOW_LEAST_MS && p->allow_ms <= ALLOW_MOST_MS;
 }

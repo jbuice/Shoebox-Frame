@@ -57,25 +57,42 @@ static inline int64_t daily_moment(const local_time_t *z, int64_t day, int min)
     return best ? best : later;
 }
 
-// now_us: clock that runs through deep sleep. prev_us: the last planned change (0 = none, start afresh); the plan keeps
-// its rhythm whatever else happens, for example photos chosen with the button. utc: seconds, < CLOCK_MIN_S = unknown.
-// Returns the time of the next change on the now_us clock, 0 = never.
-static inline uint64_t next_change(uint64_t now_us, uint64_t prev_us, uint32_t interval_s, uint16_t daily_min,
+// Why is the next change planned?
+typedef enum {
+    PLAN_NEW,                // there is no plan, or the owner has chosen something else: from now on
+    PLAN_NEXT,               // the planned change is being made: the one after it
+    PLAN_CLOCK               // the clock has been put right: the same change, at its proper time
+} plan_why_t;
+
+// "Daily" means one change for each day of the calendar. The clock may show 8:00 twice on a day, or not at all: the chip counts the time awake and asleep with
+// two oscillators, and every computer puts the clock right, forwards or back. So the plan says for which day it is, and after that comes the next day.
+#define CLOCK_OFF_S (6 * 3600)         // so far the clock may have been wrong. If it was more, the day in the plan means nothing either
+
+// now_us: clock that runs through deep sleep. prev_us: the present plan on this clock (0 = none). The plan keeps its rhythm whatever else happens, for example
+// photos chosen with the button. *day: "daily" with a known clock: for which local day it is (days since 1970), 0 = none; is changed along with it.
+// utc: seconds, < CLOCK_MIN_S = unknown. Returns the time of the next change on the now_us clock, 0 = never.
+static inline uint64_t next_change(plan_why_t why, uint64_t now_us, uint64_t prev_us, uint16_t *day, uint32_t interval_s, uint16_t daily_min,
                                    int64_t utc, const local_time_t *z)
 {
+    const int64_t planned = why == PLAN_NEW ? 0 : *day;
+    *day = 0;
     if (!interval_s) return 0;
     if (interval_s == DAILY_S && utc >= CLOCK_MIN_S) {
-        // A timer that fires a moment early must not lead to a second change at the planned time.
-        if (prev_us > now_us && prev_us - now_us < 1800 * 1000000ull) { utc += (int64_t)((prev_us - now_us) / 1000000) + 1; now_us = prev_us; }
-        int64_t day = (utc + local_offset_s(z, utc)) / DAILY_S;
-        for (int k = -1; k <= 3; k++) {
-            int64_t u = daily_moment(z, day + k, daily_min);
-            if (u > utc) return now_us + (uint64_t)(u - utc) * 1000000;
+        int64_t d = (utc + local_offset_s(z, utc)) / DAILY_S - 1;
+        const int64_t left = planned ? daily_moment(z, planned, daily_min) - utc : 0;
+        if (planned && left > -CLOCK_OFF_S && left < 25 * 3600 + CLOCK_OFF_S) {       // 25: the clocks may be put back
+            if (why == PLAN_CLOCK) { *day = (uint16_t)planned; return now_us + (left > 0 ? (uint64_t)left * 1000000 : 0); }       // it may have become due by that
+            if (d <= planned) d = planned + 1;
+        }
+        for (int k = 0; k < 5; k++, d++) {
+            int64_t u = daily_moment(z, d, daily_min);
+            if (u > utc) { *day = (uint16_t)d; return now_us + (uint64_t)(u - utc) * 1000000; }
         }
         return now_us + DAILY_S * 1000000ull;          // cannot happen
     }
     uint64_t step = interval_s * 1000000ull;
-    if (!prev_us) return now_us + step;
+    if (why == PLAN_NEW || !prev_us) return now_us + step;
+    if (why == PLAN_CLOCK) return prev_us;
     if (prev_us > now_us) return prev_us + (prev_us - now_us < 60 * 1000000ull ? step : 0);   // fired a moment early
     return prev_us + ((now_us - prev_us) / step + 1) * step;
 }
