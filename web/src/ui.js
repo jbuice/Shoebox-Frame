@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { METHODS, render, uprightSize } from './pixels.js';
 import { cropRect, settle, EDGE } from './crop.js';
-import { crc32, NoAnswer, FrameRefused, BadAnswer, Gone, S } from './protocol.js';
+import { crc32, clipText, NoAnswer, FrameRefused, BadAnswer, Gone, S } from './protocol.js';
+import { plural, troubles, leftover, ghost, low, works, settled, clean, everything, LOST, UNREADABLE } from './health.js';
+import { Tickets } from './tickets.js';
 import { Jobs, Line } from './jobs.js';
 import { loadPhoto, NoRoom, ROOM, thaw, freeze, compose, recrop, rotate, photoSize, frameSize, BORDERS, LOOK } from './photo.js';
 import { SerialLink, USB_FILTER } from './link.js';
@@ -11,29 +13,38 @@ import { FLASH_LIMIT, verifyCopy, sha256 } from './stock.js';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const button = (text, onclick, props = {}) => el('button', { type: 'button', textContent: text, onclick, ...props });
-const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const store = { get(k, d) { try { return localStorage.getItem('picpak.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('picpak.' + k, v); } catch { /* private window */ } } };
 const data = id => Uint8Array.from(atob($('#' + id).textContent.trim()), c => c.charCodeAt(0));
 
 // ---------- messages ----------
-let noticeTimer;
+// One line on top of the page, and this is the only place that writes it. It has two parts: what the page wants to say, and what the connected frame complains
+// about. The second part always comes from the frame's last answer. So nothing is called sent, saved, updated or deleted without it, whoever says so,
+// and a complaint that comes later is added while the message still stands.
+let said = null, closed = [], fade, written;       // said: { text, bad, old } or null; closed: complaints that were read and closed
+const complaints = () => (frame.client ? troubles(frame.info) : []);
 function notice(text, bad = false) {
-  const n = $('#notice'); n.hidden = false; n.classList.toggle('bad', bad); n.firstElementChild.textContent = text;
-  clearTimeout(noticeTimer); if (!bad) noticeTimer = setTimeout(() => { n.hidden = true; }, 8000);
+  const it = said = { text, bad }; written = null; clearTimeout(fade); if (!bad) fade = setTimeout(() => { it.old = true; showNotice(); }, 8000); showNotice();
 }
-$('#notice button').onclick = () => { $('#notice').hidden = true; };
-const UNREADABLE = 'The photo memory of the frame cannot be read at the moment. Nothing is deleted, and nothing will be written to it. Unplug the frame, plug it in again and press its button once.';
-const LOST = 'The list of photos on the frame is damaged. To be safe, the frame shows no other photo and changes nothing. Unplug it, plug it in again and press its button once. If this message stays, "Delete all" on the page "On the frame" starts over with an empty frame. The originals are on your computer: send them again after that.';
-const UNSURE = 'The frame cannot say whether the last photo has arrived. Click "Send" again. If this message stays, a photo on the frame cannot be read: open "On the frame", delete the photo that is marked there, then send again. Nothing is stored twice.';
-const CHECKING = 'The frame has new software and has not finished checking it. Please wait a minute.';
+function hush() { said = null; closed = complaints(); showNotice(); }
+function showNotice() {
+  const n = $('#notice'), now = complaints(); closed = closed.filter(t => now.includes(t)); if (said?.old && !now.length) said = null; n.hidden = !said && now.every(t => closed.includes(t));
+  $('#complaints').replaceChildren(...(n.hidden ? now : []).map(t => el('p', { className: 'notice bad', textContent: t })));      // closed on top, but still true
+  if (n.hidden) return; n.classList.toggle('bad', now.length > 0 || said.bad);
+  const more = now.filter(t => !said?.text.includes(t)), text = [said?.text, said && !said.bad && now.length && 'But there is a problem:', ...more, said && !said.bad && frame.client && low(frame.info)].filter(Boolean).join(' ');
+  if (text !== written) n.firstElementChild.textContent = written = text;
+}
+$('#notice button').onclick = hush;
+const UNSURE = 'The frame cannot say whether the last photo has arrived, so it was not sent once more. Wait a moment and click "Send" again. If this message comes back, a photo on the frame cannot be read: open "On the frame", delete what is marked as damaged there, then click "Send" again. Nothing is stored twice.';
+const WAITING = 'The frame may still be waiting for the computer, and that empties its battery. Plug it in again, open the Software page and click "Check the frame".';
 const plain = e => {
   if (e instanceof NoAnswer) return 'The frame does not answer. Unplug it, plug it in again and press its button once.';
   if (e instanceof FrameRefused) return { [S.FULL]: 'The frame is full. Delete some photos first.', [S.STORE]: frame.info?.lost ? LOST : UNREADABLE, [S.STATE]: 'The frame is busy just now. Please try again in a few seconds.',
     [S.FLASH]: 'The frame could not write to its memory. Unplug it, plug it in again, press its button once and look at the photos before trying again.' }[e.status] || e.message;
   return e?.message || String(e);
 };
-const guard = f => async (...a) => { try { return await f(...a); } catch (e) { console.warn(e); notice(plain(e), true); } };
+/** What a click does. One at a time: a second click before the first has ended does nothing. An error becomes a message. */
+const guard = f => { let on = false; return async (...a) => { if (on) return; on = true; try { return await f(...a); } catch (e) { console.warn(e); notice(plain(e), true); } finally { on = false; } }; };
 let askEnd = null;       // ends an open question with "no"
 function ask(title, text, yes) {
   const d = $('#ask'); d.querySelector('h2').textContent = title; d.querySelector('p').textContent = text;
@@ -82,18 +93,18 @@ async function redrawAll(list) {
 function redraw(p) { Object.assign(p, compose(p, side)); p.stale = false; paint(p.canvas, p.frame, p.turns); setState(p, 'ready'); }
 function setState(p, state, text = '') {
   p.state = state; const s = p.card.querySelector('.state'); s.className = 'state' + (state === 'sent' ? ' ok' : state === 'failed' || state === 'broken' ? ' bad' : '');
-  s.textContent = text || { ready: 'Ready to send', sending: 'Sending…', sent: '✓ On the frame', failed: 'Not sent', broken: 'This photo could not be prepared. Remove it and add it again.' }[state]; updateSendbar();
+  s.textContent = text || { ready: 'Ready to send', sending: 'Sending…', sent: '✓ Sent to the frame', failed: 'Not sent', broken: 'This photo could not be prepared. Remove it and add it again.' }[state]; updateSendbar();
 }
 function addCard(p) {
   p.canvas = el('canvas');
   const pic = el('button', { type: 'button', className: 'pic', title: 'Crop and adjust', onclick: () => openEditor(p) }, p.canvas); pic.setAttribute('aria-label', 'Crop and adjust ' + p.name);
   p.card = el('div', { className: 'item' }, pic, el('div', { className: 'name', textContent: p.name, title: p.name }), el('div', { className: 'state' }),
-    el('div', { className: 'row' }, button('Crop & adjust', () => openEditor(p)), button('Remove', () => { if (sending) return; queue.splice(queue.indexOf(p), 1); p.card.remove(); updateSendbar(); })));
+    el('div', { className: 'row' }, button('Crop & adjust', () => openEditor(p)), button('Remove', () => { const i = queue.indexOf(p); if (sending || i < 0) return; queue.splice(i, 1); p.card.remove(); updateSendbar(); })));
 }
 // However many times files are chosen or dropped: one line for the whole page, nothing of a file is read before its turn, and never more cards than the
-// frame has places. For all that find no room there is one message.
+// frame has places. Nothing is left out without a word: photos that find no room are counted in one message, and those that had a card keep it.
 let leftOut = 0;
-function leaveOut(n) { leftOut += n; notice(`There was no room in this list for ${plural(leftOut, 'more photo')}. Send the photos that are in it, click "Clear list", then add the others.`, true); }
+function leaveOut(n) { leftOut += n; notice(`There was no room in this list for ${plural(leftOut, 'photo')}. Send the photos that are ready, click "Clear list", then add the others again.`, true); }
 function addFiles(files) {
   openTab('photos'); if (!loading) leftOut = 0; const room = Math.max(0, ROOM.photos - $('#queue').children.length);
   for (const f of files.slice(0, room)) {
@@ -107,7 +118,7 @@ async function addFile(f, wait) {
     if (!wait.isConnected) return;                         // "Clear list" was clicked meanwhile
     const p = await loadPhoto(f, jobs, queue); addCard(p); await draw(p); if (wait.isConnected) { queue.push(p); wait.replaceWith(p.card); }
   } catch (e) {
-    console.warn(e); if (e instanceof NoRoom) { if (wait.isConnected) leaveOut(1); wait.remove(); return; }
+    console.warn(e); if (!wait.isConnected) return; if (e instanceof NoRoom) leaveOut(1);
     wait.replaceChildren(el('div', { className: 'pic', textContent: '😕' }), el('div', { className: 'name', textContent: f.name }), el('div', { className: 'state bad', textContent: e.message }), button('Remove', () => wait.remove()));
   } finally { loading--; updateSendbar(); }
 }
@@ -122,53 +133,56 @@ addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); dr
 const toSend = () => queue.filter(p => p.state === 'ready' || p.state === 'failed');
 function updateSendbar() {
   const n = toSend().length, wait = sending || loading > 0 || drawing > 0; $('#sendbar').hidden = $('#tab-photos').hidden || !(queue.length || loading);
-  $('#send').disabled = wait || !n || (!!frame.client && frame.info.store === 'error'); $('#clear-queue').disabled = $('#queue').inert = sending; $('#look-all').disabled = wait; $$('[name=side]').forEach(r => { r.disabled = sending; });
+  $('#send').disabled = wait || flashing || !n || (!!frame.client && !works(frame.info)); $('#clear-queue').disabled = $('#queue').inert = sending; $('#look-all').disabled = wait; $$('[name=side]').forEach(r => { r.disabled = sending; });
   $('#send').textContent = n ? `Send ${plural(n, 'photo')} to the frame` : 'All sent';
-  if (!sending) $('#send-text').textContent = loading ? 'Opening photos…' : drawing ? 'Preparing photos…' : n ? `${plural(n, 'photo')} ready` : queue.every(p => p.state === 'sent') ? `All photos are on ${frame.sentTo || 'the frame'}.` : '';
+  if (!sending) $('#send-text').textContent = loading ? 'Opening photos…' : drawing ? 'Preparing photos…' : n ? `${plural(n, 'photo')} ready` : queue.every(p => p.state === 'sent') ? `All photos were sent to ${frame.sentTo || 'the frame'}.${complaints().length ? ' But the frame has a problem: see "On the frame".' : ''}` : '';
 }
 $('#clear-queue').onclick = () => { if (sending) return; queue.length = 0; $('#queue').replaceChildren(); updateSendbar(); };
-/** Uploads that ended without a yes or no, for each frame by its address. They are kept until that frame has said what became of them, also when the
- *  photo is no longer in the list. */
-const doubts = new Map();
-/** One click holds the list from here to the end, including everything the frame is asked before and after: meanwhile nothing in it can be removed,
- *  changed or sent a second time. */
+const tickets = new Tickets(() => localStorage);
+/** One click holds the list from here to the end, whatever the frame is asked before and after. Meanwhile nothing in it can be removed, changed or sent a
+ *  second time, and no other job can get at the frame. What is sent is what was ready at the click. */
 $('#send').onclick = guard(async () => {
   if (sending || ed.open) return; if (cur) ed.onclose(); if (loading || drawing) return;
-  sending = true; updateSendbar();
-  try { if (frame.client || await connect()) await sendAll(frame.client); } finally { sending = false; $('#send-progress').hidden = true; updateSendbar(); }
+  const list = toSend().map(p => ({ p, picture: p.frame, crc: crc32(p.frame), key: crc32(p.frame) + '/' + p.turns })); sending = true; showStatus();
+  try { if (frame.client || await connect()) await sendAll(frame.client, list); } finally { sending = false; $('#send-progress').hidden = true; showStatus(); }
 });
-async function sendAll(c) {
-  const mac = frame.mac, name = who(), step = t => { $('#send-text').textContent = t; }, still = () => { if (frame.client !== c) throw new Gone(); };
-  const stored = (p, id, picture, crc) => { if (frame.mac !== mac) return; pictures.set(id, { crc, frame: picture }); if (p) { p.id = id; setState(p, 'sent'); frame.sentTo = name; } };
-  let before = 0, done = 0, error = null;
+async function sendAll(c, list) {
+  const mac = frame.mac, name = who(), bar = $('#send-progress'), step = t => { $('#send-text').textContent = t; }, still = () => { if (!c || frame.client !== c) throw new Gone(); };
+  const came = new Map(), unsure = new Set(), here = new Map(); let sent = 0, had = 0, first = $('#show-new').checked, drawn = false, error = null;
+  // Only for the frame that has answered: another one may be connected by now.
+  const stored = ({ p, picture, crc, key }, id) => { if (frame.mac !== mac) return; pictures.set(id, { crc, from: c, frame: picture }); here.set(key, id); p.id = id; frame.sentTo = name; setState(p, 'sent'); };
+  const show = async id => { if (first) try { first = false; await c.show(id); drawn = true; } catch (e) { if (!(e instanceof FrameRefused)) throw e; error = new Error('The new photo could not be shown right away. Open "On the frame" and click "Show now".'); } };
   try {
-    // First of all what was left open: only the frame knows whether those have arrived. Otherwise they could be stored twice, or seem to find no room.
-    step('Asking the frame…'); const open = doubts.get(mac) || [];
-    while (open.length) {
-      const d = open[0], id = await c.arrived(d.ticket); open.shift(); if (!id) continue;
-      const same = toSend().filter(p => p.name === d.title && crc32(p.frame) === d.ticket.crc); stored(same.includes(d.p) ? d.p : same[0], id, d.picture, d.ticket.crc); before++;
+    // First of all what was left open: only the frame knows whether that has arrived. It may be in this list again, or have taken the last free place.
+    still(); step('Asking the frame…');
+    for (const t of tickets.of(mac)) try { const id = await c.arrived(t); tickets.drop(mac, t); if (id) came.set(t.crc, id); } catch (e) { if (!(e instanceof FrameRefused) || e.status !== S.STORE) throw e; unsure.add(t.crc); }
+    const i = await sure(c); if (!works(i) || !settled(i)) throw new Error('Nothing was sent.');
+    // A picture that is on the frame already is not stored again, whoever has sent it and whenever that was. It has to be there whole, so it is compared.
+    const there = new Map((await c.list()).map(x => [x.crc + '/' + x.turns, x])), rest = []; had = [...came.keys()].filter(crc => !list.some(x => x.crc === crc)).length;
+    for (const x of list) {
+      const same = there.get(x.key), id = came.get(x.crc) ?? (same && sameBytes(await pictureOf(c, same) ?? [], x.picture) && same.id); still();
+      if (id) { stored(x, id); had++; if (came.has(x.crc)) await show(id); } else if (unsure.has(x.crc)) setState(x.p, 'failed', 'The frame cannot say yet whether it has arrived.'); else rest.push(x);
     }
-    const i = await sure(c); if (i.safe_mode || i.store === 'error') throw new Error(troubles(i)[0]); if (i.update && i.update !== 'confirmed') throw new Error(CHECKING);
-    // Nothing waits between this decision and the first photo.
-    const list = toSend(); if (list.length > i.free) throw new Error(`There is room for ${plural(i.free, 'more photo')} on the frame, and you want to send ${list.length}. Delete some photos on the frame, or remove some here.`);
-    const bar = $('#send-progress'); bar.hidden = !list.length;
-    for (const [k, p] of list.entries()) {
-      still(); if (!toSend().includes(p)) continue;
-      const { frame: picture, name: title, turns, taken } = p, ticket = c.ticket(); step(`Sending photo ${k + 1} of ${list.length} to ${name}…`); setState(p, 'sending');
-      let id; try { id = await c.upload(picture, { title, taken, turns, ticket }, f => { bar.value = (k + f) / list.length; }); } catch (e) {
-        if (ticket.sent) doubts.set(mac, [...(doubts.get(mac) || []), { p, title, picture, ticket }]);
-        setState(p, 'failed', ticket.sent ? 'No clear answer yet. Click "Send" again: a photo that has arrived is not stored twice.' : plain(e)); throw e;
+    const need = new Set(rest.map(x => x.key)).size; if (need > i.free) throw new Error(`There is room for ${plural(i.free, 'more photo')} on the frame, and you want to send ${need}. Delete some photos on the frame, or remove some here.`);
+    bar.value = 0; bar.hidden = !rest.length;
+    for (const [k, x] of rest.entries()) {
+      const { p, picture, crc } = x, id = here.get(x.key), t = Object.assign(c.ticket(), { crc });
+      // The last look, and nothing waits between it and the first byte.
+      still(); if (!queue.includes(p) || p.frame !== picture) continue; if (id) { stored(x, id); had++; continue; }
+      tickets.keep(mac, t); step(`Sending photo ${k + 1} of ${rest.length} to ${name}…`); setState(p, 'sending');
+      try { stored(x, await c.upload(picture, { title: p.name, taken: p.taken, turns: p.turns, ticket: t }, f => { bar.value = (k + f) / rest.length; })); tickets.drop(mac, t); sent++; } catch (e) {
+        if (!t.sent) tickets.drop(mac, t); setState(p, 'failed', t.sent ? 'No clear answer yet. Click "Send" again: if it has arrived, it is not stored twice.' : ''); throw e;
       }
-      setState(p, 'ready'); stored(p, id, picture, ticket.crc); still(); if (!done++ && $('#show-new').checked) await c.show(id);
+      still(); await show(p.id);
     }
   } catch (e) { console.warn(e); error = e; }
-  // What is said at the end includes how the frame is now: a success is not one if it has something to complain about.
-  if (frame.client === c) try { await updateInfo(); } catch (e) { error ??= e; }
-  const says = !error ? '' : error instanceof FrameRefused && error.status === S.STORE && doubts.get(mac)?.length && frame.info.store !== 'error' ? UNSURE : plain(error);
-  const good = [done && `${plural(done, 'photo')} sent and checked.`, before && `${plural(before, done ? 'more photo' : 'photo')} had arrived already.`, done && !error && $('#show-new').checked && 'The frame needs about 20 seconds to draw the new photo.'].filter(Boolean);
-  const bad = [...new Set([says, ...(frame.client === c && says !== UNSURE ? troubles(frame.info) : [])])].filter(Boolean); notice([...good, ...bad].join(' ') || 'Nothing was sent.', bad.length > 0);
+  // What is said at the end includes how the frame is now: a success is none if it has something to complain about.
+  if (c && frame.client === c) try { await updateInfo(); } catch (e) { error ??= e; }
+  const were = (n, what) => `${plural(n, 'photo')} ${n === 1 ? 'was' : 'were'} ${what}.`, doubt = works(frame.info) && error instanceof FrameRefused && error.status === S.STORE;
+  const good = [sent && (complaints().length ? were(sent, 'sent') : `${plural(sent, 'photo')} sent and checked.`), had && were(had, 'on the frame already'), drawn && 'The frame needs about 20 seconds to draw the new photo.'];
+  const bad = [(doubt || (unsure.size && works(frame.info))) && UNSURE, error && !doubt && plain(error)].filter(Boolean); notice([...good, ...bad].filter(Boolean).join(' ') || 'Nothing was sent.', bad.length > 0);
 }
-addEventListener('beforeunload', e => { if ((sending && frame.client) || flashing || held || [...doubts.values()].some(d => d.length)) e.preventDefault(); });
+addEventListener('beforeunload', e => { if ((sending && frame.client) || flashing || held || tickets.loose) e.preventDefault(); });
 
 // ---------- editor ----------
 const ed = $('#editor'), pv = $('#preview'); let cur, raf = 0;
@@ -219,7 +233,7 @@ pv.onkeydown = e => { const d = { ArrowLeft: [20, 0], ArrowRight: [-20, 0], Arro
 // ---------- the frame ----------
 // One connection to one frame. `client` is a new object for every connection, so it also serves as its name: whoever asked a
 // question or started a job compares it before acting.
-const frame = { link: null, client: null, info: null, mac: null, sentTo: '' }, pictures = new Map(); let photos = [], connecting = null, flashing = false;
+const frame = { link: null, client: null, info: null, mac: null, clock: false, sentTo: '' }, pictures = new Map(); let photos = [], connecting = null, flashing = false;
 const serial = navigator.serial; $('#unsupported').hidden = !!serial;
 /** Frames that somebody has connected here with a click. Only those are connected by themselves later. */
 const known = { all: () => store.get('frames', '').split(',').filter(Boolean), has: m => known.all().includes(m), add: m => { if (!known.has(m)) store.set('frames', [...known.all(), m].slice(-50).join()); } };
@@ -227,44 +241,38 @@ const known = { all: () => store.get('frames', '').split(',').filter(Boolean), h
 const names = { all: () => { try { return JSON.parse(store.get('names', '{}')) || {}; } catch { return {}; } }, set: (m, n) => { const a = names.all(); if (a[m] !== n) { a[m] = n; store.set('names', JSON.stringify(Object.fromEntries(Object.entries(a).slice(-50)))); } } };
 const called = mac => { const n = names.all()[mac]; return typeof n === 'string' && n ? `"${n}" (${mac})` : mac; };
 const who = (i = frame.info) => (i ? `${i.name ? `"${i.name}"` : 'the frame'} (${i.mac})` : 'the frame');
+/** Whatever the frame says about itself comes in here, from any command, and nowhere else: the status, the messages and what is offered follow from it. */
+function learn(c, i) { if (!c || frame.client !== c) throw new Gone(); frame.info = i; names.set(i.mac, i.name); showStatus(); showNotice(); return i; }
 /** Ask the frame on this connection how it is, also right before something that cannot be undone. An answer that makes no sense, or that comes from another
- *  frame or another program than before, ends the connection. */
-async function sure(c) {
-  let i; try { i = await c.info(); } catch (e) { if (e instanceof BadAnswer && frame.client === c) await drop(); throw e; }
-  if (frame.client !== c) throw new Gone(); frame.info = i; showStatus(); return i;
+ *  frame or another program than before, ends the connection. `answer`: of a command that answers with the same. */
+async function sure(c, answer = c?.info()) {
+  try { return learn(c, await answer); } catch (e) { if (e instanceof BadAnswer && frame.client === c) await drop(); throw e; }
 }
-/** What is wrong with the frame, in the owner's words, the worst first. */
-function troubles(i) {
-  const n = i.unreadable, one = n === 1, them = one ? 'it' : 'them'; return [
-    i.safe_mode ? 'The frame had a problem and started in safe mode. There it does not touch its photos. On the Software page, click "Check the frame" to repair it.' : i.lost ? LOST : i.store === 'error' && UNREADABLE,
-    i.settings_ok === false && !i.safe_mode && 'The settings of the frame cannot be read, so it uses the usual ones. You can reset them on the Settings page.',
-    n > 0 && `${plural(n, 'photo')} on the frame could not be read several times, so the frame leaves ${them} out. Open "On the frame", delete ${one ? 'the photo that is' : 'the photos that are'} marked as damaged and send ${them} again. If none is marked, the frame can read ${them} again and ${one ? 'it comes' : 'they come'} back by ${one ? 'itself' : 'themselves'}.`,
-    i.stuck >= 3 && 'The screen of the frame has not answered several times. The frame now draws only when you ask for it: press its button once, or click "Show next photo".' ].filter(Boolean);
-}
-/** What the memory still holds beside the photos in the list, or ''. An empty list alone does not mean that everything is erased. */
-const leftover = i => (i.erasing ? 'The frame is still erasing deleted photos from its memory. Leave it plugged in for a moment.' : i.foreign ? `The memory of the frame still holds old data, for example photos from its original software. New photos replace it bit by bit; ${i.photos ? '"Delete all" erases it too' : '"Erase old data" removes it now'}.` : '');
-/** Something has worked. What the frame complains about all the same is said with it. */
-function tell(text) { const bad = troubles(frame.info); notice([text, ...bad].join(' '), bad.length > 0); }
 let reserved = null;      // while this frame starts again after a job, no other one may connect
 function showStatus() {
-  const i = frame.info, on = !!frame.client, bad = on ? troubles(i) : []; $('#dot').className = on ? (i.battery_low || bad.length ? 'low' : 'on') : '';
+  const i = frame.info, on = !!frame.client, ok = on && works(i), free = !sending; $('#dot').className = on ? (i.battery_low || troubles(i).length ? 'low' : 'on') : '';
   $('#status-text').textContent = !on ? (connecting ? 'Connecting…' : 'Not connected') : `${i.bench ? 'TEST SOFTWARE · ' : ''}${i.name || 'Frame'} · ${i.battery_mv < 0 ? '' : `battery ${i.battery_pct} % · `}${i.safe_mode ? 'safe mode' : i.lost ? 'the list of photos is damaged' : i.store === 'error' ? 'photos cannot be read' : plural(i.photos, 'photo')}`;
-  $('#status').title = on ? 'Address of this frame: ' + i.mac : ''; $('#frame-id').textContent = on ? `Address of this frame: ${i.mac}` : '';
-  $('#connect').hidden = on || !!connecting || !serial; const usable = on && !i.safe_mode && i.store !== 'error';
-  $('#frame-title').textContent = usable ? `On the frame: ${plural(i.photos, 'photo')}, room for ${i.free} more` : 'On the frame'; $('#show-next').disabled = !usable || !i.photos;
-  $('#clear').disabled = !(on && (i.lost || (usable && (i.photos || i.foreign)))); $('#clear').textContent = usable && !i.photos && i.foreign ? 'Erase old data…' : 'Delete all…';
-  $('#notes').replaceChildren(...(usable ? [...bad.map(t => el('p', { className: 'notice bad', textContent: t })), ...[
-    i.replacing && (i.busy ? 'A deleted photo is being replaced on the screen now.' : 'A deleted photo is still on the screen. It is replaced as soon as the frame can draw' + (i.battery_low || i.battery_locked ? '; its battery has to be charged first.' : '.')), leftover(i)]
-    .filter(Boolean).map(t => el('p', { className: 'hint', textContent: t }))] : []));
-  $('#settings').querySelectorAll('input,button').forEach(x => { x.disabled = !on || i.settings_ok === false; }); $('#settings-broken').hidden = !(on && i.settings_ok === false);
+  $('#status').title = on ? 'Address of this frame: ' + i.mac : ''; $('#frame-id').textContent = on ? `Address of this frame: ${i.mac}` : ''; $('#connect').hidden = on || !!connecting || !serial;
+  $('#frame-title').textContent = ok ? `On the frame: ${plural(i.photos, 'photo')}, room for ${i.free} more` : 'On the frame'; $('#gallery').inert = !free; $('#show-next').disabled = !(ok && free && (i.photos || i.replacing));
+  // Also when the list is empty: that alone does not mean that nothing is left in the memory.
+  $('#clear').disabled = !(on && free && (ok || i.lost));
+  $('#notes').replaceChildren(...(ok ? [low(i), ghost(i), leftover(i)] : []).filter(Boolean).map(t => el('p', { className: 'hint', textContent: t })));
+  $('#settings').querySelectorAll('input,button').forEach(x => { x.disabled = !on || i.safe_mode || i.settings_ok === false; }); $('#settings-broken').hidden = !(on && !i.safe_mode && i.settings_ok === false);
   $('#next-change').textContent = on && i.next_change_s >= 0 ? `Next change: ${new Date(Math.round(Date.now() / 60000 + i.next_change_s / 60) * 60000).toLocaleString([], { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
   showSoftware(); updateSendbar();
 }
+const live = () => { if (!frame.client) throw new Gone(); return frame.client; };
 async function updateInfo() { if (!frame.client) return; await sure(frame.client); refreshGallery(); }
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. */
 function meet(mac) {
   if (frame.mac && frame.mac !== mac) { pictures.clear(); photos = []; frame.sentTo = ''; for (const p of queue) if (p.state === 'sent' || p.state === 'failed') setState(p, 'ready'); }
   frame.mac = mac;
+}
+/** Give the frame the time and the coming clock changes. It takes them when its software has proven itself; until then it is tried again now and then. */
+async function setClock(c) {
+  if (frame.clock || frame.info.safe_mode || !settled(frame.info)) return;
+  try { await c.setTime(); frame.clock = true; } catch (e) { if (!(e instanceof FrameRefused)) throw e; console.warn(e); frame.clock = e.status !== S.STATE; if (frame.clock) notice('The clock of the frame could not be set, so a daily change may come at another time.', true); }
+  await sure(c);
 }
 /** expect: only this frame is acceptable. quiet: nobody has clicked, so only a frame that was connected here before. */
 async function attach(port, { quiet = false, expect = reserved } = {}) {
@@ -278,21 +286,18 @@ async function attach(port, { quiet = false, expect = reserved } = {}) {
       if (expect && info.mac !== expect) throw new WrongFrame(`This is a different frame (${info.mac}), not ${expect}. It was left alone.`);
       if (quiet && !expect && !known.has(info.mac)) throw new WrongFrame('A frame that was not connected here before. Click "Connect frame" to use it.');
       for (let i = 0; info.update === 'trial' && !info.safe_mode && i < 15; i++) { await sleep(1000); info = await client.info(); }     // new software is still checking itself
-      meet(info.mac); known.add(info.mac); names.set(info.mac, info.name); if (store.get('loader', '') === info.mac) store.set('loader', ''); Object.assign(frame, { link, client, info });
-      const checking = !info.safe_mode && !!info.update && info.update !== 'confirmed', bad = [...troubles(info), ...(checking ? [CHECKING] : [])]; if (bad.length) notice(bad.join(' '), true);
-      if (info.safe_mode) { openTab('software'); return true; } if (checking) { fillSettings(); return true; }
-      try { await client.setTime(); } catch (e) { if (!(e instanceof FrameRefused)) throw e; console.warn(e); }          // the clock is not worth losing the connection
-      frame.info = await client.info(); fillSettings(); return true;
-    } catch (e) { await link.close(); frame.link = frame.client = null;
+      meet(info.mac); known.add(info.mac); if (store.get('loader', '') === info.mac) store.set('loader', ''); Object.assign(frame, { link, client, clock: false }); learn(client, info);
+      if (info.safe_mode) openTab('software'); await setClock(client); fillSettings(); return true;
+    } catch (e) { await link.close(); if (frame.link === link) frame.link = frame.client = null;
       if (e instanceof NoAnswer) throw new Error('The frame does not answer. If it still has its original software, open the Software page. Otherwise unplug it, plug it in again and press its button once.'); throw e; }
   })();
   showStatus();
-  try { return await connecting; } catch (e) { console.warn(e); failure = e; if (!quiet) notice(plain(e), true); return false; } finally { connecting = null; showStatus(); if (frame.client && !$('#tab-frame').hidden) refreshGallery(); }
+  try { return await connecting; } catch (e) { console.warn(e); failure = e; if (!quiet) notice(plain(e), true); return false; } finally { connecting = null; showStatus(); showNotice(); if (frame.client && !$('#tab-frame').hidden) refreshGallery(); }
 }
-function lost() { frame.link = frame.client = null; photos = []; askEnd?.(); showStatus(); refreshGallery(); if (!flashing) notice(new Gone().message, true); }
+function lost(link) { if (frame.link !== link) return; frame.link = frame.client = null; photos = []; askEnd?.(); showStatus(); refreshGallery(); if (!flashing) notice(new Gone().message, true); }
 let failure = null;       // why the last attempt to connect did not work
 let previous = null;      // what the frame said about itself right before the last job with its loader; null: it did not run our software
-async function drop() { const l = frame.link; if (flashing) previous = frame.client && frame.info; frame.link = frame.client = null; showStatus(); if (l) await l.close(); }
+async function drop() { const l = frame.link; if (flashing) previous = frame.client && frame.info; frame.link = frame.client = null; photos = []; askEnd?.(); showStatus(); showNotice(); refreshGallery(); if (l) await l.close(); }
 /** Ask for the frame in the browser's own list. Must follow a click. */
 async function choosePort(more = '') {
   const d = $('#help'); $('#help-more').textContent = more; d.returnValue = '';
@@ -303,43 +308,47 @@ async function choosePort(more = '') {
   });
 }
 async function connect() {
-  if (reserved) { notice('The frame is starting again. Please wait a moment.'); return false; }
+  if (reserved || flashing) { notice('The frame is busy with its software. Please wait a moment.'); return false; }
   if (held) { openTab('software'); return false; }
   if (!serial) { notice('Please open this page in Chrome or Edge to connect the frame.', true); return false; }
+  if (connecting && await connecting.catch(() => false)) return true;
   const ports = await serial.getPorts(); if (ports.length === 1 && await attach(ports[0], { quiet: true })) return true;
   const port = await choosePort(); return port ? attach(port) : false;
 }
 $('#connect').onclick = guard(connect);
 serial?.addEventListener('connect', async e => { await sleep(400); if (!flashing && !held) attach(e.target, { quiet: true }); });
 serial?.getPorts().then(p => { if (p.length === 1) attach(p[0], { quiet: true }); });
-const seen = i => [i.shown, i.photos, i.busy, i.pending, i.store, i.lost, i.replacing, i.unreadable, !i.erasing, !i.foreign].join();
+const seen = i => [i.shown, i.photos, i.busy, i.pending, i.store, i.lost, i.replacing, i.unreadable, i.damaged, !i.erasing, !i.foreign].join();
 setInterval(async () => {
   const c = frame.client, was = frame.info; if (!c || sending || flashing || document.hidden) return;
-  try { if (seen(await sure(c)) !== seen(was)) refreshGallery(); } catch (e) { if (e instanceof BadAnswer) notice(plain(e), true); }          // no answer: perhaps next time
+  try { if (seen(await sure(c)) !== seen(was)) refreshGallery(); await setClock(c); } catch (e) { if (e instanceof BadAnswer) notice(plain(e), true); }          // no answer: perhaps next time
 }, 5000);
 
 // ---------- photos on the frame ----------
 let galleryRun = 0;
 async function refreshGallery() {
-  const box = $('#gallery'), run = ++galleryRun; if ($('#tab-frame').hidden) return;
-  if (!frame.client) { box.replaceChildren(el('p', { className: 'hint', textContent: 'Connect the frame to see its photos.' })); return; }
-  const i = frame.info; if (i.store === 'error') { photos = []; box.replaceChildren(el('p', { className: 'hint', textContent: i.lost ? LOST : UNREADABLE })); return; }
-  if (!box.children.length || !box.querySelector('.item')) box.replaceChildren(el('p', { className: 'hint', textContent: 'Reading the photos from the frame…' }));
+  const box = $('#gallery'), run = ++galleryRun, say = t => box.replaceChildren(el('p', { className: 'hint', textContent: t })); if ($('#tab-frame').hidden) return;
+  if (!frame.client) { say('Connect the frame to see its photos.'); return; }
+  if (!works(frame.info)) { photos = []; say(frame.info.lost ? 'The list of photos on the frame is damaged.' : 'The photos on the frame cannot be read at the moment.'); return; }
+  if (!box.querySelector('.item')) say('Reading the photos from the frame…');
   try {
     const c = frame.client, list = await c.list(), old = () => run !== galleryRun || frame.client !== c; if (old()) return; photos = list;
     for (const p of queue) if (p.state === 'sent' && !list.some(x => x.id === p.id)) setState(p, 'ready');          // deleted on the frame since
-    box.replaceChildren(...photos.map(card)); if (!photos.length) box.append(el('p', { className: 'hint', textContent: leftover(i) ? 'There are no photos in the list of the frame.' : 'There are no photos on the frame yet.' }));
+    // An empty list is one thing, an empty memory another: only the frame can say that.
+    if (!photos.length) say(clean(frame.info) ? 'There are no photos on the frame, and nothing is left in its memory.' : 'There are no photos in the list of the frame.'); else box.replaceChildren(...photos.map(card));
     for (const p of photos) {
-      // A picture known from sending it is good enough, unless the frame says that some cannot be read: then each is read from it, once per connection.
-      let have = pictures.get(p.id); if (have?.crc !== p.crc || (have.from !== c && (!have.frame || i.unreadable))) { have = { crc: p.crc, from: c, frame: await picture(c, p) }; if (old()) return; pictures.set(p.id, have); }
-      if (have.frame) paint(p.canvas, have.frame, p.turns); else { const s = p.card.querySelector('.state'); s.className = 'state bad'; s.textContent = 'This photo is damaged. Delete it and send it again.'; p.card.querySelector('.row button').disabled = true; }
+      const have = await pictureOf(c, p); if (old()) return;
+      if (have) paint(p.canvas, have, p.turns); else { const s = p.card.querySelector('.state'); s.className = 'state bad'; s.textContent = 'This photo is damaged. Delete it and send it again.'; p.card.querySelector('.row button').disabled = true; }
     }
   } catch (e) { if (run === galleryRun && frame.client) { console.warn(e); notice(plain(e), true); } }
 }
-/** Read a photo from the frame. null: also the second time it did not come out as it was stored. */
-async function picture(c, p) {
-  for (let tries = 0; tries < 2; tries++) try { const f = await c.read(p.id); if (crc32(f) === p.crc) return f; } catch (e) { if (!(e instanceof FrameRefused) || e.status === S.STORE) throw e; }
-  return null;
+/** The picture of a photo on the frame, or null if it is damaged there: also the second time it did not come out as it was stored. One that was sent from here, or
+ *  read before, is good enough, unless the frame says that it cannot read some: then each is read from it, once per connection. */
+async function pictureOf(c, p) {
+  let have = pictures.get(p.id); if (have?.crc === p.crc && (have.from === c || (have.frame && !frame.info.unreadable && !frame.info.damaged))) return have.frame;
+  have = { crc: p.crc, from: c, frame: null };
+  for (let tries = 0; tries < 2 && !have.frame; tries++) try { const f = await c.read(p.id); if (crc32(f) === p.crc) have.frame = f; } catch (e) { if (!(e instanceof FrameRefused) || e.status === S.STORE) throw e; }
+  if (frame.client === c) pictures.set(p.id, have); return have.frame;
 }
 function card(p, i) {
   const c = frame.client, on = frame.info.shown === p.id, busy = frame.info.pending === p.id; p.canvas = el('canvas', { width: 400, height: 300 });
@@ -347,22 +356,23 @@ function card(p, i) {
     el('div', { className: 'state' + (on ? ' ok' : ''), textContent: busy ? (frame.info.busy ? 'Being drawn now…' : 'Comes next…') : on ? 'On the screen now' : p.taken ? new Date(p.taken * 1000).toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' }) : '' }),
     el('div', { className: 'row' }, button('Show now', guard(async () => { await c.show(p.id); await updateInfo(); notice('The frame needs about 20 seconds to draw the photo.'); }), { disabled: on && !busy }),
       button('◀', () => move(i, i - 1), { disabled: i === 0, title: 'Earlier' }), button('▶', () => move(i, i + 1), { disabled: i === photos.length - 1, title: 'Later' }),
-      button('Delete', guard(async () => { if (await askFor(() => frame.client === c && c, 'Delete this photo?', `"${p.title || 'Photo'}" will be deleted from ${who()}: out of its memory, and off its screen if it is shown there. The original on your computer stays.`, 'Delete')) { await sure(c); try { await c.remove(p.id); } finally { pictures.delete(p.id); await updateInfo(); } } }), { className: 'danger' })));
+      button('Delete', guard(async () => {
+        if (!await askFor(() => frame.client === c && c, 'Delete this photo?', `"${p.title || 'Photo'}" will be deleted from ${who()}: out of its memory, and off its screen, if it is shown there, when the next picture is drawn. The original on your computer stays.`, 'Delete')) return;
+        await sure(c); try { await c.remove(p.id); } finally { pictures.delete(p.id); await updateInfo(); }
+      }), { className: 'danger' })));
   e.ondragstart = x => { x.dataTransfer.setData('text/x-photo', i); x.dataTransfer.effectAllowed = 'move'; };
   e.ondragover = x => { if (x.dataTransfer.types.includes('text/x-photo')) { x.preventDefault(); e.classList.add('over'); } }; e.ondragleave = () => e.classList.remove('over');
   e.ondrop = x => { const from = x.dataTransfer.getData('text/x-photo'); if (from !== '') { x.preventDefault(); move(+from, i); } };
   return p.card = e;
 }
-const move = guard(async (from, to) => { if (from === to) return; const ids = photos.map(p => p.id), [x] = ids.splice(from, 1); ids.splice(to, 0, x); if (!frame.client) return; await frame.client.reorder(ids); await refreshGallery(); });
-$('#show-next').onclick = guard(async () => { await frame.client.showNext(); await updateInfo(); });
+const move = guard(async (from, to) => { const c = frame.client, now = [...photos], [x] = now.splice(from, 1); if (!c || !x || from === to) return; now.splice(to, 0, x); await c.reorder(now.map(p => p.id)); if (frame.client === c) { photos = now; refreshGallery(); } });
+$('#show-next').onclick = guard(async () => { await live().showNext(); await updateInfo(); });
 $('#clear').onclick = guard(async () => {
-  const c = frame.client, i = frame.info, [title, text, yes] = i.lost ? ['Start over with an empty frame?', `The list of photos on ${who()} is damaged and cannot be repaired here. Everything in its photo memory will be deleted. Then you can send your photos again. This cannot be undone.`, 'Delete all']
-    : i.photos ? ['Delete all photos?', `All ${plural(i.photos, 'photo')} on ${who()} will be deleted${i.foreign ? ', and with them the old data that is still in its memory, for example photos from its original software' : ''}. This cannot be undone.`, 'Delete all']
-    : ['Erase the old data?', `The memory of ${who()} still holds data that belongs to no photo in the list, for example photos from its original software. It will be erased. This cannot be undone.`, 'Erase'];
-  if (!await askFor(() => frame.client === c && c, title, text, yes)) return;
+  const c = frame.client, i = await sure(c), q = everything(i, who()); if (!await askFor(() => frame.client === c && c, q.title, q.text, q.yes)) return;
   const now = await sure(c); if (now.lost !== i.lost || now.photos !== i.photos) throw new Error('The photos on the frame have changed since the question. Nothing was deleted.');
   try { await c.clear(); } finally { pictures.clear(); await updateInfo(); }
-  const rest = leftover(frame.info); tell(i.photos || i.lost ? `All photos were deleted. ${rest}`.trim() : rest || 'The old data is erased.');
+  const then = frame.info; if (works(then) && then.photos) throw new Error(`The frame still lists ${plural(then.photos, 'photo')}. Please try again.`);
+  notice([clean(then) ? 'Everything is erased.' : i.photos || i.lost ? 'All photos are out of the list of the frame.' : 'The frame erases what is left.', ...(works(then) ? [leftover(then), ghost(then)] : [])].filter(Boolean).join(' '));
 });
 
 // ---------- settings ----------
@@ -372,30 +382,39 @@ function fillSettings() {
   form.elements.daily_at.value = `${String(Math.floor(i.daily_at / 60)).padStart(2, '0')}:${String(i.daily_at % 60).padStart(2, '0')}`;
 }
 form.elements.daily_at.onfocus = () => { form.elements.interval.value = '86400'; };
-form.onsubmit = guard(async e => {
-  e.preventDefault(); const f = form.elements, [h, m] = f.daily_at.value.split(':');
-  frame.info = await frame.client.settings({ name: f.name.value, interval: f.interval.value, daily_at: +h * 60 + +m, shuffle: +f.shuffle.checked, battery_mark: +f.battery_mark.checked }); names.set(frame.mac, frame.info.name); fillSettings(); showStatus(); tell('Saved on the frame.');
+const save = guard(async () => {
+  const c = live(), f = form.elements, [h, m] = f.daily_at.value.split(':'), want = { name: clipText(f.name.value, 31), interval: +f.interval.value, daily_at: +h * 60 + +m, shuffle: +f.shuffle.checked, battery_mark: +f.battery_mark.checked };
+  let i; try { i = await sure(c, c.settings(want)); } catch (e) { if (!(e instanceof FrameRefused) || e.status !== S.FLASH) throw e; await sure(c); throw new Error('The frame could not save the settings.'); }
+  fillSettings(); if (i.settings_ok === false || Object.keys(want).some(k => i[k] !== want[k])) throw new Error('The frame has not kept all of it. The page shows what it uses now.');
+  notice('Saved on the frame.');
 });
-$('#settings-reset').onclick = guard(async () => { const c = frame.client; if (await askFor(() => frame.client === c && c, 'Reset the settings?', `The settings of ${who()} go back to the usual ones: a new photo every day at 08:00. The photos stay.`, 'Reset')) { await sure(c); frame.info = await c.resetSettings(); fillSettings(); showStatus(); tell('The settings were reset.'); } });
-$('#show-info').onclick = guard(async () => { await frame.client.showInfo(); notice('The frame needs about 20 seconds to draw the page. Press its button to go back to the photos.'); });
+form.onsubmit = e => { e.preventDefault(); save(); };
+$('#settings-reset').onclick = guard(async () => {
+  const c = frame.client; if (!await askFor(() => frame.client === c && c, 'Reset the settings?', `The settings of ${who()} go back to the usual ones: a new photo every day at 08:00. The photos are not touched.`, 'Reset')) return;
+  await sure(c); const i = await sure(c, c.resetSettings()); fillSettings(); if (i.settings_ok === false) throw new Error('The settings could not be reset.'); notice('The settings were reset.');
+});
+$('#show-info').onclick = guard(async () => { await live().showInfo(); await updateInfo(); notice('The frame needs about 20 seconds to draw the page. Press its button to go back to the photos.'); });
 $$('[name=side]').forEach(r => { r.checked = +r.value === side; r.onchange = () => { side = +r.value; store.set('side', side); redrawAll(queue.filter(p => p.shape === 'portrait')); }; });
 
 // ---------- software ----------
 const manifest = JSON.parse($('#fw-manifest').textContent), pkg = { manifest, files: { [manifest.app.file]: data('fw-app') } }, build = manifest.app.build;
-let found = null;     // the frame that was looked at last: { mac, kind, receipt }
+let found = null;     // the frame that was looked at last, see facts()
 let held = null;      // its live connection, while it waits in the loader between the steps (with its original software it would fall asleep)
 let fresh = null;     // the copy just read from it, still in memory: { mac, image, sha256 }
 let copy = null;      // a copy that was saved, read back from the disk and found right: { mac, image }. Nothing else allows an installation.
 const fileName = c => `picpak-original-${c.mac.replace(/:/g, '')}-${c.sha256.slice(0, 16)}.bin`;
 let restarting = false;   // our software is starting again after a job: nothing is offered until it is connected
+let parked = false;       // the last frame that was in its loader could not be told to start
+/** torn: the damaged rest of a note about an installation is on it, see "Remove the damaged note" */
+const facts = f => ({ mac: f.mac, kind: f.kind, receipt: f.receipt, torn: !!f.receiptDamaged, fixable: !!f.canClearReceipt });
 const forget = () => { found = held = fresh = copy = null; $('#sw-two').checked = false; };
 $('#sw-two').onchange = () => showSoftware();
 $('#about').textContent = `Page and frame software version ${manifest.version} (${build}).`; $('#licences').textContent = $('#licence-text').textContent;
 $$('[data-save]').forEach(b => { b.onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([$('#' + b.dataset.save).textContent], { type: 'text/plain' })), download: b.dataset.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; });
 function showSoftware() {
-  const i = frame.info, on = !!frame.client, s = $('#sw-state'); if (flashing) return;
-  $('#sw-stock').hidden = !(held && found?.kind === 'stock'); $('#sw-ours').hidden = found?.kind !== 'ours' || restarting; $('#sw-start').hidden = !!(held && found) || restarting;
-  $('#sw-again').hidden = !fresh; $('#sw-again').textContent = copy ? 'Save a second copy…' : 'Save the copy again…'; $('#sw-backup').hidden = !!fresh;
+  const i = frame.info, on = !!frame.client, s = $('#sw-state'); if (flashing) return; for (const b of ['check', 'backup', 'leave', 'clear-note', 'update', 'restore']) $('#sw-' + b).disabled = sending;
+  $('#sw-stock').hidden = !(held && found?.kind === 'stock'); $('#sw-note').hidden = !found?.torn; $('#sw-clear-note').hidden = !found?.fixable; $('#sw-no-help').hidden = !!found?.fixable; $('#sw-ours').hidden = found?.kind !== 'ours' || restarting; $('#sw-start').hidden = !!(held && found) || restarting;
+  $('#sw-again').hidden = !fresh; $('#sw-again').textContent = copy ? 'Save a second copy…' : 'Save the copy again…'; $('#sw-backup').hidden = !!fresh || !!found?.torn;
   $('#sw-install').disabled = !copy || !$('#sw-two').checked; $('#sw-two').disabled = !copy;
   s.textContent = restarting ? 'The frame is starting again…' : found ? { stock: `Frame ${called(found.mac)}: original software.${found.receipt ? ' An installation was begun on it before: only the copy saved then can be used.' : ''}`, ours: `Frame ${called(found.mac)}: our software is installed.`, unknown: `Frame ${called(found.mac)}: this device has some other or damaged software. Nothing can be installed here. If you have the copy of its original software, you can go back to that below.` }[found.kind]
     : on ? (i.build === build ? `The frame has the newest software (version ${i.fw}).` : `The frame has version ${i.fw} (${i.build}). This page brings version ${manifest.version} (${build}).`) + (i.update && i.update !== 'confirmed' ? ' It has not finished checking it.' : '') : 'Plug in the frame, press its button once, then click "Check the frame". Checking changes nothing.';
@@ -403,29 +422,36 @@ function showSoftware() {
 /** Run one job with a frame in its loader. `expect`: the address it must have; any other frame is let go. Afterwards the frame
  *  starts again, except between the steps of an installation. */
 async function withLoader(first, expect, job, failed = '') {
-  if (!serial) throw new Error('Please open this page in Chrome or Edge.');
+  if (!serial) throw new Error('Please open this page in Chrome or Edge.'); if (sending) throw new Error('Please wait until the photos are sent.');
   let f = held, port = f?.port || (frame.client && (!expect || frame.info.mac === expect) ? frame.link.port : null);
   if (f && expect && f.mac !== expect) throw new WrongFrame(`The connected frame is ${called(f.mac)}, not ${called(expect)}. Nothing was changed.`);
   if (!port) port = await choosePort((expect ? `This is about the frame ${called(expect)}. ` : '') + 'For a frame with its original software: hold the button down, plug in the cable, and let go after two seconds. Then choose it here.');
-  if (!port || held !== f || flashing) return false;
-  $('#notice').hidden = true; flashing = true; held = null; await drop();
+  if (!port || held !== f || flashing || sending) return false;
+  hush(); flashing = true; held = null; parked = false; await drop();
   const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, progress = p => { bar.value = p; };
   const controls = $$('#tab-software button, #tab-software input, #tab-software .button'); controls.forEach(b => { b.disabled = true; b.inert = true; });
   box.hidden = false; step(first); progress(0);
-  let ok = false;
+  let ok = false, error = null;
   try {
     if (!f) {
       f = new Flasher(port, pkg, t => console.debug(t));
       try { await f.open(expect); store.set('loader', f.mac); } catch (e) { if (e instanceof WrongFrame) throw e; console.warn(e); throw new Error('The frame cannot be reached. Unplug it, hold its button down, plug it in again, and let go after two seconds. Then try again.'); }
     }
     await job(f, step, progress); ok = true;
-  } catch (e) { if (f?.changed && failed) e.message += ' ' + failed; throw e; } finally {
-    if (f?.kind === 'stock' && f.mac && !f.changed && port.readable) { held = f; found = { mac: f.mac, kind: f.kind, receipt: f.receipt }; } else { await f?.finish(); if (!ok) forget(); }                       // the note about the loader goes when the frame answers again
-    flashing = false; box.hidden = true; controls.forEach(b => { b.disabled = false; b.inert = false; }); showStatus();
-  }
-  return ok;
+  } catch (e) { error = e; }
+  if (f?.kind === 'stock' && f.mac && !f.changed && port.readable) { held = f; found = facts(f); } else { const told = await f?.finish().catch(() => false); parked = !!f?.mac && told === false; if (!ok) forget(); }                       // the note about the loader goes when the frame answers again
+  flashing = false; box.hidden = true; controls.forEach(b => { b.disabled = false; b.inert = false; }); showStatus();
+  if (error) { error.message = [error.message, f?.changed && failed, parked && WAITING].filter(Boolean).join(' '); throw error; } return ok;
 }
-$('#sw-leave').onclick = guard(async () => { const f = held; forget(); await f?.finish(); store.set('loader', ''); showSoftware(); notice('Nothing was changed. The frame has started again with its original software.'); });
+$('#sw-leave').onclick = guard(async () => {
+  const f = held; if (!f) return; forget(); const told = await f.finish() !== false; if (told) store.set('loader', ''); showSoftware();
+  notice('Nothing was changed. ' + (told ? 'The frame has started again with its original software.' : WAITING), !told);
+});
+// An installation that was cut off while it wrote its very first note leaves a damaged one, and with that no new copy could be accepted.
+$('#sw-clear-note').onclick = guard(async () => {
+  const mac = held?.mac; if (!mac || !found?.fixable) return;
+  if (await withLoader('Removing the damaged note…', mac, f => f.clearReceipt(), 'The frame starts with its original software. Check it again and repeat this.')) notice('The damaged note is gone, and nothing else was changed. Now save a new copy (step 1), then install (step 2).');
+});
 serial?.addEventListener('disconnect', () => { if (held && !flashing) { forget(); askEnd?.(); showSoftware(); notice('The frame was disconnected. Nothing was changed, but it is still waiting for the computer and will empty its battery. Plug it in again, click "Check the frame", then "Stop here, change nothing".', true); } });
 /** Our software starts after a job. Only this frame may connect meanwhile. `want`: { slot, build } that has to be running then.
  *  -> 'ok', or what is wrong: 'gone', 'safe', 'trial', 'back'. Nothing but 'ok' may be called a success. */
@@ -440,25 +466,21 @@ async function reconnect(mac, first, want) {
     return i.safe_mode ? 'safe' : want && (i.build !== want.build || i.partition !== 'ota_' + want.slot) ? 'back' : i.update !== 'confirmed' ? 'trial' : 'ok';
   } finally { restarting = false; reserved = null; showSoftware(); }
 }
-/** Say how an installation or update has ended. It is only called a success if the frame has nothing to complain about. Of its photos nothing is known but
- *  how many it lists: that number is compared with the one before, and nothing is promised. */
+/** Say how an installation or update has ended. That the new version runs and has proved itself is all that is known then. What the frame complains about comes with
+ *  it, as with every message. Of its photos only one thing is known: how many it lists. That is compared with before, and nothing is promised. */
 function outcome(how, mac, good) {
-  const f = called(mac), i = frame.info, was = previous, bad = how === 'gone' || how === 'safe' ? [] : troubles(i); let count = '';
-  if (how !== 'gone' && was && !i.safe_mode && i.store !== 'error') {
-    const now = `The frame lists ${plural(i.photos, 'photo')}`; if (was.safe_mode || was.store === 'error') count = ` ${now}.`; else if (was.photos === i.photos) count = ` ${now}, as before.`; else bad.unshift(`${now}, but it was ${was.photos} before. Please look at the page "On the frame".`);
-  }
-  const t = { ok: bad.length ? `The new software runs on the frame ${f}, but not everything is right.${count}` : was ? `Updated.${count}` : good, back: `The new version did not work on the frame ${f}, so it went back to the software it had before.${count}`,
-    safe: `The frame ${f} started in safe mode: the new software has a problem with it. There it does not touch its photos. Please click "Check the frame" and update once more, or go back to the original software.`,
-    trial: `The frame ${f} has not finished checking its new software. Leave it plugged in and look here again in a minute. Until then it is not certain that the new version stays.${count}`,
-    gone: failure instanceof BadAnswer ? `Everything was written, but the new version has not been seen working on the frame ${f}. ${plain(failure)}`
-      : `Everything was written, but the frame ${f} has not been seen again yet, so it is not certain that the new version works. Press its button once and click "Connect frame".` };
-  notice([t[how], ...bad].join(' '), how !== 'ok' || bad.length > 0);
+  const f = called(mac), i = frame.info, was = previous, counted = how !== 'gone' && !!was && works(was) && works(i), same = !counted || was.photos === i.photos;
+  const text = { ok: () => (same && !troubles(i).length ? good : `The new software runs on the frame ${f}.`), back: () => `The new version did not work on the frame ${f}, so it went back to the software it had before.`,
+    safe: () => `The new software does not work properly on the frame ${f}.`, trial: () => `Everything was written to the frame ${f}. Leave it plugged in: until the check has ended, it is not certain that the new version stays.`,
+    gone: () => (failure instanceof BadAnswer ? `Everything was written, but the new version has not been seen working on the frame ${f}. ${plain(failure)}`
+      : `Everything was written, but the frame ${f} has not been seen again yet, so it is not certain that the new version works. ${parked ? WAITING : 'Press its button once and click "Connect frame".'}`) }[how]();
+  notice(text + (counted ? ` The frame lists ${plural(i.photos, 'photo')}, ${same ? 'as before.' : `but it was ${was.photos} before. Please look at the page "On the frame".`}` : ''), how !== 'ok' || !same);
 }
 const portOf = () => held?.port || frame.link?.port;
 
 $('#sw-check').onclick = guard(async () => {
-  forget(); let port, seen;
-  if (await withLoader('Looking at the frame…', null, async f => { port = f.port; seen = found = { mac: f.mac, kind: f.kind, receipt: f.receipt }; }) && seen.kind === 'ours') { if (await reconnect(seen.mac, port) === 'gone') notice('To connect the frame, press its button once and click "Connect frame".'); found = seen; }
+  forget(); let port, seen; if (!await withLoader('Looking at the frame…', null, async f => { port = f.port; seen = found = facts(f); })) return;
+  if (seen.kind === 'ours') { if (await reconnect(seen.mac, port) === 'gone') notice(parked ? WAITING : 'To connect the frame, press its button once and click "Connect frame".', parked); found = seen; } else if (parked) notice(WAITING, true);
   showSoftware();
 });
 const sameBytes = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
@@ -505,16 +527,16 @@ $('#sw-install').onclick = guard(async () => {
 });
 $('#sw-update').onclick = guard(async () => {
   const mac = found?.mac; if (!mac) return;
-  if (!frame.client || frame.info.mac !== mac) throw new Error(`Please connect the frame ${called(mac)} first: it has to say which of its programs is running. Press its button once and click "Connect frame".`);
-  await sure(frame.client); const i = await frame.client.info(), running = { slot: Number(i.partition.slice(-1)), build: i.build, confirmed: i.update === 'confirmed' }, port = portOf(); let used = port, want;
-  if (await withLoader('Updating…', mac, async (f, step, progress) => { used = f.port; want = await f.update(progress, running); }, 'The frame starts with the version it had. Photos and settings are untouched. Please try again.')) {
-    forget(); outcome(await reconnect(mac, used, want), mac, 'Updated. The photos are still on the frame.'); }
+  const c = frame.client; if (!c || frame.info.mac !== mac) throw new Error(`Please connect the frame ${called(mac)} first: it has to say which of its programs is running. Press its button once and click "Connect frame".`);
+  const i = await sure(c), running = { slot: Number(i.partition.slice(-1)), build: i.build, confirmed: i.update === 'confirmed' }, port = portOf(); let used = port, want;
+  if (await withLoader('Updating…', mac, async (f, step, progress) => { used = f.port; want = await f.update(progress, running); }, 'The frame starts with the version it had. Please try again.')) { forget(); outcome(await reconnect(mac, used, want), mac, 'Updated.'); }
 });
 $('#sw-restore').onchange = guard(async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return; const image = await readFile(file), { mac } = await verifyCopy(image, null);
   if (frame.client && frame.info.mac !== mac) throw new Error(`This copy belongs to the frame ${called(mac)}, but ${who()} is connected. Nothing was changed.`);
   const at = frame.client || held; if (!await (at ? askFor(() => frame.client || held, ...goBack(mac)) : ask(...goBack(mac)))) return;
-  if (await withLoader('Writing the original software…', mac, (f, step, progress) => f.restore(image, progress), 'Do not worry: click "Choose the copy" again with the same file, and it continues where it stopped.')) { forget(); store.set('loader', ''); notice(`The frame ${called(mac)} has its original software again, checked byte for byte.`); showSoftware(); }
+  if (await withLoader('Writing the original software…', mac, (f, step, progress) => f.restore(image, progress), 'Do not worry: click "Choose the copy" again with the same file, and it continues where it stopped.')) {
+    forget(); if (!parked) store.set('loader', ''); showSoftware(); notice(`The frame ${called(mac)} has its original software again, checked byte for byte.${parked ? ' ' + WAITING : ''}`, parked); }
 });
 const goBack = mac => ['Go back to the original software?', `Everything on the frame ${called(mac)} will be replaced by its copy, and all photos on it will be gone. This takes several minutes.`, 'Go back'];
 
