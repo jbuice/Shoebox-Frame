@@ -41,6 +41,7 @@ export class FrameParser {
 
 export class FrameRefused extends Error { constructor(status, text) { super(text); this.status = status; } }
 export class NoAnswer extends Error { constructor() { super('The frame does not answer.'); } }
+export class Gone extends Error { constructor() { super('The frame was disconnected. To connect again, plug it in and press its button once.'); } }
 /** An answer that arrived whole but makes no sense. Never acted upon. */
 export class BadAnswer extends Error { constructor(what) { super(`The frame sent an answer that cannot be right (${what}). Unplug it, plug it in again, or update its software.`); } }
 export const S = { NOT_FOUND: 3, FULL: 4, CRC: 5, FLASH: 6, STATE: 7, SAFE_MODE: 8, VERSION: 9, STORE: 10 };
@@ -56,12 +57,29 @@ const bytes = (...parts) => {   // [value, size] pairs, strings and byte arrays
 export function clipText(s, n) { let t = [...s.replace(/[\u0000-\u001f"\\\u007f]/g, '')]; while (new TextEncoder().encode(t.join('')).length > n) t.pop(); return t.join(''); }
 const need = (r, n, what) => { if (r.length !== n) throw new BadAnswer(`${what}: ${r.length} instead of ${n} bytes`); return new DataView(r.buffer, r.byteOffset, r.byteLength); };
 
-// Every field that this page acts upon: what it has to be, and whether only newer versions send it.
-const whole = (max, min = 0) => v => Number.isInteger(v) && v >= min && v <= max, flag = v => typeof v === 'boolean', text = re => v => typeof v === 'string' && re.test(v);
-const FIELDS = { proto: whole(255), mac: text(/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/), fw: text(/^[\w.+-]{1,32}$/), build: text(/^[0-9a-f]{8,64}$/), photos: whole(1000), battery_mv: whole(6000, -1), battery_pct: whole(100, -1), battery_low: flag,
-  shown: whole(0xFFFFFFFF), pending: whole(0xFFFFFFFF), busy: flag, name: v => typeof v === 'string' && v.length <= 64, interval: whole(86400), daily_at: whole(1439), shuffle: whole(1), battery_mark: whole(1), next_change_s: whole(0x7FFFFFFF, -1), safe_mode: flag, partition: text(/^ota_[01]$/), free: whole(1000) };
-const NEWER = { store: text(/^(ok|error)$/), erasing: whole(1000), settings_ok: flag, update: text(/^(confirmed|trial|unknown)$/), replacing: flag, battery_locked: flag };
-function checkInfo(i, modern) { for (const [k, ok] of [...Object.entries(FIELDS), ...(modern ? Object.entries(NEWER) : [])]) if (!ok(i[k])) throw new BadAnswer('information, ' + k); }
+// Every field that this page acts upon, what it has to be, and the version that brought it (1.2.x = 1002). Which of them have to be there follows from the
+// version the frame reports: one that leaves out a field of its own version is not an older frame, it is one that cannot be trusted. Versions newer than
+// this page have to send what the newest known one sends.
+const whole = (max, min = 0) => v => Number.isInteger(v) && v >= min && v <= max, one = (...list) => v => list.includes(v), text = re => v => typeof v === 'string' && re.test(v), flag = one(true, false), places = whole(1000), screen = whole(0xFFFFFFFE);
+const FIELDS = [
+  [1000, { mac: text(/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/), build: text(/^[0-9a-f]{8,64}$/), partition: text(/^ota_[01]$/), width: one(400), height: one(300), frame_bytes: one(FRAME_BYTES), battery_mv: whole(6000, -1), battery_pct: whole(100, -1), battery_low: flag,
+    battery_locked: flag, slots: places, photos: places, free: places, shown: screen, pending: screen, busy: flag, name: v => typeof v === 'string' && v.length <= 64, interval: one(0, 3600, 7200, 14400, 21600, 86400), daily_at: whole(1439), shuffle: whole(1),
+    battery_mark: whole(1), next_change_s: whole(0x7FFFFFFF, -1), safe_mode: flag }],
+  [1001, { store: one('ok', 'error'), erasing: places, settings_ok: flag, update: one('confirmed', 'trial', 'unknown'), replacing: flag }],
+  [1002, { damaged: places }],
+  [1003, { lost: flag, foreign: places, unreadable: places, stuck: whole(0xFFFFFFFF), sleep: v => whole(0xFFFFFFFF)(v?.arm_fails) }]];
+/** Throws unless everything is there, possible, and possible together. -> the version as a number */
+function checkInfo(i) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}([-+][\w.+-]{1,20})?$/.exec(i.fw), version = m ? m[1] * 1000 + +m[2] : 0, bad = what => { throw new BadAnswer('information, ' + what); };
+  if (version < 1000) bad('fw'); for (const [since, fields] of FIELDS) if (version >= since) for (const [k, ok] of Object.entries(fields)) if (!ok(i[k])) bad(k);
+  if (i.photos + i.free > i.slots) bad('more photos than places'); for (const k of ['erasing', 'damaged', 'foreign', 'unreadable']) if (i[k] > i.slots) bad(k);
+  if (i.lost && i.store !== 'error') bad('lost'); if (i.battery_mv < 0 !== i.battery_pct < 0 || (i.battery_low && i.battery_mv < 0)) bad('battery');
+  return version;
+}
+
+/** The end of an upload was refused in a way that says: it is not stored. Everything else says nothing about that. */
+const absent = e => e instanceof FrameRefused && [S.STATE, S.CRC, S.FULL].includes(e.status);
+let lastAdded = 0;
 
 export class FrameClient {
   constructor(write) { this.write = write; this.parser = new FrameParser(); this.seq = Math.random() * 65535 | 0; this.waiting = null; this.queue = Promise.resolve(); this.closed = null; }
@@ -72,7 +90,7 @@ export class FrameClient {
     }
   }
   /** The connection is gone: fail the running and all later requests. */
-  close(err = new Error('The frame was disconnected.')) { this.closed = err; if (this.waiting) { this.waiting.fail(err); this.waiting = null; } }
+  close(err = new Gone()) { this.closed = err; if (this.waiting) { this.waiting.fail(err); this.waiting = null; } }
   request(type, payload, timeout = 2500) {   // one at a time, in order
     // What may be repeated blindly when no answer came? Everything except "next photo", which would act twice, and a deletion
     // or the end of an upload, whose callers know how to find out what happened.
@@ -92,33 +110,45 @@ export class FrameClient {
       Promise.resolve(this.write(buildFrame(type, seq, payload))).catch(e => { if (this.waiting?.seq === seq) { this.waiting = null; clearTimeout(timer); reject(e); } });
     });
   }
+  /** What the frame says about itself. A client is one connection to one frame with one program: if any of these changes, nothing of it counts. */
   _json(r) {
-    let i; try { i = JSON.parse(new TextDecoder().decode(r)); } catch { throw new BadAnswer('information'); }
-    if (!i || typeof i !== 'object' || typeof i.product !== 'string' || typeof i.mac !== 'string') throw new BadAnswer('information');
-    this.modern = i.store !== undefined;                       // version 1.0 knows neither repeated uploads nor more than one clock change
-    checkInfo(i, this.modern); return i;
+    let i; try { i = JSON.parse(new TextDecoder().decode(r)); } catch { /* not even text */ } if (!i || typeof i !== 'object') throw new BadAnswer('information');
+    for (const k of ['product', 'mac', 'fw', 'build', 'partition']) if (this.first && i[k] !== this.first[k]) throw new BadAnswer(`information, another ${k} than before`);
+    if (i.product !== 'picpak-family') throw new Error('This device is not one of our frames.');
+    if (i.proto !== VERSION) throw new Error('The software on this frame does not match this page. Please update it on the Software page.');
+    this.version = checkInfo(i); this.first ??= i; return i;
   }
+  /** Version 1.0 knows neither a repeated end of an upload nor more than one clock change. */
+  get modern() { return this.version > 1000; }
   async info(timeout) { return this._json(await this.request(C.INFO, undefined, timeout)); }
   /** Try for `ms` milliseconds: the frame may just be starting. */
   async hello(ms = 5000) { const end = Date.now() + ms; for (;;) try { return await this.info(700); } catch (e) { if (!(e instanceof NoAnswer) || Date.now() > end) throw e; } }
   /** A request whose answer has nothing in it but "done". */
   async _do(type, payload, timeout) { need(await this.request(type, payload, timeout), 0, 'answer'); }
   /** The number of one upload. It belongs to one picture, one frame and one attempt of the user's, and has to be kept until it is known what
-   *  became of it: with it the frame recognises that upload again, after lost answers, a new connection or a restart. */
-  ticket() { return { tx: 1 + Math.floor(Math.random() * 65535), added: Math.floor(Date.now() / 1000), crc: 0, sent: false }; }
-  /** Has this upload arrived? -> the id of the photo, or 0: surely not stored. Throws if the frame cannot say. */
+   *  became of it: with it that upload is recognised again, after lost answers, a new connection or a restart. No two have the same time. */
+  ticket() { return { tx: 1 + Math.floor(Math.random() * 65535), added: lastAdded = Math.max(lastAdded + 1, Math.floor(Date.now() / 1000)), crc: 0, sent: false }; }
+  /** Has this upload arrived? -> the id of the photo, or 0: surely not stored. Throws if the frame cannot say; then the ticket stays open. */
   async arrived(t) {
-    if (!t.sent || !this.modern) return 0;
-    try { return await this._ended(t); } catch (e) { if (e instanceof FrameRefused && (e.status === S.STATE || e.status === S.CRC)) return 0; throw e; }
+    if (!t.sent) return 0;
+    if (this.modern && t.tx) try { return await this._ended(t); } catch (e) { if (!absent(e)) throw e; }
+    return this._listed(t);
+  }
+  /** Until version 1.2 "no such upload" is no proof: 1.0 forgets the number, and 1.1 and 1.2 pass over a photo whose notes cannot be read. The
+   *  list shows both. */
+  async _listed(t) {
+    if (this.version > 1002 && t.tx) return 0;
+    const list = await this.list(), p = list.find(p => p.crc === t.crc && p.added === t.added); if (p) return p.id;
+    if (list.some(p => !p.crc && !p.added)) throw new FrameRefused(S.STORE, 'cannot say: a photo cannot be read'); return 0;
   }
   /** Store one photo, exactly once, even if answers get lost: the frame recognises a repeated end of the same upload. When this throws and
    *  ticket.sent is true, nobody knows whether the photo was stored: ask with arrived() before anything else. */
   async upload(frame, { title = '', taken = 0, turns = 0, ticket = this.ticket() } = {}, progress = () => {}) {
     if (frame.length !== FRAME_BYTES) throw new Error('wrong picture size');
     const crc = crc32(frame), t = new TextEncoder().encode(clipText(title, 63)); if (ticket.sent && ticket.crc !== crc) throw new Error('Internal safety check: an upload is still open.');
-    if (ticket.sent) { const id = await this.arrived(ticket); if (id) { ticket.sent = false; return id; } }
-    ticket.crc = crc;
-    const begin = bytes([FRAME_BYTES, 4], [crc, 4], [Math.max(0, taken), 4], [ticket.added, 4], [turns, 1], [0, 1], [t.length, 1], t, ...(this.modern ? [[ticket.tx, 2]] : []));
+    if (ticket.sent) { const id = await this.arrived(ticket); ticket.sent = false; if (id) return id; }
+    ticket.crc = crc; if (!this.modern) ticket.tx = 0;
+    const begin = bytes([FRAME_BYTES, 4], [crc, 4], [Math.max(0, taken), 4], [ticket.added, 4], [turns, 1], [0, 1], [t.length, 1], t, ...(ticket.tx ? [[ticket.tx, 2]] : []));
     for (let tries = 0; ; tries++) {
       await this._do(C.BEGIN, begin);
       for (let o = 0; o < FRAME_BYTES; o += 4096) {
@@ -127,13 +157,14 @@ export class FrameClient {
       }
       ticket.sent = true;                                    // from here on it may be stored, whatever we hear
       try { const id = await this._ended(ticket); ticket.sent = false; return id; } catch (e) {
-        if (!(this.modern && e instanceof FrameRefused && (e.status === S.STATE || e.status === S.CRC))) { if (e instanceof FrameRefused && e.status === S.FULL) ticket.sent = false; throw e; }
-        ticket.sent = false; if (tries === 2) throw e;       // it has surely not been stored: send it again
+        if (!absent(e)) throw e;
+        const id = e.status === S.FULL ? 0 : await this._listed(ticket); ticket.sent = false; if (id) return id;
+        if (e.status === S.FULL || tries === 2) throw e;     // it has surely not been stored: send it again
       }
     }
   }
   async _ended(t) {
-    const end = this.modern ? bytes([t.tx, 2], [t.crc, 4], [t.added, 4]) : undefined;
+    const end = t.tx ? bytes([t.tx, 2], [t.crc, 4], [t.added, 4]) : undefined;
     for (let tries = 0; ; tries++) try {
       const v = need(await this.request(C.END, end, end ? 6000 : 15000), 8, 'end of upload'), id = v.getUint32(0, true);
       if (v.getUint32(4, true) !== t.crc || !id || id >= 0xFFFFFFFC) throw new BadAnswer('end of upload, another picture'); return id;
