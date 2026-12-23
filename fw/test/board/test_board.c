@@ -131,7 +131,44 @@ static void unreadable(void)
     rounds_complete(ALONE, 3);
 }
 
-static const struct { const char *name; void (*run)(void); } STORY[] = { { "rotation", rotation }, { "hang", hang }, { "timer", timer }, { "crash", crash }, { "unreadable", unreadable } };
+// One bit is read wrong, once, somewhere in the settings: at an ordinary start, and at the first start of a new version on trial. ESP-IDF's settings
+// storage erases an entry whose checksum does not fit, for good, and then says that it never existed.
+static void bit(void)
+{
+    begin(2, "interval=3600\nname=Oma\ndaily_at=481"); run(ALONE + 60 * SEC); sound();
+    EXPECT(W->sleeping, "the frame should sleep now");
+    world_keep(4);
+    static uint8_t before[CFG_SIZE]; memcpy(before, W->flash + CFG_OFFSET, CFG_SIZE);
+    int places = 0, back = 0, kept_ = 0;
+    for (int trial = 0; trial < 2; trial++)
+        for (uint32_t i = trial; i < CFG_SIZE * 8; i += 5) {
+            if (before[i / 8] == 0xFF) continue;                                  // nothing is written there
+            world_back();
+            W->flip = CFG_OFFSET * 8 + i; W->flip_at = W->now;
+            uint64_t t = W->now + 2 * HOUR;
+            if (trial) { W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->cut_at = W->now + SEC; }
+            places++;
+            run(t); sound();
+            if (W->ota == ESP_OTA_IMG_VALID) {
+                kept_ += trial;
+                computer = NULL; W->step = 0; plug(t - 20 * SEC + 2 * HOUR, t + 3 * HOUR, COMPUTER); press(t + 2 * HOUR, 200000);
+                void ask_settings(void)
+                {
+                    wait_idle(); W->step = 1000;
+                    EXPECT(shows("\"settings_ok\":true") && number("interval") == 3600 && number("daily_at") == 481 && shows("\"name\":\"Oma\""),
+                           "bit %u of byte 0x%x was read wrong once%s: the owner's settings are gone: %.*s", i % 8, i / 8, trial ? " while a new version was on trial, and it confirmed itself" : "", answer_len, answer);
+                }
+                computer = ask_settings; run(t + 2 * HOUR + 30 * SEC); sound();
+                EXPECT(W->step == 1000, "the frame did not answer");
+            } else {
+                back++;
+                EXPECT(!memcmp(before, W->flash + CFG_OFFSET, CFG_SIZE), "the new version went back, but has changed the settings storage (bit %u of byte 0x%x read wrong once)", i % 8, i / 8);
+            }
+        }
+    SAID("  %d single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: %d confirmed, %d went back)\n", places, kept_, back);
+}
+
+static const struct { const char *name; void (*run)(void); } STORY[] = { { "rotation", rotation }, { "hang", hang }, { "timer", timer }, { "crash", crash }, { "unreadable", unreadable }, { "bit", bit } };
 int main(int n, char **v)
 {
     int bad = 0, first = 1;

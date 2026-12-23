@@ -33,7 +33,8 @@ typedef struct {
     uint64_t bad_from, bad_to;         // in this time ...
     uint32_t bad_photo;                // ... the picture with this number cannot be read
     uint64_t cfg_from, cfg_to;         // ... and in this time no byte of the settings
-    uint64_t flip_at; uint32_t flip;   // one wrong bit in the settings, once, at the next read of this place after that time
+    uint64_t flip_at; uint32_t flip;   // one wrong bit (its number in the flash chip): at the next read of this place after that time ...
+    bool flip_stays;                   // ... or at every read
     bool verbose;
     // the chip
     int reason; uint32_t causes;
@@ -52,7 +53,7 @@ typedef struct {
     bool host;
     start_t start[3000]; int starts, most;     // more starts than `most` are an error: 1000, unless the story says otherwise
     picture_t pic[3000]; int pics;
-    int asleep_until_end;              // the story ended while it slept
+    bool sleeping;                     // now
     uint32_t wear[0x1000000 / 0x1000];
     char error[200];                   // something that must never happen, whatever the story is
     uint8_t flash[0x1000000];
@@ -63,7 +64,9 @@ extern world_t *W;
 #define HOUR (3600 * SEC)
 #define DAY (24 * HOUR)
 void world_new(void);                  // a frame with our software, confirmed, nothing stored, full battery; it starts at time 0
-void run(uint64_t until);              // only once per story: what a running program knows is lost at the end
+void run(uint64_t until);              // may be continued only if the frame sleeps then: what a running program knows is lost at the end
+void world_keep(int slots);            // remember this moment, with so many photo slots, ...
+void world_back(void);                 // ... and return to it
 void press(uint64_t at, uint64_t for_us);
 void plug(uint64_t from, uint64_t to, int kind);
 extern void (*computer)(void);         // what the computer does each time it has recognised the frame; may block

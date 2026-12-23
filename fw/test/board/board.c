@@ -224,7 +224,7 @@ static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
     memcpy(b, W->flash + at, n);
     bool cfg = at >= CFG_OFFSET && at < CFG_OFFSET + CFG_SIZE;
     if (cfg && W->now >= W->cfg_from && W->now < W->cfg_to) return ESP_FAIL;
-    if (cfg && W->flip_at && W->now >= W->flip_at && W->flip / 8 >= at && W->flip / 8 < at + n) { b[W->flip / 8 - at] ^= (uint8_t)(1 << W->flip % 8); W->flip_at = 0; }
+    if (W->flip_at && W->now >= W->flip_at && W->flip / 8 >= at && W->flip / 8 < at + n) { b[W->flip / 8 - at] ^= (uint8_t)(1 << W->flip % 8); if (!W->flip_stays) W->flip_at = 0; }
     if (W->bad_photo && W->now >= W->bad_from && W->now < W->bad_to && at >= PHOTOS_OFFSET + 0x10000) {
         uint32_t slot = at - (at - PHOTOS_OFFSET) % 0x8000;
         if (at - slot < 30000 && !memcmp(W->flash + slot, &W->bad_photo, 4)) b[n / 2] ^= 0x10;
@@ -559,36 +559,50 @@ void world_new(void)
     computer = NULL;
 }
 
+// A photo area of n slots is as good as the whole one for this, and 50 times faster
+static world_t *kept; static int kept_slots;
+void world_keep(int slots)
+{
+    if (!kept) kept = malloc(sizeof *kept);
+    kept_slots = slots; memcpy(kept, W, offsetof(world_t, flash));
+    memcpy(kept->flash + CFG_OFFSET, W->flash + CFG_OFFSET, CFG_SIZE); memcpy(kept->flash + PHOTOS_OFFSET, W->flash + PHOTOS_OFFSET, 0x10000 + (size_t)slots * 0x8000);
+}
+void world_back(void)
+{
+    memcpy(W, kept, offsetof(world_t, flash));
+    memcpy(W->flash + CFG_OFFSET, kept->flash + CFG_OFFSET, CFG_SIZE); memcpy(W->flash + PHOTOS_OFFSET, kept->flash + PHOTOS_OFFSET, 0x10000 + (size_t)kept_slots * 0x8000);
+}
+
+static void power_on(void)
+{
+    for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
+    W->power = W->now; W->clock = 0; W->reason = ESP_RST_POWERON;
+    if (W->panel.done) W->panel.screen = UINT32_MAX;
+    W->panel.done = 0; W->panel.powered = W->panel.asleep = W->panel.hung = false; W->panel.reset = true;
+}
+
 void run(uint64_t until)
 {
     W->until = until;
     while (W->now < until && !*W->error) {
+        if (W->sleeping) {
+            uint64_t t = W->wake_timer ? W->wake_timer : NEVER, b = W->wake_pin ? button_next(W->now, W->wake_level) : NEVER, w = t < b ? t : b;
+            if (W->cut_at > W->now && W->cut_at < w && W->cut_at < until) { W->now = W->cut_at + 1000; W->sleeping = false; W->causes = 0; power_on(); continue; }
+            if (w >= until) { W->now = until; return; }
+            W->now = w; W->sleeping = false; W->reason = ESP_RST_DEEPSLEEP;
+            W->causes = (b <= t ? BIT(ESP_SLEEP_WAKEUP_GPIO) : 0) | (t <= b ? BIT(ESP_SLEEP_WAKEUP_TIMER) : 0);
+        }
         one_start();
-        const start_t *s = &W->start[W->starts - 1];
         if (*W->error || W->now >= until) return;
         if (W->ota == ESP_OTA_IMG_PENDING_VERIFY) { W->ota = ESP_OTA_IMG_ABORTED; W->now = until; return; }      // the loader gives a new version one try
         W->causes = 0;
-        switch (s->end) {
-        case END_SLEEP: {
-            uint64_t t = W->wake_timer ? W->wake_timer : NEVER, b = W->wake_pin ? button_next(W->now, W->wake_level) : NEVER, w = t < b ? t : b;
-            if (W->cut_at > W->now && W->cut_at < w && W->cut_at < until) { W->now = W->cut_at + 1000; W->reason = ESP_RST_POWERON; goto power; }
-            if (w > until) { W->now = until; W->asleep_until_end = 1; return; }
-            W->now = w;
-            W->causes = (b <= t ? BIT(ESP_SLEEP_WAKEUP_GPIO) : 0) | (t <= b ? BIT(ESP_SLEEP_WAKEUP_TIMER) : 0);
-            W->reason = ESP_RST_DEEPSLEEP;
-            break;
-        }
+        switch (W->start[W->starts - 1].end) {
+        case END_SLEEP: W->sleeping = true; break;
         case END_RESTART: W->reason = ESP_RST_SW; break;
         case END_WATCHDOG: W->reason = ESP_RST_TASK_WDT; break;
         case END_RESET: W->reason = ESP_RST_USB; break;
         case END_GO_BACK: W->now = until; return;             // the version before is back: not this story's any more
-        case END_CUT: W->reason = ESP_RST_POWERON;
-        power:
-            for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
-            W->power = W->now; W->clock = 0;
-            if (W->panel.done || !W->panel.reset) W->panel.screen = W->panel.done ? UINT32_MAX : W->panel.screen;
-            W->panel.done = 0; W->panel.powered = W->panel.asleep = W->panel.hung = false; W->panel.reset = true;
-            break;
+        case END_CUT: power_on(); break;
         default: W->reason = ESP_RST_PANIC;
         }
     }
