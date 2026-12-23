@@ -25,6 +25,10 @@ if grep -q ST_ERR_LOST "$TREE/fw/main/store_core.h"; then
   sed -i 's/for(int k=0;k<6;k++){show_next(&w,false);/&if(show_pick(\&w,buf,\&x,\&h)!=PICK_DRAW){printf("after %d crashes: nothing is drawn by itself any more, stuck=%u\\n",k,s.glass.stuck);break;}/' "$P/more.c"
   #   the progress of erasing is not written down. Now it is, so the number of the record changes
   sed -i 's/assert(s\.index_seq==j);//' "$P/batch.c"
+  #   the stand-in for the frame leaves out five things that a real one with 1.2.0 says. The page does not talk to such a frame any more, and nothing would be seen of the rest
+  sed -i 's/^const INFO = {/& width: 400, height: 300, frame_bytes: 30000, slots: 404, damaged: 0,/' "$P/upload-probe.mjs"
+  #   the probe ends the row of crashes itself after 20 s, because main.c did that then. Now main.c does it only when guard_proven() says so
+  sed -i 's/guard_healthy();printf("at >20s/if(guard_proven(false,true,20000,true))guard_healthy();printf("at >20s/' "$P/health-probe.c"
 fi
 go rotation    bash -c "c probe"
 go more        bash -c "c more"

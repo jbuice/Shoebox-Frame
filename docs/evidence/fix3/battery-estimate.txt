@@ -1,0 +1,38 @@
+commit 219e4eb, 2026-12-23 17:19 UTC. An estimate: times measured with version 1.2.0 on the test frame, currents assumed
+$ python3 -I tools/battery_estimate.py docs/evidence/fix2/device-wake.txt docs/evidence/fix2/device-panel.txt
+Logs:
+- docs/evidence/fix2/device-wake.txt, SHA-256 ca2567c9ca385f14f14ed587d2f67d971a4e7fe541633290a651614d57d66c57
+  commit 13a7d63, tests/device.py 6bfb2495468f 2026-12-23 07:20 UTC
+  frame AA:BB:CC:DD:EE:FF, firmware 1.2.0-bench1, build 1c5675495, runs from ota_1, BENCH PROGRAM
+- docs/evidence/fix2/device-panel.txt, SHA-256 8fe311f27033da742ceb3ef0c88153296862beb932f2dd4abae708a7d0807a09
+  commit 05549c4, tests/device.py a80bd52fe276 2026-12-23 07:43 UTC
+  frame AA:BB:CC:DD:EE:FF, firmware 1.2.0-bench1, build 1c5675495, runs from ota_1, BENCH PROGRAM
+Measured, in milliseconds, for one planned picture change on battery:
+- chip in light sleep: 17880   (docs/evidence/fix2/device-wake.txt)
+- processor running, from the wake-up on: 797   (docs/evidence/fix2/device-wake.txt)
+- panel refreshing: 17887   (docs/evidence/fix2/device-panel.txt)
+Assumed: deep sleep 39.18 uA, processor 25 mA, light sleep 0.4 mA, panel 5 / 10 / 20 mA while it refreshes, 400 mAh usable, no self-discharge
+
+One change: 0.032 / 0.057 / 0.107 mAh at a panel current of 5 / 10 / 20 mA
+
+| Rotation | mAh per day at 5 / 10 / 20 mA | Days at 5 / 10 / 20 mA |
+|---|---|---|
+| Off | 0.94 / 0.94 / 0.94 | 425 / 425 / 425 |
+| Daily | 0.97 / 1.00 / 1.05 | 411 / 401 / 382 |
+| 6 h | 1.07 / 1.17 / 1.37 | 374 / 342 / 292 |
+| 4 h | 1.13 / 1.28 / 1.58 | 353 / 312 / 253 |
+| 2 h | 1.33 / 1.63 / 2.22 | 301 / 246 / 180 |
+| 1 h | 1.72 / 2.31 / 3.51 | 233 / 173 / 114 |
+
+What the limits allow at most when something goes wrong (from fw/main/*.h; panel at 20 mA):
+
+| What | Awake | mAh |
+|---|---|---|
+| nobody presses any more, and something keeps it awake | 240 s, once | 1.7 |
+| one waking period, whatever happens in it (a drawing under way still ends) | 676 s, once | 5.1 |
+| the button is pressed all the time: the allowance | 1800 s, once | 12.5 |
+| ... and what grows again, as long as that goes on | 7200 s a day | 50.0 |
+| the panel hangs at every drawing, until the frame gives up | 3 x 76 s, once | 2.9 |
+| all 404 places for photos have to be erased, 20 s at a time | about 125 s, once | 0.9 |
+| neither timer nor button can wake it: light sleep until the button is pressed | all day | 9.6 |
+exit code 0
