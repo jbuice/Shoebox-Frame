@@ -21,6 +21,22 @@ class FrameError(Exception):
         self.status = status
 
 
+def local_zone(now):
+    """(minutes east of UTC now, [(UTC seconds, minutes from then on), ...]): the clock changes of the next four years, at most eight"""
+    off = lambda s: time.localtime(s).tm_gmtoff // 60
+    changes, last = [], off(now)
+    for d in range(1, 4 * 366 + 1):
+        hi = now + d * 86400; lo, new = hi - 86400, off(hi)
+        if new == last: continue
+        while hi - lo > 1:
+            m = (lo + hi) // 2
+            if off(m) == last: lo = m
+            else: hi = m
+        changes.append((hi, new)); last = new
+        if len(changes) == 8: break
+    return off(now), changes
+
+
 def build(typ, seq, payload=b""):
     body = struct.pack("<BBHH", 1, typ, seq, len(payload)) + payload
     return b"\xa5\x5a" + body + struct.pack("<I", zlib.crc32(body))
@@ -138,10 +154,13 @@ class Picpak:
     def step(self, n): self.request(0x40, struct.pack("<BI", 1 if n > 0 else 2, 0))
     def info_screen(self): self.request(0x40, struct.pack("<BI", 3, 0))
     def settings(self, **kv): return json.loads(self.request(0x50, "\n".join("%s=%s" % i for i in kv.items()).encode()))
-    def set_time(self, at=None, offset=None, change_at=0, offset_after=0, more=()):
-        """returns how many seconds the frame's clock was off. more: further clock changes (UTC seconds, minutes)"""
-        if offset is None: offset = time.localtime().tm_gmtoff // 60
-        p = struct.pack("<IhIh", int(at or time.time()), offset, change_at, offset_after) + b"".join(struct.pack("<Ih", *m) for m in more)
+    def set_time(self, at=None, offset=None, change_at=0, offset_after=0, more=(), zone=None):
+        """returns how many seconds the frame's clock was off. Without a time zone: this computer's, with its clock changes of the next
+        four years, as the page does. zone: as INFO gives it, [minutes, UTC seconds, minutes, ...]. more: further clock changes"""
+        if zone is not None: offset, changes = zone[0], list(zip(zone[1::2], zone[2::2]))
+        elif offset is None: offset, changes = local_zone(int(at or time.time()))
+        else: changes = [(change_at, offset_after)] + list(more)
+        p = struct.pack("<Ih", int(at or time.time()), offset) + b"".join(struct.pack("<Ih", *c) for c in changes or [(0, offset)])
         return struct.unpack("<i", self.request(0x51, p))[0]
     def reset_settings(self): return json.loads(self.request(0x52, b"RESET-SETTINGS", timeout=5))
     def reboot(self): self.request(0x60, b"\0")
@@ -178,7 +197,8 @@ def main():
     elif c == "upload": print(p.upload(open(a[1], "rb").read(), a[2] if len(a) > 2 else ""))
     elif c == "show": p.show(int(a[1]))
     elif c == "delete": p.delete(int(a[1]))
-    elif c == "read": open(a[2], "wb").write(p.read(int(a[1])))
+    elif c == "read":
+        with os.fdopen(os.open(a[2], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f: f.write(p.read(int(a[1])))      # a private picture; never over another file
     elif c == "set": print(p.settings(**dict(x.split("=", 1) for x in a[1:])))
     elif c == "reboot": p.reboot()
     else: sys.exit(__doc__)

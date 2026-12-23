@@ -6,11 +6,9 @@
  "compiler": "riscv32-esp-elf-gcc (crosstool-NG esp-14.4.0_20261030) 14.4.0",
  "radio_or_network_libraries": [],
  "libraries": {
-  "libc.a": 34710,
-  "libstdc++.a": 2203,
-  "libgcc.a": 628,
   "libapp_update.a": 1761,
   "libbootloader_support.a": 5703,
+  "libc.a": 34710,
   "libcxx.a": 52,
   "libefuse.a": 3307,
   "libesp_adc.a": 5231,
@@ -27,6 +25,7 @@
   "libesp_system.a": 14835,
   "libesp_timer.a": 40292,
   "libfreertos.a": 17941,
+  "libgcc.a": 628,
   "libhal.a": 19391,
   "libheap.a": 13634,
   "liblog.a": 1501,
@@ -37,6 +36,7 @@
   "libpthread.a": 1284,
   "libriscv.a": 1537,
   "libsoc.a": 1276,
-  "libspi_flash.a": 15860
+  "libspi_flash.a": 15860,
+  "libstdc++.a": 2203
  }
 }

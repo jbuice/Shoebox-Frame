@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Is there radio or network code in the firmware? check_no_radio.py MAP SYMBOLS [AUDIT.json KEY=VALUE..]
+"""Is there radio or network code in the firmware? check_no_radio.py MAP ELF BIN LIBRARIES.txt [AUDIT.json KEY=VALUE..]
 
-MAP: the linker's map file. SYMBOLS: output of "nm" on the same ELF file. Anything unexpected is a failure: a missing,
-empty, cut off or unknown file never counts as "nothing found". With AUDIT.json, what was linked is written there."""
-import collections, json, re, sys
+MAP: the linker's map file, ELF: the linked program, BIN: the program for the frame, LIBRARIES.txt: the reviewed list of libraries.
+ - the three files belong together: BIN carries the checksum of ELF; every section of ELF is in MAP with the same address and size
+   and is filled by the parts listed there; every global symbol of ELF is in MAP's table of references
+ - exactly the libraries on the reviewed list have code or data in the program, no other and none less
+ - no library, function or reference with the name of radio or network code
+Anything unexpected is a failure: a missing, empty, cut off or unknown file never counts as "nothing found". With AUDIT.json, what
+was linked is written there."""
+import collections, hashlib, json, re, struct, sys
 
 LIBS = re.compile(r"(^|/)(lib)?(esp_wifi|esp_netif|lwip|esp_eth|wpa_supplicant|esp_phy|esp_coex|openthread|ieee802154|bt|bt_controller|btdm_app|"
                   r"btbb|ble_app|nimble|phy|pp|net80211|core|coexist|espnow|mesh|smartconfig|wapi|esp_http_client|esp-tls|tcp_transport|mqtt)\.a$")
@@ -15,22 +20,55 @@ HARMLESS = re.compile(r"^(phy_ll_|wifi_bt_common_module_|coex_pti_)")
 def fail(why):
     sys.exit("RADIO CHECK FAILED: " + why)
 
-def linked(text):
-    """{archive: bytes} of everything that got an address in the image"""
+def elf(b):
+    """({section: (address, size)} of what is loaded, [(name, global function or variable, section index)] of all symbols); every offset is checked"""
+    if len(b) < 52 or b[:7] != b"\x7fELF\x01\x01\x01" or struct.unpack_from("<HH", b, 16) != (2, 243):
+        fail("this is not a linked RISC-V program")
+    shoff, = struct.unpack_from("<I", b, 32); entry, n, names = struct.unpack_from("<HHH", b, 46)
+    if entry != 40 or not n or names >= n or shoff + 40 * n > len(b):
+        fail("the ELF file is cut off or damaged")
+    heads = [struct.unpack_from("<10I", b, shoff + 40 * i) for i in range(n)]
+    if any(h[1] not in (0, 8) and h[4] + h[5] > len(b) for h in heads):
+        fail("the ELF file is cut off or damaged")
+    def text(table, o):
+        end = table.find(b"\0", o) if o < len(table) else -1
+        if end < 0: fail("the ELF file has a damaged list of names")
+        return table[o:end].decode()
+    part = lambda h: b[h[4]:h[4] + h[5]]
+    loaded = {text(part(heads[names]), h[0]): (h[3], h[5]) for h in heads if h[2] & 2 and h[5]}
+    tables = [h for h in heads if h[1] == 2]
+    if len(tables) != 1 or tables[0][9] != 16 or tables[0][5] % 16 or tables[0][6] >= n:
+        fail("the ELF file has no symbol table, or a damaged one")
+    strings, symbols = part(heads[tables[0][6]]), []
+    for name, _, _, info, _, where in struct.iter_unpack("<IIIBBH", part(tables[0])):
+        if name: symbols.append((text(strings, name), info >> 4 != 0 and info & 15 in (1, 2), where))
+    return loaded, symbols
+
+def linked(text, loaded):
+    """{archive: bytes} of everything that got an address in the image; the parts must fill the sections of the ELF file"""
     i = text.find("Linker script and memory map")
+    if not text.endswith("\n"):
+        fail("the map file is cut off")
     if i < 0 or "OUTPUT(" not in text[i:]:
         fail("this is not a complete map file")
-    sizes, out = collections.Counter(), ""
-    section = re.compile(r"^ ?(\.?[\w.$*-]+)?\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)\s+(\S.*)$")
-    for line in text[i:].splitlines():
+    sizes, out, seen, filled = collections.Counter(), "", {}, collections.Counter()
+    section = re.compile(r"^ ?(\.?[\w.$*-]+)?\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)(?:\s+(\S.*))?$")
+    for line in re.sub(r"\n(\.[\w.]+)\n +0x", r"\n\1 0x", text[i:text.find("OUTPUT(", i)]).splitlines():     # long names stand on a line of their own
+        m = section.match(line.rstrip())
         if line and not line[0].isspace():
             out = line.split()[0]
-        m = section.match(line)
-        if not m or not int(m[2], 16) or not int(m[3], 16) or out.startswith((".debug", ".comment", ".riscv", ".stab", "/DISCARD/")):
+            if m and m[4] is None or m and m[4].startswith("load address"): seen[out] = (int(m[2], 16), int(m[3], 16))
             continue
-        a = re.match(r"(.*\.a)\((.*)\)$", m[4].strip())
+        if not m or not int(m[2], 16) or not int(m[3], 16) or out not in loaded:
+            continue
+        filled[out] += int(m[3], 16)
+        a = re.match(r"(.*\.a)\((.*)\)$", (m[4] or "").strip())
         if a:
-            sizes[a[1]] += int(m[3], 16)
+            sizes[a[1].split("/")[-1]] += int(m[3], 16)
+    for name, where in loaded.items():
+        if seen.get(name) != where: fail("section %s is not the same in the map and in the program" % name)
+        if where[1] - filled[name] > max(32, where[1] // 50):          # a little is lost between the parts to alignment
+            fail("the map does not say what fills section %s (%d of %d bytes)" % (name, filled[name], where[1]))
     return sizes
 
 # IDF's clock switches for all peripherals define these themselves; they only set clock gates.
@@ -50,44 +88,48 @@ def references(text):
             out.setdefault(name, []).append(p[-1])
     return out
 
-def check(map_text, nm_text):
-    sizes = linked(map_text)
-    if not any(re.search(r"(^|/)libmain\.a$", a) for a in sizes) or sum(sizes.values()) < 50000 or len(sizes) < 10:
-        fail("the map does not describe our firmware (%d libraries, %d bytes)" % (len(sizes), sum(sizes.values())))
-    rows = [l.split() for l in nm_text.splitlines() if len(l.split()) >= 3]
-    names = [r[-1] for r in rows]
-    if len(names) < 500 or "app_main" not in names:
-        fail("the symbol list does not describe our firmware (%d names)" % len(names))
+def check(map_text, program, image, reviewed):
+    loaded, symbols = elf(program)
+    if image[:1] != b"\xe9" or image[0xB0:0xD0] != hashlib.sha256(program).digest():
+        fail("the program for the frame was not made from this ELF file")
+    sizes = linked(map_text, loaded)
+    names = {s[0] for s in symbols}
+    if "libmain.a" not in sizes or sum(sizes.values()) < 50000 or len(names) < 500 or "app_main" not in names:
+        fail("this is not our firmware (%d libraries, %d bytes, %d names)" % (len(sizes), sum(sizes.values()), len(names)))
     bad = sorted(a for a in sizes if LIBS.search(a))
     if bad:
         fail("%d radio or network libraries linked: %s" % (len(bad), ", ".join(bad[:5])))
+    want = [l.split("#")[0].strip() for l in reviewed.splitlines()]; want = {l for l in want if l}
+    if set(sizes) != want:
+        fail("not the reviewed libraries. New: %s. Missing: %s" % (", ".join(sorted(set(sizes) - want)) or "none", ", ".join(sorted(want - set(sizes))) or "none"))
     radio = lambda n: NAMES.search(n) and not HARMLESS.search(n)
-    # "A": not code of ours but a fixed address. The list of functions in the chip's own ROM always names its radio functions;
+    # 0xFFF1: not code of ours but a fixed address. The list of functions in the chip's own ROM always names its radio functions;
     # they matter only if something in the program refers to them, which the next test finds.
-    bad = sorted({r[-1] for r in rows if r[1] != "A" and radio(r[-1])})
+    bad = sorted({n for n, _, where in symbols if where != 0xFFF1 and radio(n)})
     if bad:
         fail("%d radio or network functions linked: %s" % (len(bad), ", ".join(bad[:5])))
     refs = references(map_text)
-    if len(refs) < 500 or "app_main" not in refs:
-        fail("the cross reference table does not describe our firmware (%d names)" % len(refs))
+    lost = sorted({n for n, outside, where in symbols if outside and 0 < where < 0xFF00 and not n.startswith("_Z")} - set(refs))     # the map writes C++ names out in full
+    if lost:
+        fail("the table of references is not complete: %d names are missing, for example %s" % (len(lost), ", ".join(lost[:3])))
     bad = sorted("%s (%s)" % (n, f) for n, files in refs.items() if radio(n) for f in files if not (CLOCKS[0].search(n) and CLOCKS[1].search(f)))
     if bad:
         fail("%d uses of radio or network functions: %s" % (len(bad), ", ".join(bad[:5])))
     return sizes, names
 
 def main(a):
-    if len(a) < 2:
+    if len(a) < 4:
         sys.exit(__doc__)
     try:
-        sizes, names = check(open(a[0]).read(), open(a[1]).read())
+        sizes, names = check(open(a[0]).read(), open(a[1], "rb").read(), open(a[2], "rb").read(), open(a[3]).read())
     except (OSError, UnicodeDecodeError) as e:
         fail(str(e))
-    print("no radio or network code: %d libraries, %d bytes, %d symbols looked at" % (len(sizes), sum(sizes.values()), len(names)))
-    if len(a) > 2:
-        audit = dict(x.split("=", 1) for x in a[3:])
+    print("no radio or network code: exactly the %d reviewed libraries, %d bytes, %d symbols looked at" % (len(sizes), sum(sizes.values()), len(names)))
+    if len(a) > 4:
+        audit = dict(x.split("=", 1) for x in a[5:])
         audit["radio_or_network_libraries"] = []
-        audit["libraries"] = {k.split("/")[-1]: v for k, v in sorted(sizes.items())}
-        json.dump(audit, open(a[2], "w"), indent=1)
+        audit["libraries"] = dict(sorted(sizes.items()))
+        json.dump(audit, open(a[4], "w"), indent=1)
 
 if __name__ == "__main__":
     main(sys.argv[1:])

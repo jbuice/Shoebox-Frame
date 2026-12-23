@@ -1,0 +1,34 @@
+# The libraries that may have code or data in the firmware, reviewed by hand; check_no_radio.py wants exactly these.
+# libmain.a is our own code, libc.a .. libpthread.a the compiler's, everything else ESP-IDF without any radio or network part.
+libapp_update.a
+libbootloader_support.a
+libc.a
+libcxx.a
+libefuse.a
+libesp_adc.a
+libesp_app_format.a
+libesp_common.a
+libesp_driver_gpio.a
+libesp_driver_spi.a
+libesp_driver_usb_serial_jtag.a
+libesp_hw_support.a
+libesp_mm.a
+libesp_partition.a
+libesp_ringbuf.a
+libesp_security.a
+libesp_system.a
+libesp_timer.a
+libfreertos.a
+libgcc.a
+libhal.a
+libheap.a
+liblog.a
+libmain.a
+libmbedcrypto.a
+libnewlib.a
+libnvs_flash.a
+libpthread.a
+libriscv.a
+libsoc.a
+libspi_flash.a
+libstdc++.a

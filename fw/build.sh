@@ -32,9 +32,9 @@ esac
 one build
 wait $t
 CC=$(cc); "$CC" --version | head -1 | grep -q "$GCC" || { echo "compiler $GCC required, found: $("$CC" --version | head -1)"; exit 1; }
-"${CC%gcc}nm" build/picpak_family.elf > build/symbols.txt
 sha() { sha256sum "$1" | cut -d' ' -f1; }
-python3 -I check_no_radio.py build/picpak_family.map build/symbols.txt build/link-audit.json app_sha256="$(sha build/picpak_family.bin)" \
+"${CC%gcc}nm" build/picpak_family.elf > build/symbols.txt
+python3 -I check_no_radio.py build/picpak_family.map build/picpak_family.elf build/picpak_family.bin libraries.txt build/link-audit.json app_sha256="$(sha build/picpak_family.bin)" \
   elf_sha256="$(sha build/picpak_family.elf)" map_sha256="$(sha build/picpak_family.map)" idf="$PIN $PIN_COMMIT" compiler="$("$CC" --version | head -1)"
 if grep -aqE "PICPAK-TEST|bench:" build/picpak_family.bin || grep -qE " bench_" build/symbols.txt; then echo "bench commands found in the release"; exit 1; fi
 rm -rf prebuilt && mkdir prebuilt
