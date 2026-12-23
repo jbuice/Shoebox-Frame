@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "esp_partition.h"
 #include "esp_random.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -68,6 +69,18 @@ void store_recover(void)
 }
 
 bool store_works(void) { return g_store.ready && !g_store.suspect; }
+
+bool store_settle(void)
+{
+    for (int i = 0; i < 2; i++) {                // the first new record may find the sector out that does not take any
+        esp_task_wdt_reset();                    // up to 16 sectors to erase
+        if (!store_works()) store_recover();
+        if (!store_works() || st_settled(&g_store)) break;
+        if (!s_allowed) return false;
+        st_settle(&g_store);
+    }
+    return store_works();
+}
 bool store_lost(void) { return s_lost; }
 void store_allow(bool on) { s_allowed = on; }
 

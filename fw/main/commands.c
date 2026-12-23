@@ -33,6 +33,7 @@
 
 static cmd_send_t s_send;
 static const proto_frame_t *s_f;
+static bool s_sure;                     // what is said about the photos now will hold (store_settle)
 static uint8_t s_out[1 + 4 + PROTO_MAX_PAYLOAD - 8];
 
 typedef struct { uint16_t tx; uint32_t crc, added; } ticket_t;      // what a sender calls its upload; tx 0 = without a name
@@ -185,7 +186,7 @@ static uint32_t upload_look(ticket_t t, st_err_t *e)
 static void cmd_upload_begin(void)
 {
     const uint8_t *p = s_f->payload;
-    if (!g_store.ready) { fail_store(ST_ERR_CLOSED); return; }
+    if (!s_sure) { fail_store(ST_ERR_CLOSED); return; }
     if (s_f->len < 19 || (s_f->len != 19 + p[18] && s_f->len != 21 + p[18]) || rd32(p) != FRAME_BYTES || p[16] > 3) { fail(RSP_BAD_REQUEST, "bad upload header"); return; }
     if (!st_free(&g_store)) { fail(RSP_FULL, "frame is full"); return; }
     ticket_t t = { s_f->len == 21 + p[18] ? rd16(p + 19 + p[18]) : 0, rd32(p + 4), rd32(p + 12) };
@@ -228,7 +229,7 @@ static void cmd_upload_end(void)
 {
     const uint8_t *p = s_f->payload;
     if ((s_f->len && s_f->len != 10) || (s_f->len && !rd16(p))) { fail(RSP_BAD_REQUEST, "bad upload end"); return; }
-    if (!store_works()) { fail_store(ST_ERR_CLOSED); return; }           // whether it is there cannot be said now
+    if (!s_sure) { fail_store(ST_ERR_CLOSED); return; }                  // whether it is there cannot be said now
     ticket_t t = { 0 };
     if (s_f->len) t = (ticket_t){ rd16(p), rd32(p + 2), rd32(p + 6) };
     uint32_t id = 0, crc = t.crc;
@@ -261,7 +262,7 @@ static void cmd_upload_end(void)
 static void cmd_list(void)
 {
     if (s_f->len != 2) { fail(RSP_BAD_REQUEST, "bad list request"); return; }
-    if (!g_store.ready) { fail_store(ST_ERR_CLOSED); return; }       // never an empty list instead of an error
+    if (!s_sure) { fail_store(ST_ERR_CLOSED); return; }              // never an empty list, or one that may not last, instead of an error
     uint16_t start = rd16(s_f->payload);
     uint8_t *o = s_out + 1;
     size_t n = 5;
@@ -287,6 +288,7 @@ static void cmd_read(void)
 {
     if (s_f->len != 10 || rd16(s_f->payload + 8) > 4096) { fail(RSP_BAD_REQUEST, "bad read request"); return; }
     uint16_t n = rd16(s_f->payload + 8);
+    if (!s_sure) { fail_store(ST_ERR_CLOSED); return; }
     st_err_t e = st_read(&g_store, rd32(s_f->payload), rd32(s_f->payload + 4), s_out + 1, n);
     if (e) fail_store(e); else reply(RSP_OK, n);
 }
@@ -310,11 +312,13 @@ static void cmd_reorder(void)
     if (e) fail_store(e); else reply(RSP_OK, 0);
 }
 
-// Also the only way out when the list of photos is damaged beyond doubt: nothing that is there is trusted then, and everything gets erased.
+// Also the only way out when the list of photos is damaged beyond doubt, or cannot be read for whatever reason: nothing that is there is trusted then, and
+// everything gets erased. A photo that is only half here is not going to be stored afterwards either.
 static void cmd_clear(void)
 {
     if (s_f->len != strlen(CLEAR_TOKEN) || memcmp(s_f->payload, CLEAR_TOKEN, s_f->len)) { fail(RSP_BAD_REQUEST, "confirmation missing"); return; }
-    st_err_t e = store_lost() ? store_start_over() : st_clear(&g_store);
+    upload_drop();
+    st_err_t e = s_sure ? st_clear(&g_store) : store_start_over();
     app_photos_changed();
     if (e) fail_store(e); else reply(RSP_OK, 0);
 }
@@ -324,7 +328,7 @@ static void cmd_show(void)
 {
     if (s_f->len != 5 || s_f->payload[0] > 3) { fail(RSP_BAD_REQUEST, "bad show request"); return; }
     uint32_t id = rd32(s_f->payload + 1);
-    if (!g_store.ready && s_f->payload[0] != 3) { fail_store(ST_ERR_CLOSED); return; }
+    if (!s_sure && s_f->payload[0] != 3) { fail_store(ST_ERR_CLOSED); return; }
     switch (s_f->payload[0]) {
     case 0:
         if (st_index_of(&g_store, id) < 0) { fail(RSP_NOT_FOUND, "no such photo"); return; }
@@ -413,6 +417,7 @@ void commands_handle(void *send, const proto_frame_t *f)
     if (f->version != PROTO_VERSION) { fail(RSP_VERSION, "other protocol version"); return; }
     if (app_safe_mode() && f->type != CMD_INFO && f->type != CMD_REBOOT) { fail(RSP_SAFE_MODE, "safe mode: only info and reboot"); return; }
     if (!only_reads(f->type) && !may_change()) return;
+    s_sure = !app_safe_mode() && f->type != CMD_REBOOT && store_settle();
     switch (f->type) {
     case CMD_INFO:         cmd_info(); break;
     case CMD_UPLOAD_BEGIN: cmd_upload_begin(); break;

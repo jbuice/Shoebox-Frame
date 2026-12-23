@@ -9,14 +9,19 @@
 //          into the two sectors of the next pair (8 pairs in turn: wear levelling). It is reported as done when both copies have been
 //          read back. The newest valid generation counts, so every change happens completely or not at all.
 //
-// One damaged copy changes nothing, and the next record is written soon to have two again. If both copies of a generation are gone, an older one must not
-// take its place: deleted photos would come back. That is noticed (ST_ERR_LOST), because the pair after the newest generation always holds an older record,
-// unless something newer was there. A power cut cannot look like that: of those two sectors the second one is erased only when the first one holds the new
-// record. Each record says at both ends which generation it is, so also a damaged one can prove that it is an old one. After a loss nothing is listed or
-// changed until the owner has everything deleted (st_start_over).
+// One damaged copy changes nothing. If both copies of a generation are gone, an older one must not take its place: deleted photos would come back. That is
+// noticed (ST_ERR_LOST), because the pair after the newest generation always holds an older record, unless something newer was there. A power cut cannot
+// look like that: of those two sectors the second one is erased only when the first one holds the new record. Each record says at both ends which generation
+// it is, so also a damaged one can prove that it is an old one. After a loss nothing is listed or changed until the owner has everything deleted
+// (st_start_over).
+//
+// So every sector has to prove what it holds. One that does not may be harmless now, and later cost all photos, or bring a change to life that was reported as failed:
+// its record could not be read back then, but can be read again one day. That is looked at with every start, and put right with a new record (st_settle), in all
+// pairs if necessary, before anything is said about the photos: an answer has to hold, whatever happens after it.
 //
 // The first record ever, and the first one after an older version, goes into all pairs before the change is reported as done: from then on the rule above holds.
 // A sector that has failed is remembered. If it does not take the next record that is meant for it either, its pair is out of use, and the others are filled anew.
+// The same if neither sector of the next pair can show any more that it is the older one: a record that fails there would take the last chance to see it later.
 //
 // Nothing is ever taken for free space because it cannot be read or makes no sense. Slots are
 //   BLANK        found blank after erasing
@@ -25,17 +30,18 @@
 //   LIVE         a photo. If its header cannot be read it is listed as damaged and its slot stays untouched
 //   DIRTY        has to be erased: recorded BEFORE the first byte of an upload is programmed and before a deletion starts,
 //                and kept until the slot has been read back as blank
-//   QUARANTINE   holds something that nobody can explain. Never written or listed; only "delete everything" ends it
+//   QUARANTINE   holds something that nobody can explain, or could not be erased at ST_MISSES starts. Never written or listed; only "delete everything" ends it
 // A BLANK or FOREIGN slot that does not look like one is left alone as well, but that is not recorded: with the next start it may look right again.
 //
 // Upload: record "slot DIRTY, id used up" -> picture, read back -> header, read back -> record "LIVE". A failed attempt is erased
 //   and the next one gets another slot and another id. Ids are never used twice. If only the last record is missing after a
 //   power cut, the finished photo is recognised by the recorded slot and id, and kept. If it cannot be read whether it was finished, the slot is left alone and
 //   looked at again with the next starts; the next upload, or the ST_MISSES-th start, gives it up.
-// Delete: record "DIRTY, out of the order and the round" -> mark in the header -> erase -> read back.
+// Delete: record "DIRTY, out of the order and the round" -> mark in the header -> erase -> read back. A sector that cannot be erased is overwritten with zeros.
 //
 // Reading errors: if the flash reports errors for everything, or for what decides which record is the newest, the store stays closed (ready = false): nothing is
-// listed or changed. A single slot or index sector with errors is treated like a damaged one.
+// listed or changed. A single slot or index sector with errors is treated like a damaged one, and so is one that reads differently each time: an erase that was
+// cut off leaves cells between 0 and 1.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -124,12 +130,11 @@ typedef struct {
     int last_slot;
     int alloc_slot;                       // the upload that was begun and not decided yet, -1 = none ...
     st_upload_t alloc;                    // ... and what it will be
-    uint32_t adopted;                     // the photo of an upload that was cut off: found complete at this start, and no record says so yet. 0 = none
     uint32_t id[ST_MAX_SLOTS];            // per slot, 0 = no photo
     uint8_t state[ST_MAX_SLOTS];          // slot_state_t
     uint8_t mark[ST_MAX_SLOTS];           // M_* in store_core.c, not stored
     uint8_t miss[ST_MAX_SLOTS];           // occasions on which the picture could not be read; for alloc_slot: starts that could not tell whether it is complete;
-                                          // for other DIRTY slots: 1 = it could not be erased
+                                          // for other DIRTY slots: starts at which it could not be erased
     uint16_t order[ST_MAX_SLOTS];         // viewing order: slot numbers, count entries
     uint16_t round[ST_MAX_SLOTS];         // the same slots in the order of this round: `seen` that have had their turn, then the rest
     uint16_t seen;
@@ -149,8 +154,9 @@ typedef struct {
     uint8_t wipe;                         // after st_clear: so many pairs still hold older lists. They are overwritten by the next records
     uint8_t erased;                       // slots found blank since the last record
     uint32_t base;                        // while filling: the newest record of an older version that is known
-    bool fill;                            // the next record goes into all pairs
-    bool thin;                            // the newest record exists only once
+    bool asked;                           // the next start will ask the pair that is next whether it has held anything newer. Not in the middle of a filling
+    bool fill;                            // the next record goes into all pairs. Nothing is certain before
+    bool renew;                           // nor before the next record, wherever it goes: something else might count, or be found, at the next start
 } store_t;
 
 st_err_t st_mount(store_t *s, const st_flash_t *f);                  // reads only
@@ -158,8 +164,12 @@ st_err_t st_mount(store_t *s, const st_flash_t *f);                  // reads on
 // trusted or kept, every slot is to be erased, and no id that may have been used before is used again.
 st_err_t st_start_over(store_t *s, const st_flash_t *f);
 st_err_t st_add(store_t *s, const st_meta_t *meta, const uint8_t *frame, uint32_t *id_out);
-// The photo that an earlier upload with the same tx, crc and time has already stored; 0 with *err = ST_OK: surely none. *err = ST_ERR_UNSURE: a photo
-// whose header cannot be read may be the one. "Yes" holds for good: if no record says so yet, one is written before the answer.
+// Will the next start find the same photos, whatever happens until then? If not, st_settle writes the record that is missing for that. Nothing may be said about the
+// photos, to whoever asks, before.
+bool st_settled(const store_t *s);
+st_err_t st_settle(store_t *s);
+// The photo that an earlier upload with the same tx, crc and time has already stored; 0 with *err = ST_OK: surely none. *err = ST_ERR_UNSURE: a photo whose
+// header cannot be read may be the one, or that upload was cut off and it cannot be read yet whether it is complete. Settles first: "yes" and "no" hold for good.
 uint32_t st_find_upload(store_t *s, uint16_t tx, uint32_t crc, uint32_t added, st_err_t *err);
 // To be called when an upload begins: photos that are on the frame already cannot be this one, so an unreadable one among them leaves no
 // doubt. Holds until the next st_add. If the question is about another upload than the running one, set s->begun = 0 before asking.
@@ -173,9 +183,9 @@ st_err_t st_delete(store_t *s, uint32_t id);                         // ST_OK = 
 st_err_t st_reorder(store_t *s, const uint32_t *ids, uint32_t n);
 st_err_t st_clear(store_t *s);                                       // empty at once; the erasing is left to st_scrub_step
 int st_free(const store_t *s);                                       // room for so many more photos
-// Unfinished work, in small steps: at most one slot is erased (once per mount, if it cannot be erased) or one record written per call, about half a second.
-// Slots that are blank already are only read, and the progress is recorded every ST_NOTE slots, so short waking periods get to the end, too: each one with a
-// single step brings it nearer.
+// Unfinished work, in small steps: at most one slot is erased (once per mount, if it cannot be erased) or one record written per call, about half a second. Of
+// slots that are blank already only the last sector is erased once more, and the progress is recorded every ST_NOTE slots, so short waking periods get to the end,
+// too: each one with a single step brings it nearer.
 bool st_has_work(const store_t *s);
 st_err_t st_scrub_step(store_t *s);                                  // an error means that the store has to be mounted again, not that a slot cannot be erased
 st_err_t st_checkpoint(store_t *s);                                  // write down what has been done so far (before sleeping); nothing to write is ST_OK

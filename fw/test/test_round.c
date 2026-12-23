@@ -187,7 +187,7 @@ static bool alive(void)                          // false: the power failed, or 
 static void spoil(void)
 {
     static uint32_t last;                        // the other copy stays whole, until there are two again
-    if (s.suspect || s.thin || s.fill || s.index_seq == last) return;
+    if (s.suspect || !st_settled(&s) || s.index_seq == last) return;
     uint32_t at = (uint32_t)((s.index_sector & ~1) + rand() % 2) * ST_SECTOR;
     if (rand() % 2) mem[at + (uint32_t)rand() % 4044] ^= (uint8_t)(1 << rand() % 8); else memset(mem + at, rand() % 2 ? 0 : 0xFF, ST_SECTOR);
     last = s.index_seq;
