@@ -34,13 +34,13 @@ export function leftover(i) {
     : i.foreign ? 'The memory of the frame still holds old data that belongs to no photo in the list, for example photos from its original software. It does no harm. "Delete all" erases it, together with the photos in the list.'
     : i.foreign === undefined ? 'This version of the frame software cannot say whether old data is left in its memory. The newest version can: see the Software page.' : '';
 }
-/** Only then nothing is left of any photo, and only the frame itself can say so. */
+/** Only then no picture is left in its memory, and only the frame itself can say so. */
 export const clean = i => works(i) && i.photos === 0 && i.erasing === 0 && i.foreign === 0 && i.damaged === 0;
 /** The question before "Delete all". It is also the way to get rid of what is left when the list is empty, and of a damaged list. */
 export function everything(i, name) {
   const all = i.lost ? `The list of photos on ${name} is damaged and cannot be repaired here. Everything in its photo memory will be erased. Then you can send your photos again.`
     : i.photos ? `${i.photos === 1 ? 'The photo' : `All ${i.photos} photos`} on ${name} will be deleted${i.foreign ? ', together with the old data that is still in its memory, for example photos from its original software' : ''}.`
-    : `The list of ${name} is empty${i.foreign ? ', but its memory still holds old data, for example photos from its original software. All of it will be erased.' : clean(i) ? ', and the frame says that nothing is left in its memory. It will go through all of it once more.' : '. Whatever is left in its photo memory will be erased.'}`;
+    : `The list of ${name} is empty${i.foreign ? ', but its memory still holds old data, for example photos from its original software. All of it will be erased.' : clean(i) ? ', and the frame says that no picture is left in its memory. It will go through all of it once more.' : '. Whatever is left in its photo memory will be erased.'}`;
   return { title: i.lost ? 'Start over with an empty frame?' : i.photos ? 'Delete all photos?' : 'Erase the photo memory?', yes: i.photos || i.lost ? 'Delete all' : 'Erase', text: all + ' This cannot be undone. The picture on the screen stays until the frame has drawn the next one.' };
 }
 /** What is on its screen although it was deleted, or ''. Only a completed drawing changes the screen. */

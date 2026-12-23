@@ -98,8 +98,8 @@ const TESTS = {
     const a = frameOf(A), t = await on([a], { granted: [0] }), again = async () => { await t.page.reload(); await t.page.waitForSelector('body[data-ready]'); await connected(t); }; await t.connect();
     let n = await unheard(t, a, 'plugged in again'); check(n === 1, `once on the frame (${n}): ` + await t.notice());
     n = await unheard(t, a, 'taken out of the list and added again', async () => { await t.page.click('#queue .item:last-child .row button:last-child'); await t.add('taken out of the list and added again'); }); check(n === 1, `once on the frame (${n}): ` + await t.notice());
-    n = await unheard(t, a, 'another title', async () => { await t.page.click('#queue .item:last-child .pic'); await t.page.fill('#title', 'Our new title'); await t.page.click('#done'); }); check(n === 1, `once on the frame (${n}): ` + await t.notice());
-    n = await unheard(t, a, 'the page was opened again', async () => { await again(); await t.add('the page was opened again'); }); check(n === 1 && (await t.cards()).every(c => c.ok), `once on the frame (${n}), and marked as sent: ` + await t.notice());
+    n = await unheard(t, a, 'another title', async () => { await t.page.click('#queue .item:last-child .pic'); await t.page.fill('#title', 'Our new title'); await t.page.click('#done'); }); check(n === 1, `once on the frame (${n}): ` + await t.notice()); const title = /title there stays/.test(await t.notice());
+    n = await unheard(t, a, 'the page was opened again', async () => { await again(); await t.add('the page was opened again'); }); check(n === 1 && (await t.cards()).every(c => c.ok), `once on the frame (${n}), and marked as sent: ` + await t.notice()); check(title && !/title/.test(await t.notice()), 'the page has said that the changed title is not on the frame');
   },
   async 'S8 the notes of the photo cannot be read when the frame is asked'(on) {
     const a = frameOf(A, { fw: '1.2.0' }), t = await on([a]); await t.connect(); let n = await unheard(t, a, 'one', async () => { a.app.photos[0].headless = true; }); let said = await t.notice();
@@ -125,10 +125,10 @@ const TESTS = {
     }
   },
   async 'S7 Delete all when the list is empty, but the memory is not'(on) {
-    const a = frameOf(A, { foreign: 300 }), t = await on([a]); a.app.wipes = 300; await t.connect(); await t.tab('frame'); check(await t.page.isEnabled('#clear'), 'Delete all is offered, for the old data of the original software'); let s = await told(t); check(/old data/.test(s) && !/nothing is left/.test(await t.text('#gallery')), 'it says why: ' + s);
-    await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); s = await t.text('#ask p'); check(/list .* is empty, but .* old data/.test(s) && /screen stays until/.test(s), 'the question says what it does: ' + s); await t.yes(); s = await message(t, /./); check(count(a, CLEAR) === 1 && !/Everything is erased/.test(s) && /still erasing .*300 to go/.test(s), 'not called erased before it is: ' + s);
-    check(!/nothing is left/.test(await t.text('#gallery')), 'nor below'); await t.wait(() => /nothing is left/.test(document.querySelector('#gallery').textContent), null, 12000); check(!/old data|erasing/.test(await t.page.textContent('#notes')), 'only when the frame says so: ' + await t.text('#gallery'));
-    await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); check(/says that nothing is left/.test(await t.text('#ask p')), 'it stays possible: ' + await t.text('#ask p')); await t.page.click('#ask [value=no]');
+    const a = frameOf(A, { foreign: 300 }), t = await on([a]); a.app.wipes = 300; await t.connect(); await t.tab('frame'); check(await t.page.isEnabled('#clear'), 'Delete all is offered, for the old data of the original software'); let s = await told(t); check(/old data/.test(s) && !/no picture is left/.test(await t.text('#gallery')), 'it says why: ' + s);
+    await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); s = await t.text('#ask p'); check(/list .* is empty, but .* old data/.test(s) && /screen stays until/.test(s), 'the question says what it does: ' + s); await t.yes(); s = await message(t, /./); check(count(a, CLEAR) === 1 && !/All photos are deleted/.test(s) && /still erasing .*300 to go/.test(s), 'not called erased before it is: ' + s);
+    check(!/no picture is left/.test(await t.text('#gallery')), 'nor below'); await t.wait(() => /no picture is left/.test(document.querySelector('#gallery').textContent), null, 12000); check(!/old data|erasing/.test(await t.page.textContent('#notes')), 'only when the frame says so: ' + await t.text('#gallery'));
+    await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); check(/says that no picture is left/.test(await t.text('#ask p')), 'it stays possible: ' + await t.text('#ask p')); await t.page.click('#ask [value=no]');
   },
   async 'S7 Delete all when the list of photos is lost'(on) {
     const a = frameOf(A, { store: 'error', lost: true }, 3), t = await on([a]); await t.ctl.pick(0); await t.page.click('#connect'); await t.choose(); await t.wait(() => /list of photos|cannot be read/.test(document.querySelector('#status-text').textContent)); await t.tab('frame'); check(await t.page.isEnabled('#clear'), 'the only way out is offered: ' + await t.notice());
@@ -155,7 +155,7 @@ const TESTS = {
   async 'every version of our software: send, look, delete'(on) {
     for (const fw of ['1.0.0', '1.1.0', '1.2.0', '1.3.0']) {
       const a = frameOf(A, { fw }), t = await on([a]); await t.connect(); await t.add('one', 'two', 'three'); await t.page.click('#send'); let s = await message(t, /3 photos/, 20000); check(/3 photos sent and checked/.test(s) && !await isBad(t) && a.app.photos.length === 3, `${fw}: ${s}`);
-      await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 3); await t.page.click('#gallery .item:last-child .danger'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => document.querySelectorAll('#gallery .item').length === 2); await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); s = await t.text('#ask p'); await t.yes(); s += ' -> ' + await message(t, /out of the list|erased/); check(!a.app.photos.length && !/Everything is erased/.test(s) && !await isBad(t), s); await t.browser.close();
+      await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 3); await t.page.click('#gallery .item:last-child .danger'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => document.querySelectorAll('#gallery .item').length === 2); await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); s = await t.text('#ask p'); await t.yes(); s += ' -> ' + await message(t, /out of the list|erased/); check(!a.app.photos.length && !/All photos are deleted/.test(s) && !await isBad(t), s); await t.browser.close();
     }
   },
 };

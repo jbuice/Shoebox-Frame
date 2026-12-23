@@ -135,8 +135,8 @@ const toSend = () => queue.filter(p => p.state === 'ready' || p.state === 'faile
 function updateSendbar() {
   const n = toSend().length, wait = sending || loading > 0 || drawing > 0; $('#sendbar').hidden = $('#tab-photos').hidden || !(queue.length || loading);
   $('#send').disabled = wait || flashing || !n || (!!frame.client && !works(frame.info)); $('#clear-queue').disabled = $('#queue').inert = sending; $('#look-all').disabled = wait; $$('[name=side]').forEach(r => { r.disabled = sending; });
-  $('#send').textContent = n ? `Send ${plural(n, 'photo')} to the frame` : 'All sent';
-  if (!sending) $('#send-text').textContent = loading ? 'Opening photos…' : drawing ? 'Preparing photos…' : n ? `${plural(n, 'photo')} ready` : queue.every(p => p.state === 'sent') ? `All photos were sent to ${frame.sentTo || 'the frame'}.${complaints().length ? ' But the frame has a problem: see "On the frame".' : ''}` : '';
+  const all = queue.length > 0 && queue.every(p => p.state === 'sent'); $('#send').textContent = n ? `Send ${plural(n, 'photo')} to the frame` : all ? 'All sent' : 'Send to the frame';
+  if (!sending) $('#send-text').textContent = loading ? 'Opening photos…' : drawing ? 'Preparing photos…' : n ? `${plural(n, 'photo')} ready` : all ? `All photos were sent to ${frame.sentTo || 'the frame'}.${complaints().length ? ' But the frame has a problem: see "On the frame".' : ''}` : '';
 }
 $('#clear-queue').onclick = () => { if (sending) return; queue.length = 0; $('#queue').replaceChildren(); updateSendbar(); };
 const tickets = new Tickets(() => localStorage);
@@ -149,7 +149,7 @@ $('#send').onclick = guard(async () => {
 });
 async function sendAll(c, list) {
   const mac = frame.mac, name = who(), bar = $('#send-progress'), step = t => { $('#send-text').textContent = t; }, still = () => { if (!c || frame.client !== c) throw new Gone(); };
-  const came = new Map(), over = [], unsure = new Set(), here = new Map(), rest = []; let sent = 0, had = 0, broken = 0, first = $('#show-new').checked, drawn = false, error = null;
+  const came = new Map(), over = [], unsure = new Set(), here = new Map(), rest = []; let sent = 0, had = 0, renamed = false, broken = false, unclear = false, first = $('#show-new').checked, drawn = false, error = null;
   // Only for the frame that has answered: another one may be connected by now.
   const stored = ({ p, picture, crc, key }, id) => { if (frame.mac !== mac) return; pictures.set(id, { crc, from: c, frame: picture }); here.set(key, id); p.id = id; frame.sentTo = name; setState(p, 'sent'); };
   const show = async id => { if (first) try { first = false; await c.show(id); drawn = true; } catch (e) { if (!(e instanceof FrameRefused)) throw e; error = new Error('The new photo could not be shown right away. Open "On the frame" and click "Show now".'); } };
@@ -163,7 +163,7 @@ async function sendAll(c, list) {
     const there = await c.list(); had = [...came.keys()].filter(crc => !list.some(x => x.crc === crc)).length;
     for (const x of list) {
       let id = came.get(x.crc) || 0, bad = false; for (const y of id ? [] : there.filter(y => y.crc === x.crc && y.turns === x.turns)) { const have = await pictureOf(c, y, true); if (!have) bad = true; else if (sameBytes(have, x.picture)) id = y.id; } still();
-      if (id) { stored(x, id); had++; if (came.has(x.crc)) await show(id); } else if (unsure.has(x.crc)) setState(x.p, 'failed', 'The frame cannot say yet whether it has arrived.'); else if (bad) { setState(x.p, 'failed', 'It is on the frame, but damaged there. Delete it there first.'); broken++; } else rest.push(x);
+      if (id) { stored(x, id); had++; renamed ||= there.some(y => y.id === id && y.title !== clipText(x.p.name, 63)); if (came.has(x.crc)) await show(id); } else if (unsure.has(x.crc)) setState(x.p, 'failed', 'The frame cannot say yet whether it has arrived.'); else if (bad) { setState(x.p, 'failed', 'It is on the frame, but damaged there. Delete it there first.'); broken = true; } else rest.push(x);
     }
     for (const t of over) tickets.drop(mac, t);              // not before the list knows it: until here it could be asked again
     const need = new Set(rest.map(x => x.key)).size; if (need > i.free) throw new Error(`There is room for ${plural(i.free, 'more photo')} on the frame, and you want to send ${need}. Delete some photos on the frame, or remove some here.`);
@@ -174,16 +174,16 @@ async function sendAll(c, list) {
       still(); if (!queue.includes(p) || p.frame !== picture) continue; if (id) { stored(x, id); had++; continue; }
       tickets.keep(mac, t); step(`Sending photo ${k + 1} of ${rest.length} to ${name}…`); setState(p, 'sending');
       try { stored(x, await c.upload(picture, { title: p.name, taken: p.taken, turns: p.turns, ticket: t }, f => { bar.value = (k + f) / rest.length; })); tickets.drop(mac, t); sent++; } catch (e) {
-        if (!t.sent) tickets.drop(mac, t); setState(p, 'failed', t.sent ? 'No clear answer yet. Click "Send" again: if it has arrived, it is not stored twice.' : ''); throw e;
+        if (!t.sent) tickets.drop(mac, t); unclear = t.sent && e instanceof FrameRefused && e.status === S.STORE; setState(p, 'failed', t.sent ? 'No clear answer yet. Click "Send" again: if it has arrived, it is not stored twice.' : ''); throw e;
       }
       still(); await show(p.id);
     }
   } catch (e) { console.warn(e); error = e; }
   // What is said at the end includes how the frame is now: a success is none if it has something to complain about.
   if (c && frame.client === c) try { await updateInfo(); } catch (e) { error ??= e; }
-  const were = (n, what) => `${plural(n, 'photo')} ${n === 1 ? 'was' : 'were'} ${what}.`, doubt = works(frame.info) && error instanceof FrameRefused && error.status === S.STORE;
-  const good = [sent && (complaints().length ? were(sent, 'sent') : `${plural(sent, 'photo')} sent and checked.`), had && were(had, 'on the frame already'), drawn && 'The frame needs about 20 seconds to draw the new photo.'];
-  const bad = [works(frame.info) && (doubt || list.some(x => unsure.has(x.crc))) && UNSURE, broken && BROKEN, error && !doubt && plain(error)].filter(Boolean); notice([...good, ...bad].filter(Boolean).join(' ') || 'Nothing was sent.', bad.length > 0);
+  const were = (n, what) => `${plural(n, 'photo')} ${n === 1 ? 'was' : 'were'} ${what}.`, asks = works(frame.info) && (unclear || list.some(x => unsure.has(x.crc)));
+  const good = [sent && (complaints().length ? were(sent, 'sent') : `${plural(sent, 'photo')} sent and checked.`), had && were(had, 'on the frame already'), renamed && 'The title there stays as it was: to change it, delete the photo on the frame and send it again.', drawn && 'The frame needs about 20 seconds to draw the new photo.'];
+  const bad = [asks && UNSURE, broken && BROKEN, error && !(asks && unclear) && plain(error)].filter(Boolean); notice([...good, ...bad].filter(Boolean).join(' ') || 'Nothing was sent.', bad.length > 0);
 }
 addEventListener('beforeunload', e => { if ((sending && frame.client) || flashing || held || tickets.loose) e.preventDefault(); });
 
@@ -338,7 +338,7 @@ async function refreshGallery() {
     const c = frame.client, list = await c.list(), old = () => run !== galleryRun || frame.client !== c; if (old()) return; photos = list;
     for (const p of queue) if (p.state === 'sent' && !list.some(x => x.id === p.id)) setState(p, 'ready');          // deleted on the frame since
     // An empty list is one thing, an empty memory another: only the frame can say that.
-    if (!photos.length) say(clean(frame.info) ? 'There are no photos on the frame, and nothing is left in its memory.' : 'There are no photos in the list of the frame.'); else box.replaceChildren(...photos.map(card));
+    if (!photos.length) say(clean(frame.info) ? 'There are no photos on the frame, and no picture is left in its memory.' : 'There are no photos in the list of the frame.'); else box.replaceChildren(...photos.map(card));
     for (const p of photos) {
       const have = await pictureOf(c, p); if (old()) return;
       if (have) paint(p.canvas, have, p.turns); else { const s = p.card.querySelector('.state'); s.className = 'state bad'; s.textContent = 'This photo is damaged. Delete it and send it again.'; p.card.querySelector('.row button').disabled = true; }
@@ -375,7 +375,7 @@ $('#clear').onclick = guard(async () => {
   const now = await sure(c); if (now.lost !== i.lost || now.photos !== i.photos) throw new Error('The photos on the frame have changed since the question. Nothing was deleted.');
   try { await c.clear(); } finally { pictures.clear(); await updateInfo(); }
   const then = frame.info; if (works(then) && then.photos) throw new Error(`The frame still lists ${plural(then.photos, 'photo')}. Please try again.`);
-  notice([clean(then) ? 'Everything is erased.' : i.photos || i.lost ? 'All photos are out of the list of the frame.' : 'The frame erases what is left.', ...(works(then) ? [leftover(then), ghost(then)] : [])].filter(Boolean).join(' '));
+  notice([clean(then) ? 'All photos are deleted, and no picture is left in the memory of the frame.' : i.photos || i.lost ? 'All photos are out of the list of the frame.' : 'The frame erases what is left.', ...(works(then) ? [leftover(then), ghost(then)] : [])].filter(Boolean).join(' '));
 });
 
 // ---------- settings ----------
