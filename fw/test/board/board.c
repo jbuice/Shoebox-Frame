@@ -79,6 +79,7 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
         EARLIER(W->until, END_STORY);
         EARLIER(W->cut_at, END_CUT);
         EARLIER(W->reset_at, END_RESET);
+        for (int i = 0; i < W->strikes; i++) EARLIER(W->strike[i].at, W->strike[i].end);
         if (wdt_on) { EARLIER(wdt_fed + WDT_US, END_WATCHDOG); EARLIER(idle_at + WDT_US, END_WATCHDOG); }
         if (W->crash_after && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, END_CRASH);
         W->now = stop;
@@ -221,8 +222,13 @@ static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
     burn(5 + n / 10);
+    bool cfg = at >= CFG_OFFSET && at < CFG_OFFSET + CFG_SIZE, index = at >= PHOTOS_OFFSET && at < PHOTOS_OFFSET + 0x10000, change = false;
+    if (W->chance_in && W->now >= W->chance_at && n >= 16 && (W->chance_in % 3 == 1 ? cfg : index)) {
+        change = W->chance_in < 3; if (!change && W->flash[at + W->chance / 8 % n] != 0xFF) W->flash[at + W->chance / 8 % n] ^= (uint8_t)(1 << W->chance % 8);
+        if (change || W->flash[at + W->chance / 8 % n] != 0xFF) W->chance_in = 0;
+    }
     memcpy(b, W->flash + at, n);
-    bool cfg = at >= CFG_OFFSET && at < CFG_OFFSET + CFG_SIZE;
+    if (change) b[W->chance / 8 % n] ^= (uint8_t)(1 << W->chance % 8);
     if (cfg && W->now >= W->cfg_from && W->now < W->cfg_to) return ESP_FAIL;
     if (W->flip_at && W->now >= W->flip_at && W->flip / 8 >= at && W->flip / 8 < at + n) { b[W->flip / 8 - at] ^= (uint8_t)(1 << W->flip % 8); if (!W->flip_stays) W->flip_at = 0; }
     if (W->bad_photo && W->now >= W->bad_from && W->now < W->bad_to && at >= PHOTOS_OFFSET + 0x10000) {
@@ -330,7 +336,6 @@ static void panel_bytes(const uint8_t *b, uint32_t n)
     }
     if (b[0] == 0x07) W->panel.asleep = true;
 }
-#define PHOTO_MARK 0x50000000u
 
 struct sim_spi { int cs, cmd_bits; spi_transaction_t *queued; uint64_t ends; };
 esp_err_t spi_bus_initialize(spi_host_device_t h, const spi_bus_config_t *c, int dma) { (void)h; (void)c; (void)dma; return ESP_OK; }
@@ -393,7 +398,7 @@ void gpio_deep_sleep_hold_dis(void) { }
 esp_err_t adc_oneshot_new_unit(const adc_oneshot_unit_init_cfg_t *c, adc_oneshot_unit_handle_t *o) { (void)c; *o = NULL; return ESP_OK; }
 esp_err_t adc_oneshot_del_unit(adc_oneshot_unit_handle_t u) { (void)u; return ESP_OK; }
 esp_err_t adc_oneshot_config_channel(adc_oneshot_unit_handle_t u, int ch, const adc_oneshot_chan_cfg_t *c) { (void)u; (void)ch; (void)c; return ESP_OK; }
-esp_err_t adc_oneshot_read(adc_oneshot_unit_handle_t u, int ch, int *raw) { (void)u; (void)ch; burn(30); if (!W->mv) return ESP_ERR_TIMEOUT; *raw = button_at(W->now) ? 0 : W->mv * 100 / 145; return ESP_OK; }
+esp_err_t adc_oneshot_read(adc_oneshot_unit_handle_t u, int ch, int *raw) { (void)u; (void)ch; burn(30); int mv = W->now >= W->low_from && W->now < W->low_to ? 3300 : W->mv; if (!mv) return ESP_ERR_TIMEOUT; *raw = button_at(W->now) ? 0 : mv * 100 / 145; return ESP_OK; }
 esp_err_t adc_cali_create_scheme_curve_fitting(const adc_cali_curve_fitting_config_t *c, adc_cali_handle_t *o) { (void)c; *o = NULL; return ESP_OK; }
 esp_err_t adc_cali_delete_scheme_curve_fitting(adc_cali_handle_t h) { (void)h; return ESP_OK; }
 esp_err_t adc_cali_raw_to_voltage(adc_cali_handle_t h, int raw, int *mv) { (void)h; *mv = raw; return ESP_OK; }
@@ -426,7 +431,7 @@ static uint8_t rx[65536]; static size_t rx_n;       // computer -> frame
 static size_t tx_full;                              // frame -> nobody
 static proto_parser_t heard;
 void (*computer)(void);
-uint8_t answer[4200]; int answer_len;
+uint8_t answer[4300]; int answer_len;
 static int answer_status = -1; static uint16_t answer_seq;
 bool usb_serial_jtag_is_connected(void) { return connected(); }
 esp_err_t usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t *c) { (void)c; return ESP_OK; }
@@ -437,7 +442,7 @@ int usb_serial_jtag_read_bytes(void *b, uint32_t n, TickType_t wait)
     while (!rx_n && W->now < end) wait_for(&rx_n, end);
     if (n > rx_n) n = (uint32_t)rx_n;
     memcpy(b, rx, n); memmove(rx, rx + n, rx_n - n); rx_n -= n;
-    if (n) burn(n);                                 // about 1 MB/s
+    if (n) wait_for(NULL, W->now + n);              // about 1 MB/s; the processor waits for it
     return (int)n;
 }
 static void got(void *ctx, const proto_frame_t *f) { (void)ctx; if (f->seq == answer_seq && f->len) { answer_status = f->payload[0]; answer_len = f->len - 1; memcpy(answer, f->payload + 1, (size_t)answer_len); ready(answer); } }
@@ -462,19 +467,31 @@ int ask(uint8_t type, const void *payload, int len)
     for (uint64_t end = W->now + 12 * SEC; answer_status < 0 && W->now < end && connected();) wait_for(answer, W->now + 100000 < end ? W->now + 100000 : end);
     return answer_status;
 }
-int upload(uint32_t number)
+static uint32_t picture(uint32_t number, uint8_t *p)         // the checksum
 {
-    static uint8_t p[30000]; uint8_t h[40], d[4 + 4096]; uint32_t x = number;
+    uint32_t x = number;
     for (int i = 0; i < 30000; i++) { x = x * 1664525u + 1013904223u; p[i] = (uint8_t)(x >> 24); }
     wr32(p, PHOTO_MARK + number);
-    uint32_t crc = crc32_update(0, p, 30000);
-    memset(h, 0, sizeof h); wr32(h, 30000); wr32(h + 4, crc); wr32(h + 12, number); h[18] = 1; h[19] = 'p'; wr16(h + 20, (uint16_t)number);
-    int s = ask(0x10, h, 22);
-    for (int o = 0; o < 30000 && !s; o += 4096) { int n = 30000 - o > 4096 ? 4096 : 30000 - o; wr32(d, (uint32_t)o); memcpy(d + 4, p + o, (size_t)n); s = ask(0x11, d, 4 + n); }
-    wr16(h, (uint16_t)number); wr32(h + 2, crc); wr32(h + 6, number);
-    return s ? s : ask(0x12, h, 10);
+    return crc32_update(0, p, 30000);
 }
-static void computer_task(void *arg) { (void)arg; while (!connected()) pause_us(100000); pause_us(200000); if (computer) computer(); }
+static uint8_t pixels[30000];
+int upload_end(uint32_t number)
+{
+    uint8_t h[10]; uint32_t crc = picture(number, pixels);
+    wr16(h, (uint16_t)number); wr32(h + 2, crc); wr32(h + 6, number);
+    int s = ask(0x12, h, 10);
+    return s == 0 && (answer_len != 8 || rd32(answer + 4) != crc) ? -2 : s;
+}
+int upload(uint32_t number)
+{
+    uint8_t h[80], d[4 + 4096]; char title[24]; int k = snprintf(title, sizeof title, "photo %u", (unsigned)number);
+    uint32_t crc = picture(number, pixels);
+    memset(h, 0, sizeof h); wr32(h, 30000); wr32(h + 4, crc); wr32(h + 12, number); h[18] = (uint8_t)k; memcpy(h + 19, title, (size_t)k); wr16(h + 19 + k, (uint16_t)number);
+    int s = ask(0x10, h, 21 + k);
+    for (int o = 0; o < 30000 && !s; o += 4096) { int n = 30000 - o > 4096 ? 4096 : 30000 - o; wr32(d, (uint32_t)o); memcpy(d + 4, pixels + o, (size_t)n); s = ask(0x11, d, 4 + n); }
+    return s ? s : upload_end(number);
+}
+static void computer_task(void *arg) { (void)arg; do { while (!connected()) pause_us(100000); pause_us(200000); } while (!connected()); if (computer) computer(); }
 
 // ---- sleep ----
 
@@ -581,13 +598,18 @@ static void power_on(void)
     W->panel.done = 0; W->panel.powered = W->panel.asleep = W->panel.hung = false; W->panel.reset = true;
 }
 
+static uint64_t enough;
+void run_until_asleep(uint64_t from, uint64_t until) { enough = from; run(until); enough = 0; }
 void run(uint64_t until)
 {
     W->until = until;
     while (W->now < until && !*W->error) {
         if (W->sleeping) {
             uint64_t t = W->wake_timer ? W->wake_timer : NEVER, b = W->wake_pin ? button_next(W->now, W->wake_level) : NEVER, w = t < b ? t : b;
-            if (W->cut_at > W->now && W->cut_at < w && W->cut_at < until) { W->now = W->cut_at + 1000; W->sleeping = false; W->causes = 0; power_on(); continue; }
+            uint64_t cut = W->cut_at > W->now ? W->cut_at : NEVER;      // a sleeping chip notices no reset by the USB lines, but the battery being taken out
+            for (int i = 0; i < W->strikes; i++) if (W->strike[i].end == END_CUT && W->strike[i].at > W->now && W->strike[i].at < cut) cut = W->strike[i].at;
+            if (cut < w && cut < until) { W->now = cut + 1000; W->sleeping = false; W->causes = 0; power_on(); continue; }
+            if (enough && w > enough) { if (W->now < enough) W->now = enough; return; }
             if (w >= until) { W->now = until; return; }
             W->now = w; W->sleeping = false; W->reason = ESP_RST_DEEPSLEEP;
             W->causes = (b <= t ? BIT(ESP_SLEEP_WAKEUP_GPIO) : 0) | (t <= b ? BIT(ESP_SLEEP_WAKEUP_TIMER) : 0);

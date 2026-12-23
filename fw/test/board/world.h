@@ -20,7 +20,7 @@ typedef struct { uint64_t at; uint32_t photo; bool host; } picture_t; // a compl
 typedef struct {
     uint64_t now, until;               // microseconds since the story began
     // what the story decides
-    struct { uint64_t from, to; int kind; } cable[16];
+    struct { uint64_t from, to; int kind; } cable[64];
     struct { uint64_t from, to; } press[4096];
     int cables, presses;
     int mv;                            // battery; 0 = cannot be measured
@@ -30,11 +30,15 @@ typedef struct {
     uint64_t pin_from, pin_to;         // ... and the button cannot
     uint64_t crash_after, crash_from, crash_to;      // every start in this time crashes after so many microseconds
     uint64_t cut_at, reset_at;         // the battery is taken out for a moment; a hard reset by the USB lines
+    struct { uint64_t at; int end; } strike[64]; int strikes;                // more of these (END_CUT, END_RESET, END_CRASH), sorted by time
+    uint64_t low_from, low_to;         // in this time the battery has 3.3 V
     uint64_t bad_from, bad_to;         // in this time ...
     uint32_t bad_photo;                // ... the picture with this number cannot be read
     uint64_t cfg_from, cfg_to;         // ... and in this time no byte of the settings
     uint64_t flip_at; uint32_t flip;   // one wrong bit (its number in the flash chip): at the next read of this place after that time ...
     bool flip_stays;                   // ... or at every read
+    int chance_in; uint64_t chance_at; uint32_t chance;    // one wrong bit wherever the next read after that time takes place: 1 in the settings, 2 in the photo index;
+                                       // 3: a written bit of the index has changed for good, 4: the same in the settings
     bool verbose;
     // the chip
     int reason; uint32_t causes;
@@ -56,6 +60,7 @@ typedef struct {
     bool sleeping;                     // now
     uint32_t wear[0x1000000 / 0x1000];
     char error[200];                   // something that must never happen, whatever the story is
+    uint8_t own[65536];                // what a story wants to remember over the starts of the frame
     uint8_t flash[0x1000000];
 } world_t;
 extern world_t *W;
@@ -65,6 +70,7 @@ extern world_t *W;
 #define DAY (24 * HOUR)
 void world_new(void);                  // a frame with our software, confirmed, nothing stored, full battery; it starts at time 0
 void run(uint64_t until);              // may be continued only if the frame sleeps then: what a running program knows is lost at the end
+void run_until_asleep(uint64_t from, uint64_t until);      // until it sleeps at or after the first time; W->sleeping is false if it does not before the second
 void world_keep(int slots);            // remember this moment, with so many photo slots, ...
 void world_back(void);                 // ... and return to it
 void press(uint64_t at, uint64_t for_us);
@@ -72,8 +78,10 @@ void plug(uint64_t from, uint64_t to, int kind);
 extern void (*computer)(void);         // what the computer does each time it has recognised the frame; may block
 
 // for the computer: one request, its answer in answer[]. The status byte, or -1 without any answer
-extern uint8_t answer[4200]; extern int answer_len;
+extern uint8_t answer[4300]; extern int answer_len;
 int ask(uint8_t type, const void *payload, int len);
 void pause_us(uint64_t us);
 bool connected(void);
-int upload(uint32_t number);           // photo with this number in its first bytes; the status
+int upload(uint32_t number);           // photo with this number in its first bytes, title "photo <number>"; the status
+int upload_end(uint32_t number);       // only the end of it, once more: 0 = it is on the frame
+#define PHOTO_MARK 0x6A000000u         // + number: the first four bytes of a picture. The pages of the frame begin with white: 0x55555555
