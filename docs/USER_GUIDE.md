@@ -107,6 +107,7 @@ most. If its screen does not answer three times in a row, it draws only when you
 | "The frame cannot read 1 photo in its memory" | Open "On the frame". Delete the photo that is marked as damaged there and send it again. If none is marked, there is nothing to do. |
 | "The frame cannot read one of its photos, so it cannot say whether the photos marked here are on it already" | They were not sent, so that nothing is stored twice. Wait a minute, then click "Send" again. If the message comes back: "On the frame" → delete the photo that is marked as damaged, then click "Send" again. |
 | "The screen of the frame has not answered several times" | Press the button on the frame once. If the message comes back, ask the person who gave you the frame. |
+| "The frame could not save the settings" | The old ones stay as they are. Click "Save settings" once more. |
 | "The settings of the frame cannot be read or saved" | Settings → "Reset the settings". The photos are not affected. |
 | "The frame is in use by another window" | Close other windows with this page. |
 | The computer was asleep | Press the button on the frame once. |
