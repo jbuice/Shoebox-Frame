@@ -1,0 +1,218 @@
+# 2026-12-23T02:02:20Z commit e5a64cb, unit AA:BB:CC:DD:EE:FF, original software on it (compared byte for byte before)
+## 1. A first installation whose program crashes before it has proved itself (bench build "bad")
+$ ppflash.mjs install BACKUP --app fw/build-bad/picpak_family.bin --stay
+MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+  2 %  7.9 s
+  100 %  10.9 s
+install done, 1.1.0-bench2 27e9d70c5, 10.9 s
+exit 0
+$ ppflash.mjs bootlog 3.5
+---- start-up log
+ESP-ROM:esp32c3-api1-20210207
+Build:Feb  7 2021
+rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+Saved PC:0x4004c51e
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fcd5830,len:0x1328
+load:0x403cbf10,len:0xbd8
+load:0x403ce710,len:0x3178
+entry 0x403cbf1a
+I (15) boot: ESP-IDF v5.5-1-g6db2b696 2nd stage bootloader
+I (15) boot: compile time Aug  5 2026 14:09:59
+I (16) boot: chip revision: v0.4
+I (16) boot: efuse block revision: v1.3
+I (16) boot.esp32c3: SPI Speed      : 80MHz
+I (16) boot.esp32c3: SPI Mode       : DIO
+I (16) boot.esp32c3: SPI Flash Size : 32MB
+I (16) boot: Enabling RNG early entropy source...
+I (16) boot: Partition Table:
+I (16) boot: ## Label            Usage          Type ST Offset   Length
+I (17) boot:  0 nvs              WiFi data        01 02 00009000 00040000
+I (17) boot:  1 otadata          OTA data         01 00 00049000 00002000
+I (17) boot:  2 phy_init         RF data          01 01 0004b000 00001000
+I (17) boot:  3 ota_0            OTA app          00 10 00050000 00180000
+I (18) boot:  4 ota_1            OTA app          00 11 001d0000 00180000
+I (18) boot:  5 storage          Unknown data     01 06 00350000 01cb0000
+I (18) boot: End of partition table
+I (49) esp_image: segment 0: paddr=001d0020 vaddr=3c020020 size=08248h ( 33352) map
+I (54) esp_image: segment 1: paddr=001d8270 vaddr=3fc8be00 size=01724h (  5924) load
+I (56) esp_image: segment 2: paddr=001d999c vaddr=40380000 size=0667ch ( 26236) load
+I (61) esp_image: segment 3: paddr=001e0020 vaddr=42000020 size=1795ch ( 96604) map
+I (77) esp_image: segment 4: paddr=001f7984 vaddr=4038667c size=055e4h ( 21988) load
+I (81) esp_image: segment 5: paddr=001fcf70 vaddr=50000000 size=00134h (   308) load
+I (81) esp_image: segment 6: paddr=001fd0ac vaddr=50000138 size=00098h (   152) load
+I (82) esp_image: segment 7: paddr=001fd14c vaddr=500001f8 size=00020h (    32) load
+I (86) boot: Loaded app from partition at offset 0x1d0000
+I (86) boot: Disabling RNG early entropy source...
+I (86) cpu_start: Unicore app
+I (95) cpu_start: Pro cpu start user code
+I (95) cpu_start: cpu freq: 160000000 Hz
+I (95) app_init: Application information:
+I (95) app_init: Project name:     picpak_family
+I (95) app_init: App version:      1.1.0-bench2
+I (95) app_init: ELF file SHA256:  27e9d70c5...
+I (95) app_init: ESP-IDF:          v5.5.7
+I (95) efuse_init: Min chip rev:     v0.3
+I (95) efuse_init: Max chip rev:     v1.99 
+I (95) efuse_init: Chip rev:         v0.4
+I (96) heap_init: Initializing. RAM available for dynamic allocation:
+I (96) heap_init: At 3FC8E470 len 00031B90 (198 KiB): RAM
+I (96) heap_init: At 3FCC0000 len 0001C710 (113 KiB): Retention RAM
+I (96) heap_init: At 3FCDC710 len 00002950 (10 KiB): Retention RAM
+I (96) heap_init: At 50000218 len 00001DC0 (7 KiB): RTCRAM
+I (97) spi_flash: detected chip: mxic
+W (97) spi_flash: Detected flash size > 16 MB, but access beyond 16 MB is not supported for this flash model yet.
+I (97) spi_flash: flash io: dio
+I (98) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+I (98) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+I (98) main_task: Started on CPU0
+I (98) main_task: Calling app_main()
+bench: a bad update, crashes before it is confirmed
+abort() was called at PC 0x42006709 on core 0
+Core  0 register dump:
+MEPC    : 0x40383e66  RA      : 0x40383e2a  SP      : 0x3fc90d90  GP      : 0x3fc8c600  
+TP      : 0x3fc90e60  T0      : 0x37363534  T1      : 0x7271706f  T2      : 0x33323130  
+S0/FP   : 0x3fc90dcc  S1      : 0x3fc90dcc  A0      : 0x3fc90dcc  A1      : 0x3fc90dae  
+A2      : 0x00000000  A3      : 0x3fc90df9  A4      : 0x00000001  A5      : 0x3fc8e000  
+A6      : 0x7a797877  A7      : 0x76757473  S2      : 0x3fc90db0  S3      : 0x00000000  
+S4      : 0x00000000  S5      : 0x00000000  S6      : 0x00000000  S7      : 0x00000000  
+S8      : 0x00000000  S9      : 0x00000000  S10     : 0x00000000  S11     : 0x00000000  
+T3      : 0x6e6d6c6b  T4      : 0x6a696867  T5      : 0x66656463  T6      : 0x62613938  
+MSTATUS : 0x00001881  MTVEC   : 0x40380001  MCAUSE  : 0x00000002  MTVAL   : 0x00000000  
+MHARTID : 0x00000000  
+Stack memory:
+3fc90d90: 0x3fc90e60 0x4005890e 0x3fc90dcc 0x403894d8 0x3fc8e000 0x00000000 0x00000001 0x00000030
+3fc90db0: 0x30303234 0x39303736 0x00000000 0x3fc8caa4 0x3fc90db0 0x3fc8cac0 0x3fc90dac 0x726f6261
+3fc90dd0: 0x20292874 0x20736177 0x6c6c6163 0x61206465 0x43502074 0x34783020 0x36303032 0x20393037
+3fc90df0: 0x63206e6f 0x2065726f 0x00000030 0xffff0000 0x00000000 0x00000000 0x3fc8e000 0x4200670c
+3fc90e10: 0x3c0227a8 0x00000062 0x3c022000 0x420171bc 0x00000000 0x00003a98 0x00000001 0x00000001
+3fc90e30: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+3fc90e50: 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0x00000150
+3fc90e70: 0x3fc90d80 0x00000068 0x3fc8d700 0x3fc8d700 0x3fc90e70 0x3fc8d6f8 0x00000018 0x00000000
+3fc90e90: 0x00000000 0x3fc90e70 0x00000000 0x00000001 0x3fc8ec6c 0x6e69616d 0x00000000 0x00000000
+3fc90eb0: 0x00000000 0x3fc90e60 0x00000001 0x00000000 0x00000000 0x00000000 0x00000058 0x3fc8e160
+3fc90ed0: 0x3fc8e1c8 0x3fc8e230 0x00000000 0x00000000 0x00000001 0x00000000 0x00000000 0x00000000
+3fc90ef0: 0x42004fd2 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+3fc90f10: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+3fc90f30: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+3fc90f50: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+3fc90f70: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+3fc90f90: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+3fc90fb0: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000600 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc90fd0: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc90ff0: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc91010: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc91030: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc91050: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc91070: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc91090: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc910b0: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc910d0: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc910f0: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc91110: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc91130: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc91150: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+3fc91170: 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5
+ELF file SHA256: 27e9d70c5
+Rebooting...
+ESP-ROM:esp32c3-api1-20210207
+Build:Feb  7 2021
+rst:0xc (RTC_SW_CPU_RST),boot:0xd (SPI_FAST_FLASH_BOOT)
+Saved PC:0x40383f66
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fcd5830,len:0x1328
+load:0x403cbf10,len:0xbd8
+load:0x403ce710,len:0x3178
+entry 0x403cbf1a
+I (15) boot: ESP-IDF v5.5-1-g6db2b696 2nd stage bootloader
+I (15) boot: compile time Aug  5 2026 14:09:59
+I (15) boot: chip revision: v0.4
+I (15) boot: efuse block revision: v1.3
+I (16) boot.esp32c3: SPI Speed      : 80MHz
+I (16) boot.esp32c3: SPI Mode       : DIO
+I (16) boot.esp32c3: SPI Flash Size : 32MB
+I (16) boot: Enabling RNG early entropy source...
+I (16) boot: Partition Table:
+I (16) boot: ## Label            Usage          Type ST Offset   Length
+I (17) boot:  0 nvs              WiFi data        01 02 00009000 00040000
+I (17) boot:  1 otadata          OTA data         01 00 00049000 00002000
+I (17) boot:  2 phy_init         RF data          01 01 0004b000 00001000
+I (17) boot:  3 ota_0            OTA app          00 10 00050000 00180000
+I (18) boot:  4 ota_1            OTA app          00 11 001d0000 00180000
+I (18) boot:  5 storage          Unknown data     01 06 00350000 01cb0000
+I (18) boot: End of partition table
+I (49) esp_image: segment 0: paddr=00050020 vaddr=3c120020 size=3bef0h (245488) map
+I (88) esp_image: segment 1: paddr=0008bf18 vaddr=3fc96e00 size=02af8h ( 11000) load
+I (90) esp_image: segment 2: paddr=0008ea18 vaddr=40380000 size=01600h (  5632) load
+I (92) esp_image: segment 3: paddr=00090020 vaddr=42000020 size=11600ch (1138700) map
+I (273) esp_image: segment 4: paddr=001a6034 vaddr=40381600 size=157a4h ( 87972) load
+I (290) esp_image: segment 5: paddr=001bb7e0 vaddr=50000000 size=00034h (    52) load
+I (290) esp_image: segment 6: paddr=001bb81c vaddr=50000038 size=00070h (   112) load
+I (297) boot: Loaded app from partition at offset 0x50000
+I (298) boot: Disabling RNG early entropy source...
+I (298) cpu_start: Unicore app
+I (362) cpu_start: Pro cpu start user code
+I (362) cpu_start: cpu freq: 160000000 Hz
+I (362) app_init: Application information:
+I (362) app_init: Project name:     PicPak
+I (362) app_init: App version:      V1.1.21
+I (362) app_init: Compile time:     Aug 12 2026 17:07:16
+I (362) app_init: ELF file SHA256:  26624528d...
+I (362) app_init: ESP-IDF:          v5.5-1-g6db2b696
+I (362) efuse_init: Min chip rev:     v0.3
+I (363) efuse_init: Max chip rev:     v1.99 
+I (363) efuse_init: Chip rev:         v0.4
+I (363) heap_init: Initializing. RAM available for dynamic allocation:
+I (363) heap_init: At 3FCA6930 len 000196D0 (101 KiB): RAM
+I (363) heap_init: At 3FCC0000 len 0001C710 (113 KiB): Retention RAM
+I (363) heap_init: At 3FCDC710 len 00002950 (10 KiB): Retention RAM
+I (364) heap_init: At 500000A8 len 00001F30 (7 KiB): RTCRAM
+I (364) spi_flash: detected chip: t25s256
+I (364) spi_flash: flash io: dio
+I (365) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+I (365) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+I (366) coexist: coex firmware version: 831ec70
+I (366) coexist: coexist rom version 9387209
+I (367) main_task: Started on CPU0
+I (367) main_task: Calling app_main()
+LSM6DS3TRC_GetChipID buff=0x6a
+----
+held in the loader: {"mac":"AA:BB:CC:DD:EE:FF","kind":"stock"}
+exit 0
+## 2. The installation is cut off by a hard reset at five moments; after each the original software starts and USB and loader are reachable (start-up logs shortened)
+$ ppflash.mjs install BACKUP --cut 0x4f000:erase
+MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+  RESET while 0x4f000 is written (erase), 6.1 s
+  stopped as intended (The frame does not answer.)
+rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+I (267) boot: Loaded app from partition at offset 0x50000
+I (332) app_init: Project name:     PicPak
+I (332) app_init: App version:      V1.1.21
+I (332) app_init: ELF file SHA256:  26624528d...
+USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
+exit 0
+$ ppflash.mjs install BACKUP --cut 0x1d0000:erase
+MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+  RESET while 0x1d0000 is written (erase), 7.3 s
+  stopped as intended (The frame does not answer.)
+rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+I (268) boot: Loaded app from partition at offset 0x50000
+I (332) app_init: Project name:     PicPak
+I (332) app_init: App version:      V1.1.21
+I (332) app_init: ELF file SHA256:  26624528d...
+USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
+exit 0
+$ ppflash.mjs install BACKUP --cut 0x1d0000:0.1
+MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+  RESET while 0x1d0000 is written (0.1), 8.7 s
+  stopped as intended (The frame does not answer.)
+FAILED: Failed to open serial port: test unit not connected
+exit 1
+$ ppflash.mjs install BACKUP --cut 0x1d0000:0.9
+FAILED: Failed to open serial port: test unit not connected
+exit 1
+$ ppflash.mjs install BACKUP --cut 0x4a000:erase
+FAILED: Failed to open serial port: test unit not connected
+exit 1

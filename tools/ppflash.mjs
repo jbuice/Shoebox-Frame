@@ -9,7 +9,7 @@ const HELP = `Flash access to the test unit, with the very same code as the page
   ppflash.mjs install BACKUP.bin           first installation next to the original software
   ppflash.mjs update                       new program into the unused half
   ppflash.mjs restore-stock BACKUP.bin     everything back to the copy, byte for byte
-  ppflash.mjs bootlog [SECONDS]            restart, print the log, then hold the frame in the loader
+  ppflash.mjs bootlog [SECONDS]            restart, print the log (2 s), then hold the frame in the loader
   ppflash.mjs run                          restart
 
   --app FILE   another program than fw/prebuilt/ (bench builds)       --stay   hold the frame in the loader at the end
@@ -37,28 +37,27 @@ const port = new BridgePort(), f = new Flasher(port, { manifest: { ...manifest, 
 let shown = 0; const progress = p => { if (p === 1 || Date.now() - shown > 10000) { shown = Date.now(); say(`  ${(100 * p).toFixed(0)} %  ${secs()}`); } };
 const state = () => ({ mac: f.mac, kind: f.kind, layout: f.layout, records: f.records, receipt: f.receipt });
 
-/** Restart and listen; then hold the frame in the loader before the original software switches USB off. */
-async function bootlog(seconds) {
-  let text = ''; port.tap = b => { text += b.toString('latin1'); }; if (!port.readable) await port.open(); await port.bridge.call('cut'); await sleep(seconds * 1000); port.tap = null; await port.close().catch(() => {});
-  say('---- start-up log\n' + text.replace(/[^\x20-\x7e\n]/g, '').replace(/\n+/g, '\n').trim() + '\n----');
-  return text;
-}
-async function hold() {   // the port may be away for a moment
-  for (let i = 0; ; i++) try { const g = new Flasher(port, f.pkg); await g.open(ALLOWED); return g; } catch (e) { await port.close().catch(() => {}); if (i === 15) throw e; await sleep(200); }
+const listen = () => { let text = ''; port.tap = b => { text += b.toString('latin1'); }; return () => { port.tap = null; say('---- start-up log\n' + text.replace(/[^\x20-\x7e\n]/g, '').replace(/\n+/g, '\n').trim() + '\n----'); }; };
+/** Take the frame into the loader and leave it there. Quickly: the original software switches USB off after a few seconds, and
+ *  then only its button brings it back. */
+async function hold() {
+  for (let i = 0; ; i++) try { const g = new Flasher(port, f.pkg); await g.open(ALLOWED); say('USB and loader reachable:', JSON.stringify({ kind: g.kind, layout: g.layout, records: g.records })); await g.transport.disconnect(); return; } catch (e) { await port.close().catch(() => {}); if (i === 40) throw e; await sleep(100); }
 }
 let failed = 0;
 try {
-  if (cmd === 'bootlog') { await bootlog(Number(args[0] || 3)); const g = await hold(); say('held in the loader:', JSON.stringify({ mac: g.mac, kind: g.kind })); await g.transport.disconnect(); }
+  if (cmd === 'bootlog') { await port.open(); const end = listen(); await port.bridge.call('cut'); await sleep(Number(args[0] || 2) * 1000); end(); await port.close(); await hold(); }
   else {
     await f.open(ALLOWED); say('MAC checked:', f.mac, '·', f.kind, '·', f.layout);
-    let hit = false;
+    let hit = false, end;
     if (cut) {
       const [where, part] = cut.split(':'), write = f.loader.writeFlash.bind(f.loader);
       f.loader.writeFlash = o => {
         if (o.fileArray[0].address !== Number(where) || hit) return write(o);
-        const now = () => { if (!hit) { hit = true; say(`  RESET while 0x${Number(where).toString(16)} is written (${part}), ${secs()}`); port.bridge.call('cut'); } };
-        if (part === 'erase') setTimeout(now, 25);
-        return write({ ...o, reportProgress: (i, done, total) => { o.reportProgress?.(i, done, total); if (part !== 'erase' && total && done / total >= Number(part)) now(); } });
+        return new Promise((yes, no) => {
+          const now = async () => { if (hit) return; hit = true; say(`  RESET while 0x${Number(where).toString(16)} is written (${part}), ${secs()}`); end = listen(); await port.bridge.call('cut'); no(new Error('cut')); };
+          if (part === 'erase') setTimeout(now, 25);
+          write({ ...o, reportProgress: (i, done, total) => { o.reportProgress?.(i, done, total); if (part !== 'erase' && total && done / total >= Number(part)) now(); } }).then(yes, e => hit || no(e));
+        });
       };
     }
     try {
@@ -72,8 +71,8 @@ try {
       if (cut) { say('the cut did not happen: nothing was written there'); failed = 1; } else say(`${cmd} done${cmd === "install" || cmd === "update" ? `, ${info.version} ${info.build}` : ""}, ${secs()}`);
     } catch (e) {
       if (!hit) throw e;
-      say(`  stopped as intended (${e.message})`); await sleep(300); await f.transport.disconnect().catch(() => {}); await port.close().catch(() => {});
-      await bootlog(3); const g = await hold(); say('USB and loader reachable:', JSON.stringify({ kind: g.kind, layout: g.layout, records: g.records })); await g.transport.disconnect(); process.exitCode = 0; port.bridge.stop(); process.exit(0);
+      await sleep(cmd === 'update' ? 2500 : 1500); end(); await f.transport.disconnect().catch(() => {}); await port.close().catch(() => {});
+      await hold(); port.bridge.stop(); process.exit(0);
     }
     if (stay) await f.transport.disconnect(); else await f.finish();
   }

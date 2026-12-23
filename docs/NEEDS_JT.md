@@ -2,9 +2,10 @@
 
 Please write the answer under each item. Nothing here blocks the build; the test unit has our software on it.
 
-## 1. (closed) Press the button on the sleeping test frame
-Asked 2026-12-22 22:30 UTC, because my first reset had started the original software, which switched USB off. The frame came
-back at 22:32 UTC. No action needed.
+## 1. OPEN: press the button on the test frame once (cable stays plugged in)
+Asked 2026-12-23 02:05 UTC. During a test that cuts off an installation, the frame started its original software, exactly as it
+should, and that software then switched USB off and went to sleep. Nothing is broken. One short press wakes it; a watcher on this
+computer (`tools/catch.sh`) then takes over by itself. The tool has been changed so that this cannot happen again the same way.
 
 ## 2. Is the picture right? (mostly answered by your two photos, 2 minutes left)
 `jt_photo_bars.jpg` and `jt_photo_welcome.jpg` settle the main points: right way up, not mirrored, black, white, yellow and red
