@@ -1,0 +1,24 @@
+# 2026-12-23T02:10:45Z commit 833c9fe, app 4daad710b490b1fd, page ee588894545bd221
+$ fw/test/run.sh
+clock ok
+rules ok
+proto ok
+  wear after 240 times upload, empty, restart: slots 40..40 erases
+  wear after 600 uploads: slots 99..100 erases, index 37..38
+store ok
+radio check ok
+schedule ok
+  732 power cuts survived
+  51 reads of the start-up scan failed one at a time: 51 mounts refused, no photo lost
+  51 reads of the start-up scan disturbed one at a time: 0 mounts refused, no photo lost
+  180 runs with one failing flash access each: nothing lost, nothing half cleared
+  a deleted photo leaves no bytes behind, its neighbours are untouched
+store faults ok
+  1776 power cuts survived
+  1776 power cuts survived
+  2292 power cuts survived
+ALL HOST TESTS PASSED
+
+real	0m8.443s
+user	0m27.900s
+sys	0m0.521s

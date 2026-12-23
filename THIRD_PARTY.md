@@ -1,10 +1,15 @@
 # Licences
 
 This project is MIT licensed (see LICENSE), except the files listed here. Full texts are in `licenses/`.
+`licenses/NOTICES.txt` is the complete set of notices for the program and the page and is contained in the page. `tools/make_notices.py`
+puts it together from the link audit of the shipped program, the Rust crates in `Cargo.lock` and the npm packages that are really
+bundled; it stops if a component has no notice, and `check` fails if the file is out of date.
 
 ## Firmware
 - `fw/main/epd.c`, `fw/main/epd.h`: Mozilla Public License 2.0. Derived from open-picpak, Copyright (c) 2026 Jan-Stefan
-  Janetzky. The source is in this repository; anyone who receives the firmware may have these files under the MPL.
+  Janetzky. Whoever receives the firmware gets it inside `picpak.html`, and the page contains exactly these two source files:
+  "Software" → "About this page", as downloads. `web/build.mjs` copies them from `fw/main/`, and the test
+  "M9 the source text" compares the download with the compiled files byte for byte. They may be used under the MPL.
 - `fw/main/font8x8.h`: public domain (Daniel Hepper, after Marcel Sondaar / IBM).
 - ESP-IDF v5.5.7, Copyright (c) Espressif Systems: Apache License 2.0. It contains FreeRTOS (MIT, Copyright (c) Amazon.com,
   Inc.), newlib (BSD style licences) and TLSF (BSD, Copyright (c) 2006-2016 Matthew Conte).

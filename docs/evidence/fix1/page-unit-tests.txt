@@ -1,0 +1,65 @@
+# 2026-12-23T02:10:45Z commit 833c9fe, app 4daad710b490b1fd, page ee588894545bd221
+$ web/test/run.sh
+✔ HEIC equals the libheif result, rotation property included (276.293088ms)
+✔ damaged HEIC files give an error, not a crash (230.409337ms)
+✔ M7 the size is known before anything is decoded, and too big is refused (6.422244ms)
+✔ M7 damaged files: bounded work, never an unexpected error (401.62503ms)
+✔ M7 a wrong size in the header does not reach the page, and the decoder can never take more than 1 GiB (17.206598ms)
+✔ M7 slow jobs: ready first, one at a time, stopped when they hang, then a new worker (182.944561ms)
+✔ date taken (0.474256ms)
+✔ faces: same place as the reference run of the network (650.836848ms)
+✔ crop: always inside the picture, right shape (1.359828ms)
+✔ N1 without faces the crop is in the middle (13.450249ms)
+✔ automatic crop keeps faces in view (0.561043ms)
+✔ face boxes turn with the picture (0.266ms)
+✔ frame format: 2 bits per pixel, left pixel in the top bits, bottom row first (48.344251ms)
+✔ turned pictures land where a turned frame shows them (317.644121ms)
+✔ pure ink colours stay pure with every method (249.228765ms)
+✔ average brightness is kept for greys (175.349582ms)
+✔ impossible colours (blue, green) do not leave streaks (42.939839ms)
+✔ no line of another colour along the edges (43.177464ms)
+✔ sliders (0.715371ms)
+✔ the preview is drawn from the packed bytes (30.484005ms)
+✔ CRC32 and MD5 agree with other implementations (44.458562ms)
+✔ frames equal those of the Python client (78.228751ms)
+✔ parser: any split, log text in between, damaged frames (19.340346ms)
+✔ upload, read back, refusal, lost connection (250.187553ms)
+✔ M2 every photo arrives exactly once, whatever gets lost (920.722918ms)
+✔ M2 a deletion whose answer got lost counts as done, a wrong id does not (67.279132ms)
+✔ M2 answers that cannot be right are refused (651.995182ms)
+✔ M2 half an answer does not swallow the next one (43.131431ms)
+✔ text is cut at whole characters (0.537445ms)
+✔ time zone and next daylight saving change (657.256ms)
+✔ update records: the bytes the original software itself wrote, and the rules of the loader (8.396758ms)
+✔ partition table: only the two known ones, intact (20.911472ms)
+✔ programs are checked like the chip does it (8.021137ms)
+✔ B1 a saved copy: complete, startable, and of this very frame (291.027507ms)
+✔ the receipt on the frame (0.462249ms)
+✔ B3 first installation, cut at any moment (original in half 0) (2832.344774ms)
+ℹ 12 moments
+✔ B3 first installation, cut at any moment (original in half 1) (2967.508393ms)
+ℹ 12 moments
+✔ B3 update, cut at any moment (first update) (590.971145ms)
+ℹ 10 moments
+✔ B3 update, cut at any moment (second update) (565.602884ms)
+ℹ 10 moments
+✔ B3 first installation, cut at any moment: something always starts (3119.828269ms)
+✔ B3 update that brings another loader, cut at any moment: something always starts (491.133897ms)
+✔ B3 a version that does not prove itself gives way to the one before (628.408538ms)
+✔ B3 an update while the last version is still on trial never touches the good one (718.643447ms)
+✔ B3 going back, cut at any moment: after one installation (10535.486113ms)
+ℹ 24 moments
+✔ B3 going back, cut at any moment: after an update (16876.020484ms)
+ℹ 42 moments
+✔ B3 going back, cut at any moment: original ran from the second half (10605.076041ms)
+ℹ 24 moments
+✔ B3 going back, cut at any moment: only one original program (16971.785579ms)
+ℹ 42 moments
+✔ B1 going back only with the right copy (581.366302ms)
+✔ B1 no installation without a fitting copy (406.577958ms)
+✔ B2 another frame on the same connection is never written to (863.291275ms)
+ALL PAGE UNIT TESTS PASSED
+
+real	0m17.348s
+user	1m6.520s
+sys	0m2.117s

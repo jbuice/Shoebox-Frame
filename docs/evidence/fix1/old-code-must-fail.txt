@@ -1,0 +1,74 @@
+# 2026-12-23T02:10:45Z commit 833c9fe, app 4daad710b490b1fd, page ee588894545bd221
+$ tests/on_old_code.sh firmware installer page
+== firmware
+B4 a failed read while mounting must not make photos look free
+   old code fails: Assertion `s.count == 0 && s.slots == 0' failed.
+   new code passes
+B4 a disturbed read (wrong data, no error) while mounting
+   old code fails: Assertion `s.count == 5 && st_id_at(&s, 0) == id[3]' failed.
+   new code passes
+B4 a flash error during normal work
+   old code fails: Assertion `left == 0 || left == 5' failed.
+   new code passes
+M6 deleting erases the picture
+   old code fails: Assertion `!traces(2) && traces(1) && traces(3)' failed.
+   new code passes
+AS EXPECTED: the tests catch the old code
+== installer
+B3 first installation, cut at any moment \(original in half 0
+   old code fails: power lost: erase at 0x50000: PicPakV9.9.1 starts
+   new code passes
+B3 first installation, cut at any moment \(original in half 1
+   old code fails: power lost: erase at 0x1d0000: picpak_family1 starts
+   new code passes
+B3 first installation, cut at any moment: something
+   old code fails: power lost: erase at 0x8000: nothing starts any more
+   new code passes
+B3 update that brings another loader
+   old code fails: power lost: erase at 0x0: nothing starts any more
+   new code passes
+B3 an update while the last version is still on trial
+   old code fails: power lost: erase at 0x50000
+   new code passes
+B3 a version that does not prove itself
+   old code fails: failed first installation + actual - expected + 'picpak_family' - 'PicPak
+   new code passes
+B3 going back, cut at any moment: after an update
+   old code fails: power lost: erase at 0x100000: loader or partition table touched
+   new code passes
+B1 going back only with the right copy
+   old code fails: Missing expected rejection.
+   new code passes
+B1 no installation without a fitting copy
+   old code fails: Missing expected rejection.
+   new code passes
+B2 another frame on the same connection
+   old code fails: Missing expected rejection.
+   new code passes
+AS EXPECTED: the tests catch the old code
+== page
+B1 the save dialog fails
+   old code fails: no file was saved, so nothing can be installed: The copy "picpak-original-020000000001.bin" was saved and checked. Keep it in a safe place. Now you can install the new so
+   new code passes
+B1 the browser blocks the download
+   old code fails: a download that nobody has checked does not count: The copy "picpak-original-020000000001.bin" was saved and checked. Keep it in a safe place. Now you can install the new
+   new code passes
+B1 a file that only looks like a copy
+   old code fails: blank with the right first bytes: This is the right copy. Now you can install the new software.
+   new code passes
+B2 unplugged while the question is open
+   old code fails: nothing was written to the other frame
+   new code passes
+B2 delete all, while
+   old code fails: the other frame keeps its photos (0)
+   new code passes
+B2 not an ESP32-C3
+   old code fails: nothing written, no register touched (1): This is not a PICPAK frame (chip: ESP32-S3). Nothing was changed.
+   new code passes
+B2 what is remembered
+   old code fails: for the second frame the photo is not marked as sent
+   new code passes
+B2 an unknown frame
+   old code fails: nothing was changed on it, not even its clock (1)
+   new code passes
+AS EXPECTED: the tests catch the old code

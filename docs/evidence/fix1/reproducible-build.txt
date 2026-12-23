@@ -1,3 +1,5 @@
+# 2026-12-23T02:10:45Z commit 833c9fe, app 4daad710b490b1fd, page ee588894545bd221
+$ fw/build.sh compare
 4daad710b490b1fdab3e48db27685d737ecbb23fc326ffafc4463b176514675f  one/build/picpak_family.bin
 4daad710b490b1fdab3e48db27685d737ecbb23fc326ffafc4463b176514675f  two/build/picpak_family.bin
 4daad710b490b1fdab3e48db27685d737ecbb23fc326ffafc4463b176514675f  prebuilt/picpak_family.bin
@@ -6,3 +8,12 @@ two independent clean builds are identical to prebuilt/
 real	0m38.112s
 user	4m10.101s
 sys	0m47.746s
+
+$ web/heic-wasm/build.sh check
+    Finished `release` profile [optimized] target(s) in 9.01s
+identical to assets/heic.wasm
+18b1c99c6a76f3edc82e9d8ec8bd65041988421ead9cec49b3526fbbd2e71199  heic.wasm
+
+$ convert_yunet.py face_detection_yunet_2023mar.onnx yunet.bin && cmp yunet.bin web/assets/yunet.bin
+53104 weights
+identical
