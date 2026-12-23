@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: MIT
+/** The waiting line for everything that unpacks a photo: one piece of work at a time, for the whole page. `next`: right after the one that is running,
+ *  before all that wait, for the photo that somebody is looking at. Work in the line must not wait for other work in it. */
+export class Line {
+  constructor() { this.waiting = []; this.busy = false; }
+  run(work, next = false) { return new Promise((yes, no) => { this.waiting[next ? 'unshift' : 'push'](async () => { try { yes(await work()); } catch (e) { no(e); } }); this._go(); }); }
+  async _go() { if (this.busy) return; this.busy = true; for (let work; (work = this.waiting.shift());) await work(); this.busy = false; }
+}
+
 // Slow work off the main thread, one job at a time. A job that takes too long or crashes ends with its worker; the next one gets
 // a new worker. Nothing slow is ever repeated on the main thread: the page must stay usable whatever the file is.
 export class Jobs {
@@ -25,6 +33,7 @@ export class Jobs {
     });
     this.last = job.catch(() => {}); return job;
   }
-  async heic(file) { try { return await this.run({ type: 'heic', file }, [file.buffer]); } catch (e) { throw new Error('This iPhone photo could not be opened (' + e.message + ').'); } }
+  /** Its worker ends with it: only that gives the decoder's memory back at once, up to half a gigabyte, before the next photo wants as much. */
+  async heic(file) { try { return await this.run({ type: 'heic', file }, [file.buffer]); } catch (e) { throw new Error('This iPhone photo could not be opened (' + e.message + ').'); } finally { this.last.then(() => this.worker?.end(new Error('This was stopped.'))); } }
   faces(rgba, w, h) { return this.run({ type: 'faces', rgba, w, h }); }
 }

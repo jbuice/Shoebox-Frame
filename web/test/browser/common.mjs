@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { crc32 } from 'node:zlib';
 import { bridge } from '../../../tools/serialport.mjs';
 const { chromium } = createRequire((process.env.PLAYWRIGHT_DIR || os.homedir() + '/esp/pw') + '/x.js')('playwright');
@@ -50,6 +50,14 @@ export function photosOnTheWire({ out, in: back }) {
   for (const p of packets(out)) { if (p.type === 0x10) sent.set(p.data.readUInt32LE(4), now = Buffer.alloc(30000)); if (p.type === 0x11) p.data.copy(now, p.data.readUInt32LE(0), 4); if (p.type === 0x21) asked.set(p.seq, [p.data.readUInt32LE(0), p.data.readUInt32LE(4)]); }
   for (const p of packets(back)) if (p.type === 0xA1 && p.data[0] === 0 && asked.has(p.seq)) { const [id, o] = asked.get(p.seq); if (!read.has(id)) read.set(id, Buffer.alloc(30000)); p.data.copy(read.get(id), o, 1); }
   return { sent, read };
+}
+/** Memory that the browser uses, all its processes together, in MB; what they share is counted once (PSS). Looks every 50 ms. -> { now(), peak() }; peak() begins anew */
+export function memory() {
+  const look = () => {
+    const parent = new Map(); for (const d of readdirSync('/proc').filter(d => +d)) try { const s = readFileSync(`/proc/${d}/stat`, 'latin1'); parent.set(+d, +s.slice(s.lastIndexOf(')') + 2).split(' ')[1]); } catch { /* ended */ }
+    let sum = 0; for (let [pid] of parent) { const me = pid; while (pid && pid !== process.pid) pid = parent.get(pid); if (pid && me !== pid) try { sum += +/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${me}/smaps_rollup`, 'latin1'))[1]; } catch { /* ended */ } } return sum / 1024;
+  };
+  let most = 0; const t = setInterval(() => { most = Math.max(most, look()); }, 50); t.unref(); return { now: look, peak: () => { const p = Math.max(most, look()); most = 0; return p; } };
 }
 /** Colours of a canvas as counts per colour, and its size. */
 export const canvasStats = (page, sel) => page.$eval(sel, c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = {}; for (let i = 0; i < d.length; i += 4) { const k = d[i] + ',' + d[i + 1] + ',' + d[i + 2]; n[k] = (n[k] || 0) + 1; } return { w: c.width, h: c.height, colours: n }; });
