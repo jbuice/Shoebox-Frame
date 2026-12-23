@@ -29,7 +29,7 @@ const connected = t => t.wait(() => /photo/.test(document.querySelector('#status
  *  -> how many copies of it are on the frame */
 async function unheard(t, a, what, then = () => {}) {
   const n = a.app.photos.length; await t.add(what); a.app.lose = (q, when) => when === 'out' && q.type === END; a.app.then = q => { if (q.type === END) t.ctl.unplug(0); }; await t.page.click('#send'); await t.wait(() => document.querySelector('#queue .item:last-child .state.bad')); a.app.lose = () => false; a.app.then = () => {};
-  check(a.app.photos.length === n + 1, `${what}: stored, but no answer came: ` + (await t.cards()).at(-1).text); a.app.up = null; await t.ctl.plug(0); await connected(t); await t.close(); await then();
+  check(a.app.photos.length === n + 1, `${what}: stored, but no answer came: ` + (await t.cards()).at(-1).text); a.app.up = null; await t.ctl.plug(0); await connected(t); await t.close(); await t.quiet(300); await then();
   await t.page.waitForSelector('#send:not([disabled])'); await t.page.click('#send'); await t.quiet(); return a.app.photos.length - n;
 }
 
@@ -154,7 +154,8 @@ const TESTS = {
   async 'S8 the photo memory does not work when the frame is asked'(on) {
     for (const fw of ['1.1.0', '1.3.0']) {
       const a = frameOf(A, { fw }), t = await on([a]); await t.connect(); const mute = a.app.answer.bind(a.app); if (fw === '1.1.0') a.app.answer = q => (q.type === END && a.app.info.store === 'error' ? [7] : mute(q));      // "no upload running", because it knows of nothing
-      const n = await unheard(t, a, 'version ' + fw, async () => { a.app.info.store = 'error'; await t.page.evaluate(() => { document.querySelector('#send').disabled = false; }); }); check(n === 1 && !(await t.cards()).some(c => c.ok), 'nothing is concluded from that: ' + await t.notice());
+      // It fails with the first question after the click, not before: a page that knows of it does not offer "Send"
+      const n = await unheard(t, a, 'version ' + fw, () => { a.app.lose = q => { if (q.type !== INFO) a.app.info.store = 'error'; return false; }; }); a.app.lose = () => false; check(n === 1 && !(await t.cards()).some(c => c.ok), 'nothing is concluded from that: ' + await t.notice());
       a.app.info.store = 'ok'; await t.wait(() => /1 photo/.test(document.querySelector('#status-text').textContent), null, 8000); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); check(a.app.photos.length === 1, 'when it works again: once on the frame: ' + await t.notice()); await t.browser.close();
     }
   },
