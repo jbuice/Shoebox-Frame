@@ -22,6 +22,8 @@ async function setup(frames, { save = 'works', granted, present } = {}) {
   });
   const { page } = o, text = s => page.textContent(s), notice = () => text('#notice span'), tab = name => page.click(`nav [data-tab=${name}]`);
   const wait = (f, a, t = 60000) => page.waitForFunction(f, a, { timeout: t }), busy = () => wait(() => document.querySelector('#sw-progress').hidden);
+  /** The line about frames that still wait for the computer ("" on pages that have none). */
+  const left = async () => (await page.isVisible('#left') ? text('#left span') : '');
   const choose = async () => { await page.waitForSelector('#help[open]'); await page.click('#help-go'); };
   const software = () => tab('software');
   /** "Check the frame", until its original software was recognised and it waits in the loader */
@@ -45,7 +47,7 @@ async function setup(frames, { save = 'works', granted, present } = {}) {
   };
   /** The cards in the list: { name, ok (marked as sent), text }. */
   const cards = () => page.$$eval('#queue .item', l => l.map(e => ({ name: e.querySelector('.name').textContent, ok: e.querySelector('.state')?.classList.contains('ok') || false, text: e.querySelector('.state')?.textContent })));
-  return { ...o, ctl, text, notice, wait, busy, choose, look, software, tab, canInstall, ready, two, yes, connect, close, quiet, add, cards };
+  return { ...o, ctl, text, notice, left, wait, busy, choose, look, software, tab, canInstall, ready, two, yes, connect, close, quiet, add, cards };
 }
 
 /** Run the tests that are named on the command line, or all, each in a browser of its own. --list: only print their names, for run.sh. */

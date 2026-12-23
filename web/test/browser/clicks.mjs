@@ -60,10 +60,17 @@ const TESTS = {
     check(await page.isVisible('#sw-stock') && await page.isEnabled('#sw-install') && !await page.isVisible('#notice'), 'the other one is unplugged: nothing changes'); await page.click('#sw-install'); await page.waitForSelector('#ask[open]'); await t.yes(); await said(t, /Installed/); check(f.running.project === 'picpak_family', await t.notice());
   },
   async 'two frames wait for the computer, one after the other'(on) {
-    const l = [A, B].map(m => new SimFrame(m, stockImage({ mac: m }))), t = await on(l, { present: [0] }), { page } = t, note = () => page.evaluate(() => localStorage.getItem('picpak.loader') || ''), again = async () => { await page.reload(); await page.waitForSelector('body[data-ready]'); return await page.isVisible('#notice') ? t.notice() : ''; };
+    const l = [A, B].map(m => new SimFrame(m, stockImage({ mac: m }))), t = await on(l, { present: [0] }), { page } = t, note = () => page.evaluate(() => localStorage.getItem('picpak.loader') || ''), again = async () => { await page.reload(); await page.waitForSelector('body[data-ready]'); return (await page.isVisible('#notice') ? await t.notice() : '') + await t.left(); };
     await t.look(); await t.ctl.unplug(0); await t.close(); await t.ctl.plug(1); await t.ctl.pick(1); await t.look(); await t.ctl.unplug(1); let n = await again(); check(n.includes(A) && n.includes(B), 'both were unplugged while they waited, and the page has not forgotten either of them: ' + n);
     for (const [i, mac, other] of [[0, A, B], [1, B, A]]) { l[i].loader = true; l[i].slip = []; await t.ctl.plug(i); await t.ctl.pick(i); await t.close(); await t.look(); await page.click('#sw-leave'); await said(t, /has started again/); await t.ctl.unplug(i); check(!(await note()).includes(mac) && (await note()).includes(other) === !i, 'one has started again: ' + (await note() || 'none is left')); }
     n = await again(); check(!n, 'nothing to say any more ' + n);
+  },
+  async 'a frame that waits is not forgotten over another one'(on) {
+    const a = new SimFrame(A, stockImage({ mac: A })), image = stockImage({ mac: B }), b = new SimFrame(B, image), t = await on([a, b], { present: [0] }), { page } = t, says = async () => (await t.left()).includes(A) || (/waiting for the computer/.test(await t.notice()) && await page.isVisible('#notice'));
+    await t.look(); check(!await t.left(), 'the page has it in hand: nothing to say'); await t.ctl.unplug(0); await page.waitForTimeout(300); check(await says(), 'unplugged while it waits: ' + await t.notice() + await t.left());
+    await t.close(); await t.ctl.plug(1); await t.ctl.pick(1); await t.look(); check(await says(), 'another one is checked: ' + await t.left()); await page.setInputFiles('#sw-have', bin('b.bin', image)); await t.ready(); check(await says(), 'its copy is right: ' + await t.left());
+    await page.click('#sw-install'); await page.waitForSelector('#ask[open]'); await t.yes(); await said(t, /Installed/); check(await says() && !(await t.left()).includes(B), 'and it has our software: ' + await t.left()); await t.tab('photos'); check(await says(), 'on every page');
+    await t.ctl.unplug(1); await t.ctl.plug(0); await t.ctl.pick(0); await t.close(); await t.look(); check(!await t.left(), 'in hand again'); await page.click('#sw-leave'); await said(t, /has started again/); check(!await says(), 'and started again: nothing left to say');
   },
   async 'a check that is cancelled'(on) {
     const f = new SimFrame(A, ourImage(A)), t = await on([f]), { page } = t; await t.software(); await page.click('#sw-check'); await t.choose(); await page.waitForSelector('#sw-update:not([disabled])', { timeout: 60000 }); await t.wait(() => /photo/.test(document.querySelector('#status-text').textContent));

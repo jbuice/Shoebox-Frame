@@ -200,7 +200,7 @@ const TESTS = {
   async 'S9 a frame that could not be told to start'(on) {
     const f = new SimFrame(A, stockImage({ mac: A })), t = await on([f]); await t.look(); await t.page.evaluate(async () => { (await navigator.serial.getPorts())[0].setSignals = async () => { throw new DOMException('The device has been lost.', 'NetworkError'); }; });
     await t.page.click('#sw-leave'); const n = await message(t, /./); check(!/has started again/.test(n) && /still be waiting/.test(n) && await isBad(t), 'the page does not say that it has started: ' + n);
-    await t.page.reload(); await t.page.waitForSelector('body[data-ready]'); check(/last seen waiting/.test(await t.notice()), 'and remembers it: ' + await t.notice());
+    await t.page.reload(); await t.page.waitForSelector('body[data-ready]'); const m = await t.notice() + await t.left(); check(/last seen waiting/.test(m), 'and remembers it: ' + m);
   },
   async 'every version of our software: send, look, delete'(on) {
     for (const fw of ['1.0.0', '1.1.0', '1.2.0', '1.3.0']) {

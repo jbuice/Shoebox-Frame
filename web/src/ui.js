@@ -16,7 +16,7 @@ const button = (text, onclick, props = {}) => el('button', { type: 'button', tex
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const store = { get(k, d) { try { return localStorage.getItem('picpak.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('picpak.' + k, v); } catch { /* private window */ } } };
 /** The frames that were last seen waiting for the computer, in their loader or with their original software, until they are known to have started again: it empties their battery. */
-const waiting = { all: () => store.get('loader', '').split(' ').filter(Boolean), set(mac, on) { store.set('loader', [...waiting.all().filter(m => m !== mac), ...(on ? [mac] : [])].join(' ')); } };
+const waiting = { all: () => store.get('loader', '').split(' ').filter(Boolean), set(mac, on) { store.set('loader', [...waiting.all().filter(m => m !== mac), ...(on ? [mac] : [])].join(' ')); showNotice(); } };
 const data = id => Uint8Array.from(atob($('#' + id).textContent.trim()), c => c.charCodeAt(0));
 
 // ---------- messages ----------
@@ -36,11 +36,19 @@ function hush() { said = null; closed = complaints(); showNotice(); }
 function showNotice() {
   const n = $('#notice'), now = complaints(); closed = closed.filter(t => now.includes(t)); if (said?.old && !now.length) said = null; n.hidden = !said && now.every(t => closed.includes(t));
   $('#complaints').replaceChildren(...(n.hidden ? now : []).map(t => el('p', { className: 'notice bad', textContent: t })));      // closed on top, but still true
-  if (n.hidden) return; const own = said ? [said.text, said.link].filter(Boolean).join(' ') : '', good = own && !said.bad && !said.link; n.classList.toggle('bad', now.length > 0 || !good);
+  showLeft(); if (n.hidden) return; const own = said ? [said.text, said.link].filter(Boolean).join(' ') : '', good = own && !said.bad && !said.link; n.classList.toggle('bad', now.length > 0 || !good);
   const more = now.filter(t => !own.includes(t)), text = [own, good && now.length && 'But there is a problem:', ...more, good && frame.client && low(frame.info)].filter(Boolean).join(' ');
-  if (text !== written) n.firstElementChild.textContent = written = text;
+  if (text !== written) { n.firstElementChild.textContent = written = text; showLeft(); }
 }
 $('#notice button').onclick = hush;
+/** The frames that nobody has in hand and that go on emptying their battery, whatever else is being done here. So this has a line of its own, which no other message replaces. */
+const left = () => waiting.all().filter(m => ![held?.mac, atWork, reserved].includes(m)); let leftRead = '';
+function showLeft() {
+  const l = left(), n = $('#left'), top = $('#notice'), many = l.length > 1;
+  n.hidden = !l.length || l.join() === leftRead || (!many && !top.hidden && /waiting for the computer/.test(top.textContent));
+  n.firstElementChild.textContent = `The frame${many ? 's' : ''} ${l.map(called).join(' and ')} ${many ? 'were' : 'was'} last seen waiting for the computer, and this empties ${many ? 'their batteries. Plug one of them' : 'its battery. Plug it'} in, open the Software page and click "Check the frame".`;
+}
+$('#left button').onclick = () => { leftRead = left().join(); showLeft(); };
 const UNSURE = 'The frame cannot read one of its photos, so it cannot say whether the photos marked here are on it already. They were not sent. Wait a minute, then click "Send" again. If this message comes back, open "On the frame", delete the photo that is marked as damaged there, and click "Send" again.';
 const BROKEN = 'A photo of this list is on the frame already, but damaged there. Open "On the frame", delete it there, then click "Send" again.';
 const WAITING = 'The frame may still be waiting for the computer, and that empties its battery. Plug it in again, open the Software page and click "Check the frame".';
@@ -263,6 +271,7 @@ async function sure(c, answer = c?.info()) {
   try { return learn(c, await answer); } catch (e) { if (e instanceof BadAnswer && frame.client === c) await drop(); throw e; }
 }
 let reserved = null;      // while this frame starts again after a job, no other one may connect
+let atWork = null;        // the frame that a job with the loader is about, as long as it runs
 function showStatus() {
   const i = frame.info, on = !!frame.client, ok = on && works(i), free = !sending; $('#dot').className = on ? (i.battery_low || troubles(i).length ? 'low' : 'on') : '';
   $('#status-text').textContent = !on ? (connecting ? 'Connecting…' : 'Not connected') : `${i.bench ? 'TEST SOFTWARE · ' : ''}${i.name || 'Frame'} · ${i.battery_mv < 0 ? '' : `battery ${i.battery_pct} % · `}${i.safe_mode ? 'safe mode' : i.lost ? 'the list of photos is damaged' : i.store === 'error' ? 'photos cannot be read' : plural(i.photos, 'photo')}`;
@@ -430,7 +439,7 @@ $('#sw-two').onchange = () => showSoftware();
 $('#about').textContent = `Page and frame software version ${manifest.version} (${build}).`; $('#licences').textContent = $('#licence-text').textContent;
 $$('[data-save]').forEach(b => { b.onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([$('#' + b.dataset.save).textContent], { type: 'text/plain' })), download: b.dataset.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; });
 function showSoftware() {
-  const i = frame.info, on = !!frame.client, s = $('#sw-state'); if (flashing) return; for (const b of ['check', 'backup', 'leave', 'clear-note', 'update', 'restore']) $('#sw-' + b).disabled = sending;
+  showLeft(); const i = frame.info, on = !!frame.client, s = $('#sw-state'); if (flashing) return; for (const b of ['check', 'backup', 'leave', 'clear-note', 'update', 'restore']) $('#sw-' + b).disabled = sending;
   $('#sw-stock').hidden = !(held && found?.kind === 'stock'); $('#sw-note').hidden = !found?.torn; $('#sw-clear-note').hidden = !found?.fixable; $('#sw-no-help').hidden = !!found?.fixable; $('#sw-ours').hidden = found?.kind !== 'ours' || restarting; $('#sw-start').hidden = !!(held && found) || restarting;
   $('#sw-again').hidden = !fresh; $('#sw-again').textContent = copy ? 'Save a second copy…' : 'Save the copy again…'; $('#sw-backup').hidden = !!fresh || !!found?.torn || !!found?.receipt;
   $('#sw-first').hidden = !!found?.receipt; $('#sw-had').hidden = !found?.receipt;         // a new copy would not be accepted, and must not take the place of the one that is
@@ -463,13 +472,13 @@ async function withLoader(first, expect, job, failed = '') {
   try {
     if (!f) {
       f = new Flasher(port, pkg, t => console.debug(t));
-      try { await f.open(expect); waiting.set(f.mac, true); } catch (e) { if (e instanceof WrongFrame) throw e; console.warn(e); throw new Error('The frame cannot be reached. Unplug it, hold its button down, plug it in again, and let go after two seconds. Then try again.'); }
+      try { await f.open(expect); atWork = f.mac; waiting.set(f.mac, true); } catch (e) { if (e instanceof WrongFrame) throw e; console.warn(e); throw new Error('The frame cannot be reached. Unplug it, hold its button down, plug it in again, and let go after two seconds. Then try again.'); }
     }
     await job(f, step, progress); ok = true;
   } catch (e) { error = e; }
   if (f?.changed) undecided = null;
   if (f?.kind === 'stock' && f.mac && !f.changed && port.readable) { held = f; found = facts(f); } else { const told = await f?.finish().catch(() => false); parked = !!f?.mac && told === false; if (f?.mac && !parked && f.kind !== 'ours') waiting.set(f.mac, false); if (!ok) forget(); }      // our software has to answer first, the original one cannot
-  flashing = false; box.hidden = true; controls.forEach(b => { b.disabled = false; b.inert = false; }); showStatus();
+  flashing = false; atWork = null; box.hidden = true; controls.forEach(b => { b.disabled = false; b.inert = false; }); showStatus();
   if (error) { error.message = [error.message, f?.changed && failed, parked && WAITING].filter(Boolean).join(' '); throw error; } return ok;
 }
 $('#sw-leave').onclick = guard(async () => {
@@ -572,6 +581,5 @@ $('#sw-restore').onchange = guard(async e => {
 });
 const goBack = mac => ['Go back to the original software?', `Everything on the frame ${called(mac)} will be replaced by its copy, and all photos on it will be gone. This takes several minutes.`, 'Go back'];
 
-openTab('photos'); showStatus();
-{ const l = waiting.all(); if (l.length) notice('', false, `The frame${l.length > 1 ? 's' : ''} ${l.map(called).join(' and ')} ${l.length > 1 ? 'were' : 'was'} last seen waiting for the computer, and this empties ${l.length > 1 ? 'their batteries. Plug one of them' : 'its battery. Plug it'} in, open the Software page and click "Check the frame".`, l.at(-1)); }
- document.body.dataset.ready = '1';
+openTab('photos'); showStatus(); showNotice();
+document.body.dataset.ready = '1';
