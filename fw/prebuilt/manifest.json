@@ -5,8 +5,8 @@
   "idf": "v5.5.7",
   "app": {
     "file": "picpak_family.bin",
-    "sha256": "32116303f75a11dd572194d179bc90aac51fc44db509ea68ea33288c67c26172",
+    "sha256": "40f6b4d1f4fe9b8b61551d70aff4016b746de70f31cde2bdd4a19d5f7f1afb21",
     "size": 274288,
-    "build": "ae5f84f33"
+    "build": "db1691360"
   }
 }

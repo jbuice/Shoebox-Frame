@@ -53,20 +53,16 @@ void epd_emergency_off(void) { gpio_set_level(PIN_EPD_RST, 0); }
 
 void epd_pins_sleep(void) { for (size_t i = 0; i < sizeof KEEP / sizeof KEEP[0]; i++) gpio_sleep_sel_en(KEEP[i]); }
 
-// Short transfers wait for the end in place, long ones let other tasks (USB) run. Both have a time limit.
+// Short transfers wait for the end in place, long ones let other tasks (USB) run. Both have a time limit. If it is reached, the driver
+// still owns the transfer and the memory behind it: there is no way back but a restart.
+// Only the wait for the bus before a short transfer has none, the driver does not offer it; that is what the watch in display.c is for.
 static esp_err_t transfer(spi_transaction_t *t, bool whole_task)
 {
-    if (!whole_task) {
-        esp_err_t e = spi_device_polling_start(s_dev, t, pdMS_TO_TICKS(T_SPI));
-        return e ? e : spi_device_polling_end(s_dev, pdMS_TO_TICKS(T_SPI));
-    }
     spi_transaction_t *done;
-    esp_err_t e = spi_device_queue_trans(s_dev, t, pdMS_TO_TICKS(T_SPI));
-    if (!e && (e = spi_device_get_trans_result(s_dev, &done, pdMS_TO_TICKS(T_SPI)))) {
-        // The driver still owns the transfer and the memory behind it. There is no way back but a restart.
-        epd_emergency_off();
-        abort();
-    }
+    esp_err_t e = whole_task ? spi_device_queue_trans(s_dev, t, pdMS_TO_TICKS(T_SPI)) : spi_device_polling_start(s_dev, t, portMAX_DELAY);
+    if (e) return e;
+    e = whole_task ? spi_device_get_trans_result(s_dev, &done, pdMS_TO_TICKS(T_SPI)) : spi_device_polling_end(s_dev, pdMS_TO_TICKS(T_SPI));
+    if (e == ESP_ERR_TIMEOUT) { epd_emergency_off(); abort(); }
     return e;
 }
 
