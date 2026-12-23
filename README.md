@@ -30,6 +30,78 @@ phone, no app, no account, no Wi-Fi, no Bluetooth.** The frame never touches you
 - Deep sleep between changes for long battery life; radios are off.
 - Installs and restores firmware from the same page, keeping the original factory firmware restorable.
 
+## Screenshots
+
+Everything happens in one page, `web/picpak.html`, opened in Chrome or Edge. These were taken with a simulated
+frame (`web/test/browser/shots.mjs`); the page still says "Photo Frame" until the Shoebox name lands in it.
+
+### Start
+The page before a frame is connected. Drop photos at any time; connect when you are ready to send.
+
+![Start](docs/screenshots/01_start.png)
+
+### Connect the frame
+Plug in the USB cable, press the frame's button once (it sleeps to save battery), then pick
+**USB JTAG/serial debug unit** in Chrome's list. No app, no pairing, no Bluetooth.
+
+![Connect](docs/screenshots/02_connect.png)
+
+### Add photos
+Drop JPEG, PNG, WebP or iPhone HEIC photos. Each card shows the exact four-colour result. Per photo:
+**Crop & adjust** or **Remove**. Bottom bar: **Show the first new photo right away**, **Clear list**,
+**Send to the frame** (every photo is checked after sending).
+
+![Add photos](docs/screenshots/03_add_photos.png)
+
+### Crop & adjust: fill the frame
+- **Wide** (400x300) or **Upright** (300x400)
+- **Fill the frame** or **Whole photo**
+- **Zoom** slider, drag to move, **Turn** 90°, **Automatic** (finds faces and centres on them)
+- **Brightness**, **Contrast**, **Colour** sliders and **Style** (dithering method)
+- **Reset look**, **Same look for all photos**
+- **Title**, and arrows to step to the previous or next photo
+
+The preview is exactly what the frame will show, including the edge hidden by the case.
+
+![Crop: fill the frame](docs/screenshots/04_editor_fill.png)
+
+### Crop & adjust: whole photo
+Shows the entire picture with a **Border** in white, black, yellow or red instead of cutting anything off.
+
+![Crop: whole photo](docs/screenshots/05_editor_whole_photo.png)
+
+### On the frame
+What is stored on the frame, in the order it shows them, with how much room is left (about 400 photos). Drag or use
+the arrows to reorder, **Show now**, **Delete**, **Show next photo**, **Delete all…**. Shows the frame's name,
+battery level and the photo on the screen right now.
+
+![On the frame](docs/screenshots/07_on_the_frame.png)
+
+### Settings
+- **Name of this frame**
+- **Show the next photo by itself:** Off (only when I press the button), every hour, every 2 hours, every 4 hours,
+  every 6 hours, or **Daily at** a chosen time. The page shows when the next change will happen.
+- **Mix the photos (random order).** In order or mixed, every photo is shown once before any repeats.
+- **Show a small battery sign on the photo when the battery is low**
+- **Save settings**, **Show the info page on the frame**
+- **Upright photos:** which side of the frame is up when it stands on its short side
+
+![Settings](docs/screenshots/08_settings.png)
+
+### Software
+- **Check the frame**, then install Shoebox (after saving and verifying a full copy of the original software) or
+  **Update now** (photos and settings stay)
+- **Go back to the original software** from the copy saved from that frame
+- **About this page:** version, the no-internet promise, and the MPL source of the open-picpak parts, saved
+  straight from the page
+
+![Software](docs/screenshots/09_software.png)
+
+Sample photos: [dog](https://commons.wikimedia.org/wiki/File:Dog_in_Chacachacare.jpg),
+[Paris at Christmas](https://commons.wikimedia.org/wiki/File:Avenue_des_Champs-Elys%C3%A9es,_Paris_12_December_2020.jpg)
+and [beach](https://commons.wikimedia.org/wiki/File:Arambol_Beach_post_sunset.jpg) from Wikimedia Commons (CC0);
+astronaut Eileen Collins from the test fixtures (NASA, public domain; NASA does not endorse this project).
+
 ## Versions
 - `v1.0.0`: first complete build.
 - `v1.1.0`: fix round 1 after the first independent review.
