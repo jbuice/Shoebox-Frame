@@ -8,7 +8,7 @@ into() { local f="$T/$1"; shift; timeout 200 node "$@" > "$f" 2>&1; echo $? > "$
 go() { local n; n=$(printf '%02d' ${#names[@]}); names+=("$n"); job into "$n" "$@"; }
 # the long ones first, so that nothing is left to wait for at the end; every test of the other files on its own, by the names that they give themselves
 go test/browser/fake.mjs; go test/browser/many.mjs usual; go test/browser/many.mjs largest
-for f in installer trouble chance; do
+for f in installer trouble clicks chance; do
   list=$(node test/browser/$f.mjs --list) && [ -n "$list" ] || { echo "FAILED: $f.mjs has no tests"; exit 1; }
   while read -r n; do go test/browser/$f.mjs "$n"; done <<< "$list"
 done

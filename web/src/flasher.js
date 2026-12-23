@@ -22,7 +22,7 @@ import { Transport } from 'esptool-js/lib/webserial.js';
 import { ESPError } from 'esptool-js/lib/types/error.js';
 import { md5 } from './md5.js';
 import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, NVS, NVS_SIZE, OTADATA, PHY, CFG, CFG_SIZE, RECEIPT, SLOTS, SLOT_SIZE, PHOTOS, OUR_PROJECT, STOCK_PROJECT,
-  NEW, PENDING, VALID, LAST, HELP, AGAIN, Unclear, blank, isBlank, layoutOf, imageInfo, nameOf, otaRecord, otaRecords, chosen, confirmedSlot, verifyCopy, makeReceipt, readReceipt } from './stock.js';
+  NEW, PENDING, VALID, ABORTED, LAST, HELP, AGAIN, Unclear, blank, isBlank, layoutOf, imageInfo, nameOf, otaRecord, otaRecords, otaSectors, chosen, confirmedSlot, verifyCopy, makeReceipt, readReceipt } from './stock.js';
 
 const M = 1 << 20, sleep = ms => new Promise(r => setTimeout(r, ms));
 const failed = () => new Error('The check after writing failed. The frame still has a program that works. Please try again.');
@@ -96,7 +96,7 @@ export class Flasher {
   }
   async readMac() { return (await this.loader.chip.readMac(this.loader)).toUpperCase(); }
 
-  /** Sets kind: 'ours', 'stock' (whose program starts next) or 'unknown'; layout; records; receipt, or that there is only the rest of one. Reads only. */
+  /** Sets kind: 'ours', 'stock' (whose program starts next) or 'unknown'; gaveUp; layout; records; receipt, or that there is only the rest of one. Reads only. */
   async identify() {
     this.layout = layoutOf(await this.read(TABLE, TABLE_LEN)); const note = await this.read(RECEIPT, SECTOR); this.receipt = readReceipt(note); this.receiptDamaged = !this.receipt && !isBlank(note);
     const use = await this.look(), first = use?.slot ?? 0, a = nameOf(await this.read(SLOTS[first], 128)), b = nameOf(await this.read(SLOTS[1 - first], 128));
@@ -104,6 +104,7 @@ export class Flasher {
     // and a program may really have been cut off. An original is not that if ours has been given up: it is only written while ours has a confirmed record.
     const alone = use && this.records.every(r => r === use || r.state === PENDING), name = a && (!b || a === b || (a === STOCK_PROJECT && alone) || await this.program(first)) ? a : b;
     this.kind = (this.layout && { [OUR_PROJECT]: 'ours', [STOCK_PROJECT]: 'stock' }[name]) || 'unknown';
+    this.gaveUp = this.kind === 'stock' && otaSectors(this.ota).some(r => r.kind === 'record' && r.state === ABORTED);      // the loader has tried ours once, and gone back
     this.canClearReceipt = this.receiptDamaged && this.kind === 'stock' && this.layout === 'stock';      // worth trying; clearReceipt() looks at everything
     return this.kind;
   }
@@ -284,7 +285,7 @@ export class Flasher {
       : `The note on the frame that names its copy is missing, so nobody can say whether this copy is the right one. ${HELP} Nothing was changed.`);
     if (await this.sum(0, NVS) !== md5(part(0, NVS))) throw new Error('The start program of this frame is not the one in the copy. It is never replaced here (see docs/RESTORE.md). Nothing was changed.');
     // The same as the copy in every byte: what verifyCopy() has decided about the copy's records is decided for the frame too. Only the rest of a note may go.
-    if (original) { this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, part(RECEIPT, SECTOR)); return progress(1); }
+    if (original) { this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, part(RECEIPT, SECTOR)); this.changed = true; return progress(1); }      // done, whether something had to be written or not: it may start
     const app = part(SLOTS[home], SLOT_SIZE), rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]]; let now, half;
     // Going back may have been cut off before. The original program, byte for byte, needs no record to vouch for it, wherever it is.
     const there = async () => (await same(home) ? home : await same(1 - home) ? 1 - home : undefined);
