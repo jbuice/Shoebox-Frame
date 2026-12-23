@@ -134,6 +134,7 @@ static void boot(st_cut_t why)
     else if (unrecorded) recorded = unrecorded;
     unrecorded = 0;
     if (ended && s.glass.draw == DRAW_IDLE) { stuck = 0; recorded = last_photo; }                    // just in time
+    else if (ended) last_photo = recorded;                                                           // nobody has written down that this one was shown: it may come once more
     if (broke && s.glass.draw == DRAW_RUNNING && why != CUT_CRASH) stuck--;                          // the frame takes the battery for the reason, and nobody can know better
     ended = broke = false;
     sync_model();
@@ -378,6 +379,23 @@ static void probes(void)
     show_next(&w, true); sees(1, "button on the info page: back to the same photo"); show_next(&w, true); sees(2, "next");
     show_info(&w); sees(SHOWN_INFO, "info page"); show_next(&w, false); sees(3, "timer on the info page: the next photo");
 
+    // the round is complete, and then one is asked for by name: the next round does not begin with it, but ends with it
+    fresh(4, false); sees(1, "start"); for (uint32_t i = 2; i <= 4; i++) { show_next(&w, false); sees(i, "next"); }
+    show_photo(&w, 1); sees(1, "show now");
+    for (uint32_t i = 2; i <= 4; i++) { show_next(&w, false); sees(i, "the new round"); }
+    show_next(&w, false); sees(1, "and at its end the one that was asked for");
+    // up to three wrong readings in a row are a short disturbance, and cost nobody a turn
+    for (int n = 1; n <= 3; n++) for (int error = 0; error < 2; error++) {
+        fresh(3, false); sees(1, "start");
+        sim_fault[0] = (sim_fault_t){ .at = ST_INDEX_BYTES + (uint32_t)slot_of(2) * ST_SLOT_BYTES + 777, .n = 1, .bits = 4, .error = error, .times = n };
+        show_next(&w, true); sees(2, "the fourth reading is right");
+    }
+
+    // who comes first in the next round is only looked up: that round begins with its first drawing, not with any other one
+    fresh(3, false); sees(1, "start"); show_next(&w, false); sees(2, "next"); show_next(&w, false); sees(3, "next");
+    assert(st_next(&s, 1) == 1 && !st_draw_begin(&s, SHOWN_INFO, HOW_SHOW) && s.seen == 3 && !st_draw_end(&s, true) && s.seen == 3);
+    assert(st_next(&s, 1) == 1 && !st_draw_begin(&s, 1, HOW_SHOW) && s.seen == 0 && !st_draw_end(&s, true) && s.seen == 1);
+
     // the page: "show the first new photo", while the others are still arriving
     fresh(1, false); sees(1, "first photo");
     show_next(&w, false); sees(1, "the only photo stays");
@@ -600,7 +618,15 @@ static void many(void)
         assert((good ? p == PICK_DRAW && id == first : p == PICK_NOTHING) && st_unreadable(&s) == SLOTS - 1 - good);
         // and when they can be read again, each of them comes, once
         for (int i = 0; i < SLOTS; i++) if (!can_read(present[i])) ruin(present[i]);
-        if (!good) { n_had = 0; put(had, &n_had, first); now += ST_MISS_MS; for (int i = 1; i < SLOTS; i++) { show_next(&w, false); work(0); now += 1000; } assert(everyone() && !st_unreadable(&s)); }
+        if (good) continue;
+        n_had = 0; put(had, &n_had, first); now += ST_MISS_MS;
+        for (int i = 1; i < SLOTS; i++) { show_next(&w, false); work(0); now += 1000; }
+        assert(everyone() && !st_unreadable(&s) && s.seen == SLOTS);
+        // the round is complete. The search for the first one of the next is given up for something else: that round has not begun
+        for (int i = 0; i < SLOTS; i++) if (present[i] != panel) ruin(present[i]);
+        show_next(&w, false); assert(show_pick(&w, buf, &id, &how) == PICK_WAIT);
+        show_info(&w); assert(show_pick(&w, buf, &id, &how) == PICK_DRAW && id == SHOWN_INFO && show_begin(&w, id, how, now, true) && s.seen == SLOTS);
+        show_ended(&w, true); assert(show_record(&w, now, true) && s.seen == SLOTS);
     }
     printf("  %d photos, all but one or two unreadable: %d calls at most for one search, each with at most %d readings of a picture; the last one is found, and none is lost\n", SLOTS, most, SHOW_READS_MOST);
 }
