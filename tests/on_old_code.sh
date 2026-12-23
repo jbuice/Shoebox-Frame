@@ -1,12 +1,13 @@
 #!/bin/bash
 # The tests for the reviews' findings must FAIL on the code that was reviewed and pass on the present one.
-# First review: commit 3c04248; second review: commit 1aba9fd, the result of fix round 1.
-# usage: tests/on_old_code.sh [firmware|installer|page|firmware2|tests2|page2 ...]
+# First review: commit 3c04248; second review: commit 1aba9fd, the result of fix round 1; third review: commit 4a006b4, version 1.2.0.
+# usage: tests/on_old_code.sh [firmware|installer|page|firmware2|tests2|page2|PART3 ...]     PART3: the functions in tests/old/round3_*.sh
 cd "$(dirname "$0")/.." || exit 1
 . fw/test/limits.sh
 OLD=3c04248; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0
 git archive $OLD fw web | tar -x -C "$T"
 FIX1=1aba9fd; mkdir "$T/r1"; git archive $FIX1 fw web | tar -x -C "$T/r1"
+FIX2=4a006b4; mkdir "$T/r2"; git archive $FIX2 fw web tools tests | tar -x -C "$T/r2"      # used by tests/old/round3_*.sh, one file per area
 CF="-std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all"
 into() { local f=$1; shift; "$@" > "$f.log" 2>&1; echo $? > "$f.rc"; }     # output and result of a command in files
 expect() {   # what, "old" command, "new" command
@@ -89,6 +90,7 @@ page2() {
     expect "${names[$i]}" "sed -n 's/^ *[0-9.]* FAIL /REASON /p; s/^FAILED [^:]*: /REASON /p; s/^ *[0-9.]* notice: \(.\)/REASON it said: \1/p' $T/q$i.old.log | sort; exit \$(cat $T/q$i.old.rc)" "cat $T/q$i.new.log; exit \$(cat $T/q$i.new.rc)"
   done
 }
-for part in "${@:-firmware installer page firmware2 tests2 page2}"; do for p in $part; do echo "== $p"; $p; done; done
+PARTS3=; for f in tests/old/round3_*.sh; do [ -f "$f" ] || continue; . "$f"; PARTS3="$PARTS3 $(sed -n 's/^\([a-z0-9]*\)() {.*/\1/p' "$f" | tr '\n' ' ')"; done
+for part in "${@:-firmware installer page firmware2 tests2 page2 $PARTS3}"; do for p in $part; do echo "== $p"; $p; done; done
 [ $bad = 0 ] && echo "AS EXPECTED: the tests catch the old code" || echo "NOT AS EXPECTED"
 exit $bad
