@@ -5,17 +5,22 @@
 //   Slot:  30,000 frame bytes at 0, header at 0x7800.
 //   Index: the only authority on what a slot is for. One record holds everything that has to change together: the state of
 //          every slot, the viewing order, the round (which photos have been shown and which come next), what is on the
-//          screen, what is being drawn, and the next id. Each change writes a whole new record into the next sector in turn
-//          (wear levelling) and reads it back; the newest valid one counts, so every change happens completely or not at all.
+//          screen, what is being drawn, the last uploads and the next id. Each change writes a whole new record, a new generation, twice:
+//          into the two sectors of the next pair (8 pairs in turn: wear levelling). It is reported as done when both copies have been
+//          read back. The newest valid generation counts, so every change happens completely or not at all.
+//
+// One damaged copy changes nothing. If both copies of a generation are gone, an older one must not take its place: deleted photos would
+// come back. That is noticed (ST_ERR_LOST), because the pair after the newest generation always holds at least one valid older record,
+// unless something newer was there. Then nothing is listed or changed until the owner has everything deleted (st_start_over).
 //
 // Nothing is ever taken for free space because it cannot be read or makes no sense. Slots are
-//   BLANK        erased by us and found blank afterwards
-//   FOREIGN      never used by us: bytes of the original software. Only an explicit first use (no index, and the caller does
+//   BLANK        found blank after erasing
+//   FOREIGN      never used by us: bytes of the original software. Only an explicit first use (no trace of an index, and the caller does
 //                not know of an earlier one) or an index of version 1.x gives this state
 //   LIVE         a photo. If its header cannot be read it is listed as damaged and its slot stays untouched
 //   DIRTY        has to be erased: recorded BEFORE the first byte of an upload is programmed and before a deletion starts,
 //                and kept until the slot has been read back as blank
-//   QUARANTINE   holds something that nobody can explain. Never written; only "delete everything" ends it
+//   QUARANTINE   holds something that nobody can explain. Never written or listed; only "delete everything" ends it
 //
 // Upload: record "slot DIRTY, id used up" -> picture, read back -> header, read back -> record "LIVE". A failed attempt is erased
 //   and the next one gets another slot and another id. Ids are never used twice. If only the last record is missing after a
@@ -36,6 +41,9 @@
 #define ST_MAX_SLOTS     420
 #define ST_TITLE_MAX     64    // bytes including the terminating zero
 #define ST_HISTORY       16
+#define ST_JOURNAL       8     // uploads remembered in the index
+#define ST_MISSES        3     // a photo that could not be read on so many separate occasions is set aside
+#define ST_MISS_MS       900000u     // ... which are at least 15 minutes apart, or different waking periods
 
 typedef enum { ST_OK = 0, ST_ERR_FLASH = -1, ST_ERR_FULL = -2, ST_ERR_NOT_FOUND = -3, ST_ERR_VERIFY = -4, ST_ERR_ARG = -5,
                ST_ERR_CLOSED = -6,
@@ -85,6 +93,8 @@ typedef struct {               // the screen; e-paper keeps its picture without 
 } st_glass_t;
 typedef enum { CUT_CRASH = 0, CUT_POWER = 1, CUT_RESTART = 2 } st_cut_t;      // what ended a drawing: the watch or a crash, the battery, somebody restarted the frame
 
+typedef struct { uint32_t id, crc, added; uint16_t tx, pad; } st_upload_t;
+
 typedef struct {
     st_flash_t f;
     bool ready;                           // false: not mounted, every operation is refused
@@ -98,8 +108,8 @@ typedef struct {
     uint32_t next_id, next_seq, index_seq;
     int index_sector;                     // sector holding the current index, -1 = none
     int last_slot;
-    int alloc_slot;                       // the upload that was begun last ...
-    uint32_t alloc_id;                    // ... and its id
+    int alloc_slot;                       // the upload that was begun and not decided yet, -1 = none ...
+    uint32_t alloc_id, alloc_crc;         // ... its id and the CRC of its picture
     uint32_t id[ST_MAX_SLOTS];            // per slot, 0 = no photo
     uint32_t seq[ST_MAX_SLOTS];           // order of upload, used when mounting
     uint8_t state[ST_MAX_SLOTS];          // slot_state_t
@@ -110,6 +120,19 @@ typedef struct {
     uint16_t hist[ST_HISTORY];            // slots shown last, newest at the end, for "previous"
     uint16_t hist_len;
     st_glass_t glass;
+    bool due;                             // a picture change is overdue because no photo of the round could be read
+    uint8_t miss[ST_MAX_SLOTS];           // occasions on which the picture could not be read, see store_core.c
+    st_upload_t done[ST_JOURNAL];         // the last completed uploads, newest first; id 0 = none
+    uint32_t begun;                       // see st_upload_begins; 0 = not known
+    // the ring of index sectors
+    uint32_t gen[ST_INDEX_SECTORS];       // generation of the valid record in each sector, 0 = none of the present format
+    uint32_t floor;                       // the generation that deleted everything: no older record may survive
+    uint32_t base;                        // while filling: the newest record of an older version that is known
+    uint8_t bad;                          // pairs that take no records any more, one bit each
+    uint16_t wipe;                        // sectors of such pairs that may still hold an old list
+    bool fill;                            // the next record goes into all pairs
+    bool settled;                         // an interrupted upload has been decided, and the newest record does not know that
+    uint8_t erased;                       // slots found blank since the last record
 } store_t;
 
 st_err_t st_mount(store_t *s, const st_flash_t *f);                  // reads only
@@ -120,6 +143,9 @@ st_err_t st_add(store_t *s, const st_meta_t *meta, const uint8_t *frame, uint32_
 // The photo that an earlier upload with the same tx, crc and time has already stored; 0 with *err = ST_OK: surely none. *err = ST_ERR_UNSURE: a photo
 // whose header cannot be read may be the one.
 uint32_t st_find_upload(store_t *s, uint16_t tx, uint32_t crc, uint32_t added, st_err_t *err);
+// To be called when an upload begins: photos that are on the frame already cannot be this one, so an unreadable one among them leaves no
+// doubt. Holds until the next st_add. If the question is about another upload than the running one, set s->begun = 0 before asking.
+void st_upload_begins(store_t *s);
 st_err_t st_meta(store_t *s, uint32_t id, st_meta_t *out);
 st_err_t st_read(store_t *s, uint32_t id, uint32_t off, void *buf, uint32_t len);
 st_err_t st_read_checked(store_t *s, uint32_t id, uint8_t *frame);   // whole frame, CRC checked
@@ -128,26 +154,35 @@ st_err_t st_delete(store_t *s, uint32_t id);                         // ST_OK = 
 st_err_t st_reorder(store_t *s, const uint32_t *ids, uint32_t n);
 st_err_t st_clear(store_t *s);                                       // empty at once; the erasing is left to st_scrub_step
 int st_free(const store_t *s);                                       // room for so many more photos
-// Erase the next slot that needs it (once per mount, if it fails), at most half a second of work. When none is left, record that.
+// Unfinished work, in small steps: at most one slot (once per mount, if it cannot be erased) or one record per call, about half a second.
+// Slots that are blank already are not erased again, and the progress is recorded every 8 slots, so short waking periods get to the end, too.
 bool st_has_work(const store_t *s);
-st_err_t st_scrub_step(store_t *s);
+st_err_t st_scrub_step(store_t *s);                                  // an error means that the store has to be mounted again
 st_err_t st_checkpoint(store_t *s);                                  // write down what has been done so far (before sleeping); nothing to write is ST_OK
 int st_foreign(const store_t *s);                                    // slots with bytes that belong to no photo in the list: of the original software, or unexplained. st_clear erases them
-int st_unreadable(const store_t *s);                                 // photos that have been set aside because their picture cannot be read, see show_core.h
+int st_unreadable(const store_t *s);                                 // photos that have been set aside because their picture cannot be read
 int st_index_of(const store_t *s, uint32_t id);                      // position in the viewing order, -1 = none
 static inline uint32_t st_id_at(const store_t *s, int pos) { return s->id[s->order[pos]]; }
 
 // ---- rounds: every photo once before any photo again ----
-// A photo has had its turn when a drawing of it was completed, for whatever reason it was drawn. A new round is made up only when
-// a next photo is asked for and all have had their turn; it never begins with the photo that was shown last. New photos join
-// the running round, deleted ones leave it, reordering begins a new one.
+// A photo has had its turn when a drawing of it was completed, for whatever reason it was drawn, and for no other reason. A new round is
+// made up only when a next photo is asked for and all have had their turn; it never begins with the photo that was shown last. New photos
+// join the running round, deleted ones leave it, reordering begins a new one.
 //
-// The n-th of the photos still to come (n = 1: the next one). It is only looked up: the ones before it stay in line. n beyond the
-// end of the round counts from its beginning again. Begins a new round in memory if necessary. 0 = no photos.
+// A photo whose picture cannot be read goes behind the others and stays in the round, and the round stays open for it. After ST_MISSES
+// separate occasions it is set aside: it remains in the list, but the round no longer waits for it. It still gets one try in every
+// round, and if it can be read then, it is a photo like any other again.
+//
+// Looking for the next one: st_search, then st_next, and st_missed for every photo that cannot be read, until one can or st_next says 0.
+void st_search(store_t *s);
+// The n-th (n = 1: the next one) of those still to come that have not been missed in this search; beyond the last one it counts from the
+// first again. It is only looked up: the ones before it stay in line. Begins a new round in memory if this one is complete. 0 = none
 uint32_t st_next(store_t *s, int n);
-uint32_t st_peek(const store_t *s, int n);                           // the same without beginning a round: SHOWN_ANY instead
-void st_defer(store_t *s, uint32_t id);                              // cannot be read: move it to the end of the round
-void st_pass(store_t *s, uint32_t id);                               // still not: do without it in this round
+void st_missed(store_t *s, uint32_t id);
+bool st_waits(const store_t *s);                                     // st_next said 0 only because photos of this round could not be read
+// Count the misses of this search. at[slot] says when that was done last (0 = never) and is kept by the caller, over mounting again too.
+bool st_count_misses(store_t *s, uint32_t *at, uint32_t now_ms);     // true: there is something to record
+uint32_t st_peek(const store_t *s, int n);                           // what st_next would try first; SHOWN_ANY: a new round has to begin
 uint32_t st_back(const store_t *s);                                  // the photo shown before the present one, 0 = none
 st_err_t st_set_shuffle(store_t *s, bool on);                        // the photos still to come get mixed, or sorted
 // Drawing is journalled: recorded before it begins, and again when it is known how it ended. Only success moves the round on.
