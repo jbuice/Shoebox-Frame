@@ -33,6 +33,7 @@ export class Jobs {
     });
     this.last = job.catch(() => {}); return job;
   }
-  async heic(file) { try { return await this.run({ type: 'heic', file }, [file.buffer]); } catch (e) { throw new Error('This iPhone photo could not be opened (' + e.message + ').'); } }
+  /** Its worker ends with it: only that gives the decoder's memory back at once, up to half a gigabyte, before the next photo wants as much. */
+  async heic(file) { try { return await this.run({ type: 'heic', file }, [file.buffer]); } catch (e) { throw new Error('This iPhone photo could not be opened (' + e.message + ').'); } finally { this.last.then(() => this.worker?.end(new Error('This was stopped.'))); } }
   faces(rgba, w, h) { return this.run({ type: 'faces', rgba, w, h }); }
 }
