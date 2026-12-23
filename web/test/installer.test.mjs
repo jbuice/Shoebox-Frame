@@ -15,7 +15,11 @@ SHOULD_FAIL: B2 another frame on the same connection
 import nodetest from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Cut, MAC, S, SLOTS, SLOT_SIZE, SimFlash, flasherOn, nvs, program, record, says, start, stockImage } from './helpers/sim.mjs';
+import { registerHooks } from 'node:module';
+import { Cut, DEAD, MAC, S, SLOTS, SLOT_SIZE, SimFlash, flasherOn, look, nvs, outcome, program, record, says, start, stockImage } from './helpers/sim.mjs';
+// The page's own MD5 is tested in protocol.test.mjs. Here it would take most of the time. CONSTANT: a copy that is never changed, whose sums are kept.
+registerHooks({ load: (url, ctx, next) => url.endsWith('/src/md5.js') ? { format: 'module', shortCircuit: true, source: `import { createHash } from 'node:crypto'; const kept = new Map(), sum = b => createHash('md5').update(b).digest('hex');
+  export const md5 = b => { if (b.buffer !== globalThis.CONSTANT) return sum(b); const k = b.byteOffset + ' ' + b.length; if (!kept.has(k)) kept.set(k, sum(b)); return kept.get(k); };` } : next(url, ctx) });
 const SRC = process.env.SRC || new URL('../src', import.meta.url).pathname, FW = process.env.FW || new URL('../../fw/prebuilt', import.meta.url).pathname;
 const mod = await import(SRC + '/flasher.js'), OLD = !mod.WrongFrame, manifest = JSON.parse(readFileSync(FW + '/manifest.json'));
 const files = Object.fromEntries(['bootloader', 'partition_table'].filter(k => manifest[k]).map(k => [manifest[k].file, new Uint8Array(readFileSync(FW + '/' + manifest[k].file))]));
@@ -24,7 +28,7 @@ const A = pkg('1', 21), B = pkg('2', 22);
 const install = (f, image) => (OLD ? f.install(() => {}) : f.install(image, () => {}));
 const quiet = () => {};
 /** Update as the page does it: the running software is asked first. The versions reviewed before do not need the answer. */
-const update = async (flash, p, running = says(flash)) => { const f = await flasherOn(mod, flash, p); return f.update(quiet, STRICT ? running : running?.slot); }, STRICT = !!mod.Flasher.prototype.startable;
+const update = async (flash, p, running = says(flash)) => { const f = await flasherOn(mod, flash, p); return f.update(quiet, STRICT ? running : running?.slot); }, STRICT = !OLD && !mod.Flasher.prototype.good;
 // SHARD=2/6 runs every sixth test, starting with the second (test/run.sh runs all parts at the same time)
 const [part, parts] = (process.env.SHARD || '0/1').split('/').map(Number); let count = 0;
 const test = (name, f) => { if (count++ % parts === part) nodetest(name, f); };
@@ -40,31 +44,34 @@ function moments(steps) {
   for (let i = 1; i <= steps.length; i++) if (i === steps.length || steps[i][0] !== steps[i - 1][0] || steps[i][1] !== steps[i - 1][1] + S) { const n = i - from; for (const k of n <= 4 ? [0, 1, 2, 3] : [0, 1, n >> 1, n - 1]) if (k < n) pick.add(from + k); from = i; }
   return [...pick].sort((a, b) => a - b);
 }
-/** Run `job` with the power cut at every moment; `alive` looks at what is left, then the job is done again and must complete. */
+const RECORDS = [0x49000, 0x4A000];
+/** Run `job` with the power cut at every moment; `alive` looks at what is left, then the job is done again and must complete. Where a start
+ *  record, the beginning of a program or the receipt is written, everything that a cut can leave there is tried. */
 async function cutEverywhere(before, job, alive, complete) {
-  const whole = new SimFlash(before.b); await job(whole); complete(whole); const list = moments(whole.steps); assert.ok(list.length >= 8, 'only ' + list.length);
-  for (const n of list) {
-    const flash = new SimFlash(before.b); flash.left = n; let cut; await assert.rejects(job(flash), e => { cut = e; return e instanceof Cut; }); flash.left = Infinity;
-    alive(flash, cut.message); await job(flash).catch(e => { throw new Error(`${cut.message}, and then the second try: ${e.message}`); }); complete(flash);
+  const whole = new SimFlash(before.b), kinds = []; whole.watch = (what, o, remains) => kinds.push([...RECORDS, ...SLOTS, 0x4F000].includes(o) ? remains().length : 1);
+  await job(whole); complete(whole); const list = moments(whole.steps).flatMap(n => Array.from({ length: kinds[n] }, (_, torn) => [n, torn])); assert.ok(list.length >= 8, 'only ' + list.length);
+  for (const [n, torn] of list) {
+    const flash = new SimFlash(before.b); Object.assign(flash, { left: n, torn }); let cut; await assert.rejects(job(flash), e => { cut = e; return e instanceof Cut; }); flash.left = Infinity;
+    alive(flash, cut.message, n === whole.steps.length - 1); await job(flash).catch(e => { throw new Error(`${cut.message}, and then the second try: ${e.message}`); }); complete(flash);
   }
   return list.length;
 }
-/** Which program starts? The new one only if its record, the very last thing written, had already arrived. */
-const starts = (flash, names, when, next) => { if (next && /write at 0x4[9a]000/.test(when)) names = [...names, next]; const p = start(flash); assert.ok(p, when + ': nothing starts any more'); assert.ok(names.includes(p.project + p.version), `${when}: ${p.project}${p.version} starts`); if (p.project + p.version === next) p.confirm(); };
+/** Which program starts? The new one only if the very last thing written had already arrived: its first sector (in older versions its start record). */
+const starts = (flash, names, when, next) => { if (next) names = [...names, next]; const p = start(flash); assert.ok(p, when + ': nothing starts any more'); assert.ok(names.includes(p.project + p.version), `${when}: ${p.project}${p.version} starts`); if (p.project + p.version === next) p.confirm(); };
 const bootArea = (a, b, when) => assert.ok(a.b.subarray(0, 0x9000).equals(b.subarray(0, 0x9000)), when + ': loader or partition table touched');
 
 for (const active of [0, 1]) test(`B3 first installation, cut at any moment (original in half ${active})`, async t => {
   const image = stockImage({ active }), orig = 'PicPakV9.9.' + active;
   // After a cut the original runs, unless the last step was already complete; then ours does, and "install" has nothing left to do.
   const n = await cutEverywhere({ b: image }, async f => { const x = await flasherOn(mod, f, A); if (x.kind !== 'ours') await install(x, image); },
-    (f, when) => { starts(f, [orig], when, 'picpak_family1'); bootArea(f, image, when); assert.ok(f.b.subarray(SLOTS[active], SLOTS[active] + SLOT_SIZE).equals(image.subarray(SLOTS[active], SLOTS[active] + SLOT_SIZE)), when + ': original program touched'); },
+    (f, when, last) => { starts(f, [orig], when, last && 'picpak_family1'); bootArea(f, image, when); assert.ok(f.b.subarray(SLOTS[active], SLOTS[active] + SLOT_SIZE).equals(image.subarray(SLOTS[active], SLOTS[active] + SLOT_SIZE)), when + ': original program touched'); },
     f => { const p = start(f); assert.equal(p.project + p.version, 'picpak_family1'); });
   t.diagnostic(`${n} moments`);
 });
 for (const updated of [false, true]) test(`B3 update, cut at any moment (${updated ? 'second' : 'first'} update)`, async t => {
   const image = stockImage(), before = await ours(image, { updated }), v = updated ? '2' : '1', next = updated ? pkg('3', 23) : B, boot = Buffer.from(before.b.subarray(0, 0x9000)), slot = start(new SimFlash(before.b)).slot, good = Buffer.from(before.b.subarray(SLOTS[slot], SLOTS[slot] + SLOT_SIZE));
   const n = await cutEverywhere(before, async f => update(f, next),
-    (f, when) => { starts(f, ['picpak_family' + v], when, 'picpak_family' + (updated ? 3 : 2)); bootArea(f, boot, when); assert.ok(f.b.subarray(SLOTS[slot], SLOTS[slot] + SLOT_SIZE).equals(good), when + ': the working program was touched'); },
+    (f, when, last) => { starts(f, ['picpak_family' + v], when, last && 'picpak_family' + (updated ? 3 : 2)); bootArea(f, boot, when); assert.ok(f.b.subarray(SLOTS[slot], SLOTS[slot] + SLOT_SIZE).equals(good), when + ': the working program was touched'); },
     f => { const p = start(f); assert.equal(p.version, updated ? '3' : '2'); });
   t.diagnostic(`${n} moments`);
 });
@@ -150,4 +157,69 @@ test('B2 another frame on the same connection is never written to', async () => 
   const image = stockImage(), f = new SimFlash(image), x = await flasherOn(mod, f, A); x.now = '02:00:00:00:00:02';
   await assert.rejects(install(x, image)); assert.ok(f.b.equals(image), 'the other frame was written to');
   const g = await ours(image), was = Buffer.from(g.b), y = await flasherOn(mod, g, B); y.now = '02:00:00:00:00:02'; await assert.rejects(y.update(quiet, says(g))); await assert.rejects(y.restore(image, quiet)); assert.ok(g.b.equals(was));
+});
+
+// ---------- which program would really run? ----------
+const BAD = pkg(DEAD + '3', 24), name = p => (p ? p.project + p.version : 'nothing'), rec = (flash, sector, r) => { flash.b.fill(0xFF, RECORDS[sector], RECORDS[sector] + S); r.copy(flash.b, RECORDS[sector]); };
+const whole = (flash, slot, p) => { flash.b.fill(0xFF, SLOTS[slot], SLOTS[slot] + SLOT_SIZE); Buffer.from(p).copy(flash.b, SLOTS[slot]); };
+/** Do the job once and look at everything that a power cut could leave at each of its steps: check(programs that would start, one after the other, when). */
+async function everyCut(flash, job, check) {
+  let last = [], n = 0;
+  flash.watch = (what, o, remains) => {
+    const half = SLOTS.find(x => o >= x && o < x + SLOT_SIZE), k = (o - half) / S, goes_on = what === last[0] && o === last[1] + S; last = [what, o]; if (goes_on && !(k < 2 || k === 8 || (k > 9 && k < 17) || k % 128 === 0)) return;
+    const was = Buffer.from(flash.b.subarray(o, o + S)); remains().forEach((r, i) => { r.copy(flash.b, o); n++; check(outcome(flash), `power lost: ${what} at 0x${o.toString(16)}, remains ${i}`); }); was.copy(flash.b, o);
+  };
+  try { await job(flash); } finally { flash.watch = null; } return n;
+}
+/** Only these programs may run, and one that does not work must never even be tried, except the new one while its record says NEW. */
+const only = (flash, names, fresh = '') => (list, when) => {
+  const end = list.at(-1); assert.ok(end?.works && names.includes(name(end)), `${when}: ${name(end)} ${end && !end.works ? 'starts and crashes for ever' : 'runs'}, not ${names.join(' or ')}`);
+  for (const p of list) assert.ok(p.works || (name(p) === fresh && RECORDS.some((_, i) => { const r = look(flash.b, i); return r.sum && r.state === 0 && r.slot === p.slot; })), `${when}: ${name(p)} starts, which never proved itself`);
+};
+const KINDS = { blank: null, damaged: 2, NEW: 0, PENDING: 1, VALID: 2, INVALID: 3, ABORTED: 4, 5: 5, 'all ones': 0xFFFFFFFF };
+const NUMBERS = [[7, 8], [8, 7], [7, 9], [8, 8], [0xFFFFFFFD, 0xFFFFFFFE], [0xFFFFFFFE, 0xFFFFFFFD], [1, 2], [2, 1], [2, 3], [0, 1]];
+/** Every second record for this first one, with the numbers in both orders, naming the same half, equal, at their very end, and as low as the loader's own. */
+function pairs(first) {
+  const make = (kind, n) => (kind === 'blank' ? Buffer.alloc(32, 0xFF) : kind === 'damaged' ? flip(record(n, 2), 29) : record(n, KINDS[kind])), all = new Map();
+  for (const second of Object.keys(KINDS)) for (const [m, n] of NUMBERS) { const a = make(first, m), b = make(second, n); all.set(a.toString('hex') + b.toString('hex'), { a, b, what: `${first} ${m}, ${second} ${n}` }); }
+  return [...all.values()];
+}
+/** By the rules of the loader alone: the half that starts, if exactly one record names it and says "confirmed"; otherwise -1. */
+const vouched = flash => { const p = outcome(flash)[0], mine = p ? [0, 1].map(i => look(flash.b, i)).filter(r => r.sum && r.seq !== 0xFFFFFFFF && r.slot === p.slot) : []; return mine.length === 1 && mine[0].state === 2 ? p.slot : -1; };
+/** What the design allows: one confirmed program that the loader starts, a number that is not near its end, and nothing that contradicts it. */
+const clear = (flash, half, { damaged, own }) => {
+  const [mine, other] = [0, 1].map(i => look(flash.b, i)).sort((x, y) => (y.sum && y.slot === half) - (x.sum && x.slot === half)); if (half < 0 || mine.seq >= 0xFFFFFFE0) return false;
+  if (other.sum && other.seq !== 0xFFFFFFFF) return [2, 3, 4].includes(other.state); const empty = flash.b.subarray(RECORDS[other.s], RECORDS[other.s] + 32).every(v => v === 0xFF);
+  return (empty || damaged) && (own || mine.s !== 0 || mine.seq > 2);
+};
+const PRISTINE = stockImage({ other: DEAD + ' old original' }), digest = crypto.subtle.digest.bind(crypto.subtle); let digested; globalThis.CONSTANT = PRISTINE.buffer;
+crypto.subtle.digest = (how, b) => (b.buffer === PRISTINE.buffer && b.length === PRISTINE.length ? digested ??= digest(how, b) : digest(how, b));
+/** A Flasher for a frame whose photos are those of the copy: their sums need not be calculated again and again. */
+const photos = new Map(), quick = async (flash, p) => { const f = await flasherOn(mod, flash, p), { sum } = f; f.sum = async (o, n) => { if (o < 4 << 20) return sum(o, n); const k = o + ' ' + n; if (!photos.has(k)) photos.set(k, sum(o, n)); return photos.get(k); }; return f; };
+const receipt = async f => { const { makeReceipt } = await import(SRC + '/stock.js'), { createHash } = await import('node:crypto'); Buffer.from(makeReceipt({ mac: MAC, sha256: createHash('sha256').update(PRISTINE).digest('hex') })).copy(f.b, 0x4F000); };
+const app = (v, ok) => A && program('picpak_family', ok ? 'works ' + v : DEAD + ' ' + v, 40000, 40 + v), original = PRISTINE.subarray(SLOTS[0], SLOTS[0] + 70000), ORIGINAL = 'PicPakV9.9.0';
+/** The jobs, each on a frame whose halves hold what `put` puts there; `half`: the one that is vouched for, whose program works. No other does, except the original. */
+const JOBS = {
+  'first installation': { own: true, put: (f, half) => [0, 1].forEach(i => whole(f, i, program('PicPak', half === i ? 'works' : DEAD + i, 60000, 50 + i))), run: f => { const copy = Buffer.from(f.b); return async x => install(await quick(x, BAD), copy); }, may: half => ['PicPakworks'] },
+  'first installation, begun before': { own: true, damaged: true, receipt: true, put: (f, half) => whole(f, 1, app(1, half === 1)), needs: 0, run: () => async x => install(await quick(x, BAD), PRISTINE), may: () => [ORIGINAL] },
+  update: { own: true, damaged: true, receipt: true, put: (f, half) => [0, 1].forEach(i => whole(f, i, app(i, half === i))), run: (f, claim) => async x => update(x, BAD, claim), may: half => ['picpak_familyworks ' + half],
+    claims: f => [0, 1].map(i => ({ slot: i, build: f.b.subarray(SLOTS[i] + 176, SLOTS[i] + 208).toString('hex').slice(0, 9), confirmed: true })) },
+  'going back after an update': { receipt: true, put: (f, half) => [0, 1].forEach(i => whole(f, i, app(i, half === i))), back: true, may: half => ['picpak_familyworks ' + half, ORIGINAL] },
+  'going back after an installation': { receipt: true, always: true, put: (f, half) => whole(f, 1, app(1, half === 1)), back: true, may: half => [ORIGINAL, ...half === 1 ? ['picpak_familyworks 1'] : []] },
+  'going back, begun before': { receipt: true, always: true, put: (f, half) => { whole(f, 1, original); whole(f, 0, app(0, half === 0)); }, back: true, may: half => [ORIGINAL, ...half === 0 ? ['picpak_familyworks 0'] : []] },
+};
+for (const [what, job] of Object.entries(JOBS)) for (const first of Object.keys(KINDS)) test(`S1 ${what}, first record ${first} and any second one`, async t => {
+  const base = new SimFlash(PRISTINE); if (job.receipt) await receipt(base); const bases = [-1, 0, 1].map(h => { const f = new SimFlash(base.b); job.put(f, h); return f; }), probe = new SimFlash(base.b); [0, 1].forEach(i => whole(probe, i, app(i, true)));
+  let done = 0, refused = 0, moments = 0;
+  for (const { a, b, what: records } of pairs(first)) {
+    [a, b].forEach((r, i) => rec(probe, i, r)); const half = vouched(probe), from = bases[half + 1]; [a, b].forEach((r, i) => rec(from, i, r));
+    for (const claim of job.claims?.(from) || [null]) {
+      const flash = new SimFlash(from.b), was = outcome(flash).map(name).join(), can = job.always || (clear(flash, half, job) && (!claim?.build || claim.slot === half) && (job.needs ?? half) === half), run = job.back ? async x => (await quick(x, BAD)).restore(PRISTINE, quiet) : job.run(flash, claim);
+      const same = () => RECORDS.concat(SLOTS).every((o, i) => flash.b.subarray(o, o + (i < 2 ? S : SLOT_SIZE)).equals(from.b.subarray(o, o + (i < 2 ? S : SLOT_SIZE)))), right = only(flash, job.may(half), 'picpak_family' + DEAD + '3');
+      let no; try { moments += await everyCut(flash, run, (list, when) => { try { right(list, when); } catch (e) { if (list.map(name).join() !== was || !same()) throw new assert.AssertionError({ message: `${records}: ${e.message}` }); } }); } catch (e) { if (e instanceof assert.AssertionError) throw e; no = e; }
+      if (!can) { refused++; assert.ok(no, `${records}: accepted, ${flash.steps.length} steps`); assert.match(no.message, /\. Nothing was changed\.$/, records); assert.equal(flash.steps.length, 0, `${records}: refused after ${flash.steps.length} steps`); continue; }
+      assert.ok(!no, `${records}: ${no?.message}`); done++; if (job.back) assert.ok(flash.b.equals(PRISTINE), records + ': not byte for byte the copy'); else right(outcome(flash), records + ': afterwards');
+    }
+  }
+  t.diagnostic(`${done} pairs done, ${refused} refused without a single write, ${moments} moments`);
 });
