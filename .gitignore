@@ -4,7 +4,7 @@ chain.*
 *.log
 review/
 logs/
-node_modules/
+node_modules
 fw/build/
 fw/sdkconfig
 __pycache__/

@@ -3,10 +3,12 @@
 # First review: commit 3c04248; second review: commit 1aba9fd, the result of fix round 1.
 # usage: tests/on_old_code.sh [firmware|installer|page|firmware2|tests2|page2 ...]
 cd "$(dirname "$0")/.." || exit 1
+. fw/test/limits.sh
 OLD=3c04248; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0
 git archive $OLD fw web | tar -x -C "$T"
 FIX1=1aba9fd; mkdir "$T/r1"; git archive $FIX1 fw web | tar -x -C "$T/r1"
 CF="-std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all"
+into() { local f=$1; shift; "$@" > "$f.log" 2>&1; echo $? > "$f.rc"; }     # output and result of a command in files
 expect() {   # what, "old" command, "new" command
   if (eval "$2") > "$T/old.log" 2>&1; then o="PASSES (should fail)"; bad=1; else o="fails: $( (grep -a '^REASON' "$T/old.log" || grep -aE 'Assertion|FAIL |Error:' "$T/old.log") | head -1 | sed 's/^REASON //; s/^.*Assertion/Assertion/' | cut -c1-170)"; fi
   if (eval "$3") > "$T/new.log" 2>&1; then n=passes; else n="FAILS: $(tail -3 "$T/new.log" | tr '\n' ' ')"; bad=1; fi
@@ -24,26 +26,26 @@ firmware() {
 }
 installer() {
   cp -r web/test/helpers web/test/installer.test.mjs "$T/web/test/"; ln -sfn "$PWD/web/node_modules" "$T/web/node_modules"
-  local names=() pids=() i=0
+  local names=() i=0
   while read -r name; do names+=("$name"); done < <(sed -n 's/^SHOULD_FAIL: //p' web/test/installer.test.mjs | sed 's/^ *//')
   for name in "${names[@]}"; do
-    ( SRC="$T/web/src" FW="$T/fw/prebuilt" node --test-reporter=tap --test-name-pattern="$name" "$T/web/test/installer.test.mjs" > "$T/i$i.old" 2>&1; echo $? > "$T/i$i.orc" ) & pids+=($!)
-    ( node --test-reporter=tap --test-name-pattern="$name" web/test/installer.test.mjs > "$T/i$i.new" 2>&1; echo $? > "$T/i$i.nrc" ) & pids+=($!); i=$((i + 1))
-  done; wait "${pids[@]}"
+    job into "$T/i$i.old" env SRC="$T/web/src" FW="$T/fw/prebuilt" timeout 100 node --test-reporter=tap --test-name-pattern="$name" "$T/web/test/installer.test.mjs"
+    job into "$T/i$i.new" timeout 100 node --test-reporter=tap --test-name-pattern="$name" web/test/installer.test.mjs; i=$((i + 1))
+  done; jobs_done
   for ((i = 0; i < ${#names[@]}; i++)); do
     # both must really have run the test: a pattern that matches nothing would pass
-    expect "${names[$i]}" "python3 -I tests/reason.py $T/i$i.old; grep -qE '^# tests [1-9]' $T/i$i.old && exit \$(cat $T/i$i.orc)" "cat $T/i$i.new; grep -qE '^# tests [1-9]' $T/i$i.new && exit \$(cat $T/i$i.nrc)"
+    expect "${names[$i]}" "python3 -I tests/reason.py $T/i$i.old.log; grep -qE '^# tests [1-9]' $T/i$i.old.log && exit \$(cat $T/i$i.old.rc)" "cat $T/i$i.new.log; grep -qE '^# tests [1-9]' $T/i$i.new.log && exit \$(cat $T/i$i.new.rc)"
   done
 }
 page() {
-  local names=("B1 the save dialog fails" "B1 the browser blocks the download" "B1 a file that only looks like a copy" "B2 unplugged while the question is open" "B2 delete all, while" "B2 not an ESP32-C3" "B2 what is remembered" "B2 an unknown frame") i=0 pids=()
+  local names=("B1 the save dialog fails" "B1 the browser blocks the download" "B1 a file that only looks like a copy" "B2 unplugged while the question is open" "B2 delete all, while" "B2 not an ESP32-C3" "B2 what is remembered" "B2 an unknown frame") i=0
   git show $OLD:web/picpak.html > "$T/old.html"
   for name in "${names[@]}"; do
-    while [ "$(jobs -rp | wc -l)" -ge 6 ]; do wait -n; done
-    ( PAGE="$T/old.html" timeout 100 node web/test/browser/installer.mjs "$name" > "$T/p$i.old" 2>&1; echo $? > "$T/p$i.orc"; timeout 100 node web/test/browser/installer.mjs "$name" > "$T/p$i.new" 2>&1; echo $? > "$T/p$i.nrc" ) & i=$((i + 1))
-  done; wait
+    job into "$T/p$i.old" env PAGE="$T/old.html" timeout 100 node web/test/browser/installer.mjs "$name"
+    job into "$T/p$i.new" timeout 100 node web/test/browser/installer.mjs "$name"; i=$((i + 1))
+  done; jobs_done
   for ((i = 0; i < ${#names[@]}; i++)); do
-    expect "${names[$i]}" "sed -n 's/^ *[0-9.]* FAIL /REASON /p; s/^FAILED [^:]*: /REASON /p' $T/p$i.old; exit \$(cat $T/p$i.orc)" "cat $T/p$i.new; exit \$(cat $T/p$i.nrc)"
+    expect "${names[$i]}" "sed -n 's/^ *[0-9.]* FAIL /REASON /p; s/^FAILED [^:]*: /REASON /p' $T/p$i.old.log; exit \$(cat $T/p$i.old.rc)" "cat $T/p$i.new.log; exit \$(cat $T/p$i.new.rc)"
   done
 }
 firmware2() {
@@ -65,27 +67,26 @@ firmware2() {
   expect "R5 no confirmation with unread settings or an unknown state" "$T/h1 review" "$T/h_new review"
 }
 tests2() {
-  local R="$T/r1/web" i=0 n file pids=(); cp -r web/test/helpers web/test/*.test.mjs web/test/fixtures "$R/test/"; ln -sfn "$PWD/web/node_modules" "$R/node_modules"
+  local R="$T/r1/web" i=0 n file; cp -r web/test/helpers web/test/*.test.mjs web/test/fixtures "$R/test/"; ln -sfn "$PWD/web/node_modules" "$R/node_modules"
   local names=("installer|R2 records that leave a doubt" "installer|B3 R2 no update while" "installer|R1 the saved copy must be the same" "installer|R1 the pristine original is accepted" "installer|R1 going back never writes the loader"
     "protocol|R6 all answers lost" "protocol|R6 the position in an upload" "protocol|R6 information with a senseless field" "pictures|R7 WebP")
   for n in "${names[@]}"; do
-    while [ "$(jobs -rp | wc -l)" -ge 8 ]; do wait -n; done; file=${n%%|*}.test.mjs
-    ( SRC="$R/src" FW="$T/r1/fw/prebuilt" timeout 100 node --test-reporter=tap --test-name-pattern="${n#*|}" "$R/test/$file" > "$T/t$i.old" 2>&1; echo $? > "$T/t$i.orc" ) &
-    ( timeout 100 node --test-reporter=tap --test-name-pattern="${n#*|}" "web/test/$file" > "$T/t$i.new" 2>&1; echo $? > "$T/t$i.nrc" ) & i=$((i + 1))
-  done; wait
+    file=${n%%|*}.test.mjs
+    job into "$T/t$i.old" env SRC="$R/src" FW="$T/r1/fw/prebuilt" timeout 100 node --test-reporter=tap --test-name-pattern="${n#*|}" "$R/test/$file"
+    job into "$T/t$i.new" timeout 100 node --test-reporter=tap --test-name-pattern="${n#*|}" "web/test/$file"; i=$((i + 1))
+  done; jobs_done
   for ((i = 0; i < ${#names[@]}; i++)); do
-    expect "${names[$i]#*|}" "python3 -I tests/reason.py $T/t$i.old; grep -qE '^# tests [1-9]' $T/t$i.old || exit 0; exit \$(cat $T/t$i.orc)" "cat $T/t$i.new; grep -qE '^# tests [1-9]' $T/t$i.new && exit \$(cat $T/t$i.nrc)"
+    expect "${names[$i]#*|}" "python3 -I tests/reason.py $T/t$i.old.log; grep -qE '^# tests [1-9]' $T/t$i.old.log || exit 0; exit \$(cat $T/t$i.old.rc)" "cat $T/t$i.new.log; grep -qE '^# tests [1-9]' $T/t$i.new.log && exit \$(cat $T/t$i.new.rc)"
   done
 }
 page2() {
   local names=("R6 the last free place" "R7 photos dropped" "R8 after an update, another" "R8 after an update the frame runs from" "R8 after an update the frame is" "R8 after an update the check") i=0
   for n in "${names[@]}"; do
-    while [ "$(jobs -rp | wc -l)" -ge 7 ]; do wait -n; done
-    ( PAGE="$T/r1/web/picpak.html" timeout 110 node web/test/browser/installer.mjs "$n" > "$T/q$i.old" 2>&1; echo $? > "$T/q$i.orc" ) &
-    ( timeout 110 node web/test/browser/installer.mjs "$n" > "$T/q$i.new" 2>&1; echo $? > "$T/q$i.nrc" ) & i=$((i + 1))
-  done; wait
+    job into "$T/q$i.old" env PAGE="$T/r1/web/picpak.html" timeout 110 node web/test/browser/installer.mjs "$n"
+    job into "$T/q$i.new" timeout 110 node web/test/browser/installer.mjs "$n"; i=$((i + 1))
+  done; jobs_done
   for ((i = 0; i < ${#names[@]}; i++)); do
-    expect "${names[$i]}" "sed -n 's/^ *[0-9.]* FAIL /REASON /p; s/^FAILED [^:]*: /REASON /p; s/^ *[0-9.]* notice: \(.\)/REASON it said: \1/p' $T/q$i.old | sort; exit \$(cat $T/q$i.orc)" "cat $T/q$i.new; exit \$(cat $T/q$i.nrc)"
+    expect "${names[$i]}" "sed -n 's/^ *[0-9.]* FAIL /REASON /p; s/^FAILED [^:]*: /REASON /p; s/^ *[0-9.]* notice: \(.\)/REASON it said: \1/p' $T/q$i.old.log | sort; exit \$(cat $T/q$i.old.rc)" "cat $T/q$i.new.log; exit \$(cat $T/q$i.new.rc)"
   done
 }
 for part in "${@:-firmware installer page firmware2 tests2 page2}"; do for p in $part; do echo "== $p"; $p; done; done
