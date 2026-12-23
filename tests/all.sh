@@ -23,6 +23,8 @@ chance() {
   for ((i = 0; i < 12; i++)); do job sh -c "'$T/chance' $((i * n / 12 + 1)) $(((i + 1) * n / 12)) > '$T/chance_$(printf %02d $i)' 2>&1"; done
   jobs_done; local rc=$?; cat "$T"/chance_*; return $rc
 }
+# One command to the chip fails, before or after it has done its work; what the script says then has to help. Four of the 64 cases
+broken() { local p; for p in updates_5:before updates_9:after original_3:before original_8:after; do python3 tests/test_interrupted.py "broken_$p" || return 1; done; }
 stories() { bash fw/test/board/build.sh "$T/board" && "$T/board"; }
 
 # the long ones first
@@ -40,6 +42,7 @@ go page-on-board-1.txt        env PY="$PWD/tests/simulated_bridge.py" node web/t
 go page-on-chip.txt           tests/simulated_cycle.sh
 go owner-on-board.txt         python3 tests/test_owner.py
 for p in updates original_0 original_1; do go "interrupted-on-chip-$p.txt" python3 tests/test_interrupted.py $p; done
+go interrupted-on-chip-broken.txt broken
 go page-on-board-2.txt        node web/test/browser/board.mjs calm lost settings
 go page-on-board-3.txt        node web/test/browser/board.mjs picture cable erase
 go page-on-board-4.txt        env SLOWFLASH=1 node web/test/browser/board.mjs lost
