@@ -20,18 +20,19 @@ static int rd(void *c, uint32_t o, void *b, uint32_t n) { return !inside(o, n) |
 static int wr(void *c, uint32_t o, const void *b, uint32_t n) { return s_allowed && inside(o, n) && !bench_write_fails(o) ? esp_partition_write(c, o, b, n) : -1; }
 static int er(void *c, uint32_t o, uint32_t n) { return s_allowed && inside(o, n) && !bench_write_fails(o) ? esp_partition_erase_range(c, o, n) : -1; }
 
-static const esp_partition_t *photo_area(void)
+static bool photo_area(st_flash_t *f)
 {
     const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, "storage");   // original table
     if (!p) p = esp_partition_find_first(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, "photos");                   // version 1.0
-    return p && p->address == PHOTOS_OFFSET && p->size >= PHOTOS_SIZE ? p : NULL;
+    if (!p || p->address != PHOTOS_OFFSET || p->size < PHOTOS_SIZE) { ESP_LOGE("store", "no photo partition"); return false; }
+    *f = (st_flash_t){ .read = rd, .write = wr, .erase = er, .ctx = (void *)p, .size = PHOTOS_SIZE, .used = settings_store_used(), .random = esp_random };
+    return true;
 }
 
 st_err_t store_init(void)
 {
-    const esp_partition_t *p = photo_area();
-    if (!p) { ESP_LOGE("store", "no photo partition"); return ST_ERR_ARG; }
-    st_flash_t f = { .read = rd, .write = wr, .erase = er, .ctx = (void *)p, .size = PHOTOS_SIZE, .used = settings_store_used(), .random = esp_random };
+    st_flash_t f;
+    if (!photo_area(&f)) return ST_ERR_ARG;
     st_err_t e = ST_ERR_FLASH;
     for (int i = 0; i < 3 && e; i++) {
         if (i) vTaskDelay(pdMS_TO_TICKS(20));
@@ -59,5 +60,15 @@ void store_recover(void)
 bool store_works(void) { return g_store.ready && !g_store.suspect; }
 bool store_lost(void) { return s_lost; }
 void store_allow(bool on) { s_allowed = on; }
-st_err_t store_start_over(void) { return ST_ERR_LOST; }
 
+st_err_t store_start_over(void)
+{
+    st_flash_t f;
+    if (!s_allowed) return ST_ERR_CLOSED;
+    if (!photo_area(&f)) return ST_ERR_ARG;
+    st_err_t e = st_start_over(&g_store, &f);
+    s_tried = esp_timer_get_time();
+    if (e) ESP_LOGE("store", "deleting everything has failed (%d)", e);
+    else s_lost = false;                         // otherwise it stays as it was, and the owner can try again
+    return e;
+}
