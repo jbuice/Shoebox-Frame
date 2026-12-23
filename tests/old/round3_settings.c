@@ -34,7 +34,6 @@ bool store_lost(void) { return false; }
 st_err_t store_start_over(void) { return ST_ERR_CLOSED; }
 uint32_t transport_bad_frames(void) { return 0; }
 void transport_flush(void) { }
-const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { "test" }; return &d; }
 esp_err_t esp_efuse_mac_get_default(uint8_t *mac) { memset(mac, 0, 6); return 0; }
 uint32_t esp_get_minimum_free_heap_size(void) { return 100000; }
 int64_t esp_timer_get_time(void) { return 0; }

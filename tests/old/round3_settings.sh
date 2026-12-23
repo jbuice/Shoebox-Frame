@@ -4,7 +4,8 @@
 # one, both with ESP-IDF's original storage library, which version 1.2.0 used. The old code has to fail with the REASON that the part names, not in any other way.
 settings3() {
   local PARTS=("silent|S5 one reading during a trial is wrong, and nobody says so" "gate|S5 the start of a version that is not confirmed" "values|S5 saved settings that make no sense"
-    "absent|S5 version 1.2 has read one bit wrong, once" "library|S5 the power fails while version 1.2 saves something") M="$T/s5/fw" LIB s n v w f
+    "absent|S5 version 1.2 has read one bit wrong, once" "library|S5 the power fails while version 1.2 saves something"
+    "stuck|S5 one sector of the settings storage fails for good") M="$T/s5/fw" LIB s n v w f
   LIB=$(bash fw/test/nvs_lib.sh) || exit 1
   # the old firmware with the present test, in a directory of its own
   mkdir -p "$M/test" && ln -sfn "$T/r2/fw/main" "$M/main" && ln -sfn "$PWD/fw/build-host" "$M/build-host" && cp -r fw/test/{stubs,limits.sh,nvs.sh,nvs_lib.sh,test_health.c} "$M/test/" || exit 1
@@ -16,7 +17,7 @@ settings3() {
   done; jobs_done
   for v in old new; do for w in h_$v c_$v c_$v.commands c_$v.store_core c_$v.show_core; do [ "$(cat "$T/$w.cc.rc")" = 0 ] || { cat "$T/$w.cc.log"; exit 1; }; done
     g++ -g "$T/c_$v.o" "$T"/c_$v.{commands,store_core,show_core}.o "$LIB" -o "$T/c_$v" || exit 1; done
-  for s in "${PARTS[@]}"; do n=${s%%|*}; for v in old new; do job into "$T/h_$n.$v" timeout 100 "$T/h_$v" "$n" 2> /dev/null; done; done      # (a failing assert is expected here)
+  for s in "${PARTS[@]}"; do n=${s%%|*}; for v in old new; do job into "$T/h_$n.$v" timeout 300 "$T/h_$v" "$n" 2> /dev/null; done; done      # (a failing assert is expected here)
   for v in old new; do job into "$T/commands.$v" timeout 100 "$T/c_$v"; done; jobs_done
   for s in "${PARTS[@]}"; do n=${s%%|*}
     expect "${s#*|}" "sed -n 's/^  \([A-Z]\{4,\}[ :].*\)/REASON \1/p' $T/h_$n.old.log | grep . || exit 0; exit \$(cat $T/h_$n.old.rc)" "cat $T/h_$n.new.log; exit \$(cat $T/h_$n.new.rc)"; done

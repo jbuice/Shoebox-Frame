@@ -63,6 +63,7 @@ static void at_confirmation(void) { }
 #define IN_USE 0xFFFFFFFEu
 static bool blank(const uint8_t *p, size_t n) { while (n && *p == 0xFF) p++, n--; return !n; }
 static bool settings_prove(void) { uint32_t any = esp_random(); return cfg_set("proof", &any, sizeof any); }
+static bool guard_first(void) { return false; }
 #endif
 #if defined FIX1 || defined FIX2                  // before the third review some things did not exist
 static void settings_allow(bool on) { }
