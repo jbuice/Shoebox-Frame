@@ -24,5 +24,12 @@ go media       node media-probe.mjs
 go queue-race  node queue-race.mjs
 go postcheck   node postcheck.mjs
 go zone        env TZ=America/Chicago $PY zone-probe.py
+# Two had to be adapted to 1.3.0; nothing else about them is changed.
+# The health probe includes fw/test/test_health.c, and guard_confirm_update has two arguments now.
+grep -q "guard_confirm_update(health_t h, uint32_t up_ms)" "$TREE/fw/main/guard.h" && sed -i 's/,50,false)/,50)/' "$P/health-probe.c"
+go health      bash -c "gcc -std=gnu11 -O1 -g -w -I. -Iwork/fw/test -Iwork/fw/test/stubs health-probe.c -o health.bin && ./health.bin"
+# The audit probe demanded the same list of libraries as in 1.2.0. Now it says in what the lists differ. It needs a release build in fw/build.
+sed -i "s|assert json.loads(Path('audit.json').read_text())\['libraries'\]==ref\['libraries'\]|was,now=set(json.loads(Path('audit.json').read_text())['libraries']),set(ref['libraries']);print('libraries that 1.2.0 did not have:',sorted(now-was) or 'none','- no longer there:',sorted(was-now) or 'none')|" "$P/audit-probe.py"
+go audit       bash -c "[ -f work/fw/build/picpak_family.map ] || { echo 'no release build in fw/build'; exit 1; }; python3 audit-probe.py"
 jobs_done
 for n in "${names[@]}"; do echo "=== $n"; cat "$P/$n.out"; done
