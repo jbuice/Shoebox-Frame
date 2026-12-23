@@ -37,10 +37,13 @@ typedef struct {
     uint64_t bad_from, bad_to;         // in this time ...
     uint32_t bad_photo;                // ... the picture with this number cannot be read
     uint64_t cfg_from, cfg_to;         // ... and in this time no byte of the settings
+    uint32_t worn; uint64_t worn_from; // this sector of the flash chip (its number, 0 = none) takes nothing any more from then on, and nobody says so
+    uint64_t gone_from, gone_to;       // in this time the settings look erased: every byte reads FF, and nobody says that this is wrong
     uint64_t flip_at; uint32_t flip;   // one wrong bit (its number in the flash chip): at the next read of this place after that time ...
     bool flip_stays;                   // ... or at every read
     int chance_in; uint64_t chance_at; uint32_t chance;    // one wrong bit wherever the next read after that time takes place: 1 in the settings, 2 in the photo index;
                                        // 3: a written bit of the index has changed for good, 4: the same in the settings
+    uint64_t slow_from, slow_to; int slow;           // in this time every pause of the program lasts so many times as long: months at a computer in a few seconds
     bool verbose;
     // the chip
     int reason; uint32_t causes;
@@ -73,6 +76,7 @@ extern world_t *W;
 #define SEC 1000000ull
 #define HOUR (3600 * SEC)
 #define DAY (24 * HOUR)
+void world_other(const char *project); // the name of the program in the other half: at first it is ours
 void world_new(void);                  // a frame with our software, confirmed, nothing stored, full battery; it starts at time 0
 void run(uint64_t until);              // may be continued only if the frame sleeps then: what a running program knows is lost at the end
 void run_until_asleep(uint64_t from, uint64_t until);      // until it sleeps at or after the first time; W->sleeping is false if it does not before the second

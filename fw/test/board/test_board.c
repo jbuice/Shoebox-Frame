@@ -47,6 +47,29 @@ static void calm(int part)
     world_new(); W->verbose = verbose; press(30 * SEC, 200000); plug(20 * SEC, HOUR, COMPUTER); computer = asks_all_the_time; run(5 * HOUR); sound();
     EXPECT(W->step > 500, "it was asked only %d times while it was drawing", W->step); SAID("  asked how it is all the time, %d times while it was drawing: nothing to complain about\n", W->step);
 }
+// Two months at a computer, where the frame never sleeps. A new picture every day, or somebody asks for one now and then: day 60 is no different from day 1. (After 24 days
+// a time long gone can look like one still to come, after 49 days the milliseconds begin anew.) Between the pictures time runs 250 times as fast
+static void ask_now_and_then(void)
+{
+    static const int DAYS[] = { 1, 20, 26, 40, 49, 50, 60 };
+    if (W->step >= 1000) return;
+    load(); wait_idle(); W->step = 1000;
+    for (unsigned i = 0; i < sizeof DAYS / sizeof DAYS[0]; i++) {
+        W->slow = 250; while (W->now < (uint64_t)DAYS[i] * DAY) pause_us(60 * SEC);
+        W->slow = 1; pause_us(20 * SEC);
+        int before = W->pics; uint8_t next[5] = { 1 }; EXPECT(!ask(0x40, next, sizeof next), "day %d: the next photo is refused", DAYS[i]);
+        pause_us(40 * SEC); EXPECT(W->pics == before + 1, "day %d: somebody asks for the next photo, and nothing happens", DAYS[i]);
+    }
+}
+static void changes_daily(void) { if (W->step >= 1000) return; load(); wait_idle(); W->step = 1000; W->slow = 250; }
+static void months(int part)
+{
+    world_new(); W->verbose = verbose; photos = 3; snprintf(settings, sizeof settings, part ? "interval=0" : "interval=86400");
+    W->slow_from = HOUR; W->slow_to = 70 * DAY; W->slow = 1; press(30 * SEC, 200000); plug(20 * SEC, 70 * DAY, COMPUTER); computer = part ? ask_now_and_then : changes_daily;
+    run(61 * DAY); sound(); EXPECT(W->starts <= 2, "%d starts, although it should have been awake all the time", W->starts); rounds_complete(ALONE, 3);
+    if (!part) for (int day = 1; day < 60; day++) EXPECT(pictures(day * DAY, (day + 1) * DAY) == 1, "%d pictures on day %d", pictures(day * DAY, (day + 1) * DAY), day + 1);
+    SAID("  %s, for 60 days at a computer: %d pictures\n", part ? "somebody asks for the next photo now and then" : "a new picture every day", pictures(0, W->now));
+}
 // The motion sensor runs and does not take the order to stop, for five hours. It gets it again with every start
 static void sensor(int part)
 {
@@ -236,6 +259,23 @@ static void erase(int part)
     EXPECT(a.longest < 90, "awake for %.0f s at a time", a.longest);
     EXPECT(a.awake < 220, "awake for %.0f s in all", a.awake);
 }
+// One sector of the index is worn out, and "Delete all" is the first change that notices it. The cable is pulled at once, so the frame sleeps after every failure.
+static void clear_worn(void)
+{
+    if (W->step >= 1000) return;
+    load(); W->step = 1000; W->worn_from = W->now;
+    int refused = 0; while (ask(0x32, "ERASE-ALL-PHOTOS", 16)) { EXPECT(++refused < 3, "Delete all is refused again and again"); pause_us(6 * SEC); }
+    plug(W->now + SEC, W->now + 2 * SEC, NOTHING); W->cable[0].to = W->now + 500000;
+}
+static void worn(int sector)
+{
+    begin(60, "interval=0"); W->worn = PHOTOS_OFFSET / 4096 + (uint32_t)sector; W->worn_from = UINT64_MAX; computer = clear_worn; run(2 * DAY); sound();
+    EXPECT(W->step == 1000, "not cleared");
+    uint32_t others = 0; for (int i = 0; i < 16; i++) if (i / 2 != sector / 2 && W->wear[PHOTOS_OFFSET / 4096 + i] > others) others = W->wear[PHOTOS_OFFSET / 4096 + i];
+    int left = marks(); EXPECT(!left, "after two days %d slots are not blank, for sector %d of the index is worn out", left, sector);
+    EXPECT(W->starts < 60 && others < 60, "%d starts, a sector of the index erased %u times", W->starts, (unsigned)others);
+    if (sector == 15) SAID("  each of the 16 index sectors worn out when everything is deleted, and the cable pulled at once: all of it is erased\n");
+}
 // Battery almost empty for two days, somebody presses now and then; then charged elsewhere
 static void lowbatt(int part)
 {
@@ -346,6 +386,38 @@ static void refused(int part)
     run(W->now + 9 * SEC); sound();
     EXPECT(W->step == 1000, "the frame did not answer");
     EXPECT(crc_of_all() == before, "photos or settings were changed");
+}
+// The settings look erased: every byte reads as one, and no reading fails. A frame that has a list of photos has also written settings, so that is a fault and not "never saved":
+// in use, and for a new version on trial. Only if the original program is in the other half it is none: then an installation is repeated, and the installer has erased them.
+static long usual;                               // the interval that has to be in force at the end
+static void look_at_settings(void) { look(); if (W->now > ALONE) EXPECT(number("interval") == usual && (usual == 86400 || shows("\"name\":\"Oma\"")), "other settings than expected: %.700s", answer); }
+static void look_blind(void)
+{
+    if (W->now < ALONE) { load(); return; }
+    if (W->step >= 1000) return;
+    W->step = 1000; wait_idle();
+    EXPECT(shows("\"settings_ok\":false") && number("photos") == photos, "nobody says that the settings cannot be read: %.500s", answer);
+    EXPECT(ask(0x50, "interval=14400", 14), "new settings were taken, over some that cannot be read");
+}
+static void blind(int part)
+{
+    static const char *const WHAT[] = { "in use, for twelve hours", "a new version on trial", "a first installation, repeated" };
+    static uint8_t before[CFG_SIZE];
+    begin(3, "interval=7200\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now"); memcpy(before, W->flash + CFG_OFFSET, CFG_SIZE);
+    const uint64_t from = W->now, to = from + 12 * HOUR; uint32_t was = crc_of_all();
+    W->gone_from = from; W->gone_to = to;
+    if (!part) {
+        plug(from + 2 * HOUR, from + 2 * HOUR + 300 * SEC, COMPUTER); press(from + 2 * HOUR + 2 * SEC, 200000); computer = look_blind;
+        run(to); sound(); EXPECT(W->step == 1000, "the frame did not answer"); EXPECT(!memcmp(before, W->flash + CFG_OFFSET, CFG_SIZE), "settings were changed that could not be read");
+        W->step = 0; usual = 7200; and_look(to + 10 * HOUR); computer = look_at_settings; run(to + 11 * HOUR); sound(); looked();
+    } else {
+        if (part == 2) { world_other("original"); memset(W->flash + CFG_OFFSET, 0xFF, CFG_SIZE); W->gone_to = from; }
+        W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
+        run_until_asleep(from + 60 * SEC, from + 2 * HOUR); sound();
+        if (part == 1) EXPECT(W->ota == ESP_OTA_IMG_INVALID && crc_of_all() == was, "a version was kept that has never seen the owner's settings, or photos or settings were changed");
+        else { EXPECT(W->ota == ESP_OTA_IMG_VALID, "the new version did not stay"); W->step = 0; usual = 86400; and_look(from + 3 * HOUR); computer = look_at_settings; run(from + 4 * HOUR); sound(); looked(); }
+    }
+    SAID("  the settings look erased; %-36s %s\n", WHAT[part], !part ? "said so, nothing changed, and they are back afterwards" : part == 1 ? "goes back to the version before" : "stays, with the usual settings");
 }
 // Both copies of the newest list of photos are damaged while the frame sleeps. Older lists must not take its place: photos that were deleted would come back.
 // "Delete all" is the way out, and then everything works as on a new frame.
@@ -473,9 +545,9 @@ static void update(int part)
 }
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
-    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 11 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 },
-    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 },
-    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 }, { "calm", calm, 1 } };
+    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 11 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 16 },
+    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
+    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 200
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.

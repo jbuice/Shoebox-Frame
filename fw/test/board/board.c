@@ -95,7 +95,7 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
 static void burn(uint64_t us) { pass(W->now + us); }                                                       // the processor is busy, no other task has its turn
 static void wait_for(const void *what, uint64_t until) { me->waits_for = what; me->wake = until; if (!_setjmp(me->at)) _longjmp(scheduler, 1); }
 static void work(uint64_t us) { me->works = true; wait_for(NULL, W->now + us); me->works = false; }        // takes long, others run meanwhile
-static uint64_t deadline(TickType_t wait) { return wait == portMAX_DELAY ? NEVER : W->now + wait * 1000ull; }
+static uint64_t deadline(TickType_t wait) { return wait == portMAX_DELAY ? NEVER : W->now + wait * (W->now >= W->slow_from && W->now < W->slow_to ? 1000ull * (unsigned)W->slow : 1000ull); }
 static void ready(const void *what) { for (int i = 0; i < nT; i++) if (T[i].waits_for == what) { T[i].wake = W->now; T[i].waits_for = NULL; } }
 void pause_us(uint64_t us) { wait_for(NULL, W->now + us); }
 
@@ -138,7 +138,7 @@ static void schedule(void)
 
 BaseType_t xTaskCreate(void (*fn)(void *), const char *name, uint32_t stack, void *arg, UBaseType_t prio, TaskHandle_t *out)
 { (void)stack; struct sim_task *t = task_new(fn, name, arg, (int)prio); if (out) *out = t; return pdPASS; }
-void vTaskDelay(TickType_t t) { wait_for(NULL, W->now + (t ? t : 0) * 1000ull); }
+void vTaskDelay(TickType_t t) { wait_for(NULL, deadline(t)); }
 TickType_t xTaskGetTickCount(void) { return (TickType_t)((W->now - W->boot) / 1000); }
 TaskHandle_t xTaskGetCurrentTaskHandle(void) { return me; }
 uint32_t ulTaskNotifyTake(BaseType_t clear, TickType_t wait)
@@ -239,6 +239,7 @@ static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
     memcpy(b, W->flash + at, n);
     if (change) b[W->chance / 8 % n] ^= (uint8_t)(1 << W->chance % 8);
     if (cfg && W->now >= W->cfg_from && W->now < W->cfg_to) return ESP_FAIL;
+    if (cfg && W->now >= W->gone_from && W->now < W->gone_to) memset(b, 0xFF, n);
     if (W->flip_at && W->now >= W->flip_at && W->flip / 8 >= at && W->flip / 8 < at + n) { b[W->flip / 8 - at] ^= (uint8_t)(1 << W->flip % 8); if (!W->flip_stays) W->flip_at = 0; }
     if (W->bad_photo && W->now >= W->bad_from && W->now < W->bad_to && at >= PHOTOS_OFFSET + 0x10000) {
         uint32_t slot = at - (at - PHOTOS_OFFSET) % 0x8000;
@@ -258,6 +259,7 @@ static void fl_command(uint64_t us)
 static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
+    if (W->worn && at / 4096 == W->worn && W->now >= W->worn_from) { fl_command(fl_time(600, 3000)); return ESP_OK; }
     for (uint32_t o = 0; o < n;) {
         uint32_t k = 256 - (at + o) % 256; if (k > n - o) k = n - o;
         for (uint32_t i = 0; i < k / 2; i++) W->flash[at + o + i] &= b[o + i];       // a power cut leaves half of it
@@ -309,6 +311,10 @@ uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *b, uint32_t n) { return c
 // ---- loader records, in the simplest form ----
 
 #define PROGRAM 0x50000                 // nothing of it is in the flash except its first byte: by that the firmware sees that the flash tells the truth
+#define OTHER   0x1D0000                // and of the program in the other half only its name
+const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *from) { (void)from; static const esp_partition_t p = { .type = ESP_PARTITION_TYPE_APP, .subtype = ESP_PARTITION_SUBTYPE_APP_OTA_0 + 1, .address = OTHER, .size = 0x180000, .erase_size = 4096, .label = "ota_1" }; return &p; }
+esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_desc_t *d) { memset(d, 0, sizeof *d); esp_err_t e = fl_read(p->address + 0x50, (uint8_t *)d->project_name, sizeof d->project_name); return e ? e : d->project_name[0] == (char)0xFF ? ESP_ERR_NOT_FOUND : ESP_OK; }
+void world_other(const char *project) { memset(W->flash + OTHER + 0x50, 0, 32); strcpy((char *)W->flash + OTHER + 0x50, project); }
 const esp_partition_t *esp_ota_get_running_partition(void) { static const esp_partition_t p = { .type = ESP_PARTITION_TYPE_APP, .subtype = ESP_PARTITION_SUBTYPE_APP_OTA_0, .address = PROGRAM, .size = 0x180000, .erase_size = 4096, .label = "ota_0" }; return &p; }
 const esp_partition_t *esp_ota_get_boot_partition(void) { return W->no_records ? NULL : esp_ota_get_running_partition(); }
 esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { (void)p; if (W->no_records) return ESP_FAIL; *st = (esp_ota_img_states_t)W->ota; return ESP_OK; }
@@ -609,7 +615,7 @@ void world_new(void)
     if (!W) W = mmap(NULL, sizeof *W, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     memset(W, 0, offsetof(world_t, flash));
     memset(W->flash, 0xFF, sizeof W->flash);
-    W->flash[PROGRAM] = 0xE9;
+    W->flash[PROGRAM] = 0xE9; world_other("picpak_family");
     for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
     W->most = 1000; W->mv = 4000; W->ota = ESP_OTA_IMG_VALID; W->reason = ESP_RST_POWERON; W->panel.reset = W->sensing = true; W->panel.screen = UINT32_MAX;
     computer = NULL;
