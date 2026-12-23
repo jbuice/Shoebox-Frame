@@ -16,7 +16,7 @@ settings3() {
   done; jobs_done
   for v in old new; do for w in h_$v c_$v c_$v.commands c_$v.store_core c_$v.show_core; do [ "$(cat "$T/$w.cc.rc")" = 0 ] || { cat "$T/$w.cc.log"; exit 1; }; done
     g++ -g "$T/c_$v.o" "$T"/c_$v.{commands,store_core,show_core}.o "$LIB" -o "$T/c_$v" || exit 1; done
-  for s in "${PARTS[@]}"; do n=${s%%|*}; for v in old new; do job into "$T/h_$n.$v" timeout 100 "$T/h_$v" "$n"; done; done
+  for s in "${PARTS[@]}"; do n=${s%%|*}; for v in old new; do job into "$T/h_$n.$v" timeout 100 "$T/h_$v" "$n" 2> /dev/null; done; done      # (a failing assert is expected here)
   for v in old new; do job into "$T/commands.$v" timeout 100 "$T/c_$v"; done; jobs_done
   for s in "${PARTS[@]}"; do n=${s%%|*}
     expect "${s#*|}" "sed -n 's/^  \([A-Z]\{4,\}[ :].*\)/REASON \1/p' $T/h_$n.old.log | grep . || exit 0; exit \$(cat $T/h_$n.old.rc)" "cat $T/h_$n.new.log; exit \$(cat $T/h_$n.new.rc)"; done

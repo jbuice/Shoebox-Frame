@@ -20,12 +20,13 @@ static void counted_restart(void) __attribute__((noreturn));
 // ---- the loader's records ----
 static jmp_buf out;
 static enum { RUNS, RESTARTED, WENT_BACK } end;
-static esp_ota_img_states_t state; static bool lookup_fails, mark_fails, no_previous;
+static esp_ota_img_states_t state; static bool lookup_fails, mark_fails, no_previous, other_next;      // other_next: the loader's newest record is not ours
 static char build_id[17]; static esp_reset_reason_t why;
 static bool watching; static void at_confirmation(void);
 
 static void counted_restart(void) { end = RESTARTED; longjmp(out, 1); }
 esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { *st = state; return lookup_fails || fate(8) != FINE ? -1 : 0; }
+const esp_partition_t *esp_ota_get_boot_partition(void) { return other_next ? NULL : &APP; }
 esp_err_t esp_ota_mark_app_valid_cancel_rollback(void)
 {
     if (watching) at_confirmation();
@@ -88,7 +89,7 @@ static void first_frame(void)                     // with nothing in its setting
 {
     old_table = unsteady = false; P.size = 0x3000; memset(weak, 0, sizeof weak); memset(cfg, 0xFF, sizeof cfg);
     power_up();
-    strcpy(build_id, "00000000000000a1"); why = ESP_RST_SW; state = ESP_OTA_IMG_VALID; lookup_fails = mark_fails = no_previous = false; memset(&R, 0, sizeof R);
+    strcpy(build_id, "00000000000000a1"); why = ESP_RST_SW; state = ESP_OTA_IMG_VALID; lookup_fails = mark_fails = no_previous = other_next = false; memset(&R, 0, sizeof R);
 }
 static void frame(void)                           // a frame in use, a new version on trial
 {
@@ -447,8 +448,14 @@ static void lookup(void)
 {
     // the reviewer's second case: the loader's record cannot be read and the photo memory does not work
     for (int store_ok = 0; store_ok < 2; store_ok++) { frame(); lookup_fails = true; run(store_ok); assert(!confirmed && guard_version() == VERSION_UNKNOWN && end == RESTARTED); }
+    // A record that says no is believed. One that says something nobody ever writes was torn by a power cut: this version is still on trial, if it is the record that
+    // counts. It proves itself and has an orderly record then, or goes back.
     const esp_ota_img_states_t odd[] = { ESP_OTA_IMG_INVALID, ESP_OTA_IMG_ABORTED, ESP_OTA_IMG_UNDEFINED, (esp_ota_img_states_t)77 };
-    for (int i = 0; i < 4; i++) { frame(); state = odd[i]; run(true); assert(!confirmed && end == RESTARTED); }
+    for (int i = 0; i < 4; i++) for (int other = 0; other < 2; other++) for (int store_ok = 0; store_ok < 2; store_ok++) {
+        frame(); state = odd[i]; other_next = other; run(store_ok);
+        if (i < 2 || other) assert(!confirmed && end == RESTARTED && state == odd[i]);
+        else assert(store_ok ? confirmed && state == ESP_OTA_IMG_VALID && settings_ok() && mine() : !confirmed && end == WENT_BACK);
+    }
     // four such restarts lead to safe mode, where nothing is changed and USB works
     frame(); lookup_fails = true;
     for (int i = 0; i < GUARD_LIMIT; i++) { run(true); assert(end == RESTARTED); why = ESP_RST_PANIC; power_up(); }
@@ -459,7 +466,7 @@ static void lookup(void)
     frame(); mark_fails = true; run(true); assert(!confirmed && end == WENT_BACK);
     frame(); mark_fails = no_previous = true; run(true); assert(!confirmed && end == RESTARTED);
     frame(); run(false); assert(!confirmed && end == WENT_BACK);
-    puts("  loader record unreadable or odd, confirming fails, photo memory broken: never taken for confirmed");
+    puts("  loader record unreadable, odd or torn, confirming fails, photo memory broken: never taken for confirmed");
 }
 
 // Exactly the formats that have ever been saved are accepted, with nothing in them that cannot have been saved. Everything else is there, but not usable:
