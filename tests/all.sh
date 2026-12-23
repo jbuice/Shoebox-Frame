@@ -42,6 +42,7 @@ go owner-on-board.txt         python3 tests/test_owner.py
 for p in updates original_0 original_1; do go "interrupted-on-chip-$p.txt" python3 tests/test_interrupted.py $p; done
 go page-on-board-2.txt        node web/test/browser/board.mjs calm lost settings
 go page-on-board-3.txt        node web/test/browser/board.mjs picture cable erase
+go page-on-board-4.txt        env SLOWFLASH=1 node web/test/browser/board.mjs lost
 go migration.txt              tests/migration.sh
 go board-stories.txt          stories
 go host-tests.txt             bash fw/test/run.sh

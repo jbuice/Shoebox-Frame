@@ -36,13 +36,14 @@ try {
     const item = k => `#gallery .item:nth-child(${before + k})`; for (let k = 1; k <= 3; k++) check(await pic(item(k) + ' canvas') === preview[k - 1], `photo ${k} read back from the frame is the preview, all ${(await pic(item(k) + ' canvas')).length - 8} pixels`);
     { const { sent, read } = photosOnTheWire(bridge.traffic), back = [...read.values()]; check(sent.size === 3 && [...sent.values()].every(b => back.some(r => r.equals(b))), 'the 3 × 30,000 packed bytes read from the flash are the bytes that were sent'); }
     check((await text(item(1) + ' .state')).match(/drawn|screen/), 'the first new photo is on its way to the screen');
-    await page.click(item(3) + ' [title=Earlier]'); await page.waitForTimeout(600); check(await text(item(2) + ' .name') === 'turned', 'order changed');
+    await page.click(item(3) + ' [title=Earlier]'); await page.waitForFunction(s => document.querySelector(s)?.textContent === 'turned', item(2) + ' .name', { timeout: 15000 }); check(true, 'order changed');
     await idle(); await page.waitForTimeout(6000); await page.waitForSelector('#gallery .item.showing', { timeout: 30000 });
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    const saved = async () => { await page.evaluate(() => { document.querySelector('#notice span').textContent = ''; }); await page.click('#settings [type=submit]'); await page.waitForFunction(() => document.querySelector('#notice span').textContent === 'Saved on the frame.', null, { timeout: 15000 }); };
     await page.click('nav [data-tab=settings]'); const old = await page.evaluate(() => { const f = document.querySelector('#settings').elements; return [f.name.value, f.interval.value, f.daily_at.value]; });
-    await page.fill('[name=name]', 'Test <b>frame'); await page.check('[name=interval][value="7200"]'); await page.click('#settings [type=submit]'); await page.waitForFunction(() => document.querySelector('#notice span').textContent === 'Saved on the frame.'); check((await text('#status-text')).startsWith('Test <b>frame'), 'settings saved: ' + await text('#next-change'));
-    await page.fill('[name=name]', old[0]); await page.fill('[name=daily_at]', '18:30'); await page.check('[name=interval][value="86400"]'); await page.click('#settings [type=submit]'); await page.waitForTimeout(500); check(/(18|6):30/.test(await text('#next-change')), 'daily at 18:30 by the clock of this computer: ' + await text('#next-change'));
-    await page.fill('[name=daily_at]', old[2]); await page.check(`[name=interval][value="${old[1]}"]`); await page.click('#settings [type=submit]'); await page.waitForTimeout(500);
+    await page.fill('[name=name]', 'Test <b>frame'); await page.check('[name=interval][value="7200"]'); await saved(); check((await text('#status-text')).startsWith('Test <b>frame'), 'settings saved: ' + await text('#next-change'));
+    await page.fill('[name=name]', old[0]); await page.fill('[name=daily_at]', '18:30'); await page.check('[name=interval][value="86400"]'); await saved(); check(/(18|6):30/.test(await text('#next-change')), 'daily at 18:30 by the clock of this computer: ' + await text('#next-change'));
+    await page.fill('[name=daily_at]', old[2]); await page.check(`[name=interval][value="${old[1]}"]`); await saved();
     await page.click('nav [data-tab=frame]'); await page.waitForTimeout(500);
     for (let k = 3; k >= 1; k--) { await page.click(item(k) + ' .danger'); await page.waitForSelector('#ask[open]'); await page.click('#ask [value=yes]'); await page.waitForFunction(n => document.querySelectorAll('#gallery .item').length === n, before + k - 1); } check(true, 'deleted again');
   }

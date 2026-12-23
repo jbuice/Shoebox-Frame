@@ -80,6 +80,9 @@ The board has no loader, so nothing can be installed on it. For that there is a 
 stand-in that answers like ours. With it every script that will write programs on the real frame has been run from beginning to end before (`tests/simulated_cycle.sh`,
 `tests/test_interrupted.py`).
 
+With `SLOWFLASH=1` in the environment the simulated flash chip is as slow as the data sheets of such chips allow at most (0.4 s to erase a sector instead of 35 ms). The frame and the page
+work with that too; what is exceeded are the times that the stories and the tests for the frame expect from a healthy chip.
+
 It proves nothing about the hardware: its results never count as device evidence. The model of the panel, the flash chip and ESP-IDF is only as good as what is known about them.
 
 ## Hardware
