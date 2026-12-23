@@ -280,7 +280,7 @@ export class Flasher {
     const copy = await verifyCopy(image, this.mac), home = copy.slot, same = this.holds(image, copy), part = (o, n) => image.subarray(o, o + n), original = !this.receipt && keep === undefined;
     if (this.receipt && (this.receipt.mac !== this.mac || this.receipt.sha256 !== copy.sha256)) throw new Error('This is not the copy that was saved before our software was installed on this frame. Please choose that one. Nothing was changed.');
     if (original && !await this.equals(image, this.receiptDamaged ? [RECEIPT] : [], progress)) throw new Error(this.kind === 'stock'
-      ? 'This frame has its original software already. It has changed since this copy was made, and without a note on the frame nobody can say whether the copy is the right one. Nothing was changed.'
+      ? 'This frame has its original software already, so nothing has to be taken back. It has changed since this copy was made, and without a complete note on the frame nobody can say whether the copy is the right one. Nothing was changed.'
       : `The note on the frame that names its copy is missing, so nobody can say whether this copy is the right one. ${HELP} Nothing was changed.`);
     if (await this.sum(0, NVS) !== md5(part(0, NVS))) throw new Error('The start program of this frame is not the one in the copy. It is never replaced here (see docs/RESTORE.md). Nothing was changed.');
     // The same as the copy in every byte: what verifyCopy() has decided about the copy's records is decided for the frame too. Only the rest of a note may go.

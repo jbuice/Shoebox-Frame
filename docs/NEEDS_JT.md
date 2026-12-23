@@ -10,7 +10,7 @@ The test frame, serial number **AA:BB:CC:DD:EE:FF**, was unplugged here at 13:26
 **When you are back:**
 1. Plug it into this computer and **press its button once**. (It sleeps by then and does not show up on USB otherwise.)
 2. The tests do not start by themselves. In the project folder: `bash tests/frame_back.sh`. It takes about two hours and needs no button press. It first saves the photos and settings that are on
-   the frame into a folder that only you can read (`owner-photos/`), and puts them back at the end. If something fails it stops and says how to go on. Its logs are in `docs/evidence/fix3/`.
+   the frame into a folder that only you can read (`owner-photos/`), and puts them back at the end. If something fails it stops, and says how to go on or how to end it with your photos back on the frame. Its logs are in `docs/evidence/fix3/`.
 3. After that the frame has 1.3.0, your photos and your settings. Have a look at them; then `~/.local/share/espenv/bin/python tests/owner.py forget owner-photos` deletes the saved photos.
 
 ## 1. Is the picture right? (mostly answered by your two photos, 2 minutes left)
@@ -66,6 +66,10 @@ All three reviews said not to touch the other frames yet; please wait for the ne
 of that very frame. Save it twice, in two places. Please keep these copies somewhere safe: they
 contain each frame's serial number and calibration, and cannot be made again after the first update. They also contain the photos and settings
 that were on the frame then, so keep them private.
+
+Before a frame gets our software for the first time, please compare its start program with the one of the test frame. Only with that one it was seen that the original software comes back by
+itself when a new program does not work. On this computer: `head -c 32768 COPY.bin | sha256sum` has to print
+`f2d1da4ca3351d4ffb64afa8b04a263da30f67a81f0f5826bccbef03699a4c48`. If it prints something else, please do not install on that frame, and tell me.
 
 ## 8. What to give away, and what not
 - The family needs one file: **`web/picpak.html`** (and `docs/USER_GUIDE.md` or a print of it). It contains the program for the frame and all licences.

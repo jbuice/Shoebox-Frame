@@ -346,7 +346,7 @@ test('S6 the rest of a note, cut while going back takes it away as its very last
   for (const n of [-3, -2, -1]) await remainsOf(base, f => back(f, image), n, async (f, when) => {
     lives(f); const x = await flasherOn(mod, f, A), what = x.receipt ? 'complete' : x.receiptDamaged ? 'torn' : 'none'; seen[what] = (seen[what] || 0) + 1; if (n > -3) assert.match(when, /at 0x4f000/);
     if (what === 'complete') { if (CLEARS) await untouched(f, () => x.clearReceipt(), /complete/); const other = Buffer.from(f.b); await untouched(f, async () => install(x, other), /made after our software/); await back(f, image); assert.ok(f.b.equals(image)); lives(f, 2); }
-    else await untouched(f, () => back(f, image), /nobody can say/);
+    else await untouched(f, () => back(f, image), CLEARS ? /nothing has to be taken back.*nobody can say/ : /nobody can say/);
     await anew(f, image);
   });
   t.diagnostic(JSON.stringify(seen)); assert.ok(seen.torn && seen.complete);

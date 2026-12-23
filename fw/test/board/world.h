@@ -51,6 +51,7 @@ typedef struct {
     int64_t clock;                     // system clock minus time since power on
     bool sensing;                      // the motion sensor is running, as the original software may have left it
     int ota;                           // state of the running version in the loader's records; PENDING_VERIFY = on trial: a second start is one too many
+    bool no_records;                   // the loader's records cannot be read
     int step;                          // for the computer's part of a story: survives restarts of the frame
     // the panel lives on when the chip restarts
     struct { bool reset, asleep, powered, hung, dc; uint64_t busy, done; uint32_t data, screen; uint8_t cmd; uint32_t got; } panel;

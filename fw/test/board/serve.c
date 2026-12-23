@@ -5,6 +5,7 @@
 //   s a    a microseconds pass            p      is the port there? (its number: another one after each start)      w a ..  send a bytes, b = port
 //   r a b  read from port b, up to a microseconds until something comes          l a b  DTR, RTS                   f a b   b bytes of the flash from a
 //   k a b  the button: down in a microseconds for b                            c a b  cable: 0 out, 1 computer, 2 hub, 3 charger, from now on
+// With WORLD=FILE in the environment the frame is left in FILE at the end. If FILE is there already, that frame goes on, and it has just been given this program.
 #define BOARD_ITSELF
 #include "world.h"
 #include "../../main/proto_core.h"
@@ -43,7 +44,7 @@ static bool any(void)                 // what does not depend on whether the fra
 static void awake(void)
 {
     for (;;) {
-        if (!next()) leave_now();
+        if (!next()) { Q->until = W->now; leave_now(); }
         if (any()) continue;
         switch (Q->op) {
         case 's': while (W->now < Q->until) pause_us(Q->until - W->now); done(0, NULL, 0); break;
@@ -54,13 +55,13 @@ static void awake(void)
             if (!Q->b || port() != Q->b) { done(0, NULL, 0); break; }
             done(1, W->line, W->line_n); W->line_n = 0; break;
         case 'l': if (!Q->a && Q->b) { done(0, NULL, 0); hard_reset_now(); } done(0, NULL, 0); break;
-        default: leave_now();
+        default: Q->until = W->now; leave_now();
         }
     }
 }
 static bool asleep(uint64_t wake)
 {
-    if (!next()) { W->now = W->until; return false; }
+    if (!next()) { Q->until = W->now; W->now = W->until; return false; }
     if (any()) return true;
     if (Q->op == 's' || Q->op == 'r') {
         if (Q->op == 'r') Q->until = W->now;                          // the port has gone
@@ -71,10 +72,18 @@ static bool asleep(uint64_t wake)
 }
 int main(int n, char **v)
 {
-    world_new(); W->verbose = n > 1 && !strcmp(v[1], "-v"); W->most = 2990;
+    const char *world = getenv("WORLD"); FILE *f = world ? fopen(world, "rb") : NULL;
+    world_new();
+    if (f) {
+        if (fread(W, sizeof *W, 1, f) != 1) { fprintf(stderr, "%s is not a frame\n", world); return 1; }
+        fclose(f); W->stub = NULL; Q->open = false; W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
+    }
+    W->verbose = n > 1 && !strcmp(v[1], "-v"); W->most = 2990;
     to = dup(1); dup2(2, 1);                                         // what the frame says goes to the other output
-    plug(0, UINT64_MAX, COMPUTER); outside = awake; outside_asleep = asleep;
+    W->cables = 0; plug(W->now, UINT64_MAX, COMPUTER); outside = awake; outside_asleep = asleep;
     run(1000 * DAY);
     if (*W->error) { fprintf(stderr, "THE SIMULATED BOARD: %s\n", W->error); return 1; }
+    W->now = Q->until;                                               // when the last request came
+    if (world && (!(f = fopen(world, "wb")) || fwrite(W, sizeof *W, 1, f) != 1 || fclose(f))) { fprintf(stderr, "cannot write %s\n", world); return 1; }
     return 0;
 }

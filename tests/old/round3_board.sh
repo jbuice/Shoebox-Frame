@@ -4,6 +4,7 @@
 board3() {
   local STORIES=("hang|S3 the panel hangs at every drawing" "crash|S3 a crash at any time after every start" "timer|S3 the timer cannot be switched on" "nowake|S3 neither the timer nor the button can be switched on"
     "defaults|S5 the settings cannot be read for half a day" "unreadable|S4 A3 a photo that cannot be read for hours is not used up" "refused|S5 commands to a version that is not confirmed" "trial|S5 half a second of health before a version stays"
+    "torn|S1 S5 the power failed while the record of the trial was written"
     "bit|S5 one wrong bit in the settings storage" "erase|S7 deleted photos are erased in short waking periods" "lost|S2 the newest list of photos is damaged, all copies of it"
     "ticket|S2 S9 is this photo stored already? A header that cannot be read never counts as no"
     "impatient|A2 presses while the frame sleeps lightly" "fidget|A2 the button is pressed all the time" "sensor|A2 the motion sensor does not take the order to stop") s n

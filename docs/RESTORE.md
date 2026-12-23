@@ -74,10 +74,10 @@ as before. A program that merely looks complete is no proof. What the page says,
 | ... **one of its two start records is damaged**, or they **were lost once** | the running program can still speak for itself | connect the frame and click "Update now", which writes a new record. Then everything is possible again |
 | ... **name the same one**, **have the same number**, **numbers are used up**, **no start record says ...**, **the one that it should start is damaged** | the records contradict each other. Our installer never leaves that behind | supervised rescue |
 | What the frame says about its program and what is in its memory do not agree | another program is running than the records say, or the answer is an old one | connect the frame again and repeat. If that changes nothing: supervised rescue |
-| This is not the copy that was saved ... | the note on the frame names another one | choose the other copy. Nobody can replace it by a new one |
+| This is not the copy that was saved ... | the note on the frame names another one | choose the other copy. A new one does not count. If the right one is lost for good, the frame goes on with the software it has, and ours can still be updated; but there is no way back any more, and an installation that was only begun cannot be finished |
 | The copy is not the same as the memory of the frame now | the original software has changed something since | save a new copy, then install |
 | The software on the frame is not where the copy has it | the original software has updated itself after an installation was begun | go back with this copy, then install |
-| This frame has its original software already ... | there is no note, so nothing has to be taken back | nothing. To go back to an older state of the original software: supervised rescue |
+| This frame has its original software already ... | there is no complete note, and it runs the original software anyway | nothing. To go back to an older state of the original software: supervised rescue |
 | The note on the frame that names its copy is missing | our software runs, but nobody can say which copy belongs to it | supervised rescue |
 | The note on the frame cannot be removed | something of ours is on the frame, so this is not the first or last moment | supervised rescue |
 | The start program of this frame is not the one in the copy | loader or partition table are not the original ones. Our version 1.0 replaced both | see below, version 1.0 |

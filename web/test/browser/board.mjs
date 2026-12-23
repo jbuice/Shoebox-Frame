@@ -7,7 +7,7 @@ process.env.PY = at('../../../tests/simulated_bridge.py'); process.env.BENCH = '
 const PHOTOS = ['face.png', 'plain.heic', 'turned.jpg'];
 
 async function setup(name) {
-  let bridge; process.env.SPEED = SPEED[name] || 5; const { browser, page, errors, requests } = await openPage(async p => { bridge = await realSerial(p); });
+  let bridge; process.env.SPEED = SPEED[name] || (process.env.SLOWFLASH ? 1 : 5); const { browser, page, errors, requests } = await openPage(async p => { bridge = await realSerial(p); });
   const text = s => page.textContent(s), notice = () => text('#notice span'), wait = (f, a, timeout = 40000) => page.waitForFunction(f, a, { timeout });
   const tab = n => page.click(`nav [data-tab=${n}]`), says = (re, t) => wait(s => { const n = document.querySelector('#notice'); return !n.hidden && new RegExp(s).test(n.textContent); }, re, t);
   const status = (re, t) => wait(s => new RegExp(s).test(document.querySelector('#status-text').textContent), re, t);
@@ -65,7 +65,8 @@ const TESTS = {
       await t.tab('photos'); if (await t.page.isDisabled('#send')) break; await t.page.click('#send'); await t.page.waitForTimeout(ms); await t.world('c', 0); await t.gone();
       const state = await t.page.locator('#queue .state').allTextContents(); await t.page.waitForTimeout(1500); await t.world('c', 1); await t.world('k', 100000, 200000); await t.connect(); log(`cable out ${ms} ms after the click:`, state.join(' | '), '->', await t.text('#status-text'));
     }
-    await t.tab('photos'); if (await t.page.isEnabled('#send')) await t.page.click('#send'); await t.wait(() => document.querySelectorAll('#queue .state.ok').length === 3); await t.tab('frame'); await t.status(' 3 photos'); check(await t.items() === 3, 'three photos on the frame, none twice: ' + await t.notice());
+    await t.tab('photos'); if (await t.page.isEnabled('#send')) await t.page.click('#send'); await t.wait(() => document.querySelectorAll('#queue .state.ok').length === 3); await t.tab('frame'); await t.status(' 3 photos');
+    await t.wait(() => document.querySelectorAll('#gallery .item').length >= 3); await t.idle(); check(await t.items() === 3, 'three photos on the frame, none twice: ' + await t.notice());
   },
   /** S7: "Delete all", and the cable comes out at once. The page never says that everything is erased before it is. */
   async erase(t) {
