@@ -20,19 +20,23 @@ typedef struct {
 _Static_assert(sizeof(settings_t) == 104 && offsetof(settings_t, local) == 40, "no padding: append new fields");
 extern settings_t g_settings;
 
-// Reading tells three things apart: there, never written, and not readable just now. The last one is never treated like the second.
+// Reading tells three things apart: there, never written (then that is certain), and there but not readable or not usable. The last one is never
+// treated like the second.
 typedef enum { CFG_OK, CFG_ABSENT, CFG_FAIL } cfg_t;
-cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len);     // buf is touched only by CFG_OK; longer than cap = CFG_FAIL
-bool cfg_set(const char *key, const void *buf, size_t len);             // true = written, and the same was read back
+cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len);     // changes nothing. buf is touched only by CFG_OK; longer than cap = CFG_FAIL
+// true = written, and the same was read back, and all other values are still there. false = refused (before settings_allow, or while the saved
+// settings cannot be used), or it failed: then all values are as they were.
+bool cfg_set(const char *key, const void *buf, size_t len);
 
-void settings_init(void);                                   // NVS partition "cfg"; must be the first call. Reads only
+void settings_init(void);                                   // partition "cfg"; must be the first call. Reads only
 // Writing. Off after the start: a version on trial cannot change the settings, whatever command arrives or whatever mistake it has. guard.c
 // switches it on when this version is confirmed. The one exception: settings_prove.
 void settings_allow(bool on);
-bool settings_prove(void);                                  // the storage keeps what it is given: writes a new value under a key of its own and reads it back
-void settings_retry(void);                                  // call now and then while !settings_ok()
-// true: the storage works, the saved settings have been read (or there are none yet), and the last saving succeeded.
-// Settings that are there but cannot be read are never written over; the frame uses the defaults meanwhile.
+// The storage keeps what it is given: writes a new value under a key of its own and reads it back. And the settings in use are the saved ones.
+bool settings_prove(void);
+void settings_retry(void);                                  // call now and then while !settings_loaded()
+// true: the storage works, the saved settings have been read (or none have ever been saved), and the last saving succeeded.
+// Settings that are there but cannot be read or make no sense are never corrected or written over; the frame uses the defaults meanwhile.
 bool settings_ok(void);
 bool settings_loaded(void);                                 // g_settings are the owner's settings, not a substitute
 bool settings_reset(void);                                  // erase and start with defaults; only on the owner's request
