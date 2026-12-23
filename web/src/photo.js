@@ -17,7 +17,7 @@ export const ROOM = { photos: 404, kept: 1.2e9, all: 2.2e9 };
 export class NoRoom extends Error { constructor() { super('There is no room for more photos in this list.'); } }
 const held = p => p.blob.size + 4 * 400 * 300 + FRAME_BYTES + (p.src ? 4 * p.w * p.h : 0), effort = (file, k) => 3 * file.size + (k ? k.w * k.h * (k.type === 'heic' ? 17 : 12) + 4 * KEEP * KEEP : 0);
 /** Throws unless one more photo to keep, and so many bytes of work for a moment, fit beside the photos in the list. */
-export function checkRoom(list, more, work = 0) { const kept = list.reduce((n, p) => n + held(p), more ? held(more) : 0); if (kept > ROOM.kept || kept + work > ROOM.all) throw new NoRoom(); }
+export function checkRoom(list, more, work = 0) { const kept = list.reduce((n, p) => n + held(p), more ? held(more) : 0); if (!(kept <= ROOM.kept && kept + work <= ROOM.all)) throw new NoRoom(); }
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 

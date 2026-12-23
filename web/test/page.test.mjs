@@ -2,7 +2,10 @@
 // The parts of the page that need no browser: what it says about a frame, uploads without an answer, the waiting line, room for photos.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { troubles, leftover, ghost, low, works, settled, LOST, UNREADABLE, CHECKING } from '../src/health.js';
+import { troubles, leftover, ghost, low, works, settled, clean, everything, LOST, UNREADABLE, CHECKING } from '../src/health.js';
+import { Line } from '../src/jobs.js';
+import { checkRoom, NoRoom, ROOM } from '../src/photo.js';
+import { LIMITS } from '../src/sniff.js';
 import { Tickets } from '../src/tickets.js';
 import { infoOf } from './helpers/frame.mjs';
 const MAC = '02:00:00:00:00:01', OTHER = '02:00:00:00:00:02', FW = ['1.0.0', '1.1.0', '1.2.0', '1.3.0'];
@@ -26,6 +29,25 @@ test('S7 nothing is called erased before the frame says that nothing is left', (
   for (const fw of ['1.0.0', '1.1.0', '1.2.0']) assert.match(leftover(infoOf(fw, MAC)), /cannot say/, fw + ' does not know about old data');
   assert.equal(ghost(i), ''); assert.match(ghost({ ...i, replacing: true }), /may still be on the screen/); assert.match(ghost({ ...i, replacing: true, busy: true }), /being replaced/); assert.match(ghost({ ...i, replacing: true, stuck: 3 }), /Show next photo/);
   assert.equal(low(i), ''); assert.match(low({ ...i, battery_low: true }), /low/); assert.ok(works(i) && !works({ ...i, store: 'error' }) && !works({ ...i, safe_mode: true })); assert.ok(settled(i) && settled(infoOf('1.0.0', MAC)) && !settled({ ...i, update: 'unknown' }));
+});
+test('S7 "Delete all": the question says what will be erased, and only a frame that says so is empty', () => {
+  const i = infoOf('1.3.0', MAC), ask = more => { const q = everything({ ...i, ...more }, '"Anna" (' + MAC + ')'); assert.match(q.text, /"Anna" \(.*This cannot be undone\. The picture on the screen stays until/); return q; };
+  assert.match(ask({ photos: 1 }).text, /^The photo on .* will be deleted\./); assert.match(ask({ photos: 5, foreign: 3 }).text, /^All 5 photos on .* together with the old data .*original software/); assert.match(ask({ foreign: 3 }).text, /list .* is empty, but its memory still holds old data/);
+  assert.match(ask({ erasing: 3 }).text, /Whatever is left/); assert.match(ask({ foreign: undefined }).text, /Whatever is left/, 'version 1.2.0 does not say'); assert.match(ask({}).text, /says that nothing is left/); const lost = ask({ store: 'error', lost: true }); assert.match(lost.text, /damaged .*Everything .* erased/); assert.match(lost.title, /Start over/);
+  assert.ok(clean(i)); for (const more of [{ photos: 1 }, { erasing: 1 }, { foreign: 1 }, { damaged: 1 }, { store: 'error' }, { safe_mode: true }, { foreign: undefined }]) assert.ok(!clean({ ...i, ...more }), JSON.stringify(more)); for (const fw of ['1.0.0', '1.1.0', '1.2.0']) assert.ok(!clean(infoOf(fw, MAC)), fw + ' cannot promise that');
+});
+
+test('R7 S9 one piece of work at a time, in order; the photo that somebody looks at comes next; one that fails stops nobody', async () => {
+  const line = new Line(), done = []; let now = 0, most = 0; const work = (name, ms = 2) => async () => { most = Math.max(most, ++now); await new Promise(r => setTimeout(r, ms)); now--; done.push(name); if (name === 'bad') throw new Error('bad'); return name; };
+  const all = [line.run(work('a', 10)), line.run(work('bad')).catch(e => 'error: ' + e.message), line.run(work('c')), line.run(work('looked at'), true)]; assert.deepEqual(await Promise.all(all), ['a', 'error: bad', 'c', 'looked at']);
+  assert.equal(most, 1); assert.deepEqual(done, ['a', 'looked at', 'bad', 'c']); assert.equal(await line.run(work('later')), 'later', 'and it goes on afterwards');
+});
+test('S9 room for photos: what is in the list, what comes in, and the work on it count together, before it is begun', () => {
+  const photo = (size, more) => ({ blob: { size }, src: null, w: 2400, h: 1800, ...more }), fits = (...a) => { try { checkRoom(...a); return true; } catch (e) { assert.ok(e instanceof NoRoom); return false; } };
+  assert.ok(fits([], photo(600e6)) && !fits([photo(600e6)], photo(600e6)), 'the second one of 600 MB is not let in: with it that would be more than ' + ROOM.kept); assert.ok(!fits([photo(1e9), photo(1e9)], null), 'nothing goes on when the limit is passed already');
+  const full = Array.from({ length: ROOM.photos }, () => photo(2.4e6)); assert.ok(fits(full.slice(1), photo(2.4e6)), 'a whole frame full of photos of the usual size');
+  assert.ok(fits(full, null, 17 * LIMITS.heicPixels + 4 * 2400 * 2400), 'the largest iPhone photo beside them'); assert.ok(!fits(full, null, 1.3e9), 'but not anything'); assert.ok(!fits([], null, NaN) && !fits([photo(undefined)], null), 'nor what cannot be counted');
+  const open = photo(2.4e6, { src: {} }), room = ROOM.all - [...full.slice(1), open].reduce((n, p) => n + p.blob.size + 510000 + (p.src ? 4 * p.w * p.h : 0), 0); assert.ok(fits([...full.slice(1), open], null, room) && !fits([...full.slice(1), open], null, room + 1), 'the photo that is open in the editor counts with every pixel');
 });
 
 /** The browser's storage, as far as it is used here. */
