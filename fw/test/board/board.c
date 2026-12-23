@@ -502,15 +502,20 @@ int upload_end(uint32_t number)
     int s = ask(0x12, h, 10);
     return s == 0 && (answer_len != 8 || rd32(answer + 4) != crc) ? -2 : s;
 }
-int upload(uint32_t number)
+int upload_begin(uint32_t number)
 {
-    uint8_t h[80], d[4 + 4096]; char title[24]; int k = snprintf(title, sizeof title, "photo %u", (unsigned)number);
+    uint8_t h[80]; char title[24]; int k = snprintf(title, sizeof title, "photo %u", (unsigned)number);
     uint32_t crc = picture(number, pixels);
     memset(h, 0, sizeof h); wr32(h, 30000); wr32(h + 4, crc); wr32(h + 12, number); h[18] = (uint8_t)k; memcpy(h + 19, title, (size_t)k); wr16(h + 19 + k, (uint16_t)number);
-    int s = ask(0x10, h, 21 + k);
-    for (int o = 0; o < 30000 && !s; o += 4096) { int n = 30000 - o > 4096 ? 4096 : 30000 - o; wr32(d, (uint32_t)o); memcpy(d + 4, pixels + o, (size_t)n); s = ask(0x11, d, 4 + n); }
-    return s ? s : upload_end(number);
+    return ask(0x10, h, 21 + k);
 }
+int upload_data(uint32_t number)
+{
+    uint8_t d[4 + 4096]; int s = 0; picture(number, pixels);
+    for (int o = 0; o < 30000 && !s; o += 4096) { int n = 30000 - o > 4096 ? 4096 : 30000 - o; wr32(d, (uint32_t)o); memcpy(d + 4, pixels + o, (size_t)n); s = ask(0x11, d, 4 + n); }
+    return s;
+}
+int upload(uint32_t number) { int s = upload_begin(number); if (!s) s = upload_data(number); return s ? s : upload_end(number); }
 static void outside_task(void *arg) { (void)arg; outside(); }
 static void computer_task(void *arg) { (void)arg; do { while (!connected()) pause_us(100000); pause_us(200000); } while (!connected()); if (computer) computer(); }
 
@@ -519,7 +524,11 @@ static void computer_task(void *arg) { (void)arg; do { while (!connected()) paus
 static uint64_t timer_us; static bool pin_on; static int pin_level;
 static void (*stub)(void);
 uint32_t esp_sleep_get_wakeup_causes(void) { return W->causes; }
-esp_err_t esp_sleep_enable_timer_wakeup(uint64_t us) { if (W->now >= W->arm_from && W->now < W->arm_to) return ESP_ERR_INVALID_ARG; timer_us = us; return ESP_OK; }
+esp_err_t esp_sleep_enable_timer_wakeup(uint64_t us)
+{
+    if (W->now >= W->arm_from && W->now < W->arm_to) { if (W->arm_times && us != 1000000 && !--W->arm_times) W->arm_to = 0; return ESP_ERR_INVALID_ARG; }     // (1 s: light sleep)
+    timer_us = us; return ESP_OK;
+}
 esp_err_t esp_sleep_enable_gpio_wakeup(void) { return ESP_OK; }
 esp_err_t esp_deep_sleep_enable_gpio_wakeup(uint64_t mask, esp_deepsleep_gpio_wake_up_mode_t mode)
 {

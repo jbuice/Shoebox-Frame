@@ -27,6 +27,7 @@ typedef struct {
     uint64_t busy_from, busy_to;       // a refresh begun in this time never ends: the panel stays busy
     uint64_t hang_from, hang_to;       // in this time the SPI driver never comes back from a short transfer to the panel
     uint64_t arm_from, arm_to;         // in this time the timer cannot be armed ...
+    int arm_times;                     // ... but not more often than this for a deep sleep, if it is not 0
     uint64_t pin_from, pin_to;         // ... and the button cannot
     uint64_t crash_after, crash_from, crash_to;      // every start in this time crashes after so many microseconds
     uint64_t cut_at, reset_at;         // the battery is taken out for a moment; a hard reset by the USB lines
@@ -91,5 +92,6 @@ int ask(uint8_t type, const void *payload, int len);
 void pause_us(uint64_t us);
 bool connected(void);
 int upload(uint32_t number);           // photo with this number in its first bytes, title "photo <number>"; the status
+int upload_begin(uint32_t number), upload_data(uint32_t number);
 int upload_end(uint32_t number);       // only the end of it, once more: 0 = it is on the frame
 #define PHOTO_MARK 0x6A000000u         // + number: the first four bytes of a picture. The pages of the frame begin with white: 0x55555555

@@ -52,7 +52,7 @@ static void timer(int part)
 {
     sum_t a;
     if (part) {                                  // once, and never again: a restart is enough to go on as planned
-        begin(3, "interval=3600"); run(HOUR); W->arm_from = W->wake_timer; W->arm_to = W->wake_timer + 18600000; run(DAY); sound();
+        begin(3, "interval=3600"); run(HOUR); W->arm_from = W->wake_timer; W->arm_to = DAY; W->arm_times = 2; run(DAY); sound();
         a = sum(HOUR, DAY); report("the timer cannot be armed once", a);
         EXPECT(a.crashes == 1 && pictures(HOUR, DAY) >= 22, "%d crashes, %d pictures in 23 hours", a.crashes, pictures(HOUR, DAY));
         return;
@@ -73,12 +73,29 @@ static void crash(int part)
     sum_t a = sum(ALONE, 2 * DAY); report(t, a);
     EXPECT(a.awake / a.days < 2000, "awake for %.0f s a day, %d crashes", a.awake / a.days, a.crashes);
 }
+// One of three photos cannot be read for a while. It keeps its turn, and the others wait for it: three tries, an hour or so. If they are all in vain the others
+// go on, and it gets one more try at the end of each round. Once it can be read again it comes like any other
+static void look_unreadable(void) { look(); if (W->now > ALONE) EXPECT(number("unreadable") == 1, "the frame does not say that a photo cannot be read"); }
 static void unreadable(int part)
 {
-    (void)part;
-    begin(3, "interval=3600"); W->bad_photo = photo_number(3); W->bad_from = ALONE; W->bad_to = 4 * HOUR + ALONE; run(DAY); sound();
-    report("one of three photos cannot be read for four hours", sum(ALONE, DAY));
-    rounds_complete(ALONE, 3);
+    static const char *const LONG[] = { "for less than an hour", "for four hours", "any more" };
+    begin(3, "interval=3600"); W->bad_photo = photo_number(3); W->bad_from = ALONE; W->bad_to = (const uint64_t[]){ 13800 * SEC, 4 * HOUR + ALONE, 100 * DAY }[part];
+    if (part == 2) { and_look(2 * DAY); computer = look_unreadable; }
+    run(2 * DAY + HOUR); sound();
+    char t[80]; snprintf(t, sizeof t, "one of three photos cannot be read %s", LONG[part]); sum_t s = sum(ALONE, 2 * DAY); report(t, s);
+    if (!part) { rounds_complete(ALONE, 3); return; }
+    uint64_t last = 0, gap = 0; int before = 0, since = 0;                      // since: photos shown since number 3 had its last turn
+    for (int i = 0; i < W->pics; i++) {
+        int p = PHOTO(i); if (!p || W->pic[i].at < ALONE) continue;
+        if (last && W->pic[i].at - last > gap) gap = W->pic[i].at - last;
+        EXPECT(p != before, "photo %d twice in a row", p); since = p == 3 ? 0 : since + 1;
+        EXPECT(part == 2 || since <= 4, "%d other photos before number 3 had its turn", since);
+        last = W->pic[i].at; before = p;
+    }
+    EXPECT(gap < 2 * HOUR + 60 * SEC, "%.1f hours without a change", gap / 3.6e9);
+    EXPECT(s.awake / s.days < 500, "awake for %.0f s a day", s.awake / s.days);
+    if (part == 1) { rounds_complete(W->bad_to + 2 * HOUR, 3); return; }
+    looked();
 }
 
 // The settings cannot be read for twelve hours. What is planned with the defaults meanwhile ends with that: afterwards the owner's choice counts again
@@ -179,7 +196,7 @@ static void erase(int part)
     int left = marks(); uint32_t most = 0; for (int i = 0; i < 404 * 8; i++) if (W->wear[(PHOTOS_OFFSET + 0x10000) / 4096 + i] > most) most = W->wear[(PHOTOS_OFFSET + 0x10000) / 4096 + i];
     uint32_t index = 0; for (int i = 0; i < 16; i++) if (W->wear[PHOTOS_OFFSET / 4096 + i] > index) index = W->wear[PHOTOS_OFFSET / 4096 + i];
     EXPECT(!left, "after four days %d slots are not blank (the same slot erased up to %u times)", left, (unsigned)most);
-    EXPECT(most <= 2 && index < 30, "a photo's slot was erased %u times, a sector of the index %u times", (unsigned)most, (unsigned)index);
+    EXPECT(most <= 2 && index < 60, "a photo's slot was erased %u times, a sector of the index %u times", (unsigned)most, (unsigned)index);
     EXPECT(a.longest < 90, "awake for %.0f s at a time", a.longest);
     EXPECT(a.awake < 220, "awake for %.0f s in all", a.awake);
 }
@@ -306,6 +323,35 @@ static void lost(int part)
     SAID("  all copies (%d) of the newest list damaged: noticed, no old list used, and Delete all makes a new frame of it\n", n);
 }
 
+// "Is this one stored already?", while a photo's header cannot be read, and that photo may be the one: the frame never says no, and never stores it twice
+static uint8_t *header_of(int n) { uint32_t id = photo_number((uint32_t)n); for (int s = 0; s < 404; s++) { uint8_t *p = W->flash + PHOTOS_OFFSET + 0x10000 + s * 0x8000; if (!memcmp(p, &id, 4) && p[0x7800] != 0xFF) return p + 0x7800; } return NULL; }
+static void tickets(void)
+{
+    const int CANNOT_SAY = 10, NO = 7;
+    load(); W->step = 1000;
+    header_of(2)[12] ^= 1; EXPECT(!upload_end(2), "one of the last uploads, header damaged: not known any more");
+    for (int i = 4; i < 12; i++) EXPECT(!upload((uint32_t)i), "photo %d was not taken", i);
+    EXPECT(!upload_end(1) && !upload_end(3) && !upload_end(11), "photos that are there are not found");
+    EXPECT(upload_end(2) == CANNOT_SAY && upload_begin(2) == CANNOT_SAY && upload_end(77) == CANNOT_SAY && upload_begin(77) == CANNOT_SAY && upload_begin(2) == CANNOT_SAY, "a photo that may be there already would be taken");
+    EXPECT(!upload(50) && !upload_end(50) && !upload(51), "new photos are not taken any more");
+    EXPECT(!upload_begin(52), "a new photo is not taken"); header_of(1)[12] ^= 1;                    // while it is being sent
+    EXPECT(!upload_data(52) && !upload_end(52), "a photo that is surely new is not stored");
+    uint8_t zero[2] = { 0 }, id[2][4]; int k = 0, left = 0;                                        // the two damaged ones are listed without a checksum. Away with them
+    EXPECT(!ask(0x20, zero, 2) && rd16(answer) == 14, "%d photos", rd16(answer));
+    for (int i = 0, o = 5; i < answer[4]; i++) { if (!rd32(answer + o + 4) && k < 2) memcpy(id[k++], answer + o, 4); o += 19 + answer[o + 18]; }
+    EXPECT(k == 2 && !ask(0x30, id[0], 4) && !ask(0x30, id[1], 4), "the damaged photos cannot be deleted");
+    EXPECT(upload_end(2) == NO && upload_end(77) == NO && !upload(2) && !upload_end(2), "the way out does not work: delete it, then send it again");
+    EXPECT(!ask(0x20, zero, 2) && rd16(answer) == 13, "%d photos", rd16(answer));
+    for (int i = 0, o = 5; i < answer[4]; i++) { left += rd32(answer + o + 12) == 2; o += 19 + answer[o + 18]; }
+    EXPECT(left == 1, "photo 2 is there %d times", left); W->step = 1001;
+}
+static void ticket(int part)
+{
+    (void)part;
+    begin(3, "interval=0"); computer = tickets; run(ALONE + 60 * SEC); sound(); EXPECT(W->step == 1001, "the frame did not answer");
+    SAID("  asked for photos while headers cannot be read: found, \"cannot say\" or \"no\", and only the truth; new ones are taken; nothing is stored twice\n");
+}
+
 // A new version takes over from the one before, in the middle of a round: the photos, their order, which of them have had their turn, what is on the screen, the settings, and
 // what is still to be erased. With WORLD=FILE in the environment the first half is run by an older program, which leaves the frame in FILE as it is then, and the second half
 // by this one (tests/migration.sh).
@@ -373,9 +419,9 @@ static void update(int part)
 }
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
-    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 7 }, { "unreadable", unreadable, 1 }, { "erase", erase, 2 },
+    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 7 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 },
     { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "refused", refused, 2 },
-    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 } };
+    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 64
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.

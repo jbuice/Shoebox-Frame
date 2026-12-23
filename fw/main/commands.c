@@ -34,7 +34,11 @@ static cmd_send_t s_send;
 static const proto_frame_t *s_f;
 static uint8_t s_out[1 + 4 + PROTO_MAX_PAYLOAD - 8];
 
+typedef struct { uint16_t tx; uint32_t crc, added; } ticket_t;      // what a sender calls its upload; tx 0 = without a name
 static struct { bool active; st_meta_t meta; uint32_t got; uint8_t *buf; } s_up;
+static bool same(ticket_t a, ticket_t b) { return a.tx && a.tx == b.tx && a.crc == b.crc && a.added == b.added; }
+static ticket_t s_unsure[4];            // the last ones of which the frame could not say whether they are stored
+static ticket_t *unsure(ticket_t t) { for (int i = 0; i < 4; i++) if (same(s_unsure[i], t)) return &s_unsure[i]; return NULL; }
 
 static void reply(uint8_t status, size_t len)   // len = bytes already placed at s_out + 1
 {
@@ -158,6 +162,24 @@ static bool may_change(void)
     return false;
 }
 
+static void upload_drop(void)
+{
+    free(s_up.buf);
+    memset(&s_up, 0, sizeof s_up);
+    g_store.begun = 0;
+}
+
+// Is this upload stored already? A photo whose header cannot be read may be the one: then the answer is ST_ERR_UNSURE, never "no". Only the upload that is
+// running cannot be one of the photos that were there when it began.
+static uint32_t upload_look(ticket_t t, st_err_t *e)
+{
+    uint32_t begun = g_store.begun;
+    if (!s_up.active || !same(t, (ticket_t){ s_up.meta.tx, s_up.meta.crc, s_up.meta.added })) g_store.begun = 0;
+    uint32_t id = st_find_upload(&g_store, t.tx, t.crc, t.added, e);
+    g_store.begun = begun;
+    return id;
+}
+
 // size u32 | crc u32 | taken u32 | added u32 | orientation u8 | flags u8 | title length u8 | title | tx u16 (may be left out)
 static void cmd_upload_begin(void)
 {
@@ -165,12 +187,19 @@ static void cmd_upload_begin(void)
     if (!g_store.ready) { fail_store(ST_ERR_CLOSED); return; }
     if (s_f->len < 19 || (s_f->len != 19 + p[18] && s_f->len != 21 + p[18]) || rd32(p) != FRAME_BYTES || p[16] > 3) { fail(RSP_BAD_REQUEST, "bad upload header"); return; }
     if (!st_free(&g_store)) { fail(RSP_FULL, "frame is full"); return; }
+    ticket_t t = { s_f->len == 21 + p[18] ? rd16(p + 19 + p[18]) : 0, rd32(p + 4), rd32(p + 12) };
+    s_up.active = false;                         // whatever was running is over
+    st_err_t e = ST_OK;
+    uint32_t there = t.tx ? upload_look(t, &e) : 0;
+    // Not sure: a new upload is none of the photos that are there. But its sender may only believe that it is new. It was told so before if END could not
+    // answer, and as long as that is so, storing it now might be the second time.
+    if (e && (e != ST_ERR_UNSURE || unsure(t))) { fail_store(e); return; }
     if (!s_up.buf) s_up.buf = malloc(FRAME_BYTES);
     if (!s_up.buf) { fail(RSP_STATE, "out of memory"); return; }
+    if (there) g_store.begun = 0; else st_upload_begins(&g_store);
     s_up.active = true;
     s_up.got = 0;
-    s_up.meta = (st_meta_t){ .crc = rd32(p + 4), .taken = rd32(p + 8), .added = rd32(p + 12), .orientation = p[16], .flags = p[17],
-                              .tx = s_f->len == 21 + p[18] ? rd16(p + 19 + p[18]) : 0 };
+    s_up.meta = (st_meta_t){ .crc = t.crc, .taken = rd32(p + 8), .added = t.added, .orientation = p[16], .flags = p[17], .tx = t.tx };
     char title[256];
     memcpy(title, p + 19, p[18]);
     title[p[18]] = 0;
@@ -191,12 +220,6 @@ static void cmd_upload_data(void)
     reply(RSP_OK, 4);
 }
 
-static void upload_drop(void)
-{
-    free(s_up.buf);
-    memset(&s_up, 0, sizeof s_up);
-}
-
 // tx u16 | crc u32 | added u32 -> id u32 | crc u32. May be repeated when its answer got lost, also after a restart and with no upload
 // running: a photo that is already stored is found again and never stored twice. The three numbers must be those of the upload
 // that is running, or nothing gets stored. Empty: only for an upload that began without a tx.
@@ -205,12 +228,16 @@ static void cmd_upload_end(void)
     const uint8_t *p = s_f->payload;
     if ((s_f->len && s_f->len != 10) || (s_f->len && !rd16(p))) { fail(RSP_BAD_REQUEST, "bad upload end"); return; }
     if (!store_works()) { fail_store(ST_ERR_CLOSED); return; }           // whether it is there cannot be said now
-    uint32_t id = 0, crc = 0;
+    ticket_t t = { 0 };
+    if (s_f->len) t = (ticket_t){ rd16(p), rd32(p + 2), rd32(p + 6) };
+    uint32_t id = 0, crc = t.crc;
     st_err_t e = ST_OK;
-    bool mine = s_up.active && (s_f->len ? rd16(p) == s_up.meta.tx && rd32(p + 2) == s_up.meta.crc && rd32(p + 6) == s_up.meta.added : !s_up.meta.tx);
-    if (s_f->len) {
-        crc = rd32(p + 2);
-        id = st_find_upload(&g_store, rd16(p), crc, rd32(p + 6), &e);
+    bool mine = s_up.active && (t.tx ? same(t, (ticket_t){ s_up.meta.tx, s_up.meta.crc, s_up.meta.added }) : !s_up.meta.tx);
+    if (t.tx) {
+        id = upload_look(t, &e);
+        static unsigned next;
+        if (e == ST_ERR_UNSURE && !unsure(t)) s_unsure[next++ % 4] = t;
+        if (!e && unsure(t)) unsure(t)->tx = 0;                  // the doubt is over, whatever the answer is
         if (e) { fail_store(e); return; }
     }
     if (!id) {
