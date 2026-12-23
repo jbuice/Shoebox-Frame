@@ -189,8 +189,7 @@ static void past(int n)                           // everything as if this had h
 }
 #define EACH_PAST(h) const char *only_ = getenv("PAST"); for (int h = only_ ? atoi(only_) : 0; h < (only_ ? atoi(only_) + 1 : PASTS); h++)
 
-// A version on trial changes no value: every sector that has any in use is the same, byte for byte. (Except when a power cut has interrupted the library while it
-// was copying a sector. One that holds nothing but such copies may go, as at the next start of the library.)
+// A version on trial changes no value: every sector that has any in use is the same, byte for byte.
 static uint32_t sum(const void *a, size_t n, const void *b, size_t m) { return crc32_update(crc32_update(0xFFFFFFFF, a, n), b, m); }
 static bool used_item(const uint8_t *page, int i)                   // whole, and all of it in use
 {
@@ -199,30 +198,32 @@ static bool used_item(const uint8_t *page, int i)                   // whole, an
     for (int k = i; k < i + e[2]; k++) if ((page[32 + k / 4] >> 2 * (k % 4) & 3) != 2) return false;
     return true;
 }
+static bool in_use(const uint8_t *page) { return rd32(page) != 0xFFFFFFFF && rd32(page) >= 0xFFFFFFF8 && sum(page + 4, 24, page, 0) == rd32(page + 28) && !blank(page + 32, 4064); }
 static bool has_values(const uint8_t *page)
 {
-    if (rd32(page) == 0xFFFFFFFF || rd32(page) < 0xFFFFFFF8 || sum(page + 4, 24, page, 0) != rd32(page + 28)) return false;
-    for (int i = 0; i < 126; i++) if (used_item(page, i)) return true;
+    for (int i = 0; in_use(page) && i < 126; i++) if (used_item(page, i)) return true;
     return false;
-}
-static bool only_copies(size_t s)
-{
-    for (int i = 0; i < 126; i++) {
-        const uint8_t *e = start_with + s + 64 + 32 * i; bool there = false;
-        if (!used_item(start_with + s, i)) continue;
-        for (size_t t = 0; t < P.size && !there; t += 4096) for (int k = 0; k < 126 && !there; k++)
-            there = t != s && !memcmp(cfg + t, start_with + t, 4096) && has_values(cfg + t) && used_item(cfg + t, k) && !memcmp(cfg + t + 64 + 32 * k, e, 32u * e[2]);
-        if (!there) return false;
-        i += e[2] - 1;
-    }
-    return true;
 }
 static void untouched(const char *what)
 {
     for (size_t s = 0; s < P.size; s += 4096) {
-        if (!memcmp(cfg + s, start_with + s, 4096) || !has_values(start_with + s) || only_copies(s)) continue;
+        if (!memcmp(cfg + s, start_with + s, 4096) || !has_values(start_with + s)) continue;
         printf("  CHANGED (%s): sector %zu\n", what, s / 4096); assert(!"a version on trial changes no value");
     }
+}
+
+// The original library may leave all sectors in use, when the power fails in the middle of a sector change. Then there is no room for the proof: the new version
+// goes back and has not changed a byte. The library puts it right at the next start of the version before, and then a trial succeeds.
+static bool room(void) { for (size_t s = 0; s < P.size; s += 4096) if (!in_use(start_with + s)) return true; return false; }
+static void succeeds(void)
+{
+    on_trial(); run(true);
+    if (!room()) {
+        assert(!confirmed && end == WENT_BACK && !memcmp(cfg, start_with, sizeof cfg));
+        power_up(); const esp_partition_t *p; if (!old_table) esp_partition_register_external(NULL, P.address, P.size, "cfg", 1, 2, &p);
+        assert(!nvs_flash_init_partition("cfg")); on_trial(); run(true);
+    }
+    assert(confirmed && state == ESP_OTA_IMG_VALID && settings_ok());
 }
 
 // Confirmed means: the owner's settings are in force, the storage has just kept a new value and given it back, and nothing else has been changed.
@@ -305,7 +306,7 @@ static void one_fault(void)
 {
     begin = 8600; watching = true;
     EACH_PAST(h) {
-        past(h); run(true); assert(confirmed && state == ESP_OTA_IMG_VALID && same(&g_settings, &theirs)); unharmed(PAST[h], &theirs, NULL);
+        past(h); succeeds(); assert(same(&g_settings, &theirs)); unharmed(PAST[h], &theirs, NULL); past(h);
         again(); library_finds(&before); run(true); long tries = 0, back = 0, kept = 0; char t[160]; fault_t f = faults();
         for (;;) {
             again();
@@ -613,7 +614,7 @@ static void library(void)
         memcpy(cfg, good, sizeof cfg); power_up(); cut = k; nvs_way(VALUES[key], value, len); if (!dead) break;
         tries++; on_trial(); settings_init();
         for (int over = 0; over < 2; over++) {
-            if (over) { on_trial(); run(true); assert(confirmed); }
+            if (over) succeeds();
             bool ok = settings_ok() && (same(&g_settings, &theirs) || (!key && same(&g_settings, &neu)));
             for (int i = 1; i < 5 && ok; i++) {
                 cfg_t r = cfg_get(VALUES[i], v, sizeof v, &n); if (r != CFG_OK) n = 0;

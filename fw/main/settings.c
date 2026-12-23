@@ -359,7 +359,7 @@ static void moving(size_t at)
 {
     for (uint32_t bit = 2, state = 0xFFFFFFFC, now = 0; bit <= 4; bit <<= 1, state = 0xFFFFFFF8) {
         esp_partition_write(s_part, at, &state, sizeof state);
-        if (esp_partition_read(s_part, at, &now, sizeof now) == ESP_OK && now & bit) return;
+        if (esp_partition_read(s_part, at, &now, sizeof now) == ESP_OK && now & bit && !(now & 1)) return;       // (nothing but ones is not an answer)
     }
 }
 
@@ -382,18 +382,18 @@ static bool enforce(size_t at, uint8_t *page)
     return ok;
 }
 
-// Does everything read the same in both? What could not be read before does not matter, except for the settings and the mark of the photo memory.
-static bool alike(const force_t *before, const force_t *after)
+// Do the first `keys` values read the same in both? What could not be read before does not matter, except for the settings and the mark of the photo memory.
+#define IMPORTANT 2                                     // these two. The others are the count of crashes and what belongs to it
+static bool alike(const force_t *before, const force_t *after, size_t keys)
 {
     uint8_t a[VALUE_MAX], b[VALUE_MAX];
     size_t m = 0, n = 0;
-    for (size_t k = 0; k < KEY_COUNT; k++) {
+    for (size_t k = 0; k < keys; k++) {
         cfg_t was = find(before, KEYS[k], a, &m), is = find(after, KEYS[k], b, &n);
-        if (was == CFG_OK ? is != CFG_OK || n != m || memcmp(a, b, n) : k < 2 && is != was) return false;
+        if (was == CFG_OK ? is != CFG_OK || n != m || memcmp(a, b, n) : k < IMPORTANT && is != was) return false;
     }
     return true;
 }
-static bool spare(const force_t *f, const uint8_t *page) { force_t less = in_force(f->img, page); return alike(f, &less); }     // not needed for anything
 static bool holds(const force_t *f, const char *key, const void *value, size_t len)
 {
     uint8_t v[VALUE_MAX];
@@ -401,52 +401,49 @@ static bool holds(const force_t *f, const char *key, const void *value, size_t l
     return find(f, key, v, &n) == CFG_OK && n == len && !memcmp(v, value, n);
 }
 
-// After an attempt, is its sector really out of the game: would the next start find everything as it was, and not this value? A flash that fails may also have
-// taken it, and not be able to say so.
-static bool as_before(const force_t *f, const char *key, const void *value, size_t len)
+// Where can something new go? The best place that has not been `tried`, -1 = there is none. `most`: the last kind of place that may be taken.
+// NOT_NEEDED: it has content, but nothing in it is in force. UNIMPORTANT: the settings and the mark of the photo memory can be read without this sector. It may be
+// one that is not understood, or hold the count of crashes.
+typedef enum { EMPTY, NOT_NEEDED, UNIMPORTANT, ANY } place_t;
+static int place(const force_t *f, unsigned tried, place_t most)
 {
-    uint8_t *now = image();
-    force_t g = now ? in_force(now, NULL) : (force_t){ 0 };
-    bool same = now && alike(f, &g) && !holds(&g, key, value, len);
-    free(now);
-    return same;
-}
-
-// Where can something new go? The n-th place to try, -1 = there are no more; everything twice. `most`: the last kind of place that may be taken.
-typedef enum { EMPTY, NOT_NEEDED, NOT_UNDERSTOOD, ANY } place_t;                 // NOT_UNDERSTOOD: there are items in it, but all we need can be read without them
-static int place(const force_t *f, int n, place_t most)
-{
-    for (unsigned step = 0; step < 2 * (most + 1u); step++)
+    for (place_t kind_of = EMPTY; kind_of <= most; kind_of++)
         for (size_t at = 0; at < s_part->size; at += SECTOR) {
             const uint8_t *p = f->img + at;
-            place_t is = blank(p, SECTOR) ? EMPTY : !spare(f, p) ? ANY : kind(p) == STRANGE && mentions(p, NULL) ? NOT_UNDERSTOOD : NOT_NEEDED;
-            if (is == step % (most + 1u) && !n--) return (int)at;
+            const kind_t k = kind(p);
+            force_t less = in_force(f->img, p);
+            const bool idle = k != IN_FORCE && !(k == STRANGE && mentions(p, NULL));
+            const place_t is = blank(p, SECTOR) ? EMPTY : idle && alike(f, &less, KEY_COUNT) ? NOT_NEEDED : alike(f, &less, IMPORTANT) ? UNIMPORTANT : ANY;
+            if (is == kind_of && !(tried >> at / SECTOR & 1)) return (int)at;
         }
     return -1;
 }
 
-// The only function that changes a value. reset: whatever is there now.
+// The only function that changes a value. reset: whatever is there now. Before each attempt everything is read anew: one that failed may have cost a copy that
+// the next one relies on; and a flash that fails may have taken the new value without being able to say so.
 static bool put(const char *key, const void *value, size_t len, bool reset)
 {
-    uint8_t *img = image(), *page = malloc(SECTOR);
-    force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
+    uint8_t *img = NULL, *page = malloc(SECTOR);
     size_t known = 0;
-    bool ok = false, may = img && page && len <= VALUE_MAX && !bench_nvs_fails(true);
+    bool ok = false;
     while (known < KEY_COUNT && strcmp(KEYS[known], key)) known++;
-    // Nothing is written next to settings that cannot be used, or are not those that were loaded. settings_retry reads them again, or the owner decides.
-    if (may && !reset) may = s_loaded = says(&f, &s_saved);
-    if (may && !reset) ok = holds(&f, key, value, len);                          // already there
-    if (may && !ok && known < KEY_COUNT) {
+    for (unsigned tried = 0; page && known < KEY_COUNT && len <= VALUE_MAX && !ok;) {
+        free(img);
+        img = image();
+        force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
+        // Nothing is written next to settings that cannot be used, or are not those that were loaded. settings_retry reads them again, or the owner decides.
+        if (!reset) s_loaded = img && says(&f, &s_saved);
+        if (!img || !(reset || s_loaded) || bench_nvs_fails(true)) break;
+        if (!reset && (ok = holds(&f, key, value, len))) break;                  // already there
+        // Values are only given up, if only until the new sector counts, when there was no other place from the beginning. Not because a flash fails.
+        const int at = place(&f, tried, reset ? ANY : tried ? NOT_NEEDED : UNIMPORTANT);
+        if (at < 0) break;
+        tried |= 1u << (size_t)at / SECTOR;
         build(page, &f, key, value, len);
-        for (int t = 0, at; !ok && (at = place(&f, t, reset ? ANY : NOT_UNDERSTOOD)) >= 0; t++) {
-            const bool filled = fill((size_t)at, page, blank(img + at, SECTOR));
-            if (filled && f.n && f.page[f.n - 1] != img + at) moving((size_t)(f.page[f.n - 1] - img));
-            ok = filled && enforce((size_t)at, page);
-            if (ok) break;
-            if (filled) drop((size_t)at);
-            s_loaded = as_before(&f, key, value, len);
-            if (!s_loaded && !reset) break;                                      // old or new is open: settings_retry finds out. Otherwise another place
-        }
+        if (!fill((size_t)at, page, blank(img + at, SECTOR))) continue;
+        if (f.n && f.page[f.n - 1] != img + at) moving((size_t)(f.page[f.n - 1] - img));
+        ok = enforce((size_t)at, page);
+        if (!ok) drop((size_t)at);
     }
     free(img);
     free(page);
@@ -465,19 +462,27 @@ bool cfg_set(const char *key, const void *buf, size_t len)
 bool settings_prove(void)
 {
     const uint32_t proof = esp_random();
-    uint8_t *img = image(), *page = malloc(SECTOR);
-    force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
+    uint8_t *img = NULL, *page = malloc(SECTOR), v[VALUE_MAX];
+    size_t n;
     bool ok = false;
-    if (img && page && s_loaded && !bench_nvs_fails(true) && (s_loaded = says(&f, &g_settings))) {
+    for (unsigned tried = 0; page && s_loaded && !ok;) {
+        free(img);
+        img = image();
+        force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
+        s_loaded = img && says(&f, &g_settings);
+        const int at = s_loaded && !bench_nvs_fails(true) ? place(&f, tried, NOT_NEEDED) : -1;
+        if (at < 0) break;
+        tried |= 1u << (size_t)at / SECTOR;
+        build(page, &f, "proof", &proof, sizeof proof);
         // Erasing is part of the proof. But a sector that was half erased when the power failed looks like anything. That does no harm where a value can be read;
         // where one has never been written, this could not be told with certainty any more. Then the sector is only retired, and goes with the next change.
-        uint8_t v[VALUE_MAX];
-        size_t n;
         const bool erase = find(&f, KEYS[0], v, &n) == CFG_OK && find(&f, KEYS[1], v, &n) == CFG_OK;
-        build(page, &f, "proof", &proof, sizeof proof);
-        for (int t = 0, at; !ok && (at = place(&f, t, NOT_NEEDED)) >= 0; t++) {
-            ok = fill((size_t)at, page, blank(img + at, SECTOR)) && (erase ? drop((size_t)at) : retire((size_t)at)) && as_before(&f, "proof", &proof, sizeof proof);
-        }
+        ok = fill((size_t)at, page, blank(img + at, SECTOR)) && (erase ? drop((size_t)at) : retire((size_t)at));
+        // Would the next start find everything as it was, and nothing of the proof?
+        uint8_t *now = ok ? image() : NULL;
+        force_t g = now ? in_force(now, NULL) : (force_t){ 0 };
+        ok = now && alike(&f, &g, KEY_COUNT) && !holds(&g, "proof", &proof, sizeof proof);
+        free(now);
     }
     free(img);
     free(page);
