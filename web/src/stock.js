@@ -43,41 +43,51 @@ export async function imageInfo(b) {
   return { size: end + 32, project: app ? str(b.subarray(80, 112)) : '', version: app ? str(b.subarray(48, 80)) : '', build: app ? hex(b.subarray(176, 208)).slice(0, 9) : '' };
 }
 
-export const NEW = 0, PENDING = 1, VALID = 2;
+/** Whose program is this, by its first bytes? '' if there is none. */
+export const nameOf = b => b[0] === 0xE9 ? str(b.subarray(80, 112)) : '';
+
+export const NEW = 0, PENDING = 1, VALID = 2, INVALID = 3, ABORTED = 4;
+/** No start record gets a number from here on. The loader takes the highest one, and the very last means "empty" to it. */
+export const LAST = 0xFFFFFFE0;
 export function otaRecord(seq, state) {
   const s = blank(SECTOR), v = view(s); v.setUint32(0, seq, true); v.setUint32(24, state, true);
   v.setUint32(28, crc32(s.subarray(0, 4), 0xFFFFFFFF), true);      // ESP-IDF starts this CRC with all ones already applied, unlike zlib
   return s;
 }
-/** The usable program choices, the one the loader takes first: [{ sector, seq, state, slot }] */
-export function otaRecords(area) {
-  const v = view(area), out = [];
-  for (let sector = 0; sector < 2; sector++) {
-    const o = sector * SECTOR, seq = v.getUint32(o, true), state = v.getUint32(o + 24, true);
-    if (seq && seq !== 0xFFFFFFFF && state !== 3 && state !== 4 && v.getUint32(o + 28, true) === crc32(area.subarray(o, o + 4), 0xFFFFFFFF)) out.push({ sector, seq, state, slot: (seq - 1) % 2 });
-  }
-  return out.sort((a, b) => b.seq - a.seq);
-}
-
-/** Everything both sectors say: [{ sector, kind: 'blank' | 'damaged' | 'record', seq, state, slot }] */
+/** What the two start records say: [{ sector, kind: 'blank' | 'damaged' | 'record', seq, state, slot }]. The checksum covers the number only. */
 export function otaSectors(area) {
   const v = view(area);
   return [0, 1].map(sector => {
     const o = sector * SECTOR, seq = v.getUint32(o, true), state = v.getUint32(o + 24, true); if (isBlank(area.subarray(o, o + 32))) return { sector, kind: 'blank' };
-    if (!seq || seq === 0xFFFFFFFF || v.getUint32(o + 28, true) !== crc32(area.subarray(o, o + 4), 0xFFFFFFFF)) return { sector, kind: 'damaged' };
-    return { sector, kind: 'record', seq, state, slot: (seq - 1) % 2 };
+    if (seq === 0xFFFFFFFF || v.getUint32(o + 28, true) !== crc32(area.subarray(o, o + 4), 0xFFFFFFFF)) return { sector, kind: 'damaged' };
+    return { sector, kind: 'record', seq, state, slot: (seq + 1) % 2 };
   });
 }
+/** The ones the loader can use, in its order: the highest number first, the first sector if both have the same. */
+export const otaRecords = area => otaSectors(area).filter(r => r.kind === 'record' && r.state !== INVALID && r.state !== ABORTED).sort((a, b) => b.seq - a.seq);
+/** The one it goes by at its next start (ESP-IDF: bootloader_common_get_active_otadata), or undefined. One on trial has had its turn by then. */
+export const chosen = area => otaRecords(area).find(r => r.state !== PENDING);
+
 export class Unclear extends Error {}
-/** Which half holds the program that is known to work? Only a record that says "confirmed" counts, and only if the other one does not
- *  leave any doubt. Throws Unclear instead of guessing. `damaged`: may the other sector be unreadable (somebody else knows the answer)? */
-export function confirmedSlot(area, { damaged = false } = {}) {
-  const all = otaSectors(area), records = all.filter(r => r.kind === 'record'), no = t => { throw new Unclear(t); };
-  if (records.some(r => r.state === NEW || r.state === PENDING)) no('An update has not finished yet. Let the frame start, wait a minute, then try again. Nothing was changed.');
-  if (records.some(r => ![VALID, 3, 4].includes(r.state))) no('The frame does not say clearly which of its programs works. Nothing was changed.');
-  const good = records.filter(r => r.state === VALID).sort((a, b) => b.seq - a.seq);
-  if (!good.length || (good[1] && good[1].seq === good[0].seq) || (!damaged && all.some(r => r.kind === 'damaged'))) no('The frame does not say clearly which of its programs works. Nothing was changed.');
-  return { slot: good[0].slot, sector: good[0].sector, top: Math.max(...records.map(r => r.seq)) };
+/** Which half holds the program that is known to work, so that it must not be touched? Only the one that the loader starts now, only if its
+ *  record says "confirmed", and only if nothing contradicts that. Throws Unclear instead of guessing. -> that record
+ *  whole(slot): is a complete program there? The loader passes over a half without one, and whatever the record of such a half says means
+ *  nothing: an erase that was cut off can leave anything. An image that is complete but has no such record is never good enough.
+ *  damaged: may the other record be unreadable? own: may this one be of the loader's own making? After both were lost it writes "confirmed"
+ *  for whatever it starts, always first sector, number 1 or 2; a new frame looks the same. Yes only if somebody else knows the answer too. */
+export async function confirmedSlot(area, { whole = async () => true, damaged = false, own = damaged, help = 'The frame keeps working as it is. Please ask for help (docs/RESTORE.md).', repair = help } = {}) {
+  const no = (t, what = help) => { throw new Unclear(`${t} ${what} Nothing was changed.`); }, all = otaSectors(area);
+  let use = otaRecords(area).filter(r => r.state !== PENDING); const was = use.length;
+  while (use.length && !await whole(use[0].slot)) use = use.filter(r => r.slot !== use[0].slot);
+  const good = use[0], other = all.find(r => r.sector !== good?.sector);
+  for (const r of all) if (r.kind === 'record' && ![VALID, INVALID, ABORTED].includes(r.state) && await whole(r.slot))
+    r.state === PENDING || (r.state === NEW && r.sector === good?.sector) ? no('An update has not finished yet.', 'Let the frame start, wait a minute, then try again.') : no(`A start record of the frame has an unknown state (${r.state}), so nobody can say whether its program works.`);
+  if (!good) no(was ? 'The program that the frame should start is damaged.' : 'No start record of the frame says that one of its programs has proved itself.');
+  if (other.slot === good.slot) no(`Both start records of the frame ${other.seq === good.seq ? 'have the same number' : 'name the same program'}, so nobody can say which one is right.`);
+  if (other.kind === 'damaged' && !damaged) no('One of the two start records of the frame is damaged, so nobody can say which of its programs works.', repair);
+  if (other.kind !== 'record' && !own && good.sector === 0 && good.seq <= 2) no('The start records of the frame were lost once, so nobody can say whether its program has proved itself.', repair);
+  if (good.seq >= LAST) no('The numbers of the start records are used up.');
+  return good;
 }
 
 /** The value of one key in the settings of the original software (ESP-IDF "NVS", version 2). */
@@ -107,12 +117,12 @@ export async function verifyCopy(image, mac) {
   if (!own || own.length !== 6) no(`${part} (it does not say which frame it is from).`);
   const from = hex(own).toUpperCase().match(/../g).join(':');
   if (mac && from !== mac) no(`This copy belongs to another frame (${from}). Restoring it would mix up the frames, so nothing was changed.`);
-  let first; try { first = confirmedSlot(image.subarray(OTADATA, OTADATA + 2 * SECTOR), { damaged: true }); } catch { no(`${part} (nothing says clearly which program to start).`); }
+  let first; try { first = await confirmedSlot(image.subarray(OTADATA, OTADATA + 2 * SECTOR), { damaged: true }); } catch (e) { no(`${part} (nothing says clearly which program to start). ${e.message}`); }
   // Made after an installation was begun? Then it is no copy of the original state, whatever else is in it.
   if (!isBlank(image.subarray(CFG, SLOTS[0])) || SLOTS.some(o => str(image.subarray(o + 80, o + 112)) === OUR_PROJECT)) no('This copy was made after our software had been on the frame. Please use the one from before that.');
   const app = await imageInfo(image.subarray(SLOTS[first.slot], SLOTS[first.slot] + SLOT_SIZE));
   if (!app || app.project !== STOCK_PROJECT) no(`${part} (the original program is missing or damaged).`);
-  return { mac: from, sha256: await sha256(image), slot: first.slot, version: app.version };
+  return { mac: from, sha256: await sha256(image), slot: first.slot, sector: first.sector, size: app.size, version: app.version };
 }
 
 /** The receipt: a note on the frame itself, next to our settings, saying which copy was saved and checked before installing. Written once,

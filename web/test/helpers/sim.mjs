@@ -38,24 +38,37 @@ export function nvs(mac) {
   entry(1, 4, 0x42, 2, 0, 'cal_mac', Buffer.concat([Buffer.from([6, 0, 0xFF, 0xFF]), u32(idfcrc(m))])); m.copy(page, 64 + 64);
   return Buffer.concat([page, Buffer.alloc(0x3F000, 0xFF)]);
 }
-/** 16 MiB of made-up original software. `active`: which half it runs from. */
+/** 16 MiB of made-up original software. `active`: which half it runs from. `other`: is there one in the other half too, or its version. */
 export function stockImage({ mac = MAC, active = 0, other = true } = {}) {
   const f = Buffer.alloc(LIMIT, 0xFF); program('', '', 16000, 7).copy(f); STOCK_TABLE.copy(f, 0x8000); nvs(mac).copy(f, 0x9000);
   const seq = 3 - active; record(seq, 2).copy(f, 0x49000 + ((seq + 1) % 2) * S); if (other) record(seq - 1, 2).copy(f, 0x49000 + (seq % 2) * S);
-  program('PicPak', 'V9.9.' + active, 60000, 11).copy(f, SLOTS[active]); if (other) program('PicPak', 'V9.9.' + (1 - active), 50000, 12).copy(f, SLOTS[1 - active]);
+  program('PicPak', 'V9.9.' + active, 60000, 11).copy(f, SLOTS[active]); if (other) program('PicPak', other === true ? 'V9.9.' + (1 - active) : other, 50000, 12).copy(f, SLOTS[1 - active]);
   program('', '', 9000, 5).copy(f, 0x350000); program('', '', 9000, 6).copy(f, 0xF00000);      // some photos
   return f;
 }
 
 export class Cut extends Error {}
-/** Flash as the chip's ROM writes it: the whole area is erased first, then filled. Power fails after `left` steps. */
+const RECORD = o => o === 0x49000 || o === 0x4A000;
+/** Flash as the chip's ROM writes it: the whole area is erased first, then filled. Power fails after `left` steps; `torn` says which of the
+ *  possible remains the step leaves that was cut off. `watch(what, at, remains)` sees every step before it happens. */
 export class SimFlash {
   constructor(image) { this.b = Buffer.from(image); this.left = Infinity; this.steps = []; }
-  _step(what, o) { this.steps.push([what, o]); if (this.steps.length === this.alarm) this.ring(); if (--this.left < 0) { if (what === 'erase') this.b.fill(0xA5, o + 100, o + 1500); throw new Cut(`power lost: ${what} at 0x${o.toString(16)}`); } }
+  /** Everything a cut can leave in one sector. An erase turns bits to 1, some earlier than others: nothing yet; all kinds of damage; in a start
+   *  record perhaps only the state, which its checksum does not cover; already empty. A write goes from the front to the back. */
+  remains(what, o, data) {
+    const old = Buffer.from(this.b.subarray(o, o + S)), none = Buffer.alloc(S, 0xFF), change = f => { const c = Buffer.from(old); f(c); return c; }, part = n => { const c = Buffer.from(none); data.copy(c, 0, 0, n); return c; };
+    if (what === 'write') return [part(data.length >> 1), none, part(16), part(data.length)];
+    const damaged = change(c => { c.fill(0xA5, 100, 1500); if (RECORD(o)) c[0] |= 0x55; });
+    return [damaged, old, ...(RECORD(o) && !old.equals(none) ? [1, 2, 4, 5, 0xFFFFFFFF].map(m => change(c => c.writeUInt32LE((c.readUInt32LE(24) | m) >>> 0, 24))) : []), none];
+  }
+  _step(what, o, data) {
+    this.steps.push([what, o]); if (this.steps.length === this.alarm) this.ring(); this.watch?.(what, o, () => this.remains(what, o, data));
+    if (--this.left < 0) { const r = this.remains(what, o, data); r[Math.min(this.torn || 0, r.length - 1)].copy(this.b, o); throw new Cut(`power lost: ${what} at 0x${o.toString(16)}${this.torn ? `, remains ${this.torn}` : ''}`); }
+  }
   write(at, data) {
     if (at % S) throw new Error('not at a sector'); const n = Math.ceil(data.length / S);
     for (let i = 0; i < n; i++) { this._step('erase', at + i * S); this.b.fill(0xFF, at + i * S, at + (i + 1) * S); }
-    for (let i = 0; i < n; i++) { const d = data.subarray(i * S, (i + 1) * S); if (this.left < 1) Buffer.from(d.subarray(0, d.length >> 1)).copy(this.b, at + i * S); this._step('write', at + i * S); Buffer.from(d).copy(this.b, at + i * S); }
+    for (let i = 0; i < n; i++) { const d = Buffer.from(data.subarray(i * S, (i + 1) * S)); this._step('write', at + i * S, d); d.copy(this.b, at + i * S); }
   }
 }
 /** A Flasher (old or new) working on simulated flash. */
@@ -66,21 +79,45 @@ export async function flasherOn(mod, flash, pkg, mac = MAC) {
   const k = await f.identify(); f.kind = k; return f;
 }
 
-/** One start of the chip by the rules of ESP-IDF's loader with rollback. Returns the program that runs, or null: dead. */
+/** A start record as the loader sees it. `bad`: given up or empty; `sum`: the checksum, which covers only the number, is right. */
+export const look = (f, s) => { const r = f.subarray(0x49000 + s * S), seq = r.readUInt32LE(0), state = r.readUInt32LE(24); return { s, seq, state, slot: ((seq - 1) >>> 0) % 2, sum: r.readUInt32LE(28) === idfcrc(r.subarray(0, 4)), bad: seq === 0xFFFFFFFF || state === 3 || state === 4 }; };
+const store = (f, s, bytes) => { f.fill(0xFF, 0x49000 + s * S, 0x49000 + (s + 1) * S); bytes.copy(f, 0x49000 + s * S); };
+const mark = (f, s, state) => { const r = Buffer.from(f.subarray(0x49000 + s * S, 0x49000 + s * S + 32)); r.writeUInt32LE(state, 24); store(f, s, r); };
+const active = f => { const [a, b] = [0, 1].map(s => look(f, s)), ok = r => !r.bad && r.sum; return ok(a) && ok(b) ? (Math.max(a.seq, b.seq) === a.seq ? a : b) : ok(a) ? a : ok(b) ? b : null; };
+/** Versions that begin like this are sound images that do not work: they crash at once and never say that they are all right. */
+export const DEAD = 'dead';
+/** One start of the chip, step by step like ESP-IDF's loader with rollback (bootloader_utility.c, bootloader_common_loader.c). Returns the
+ *  program that was started, or null: nothing there. confirm(): what a program that works does (esp_ota_mark_app_valid_cancel_rollback). */
 export function start(flash) {
   const f = flash.b; if (!validProgram(f.subarray(0, 0x8000))) return null;
   const t = f.subarray(0x8000, 0x8C00); let i = 0; while (i < 96 && t[32 * i] === 0xAA) i++; if (!i || t[32 * i] !== 0xEB || !md5(t.subarray(0, 32 * i)).equals(t.subarray(32 * i + 16, 32 * i + 32))) return null;
-  const recs = () => [0, 1].map(s => { const r = f.subarray(0x49000 + s * S), seq = r.readUInt32LE(0), state = r.readUInt32LE(24); return { s, seq, state, ok: seq && seq !== 0xFFFFFFFF && state !== 3 && state !== 4 && r.readUInt32LE(28) === idfcrc(r.subarray(0, 4)) }; }).filter(r => r.ok).sort((a, b) => b.seq - a.seq);
-  const mark = (r, state) => record(r.seq, state).copy(f, 0x49000 + r.s * S);
-  let [r] = recs(); if (r?.state === 1) { mark(r, 4); [r] = recs(); }       // did not prove itself last time
-  if (r?.state === 0) mark(r, 1);
-  const first = r ? (r.seq - 1) % 2 : 0;
-  for (const slot of [first, 1 - first]) { const p = validProgram(f.subarray(SLOTS[slot], SLOTS[slot] + SLOT_SIZE)); if (p) return { ...p, slot, confirm: () => r && mark(r, 2) }; }
+  for (const s of [0, 1]) if (look(f, s).state === 1) mark(f, s, 4);         // did not prove itself last time
+  const both = [look(f, 0), look(f, 1)]; let first = 0, lost = false;
+  if (both.every(r => r.bad)) lost = both.every(r => r.seq === 0xFFFFFFFF || !r.sum);
+  else { const r = active(f); if (r) { first = r.slot; if (r.state === 0) mark(f, r.s, 1); } }
+  for (const slot of [first, 1 - first]) {
+    const p = validProgram(f.subarray(SLOTS[slot], SLOTS[slot] + SLOT_SIZE)); if (!p) continue;
+    if (lost) store(f, 0, record(slot + 1, 2));                              // the loader's own record: it vouches for whatever has just started
+    return { ...p, slot, works: !p.version.startsWith(DEAD), confirm: () => { const r = active(f); if (r && r.state !== 2) mark(f, r.s, 2); } };
+  }
   return null;
+}
+/** What somebody sees in the end: a program that does not work starts again and again until the loader gives it up, if it ever does.
+ *  -> the programs in the order in which they start; the last one stays. The flash is left as it is. */
+export function outcome(flash) {
+  const f = flash.b, was = Buffer.from(f.subarray(0x49000, 0x4B000)), list = [];
+  try { for (let i = 0; i < 4 && !list.at(-1)?.works; i++) { const p = start(flash); if (!p) break; list.push(p); } } finally { was.copy(f, 0x49000); }
+  return list;
 }
 /** What our software says about itself over USB: { slot, build, confirmed }. Does not start anything. */
 export function says(flash) {
-  const f = new SimFlash(flash.b), p = start(f); if (p?.project !== 'picpak_family') return undefined;
-  const same = [0, 1].map(s => flash.b.subarray(0x49000 + s * S, 0x49000 + s * S + 32)).filter(r => (r.readUInt32LE(0) - 1) % 2 === p.slot && r.readUInt32LE(24) === 2);
-  return { slot: p.slot, build: flash.b.subarray(SLOTS[p.slot] + 176, SLOTS[p.slot] + 208).toString('hex').slice(0, 9), confirmed: same.length > 0 };
+  const p = outcome(flash).at(-1); if (!p?.works || p.project !== 'picpak_family') return undefined;
+  const mine = [0, 1].map(s => look(flash.b, s)).find(r => r.slot === p.slot && r.sum);      // esp_ota_get_state_partition
+  return { slot: p.slot, build: flash.b.subarray(SLOTS[p.slot] + 176, SLOTS[p.slot] + 208).toString('hex').slice(0, 9), confirmed: mine?.state === 2 };
 }
+/** Everything that version 1.3.0 answers to INFO, with the values of a healthy frame (fw/main/commands.c, cmd_info). */
+export const info = more => ({ product: 'picpak-family', proto: 1, fw: '1.3.0', build: '5171a7ed0', mac: MAC, width: 400, height: 300, frame_bytes: 30000, battery_mv: 3980, battery_pct: 80, battery_low: false, battery_locked: false,
+  photos: 0, slots: 404, free: 404, damaged: 0, store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed', lost: false, foreign: 0, unreadable: 0, stuck: 0, shown: 0, pending: 0, busy: false, replacing: false, deferred: 0, round: [0, 0], records: 1, zone: [0],
+  name: '', interval: 86400, shuffle: 0, battery_mark: 1, daily_at: 480, next_change_s: 40000, time: 1766000000, uptime_s: 12, safe_mode: false, crashes: 0, reset: 'usb', wake: 'none', partition: 'ota_0', heap: 180000, bad_frames: 0,
+  panel: { ever: false, ok: false, count: 0, power_on_ms: 0, refresh_ms: 0, total_ms: 0, rev: '000000' }, off: { panel: true, imu: true, imu_id: 5, wake: true },
+  sleep: { lines: 0, lines_driven: 0, check_us: 0, boot_ms: 0, wakes: 0, cal_sleep: 0, cal_cold: 0, fix_ms: 0, log: [] }, ...more });
