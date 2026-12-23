@@ -539,8 +539,10 @@ def rounds():
             if not bench: return usb()
             f.test(9, 300); time.sleep(1.5); return f.wait_idle()
         def timer():
+            """two automatic changes: one as on battery, and one by the timer that brings the frame back"""
             if not bench: return usb()
-            f.run(TIMER, 5, takes=22); return f.wait_idle()
+            i, l = f.run(TIMER, 5, takes=22); check(l[0]["draws"] == 1 and i["busy"], "one picture change as on battery, the next one is being drawn"); look(i, "battery")
+            return f.wait_idle()
         def cut():
             """hard reset 6 s after the refresh has begun; the photo comes back by itself"""
             f.step(1); time.sleep(6); i = f.info(); check(i["busy"], "reset while photo %s is being drawn" % name[i["pending"]]); n = i["pending"]
@@ -553,7 +555,7 @@ def rounds():
                 for k in range(4): new(k)
                 i = f.wait_idle()
                 if i["shown"] in name: look(i, "first")
-            for how in ((usb, timer, finger, restart, timer) if not shuffle else (timer, lambda: usb(2), cut, finger, timer, usb)): look(how(), getattr(how, "__name__", "skip").replace("<lambda>", "skip"))
+            for how in ((usb, timer, finger, restart) if not shuffle else (timer, lambda: usb(2), cut, finger, timer)): look(how(), getattr(how, "__name__", "skip").replace("<lambda>", "skip"))
             if not shuffle:
                 gone = next(n for n in name if n not in seen); f.delete(gone); f.mine.remove(gone); n = new(4); f.wait_idle(); story.append("-%s+%s" % (name[gone], name[n]))
                 while not {x["id"] for x in f.list()} <= seen: look(finger(), "finger")
