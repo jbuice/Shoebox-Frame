@@ -44,7 +44,7 @@ try {
     await connect(); const had = (await text('#status-text')).match(/(\d+) photo/)[1];
     await page.click('nav [data-tab=software]'); log(await text('#sw-state')); await page.click('#sw-check'); await page.waitForSelector('#sw-ours:not([hidden])', { timeout: 30000 }); check(true, await text('#sw-state'));
     if (part === 'update') {
-      const t = Date.now(); await page.click('#sw-update'); await page.waitForFunction(() => /Updated|previous software/.test(document.querySelector('#notice span').textContent), null, { timeout: 100000 }); const n = await text('#notice span'); check(n.startsWith('Updated.'), `${n} (${((Date.now() - t) / 1000).toFixed(0)} s)`);
+      const t = Date.now(); await page.click('#sw-update'); await page.waitForFunction(() => /Updated|went back|safe mode|not finished|not been seen/.test(document.querySelector('#notice span').textContent), null, { timeout: 100000 }); const n = await text('#notice span'); check(n.startsWith('Updated.'), `${n} (${((Date.now() - t) / 1000).toFixed(0)} s)`);
       check((await text('#status-text')).includes(had + ' photo'), 'still ' + had + ' photos'); log(await text('#sw-state'));
     }
   }
@@ -54,8 +54,10 @@ try {
     await page.evaluate(() => { window.showSaveFilePicker = undefined; });               // the way without a "save as" dialog: download, then choose the file again
     await connect(); check(/\b0 photos|no photos/i.test(await text('#status-text')), 'no photos on the frame that could be lost: ' + await text('#status-text'));
     await page.click('nav [data-tab=software]'); await page.evaluate(() => { document.querySelectorAll('details').forEach(d => { d.open = true; }); });
-    await page.setInputFiles('#sw-restore', bin(original.subarray(0, 1 << 20))); await says('not a complete'); check(true, 'half a copy is refused: ' + await notice()); await quiet();
+    await page.setInputFiles('#sw-restore', bin(original.subarray(0, 1 << 20))); await says('not a complete'); check(true, 'the first 1 MiB of a copy is refused: ' + await notice()); await quiet();
     const broken = Buffer.from(original); broken[0x60000] ^= 1; await page.setInputFiles('#sw-restore', bin(broken)); await says('.'); check(!await page.isVisible('#ask'), 'a copy with one changed bit in the program is refused: ' + await notice()); await quiet();
+    const photo = Buffer.from(original); photo[0x500000] ^= 1; await page.setInputFiles('#sw-restore', bin(photo)); await page.waitForSelector('#ask[open]', { timeout: 60000 }); await page.click('#ask [value=yes]'); await says('not the copy that was saved', 90000); check(true, 'a copy with one changed bit in the photo area is refused by the receipt: ' + await notice()); await quiet();
+    await page.waitForFunction(() => document.querySelector('#sw-progress').hidden); await page.waitForTimeout(3000); if (!/photo/.test(await text('#status-text'))) await connect(); await page.click('nav [data-tab=software]');
     let t = Date.now(); await page.setInputFiles('#sw-restore', file); await page.waitForSelector('#ask[open]', { timeout: 60000 }); log('question:', await text('#ask p')); await page.click('#ask [value=yes]');
     await page.waitForFunction(() => document.querySelector('#sw-progress progress').value > 0.002, null, { timeout: 90000 }); await bridge.call('hold', { on: true });
     await says('byte for byte|.*(failed|stopped|lost|not )', 1500000); check((await notice()).includes('byte for byte'), `original software written back in ${minutes(t)} (restart suppressed by the test): ` + await notice()); await quiet();
@@ -65,9 +67,9 @@ try {
     await page.setInputFiles('#sw-have', bin(other)); await says('.'); check(await page.isDisabled('#sw-install'), 'a copy with another address (made from this one) is refused: ' + await notice()); await quiet();
     t = Date.now(); const dl = page.waitForEvent('download', { timeout: 1500000 }); await page.click('#sw-backup'); const d = await dl, saved = await d.path(), got = readFileSync(saved); check(got.equals(original), `copy ${d.suggestedFilename()} saved in ${minutes(t)}, identical to the original backup, byte for byte`);
     await says('should now be in your downloads'); check(await page.isDisabled('#sw-install'), 'a download alone does not count'); await quiet();
-    await page.setInputFiles('#sw-have', saved); await page.waitForSelector('#sw-install:not([disabled])', { timeout: 200000 }); check(true, 'the downloaded file, chosen again: ' + await notice()); await quiet();
+    await page.setInputFiles('#sw-have', saved); await page.waitForSelector('#sw-two:not([disabled])', { timeout: 200000 }); check(await page.isDisabled('#sw-install'), 'the downloaded file, chosen again: ' + await notice()); await page.check('#sw-two'); check(await page.isEnabled('#sw-install'), 'installation only after the tick for the second copy'); await quiet();
     t = Date.now(); await page.click('#sw-install'); await page.waitForSelector('#ask[open]'); log('question:', await text('#ask p')); await page.click('#ask [value=yes]');
-    await page.waitForFunction(() => /photo/.test(document.querySelector('#status-text').textContent), null, { timeout: 300000 }); check(true, 'installed and running after ' + minutes(t) + ': ' + await text('#status-text'));
+    await says('Installed|went back|safe mode|not finished|not been seen|failed', 300000); check((await notice()).startsWith('Installed.'), 'installed, running and confirmed after ' + minutes(t) + ': ' + await notice() + ' ' + await text('#status-text'));
   }
   check(requests.every(u => u.startsWith('file://')), 'no network requests'); check(!errors.length, 'no script errors ' + errors.join());
   console.log('PAGE WITH REAL FRAME: PASSED (' + part + ')');
