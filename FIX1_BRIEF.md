@@ -30,3 +30,17 @@ only MAC AA:BB:CC:DD:EE:FF, never a full-chip erase, backups in backups/ are rea
 5. Write docs/FIX1_REPORT.md FIRST section: one line per finding - status (FIXED / WRONG + why), what changed, test
    name + evidence file. Update PROGRESS.md, REPORT.md, NEEDS_JT.md. Small git commits as you go.
 Reply with a 6-line summary when everything is done.
+
+## AMENDMENT 3 (J.T., 2026-12-23 01:50Z) - binding: no repeats until every photo has been shown
+"I want to make sure this version of the firmware only shows a picture once until it goes through all the pictures
+that have been loaded on the frame." Applies to the auto-rotation timer AND the button, in BOTH orders:
+- In order: already cycles; confirm it survives sleep/reboot/power loss and resumes where it left off.
+- Shuffle: the current code (fw/main/main.c ~95, esp_random() pick each time) CAN repeat - replace it with a
+  shuffle-bag: a random permutation of all photos, shown one by one; a new permutation only after every photo has
+  been shown once; the first photo of a new round must not be the last photo of the previous round.
+- The cycle position/permutation persists across deep sleep, reboots, firmware updates and power loss (store it,
+  with wear in mind). Newly uploaded photos join the current round (shown before the round ends); deleted photos are
+  dropped from it; reorder from the page restarts the round in the new order. "Show now" from the page and the
+  previous-photo button do not break the guarantee for the rest of the round (document exactly how they count).
+- Test: host unit test over many rounds and random upload/delete/reboot sequences proving no photo repeats within a
+  round and every photo appears once per round; plus a short hardware test. Report it in FIX1_REPORT.md as "A3".
