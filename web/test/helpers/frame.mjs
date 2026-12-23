@@ -38,7 +38,7 @@ export class FakeApp {
   _gone(n, on) { if (this.version > 1000) { this.info.erasing += n; if (on) this.info.replacing = true; } if (on) this.draw(this.photos[0]?.id ?? 0xFFFFFFFD); }
   /** What it says about itself now. What cannot be read cannot be counted. */
   says() {
-    const f = this, i = f.info, now = { ...i, photos: f.photos.length, free: Math.max(0, f.room - f.photos.length - (i.erasing || 0)) }, count = k => f.photos.filter(x => x[k]).length;
+    const f = this, i = f.info, now = { ...i, photos: f.photos.length, free: Math.max(0, f.room - f.photos.length) }, count = k => f.photos.filter(x => x[k]).length;
     if (i.damaged !== undefined) now.damaged += count('headless'); if (i.unreadable !== undefined) now.unreadable += count('aside'); if (i.safe_mode && i.store) now.store = 'error';
     if (now.store !== 'error') { if (i.erasing) i.erasing = Math.max(0, i.erasing - f.wipes); return now; }
     for (const k of ['photos', 'slots', 'free', 'erasing', 'damaged', 'foreign', 'unreadable']) if (k in now) now[k] = 0; return now;

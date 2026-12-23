@@ -1,7 +1,7 @@
 # Going back to the original software
 
-Every frame needs the copy (16 MiB, `picpak-original-<address>-<checksum>.bin`, or `stock_backup_1.bin` for the test unit) that was
-saved from **that** frame. Page and command line use the same code. It accepts a copy only if it has the right length, the
+Every frame needs the copy (16 MiB, `picpak-original-<address>.bin`, a second one `picpak-original-<address>-<checksum>.bin`, or `stock_backup_1.bin`
+for the test unit) that was saved from **that** frame. Page and command line use the same code. It accepts a copy only if it has the right length, the
 original partition table, both checksums of the original program are right, the frame's address stands in the serial number
 record of its settings, and nothing of our software is in it. Then the question is whether it is *the* copy of this frame:
 - **Before the first installation** all 16 MiB of the frame must be the same as the copy, byte for byte. Then its checksum is written on the frame, as a
