@@ -87,8 +87,9 @@ typedef struct {
 static inline bool st_is_photo(uint32_t id) { return id && id < SHOWN_ANY; }
 
 typedef enum { DRAW_IDLE, DRAW_RUNNING, DRAW_FAILED } st_draw_t;
-typedef enum { HOW_SHOW, HOW_BACK, HOW_INSTEAD } st_how_t;     // BACK: going back in the history, which stays as it is. INSTEAD: also not noted there, and the
-                                                 // photo that is due stays due: it cannot be read, but the screen has to change
+typedef enum { HOW_SHOW, HOW_BACK, HOW_INSTEAD, HOW_FIRST } st_how_t;      // BACK: going back in the history, which stays as it is. INSTEAD: also not noted there, and the
+                                                 // photo that is due stays due: it cannot be read, but the screen has to change. FIRST: st_draw_begin makes this of a
+                                                 // SHOW with which a new round is to begin. It does when the photo has been shown; until then the old round goes on
 
 #define ST_MAYBE 4
 typedef struct {               // the screen; e-paper keeps its picture without power
@@ -214,6 +215,7 @@ uint32_t st_back(const store_t *s);                                  // the phot
 st_err_t st_set_shuffle(store_t *s, bool on);                        // the photos still to come get mixed, or sorted
 // Drawing is journalled: recorded before it begins, and again when it is known how it ended. Only success moves the round on.
 st_err_t st_draw_begin(store_t *s, uint32_t id, st_how_t how);
+bool st_open(const store_t *s);                                      // is there a photo in the running round that has not had its turn? Those that have been set aside do not count
 st_err_t st_draw_end(store_t *s, bool ok);
 st_err_t st_draw_cut(store_t *s, st_cut_t why);                      // after a restart in the middle of a drawing
 void st_import(store_t *s, uint32_t shown, uint32_t photo);          // what version 1.1 had noted elsewhere; only while s->first

@@ -687,8 +687,7 @@ def rounds():
             story.append("%s(%s)" % (name[n], how))
             if n in seen or (n == last and len(here) > 1): check(False, "%s shown again too early: %s" % (name[n], " ".join(story)))
             seen.add(n); last = n
-            now = len(seen & here); turned = now == len(here) and i["busy"] and i["round"] == [0, now]      # the first drawing of the next round has begun already
-            if i["round"] != [now, len(here)] and not turned: check(False, "the frame counts %s, the test %d of %d: %s" % (i["round"], len(seen & here), len(here), " ".join(story)))
+            if i["round"] != [len(seen & here), len(here)]: check(False, "the frame counts %s, the test %d of %d: %s" % (i["round"], len(seen & here), len(here), " ".join(story)))
         def watch(how):
             """until nothing is left to draw; every single picture change is looked at"""
             t = time.time(); i = f.info()

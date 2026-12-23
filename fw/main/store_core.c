@@ -504,7 +504,8 @@ static void mix(store_t *s, uint16_t *r, int n)
     for (int i = n - 1; i > 0; i--) { int k = (int)rnd(s, (uint32_t)i + 1); uint16_t t = r[i]; r[i] = r[k]; r[k] = t; }
 }
 
-// A new round is a proposal until its first drawing begins. Those of the old one that have been given up get another try before the next proposal
+// A new round is only a proposal until its first photo has been shown. If that drawing does not succeed, or photos are added meanwhile, the old round goes on. Those of the
+// old one that have been given up get another try before the next proposal
 static void round_new(store_t *s)
 {
     memcpy(s->was, s->round, s->count * sizeof s->round[0]);
@@ -604,6 +605,13 @@ void st_search(store_t *s)
 bool st_waits(const store_t *s)
 {
     for (int i = s->seen; i < s->count; i++) if (missed(s, s->round[i]) && !aside(s, s->round[i])) return true;
+    return false;
+}
+
+bool st_open(const store_t *s)
+{
+    const uint16_t *r = s->anew ? s->was : s->round;
+    for (int i = s->anew ? s->was_seen : s->seen; i < s->count; i++) if (!aside(s, r[i])) return true;
     return false;
 }
 
@@ -707,7 +715,7 @@ st_err_t st_draw_begin(store_t *s, uint32_t id, st_how_t how)
     if (e) return e;
     st_glass_t *g = &s->glass;
     int slot = st_is_photo(id) ? find_slot(s, id) : -1;
-    if (how == HOW_SHOW && s->anew == id) s->anew = 0;             // now the new round has begun
+    if (how == HOW_SHOW && s->anew == id) how = HOW_FIRST;
     round_old(s);
     if (slot >= 0) s->miss[slot] = 0;            // its picture has just been read
     g->flight = id;
@@ -735,14 +743,15 @@ st_err_t st_draw_end(store_t *s, bool ok)
     g->replace = st_is_photo(g->flight) && slot < 0;               // deleted while it was being drawn
     g->n_maybe = 0;
     comes_up(g, g->flight);
-    if (st_is_photo(g->flight)) g->photo = g->flight;
     if (slot >= 0) {
+        if (g->how == HOW_FIRST) { round_new(s); s->anew = 0; }    // now the new round has begun
         round_saw(s, slot);
-        if (g->how == HOW_SHOW && !(s->hist_len && s->hist[s->hist_len - 1] == slot)) {
+        if ((g->how == HOW_SHOW || g->how == HOW_FIRST) && !(s->hist_len && s->hist[s->hist_len - 1] == slot)) {
             if (s->hist_len == ST_HISTORY) hist_drop(s, 0);
             s->hist[s->hist_len++] = (uint16_t)slot;
         }
     }
+    if (st_is_photo(g->flight)) g->photo = g->flight;
     g->flight = 0;
     g->draw = DRAW_IDLE;
     g->cut_off = g->stuck = 0;                   // only a complete drawing proves that battery and panel can do it

@@ -15,11 +15,13 @@ static void want(show_t *w, request_t rq, bool asked)
 }
 static bool here(const show_t *w, uint32_t id) { return st_index_of(w->st, id) >= 0; }
 // Is the drawing that did not succeed worth repeating? A photo only while it is there, the welcome page only while there is no photo. What came instead of the one
-// that is due not at all: perhaps that one can be read now.
+// that is due not at all: perhaps that one can be read now. The first one of a new round not either if the old round has got new photos since: they come first.
 static bool repeat(const show_t *w)
 {
     uint32_t id = w->st->glass.flight;
-    return id && w->st->glass.how != HOW_INSTEAD && (st_is_photo(id) ? here(w, id) : id != SHOWN_WELCOME || !w->st->count);
+    st_how_t how = w->st->glass.how;
+    if (how == HOW_INSTEAD || (how == HOW_FIRST && st_open(w->st))) return false;
+    return id && (st_is_photo(id) ? here(w, id) : id != SHOWN_WELCOME || !w->st->count);
 }
 
 bool show_gave_up(const show_t *w) { return show_stuck(&w->st->glass) >= SHOW_STUCK_MAX; }

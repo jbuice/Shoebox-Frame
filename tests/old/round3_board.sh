@@ -8,7 +8,7 @@ board3() {
     "bit|S5 one wrong bit in the settings storage" "erase|S7 deleted photos are erased in short waking periods" "lost|S2 the newest list of photos is damaged, all copies of it"
     "worn|S7 one sector of the photo index is worn out" "ticket|S2 S9 is this photo stored already? A header that cannot be read never counts as no"
     "impatient|A2 presses while the frame sleeps lightly" "fidget|A2 the button is pressed all the time" "sensor|A2 the motion sensor does not take the order to stop"
-    "months|two months at a computer without a break") s n
+    "months|two months at a computer without a break" "opening|A3 the first picture of a new round fails, then photos are added") s n
   bash fw/test/board/build.sh "$T/board_old" "$T/r2/fw/main" > "$T/cc.log" 2>&1 && bash fw/test/board/build.sh "$T/board_new" >> "$T/cc.log" 2>&1 || { cat "$T/cc.log"; exit 1; }
   export PICPAK_JOBS=2
   for s in "${STORIES[@]}"; do n=${s%%|*}; job into "$T/b_$n.old" "$T/board_old" "$n"; job into "$T/b_$n.new" "$T/board_new" "$n"; done; jobs_done

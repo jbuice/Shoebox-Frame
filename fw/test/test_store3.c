@@ -877,7 +877,7 @@ static void part_visible(void)
             int what = rand() % 12;
             if (what < 6) {
                 uint32_t id = s.count && rand() % 5 ? st_id_at(&s, rand() % s.count) : rand() % 2 ? SHOWN_INFO : SHOWN_WELCOME;
-                assert(!st_draw_begin(&s, id, (st_how_t)(rand() % 3)));
+                assert(!st_draw_begin(&s, id, (st_how_t)(rand() % 4)));
                 bool known = !st_is_photo(id);
                 for (int i = 0; i < n; i++) known |= may[i] == id;
                 if (!known) may[n++] = id;

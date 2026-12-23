@@ -241,6 +241,24 @@ static void nowake(int part)
 static int marks(void) { int n = 0; for (int s = 0; s < 404; s++) for (uint32_t o = 0; o < 0x8000; o += 4) if (rd32(W->flash + PHOTOS_OFFSET + 0x10000 + s * 0x8000 + o) != UINT32_MAX) { n++; break; } return n; }
 static void clear_all(void)
 {
+// All photos have been shown, and the first picture of a new round does not succeed. Then photos are added: they belong to the round that is still open, and come first
+static void five_more(void)
+{
+    if (W->now < ALONE) { load(); return; }
+    for (uint32_t n = 4; n <= 8; n++) EXPECT(!upload(n), "photo %u was not taken", (unsigned)n);
+    W->step = 1000;
+}
+static void opening(int part)
+{
+    begin(3, part ? "interval=3600\nshuffle=1" : "interval=3600"); computer = five_more;
+    for (uint64_t t = HOUR; pictures(0, W->now) < 3; t += HOUR) run_until_asleep(t, DAY);
+    uint64_t t = W->wake_timer, fifth = 0; int k = 0;
+    W->busy_from = t - SEC; W->busy_to = t + 500 * SEC; plug(t + 150 * SEC, t + 400 * SEC, COMPUTER); press(t + 155 * SEC, 200000); press(t + 600 * SEC, 200000);
+    run(t + 20 * HOUR); sound(); looked();
+    for (int i = 0; i < W->pics && k < 5; i++) if (W->pic[i].at > t) { EXPECT(PHOTO(i) > 3, "photo %d came again, but only %d of the 5 new ones had been shown", PHOTO(i), k); k++; fifth = W->pic[i].at; }
+    EXPECT(k == 5, "only %d pictures", k); rounds_complete(fifth + SEC, 8);
+    SAID("  the first picture of a new round fails, then five photos are added (%s): they come first, then a round of all\n", part ? "random order" : "in order");
+}
     if (W->step >= 1000) return;
     load(); W->step = 1000;
     EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16), "CLEAR was not done");
@@ -547,7 +565,7 @@ static void update(int part)
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 11 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 16 },
     { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
-    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 } };
+    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 200
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.

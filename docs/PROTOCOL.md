@@ -103,6 +103,8 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
 - `previous` goes back in the photos shown last (up to 16), over restarts too. Where nothing older is known it takes the one before in the list.
 - Several `next` in a row before drawing begins look further ahead; the photos skipped stay in line and come in the same round.
 - An uploaded photo joins the running round, a deleted one leaves it. Changing `shuffle` mixes or sorts only the photos still to come.
+- A new round has begun when its first photo **has been shown**. Until then `round` in INFO stays [n, n], and photos that are added belong to the old round and
+  come first, also when that first refresh has failed or was cut off.
 - REORDER, in order: a new round begins with the first photo of the new list. If that is the one shown last, this counts as its turn, and
   the second one comes next: not showing a photo twice in a row goes first. With `shuffle` REORDER changes only the list, and the round goes on.
 - The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of

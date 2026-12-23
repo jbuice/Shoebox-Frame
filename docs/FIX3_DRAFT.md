@@ -103,7 +103,8 @@ Most of these were found by the simulated board, above all by its random lives, 
 - After a failed read of the settings the times for the next change came from the usual settings and stayed.
 - A press while the frame dozed during a drawing was lost.
 - One wrong bit in the first word of an index record made another version of it. In records of 1.0 to 1.2 this is noticed now too.
-- A new round began to count before its first drawing had: a power cut then lost the end of the old one.
+- **A new round counted as begun when its first drawing began**, in 1.2.0 even before that. If that drawing failed and photos were added before the next try, an old photo came again before the new ones had
+  been seen (amendment 3). Now a round has begun when its first photo has been shown; until then the old one goes on (story `opening`, `test_round`).
 - The page sent a photo again if only its title had been changed, or if it was on the frame but damaged there. Both are found by comparing the pictures.
 - The loader itself rewrites the start record when a trial begins, and our program when it ends. If the power fails in just that moment the record can keep a state that nobody writes, with a right
   checksum. The loader then starts this version for ever, and 1.2.0 never confirmed itself: a working frame ended in safe mode. Such a version now counts as still on trial: it proves itself, or it goes
