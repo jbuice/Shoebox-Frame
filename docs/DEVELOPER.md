@@ -17,7 +17,8 @@ node web/test/browser/offline.mjs             page in Chromium, no frame        
 node web/test/browser/fake.mjs                page with a simulated frame
 node web/test/browser/many.mjs                60 photos of 12 megapixels at once
 PY=~/.local/share/espenv/bin/python           a Python with esptool 5 and pyserial
-$PY tests/device.py                           all device tests, one after another, about 13 minutes
+$PY tests/device.py                           the standard device tests, one after another, about 7 minutes
+$PY tests/device.py keep full drift           longer ones: update keeps photos (1 min), full frame (4), clock (11)
 node web/test/browser/device.mjs photos       page in Chromium with the real frame
 node web/test/browser/device.mjs update       update through the page
 node web/test/browser/device.mjs cycle backups/AABBCCDDEEFF/stock_backup_1.bin    original software back, copy, install
@@ -49,6 +50,10 @@ Pins are in `fw/main/board.h`. Facts worth knowing:
 - `schedule_core.h`: when the picture changes. Off, 1, 2, 4, 6 hours, daily. The rhythm is fixed: neither the button nor
   choosing a photo in the page moves the next automatic change. "Daily" uses the computer's time, sent at every connection
   together with the next daylight saving change. Without a clock (never connected since the battery was empty) it means every 24 h.
+- `clock_core.h`: in deep sleep the chip's internal slow oscillator keeps the time. ESP-IDF measures it before the sleep, with
+  the chip still warm; asleep it runs faster, which put the clock ahead by 0.58 % (8 minutes a day). So it is measured again
+  right after the wake-up, and clock and timer are corrected. Remaining error: see REPORT.md, "Clock". If the timer fired
+  early, the frame sleeps on for the rest.
 - `sleep.c`: deep sleep with exactly two wake-up sources, button and timer. ESP-IDF isolates all pins, as in the original
   firmware. At a wake-up the data lines are looked at once for 0.1 ms. Held low = a computer is there, so wait up to 4 s for it;
   otherwise draw at once and sleep again. A button press that wakes the frame while a computer is connected only connects it.

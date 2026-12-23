@@ -18,6 +18,8 @@ typedef struct {
     uint32_t awake_ms;       // application time of the previous waking period, from start to deep sleep
     uint32_t light_ms;       // part of it spent in light sleep
     uint32_t wakes;
+    uint32_t cal_sleep, cal_cold;   // oscillator as measured before and after the last deep sleep (clock_core.h)
+    int32_t fix_ms;          // how far that moved the clock
 } sleep_info_t;
 
 void sleep_init(void);                               // once, first thing after the start

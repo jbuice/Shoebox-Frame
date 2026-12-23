@@ -220,6 +220,8 @@ void app_main(void)
 {
     sleep_init();
     s_wake = sleep_wake_reason();
+    // After the clock is put right, the timer may turn out to have fired early (first sleep after a restart): sleep on.
+    if (s_wake == WAKE_TIMER && s_due_us > sleep_now_us() + 500000) sleep_enter(s_due_us);
     if (s_wake != WAKE_RESET && s_battery_test_s) s_as_battery = true;
     settings_init();
     s_safe = guard_boot();

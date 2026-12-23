@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "sleep.h"
 #include "board.h"
+#include "clock_core.h"
 #include "driver/gpio.h"
 #include "esp_attr.h"
 #include "esp_log.h"
@@ -15,13 +16,16 @@
 #include "hal/rtc_cntl_ll.h"
 #include "soc/gpio_reg.h"
 #include "soc/io_mux_reg.h"
+#include "rom/rtc.h"
 #include "soc/rtc.h"
 #include "soc/usb_serial_jtag_reg.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <sys/time.h>
 
 static RTC_DATA_ATTR sleep_info_t s_info;
-static RTC_DATA_ATTR uint64_t s_woke_ticks;
+static RTC_DATA_ATTR uint64_t s_slept_ticks, s_woke_ticks;   // when the last deep sleep began and ended
+static RTC_DATA_ATTR int64_t s_fix_us;                        // sum of all corrections, see clock_core.h
 static uint32_t s_light_ms;
 static wake_t s_why;
 
@@ -54,6 +58,7 @@ static void RTC_IRAM_ATTR wake_stub(void)
     uint32_t c0 = esp_cpu_get_cycle_count();
     esp_default_wake_deep_sleep();
     s_woke_ticks = rtc_cntl_ll_get_rtc_time();
+    s_info.cal_sleep = REG_READ(RTC_SLOW_CLK_CAL_REG);    // the start-up code replaces it by a new measurement
     probe_usb_lines();
     s_info.check_us = (esp_cpu_get_cycle_count() - c0) / esp_rom_get_cpu_ticks_per_us();
 }
@@ -65,13 +70,21 @@ void sleep_init(void)
     s_why = esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER) ? WAKE_TIMER : WAKE_BUTTON;
     s_info.boot_ms = (uint32_t)(rtc_time_slowclk_to_us(rtc_time_get() - s_woke_ticks, esp_clk_slowclk_cal_get()) / 1000);
     s_info.wakes++;
+    s_info.cal_cold = esp_clk_slowclk_cal_get();          // measured by the start-up code, some milliseconds after the wake-up
+    int64_t fix = slept_fix_us(s_woke_ticks - s_slept_ticks, s_info.cal_sleep, s_info.cal_cold);
+    s_info.fix_ms = (int32_t)(fix / 1000);
+    s_fix_us += fix;
+    struct timeval t;
+    gettimeofday(&t, NULL);
+    int64_t us = t.tv_sec * 1000000LL + t.tv_usec + fix;
+    settimeofday(&(struct timeval){ .tv_sec = us / 1000000, .tv_usec = us % 1000000 }, NULL);
 }
 
 wake_t sleep_wake_reason(void) { return s_why; }
 bool sleep_computer_likely(void) { return s_why != WAKE_RESET && s_info.lines == 0; }
 sleep_info_t sleep_info(void) { return s_info; }
 void sleep_add_light(uint32_t ms) { s_light_ms += ms; }
-uint64_t sleep_now_us(void) { return esp_rtc_get_time_us(); }
+uint64_t sleep_now_us(void) { return esp_rtc_get_time_us() + s_fix_us; }
 
 void sleep_enter(uint64_t due_us)
 {
@@ -82,12 +95,13 @@ void sleep_enter(uint64_t due_us)
     for (int i = 0; i < 300 && gpio_get_level(PIN_BUTTON) == 0; i++) vTaskDelay(pdMS_TO_TICKS(10));
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
     esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_BUTTON, ESP_GPIO_WAKEUP_GPIO_LOW);
-    s_info.awake_ms = (uint32_t)(esp_timer_get_time() / 1000);
-    s_info.light_ms = s_light_ms;
+    uint32_t awake = (uint32_t)(esp_timer_get_time() / 1000);
+    if (awake > 500) { s_info.awake_ms = awake; s_info.light_ms = s_light_ms; }     // not when only sleeping on
     if (due_us) {
-        uint64_t now = esp_rtc_get_time_us();
-        esp_sleep_enable_timer_wakeup(due_us > now ? due_us - now : 1000);
+        uint64_t now = sleep_now_us();
+        esp_sleep_enable_timer_wakeup(due_us > now ? timer_request_us(due_us - now, rtc_clk_cal(RTC_CAL_RTC_MUX, 256), s_info.cal_cold) + 1000 : 1000);
     }
     esp_set_deep_sleep_wake_stub(&wake_stub);
+    s_slept_ticks = rtc_time_get();
     esp_deep_sleep_start();
 }

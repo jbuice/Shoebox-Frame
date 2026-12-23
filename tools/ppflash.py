@@ -34,8 +34,8 @@ def port():
     return p
 
 
-def esptool(args, after="no-reset", capture=False):
-    cmd = [ESPTOOL, "--chip", "esp32c3", "-p", port(), "-b", "921600", "--no-stub", "--after", after] + args
+def esptool(args, after="no-reset", capture=False, before="default-reset"):
+    cmd = [ESPTOOL, "--chip", "esp32c3", "-p", port(), "-b", "921600", "--no-stub", "--before", before, "--after", after] + args
     if capture:
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode:
@@ -163,8 +163,13 @@ def bootlog(seconds):
 
 
 def run_firmware():
-    """leave the ROM loader; also clears the chip's "always start the loader" flag, which survives a reset"""
-    esptool(["write-mem", "0x600080F4", "0x0", "0x1"], capture=True)
+    """leave the ROM loader; also clears the chip's "always start the loader" flag, which survives a reset.
+    Exactly one reset: the bootloader takes a second one, before a new program has confirmed itself, for a failed update."""
+    try:
+        esptool(["write-mem", "0x600080F4", "0x0", "0x1"], capture=True, before="no-reset")
+    except SystemExit:
+        print("the chip has already left the loader")
+        return
     reset_run(port()).close()
 
 

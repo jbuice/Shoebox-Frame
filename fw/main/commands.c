@@ -106,8 +106,9 @@ static void cmd_info(void)
     add(",\"panel\":{\"ever\":%s,\"ok\":%s,\"count\":%lu,\"power_on_ms\":%lu,\"refresh_ms\":%lu,\"total_ms\":%lu,\"rev\":\"%02x%02x%02x\"}",
         d.ever ? "true" : "false", d.ok ? "true" : "false", (unsigned long)d.count, (unsigned long)d.stats.power_on_ms,
         (unsigned long)d.stats.refresh_ms, (unsigned long)d.stats.total_ms, d.stats.rev[0], d.stats.rev[1], d.stats.rev[2]);
-    add(",\"sleep\":{\"lines\":%u,\"lines_driven\":%u,\"check_us\":%lu,\"boot_ms\":%lu,\"awake_ms\":%lu,\"light_ms\":%lu,\"wakes\":%lu}}", z.lines,
-        z.lines_driven, (unsigned long)z.check_us, (unsigned long)z.boot_ms, (unsigned long)z.awake_ms, (unsigned long)z.light_ms, (unsigned long)z.wakes);
+    add(",\"sleep\":{\"lines\":%u,\"lines_driven\":%u,\"check_us\":%lu,\"boot_ms\":%lu,\"awake_ms\":%lu,\"light_ms\":%lu,\"wakes\":%lu,\"cal_sleep\":%lu,\"cal_cold\":%lu,\"fix_ms\":%ld}}", z.lines,
+        z.lines_driven, (unsigned long)z.check_us, (unsigned long)z.boot_ms, (unsigned long)z.awake_ms, (unsigned long)z.light_ms, (unsigned long)z.wakes,
+        (unsigned long)z.cal_sleep, (unsigned long)z.cal_cold, (long)z.fix_ms);
     reply(RSP_OK, s_len);
 }
 

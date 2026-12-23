@@ -62,7 +62,8 @@ They are stored in flash and survive restarts, empty batteries and updates.
 0 = unknown, 4294967294 = info page, 4294967293 = welcome page), `pending`, `busy`, the settings, `next_change_s`
 (-1 = off), `time`, `uptime_s`, `safe_mode`, `crashes`, `reset`, `wake` (reset, button, timer), `partition`, `heap`,
 `bad_frames`, `panel` (last refresh: `ok`, `count`, times in ms), `sleep` (last wake-up: `lines` = USB data lines, 0 = a
-computer holds them low; `awake_ms`, `light_ms` = previous waking period and the part of it in light sleep).
+computer holds them low; `awake_ms`, `light_ms` = previous waking period and the part of it in light sleep; `cal_sleep`, `cal_cold` = slow oscillator before and after the
+last deep sleep, `fix_ms` = the clock correction that followed from it, see `fw/main/clock_core.h`).
 
 ## Picture format
 400 × 300 pixels, 2 bits each: 0 black, 1 white, 2 yellow, 3 red. Four pixels per byte, the leftmost in the top bits, 100

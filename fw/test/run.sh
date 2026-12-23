@@ -8,5 +8,6 @@ pids=()
 ( gcc $CF test_proto.c ../main/proto_core.c -o $O/proto && $O/proto ) & pids+=($!)
 ( gcc $CF test_rules.c -o $O/rules && $O/rules ) & pids+=($!)
 ( gcc $CF test_schedule.c -o $O/sched && $O/sched ) & pids+=($!)
+( gcc $CF test_clock.c -o $O/clock && $O/clock ) & pids+=($!)
 rc=0; for p in "${pids[@]}"; do wait $p || rc=1; done
 [ $rc = 0 ] && echo "ALL HOST TESTS PASSED"; exit $rc
