@@ -35,7 +35,7 @@ function showNotice() {
   if (text !== written) n.firstElementChild.textContent = written = text;
 }
 $('#notice button').onclick = hush;
-const UNSURE = 'The frame cannot say whether the last photo has arrived, so it was not sent once more. Wait a moment and click "Send" again. If this message comes back, a photo on the frame cannot be read: open "On the frame", delete what is marked as damaged there, then click "Send" again. Nothing is stored twice.';
+const UNSURE = 'The frame cannot say whether the last photo has arrived, so it was not sent once more. Wait a minute, then click "Send" again. If this message comes back, open "On the frame", delete the photo that is marked as damaged there, and click "Send" again.';
 const WAITING = 'The frame may still be waiting for the computer, and that empties its battery. Plug it in again, open the Software page and click "Check the frame".';
 const plain = e => {
   if (e instanceof NoAnswer) return 'The frame does not answer. Unplug it, plug it in again and press its button once.';

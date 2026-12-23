@@ -4,7 +4,7 @@
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export const LOST = 'The list of photos on the frame is damaged. To be safe, the frame shows no other photo and changes nothing. Unplug it, plug it in again and press its button once. If this message stays, "Delete all" on the page "On the frame" starts over with an empty frame. The originals are on your computer: send them again after that.';
-export const UNREADABLE = 'The photo memory of the frame cannot be read at the moment. Nothing is deleted, and nothing will be written to it. Unplug the frame, plug it in again and press its button once.';
+export const UNREADABLE = 'The photo memory of the frame cannot be read at the moment. Nothing is deleted because of that, and nothing will be written to it. Unplug the frame, plug it in again and press its button once.';
 export const CHECKING = 'The frame has new software and has not finished checking it. Please wait a minute.';
 const HELP = 'If this message comes back, ask the person who gave you the frame.';
 
@@ -39,7 +39,7 @@ export const clean = i => works(i) && i.photos === 0 && i.erasing === 0 && i.for
 /** The question before "Delete all". It is also the way to get rid of what is left when the list is empty, and of a damaged list. */
 export function everything(i, name) {
   const all = i.lost ? `The list of photos on ${name} is damaged and cannot be repaired here. Everything in its photo memory will be erased. Then you can send your photos again.`
-    : i.photos ? `All ${plural(i.photos, 'photo')} on ${name} will be deleted${i.foreign ? ', together with the old data that is still in its memory, for example photos from its original software' : ''}.`
+    : i.photos ? `${i.photos === 1 ? 'The photo' : `All ${i.photos} photos`} on ${name} will be deleted${i.foreign ? ', together with the old data that is still in its memory, for example photos from its original software' : ''}.`
     : `The list of ${name} is empty${i.foreign ? ', but its memory still holds old data, for example photos from its original software. All of it will be erased.' : clean(i) ? ', and the frame says that nothing is left in its memory. It will go through all of it once more.' : '. Whatever is left in its photo memory will be erased.'}`;
   return { title: i.lost ? 'Start over with an empty frame?' : i.photos ? 'Delete all photos?' : 'Erase the photo memory?', yes: i.photos || i.lost ? 'Delete all' : 'Erase', text: all + ' This cannot be undone. The picture on the screen stays until the frame has drawn the next one.' };
 }
