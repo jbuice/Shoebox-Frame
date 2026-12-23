@@ -388,8 +388,8 @@ def lowbatt():
         one("measurement always fails, button", 0, -1, 0, BUTTON)
         one("measurement always fails, timer", 0, -1, 0, TIMER)
         one("measurement fails twice, then 4.00 V, timer", 1, 4000, 2, TIMER)
-        e = one("4.00 V, button held while the timer starts the frame", 1, 4000, 0, TIMER, 3000)
-        check(e["awake"] > 3000, "it waited for the release before measuring")
+        e = one("4.00 V, button held while the timer starts the frame", 1, 4000, 0, TIMER, 1200)
+        check(e["awake"] - e["light"] > 1200, "it waited for the release before measuring")
         f.test(5, 3200, 0); i = f.info()
         for _ in range(140):
             if i["battery_low"]: break

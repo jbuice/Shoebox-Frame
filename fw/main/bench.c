@@ -45,6 +45,7 @@ void bench_boot(wake_t *why)
     s_battery = true;
     s_comeback = B.comeback_s;
     s_down_to = (int64_t)B.hold_ms * 1000;
+    if (*why == WAKE_BUTTON) app_set_due(3600);     // the timer that ended the sleep stands for a finger, not for a planned change
     esp_rom_printf("bench: simulated start, wake %d\n", *why);
 }
 bool bench_battery(void) { return s_battery; }
