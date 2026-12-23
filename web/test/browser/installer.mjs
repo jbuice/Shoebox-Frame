@@ -3,19 +3,18 @@
 import { readFileSync } from 'node:fs';
 import { check } from './common.mjs';
 import { A, B, bin, run } from './frames.mjs';
-import { FakeApp, SimFrame } from '../helpers/frame.mjs';
+import { FakeApp, SimFrame, ourImage } from '../helpers/frame.mjs';
 import { stockImage } from '../helpers/sim.mjs';
 /** A copy as the reviewed page wanted it: 16 MiB, the right first bytes, and the frame's address somewhere. */
 const junk = mac => { const b = Buffer.alloc(0x1000000, 0xFF); b[0] = 0xE9; b[0x8000] = 0xAA; b[0x8001] = 0x50; Buffer.from(mac.replace(/:/g, ''), 'hex').copy(b, 0x9100); return b; };
 
-/** Install through the page, then update; `says`: what the frame answers differently after the update. */
+/** Update a frame that has our software; `says`: what it answers differently after that. */
 async function afterUpdate(on, says, re, what, other = false) {
-  const image = stockImage({ mac: A }), a = new SimFrame(A, image), b = new SimFrame(B, null, { app: new FakeApp(B, { name: 'Ben' }) }), t = await on([b, a], { granted: [0, 1] });
-  a.build = await t.page.evaluate(() => JSON.parse(document.querySelector('#fw-manifest').textContent).app.build); await t.page.evaluate(m => localStorage.setItem('picpak.frames', m), B); await t.ctl.unplug(0); await t.ctl.pick(1);
-  await t.look(); await t.page.setInputFiles('#sw-have', bin('x.bin', image)); await t.ready(); await t.page.click('#sw-install'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => /Installed/.test(document.querySelector('#notice span').textContent)); check(true, 'installed: ' + await t.notice());
-  await t.software(); await t.page.click('#sw-check'); await t.page.waitForSelector('#sw-ours:not([hidden])', { timeout: 30000 }); await t.page.evaluate(() => { document.querySelector('#notice span').textContent = ''; });
+  const a = new SimFrame(A, ourImage(A)), b = new SimFrame(B, null, { app: new FakeApp(B, { name: 'Ben' }) }), t = await on([b, a], { granted: [0, 1] });
+  await t.page.evaluate(m => localStorage.setItem('picpak.frames', m), B); await t.ctl.unplug(0); await t.ctl.pick(1);
+  await t.software(); await t.page.click('#sw-check'); await t.choose(); await t.page.waitForSelector('#sw-ours:not([hidden])', { timeout: 30000 }); await t.page.evaluate(() => { document.querySelector('#notice span').textContent = ''; });
   a.says = says?.(a); const n = b.app.log.length; await t.page.click('#sw-update'); if (other) { await t.wait(() => !document.querySelector('#sw-progress').hidden); await t.busy(); await t.ctl.plug(0); }      // just when the first one starts again
-  await t.wait(s => new RegExp(s).test(document.querySelector('#notice span').textContent), re, 45000); check(true, what + ': ' + await t.notice()); if (says) { check(!/Updated/.test(await t.notice()), 'not called a success'); return; }
+  await t.wait(s => new RegExp(s).test(document.querySelector('#notice span').textContent), re, 45000); check(true, what + ': ' + await t.notice()); if (says) { await t.wait(() => !/starting again/.test(document.querySelector('#sw-state').textContent)); await t.page.waitForTimeout(100); check(!/Updated/.test(await t.notice()), 'in the end it is not called a success: ' + await t.notice()); return; }
   check((await t.text('#frame-id')).includes(A), 'the frame that was updated is connected again, not the other known one'); check(!b.app.log.slice(n).some(x => x !== 1), 'the other frame was asked who it is, nothing else');
 }
 

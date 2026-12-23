@@ -48,8 +48,9 @@ async function setup(frames, { save = 'works', granted, present } = {}) {
   return { ...o, ctl, text, notice, wait, busy, choose, look, software, tab, canInstall, ready, two, yes, connect, close, quiet, add, cards };
 }
 
-/** Run the tests that are named on the command line, or all, each in a browser of its own. */
+/** Run the tests that are named on the command line, or all, each in a browser of its own. --list: only print their names, for run.sh. */
 export async function run(tests, passed) {
+  if (process.argv[2] === '--list') { console.log(Object.keys(tests).join('\n')); process.exit(0); }
   const want = process.argv.slice(2), names = Object.keys(tests).filter(n => !want.length || want.some(w => n.includes(w))); let failed = names.length ? 0 : 1; if (failed) console.log('FAILED: there is no such test');
   for (const name of names) {
     let t; log('== ' + name);
