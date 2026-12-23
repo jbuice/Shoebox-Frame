@@ -155,3 +155,7 @@ bool show_wants(const show_t *w)
     const st_glass_t *g = &w->st->glass;
     return !w->st->ready || w->st->suspect || w->running || g->draw != DRAW_IDLE || g->replace || !g->shown;
 }
+
+// ---- interfaces of version 1.3, not finished ----
+void show_later(show_t *w, uint32_t now_ms, bool host) { w->not_before = now_ms + (host ? 60000 : 1000); }
+bool show_gave_up(const show_t *w) { return w->st->glass.stuck >= SHOW_STUCK_MAX; }

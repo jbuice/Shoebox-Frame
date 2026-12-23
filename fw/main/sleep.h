@@ -26,6 +26,7 @@ typedef struct {
     wake_log_t log[WAKE_LOG];       // the last waking periods, newest first: application time and the part in light sleep
     // switched off for sleeping? Kept over deep sleep so that INFO can tell later
     uint8_t imu_id; bool imu_off, panel_off, wake_ok;
+    uint32_t arm_fails;             // times in a row that a wake-up source could not be switched on
 } sleep_info_t;
 
 void sleep_init(void);                               // once, first thing after the start

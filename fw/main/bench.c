@@ -81,7 +81,10 @@ bool bench_write_fails(uint32_t off)
     if (!esp_timer_create(&a, &t)) esp_timer_start_once(t, off < ST_INDEX_BYTES ? s_index_how : 3000);
     return false;
 }
-bool bench_read_fails(void) { return early(s_read_fail_ms) || (s_read_fail && --s_read_fail == 0); }
+bool bench_read_fails(uint32_t off, uint32_t len) { (void)off; (void)len; return early(s_read_fail_ms) || (s_read_fail && --s_read_fail == 0); }
+bool bench_arm_fails(bool timer) { (void)timer; return false; }
+void bench_last_chance(void) { }
+uint32_t bench_scrub_ms(uint32_t normal) { return normal; }
 uint64_t bench_due(uint64_t due_us) { return s_battery ? sleep_now_us() + s_comeback * 1000000ull : due_us; }
 
 // Which spare pins are connected to anything? 0 and 1 are the only wake-up capable ones without a known function.

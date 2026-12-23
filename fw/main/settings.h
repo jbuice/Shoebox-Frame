@@ -25,7 +25,11 @@ typedef enum { CFG_OK, CFG_ABSENT, CFG_FAIL } cfg_t;
 cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len);     // buf is touched only by CFG_OK; longer than cap = CFG_FAIL
 bool cfg_set(const char *key, const void *buf, size_t len);             // true = written, and the same was read back
 
-void settings_init(void);                                   // NVS partition "cfg"; must be the first call
+void settings_init(void);                                   // NVS partition "cfg"; must be the first call. Reads only
+// Writing. Off after the start: a version on trial cannot change the settings, whatever command arrives or whatever mistake it has. guard.c
+// switches it on when this version is confirmed. The one exception: settings_prove.
+void settings_allow(bool on);
+bool settings_prove(void);                                  // the storage keeps what it is given: writes a new value under a key of its own and reads it back
 void settings_retry(void);                                  // call now and then while !settings_ok()
 // true: the storage works, the saved settings have been read (or there are none yet), and the last saving succeeded.
 // Settings that are there but cannot be read are never written over; the frame uses the defaults meanwhile.

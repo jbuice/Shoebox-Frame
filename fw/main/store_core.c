@@ -37,12 +37,13 @@ typedef struct {
     uint32_t ids[ST_MAX_SLOTS];
     uint32_t crc;         // over everything above
 } index2_rec_t;
+typedef struct { uint32_t shown, photo, flight; uint8_t draw, how, replace, cut_off; } old_glass_t;      // as in version 1.2
 typedef struct {
     uint32_t magic, seq, next_id, next_seq;
     uint16_t count, seen, cursor, flags;
     uint32_t alloc_id;
     uint16_t alloc_slot, hist_len;
-    st_glass_t glass;
+    old_glass_t glass;
     uint16_t hist[ST_HISTORY];
     uint32_t id[ST_MAX_SLOTS];                      // per slot
     uint8_t state[ST_MAX_SLOTS / 2];                // two slots per byte
@@ -53,7 +54,7 @@ typedef struct {
 typedef union { index_rec_t v3; index2_rec_t v2; index1_rec_t v1; uint32_t head[2]; } any_index_t;
 
 _Static_assert(sizeof(slot_hdr_t) == 104, "on-flash format");
-_Static_assert(sizeof(st_glass_t) == 16, "on-flash format");
+_Static_assert(sizeof(old_glass_t) == 16, "on-flash format");
 _Static_assert(sizeof(index_rec_t) <= ST_SECTOR && sizeof(index_rec_t) == offsetof(index_rec_t, crc) + 4, "index must fit one sector");
 _Static_assert(ST_FRAME_BYTES <= ST_HDR_OFF, "frame must end before the header");
 
@@ -153,7 +154,7 @@ static st_err_t write_index(store_t *s)
     r->alloc_id = s->alloc_id;
     r->alloc_slot = s->alloc_slot < 0 ? NO_SLOT : (uint16_t)s->alloc_slot;
     r->hist_len = s->hist_len;
-    r->glass = s->glass;
+    memcpy(&r->glass, &s->glass, sizeof r->glass);
     memcpy(r->hist, s->hist, sizeof r->hist);
     memcpy(r->id, s->id, sizeof r->id);
     for (int i = 0; i < s->slots; i++) r->state[i / 2] |= (uint8_t)(s->state[i] << (i % 2 * 4));
@@ -364,18 +365,19 @@ st_err_t st_draw_end(store_t *s, bool ok)
     }
     g->flight = 0;
     g->draw = DRAW_IDLE;
-    g->cut_off = 0;                              // only a complete drawing proves that the battery can do it
+    g->cut_off = g->stuck = 0;                   // only a complete drawing proves that battery and panel can do it
     round_front(s);
     return write_index(s);
 }
 
-st_err_t st_draw_cut(store_t *s, bool power)
+st_err_t st_draw_cut(store_t *s, st_cut_t why)
 {
     st_err_t e = usable(s);
     if (e || s->glass.draw != DRAW_RUNNING) return e;
     s->glass.draw = DRAW_FAILED;
     s->glass.shown = 0;
-    if (power && s->glass.cut_off < 255) s->glass.cut_off++;
+    if (why == CUT_POWER && s->glass.cut_off < 255) s->glass.cut_off++;
+    if (why == CUT_CRASH && s->glass.stuck < 255) s->glass.stuck++;
     return write_index(s);
 }
 
@@ -406,7 +408,7 @@ static bool load_v3(store_t *s, const index_rec_t *r)
     s->count = r->count;
     s->seen = r->seen;
     s->hist_len = r->hist_len;
-    s->glass = r->glass;
+    memcpy(&s->glass, &r->glass, sizeof r->glass);
     s->shuffle = r->flags & F_SHUFFLE;
     s->next_id = r->next_id;
     s->next_seq = r->next_seq;
@@ -806,3 +808,14 @@ st_err_t st_clear(store_t *s)
     s->alloc_id = 0;
     return write_index(s);                       // all or nothing: this one record empties the frame
 }
+
+// ---- interfaces of version 1.3, not finished ----
+st_err_t st_start_over(store_t *s, const st_flash_t *f) { (void)s; (void)f; return ST_ERR_LOST; }
+st_err_t st_checkpoint(store_t *s) { st_err_t e = usable(s); return e ? e : s->stale ? write_index(s) : ST_OK; }
+int st_foreign(const store_t *s)
+{
+    int n = 0;
+    for (int i = 0; i < s->slots; i++) n += s->state[i] == SL_FOREIGN || s->state[i] == SL_QUARANTINE;
+    return n;
+}
+int st_unreadable(const store_t *s) { (void)s; return 0; }

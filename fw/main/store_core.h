@@ -38,7 +38,9 @@
 #define ST_HISTORY       16
 
 typedef enum { ST_OK = 0, ST_ERR_FLASH = -1, ST_ERR_FULL = -2, ST_ERR_NOT_FOUND = -3, ST_ERR_VERIFY = -4, ST_ERR_ARG = -5,
-               ST_ERR_CLOSED = -6, ST_ERR_LOST = -7 } st_err_t;
+               ST_ERR_CLOSED = -6,
+               ST_ERR_LOST = -7,      // the index is damaged beyond doubt, or gone: only st_start_over helps
+               ST_ERR_UNSURE = -8 } st_err_t;      // cannot be said for certain: neither yes nor no
 typedef enum { SL_BLANK, SL_DIRTY, SL_LIVE, SL_FOREIGN, SL_QUARANTINE } slot_state_t;
 
 typedef struct {   // all return 0 on success; erase takes sector-aligned ranges
@@ -68,6 +70,7 @@ static inline bool st_is_photo(uint32_t id) { return id && id < SHOWN_ANY; }
 typedef enum { DRAW_IDLE, DRAW_RUNNING, DRAW_FAILED } st_draw_t;
 typedef enum { HOW_SHOW, HOW_BACK } st_how_t;    // BACK: going back in the history, which stays as it is
 
+#define ST_MAYBE 4
 typedef struct {               // the screen; e-paper keeps its picture without power
     uint32_t shown;            // what a completed drawing has put there: photo id or SHOWN_*, 0 = not known for sure
     uint32_t photo;            // the last photo that was completely drawn
@@ -75,7 +78,12 @@ typedef struct {               // the screen; e-paper keeps its picture without 
     uint8_t draw, how;         // st_draw_t, st_how_t
     uint8_t replace;           // 1 = a deleted photo may still be visible; only a completed drawing ends that
     uint8_t cut_off;           // drawings ended by a power failure, in a row
+    uint8_t stuck;             // drawings that the panel did not end (the watch in display.c, a crash), in a row; only a completed drawing ends that
+    uint8_t n_maybe;           // entries in maybe; ST_MAYBE + 1 = there were more, any photo may be visible
+    uint16_t pad;
+    uint32_t maybe[ST_MAYBE];  // photos that may be visible, whole or in part. Exactly the one drawn last after a completed drawing
 } st_glass_t;
+typedef enum { CUT_CRASH = 0, CUT_POWER = 1, CUT_RESTART = 2 } st_cut_t;      // what ended a drawing: the watch or a crash, the battery, somebody restarted the frame
 
 typedef struct {
     st_flash_t f;
@@ -105,8 +113,12 @@ typedef struct {
 } store_t;
 
 st_err_t st_mount(store_t *s, const st_flash_t *f);                  // reads only
+// Only on the owner's explicit request to delete everything, and also possible when st_mount says ST_ERR_LOST: nothing that is there is
+// trusted or kept, every slot is to be erased, and no id that may have been used before is used again.
+st_err_t st_start_over(store_t *s, const st_flash_t *f);
 st_err_t st_add(store_t *s, const st_meta_t *meta, const uint8_t *frame, uint32_t *id_out);
-// The photo that an earlier upload with the same tx, crc and time has already stored; 0 = none. *err tells reading errors.
+// The photo that an earlier upload with the same tx, crc and time has already stored; 0 with *err = ST_OK: surely none. *err = ST_ERR_UNSURE: a photo
+// whose header cannot be read may be the one.
 uint32_t st_find_upload(store_t *s, uint16_t tx, uint32_t crc, uint32_t added, st_err_t *err);
 st_err_t st_meta(store_t *s, uint32_t id, st_meta_t *out);
 st_err_t st_read(store_t *s, uint32_t id, uint32_t off, void *buf, uint32_t len);
@@ -119,6 +131,9 @@ int st_free(const store_t *s);                                       // room for
 // Erase the next slot that needs it (once per mount, if it fails), at most half a second of work. When none is left, record that.
 bool st_has_work(const store_t *s);
 st_err_t st_scrub_step(store_t *s);
+st_err_t st_checkpoint(store_t *s);                                  // write down what has been done so far (before sleeping); nothing to write is ST_OK
+int st_foreign(const store_t *s);                                    // slots with bytes that belong to no photo in the list: of the original software, or unexplained. st_clear erases them
+int st_unreadable(const store_t *s);                                 // photos that have been set aside because their picture cannot be read, see show_core.h
 int st_index_of(const store_t *s, uint32_t id);                      // position in the viewing order, -1 = none
 static inline uint32_t st_id_at(const store_t *s, int pos) { return s->id[s->order[pos]]; }
 
@@ -138,5 +153,5 @@ st_err_t st_set_shuffle(store_t *s, bool on);                        // the phot
 // Drawing is journalled: recorded before it begins, and again when it is known how it ended. Only success moves the round on.
 st_err_t st_draw_begin(store_t *s, uint32_t id, st_how_t how);
 st_err_t st_draw_end(store_t *s, bool ok);
-st_err_t st_draw_cut(store_t *s, bool power);                        // after a restart in the middle of a drawing
+st_err_t st_draw_cut(store_t *s, st_cut_t why);                      // after a restart in the middle of a drawing
 void st_import(store_t *s, uint32_t shown, uint32_t photo);          // what version 1.1 had noted elsewhere; only while s->first

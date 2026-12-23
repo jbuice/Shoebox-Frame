@@ -6,13 +6,14 @@
 #include <string.h>
 #include "esp_log.h"
 #include "esp_partition.h"
+#include "esp_random.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 
 #define PART "cfg"
 #define DEFAULTS { .interval_s = DAILY_S, .shuffle = 0, .battery_mark = 1, .name = "", .daily_min = 8 * 60 }
 settings_t g_settings = DEFAULTS;
-static bool s_open, s_loaded, s_save_failed, s_used;
+static bool s_open, s_loaded, s_save_failed, s_used, s_allowed;
 
 bool settings_loaded(void) { return s_open && s_loaded; }
 bool settings_ok(void) { return settings_loaded() && !s_save_failed; }
@@ -110,6 +111,15 @@ bool settings_reset(void)
 }
 
 bool settings_save(void) { return settings_loaded() && cfg_set("settings", &g_settings, sizeof g_settings); }
+
+// ---- interfaces of version 1.3, not finished ----
+void settings_allow(bool on) { s_allowed = on; }
+bool settings_prove(void)
+{
+    uint32_t proof = esp_random();
+    (void)s_allowed;
+    return cfg_set("proof", &proof, sizeof proof);
+}
 
 bool settings_store_used(void) { return s_used; }
 void settings_mark_store_used(void)

@@ -9,7 +9,6 @@
 #include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
-#include "esp_random.h"
 #include "esp_system.h"
 
 #define MAGIC 0x47554152u
@@ -80,8 +79,7 @@ bool guard_confirm_update(health_t h, uint32_t up_ms, bool going_to_sleep)
     }
     update_t what = update_decide(h, up_ms, going_to_sleep);
     // Before it stays, the storage must take something new and give it back.
-    uint32_t proof = esp_random();
-    if (what == UPDATE_KEEP && !cfg_set("proof", &proof, sizeof proof)) {
+    if (what == UPDATE_KEEP && !settings_prove()) {
         h.settings = false;
         what = update_decide(h, up_ms, going_to_sleep);
     }

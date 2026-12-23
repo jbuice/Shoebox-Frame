@@ -12,13 +12,13 @@
 
 store_t g_store;
 static int64_t s_tried = -60000000;
-static bool s_again;
+static bool s_again, s_lost, s_allowed;
 
 // Everything the store does ends up here, and none of it can leave the photo area.
 static bool inside(uint32_t o, uint32_t n) { return o <= PHOTOS_SIZE && n <= PHOTOS_SIZE - o; }
-static int rd(void *c, uint32_t o, void *b, uint32_t n) { return !inside(o, n) || bench_read_fails() ? -1 : esp_partition_read(c, o, b, n); }
-static int wr(void *c, uint32_t o, const void *b, uint32_t n) { return inside(o, n) && !bench_write_fails(o) ? esp_partition_write(c, o, b, n) : -1; }
-static int er(void *c, uint32_t o, uint32_t n) { return inside(o, n) && !bench_write_fails(o) ? esp_partition_erase_range(c, o, n) : -1; }
+static int rd(void *c, uint32_t o, void *b, uint32_t n) { return !inside(o, n) || bench_read_fails(o, n) ? -1 : esp_partition_read(c, o, b, n); }
+static int wr(void *c, uint32_t o, const void *b, uint32_t n) { return s_allowed && inside(o, n) && !bench_write_fails(o) ? esp_partition_write(c, o, b, n) : -1; }
+static int er(void *c, uint32_t o, uint32_t n) { return s_allowed && inside(o, n) && !bench_write_fails(o) ? esp_partition_erase_range(c, o, n) : -1; }
 
 static const esp_partition_t *photo_area(void)
 {
@@ -38,6 +38,7 @@ st_err_t store_init(void)
         e = st_mount(&g_store, &f);
     }
     s_tried = esp_timer_get_time();
+    s_lost = e == ST_ERR_LOST;
     if (!e && g_store.first) {
         uint32_t shown, photo;
         settings_old_screen(&shown, &photo);
@@ -56,3 +57,7 @@ void store_recover(void)
 }
 
 bool store_works(void) { return g_store.ready && !g_store.suspect; }
+bool store_lost(void) { return s_lost; }
+void store_allow(bool on) { s_allowed = on; }
+st_err_t store_start_over(void) { return ST_ERR_LOST; }
+

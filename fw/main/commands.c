@@ -57,6 +57,8 @@ static void fail_store(st_err_t e)
     case ST_ERR_VERIFY:    fail(RSP_CRC, "data check failed"); break;
     case ST_ERR_ARG:       fail(RSP_BAD_REQUEST, "bad argument"); break;
     case ST_ERR_CLOSED:    fail(RSP_STORE, "photo memory cannot be read"); break;
+    case ST_ERR_LOST:      fail(RSP_STORE, "the list of photos is damaged"); break;
+    case ST_ERR_UNSURE:    fail(RSP_STORE, "cannot say: a photo cannot be read"); break;     // never RSP_CRC, which means "surely not stored"
     default:               fail(RSP_FLASH, "flash error"); break;
     }
 }
@@ -100,6 +102,10 @@ static void cmd_info(void)
     static const char *U[] = { "unknown", "trial", "confirmed" };
     add(",\"store\":\"%s\",\"erasing\":%u,\"settings_ok\":%s,\"update\":\"%s\"", store_works() ? "ok" : "error", g_store.to_scrub,
         settings_ok() ? "true" : "false", U[guard_version()]);
+    // lost: the photo list is damaged beyond doubt, only "delete all" helps. foreign: slots with bytes that belong to no photo in the list. unreadable:
+    // photos set aside because their picture cannot be read. stuck: drawings in a row that the panel did not end
+    add(",\"lost\":%s,\"foreign\":%d,\"unreadable\":%d,\"stuck\":%u", store_lost() ? "true" : "false", st_foreign(&g_store), st_unreadable(&g_store),
+        g_store.glass.stuck);
     if (BENCH) add(",\"bench\":true");
     add(",\"shown\":%lu,\"pending\":%lu,\"busy\":%s", (unsigned long)g_store.glass.shown, (unsigned long)app_pending(),
         app_drawing() ? "true" : "false");

@@ -167,6 +167,7 @@ static void draw_wanted(bool host, bool *by_button)
     st_how_t how;
     switch (show_pick(&s_show, f, &id, &how)) {
     case PICK_WAIT: return;
+    case PICK_LATER: show_later(&s_show, up_ms(), host); return;
     case PICK_NOTHING:
         if (*by_button) led_blink(1);
         *by_button = false;
@@ -192,7 +193,8 @@ static void look_back(void)
     if (!s_confirmed || !store_works()) return;
     if (!s_show.running && g_store.glass.draw == DRAW_RUNNING) {
         esp_reset_reason_t r = esp_reset_reason();
-        if (st_draw_cut(&g_store, r == ESP_RST_BROWNOUT || r == ESP_RST_POWERON)) return;       // the store gets mounted again, then once more
+        bool power = r == ESP_RST_BROWNOUT || r == ESP_RST_POWERON, asked = r == ESP_RST_SW || r == ESP_RST_USB;
+        if (st_draw_cut(&g_store, power ? CUT_POWER : asked ? CUT_RESTART : CUT_CRASH)) return;       // the store gets mounted again, then once more
     }
     show_settle(&s_show);
     s_started = true;
@@ -315,6 +317,7 @@ void app_main(void)
         health.store = store_works();
         health.settings = settings_ok();
         if (!s_confirmed) s_confirmed = guard_confirm_update(health, up_ms(), false);
+        if (s_confirmed) store_allow(true);
         if (s_confirmed && up_ms() > HEALTHY_MS) guard_healthy();
         if (!s_started) look_back();
         bool ready = s_started && store_works();

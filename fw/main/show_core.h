@@ -29,14 +29,20 @@ void show_photo(show_t *w, uint32_t id);
 void show_info(show_t *w);
 uint32_t show_pending(const show_t *w);          // for INFO: 0 = nothing is waiting
 
-typedef enum { PICK_NOTHING, PICK_DRAW, PICK_WAIT } pick_t;
+typedef enum { PICK_NOTHING, PICK_DRAW, PICK_WAIT,
+               PICK_LATER } pick_t;              // a photo is due, but none of those left in this round can be read now. The round stays open and the request stays
 // Which one exactly? A photo is read into frame, checked. Unreadable ones are left out. Nothing to do: the request is over.
 pick_t show_pick(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how);
 bool show_begin(show_t *w, uint32_t id, st_how_t how, uint32_t now_ms, bool host);   // false: could not be recorded, do not draw
 void show_drop(show_t *w);                       // the battery does not allow it
 void show_ended(show_t *w, bool ok);             // the panel is done
 bool show_record(show_t *w, uint32_t now_ms, bool host);     // call until true: the end is recorded
-bool show_wants(const show_t *w);                // the screen is not as it should be: do not sleep without a timer
+bool show_wants(const show_t *w);                // the screen is not as it should be, or a photo is overdue: do not sleep without a timer
+void show_later(show_t *w, uint32_t now_ms, bool host);      // after PICK_LATER: when may the next try be?
+// The panel has not ended SHOW_STUCK_MAX drawings in a row. From then on nothing is drawn by itself, not by the timer and not to put the screen in
+// order; a press of the button or a command draws once. A drawing that succeeds ends this.
+#define SHOW_STUCK_MAX 3
+bool show_gave_up(const show_t *w);
 // Seconds until the next try after `tries` waking periods without success: 15 minutes, 1 hour, 6 hours, then once a day
 static inline uint32_t show_retry_s(unsigned tries) { static const uint32_t T[] = { 900, 3600, 21600, 86400 }; return T[tries < 3 ? tries : 3]; }
 #define SHOW_TRIES 2                             // on battery: so many attempts per waking period
