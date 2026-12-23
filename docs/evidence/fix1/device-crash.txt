@@ -1,0 +1,19 @@
+   0.0 commit a238ea2 + changes, tests/device.py 08ea34d7ddae 2026-12-23 04:33 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.1.0-bench1, build a085082f1, runs from ota_0, BENCH PROGRAM
+   0.0 that is fw/build-bench/picpak_family.bin, SHA-256 1503f741621ea4e127f138da4459dd4c72ea8ead63b257acfa093eaf8c446a61
+   0.0 == crash
+   0.0 ok   MAC is the test unit
+   0.0 ok   photo memory and settings in order, version confirmed
+   1.5 ok   crash 1 -> safe mode False
+   3.1 ok   crash 2 -> safe mode False
+   4.6 ok   crash 3 -> safe mode False
+   6.1 ok   crash 4 -> safe mode True
+   6.1 ok   photo commands in safe mode refused (safe mode: safe mode: only info and reboot)
+   7.6 ok   restart command leaves safe mode
+  24.1 ok   a hang is ended by the watchdog
+  25.3 ok   any other kind of restart refused (bad request: bad reboot request)
+  27.2 ok   ppflash info
+  27.2 MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+  27.2 ok   into the loader and back by USB signals only, as the page does
+  27.3 ok   left as found: 4 photos, their order and data, and the settings
+DEVICE TESTS PASSED: crash

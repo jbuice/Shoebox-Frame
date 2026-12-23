@@ -1,0 +1,24 @@
+   0.0 commit a238ea2 + changes, tests/device.py 08ea34d7ddae 2026-12-23 04:24 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.1.0-bench1, build a085082f1, runs from ota_0, BENCH PROGRAM
+   0.0 that is fw/build-bench/picpak_family.bin, SHA-256 1503f741621ea4e127f138da4459dd4c72ea8ead63b257acfa093eaf8c446a61
+   0.0 == wake
+   0.0 ok   MAC is the test unit
+   0.0 ok   photo memory and settings in order, version confirmed
+  29.5 ok   timer, picture changes: 1 refreshes, start 33 ms, awake 18558 ms, of it 17877 ms in light sleep, processor 714 ms
+  73.0 ok   button, next picture: 1 refreshes, start 33 ms, awake 19119 ms, of it 17878 ms in light sleep, processor 1274 ms
+  98.0 ok   reset, nothing to draw: 0 refreshes, start 0 ms, awake 70 ms, of it 0 ms in light sleep, processor 70 ms
+ 122.0 ok   timer, battery too low to draw: 0 refreshes, start 33 ms, awake 80 ms, of it 0 ms in light sleep, processor 113 ms
+ 147.0 ok   button, battery too low to draw: 0 refreshes, start 33 ms, awake 1240 ms, of it 0 ms in light sleep, processor 1273 ms
+ 194.2 ok   button held for 2 s, previous picture: 1 refreshes, start 33 ms, awake 20534 ms, of it 17877 ms in light sleep, processor 2690 ms
+ 209.6 ok   panel and motion sensor off, both wake-up sources accepted by the chip
+ 209.6 | start by | start ms | awake ms | light sleep ms | processor ms | refreshes |
+ 209.6 | timer, picture changes | 33 | 18558 | 17877 | 714 | 1 |
+ 209.6 | button, next picture | 33 | 19119 | 17878 | 1274 | 1 |
+ 209.6 | reset, nothing to draw | 0 | 70 | 0 | 70 | 0 |
+ 209.6 | timer, battery too low to draw | 33 | 80 | 0 | 113 | 0 |
+ 209.6 | button, battery too low to draw | 33 | 1240 | 0 | 1273 | 0 |
+ 209.6 | button held for 2 s, previous picture | 33 | 20534 | 17877 | 2690 | 1 |
+ 209.6 {'lines': 0, 'lines_driven': 2, 'check_us': 135, 'boot_ms': 33}
+ 209.6 ok   computer recognised on the data lines, and the look at them can tell the difference
+ 229.4 ok   left as found: 4 photos, their order and data, and the settings
+DEVICE TESTS PASSED: wake

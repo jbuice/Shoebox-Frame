@@ -62,7 +62,7 @@ plugged in. Copies of the original software that you saved earlier still contain
 
 ## Settings
 The frame can show the next photo by itself: every hour, every 2, 4 or 6 hours, or once a day at a time you choose. The clock
-comes from your computer whenever you connect the frame. It can go wrong by some minutes per month; connecting sets it right.
+comes from your computer whenever you connect the frame. It can go wrong by a minute or so per day; connecting sets it right.
 Summer and winter time are known for the next four years or so; after that, connect the frame once.
 
 ![Settings](images/settings.png)

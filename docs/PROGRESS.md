@@ -1,23 +1,25 @@
 # Progress
 
-State of 2026-12-23. Details and evidence: `REPORT.md`.
+State of 2026-12-23, after fix round 1. What became of each finding: `FIX1_REPORT.md`. Details and evidence: `REPORT.md`.
 
 ## Done
-1. **Hardware facts and backup**: read the brief and the reference projects; checked the backup of the test unit.
-2. **Recovery proven** before our first flash: original software written back, V1.1.21 started.
-3. **Firmware**: photo store safe against power cuts, USB protocol, panel driver, button, low battery, safe mode, no radio code.
-4. **Amendment 1**: Off, 1, 2, 4, 6 h, Daily with a time of day; clock from the computer; tested over restarts and updates.
-5. **Amendment 2**: sleeps at once on battery, wakes only by button and timer. No USB power signal found on this board, so
-   connecting is "plug in, press the button once".
-6. **Page**: crop with face detection, exact preview, HEIC, sending with checks, gallery, settings, install, update, restore.
-7. **Owner's photos of the screen** (upright, colours right) showed that the case covers about 10 pixels at each edge: texts and
-   battery sign moved inwards, "Whole photo" and the preview take it into account.
-8. **Clock**: drift in deep sleep cut from 8 minutes to well under 2 minutes a day.
-9. **Tests** on the test unit, in the browser and on the PC; user guide, protocol, restore and developer notes, report.
+1. **Version 1.0** (2026-12-22/23): firmware, page, installer, tests, guides; both amendments. Reviewed independently: NO-GO, 4 blockers.
+2. **Fix round 1**, firmware and page 1.1.0:
+   - the original loader and partition table stay; the original program, and later the confirmed version, is never overwritten by a trial
+   - a copy counts only when it was read back; every write is bound to one frame
+   - photo memory closes itself when it cannot be read; deleting erases
+   - no waiting for a computer on battery without evidence of one; stuck button; voltage before every refresh
+   - test commands only in bench programs; radio check that fails closed; MPL source and notices inside the page
+   - the tests for the blockers fail on the reviewed code and pass now
+3. **On the test frame**: installations, updates and going back were cut off by hard resets and broken on purpose; all device tests repeated with
+   the final program. They found one more bug, now fixed: a press at the very moment of falling asleep restarted the frame.
 
 ## Waiting for J.T. (NEEDS_JT.md)
-Chrome on Windows, the button with the cable unplugged, a real photo on the screen, which side is up for upright photos, sleep
-current.
+Chrome on Windows, the button with the cable unplugged, a real photo on the screen, which side is up for upright photos, current
+measurements against the original software.
+
+## Next
+Second independent review. No other frame before that.
 
 ## Later, not started
 Optional home WiFi picture server (`DEVELOPER.md`, "Adding the home WiFi picture server later").

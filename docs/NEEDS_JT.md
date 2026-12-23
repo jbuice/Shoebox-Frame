@@ -2,10 +2,9 @@
 
 Please write the answer under each item. Nothing here blocks the build; the test unit has our software on it.
 
-## 1. OPEN: press the button on the test frame once (cable stays plugged in)
-Asked 2026-12-23 02:05 UTC. During a test that cuts off an installation, the frame started its original software, exactly as it
-should, and that software then switched USB off and went to sleep. Nothing is broken. One short press wakes it; a watcher on this
-computer (`tools/catch.sh`) then takes over by itself. The tool has been changed so that this cannot happen again the same way.
+## 1. Done: button press on the test frame
+Asked 2026-12-23 02:05 UTC, the frame was back at 03:54 UTC. Thank you, if that was you. All tests on the frame could then be finished. The tool
+no longer lets the original software fall asleep in the middle of a test.
 
 ## 2. Is the picture right? (mostly answered by your two photos, 2 minutes left)
 `jt_photo_bars.jpg` and `jt_photo_welcome.jpg` settle the main points: right way up, not mirrored, black, white, yellow and red
@@ -31,7 +30,11 @@ Cable unplugged. Tell me for each whether it happens:
 - Unplug, wait 10 seconds, plug into the PC: Windows should **not** notice it (it sleeps). Press the button once: Windows
   makes its sound, the page connects, and the photo does **not** change. Correct?
 - While it is connected, unplug it and press the button after 10 seconds: next photo?
-
+- Without the cable: does it go back to sleep at once after the picture change? The frame looks at its USB data lines for that. With
+  the cable in, the tests could show only that it recognises a computer; that open lines read "no computer" has to be seen
+  without the cable. How to check: press the button without the cable, wait a minute, connect, press the button once, then run
+  `~/.local/share/espenv/bin/python tools/picpak.py info`. In `sleep` → `log`, the line `["button", …]` should say about 19000 (milliseconds
+  awake), not 23000 or more.
 - With "once a day" chosen: does the photo still change at the right time after a week without the cable? (The clock was only
   measured over minutes. Please tell me how many minutes it is off.)
 
@@ -39,12 +42,14 @@ Cable unplugged. Tell me for each whether it happens:
 Everything was tested in Chromium on Linux. Please try in Chrome on Windows: choosing the frame in the list, sending an iPhone
 photo (HEIC), and Software → "Check the frame".
 
-## 7. Sleep current (needs a multimeter or power profiler in the battery line)
-Unplug USB, wait until the frame sleeps (30 seconds after the last change), measure the current: expected about 40 µA (that is
-what the Tesserae firmware was measured at on the same board). With the original software on another frame, for comparison: ?
-If it is much more than 60 µA, tell me the value. If you can record a whole picture change, its charge in mAh would replace the
-biggest assumption in the battery estimate (REPORT.md).
+## 7. Current, compared with the original software (needs a power profiler or a good multimeter in the battery line)
+This decides whether "battery life at least as good as the original" is true. Until then it is only an expectation.
+1. Our software, USB unplugged, 30 seconds after the last picture change: sleep current? Expected about 40 µA. More than 60 µA: tell me.
+2. Our software, one picture change by the button: charge in mAh (or average current and duration)? Expected 0.03 to 0.11 mAh.
+3. The same two values with the original software, on another frame of the family that still has it (do not install anything there).
 
 ## 8. Copies of the original software of the other frames
-The page refuses to install before it has saved a copy of that very frame. Please keep these copies somewhere safe: they
-contain each frame's serial number and calibration, and cannot be made again later.
+The review said not to touch the other frames yet; please wait for its second verdict. The page refuses to install before it has a checked copy
+of that very frame. Save it twice, in two places. Please keep these copies somewhere safe: they
+contain each frame's serial number and calibration, and cannot be made again after the first update. They also contain the photos and settings
+that were on the frame then, so keep them private.
