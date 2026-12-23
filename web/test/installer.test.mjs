@@ -12,15 +12,6 @@ SHOULD_FAIL: B1 going back only with the right copy
 SHOULD_FAIL: B1 no installation without a fitting copy
 SHOULD_FAIL: B2 another frame on the same connection
 */
-/* The same for the third review (commit 4a006b4), read by tests/on_old_code.sh:
-SHOULD_FAIL_3: S1 going back: a program that never proved itself
-SHOULD_FAIL_3: S1 an update with records that contradict each other
-SHOULD_FAIL_3: S1 update, first record VALID
-SHOULD_FAIL_3: S1 going back after an update, first record 5
-SHOULD_FAIL_3: S1 going back, begun before, first record VALID
-SHOULD_FAIL_3: S1 update after one that failed
-SHOULD_FAIL_3: S6 the rest of a note
-*/
 import nodetest from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -61,26 +52,26 @@ async function cutEverywhere(before, job, alive, complete) {
   await job(whole); complete(whole); const list = moments(whole.steps).flatMap(n => Array.from({ length: kinds[n] }, (_, torn) => [n, torn])); assert.ok(list.length >= 8, 'only ' + list.length);
   for (const [n, torn] of list) {
     const flash = new SimFlash(before.b); Object.assign(flash, { left: n, torn }); let cut; await assert.rejects(job(flash), e => { cut = e; return e instanceof Cut; }); flash.left = Infinity;
-    alive(flash, cut.message); await job(flash).catch(e => { throw new Error(`${cut.message}, and then the second try: ${e.message}`); }); complete(flash);
+    alive(flash, cut.message, n === whole.steps.length - 1); await job(flash).catch(e => { throw new Error(`${cut.message}, and then the second try: ${e.message}`); }); complete(flash);
   }
   return list.length;
 }
-/** Which program starts? The new one only if its record, the very last thing written, had already arrived. */
-const starts = (flash, names, when, next) => { if (next && /write at 0x4[9a]000/.test(when)) names = [...names, next]; const p = start(flash); assert.ok(p, when + ': nothing starts any more'); assert.ok(names.includes(p.project + p.version), `${when}: ${p.project}${p.version} starts`); if (p.project + p.version === next) p.confirm(); };
+/** Which program starts? The new one only if the very last thing written had already arrived: its first sector (in older versions its start record). */
+const starts = (flash, names, when, next) => { if (next) names = [...names, next]; const p = start(flash); assert.ok(p, when + ': nothing starts any more'); assert.ok(names.includes(p.project + p.version), `${when}: ${p.project}${p.version} starts`); if (p.project + p.version === next) p.confirm(); };
 const bootArea = (a, b, when) => assert.ok(a.b.subarray(0, 0x9000).equals(b.subarray(0, 0x9000)), when + ': loader or partition table touched');
 
 for (const active of [0, 1]) test(`B3 first installation, cut at any moment (original in half ${active})`, async t => {
   const image = stockImage({ active }), orig = 'PicPakV9.9.' + active;
   // After a cut the original runs, unless the last step was already complete; then ours does, and "install" has nothing left to do.
   const n = await cutEverywhere({ b: image }, async f => { const x = await flasherOn(mod, f, A); if (x.kind !== 'ours') await install(x, image); },
-    (f, when) => { starts(f, [orig], when, 'picpak_family1'); bootArea(f, image, when); assert.ok(f.b.subarray(SLOTS[active], SLOTS[active] + SLOT_SIZE).equals(image.subarray(SLOTS[active], SLOTS[active] + SLOT_SIZE)), when + ': original program touched'); },
+    (f, when, last) => { starts(f, [orig], when, last && 'picpak_family1'); bootArea(f, image, when); assert.ok(f.b.subarray(SLOTS[active], SLOTS[active] + SLOT_SIZE).equals(image.subarray(SLOTS[active], SLOTS[active] + SLOT_SIZE)), when + ': original program touched'); },
     f => { const p = start(f); assert.equal(p.project + p.version, 'picpak_family1'); });
   t.diagnostic(`${n} moments`);
 });
 for (const updated of [false, true]) test(`B3 update, cut at any moment (${updated ? 'second' : 'first'} update)`, async t => {
   const image = stockImage(), before = await ours(image, { updated }), v = updated ? '2' : '1', next = updated ? pkg('3', 23) : B, boot = Buffer.from(before.b.subarray(0, 0x9000)), slot = start(new SimFlash(before.b)).slot, good = Buffer.from(before.b.subarray(SLOTS[slot], SLOTS[slot] + SLOT_SIZE));
   const n = await cutEverywhere(before, async f => update(f, next),
-    (f, when) => { starts(f, ['picpak_family' + v], when, 'picpak_family' + (updated ? 3 : 2)); bootArea(f, boot, when); assert.ok(f.b.subarray(SLOTS[slot], SLOTS[slot] + SLOT_SIZE).equals(good), when + ': the working program was touched'); },
+    (f, when, last) => { starts(f, ['picpak_family' + v], when, last && 'picpak_family' + (updated ? 3 : 2)); bootArea(f, boot, when); assert.ok(f.b.subarray(SLOTS[slot], SLOTS[slot] + SLOT_SIZE).equals(good), when + ': the working program was touched'); },
     f => { const p = start(f); assert.equal(p.version, updated ? '3' : '2'); });
   t.diagnostic(`${n} moments`);
 });

@@ -8,8 +8,9 @@
 //    for good, and going back accepts no other;
 //  * which program works is never guessed: one function decides it before the first write of every job. The loader's records must say so
 //    without any contradiction, and for an update the running program as well. A program that merely looks complete proves nothing;
-//  * that program is not touched before another proven one can start: the new one goes into the other half, and one small record then
-//    switches over. Cut off at any moment, the frame still starts one of the two;
+//  * that program is not touched before another proven one can start. A new one goes into the other half, and its very first sector is
+//    written last, after its start record: until then nothing can start in that half. So while a start record is changed only proven programs
+//    can start at all, and it does not matter what a power cut leaves of it;
 //  * after every start record both are read back, and by the loader's own rules it now has to choose what was meant;
 //  * each job may only write the areas it names, nothing at or above 16 MiB, and asks the chip for its address (MAC) again on
 //    the same connection before every single write;
@@ -20,10 +21,11 @@ import { ESPLoader } from 'esptool-js/lib/esploader.js';
 import { Transport } from 'esptool-js/lib/webserial.js';
 import { ESPError } from 'esptool-js/lib/types/error.js';
 import { md5 } from './md5.js';
-import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, NVS, NVS_SIZE, OTADATA, CFG, CFG_SIZE, RECEIPT, SLOTS, SLOT_SIZE, PHOTOS, OUR_PROJECT, STOCK_PROJECT,
-  NEW, VALID, LAST, Unclear, blank, isBlank, layoutOf, imageInfo, nameOf, otaRecord, otaRecords, chosen, confirmedSlot, verifyCopy, makeReceipt, readReceipt } from './stock.js';
+import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, NVS, NVS_SIZE, OTADATA, PHY, CFG, CFG_SIZE, RECEIPT, SLOTS, SLOT_SIZE, PHOTOS, OUR_PROJECT, STOCK_PROJECT,
+  NEW, VALID, LAST, HELP, AGAIN, Unclear, blank, isBlank, layoutOf, imageInfo, nameOf, otaRecord, otaRecords, chosen, confirmedSlot, verifyCopy, makeReceipt, readReceipt } from './stock.js';
 
 const M = 1 << 20, sleep = ms => new Promise(r => setTimeout(r, ms));
+const failed = () => new Error('The check after writing failed. The frame still starts with the software it had. Please try again.');
 export class WrongFrame extends Error {}
 
 /** esptool-js looks for new data with 1 ms timers, which browsers slow down to 4 ms, or to a second and more when the
@@ -97,14 +99,15 @@ export class Flasher {
   /** Sets kind: 'ours', 'stock' (whose program starts next) or 'unknown'; layout; records; receipt, or that there is only the rest of one. Reads only. */
   async identify() {
     this.layout = layoutOf(await this.read(TABLE, TABLE_LEN)); const note = await this.read(RECEIPT, SECTOR); this.receipt = readReceipt(note); this.receiptDamaged = !this.receipt && !isBlank(note);
-    this.ota = await this.read(OTADATA, 2 * SECTOR); this.records = otaRecords(this.ota); this.kind = 'unknown';
-    const first = chosen(this.ota)?.slot ?? 0;
-    for (const slot of this.layout ? [first, 1 - first] : []) {        // the loader takes the other half if the chosen one is empty or damaged
-      const name = nameOf(await this.read(SLOTS[slot], 128)); if (name) { this.kind = { [OUR_PROJECT]: 'ours', [STOCK_PROJECT]: 'stock' }[name] || 'unknown'; break; }
-    }
+    const first = (await this.look())?.slot ?? 0, a = nameOf(await this.read(SLOTS[first], 128)), b = nameOf(await this.read(SLOTS[1 - first], 128));
+    // The loader takes the other half if the chosen one is empty or damaged. Reading a whole program takes seconds, so only where one may have been cut off in its first sector.
+    const name = a && (!b || a === b || a === STOCK_PROJECT || await this.program(first)) ? a : b;
+    this.kind = (this.layout && { [OUR_PROJECT]: 'ours', [STOCK_PROJECT]: 'stock' }[name]) || 'unknown';
     this.canClearReceipt = this.receiptDamaged && this.kind === 'stock' && this.layout === 'stock';      // worth trying; clearReceipt() looks at everything
     return this.kind;
   }
+  /** Read both start records. -> the one that the loader goes by */
+  async look() { this.ota = await this.read(OTADATA, 2 * SECTOR); this.records = otaRecords(this.ota); return chosen(this.ota); }
 
   /** Read flash, checked with the chip's own MD5 sum. */
   async read(offset, size, progress) {
@@ -155,7 +158,7 @@ export class Flasher {
         this.changed = true; this.sums.clear();
         await this.loader.writeFlash({ fileArray: [{ data: part, address: at }], flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false,
           compress: true, reportProgress: (_, done, total) => progress((o + part.length * done / total) / data.length) });
-        if (await this.sum(at, part.length) !== want) throw new Error('The check after writing failed. The frame still starts with the software it had. Please try again.');
+        if (await this.sum(at, part.length) !== want) throw failed();
       }
       progress((o + part.length) / data.length);
     }
@@ -170,33 +173,32 @@ export class Flasher {
    *  same(slot): does this half hold the program of the copy, byte for byte? Then it need not be read. The rest: see confirmedSlot(). */
   async proven({ same = async () => false, ...how }) {
     const seen = {}, whole = async slot => (seen[slot] ??= await same(slot) || await this.program(slot) || false);
-    const good = await confirmedSlot(this.ota, { ...how, whole }); return { ...good, program: seen[good.slot] };
+    await this.look(); const good = await confirmedSlot(this.ota, { ...how, whole }); return { ...good, program: seen[good.slot] };
   }
   /** From now on a job may write to the half that is not the proven one, to the start record that is not in use, and to `more`. */
   allow(now, ...more) { this.zones = [[SLOTS[1 - now.slot], SLOT_SIZE], [OTADATA + (1 - now.sector) * SECTOR, SECTOR], ...more]; }
-  /** Every start record is written here. Then both are read back, and the loader has to choose the one that is meant. -> that one */
-  async record(sector, data, want) {
-    await this.write(OTADATA + sector * SECTOR, data); this.ota = await this.read(OTADATA, 2 * SECTOR); this.records = otaRecords(this.ota);
-    const now = chosen(this.ota); if (!now || Object.keys(want).some(k => now[k] !== want[k])) throw new Error('The check after writing failed: the frame would not start the right program. Please check the frame, then try again.');
+  /** Read both start records back: by its own rules the loader now has to go by the one that is meant. -> that one */
+  async chooses(want) {
+    const now = await this.look(); if (!now || Object.keys(want).some(k => now[k] !== want[k])) throw new Error('The check after writing failed: the frame would not start the right program. Please check the frame, then try again.');
     return now;
   }
-  /** Let the loader start this half from now on. The record in use stays until the new one is complete. */
+  /** Every start record is written here, and only while nothing but proven programs can start: one that was cut off can look right and have any state. */
+  async record(sector, data, want) { await this.write(OTADATA + sector * SECTOR, data); return this.chooses(want); }
+  /** Let the loader go by a new record for this half. The one in use stays until the new one is complete. */
   async point(now, slot, state) {
     const sector = 1 - now.sector, seq = now.seq + (slot === now.slot ? 2 : 1); if (seq >= LAST + 16) throw new Error('Internal safety check: no number left.');
     return this.record(sector, otaRecord(seq, state), { sector, seq, state, slot });
   }
-  /** The new program into the half that is not the proven one, as something for the loader to try. That half may have a start record from before. It
-   *  goes first, because it would vouch for a program that is not there any more; and before it is erased nothing can start in that half,
-   *  because an erase that is cut off can leave anything. */
+  /** The new program into the half that is not the proven one, as something for the loader to try. Its first sector goes first and comes last: in between
+   *  that half has nothing that can start, so the loader passes over it, whatever the record says. Only that last write lets it in, for one try. */
   async load(now, { app, build }, progress) {
-    const slot = 1 - now.slot, sector = 1 - now.sector;
-    if (!isBlank(this.ota.subarray(sector * SECTOR, (sector + 1) * SECTOR))) { await this.write(SLOTS[slot], blank(SECTOR)); await this.record(sector, blank(SECTOR), { sector: now.sector, seq: now.seq, state: VALID }); }
-    await this.write(SLOTS[slot], app, progress); if ((await this.program(slot))?.build !== build) throw new Error('The check after writing failed. The frame still starts with the software it had. Please try again.');
-    await this.point(now, slot, NEW); return { slot, build };
+    const slot = 1 - now.slot, at = SLOTS[slot]; await this.write(at, blank(SECTOR)); await this.write(at + SECTOR, app.subarray(SECTOR), progress);
+    const next = await this.point(now, slot, NEW); await this.write(at, app.subarray(0, SECTOR));
+    if (await this.sum(at, app.length) !== md5(app)) throw failed(); await this.chooses(next); return { slot, build };
   }
   /** The program that this page brings along: complete, and ours. */
   async fresh() {
-    const app = this.pkg.files[this.pkg.manifest.app.file], room = blank(SLOT_SIZE); if (!app?.length || app.length > SLOT_SIZE) throw new Error('Internal safety check: wrong program size.');
+    const app = this.pkg.files[this.pkg.manifest.app.file], room = blank(SLOT_SIZE); if (!(app?.length > SECTOR) || app.length > SLOT_SIZE) throw new Error('Internal safety check: wrong program size.');
     room.set(app); const p = await imageInfo(room); if (p?.project !== OUR_PROJECT) throw new Error('Internal safety check: this is not a program of ours.'); return { app, build: p.build };
   }
 
@@ -234,7 +236,8 @@ export class Flasher {
     if (begun) {
       if (await this.sum(0, NVS) !== md5(image.subarray(0, NVS)) || now.slot !== copy.slot || !await same(now.slot, SLOT_SIZE)) throw new Error(`The software on the frame is not where the copy has it. ${first} Nothing was changed.`);
     // A receipt that was cut off while it was written: nothing else can have been changed yet, and that is checked.
-    } else if (!await this.equals(image, this.receiptDamaged ? [RECEIPT] : [], progress)) throw new Error('The copy is not the same as the memory of the frame now. Save a new copy first. Nothing was changed.');
+    } else if (!await this.equals(image, this.receiptDamaged ? [RECEIPT] : [], progress))
+      throw new Error(`The copy is not the same as the memory of the frame now. ${this.receiptDamaged ? 'Remove the rest of the note about an installation that was cut off, then save' : 'Save'} a new copy first. Nothing was changed.`);
     return { ...copy, now };
   }
   /** (slot, size) -> does this half begin with the original program of the copy? */
@@ -246,7 +249,7 @@ export class Flasher {
     if (!this.receipt) {
       this.allow(now, [RECEIPT, SECTOR]);
       await this.write(RECEIPT, makeReceipt({ mac: this.mac, sha256: copy.sha256, size: FLASH_LIMIT, original: copy.version, installed: this.pkg.manifest.version, at: Math.floor(Date.now() / 1000) }));
-      this.receipt = readReceipt(await this.read(RECEIPT, SECTOR)); if (this.receipt?.sha256 !== copy.sha256) throw new Error('The check after writing failed. The frame still starts with the software it had. Please try again.');
+      this.receipt = readReceipt(await this.read(RECEIPT, SECTOR)); if (this.receipt?.sha256 !== copy.sha256) throw failed();
     }
     this.allow(now, [CFG, CFG_SIZE]); await this.write(CFG, blank(CFG_SIZE));
     const next = await this.load(now, ours, p => progress(0.22 + p * 0.76)); progress(1); return next;
@@ -254,37 +257,44 @@ export class Flasher {
   /** Update: only the program, and only in the half that is not in use. `running`: what the frame itself said just before, over USB:
    *  { slot, build, confirmed }. Without that, or when it does not agree with the loader's records and the program there, nothing is written. */
   async update(progress = () => {}, running) {
-    const ours = await this.fresh(); if (running && !running.confirmed) throw new Error('The last update has not finished yet. Let the frame start, wait a minute, then try again. Nothing was changed.');
-    if (this.kind !== 'ours') throw new Error('Our software is not on this frame yet. Use "Install". Nothing was changed.');
+    const ours = await this.fresh(); if (this.kind !== 'ours') throw new Error('Our software is not on this frame yet. Use "Install". Nothing was changed.');
     if (this.layout !== 'stock') throw new Error('This frame has a very early version that cannot be updated here (see docs/RESTORE.md). Nothing was changed.');
     if (!running) throw new Error('The frame has to say first which of its programs is running. Connect it, then try again. Nothing was changed.');
     const now = await this.proven({ damaged: true });
-    if (running.slot !== now.slot || now.program.project !== OUR_PROJECT || now.program.build !== running.build) throw new Error('What the frame says about its program and what is in its memory do not agree. Nothing was changed.');
+    if (!running.confirmed) throw new Error(`The frame says that its last update has not finished yet. ${AGAIN} Nothing was changed.`);
+    if (running.slot !== now.slot || now.program.project !== OUR_PROJECT || now.program.build !== running.build)
+      throw new Error(`What the frame says about its program and what is in its memory do not agree. Connect the frame again, then try again. Does that change nothing? ${HELP} Nothing was changed.`);
     this.allow(now); const next = await this.load(now, ours, p => progress(p * 0.98)); progress(1); return next;
   }
 
   /** Everything back to the saved copy, byte for byte. Only the copy named by the receipt is accepted, and the loader and table, which nothing of
    *  ours ever changes, are compared and not written. Cut off at any moment, a proven program starts: the one that was there, until the
-   *  original is complete in the other half and has the loader's record; from then on the original. */
-  async restore(image, progress = () => {}) {
-    const copy = await verifyCopy(image, this.mac), home = copy.slot, same = this.holds(image, copy), part = (o, n) => image.subarray(o, o + n);
-    if (this.receipt ? this.receipt.mac !== this.mac || this.receipt.sha256 !== copy.sha256 : !await this.equals(image, this.receiptDamaged ? [RECEIPT] : [], progress))
-      throw new Error(this.receipt ? 'This is not the copy that was saved before our software was installed on this frame. Nothing was changed.' : 'The note on the frame that names its copy is missing, so nobody can say whether this copy is the right one. Nothing was changed.');
+   *  original is complete in the other half and has the loader's record; from then on the original.
+   *  keep: only for the supervised rescue (docs/RESTORE.md; the page cannot ask for it). Somebody has seen for themselves that the program in this half
+   *  works, or that 'none' does, and also answers for the copy if the frame has lost its receipt. */
+  async restore(image, progress = () => {}, { keep } = {}) {
+    const copy = await verifyCopy(image, this.mac), home = copy.slot, same = this.holds(image, copy), part = (o, n) => image.subarray(o, o + n), original = !this.receipt && keep === undefined;
+    if (this.receipt && (this.receipt.mac !== this.mac || this.receipt.sha256 !== copy.sha256)) throw new Error('This is not the copy that was saved before our software was installed on this frame. Please choose that one. Nothing was changed.');
+    if (original && !await this.equals(image, this.receiptDamaged ? [RECEIPT] : [], progress)) throw new Error(this.kind === 'stock'
+      ? 'This frame has its original software already. It has changed since this copy was made, and without a note on the frame nobody can say whether the copy is the right one. Nothing was changed.'
+      : `The note on the frame that names its copy is missing, so nobody can say whether this copy is the right one. ${HELP} Nothing was changed.`);
     if (await this.sum(0, NVS) !== md5(part(0, NVS))) throw new Error('The start program of this frame is not the one in the copy. It is never replaced here (see docs/RESTORE.md). Nothing was changed.');
-    if (!this.receipt) { this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, part(RECEIPT, SECTOR)); return progress(1); }      // it is the original already
-    const app = part(SLOTS[home], SLOT_SIZE), rest = [[NVS, NVS_SIZE], [0x4B000, SLOTS[0] - 0x4B000], [PHOTOS, FLASH_LIMIT - PHOTOS]]; let now;
-    try { now = await this.proven({ same, repair: 'Connect the frame and click "Update now", which repairs this. Then go back.' }); } catch (e) {
+    if (original) { this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, part(RECEIPT, SECTOR)); return progress(1); }
+    const app = part(SLOTS[home], SLOT_SIZE), rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]]; let now;
+    if (keep === undefined) try { now = await this.proven({ same, ...this.kind === 'ours' && { repair: 'Connect the frame and click "Update now", which repairs this. Then go back.' } }); } catch (e) {
       // Going back may have been cut off before. The original program, byte for byte, needs no record to vouch for it, wherever it is.
       const slot = !(e instanceof Unclear) ? -1 : await same(home) ? home : await same(1 - home) ? 1 - home : -1; if (slot < 0) throw e;
       now = await this.settle(slot);
-    }
+    } else if (keep !== 'none' && !await this.program(keep)) throw new Error(`There is no complete program in half ${keep}. Nothing was changed.`); else now = await this.settle(keep === 'none' ? 1 - home : keep);
     this.allow(now, ...rest);
     let done = 0; const total = FLASH_LIMIT - NVS + SLOT_SIZE, put = async (o, data) => { await this.write(o, data, p => progress(Math.min(0.99, (done + p * data.length) / total))); done += data.length; };
     const start = async slot => { now = await this.point(now, slot, VALID); this.allow(now, ...rest); };
+    // What belongs to the original comes before it can start again, so that it never sees half of its settings. Ours does not use them.
     for (let o = PHOTOS; o < FLASH_LIMIT; o = (o + M) & -M) await put(o, part(o, Math.min(M - o % M, FLASH_LIMIT - o)));
+    await put(NVS, part(NVS, NVS_SIZE)); await put(PHY, part(PHY, SECTOR));
     if (!await same(now.slot, now.slot === home ? SLOT_SIZE : copy.size)) { await put(SLOTS[1 - now.slot], app); await start(1 - now.slot); }     // if ours is where the original belongs, the original steps aside first
     if (now.slot !== home) { await put(SLOTS[home], app); await start(home); }
-    await put(NVS, part(NVS, NVS_SIZE)); await put(0x4B000, part(0x4B000, RECEIPT - 0x4B000));
+    await put(CFG, part(CFG, CFG_SIZE));
     if (md5(this.ota) !== md5(part(OTADATA, 2 * SECTOR))) {
       // The copy's own records. Both name the original's half until the last one is replaced, and nothing can start in the other half meanwhile.
       await this.write(SLOTS[1 - home], blank(SECTOR)); if (now.sector === copy.sector) await start(home);
@@ -296,24 +306,26 @@ export class Flasher {
     await this.write(RECEIPT, part(RECEIPT, SECTOR));                          // last: until here the copy can be recognised again
     progress(1);
   }
-  /** Only for going back: this half holds the original program, but the start records are of no use. First nothing in the other half can start any
-   *  more, so from there on the records do not matter. Then they are made new, like the loader does it on a new frame. */
+  /** Only for going back: this half holds the original program (or the one to keep), but the start records are of no use. First nothing in the other half
+   *  can start any more, so from there on the records do not matter. Then they are made new, like the loader does it on a new frame. */
   async settle(slot) {
     this.zones = [[SLOTS[1 - slot], SLOT_SIZE], [OTADATA, 2 * SECTOR]];
     await this.write(SLOTS[1 - slot], blank(SECTOR)); await this.write(OTADATA + SECTOR, blank(SECTOR));
     return this.point({ sector: 1, seq: 0, slot: 1 }, slot, VALID);
   }
 
-  /** An installation that was cut off while it wrote its note, the very first thing it does, leaves the rest of a note that names no copy. This takes
-   *  that away, so that a new copy can be made. Only if everything shows that nothing else had begun. A complete note is never touched. */
+  /** An installation that is cut off while it writes its note, the very first thing it does, leaves the rest of a note that names no copy; so does going
+   *  back, which erases the note as the very last thing. The original software runs then and changes its own data, so no copy fits any more. This takes the
+   *  rest away, and a new copy can be made. Only if everything shows that it is one of these two moments: the original program starts, and there is
+   *  no trace of ours, neither its program (or the rest of one) nor its settings. A complete note is never touched. */
   async clearReceipt() {
-    const help = 'The frame keeps working as it is. Please ask for help (docs/RESTORE.md).', no = t => { throw new Error(`The note cannot be removed: ${t}. ${help} Nothing was changed.`); };
+    const no = t => { throw new Error(`The note cannot be removed: ${t}. ${HELP} Nothing was changed.`); };
     if (!this.receiptDamaged) no(this.receipt ? 'it is complete, and it names the copy that belongs to this frame' : 'there is none');
     if (this.layout !== 'stock') no('the memory of the frame is not divided like the original');
-    const now = await this.proven({ own: true }); if (now.program.project !== STOCK_PROJECT) no('the program that starts is not the original one');
+    const now = await this.proven({ own: true }), other = await this.program(1 - now.slot);
+    if (now.program.project !== STOCK_PROJECT) no('the program that starts is not the original one');
     if (!isBlank(await this.read(CFG, CFG_SIZE))) no('there are settings of our software on the frame');
-    const o = SLOTS[1 - now.slot], head = await this.read(o, SECTOR), name = nameOf(head);
-    if (isBlank(head) ? await this.sum(o, SLOT_SIZE) !== md5(blank(SLOT_SIZE)) : !name || name === OUR_PROJECT) no(`the other half of the memory holds ${name ? 'our program' : 'the rest of a program'}`);
+    if (other ? other.project === OUR_PROJECT : await this.sum(SLOTS[1 - now.slot], SLOT_SIZE) !== md5(blank(SLOT_SIZE))) no(`the other half of the memory holds ${other ? 'our program' : 'the rest of a program'}`);
     this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, blank(SECTOR)); this.zones = [];
     this.changed = false; await this.identify();                               // now it is as if nothing had been begun
   }

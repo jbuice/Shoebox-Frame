@@ -5,7 +5,7 @@ import { md5 } from './md5.js';
 import { crc32 } from './protocol.js';
 
 export const FLASH_LIMIT = 0x1000000, SECTOR = 0x1000, TABLE = 0x8000, TABLE_LEN = 0xC00, NVS = 0x9000, NVS_SIZE = 0x40000,
-  OTADATA = 0x49000, CFG = 0x4C000, CFG_SIZE = 0x3000, RECEIPT = 0x4F000, SLOTS = [0x50000, 0x1D0000], SLOT_SIZE = 0x180000, PHOTOS = 0x350000;
+  OTADATA = 0x49000, PHY = 0x4B000, CFG = 0x4C000, CFG_SIZE = 0x3000, RECEIPT = 0x4F000, SLOTS = [0x50000, 0x1D0000], SLOT_SIZE = 0x180000, PHOTOS = 0x350000;
 export const OUR_PROJECT = 'picpak_family', STOCK_PROJECT = 'PicPak';
 const SAME = [['nvs', 1, 2, NVS, NVS_SIZE], ['otadata', 1, 0, OTADATA, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE]];
 const LAYOUTS = {
@@ -68,25 +68,31 @@ export const otaRecords = area => otaSectors(area).filter(r => r.kind === 'recor
 /** The one it goes by at its next start (ESP-IDF: bootloader_common_get_active_otadata), or undefined. One on trial has had its turn by then. */
 export const chosen = area => otaRecords(area).find(r => r.state !== PENDING);
 
-export class Unclear extends Error {}
+export const HELP = 'Please ask for help (docs/RESTORE.md).', AGAIN = 'Let the frame start, wait a minute, then try again.';
+/** Nobody can say which program works. The message is for the owner of the frame: what is wrong, and what to do. */
+export class Unclear extends Error { constructor(why, what) { super(`${why} ${what} Nothing was changed.`); } }
 /** Which half holds the program that is known to work, so that it must not be touched? Only the one that the loader starts now, only if its
  *  record says "confirmed", and only if nothing contradicts that. Throws Unclear instead of guessing. -> that record
  *  whole(slot): is a complete program there? The loader passes over a half without one, and whatever the record of such a half says means
- *  nothing: an erase that was cut off can leave anything. An image that is complete but has no such record is never good enough.
- *  damaged: may the other record be unreadable? own: may this one be of the loader's own making? After both were lost it writes "confirmed"
- *  for whatever it starts, always first sector, number 1 or 2; a new frame looks the same. Yes only if somebody else knows the answer too. */
-export async function confirmedSlot(area, { whole = async () => true, damaged = false, own = damaged, help = 'The frame keeps working as it is. Please ask for help (docs/RESTORE.md).', repair = help } = {}) {
-  const no = (t, what = help) => { throw new Unclear(`${t} ${what} Nothing was changed.`); }, all = otaSectors(area);
-  let use = otaRecords(area).filter(r => r.state !== PENDING); const was = use.length;
+ *  nothing: a job that was cut off leaves that behind. A program that is complete but has no such record is never good enough.
+ *  damaged: may the other record be unreadable, although there is a second program? own: may this one be of the loader's own making? When both
+ *  were lost it writes "confirmed" for whatever it starts, always first sector, number 1 or 2; a new frame looks the same. Yes only if somebody
+ *  else knows the answer too. help, repair: what the owner can do in general, and when only one record is lost. */
+export async function confirmedSlot(area, { whole = async () => true, damaged = false, own = damaged, help = HELP, repair = help } = {}) {
+  const no = (why, what = help) => { throw new Unclear(`The frame does not say clearly which of its programs works (${why}).`, what); }, all = otaSectors(area);
+  let use = otaRecords(area).filter(r => r.state !== PENDING); const named = use.length, again = `${AGAIN} Does that change nothing? ${help}`;
   while (use.length && !await whole(use[0].slot)) use = use.filter(r => r.slot !== use[0].slot);
   const good = use[0], other = all.find(r => r.sector !== good?.sector);
-  for (const r of all) if (r.kind === 'record' && ![VALID, INVALID, ABORTED].includes(r.state) && await whole(r.slot))
-    r.state === PENDING || (r.state === NEW && r.sector === good?.sector) ? no('An update has not finished yet.', 'Let the frame start, wait a minute, then try again.') : no(`A start record of the frame has an unknown state (${r.state}), so nobody can say whether its program works.`);
-  if (!good) no(was ? 'The program that the frame should start is damaged.' : 'No start record of the frame says that one of its programs has proved itself.');
-  if (other.slot === good.slot) no(`Both start records of the frame ${other.seq === good.seq ? 'have the same number' : 'name the same program'}, so nobody can say which one is right.`);
-  if (other.kind === 'damaged' && !damaged) no('One of the two start records of the frame is damaged, so nobody can say which of its programs works.', repair);
-  if (other.kind !== 'record' && !own && good.sector === 0 && good.seq <= 2) no('The start records of the frame were lost once, so nobody can say whether its program has proved itself.', repair);
-  if (good.seq >= LAST) no('The numbers of the start records are used up.');
+  for (const r of all) if (r.kind === 'record' && ![VALID, INVALID, ABORTED].includes(r.state) && await whole(r.slot)) {
+    if (r.state === PENDING || (r.state === NEW && r.sector === good?.sector)) throw new Unclear('An update has not finished yet.', AGAIN);
+    no(`one of its two start records has the unknown state ${r.state}`, again);
+  }
+  if (all.every(r => r.kind !== 'record')) no('both start records are lost', again);          // the loader makes a new one at the next start
+  if (!good) no(named ? 'the one that it should start is damaged' : 'no start record says that one of them has proved itself');
+  if (other.slot === good.slot) no(`both start records ${other.seq === good.seq ? 'have the same number' : 'name the same one'}`);
+  if (other.kind === 'damaged' && !damaged && await whole(1 - good.slot)) no('one of its two start records is damaged', repair);
+  if (other.kind !== 'record' && !own && good.sector === 0 && good.seq <= 2) no('its start records were lost once, and the new one proves nothing', repair);
+  if (good.seq >= LAST) no('the numbers of its start records are used up');
   return good;
 }
 
@@ -119,7 +125,7 @@ export async function verifyCopy(image, mac) {
   if (mac && from !== mac) no(`This copy belongs to another frame (${from}). Restoring it would mix up the frames, so nothing was changed.`);
   let first; try { first = await confirmedSlot(image.subarray(OTADATA, OTADATA + 2 * SECTOR), { damaged: true }); } catch (e) { no(`${part} (nothing says clearly which program to start). ${e.message}`); }
   // Made after an installation was begun? Then it is no copy of the original state, whatever else is in it.
-  if (!isBlank(image.subarray(CFG, SLOTS[0])) || SLOTS.some(o => str(image.subarray(o + 80, o + 112)) === OUR_PROJECT)) no('This copy was made after our software had been on the frame. Please use the one from before that.');
+  if (!isBlank(image.subarray(CFG, SLOTS[0])) || SLOTS.some(o => str(image.subarray(o + 80, o + 112)) === OUR_PROJECT)) no('This copy was made after our software had been on the frame, or after its installation had begun. Please use the one from before that.');
   const app = await imageInfo(image.subarray(SLOTS[first.slot], SLOTS[first.slot] + SLOT_SIZE));
   if (!app || app.project !== STOCK_PROJECT) no(`${part} (the original program is missing or damaged).`);
   return { mac: from, sha256: await sha256(image), slot: first.slot, sector: first.sector, size: app.size, version: app.version };
@@ -131,7 +137,8 @@ export function makeReceipt(r) {
   const s = blank(SECTOR), t = new TextEncoder().encode(JSON.stringify(r)); if (t.length > 1000) throw new Error('receipt too long');
   s.set([0x50, 0x50, 0x52, 0x31]); view(s).setUint32(4, t.length, true); view(s).setUint32(8, crc32(t), true); s.set(t, 12); return s;
 }
+/** -> the receipt; null: there is no complete one; {}: a complete one that this version does not understand. No copy fits that one, and it stays. */
 export function readReceipt(s) {
-  const v = view(s), n = v.getUint32(4, true); if (str(s.subarray(0, 4)) !== 'PPR1' || n > 1000 || crc32(s.subarray(12, 12 + n)) !== v.getUint32(8, true)) return null;
-  try { const r = JSON.parse(new TextDecoder().decode(s.subarray(12, 12 + n))); return /^[0-9a-f]{64}$/.test(r.sha256) && /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(r.mac) ? r : null; } catch { return null; }
+  const v = view(s), n = v.getUint32(4, true); if (str(s.subarray(0, 4)) !== 'PPR1' || !n || n > 1000 || crc32(s.subarray(12, 12 + n)) !== v.getUint32(8, true)) return null;
+  try { const r = JSON.parse(new TextDecoder().decode(s.subarray(12, 12 + n))); return /^[0-9a-f]{64}$/.test(r.sha256) && /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(r.mac) ? r : {}; } catch { return {}; }
 }

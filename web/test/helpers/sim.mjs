@@ -53,13 +53,14 @@ const RECORD = o => o === 0x49000 || o === 0x4A000;
  *  possible remains the step leaves that was cut off. `watch(what, at, remains)` sees every step before it happens. */
 export class SimFlash {
   constructor(image) { this.b = Buffer.from(image); this.left = Infinity; this.steps = []; }
-  /** Everything a cut can leave in one sector. An erase turns bits to 1, some earlier than others: nothing yet; all kinds of damage; in a start
-   *  record perhaps only the state, which its checksum does not cover; already empty. A write goes from the front to the back. */
+  /** Everything a cut can leave in one sector. An erase: all kinds of damage; nothing yet; already empty. A write goes from the front to the back, but
+   *  the chip programs up to 256 bytes at once, and a bit that is not finished yet can read either way. So both can leave a start record that looks
+   *  right, because its checksum covers only the number, with any state. */
   remains(what, o, data) {
-    const old = Buffer.from(this.b.subarray(o, o + S)), none = Buffer.alloc(S, 0xFF), change = f => { const c = Buffer.from(old); f(c); return c; }, part = n => { const c = Buffer.from(none); data.copy(c, 0, 0, n); return c; };
-    if (what === 'write') return [part(data.length >> 1), none, part(16), part(data.length)];
-    const damaged = change(c => { c.fill(0xA5, 100, 1500); if (RECORD(o)) c[0] |= 0x55; });
-    return [damaged, old, ...(RECORD(o) && !old.equals(none) ? [1, 2, 4, 5, 0xFFFFFFFF].map(m => change(c => c.writeUInt32LE((c.readUInt32LE(24) | m) >>> 0, 24))) : []), none];
+    const old = Buffer.from(this.b.subarray(o, o + S)), none = Buffer.alloc(S, 0xFF), part = n => { const c = Buffer.from(none); data.copy(c, 0, 0, n); return c; };
+    const states = b => (RECORD(o) && !b.equals(none) ? [0, 1, 2, 3, 4, 5, 0xFFFFFFFF].map(state => { const c = Buffer.from(b); c.writeUInt32LE(state, 24); return c; }) : []);
+    if (what === 'write') { const all = part(data.length); return [part(data.length >> 1), none, part(16), ...states(all), all]; }
+    const damaged = Buffer.from(old); damaged.fill(0xA5, 100, 1500); if (RECORD(o)) damaged[0] |= 0x55; return [damaged, old, ...states(old), none];
   }
   _step(what, o, data) {
     this.steps.push([what, o]); if (this.steps.length === this.alarm) this.ring(); this.watch?.(what, o, () => this.remains(what, o, data));
@@ -120,4 +121,4 @@ export const info = more => ({ product: 'picpak-family', proto: 1, fw: '1.3.0', 
   photos: 0, slots: 404, free: 404, damaged: 0, store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed', lost: false, foreign: 0, unreadable: 0, stuck: 0, shown: 0, pending: 0, busy: false, replacing: false, deferred: 0, round: [0, 0], records: 1, zone: [0],
   name: '', interval: 86400, shuffle: 0, battery_mark: 1, daily_at: 480, next_change_s: 40000, time: 1766000000, uptime_s: 12, safe_mode: false, crashes: 0, reset: 'usb', wake: 'none', partition: 'ota_0', heap: 180000, bad_frames: 0,
   panel: { ever: false, ok: false, count: 0, power_on_ms: 0, refresh_ms: 0, total_ms: 0, rev: '000000' }, off: { panel: true, imu: true, imu_id: 5, wake: true },
-  sleep: { lines: 0, lines_driven: 0, check_us: 0, boot_ms: 0, wakes: 0, cal_sleep: 0, cal_cold: 0, fix_ms: 0, log: [] }, ...more });
+  sleep: { lines: 0, lines_driven: 0, check_us: 0, boot_ms: 0, wakes: 0, arm_fails: 0, cal_sleep: 0, cal_cold: 0, fix_ms: 0, log: [] }, ...more });
