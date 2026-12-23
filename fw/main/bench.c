@@ -202,7 +202,7 @@ bool bench_command(const proto_frame_t *f, void (*add)(const char *fmt, ...), vo
     *ok = true;
     switch (f->payload[t]) {
     case T_CRASH: ack(); abort();
-    case T_HANG: ack(); for (;;) { }
+    case T_HANG: ack(); for (;;) esp_rom_delay_us(1000);
     case T_SLEEP:                             // never without a timer: only a button press would end it
         if (!a[0]) { *ok = false; break; }
         guard_healthy();

@@ -701,7 +701,7 @@ def drift():
 
 
 ANY, BENCH, LONG = (storage, schedule, panel, offscreen), (failures, doubts, wake, lowbatt, stuck, crash, sleep), (rounds, erased, full, keep, page, drift)
-if __name__ == "__main__":
+def main():
     parts = {g.__name__: g for g in (release,) + ANY + BENCH + LONG}
     if any(x not in parts for x in sys.argv[1:]): sys.exit(__doc__)
     bench = stamp().get("bench")
@@ -714,3 +714,6 @@ if __name__ == "__main__":
         except Exception as e: failed.append("%s: %s %s" % (part, type(e).__name__, e))
     if failed: print("FAILED:", *failed, sep="\n  "); sys.exit(1)
     print("DEVICE TESTS PASSED: " + " ".join(todo))
+
+if __name__ == "__main__":
+    main()

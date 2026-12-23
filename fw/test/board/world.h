@@ -59,8 +59,9 @@ typedef struct {
     picture_t pic[3000]; int pics;
     bool sleeping;                     // now
     uint32_t wear[0x1000000 / 0x1000];
+    uint8_t line[1 << 16]; uint32_t line_n;     // what the frame has sent and nobody has read yet (only with `outside`)
     char error[200];                   // something that must never happen, whatever the story is
-    uint8_t own[65536];                // what a story wants to remember over the starts of the frame
+    _Alignas(16) uint8_t own[65536];                // what a story wants to remember over the starts of the frame
     uint8_t flash[0x1000000];
 } world_t;
 extern world_t *W;
@@ -76,6 +77,13 @@ void world_back(void);                 // ... and return to it
 void press(uint64_t at, uint64_t for_us);
 void plug(uint64_t from, uint64_t to, int kind);
 extern void (*computer)(void);         // what the computer does each time it has recognised the frame; may block
+
+// Instead of `computer`: somebody outside this program (serve.c). Runs as a task while the frame is awake; asleep: called again and again until it returns false = it
+// is time to wake up, W->now has been moved there.
+extern void (*outside)(void); extern bool (*outside_asleep)(uint64_t wake);
+void line_send(const void *b, uint32_t n);
+bool line_wait(uint64_t until);        // is there something to read? Waits until then
+void hard_reset_now(void); void leave_now(void);
 
 // for the computer: one request, its answer in answer[]. The status byte, or -1 without any answer
 extern uint8_t answer[4300]; extern int answer_len;

@@ -42,7 +42,7 @@ static void end_of_start(int end)
 
 // ---- time and tasks ----
 
-struct sim_task { ucontext_t c; void (*fn)(void *); void *arg; const char *name; int prio; uint64_t wake; const void *waits_for; uint32_t notes; bool works; };
+struct sim_task { ucontext_t c; void (*fn)(void *); void *arg; const char *name; int prio; uint64_t wake; const void *waits_for; uint32_t notes; bool works, far; };
 struct sim_timer { esp_timer_create_args_t a; uint64_t at, every; };
 struct sim_queue { int size, cap, n; uint8_t *d; bool taken; };
 static struct sim_task T[8], *me;
@@ -430,7 +430,7 @@ void sim_reg_write(uint32_t r, uint32_t v)
 static uint8_t rx[65536]; static size_t rx_n;       // computer -> frame
 static size_t tx_full;                              // frame -> nobody
 static proto_parser_t heard;
-void (*computer)(void);
+void (*computer)(void), (*outside)(void); bool (*outside_asleep)(uint64_t wake);
 uint8_t answer[4300]; int answer_len;
 static int answer_status = -1; static uint16_t answer_seq;
 bool usb_serial_jtag_is_connected(void) { return connected(); }
@@ -454,9 +454,14 @@ int usb_serial_jtag_write_bytes(const void *b, size_t n, TickType_t wait)
         return 0;
     }
     tx_full = 0; burn(n);
+    if (outside) { if (W->line_n + n <= sizeof W->line) { memcpy(W->line + W->line_n, b, n); W->line_n += (uint32_t)n; } ready(W->line); return (int)n; }
     proto_feed(&heard, b, n, got, NULL);
     return (int)n;
 }
+void line_send(const void *b, uint32_t n) { if (rx_n + n <= sizeof rx) { memcpy(rx + rx_n, b, n); rx_n += n; ready(&rx_n); } }
+bool line_wait(uint64_t until) { if (!W->line_n) wait_for(W->line, until); return W->line_n; }
+void hard_reset_now(void) { W->line_n = 0; end_of_start(END_RESET); }
+void leave_now(void) { W->now = W->until; end_of_start(END_STORY); }
 int ask(uint8_t type, const void *payload, int len)
 {
     static uint8_t f[PROTO_MAX_FRAME];
@@ -491,6 +496,7 @@ int upload(uint32_t number)
     for (int o = 0; o < 30000 && !s; o += 4096) { int n = 30000 - o > 4096 ? 4096 : 30000 - o; wr32(d, (uint32_t)o); memcpy(d + 4, pixels + o, (size_t)n); s = ask(0x11, d, 4 + n); }
     return s ? s : upload_end(number);
 }
+static void outside_task(void *arg) { (void)arg; outside(); }
 static void computer_task(void *arg) { (void)arg; do { while (!connected()) pause_us(100000); pause_us(200000); } while (!connected()); if (computer) computer(); }
 
 // ---- sleep ----
@@ -515,7 +521,7 @@ esp_err_t esp_light_sleep_start(void)
     if (t == NEVER) { wrong("light sleep without an end"); t = W->now + SEC; }
     uint64_t d = t - W->now;
     wdt_fed += d; idle_at += d;                      // the watchdog and the tasks stand still
-    for (int i = 0; i < nT; i++) if (&T[i] != me && T[i].wake != NEVER) T[i].wake += d;
+    for (int i = 0; i < nT; i++) if (&T[i] != me && !T[i].far && T[i].wake != NEVER) T[i].wake += d;
     W->light += d; pass(t); burn(300);
     light_until = W->now;
     return ESP_OK;
@@ -548,7 +554,7 @@ static void one_start(void)
     memcpy(__start_rtc_noinit, W->rtc_noinit, (size_t)(__stop_rtc_noinit - __start_rtc_noinit));
     bool slept = W->reason == ESP_RST_DEEPSLEEP;
     if (slept) memcpy(__start_rtc_data, W->rtc_data, (size_t)(__stop_rtc_data - __start_rtc_data));
-    W->boot = W->now; W->light = W->panel_on = 0; W->erased = W->draws = 0; W->host = false; W->alone = W->now;
+    W->boot = W->now; W->light = W->panel_on = 0; W->erased = W->draws = W->line_n = 0; W->host = false; W->alone = W->now;
     if (slept && W->stub) W->stub();
     srand((unsigned)(W->now / 1000) + 7);
     pass(W->now + (slept ? 30000 : 300000));        // loader and system start
@@ -559,7 +565,7 @@ static void one_start(void)
     s->at = W->boot;
     idle_at = W->now; wdt_on = true; wdt_fed = NEVER / 2;       // the idle task is watched from the beginning
     task_new(main_task, "main", NULL, 1);
-    task_new(computer_task, "computer", NULL, 0);
+    if (outside) task_new(outside_task, "outside", NULL, 0)->far = true; else task_new(computer_task, "computer", NULL, 0);
     schedule();
 }
 
@@ -609,6 +615,7 @@ void run(uint64_t until)
             uint64_t cut = W->cut_at > W->now ? W->cut_at : NEVER;      // a sleeping chip notices no reset by the USB lines, but the battery being taken out
             for (int i = 0; i < W->strikes; i++) if (W->strike[i].end == END_CUT && W->strike[i].at > W->now && W->strike[i].at < cut) cut = W->strike[i].at;
             if (cut < w && cut < until) { W->now = cut + 1000; W->sleeping = false; W->causes = 0; power_on(); continue; }
+            if (outside_asleep && outside_asleep(w < until ? w : until)) continue;      // something may have changed
             if (enough && w > enough) { if (W->now < enough) W->now = enough; return; }
             if (w >= until) { W->now = until; return; }
             W->now = w; W->sleeping = false; W->reason = ESP_RST_DEEPSLEEP;

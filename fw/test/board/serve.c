@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+// The simulated board as a frame at a USB port: tests/simulated.py lets the device tests talk to it instead of the real one. Its time only passes when
+// somebody waits. Requests at descriptor 0: a letter, u32 a, u32 b, for 'w' then a bytes. Answers at descriptor 1: u64 time in microseconds, u32 value,
+// u32 length, that many bytes. While the frame is awake the process of this start answers, while it sleeps the one that started them all.
+//   s a    a microseconds pass            p      is the port there? (its number: another one after each start)      w a ..  send a bytes, b = port
+//   r a b  read from port b, up to a microseconds until something comes          l a b  DTR, RTS                   f a b   b bytes of the flash from a
+//   k a b  the button: down in a microseconds for b                            c a b  cable: 0 out, 1 computer, 2 hub, 3 charger, from now on
+#define BOARD_ITSELF
+#include "world.h"
+#include "../../main/proto_core.h"
+#include <unistd.h>
+
+typedef struct { bool open; uint8_t op; uint32_t a, b; uint64_t until; } ask_t;
+#define Q ((ask_t *)(void *)W->own)
+static uint8_t data[1 << 16];
+static int to = 1;
+
+static bool get(void *b, size_t n) { for (size_t o = 0; o < n;) { ssize_t k = read(0, (uint8_t *)b + o, n - o); if (k <= 0) return false; o += (size_t)k; } return true; }
+static void put(const void *b, size_t n) { for (size_t o = 0; o < n;) { ssize_t k = write(to, (const uint8_t *)b + o, n - o); if (k <= 0) _exit(0); o += (size_t)k; } }
+static void done(uint32_t value, const void *b, uint32_t n)
+{
+    uint8_t h[16]; uint64_t t = W->now; memcpy(h, &t, 8); wr32(h + 8, value); wr32(h + 12, n);
+    put(h, 16); put(b, n); Q->open = false;
+}
+static bool next(void)
+{
+    uint8_t h[9];
+    if (Q->open) return true;
+    if (!get(h, 9)) return false;
+    Q->open = true; Q->op = h[0]; Q->a = rd32(h + 1); Q->b = rd32(h + 5); Q->until = W->now + (Q->op == 's' || Q->op == 'r' ? Q->a : 0);
+    return Q->op != 'w' || (Q->a <= sizeof data && get(data, Q->a));
+}
+static uint32_t port(void) { return connected() ? (uint32_t)W->starts + 1 : 0; }
+static bool any(void)                 // what does not depend on whether the frame is awake
+{
+    switch (Q->op) {
+    case 'f': done(0, W->flash + Q->a, Q->b); return true;
+    case 'k': press(W->now + Q->a, Q->b); done(0, NULL, 0); return true;
+    case 'c': W->cables = 0; if (Q->a) plug(W->now, UINT64_MAX, (int)Q->a); done(0, NULL, 0); return true;
+    }
+    return false;
+}
+static void awake(void)
+{
+    for (;;) {
+        if (!next()) leave_now();
+        if (any()) continue;
+        switch (Q->op) {
+        case 's': while (W->now < Q->until) pause_us(Q->until - W->now); done(0, NULL, 0); break;
+        case 'p': done(port(), NULL, 0); break;
+        case 'w': if (port() && port() == Q->b) { line_send(data, Q->a); done(1, NULL, 0); } else done(0, NULL, 0); break;
+        case 'r':
+            while (port() == Q->b && Q->b && !W->line_n && W->now < Q->until) line_wait(Q->until);
+            if (!Q->b || port() != Q->b) { done(0, NULL, 0); break; }
+            done(1, W->line, W->line_n); W->line_n = 0; break;
+        case 'l': if (!Q->a && Q->b) { done(0, NULL, 0); hard_reset_now(); } done(0, NULL, 0); break;
+        default: leave_now();
+        }
+    }
+}
+static bool asleep(uint64_t wake)
+{
+    if (!next()) { W->now = W->until; return false; }
+    if (any()) return true;
+    if (Q->op == 's' || Q->op == 'r') {
+        if (Q->op == 'r') Q->until = W->now;                          // the port has gone
+        if (Q->until > wake) { W->now = wake; return false; }
+        W->now = Q->until;
+    }
+    done(0, NULL, 0); return true;
+}
+int main(int n, char **v)
+{
+    world_new(); W->verbose = n > 1 && !strcmp(v[1], "-v"); W->most = 2990;
+    to = dup(1); dup2(2, 1);                                         // what the frame says goes to the other output
+    plug(0, UINT64_MAX, COMPUTER); outside = awake; outside_asleep = asleep;
+    run(1000 * DAY);
+    if (*W->error) { fprintf(stderr, "THE SIMULATED BOARD: %s\n", W->error); return 1; }
+    return 0;
+}
