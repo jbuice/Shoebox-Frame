@@ -4,41 +4,51 @@
 import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { FrameParser, buildFrame, crc32 } from '../../src/protocol.js';
-import { SimFlash, start } from './sim.mjs';
+import { SimFlash, SLOTS, program, record, stockImage, start } from './sim.mjs';
 const le = (v, n) => Array.from({ length: n }, (_, i) => Math.floor(v / 256 ** i) & 255), txt = s => [...new TextEncoder().encode(s)];
 
-/** What a version of our software says about itself, every field of it (fw/main/commands.c of that version). */
+/** What a version of our software says about itself: every field of it that the page looks at (fw/main/commands.c of that version). */
 export const version = fw => { const [a, b] = fw.split('.'); return a * 1000 + +b; };
 export const infoOf = (fw, mac) => { const v = version(fw); return { product: 'picpak-family', proto: 1, fw, build: '5171a7ed0', mac, width: 400, height: 300, frame_bytes: 30000, battery_mv: 3980, battery_pct: 80, battery_low: false, battery_locked: false, photos: 0, slots: 404, free: 404,
-  shown: 0, pending: 0, busy: false, name: '', interval: 86400, daily_at: 480, shuffle: 0, battery_mark: 1, next_change_s: 40000, safe_mode: false, partition: 'ota_0', sleep: { wakes: 0, ...(v > 1002 && { arm_fails: 0 }) },
+  shown: 0, pending: 0, busy: false, name: '', interval: 86400, daily_at: 480, shuffle: 0, battery_mark: 1, next_change_s: 40000, safe_mode: false, crashes: 0, partition: 'ota_0', panel: { ever: true, ok: true }, sleep: { wakes: 0, ...(v > 1002 && { arm_fails: 0 }) },
   ...(v > 1000 && { store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed', replacing: false }), ...(v > 1001 && { damaged: 0 }), ...(v > 1002 && { lost: false, foreign: 0, unreadable: 0, stuck: 0 }) }; };
 
 /** Our firmware as seen over USB. info: what it says differently, `fw` chooses the version it behaves like.
- *  lose(q, 'in' | 'out'): this request or its answer gets lost. slow(q): so many ms until the answer. twist(q, answer): another answer.
- *  A photo with `dead` cannot be read, one with `headless` has lost its notes; `aside` counts it as unreadable. */
+ *  lose(q, 'in' | 'out'): this request or its answer gets lost. slow(q): so many ms until the answer. twist(q, answer): another answer. then(q): something happens
+ *  right after this request was answered. holds: a drawing goes on until finish(). wipes: so many slots are erased between two answers to INFO.
+ *  A photo with `dead` cannot be read, one with `headless` has lost its notes; `aside`: the frame has given up reading it. */
 export class FakeApp {
   constructor(mac, info = {}) {
-    this.info = { ...infoOf(info.fw || '1.3.0', mac), ...info }; this.version = version(this.info.fw);
-    this.room = 404; this.photos = []; this.id = 0; this.parser = new FrameParser(); this.log = []; this.lose = () => false; this.slow = () => 0; this.twist = (q, a) => a; this.lost = 0; this.changes = 0;
+    this.info = { ...infoOf(info.fw || '1.3.0', mac), ...info }; this.version = version(this.info.fw); this.room = 404; this.photos = []; this.id = 0; this.parser = new FrameParser(); this.log = [];
+    this.lose = () => false; this.slow = () => 0; this.twist = (q, a) => a; this.then = () => {}; this.lost = 0; this.changes = 0; this.holds = false; this.wipes = 8;
   }
   handle(bytes) {
     const out = []; this.wait = 0;
     for (const q of this.parser.feed(bytes)) {
       this.log.push(q.type); this.wait += this.slow(q); if (this.lose(q, 'in')) { this.lost++; continue; }
-      const a = this.twist(q, this.answer(q)); if (this.lose(q, 'out')) { this.lost++; continue; } out.push(...buildFrame(q.type | 0x80, q.seq, Uint8Array.from(a)));
+      const a = this.twist(q, this.answer(q)); this.then(q); if (this.lose(q, 'out')) { this.lost++; continue; } out.push(...buildFrame(q.type | 0x80, q.seq, Uint8Array.from(a)));
     }
     return out;
   }
+  /** Only a completed drawing changes the screen, and only that ends "a deleted photo may still be on it". */
+  draw(id) { Object.assign(this.info, { pending: id, busy: true }); if (!this.holds) this.finish(); }
+  finish() { const i = this.info; if (!i.busy) return; Object.assign(i, { shown: i.pending, pending: 0, busy: false, ...(this.version > 1000 && { replacing: false }) }); }
+  /** `n` places are to be erased; `on`: one of them is on the screen. */
+  _gone(n, on) { if (this.version > 1000) { this.info.erasing += n; if (on) this.info.replacing = true; } if (on) this.draw(this.photos[0]?.id ?? 0xFFFFFFFD); }
+  /** What it says about itself now. What cannot be read cannot be counted. */
+  says() {
+    const f = this, i = f.info, now = { ...i, photos: f.photos.length, free: Math.max(0, f.room - f.photos.length - (i.erasing || 0)) }, count = k => f.photos.filter(x => x[k]).length;
+    if (i.damaged !== undefined) now.damaged += count('headless'); if (i.unreadable !== undefined) now.unreadable += count('aside'); if (i.safe_mode && i.store) now.store = 'error';
+    if (now.store !== 'error') { if (i.erasing) i.erasing = Math.max(0, i.erasing - f.wipes); return now; }
+    for (const k of ['photos', 'slots', 'free', 'erasing', 'damaged', 'foreign', 'unreadable']) if (k in now) now[k] = 0; return now;
+  }
   answer(q) {
-    const f = this, i = f.info, p = q.payload, v = new DataView(p.buffer), no = (s, t) => [s, ...txt(t)], shut = i.store === 'error';
-    const json = () => {
-      i.photos = f.photos.length; i.free = f.room - f.photos.length; if (f.version > 1002) i.unreadable = f.photos.filter(x => x.aside).length;
-      const closed = ['photos', 'slots', 'free', 'erasing', 'damaged', 'foreign', 'unreadable']; return [0, ...txt(JSON.stringify(i, (k, x) => (shut && closed.includes(k) ? 0 : x)))];       // what cannot be read cannot be counted
-    };
+    const f = this, i = f.info, p = q.payload, v = new DataView(p.buffer), no = (s, t) => [s, ...txt(t)], json = () => [0, ...txt(JSON.stringify(f.says()))], v3 = f.version > 1002;
+    if (i.safe_mode && q.type !== 1) return no(8, 'safe mode: only info and reboot');
     if ([0x12, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52].includes(q.type)) f.changes++;
-    if (i.lost && q.type === 0x32) { i.lost = false; i.store = 'ok'; f.photos = []; return [0]; }
-    if (shut && [0x10, 0x12, 0x20, 0x21, 0x30, 0x31, 0x32].includes(q.type)) return no(10, i.lost ? 'the list of photos is damaged' : 'photo memory cannot be read');
-    if (i.update && i.update !== 'confirmed' && [0x10, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52].includes(q.type)) return no(7, 'still starting, try again in a few seconds');
+    if (i.update && i.update !== 'confirmed' && [0x10, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52, ...(v3 ? [0x40] : [])].includes(q.type)) return no(7, 'still starting, try again in a few seconds');
+    if (i.lost && q.type === 0x32) { Object.assign(i, { lost: false, store: 'ok', foreign: 0 }); f.photos = []; f._gone(404, true); return [0]; }
+    if (i.store === 'error' && [0x10, 0x12, 0x20, 0x21, 0x30, 0x31, 0x32].includes(q.type)) return no(10, i.lost ? 'the list of photos is damaged' : 'photo memory cannot be read');
     switch (q.type) {
       case 1: return json();
       case 0x51: return [0, 0, 0, 0, 0];
@@ -47,18 +57,19 @@ export class FakeApp {
       case 0x12: {
         if (f.version > 1000 && p.length) {
           const x = f.photos.find(y => !y.headless && y.tx === v.getUint16(0, true) && y.crc === v.getUint32(2, true) && y.added === v.getUint32(6, true)); if (x) return [0, ...le(x.id, 4), ...le(x.crc, 4)];
-          if (f.version > 1002 && f.photos.some(y => y.headless)) return no(10, 'cannot say: a photo cannot be read');      // 1.1 and 1.2 pass over it without a word
+          if (v3 && f.photos.some(y => y.headless)) return no(10, 'cannot say: a photo cannot be read');      // 1.1 and 1.2 pass over it without a word
         }
         const u = f.up; f.up = null; if (!u) return no(7, 'no upload running'); if (crc32(u.data) !== u.crc) return no(5, 'picture arrived damaged');
         if (f.photos.length >= f.room) return no(4, 'frame is full'); f.photos.push({ ...u, id: ++f.id }); return [0, ...le(f.id, 4), ...le(u.crc, 4)]; }
       case 0x20: { const s = v.getUint16(0, true), l = f.photos.slice(s, s + 40).map(x => (x.headless ? { id: x.id, crc: 0, taken: 0, added: 0, turns: 0, title: [] } : x)); return [0, ...le(f.photos.length, 2), ...le(s, 2), l.length, ...l.flatMap(x => [...le(x.id, 4), ...le(x.crc, 4), ...le(x.taken, 4), ...le(x.added, 4), x.turns, 0, x.title.length, ...x.title])]; }
       case 0x21: { const x = f.photos.find(y => y.id === v.getUint32(0, true)), o = v.getUint32(4, true); return !x ? no(3, 'no such photo') : x.dead ? no(6, 'flash error') : [0, ...x.data.subarray(o, o + v.getUint16(8, true))]; }
-      case 0x30: { const n = f.photos.length; f.photos = f.photos.filter(x => x.id !== v.getUint32(0, true)); return f.photos.length < n ? [0] : no(3, 'no such photo'); }
+      case 0x30: { const id = v.getUint32(0, true), k = f.photos.findIndex(x => x.id === id); if (k < 0) return no(3, 'no such photo'); f.photos.splice(k, 1); f._gone(1, i.shown === id); return [0]; }
       case 0x31: f.photos = Array.from({ length: p.length / 4 }, (_, i) => f.photos.find(x => x.id === v.getUint32(4 * i, true))); return [0];
-      case 0x32: f.photos = []; if (i.foreign) { i.erasing = i.foreign; i.foreign = 0; } return [0];
-      case 0x40: if (p[0] === 0) i.shown = v.getUint32(1, true); return [0];
-      case 0x50: if (f.noSave) return no(6, 'settings could not be saved'); for (const l of new TextDecoder().decode(p).split('\n')) { const [k, w] = l.split('='); i[k] = k === 'name' ? w : +w; } return json();
-      case 0x52: i.settings_ok = true; i.name = ''; return json();
+      case 0x32: { const n = f.photos.length + (i.foreign || 0), on = f.photos.some(x => x.id === i.shown); f.photos = []; if (i.foreign) i.foreign = 0; f._gone(n, on); return [0]; }
+      case 0x40: { const k = f.photos.findIndex(x => x.id === i.shown); if (p[0] === 0 && !f.photos.some(x => x.id === v.getUint32(1, true))) return no(3, 'no such photo');
+        f.draw(p[0] === 0 ? v.getUint32(1, true) : p[0] === 3 ? 0xFFFFFFFE : f.photos[(k + 1) % (f.photos.length || 1)]?.id ?? 0xFFFFFFFD); return [0]; }
+      case 0x50: if (f.noSave || i.settings_ok === false) { if ('settings_ok' in i) i.settings_ok = false; return no(6, 'settings could not be saved'); } for (const l of new TextDecoder().decode(p).split('\n')) { const [k, w] = l.split('='); i[k] = k === 'name' ? w : +w; } return json();
+      case 0x52: if (f.noSave) return no(6, 'settings could not be saved'); i.settings_ok = true; i.name = ''; return json();
       default: return no(2, 'unknown command');
     }
   }
@@ -66,7 +77,7 @@ export class FakeApp {
 }
 
 /** A whole frame on a USB port. `says`: what its program answers differently after the next start; `after(app)`: what else is different then. Photos survive
- *  a new version. image: its flash; without one it is just the app. chip: 'c3' or something else. */
+ *  a new version. image: its flash; without one it is just the app. chip: 'c3' or something else. build: what its program says, if not the truth. */
 export class SimFrame {
   constructor(mac, image, { chip = 'c3', app } = {}) {
     this.mac = mac; this.chip = chip; this.flash = image && new SimFlash(image); this.app = app || null; this.loader = false; this.slip = []; this.regWrites = 0; this.boots = 0; this.lines = { dtr: true, rts: true };
@@ -75,7 +86,7 @@ export class SimFrame {
   boot() {
     this.boots++; this.loader = false; const p = start(this.flash);
     const was = this.app; this.running = p; if (p?.project !== 'picpak_family') { this.app = null; return; }                                            // the original does not talk
-    if (this.says?.update !== 'trial') p.confirm(); this.app = new FakeApp(this.mac, { build: this.build || '5171a7ed0', partition: 'ota_' + p.slot, ...this.says }); if (was) Object.assign(this.app, { photos: was.photos, id: was.id }); this.after?.(this.app);
+    if (this.says?.update !== 'trial') p.confirm(); this.app = new FakeApp(this.mac, { build: this.build || this.flash.b.subarray(SLOTS[p.slot] + 176, SLOTS[p.slot] + 208).toString('hex').slice(0, 9), partition: 'ota_' + p.slot, ...this.says }); if (was) Object.assign(this.app, { photos: was.photos, id: was.id }); this.after?.(this.app);
   }
   signals({ dtr, rts }) {
     const was = { ...this.lines }; if (dtr !== undefined && dtr !== null) this.lines.dtr = dtr; if (rts !== undefined && rts !== null) this.lines.rts = rts;
@@ -116,6 +127,9 @@ export class SimFrame {
   }
   get touched() { return !!this.written?.length; }
 }
+
+/** The flash of a frame that has our software already, in the second half, beside its original one. */
+export function ourImage(mac) { const b = stockImage({ mac }); b.fill(0xFF, SLOTS[1], SLOTS[1] + 0x180000); program('picpak_family', '1.3.0', 40000, 3).copy(b, SLOTS[1]); record(4, 2).copy(b, 0x4A000); return b; }
 
 /** Puts the frames on the page's navigator.serial. Returns control over plugging and choosing. */
 export async function plugIn(page, frames, { granted = [], present = frames.map((_, i) => i) } = {}) {
