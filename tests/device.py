@@ -724,6 +724,7 @@ def rounds():
             f.p.s.dtr = False; f.p.s.rts = True; time.sleep(0.1); f.p.s.rts = False; time.sleep(1.5); f.again(); watch("again after the reset")
             check(last == n, "after the start it is drawn again, no other one instead")
         def restart(): f.restart(); usb()
+        f.settings(shuffle=0, interval=3600)              # whatever the owner has chosen: first in order, where a new order begins a new round, then mixed, where it does not
         for k in range(4): new(k)
         time.sleep(0.5); i = f.info()
         if i["shown"] in name or i["pending"]: watch("first")

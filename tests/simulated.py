@@ -34,6 +34,8 @@ def ppflash(self, *a):
 here["Frame"].ppflash = ppflash
 sys.argv = ["device.py"] + args
 print("SIMULATED BOARD, no hardware")
+# a frame that somebody uses: not the settings that a new one has, on which a test could rely without knowing
+p = here["pp_session"].connect(); p.wait_idle(120); p.settings(interval=7200, daily_at=1111, shuffle=1, battery_mark=0, name="Oma"); p.close()
 rc = 0
 try: here["main"]()
 except SystemExit as e: rc = e.code or 0; print(e.code if isinstance(e.code, str) else "", end="")
