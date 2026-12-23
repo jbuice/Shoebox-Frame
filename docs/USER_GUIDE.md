@@ -41,7 +41,7 @@ Click a photo in the list.
 
 | | |
 |---|---|
-| **Press briefly** | next photo (press three times quickly: three photos further) |
+| **Press briefly** | next photo (press three times quickly: three photos further; the two you skipped come later) |
 | **Hold 2 seconds**, the light blinks once | previous photo |
 | **Hold 5 seconds**, the light stays on | info page: battery, number of photos |
 
@@ -50,13 +50,17 @@ After pressing, wait about 20 seconds: the screen is slow.
 **Plugged into a computer**, the first press only wakes the frame and connects it; the photo stays. Every further press works as in the
 table. If something presses on the button all the time (in a bag, for example), the frame ignores it after 10 seconds and sleeps on.
 
+**No repeats:** the frame shows every photo once before it shows any photo again, whether you press the button or let it change by itself. With
+"Mix the photos" each round has a new order. New photos are shown in the running round. If you change the order yourself, it starts again from the first photo.
+
 ## Photos on the frame
 "On the frame" shows what is on it. You can show a photo right away, change the order, or delete photos. There is room for
 about 400.
 
-A deleted photo is erased from the frame's memory, not only hidden. If it was on the screen, the next photo takes its place, which
-takes about 20 seconds. After "Delete all" the frame needs up to a few minutes to erase everything; it goes on whenever it is
-plugged in. Copies of the original software that you saved earlier still contain the photos from back then.
+A deleted photo is erased from the frame's memory, not only hidden. If it was on the screen, the next photo takes its place. Normally that
+takes about 20 seconds; if the battery is too low or the screen does not react, the old picture stays visible until the frame can draw again,
+and the page says so. Keep the frame plugged in until the page no longer mentions deleted photos: after "Delete all" the erasing takes a few minutes.
+If you unplug it earlier, the frame goes on a little whenever it wakes up. Copies of the original software that you saved earlier still contain the photos from back then.
 
 ![On the frame](images/frame.png)
 
@@ -85,6 +89,8 @@ times if you press the button then.
 | Upright photos stand on their heads | Settings → "Upright photos" → choose the other side, then send them again. |
 | Colours look pale or dark | Click the photo in the list and use the sliders. The screen has only four colours. |
 | The page says that a frame is waiting for the computer | It waits in its loader and empties its battery. Plug it in, "Check the frame", then finish or click "Stop here, change nothing". |
+| "The new version … has not been seen again yet" or "has not finished checking" | It is not certain that the update worked. Leave the frame plugged in, press its button once, click "Connect frame", and look on the Software page. |
+| "Nobody can say …", "do not agree", "has not finished yet" on the Software page | The page is in doubt and has changed nothing. Let the frame start, wait a minute and try once more. If it stays like this, ask the person who gave you the frame. |
 | "Safe mode" | Page "Software" → "Check the frame" → "Update now". Your photos stay. |
 
 ## New software for the frame
@@ -99,7 +105,7 @@ your frame, it goes back to the previous one by itself.
 3. **Save a copy…** The page reads the whole memory (about 2 minutes), saves it, opens the saved file again and compares it. If your
    browser only offers a normal download, choose the downloaded file once more with "I already have the copy", so that it can be
    checked. Until then the page does not install anything.
-4. Save a **second copy** in another place, for example on a USB stick. After the first update of our software, this file is the only
+4. Save a **second copy** in another place, for example on a USB stick, and tick the box that says so. After the first update of our software, this file is the only
    way back. Every frame has its own, and it contains the photos and settings that were on that frame, so keep it private.
 5. **Install.** The question shows the address of the frame. The photos that were on the frame are lost.
 

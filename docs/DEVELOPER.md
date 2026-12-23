@@ -6,7 +6,7 @@
 | `fw/` | firmware (ESP-IDF v5.5.7, C), `build.sh`, `prebuilt/` with `manifest.json` and `SHA256SUMS`, host tests in `test/` |
 | `web/` | the page: `src/`, `build.mjs` → `picpak.html`; `assets/` (HEIC decoder, face weights), `heic-wasm/` (Rust wrapper), `test/` |
 | `tools/` | test unit only, named in `ttycheck.py`: `picpak.py` (USB client), `ppflash.mjs` (flashing with the code of the page), `bridge.py` (its serial port); `make_notices.py` |
-| `tests/` | `device.py` (tests on the real test unit), `on_old_code.sh` (the tests for the review's findings must fail on the reviewed code) |
+| `tests/` | `device.py` (tests on the real test unit), `interrupted.py` (writes cut off on the real test unit), `on_old_code.sh` (the tests for the findings of both reviews must fail on the reviewed code; `old/` helps with that) |
 | `docs/` | this file, `PROTOCOL.md`, `RESTORE.md`, `USER_GUIDE.md`, `REPORT.md`, `evidence/` (test logs) |
 
 ## Build and test
@@ -17,20 +17,22 @@ fw/build.sh compare                 two more clean builds in other folders must 
 tools/make_notices.py               licenses/NOTICES.txt again; needed whenever fw/prebuilt/ changes
 cd web && npm ci && npm run build   web/picpak.html
 web/test/run.sh                     all unit tests of the page, the installer with a cut at every flash step   20 s
-web/test/browser/run.sh             page in Chromium with simulated frames, no hardware                        2 min
-tests/on_old_code.sh                the review's findings on the old and the new code
+web/test/browser/run.sh             page in Chromium with simulated frames, no hardware                        1 min
+tests/on_old_code.sh                the reviews' findings on the old and the new code (six parts)              3 min
 ```
 With the test unit (one program at a time, they share one serial port; PY is a Python with pyserial, ~/.local/share/espenv/bin/python):
 ```
 node tools/ppflash.mjs info                                   what is on it
 node tools/ppflash.mjs update [--app fw/build-bench/picpak_family.bin]
 $PY tests/device.py                                           all tests that fit the program on the frame
-$PY tests/device.py erased page keep drift                    longer ones
+$PY tests/device.py rounds erased page keep drift             longer ones
+$PY tests/interrupted.py updates                              updates cut off at four moments, one to a program that crashes
 node web/test/browser/device.mjs                              the page with the real frame; says what it can do
 ```
-**Destructive ones ask for it by name.** `device.mjs cycle` replaces the whole memory and wants `--erase-everything-on-the-frame` and an
-empty frame; `device.py full` runs only on an empty frame. All other tests put photos, order and settings back and compare them with
-the state before, also when they fail. `ppflash.mjs ... --cut ADDRESS:PART` resets the frame in the middle of a write, on purpose.
+**Destructive ones ask for it by name.** `device.mjs cycle` and `interrupted.py original` replace the whole memory and want
+`--erase-everything-on-the-frame` and an empty frame; `device.py full` and `rounds` run only on an empty frame. All other tests put photos, order,
+settings and time zone back and compare all of it, every byte of the photos included, with the state before, also when they fail. What they read
+from the photo area is kept in a private folder (`/dev/shm`) and removed whatever happens. `ppflash.mjs ... --cut ADDRESS:PART` resets the frame in the middle of a write, on purpose.
 
 Build the firmware before the page: the page contains `fw/prebuilt/` and refuses files that do not match the manifest.
 
@@ -63,26 +65,40 @@ Pins are in `fw/main/board.h`. Facts worth knowing:
 ## Installation
 Our program runs under the **original** loader and partition table; the installer never writes them. `web/src/stock.js` knows the
 layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.mjs`.
-- *Install:* receipt (0x4F000: address, checksum of the copy) → our settings area blank → program into the half that is not running →
+- *Before anything:* `matches()` compares all 16 MiB with the copy, or asks the receipt for exactly this checksum. `confirmedSlot()` (`stock.js`) wants one
+  record that is complete, has a known state and says VALID, and refuses everything that leaves a doubt: missing or tied records, unknown
+  states, a version on trial. Loader and table are in no list of areas that may be written.
+- *Install:* receipt (0x4F000: address, checksum of the copy; written once) → our settings area blank → program into the half that is not running →
   one record "NEW" into the unused record sector. Until that last 32-byte write the original software starts; after it our program has one
   try. If it does not confirm itself, the loader goes back to the original.
-- *Update:* program into the half that does not hold the confirmed version, then the record. While a version is on trial it is
-  the one that gets replaced, never the confirmed one. Without a complete confirmed program nothing is written.
-- *Confirming* (`guard_core.h`): our program confirms itself when photo memory, settings, tasks and USB work. If the photo memory cannot be
-  read the version stays on trial and goes back. Until it is confirmed it changes neither photos nor settings.
-- *Going back:* see `RESTORE.md`. Frames with version 1.0 have another loader and table ("v1"); updates leave them, going back replaces them.
+- *Update:* the frame first says over USB which build runs from which half and that it is confirmed. Only when that agrees with the
+  records and with the program found there, the other half is written, then the record. No update while a version is on trial.
+- *Success* is what the frame says afterwards: this address, the build just written, from the half just written, confirmed, not in safe mode.
+  Everything else gets its own message (`reconnect()` and `outcome()` in `ui.js`). Meanwhile no other frame may connect.
+- *Confirming* (`guard.c`): our program confirms itself when photo memory, tasks and USB work, the settings have really been read, and a value just
+  written to the settings memory was read back from it. Otherwise it goes back after 10 s. If the loader's records about it cannot be read, it is
+  "unknown": it changes nothing and restarts after 10 s, counted as a crash. Until it is confirmed it changes neither photos nor settings and draws nothing.
+- *Going back:* see `RESTORE.md`.
 - *Which frame:* every job is bound to one address (MAC). It is read again on the open connection before every write of up to 1 MiB, and
   `write()` refuses everything outside the areas the job has named. The test tools also accept only the one test unit.
 - *The copy* (`verifyCopy`): length, original table, program with both checksums, and the address in the serial number record of
   the settings, not just anywhere. It counts only after it has been read back from where it was saved, or was compared with the frame.
 
 ## Firmware
-- `store_core.c`: photo store in 32 KiB slots, 404 of them; the viewing order is a log in 16 sectors. A photo is written, read back and
-  checked, and its header is written last, so a power cut never leaves half a photo. Slots are used in turn, also when the frame is emptied and
-  restarted in between, because the index keeps the position. If anything cannot be read at the start, the store stays closed: nothing is
-  listed, written or erased, and it tries again every 5 seconds. After a failed write it is read again before the next change.
-- Deleting erases. The erasing of slots runs step by step (`st_scrub_step`), while a computer is connected or 2 seconds per wake-up.
-- What is on the screen is compared with the store at every start, so a deleted photo leaves the screen even after a reset.
+- `store_core.c`: photo store in 32 KiB slots, 404 of them. The index is the only authority on what a slot is for: state of every slot, list, round,
+  screen, next id, all in one record that is written to the next of 16 sectors in turn and read back. So every change happens completely or not
+  at all. The top of `store_core.h` explains states and order. The essence: **nothing is free because it cannot be read.** A slot is recorded as "to be
+  erased" before an upload programs its first byte and before a deletion starts, and until it has been read back as blank.
+- If anything cannot be read at the start, the store stays closed: nothing is listed, written or erased, and it tries again every 5 seconds. After a
+  failed write it is read again before the next change. If there has been an index before (noted in the settings) and none is found, that is a
+  loss and not a first use: nothing is taken for free.
+- `show_core.c`: what to draw next, and what became of it. Drawing is recorded before it begins and when it has ended; only a completed one moves the round and
+  counts as "on the screen". Failed ones are tried again: with a computer connected after a while, on battery twice per waking period, then after 15 minutes, 1 hour,
+  6 hours, then daily (`show_retry_s`), also with the rotation switched off.
+- `display.c`: the panel task has a watch of its own (a timer, not the main loop): 76 s after the start of a refresh it switches the panel off and restarts the frame,
+  counted as a crash. Every step of the driver has a limit; they add up to less than 66 s (`epd.c`, checked by the compiler).
+- The erasing of slots runs step by step (`st_scrub_step`), while a computer is connected or 2 seconds per wake-up.
+- Wear: one change of the index erases one of its 16 sectors, a picture change makes two changes. `test_round wear` counts them.
 - `schedule_core.h`: when the picture changes. Off, 1, 2, 4, 6 hours, daily. The rhythm is fixed: neither the button nor choosing a photo in
   the page moves the next automatic change. "Daily" uses the computer's time, sent at every connection together with the next eight
   clock changes (four years). Without a clock (never connected since the battery was empty) it means every 24 h.
@@ -97,10 +113,13 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   picture change until 3.45 V; after two refreshes that ended in a power failure, not below 3.70 V until one has succeeded.
 - `guard.c`: four crashes in a row → safe mode: no panel, no store, only INFO and REBOOT over USB. The count is kept in flash and in RTC
   memory, so it works with broken settings. The button or a power cycle gives the normal start another try.
-- Settings: a write that fails is reported and undone. A settings area that cannot be read is never erased by itself; the page offers the reset.
+- Settings: every value is read back after it was written; a write that fails is reported and undone, also in memory. "Not there" and "cannot be read" are
+  different answers (`cfg_get`). A settings area that cannot be read is never erased by itself, and tried again; the page offers the reset.
 - Button: short = next (several quick presses skip several), hold 1.5 s (light blinks once) = previous, hold 5 s (light stays on) = info page.
-- No WiFi or Bluetooth code is linked. `check_no_radio.py` reads the whole link map and the symbol table and passes only if every library is on
-  its list; missing, empty or unreadable input fails. `prebuilt/link-audit.json` belongs to the shipped program by its checksum.
+- No WiFi or Bluetooth code is linked. `check_no_radio.py` reads the link map and the symbols in the ELF file itself. It passes only if program, ELF
+  and map belong together, exactly the libraries in `libraries.txt` are linked (a list reviewed by hand; a new one stops the build), and no symbol or reference has a radio
+  or network name. Files that are missing, empty or cut off fail; a map that lost only the last file names of its last entry would not be
+  noticed. `prebuilt/link-audit.json` belongs to the shipped program by its checksum.
 
 ## Adding the home WiFi picture server later
 Commands do not know about USB: `commands_handle(send, frame)` takes a complete frame and a function for the answer, and
@@ -113,4 +132,7 @@ Text from photos or from the frame is only ever inserted as text. Photo files ar
 WebAssembly module without imports, a fresh instance per photo. The preview is drawn from the packed bytes that are sent.
 
 Limits before decoding (`sniff.js`): 64 megapixels, HEIC 50, no side above 20,000, files up to 150 MB; type and size are read from the first
-bytes. One photo is decoded at a time in a worker that is stopped when it takes too long; nothing expensive runs in the window itself.
+bytes, and for WebP both places that give a size must agree. All photos of a page go through one line, however often files are chosen or dropped: no file is
+read before the one before it is done. HEIC is decoded in a worker that is stopped when it takes too long. The browser's own decoder cannot be stopped, so an
+abandoned one still counts until it has ended, and the size that comes out must be the one that was announced. At most 404 photos and 1 GB of opened
+photos are kept in the list.

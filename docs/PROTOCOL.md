@@ -25,11 +25,13 @@ The frame also prints log text on the same port, never inside an answer. Receive
 frame. A damaged request gets no answer: repeat it after a timeout. The frame drops a half received request after 1 s.
 
 A client must check version, type, `seq`, the status byte and the exact length of every answer; an answer without a status byte is
-an error, never a success (`web/src/protocol.js` does this for each command).
+an error, never a success. "Done" has nothing after the status byte, the position answered to a DATA block must be exactly the end of
+that block, and every field of INFO that is used must have a possible value (`web/src/protocol.js` does this for each command).
 
-**Status 7** has three reasons: a picture is being drawn (REBOOT, SETTINGS_RESET), an upload is not complete, or a new version is
-still on trial. Until a version has confirmed itself (about a second after a normal start) it changes neither photos nor settings,
-because the previous version may be back in a moment.
+**Status 7** has these reasons: a picture is being drawn, or its end is not recorded yet (REBOOT, SETTINGS_RESET); an upload is not
+complete, or UPLOAD_END names another one than UPLOAD_BEGIN did; or INFO does not say `update: "confirmed"`. Until a version has confirmed
+itself (about a second after a normal start) it changes neither photos nor settings, because the previous version may be back in a
+moment. The same holds while the loader's records about it cannot be read (`"unknown"`).
 
 ## Commands
 | Type | Name | Request | Answer after the status byte |
@@ -50,17 +52,38 @@ because the previous version may be back in a moment.
 | 52 | SETTINGS_RESET | the text `RESET-SETTINGS` | JSON like INFO. Only needed when INFO says `settings_ok: false` |
 | 60 | REBOOT | 0 u8 | |
 
-A photo appears in the list only after UPLOAD_END has succeeded. DATA blocks may be repeated but must not leave gaps.
+A photo appears in the list only after UPLOAD_END has succeeded. DATA blocks may be repeated but must not leave gaps. The number (`id`)
+of a photo is never given to another one, not even when its upload failed or the photo was deleted, except after the index was lost.
 **Exactly once.** `tx` is a number chosen by the sender (1..65535). With `tx`, `crc` and `added`, UPLOAD_END may be repeated when its
 answer got lost: a photo that is already stored is found again, even after a restart, and never stored twice. So a client repeats
-END, and only sends the photo again when END answers 7 ("no upload running").
+END, and only sends the photo again when END answers 7 ("no upload running"). When all answers got lost it has to keep the three numbers
+and ask again with END, first of all, the next time it sees this frame: before it looks at the free space and before it sends the
+photo anew. The page does that as long as it stays open.
 
-**Deleting** first marks the photo in its header, then erases its 32 KiB. CLEAR writes one new, empty index and erases the slots
-afterwards. After a power cut the photo is either still there completely or gone, and the erasing goes on at the next start. INFO
-shows in `erasing` how many slots are left. After CLEAR has been answered no photo comes back; if it fails or the power is cut
+**Deleting** first records in the index that the slot has to be erased, then marks its header and erases its 32 KiB, and reads them back.
+Only a slot that was found blank is free again. CLEAR writes one new, empty index and erases the slots afterwards. After a power cut the
+photo is either still there completely or gone from the list, and the erasing goes on at the next start. INFO shows in `erasing` how many
+slots are left, also those of uploads that failed. After CLEAR has been answered no photo comes back; if it fails or the power is cut
 before the answer, either all photos are still there or none.
 
+**Damaged photos.** When the header of a photo cannot be read, the photo stays in the list with an empty title, its slot is never
+written, and only deleting it or CLEAR ends that. Slots whose content nobody can explain are left alone too. INFO counts both in
+`damaged`, and they are not `free`.
+
 SHOW answers at once; drawing takes about 19 s, during which all other commands work (INFO shows `busy`), except REBOOT.
+
+### Rounds: every photo once before any photo again
+Button, timer and SHOW use the same round, which is kept in the photo index together with the list. `next` shows a photo that has not been
+shown in this round; when all have been shown, a new round begins, never with the photo that was shown last (if there are two or more).
+In order, a round follows the list; with `shuffle` every round is mixed anew by the chip's random numbers.
+- A photo counts as shown when the panel has confirmed the complete refresh and that has been recorded, whoever asked for it (also SHOW with an
+  id, and `previous`). A refresh that failed or was cut off does not count: the photo is drawn again.
+- Several `next` in a row before drawing begins look further ahead; the photos skipped stay in line and come in the same round.
+- An uploaded photo joins the running round, a deleted one leaves it, REORDER begins a new round with the first photo of the new list. Changing
+  `shuffle` mixes or sorts only the photos still to come.
+- `previous` goes back in the photos shown last (up to 16), over restarts too, and does not change the round.
+- The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of
+  a refresh and its record (well under a second), that photo is drawn once more.
 
 ### Settings
 | Key | Values |
@@ -76,10 +99,12 @@ They are stored in flash and survive restarts, empty batteries and updates.
 ### INFO
 `product` ("picpak-family"), `proto`, `fw`, `build` (start of the ELF checksum), `mac`, `width`, `height`, `frame_bytes`,
 `battery_mv` (-1 = unknown), `battery_pct`, `battery_low`, `battery_locked`, `photos`, `slots`, `free`, `store` ("ok", "error"),
-`erasing` (slots still to be erased), `settings_ok`, `update` ("confirmed", "trial"), `shown` (photo id,
-0 = unknown, 4294967294 = info page, 4294967293 = welcome page), `pending`, `busy`, `replacing` (the photo last put on the screen has been deleted, and drawing
-another one has not begun),
-`deferred` (picture changes left out because of the battery), the settings, `next_change_s`
+`damaged`, `erasing` (slots still to be erased), `settings_ok` (they have been read, and the last saving worked), `update` ("confirmed",
+"trial", "unknown"), `shown` (what a completed refresh has put on the screen: photo id, 0 = not known for sure, 4294967294 = info page, 4294967293 =
+welcome page), `pending` (being drawn or still to be drawn; 0 = nothing, 4294967292 = the first photo of the next round), `busy` (being drawn, or its
+end not yet recorded), `replacing` (a deleted photo may still be visible; ends only with a completed refresh), `round` [photos of this round
+that have been shown, photos], `records` (how often the index has been written), `deferred` (picture changes left out because of the battery), `zone`
+[minutes east of UTC, then for each stored clock change UTC seconds, minutes], the settings, `next_change_s`
 (-1 = off), `time`, `uptime_s`, `safe_mode`, `crashes`, `reset`, `wake` (reset, button, timer), `partition`, `heap`,
 `bad_frames`, `panel` (last refresh: `ok`, `count`, times in ms), `off` (switched off for sleeping: `panel`, `imu` = motion sensor
 read back, `imu_id`, `wake` = the chip accepted both wake-up sources), `sleep`: `lines` = USB data lines at the last wake-up (0 = a

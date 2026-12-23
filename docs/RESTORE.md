@@ -2,8 +2,12 @@
 
 Every frame needs the copy (16 MiB, `picpak-original-<address>-<checksum>.bin`, or `stock_backup_1.bin` for the test unit) that was
 saved from **that** frame. Page and command line use the same code. It accepts a copy only if it has the right length, the
-original partition table, both checksums of the original program are right, and the frame's address stands in the serial number
-record of its settings. Whether it is *the* copy of this frame is then decided by comparing it with the frame itself.
+original partition table, both checksums of the original program are right, the frame's address stands in the serial number
+record of its settings, and nothing of our software is in it. Then the question is whether it is *the* copy of this frame:
+- **Before the first installation** all 16 MiB of the frame must be the same as the copy, byte for byte. Then its checksum is written on the frame (the
+  receipt). A receipt that is there is never replaced.
+- **Afterwards**, for repeating an interrupted installation and for going back, only the copy with exactly the checksum in the receipt is accepted.
+- Loader and partition table are never written. If those on the frame are not the ones in the copy, going back is refused.
 
 **Never run `esptool erase-flash`** on these frames. A full chip erase fails half way and leaves the frame half wiped.
 Do not write a copy with plain `esptool` either: it knows nothing about addresses, copies and interruptions. (An earlier edition
@@ -28,14 +32,30 @@ node tools/ppflash.mjs compare backups/AABBCCDDEEFF/stock_backup_1.bin        is
 | Going back, first part (photos area, second program half) | it still starts our software | go back again with the same copy |
 | Going back, last part | it starts the original software, or waits for the computer | go back again with the same copy |
 
-Going back is finished in this order: photo area, the half that is not running, switch-over, the other half, settings, and only then loader and
-partition table if they differ. On a frame that was installed with version 1.0 those two do differ. In the moment they are written, less than a
-second, an interruption leaves a frame that starts nothing. The way out is the next section.
+Going back is finished in this order: photo area, the half that is not running, switch-over, the other half, settings, start records, a
+comparison of everything, and last the receipt. If it is interrupted, the receipt is still there and the same copy is accepted again.
+
+If the *receipt itself* is cut off while it is written during a first installation, nothing else has been changed yet. The original software
+starts, and it may change its own settings; then the old copy is no longer the same as the frame, and the page asks for a new one.
 
 ## If the frame does not react to the computer at all
 The chip's own loader is in ROM and cannot be damaged. Unplug USB, hold the button, plug USB in while holding, and let go after
 two seconds. The frame then waits for the installer: "Check the frame" on the Software page, then choose the copy. It stays
 awake in this state, so do not leave it like that on battery.
+
+## Frames that the installer refuses
+Nothing is erased when there is a doubt. The page then says what is wrong, and somebody has to look at the frame by hand:
+- *Loader or partition table differ from the copy*: a frame installed with our version 1.0, which replaced both. No such frame exists besides the
+  test unit, and that one has its original loader and table again. Version 1.1.0 (commit `1aba9fd`) still has the code that goes back from there.
+- *The records that say which half starts are missing, damaged, contradict each other, or belong to a version still on trial*: let the frame start,
+  wait a minute, try again. An unfinished version is dropped by the loader at the next start. A frame whose records are completely blank
+  (never updated by its maker) is refused too; none of ours was like that, so it has not been tried.
+- *What the frame says about its running program is not what its memory says*: the same.
+
+## An older version of our software
+Version 1.2 keeps its list of photos in a new form and takes over the list of 1.1. Version 1.1 does not know the new form: on the simulated flash it
+still found all photos by their own headers and could add new ones, but their order may be lost. This way back is not offered by the page and was not
+tried on the frame.
 
 ## What our installation changes
 | Area | First installation | Update |
