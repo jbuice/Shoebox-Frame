@@ -229,6 +229,28 @@ void esp_rom_delay_us(uint32_t us) { burn(us); }
 // With SLOWFLASH in the environment every step takes as long as the data sheets of such chips allow at most, at the end of their life: 3 ms to write a page, 0.4 s to erase a sector
 static uint32_t fl_time(uint32_t usual, uint32_t most) { static int slow = -1; if (slow < 0) slow = getenv("SLOWFLASH") != NULL; return slow ? most : usual; }
 
+// What is being written or erased when the power fails, or when something else ends the start, stays as it is at that moment: some of the bits have been done and others not,
+// and some cells are between 0 and 1. So before each command the flash is brought into such a state, and after it into the right one. The chip programs 64 bytes at once.
+#define WEAK (int)(sizeof W->weak / sizeof W->weak[0])
+static uint32_t noise(void) { uint32_t x = W->noise; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return W->noise = x; }      // numbers of its own: whatever else happens by chance stays the same
+static uint32_t some(uint32_t far)     // of 32 bits: none, an eighth, a quarter, half, ... all
+{
+    uint32_t a = noise(), b = noise(), c = noise();
+    return (const uint32_t[]){ 0, a & b & c, a & b, a, a, a | b, a | b | c, UINT32_MAX }[far % 8];
+}
+static int fl_between(uint32_t at, uint32_t n, const uint8_t *data)       // some cells in there, or only one. data: what is being written, NULL = erasing
+{
+    for (int k = 0; k < WEAK; k++) {
+        if (W->weak[k].n) continue;
+        uint32_t len = noise() % 3 ? 1 + noise() % n : 1;
+        W->weak[k].at = at + noise() % (n - len + 1); W->weak[k].n = len;
+        for (uint32_t i = 0; i < 64; i++) W->weak[k].bits[(at + i) % 64] = (uint8_t)noise() & (data ? i < n ? (uint8_t)~data[i] : 0 : 0xFF);
+        return k;
+    }
+    return -1;
+}
+static bool fl_worn(uint32_t at) { return W->worn && at / 4096 == W->worn && W->now >= W->worn_from; }
+
 static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
@@ -239,6 +261,8 @@ static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
         if (change || W->flash[at + W->chance / 8 % n] != 0xFF) W->chance_in = 0;
     }
     memcpy(b, W->flash + at, n);
+    for (int k = 0; k < WEAK; k++) if (W->weak[k].n && W->weak[k].at < at + n && W->weak[k].at + W->weak[k].n > at)
+        for (uint32_t i = W->weak[k].at > at ? W->weak[k].at : at; i < at + n && i < W->weak[k].at + W->weak[k].n; i++) b[i - at] ^= W->weak[k].bits[i % 64] & (uint8_t)noise();
     if (change) b[W->chance / 8 % n] ^= (uint8_t)(1 << W->chance % 8);
     if (cfg && W->now >= W->cfg_from && W->now < W->cfg_to) return ESP_FAIL;
     if (cfg && W->now >= W->gone_from && W->now < W->gone_to) memset(b, 0xFF, n);
@@ -261,13 +285,16 @@ static void fl_command(uint64_t us)
 static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
-    if (W->worn && at / 4096 == W->worn && W->now >= W->worn_from) { fl_command(fl_time(600, 3000)); return ESP_OK; }
-    for (uint32_t o = 0; o < n;) {
-        uint32_t k = 256 - (at + o) % 256; if (k > n - o) k = n - o;
-        for (uint32_t i = 0; i < k / 2; i++) W->flash[at + o + i] &= b[o + i];       // a power cut leaves half of it
+    if (fl_worn(at)) { fl_command(fl_time(600, 3000)); return ESP_OK; }
+    for (uint32_t o = at, end; o < at + n; o = end) {              // 256 bytes at a time, and which 64 of them are being programmed when the power fails is left to chance
+        end = o - o % 256 + 256; if (end > at + n) end = at + n;
+        uint32_t piece = o / 64 + noise() % ((end - 1) / 64 - o / 64 + 1), from = piece * 64 > o ? piece * 64 : o, to = piece * 64 + 64 < end ? piece * 64 + 64 : end, far = noise();
+        for (uint32_t i = o; i < from; i++) W->flash[i] &= b[i - at];
+        for (uint32_t i = from; i < to; i++) W->flash[i] &= b[i - at] | (uint8_t)~some(far);
+        int k = fl_between(from, to - from, b + (from - at));
         fl_command(fl_time(600, 3000));
-        for (uint32_t i = k / 2; i < k; i++) W->flash[at + o + i] &= b[o + i];
-        o += k;
+        if (k >= 0) W->weak[k].n = 0;
+        for (uint32_t i = from; i < end; i++) W->flash[i] &= b[i - at];
     }
     return ESP_OK;
 }
@@ -276,10 +303,14 @@ static esp_err_t fl_erase(uint32_t at, uint32_t n)
     if (at % 4096 || n % 4096) return ESP_ERR_INVALID_ARG;
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
     for (uint32_t s = at; s < at + n; s += 4096) {
-        for (int i = 0; i < 4096; i++) W->flash[s + i] |= (uint8_t)rand();
+        W->wear[s / 4096]++; W->erased++;
+        if (fl_worn(s) && !W->worn_erases) { fl_command(fl_time(35000, 400000)); continue; }
+        uint32_t far = noise(), first = noise() % 4 ? 0 : 1 + noise() % 1024;                   // some chips begin with programming all cells to 0
+        for (uint32_t i = 0, x; i < 1024; i++) { memcpy(&x, W->flash + s + 4 * i, 4); x = first ? i < first ? 0 : x : x | some(far); memcpy(W->flash + s + 4 * i, &x, 4); }
+        fl_between(s, 4096, NULL);
         fl_command(fl_time(35000, 400000));
         memset(W->flash + s, 0xFF, 4096);
-        W->wear[s / 4096]++; W->erased++;
+        for (int k = 0; k < WEAK; k++) if (W->weak[k].n && W->weak[k].at / 4096 == s / 4096) W->weak[k].n = 0;
     }
     return ESP_OK;
 }
@@ -624,7 +655,7 @@ void world_new(void)
     memset(W->flash, 0xFF, sizeof W->flash);
     W->flash[PROGRAM] = 0xE9; world_other("picpak_family");
     for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
-    W->most = 1000; W->mv = 4000; W->ota = ESP_OTA_IMG_VALID; W->reason = ESP_RST_POWERON; W->panel.reset = W->sensing = true; W->panel.screen = UINT32_MAX;
+    W->noise = 2463534242u; W->most = 1000; W->mv = 4000; W->ota = ESP_OTA_IMG_VALID; W->reason = ESP_RST_POWERON; W->panel.reset = W->sensing = true; W->panel.screen = UINT32_MAX;
     computer = NULL;
 }
 

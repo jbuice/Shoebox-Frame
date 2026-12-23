@@ -301,14 +301,15 @@ static void clear_worn(void)
     }
     plug(W->now + SEC, W->now + 2 * SEC, NOTHING); W->cable[0].to = W->now + 500000;
 }
-static void worn(int sector)
+static void worn(int part)
 {
-    begin(60, "interval=0"); W->worn = PHOTOS_OFFSET / 4096 + (uint32_t)sector; W->worn_from = UINT64_MAX; computer = clear_worn; run(2 * DAY); sound();
+    int sector = part % 16;
+    begin(60, "interval=0"); W->worn = PHOTOS_OFFSET / 4096 + (uint32_t)sector; W->worn_erases = part < 16; W->worn_from = UINT64_MAX; computer = clear_worn; run(2 * DAY); sound();
     EXPECT(W->step == 1000, "not cleared");
     uint32_t others = 0; for (int i = 0; i < 16; i++) if (i / 2 != sector / 2 && W->wear[PHOTOS_OFFSET / 4096 + i] > others) others = W->wear[PHOTOS_OFFSET / 4096 + i];
     int left = marks(); EXPECT(!left, "after two days %d slots are not blank, for sector %d of the index is worn out", left, sector);
     EXPECT(W->starts < 60 && others < 60, "%d starts, a sector of the index erased %u times", W->starts, (unsigned)others);
-    if (sector == 15) SAID("  each of the 16 index sectors worn out when everything is deleted, and the cable pulled at once: all of it is erased\n");
+    if (sector == 15) SAID("  each of the 16 index sectors worn out, so that it %s, when everything is deleted, and the cable pulled at once: all of it is erased\n", part < 16 ? "stays blank" : "cannot even be erased");
 }
 // Battery almost empty for two days, somebody presses now and then; then charged elsewhere
 static void lowbatt(int part)
@@ -565,6 +566,65 @@ static void ticket(int part)
     SAID("  asked for photos while headers cannot be read: found, \"cannot say\" or \"no\", and only the truth; new ones are taken; nothing is stored twice\n");
 }
 
+// One bit of the sector that takes the next list is read wrong, so a deletion does not get in there. What the frame says after that holds, also when the bit is read right again on
+// another day: the photos are there, or they are gone. And "Delete all" while a photo is half sent: nothing of that one turns up later
+static int in_list(void) { uint8_t zero[2] = { 0 }; int s = ask(0x20, zero, 2); EXPECT(!s, "LIST says %d", s); return rd16(answer); }
+static void deletes(void)
+{
+    enum { DELETE_ONE = 2, HALF_SENT = 4 };
+    int part = W->own[0];
+    if (W->step >= 1000) { for (int k = 0; k < 2; k++, pause_us(20 * SEC)) EXPECT(in_list() == W->own[1] && shows("\"store\":\"ok\""), "%d photos in the list, there were %d when it was asked before", rd16(answer), W->own[1]); W->step++; return; }
+    load(); if (W->step != photos + 1) return;
+    while (!shows("\"erasing\":0,")) pause_us(SEC);
+    W->step = 1000; pause_us(10 * SEC);
+    if (part == HALF_SENT) {
+        EXPECT(!upload_begin(50) && !upload_data(50) && !ask(0x32, "ERASE-ALL-PHOTOS", 16) && !in_list(), "not deleted");
+        EXPECT(upload_end(50) == 7 && !in_list(), "a photo that was being sent has survived \"Delete all\""); return;
+    }
+    uint32_t best = 0, at = 0; for (uint32_t i = 0; i < 16; i++) { uint32_t g = rd32(W->flash + PHOTOS_OFFSET + i * 4096 + 4); if (g != UINT32_MAX && g > best) { best = g; at = i; } }
+    W->flip = (PHOTOS_OFFSET + ((at / 2 + 1) % 8 * 2 + (uint32_t)part % 2) * 4096 + 1000) * 8; W->flip_stays = true; W->flip_at = W->now;
+    uint8_t id[4]; wr32(id, 2); int s = part < DELETE_ONE ? ask(0x32, "ERASE-ALL-PHOTOS", 16) : ask(0x30, id, 4), after = part < DELETE_ONE ? 0 : photos - 1, n = in_list();
+    EXPECT(s == 6 ? n == after || n == photos : !s && n == after, "status %d, and %d photos in the list", s, n);
+    W->own[1] = (uint8_t)n; pause_us(30 * SEC); EXPECT(in_list() == n && upload_end(4) == (n == photos || part >= DELETE_ONE ? 0 : 7), "another answer after half a minute");
+}
+static void late(int part)
+{
+    begin(4, "interval=0"); W->own[0] = (uint8_t)part; computer = deletes; run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping && W->step == 1000, "it should sleep");
+    W->flip_at = 0; plug(W->now + HOUR, W->now + HOUR + 600 * SEC, COMPUTER); press(W->now + HOUR + 2 * SEC, 200000); run(W->now + HOUR + 900 * SEC); sound(); EXPECT(W->step == 1001, "the frame did not answer");
+    int kept_ = 0; for (int n = 1; n <= 4; n++) kept_ += header_of(n) != NULL;
+    EXPECT(kept_ == W->own[1] && marks() == kept_ && !header_of(50), "%d photos in the flash, %d places in use, but %d in the list", kept_, marks(), W->own[1]);
+    if (part == 4) SAID("  a deletion that does not get into the list at once, and \"Delete all\" while a photo is being sent: what the frame says then holds, also on another day\n");
+}
+// The power fails while the last photo is being stored, and with the next start its header is read wrong. "Is it stored?": "yes", "cannot say", or "no", and then it does not turn up any more
+static void doubts(void)
+{
+    if (W->step < 1000) {
+        load(); if (W->step != photos + 1) return;
+        while (!shows("\"erasing\":0,")) pause_us(SEC);
+        EXPECT(!upload_begin(50) && !upload_data(50), "not taken");
+        W->step = 1000; W->flip = (PHOTOS_OFFSET + 0x10000 + (uint32_t)photos * 0x8000 + 0x7800 + 41) * 8 + 1; W->flip_stays = true; W->cut_at = W->flip_at = W->now + 1000 + W->own[0] * 12000ull;
+        W->own[1] = upload_end(50) == 0; return;              // "yes" before the cut?
+    }
+    if (W->step == 1000 && W->now > W->cut_at) {
+        int s = upload_end(50), n = in_list();
+        EXPECT(s == 0 || s == 7 || s == 10, "status %d", s);
+        EXPECT(n == photos + (s == 0) && (!W->own[1] || s == 0), "status %d, %d photos in the list, and before the cut the answer was %s", s, n, W->own[1] ? "yes" : "still open");
+        W->own[2] = (uint8_t)s; W->step = 1001; W->flip_at = 0; W->reset_at = W->now + 2 * SEC; return;
+    }
+    if (W->step == 1001) {
+        int n = in_list(), s = W->own[2];
+        EXPECT(s == 10 || n == photos + (s == 0), "status %d, and after the next start there are %d photos", s, n);
+        s = upload_end(50); EXPECT(s == (n > photos ? 0 : 7), "status %d, and %d photos", s, n);
+        if (s) EXPECT(!upload(50), "it is not taken");
+        EXPECT(in_list() == photos + 1, "%d photos after it was sent once more", rd16(answer)); W->step = 1002;
+    }
+}
+static void doubt(int part)
+{
+    begin(3, "interval=0"); W->own[0] = (uint8_t)part; computer = doubts; run(900 * SEC); sound(); EXPECT(W->step == 1002, "moment %d: the frame did not answer (step %d)", part, W->step);
+    if (part == 23) SAID("  the power fails at 24 moments while a photo is being stored, then its header is read wrong: \"yes\", \"cannot say\", or \"no\", and that holds. It is never there twice\n");
+}
+
 // A new version takes over from the one before, in the middle of a round: the photos, their order, which of them have had their turn, what is on the screen, the settings, and
 // what is still to be erased. With WORLD=FILE in the environment the first half is run by an older program, which leaves the frame in FILE as it is then, and the second half
 // by this one (tests/migration.sh).
@@ -632,9 +692,9 @@ static void update(int part)
 }
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
-    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "dip", dip, 3 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 16 },
+    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "dip", dip, 3 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 32 },
     { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
-    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
+    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "late", late, 5 }, { "doubt", doubt, 24 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 200
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.

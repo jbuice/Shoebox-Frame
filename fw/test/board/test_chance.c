@@ -194,9 +194,15 @@ static void plan(uint32_t seed, const char *kinds)
     window('g', 8, &W->gone_from, &W->gone_to, 60 * SEC, DAY);                       // the settings look erased
     uint64_t old = span(0, TROUBLE); uint32_t sector = pick(16 + CFG_SIZE / 4096);
     if (may('w', 4)) {                                         // a sector of the photo index or of the settings takes nothing any more, for good
-        W->worn = sector < 16 ? PHOTOS_OFFSET / 4096 + sector : CFG_OFFSET / 4096 + sector - 16; W->worn_from = old;
-        if (W->verbose) printf("  sector %u of the %s is worn out from %.0f s on\n", (unsigned)(sector < 16 ? sector : sector - 16), sector < 16 ? "index" : "settings", old / 1e6);
+        W->worn = sector < 16 ? PHOTOS_OFFSET / 4096 + sector : CFG_OFFSET / 4096 + sector - 16; W->worn_from = old; W->worn_erases = old % 2;
+        if (W->verbose) printf("  sector %u of the %s is worn out from %.0f s on%s\n", (unsigned)(sector < 16 ? sector : sector - 16), sector < 16 ? "index" : "settings", old / 1e6, W->worn_erases ? ", but can be erased" : "");
     }
+    // the same once more, for those that came still later: a bit of the settings has changed for good; and how exactly the slow clock runs. (And what a blow leaves behind in the flash)
+    O->rnd = seed * 3266489917u + 5; pick(2); pick(2);
+    when = span(0, TROUBLE); bit = pick(1u << 30);
+    if (may('k', 4) && !W->chance_in) { W->chance_in = 4; W->chance = bit; W->chance_at = when; }
+    W->ppm = (int)pick(6001) - 3000;
+    W->noise = seed * 668265263u | 1;
     O->rnd = kept;
     press(TROUBLE + HOUR + 300 * SEC, 200000);                 // and once more: if the button could not be switched on for the last sleep, the frame notices within an hour that it can again
 }
@@ -317,7 +323,8 @@ static void one(uint32_t seed, const char *kinds)
     sum_t a = sum(ALONE, TROUBLE), b = sum(from, end);
     int got = pictures(from, end), want = O->interval ? (int)(quiet / SEC / O->interval) : 0;
     bool settings_sure = !*O->maybe;
-    if (sure > 1 && settings_sure) EXPECT(got >= want - 1 && got <= want + 1, "%d pictures in the quiet time instead of %d", got, want);
+    int more = 1 + want * 3 / 1000;                             // for a clock that is not exact
+    if (sure > 1 && settings_sure) EXPECT(got >= want - more && got <= want + more, "%d pictures in the quiet time instead of %d", got, want);
     EXPECT(b.longest < 25, "awake for %.1f s in the quiet time", b.longest);
     double day[15] = { 0 }, worst = 0;
     for (int i = 0; i < W->starts; i++) if (W->start[i].at < TROUBLE) day[W->start[i].at / DAY] += W->start[i].alone / 1e6;
@@ -328,7 +335,7 @@ static void one(uint32_t seed, const char *kinds)
 }
 int main(int n, char **v)
 {
-    int bad = 0, k = 1; const char *kinds = "crxbhtpslaufgw";
+    int bad = 0, k = 1; const char *kinds = "crxbhtpslaufgwk";
     if (k < n && !strcmp(v[k], "-v")) { verbose = true; k++; }
     if (k + 1 < n && !strcmp(v[k], "-only")) { kinds = v[k + 1]; k += 2; }
     uint32_t from = k < n ? (uint32_t)atoi(v[k]) : 1, to = k + 1 < n ? (uint32_t)atoi(v[k + 1]) : from;

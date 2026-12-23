@@ -38,6 +38,7 @@ typedef struct {
     uint32_t bad_photo;                // ... the picture with this number cannot be read
     uint64_t cfg_from, cfg_to;         // ... and in this time no byte of the settings
     uint32_t worn; uint64_t worn_from; // this sector of the flash chip (its number, 0 = none) takes nothing any more from then on, and nobody says so
+    bool worn_erases;                  // ... but it can still be erased. If not, it keeps what it holds
     uint64_t gone_from, gone_to;       // in this time the settings look erased: every byte reads FF, and nobody says that this is wrong
     uint64_t flip_at; uint32_t flip;   // one wrong bit (its number in the flash chip): at the next read of this place after that time ...
     bool flip_stays;                   // ... or at every read
@@ -61,6 +62,8 @@ typedef struct {
     int ota;                           // state of the running version in the loader's records; PENDING_VERIFY = on trial: a second start is one too many
     bool no_records;                   // the loader's records cannot be read
     int step;                          // for the computer's part of a story: survives restarts of the frame
+    // what was being written or erased in the flash when a start ended: cells between 0 and 1, which say something else at each reading, until the sector has been erased
+    struct { uint32_t at, n; uint8_t bits[64]; } weak[16]; uint32_t noise;
     // the panel lives on when the chip restarts
     struct { bool reset, asleep, powered, hung, dc; uint64_t busy, done; uint32_t data, screen; uint8_t cmd; uint32_t got; } panel;
     // what has been seen
