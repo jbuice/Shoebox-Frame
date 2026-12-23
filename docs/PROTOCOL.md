@@ -134,7 +134,7 @@ end not yet recorded), `replacing` (a deleted photo may still be visible; ends o
 that have been shown, photos], `records` (how often the index has been written), `deferred` (picture changes left out because of the battery), `zone`
 [minutes east of UTC, then for each stored clock change UTC seconds, minutes], the settings, `next_change_s`
 (-1 = off), `time`, `uptime_s`, `safe_mode`, `crashes`, `reset`, `wake` (reset, button, timer), `partition`, `heap`,
-`bad_frames`, `panel` (last refresh: `ok`, `count`, times in ms), `off` (switched off for sleeping: `panel`, `imu` = motion sensor
+`bad_frames`, `panel` (last refresh: `ok`, `count`, times in ms; `ever` = there was one since the power came on, `rev` = what the panel says about its version), `off` (switched off for sleeping: `panel`, `imu` = motion sensor
 read back, `imu_id`, `wake` = the chip accepted both wake-up sources), `sleep`: `lines` = USB data lines at the last wake-up (0 = a
 computer holds them low), `lines_driven` = the same with the chip's own pull-up on, `check_us`, `boot_ms`, `wakes`, `arm_fails` = sleeps in a row for which the button or the timer could not be switched on as a wake-up source; `cal_sleep`,
 `cal_cold`, `fix_ms` = clock correction (`fw/main/clock_core.h`); `log` = the last six waking periods, newest first, each

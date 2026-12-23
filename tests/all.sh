@@ -37,8 +37,12 @@ go simulated-device-4.txt     python3 tests/simulated.py -release release storag
 go simulated-device-5.txt     python3 tests/simulated.py gate miss arming hangs damaged
 go simulated-device-6.txt     python3 tests/simulated.py endless shortwakes
 go page-on-board-1.txt        env PY="$PWD/tests/simulated_bridge.py" node web/test/browser/device.mjs photos
+go page-on-chip.txt           tests/simulated_cycle.sh
+go owner-on-board.txt         python3 tests/test_owner.py
+for p in updates original_0 original_1; do go "interrupted-on-chip-$p.txt" python3 tests/test_interrupted.py $p; done
 go page-on-board-2.txt        node web/test/browser/board.mjs calm lost settings
 go page-on-board-3.txt        node web/test/browser/board.mjs picture cable erase
+go page-on-board-4.txt        env SLOWFLASH=1 node web/test/browser/board.mjs lost
 go migration.txt              tests/migration.sh
 go board-stories.txt          stories
 go host-tests.txt             bash fw/test/run.sh

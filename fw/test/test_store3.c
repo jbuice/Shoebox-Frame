@@ -34,24 +34,28 @@ static const struct { uint8_t op, a; } PLAN[] = {
 static const char *NAME[] = { "add", "delete", "clear", "reorder", "draw", "drawn", "failed", "cut off", "mix", "scrub", "note" };
 static uint32_t seed_at(int k) { return 100 + (uint32_t)k; }
 
+// What step k makes of the list. made: the id of the photo that it adds
+static int which(int k, const list_t *l) { return PLAN[k].a % (l->n ? l->n : 1); }
+static void apply(int k, list_t *l, uint32_t made)
+{
+    list_t old = *l;
+    if (PLAN[k].op == ADD) in_list(l, made, seed_at(k));
+    if (PLAN[k].op == DEL) out_of_list(l, which(k, l));
+    if (PLAN[k].op == CLEAR) l->n = 0;
+    for (int i = 0; PLAN[k].op == TURN && i < l->n; i++) { l->id[i] = old.id[l->n - 1 - i]; l->seed[i] = old.seed[l->n - 1 - i]; }
+}
 // One step. If it is reported as done, the list changes as well.
 static st_err_t step(store_t *x, int k, list_t *l)
 {
-    int a = PLAN[k].a % (l->n ? l->n : 1);
+    int a = which(k, l);
     st_err_t e = ST_OK;
-    uint32_t id, ids[SLOTS];
+    uint32_t id = 0, ids[SLOTS];
     st_meta_t m = meta(seed_at(k));
     switch (PLAN[k].op) {
-    case ADD:
-        m.tx = (uint16_t)(k + 1);
-        if (!(e = st_add(x, &m, frame(seed_at(k)), &id))) in_list(l, id, seed_at(k));
-        break;
-    case DEL: if (!(e = st_delete(x, l->id[a]))) out_of_list(l, a); break;
-    case CLEAR: if (!(e = st_clear(x))) l->n = 0; break;
-    case TURN:
-        for (int i = 0; i < l->n; i++) ids[i] = l->id[l->n - 1 - i];
-        if (!(e = st_reorder(x, ids, (uint32_t)l->n))) { list_t old = *l; for (int i = 0; i < l->n; i++) { l->id[i] = old.id[l->n - 1 - i]; l->seed[i] = old.seed[l->n - 1 - i]; } }
-        break;
+    case ADD: m.tx = (uint16_t)(k + 1); e = st_add(x, &m, frame(seed_at(k)), &id); break;
+    case DEL: e = st_delete(x, l->id[a]); break;
+    case CLEAR: e = st_clear(x); break;
+    case TURN: for (int i = 0; i < l->n; i++) ids[i] = l->id[l->n - 1 - i]; e = st_reorder(x, ids, (uint32_t)l->n); break;
     case BEGIN: e = st_draw_begin(x, l->n ? l->id[a] : SHOWN_WELCOME, HOW_SHOW); break;
     case DONE: case FAILED: e = st_draw_end(x, PLAN[k].op == DONE); break;
     case POWER: e = st_draw_cut(x, CUT_POWER); break;
@@ -59,6 +63,7 @@ static st_err_t step(store_t *x, int k, list_t *l)
     case SCRUB: e = st_scrub_step(x); break;
     case NOTE: e = st_checkpoint(x); break;
     }
+    if (!e) apply(k, l, id);
     if (x->ready && x->next_id > top + 1) top = x->next_id - 1;
     return e;
 }
@@ -143,9 +148,9 @@ static void part_damage(int from, int to)
             if (d == D_MIDDLE || d == D_ZERO) {
                 // it is put right with the first step, before anything is erased. Then the other copy may go, too.
                 long e = erase_calls;
-                assert(!st_scrub_step(&t) && erase_calls == e + 2 && !t.thin);
+                assert(!st_scrub_step(&t) && erase_calls == e + (first ? 16 : 2) && !t.thin && !t.fill);
                 damage(a + !copy, d);
-                assert(st_mount(&t, &FL) == ST_OK && is_list(&t, &L) && !t.thin);
+                assert(st_mount(&t, &FL) == ST_OK && is_list(&t, &L) && (first || !t.thin));
             }
             back();
             one++;
@@ -307,12 +312,397 @@ static void part_weak(int from, int to)
     printf("  steps %d to %d: %ld power cuts with one copy, or an old record, damaged before: done or not done, never lost\n", from, to < STEPS ? to - 1 : STEPS - 1, runs);
 }
 
+// ---- indexes of versions 1.0 to 1.2, built here from their description ----
+static struct { uint32_t magic, seq, next_id, count, ids[ST_MAX_SLOTS], crc; } o1;
+static struct { uint32_t magic, seq, next_id, count, next_seq, floor_id; uint16_t cursor, flags; uint32_t ids[ST_MAX_SLOTS], crc; } o2;
+static struct {
+    uint32_t magic, seq, next_id, next_seq;
+    uint16_t count, seen, cursor, flags;
+    uint32_t alloc_id;
+    uint16_t alloc_slot, hist_len;
+    uint32_t shown, photo, flight;
+    uint8_t draw, how, replace, cut_off;
+    uint16_t hist[16];
+    uint32_t id[ST_MAX_SLOTS];
+    uint8_t state[ST_MAX_SLOTS / 2];
+    uint16_t order[ST_MAX_SLOTS], round[ST_MAX_SLOTS], pad;
+    uint32_t crc;
+} o3;
+static uint32_t old_size(int version) { return version == 1 ? sizeof o1 : version == 2 ? sizeof o2 : sizeof o3; }
+static const uint8_t *old_record(int version, uint32_t seq, const list_t *l)         // the photo with id x lies in slot x - 1
+{
+    memset(&o1, 0, sizeof o1); memset(&o2, 0, sizeof o2); memset(&o3, 0, sizeof o3);
+    o1.magic = 0x31495050; o2.magic = 0x32495050; o3.magic = 0x33495050;
+    o1.seq = o2.seq = o3.seq = seq;
+    o1.next_id = o2.next_id = o3.next_id = top + 1;
+    o1.count = o2.count = (uint32_t)l->n; o3.count = (uint16_t)l->n;
+    o2.next_seq = o3.next_seq = top + 1;
+    o2.cursor = o3.cursor = (uint16_t)(top - 1);
+    o3.alloc_slot = 0xFFFF;
+    o3.flags = 1;                                             // random order
+    o3.seen = 2; o3.hist_len = 1; o3.shown = o3.photo = l->id[1];
+    o3.hist[0] = (uint16_t)(l->id[1] - 1);
+    for (int i = 0; i < SLOTS; i++) o3.state[i / 2] |= (uint8_t)((i < (int)top ? SL_BLANK : SL_FOREIGN) << (i % 2 * 4));
+    for (int i = 0; i < l->n; i++) {
+        uint16_t slot = (uint16_t)(l->id[i] - 1);
+        o1.ids[i] = o2.ids[i] = o3.id[slot] = l->id[i];
+        o3.state[slot / 2] = (uint8_t)((o3.state[slot / 2] & (slot % 2 ? 15 : 240)) | SL_LIVE << (slot % 2 * 4));
+        o3.order[i] = slot;
+        o3.round[l->n - 1 - i] = slot;
+    }
+    o1.crc = crc32_update(0, &o1, sizeof o1 - 4); o2.crc = crc32_update(0, &o2, sizeof o2 - 4); o3.crc = crc32_update(0, &o3, sizeof o3 - 4);
+    return version == 1 ? (uint8_t *)&o1 : version == 2 ? (uint8_t *)&o2 : (uint8_t *)&o3;
+}
+static void old_write(int version, uint32_t seq, const list_t *l)
+{
+    uint8_t *at = mem + (seq - 1) % 16 * ST_SECTOR;
+    memset(at, 0xFF, ST_SECTOR);
+    memcpy(at, old_record(version, seq, l), old_size(version));
+}
+// A frame that has been working with an older version: n records, the last one about the deletion of photo 2. B = the list before it, A = L = after it
+static void old_frame(int version, uint32_t n, bool deleted)
+{
+    from_the_start();
+    for (uint32_t i = 1; i <= 6; i++) { st_meta_t m = meta(i); uint32_t id; assert(!st_add(&s, &m, frame(i), &id) && id == i); }
+    top = 6;
+    memset(&A, 0, sizeof A); memset(&B, 0, sizeof B);
+    static const uint32_t ORDER[] = { 4, 1, 2, 6, 3, 5 };
+    for (int i = 0; i < 6; i++) { in_list(&B, ORDER[i], ORDER[i]); if (ORDER[i] != 2) in_list(&A, ORDER[i], ORDER[i]); }
+    if (deleted) memset(mem + ST_INDEX_BYTES + ST_SLOT_BYTES, 0xFF, ST_SLOT_BYTES);
+    memset(mem, 0xFF, ST_INDEX_BYTES);
+    for (uint32_t k = n > 16 ? n - 15 : 1; k < n; k++) old_write(version, k, &B);
+    if (deleted) old_write(version, n, &A);
+    L = deleted ? A : B;
+}
+static bool as_before(int version, const store_t *x)          // everything that the old record knew
+{
+    if (x->first != (version < 3) || x->next_id != top + 1 || x->last_slot != (int)top - 1) return false;
+    if (version < 3) return x->seen == 0 && !x->shuffle && !memcmp(x->round, x->order, x->count * sizeof x->order[0]);
+    for (int i = 0; i < x->count; i++) if (x->round[i] != o3.round[i]) return false;
+    return x->seen == 2 && x->shuffle && x->hist_len == 1 && x->hist[0] == o3.hist[0] && x->glass.shown == o3.shown && x->glass.photo == o3.photo && x->glass.n_maybe == 1 && x->glass.maybe[0] == o3.shown;
+}
+static void part_old(int version)
+{
+    long flips = 0, cut = 0, torn = 0, hits = 0;
+    static const uint32_t RECORDS[] = { 1, 2, 7, 15, 16, 17, 32, 33 };
+    for (unsigned r = 0; r < sizeof RECORDS / sizeof RECORDS[0]; r++) {
+        uint32_t n = RECORDS[r], at = (n - 1) % 16 * ST_SECTOR;
+        old_frame(version, n, true);
+        assert(!st_mount(&t, &FL) && is_list(&t, &L) && as_before(version, &t));
+        keep();
+        // one wrong bit anywhere in the newest record: noticed. In its CRC: harmless
+        for (uint32_t i = r % 4; i < old_size(version); i += n == 1 || n == 17 ? 1 : 4) {
+            mem[at + i] ^= (uint8_t)(1 << rand() % 8);
+            st_err_t e = st_mount(&t, &FL);
+            if (i >= old_size(version) - 4) assert(!e && is_list(&t, &L)); else assert(e == ST_ERR_LOST);
+            mem[at + i] = snap[at + i];
+            flips++;
+        }
+        // the first change, cut off anywhere: the first record goes into all pairs. With one more damaged sector: the same, or lost
+        static const uint8_t FIRST[] = { NOTE, DEL, BEGIN, ADD };
+        int k = 0;
+        while (PLAN[k].op != FIRST[r % 4] || (PLAN[k].op == NOTE && k)) k++;
+        A = B = L;
+        uint32_t made = top + 1;
+        { list_t l = L; assert(!st_mount(&t, &FL) && !step(&t, k, &l)); if (PLAN[k].op != ADD) B = l; back(); }
+        find_points(k);
+        for (int i = (int)r % 5; i < n_points; i += 5) {
+            cut_step(k, points[i]);
+            assert(before_or_after(&t, k, made));
+            memcpy(snap2, mem, SIZE);
+            for (int x = i % 3; x < 16; x += 3) {
+                memcpy(mem, snap2, SIZE);
+                damage(x, D_MIDDLE);
+                st_err_t e = st_mount(&t, &FL);
+                assert(e == ST_ERR_LOST || (!e && before_or_after(&t, k, made)));
+                hits++;
+            }
+            memcpy(mem, snap2, SIZE);
+            assert(!st_mount(&t, &FL));
+            work_off(&t);
+            assert(before_or_after(&t, k, made) && !t.fill);
+            assert(!st_mount(&t, &FL) && before_or_after(&t, k, made));
+            for (int j = 0; j < 16; j++) assert(memcmp(mem + j * ST_SECTOR, "PPI", 3) || mem[j * ST_SECTOR + 3] == '4');       // nothing of the old version is left
+            cut++;
+        }
+        // the old version was cut off while it wrote the last record: then the one before counts, and photo 2 is still there. That is no loss
+        if (n < 2) continue;
+        old_frame(version, n, false);
+        assert(!st_mount(&t, &FL) && is_list(&t, &L));
+        keep();
+        const uint8_t *rec = old_record(version, n, &A);
+        for (uint32_t i = 0; i < old_size(version); i += i + 16 >= old_size(version) || i < 16 ? 1 : 61) {
+            memset(mem + at, 0xFF, ST_SECTOR);
+            memcpy(mem + at, rec, i);
+            mem[at + i] = rec[i] | (uint8_t)rand();                                                   // half programmed
+            if (mem[at + i] == rec[i] && i + 1 == old_size(version)) continue;                       // or completely, after all
+            st_err_t e = st_mount(&t, &FL);
+            assert(!e && (is_list(&t, &L) || i + 1 == old_size(version)));
+            torn++;
+        }
+        for (int i = 0; i < 100; i++) {                                                               // or while it erased the sector
+            back();
+            for (int j = 0; j < ST_SECTOR; j++) for (int b = 0; b < 8; b++) if (rand() % 100 <= i) mem[at + (uint32_t)j] |= (uint8_t)(1 << b);
+            assert(!st_mount(&t, &FL) && is_list(&t, &L));
+            torn++;
+        }
+    }
+    printf("  version 1.%d: list, round and screen are taken over; %ld single wrong bits in the newest record noticed; %ld power cuts during the change, %ld times with a damaged sector; %ld records or erasings that the old version did not finish: no loss\n",
+           version - 1, flips, cut, hits, torn);
+}
+
+// Version 1.0 wrote no index before the first deletion or new order. And a frame whose index has gone completely must not look like that, if somebody knows that there was one
+static void part_none(void)
+{
+    from_the_start();
+    for (uint32_t i = 1; i <= 5; i++) { st_meta_t m = meta(i); uint32_t id; assert(!st_add(&s, &m, frame(i), &id)); in_list(&L, i, i); }
+    top = 5;
+    memset(mem, 0xFF, ST_INDEX_BYTES);
+    memset(mem + ST_INDEX_BYTES + ST_SLOT_BYTES + ST_HDR_OFF + 100, 0, 4);                             // photo 2 was deleted: version 1.0 only marked it
+    out_of_list(&L, 1);
+    assert(!st_mount(&t, &FL) && is_list(&t, &L) && t.to_scrub == 1 && t.first && t.next_id == 6);
+    keep();
+    A = B = L;
+    find_points(0);
+    for (int i = 0; i < n_points; i += 3) { cut_step(0, points[i]); assert(is_list(&t, &A)); work_off(&t); assert(is_list(&t, &A) && slot_blank(1)); }
+    st_flash_t known = FL;
+    known.used = true;
+    back();
+    assert(st_mount(&t, &known) == ST_ERR_LOST);
+    memset(mem, 0xFF, SIZE);                                  // also without any photo: something was here
+    assert(st_mount(&t, &known) == ST_ERR_LOST && !st_mount(&t, &FL) && !t.count);
+    for (int kind = D_MAGIC; kind <= D_BITS; kind++) {        // or if a damaged record can be found
+        from_the_start();
+        for (int k = 0; k < 3; k++) assert(!step(&s, k, &L));
+        for (int i = 0; i < 16; i++) damage(i, kind == D_LAST ? D_MIDDLE : kind);
+        st_err_t e = st_mount(&t, &FL);
+        assert(kind == D_CRC ? !e : e == ST_ERR_LOST);
+    }
+    puts("  no index: the photos of version 1.0 are listed by their headers, a deleted one is erased. If there has been an index: lost, with photos or without");
+}
+
+// ---- deleting everything, also when the list is lost ----
+static void part_over(int from, int to)
+{
+    static const char *WHAT[] = { "in order", "lost", "version 1.0", "version 1.1", "version 1.2", "lost, version 1.2", "headers only" };
+    st_flash_t f = FL;
+    f.used = true;
+    for (int what = from; what < 7 && what < to; what++) {
+        long runs = 0;
+        if (what >= 2 && what <= 5) old_frame(what > 3 ? 3 : what - 1, 20, true);
+        else { from_the_start(); for (int k = 0; k < 20; k++) assert(!step(&s, k, &L)); }
+        if (what == 1) { damage(s.index_sector & ~1, D_ZERO); damage(s.index_sector | 1, D_MIDDLE); }
+        if (what == 5) damage(19 % 16, D_MIDDLE);
+        if (what == 6) memset(mem, 0xFF, ST_INDEX_BYTES);
+        st_err_t was = st_mount(&t, &f);
+        assert(was == (what == 1 || what >= 5 ? ST_ERR_LOST : ST_OK) && (was || is_list(&t, &L)));
+        uint32_t used = top;
+        keep();
+        sim_spent = sim_marks = 0;
+        assert(!st_start_over(&t, &f));
+        n_points = cut_points(points, 8000);
+        for (int i = 0; i <= n_points; i += 2) {
+            back();
+            sim_erased = rand() % 101;
+            budget = i < n_points ? points[i] : -1;
+            st_err_t e = st_start_over(&t, &f);
+            assert((e == ST_OK) == !dead && t.ready == !e);
+            budget = -1; dead = false;
+            bool done = !e;
+            e = st_mount(&t, &f);
+            if (!done && (e || t.count)) { assert(e == was && (e || is_list(&t, &L))); assert(!st_start_over(&t, &f)); }         // it had not begun
+            assert(!t.count && t.to_scrub == SLOTS && t.glass.replace && t.next_id > used && !t.damaged && !st_foreign(&t));
+            // now and then the newest record is destroyed while the photos are being erased: lost, but nothing comes back
+            for (int n = 0; st_has_work(&t); n++) {
+                assert(!st_scrub_step(&t));
+                assert(n < 60);
+                if (rand() % 8) continue;
+                memcpy(snap2, mem, SIZE);
+                damage(t.index_sector & ~1, D_ZERO); damage(t.index_sector | 1, rand() % 2 ? D_ZERO : D_MIDDLE);
+                e = st_mount(&t, &f);
+                assert(e == ST_ERR_LOST || (!e && !t.count));
+                memcpy(mem, snap2, SIZE);
+                assert(!st_mount(&t, &f) && !t.count);
+            }
+            for (int k = 0; k < SLOTS; k++) assert(slot_blank(k));
+            st_meta_t m = meta(5); uint32_t id;
+            assert(!st_add(&t, &m, frame(5), &id) && id > used && !st_mount(&t, &f) && t.count == 1);
+            runs++;
+        }
+        printf("  delete everything, %s: %ld power cuts: not begun or empty for good, everything gets erased, no number is used again\n", WHAT[what], runs);
+    }
+}
+
+// ---- worn out sectors ----
+// Like main.c: after an error the store is mounted again, and then the next change comes. How many errors have there been?
+static int insist(store_t *x, int k, list_t *l)
+{
+    for (int i = 0; ; i++) {
+        uint32_t made = x->next_id;
+        if (!step(x, k, l)) return i;
+        if (!x->suspect) { assert(PLAN[k].op == DEL && st_index_of(x, l->id[which(k, l)]) < 0); apply(k, l, 0); return i + 1; }        // only its slot cannot be erased
+        assert(st_mount(x, &FL) == ST_OK && "an error became a loss");
+        list_t after = *l;
+        apply(k, &after, made);
+        if (is_list(x, &after)) { *l = after; return i + 1; }        // it had happened all the same
+        assert(is_list(x, l));
+        assert(i < 16 && "it never recovers");                       // each sector may cost one error
+    }
+}
+static int finish_work(store_t *x)
+{
+    int errors = 0;
+    for (int n = 0; st_has_work(x); n++) { if (st_scrub_step(x)) { errors++; assert(!st_mount(x, &FL)); } assert(n < 80 && "it never ends"); }
+    return errors;
+}
+// The whole plan with these sectors worn out from step `since` on
+static int whole_plan(int since, int kind, uint32_t sectors)
+{
+    int errors = 0;
+    from_the_start();
+    for (int k = 0; k < STEPS; k++) {
+        if (k == since) for (int i = 0; i < 16; i++) if (sectors >> i & 1) sim_worn[i] = (uint8_t)kind;
+        errors += insist(&s, k, &L);
+        assert(is_list(&s, &L));
+        if (k % 5 == 0) assert(!st_mount(&s, &FL) && is_list(&s, &L));
+    }
+    return errors;
+}
+static int out_of_use(void) { int n = 0; for (int p = 0; p < 8; p++) n += s.bad >> p & 1; return n; }
+static void part_worn(void)
+{
+    static const char *HOW[] = { "", "cannot be erased", "is not erased and does not say so", "cannot be written", "has a byte that stays 0" };
+    for (int kind = WORN_ERASE; kind < WORN_KINDS; kind++) {
+        int most = 0;
+        for (int x = 0; x < 16; x++) {
+            int e = whole_plan((x + kind) % 9, kind, 1u << x);
+            if (e > most) most = e;
+            assert(e >= 1 && e <= 2 && s.bad == 1 << x / 2);
+            // out of use means: not one more erasing
+            uint32_t was = erases[x] + erases[x ^ 1];
+            long calls = erase_calls;
+            for (int i = 0; i < 40; i++) assert(!st_set_shuffle(&s, !s.shuffle));
+            assert(erase_calls == calls + 80 && erases[x] + erases[x ^ 1] == was);
+            // and the rule about lost lists still holds
+            keep();
+            damage(s.index_sector & ~1, D_ZERO);
+            assert(!st_mount(&t, &FL) && is_list(&t, &L));
+            damage(s.index_sector | 1, D_ZERO);
+            assert(st_mount(&t, &FL) == ST_ERR_LOST);
+            // starting over gives it another chance
+            assert(!st_start_over(&t, &FL) && !t.count && finish_work(&t) <= 2 && !st_mount(&t, &FL) && !t.count && !t.to_scrub);
+        }
+        printf("  each of the 16 index sectors once, one that %s: %d errors at most, then its pair is out of use and everything goes on\n", HOW[kind], most);
+    }
+    int runs = 0, few = 0;
+    for (int r = 0; r < 60; r++) {                            // several of them
+        srand((unsigned)r);
+        uint32_t sectors = 0;
+        int n = 2 + rand() % 7, pairs = 0;
+        while (n--) sectors |= 1u << rand() % 16;
+        for (int p = 0; p < 8; p++) pairs += (sectors >> 2 * p & 3) != 0;
+        if (pairs > 6) { few++; continue; }                   // two pairs have to remain
+        int since = rand() % 30, kind = 1 + rand() % (WORN_KINDS - 1);
+        whole_plan(since, kind, sectors);
+        for (int i = 0; i < 30; i++) if (st_set_shuffle(&s, !s.shuffle)) assert(!st_mount(&s, &FL) && is_list(&s, &L));
+        assert(out_of_use() == pairs);
+        keep();
+        damage(s.index_sector & ~1, D_ZERO); damage(s.index_sector | 1, D_ZERO);
+        assert(st_mount(&t, &FL) == ST_ERR_LOST);
+        runs++;
+    }
+    // more than that: no change is possible any more, but the list stays, whatever is tried
+    from_the_start();
+    for (int k = 0; k < 9; k++) assert(!step(&s, k, &L));
+    for (int i = 0; i < 16; i++) sim_worn[i] = WORN_ERASE;
+    for (int i = 0; i < 40; i++) { assert(st_delete(&s, L.id[0]) != ST_OK); assert(!st_mount(&s, &FL) && is_list(&s, &L)); }
+    printf("  %d times two to eight of them: the same. All of them: no change is possible, and nothing is lost\n", runs);
+    assert(runs > 40 && few < 20);
+
+    // the power fails while a pair is taken out of use
+    long cut = 0;
+    for (int kind = WORN_ERASE; kind < WORN_KINDS; kind++) for (int k = 5; k < STEPS; k += 6) {
+        from_the_start();
+        for (int i = 0; i < k; i++) assert(!step(&s, i, &L));
+        assert(!st_mount(&s, &FL));
+        int x = (s.index_sector / 2 + 1) % 8 * 2;             // the next one to be written
+        A = B = L;
+        uint32_t made = s.next_id;
+        apply(k, &B, made);
+        keep();
+        for (int i = -1; i < n_points; i += 3) {
+            back();
+            memset(sim_worn, 0, sizeof sim_worn);
+            sim_worn[x] = (uint8_t)kind;
+            assert(!st_mount(&t, &FL));
+            list_t l = L;
+            if (step(&t, k, &l)) { assert(!st_mount(&t, &FL)); l = L; }
+            sim_spent = sim_marks = 0;
+            if (i >= 0) budget = points[i];
+            st_err_t e = is_list(&t, &L) ? step(&t, k, &l) : ST_OK;
+            if (i < 0) {
+                if (PLAN[k].op == SCRUB && !t.bad) break;     // it has only erased a slot
+                assert(!e && t.bad == 1 << x / 2);
+                n_points = cut_points(points, 8000);
+                i = k % 3 - 1;
+            }
+            budget = -1; dead = false;
+            assert(!st_mount(&t, &FL) && (is_list(&t, &A) || is_list(&t, &B)));
+            finish_work(&t);
+            assert(!st_mount(&t, &FL) && (is_list(&t, &A) || is_list(&t, &B)));
+            cut++;
+        }
+    }
+    printf("  %ld power cuts while a pair is taken out of use: done or not done, never lost\n", cut);
+}
+
+// ---- short waking periods ----
+// Many deleted photos, and each time there is only time for one step, without anything written down before sleeping
+static void part_short(void)
+{
+    for (int how = 0; how < 4; how++) {
+        from_the_start();
+        for (int i = 0; i < SLOTS; i++) { st_meta_t m = meta((uint32_t)i); assert(!st_add(&s, &m, frame((uint32_t)i), NULL)); }
+        assert(!st_clear(&s) && s.to_scrub == SLOTS);
+        if (how == 2) sim_worn[16 + 5 * 8 + 3] = WORN_ERASE;
+        memset(erases, 0, sizeof erases);
+        int periods = 0, left = SLOTS;
+        long cut = 0;
+        for (;; periods++) {
+            assert(periods < 80 && "it never ends");
+            assert(!st_mount(&s, &FL) && !s.count && s.to_scrub <= left);
+            left = s.to_scrub;
+            if (!st_has_work(&s)) break;
+            if (how == 3 && periods % 2 == 0) { budget = rand() % 700; cut++; }          // every second time the battery gives way
+            long e = erase_calls;
+            st_scrub_step(&s);
+            assert(erase_calls <= e + 8 + 2);
+            if (how == 1 && !dead) assert(!st_checkpoint(&s));                             // with one, for comparison
+            budget = -1; dead = false;
+            if (how == 2 && left == 1 && s.to_scrub == 1 && !st_has_work(&s)) break;       // that one cannot be erased. It is tried again with every start, not more often
+        }
+        uint32_t most = 0;
+        for (int i = 16; i < SIZE / ST_SECTOR; i++) if (erases[i] > most) most = erases[i];
+        for (int i = 0; i < SLOTS; i++) assert(slot_blank(i) || (how == 2 && i == 5));
+        static const char *HOW[] = { "one step each", "one step each, and a record before sleeping", "one of them cannot be erased", "every second one ended by a power cut" };
+        printf("  %d photos deleted, %s: erased after %d waking periods, each sector %u times at most\n", SLOTS, HOW[how], periods, most);
+        assert(most <= (how == 3 ? 6 : how == 2 ? 40 : 1));
+        (void)cut;
+    }
+}
+
 int main(int c, char **v)
 {
+    setvbuf(stdout, NULL, _IOLBF, 0);
     const char *p = c > 1 ? v[1] : "";
     int from = c > 3 ? atoi(v[2]) : 0, to = c > 3 ? atoi(v[3]) : STEPS;
     if (!*p || !strcmp(p, "damage")) part_damage(from, to);
     if (!*p || !strcmp(p, "cuts")) part_cuts(from, to);
     if (!*p || !strcmp(p, "weak")) part_weak(from, to);
+    for (int i = 1; i <= 3; i++) if (!*p || (!strcmp(p, "old") && (c < 3 || atoi(v[2]) == i))) part_old(i);
+    if (!*p || !strcmp(p, "none")) part_none();
+    if (!*p || !strcmp(p, "over")) part_over(from, to);
+    if (!*p || !strcmp(p, "worn")) part_worn();
+    if (!*p || !strcmp(p, "short")) part_short();
     puts("store, third review ok");
 }

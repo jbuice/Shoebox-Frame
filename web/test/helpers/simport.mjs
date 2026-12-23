@@ -13,7 +13,7 @@ class Frame extends SimFrame {
   /** A program that does not work crashes at once, until the loader gives it up. */
   boot() {
     let p; if (held) { held = false; this.loader = true; return; } this.boots++; this.loader = false; this.app = null; this.log = '';
-    for (let i = 0; i < 6 && !p?.works; i++) { p = start(this.flash); this.log += p ? `rst:0x1 (POWERON)\nI (52) boot: Loaded app from partition at offset 0x${SLOTS[p.slot].toString(16)}\nI (90) app_init: Project name:     ${p.project}\nI (95) app_init: App version:      ${p.version}\n${p.works ? '' : 'abort() was called\n'}` : 'E (52) boot: No bootable app partitions in the partition table\n'; }
+    for (let i = 0; i < 6 && !p?.works; i++) { p = start(this.flash); this.log += p ? `rst:0x1 (POWERON)\nI (52) boot: Loaded app from partition at offset 0x${SLOTS[p.slot].toString(16)}\nI (90) app_init: Project name:     ${p.project}\nI (95) app_init: App version:      ${p.version}\n${p.works ? '' : 'bench: a bad update\nabort() was called\n'}` : 'E (52) boot: No bootable app partitions in the partition table\n'; }
     p?.confirm(); if (p?.project === 'picpak_family') { const s = says(this.flash); this.app = new FakeApp(this.mac, { build: s.build, partition: 'ota_' + s.slot, update: s.confirmed ? 'confirmed' : 'trial' }); }
   }
   /** A hard reset right now. What is being erased or written stays half done. */

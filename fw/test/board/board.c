@@ -224,6 +224,8 @@ uint32_t esp_cpu_get_cycle_count(void) { return (uint32_t)(W->now * ESP_ROM_TICK
 void esp_rom_delay_us(uint32_t us) { burn(us); }
 
 // ---- flash: measured on the test unit, 0.28 s for the eight sectors of a slot ----
+// With SLOWFLASH in the environment every step takes as long as the data sheets of such chips allow at most, at the end of their life: 3 ms to write a page, 0.4 s to erase a sector
+static uint32_t fl_time(uint32_t usual, uint32_t most) { static int slow = -1; if (slow < 0) slow = getenv("SLOWFLASH") != NULL; return slow ? most : usual; }
 
 static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
 {
@@ -259,7 +261,7 @@ static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
     for (uint32_t o = 0; o < n;) {
         uint32_t k = 256 - (at + o) % 256; if (k > n - o) k = n - o;
         for (uint32_t i = 0; i < k / 2; i++) W->flash[at + o + i] &= b[o + i];       // a power cut leaves half of it
-        fl_command(600);
+        fl_command(fl_time(600, 3000));
         for (uint32_t i = k / 2; i < k; i++) W->flash[at + o + i] &= b[o + i];
         o += k;
     }
@@ -271,7 +273,7 @@ static esp_err_t fl_erase(uint32_t at, uint32_t n)
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
     for (uint32_t s = at; s < at + n; s += 4096) {
         for (int i = 0; i < 4096; i++) W->flash[s + i] |= (uint8_t)rand();
-        fl_command(35000);
+        fl_command(fl_time(35000, 400000));
         memset(W->flash + s, 0xFF, 4096);
         W->wear[s / 4096]++; W->erased++;
     }
@@ -307,8 +309,9 @@ uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *b, uint32_t n) { return c
 // ---- loader records, in the simplest form ----
 
 const esp_partition_t *esp_ota_get_running_partition(void) { static const esp_partition_t p = { .label = "ota_0" }; return &p; }
-esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { (void)p; *st = (esp_ota_img_states_t)W->ota; return ESP_OK; }
-esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) { work(36000); W->ota = ESP_OTA_IMG_VALID; return ESP_OK; }
+const esp_partition_t *esp_ota_get_boot_partition(void) { return W->no_records ? NULL : esp_ota_get_running_partition(); }
+esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { (void)p; if (W->no_records) return ESP_FAIL; *st = (esp_ota_img_states_t)W->ota; return ESP_OK; }
+esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) { if (W->no_records) return ESP_FAIL; work(36000); W->ota = ESP_OTA_IMG_VALID; return ESP_OK; }
 esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { W->ota = ESP_OTA_IMG_INVALID; end_of_start(END_GO_BACK); }
 
 // ---- the panel, at its pins and its bus ----

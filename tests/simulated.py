@@ -6,7 +6,7 @@
 
 Time is the simulated one, so waiting costs nothing. This proves that the tests and the bench program do what they are meant to do. It proves nothing
 about the hardware: its results never count as device evidence."""
-import os, runpy, sys, time, types
+import os, runpy, sys, time
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 args = sys.argv[1:]
@@ -14,13 +14,8 @@ verbose = "-v" in args and not args.remove("-v")
 release = "-release" in args and not args.remove("-release")
 import simboard
 from simboard import ask, pause
-tmp = simboard.start(release, verbose); START = time.time()
-
-time.time, time.sleep = lambda: START + simboard.now / 1e6, pause
-sys.modules["serial"] = types.SimpleNamespace(Serial=simboard.Serial, SerialException=OSError)
+tmp = simboard.start(release, verbose); simboard.pretend()
 import ttycheck
-ttycheck.find = lambda mac=None: "simulated" if ask("p")[0] else None
-ttycheck.verify = ttycheck.hold = lambda *a: None
 # the simulated build number, and a program file that has it
 program = os.path.join(tmp, "program.bin")
 with open(program, "wb") as f: f.write(bytes(0xB0) + bytes.fromhex("0123456789abcdef") + bytes(24))
@@ -42,5 +37,5 @@ print("SIMULATED BOARD, no hardware")
 rc = 0
 try: here["main"]()
 except SystemExit as e: rc = e.code or 0; print(e.code if isinstance(e.code, str) else "", end="")
-time.sleep = lambda s: None; simboard.stop()
+simboard.stop()
 sys.exit(1 if rc else 0)

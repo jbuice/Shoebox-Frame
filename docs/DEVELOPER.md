@@ -25,6 +25,10 @@ fw/test/board/build.sh OUT          the simulated board: OUT runs all stories, O
 tests/simulated.py [PART ...]       tests/device.py on the simulated board
 tests/migration.sh [COMMIT]         an update from an older version, in the middle of a round, on the simulated board
 PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the page in Chromium with the firmware on the simulated board
+web/test/browser/board.mjs [PART ...]   the same pair while something is wrong: a panel that hangs, an index that is lost, settings that cannot be read, a cable that comes out
+tests/simulated_cycle.sh            the page's hardware test that writes programs, on a simulated chip with its loader: update, original back, copy, installation
+tests/test_interrupted.py [PART]    tests/interrupted.py on that simulated chip
+tests/test_owner.py [COMMIT]        tests/owner.py on the simulated board: photos saved and taken away from an older version, put back on the present one
 tests/on_old_code.sh [PART ...]     the reviews' findings on the old and the new code
 ```
 **Memory.** All scripts that start compilers or simulations share the limits in `fw/test/limits.sh`: at most 8 at a time in one script (`PICPAK_JOBS`), 3 GB of addresses
@@ -41,7 +45,7 @@ node tools/ppflash.mjs update [--app fw/build-bench/picpak_family.bin]
 $PY tests/device.py                                           all tests that fit the program on the frame
 $PY tests/device.py rounds erased page keep drift             longer ones; without a part: its help text lists all of them
 tests/frame_back.sh                                           all of it in the right order, with the owner's photos saved before and put back afterwards
-$PY tests/interrupted.py updates                              updates cut off at four moments, one to a program that crashes
+$PY tests/interrupted.py updates                              updates cut off at five moments, one to a program that crashes
 node web/test/browser/device.mjs                              the page with the real frame; says what it can do
 ```
 **Destructive ones ask for it by name.** `device.mjs cycle` and `interrupted.py original` replace the whole memory and want
@@ -70,6 +74,14 @@ flash chip, panel, battery, button, USB plug, clock and deep sleep. Time is simu
   an end, no more than so many seconds awake. Every failure names its seed, and the same seed gives the same life.
 - `serve.c` with `tests/simboard.py`: the same board behind a simulated serial port. So the tests for the frame and the bench program can be tried without the frame
   (`tests/simulated.py`), and the page in a real browser can talk to the real firmware (`tests/simulated_bridge.py`, in the place of `tools/bridge.py`).
+
+The board has no loader, so nothing can be installed on it. For that there is a second, simpler simulation: `web/test/helpers/sim.mjs` is the flash with the loader's rules
+(compared with ESP-IDF's own functions in `web/test/loader.test.mjs`), `helpers/simport.mjs` the port to it, on which `tools/ppflash.mjs` runs unchanged. The program on it is only a
+stand-in that answers like ours. With it every script that will write programs on the real frame has been run from beginning to end before (`tests/simulated_cycle.sh`,
+`tests/test_interrupted.py`).
+
+With `SLOWFLASH=1` in the environment the simulated flash chip is as slow as the data sheets of such chips allow at most (0.4 s to erase a sector instead of 35 ms). The frame and the page
+work with that too; what is exceeded are the times that the stories and the tests for the frame expect from a healthy chip.
 
 It proves nothing about the hardware: its results never count as device evidence. The model of the panel, the flash chip and ESP-IDF is only as good as what is known about them.
 
@@ -109,7 +121,8 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   Everything else gets its own message (`reconnect()` and `outcome()` in `ui.js`). Meanwhile no other frame may connect.
 - *Confirming* (`guard.c`): a new version keeps itself when photo memory, settings, tasks and USB have worked for half a second without a break, looked at ten times or more, and when the
   settings memory has just kept a complete new sector, which is erased again. Nothing of the owner's is changed for that. If it does not come to that within 10 s it goes back. If the
-  loader's records about it cannot be read it is "unknown", which is treated like a trial and ends in a restart, counted as a crash. Until it is confirmed it cannot change one byte of the
+  power failed while its record was written, by the loader at its first start or by itself, the record can have a state that nobody ever writes; the loader would then start it for ever, so it is still on
+  trial and has to prove itself. If the loader's records about it cannot be read it is "unknown", which is treated like a trial and ends in a restart, counted as a crash. Until it is confirmed it cannot change one byte of the
   photos or settings: not only the commands refuse, the functions that write to the flash do (`store_allow`, `settings_allow`).
 - *Going back:* see `RESTORE.md`.
 - *Which frame:* every job is bound to one address (MAC). It is read again on the open connection before every write of up to 1 MiB, and

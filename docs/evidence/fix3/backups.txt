@@ -1,0 +1,11 @@
+# 2026-12-23 16:37 UTC: the copies of the original software of the test frame. Only read; compared with the checksums that were written on 2026-12-22
+$ cd backups/AABBCCDDEEFF && ls -l --time-style=long-iso *.bin SHA256SUMS && sha256sum -c SHA256SUMS
+-r--r--r-- 1      170 2026-12-22 22:18 SHA256SUMS
+-r--r--r-- 1 16777216 2026-12-22 22:11 stock_backup_1.bin
+-r--r--r-- 1 16777216 2026-12-22 22:18 stock_backup_2.bin
+1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2  stock_backup_1.bin
+1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2  stock_backup_2.bin
+stock_backup_1.bin: OK
+stock_backup_2.bin: OK
+$ git -C . ls-files backups | wc -l      # none of it is in the repository
+0

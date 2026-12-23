@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The whole firmware on the simulated board (fw/test/board/serve.c) as a frame at a serial port, for simulated.py and simulated_bridge.py.
-MAIN=FOLDER: the sources of another version of the firmware."""
-import os, struct, subprocess, tempfile, threading
+"""The whole firmware on the simulated board (fw/test/board/serve.c) as a frame at a serial port, for simulated.py, simulated_bridge.py and test_owner.py.
+MAIN=FOLDER: the sources of another version of the firmware. WORLD=FILE: the frame is kept there from one run to the next."""
+import os, struct, subprocess, sys, tempfile, threading, time, types
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 _one = threading.Lock()                                  # one request at a time
+_real = time.time, time.sleep; _began = None
 
 def start(release=False, verbose=False):
     """build the board and let it run"""
@@ -14,7 +15,16 @@ def start(release=False, verbose=False):
         check=True, stdout=2, env=dict(os.environ, STORY="serve.c"))
     _board = subprocess.Popen([program] + ["-v"] * verbose, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     return _tmp.name
-def stop(): _board.stdin.close(); _board.wait(20)
+def stop(): time.time, time.sleep = _real; _board.stdin.close(); return _board.wait(20)
+def pretend():
+    """from now on every program in this process finds the simulated frame instead of a real one, and waits in its time, which costs nothing"""
+    global _began
+    if _began is None: _began = time.time() - now / 1e6
+    time.time, time.sleep = lambda: _began + now / 1e6, pause
+    sys.modules["serial"] = types.SimpleNamespace(Serial=Serial, SerialException=OSError)
+    import ttycheck
+    ttycheck.find = lambda mac=None: "simulated" if ask("p")[0] else None
+    ttycheck.verify = ttycheck.hold = lambda *a: None
 
 now = 0                                                  # its time in microseconds
 def ask(op, a=0, b=0, data=b""):
