@@ -2,8 +2,8 @@
 
 State of 2026-12-23, after fix round 3 (`FIX3_BRIEF.md`). What became of each finding of the third review: `FIX3_REPORT.md`. Details and evidence: `REPORT.md`.
 
-**Version 1.3.0 is finished as far as this computer can tell, and has not run on a real frame.** The test frame is away (`NEEDS_JT.md`). When it is back: `bash tests/frame_back.sh` runs every test for the real
-frame in order, about two hours. It saves the photos and settings that are on it first, and puts them back at the end.
+**Version 1.3.0 is finished, and all its tests have run on the real frame** (AA:BB:CC:DD:EE:FF, back since 19:44 UTC; `REPORT.md`, "What was tested on the real frame"). The owner's photos and settings were saved before that and put
+back afterwards. The whole run can be repeated with `bash tests/frame_back.sh`, about two hours.
 
 ## Done
 1. **Version 1.0** (2026-12-22/23): firmware, page, installer, tests, guides. First review: NO-GO, 4 blockers.
@@ -19,7 +19,7 @@ frame in order, about two hours. It saves the photos and settings that are on it
    - the reviewer's counterexamples are tests that fail on the code of fix round 1 and pass now
 4. **On the test frame**: rounds, faults, interrupted updates, going back and first installations, a real update from 1.1.0. They found two serious mistakes of
    that round (the panel driver never drew; a button press on battery could be lost), both fixed.
-5. **Fix round 3**, version 1.3.0, without a frame:
+5. **Fix round 3**, version 1.3.0:
    - one decision for every job of the installer: which program is proven to work? In doubt nothing is erased (S1); the rest of a damaged note can be removed (S6)
    - every change of the photo list is written twice; an older list never takes the place of a damaged one; a photo that cannot be read keeps its turn (S2, S4, S8)
    - a drawing is counted before it begins, tries come later and later, and the timer and the button are read back before sleeping (S3, amendment 2)
@@ -27,13 +27,15 @@ frame in order, about two hours. It saves the photos and settings that are on it
    - erasing always gets further, and what is left is said (S7); the page judges the health of a frame in one place, locks the list while it sends, and counts the memory a photo needs before it opens it (S9)
    - tools: time zone, lock of the port, radio check (S10, S11)
    - the **simulated board** (`fw/test/board`): the whole firmware on a simulated chip, for days, with random troubles. It found most of what stands in section 6 of the report
+   - three extra reviews of the finished fixes, by agents that had not written them: photo store, starts and sleep, page and installer. Everything they found is fixed (section 6)
+   - every test on the real frame (`tests/frame_back.sh`): update from 1.2.0, faults, battery, rounds, erasing, a full frame, the clock, interrupted updates and installations, going back to the original software and forth
 
 ## Waiting for J.T. (NEEDS_JT.md)
-The frame itself, for all tests of 1.3.0 on real hardware. Then: Chrome on Windows, the button with the cable unplugged, real photos on the screen, which side is up for upright photos, current
-measurements against the original software.
+A look at the frame: are the photos and settings back? Then: the real button, also with the cable unplugged; real photos on the screen; which side is up for upright photos; current measurements against the original
+software. (The page in Chrome on Windows: passed, 2026-12-23.)
 
 ## Next
-Fourth independent review, and the tests on the real frame. No other frame before both.
+Fourth independent review. No other frame before it. After a GO: the page made prettier, and the new name, as a round of its own.
 
 ## Later, not started
 Optional home WiFi picture server (`DEVELOPER.md`, "Adding the home WiFi picture server later").

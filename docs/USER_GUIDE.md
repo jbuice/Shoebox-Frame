@@ -112,14 +112,14 @@ most. If its screen does not answer three times in a row, it draws only when you
 | The computer was asleep | Press the button on the frame once. |
 | Upright photos stand on their heads | Settings → "Upright photos" → choose the other side, then send them again. |
 | Colours look pale or dark | Click the photo in the list and use the sliders. The screen has only four colours. |
-| The page says that a frame is waiting for the computer | It waits in its loader and empties its battery. Plug it in, "Check the frame", then finish or click "Stop here, change nothing". |
+| The page says that a frame is waiting for the computer, or was last seen waiting | It waits in its loader and empties its battery. Plug it in, "Check the frame", then finish or click "Stop here, change nothing". The line stays until the frame has started again. |
 | "… has not been seen again yet" or "has not finished checking it" | It is not certain yet that the new software works. Leave the frame plugged in, press its button once and click "Connect frame". The page says how it ended as soon as the frame knows. |
 | "Nothing was changed" on the Software page | The page is in doubt, says why, and has not touched the frame. Let the frame start, wait a minute and try once more. If it stays like this, ask the person who gave you the frame. |
 | The page says that the frame started in "safe mode" | Page "Software" → "Check the frame" → "Update now". An update does not touch the photos. |
 
 ## New software for the frame
-Open the new `picpak.html`, connect the frame, go to "Software", click "Check the frame", then "Update now". It takes about ten
-seconds. An update writes only the software, not your photos and settings. Do it with a **charged battery** and leave the frame plugged in.
+Open the new `picpak.html`, connect the frame, go to "Software", click "Check the frame", then "Update now". It takes about
+half a minute. An update writes only the software, not your photos and settings. Do it with a **charged battery** and leave the frame plugged in.
 
 **How do you know that it worked?** Only when the page says "Updated". The frame has then started with the new version and found it in order. If the new version does not
 work on your frame, the frame goes back to the previous one by itself, and the page says that too.

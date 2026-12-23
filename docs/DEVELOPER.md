@@ -7,7 +7,7 @@
 | `web/` | the page: `src/`, `build.mjs` → `picpak.html`; `assets/` (HEIC decoder, face weights), `heic-wasm/` (Rust wrapper), `test/` |
 | `tools/` | test unit only, named in `ttycheck.py`: `picpak.py` (USB client), `ppflash.mjs` (flashing with the code of the page), `bridge.py` (its serial port); `make_notices.py` |
 | `fw/test/board/` | the whole firmware on a simulated board, see below |
-| `tests/` | `all.sh` (everything that needs no frame), `frame_back.sh` (everything that needs the test frame, in the right order), `device.py` (the tests on the frame), `simulated.py` (the same tests on the simulated board), `interrupted.py` (writes cut off on the frame), `owner.py` (saves the owner's photos before the tests, and puts them back), `on_old_code.sh` (the tests for the findings of the three reviews must fail on the reviewed code; `old/` helps with that), `reviewer_probes.sh` (the third reviewer's own programs) |
+| `tests/` | `all.sh` (everything that needs no frame), `frame_back.sh` (everything that needs the test frame, in the right order; `N` goes on with step N, `give-back` only gives the owner everything back), `device.py` (the tests on the frame), `simulated.py` (the same tests on the simulated board), `interrupted.py` (writes cut off on the frame), `owner.py` (saves the owner's photos before the tests, and puts them back), `on_old_code.sh` (the tests for the findings of the three reviews must fail on the reviewed code; `old/` helps with that), `reviewer_probes.sh` (the third reviewer's own programs) |
 | `docs/` | this file, `PROTOCOL.md`, `RESTORE.md`, `USER_GUIDE.md`, `REPORT.md`, `evidence/` (test logs) |
 
 ## Build and test
@@ -27,7 +27,7 @@ tests/migration.sh [COMMIT]         an update from an older version, in the midd
 PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the page in Chromium with the firmware on the simulated board
 web/test/browser/board.mjs [PART ...]   the same pair while something is wrong: a panel that hangs, an index that is lost, settings that cannot be read, a cable that comes out
 tests/simulated_cycle.sh            the page's hardware test that writes programs, on a simulated chip with its loader: update, original back, copy, installation
-tests/test_interrupted.py [PART]    tests/interrupted.py on that simulated chip
+tests/test_interrupted.py [PART]    tests/interrupted.py on that simulated chip; broken_updates_N and broken_original_N[:before|:after] let the N-th command to the chip fail
 tests/test_owner.py [COMMIT]        tests/owner.py on the simulated board: photos saved and taken away from an older version, put back on the present one
 tests/on_old_code.sh [PART ...]     the reviews' findings on the old and the new code
 ```
@@ -44,14 +44,15 @@ node tools/ppflash.mjs info                                   what is on it
 node tools/ppflash.mjs update [--app fw/build-bench/picpak_family.bin]
 $PY tests/device.py                                           all tests that fit the program on the frame
 $PY tests/device.py rounds erased page keep drift             longer ones; without a part: its help text lists all of them
-tests/frame_back.sh                                           all of it in the right order, with the owner's photos saved before and put back afterwards
+tests/frame_back.sh                                           all of it in the right order, with the owner's photos saved before and put back afterwards.
+                                                              OWNER, STOCK and OUT in the environment name the folder for the photos, the backup and the logs
 $PY tests/interrupted.py updates                              updates cut off at five moments, one to a program that crashes
 node web/test/browser/device.mjs                              the page with the real frame; says what it can do
 ```
 **Destructive ones ask for it by name.** `device.mjs cycle` and `interrupted.py original` replace the whole memory and want
 `--erase-everything-on-the-frame` and an empty frame; `device.py full` and `rounds` run only on an empty frame. All other tests put photos, order,
 settings and time zone back and compare all of it, every byte of the photos included, with the state before, also when they fail. What they read
-from the photo area is kept in a folder that only this user can read, in memory if the computer has `/dev/shm` and on the disk if not, and is removed at the end, also after a failure. (Not if
+from the photo area is kept in a folder that only this account can read, in memory if the computer has `/dev/shm` and on the disk if not, and is removed at the end, also after a failure. (Not if
 the test program is killed: then look for `picpak-*` there.) `ppflash.mjs ... --cut ADDRESS:PART` resets the frame in the middle of a write, on purpose.
 
 Build the firmware before the page: the page contains `fw/prebuilt/` and refuses files that do not match the manifest.
@@ -69,6 +70,8 @@ unpacked packages in `~/esp/debs`, which the browser tests find by themselves; o
 flash chip, panel, battery, button, USB plug, clock and deep sleep. Time is simulated, so a day takes a moment.
 - `test_board.c`: stories, each with what must hold in it, for example `hang` (a panel that never answers), `nowake` (the button cannot be switched on as a wake-up source for
   three days), `defaults` (settings unreadable for twelve hours). `tests/on_old_code.sh board3` shows that they fail on version 1.2.0.
+- The flash of the board is as unkind as a real one: the chip programs 64 bytes at once, a write or an erasing that a power cut or a crash ends in the middle leaves some bits done, some not, and cells that read
+  differently each time; a worn sector refuses erasing, too. The clocks of the chip run a little wrong.
 - `test_chance.c`: random lives of a frame, with several faults at once. `chance FROM TO` runs these seeds, `-only KINDS` allows only some kinds of trouble, `-v` tells
   what happens. At every step the program checks the rules: no photo again before the others, nothing lost, nothing deleted that comes back, no high voltage without
   an end, no more than so many seconds awake. Every failure names its seed, and the same seed gives the same life.
@@ -136,7 +139,15 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   happens completely or not at all, and one damaged sector changes nothing. If both copies of the newest generation are gone, the pair after it gives that away: it has to hold the oldest
   record there is. Then nothing older is used in its place, deleted photos would come back; nothing is listed or changed until the owner has everything deleted (`ST_ERR_LOST`,
   `st_start_over`). The top of `store_core.h` explains states and order.
-- **Nothing is free because it cannot be read.** A slot is recorded as "to be erased" before an upload programs its first byte and before a deletion starts, and until it has been read back as blank.
+- **An answer holds, whatever happens after it.** A record that could not be read back when it was written, and was therefore reported as failed, may be readable at a later start, and what was refused would happen after
+  all. So every sector of the ring has to prove what it holds. That is looked at with every start and put right with a new record (`st_settled`, `st_settle`) before anything is said about the photos; until then LIST, READ and
+  END answer 10, "cannot say". What cannot be read back is overwritten with zeros, which needs no erasing before. A sector that failed is remembered, also over deep sleep; if it does not take the next record either,
+  its pair is left out, and so is a pair of which neither sector can prove any more that it is the older one.
+- **Nothing is free because it cannot be read.** A slot is recorded as "to be erased" before an upload programs its first byte and before a deletion starts, and until it has been read back as blank. Its last sector, with
+  the header, is erased last, so a slot that looks blank after a power cut is blank but for that sector, and only that is done again. A slot that nobody can explain, or that could not be erased with three
+  starts, is no longer used (`SL_QUARANTINE`); only "Delete all" tries it again.
+- An upload whose end was cut off is kept if it is complete and given up if it is not. If neither can be read for certain, the slot waits for the next starts, and the third gives it up. Until then a sender
+  who asks hears "cannot say", not "not there".
 - If the flash itself cannot be read at the start, the store stays closed: nothing is listed, written or erased, and it tries again every 5 seconds. After a failed write it is read again
   before the next change.
 - **Rounds.** Only a drawing that has succeeded gives a photo its turn, whoever asked for it. A photo that cannot be read keeps its turn and stays in the round. After three occasions, 15 minutes
@@ -162,6 +173,9 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
 - `power_core.h`: the frame waits for a computer only while the data lines show one (4 s after a start, 3 s after it was lost), also after a
   reset and in safe mode. Without that evidence it draws and sleeps. A button held for more than 10 s counts as stuck: it is ignored, and the
   frame sleeps and wakes at its release. Pressing again and again has an allowance of 30 minutes awake, which grows again while the frame sleeps; when it is used up the light flashes once.
+- A press looks for a computer also while the frame is awake on battery already, for example in the middle of a picture change (`main.c`, main loop): only if the data line is held, for at most 4 s, and only then is it decided what
+  the press means. If a computer answers it was "plug in, press once" and the photo stays; if not, the press does what it always does. During a drawing on battery the chip sleeps lightly and USB is off; the look ends that for as long as it takes, and
+  for good if a computer answers.
 - On battery every refresh needs a voltage measured right now, with the button released. No measurement, no refresh. Below 3.35 V no
   picture change until 3.45 V; after two refreshes that ended in a power failure, not below 3.70 V until one has succeeded.
 - `guard.c`: four crashes in a row → safe mode: no panel, no store, only INFO and REBOOT over USB. Eight, or sixteen on the cable of a computer → it sleeps at once until the button is pressed. The row ends only with proof that a start

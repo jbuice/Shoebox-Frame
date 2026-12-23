@@ -19,10 +19,13 @@ after an error, a short English text follows.
 | 2 | unknown command | | 7 | not possible right now |
 | 3 | no such photo | | 8 | safe mode: only INFO and REBOOT |
 | 4 | frame is full | | 9 | other protocol version |
-| | | | 10 | photo memory: it cannot be read, or its list is lost (nothing is listed and nothing changed then), or UPLOAD_END cannot say whether a photo is there |
+| | | | 10 | "cannot say": the photo memory cannot be read, its list is lost, or it is not certain yet what the next start will find there (nothing is listed and nothing changed then); or UPLOAD_END cannot tell whether a photo is there |
 
 **After status 6 look before you go on** (LIST, INFO): the list is written twice, and one of the two may have been taken. After every other error nothing has changed; only UPLOAD_END with status 10 says
 that it cannot tell.
+
+**What the frame says about its photos holds**, whatever happens after it. If a damaged place in the list could make the next start find something else, the frame first writes the list again, and answers UPLOAD_BEGIN, UPLOAD_END,
+LIST, READ and SHOW only when that has succeeded. Otherwise they get status 10. A version on trial must not write, so it can only answer 10 then; that ends when it has confirmed itself. Ask again after a while.
 
 The frame also prints log text on the same port, never inside an answer. Receivers skip everything that is not a valid
 frame. A damaged request gets no answer: repeat it after a timeout. The frame drops a half received request after 1 s.
@@ -66,7 +69,7 @@ answer means is this:
 |---|---|---|
 | 0 with an id | stored, this is its id | nothing |
 | 7 "no upload running" | surely not stored | send the photo again, with the same three numbers |
-| 10, 6 | nobody can say now: the photo memory or the header of a photo cannot be read | do **not** send it again; ask again later |
+| 10, 6 | nobody can say now: the photo memory, the header of a photo or the end of this very upload cannot be read | do **not** send it again; ask again later |
 | none | nobody knows | keep the three numbers and ask with END, first of all, the next time this frame is seen: before looking at the free space, before sending anything |
 
 A client that only wants to **know** whether an upload has arrived sends UPLOAD_ABORT first, then END. Otherwise a photo whose END never came, but which is still
@@ -87,12 +90,13 @@ answer, either all photos are still there or none.
 
 **Damaged photos.** When the header of a photo cannot be read, the photo stays in the list with an empty title, and its slot is never
 written. That ends when it is deleted, with CLEAR, or at a start at which the header can be read again. INFO counts these photos in `damaged`.
-Slots that should be blank and are not, or hold what looks like the remains of a photo, are left alone too: `foreign` counts them, and they are
-not `free`. When only the picture of a photo cannot be read, see "Rounds".
+Slots that should be blank and are not, hold what looks like the remains of a photo, or could not be erased with three starts, are left alone too: `foreign` counts them, and they are
+not `free`. CLEAR tries them again. When only the picture of a photo cannot be read, see "Rounds".
 
 **A lost list.** Every change of the list is written twice. If both copies of the newest one are damaged, an older list would bring back deleted photos. So
 the frame does not use it: INFO says `store: "error"` and `lost: true`, nothing is listed or changed, and only CLEAR helps. It erases everything and begins a
-new list, whose ids are higher than all that may have been used before.
+new list, whose ids are higher than all that may have been used before. CLEAR does the same whenever the photo memory answers with status 10, for whatever reason; without `lost: true` that
+may be a passing fault, so ask the owner first. An upload that has begun is dropped by it.
 
 SHOW answers at once; drawing takes about 19 s, during which all other commands work (INFO shows `busy`), except REBOOT.
 
@@ -125,7 +129,7 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
 | Key | Values |
 |---|---|
 | `interval` | automatic change in seconds, exactly one of 0 (off), 3600, 7200, 14400, 21600, 86400 (daily) |
-| `daily_at` | minutes after midnight, local time, 0..1439; used by "daily" once the clock has been set |
+| `daily_at` | minutes after midnight, local time, 0..1439; used by "daily" once the clock has been set. One change for each day of the calendar: neither a clock that is put right (by up to six hours) nor daylight saving time brings a second one or leaves one out |
 | `shuffle` | 0, 1 |
 | `battery_mark` | 0, 1 |
 | `name` | up to 31 bytes UTF-8 |
