@@ -358,7 +358,7 @@ def doubts():
 
         f.test(16, 1, 1); f.show(b); time.sleep(0.5); t = time.time(); i = f.info()
         while i["panel"]["ok"] and time.time() - t < 60: time.sleep(0.2); i = f.info()
-        check(not i["panel"]["ok"] and i["shown"] == a and i["pending"] == b, "the panel reports a failed refresh: the photo does not count as shown, and is still to be drawn")
+        check(not i["panel"]["ok"] and i["shown"] == 0 and i["pending"] == b, "the panel reports a failed refresh: what is on the screen counts as unknown, and the photo is still to be drawn")
         i = f.wait_idle(90); check(i["shown"] == b and i["panel"]["ok"], "drawn at the next try, %.0f s later" % (time.time() - t))
 
         f.test(16, 2); f.show(a); t = time.time(); time.sleep(60); i = f.info()
