@@ -122,7 +122,7 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
 - *Confirming* (`guard.c`): a new version keeps itself when photo memory, settings, tasks and USB have worked for half a second without a break, looked at ten times or more, and when the
   settings memory has just kept a complete new sector, which is erased again. Nothing of the owner's is changed for that. If it does not come to that within 10 s it goes back. If the
   power failed while its record was written, by the loader at its first start or by itself, the record can have a state that nobody ever writes; the loader would then start it for ever, so it is still on
-  trial and has to prove itself. If the loader's records about it cannot be read it is "unknown", which is treated like a trial and ends in a restart, counted as a crash. Until it is confirmed it cannot change one byte of the
+  trial: it has to prove itself, and goes back after its first crash, which is otherwise the loader's part. If the loader's records about it cannot be read it is "unknown", which is treated like a trial and ends in a restart, counted as a crash. Until it is confirmed it cannot change one byte of the
   photos or settings: not only the commands refuse, the functions that write to the flash do (`store_allow`, `settings_allow`).
 - *Going back:* see `RESTORE.md`.
 - *Which frame:* every job is bound to one address (MAC). It is read again on the open connection before every write of up to 1 MiB, and

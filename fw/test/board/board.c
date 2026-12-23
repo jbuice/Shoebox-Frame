@@ -308,7 +308,8 @@ uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *b, uint32_t n) { return c
 
 // ---- loader records, in the simplest form ----
 
-const esp_partition_t *esp_ota_get_running_partition(void) { static const esp_partition_t p = { .label = "ota_0" }; return &p; }
+#define PROGRAM 0x50000                 // nothing of it is in the flash except its first byte: by that the firmware sees that the flash tells the truth
+const esp_partition_t *esp_ota_get_running_partition(void) { static const esp_partition_t p = { .type = ESP_PARTITION_TYPE_APP, .subtype = ESP_PARTITION_SUBTYPE_APP_OTA_0, .address = PROGRAM, .size = 0x180000, .erase_size = 4096, .label = "ota_0" }; return &p; }
 const esp_partition_t *esp_ota_get_boot_partition(void) { return W->no_records ? NULL : esp_ota_get_running_partition(); }
 esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { (void)p; if (W->no_records) return ESP_FAIL; *st = (esp_ota_img_states_t)W->ota; return ESP_OK; }
 esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) { if (W->no_records) return ESP_FAIL; work(36000); W->ota = ESP_OTA_IMG_VALID; return ESP_OK; }
@@ -608,6 +609,7 @@ void world_new(void)
     if (!W) W = mmap(NULL, sizeof *W, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     memset(W, 0, offsetof(world_t, flash));
     memset(W->flash, 0xFF, sizeof W->flash);
+    W->flash[PROGRAM] = 0xE9;
     for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
     W->most = 1000; W->mv = 4000; W->ota = ESP_OTA_IMG_VALID; W->reason = ESP_RST_POWERON; W->panel.reset = W->sensing = true; W->panel.screen = UINT32_MAX;
     computer = NULL;

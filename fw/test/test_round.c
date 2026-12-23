@@ -2,7 +2,7 @@
 // Amendment 3: every photo is shown once before any photo is shown again. The real store and the real decision code (show_core.c), a
 // simulated panel, button, timer and computer, power cuts anywhere, crashes, and photos that cannot be read for a moment, for a while or for good. The check
 // does not look into the store: it only watches what gets read and drawn and keeps its own list of who has had a turn.
-// test_round SEED EVENTS | probes | damaged | retry | wear
+// test_round SEED EVENTS | probes | damaged | retry | wear | many (with -DSLOTS=404: as many photos as the frame can hold)
 #include "simflash.h"
 #include "../main/show_core.h"
 
@@ -12,20 +12,22 @@ static uint8_t buf[ST_FRAME_BYTES];
 static uint32_t now;
 
 // ---- the observer ----
-static uint32_t had[64], present[64];            // ids that had their turn in this round; ids on the frame
+#define MOST (SLOTS < 64 ? 64 : SLOTS)
+static uint32_t had[MOST], present[MOST];        // ids that had their turn in this round; ids on the frame
 static int n_had, n_present;
-static long draws, rounds, manual, cuts, crashes, uploads, deletions, reorders, boots, panel_failures, pauses, passed_over, returns, pages, faults, gave_up;
+static long draws, rounds, manual, cuts, crashes, uploads, deletions, reorders, boots, panel_failures, pauses, passed_over, returns, pages, faults, gave_up, spoils, worn, refused;
 static uint32_t panel, last_photo;               // what a person sees; 0 = a mess
 static uint32_t recorded;                        // the last photo of which the frame has noted that it was drawn
 static uint32_t unrecorded;                      // drawn for the first time in this round, the record of that not written yet
 static long twice;                               // ... and never written, because the power failed in between: the photo has its turn again
 static int stuck;                                // drawings in a row that the panel did not end, not because of the power
-static bool ended;                               // it has ended one well, and that is not recorded yet
+static bool panel_dead;                          // for a while it ends none at all
+static bool ended, broke;                        // it has ended one well, or not at all, and that is not recorded yet
 static struct { uint32_t id, last; int times, starts, late; bool this_start; } ill[SLOTS];     // by slot: on how many separate occasions has the frame found this photo unreadable?
 static uint32_t beginning;                       // the next photo, about to be drawn, not known yet whether that has been recorded
 
 static bool in(const uint32_t *l, int n, uint32_t id) { for (int i = 0; i < n; i++) if (l[i] == id) return true; return false; }
-static void put(uint32_t *l, int *n, uint32_t id) { if (!in(l, *n, id)) { assert(*n < 64); l[(*n)++] = id; } }
+static void put(uint32_t *l, int *n, uint32_t id) { if (!in(l, *n, id)) { assert(*n < MOST); l[(*n)++] = id; } }
 static void drop(uint32_t *l, int *n, uint32_t id) { int k = 0; for (int i = 0; i < *n; i++) if (l[i] != id) l[k++] = l[i]; *n = k; }
 static bool everyone(void) { for (int i = 0; i < n_present; i++) if (!in(had, n_had, present[i])) return false; return true; }
 static int slot_of(uint32_t id) { return s.order[st_index_of(&s, id)]; }
@@ -100,7 +102,7 @@ static void waits(void)                          // the round stays open: only b
         if (can_read(x)) { assert(in(had, n_had, x) && "one of these could have been shown"); late = true; }
     }
     // The frame may notice the third occasion one pause later, because it is not told the time before, and each start may forget what was not recorded yet
-    for (int i = 0; late && i < n_present; i++) if (!in(had, n_had, present[i])) { int k = slot_of(present[i]); reason |= ++ill[k].late <= 1 + ST_MISSES * ill[k].starts; }
+    for (int i = 0; late && i < n_present; i++) if (!in(had, n_had, present[i])) { int k = slot_of(present[i]); ill[k].late += ill[k].last == now; reason |= ill[k].late <= 1 + ST_MISSES * ill[k].starts; }
     assert((!late || reason) && "it waits for ever");
     assert(any && s.due && show_wants(&w));
     pauses++;
@@ -116,16 +118,14 @@ static void sync_model(void)                     // after a power cut an operati
 {
     for (int i = n_present - 1; i >= 0; i--) if (st_index_of(&s, present[i]) < 0) { uint32_t x = present[i]; drop(present, &n_present, x); drop(had, &n_had, x); }
     for (int i = 0; i < s.count; i++) put(present, &n_present, st_id_at(&s, i));
-    if (beginning && s.glass.draw != DRAW_IDLE && s.glass.flight == beginning) begins(beginning);
+    if (beginning && s.glass.draw == DRAW_RUNNING && s.glass.flight == beginning) begins(beginning);
     beginning = 0;
 }
 static void boot(st_cut_t why)
 {
-    static sim_fault_t kept[8];
     boots++;
-    memcpy(kept, sim_fault, sizeof kept);
-    heal();
-    memcpy(sim_fault, kept, sizeof kept);
+    bad_read = bad_write = bad_erase = budget = -1;
+    dead = false;
     assert(st_mount(&s, &FL) == ST_OK);
     show_init(&w, &s);
     now = 0;
@@ -133,10 +133,11 @@ static void boot(st_cut_t why)
     if (unrecorded && s.glass.draw == DRAW_RUNNING && s.glass.flight == unrecorded) { drop(had, &n_had, unrecorded); last_photo = recorded; twice++; }
     else if (unrecorded) recorded = unrecorded;
     unrecorded = 0;
-    if (ended && s.glass.draw == DRAW_IDLE) stuck = 0;
-    ended = false;
+    if (ended && s.glass.draw == DRAW_IDLE) { stuck = 0; recorded = last_photo; }                    // just in time
+    if (broke && s.glass.draw == DRAW_RUNNING && why != CUT_CRASH) stuck--;                          // the frame takes the battery for the reason, and nobody can know better
+    ended = broke = false;
     sync_model();
-    assert(st_draw_cut(&s, why) == ST_OK);
+    while (st_draw_cut(&s, why)) { refused++; assert(st_mount(&s, &FL) == ST_OK); }                  // an index sector that is worn out
     show_settle(&w);
     for (int i = 0; i < s.count; i++) {
         uint32_t x = st_id_at(&s, i);
@@ -145,15 +146,44 @@ static void boot(st_cut_t why)
         check(&s, x, x);
     }
 }
-static bool alive(void) { if (dead) { cuts++; boot(CUT_POWER); return false; } return true; }
+static void once_more(void)                      // like main.c when the flash took no record: mounted again, it shows what has happened. What was not written down is forgotten
+{
+    refused++;
+    assert(st_mount(&s, &s.f) == ST_OK);
+    for (int i = 0; i < SLOTS; i++) ill[i].starts++;
+    sync_model();
+}
+static bool alive(void)                          // false: the power failed, or a change may have happened or not
+{
+    if (dead) { cuts++; boot(CUT_POWER); return false; }
+    if (s.suspect) { once_more(); return false; }
+    return true;
+}
+// One copy of the newest record gets damaged while the frame is working or asleep. Nobody must notice, now or later
+static void spoil(void)
+{
+    static uint32_t last;                        // the other copy stays whole, until there are two again
+    if (s.suspect || s.thin || s.fill || s.index_seq == last) return;
+    uint32_t at = (uint32_t)((s.index_sector & ~1) + rand() % 2) * ST_SECTOR;
+    if (rand() % 2) mem[at + (uint32_t)rand() % 4044] ^= (uint8_t)(1 << rand() % 8); else memset(mem + at, rand() % 2 ? 0 : 0xFF, ST_SECTOR);
+    last = s.index_seq;
+    spoils++;
+}
+static void wear_out(void)                       // an index sector, but not in more than four of the eight pairs
+{
+    int pairs = 0, x = rand() % ST_INDEX_SECTORS;
+    for (int i = 0; i < ST_INDEX_SECTORS; i += 2) pairs += sim_worn[i] || sim_worn[i + 1];
+    if (pairs < 4 && !sim_worn[x] && !sim_worn[x ^ 1]) { sim_worn[x] = (uint8_t)(1 + rand() % (WORN_KINDS - 1)); worn++; }
+}
 
 // Let the frame draw what it wants to. mishap: 1 = power cut while the panel is working, 2 = the panel fails once, 3 = a crash, 4 = somebody restarts it
 static void work(int mishap)
 {
-    for (int guard = 0; guard < 40; guard++) {
+    for (int guard = 0; guard < 40 + SLOTS / 4; guard++) {
         if (dead) { alive(); mishap = 0; continue; }
-        if (s.suspect) { assert(!budget || st_mount(&s, &s.f) == ST_OK); }
-        if (w.running) { if (!show_record(&w, now, true) && !dead) continue; if (w.running) continue; recorded = last_photo; unrecorded = 0; if (ended) stuck = 0; ended = false; }
+        if (s.suspect) once_more();
+        if (panel_dead && !mishap) mishap = rand() % 2 ? 2 : 3;
+        if (w.running) { if (!show_record(&w, now, true) && !dead) continue; if (w.running) continue; recorded = last_photo; unrecorded = 0; if (ended) stuck = 0; ended = broke = false; }
         uint32_t id, whole = 0; st_how_t how;
         show_settle(&w);
         if ((int32_t)(now - w.not_before) < 0) return;
@@ -181,7 +211,7 @@ static void work(int mishap)
         if (mishap == 1) { mishap = 0; cuts++; boot(CUT_POWER); continue; }
         if (mishap == 4) { mishap = 0; boot(CUT_RESTART); continue; }
         if (mishap == 3) { mishap = 0; stuck++; crashes++; boot(CUT_CRASH); continue; }
-        if (mishap == 2) { mishap = 0; stuck++; panel_failures++; show_ended(&w, false); now += 700000; continue; }
+        if (mishap == 2) { mishap = 0; stuck++; broke = true; panel_failures++; show_ended(&w, false); now += 700000; continue; }
         drawn(id);
         ended = true;
         show_ended(&w, true);
@@ -202,7 +232,7 @@ static uint32_t upload(void)
 static void disturb(uint32_t id, bool lasting)
 {
     static const uint32_t AT[] = { 0, 777, ST_FRAME_BYTES - 1, ST_HDR_OFF, ST_HDR_OFF + 5, ST_HDR_OFF + 17 };
-    for (int k = 0; k < 8 && !lasting; k++) if (sim_fault[k].times > 0 && (sim_fault[k].at - ST_INDEX_BYTES) / ST_SLOT_BYTES == (uint32_t)slot_of(id)) return;      // two would not be short any more
+    for (int k = 0; k < 8; k++) if (sim_fault[k].times && (sim_fault[k].at - ST_INDEX_BYTES) / ST_SLOT_BYTES == (uint32_t)slot_of(id)) return;      // two would not be short any more, or make it right again
     for (int k = 0; k < 8; k++) {
         if (sim_fault[k].times) continue;
         bool rubbish = rand() % 2;
@@ -231,6 +261,9 @@ static void random_life(unsigned seed, long events)
         if (rand() % 12 == 0) budget = rand() % 3 ? rand() % 9000 : rand() % 40000;              // the power will fail soon
         if (s.count && rand() % 25 == 0) disturb(st_id_at(&s, rand() % s.count), rand() % 2);
         if (rand() % 60 == 0) cure(0, true);
+        if (rand() % 30 == 0) spoil();
+        if (rand() % 900 == 0) wear_out();
+        if (rand() % (panel_dead ? 8 : 250) == 0) panel_dead = !panel_dead;
         int what = rand() % 100, mishap = rand() % 100;
         mishap = mishap < 4 ? 1 : mishap < 8 ? 2 : mishap < 11 ? 3 : mishap < 13 ? 4 : 0;
         if (what < 45) { show_next(&w, false); work(mishap); }                                    // timer
@@ -251,7 +284,7 @@ static void random_life(unsigned seed, long events)
             int a = rand() % n, b = (a + 1 + rand() % (n - 1)) % n;
             uint32_t t = ids[a]; ids[a] = ids[b]; ids[b] = t;
             st_err_t e = st_reorder(&s, ids, (uint32_t)n);
-            bool on = alive();
+            bool on = alive();                                                                    // !on: it has happened or not
             if ((!on || e == ST_OK) && st_id_at(&s, a) == ids[a]) {
                 reorders++;
                 // in the fixed order a new round, of which the first photo has been shown if it is the one on the screen. In the random order the round goes on
@@ -262,15 +295,15 @@ static void random_life(unsigned seed, long events)
         else if (what < 96 && rand() % 4 == 0) { if (st_clear(&s) == ST_OK) n_present = n_had = 0; if (alive()) show_settle(&w); work(0); }
         else if (st_has_work(&s)) st_scrub_step(&s);
         alive();
-        if (!dead && s.suspect) assert(st_mount(&s, &s.f) == ST_OK);
         if (rand() % 6 == 0) budget = -1;
-        assert(s.count == n_present);
-        if (n_present && rand() % 3 == 0 && !w.running && stuck < SHOW_STUCK_MAX && n_readable() == n_present) { now += 700000; work(0); assert(panel != 0 && (!st_is_photo(panel) || in(present, n_present, panel))); }
+        assert(s.count == n_present && (unsigned)stuck == show_stuck(&s.glass));
+        if (n_present && rand() % 3 == 0 && !w.running && !panel_dead && stuck < SHOW_STUCK_MAX && n_readable() == n_present) { now += 700000; work(0); assert(panel != 0 && (!st_is_photo(panel) || in(present, n_present, panel))); }
     }
     heal();
     printf("  seed %u: %ld drawings in %ld rounds, %ld by name or again; %ld uploads, %ld deletions, %ld reorders, %ld starts, %ld power cuts (%ld between the end of a drawing and its record), "
-           "%ld panel failures, %ld crashes, %ld times at rest because of them; %ld reading faults: %ld pauses, %ld times a round ended without a photo that was given up, %ld times the photo of before came back, %ld times the info page\n",
-           seed, draws, rounds, manual, uploads, deletions, reorders, boots, cuts, twice, panel_failures, crashes, gave_up, faults, pauses, passed_over, returns, pages);
+           "%ld panel failures, %ld crashes, %ld times at rest because of them; %ld reading faults: %ld pauses, %ld times a round ended without a photo that was given up, %ld times the photo of before came back, %ld times the info page; "
+           "%ld times one copy of the list damaged, %ld index sectors worn out, %ld times no record could be written\n",
+           seed, draws, rounds, manual, uploads, deletions, reorders, boots, cuts, twice, panel_failures, crashes, gave_up, faults, pauses, passed_over, returns, pages, spoils, worn, refused);
     assert(rounds > events / 60);
 }
 
@@ -285,7 +318,7 @@ static void fresh(int n, bool shuffle)
     f.random = shuffle ? rolled : NULL;
     assert(!st_mount(&s, &f));
     show_init(&w, &s);
-    n_had = n_present = stuck = 0; panel = last_photo = recorded = now = 0; ended = false;
+    n_had = n_present = stuck = 0; panel = last_photo = recorded = now = 0; ended = broke = false;
     memset(ill, 0, sizeof ill);
     if (shuffle) assert(!st_set_shuffle(&s, true));
     for (int i = 0; i < n; i++) upload();
@@ -414,6 +447,31 @@ static void set_aside(void)
     fresh(3, false); sees(1, "start"); ruin(2); timer(); assert(panel == 3);
     sleeps(); work(0); show_next(&w, false); work(0); assert(panel == 3 && s.due && !st_unreadable(&s));
     sleeps(); work(0); assert(panel == 1 && st_unreadable(&s) == 1);
+    // a drawing did not succeed, and when it is to be repeated the photo cannot be read any more: that is an occasion like any other
+    fresh(3, false); sees(1, "start"); show_next(&w, false); work(2); soon(); assert(panel == 2);
+    for (int i = 0; i < ST_MISSES; i++) {
+        uint32_t id, before_; st_how_t how;
+        show_photo(&w, 3); assert(show_pick(&w, buf, &id, &how) == PICK_DRAW && id == 3 && show_begin(&w, id, how, now, true));
+        show_ended(&w, false); assert(show_record(&w, now, true) && w.rq == RQ_AGAIN);
+        assert(!s.miss[slot_of(3)]);
+        ruin(3); before_ = sim_looked[2];
+        now += ST_MISS_MS; assert(show_pick(&w, buf, &id, &how) == PICK_DRAW && id != 3 && sim_looked[2] - before_ == SHOW_READS);
+        assert(show_begin(&w, id, how, now, true) && s.miss[slot_of(3)] == 1);
+        show_ended(&w, true); assert(show_record(&w, now, true));
+        ruin(3);
+    }
+    // ... and the search that follows is a new one: x was missed in the one before, and may come now
+    for (int order = 0; order < 6; order++) {
+        dice((uint32_t)order);
+        fresh(4, order > 0); work(0);
+        uint32_t id, x = st_peek(&s, 1), y; st_how_t how;
+        ruin(x); timer(); y = st_peek(&s, 1);
+        assert(panel != x && y != x && s.seen == 2);
+        ruin(x); show_photo(&w, y); now += 1000; assert(show_pick(&w, buf, &id, &how) == PICK_DRAW && id == y && show_begin(&w, id, how, now, true));
+        show_ended(&w, false); assert(show_record(&w, now, true) && w.rq == RQ_AGAIN);
+        ruin(y); now += ST_MISS_MS;
+        assert(show_pick(&w, buf, &id, &how) == PICK_DRAW && how == HOW_SHOW && id != y && !in(had, n_had, id));
+    }
     puts("  unreadable on three separate occasions (1, 5, 15 minutes between the tries): set aside, one try in every round, and back in line as soon as it can be read");
 }
 
@@ -491,6 +549,62 @@ static void of_before(void)
     for (int i = 0; i < WHYS; i++) printf("  %s, and none of those left can be read (one or two of them, both orders, with restarts, presses, another power cut), %d times: the one of before comes back without a turn, then those\n", WHY[i], runs[i]);
 }
 
+// So many photos that one look at all of them would take too long: the search goes on with the next call, and comes to its end
+static uint32_t pictures_read(void) { uint32_t n = 0; for (int i = 0; i < SLOTS; i++) n += sim_looked[i]; return n; }
+static pick_t search(uint32_t *id, int *calls)
+{
+    st_how_t how;
+    pick_t p;
+    *calls = 0;
+    do {
+        uint32_t n = pictures_read();
+        p = show_pick(&w, buf, id, &how);
+        assert(pictures_read() - n <= SHOW_READS_MOST);
+        assert(++*calls <= SLOTS * SHOW_READS / SHOW_READS_MOST + 2);
+    } while (p == PICK_WAIT);
+    return p;
+}
+static void many(void)
+{
+    uint32_t id; int calls, most = 0;
+    for (int order = 0; order < 2; order++) for (int good = 0; good < 2; good++) {
+        dice((uint32_t)order * 5);
+        fresh(SLOTS, order); work(0);
+        uint32_t first = panel, last = s.id[s.round[SLOTS - 1]];
+        for (int i = 0; i < SLOTS; i++) if (present[i] != first && (present[i] != last || !good)) ruin(present[i]);
+        uint32_t n = pictures_read();
+        show_next(&w, false);
+        pick_t p = search(&id, &calls);
+        assert(good ? p == PICK_DRAW && id == last : p == PICK_LATER);
+        n = pictures_read() - n;
+        assert(n == (uint32_t)(SLOTS - 1 - good) * SHOW_READS + (uint32_t)good);
+        if (calls > most) most = calls;
+        // somebody asks for something else in the middle of a search: it comes at once. The search then begins anew, and nobody has lost a turn
+        if (good) { assert(show_begin(&w, id, HOW_SHOW, now, true)); show_ended(&w, true); assert(show_record(&w, now, true)); last = 0; }
+        else show_later(&w, now, true);
+        now += ST_MISS_MS;
+        show_next(&w, true);
+        st_how_t how;
+        for (int i = 0; i < 3 && i < calls - 1; i++) assert(show_pick(&w, buf, &id, &how) == PICK_WAIT);
+        show_photo(&w, first);
+        p = show_pick(&w, buf, &id, &how);
+        assert(good ? p == PICK_DRAW && id == first : p == PICK_WAIT && w.rq == RQ_NEXT);                                    // or it is on the screen already, and another one is due
+        show_info(&w); assert(show_pick(&w, buf, &id, &how) == PICK_DRAW && id == SHOWN_INFO);
+        int seen = s.seen;
+        show_drop(&w);
+        show_next(&w, false);
+        assert(search(&id, &calls) == PICK_LATER && s.seen == seen && s.seen == 1 + good && s.count == SLOTS);
+        // after the third occasion they are all set aside: one try each, then the frame rests until the next planned change
+        show_later(&w, now, true); now += ST_MISS_MS;
+        for (int i = 0; i < 3 && (p = search(&id, &calls)) == PICK_LATER; i++) { show_later(&w, now, true); now += ST_MISS_MS; }
+        assert((good ? p == PICK_DRAW && id == first : p == PICK_NOTHING) && st_unreadable(&s) == SLOTS - 1 - good);
+        // and when they can be read again, each of them comes, once
+        for (int i = 0; i < SLOTS; i++) if (!can_read(present[i])) ruin(present[i]);
+        if (!good) { n_had = 0; put(had, &n_had, first); now += ST_MISS_MS; for (int i = 1; i < SLOTS; i++) { show_next(&w, false); work(0); now += 1000; } assert(everyone() && !st_unreadable(&s)); }
+    }
+    printf("  %d photos, all but one or two unreadable: %d calls at most for one search, each with at most %d readings of a picture; the last one is found, and none is lost\n", SLOTS, most, SHOW_READS_MOST);
+}
+
 static void damaged(void)
 {
     keeps_its_turn();
@@ -549,6 +663,21 @@ static void retry(void)
     assert(show_record(&w, now, true) && s.glass.shown == 4);
     // the record of the beginning cannot be written: nothing is drawn, the request stays
     show_next(&w, false); assert(show_pick(&w, buf, &id, &how) == PICK_DRAW); bad_erase = 0; assert(!show_begin(&w, id, how, now, false) && w.rq == RQ_NEXT && w.not_before);
+    // it is reported as failed, at each of its accesses, and may still be found when the list is mounted again: the drawing that follows is the same one and counts once
+    int found = 0;
+    for (int k = 0; k < 4; k++) {
+        fresh(3, false); sees(1, "start"); show_next(&w, false);
+        for (int i = 1; i <= SHOW_STUCK_MAX; i++) {
+            assert(!show_gave_up(&w) && show_pick(&w, buf, &id, &how) == PICK_DRAW && id == 2);
+            if (k & 1) bad_write = k / 2; else bad_erase = k / 2;
+            assert(!show_begin(&w, id, how, now, true) && s.suspect && !st_mount(&s, &s.f));
+            found += s.glass.draw == DRAW_RUNNING;
+            assert(!show_gave_up(&w) && show_pick(&w, buf, &id, &how) == PICK_DRAW && id == 2 && show_begin(&w, id, how, now, true));
+            show_ended(&w, false); assert(show_record(&w, now, true) && s.glass.stuck == i);
+        }
+        assert(show_gave_up(&w));
+    }
+    assert(found);
     // the welcome page was cut off, or the panel failed, and meanwhile there is a photo: that one comes, not the page again
     for (int cut = 0; cut < 2; cut++) {
         fresh(0, false); assert(show_pick(&w, buf, &id, &how) == PICK_DRAW && id == SHOWN_WELCOME && show_begin(&w, id, how, now, true));
@@ -589,5 +718,6 @@ int main(int c, char **v)
     if (!*p || !strcmp(p, "damaged")) damaged();
     if (!*p || !strcmp(p, "retry")) retry();
     if (!*p || !strcmp(p, "wear")) wear();
+    if (!*p || !strcmp(p, "many")) many();
     puts("rounds ok");
 }

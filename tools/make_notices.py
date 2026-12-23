@@ -49,7 +49,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVE
 
 IDF_LIBS = """app_update bootloader_support cxx efuse esp_adc esp_app_format esp_common esp_driver_gpio esp_driver_spi
 esp_driver_usb_serial_jtag esp_hw_support esp_mm esp_partition esp_ringbuf esp_security esp_system esp_timer hal log newlib
-nvs_flash pthread riscv soc spi_flash""".split()
+pthread riscv soc spi_flash""".split()
 FIRMWARE = [   # name, libraries in the link audit, texts
     ("ESP-IDF v5.5.7, Copyright (c) 2015-2026 Espressif Systems (Shanghai) CO LTD. Apache License 2.0, full text at the end.", IDF_LIBS, []),
     ("FreeRTOS kernel V10.5.1 (ESP-IDF version), Copyright (C) 2021 Amazon.com, Inc. or its affiliates. All Rights Reserved.", ["freertos"],
@@ -57,8 +57,8 @@ FIRMWARE = [   # name, libraries in the link audit, texts
     ("TLSF memory allocator", ["heap"], [head(IDF + "/components/heap/tlsf/tlsf.c"), BSD3]),
     ("Mbed TLS (SHA-256 only), Copyright The Mbed TLS Contributors. Used under the Apache License 2.0, full text at the end.", ["mbedcrypto"], []),
     ("newlib C library", ["c"], [read(GCC + "/newlib/COPYING.NEWLIB")]),
-    ("GCC runtime libraries (libgcc, libstdc++), Copyright (C) Free Software Foundation, Inc. GNU General Public License version 3 with the "
-     "GCC Runtime Library Exception 3.1, which allows programs compiled with GCC to be distributed under any terms. The exception:", ["gcc", "stdc++"],
+    ("GCC runtime library (libgcc), Copyright (C) Free Software Foundation, Inc. GNU General Public License version 3 with the "
+     "GCC Runtime Library Exception 3.1, which allows programs compiled with GCC to be distributed under any terms. The exception:", ["gcc"],
      [read(RUST + "/GCC-exception-3.1.txt")]),
     ("PICPAK family firmware: MIT, except epd.c and epd.h (Mozilla Public License 2.0; their source text is in the page).", ["main"], []),
 ]

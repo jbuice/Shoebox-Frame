@@ -123,7 +123,9 @@ pick_t show_pick(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how)
     case RQ_WELCOME: *id = SHOWN_WELCOME; return PICK_DRAW;
     case RQ_AGAIN:
         if (!st_is_photo(g->flight) || readable(w, g->flight, frame)) { *id = g->flight; *how = g->how; return PICK_DRAW; }
-        want(w, RQ_NEXT, w->asked);
+        want(w, RQ_NEXT, w->asked);              // it cannot be read any more: a miss like any other, and the search for the next one has begun with it
+        st_missed(s, g->flight);
+        w->looking = true;
         tried++;
         break;
     case RQ_BACK: case RQ_PHOTO:

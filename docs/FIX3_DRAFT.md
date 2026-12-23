@@ -81,7 +81,8 @@ Most of these were found by the simulated board, above all by its random lives, 
 - A new round began to count before its first drawing had: a power cut then lost the end of the old one.
 - The page sent a photo again if only its title had been changed, or if it was on the frame but damaged there. Both are found by comparing the pictures.
 - The loader itself rewrites the start record when a trial begins, and our program when it ends. If the power fails in just that moment the record can keep a state that nobody writes, with a right
-  checksum. The loader then starts this version for ever, and 1.2.0 never confirmed itself: a working frame ended in safe mode. Such a version now counts as still on trial (`guard.c`, story `torn`).
+  checksum. The loader then starts this version for ever, and 1.2.0 never confirmed itself: a working frame ended in safe mode. Such a version now counts as still on trial: it proves itself, or it goes
+  back, also after its first crash (`guard.c`, story `torn`).
 - INFO counted the drawing that was still running as one that the panel had not ended, so the new page would have reported a problem with the screen after every photo that was sent. Found by running the
   real page with the whole real firmware (`web/test/browser/board.mjs`); a frame without any trouble is now asked all the time and must never complain (story `calm`).
 - The simulated loader of the installer tests is now compared with ESP-IDF's own functions on 106,276 states of the start records (`loader.test.mjs`).

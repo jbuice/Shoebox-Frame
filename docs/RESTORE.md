@@ -48,8 +48,9 @@ tool ends earlier: it says what is written and selected, and `python3 tools/picp
 **One moment is not in our hands.** At the first start of a new version the frame's own loader rewrites the start record of that version, to note the one try, and
 soon after that the new version rewrites it once more to confirm itself. Each takes some hundredths of a second. If the frame loses all power exactly then (with a
 charged battery, pulling the cable does not do that), the version before starts again in most cases. But the record can also be left complete with a senseless state. Then the
-new version starts without having been tried: one that works cannot confirm itself, one that crashes does so for ever. The version before it is untouched, and
-the supervised rescue below helps. This was tried in the simulation, never seen on a frame.
+loader starts the new version every time, as if it had been tried already. From 1.3 on our software notices that and behaves as on trial: if it works it confirms itself and the record is in
+order again; if it does not, or crashes, it goes back to the version before. Only a version that crashes before it can do anything at all would start again and again. The version before it is
+untouched then, and the supervised rescue below helps. This was tried in the simulation, never seen on a frame.
 
 ### The note itself was cut off
 The note is the first thing that an installation writes and the last thing that going back removes. If the power fails in just that moment, the rest of a note

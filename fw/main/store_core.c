@@ -111,6 +111,16 @@ int st_index_of(const store_t *s, uint32_t id)
     return -1;
 }
 
+// The CRC is the last word of a record, and of a header. A power cut leaves its last bytes unwritten, and only that proves the writing to be unfinished. One wrong
+// bit in it is a damage of the CRC itself: up to two wrong bits elsewhere would change more of it than that.
+typedef enum { FITS, CUT_OFF, WRONG } fit_t;
+static fit_t crc_fits(uint32_t stored, uint32_t right)
+{
+    if (bits(stored ^ right) <= 1) return FITS;
+    while ((stored & 0xFF) == (right & 0xFF)) { stored = stored >> 8 | 0xFF000000; right >>= 8; }        // written byte by byte, the lowest one first
+    return stored >> 8 == UNWRITTEN >> 8 && (stored & right & 0xFF) == (right & 0xFF) ? CUT_OFF : WRONG;  // programming only clears bits
+}
+
 // ---- headers and pictures ----
 
 static bool hdr_whole(const slot_hdr_t *h)
@@ -118,6 +128,7 @@ static bool hdr_whole(const slot_hdr_t *h)
     return h->magic == SLOT_MAGIC && h->id && h->len == ST_FRAME_BYTES && h->hdr_crc == crc32_update(0, h, offsetof(slot_hdr_t, hdr_crc));
 }
 static bool hdr_valid(const slot_hdr_t *h) { return h->live == UNWRITTEN && hdr_whole(h); }
+static bool hdr_cut_off(const slot_hdr_t *h) { return crc_fits(h->hdr_crc, crc32_update(0, h, offsetof(slot_hdr_t, hdr_crc))) == CUT_OFF; }
 static bool hdr_blank(const slot_hdr_t *h)
 {
     const uint8_t *p = (const uint8_t *)h;
@@ -201,16 +212,6 @@ static struct {
 } R;
 
 static uint32_t word(uint32_t at) { uint32_t x; memcpy(&x, (const uint8_t *)&s_rec + at, sizeof x); return x; }
-
-// The CRC is the last word of a record. A power cut leaves its last bytes unwritten, and only that proves a record to be unfinished. One wrong bit in it is a
-// damage of the CRC itself: up to two wrong bits elsewhere would change more of it than that.
-typedef enum { FITS, CUT_OFF, WRONG } fit_t;
-static fit_t crc_fits(uint32_t stored, uint32_t right)
-{
-    if (bits(stored ^ right) <= 1) return FITS;
-    while ((stored & 0xFF) == (right & 0xFF)) { stored = stored >> 8 | 0xFF000000; right >>= 8; }        // written byte by byte, the lowest one first
-    return stored >> 8 == UNWRITTEN >> 8 && (stored & right & 0xFF) == (right & 0xFF) ? CUT_OFF : WRONG;  // programming only clears bits
-}
 
 // Reads index sector i into s_rec. 1 to 4 = version of the valid record, 0 = there is none, -1 = the sector cannot be read
 static int read_index(store_t *s, int i)
@@ -367,6 +368,7 @@ static st_err_t write_index(store_t *s)
     }
     s->index_sector = 2 * done;
     s->index_seq = seq;
+    s->adopted = 0;
     s->wipe = s_rec.v4.wipe;
     s->erased = 0;
     s->base = 0;
@@ -699,8 +701,8 @@ st_err_t st_draw_begin(store_t *s, uint32_t id, st_how_t how)
     g->flight = id;
     g->how = (uint8_t)how;
     if (how == HOW_INSTEAD) s->due = true;
+    if (g->draw != DRAW_RUNNING && g->stuck < 255) g->stuck++;     // until it has ended: see st_glass_t. RUNNING: this record was written before, but with an error, so nothing was drawn
     g->draw = DRAW_RUNNING;
-    if (g->stuck < 255) g->stuck++;              // until it has ended: see st_glass_t
     comes_up(g, id);
     return write_index(s);
 }
@@ -848,11 +850,11 @@ static void decide_upload(store_t *s, const slot_hdr_t *h)
     bool ours = h && hdr_valid(h) && h->id == s->alloc.id;
     if (ours && picture_ok(s, i, h->data_crc)) {
         set_state(s, i, SL_LIVE);
-        s->id[i] = h->id;
+        s->id[i] = s->adopted = h->id;
         remember(s, (st_upload_t){ .id = h->id, .crc = h->data_crc, .added = h->added, .tx = h->tx });
         append(s, i);
         no_alloc(s);
-    } else if ((h && !ours && (h->hdr_crc == UNWRITTEN || !hdr_resembles(h))) || ++s->miss[i] >= ST_MISSES) no_alloc(s);          // it was not, or nobody will ever know
+    } else if ((h && !ours && (hdr_cut_off(h) || !hdr_resembles(h))) || ++s->miss[i] >= ST_MISSES) no_alloc(s);      // it was not, or nobody will ever know
     else s->mark[i] |= M_DOUBT;
     s->stale = true;
 }
@@ -1096,7 +1098,7 @@ st_err_t st_scrub_step(store_t *s)
 {
     st_err_t e = change(s);
     if (e) return e;
-    if (s->thin || s->fill) return write_index(s);                 // first of all the list itself: what follows cannot be undone
+    if (s->thin || s->fill || s->adopted) return write_index(s);   // first of all the list itself: what follows cannot be undone
     if (s->relic) { drop_relics(s); return ST_OK; }
     for (int i = 0; i < s->slots && s->erased < ST_NOTE; i++) {
         if (!to_erase(s, i) || s->miss[i]) continue;
@@ -1208,7 +1210,7 @@ uint32_t st_find_upload(store_t *s, uint16_t tx, uint32_t crc, uint32_t added, s
     if (!tx || *err) return 0;
     for (int k = 0; k < ST_JOURNAL; k++) {
         const st_upload_t *u = &s->done[k];
-        if (u->tx == tx && u->crc == crc && u->added == added && find_slot(s, u->id) >= 0) return u->id;
+        if (u->tx == tx && u->crc == crc && u->added == added && find_slot(s, u->id) >= 0) return u->id == s->adopted && (*err = st_checkpoint(s)) ? 0 : u->id;
     }
     for (int i = s->count - 1; i >= 0; i--) {
         int slot = s->order[i], k = 0;

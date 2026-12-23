@@ -26,9 +26,7 @@ liblog.a
 libmain.a
 libmbedcrypto.a
 libnewlib.a
-libnvs_flash.a
 libpthread.a
 libriscv.a
 libsoc.a
 libspi_flash.a
-libstdc++.a
