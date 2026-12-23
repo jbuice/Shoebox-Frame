@@ -306,10 +306,76 @@ static void lost(int part)
     SAID("  all copies (%d) of the newest list damaged: noticed, no old list used, and Delete all makes a new frame of it\n", n);
 }
 
+// A new version takes over from the one before, in the middle of a round: the photos, their order, which of them have had their turn, what is on the screen, the settings, and
+// what is still to be erased. With WORLD=FILE in the environment the first half is run by an older program, which leaves the frame in FILE as it is then, and the second half
+// by this one (tests/migration.sh).
+enum { OWNERS = 9, CLEARED = 150 };
+typedef struct { long shown, photos; int len; uint8_t list[1200]; } owners_t;
+static void ask_list(void) { uint8_t zero[2] = { 0 }; EXPECT(!ask(0x20, zero, 2) && answer_len > 5 && answer_len < (int)sizeof ((owners_t *)0)->list, "no list of photos"); }
+static void owners(void)              // the computer, right before the update and right after it
+{
+    owners_t *o = (owners_t *)W->own;
+    if (W->now < ALONE) { load(); return; }
+    if (W->step < 1000) {
+        wait_idle(); W->step = 1000;
+        if (photos == CLEARED) EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16) && !upload(100) && !upload(101), "CLEAR or the two new photos failed");
+        else { uint8_t id[4]; wr32(id, 3); EXPECT(!ask(0x30, id, 4), "DELETE failed"); wait_idle(); while (connected() && !shows("\"replacing\":false")) pause_us(300000); }
+        EXPECT(shows("\"store\":\"ok\""), "no information"); o->shown = number("shown"); o->photos = number("photos");
+        ask_list(); o->len = answer_len; memcpy(o->list, answer, (size_t)answer_len);
+        return;
+    }
+    if (W->step != 1500) return;
+    for (int i = 0; i < 60 && !shows("\"update\":\"confirmed\""); i++) pause_us(250000);
+    EXPECT(shows("\"update\":\"confirmed\"") && shows("\"store\":\"ok\"") && shows("\"settings_ok\":true") && number("photos") == o->photos, "not in order after the update: %.900s", answer);
+    EXPECT(number("interval") == 3600 && number("daily_at") == 481 && number("shuffle") == 1 && number("battery_mark") == 0 && shows("\"name\":\"Oma\""), "other settings after the update: %.900s", answer);
+    EXPECT(number("shown") == o->shown || photos == CLEARED, "photo %ld was on the screen, now it should be %ld", o->shown, number("shown"));
+    ask_list(); EXPECT(answer_len == o->len && !memcmp(answer, o->list, (size_t)o->len), "another list of photos after the update");
+    static uint8_t pic[30000]; uint8_t *p = o->list + 5; int n = 0;
+    for (; p < o->list + o->len; p += 19 + p[18], n++) {
+        for (uint32_t at = 0; at < 30000; at += 4096) { uint8_t r[10]; uint16_t k = (uint16_t)(30000 - at < 4096 ? 30000 - at : 4096); memcpy(r, p, 4); wr32(r + 4, at); wr16(r + 8, k); EXPECT(!ask(0x21, r, 10) && answer_len == k, "photo %u cannot be read", (unsigned)rd32(p)); memcpy(pic + at, answer, k); }
+        EXPECT(crc32_update(0, pic, sizeof pic) == rd32(p + 4), "photo %u is not the same", (unsigned)rd32(p));
+        EXPECT(!upload_end(rd32(pic) & 0xFFFFFF), "the end of its upload is not recognised any more: photo %u", (unsigned)rd32(p));
+    }
+    EXPECT(n == o->photos, "%d photos in the list", n); W->step = 2000;
+}
+static void rounds_go_on(uint64_t gone_at, int gone)       // from the first photo on, also over the update: each once before any again; one is deleted meanwhile
+{
+    unsigned seen = 0, all = ((1u << OWNERS) - 1) << 1; int before = 0, complete = 0;
+    for (int i = 0; i < W->pics; i++) {
+        int k = PHOTO(i);
+        if (!k) continue;
+        if (W->pic[i].at > gone_at) all &= ~(1u << gone);
+        if ((seen & all) == all) { seen = 0; complete++; EXPECT(k != before, "photo %d twice in a row", k); }
+        EXPECT(all >> k & 1, "photo %d was deleted", k); EXPECT(!(seen >> k & 1), "photo %d came again before all had been shown (picture %d, %s the update)", k, i, W->pic[i].at > gone_at ? "after" : "before");
+        seen |= 1u << k; before = k;
+    }
+    EXPECT(complete > 10, "only %d complete rounds", complete);
+}
+static void update(int part)
+{
+    const uint64_t T = 4 * HOUR + 600 * SEC; const char *world = getenv("WORLD"); char name[300]; FILE *f = NULL;
+    if (world) { snprintf(name, sizeof name, "%s.%d", world, part); f = fopen(name, "rb"); }
+    if (f) {
+        world_new(); EXPECT(fread(W, sizeof *W, 1, f) == 1, "%s is not a frame", name); fclose(f);
+        W->verbose = verbose; W->stub = NULL; photos = part ? CLEARED : OWNERS;
+    } else {
+        begin(part ? CLEARED : OWNERS, "interval=3600\nshuffle=1\nname=Oma\ndaily_at=481\nbattery_mark=0"); press(ALONE + 1800 * SEC, 200000);
+        plug(T, T + 200 * SEC, COMPUTER); press(T + 2 * SEC, 200000); computer = owners; run(T + 45 * SEC); sound();
+        EXPECT(W->step == 1000, "the frame did not answer before the update");
+        SAID("  before the update: %d pictures so far, %d slots of the photo memory are not blank\n", pictures(0, W->now), marks());
+        if (world) { f = fopen(name, "wb"); EXPECT(f && fwrite(W, sizeof *W, 1, f) == 1 && !fclose(f), "cannot write %s", name); return; }
+    }
+    EXPECT(!part || marks() > 10, "nothing is left to be erased: the story needs that");
+    W->step = 1500; W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; computer = owners;
+    run(5 * DAY); sound(); EXPECT(W->ota == ESP_OTA_IMG_VALID && W->step == 2000, "the new version was not confirmed");
+    if (part) { EXPECT(marks() == 2, "%d slots are not blank, for 2 photos", marks()); for (int i = 1, last = 0; i < W->pics; i++) if (W->pic[i].at > T + 300 * SEC && PHOTO(i)) { EXPECT((PHOTO(i) == 100 || PHOTO(i) == 101) && PHOTO(i) != last, "photo %d after photo %d", PHOTO(i), last); last = PHOTO(i); } } else rounds_go_on(T + 5 * SEC, 3);
+    SAID("  after it: %s\n", part ? "what was deleted before has been erased, the two new photos are there" : "photos, order, settings and the round go on as before");
+}
+
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 7 }, { "unreadable", unreadable, 1 }, { "erase", erase, 2 },
     { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "refused", refused, 2 },
-    { "lost", lost, 1 }, { "bit", bit, 8 } };
+    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 64
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.
