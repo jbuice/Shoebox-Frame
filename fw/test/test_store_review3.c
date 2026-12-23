@@ -269,14 +269,15 @@ static void progress(void)
             must(blank > before || !st_has_work(&s), "%d photos deleted, eight steps of erasing in each waking period: still %d places erased after period %d, the first one %u times", SLOTS, blank, periods, erases[ST_INDEX_SECTORS]);
             must(!noted || s.to_scrub < left || !st_has_work(&s), "still %d to erase", left);
         }
-        uint32_t most = 0;
+        uint32_t most = 0, last = 0;             // the last sector of a place is erased once more if the frame fell asleep before it had written down that it is blank
         for (int i = 0; i < SIZE / ST_SECTOR; i++) {
             if (i < ST_INDEX_SECTORS) most = erases[i] > most ? erases[i] : most;
+            else if (i % 8 == 7 && erases[i] <= 2) last = erases[i] > last ? erases[i] : last;
             else must(erases[i] == 1, "sector %d has been erased %u times", i, erases[i]);
         }
         must(blank == SLOTS && !s.to_scrub && periods < 80 && most < 20, "%d places blank, %u to erase, %d periods, %u erasures of an index sector", blank, s.to_scrub, periods, most);
-        printf("  %d deleted photos, eight steps in each waking period%s: all blank after %d periods, each sector erased once, those of the index at most %u times\n", SLOTS,
-               noted ? ", then written down" : "", periods, most);
+        printf("  %d deleted photos, eight steps in each waking period%s: all blank after %d periods, each sector erased once (the last one of a place at most %u times), those of the index at most %u times\n", SLOTS,
+               noted ? ", then written down" : "", periods, last, most);
     }
 }
 

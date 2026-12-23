@@ -352,8 +352,7 @@ def failures():
         refuses(f, 10, 0x10, struct.pack("<IIIIBBB", 30000, 0, 0, 0, 0, 0, 0), "upload")
         refuses(f, 10, 0x30, struct.pack("<I", want[0]["id"]), "delete")
         refuses(f, 10, 0x31, struct.pack("<I", want[0]["id"]), "reorder")
-        refuses(f, 10, 0x32, b"ERASE-ALL-PHOTOS", "delete everything")
-        refuses(f, 10, 0x40, struct.pack("<BI", 1, 0), "next")
+        refuses(f, 10, 0x40, struct.pack("<BI", 1, 0), "next")         # ("delete everything" is obeyed also now, so it is not asked for here)
         t = time.time()
         while f.info()["store"] != "ok" and time.time() - t < 30: time.sleep(0.5)
         check(f.info()["store"] == "ok", "it came back by itself after %.0f s" % (time.time() - t))
@@ -651,7 +650,9 @@ def damaged():
         h = f.series(TIMER, 5, 4, takes=5 * 8 + 40, waits=True); i = f.wait_idle()
         check([x[2] for x in h].count(1) >= 1 and i["unreadable"] == 1 and i["shown"] in (ids[0], ids[2]) and len(f.list()) == 3, "after three attempts it is set aside, the round goes on without it, and it stays in the list: %s" % h)
 
-        f.test(25); time.sleep(1.5); i = f.again(); check(not i["settings_ok"] and i["store"] == "ok", "a wrong bit in the settings: the frame says that it cannot read them")
+        was = {k: f.info()[k] for k in SETTINGS}; same = lambda i: i["settings_ok"] and {k: i[k] for k in SETTINGS} == was
+        f.test(25, 1); time.sleep(1.5); check(same(f.again()), "a wrong bit in the settings: all of them are still right"); f.wait_idle(); f.restart(); check(same(f.info()), "after another restart, too"); f.wait_idle()
+        f.test(25, 2); time.sleep(1.5); i = f.again(); check(not i["settings_ok"] and i["store"] == "ok", "two wrong bits: the frame says that it cannot read them")
         refuses(f, 6, 0x50, b"interval=7200", "changing settings that nobody can read"); time.sleep(6); check(not f.info()["settings_ok"], "they are not replaced by the usual ones by themselves")
         f.reset_settings(); i = f.info(); check(i["settings_ok"] and i["name"] == "" and i["photos"] == 3, "\"Reset the settings\" makes new ones, the photos stay")
 

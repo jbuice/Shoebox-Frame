@@ -31,7 +31,7 @@ go board-chance.txt           chance
 for part in firmware installer page firmware2 tests2 page2 $(sed -n 's/^\([a-z0-9]*3\)() {.*/\1/p' tests/old/round3_*.sh); do go "old-code-$part.txt" bash tests/on_old_code.sh "$part"; done
 go page-unit-tests.txt        bash web/test/run.sh
 go simulated-device-1.txt     python3 tests/simulated.py storage schedule panel offscreen failures doubts
-go simulated-device-2.txt     python3 tests/simulated.py wake lowbatt stuck crash sleep full erased
+go simulated-device-2.txt     python3 tests/simulated.py wake cable lowbatt stuck crash sleep full erased
 go simulated-device-3.txt     python3 tests/simulated.py rounds
 go simulated-device-4.txt     python3 tests/simulated.py -release release storage schedule panel offscreen rounds
 go simulated-device-5.txt     python3 tests/simulated.py gate miss arming hangs damaged

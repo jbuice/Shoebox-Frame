@@ -160,12 +160,13 @@ static bool damage_photos(uint32_t kind, uint32_t pos)
     return kind == 4 ? damage(at + 1000, 20000) : damage(at + ST_HDR_OFF + 8, 8);
 }
 // The saved settings, wherever the storage library has put them: an entry of 32 bytes with type (0x42 = data) and name, then the data.
-static bool damage_settings(void)
+static bool damage_settings(uint32_t bits)
 {
     uint8_t e[32];
     int n = 0;
     for (uint32_t o = 0; o < CFG_SIZE - 32; o += 32)
-        if (o % 0x1000 >= 64 && !esp_flash_read(NULL, e, CFG_OFFSET + o, 32) && e[1] == 0x42 && !strncmp((char *)e + 8, "settings", 16)) n += damage(CFG_OFFSET + o + 32, 32);
+        if (o % 0x1000 >= 64 && !esp_flash_read(NULL, e, CFG_OFFSET + o, 32) && e[1] == 0x42 && !strncmp((char *)e + 8, "settings", 16))
+            for (uint32_t k = 0; k < bits; k++) n += damage(CFG_OFFSET + o + 32, 32);
     return n;
 }
 
@@ -242,7 +243,7 @@ bool bench_command(const proto_frame_t *f, void (*add)(const char *fmt, ...), vo
         if (!damage_photos(a[0], a[1])) { *ok = false; break; }
         if (a[0] < 4) { ack(); esp_restart(); }                      // the list is read when starting
         break;
-    case T_SETTINGS_DAMAGE: if (!damage_settings()) { *ok = false; break; } ack(); esp_restart();
+    case T_SETTINGS_DAMAGE: if (!damage_settings(a[0])) { *ok = false; break; } ack(); esp_restart();
     case T_PRESS: B.press_every = a[0]; B.press_down = a[1]; B.press_for = a[2]; break;       // ms, ms, s: for the next simulated waking period
     case T_CABLE: B.cable_ms = a[0]; break;                                                   // ms, for the next simulated waking period as well
     case T_HISTORY:                           // the simulated waking periods, oldest first: reason, ms awake, refreshes begun, 1 = ended in deep sleep
