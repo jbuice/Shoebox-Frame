@@ -362,7 +362,8 @@ static void spi_do(spi_device_handle_t d, spi_transaction_t *t)
 {
     const uint8_t *tx = t->flags & SPI_TRANS_USE_TXDATA ? t->tx_data : t->tx_buffer;
     if (d->cs == PIN_EPD_CS) { if (tx && t->length) panel_bytes(tx, (uint32_t)t->length / 8); if (t->flags & SPI_TRANS_USE_RXDATA) memcpy(t->rx_data, "\x01\x02\x03", 4); }
-    else if (t->flags & SPI_TRANS_USE_RXDATA) t->rx_data[0] = t->cmd == 0x8F ? 0x6A : 0;        // the motion sensor: its name, and all registers zero
+    else if (t->flags & SPI_TRANS_USE_RXDATA) t->rx_data[0] = t->cmd == 0x8F ? 0x6A : W->sensing ? 0x40 : 0;        // the motion sensor: its name, how fast it measures
+    else if (t->cmd == 0x12 && tx && tx[0] == 1 && W->now >= W->deaf) W->sensing = false;
 }
 esp_err_t spi_device_polling_start(spi_device_handle_t d, spi_transaction_t *t, TickType_t wait)
 {
@@ -559,6 +560,7 @@ void esp_deep_sleep_start(void)
     panel_until(W->now);
     if (W->panel.powered && W->panel.reset) wrong("deep sleep while the panel's high voltage is on");
     if (!timer_us && !pin_on) wrong("deep sleep without any way to wake up");
+    if (W->sensing && W->now > W->deaf) wrong("deep sleep with the motion sensor running");
     W->wake_timer = timer_us ? W->now + timer_us : 0; W->wake_pin = pin_on; W->wake_level = pin_level; W->stub = stub;
     if (W->verbose) printf("%12.3f  -- deep sleep, %s%s\n", W->now / 1e6, timer_us ? "timer " : "no timer", pin_on ? pin_level ? ", button up" : ", button" : "");
     end_of_start(END_SLEEP);
@@ -604,7 +606,7 @@ void world_new(void)
     memset(W, 0, offsetof(world_t, flash));
     memset(W->flash, 0xFF, sizeof W->flash);
     for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
-    W->most = 1000; W->mv = 4000; W->ota = ESP_OTA_IMG_VALID; W->reason = ESP_RST_POWERON; W->panel.reset = true; W->panel.screen = UINT32_MAX;
+    W->most = 1000; W->mv = 4000; W->ota = ESP_OTA_IMG_VALID; W->reason = ESP_RST_POWERON; W->panel.reset = W->sensing = true; W->panel.screen = UINT32_MAX;
     computer = NULL;
 }
 

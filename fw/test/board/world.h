@@ -33,6 +33,7 @@ typedef struct {
     uint64_t cut_at, reset_at;         // the battery is taken out for a moment; a hard reset by the USB lines
     struct { uint64_t at; int end; } strike[64]; int strikes;                // more of these (END_CUT, END_RESET, END_CRASH), sorted by time
     uint64_t low_from, low_to;         // in this time the battery has 3.3 V
+    uint64_t deaf;                     // until then the motion sensor takes no orders
     uint64_t bad_from, bad_to;         // in this time ...
     uint32_t bad_photo;                // ... the picture with this number cannot be read
     uint64_t cfg_from, cfg_to;         // ... and in this time no byte of the settings
@@ -48,6 +49,7 @@ typedef struct {
     void (*stub)(void);
     uint8_t rtc_data[4096], rtc_noinit[4096];
     int64_t clock;                     // system clock minus time since power on
+    bool sensing;                      // the motion sensor is running, as the original software may have left it
     int ota;                           // state of the running version in the loader's records; PENDING_VERIFY = on trial: a second start is one too many
     int step;                          // for the computer's part of a story: survives restarts of the frame
     // the panel lives on when the chip restarts

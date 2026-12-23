@@ -357,7 +357,8 @@ void app_main(void)
         guard_give_up(health);
     }
 
-    if (s_wake == WAKE_RESET) {
+    // The original software may have left it running. If it does not take the order it gets it again with every start.
+    if (s_wake == WAKE_RESET || !sleep_info()->imu_off) {
         imu_state_t m = imu_power_down();
         sleep_info()->imu_id = m.id;
         sleep_info()->imu_off = m.off;
