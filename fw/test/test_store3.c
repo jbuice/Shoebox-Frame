@@ -199,10 +199,12 @@ static void find_points(int k)                                // of step k, begi
 }
 // Step k is cut off after `cut`. Then: done or not done, nothing else, and never lost
 static list_t A, B;                                           // the list before and after
+static int hit[2] = { -1, -1 }, hit_kind[2];                  // these sectors get damaged while the store is in use
 static bool cut_step(int k, long cut)
 {
     back();
     assert(!st_mount(&t, &FL));
+    for (int i = 0; i < 2; i++) if (hit[i] >= 0) damage(hit[i], hit_kind[i]);
     list_t l = L;
     sim_erased = rand() % 101;
     budget = cut;
@@ -269,7 +271,7 @@ static void part_cuts(int from, int to)
     printf("  steps %d to %d: %ld power cuts, each time done or not done, never lost; %ld times a damaged sector on top: the same, or noticed as lost (%ld)\n", from, to < STEPS ? to - 1 : STEPS - 1, runs, hits, lost);
 }
 
-// First damage, then a power cut: a copy that is damaged already must not turn the cut into a loss
+// First damage, before the start or while the store is in use, then a power cut: a copy that is damaged already must not turn the cut into a loss
 static void part_weak(int from, int to)
 {
     long runs = 0;
@@ -282,15 +284,21 @@ static void part_weak(int from, int to)
             assert(!st_mount(&ref, &FL));
             uint32_t made = ref.next_id;
             int a = ref.index_sector & ~1;
-            for (int x = 0; x < 6 && k; x++) for (int d = 0; d < 3; d++) {          // one of the two newest, or one or both of the two oldest
-                back();
-                assert(!st_mount(&s, &FL));
-                if (x < 2) damage(a + x, d ? D_ZERO : D_MIDDLE);
-                else if (x < 4) damage((a + x) % 16, d ? D_ZERO : D_MIDDLE);
-                else { damage((a + 2) % 16, x == 4 && d ? D_ZERO : D_MIDDLE); damage((a + 3) % 16, x == 5 && d ? D_ZERO : D_MIDDLE); }     // one of them can still say how old it is
-                memcpy(snap2, mem, SIZE);
-                { uint8_t *p = malloc(SIZE); memcpy(p, snap, SIZE); memcpy(snap, snap2, SIZE); find_points(k); for (int i = d; i < n_points; i += 3) { cut_step(k, points[i]); assert(before_or_after(&t, k, made)); runs++; } memcpy(snap, p, SIZE); free(p); }
+            memcpy(snap2, mem, SIZE);
+            for (int x = 0; x < 6 && k; x++) for (int d = 0; d < 3; d++) for (int late = 0; late < 2; late++) {
+                // one of the two newest, one of the two oldest, or both of these: one of them can still say how old it is
+                int kind = d ? D_ZERO : D_MIDDLE;
+                hit[0] = (a + (x < 5 ? x & 3 : 2)) % 16; hit_kind[0] = x == 5 ? D_MIDDLE : kind;
+                hit[1] = x < 4 ? -1 : (a + 3) % 16; hit_kind[1] = x == 4 ? D_MIDDLE : kind;
+                if (x == 4) hit[0] = (a + 2) % 16;
+                memcpy(mem, snap2, SIZE);
+                if (!late) { for (int i = 0; i < 2; i++) if (hit[i] >= 0) damage(hit[i], hit_kind[i]); hit[0] = hit[1] = -1; }
+                keep();
+                find_points(k);
+                for (int i = (d + late) % 3; i < n_points; i += 3) { cut_step(k, points[i]); assert(before_or_after(&t, k, made)); runs++; }
             }
+            hit[0] = hit[1] = -1;
+            memcpy(snap, snap2, SIZE);
             back();
             assert(!st_mount(&s, &FL));
         }

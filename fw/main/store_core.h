@@ -85,7 +85,8 @@ typedef struct {
 static inline bool st_is_photo(uint32_t id) { return id && id < SHOWN_ANY; }
 
 typedef enum { DRAW_IDLE, DRAW_RUNNING, DRAW_FAILED } st_draw_t;
-typedef enum { HOW_SHOW, HOW_BACK } st_how_t;    // BACK: going back in the history, which stays as it is
+typedef enum { HOW_SHOW, HOW_BACK, HOW_INSTEAD } st_how_t;     // BACK: going back in the history, which stays as it is. INSTEAD: also not noted there, and the
+                                                 // photo that is due stays due: it cannot be read, but the screen has to change
 
 #define ST_MAYBE 4
 typedef struct {               // the screen; e-paper keeps its picture without power
@@ -127,6 +128,8 @@ typedef struct {
     uint16_t order[ST_MAX_SLOTS];         // viewing order: slot numbers, count entries
     uint16_t round[ST_MAX_SLOTS];         // the same slots in the order of this round: `seen` that have had their turn, then the rest
     uint16_t seen;
+    uint32_t anew;                        // round is only the proposal for a new one, and st_next has named this photo of it (SHOWN_ANY: none yet). 0 = it is not
+    uint16_t was[ST_MAX_SLOTS], was_seen; // ... then this is the round that goes on if the proposal comes to nothing
     uint16_t hist[ST_HISTORY];            // slots shown last, newest at the end, for "previous"
     uint16_t hist_len;
     st_glass_t glass;
@@ -179,26 +182,28 @@ static inline uint32_t st_id_at(const store_t *s, int pos) { return s->id[s->ord
 // ---- rounds: every photo once before any photo again ----
 // A photo has had its turn when a drawing of it was completed, for whatever reason it was drawn (timer, button, "show now", "previous"), and for no other
 // reason. Nothing takes a photo out of the running round but its deletion. A new round is made up only when a next photo is asked for and all have had their
-// turn; it does not begin with the photo that was shown last, unless there is no other one. New photos join the running round.
+// turn; it does not begin with the photo that was shown last, unless there is no other one. It counts from the drawing of its first photo: if none of it can be
+// read, the round before is still the running one. New photos join the running round.
 //
 // A photo whose picture cannot be read goes behind the others and stays in the round, and the round stays open for it. After ST_MISSES
-// separate occasions it is set aside: it remains in the list, but the round no longer waits for it. It still gets one try in every
-// round, before the next one begins, and if it can be read then, it is a photo like any other again.
+// separate occasions it is set aside: it remains in the list, but the round no longer waits for it. It still gets a try in every
+// round, when none of the others can come any more, and if it can be read then, it is a photo like any other again.
 //
-// One exception: if the screen shows no photo, or something that has to go (a deleted photo, a drawing that did not succeed), and none of those left in the
-// round can be read, then a photo comes that has been shown already. Better that than a deleted photo or a page of text for hours. The new round begins with it,
-// and those that could not be read come next.
+// Meanwhile the screen may show no photo, or something that has to go (a deleted photo, a drawing that did not succeed). Then the photo comes back that was there
+// before: the last one that has had its turn in this round and can be read. This is no turn, the round stays as it is, and the photo that is due remains due.
 //
-// Looking for the next one: st_search, then st_next, and st_missed for every photo that cannot be read, until one can or st_next says 0.
+// Looking for the next one: st_search, then st_next, and st_missed for every photo that cannot be read, until one can or st_next says 0. In the same way
+// st_return for the one that was there before.
 void st_search(store_t *s);
 // The n-th (n = 1: the next one) of those still to come that have not been missed in this search; beyond the last one it counts from the
 // first again. It is only looked up: the ones before it stay in line. The photo shown last comes only if there is no other one, and not while it is on
-// the screen. Begins a new round in memory if this one is complete. 0 = none
+// the screen. If this round is complete it proposes a new one, which begins when the photo is drawn. 0 = none
 uint32_t st_next(store_t *s, int n);
 void st_missed(store_t *s, uint32_t id);
+uint32_t st_return(const store_t *s);                                // the last one that has had its turn and has not been missed in this search. 0 = none
 bool st_waits(const store_t *s);                                     // st_next said 0 only because photos of this round could not be read ...
-void st_overdue(store_t *s);                                         // ... so the picture change is still due: remembered until a drawing is completed
-// Count the misses of this search. at[slot] says when that was done last (0 = never) and is kept by the caller, over mounting again too.
+void st_overdue(store_t *s, bool due);                               // ... so the picture change is still due: remembered until a drawing other than INSTEAD is completed
+// Count the misses of this search, each one once. at[slot] says when that was done last (0 = never) and is kept by the caller, over mounting again too.
 bool st_count_misses(store_t *s, uint32_t *at, uint32_t now_ms);     // true: there is something to record
 uint32_t st_peek(const store_t *s, int n);                           // what st_next would try first; SHOWN_ANY: a new round has to begin
 uint32_t st_back(const store_t *s);                                  // the photo shown before the present one, 0 = none
