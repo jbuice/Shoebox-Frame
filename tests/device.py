@@ -387,8 +387,11 @@ def doubts():
         check(f.info()["store"] == "ok" and whole(), "the memory is looked at again by itself, everything is there")
 
         # power cut while a deleted photo is being erased
-        x = f.add(os.urandom(30000), "goes"); f.wait_idle(); f.test(19, 3); f.delete(x); f.mine.remove(x); time.sleep(2.5); i = f.again()
-        check(i["uptime_s"] < 6 and i["reset"] == "software", "restart in the middle of erasing a deleted photo")
+        x = f.add(os.urandom(30000), "goes"); f.wait_idle(); f.test(19, 3); f.mine.remove(x)
+        try: f.delete(x); check(False, "deleting was answered before the cut")
+        except (OSError, TimeoutError): pass                 # answered only when the erasing is over
+        time.sleep(2.5); i = f.again()
+        check(i["uptime_s"] < 8 and i["reset"] == "software", "restart in the middle of erasing a deleted photo")
         t = time.time()
         while f.info()["erasing"] and time.time() - t < 60: time.sleep(0.3)
         check(not f.info()["erasing"] and x not in [y["id"] for y in f.list()] and whole(), "it went on erasing by itself; the photo stays deleted, the others are whole")
