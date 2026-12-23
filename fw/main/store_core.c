@@ -270,7 +270,7 @@ static uint16_t s_failed;                        // sectors that did not take th
 static int good_pairs(const store_t *s) { return PAIRS - bits(s->bad); }
 static int next_pair(const store_t *s, int p) { do p = (p + 1) % PAIRS; while (s->bad >> p & 1); return p; }
 
-static void make_record(const store_t *s, uint32_t seq, int from)
+static void make_record(const store_t *s, uint32_t seq, int from, int p)
 {
     index_rec_t *r = &s_rec.v4;
     memset(&s_rec, 0, sizeof s_rec);
@@ -288,7 +288,7 @@ static void make_record(const store_t *s, uint32_t seq, int from)
     r->bad = s->bad;
     r->from = (uint8_t)from;
     r->wipe = s->fill || !s->wipe ? 0 : (uint8_t)(s->wipe - 1);
-    r->failed = s_failed;
+    r->failed = s_failed & (uint16_t)~(3u << 2 * p);               // where this can be read, it has been taken
     r->alloc = s->alloc;
     memcpy(r->done, s->done, sizeof r->done);
     r->glass = s->glass;
@@ -350,7 +350,7 @@ static st_err_t write_index(store_t *s)
     for (int left = s->fill ? good_pairs(s) : 1; left;) {
         look_at(s, 2 * p);
         look_at(s, 2 * p + 1);
-        make_record(s, seq, from);
+        make_record(s, seq, from, p);
         int x = 2 * p + (worth(s, 2 * p + 1) < worth(s, 2 * p));
         st_err_t e = put_record(s, x);
         if (!e) e = put_record(s, x ^= 1);
@@ -422,7 +422,11 @@ static st_err_t ring_in_order(store_t *s, int best)
     if (!ok) return R.error >> 2 * oldest & 3 ? ST_ERR_FLASH : ST_ERR_LOST;
     s_failed |= r->failed;
     s->index_sector = 2 * p + (s->sick >> 2 * p & 1);
-    s->thin = (s->sick >> 2 * p & 3) || s->gen[2 * p] != s->gen[2 * p + 1];
+    for (int i = 2 * p; i < 2 * p + 2; i++) {
+        if (!(s->sick >> i & 1) && s->gen[i] == g) continue;
+        s->thin = true;                          // cut off, damaged since, or the sector does not take any more. The next record meant for it will show that
+        s_failed |= (uint16_t)(1u << i);
+    }
     return ST_OK;
 }
 
