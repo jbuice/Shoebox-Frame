@@ -105,9 +105,12 @@ class Frame:
         self.p = pp_session.connect()
         return self.p.info()
 
-    def series(self, kind, comeback, more, takes):
-        """1 + more starts as on battery, whatever causes them (timer, crash), takes = seconds for all of them: [(reason, ms awake, refreshes begun, slept in order)]"""
-        self.p.wait_idle(); self.p.test(27)
+    def series(self, kind, comeback, more, takes, waits=False):
+        """1 + more starts as on battery, whatever causes them (timer, crash), takes = seconds for all of them: [(reason, ms awake, refreshes begun, slept in order)];
+        waits: a photo that cannot be read is waiting, so only the end of a drawing is waited for"""
+        while waits and self.p.info()["busy"]: time.sleep(0.25)
+        if not waits: self.p.wait_idle()
+        self.p.test(27)
         self.p.test(10, kind, comeback, 0, more); self.p.close(); time.sleep(takes); t = time.time()
         while True:
             self.again(60); h = self.p.test(27)
@@ -555,7 +558,7 @@ def gate():
 
 
 def miss():
-    """the last photo of a round cannot be read twice in a row: the round waits for it, at the computer and on battery (A3, S4)"""
+    """the last photo of a round cannot be read for a moment: the round waits for it, at the computer and on battery (A3, S4)"""
     with Frame() as f:
         check(not f.before, "frame is empty")
         f.settings(shuffle=0, interval=3600); a, b, c = (f.add(pattern(k), "miss " + k) for k in ("bars", "check", "bars"))
@@ -563,12 +566,14 @@ def miss():
             t = time.time(); i = f.info()
             while i["shown"] != n and time.time() - t < most: time.sleep(0.3); i = f.info()
             return f.wait_idle()["shown"] == n
-        check(until(a, 60) and (f.step(1) or until(b, 60)) and f.info()["round"] == [2, 3], "the first two of three photos have been shown")
-        f.test(23, 2, 2); f.step(1); time.sleep(2); i = f.info()
-        check(i["shown"] == b and i["pending"] == c and i["round"] == [2, 3], "two bad reads of the third one: nothing else is drawn in its place, and it is still to come")
+        for n in (a, b): f.step(1); check(until(n, 60), "photo %d of 3" % (1 + (n == b)))
+        f.test(23, 2, 2); f.step(1); check(until(c, 60) and f.info()["round"] == [3, 3], "two bad reads of the third one, the reviewer's case: it is drawn all the same")
+        for n in (a, b): f.step(1); check(until(n, 60), "next round")
+        f.test(23, 2, 4); f.step(1); time.sleep(2); i = f.info()                  # it tries four times in a row
+        check(i["shown"] == b and i["pending"] == c and i["round"] == [2, 3], "four bad reads: nothing else is drawn in its place, and it is still to come")
         check(until(c, 120) and f.info()["round"] == [3, 3], "it is drawn by itself when it can be read")
         for n in (a, b): f.step(1); check(until(n, 60), "next round")
-        f.test(23, 2, 2); i, l = f.run(TIMER, 5, takes=4)
+        f.test(23, 2, 4); i, l = f.run(TIMER, 5, takes=4)
         check(l[0]["why"] == "timer" and l[0]["draws"] == 0, "the same on battery: nothing drawn, asleep after %.1f s" % (l[0]["awake"] / 1000))
         check(until(c, 120) and f.info()["round"] == [3, 3], "drawn in the next waking period, before any other photo came again")
 
@@ -620,14 +625,16 @@ def damaged():
 
         f.test(24, 5, 1); f.restart(); f.wait_idle(); l = f.list()
         check([x["id"] for x in l] == ids and l[1]["title"] == "" and l[0] == want[0] and f.info()["damaged"] == 1, "a wrong bit in the header of photo 2: it stays in the list, without its title")
-        check(again(3) == ids[3], "a photo sent before is still found and not stored twice")
-        refuses(f, 10, 0x12, struct.pack("<HII", 2, zlib.crc32(d[1]), 1001), "is photo 2 there? The answer is neither yes nor no: the question")
-        x = f.add(os.urandom(30000), "one more", tx=77, added=5); check(len(f.list()) == 5, "and new photos can be sent"); f.delete(x); f.delete(ids[1]); f.mine.remove(x); f.mine.remove(ids[1])
+        check(again(3) == ids[3] and again(1) == ids[1], "photos sent a moment ago are still found and not stored twice, the damaged one too")
+        more = [f.add(os.urandom(30000), "one more", tx=70 + k, added=5) for k in range(8)]; check(len(f.list()) == 12, "new photos can be sent")
+        for typ, ask in ((0x12, b""), (0x10, struct.pack("<IIIIBBB", 30000, zlib.crc32(d[1]), 0, 1001, 0, 0, 0))):       # END; BEGIN, which has the number of the upload at its end
+            refuses(f, 10, typ, ask + struct.pack("<H", 2) + (b"" if ask else struct.pack("<II", zlib.crc32(d[1]), 1001)), "eight uploads later, is photo 2 there? Neither yes nor no: %s" % ("sending it again" if ask else "the question"))
+        for x in more + [ids[1]]: f.delete(x); f.mine.remove(x)
         i = f.info(); check([x["id"] for x in f.list()] == [ids[0], ids[2], ids[3]] and not i["damaged"], "it can be deleted like any other")
 
         t = time.time(); f.show(ids[0]); f.wait_idle(); f.step(1); f.wait_idle(); f.test(24, 4, 2); f.step(1); time.sleep(3); i = f.info()
         check(zlib.crc32(f.read(ids[3])) != zlib.crc32(d[3]) and i["shown"] == ids[2] and i["round"] == [2, 3], "a wrong bit in the picture of the last photo of the round: it is not drawn, and no other one instead")
-        h = f.series(TIMER, 5, 4, takes=5 * 8 + 40); i = f.wait_idle()
+        h = f.series(TIMER, 5, 4, takes=5 * 8 + 40, waits=True); i = f.wait_idle()
         check([x[2] for x in h].count(1) >= 1 and i["unreadable"] == 1 and i["shown"] in (ids[0], ids[2]) and len(f.list()) == 3, "after three attempts it is set aside, the round goes on without it, and it stays in the list: %s" % h)
 
         f.test(25); time.sleep(1.5); i = f.again(); check(not i["settings_ok"] and i["store"] == "ok", "a wrong bit in the settings: the frame says that it cannot read them")
@@ -639,13 +646,16 @@ def damaged():
         refuses(f, 10, 0x20, b"\0\0", "the list"); refuses(f, 10, 0x10, struct.pack("<IIIIBBB", 30000, 0, 0, 0, 0, 0, 0), "a new photo")
         f.restart(); check(f.info()["lost"], "the same after a restart")
         f.clear(); f.mine.clear(); i = f.info(); check(i["store"] == "ok" and not i["lost"] and i["photos"] == 0 and i["erasing"], "\"Delete all\" begins a new list; %d places left to erase" % i["erasing"])
-        n = f.add(d[0], "after it"); check(n > x and f.read(n) == d[0], "photos can be sent again, and no number is used twice"); f.wait_idle()
+        n = f.add(d[0], "after it"); check(n > max(more) and f.read(n) == d[0], "photos can be sent again, and no number is used twice"); f.wait_idle()
 
 
 def shortwakes():
     """twelve photos deleted, and from then on the frame is awake only for moments: the erasing gets to the end all the same (S7)"""
     with Frame() as f:
         check(not f.before, "frame is empty")
+        f.clear(); t = time.time()                                                # what the original software has left there goes first
+        while f.info()["erasing"] and time.time() - t < 300: time.sleep(1)
+        check(not f.info()["erasing"], "the whole photo area is blank, after %.0f s" % (time.time() - t))
         marks = [os.urandom(64) for _ in range(12)]
         for k, m in enumerate(marks): d = bytearray(os.urandom(30000)); d[20000:20064] = m; f.add(bytes(d), "short %d" % k)
         f.wait_idle(); f.test(22, 700); f.clear(); f.mine.clear(); i = f.wait_idle()
@@ -708,7 +718,9 @@ def rounds():
         gone = next(n for n in name if n not in seen); f.delete(gone); f.mine.remove(gone); n = new(4); story.append("-%s+%s" % (name[gone], name[n])); watch("replaced")
         while not {x["id"] for x in f.list()} <= seen: finger()
         check(n in seen and gone not in seen, "photo added in the middle of a round is shown in this round, the deleted one never")
-        f.reorder([x["id"] for x in f.list()][::-1]); seen.clear(); story.append("| new order"); f.settings(shuffle=1, interval=3600); story.append("mixed:")
+        order = [x["id"] for x in f.list()][::-1]; f.reorder(order); seen.clear(); story.append("| new order")
+        if order[0] == last: seen.add(last)                                       # it is on the screen already: that was its turn
+        f.settings(shuffle=1, interval=3600); story.append("mixed:")
         for how in (skip, cut, timer, finger, restart): how()
         while not {x["id"] for x in f.list()} <= seen: usb()
         check(full >= 2, "%d pictures over %d turns of the round, none twice in a round: %s" % (sum("(" in s for s in story), full, " ".join(story)))
