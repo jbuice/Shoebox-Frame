@@ -31,10 +31,14 @@ test('ppflash.mjs on a simulated frame', { concurrency: 3 }, async t => {
   parts.push(t.test('updates that are cut off, and one that does not work', async () => {
     const f = frame('updates', image), copy = save('copy.bin', image); ok(await f.run('install', copy, '--app', A)); const good = Buffer.from(half(f.b, 1));
     for (const part of ['0x50000:erase', '0x50000:0.5', '0x49000:erase', '0x50000:start']) {
-      ok(await f.run('update', '--app', C, '--cut', part), /^running now: .*"confirmed":true/m, /RESET while/, /Project name: +picpak_family$/m, /App version: +works 1$/m, /^USB and loader reachable/m); assert.ok(half(f.b, 1).equals(good), part); assert.equal(runs(f.b), 'picpak_family works 1', part);
+      ok(await f.run('update', '--app', C, '--cut', part), /^running now: .*"confirmed":true/m, /RESET while/, /Project name: +picpak_family$/m, /App version: +works 1$/m, /^USB and loader reachable/m); assert.ok(half(f.b, 1).equals(good), part); assert.equal(runs(f.b), 'picpak_family works 1', part); ok(await f.run('run'));
     }
     ok(await f.run('update', '--app', C), /^written, checked and selected: dead 3/m); assert.equal(runs(f.b), 'picpak_family works 1'); ok(await f.run('update', '--app', B)); assert.equal(runs(f.b), 'picpak_family works 2'); assert.ok(half(f.b, 1).equals(good));
-    ok(await f.run('restore-stock', copy, '--cut', '0x1d0000:0.5'), /RESET while 0x1d0000/); assert.equal(runs(f.b), 'picpak_family works 2'); ok(await f.run('restore-stock', copy)); assert.ok(f.b.equals(image));
+    ok(await f.run('restore-stock', copy, '--cut', '0x1d0000:0.5'), /RESET while 0x1d0000/); await no(f, ['update', '--app', B], /does not answer.*ppflash\.mjs run/); assert.equal(runs(f.b), 'picpak_family works 2'); ok(await f.run('restore-stock', copy)); assert.ok(f.b.equals(image));
+  }));
+  parts.push(t.test('a first installation that does not work: one try, then the original software by itself', async () => {
+    const f = frame('bad', image), copy = save('copy4.bin', image); ok(await f.run('install', copy, '--app', C, '--stay'), /^written, checked and selected: dead 3/m); const { out } = ok(await f.run('bootlog', '1'), /^USB and loader reachable/m);
+    assert.deepEqual([...out.matchAll(/Project name: +(\w+)/g)].map(m => m[1]), ['picpak_family', 'PicPak']); ok(await f.run('restore-stock', copy)); assert.ok(f.b.equals(image));
   }));
   parts.push(t.test('nobody can say which program works: refused, and the supervised rescue', async () => {
     const f = frame('rescue', image), copy = save('copy2.bin', image); ok(await f.run('install', copy, '--app', A)); f.change(b => { half(b, 0).fill(0xFF); readFileSync(B).copy(b, SLOTS[0]); b.writeUInt32LE(5, 0x49000 + S * [0, 1].find(s => look(b, s).slot === 0) + 24); });

@@ -55,7 +55,8 @@ async function hold() {
 async function identity() {
   const link = new SerialLink(port, () => {}), c = await link.open();
   try {
-    let i = await c.hello(8000); for (let k = 0; k < 15 && i.update === 'trial'; k++) { await sleep(1000); i = await c.info(); }
+    let i = await c.hello(8000).catch(e => { throw new Error(`${e.message} Its software has to say first that it works. If it waits in its loader: ppflash.mjs run. Nothing was changed.`); });
+    for (let k = 0; k < 15 && i.update === 'trial'; k++) { await sleep(1000); i = await c.info(); }
     if (i.mac !== ALLOWED) throw new Error('REFUSED: ' + i.mac + ' answered, not ' + ALLOWED);
     return { slot: Number(i.partition.slice(-1)), build: i.build, confirmed: i.update === 'confirmed', version: i.fw };
   } finally { await link.close(); }

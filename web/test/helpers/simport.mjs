@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: MIT
 // tools/ppflash.mjs without a frame: `SIM_FLASH=file node --import .../simport.mjs tools/ppflash.mjs ...` talks to a simulated one. Its memory is kept in the
-// file from one run to the next. The module that opens the real serial port is replaced by this one, so it cannot be reached.
+// file from one run to the next, and file.held says that it waits in its loader. The module that opens the real serial port is replaced by this one, so it cannot be reached.
 import { registerHooks } from 'node:module';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { constants, inflateSync } from 'node:zlib';
 import { FakeApp, SimFrame } from './frame.mjs';
 import { S, SLOTS, says, start } from './sim.mjs';
 registerHooks({ resolve: (spec, ctx, next) => (spec === './serialport.mjs' ? { url: import.meta.url, shortCircuit: true } : next(spec, ctx)) });
 
+const file = process.env.SIM_FLASH; let held = existsSync(file + '.held');
 class Frame extends SimFrame {
   /** A program that does not work crashes at once, until the loader gives it up. */
   boot() {
-    let p; this.boots++; this.loader = false; this.app = null; this.log = '';
+    let p; if (held) { held = false; this.loader = true; return; } this.boots++; this.loader = false; this.app = null; this.log = '';
     for (let i = 0; i < 6 && !p?.works; i++) { p = start(this.flash); this.log += p ? `rst:0x1 (POWERON)\nI (52) boot: Loaded app from partition at offset 0x${SLOTS[p.slot].toString(16)}\nI (90) app_init: Project name:     ${p.project}\nI (95) app_init: App version:      ${p.version}\n${p.works ? '' : 'abort() was called\n'}` : 'E (52) boot: No bootable app partitions in the partition table\n'; }
     p?.confirm(); if (p?.project === 'picpak_family') { const s = says(this.flash); this.app = new FakeApp(this.mac, { build: s.build, partition: 'ota_' + s.slot, update: s.confirmed ? 'confirmed' : 'trial' }); }
   }
@@ -24,7 +25,7 @@ class Frame extends SimFrame {
 }
 export class BridgePort extends EventTarget {
   constructor() {
-    super(); this.readable = this.writable = null; const file = process.env.SIM_FLASH, f = this.frame = new Frame(process.env.SIM_MAC || 'AA:BB:CC:DD:EE:FF', readFileSync(file)); process.on('exit', () => writeFileSync(file, f.flash.b));
+    super(); this.readable = this.writable = null; const f = this.frame = new Frame(process.env.SIM_MAC || 'AA:BB:CC:DD:EE:FF', readFileSync(file)); process.on('exit', () => { writeFileSync(file, f.flash.b); f.loader ? writeFileSync(file + '.held', '') : rmSync(file + '.held', { force: true }); });
     this.bridge = { call: async op => { if (op === 'cut') { f.cut(); this.tap?.(Buffer.from(f.log)); } }, stop() {} };
   }
   getInfo() { return { usbVendorId: 0x303A, usbProductId: 0x1001 }; }

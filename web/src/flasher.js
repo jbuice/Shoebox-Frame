@@ -25,7 +25,7 @@ import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, NVS, NVS_SIZE, OTADATA, PHY, CFG
   NEW, PENDING, VALID, LAST, HELP, AGAIN, Unclear, blank, isBlank, layoutOf, imageInfo, nameOf, otaRecord, otaRecords, chosen, confirmedSlot, verifyCopy, makeReceipt, readReceipt } from './stock.js';
 
 const M = 1 << 20, sleep = ms => new Promise(r => setTimeout(r, ms));
-const failed = () => new Error('The check after writing failed. The frame still starts with the software it had. Please try again.');
+const failed = () => new Error('The check after writing failed. The frame still has a program that works. Please try again.');
 export class WrongFrame extends Error {}
 
 /** esptool-js looks for new data with 1 ms timers, which browsers slow down to 4 ms, or to a second and more when the
@@ -283,6 +283,7 @@ export class Flasher {
       ? 'This frame has its original software already. It has changed since this copy was made, and without a note on the frame nobody can say whether the copy is the right one. Nothing was changed.'
       : `The note on the frame that names its copy is missing, so nobody can say whether this copy is the right one. ${HELP} Nothing was changed.`);
     if (await this.sum(0, NVS) !== md5(part(0, NVS))) throw new Error('The start program of this frame is not the one in the copy. It is never replaced here (see docs/RESTORE.md). Nothing was changed.');
+    // The same as the copy in every byte: what verifyCopy() has decided about the copy's records is decided for the frame too. Only the rest of a note may go.
     if (original) { this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, part(RECEIPT, SECTOR)); return progress(1); }
     const app = part(SLOTS[home], SLOT_SIZE), rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]]; let now, half;
     // Going back may have been cut off before. The original program, byte for byte, needs no record to vouch for it, wherever it is.
