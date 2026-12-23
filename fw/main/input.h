@@ -13,6 +13,7 @@ bool input_init(bool woke_by_button, bool was_stuck);
 int input_battery_now(void);                 // a fresh measurement, -1 = not possible (button down, or it failed three times)
 button_event_t input_get(TickType_t wait);
 bool input_button_down(void);                // false also when it is stuck
-bool input_idle(void);               // not pressed, and no event waiting to be fetched
+bool input_idle(void);                       // not pressed (or stuck), and no event waiting to be fetched
 bool input_button_stuck(void);               // held for longer than any gesture; ends with the release
 void led_blink(int times);                   // blocks 200 ms per blink
+void input_flash(void);                      // one short flash, also before input_init

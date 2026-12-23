@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Panel task: one refresh at a time, in the background, so that USB stays responsive. A refresh ends within EPD_MAX_MS, whatever the
 // panel does (epd.h). An independent timer watches that: if the task has not come back by then, it holds the panel in reset and
-// restarts the chip. That counts as a crash, so a panel that always does this leads to safe mode.
+// restarts the chip. The photo memory counts such ends: after SHOW_STUCK_MAX of them nothing is drawn by itself any more (show_core.h).
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -13,6 +13,7 @@ typedef struct {
     epd_stats_t stats;
 } display_result_t;
 
+#define DISPLAY_MAX_MS (EPD_MAX_MS + 10000)     // after this time a refresh is over, or the chip has restarted
 bool display_init(void);                       // false = out of memory
 bool display_busy(void);
 uint8_t *display_buffer(void);                 // 30,000 bytes; fill it only while !display_busy()

@@ -4,6 +4,8 @@
 #include "board.h"
 #include "clock_core.h"
 #include "epd.h"
+#include "input.h"
+#include "kept_core.h"
 #include "driver/gpio.h"
 #include "esp_attr.h"
 #include "esp_log.h"
@@ -13,6 +15,7 @@
 #include "esp_rtc_time.h"
 #include "esp_sleep.h"
 #include "esp_system.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "esp_wake_stub.h"
 #include "hal/rtc_cntl_ll.h"
@@ -23,13 +26,18 @@
 #include "soc/usb_serial_jtag_reg.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
 
 static RTC_DATA_ATTR sleep_info_t s_info;
 static RTC_DATA_ATTR uint64_t s_slept_ticks, s_woke_ticks;   // when the last deep sleep began and ended
-static RTC_DATA_ATTR int64_t s_fix_us;                        // sum of all corrections, see clock_core.h
 static RTC_DATA_ATTR bool s_await_release, s_was_stuck;       // the button was down when the last sleep began
+static RTC_DATA_ATTR bool s_in_order;                         // set as the very last thing before a deep sleep; no other kind of restart leaves it set
+// The clock goes on over a crash, so what belongs to it has to as well. fix_us: sum of all corrections, see clock_core.h
+#define SLEEP_MAGIC 0x534C5031u
+static RTC_NOINIT_ATTR struct { uint32_t magic, arm_fails; uint64_t seen_us; int64_t fix_us; uint32_t check; } K;
+static bool s_slept_in_order;
 static uint32_t s_light_ms;
 static uint8_t s_draws;
 static wake_t s_why;
@@ -70,28 +78,39 @@ static void RTC_IRAM_ATTR wake_stub(void)
 
 void sleep_init(void)
 {
+    esp_reset_reason_t r = esp_reset_reason();
+    uint64_t now = esp_rtc_get_time_us();
+    if (!KEPT_OK(K, SLEEP_MAGIC) || r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT) memset(&K, 0, sizeof K);
+    if (now < K.seen_us) K.fix_us = 0;                    // some other resets begin the clock anew too
+    s_slept_in_order = s_in_order && r == ESP_RST_DEEPSLEEP;
+    s_in_order = false;
     s_why = WAKE_RESET;
-    if (esp_reset_reason() != ESP_RST_DEEPSLEEP) return;
-    // A release after a button that was merely pressed at the moment of falling asleep counts as that press.
-    s_why = esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER) ? WAKE_TIMER : s_await_release && s_was_stuck ? WAKE_RELEASE : WAKE_BUTTON;
-    s_info.boot_ms = (uint32_t)(rtc_time_slowclk_to_us(rtc_time_get() - s_woke_ticks, esp_clk_slowclk_cal_get()) / 1000);
-    s_info.wakes++;
-    s_info.cal_cold = esp_clk_slowclk_cal_get();          // measured by the start-up code, some milliseconds after the wake-up
-    int64_t fix = slept_fix_us(s_woke_ticks - s_slept_ticks, s_info.cal_sleep, s_info.cal_cold);
-    s_info.fix_ms = (int32_t)(fix / 1000);
-    s_fix_us += fix;
-    struct timeval t;
-    gettimeofday(&t, NULL);
-    int64_t us = t.tv_sec * 1000000LL + t.tv_usec + fix;
-    settimeofday(&(struct timeval){ .tv_sec = us / 1000000, .tv_usec = us % 1000000 }, NULL);
+    if (r == ESP_RST_DEEPSLEEP) {
+        // A release after a button that was merely pressed at the moment of falling asleep counts as that press.
+        s_why = esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER) ? WAKE_TIMER : s_await_release && s_was_stuck ? WAKE_RELEASE : WAKE_BUTTON;
+        s_info.boot_ms = (uint32_t)(rtc_time_slowclk_to_us(rtc_time_get() - s_woke_ticks, esp_clk_slowclk_cal_get()) / 1000);
+        s_info.wakes++;
+        s_info.cal_cold = esp_clk_slowclk_cal_get();      // measured by the start-up code, some milliseconds after the wake-up
+        int64_t fix = slept_fix_us(s_woke_ticks - s_slept_ticks, s_info.cal_sleep, s_info.cal_cold);
+        s_info.fix_ms = (int32_t)(fix / 1000);
+        K.fix_us += fix;
+        struct timeval t;
+        gettimeofday(&t, NULL);
+        int64_t us = t.tv_sec * 1000000LL + t.tv_usec + fix;
+        settimeofday(&(struct timeval){ .tv_sec = us / 1000000, .tv_usec = us % 1000000 }, NULL);
+        if (s_why == WAKE_TIMER) K.arm_fails = 0;         // it can be switched on, and it works
+    }
+    K.seen_us = now;
+    KEPT_SEAL(K, SLEEP_MAGIC);
+    s_info.arm_fails = K.arm_fails;
 }
 
 wake_t sleep_wake_reason(void) { return s_why; }
+bool sleep_in_order(void) { return s_slept_in_order; }
 void sleep_simulate(wake_t why) { s_why = why; }
 sleep_info_t *sleep_info(void) { return &s_info; }
-void sleep_add_light(uint32_t ms) { s_light_ms += ms; }
 void sleep_add_draw(void) { s_draws++; }
-uint64_t sleep_now_us(void) { return esp_rtc_get_time_us() + s_fix_us; }
+uint64_t sleep_now_us(void) { return esp_rtc_get_time_us() + K.fix_us; }
 
 bool sleep_usb_line_held(void)
 {
@@ -113,37 +132,87 @@ bool sleep_computer_likely(void)
     return s_why == WAKE_RESET ? sleep_usb_line_held() : s_info.lines == 0;
 }
 
-void sleep_enter(uint64_t due_us, bool stuck)
+static bool light(void)                         // false = the chip has refused to sleep
 {
+    int64_t t = esp_timer_get_time();
+    bool slept = !esp_light_sleep_start();
+    s_light_ms += (uint32_t)((esp_timer_get_time() - t) / 1000);
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+    return slept;
+}
+
+void sleep_light(int pin)
+{
+    // While the button is down the chip stays awake: somebody has to see how long, or three short presses look like a long one.
+    if (!input_idle()) { vTaskDelay(pdMS_TO_TICKS(10)); return; }
+    gpio_wakeup_enable(pin, GPIO_INTR_HIGH_LEVEL);
+    if (!input_button_stuck()) gpio_wakeup_enable(PIN_BUTTON, GPIO_INTR_LOW_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
+    esp_sleep_enable_timer_wakeup(1000000);
+    light();
+    gpio_wakeup_disable(PIN_BUTTON);
+    gpio_wakeup_disable(pin);
+    vTaskDelay(1);                              // let the idle task feed the watchdog
+}
+
+void sleep_until_pressed(void)
+{
+    for (bool free = false;;) {                 // first it has to be let go, if it is down now
+        bool down = gpio_get_level(PIN_BUTTON) == 0;
+        if (free && down) return;
+        free |= !down;
+        gpio_wakeup_enable(PIN_BUTTON, free ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
+        esp_sleep_enable_gpio_wakeup();
+        bench_last_chance();
+        if (light() && esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER)) return;      // only on the bench
+        esp_task_wdt_reset();
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+}
+
+// It fails only if this program or its memory is damaged. Another try costs nothing.
+static bool arm(bool timer, uint64_t us, esp_deepsleep_gpio_wake_up_mode_t level)
+{
+    for (int i = 0; i < 2; i++)
+        if (!bench_arm_fails(timer) && !(timer ? esp_sleep_enable_timer_wakeup(us) : esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_BUTTON, level))) return true;
+    ESP_LOGE("sleep", "the %s cannot be switched on for the wake-up", timer ? "timer" : "button");
+    return false;
+}
+
+void sleep_enter(uint64_t due_us, bool stuck, bool in_order)
+{
+    esp_task_wdt_reset();
+    s_info.panel_off = epd_rest();              // here, because every way to sleep leads through here
     gpio_config_t b = { .pin_bit_mask = 1ULL << PIN_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE };
     gpio_config(&b);
     vTaskDelay(pdMS_TO_TICKS(5));
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
     uint64_t now = sleep_now_us(), wake_us = due_us;
     // A button that is still down would wake the chip at once, again and again. Then its release is the signal, without the
-    // internal pull-up, which would cost 70 uA all the time (the battery divider lifts the pin). Once an hour the timer has a
-    // look as well, in case the release was missed.
+    // internal pull-up, which would cost 70 uA all the time (the battery divider lifts the pin).
     s_await_release = stuck || gpio_get_level(PIN_BUTTON) == 0 || bench_button();
     s_was_stuck = stuck;
-    if (s_await_release) {
-        gpio_set_pull_mode(PIN_BUTTON, GPIO_FLOATING);
-        if (!wake_us || wake_us > now + 3600 * 1000000ull) wake_us = now + 3600 * 1000000ull;
-    }
-    esp_err_t e = esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_BUTTON, s_await_release ? ESP_GPIO_WAKEUP_GPIO_HIGH : ESP_GPIO_WAKEUP_GPIO_LOW);
-    if (e && !wake_us) wake_us = now + 3600 * 1000000ull;            // never sleep without any way to wake up
-    esp_err_t t = ESP_OK;
-    if (wake_us) {
-        uint64_t us = wake_us > now ? timer_request_us(wake_us - now, rtc_clk_cal(RTC_CAL_RTC_MUX, 256), s_info.cal_cold) + 1000 : 0;
-        t = esp_sleep_enable_timer_wakeup(us > 20000 ? us : 20000);  // never so short that it is over before the sleep begins
-    }
-    s_info.wake_ok = !e && !t;
+    if (s_await_release) gpio_set_pull_mode(PIN_BUTTON, GPIO_FLOATING);
+    bool button = arm(false, 0, s_await_release ? ESP_GPIO_WAKEUP_GPIO_HIGH : ESP_GPIO_WAKEUP_GPIO_LOW);
+    // If the release may be missed, or if there is only the timer, it has a look once an hour.
+    if ((s_await_release || !button) && (!wake_us || wake_us > now + 3600 * 1000000ull)) wake_us = now + 3600 * 1000000ull;
+    uint64_t us = wake_us > now ? timer_request_us(wake_us - now, rtc_clk_cal(RTC_CAL_RTC_MUX, 256), s_info.cal_cold) + 1000 : 0;
+    bool timer = wake_us && arm(true, us > 20000 ? us : 20000, 0);     // never so short that it is over before the sleep begins
+    s_info.wake_ok = button && (timer || !wake_us);
+    if (!s_info.wake_ok) K.arm_fails++;
+    else if (timer) K.arm_fails = 0;
+    KEPT_SEAL(K, SLEEP_MAGIC);
+    s_info.arm_fails = K.arm_fails;
+    if (!s_info.wake_ok && K.arm_fails == 1) abort();
+    if (!button && !timer) return;
     epd_pins_sleep();
     memmove(&s_info.log[1], &s_info.log[0], sizeof s_info.log - sizeof s_info.log[0]);
     s_info.log[0] = (wake_log_t){ .why = (uint8_t)s_why, .draws = s_draws, .boot_ms = s_why == WAKE_RESET ? 0 : (uint16_t)s_info.boot_ms,
                                   .awake_ms = (uint32_t)(esp_timer_get_time() / 1000), .light_ms = s_light_ms };
     esp_set_deep_sleep_wake_stub(&wake_stub);
     s_slept_ticks = rtc_time_get();
-    if (t) abort();                             // it might never wake up again. Counted: four times lead to safe mode
+    bench_last_chance();
+    s_in_order = in_order && s_info.wake_ok;
     // Not esp_deep_sleep_try_to_start: that refuses when the button moves at this very moment. This one sleeps, wakes up at once
     // for that reason, and so neither the press nor the plan of the next picture change gets lost.
     esp_deep_sleep_start();

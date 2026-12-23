@@ -55,7 +55,7 @@ typedef struct {
     uint64_t light, panel_on, alone, awake_with_host;
     uint32_t erased, draws;
     bool host;
-    start_t start[3000]; int starts, most;     // more starts than `most` are an error: 1000, unless the story says otherwise
+    start_t start[6000]; int starts, most;     // more starts than `most` are an error: 1000, unless the story says otherwise
     picture_t pic[3000]; int pics;
     bool sleeping;                     // now
     uint32_t wear[0x1000000 / 0x1000];

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // PICPAK family firmware: shows photos received over USB. No radio code is linked.
 #include "app.h"
+#include "awake_core.h"
 #include "battery.h"
 #include "bench.h"
 #include "board.h"
@@ -10,9 +11,9 @@
 #include "guard.h"
 #include "imu.h"
 #include "input.h"
+#include "kept_core.h"
 #include "power_core.h"
 #include "settings.h"
-#include "show_core.h"
 #include "sleep.h"
 #include "store.h"
 #include "transport.h"
@@ -32,39 +33,70 @@
 #include "freertos/task.h"
 
 static const char *TAG = "app";
-#define HEALTHY_MS    20000
-#define SCRUB_MS      2000     // on battery: erase deleted photos for this long at most per wake-up (and finish the step begun)
-#define RECORD_MS     12000    // on battery: so long for writing down how a picture change ended
-#define AWAKE_MAX_MS  240000   // on battery: after the last sign of a person or a computer nothing keeps the frame awake longer
+#define SCRUB_MS 20000          // on battery: erase deleted photos for this long at most per waking period, about 0.3 s each
+_Static_assert(GUARD_PROOF_MS >= DISPLAY_MAX_MS + 15000, "the panel's watch and the task watchdog must have ended whatever hangs");
 
 static bool s_safe;
 static wake_t s_wake;
-static show_t s_show;                            // what to draw next, see show_core.h
-static bool s_confirmed;                         // this version is not, or no longer, on trial
-static bool s_started;                           // the store's records about the screen have been looked at after the start
-static RTC_DATA_ATTR bool s_planned;             // an automatic change is due; stays so while the photo memory cannot be read
-static bool s_no_power;                          // the battery did not allow a change: no further try before the next sleep
+static show_t s_show;            // what to draw next, see show_core.h
+static bool s_confirmed;         // this version is not, or no longer, on trial
+static bool s_started;           // the store's records about the screen have been looked at after the start
+static bool s_wanted;            // a person or a command wants something drawn: that is done once, also when nothing is drawn by itself any more
 static uint32_t s_over_ms;
-static RTC_DATA_ATTR uint64_t s_due_us;          // next automatic change, 0 = off
-static RTC_DATA_ATTR uint64_t s_retry_us;        // next try to get the screen or the photo memory in order, 0 = nothing to do
-static RTC_DATA_ATTR uint8_t s_tries;            // waking periods in a row that ended without success
-static RTC_DATA_ATTR bool s_locked;              // battery too low for picture changes
-static RTC_DATA_ATTR bool s_stuck;               // something held the button down when the frame fell asleep
-static RTC_DATA_ATTR uint32_t s_deferred;
+#define PLAN_MAGIC 0x504C4E31u
+static RTC_NOINIT_ATTR struct { uint32_t magic; plan_t plan; uint32_t check; } K;
+static plan_t P;                 // the same, in use
 
 static uint32_t up_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
-static uint64_t wake_at(void) { return !s_retry_us || (s_due_us && s_due_us < s_retry_us) ? s_due_us : s_retry_us; }
 static bool host_now(void) { return !bench_battery() && transport_host_present(); }
 
+static void plan_keep(void)
+{
+    uint64_t now = sleep_now_us();
+    P.allow_ms = host_now() ? ALLOW_MOST_MS : allow_after_waking(P.allow_ms, now - P.seen_us);
+    P.seen_us = now;
+    K.plan = P;
+    KEPT_SEAL(K, PLAN_MAGIC);
+}
+// false: the next change has to be planned anew
+static bool plan_recall(void)
+{
+    esp_reset_reason_t r = esp_reset_reason();
+    uint64_t now = sleep_now_us(), slept = 0;
+    bool ok = r != ESP_RST_POWERON && r != ESP_RST_BROWNOUT && KEPT_OK(K, PLAN_MAGIC);
+    if (ok) {
+        P = K.plan;
+        if (r == ESP_RST_DEEPSLEEP) { P.enough = false; slept = now > P.seen_us ? now - P.seen_us : 0; }
+        ok = plan_check(&P, now);
+    }
+    if (!ok) P = (plan_t){ .seen_us = now, .allow_ms = ALLOW_MOST_MS };
+    wake_t w = sleep_wake_reason();
+    P.allow_ms = allow_after_sleep(P.allow_ms, slept, w == WAKE_BUTTON || w == WAKE_RELEASE);
+    return ok;
+}
+
 bool app_safe_mode(void) { return s_safe; }
-uint32_t app_pending(void) { return s_show.running ? s_show.flight : show_pending(&s_show); }
 bool app_drawing(void) { return s_show.running; }
 int app_battery_mv(void) { return battery_mv(); }
-bool app_battery_locked(void) { return s_locked; }
-uint32_t app_deferred(void) { return s_deferred; }
+bool app_battery_locked(void) { return P.locked; }
+uint32_t app_deferred(void) { return P.deferred; }
 bool app_update_confirmed(void) { return s_confirmed; }
-void app_set_due(uint32_t s) { if (s) s_due_us = sleep_now_us() + (uint64_t)s * 1000000; }
-void app_sleep_now(uint32_t s) { app_set_due(s); sleep_enter(s_due_us, false); }
+void app_set_due(uint32_t s) { if (s) P.due_us = sleep_now_us() + (uint64_t)s * 1000000; }
+
+uint32_t app_pending(void)
+{
+    if (s_show.running) return s_show.flight;
+    return !s_wanted && show_gave_up(&s_show) ? 0 : show_pending(&s_show);      // given up: it is not going to happen by itself
+}
+
+void app_sleep_now(uint32_t s)
+{
+    app_set_due(s);
+    P.wake_us = P.due_us;
+    plan_keep();
+    sleep_enter(P.wake_us, false, true);
+    abort();
+}
 
 const char *app_wake_name(void)
 {
@@ -74,21 +106,21 @@ const char *app_wake_name(void)
 
 int32_t app_next_change_s(void)
 {
-    if (!s_due_us) return -1;
+    if (!P.due_us) return -1;
     uint64_t now = sleep_now_us();
-    return s_due_us > now ? (int32_t)((s_due_us - now) / 1000000) : 0;
+    return P.due_us > now ? (int32_t)((P.due_us - now) / 1000000) : 0;
 }
 
-// Nothing but the timer itself, new settings, a clock correction or a restart touches the plan: pressing the button or
-// choosing a photo does not move the next automatic change.
+// Nothing but the timer itself, new settings, a clock correction or a power failure touches the plan: pressing the button, choosing a photo
+// or a restart does not move the next automatic change.
 void app_plan_change(bool fresh)
 {
-    s_due_us = next_change(sleep_now_us(), fresh ? 0 : s_due_us, g_settings.interval_s, g_settings.daily_min, time(NULL), &g_settings.local);
+    P.due_us = next_change(sleep_now_us(), fresh ? 0 : P.due_us, g_settings.interval_s, g_settings.daily_min, time(NULL), &g_settings.local);
 }
 
-void app_show(uint32_t id) { show_photo(&s_show, id); }
-void app_show_info(void) { show_info(&s_show); }
-void app_step(int n) { if (n > 0) show_next(&s_show, true); else show_back(&s_show); }
+void app_show(uint32_t id) { show_photo(&s_show, id); s_wanted = true; }
+void app_show_info(void) { show_info(&s_show); s_wanted = true; }
+void app_step(int n) { if (n > 0) show_next(&s_show, true); else show_back(&s_show); s_wanted = true; }
 void app_photos_changed(void) { show_settle(&s_show); }
 
 // ---- screens ----
@@ -153,11 +185,12 @@ static void draw_wanted(bool host, bool *by_button)
             mv = input_battery_now();
         }
     }
-    if (!power_may_refresh(mv, host, g_store.glass.cut_off, &s_locked)) {
-        s_deferred++;
+    if (!power_may_refresh(mv, host, g_store.glass.cut_off, &P.locked)) {
+        P.deferred++;
         ESP_LOGW(TAG, "battery %d mV: picture change left out", mv);
         show_drop(&s_show);                      // if the screen needs a change it is still recorded, and tried again after some time
-        s_no_power = true;
+        P.planned = false;
+        P.enough = true;
         if (*by_button) led_blink(3);
         *by_button = false;
         return;
@@ -167,8 +200,17 @@ static void draw_wanted(bool host, bool *by_button)
     st_how_t how;
     switch (show_pick(&s_show, f, &id, &how)) {
     case PICK_WAIT: return;
-    case PICK_LATER: show_later(&s_show, up_ms(), host); return;
+    case PICK_LATER:
+        // Not one of the photos left in this round can be read just now. The change stays due, for the next waking period.
+        if (host) { show_later(&s_show, up_ms(), true); return; }
+        P.planned = true;
+        s_wanted = false;
+        P.enough = true;
+        if (*by_button) led_blink(2);            // noticed, but there is nothing to show
+        *by_button = false;
+        return;
     case PICK_NOTHING:
+        P.planned = false;
         if (*by_button) led_blink(1);
         *by_button = false;
         return;
@@ -181,9 +223,10 @@ static void draw_wanted(bool host, bool *by_button)
         if (g_settings.battery_mark && mv >= 0 && mv < BATT_LOW_MV && !st_meta(&g_store, id, &m)) draw_battery_mark(f, m.orientation);
     }
     if (!show_begin(&s_show, id, how, up_ms(), host)) { ESP_LOGE(TAG, "photo memory takes no record: not drawing"); return; }
+    guard_drawing(true);
     ESP_LOGI(TAG, "drawing %lu", (unsigned long)id);
-    s_deferred = 0;
-    *by_button = false;
+    P.deferred = 0;
+    P.planned = s_wanted = *by_button = false;   // from here on the photo memory's record brings it back if it does not succeed
     display_start(!host);
 }
 
@@ -192,54 +235,107 @@ static void look_back(void)
 {
     if (!s_confirmed || !store_works()) return;
     if (!s_show.running && g_store.glass.draw == DRAW_RUNNING) {
-        esp_reset_reason_t r = esp_reset_reason();
-        bool power = r == ESP_RST_BROWNOUT || r == ESP_RST_POWERON, asked = r == ESP_RST_SW || r == ESP_RST_USB;
-        if (st_draw_cut(&g_store, power ? CUT_POWER : asked ? CUT_RESTART : CUT_CRASH)) return;       // the store gets mounted again, then once more
+        st_cut_t why = CUT_CRASH;
+        switch (esp_reset_reason()) {
+        case ESP_RST_BROWNOUT: case ESP_RST_POWERON: why = CUT_POWER; break;
+        case ESP_RST_SW: case ESP_RST_USB: case ESP_RST_DEEPSLEEP: why = CUT_RESTART; break;    // DEEPSLEEP: it had ended, only the record was missing
+        default: break;
+        }
+        if (st_draw_cut(&g_store, why)) return;  // the store gets mounted again, then once more
+        if (why != CUT_RESTART) P.enough = true; // on battery not a second time in a row: a panel or a battery that cannot do it would never let the frame sleep
     }
     show_settle(&s_show);
     s_started = true;
 }
 
-static void go_to_sleep(void)
+// Erases photos that have been deleted. Not with a battery that is nearly empty or cannot be measured, and a press goes first.
+static void erase_some(void)
 {
-    guard_healthy();
-    for (uint32_t t = up_ms(); st_has_work(&g_store) && up_ms() - t < SCRUB_MS;) if (st_scrub_step(&g_store)) break;
-    // Something is still wrong or unfinished: come back by itself, after 15 minutes, then more and more seldom.
-    s_retry_us = 0;
-    if (show_wants(&s_show) || g_store.to_scrub || !settings_loaded()) {
-        s_retry_us = sleep_now_us() + show_retry_s(s_tries) * 1000000ull;
-        if (s_tries < 255) s_tries++;
-    } else s_tries = 0;
-    s_due_us = bench_due(s_due_us);
-    s_stuck = input_button_stuck();
-    ESP_LOGI(TAG, "sleeping, next change in %ld s%s", (long)app_next_change_s(), s_retry_us ? ", next try before that" : "");
-    sleep_enter(wake_at(), s_stuck);
+    if (!st_has_work(&g_store) || input_battery_now() < BATT_CRITICAL_MV) return;
+    for (uint32_t t = up_ms(); st_has_work(&g_store) && input_idle() && up_ms() - t < bench_scrub_ms(SCRUB_MS);) {
+        esp_task_wdt_reset();
+        if (st_scrub_step(&g_store)) break;
+    }
+    if (st_checkpoint(&g_store)) ESP_LOGE(TAG, "what has been erased cannot be written down");
 }
 
-static void safe_mode(void)   // never returns; touches neither panel nor photo store
+// Returns only if the button was pressed while photos were being erased.
+static void go_to_sleep(bool over)
 {
-    uint32_t last_host = 0;
+    uint16_t before = g_store.to_scrub;
+    if (!over) {
+        erase_some();
+        if (!input_idle()) return;
+    }
+    esp_task_wdt_reset();
+    epd_rest();                                  // before anything is counted: if this restarts the chip, the retry is still the same one
+    const st_glass_t *g = &g_store.glass;
+    unfinished_t u = { .unread = !settings_loaded() || !store_works(), .screen = show_wants(&s_show) || P.planned, .failed = g->draw != DRAW_IDLE,
+                       .stuck = g->stuck, .cut_off = g->cut_off, .erase = g_store.to_scrub, .progress = g_store.to_scrub < before, .tries = P.tries };
+    comeback_t c = come_back(&u);
+    P.tries = c.tries;
+    P.due_us = bench_due(P.due_us);
+    P.wake_us = bench_battery() ? P.due_us : wake_time(sleep_now_us(), P.due_us, c);
+    P.stuck = input_button_stuck();
+    ESP_LOGI(TAG, "sleeping, next change in %ld s, next try in %lu s", (long)app_next_change_s(), (unsigned long)c.retry_s);
+    plan_keep();
+    sleep_enter(P.wake_us, P.stuck, true);
+    // Neither the button nor the timer can wake it. A restart may put that right, and it is counted: in the end safe mode stays awake for USB.
+    abort();
+}
+
+// Without a wake-up time, so that nothing but the button ends it. Then the normal start gets another try. Never returns.
+static void sleep_for_button(void)
+{
+    P.wake_us = 0;
+    P.stuck = false;
+    plan_keep();
+    sleep_enter(0, false, false);
+    sleep_until_pressed();                       // nothing could have ended a deep sleep
+    guard_retry();
+    esp_restart();
+}
+
+static void safe_mode(void)   // never returns; does not touch the photo store, and the panel only to switch it off
+{
+    awake_t a = { 0 };
     bool seen = false;
     for (;;) {
+        esp_task_wdt_reset();
+        a.now = up_ms();
+        a.here = host_now();
+        if (a.here) { a.host = a.now; seen = true; }
+        a.expected = !a.here && host_wait(sleep_usb_line_held(), seen, a.now, a.now - a.host);
+        if (awake_why(&a) == SLEEP_NOW) sleep_for_button();
         transport_poll(commands_handle, transport_send, pdMS_TO_TICKS(50));
-        if (host_now()) { last_host = up_ms(); seen = true; }
-        // The button gives the normal start another try.
-        else if (!host_wait(sleep_usb_line_held(), seen, up_ms(), up_ms() - last_host)) sleep_enter(0, false);
     }
 }
 
 void app_main(void)
 {
+    esp_task_wdt_add(NULL);                      // from here on nothing keeps the chip busy for more than 15 seconds without ending this start
+    epd_start();
     sleep_init();
+    guard_early();
+    bool planned = plan_recall();
+    if (guard_count() >= GUARD_DEAD && !sleep_computer_likely()) sleep_for_button();
     s_wake = sleep_wake_reason();
     bench_boot(&s_wake);
     sleep_simulate(s_wake);
-    // Nothing to do: a stuck button came free, or the timer fired early (after the clock was put right, or to look at a
-    // stuck button). Sleep on.
-    if (s_wake == WAKE_RELEASE) sleep_enter(wake_at(), false);
-    if (s_wake == WAKE_TIMER && !bench_battery() && (!wake_at() || wake_at() > sleep_now_us() + 500000)) sleep_enter(wake_at(), s_stuck);
-    settings_init();
+    // Nothing to do: a stuck button came free, the timer fired early (after the clock was put right, or to look at a stuck button), or the button
+    // has been pressed far too often. Sleep on.
+    if (s_wake == WAKE_RELEASE) P.stuck = false;
+    bool early = s_wake == WAKE_TIMER && !bench_battery() && (!P.wake_us || P.wake_us > sleep_now_us() + 500000);
+    bool too_much = s_wake == WAKE_BUTTON && P.allow_ms < ALLOW_NEED_MS && !sleep_computer_likely();
+    if (planned && (s_wake == WAKE_RELEASE || early || too_much)) {
+        if (too_much) input_flash();
+        plan_keep();
+        sleep_enter(P.wake_us, P.stuck, sleep_in_order());
+        abort();
+    }
+    if (guard_settings()) settings_init();
     s_safe = guard_boot();
+    if (guard_proven(sleep_in_order(), false, 0, false)) guard_healthy();
     health_t health = { .settings = settings_ok(), .usb = transport_init() };
 #if BENCH && PICPAK_BENCH == 2
     esp_rom_printf("bench: a bad update, crashes before it is confirmed\n");
@@ -247,65 +343,65 @@ void app_main(void)
     abort();
 #endif
     ESP_LOGI(TAG, "PICPAK family firmware %s, start by %s", esp_app_get_description()->version, app_wake_name());
+    show_init(&s_show, &g_store);
     if (s_safe) safe_mode();
 
-    esp_task_wdt_add(NULL);
     health.store = store_init() == ST_OK;
-    show_init(&s_show, &g_store);
-    health.tasks = display_init() & input_init(s_wake == WAKE_BUTTON, s_stuck);
+    health.tasks = display_init() & input_init(s_wake == WAKE_BUTTON, P.stuck);
     if (!health.tasks || !health.usb) {          // cannot work at all: back to the previous version, or count it as a crash
-        guard_confirm_update(health, up_ms(), true);
-        abort();
+        guard_give_up(health);
     }
 
     if (s_wake == WAKE_RESET) {
         imu_state_t m = imu_power_down();
         sleep_info()->imu_id = m.id;
         sleep_info()->imu_off = m.off;
-        app_plan_change(true);
-    } else if (s_wake == WAKE_TIMER && (bench_battery() || (s_due_us && s_due_us <= sleep_now_us() + 500000))) {
-        s_planned = true;                        // otherwise it is a retry
-        app_plan_change(false);
     }
+    bool due = s_wake == WAKE_TIMER && (bench_battery() || (P.due_us && P.due_us <= sleep_now_us() + 500000));      // otherwise it is a retry
+    if (due) P.planned = true;
+    if (!planned || !P.due_us != !g_settings.interval_s) app_plan_change(true);
+    else if (due) app_plan_change(false);
 
     // On battery there is nothing to wait for: draw and sleep. Only while the data lines show that a computer is there does
     // the frame wait for it, a few seconds at most.
     bool may_wait = sleep_computer_likely(), seen = false, by_button = false;
     bool connect_press = s_wake == WAKE_BUTTON && may_wait;        // "plug in, press once" is meant for the computer
-    uint32_t last_host = 0, press_ms = 0, looked = 0, last_person = 0;
+    uint32_t last_host = 0, press_ms = 0, looked = 0, last_press = 0;
     uint32_t tried = up_ms(), marked = tried - 5001;
     int presses = 0, not_held = may_wait ? 0 : 2;
 
     for (;;) {
         esp_task_wdt_reset();
-        transport_poll(commands_handle, transport_send, pdMS_TO_TICKS(20));
-
+        plan_keep();
         bool host = host_now();
-        if (host) { last_host = up_ms(); seen = true; not_held = 0; }
+        if (host) { last_host = up_ms(); seen = true; not_held = 0; P.enough = false; }
         else if ((seen || may_wait) && up_ms() - looked >= 50) { looked = up_ms(); not_held = sleep_usb_line_held() ? 0 : not_held + 1; }
         bool waiting = !host && host_wait(not_held < 2, seen, up_ms(), up_ms() - last_host);
         // Battery mode light-sleeps during a refresh, which takes USB down: so first wait whether a computer shows up.
         bool undecided = waiting && !seen;
+        // USB is read only while a computer is there or may be. Otherwise the loop runs on only for the reasons in awake_core.h.
+        if (host || waiting) transport_poll(commands_handle, transport_send, pdMS_TO_TICKS(20));
+        else vTaskDelay(pdMS_TO_TICKS(20));
 
         // A version on trial leaves the button's events in the queue until it is confirmed.
-        bool asked = s_started || (s_confirmed && !store_works());
-        button_event_t b = asked ? input_get(0) : BTN_NONE;
-        if (b != BTN_NONE) { s_no_power = false; last_person = up_ms(); }
+        bool listening = s_started || (s_confirmed && !store_works());
+        button_event_t b = listening ? input_get(0) : BTN_NONE;
+        if (b != BTN_NONE) last_press = up_ms();
         if (b == BTN_SHORT) { presses++; press_ms = up_ms(); }
         else if (b == BTN_LONG && connect_press) { presses++; press_ms = up_ms(); }   // same purpose, just held longer
-        else if (b == BTN_LONG) { show_back(&s_show); by_button = true; }
-        else if (b == BTN_VERY_LONG) { show_info(&s_show); by_button = true; connect_press = false; }
+        else if (b == BTN_LONG) { app_step(-1); by_button = true; }
+        else if (b == BTN_VERY_LONG) { app_show_info(); by_button = true; connect_press = false; }
         if (connect_press && !undecided && presses) {
             if (seen) presses--;                                   // it only connected the frame, the photo stays
             connect_press = false;
         }
         if (presses && !connect_press && up_ms() - press_ms > 500 && !input_button_down()) {   // several quick presses skip several photos
             if (!st_is_photo(g_store.glass.shown)) presses = 1;    // from the info page back to the photo, not further
-            for (; presses; presses--) show_next(&s_show, true);
+            for (; presses; presses--) app_step(1);
             by_button = true;
         }
 
-        if (s_due_us && sleep_now_us() >= s_due_us) { s_planned = true; app_plan_change(false); }
+        if (P.due_us && sleep_now_us() >= P.due_us) { P.planned = true; app_plan_change(false); }
 
         // The records, and what may be done with them
         if (!store_works()) store_recover();
@@ -316,14 +412,13 @@ void app_main(void)
         }
         health.store = store_works();
         health.settings = settings_ok();
-        if (!s_confirmed) s_confirmed = guard_confirm_update(health, up_ms(), false);
-        if (s_confirmed) store_allow(true);
-        if (s_confirmed && up_ms() > HEALTHY_MS) guard_healthy();
+        if (!s_confirmed) s_confirmed = guard_confirm_update(health, up_ms());
+        if (s_confirmed) { guard_adopt(); store_allow(true); }
+        if (s_confirmed && guard_proven(false, host, up_ms(), s_show.running)) guard_healthy();
         if (!s_started) look_back();
         bool ready = s_started && store_works();
         if (ready && settings_loaded() && g_store.shuffle != (g_settings.shuffle != 0)) { st_set_shuffle(&g_store, g_settings.shuffle); ready = store_works(); }
         if (ready && !g_store.first && !settings_store_used() && up_ms() - marked > 5000) { marked = up_ms(); settings_mark_store_used(); }
-        if (ready && s_planned) { show_next(&s_show, false); s_planned = false; s_no_power = false; }
 
         // The end of a picture change counts when it is written down
         if (display_busy()) {
@@ -331,22 +426,28 @@ void app_main(void)
             s_over_ms = up_ms();
         } else if (s_show.running) {
             if (!s_show.over) show_ended(&s_show, display_result().ok);
-            show_record(&s_show, up_ms(), host);
+            if (show_record(&s_show, up_ms(), host)) guard_drawing(false);
         }
-        if (host) s_no_power = false;
-        bool may_draw = ready && !s_show.running && !s_no_power && (host || s_show.failures < SHOW_TRIES);
+
+        if (ready && show_gave_up(&s_show)) P.planned = false;
+        if (ready && P.planned && !s_show.running && s_show.rq == RQ_NONE) {
+            show_next(&s_show, false);
+            if (s_show.rq == RQ_NONE) P.planned = false;           // nothing to change
+        }
+        if (s_show.rq == RQ_NONE) s_wanted = false;
+        awake_t a = { .now = up_ms(), .host = last_host, .press = last_press, .here = host, .expected = waiting, .spent = !P.allow_ms };
+        bool over = awake_over(&a), by_itself = !P.enough && !show_gave_up(&s_show);
+        bool may_draw = ready && !over && !s_show.running && (s_wanted || by_itself) && (host || s_show.failures < SHOW_TRIES);
         if (may_draw) show_settle(&s_show);
         if (may_draw && s_show.rq != RQ_NONE && !presses && !undecided && (int32_t)(up_ms() - s_show.not_before) >= 0) draw_wanted(host, &by_button);
         else if (ready && host && !s_show.running && st_has_work(&g_store)) st_scrub_step(&g_store);
 
-        bool unrecorded = s_show.running && (display_busy() || up_ms() - s_over_ms < RECORD_MS);
-        bool to_draw = may_draw && !s_no_power && s_show.rq != RQ_NONE;
-        bool too_long = !display_busy() && up_ms() - (last_person > last_host ? last_person : last_host) > AWAKE_MAX_MS;
-        bool quiet = asked ? input_idle() : !input_button_down();       // a press nobody has looked at yet is something to do
-        if (!host && !waiting && (too_long || (!unrecorded && !to_draw && !presses && quiet))) {
-            // Nothing else to do for a version on trial: decide now. It stays and goes on, or does not come back.
-            if (!s_confirmed) s_confirmed = guard_confirm_update(health, up_ms(), true);
-            else if (asked) go_to_sleep();
-        }
+        a.now = up_ms();
+        a.drawing = display_busy();
+        a.recording = s_show.running && !a.drawing && a.now - s_over_ms < AWAKE_RECORD_MS;
+        a.button = presses || (listening ? !input_idle() : input_button_down());        // a press nobody has looked at yet is something to do
+        a.to_draw = may_draw && s_show.rq != RQ_NONE && (s_wanted || !P.enough);
+        // A version on trial does not sleep before it is decided whether it stays: that takes half a second, or ten if something is wrong.
+        if (s_confirmed && (listening || over) && awake_why(&a) == SLEEP_NOW) go_to_sleep(over);
     }
 }
