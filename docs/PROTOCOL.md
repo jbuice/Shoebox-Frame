@@ -77,7 +77,8 @@ They are stored in flash and survive restarts, empty batteries and updates.
 `product` ("picpak-family"), `proto`, `fw`, `build` (start of the ELF checksum), `mac`, `width`, `height`, `frame_bytes`,
 `battery_mv` (-1 = unknown), `battery_pct`, `battery_low`, `battery_locked`, `photos`, `slots`, `free`, `store` ("ok", "error"),
 `erasing` (slots still to be erased), `settings_ok`, `update` ("confirmed", "trial"), `shown` (photo id,
-0 = unknown, 4294967294 = info page, 4294967293 = welcome page), `pending`, `busy`, `replacing` (a deleted photo is still on the screen),
+0 = unknown, 4294967294 = info page, 4294967293 = welcome page), `pending`, `busy`, `replacing` (the photo last put on the screen has been deleted, and drawing
+another one has not begun),
 `deferred` (picture changes left out because of the battery), the settings, `next_change_s`
 (-1 = off), `time`, `uptime_s`, `safe_mode`, `crashes`, `reset`, `wake` (reset, button, timer), `partition`, `heap`,
 `bad_frames`, `panel` (last refresh: `ok`, `count`, times in ms), `off` (switched off for sleeping: `panel`, `imu` = motion sensor

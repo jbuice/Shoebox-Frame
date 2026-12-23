@@ -1,4 +1,4 @@
-# 2026-12-23T04:29:56Z commit a238ea2, app 0530518dc1c512c3, page b5915411b737eff1
+# 2026-12-23T05:18:42Z commit e21c858, app 0530518dc1c512c3, page 6c5fac487d7404a8
 $ tests/on_old_code.sh firmware installer page
 == firmware
 B4 a failed read while mounting must not make photos look free

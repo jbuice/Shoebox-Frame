@@ -248,17 +248,16 @@ def offscreen():
     """a deleted photo leaves the screen, whatever happens in between"""
     with Frame() as f:
         a, b, c = (f.add(pattern(k), "off " + k) for k in ("bars", "check", "bars"))
-        f.show(a); f.wait_idle()
-        f.delete(a)
-        i = f.info()
-        check(i["replacing"], "INFO says that a deleted photo is still on the screen")
-        i = f.wait_idle(); check(i["shown"] == b and not i["replacing"], "photo deleted while shown: the next one takes its place")
-        # reset right after the answer, before the next picture can have been drawn
-        f.delete(b)
+        f.show(a); n = f.wait_idle()["panel"]["count"]
+        f.delete(a); i = f.wait_idle()
+        check(i["shown"] == b and i["panel"]["count"] == n + 1 and i["panel"]["ok"] and not i["replacing"], "photo deleted while shown: the next one is drawn in its place")
+        # the worst moment: deleted while it is being drawn, and a reset before anything else can be drawn
+        f.show(c); time.sleep(2); f.delete(c); i = f.info()
+        check(i["busy"] and i["replacing"], "photo deleted while it is being drawn: INFO says that a deleted photo is on the screen")
         f.p.s.dtr = False; f.p.s.rts = True; time.sleep(0.1); f.p.s.rts = False
         time.sleep(1.5); i = f.again()
-        check(i["reset"] == "usb" and i["shown"] != c, "reset right after the deletion: the screen still has the deleted photo (or half of the next)")
-        i = f.wait_idle(); check(i["shown"] not in (a, b) and not i["replacing"] and i["panel"]["ok"], "at the start it is replaced by itself (now %d)" % i["shown"])
+        check(i["reset"] == "usb" and i["uptime_s"] < 5, "hard reset at that moment")
+        i = f.wait_idle(); check(i["shown"] == b and i["panel"]["count"] == 1 and i["panel"]["ok"] and not i["replacing"], "after the start the frame replaces it by itself (one refresh since the reset)")
 
 
 CHOICES = (0, 3600, 7200, 14400, 21600, 86400)          # off, 1, 2, 4, 6 hours, daily
