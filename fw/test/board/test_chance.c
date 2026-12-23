@@ -227,9 +227,12 @@ static void rounds(void)
         bool lost = false;                                      // no time to record it: it is drawn once more
         for (int k = 0; k < W->starts; k++) { const start_t *s = &W->start[k]; uint64_t end = s->at + s->awake; lost |= t >= s->at && t <= end + 20 * SEC && s->end != END_SLEEP && (t > end || end - t < 3 * SEC); }
         if (!p) {                                               // a page of the frame: when somebody has held the button, or when it has no photo it can show
-            int w = 0; while (w < O->wishes && !(O->wish[w].number == PAGE && O->wish[w].at < t)) w++;
-            if (w < O->wishes) O->wish[w].at = UINT64_MAX;
-            else if (!page_again) for (q = 1; q < O->next; q++) { bool there_ = on_at(q, t - 25 * SEC) && on_at(q, t) && W->bad_photo != PHOTO_MARK + q; if (there_) tell(t + 1); EXPECT(!there_, "a page at %.0f s that nobody has asked for", t / 1e6); }
+            bool there_ = false; for (q = 1; q < O->next; q++) there_ |= on_at(q, t - 25 * SEC) && on_at(q, t) && W->bad_photo != PHOTO_MARK + q;
+            if (there_ && !page_again) {
+                int w = 0; while (w < O->wishes && !(O->wish[w].number == PAGE && O->wish[w].at < t)) w++;
+                if (w == O->wishes) tell(t + 1);
+                EXPECT(w < O->wishes, "a page at %.0f s that nobody has asked for", t / 1e6); O->wish[w].at = UINT64_MAX;
+            }
             page = true; page_again = lost; continue;
         }
         EXPECT(p < O->next, "a photo nobody has sent: %u", (unsigned)p);

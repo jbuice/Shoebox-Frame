@@ -74,6 +74,7 @@ static uint64_t button_next(uint64_t t, int level)     // when will the button b
     return level ? t : NEVER;
 }
 
+static bool loading;                   // the chip's own loader is running, nothing of ours
 static void pass(uint64_t t)           // time passes until t, or until something ends this start
 {
     while (W->now < t) {
@@ -84,7 +85,7 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
         EARLIER(W->reset_at, END_RESET);
         for (int i = 0; i < W->strikes; i++) EARLIER(W->strike[i].at, W->strike[i].end);
         if (wdt_on) { EARLIER(wdt_fed + WDT_US, END_WATCHDOG); EARLIER(idle_at + WDT_US, END_WATCHDOG); }
-        if (W->crash_after && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, END_CRASH);
+        if (W->crash_after && !loading && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, END_CRASH);
         W->now = stop;
         if (cable_now() == COMPUTER && W->now - W->boot > 900000) { W->host = true; W->alone = W->now; }
         if (W->verbose && end) printf("%12.3f  -- %s\n", W->now / 1e6, (const char *[])END_NAMES[end]);
@@ -582,7 +583,7 @@ static void one_start(void)
     W->boot = W->now; W->light = W->panel_on = 0; W->erased = W->draws = W->line_n = 0; W->host = false; W->alone = W->now;
     if (slept && W->stub) W->stub();
     srand((unsigned)(W->now / 1000) + 7);
-    pass(W->now + (slept ? 30000 : 300000));        // loader and system start
+    loading = true; pass(W->now + (slept ? 30000 : 300000)); loading = false;        // loader and system start
     start_t *s = &W->start[W->starts]; memset(s, 0, sizeof *s);
     s->at = W->boot; s->reason = (uint8_t)W->reason; s->by_button = slept && !(W->causes & BIT(ESP_SLEEP_WAKEUP_TIMER));
     if (W->verbose) printf("%12.3f  ** start %d, reason %d%s\n", W->now / 1e6, W->starts, W->reason, slept ? s->by_button ? " (button)" : " (timer)" : "");

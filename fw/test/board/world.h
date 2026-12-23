@@ -29,7 +29,7 @@ typedef struct {
     uint64_t arm_from, arm_to;         // in this time the timer cannot be armed ...
     int arm_times;                     // ... but not more often than this for a deep sleep, if it is not 0
     uint64_t pin_from, pin_to;         // ... and the button cannot
-    uint64_t crash_after, crash_from, crash_to;      // every start in this time crashes after so many microseconds
+    uint64_t crash_after, crash_from, crash_to;      // every start in this time crashes so many microseconds after the program has begun
     uint64_t cut_at, reset_at;         // the battery is taken out for a moment; a hard reset by the USB lines
     struct { uint64_t at; int end; } strike[64]; int strikes;                // more of these (END_CUT, END_RESET, END_CRASH), sorted by time
     uint64_t low_from, low_to;         // in this time the battery has 3.3 V

@@ -64,12 +64,12 @@ static void timer(int part)
 }
 static void crash(int part)
 {
-    const double after = (const double[]){ 1, 19, 21, 50, 77, 119, 200 }[part];
+    const double after = (const double[]){ 1, 19, 21, 50, 77, 119, 200, 0.012, 0.03, 0.07, 0.15 }[part];      // the last ones: almost before it can do anything
     begin(3, "interval=3600"); W->crash_after = (uint64_t)(after * 1e6); W->crash_from = ALONE; W->crash_to = 100 * DAY;
     // something keeps it awake long enough to crash each time: a panel that stays busy does
     W->busy_from = ALONE; W->busy_to = 100 * DAY;
     run(2 * DAY); sound();
-    char t[80]; snprintf(t, sizeof t, "a crash %.0f s after every start", after);
+    char t[80]; snprintf(t, sizeof t, "a crash %.3g s after every start", after);
     sum_t a = sum(ALONE, 2 * DAY); report(t, a);
     EXPECT(a.awake / a.days < 2000, "awake for %.0f s a day, %d crashes", a.awake / a.days, a.crashes);
 }
@@ -419,7 +419,7 @@ static void update(int part)
 }
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
-    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 7 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 },
+    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 11 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 },
     { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "refused", refused, 2 },
     { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])

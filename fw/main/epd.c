@@ -161,9 +161,9 @@ static void read_rev(uint8_t rev[3])
     if (!e) memcpy(rev, t.base.rx_data, 3);
 }
 
-static void hard_reset(void)
+static void hard_reset(uint8_t state)
 {
-    note(PANEL_AWAKE);
+    note(state);
     gpio_set_level(PIN_EPD_RST, 1); vTaskDelay(pdMS_TO_TICKS(20));
     gpio_set_level(PIN_EPD_RST, 0); vTaskDelay(pdMS_TO_TICKS(20));
     gpio_set_level(PIN_EPD_RST, 1); vTaskDelay(pdMS_TO_TICKS(20));
@@ -183,7 +183,7 @@ static esp_err_t off_and_sleep(void)
 static esp_err_t switch_off(void)
 {
     esp_err_t e = off_and_sleep();
-    if (e) { hard_reset(); e = off_and_sleep(); }
+    if (e) { hard_reset(PANEL_AWAKE); e = off_and_sleep(); }
     if (e) epd_emergency_off();
     else { K.mute = 0; note(PANEL_ASLEEP); }
     return e;
@@ -195,8 +195,7 @@ bool epd_rest(void)
     if (epd_asleep()) return true;
     bool ok = false;
     if (!K.mute && !epd_bus_init()) {
-        hard_reset();
-        note(PANEL_RESTING);
+        hard_reset(PANEL_RESTING);               // from the first moment: if it crashes here every time, the next start leaves this out
         ok = wait_ready("reset", T_RESET, NULL, NULL) == ESP_OK && off_and_sleep() == ESP_OK;
         note(ok ? PANEL_ASLEEP : PANEL_AWAKE);
     }
@@ -217,20 +216,20 @@ void epd_bench_sleep(bool *awake, bool *asleep)
 {
     *awake = false; *asleep = true;
     if (epd_bus_init()) return;
-    hard_reset();
+    hard_reset(PANEL_AWAKE);
     if (wait_ready("reset", T_RESET, NULL, NULL)) return;
     for (size_t i = 0; i < sizeof INIT / sizeof INIT[0]; i++) send(INIT[i].cmd, INIT[i].data, INIT[i].len);
     *awake = reacts();
     if (switch_off()) return;
     vTaskDelay(pdMS_TO_TICKS(50));
     *asleep = reacts();
-    hard_reset(); switch_off();                  // whatever the test did, the panel ends switched off
+    hard_reset(PANEL_AWAKE); switch_off();                  // whatever the test did, the panel ends switched off
 }
 #endif
 
 static esp_err_t run(const uint8_t *frame, const volatile bool *low_power, epd_stats_t *st)
 {
-    hard_reset();
+    hard_reset(PANEL_AWAKE);
     ESP_RETURN_ON_ERROR(wait_ready("reset", T_RESET, NULL, NULL), TAG, "reset");
     read_rev(st->rev);
     for (size_t i = 0; i < sizeof INIT / sizeof INIT[0]; i++)
