@@ -2,7 +2,7 @@
 # The whole firmware as a program for this computer: build.sh OUTPUT [SOURCES of the firmware, default ../../main] [more gcc options]
 # Everything in SOURCES is compiled as it is, with esp.h in the place of ESP-IDF's headers and board.c in the place of the chip.
 cd "$(dirname "$0")" || exit 1
-OUT=$1; MAIN=${2:-../../main}; shift 2 2> /dev/null; IDF=${IDF_PATH:-$HOME/esp/esp-idf-v5.5.7}/components
+OUT=$1; MAIN=${2:-../../main}; shift; shift 2> /dev/null; IDF=${IDF_PATH:-$HOME/esp/esp-idf-v5.5.7}/components
 rm -f "$OUT"
 [ -d "$IDF/nvs_flash/src" ] || { echo "ESP-IDF needed for the settings storage: $IDF"; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; mkdir "$T/inc" "$T/nvs"

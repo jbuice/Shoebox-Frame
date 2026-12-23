@@ -131,6 +131,14 @@ static void unreadable(void)
     rounds_complete(ALONE, 3);
 }
 
+static char where[120];
+static void ask_settings(void)
+{
+    if (W->now < ALONE) { load(); return; }
+    wait_idle(); W->step = 1000;
+    EXPECT(shows("\"settings_ok\":true") && number("interval") == 3600 && number("daily_at") == 481 && shows("\"name\":\"Oma\""),
+           "%s: the owner's settings are gone: %.*s", where, answer_len, answer);
+}
 // One bit is read wrong, once, somewhere in the settings: at an ordinary start, and at the first start of a new version on trial. ESP-IDF's settings
 // storage erases an entry whose checksum does not fit, for good, and then says that it never existed.
 static void bit(void)
@@ -152,12 +160,7 @@ static void bit(void)
             if (W->ota == ESP_OTA_IMG_VALID) {
                 kept_ += trial;
                 computer = NULL; W->step = 0; plug(t - 20 * SEC + 2 * HOUR, t + 3 * HOUR, COMPUTER); press(t + 2 * HOUR, 200000);
-                void ask_settings(void)
-                {
-                    wait_idle(); W->step = 1000;
-                    EXPECT(shows("\"settings_ok\":true") && number("interval") == 3600 && number("daily_at") == 481 && shows("\"name\":\"Oma\""),
-                           "bit %u of byte 0x%x was read wrong once%s: the owner's settings are gone: %.*s", i % 8, i / 8, trial ? " while a new version was on trial, and it confirmed itself" : "", answer_len, answer);
-                }
+                snprintf(where, sizeof where, "bit %u of byte 0x%x was read wrong once%s", i % 8, i / 8, trial ? " while a new version was on trial, and it confirmed itself" : "");
                 computer = ask_settings; run(t + 2 * HOUR + 30 * SEC); sound();
                 EXPECT(W->step == 1000, "the frame did not answer");
             } else {
