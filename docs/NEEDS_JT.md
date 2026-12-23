@@ -10,7 +10,7 @@ The test frame, serial number **AA:BB:CC:DD:EE:FF**, was unplugged here at 13:26
 **When you are back:**
 1. Plug it into this computer and **press its button once**. (It sleeps by then and does not show up on USB otherwise.)
 2. The tests do not start by themselves. In the project folder: `bash tests/frame_back.sh`. It takes about two hours and needs no button press. It first saves the photos and settings that are on
-   the frame into a folder that only you can read (`owner-photos/`), and puts them back at the end. If something fails it stops and says how to go on. Its logs are in `docs/evidence/fix3/`.
+   the frame into a folder that only you can read (`owner-photos/`), and puts them back at the end. If something fails it stops, and says how to go on or how to end it with your photos back on the frame. Its logs are in `docs/evidence/fix3/`.
 3. After that the frame has 1.3.0, your photos and your settings. Have a look at them; then `~/.local/share/espenv/bin/python tests/owner.py forget owner-photos` deletes the saved photos.
 
 ## 1. Is the picture right? (mostly answered by your two photos, 2 minutes left)

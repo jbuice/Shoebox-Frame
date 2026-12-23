@@ -20,7 +20,8 @@ step() {   # log, command
   local log=$1; shift; echo; echo "== step $N: $*"
   "$@" 2>&1 | tee "$OUT/device-$log.txt"; [ "${PIPESTATUS[0]}" = 0 ] && return 0
   echo; echo "STEP $N FAILED ($OUT/device-$log.txt). Go on with: tests/frame_back.sh $N"
-  [ -d $OWNER ] && echo "The owner's photos are in $OWNER/. Whatever happens, at the end: $PY tests/owner.py restore $OWNER"
+  [ -d $OWNER ] && echo "The owner's photos are in $OWNER/. If the frame is needed before the tests are finished, give it the release program and its photos back:
+  node tools/ppflash.mjs update && $PY tests/owner.py restore $OWNER"
   exit 1
 }
 device() { local log=$1; shift; step "$log" $PY tests/device.py "$@"; }
