@@ -19,7 +19,7 @@ after an error, a short English text follows.
 | 2 | unknown command | | 7 | not possible right now |
 | 3 | no such photo | | 8 | safe mode: only INFO and REBOOT |
 | 4 | frame is full | | 9 | other protocol version |
-| | | | 10 | the photo memory cannot be read: nothing is listed and nothing changed |
+| | | | 10 | photo memory: it cannot be read, or its list is lost (nothing is listed and nothing changed then), or UPLOAD_END cannot say whether a photo is there |
 
 The frame also prints log text on the same port, never inside an answer. Receivers skip everything that is not a valid
 frame. A damaged request gets no answer: repeat it after a timeout. The frame drops a half received request after 1 s.
@@ -30,8 +30,9 @@ that block, and every field of INFO that is used must have a possible value (`we
 
 **Status 7** has these reasons: a picture is being drawn, or its end is not recorded yet (REBOOT, SETTINGS_RESET); an upload is not
 complete, or UPLOAD_END names another one than UPLOAD_BEGIN did; or INFO does not say `update: "confirmed"`. Until a version has confirmed
-itself (about a second after a normal start) it changes neither photos nor settings, because the previous version may be back in a
-moment. The same holds while the loader's records about it cannot be read (`"unknown"`).
+itself (half a second to a second after a normal start) it changes neither photos nor settings, because the previous version may be back in a
+moment. The same holds while the loader's records about it cannot be read (`"unknown"`). One gate in `commands.c` stands before all commands: until then
+only INFO, LIST, READ, REBOOT, and UPLOAD_END as a question, are answered; everything else gets status 7, also commands that a later version adds.
 
 ## Commands
 | Type | Name | Request | Answer after the status byte |
@@ -55,20 +56,34 @@ moment. The same holds while the loader's records about it cannot be read (`"unk
 A photo appears in the list only after UPLOAD_END has succeeded. DATA blocks may be repeated but must not leave gaps. The number (`id`)
 of a photo is never given to another one, not even when its upload failed or the photo was deleted, except after the index was lost.
 **Exactly once.** `tx` is a number chosen by the sender (1..65535). With `tx`, `crc` and `added`, UPLOAD_END may be repeated when its
-answer got lost: a photo that is already stored is found again, even after a restart, and never stored twice. So a client repeats
-END, and only sends the photo again when END answers 7 ("no upload running"). When all answers got lost it has to keep the three numbers
-and ask again with END, first of all, the next time it sees this frame: before it looks at the free space and before it sends the
-photo anew. The page does that as long as it stays open.
+answer got lost: a photo that is already stored is found again, even after a restart, and never stored twice. A client repeats END, and what the
+answer means is this:
+
+| Answer to a repeated END | Meaning | What to do |
+|---|---|---|
+| 0 with an id | stored, this is its id | nothing |
+| 7 "no upload running" | surely not stored | send the photo again, with the same three numbers |
+| 10, 6 | nobody can say now: the photo memory or the header of a photo cannot be read | do **not** send it again; ask again later |
+| none | nobody knows | keep the three numbers and ask with END, first of all, the next time this frame is seen: before looking at the free space, before sending anything |
+
+A photo with an unreadable header does not make later uploads impossible: the frame remembers which photos were there when an upload began, and they cannot be
+that one. Only when it had to answer 10 for these three numbers, UPLOAD_BEGIN with the same ones is refused with 10 as well. The last eight uploads are
+in the index itself, so they are found even if their photo cannot be read any more. The page keeps its open questions as long as it stays open.
 
 **Deleting** first records in the index that the slot has to be erased, then marks its header and erases its 32 KiB, and reads them back.
 Only a slot that was found blank is free again. CLEAR writes one new, empty index and erases the slots afterwards. After a power cut the
-photo is either still there completely or gone from the list, and the erasing goes on at the next start. INFO shows in `erasing` how many
-slots are left, also those of uploads that failed. After CLEAR has been answered no photo comes back; if it fails or the power is cut
-before the answer, either all photos are still there or none.
+photo is either still there completely or gone from the list, and the erasing goes on at the next start, or by itself every quarter of an hour on battery;
+slots that are blank already are not erased again. INFO shows in `erasing` how many slots are left, also those of uploads that failed. After DELETE or CLEAR
+has been answered no photo comes back, not even if the newest list of photos gets damaged later (see `lost`); if CLEAR fails or the power is cut before the
+answer, either all photos are still there or none.
 
 **Damaged photos.** When the header of a photo cannot be read, the photo stays in the list with an empty title, its slot is never
 written, and only deleting it or CLEAR ends that. Slots whose content nobody can explain are left alone too. INFO counts both in
-`damaged`, and they are not `free`.
+`damaged`, and they are not `free`. When its picture cannot be read, see "Rounds".
+
+**A lost list.** Every change of the list is written twice. If both copies of the newest one are damaged, an older list would bring back deleted photos. So
+the frame does not use it: INFO says `store: "error"` and `lost: true`, nothing is listed or changed, and only CLEAR helps. It erases everything and begins a
+new list, whose ids are higher than all that may have been used before.
 
 SHOW answers at once; drawing takes about 19 s, during which all other commands work (INFO shows `busy`), except REBOOT.
 
@@ -84,6 +99,11 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
 - `previous` goes back in the photos shown last (up to 16), over restarts too, and does not change the round.
 - The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of
   a refresh and its record (well under a second), that photo is drawn once more.
+- A photo whose picture cannot be read keeps its turn: the others of the round go first, and the round stays open for it, also when it is the only one left.
+  Nothing is drawn in its place then, `pending` shows it, and it is tried again: with a computer after a minute or so, on battery at the next change. Only after three
+  separate occasions (a quarter of an hour apart, or in different waking periods) it is set aside: it stays in the list, INFO counts it in `unreadable`, and the
+  round no longer waits for it. It still gets one try in every round, and if it can be read then, it is a photo like any other again.
+- If the panel does not end a refresh three times in a row (`stuck`), nothing is drawn by itself any more, only by the button or a command, until one succeeds.
 
 ### Settings
 | Key | Values |
@@ -99,7 +119,9 @@ They are stored in flash and survive restarts, empty batteries and updates.
 ### INFO
 `product` ("picpak-family"), `proto`, `fw`, `build` (start of the ELF checksum), `mac`, `width`, `height`, `frame_bytes`,
 `battery_mv` (-1 = unknown), `battery_pct`, `battery_low`, `battery_locked`, `photos`, `slots`, `free`, `store` ("ok", "error"),
-`damaged`, `erasing` (slots still to be erased), `settings_ok` (they have been read, and the last saving worked), `update` ("confirmed",
+`lost` (the list of photos is damaged beyond doubt: only CLEAR helps), `damaged`, `foreign` (slots with bytes that belong to no photo in the list, for example of
+the original software; CLEAR erases them), `unreadable` (photos set aside because their picture cannot be read), `stuck` (refreshes in a row that the panel did not
+end), `erasing` (slots still to be erased), `settings_ok` (they have been read, and the last saving worked), `update` ("confirmed",
 "trial", "unknown"), `shown` (what a completed refresh has put on the screen: photo id, 0 = not known for sure, 4294967294 = info page, 4294967293 =
 welcome page), `pending` (being drawn or still to be drawn; 0 = nothing, 4294967292 = the first photo of the next round), `busy` (being drawn, or its
 end not yet recorded), `replacing` (a deleted photo may still be visible; ends only with a completed refresh), `round` [photos of this round
@@ -108,7 +130,7 @@ that have been shown, photos], `records` (how often the index has been written),
 (-1 = off), `time`, `uptime_s`, `safe_mode`, `crashes`, `reset`, `wake` (reset, button, timer), `partition`, `heap`,
 `bad_frames`, `panel` (last refresh: `ok`, `count`, times in ms), `off` (switched off for sleeping: `panel`, `imu` = motion sensor
 read back, `imu_id`, `wake` = the chip accepted both wake-up sources), `sleep`: `lines` = USB data lines at the last wake-up (0 = a
-computer holds them low), `lines_driven` = the same with the chip's own pull-up on, `check_us`, `boot_ms`, `wakes`; `cal_sleep`,
+computer holds them low), `lines_driven` = the same with the chip's own pull-up on, `check_us`, `boot_ms`, `wakes`, `arm_fails` = sleeps in a row for which the button or the timer could not be switched on as a wake-up source; `cal_sleep`,
 `cal_cold`, `fix_ms` = clock correction (`fw/main/clock_core.h`); `log` = the last six waking periods, newest first, each
 `[started by, start ms, awake ms, of it light sleep ms, refreshes]`.
 

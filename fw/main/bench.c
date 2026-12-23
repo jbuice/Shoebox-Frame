@@ -122,6 +122,7 @@ bool bench_read_fails(uint32_t off, uint32_t len)
 bool bench_arm_fails(bool timer)
 {
     uint32_t *n = timer ? &B.arm_timer : &B.arm_button;
+    if (!s_battery) return false;              // only while a battery is simulated: the sleep that leads to it is in order
     if (timer) s_no_timer = *n;
     if (!*n) return false;
     --*n;
@@ -133,6 +134,7 @@ void bench_last_chance(void)
     if (s_no_timer) esp_sleep_enable_timer_wakeup((s_comeback ? s_comeback : 30) * 1000000ull);
 }
 uint32_t bench_scrub_ms(uint32_t normal) { return B.scrub_ms ? B.scrub_ms : normal; }
+bool bench_scrub_waits(void) { return B.scrub_ms; }
 uint64_t bench_due(uint64_t due_us) { return s_battery ? sleep_now_us() + s_comeback * 1000000ull : due_us; }
 
 // One bit of real damage in the flash chip: programming can only clear bits, so it needs no erasing. The first byte with a bit left counts.

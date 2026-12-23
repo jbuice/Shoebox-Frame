@@ -6,6 +6,7 @@
 // Time is counted, not waited for: it passes only when all tasks wait, or when something is done that takes long on the real frame (erasing, transfers).
 // Times of flash and panel are the ones measured on the test unit. Not simulated: how long the processor needs for calculations (about 0.1 s per picture),
 // interrupts, and that one task can interrupt another at any place.
+#undef _FORTIFY_SOURCE       // the checked longjmp refuses to change to another stack
 #define BOARD_ITSELF
 #include "world.h"
 #include "../../main/board.h"
@@ -13,6 +14,7 @@
 #include <errno.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
+#include <setjmp.h>
 #include <ucontext.h>
 #include <unistd.h>
 
@@ -42,13 +44,14 @@ static void end_of_start(int end)
 
 // ---- time and tasks ----
 
-struct sim_task { ucontext_t c; void (*fn)(void *); void *arg; const char *name; int prio; uint64_t wake; const void *waits_for; uint32_t notes; bool works, far; };
+// swapcontext asks the system twice for every change of tasks, and there are millions of them. So it is used only to begin a task.
+struct sim_task { ucontext_t c; jmp_buf at; bool begun; void (*fn)(void *); void *arg; const char *name; int prio; uint64_t wake; const void *waits_for; uint32_t notes; bool works, far; };
 struct sim_timer { esp_timer_create_args_t a; uint64_t at, every; };
 struct sim_queue { int size, cap, n; uint8_t *d; bool taken; };
 static struct sim_task T[8], *me;
 static struct sim_timer TM[8];
 static int nT, nTM;
-static ucontext_t scheduler;
+static jmp_buf scheduler;
 static bool wdt_on;
 static uint64_t wdt_fed, idle_at;
 #define WDT_US (15 * SEC)
@@ -89,7 +92,7 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
     }
 }
 static void burn(uint64_t us) { pass(W->now + us); }                                                       // the processor is busy, no other task has its turn
-static void wait_for(const void *what, uint64_t until) { me->waits_for = what; me->wake = until; swapcontext(&me->c, &scheduler); }
+static void wait_for(const void *what, uint64_t until) { me->waits_for = what; me->wake = until; if (!_setjmp(me->at)) _longjmp(scheduler, 1); }
 static void work(uint64_t us) { me->works = true; wait_for(NULL, W->now + us); me->works = false; }        // takes long, others run meanwhile
 static uint64_t deadline(TickType_t wait) { return wait == portMAX_DELAY ? NEVER : W->now + wait * 1000ull; }
 static void ready(const void *what) { for (int i = 0; i < nT; i++) if (T[i].waits_for == what) { T[i].wake = W->now; T[i].waits_for = NULL; } }
@@ -125,7 +128,10 @@ static void schedule(void)
             continue;
         }
         me = t; me->waits_for = NULL;
-        swapcontext(&scheduler, &t->c);
+        if (_setjmp(scheduler)) continue;
+        if (me->begun) _longjmp(me->at, 1);
+        me->begun = true;
+        setcontext(&me->c);
     }
 }
 
@@ -237,13 +243,22 @@ static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
     }
     return ESP_OK;
 }
+// ESP-IDF's driver counts how long the flash has kept everybody else from running. Before a command that would make it more than 20 ms it waits for one tick.
+static uint64_t fl_from, fl_to;
+static void fl_command(uint64_t us)
+{
+    if (W->now >= fl_to + 1000) fl_from = W->now;
+    else if (W->now >= fl_from + 20000) { vTaskDelay(1); fl_from = W->now; }
+    work(us);
+    fl_to = W->now;
+}
 static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
     for (uint32_t o = 0; o < n;) {
         uint32_t k = 256 - (at + o) % 256; if (k > n - o) k = n - o;
         for (uint32_t i = 0; i < k / 2; i++) W->flash[at + o + i] &= b[o + i];       // a power cut leaves half of it
-        work(600);
+        fl_command(600);
         for (uint32_t i = k / 2; i < k; i++) W->flash[at + o + i] &= b[o + i];
         o += k;
     }
@@ -255,7 +270,7 @@ static esp_err_t fl_erase(uint32_t at, uint32_t n)
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
     for (uint32_t s = at; s < at + n; s += 4096) {
         for (int i = 0; i < 4096; i++) W->flash[s + i] |= (uint8_t)rand();
-        work(35000);
+        fl_command(35000);
         memset(W->flash + s, 0xFF, 4096);
         W->wear[s / 4096]++; W->erased++;
     }
@@ -518,7 +533,8 @@ esp_err_t esp_light_sleep_start(void)
     uint64_t t = timer_us ? W->now + timer_us : NEVER;
     if (light_wake[PIN_EPD_BUSY] == 2 && !(W->panel.asleep || W->panel.hung || !W->panel.reset)) { uint64_t r = W->panel.busy > W->now ? W->panel.busy : W->now; if (r < t) t = r; }
     if (light_wake[PIN_BUTTON]) { uint64_t r = button_next(W->now, light_wake[PIN_BUTTON] - 1); if (r < t) t = r; }
-    if (t == NEVER) { wrong("light sleep without an end"); t = W->now + SEC; }
+    if (t == NEVER) { if (!light_wake[PIN_BUTTON]) wrong("light sleep without an end"); t = W->until; }
+    W->causes = timer_us && t == W->now + timer_us ? BIT(ESP_SLEEP_WAKEUP_TIMER) : BIT(ESP_SLEEP_WAKEUP_GPIO);
     uint64_t d = t - W->now;
     wdt_fed += d; idle_at += d;                      // the watchdog and the tasks stand still
     for (int i = 0; i < nT; i++) if (&T[i] != me && !T[i].far && T[i].wake != NEVER) T[i].wake += d;
