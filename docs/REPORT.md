@@ -134,7 +134,7 @@ computer in them):
 | button held for 2 s, previous picture | 20.60 s | 17.88 s | 2.75 s | 1 |
 
 "Processor running" includes 0.03 s from the wake-up to our code. Evidence: `../fix2/device-wake.txt`, `../fix2/device-stuck.txt`. **1.3.0 needs a little more:** it writes every record of the photo memory twice, so
-two more sectors for each picture change. From the 114 s that erasing the full frame took (404 places of eight sectors) that is about 0.1 s of processor time, or 0.001 mAh. Not measured.
+two more sectors for each picture change. From the 114 s that erasing the full frame took (404 places of eight sectors) that is about 0.1 s of processor time, or 0.001 mAh. And it reads its settings more carefully, about 10 ms more for each start. Both are calculated, not measured.
 
 **Not measured: every current.** The table is an estimate from the measured times and these assumptions (`tools/battery_estimate.py`; its inputs and everything it assumes stand in `battery-estimate.txt`):
 - deep sleep 39.18 µA: measured by the picpak-tesserae-client project on this board with its firmware, not by us with ours
@@ -171,7 +171,7 @@ amendment 2; reasons to expect it are that ours has no Bluetooth, no WiFi and no
 
 **Wear.** The round is recorded in flash: a picture change writes the index twice, a change of the list once, each time both sectors of the next of 8 pairs. 1600 picture changes erased each of the 16 index
 sectors 400 times, twice as often as in 1.2.0: that is the price for a second copy. One change every hour for 10 years: 21,900 erasures per sector; the chip is rated for 100,000. While photos
-are erased the index is written after every 8th, not after each one. Settings: @@SETTINGSWEAR@@ (`host-tests.txt`).
+are erased the index is written after every 8th, not after each one. Settings: each change erases one sector, and two of the three take turns: 1000 changes erase each of the two 500 times; saving what is there already erases nothing (`host-tests.txt`).
 
 ## Clock (amendment 1)
 The computer sets the clock at every connection. Asleep, the chip's slow oscillator keeps the time; the firmware measures it again after each
@@ -209,6 +209,9 @@ project should not be given away with a frame: `NEEDS_JT.md`, item 8.
 - If the power goes between the end of a refresh and its record, well under a second, that photo is drawn once more in the same round.
 - If a photo cannot be read on three separate occasions, the round goes on without it. If that was a passing fault, it gets its turn at the end of the next round.
 - If the screen has to change and nothing that is due can be read, an earlier photo comes back. That is the only repeat besides the first point, and only if a deleted photo is on the screen, a drawing has failed, or the info page is showing.
+- A place of the photo memory that cannot be erased any more stays "to be erased": the page then goes on saying that something is left in the memory, and that is true.
+- Every change of the list needs two sectors of the index. One that is worn out costs one or two failed changes, then its pair is left out and everything goes on, also when the frame sleeps in between. Not covered: it loses
+  its power, down to the battery, after exactly one try each time. Then it does not learn from it, and no change succeeds as long as that goes on. No photo is lost by that.
 - If both copies of the newest list of photos are damaged, the photos cannot be used any more, although their pictures may be whole: the frame cannot tell them from deleted ones. "Delete all", then send them again.
 - An upload whose answers all got lost is cleared up at the next "Send", also after the page was closed. If the browser keeps nothing (private window), the page compares the pictures instead; the same photo sent with
   another crop or other colours is another picture and is stored as one.
@@ -218,6 +221,8 @@ project should not be given away with a frame: `NEEDS_JT.md`, item 8.
 - An update that is cut off can also start the new version: the last write may have been complete.
 - **Power lost in the first seconds of a new version**: the frame's own loader and the new version each rewrite its start record once. A power failure in just these hundredths of a second can leave a record that makes no sense.
   The new version then still proves itself or goes back, by itself. Only one that crashes in its very first moments would start again and again (`RESTORE.md`, "One moment is not in our hands"). With a charged battery, pulling the cable is no power failure.
+- If version 1.2.0 was cut off by a power failure just while it moved its settings to another sector, there is no room for the proof that a new version has to give. The update then goes back by itself, without a changed byte;
+  1.2.0 tidies up with its next start, and the next update succeeds.
 - Going back from 1.3 to 1.2 is not offered. What it would do to the photos stands in `RESTORE.md`.
 - The case hides about 10 pixels at each edge, measured on one photo of one frame. The preview shows this.
 

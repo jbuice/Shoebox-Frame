@@ -54,7 +54,7 @@ only INFO, LIST, READ, REBOOT, and UPLOAD_END as a question, are answered; every
 | 60 | REBOOT | 0 u8 | |
 
 A photo appears in the list only after UPLOAD_END has succeeded. DATA blocks may be repeated but must not leave gaps. The number (`id`)
-of a photo is never given to another one, not even when its upload failed or the photo was deleted, except after the index was lost.
+of a photo is never given to another one, not even when its upload failed, the photo was deleted or the list was lost.
 **Exactly once.** `tx` is a number chosen by the sender (1..65535). With `tx`, `crc` and `added`, UPLOAD_END may be repeated when its
 answer got lost: a photo that is already stored is found again, even after a restart, and never stored twice. A client repeats END, and what the
 answer means is this:
@@ -82,9 +82,10 @@ slots that are blank already are not erased again. INFO shows in `erasing` how m
 has been answered no photo comes back, not even if the newest list of photos gets damaged later (see `lost`); if CLEAR fails or the power is cut before the
 answer, either all photos are still there or none.
 
-**Damaged photos.** When the header of a photo cannot be read, the photo stays in the list with an empty title, its slot is never
-written, and only deleting it or CLEAR ends that. Slots whose content nobody can explain are left alone too. INFO counts both in
-`damaged`, and they are not `free`. When its picture cannot be read, see "Rounds".
+**Damaged photos.** When the header of a photo cannot be read, the photo stays in the list with an empty title, and its slot is never
+written. That ends when it is deleted, with CLEAR, or at a start at which the header can be read again. INFO counts these photos in `damaged`.
+Slots that should be blank and are not, or hold what looks like the remains of a photo, are left alone too: `foreign` counts them, and they are
+not `free`. When only the picture of a photo cannot be read, see "Rounds".
 
 **A lost list.** Every change of the list is written twice. If both copies of the newest one are damaged, an older list would bring back deleted photos. So
 the frame does not use it: INFO says `store: "error"` and `lost: true`, nothing is listed or changed, and only CLEAR helps. It erases everything and begins a
@@ -135,7 +136,7 @@ end), `erasing` (slots still to be erased), `settings_ok` (they have been read, 
 "trial", "unknown"), `shown` (what a completed refresh has put on the screen: photo id, 0 = not known for sure, 4294967294 = info page, 4294967293 =
 welcome page), `pending` (being drawn or still to be drawn; 0 = nothing, 4294967292 = the first photo of the next round), `busy` (being drawn, or its
 end not yet recorded), `replacing` (a deleted photo may still be visible; ends only with a completed refresh), `round` [photos of this round
-that have been shown, photos], `records` (how often the index has been written), `deferred` (picture changes left out because of the battery), `zone`
+that have been shown, photos], `records` (the number of the newest list; every new one has a higher one, after CLEAR for a lost list 1,000,000 higher), `deferred` (picture changes left out because of the battery), `zone`
 [minutes east of UTC, then for each stored clock change UTC seconds, minutes], the settings, `next_change_s`
 (-1 = off), `time`, `uptime_s`, `safe_mode`, `crashes`, `reset`, `wake` (reset, button, timer), `partition`, `heap`,
 `bad_frames`, `panel` (last refresh: `ok`, `count`, times in ms; `ever` = there was one since the power came on, `rev` = what the panel says about its version), `off` (switched off for sleeping: `panel`, `imu` = motion sensor

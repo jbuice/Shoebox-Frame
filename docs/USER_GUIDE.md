@@ -101,6 +101,7 @@ most. If its screen does not answer three times in a row, it draws only when you
 |---|---|
 | The list is empty when connecting | Press the button on the frame once, with the cable plugged in, and try again. Some USB cables only charge: try another one. |
 | "The frame does not answer" | Unplug it, plug it in again, press its button once. |
+| "The frame did not answer for a moment" | It answers again. Do once more what you had just clicked. |
 | "The photo memory of the frame cannot be read at the moment" | Nothing is deleted because of that, and nothing can be changed meanwhile. Unplug the frame, plug it in again, press its button once. If it stays like this, do **not** install anything; ask the person who gave you the frame. |
 | "The list of photos on the frame is damaged" | Unplug the frame, plug it in again, press its button once. If the message stays: "On the frame" → "Delete all", then send your photos again. The frame does not go back to an older list by itself, because photos that you have deleted would come back with it. |
 | "The frame cannot read 1 photo in its memory" | Open "On the frame". Delete the photo that is marked as damaged there and send it again. If none is marked, there is nothing to do. |
@@ -112,7 +113,7 @@ most. If its screen does not answer three times in a row, it draws only when you
 | Upright photos stand on their heads | Settings → "Upright photos" → choose the other side, then send them again. |
 | Colours look pale or dark | Click the photo in the list and use the sliders. The screen has only four colours. |
 | The page says that a frame is waiting for the computer | It waits in its loader and empties its battery. Plug it in, "Check the frame", then finish or click "Stop here, change nothing". |
-| "… has not been seen again yet" or "has not finished checking it" | It is not certain that the new software works. Leave the frame plugged in, press its button once, click "Connect frame", and look on the Software page. |
+| "… has not been seen again yet" or "has not finished checking it" | It is not certain yet that the new software works. Leave the frame plugged in, press its button once and click "Connect frame". The page says how it ended as soon as the frame knows. |
 | "Nothing was changed" on the Software page | The page is in doubt, says why, and has not touched the frame. Let the frame start, wait a minute and try once more. If it stays like this, ask the person who gave you the frame. |
 | The page says that the frame started in "safe mode" | Page "Software" → "Check the frame" → "Update now". An update does not touch the photos. |
 

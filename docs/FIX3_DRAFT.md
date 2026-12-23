@@ -81,7 +81,7 @@ kept that must not be drawn or kept any more; each change and its reason stand i
 | "silent read fault", "SETTINGS_RESET" (S5) | confirmed with 86,400 s instead of 7,200; the reset is done, its other values gone | no such line; the reset is refused, nothing has changed |
 | `installer-probe` (S1) | going back erases the proven program in four of five cases; contradictory, tied and used-up records are accepted | all refused, 0 steps |
 | `receipt-probe` (S6) | every way is refused without a way out | also 0 steps, but the first message names the way out: remove the damaged note |
-| `queue-race`, `media-probe`, `postcheck` (S9) | @@OLDPAGE@@ | @@NEWPAGE@@ |
+| `queue-race`, `media-probe`, `postcheck` (S9) | a photo removed from the list while the page waits is stored all the same; two clicks begin two uploads; two photos counted as 600 MB each are accepted; "photos cannot be read" stands next to "Updated. The photos are still on the frame."; "Delete all" is off when the list is empty | the list is locked from the click to the last answer, so the probe's click on "Clear list" waits in vain (exit code 1, that is right); two clicks begin one upload; the second photo is refused with a reason; "The new software runs on the frame … But there is a problem: …"; "Delete all" stays possible |
 | `upload-probe` (S9) | interval 17, 404 photos and 404 free, 1.2.0 without `store`: accepted | rejected |
 | `audit-probe` (S11) | program cut to 208 bytes, without its last byte, map without its last line: pass | refused |
 | `zone-probe` (S10) | a fixed time zone is replaced by the computer's | the same, because the probe has that line of the old `tests/device.py` in itself. What does it now is tested in `test_device.py` |
@@ -114,12 +114,28 @@ Most of these were found by the simulated board, above all by its random lives, 
 - The storage library of the older versions, when the power fails between a value and its index item: version 1.2 then loses the old value and the new one at its next start. 1.3 finds them again (`test_health library`).
 - The scripts for the real frame themselves: all of them have run from beginning to end without it, those that write programs on a simulated chip with its loader (`page-on-chip.txt`,
   `interrupted-on-chip-*.txt`), the one for the owner's photos with 1.2.0 and 1.3.0 on the simulated board (`owner-on-board.txt`).
-@@MOREFOUND@@
+- **At a computer, no picture change after 24.8 days.** The time of the next try stayed where it was, and after that many days a time long gone looks like one still to come: neither the timer nor a click nor the button drew
+  anything any more, until the frame was unplugged. 1.2.0 did that too (story `months`, 60 days: it stops on day 26).
+- **A worn-out sector of the photo index.** In 1.2.0, one of the 16 sectors that takes nothing any more left up to 51 deleted photos in the memory for good, or "Delete all" was refused again and again. Now one or two changes
+  fail, then its pair is left out, also if the frame sleeps right after the failure (story `worn`, every one of the 16).
+- **Settings that look erased.** If the storage of a used frame reads as blank for a while, that is no longer "never saved": every version writes something there at its first start, before there is a list of photos. 1.2.0 kept a
+  new version that had never seen the owner's settings, and wrote the usual ones over them (story `blind`, `test_health stuck`).
+- Asking whether an upload had arrived could itself store it, when it was complete and only not ended. The page now gives it up first, then asks.
+- An open upload outlived "Delete all" and could be finished afterwards.
+- The page kept messages that were no longer true: "was disconnected" on a frame that is connected, "does not answer. Unplug it" on one that answers again, "it is not certain that the new version works" after the frame had said
+  how the update ended. They now go or change with the next answer.
 
 ## 7. What is not shown
 - Everything on the real frame, see the top. In particular: that the panel obeys its reset in every state, that a press wakes it from light sleep, times and wear of the real flash, Chrome on Windows, every current.
 - The simulation knows the order of things and their limits, not the electronics. A power cut stops between or inside operations as the simulated flash knows them.
-- @@NOTCOVERED@@
+- What the loader of the chip and Espressif's loader program do in two rare cases was read in their source code, not seen on a frame: that a half without its first sector is skipped, and how a large erase that does not begin at a
+  64 KiB border is split up. The page uses only steps whose result it can read back.
+- "Check the frame" takes about 5 s longer after a first installation, up to 23 s in rare cases: calculated, not measured.
+- If the damaged note of an installation **and** the rest of a cut-off program come together, the page cannot decide; that needs the supervised rescue in `RESTORE.md`. If the owner has lost the saved copy that the note names, there is
+  no way back to the original software.
+- Several wrong bits at once in the settings storage. One at a time, anywhere and at any moment, is covered.
+- An index sector that is worn out while the battery is taken out after every single try ("Known limits" in `REPORT.md`).
+- What 1.2.0 has lost before the update stays lost: values whose place its library had already erased.
 
 ## 8. The interrupted session
 The session of 14:24 UTC was not stopped by a runaway allocation. The program `health` used about 350 MB; the 21 TB in the kernel's message are addresses that the address sanitizer reserves and never uses, as it does in every

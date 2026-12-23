@@ -150,7 +150,7 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   lists every way to be awake with its limit.
 - The erasing of slots runs step by step (`st_scrub_step`): while a computer is connected, or 20 seconds per waking period on battery, which comes again every 15 minutes as long as it gets
   further. A slot that is blank already is only read, and what has been done is written down every 8 slots and before sleeping.
-- Wear: one change of the index erases 2 of its 16 sectors, a picture change makes two changes. `test_round wear` counts them. Settings: 3 sectors, about two erasures per change.
+- Wear: one change of the index erases 2 of its 16 sectors, a picture change makes two changes. `test_round wear` counts them. Settings: one erasure for each change, and two of the three sectors take turns (`test_health wear`).
 - `schedule_core.h`: when the picture changes. Off, 1, 2, 4, 6 hours, daily. The rhythm is fixed: neither the button nor choosing a photo in
   the page moves the next automatic change. "Daily" uses the computer's time, sent at every connection together with the next eight
   clock changes (four years). Without a clock (never connected since the battery was empty) it means every 24 h.
