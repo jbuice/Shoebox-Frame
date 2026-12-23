@@ -21,6 +21,9 @@ spi_host_device_t epd_spi_host(void);
 #define EPD_MAX_MS 66000
 esp_err_t epd_show(const uint8_t *frame, const volatile bool *low_power, epd_stats_t *stats);
 void epd_emergency_off(void);                 // from any task: holds the panel in reset, which switches its high voltage off
+void epd_start(void);                         // first thing after the start: a panel that is not known to sleep is held in reset, whatever it was doing
+bool epd_rest(void);                          // before deep sleep: puts the panel to sleep if it is not, at most 8 s. false = it does not answer: only reset
+bool epd_asleep(void);                        // it has confirmed that its high voltage is off, and has been sent to its own deep sleep
 void epd_pins_sleep(void);                    // before deep sleep: let the chip isolate the panel's pins like all others
 #ifdef PICPAK_BENCH
 void epd_bench_sleep(bool *reacts_awake, bool *reacts_asleep);   // does the panel still react to "power on" in its deep sleep?

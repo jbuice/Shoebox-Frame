@@ -25,12 +25,15 @@ typedef struct {
     int32_t fix_ms;          // how far that moved the clock
     wake_log_t log[WAKE_LOG];       // the last waking periods, newest first: application time and the part in light sleep
     // switched off for sleeping? Kept over deep sleep so that INFO can tell later
-    uint8_t imu_id; bool imu_off, panel_off, wake_ok;
-    uint32_t arm_fails;             // times in a row that a wake-up source could not be switched on
+    uint8_t imu_id; bool imu_off;
+    bool panel_off;                 // the panel had confirmed its own deep sleep
+    bool wake_ok;                   // every wake-up source that was needed could be switched on
+    uint32_t arm_fails;             // times in a row that this was not so; survives a crash
 } sleep_info_t;
 
 void sleep_init(void);                               // once, first thing after the start
 wake_t sleep_wake_reason(void);
+bool sleep_in_order(void);                           // woken up from a sleep that was entered in order, see sleep_enter
 void sleep_simulate(wake_t why);                     // bench only
 bool sleep_computer_likely(void);                    // at the start: is there a reason to wait for a computer?
 bool sleep_usb_line_held(void);                      // right now: does a computer or hub hold the data line low?
@@ -38,5 +41,8 @@ sleep_info_t *sleep_info(void);
 void sleep_add_light(uint32_t ms);                   // light sleep during this waking period
 void sleep_add_draw(void);
 uint64_t sleep_now_us(void);                         // clock that keeps running in deep sleep
-// due_us: next automatic picture change on that clock, 0 = none (button only). stuck: the button is held for good.
-void sleep_enter(uint64_t due_us, bool stuck) __attribute__((noreturn));
+// due_us: when the timer is to wake the frame, 0 = the button alone. stuck: the button is held for good. in_order: out of normal operation, which
+// proves that this start has come to its proper end (guard_core.h). The panel is put to sleep first if it is not.
+// If the timer cannot be switched on, the button alone has to do; if the button cannot, the timer alone, within an hour. Returns only if neither can:
+// a frame that nothing could wake up is never put to sleep.
+void sleep_enter(uint64_t due_us, bool stuck, bool in_order);

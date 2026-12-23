@@ -3,18 +3,31 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define GUARD_LIMIT 4   // crashes in a row
+#define GUARD_LIMIT 4   // crashes in a row: safe mode
+#define GUARD_DEAD  8   // not even safe mode works: on battery it sleeps until the button is pressed
 
-typedef enum { BOOT_NORMAL, BOOT_CRASH, BOOT_POWER_ON } guard_reason_t;
+// BOOT_DRAWING: a crash while a picture change was running, also one that the panel's watch (display.h) has ended. The photo memory counts those
+// (glass.stuck), and after SHOW_STUCK_MAX of them nothing is drawn by itself any more. So they are never the last step to safe mode, where
+// the photos could not be managed, only because the panel is broken.
+typedef enum { BOOT_NORMAL, BOOT_CRASH, BOOT_DRAWING, BOOT_POWER_ON } guard_reason_t;
 typedef struct { uint8_t count; bool safe; } guard_result_t;
 
-static inline guard_result_t guard_decide(uint8_t count, guard_reason_t why, bool new_firmware)
+static inline guard_result_t guard_decide(uint8_t count, guard_reason_t why)
 {
-    if (new_firmware) count = 0;
     if (why == BOOT_CRASH && count < 255) count++;
+    if (why == BOOT_DRAWING && count < GUARD_LIMIT - 1) count++;
     // Power removed and restored, or the button pressed while asleep: allow one normal attempt, one more crash brings safe mode back.
     if (why == BOOT_POWER_ON && count >= GUARD_LIMIT) count = GUARD_LIMIT - 1;
     return (guard_result_t){ .count = count, .safe = count >= GUARD_LIMIT };
+}
+
+// What ends a row of crashes? Not time: a start can go wrong after any time. Only the proof that a start has come to its proper end, which is a
+// wake-up from a deep sleep that the program had entered in order out of normal operation. A frame at a computer does not sleep: there it has to
+// run for well over the time that the panel's watch allows, with no picture change open.
+#define GUARD_PROOF_MS 120000
+static inline bool guard_proven(bool slept_in_order, bool host, uint32_t up_ms, bool drawing)
+{
+    return slept_in_order || (host && !drawing && up_ms >= GUARD_PROOF_MS);
 }
 
 // An update counts as good only when everything works that is needed to repair a bad one, and to keep the photos.

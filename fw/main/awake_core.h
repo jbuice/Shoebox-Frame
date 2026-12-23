@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+// On battery: how long does the frame stay awake at most, when does it come back by itself, and what must it not forget? No hardware access (host tested).
+#pragma once
+#include "show_core.h"
+
+// ---- staying awake ----
+// While a computer is there the frame stays awake for it. Everything else has a limit.
+#define AWAKE_QUIET_MS  240000   // after the last press, or the last computer, nothing keeps it awake for longer ...
+#define AWAKE_MOST_MS   600000   // ... and after the start, or the last computer, not even somebody who goes on pressing
+#define AWAKE_RECORD_MS 12000    // so long it tries to write down how a picture change ended
+typedef struct {
+    uint32_t now, host, press;   // milliseconds since the start; the last computer, the last press: 0 = none so far
+    bool here, expected;         // a computer is there; one is being waited for (host_wait in power_core.h, a few seconds)
+    bool drawing;                // the panel is at work. That is never interrupted, and ends by itself or by the watch in display.c
+    bool recording;              // the end of it is not written down yet, for AWAKE_RECORD_MS at most
+    bool button;                 // it is held down, or a press has not been acted upon
+    bool to_draw;                // a picture change is about to begin
+} awake_t;
+typedef enum { SLEEP_NOW, AWAKE_COMPUTER, AWAKE_DRAWING, AWAKE_RECORDING, AWAKE_EXPECTED, AWAKE_BUTTON, AWAKE_TO_DRAW } awake_why_t;
+
+// The time is up: nothing new is begun, and what is not a drawing or its record does not count any more.
+static inline bool awake_over(const awake_t *a)
+{
+    uint32_t sign = a->press > a->host ? a->press : a->host;
+    return !a->here && (a->now - a->host >= AWAKE_MOST_MS || a->now - sign >= AWAKE_QUIET_MS);
+}
+static inline awake_why_t awake_why(const awake_t *a)
+{
+    if (a->here) return AWAKE_COMPUTER;
+    if (a->drawing) return AWAKE_DRAWING;
+    if (a->recording) return AWAKE_RECORDING;
+    if (awake_over(a)) return SLEEP_NOW;
+    return a->expected ? AWAKE_EXPECTED : a->button ? AWAKE_BUTTON : a->to_draw ? AWAKE_TO_DRAW : SLEEP_NOW;
+}
+
+// ---- coming back ----
+// Besides the planned picture changes only these reasons set the timer. "Later and later" is show_retry_s: 15 minutes, 1 hour, 6 hours, then once a day,
+// counted in waking periods in a row that ended without success.
+//   the settings or the list of photos cannot be read                       later and later
+//   the screen is unfinished, or no photo that is due can be read           later and later
+//   the panel did not end a drawing                                         after 15 minutes, then after 1 hour, then never: from the third time on only
+//                                                                           the button or a command draws (show_gave_up)
+//   the battery gave way during a drawing                                   later and later, counted by the photo memory: a power failure clears `tries`
+//   deleted photos are left to be erased                                    after 15 minutes as long as there is progress, otherwise later and later
+// As long as a drawing has not succeeded the planned changes wait for this alarm as well: a panel that does not work is not driven at every one of them.
+#define ERASE_AGAIN_S 900
+typedef struct {
+    bool unread;                 // settings, list of photos
+    bool screen;                 // it is not as it should be, or a photo is overdue
+    bool failed;                 // the last drawing did not succeed
+    uint8_t stuck, cut_off;      // drawings in a row that the panel did not end, that the battery ended (st_glass_t)
+    bool erase, progress;        // deleted photos are left; fewer than at the beginning of this waking period
+    uint8_t tries;
+} unfinished_t;
+typedef struct {
+    uint32_t retry_s;            // 0 = no alarm
+    bool only;                   // planned changes set no timer of their own
+    uint8_t tries;
+} comeback_t;
+static inline comeback_t come_back(const unfinished_t *u)
+{
+    bool gave_up = u->stuck >= SHOW_STUCK_MAX, screen = u->screen && !gave_up;
+    comeback_t c = { .only = gave_up || (screen && u->failed) };
+    if (u->unread || screen || (u->erase && !u->progress)) {
+        unsigned n = u->tries;
+        if (screen && u->stuck > n + 1) n = u->stuck - 1u;
+        if (screen && u->cut_off > n + 1) n = u->cut_off - 1u;
+        c.retry_s = show_retry_s(n);
+        c.tries = (uint8_t)(n < 255 ? n + 1 : 255);
+    }
+    if (u->erase && u->progress && (!c.retry_s || c.retry_s > ERASE_AGAIN_S)) c.retry_s = ERASE_AGAIN_S;
+    return c;
+}
+static inline uint64_t wake_time(uint64_t now_us, uint64_t due_us, comeback_t c)      // 0 = no timer, only the button
+{
+    uint64_t retry = c.retry_s ? now_us + c.retry_s * 1000000ull : 0;
+    if (c.only || !due_us) return retry;
+    return retry && retry < due_us ? retry : due_us;
+}
+
+// ---- what outlives deep sleep and crashes ----
+// Otherwise a crash would begin the row of retries, and the time to the next change, anew.
+typedef struct {
+    uint64_t seen_us;            // the clock (sleep_now_us) when this was written
+    uint64_t due_us;             // next automatic change, 0 = off
+    uint64_t wake_us;            // for this moment the timer was set, 0 = for none
+    uint32_t deferred;           // picture changes left out in a row because of the battery
+    uint8_t tries;               // waking periods in a row that ended without success
+    bool planned;                // an automatic change is due; stays so until its drawing begins
+    bool locked;                 // battery too low for picture changes, see power_may_refresh
+    bool stuck;                  // something held the button down when the frame fell asleep
+    bool enough;                 // nothing more is drawn by itself before the next sleep, however often the chip restarts until then
+} plan_t;
+#define PLAN_MAX_US (26 * 3600 * 1000000ull)      // "daily", with the clocks put back
+
+// Some resets begin the clock anew as well: then the distances count, not the times. false = the next change has to be planned anew.
+static inline bool plan_check(plan_t *p, uint64_t now_us)
+{
+    if (now_us < p->seen_us) {
+        uint64_t back = p->seen_us - now_us;
+        if (p->due_us) p->due_us = p->due_us > p->seen_us ? p->due_us - back : now_us;
+        if (p->wake_us) p->wake_us = p->wake_us > p->seen_us ? p->wake_us - back : now_us;
+    }
+    p->seen_us = now_us;
+    return p->due_us < now_us + PLAN_MAX_US && p->wake_us < now_us + PLAN_MAX_US;
+}
