@@ -216,3 +216,139 @@ exit 1
 $ ppflash.mjs install BACKUP --cut 0x4a000:erase
 FAILED: Failed to open serial port: test unit not connected
 exit 1
+# 2026-12-23T03:54:28Z commit 895724a: the rest of part 2, after a press on the button had woken the original software
+$ ppflash.mjs info --stay
+MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+info done, 0.6 s
+exit 0
+$ ppflash.mjs install BACKUP --cut 0x1d0000:0.1
+MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+  RESET while 0x1d0000 is written (0.1), 8.7 s
+rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+I (267) boot: Loaded app from partition at offset 0x50000
+I (332) app_init: Project name:     PicPak
+I (332) app_init: App version:      V1.1.21
+I (332) app_init: ELF file SHA256:  26624528d...
+USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
+exit 0
+$ ppflash.mjs install BACKUP --cut 0x1d0000:0.9
+MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+  RESET while 0x1d0000 is written (0.9), 11.4 s
+rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+I (267) boot: Loaded app from partition at offset 0x50000
+I (332) app_init: Project name:     PicPak
+I (332) app_init: App version:      V1.1.21
+I (332) app_init: ELF file SHA256:  26624528d...
+USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
+exit 0
+$ ppflash.mjs install BACKUP --cut 0x4a000:erase
+MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+  RESET while 0x4a000 is written (erase), 12.4 s
+rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+I (272) boot: Loaded app from partition at offset 0x50000
+I (336) app_init: Project name:     PicPak
+I (336) app_init: App version:      V1.1.21
+I (336) app_init: ELF file SHA256:  26624528d...
+USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
+exit 0
+$ ppflash.mjs compare BACKUP --stay
+MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+DIFFERENT in the 64 KiB blocks 0x0 0x30000 0x40000 0x1d0000 0x1e0000 0x1f0000 0x200000 0x210000 56.8 s
+compare done, 56.8 s
+exit 1
+4 KiB sectors below 0x50000 that differ from the copy: 0xf000 0x39000 0x3a000 0x4a000 0x4f000
+loader and partition table (0x0-0x8fff): identical
+(0x9000-0x48fff: settings of the original software, which it wrote itself while it was running; 0x49000-: our record and receipt; 0x1d0000-: the half that is not running)
+## 3. The real first installation of the release (4daad710b490b1fd)
+$ ppflash.mjs install BACKUP --stay
+MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+install done, 1.1.0 0c9cd33ae, 7.1 s
+exit 0
+$ ppflash.mjs bootlog 3
+rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+I (98) boot: Loaded app from partition at offset 0x1d0000
+I (107) app_init: Project name:     picpak_family
+I (108) app_init: App version:      1.1.0
+I (108) app_init: ELF file SHA256:  0c9cd33ae...
+I (115) app: PICPAK family firmware 1.1.0, start by reset
+I (152) store: 0 photos, 404 slots, 0 to erase
+I (187) app: drawing 4294967293
+I (660) guard: update confirmed
+USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1,"seq":4,"state":2,"slot":1},{"sector":0,"seq":3,"state":2,"slot":0}]}
+exit 0
+$ ppflash.mjs info
+MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+info done, 0.6 s
+exit 0
+{
+ "product": "picpak-family",
+ "proto": 1,
+ "fw": "1.1.0",
+ "build": "0c9cd33ae",
+ "mac": "AA:BB:CC:DD:EE:FF",
+ "width": 400,
+ "height": 300,
+ "frame_bytes": 30000,
+ "battery_mv": 4109,
+ "battery_pct": 94,
+ "battery_low": false,
+ "battery_locked": false,
+ "photos": 0,
+ "slots": 404,
+ "free": 404,
+ "store": "ok",
+ "erasing": 0,
+ "settings_ok": true,
+ "update": "confirmed",
+ "shown": 4294967293,
+ "pending": 0,
+ "busy": true,
+ "replacing": false,
+ "deferred": 0,
+ "name": "",
+ "interval": 86400,
+ "shuffle": 0,
+ "battery_mark": 1,
+ "daily_at": 480,
+ "next_change_s": 14612,
+ "time": 1797998187,
+ "uptime_s": 3,
+ "safe_mode": false,
+ "crashes": 0,
+ "reset": "usb",
+ "wake": "reset",
+ "partition": "ota_1",
+ "heap": 228396,
+ "bad_frames": 0,
+ "panel": {
+  "ever": false,
+  "ok": false,
+  "count": 0,
+  "power_on_ms": 0,
+  "refresh_ms": 0,
+  "total_ms": 0,
+  "rev": "000000"
+ },
+ "off": {
+  "panel": true,
+  "imu": true,
+  "imu_id": 106,
+  "wake": true
+ },
+ "sleep": {
+  "lines": 0,
+  "lines_driven": 0,
+  "check_us": 0,
+  "boot_ms": 0,
+  "wakes": 0,
+  "cal_sleep": 0,
+  "cal_cold": 0,
+  "fix_ms": 0,
+  "log": []
+ }
+}
