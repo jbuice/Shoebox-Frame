@@ -45,7 +45,7 @@ node tools/ppflash.mjs update [--app fw/build-bench/picpak_family.bin]
 $PY tests/device.py                                           all tests that fit the program on the frame
 $PY tests/device.py rounds erased page keep drift             longer ones; without a part: its help text lists all of them
 tests/frame_back.sh                                           all of it in the right order, with the owner's photos saved before and put back afterwards
-$PY tests/interrupted.py updates                              updates cut off at four moments, one to a program that crashes
+$PY tests/interrupted.py updates                              updates cut off at five moments, one to a program that crashes
 node web/test/browser/device.mjs                              the page with the real frame; says what it can do
 ```
 **Destructive ones ask for it by name.** `device.mjs cycle` and `interrupted.py original` replace the whole memory and want

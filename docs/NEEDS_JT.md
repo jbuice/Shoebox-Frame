@@ -67,6 +67,10 @@ of that very frame. Save it twice, in two places. Please keep these copies somew
 contain each frame's serial number and calibration, and cannot be made again after the first update. They also contain the photos and settings
 that were on the frame then, so keep them private.
 
+Before a frame gets our software for the first time, please compare its start program with the one of the test frame. Only with that one it was seen that the original software comes back by
+itself when a new program does not work. On this computer: `head -c 32768 COPY.bin | sha256sum` has to print
+`f2d1da4ca3351d4ffb64afa8b04a263da30f67a81f0f5826bccbef03699a4c48`. If it prints something else, please do not install on that frame, and tell me.
+
 ## 8. What to give away, and what not
 - The family needs one file: **`web/picpak.html`** (and `docs/USER_GUIDE.md` or a print of it). It contains the program for the frame and all licences.
 - **Not** the project folder or its repository: `docs/jt_photo_*.jpg` show your room, `docs/evidence/` has the address and the running times of your test frame, `backups/` and `owner-photos/` contain
