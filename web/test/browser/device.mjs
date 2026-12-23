@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: MIT
-// The page in a real browser, connected to the real test unit through bridge.py: node test/browser/device.mjs photos | update | read | cycle BACKUP.bin
-// Photos that are on the frame stay; only the test's own are deleted. "update" installs the firmware contained in the page.
+const HELP = `The page in a real browser, connected to the real test unit (tools/bridge.py opens no other one):
+  device.mjs photos       sends three photos, reads them back, changes settings; puts everything back
+  device.mjs read         "Check the frame", nothing is written
+  device.mjs update       installs the program contained in the page
+  device.mjs cycle BACKUP.bin --erase-everything-on-the-frame
+      original software back, copy of it, installation, all through the page. Only on a frame without photos: they would be lost.
+      The bridge ignores the page's restart signal after the restoration, because the original software would switch USB off after a few
+      seconds and only its button brings it back. That it really starts is shown elsewhere (tools/ppflash.mjs bootlog).`;
 import { readFileSync } from 'node:fs';
-import { openPage, realSerial, fixture, check, log, canvasStats } from './common.mjs';
-const part = process.argv[2] || 'photos'; let bridge;
+import { createHash } from 'node:crypto';
+import { openPage, realSerial, photosOnTheWire, fixture, at, check, log } from './common.mjs';
+const [part, file, ok] = process.argv.slice(2); let bridge;
+if (!['photos', 'read', 'update', 'cycle'].includes(part) || (part === 'cycle' && ok !== '--erase-everything-on-the-frame')) { console.log(HELP); process.exit(2); }
+log('page SHA-256', createHash('sha256').update(readFileSync(process.env.PAGE || at('../../picpak.html'))).digest('hex'), new Date().toISOString());
 const { browser, page, requests, errors } = await openPage(async p => { bridge = await realSerial(p); });
 const text = s => page.textContent(s), idle = () => page.waitForFunction(() => !document.querySelector('#gallery')?.textContent.includes('Being drawn'), null, { timeout: 60000 });
 const connect = async () => { await page.click('#connect'); await page.waitForSelector('#help[open]'); await page.click('#help-go'); await page.waitForFunction(() => /photo/.test(document.querySelector('#status-text').textContent), null, { timeout: 20000 }); log('status:', await text('#status-text')); };
@@ -12,13 +21,14 @@ try {
     await connect();
     await page.click('nav [data-tab=frame]'); await page.waitForTimeout(500); const before = await page.locator('#gallery .item').count();
     await page.click('nav [data-tab=photos]'); await page.setInputFiles('#files', ['face.png', 'plain.heic', 'turned.jpg'].map(fixture)); await page.waitForFunction(() => document.querySelector('#send').textContent.includes('3 photos') && !document.querySelector('#send').disabled);
-    const pic = sel => page.$eval(sel, c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 4) h = (Math.imul(h, 31) + d[i] + 256 * d[i + 2]) | 0; return c.width + 'x' + c.height + ':' + h; });
+    const pic = sel => page.$eval(sel, c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let t = c.width + 'x' + c.height + ':'; for (let i = 0; i < d.length; i += 4) t += String.fromCharCode(d[i] + 256 * (d[i + 1] >> 4) + 4096 * (d[i + 2] >> 4)); return t; });
     const preview = []; for (let i = 1; i <= 3; i++) preview.push(await pic(`#queue .item:nth-child(${i}) canvas`));
     await page.evaluate(() => { document.querySelector('#send').click(); }); await page.waitForFunction(() => document.querySelectorAll('.state.ok').length === 3, null, { timeout: 20000 }); check(true, 'three photos sent: ' + await text('#notice span'));
     // a second page start has nothing in memory, so its thumbnails come from the frame's flash
     await page.evaluate(() => { window.__again = true; }); await page.reload(); await page.waitForSelector('body[data-ready]'); await connect(); await page.click('nav [data-tab=frame]');
     await page.waitForFunction(n => document.querySelectorAll('#gallery .item').length === n, before + 3); await page.waitForTimeout(1500);
-    const item = k => `#gallery .item:nth-child(${before + k})`; for (let k = 1; k <= 3; k++) check(await pic(item(k) + ' canvas') === preview[k - 1], `photo ${k} read back from the frame is pixel for pixel the preview`);
+    const item = k => `#gallery .item:nth-child(${before + k})`; for (let k = 1; k <= 3; k++) check(await pic(item(k) + ' canvas') === preview[k - 1], `photo ${k} read back from the frame is the preview, all ${(await pic(item(k) + ' canvas')).length - 8} pixels`);
+    { const { sent, read } = photosOnTheWire(bridge.traffic), back = [...read.values()]; check(sent.size === 3 && [...sent.values()].every(b => back.some(r => r.equals(b))), 'the 3 × 30,000 packed bytes read from the flash are the bytes that were sent'); }
     check((await text(item(1) + ' .state')).match(/drawn|screen/), 'the first new photo is on its way to the screen');
     await page.click(item(3) + ' [title=Earlier]'); await page.waitForTimeout(600); check(await text(item(2) + ' .name') === 'turned', 'order changed');
     await idle(); await page.waitForTimeout(6000); await page.waitForSelector('#gallery .item.showing', { timeout: 30000 });
@@ -39,21 +49,25 @@ try {
     }
   }
   if (part === 'cycle') {
-    // Full round trip on the test unit, everything through the page: original software back, copy of it, install ours. About 20 minutes.
-    const file = process.argv[3], original = readFileSync(file), minutes = t => ((Date.now() - t) / 60000).toFixed(1) + ' min';
-    await page.evaluate(() => { delete window.showSaveFilePicker; window.showSaveFilePicker = undefined; });
-    await connect(); await page.click('nav [data-tab=software]'); await page.evaluate(() => { document.querySelectorAll('details').forEach(d => { d.open = true; }); });
-    await page.setInputFiles('#sw-restore', { name: 'x.bin', mimeType: 'application/octet-stream', buffer: original.subarray(0, 1 << 20) }); await page.waitForFunction(() => document.querySelector('#notice span').textContent.includes('not a complete')); check(true, 'half a copy is refused');
-    let t = Date.now(); await page.setInputFiles('#sw-restore', file); await page.waitForSelector('#ask[open]'); await page.click('#ask [value=yes]');
+    const original = readFileSync(file), minutes = t => ((Date.now() - t) / 60000).toFixed(1) + ' min', bin = buffer => ({ name: 'x.bin', mimeType: 'application/octet-stream', buffer }), notice = () => text('#notice span');
+    const says = (re, timeout = 60000) => page.waitForFunction(s => new RegExp(s).test(document.querySelector('#notice:not([hidden]) span')?.textContent), re, { timeout }), quiet = () => page.evaluate(() => { document.querySelector('#notice span').textContent = ''; });
+    await page.evaluate(() => { window.showSaveFilePicker = undefined; });               // the way without a "save as" dialog: download, then choose the file again
+    await connect(); check(/\b0 photos|no photos/i.test(await text('#status-text')), 'no photos on the frame that could be lost: ' + await text('#status-text'));
+    await page.click('nav [data-tab=software]'); await page.evaluate(() => { document.querySelectorAll('details').forEach(d => { d.open = true; }); });
+    await page.setInputFiles('#sw-restore', bin(original.subarray(0, 1 << 20))); await says('not a complete'); check(true, 'half a copy is refused: ' + await notice()); await quiet();
+    const broken = Buffer.from(original); broken[0x60000] ^= 1; await page.setInputFiles('#sw-restore', bin(broken)); await says('.'); check(!await page.isVisible('#ask'), 'a copy with one changed bit in the program is refused: ' + await notice()); await quiet();
+    let t = Date.now(); await page.setInputFiles('#sw-restore', file); await page.waitForSelector('#ask[open]', { timeout: 60000 }); log('question:', await text('#ask p')); await page.click('#ask [value=yes]');
     await page.waitForFunction(() => document.querySelector('#sw-progress progress').value > 0.002, null, { timeout: 90000 }); await bridge.call('hold', { on: true });
-    await page.waitForFunction(() => document.querySelector('#notice:not([hidden]) span')?.textContent.includes('original software again') || document.querySelector('#notice.bad:not([hidden])'), null, { timeout: 1500000 }); check((await text('#notice span')).includes('again'), 'original software written back in ' + minutes(t)); await bridge.call('hold', { on: false });
-    await page.click('#sw-check'); await page.waitForSelector('#sw-stock:not([hidden])', { timeout: 30000 }); check((await text('#sw-state')).includes('original software'), await text('#sw-state'));
+    await says('byte for byte|.*(failed|stopped|lost|not )', 1500000); check((await notice()).includes('byte for byte'), `original software written back in ${minutes(t)} (restart suppressed by the test): ` + await notice()); await quiet();
+    await page.click('#sw-check'); await page.waitForSelector('#help[open]', { timeout: 3000 }).then(() => page.click('#help-go')).catch(() => {}); await page.waitForSelector('#sw-stock:not([hidden])', { timeout: 60000 }); await bridge.call('hold', { on: false }); log(await text('#sw-state'));
     check(await page.isDisabled('#sw-install'), 'no installation without a copy');
     const other = Buffer.from(original); for (let i = 0x9000; i < 0x49000; i++) if (other.readUInt32BE(i) === 0x90649B5B) other[i + 5] ^= 1;
-    await page.setInputFiles('#sw-have', { name: 'other.bin', mimeType: 'application/octet-stream', buffer: other }); await page.waitForFunction(() => document.querySelector('#notice span').textContent.includes('another frame')); check(await page.isDisabled('#sw-install'), 'the copy of another frame is refused');
-    t = Date.now(); const dl = page.waitForEvent('download', { timeout: 1500000 }); await page.click('#sw-backup'); const got = readFileSync(await (await dl).path()); check(got.equals(original), 'copy saved in ' + minutes(t) + ', identical to the original backup, byte for byte');
-    t = Date.now(); await page.waitForSelector('#sw-install:not([disabled])'); await page.click('#sw-install'); await page.waitForSelector('#ask[open]'); await page.click('#ask [value=yes]');
-    await page.waitForFunction(() => /photo/.test(document.querySelector('#status-text').textContent), null, { timeout: 180000 }); check(true, 'installed and running after ' + minutes(t) + ': ' + await text('#status-text'));
+    await page.setInputFiles('#sw-have', bin(other)); await says('.'); check(await page.isDisabled('#sw-install'), 'a copy with another address (made from this one) is refused: ' + await notice()); await quiet();
+    t = Date.now(); const dl = page.waitForEvent('download', { timeout: 1500000 }); await page.click('#sw-backup'); const d = await dl, saved = await d.path(), got = readFileSync(saved); check(got.equals(original), `copy ${d.suggestedFilename()} saved in ${minutes(t)}, identical to the original backup, byte for byte`);
+    await says('should now be in your downloads'); check(await page.isDisabled('#sw-install'), 'a download alone does not count'); await quiet();
+    await page.setInputFiles('#sw-have', saved); await page.waitForSelector('#sw-install:not([disabled])', { timeout: 200000 }); check(true, 'the downloaded file, chosen again: ' + await notice()); await quiet();
+    t = Date.now(); await page.click('#sw-install'); await page.waitForSelector('#ask[open]'); log('question:', await text('#ask p')); await page.click('#ask [value=yes]');
+    await page.waitForFunction(() => /photo/.test(document.querySelector('#status-text').textContent), null, { timeout: 300000 }); check(true, 'installed and running after ' + minutes(t) + ': ' + await text('#status-text'));
   }
   check(requests.every(u => u.startsWith('file://')), 'no network requests'); check(!errors.length, 'no script errors ' + errors.join());
   console.log('PAGE WITH REAL FRAME: PASSED (' + part + ')');

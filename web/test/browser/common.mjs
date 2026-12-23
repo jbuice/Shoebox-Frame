@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { existsSync } from 'node:fs';
+import { crc32 } from 'node:zlib';
 import { bridge } from '../../../tools/serialport.mjs';
 const { chromium } = createRequire((process.env.PLAYWRIGHT_DIR || os.homedir() + '/esp/pw') + '/x.js')('playwright');
 // Chromium's system libraries, unpacked without administrator rights (docs/DEVELOPER.md); not needed where they are installed
@@ -26,8 +27,9 @@ export async function openPage(init, opts = {}) {
 
 /** navigator.serial backed by the real unit (tools/bridge.py). */
 export async function realSerial(page) {
-  const { call, stop } = bridge(m => { page.evaluate(m => window.__serial(m), m).catch(() => {}); });
-  await page.exposeFunction('__bridge', (op, more) => call(op, more));
+  const traffic = { out: [], in: [] };
+  const { call, stop } = bridge(m => { if (m.event === 'data') traffic.in.push(Buffer.from(m.data, 'base64')); page.evaluate(m => window.__serial(m), m).catch(() => {}); });
+  await page.exposeFunction('__bridge', (op, more) => { if (op === 'write') traffic.out.push(Buffer.from(more.data, 'base64')); return call(op, more); });
   await page.addInitScript(() => {
     const enc = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }, dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
     let ctl; const port = Object.assign(new EventTarget(), {
@@ -39,7 +41,15 @@ export async function realSerial(page) {
     let allowed = !!window.__knownPort; const serial = Object.assign(new EventTarget(), { getPorts: async () => (allowed && await __bridge('present', {}) ? [port] : []), requestPort: async () => { if (!await __bridge('present', {})) throw new DOMException('No port selected by the user.', 'NotFoundError'); allowed = true; return port; } });
     Object.defineProperty(navigator, 'serial', { value: serial });
   });
-  return { call, stop };
+  return { call, stop, traffic };
+}
+/** The photos that went over the cable, put together from the packets themselves: sent[crc] and read[id], 30,000 bytes each. */
+export function photosOnTheWire({ out, in: back }) {
+  const packets = chunks => { const b = Buffer.concat(chunks), r = []; for (let i = 0; (i = b.indexOf('a55a', i, 'hex')) >= 0;) { const n = i + 8 <= b.length ? b.readUInt16LE(i + 6) : 1 << 16; if (n <= 4200 && i + 12 + n <= b.length && crc32(b.subarray(i + 2, i + 8 + n)) === b.readUInt32LE(i + 8 + n)) { r.push({ type: b[i + 3], seq: b.readUInt16LE(i + 4), data: b.subarray(i + 8, i + 8 + n) }); i += 12 + n; } else i++; } return r; };
+  const sent = new Map(), read = new Map(), asked = new Map(); let now;
+  for (const p of packets(out)) { if (p.type === 0x10) sent.set(p.data.readUInt32LE(4), now = Buffer.alloc(30000)); if (p.type === 0x11) p.data.copy(now, p.data.readUInt32LE(0), 4); if (p.type === 0x21) asked.set(p.seq, [p.data.readUInt32LE(0), p.data.readUInt32LE(4)]); }
+  for (const p of packets(back)) if (p.type === 0xA1 && p.data[0] === 0 && asked.has(p.seq)) { const [id, o] = asked.get(p.seq); if (!read.has(id)) read.set(id, Buffer.alloc(30000)); p.data.copy(read.get(id), o, 1); }
+  return { sent, read };
 }
 /** Colours of a canvas as counts per colour, and its size. */
 export const canvasStats = (page, sel) => page.$eval(sel, c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = {}; for (let i = 0; i < d.length; i += 4) { const k = d[i] + ',' + d[i + 1] + ',' + d[i + 2]; n[k] = (n[k] || 0) + 1; } return { w: c.width, h: c.height, colours: n }; });

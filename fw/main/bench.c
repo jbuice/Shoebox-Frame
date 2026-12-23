@@ -16,7 +16,7 @@
 #include "esp_timer.h"
 
 #define TOKEN "PICPAK-TEST"
-#define MAGIC 0xBE4C4001u
+#define MAGIC 0xBE4C4002u
 enum { T_CRASH = 1, T_SLEEP = 2, T_HANG = 3, T_ADC = 5, T_PINS = 6, T_DUE = 7, T_BUTTON = 9, T_RUN = 10, T_READ_FAIL = 12, T_NVS_FAIL = 14, T_PANEL_SLEEP = 15 };
 
 // Survives deep sleep and software resets, not a power failure.
@@ -27,16 +27,18 @@ static RTC_NOINIT_ATTR struct {
     int32_t adc_mv;                // 0 = real, -1 = fails
     uint32_t adc_fails;            // so many measurements fail first
     uint32_t read_fail;            // the n-th read of the photo store at the next start fails, 0 = none
+    uint32_t read_fail_ms;         // every read of the photo store fails for this long after the next start
 } B;
 static bool s_battery, s_nvs_fails;
-static uint32_t s_comeback, s_read_fail;
+static uint32_t s_comeback, s_read_fail, s_read_fail_ms;
 static int64_t s_down_from, s_down_to;
 
 void bench_boot(wake_t *why)
 {
     if (B.magic != MAGIC) { memset(&B, 0, sizeof B); B.magic = MAGIC; }
     s_read_fail = B.read_fail;
-    B.read_fail = 0;
+    s_read_fail_ms = B.read_fail_ms;
+    B.read_fail = B.read_fail_ms = 0;
     if (!B.next) return;
     *why = (wake_t)(B.next - 1);
     B.next = 0;
@@ -53,7 +55,7 @@ int bench_adc(int mv)
     return B.adc_mv ? B.adc_mv : mv;
 }
 bool bench_nvs_fails(void) { return s_nvs_fails; }
-bool bench_read_fails(void) { return s_read_fail && --s_read_fail == 0; }
+bool bench_read_fails(void) { return esp_timer_get_time() < s_read_fail_ms * 1000ll || (s_read_fail && --s_read_fail == 0); }
 uint64_t bench_due(uint64_t due_us) { return s_battery ? sleep_now_us() + s_comeback * 1000000ull : due_us; }
 
 // Which spare pins are connected to anything? 0 and 1 are the only wake-up capable ones without a known function.
@@ -110,7 +112,7 @@ bool bench_command(const proto_frame_t *f, void (*add)(const char *fmt, ...), vo
         ack();
         if (a[0] == WAKE_RESET) esp_restart();
         app_sleep_now(1);
-    case T_READ_FAIL: B.read_fail = a[0]; ack(); esp_restart();
+    case T_READ_FAIL: B.read_fail = a[0]; B.read_fail_ms = a[1]; ack(); esp_restart();
     case T_NVS_FAIL: s_nvs_fails = a[0]; break;
     case T_PANEL_SLEEP: { bool awake, asleep; epd_bench_sleep(&awake, &asleep); add("{\"reacts_awake\":%s,\"reacts_asleep\":%s}", awake ? "true" : "false", asleep ? "true" : "false"); break; }
     default: *ok = false;
