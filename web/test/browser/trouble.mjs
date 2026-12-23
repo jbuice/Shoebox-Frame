@@ -84,7 +84,7 @@ const TESTS = {
   async 'S9 a frame whose information cannot be right is not used'(on) {
     const a = frameOf(A), t = await on([a]), healthy = { ...a.app.info };
     for (const [what, says] of [['version 1.2.0 that says nothing about its photo memory', { fw: '1.2.0', store: undefined, update: undefined }], ['a time that nobody can choose', { interval: 17 }], ['more photos than places', { slots: 10 }]]) {
-      a.app.info = { ...healthy, ...says }; a.app.changes = 0; await t.page.click('#connect'); await t.choose(); const n = await message(t, /cannot be right/); check(/cannot be right/.test(n) && await t.text('#status-text') === 'Not connected' && a.app.changes === 0, `${what}: ${n}`); await t.close();
+      a.app.info = { ...healthy, ...says }; a.app.changes = 0; await t.page.click('#connect'); await t.choose(); const n = await message(t, /cannot be right/); check(/cannot be right/.test(n) && await t.text('#status-text') === 'Not connected' && a.app.changes === 0, `${what}: ${n || 'it is used: ' + await t.text('#status-text')}`); await t.close();
     }
     a.app.info = { ...healthy }; await t.connect(); await t.add('one'); a.app.info.build = '0123456ab'; await t.page.click('#send'); const n = await message(t, /cannot be right/); check(/another build/.test(n) && !count(a, BEGIN) && await t.text('#status-text') === 'Not connected', 'another program in the middle of a connection: ' + n);
   },
@@ -106,6 +106,16 @@ const TESTS = {
     check(n === 1, `the frame says "no upload running", and that proves nothing: not sent a second time (${n}): ${said}`); check(/cannot say/.test(said) && await isBad(t), 'the page says that nobody knows');
     await t.add('two'); await t.page.click('#send'); await t.quiet(); check(a.app.photos.length === 2 && (await t.cards()).map(c => c.ok).join() === 'false,true', 'another photo can be sent meanwhile');
     a.app.photos[0].headless = false; await t.close(); await t.page.click('#send'); await t.page.waitForSelector('#queue .item:first-child .state.ok'); check(a.app.photos.length === 2, 'and when they can be read again, the frame has it, once: ' + await t.notice());
+  },
+  async 'S8 a photo that is on the frame, but cannot be read there now'(on) {
+    const a = frameOf(A), t = await on([a]); await t.connect(); await t.add('one'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); await t.quiet(); a.app.photos[0].dead = true; await t.page.click('#clear-queue'); await t.ctl.unplug(0); await t.ctl.plug(0); await connected(t); await t.close();
+    await t.add('one'); await t.page.click('#send'); await t.quiet(); check(a.app.photos.length === 1, `it is not stored beside the damaged one (${a.app.photos.length}): ` + await t.notice()); check(/damaged there/.test(await t.notice()) && await isBad(t), 'and the page says what to do: ' + (await t.cards())[0].text);
+    a.app.photos[0].dead = false; await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); check(a.app.photos.length === 1, 'when it can be read again, it is there, once: ' + await t.notice());
+  },
+  async 'S8 the answer is heard, and then the cable is pulled'(on) {
+    const a = frameOf(A), t = await on([a]); await t.connect(); let n = 0; const first = q => { if (q.type === END && ++n === 1) { a.app.then = r => { if (r.type === 0x20) { a.app.photos[0].dead = true; t.ctl.unplug(0); } }; } };      // the first question is answered with "stored"; at the next request it is over, and the photo cannot be read any more
+    const k = await unheard(t, a, 'one', () => { a.app.then = first; }); check(k === 1, 'the frame has said that it is there: ' + await t.notice());
+    a.app.then = () => {}; if (!(await t.cards())[0].ok) { await t.ctl.plug(0); await connected(t); await t.close(); await t.page.click('#send'); await t.quiet(); } check(a.app.photos.length === 1, `the answer is not forgotten, it is not stored again (${a.app.photos.length}): ` + await t.notice());
   },
   async 'S8 the photo memory does not work when the frame is asked'(on) {
     for (const fw of ['1.1.0', '1.3.0']) {

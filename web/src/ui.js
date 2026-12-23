@@ -35,7 +35,8 @@ function showNotice() {
   if (text !== written) n.firstElementChild.textContent = written = text;
 }
 $('#notice button').onclick = hush;
-const UNSURE = 'The frame cannot say whether the last photo has arrived, so it was not sent once more. Wait a minute, then click "Send" again. If this message comes back, open "On the frame", delete the photo that is marked as damaged there, and click "Send" again.';
+const UNSURE = 'The frame cannot say whether the photo marked here has arrived before, so it was not sent again. Wait a minute, then click "Send" again. If this message comes back, open "On the frame", delete the photo that is marked as damaged there, and click "Send" again.';
+const BROKEN = 'A photo of this list is on the frame already, but damaged there. Open "On the frame", delete it there, then click "Send" again.';
 const WAITING = 'The frame may still be waiting for the computer, and that empties its battery. Plug it in again, open the Software page and click "Check the frame".';
 const plain = e => {
   if (e instanceof NoAnswer) return 'The frame does not answer. Unplug it, plug it in again and press its button once.';
@@ -143,26 +144,28 @@ const tickets = new Tickets(() => localStorage);
  *  second time, and no other job can get at the frame. What is sent is what was ready at the click. */
 $('#send').onclick = guard(async () => {
   if (sending || ed.open) return; if (cur) ed.onclose(); if (loading || drawing) return;
-  const list = toSend().map(p => ({ p, picture: p.frame, crc: crc32(p.frame), key: crc32(p.frame) + '/' + p.turns })); sending = true; showStatus();
+  const list = toSend().map(p => ({ p, picture: p.frame, crc: crc32(p.frame), turns: p.turns, key: crc32(p.frame) + '/' + p.turns })); sending = true; showStatus();
   try { if (frame.client || await connect()) await sendAll(frame.client, list); } finally { sending = false; $('#send-progress').hidden = true; showStatus(); }
 });
 async function sendAll(c, list) {
   const mac = frame.mac, name = who(), bar = $('#send-progress'), step = t => { $('#send-text').textContent = t; }, still = () => { if (!c || frame.client !== c) throw new Gone(); };
-  const came = new Map(), unsure = new Set(), here = new Map(); let sent = 0, had = 0, first = $('#show-new').checked, drawn = false, error = null;
+  const came = new Map(), over = [], unsure = new Set(), here = new Map(), rest = []; let sent = 0, had = 0, broken = 0, first = $('#show-new').checked, drawn = false, error = null;
   // Only for the frame that has answered: another one may be connected by now.
   const stored = ({ p, picture, crc, key }, id) => { if (frame.mac !== mac) return; pictures.set(id, { crc, from: c, frame: picture }); here.set(key, id); p.id = id; frame.sentTo = name; setState(p, 'sent'); };
   const show = async id => { if (first) try { first = false; await c.show(id); drawn = true; } catch (e) { if (!(e instanceof FrameRefused)) throw e; error = new Error('The new photo could not be shown right away. Open "On the frame" and click "Show now".'); } };
   try {
     // First of all what was left open: only the frame knows whether that has arrived. It may be in this list again, or have taken the last free place.
     still(); step('Asking the frame…');
-    for (const t of tickets.of(mac)) try { const id = await c.arrived(t); tickets.drop(mac, t); if (id) came.set(t.crc, id); } catch (e) { if (!(e instanceof FrameRefused) || e.status !== S.STORE) throw e; unsure.add(t.crc); }
+    for (const t of tickets.of(mac)) try { const id = await c.arrived(t); if (id) { came.set(t.crc, id); over.push(t); } else tickets.drop(mac, t); } catch (e) { if (!(e instanceof FrameRefused) || e.status !== S.STORE) throw e; unsure.add(t.crc); }
     const i = await sure(c); if (!works(i) || !settled(i)) throw new Error('Nothing was sent.');
-    // A picture that is on the frame already is not stored again, whoever has sent it and whenever that was. It has to be there whole, so it is compared.
-    const there = new Map((await c.list()).map(x => [x.crc + '/' + x.turns, x])), rest = []; had = [...came.keys()].filter(crc => !list.some(x => x.crc === crc)).length;
+    // A picture that is on the frame already is not stored again, whoever has sent it and whenever that was. Every byte is compared. If it cannot be read there now,
+    // it is not sent either: it may be readable again later, and then there would be two.
+    const there = await c.list(); had = [...came.keys()].filter(crc => !list.some(x => x.crc === crc)).length;
     for (const x of list) {
-      const same = there.get(x.key), id = came.get(x.crc) ?? (same && sameBytes(await pictureOf(c, same) ?? [], x.picture) && same.id); still();
-      if (id) { stored(x, id); had++; if (came.has(x.crc)) await show(id); } else if (unsure.has(x.crc)) setState(x.p, 'failed', 'The frame cannot say yet whether it has arrived.'); else rest.push(x);
+      let id = came.get(x.crc) || 0, bad = false; for (const y of id ? [] : there.filter(y => y.crc === x.crc && y.turns === x.turns)) { const have = await pictureOf(c, y, true); if (!have) bad = true; else if (sameBytes(have, x.picture)) id = y.id; } still();
+      if (id) { stored(x, id); had++; if (came.has(x.crc)) await show(id); } else if (unsure.has(x.crc)) setState(x.p, 'failed', 'The frame cannot say yet whether it has arrived.'); else if (bad) { setState(x.p, 'failed', 'It is on the frame, but damaged there. Delete it there first.'); broken++; } else rest.push(x);
     }
+    for (const t of over) tickets.drop(mac, t);              // not before the list knows it: until here it could be asked again
     const need = new Set(rest.map(x => x.key)).size; if (need > i.free) throw new Error(`There is room for ${plural(i.free, 'more photo')} on the frame, and you want to send ${need}. Delete some photos on the frame, or remove some here.`);
     bar.value = 0; bar.hidden = !rest.length;
     for (const [k, x] of rest.entries()) {
@@ -180,7 +183,7 @@ async function sendAll(c, list) {
   if (c && frame.client === c) try { await updateInfo(); } catch (e) { error ??= e; }
   const were = (n, what) => `${plural(n, 'photo')} ${n === 1 ? 'was' : 'were'} ${what}.`, doubt = works(frame.info) && error instanceof FrameRefused && error.status === S.STORE;
   const good = [sent && (complaints().length ? were(sent, 'sent') : `${plural(sent, 'photo')} sent and checked.`), had && were(had, 'on the frame already'), drawn && 'The frame needs about 20 seconds to draw the new photo.'];
-  const bad = [(doubt || (unsure.size && works(frame.info))) && UNSURE, error && !doubt && plain(error)].filter(Boolean); notice([...good, ...bad].filter(Boolean).join(' ') || 'Nothing was sent.', bad.length > 0);
+  const bad = [works(frame.info) && (doubt || list.some(x => unsure.has(x.crc))) && UNSURE, broken && BROKEN, error && !doubt && plain(error)].filter(Boolean); notice([...good, ...bad].filter(Boolean).join(' ') || 'Nothing was sent.', bad.length > 0);
 }
 addEventListener('beforeunload', e => { if ((sending && frame.client) || flashing || held || tickets.loose) e.preventDefault(); });
 
@@ -343,9 +346,9 @@ async function refreshGallery() {
   } catch (e) { if (run === galleryRun && frame.client) { console.warn(e); notice(plain(e), true); } }
 }
 /** The picture of a photo on the frame, or null if it is damaged there: also the second time it did not come out as it was stored. One that was sent from here, or
- *  read before, is good enough, unless the frame says that it cannot read some: then each is read from it, once per connection. */
-async function pictureOf(c, p) {
-  let have = pictures.get(p.id); if (have?.crc === p.crc && (have.from === c || (have.frame && !frame.info.unreadable && !frame.info.damaged))) return have.frame;
+ *  read before, is good enough to look at, unless the frame says that it cannot read some. `now`: it must have been there on this connection, and a damaged one is tried again. */
+async function pictureOf(c, p, now = false) {
+  let have = pictures.get(p.id); if (have?.crc === p.crc && (have.from === c ? have.frame || !now : !now && have.frame && !frame.info.unreadable && !frame.info.damaged)) return have.frame;
   have = { crc: p.crc, from: c, frame: null };
   for (let tries = 0; tries < 2 && !have.frame; tries++) try { const f = await c.read(p.id); if (crc32(f) === p.crc) have.frame = f; } catch (e) { if (!(e instanceof FrameRefused) || e.status === S.STORE) throw e; }
   if (frame.client === c) pictures.set(p.id, have); return have.frame;
