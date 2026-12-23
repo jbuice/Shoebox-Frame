@@ -38,7 +38,8 @@ typedef enum { PICK_NOTHING, PICK_DRAW, PICK_WAIT,
                PICK_LATER } pick_t;              // a photo is due, but none of those left in this round can be read now. The round stays open and the request stays
 // Which one exactly? A photo is read into frame, checked, and tried up to SHOW_READS times: a short disturbance does not cost it its turn. Those that cannot be
 // read are left out for now. Nothing to do: the request is over. One call reads at most SHOW_READS_MOST pictures, because a watchdog and perhaps a computer are
-// waiting. If that is not enough it says PICK_WAIT, and the next call goes on from there, unless something else has been asked for.
+// waiting. If that is not enough it says PICK_WAIT, and the next call goes on from there, unless something else has been asked for. Not to be called before the
+// time not_before.
 #define SHOW_READS      4
 #define SHOW_READS_MOST 24
 pick_t show_pick(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how);

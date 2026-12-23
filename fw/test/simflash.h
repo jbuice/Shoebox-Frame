@@ -27,7 +27,7 @@ static sim_fault_t sim_fault[8];
 // Sectors that are worn out: erasing reports an error, or changes nothing and says so to nobody; writing reports an error; a byte that stays 0
 enum { WORN_NOT, WORN_ERASE, WORN_SILENT, WORN_WRITE, WORN_BYTE, WORN_KINDS };
 static uint8_t sim_worn[SIZE / ST_SECTOR];
-static uint32_t sim_looked[SLOTS];                            // whole pictures read, by slot
+static uint32_t sim_looked[SLOTS], sim_headers[SLOTS];        // whole pictures and headers read, by slot
 static long sim_spent, sim_mark[256]; static int sim_marks;   // what writing and erasing has cost so far, counted like budget, and at which points an access began
 static int sim_erased = -1;                                   // an interrupted erase has got so far: percent of the bits, -1 = about half of them
 static inline void sim_begins(void) { if (sim_marks < 256) sim_mark[sim_marks++] = sim_spent; }
@@ -38,7 +38,8 @@ static int f_read(void *c, uint32_t o, void *b, uint32_t n)
     if (dead) return -1;
     assert(o + n <= SIZE);
     memcpy(b, mem + o, n);
-    if (n == ST_FRAME_BYTES && o >= ST_INDEX_BYTES) sim_looked[(o - ST_INDEX_BYTES) / ST_SLOT_BYTES]++;
+    if (o >= ST_INDEX_BYTES && n == ST_FRAME_BYTES) sim_looked[(o - ST_INDEX_BYTES) / ST_SLOT_BYTES]++;
+    if (o >= ST_INDEX_BYTES && o % ST_SLOT_BYTES == ST_HDR_OFF) sim_headers[(o - ST_INDEX_BYTES) / ST_SLOT_BYTES]++;
     if (bad_read >= 0 && bad_read-- == 0) {
         if (!flip) return -1;
         for (uint32_t i = 0; i < n; i++) ((uint8_t *)b)[i] ^= (uint8_t)(rand() | 1);

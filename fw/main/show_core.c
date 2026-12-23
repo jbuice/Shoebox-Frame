@@ -9,15 +9,17 @@ static void want(show_t *w, request_t rq, bool asked)
     w->rq = rq;
     w->steps = 1;
     w->force = w->back = w->looking = false;
+    st_search(w->st);                            // what the last search has found out is over, too
     w->asked = asked;
     if (asked) w->not_before = w->now;           // somebody is waiting: no pause after what went wrong before
 }
 static bool here(const show_t *w, uint32_t id) { return st_index_of(w->st, id) >= 0; }
-// Is the drawing that did not succeed worth repeating? A photo only while it is there, the welcome page only while there is no photo.
+// Is the drawing that did not succeed worth repeating? A photo only while it is there, the welcome page only while there is no photo. What came instead of the one
+// that is due not at all: perhaps that one can be read now.
 static bool repeat(const show_t *w)
 {
     uint32_t id = w->st->glass.flight;
-    return id && (st_is_photo(id) ? here(w, id) : id != SHOWN_WELCOME || !w->st->count);
+    return id && w->st->glass.how != HOW_INSTEAD && (st_is_photo(id) ? here(w, id) : id != SHOWN_WELCOME || !w->st->count);
 }
 
 // The one that is running has been counted already, and may still succeed
@@ -80,23 +82,27 @@ static bool readable(show_t *w, uint32_t id, uint8_t *frame)
     return false;
 }
 
-static pick_t pick_next(show_t *w, uint8_t *frame, uint32_t *id, int tried)
+static pick_t pick_next(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how, int tried)
 {
     store_t *s = w->st;
+    const st_glass_t *g = &s->glass;
+    bool renew = g->replace || g->draw != DRAW_IDLE || !st_is_photo(g->shown);           // what is on the screen has to go, or is no photo
     if (!w->looking) { st_search(s); w->looking = true; }
     for (;; tried++) {
         *id = st_next(s, w->steps);
         // Not one can be read. If this was the last occasion for some of them, the round does not wait any longer and goes on at once.
         if (!*id && st_waits(s) && st_count_misses(s, w->at, w->now) && !st_waits(s)) *id = st_next(s, w->steps);
+        if (!*id && renew) { *id = st_return(s); *how = HOW_INSTEAD; }
         if (!*id) break;
         if (tried >= SHOW_READS_MOST / SHOW_READS) return PICK_WAIT;
         if (readable(w, *id, frame)) return PICK_DRAW;
         st_missed(s, *id);
     }
     w->looking = false;
-    if (s->glass.replace || !s->glass.shown) { *id = SHOWN_INFO; return PICK_DRAW; }     // not one photo at all can be read, but what is on the screen has to go
-    if (!st_waits(s)) { w->rq = RQ_NONE; return PICK_NOTHING; }
-    st_overdue(s);
+    if (g->replace || !g->shown) { *id = SHOWN_INFO; return PICK_DRAW; }                 // not one photo at all can be read
+    bool due = renew || st_waits(s);             // otherwise the photo on the screen is the only one, or the others have been given up
+    st_overdue(s, due);
+    if (!due) { w->rq = RQ_NONE; return PICK_NOTHING; }
     w->steps = 1;
     w->asked = false;                            // from now on the frame tries by itself
     return PICK_LATER;
@@ -108,6 +114,7 @@ pick_t show_pick(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how)
     st_glass_t *g = &s->glass;
     int tried = 0;
     if (!s->ready || s->suspect) return PICK_WAIT;
+    if ((int32_t)(w->not_before - w->now) > 0) w->now = w->not_before;       // that time has come, otherwise nobody would call
     show_settle(w);
     *how = HOW_SHOW;
     *id = 0;
@@ -129,7 +136,7 @@ pick_t show_pick(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how)
         return w->rq == RQ_NONE ? PICK_NOTHING : PICK_WAIT;
     case RQ_NEXT: break;
     }
-    if (s->count) return pick_next(w, frame, id, tried);
+    if (s->count) return pick_next(w, frame, id, how, tried);
     if (g->shown == SHOWN_WELCOME && !g->replace) { w->rq = RQ_NONE; return PICK_NOTHING; }
     *id = SHOWN_WELCOME;
     return PICK_DRAW;

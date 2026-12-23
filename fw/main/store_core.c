@@ -22,7 +22,8 @@
 #define M_TRIED  2u               // erasing failed since the last mount
 #define M_DOUBT  4u               // the upload that was begun: it may be complete
 #define M_ODD    8u               // BLANK or FOREIGN, but it does not look like that
-#define M_MISSED 16u              // the picture could not be read in this search
+#define M_MISSED 16u              // the picture could not be read in this search ...
+#define M_NOTED  32u              // ... and that has been counted
 
 typedef struct {
     uint32_t magic, id, seq, len, data_crc, taken, added;
@@ -184,6 +185,70 @@ static void set_bad(store_t *s, int slot) { s->mark[slot] |= M_BAD; s->damaged++
 static st_err_t broken(store_t *s, st_err_t e) { s->suspect = true; return e; }   // flash and memory may differ now
 static st_err_t usable(const store_t *s) { return s->ready && !s->suspect ? ST_OK : ST_ERR_CLOSED; }
 
+// ---- reading the index ----
+
+// What the last look at the ring has found, sector by sector
+static struct {
+    uint8_t version[ST_INDEX_SECTORS];           // of the valid record, 0 = none
+    uint32_t number[ST_INDEX_SECTORS];           // its number
+    uint16_t error;                              // sectors that cannot be read at all
+    bool trace;                                  // a damaged record that had been complete: the store has been in use
+} R;
+
+static uint32_t word(uint32_t at) { uint32_t x; memcpy(&x, (const uint8_t *)&s_rec + at, sizeof x); return x; }
+
+// The CRC is the last word of a record. A power cut leaves its last bytes unwritten, and only that proves a record to be unfinished. One wrong bit in it is a
+// damage of the CRC itself: up to two wrong bits elsewhere would change more of it than that.
+typedef enum { FITS, CUT_OFF, WRONG } fit_t;
+static fit_t crc_fits(uint32_t stored, uint32_t right)
+{
+    if (bits(stored ^ right) <= 1) return FITS;
+    while ((stored & 0xFF) == (right & 0xFF)) { stored = stored >> 8 | 0xFF000000; right >>= 8; }        // written byte by byte, the lowest one first
+    return stored >> 8 == UNWRITTEN >> 8 && (stored & right & 0xFF) == (right & 0xFF) ? CUT_OFF : WRONG;  // programming only clears bits
+}
+
+// Reads index sector i into s_rec. 1 to 4 = version of the valid record, 0 = there is none, -1 = the sector cannot be read
+static int read_index(store_t *s, int i)
+{
+    uint32_t before = 0;
+    bool again = false;
+    for (int t = 0; t < 6; t++) {                // like read_hdr: valid, or twice the same
+        if (s->f.read(s->f.ctx, (uint32_t)i * ST_SECTOR, &s_rec, sizeof s_rec)) { again = false; continue; }
+        for (int v = 0; v < 4; v++)
+            if (s_rec.head[0] == FORMAT[v].magic && crc_fits(word(FORMAT[v].crc_at), crc32_update(0, &s_rec, FORMAT[v].crc_at)) == FITS
+                && (v > 1 || s_rec.v1.count <= ST_MAX_SLOTS)) return v + 1;
+        uint32_t c = crc32_update(0, &s_rec, sizeof s_rec);
+        if (again && c == before) return 0;
+        before = c;
+        again = true;
+    }
+    return -1;
+}
+
+// s_rec holds something invalid. Was it a complete record of ours that got damaged? 0 = no, or its version. Bits of the first word may be wrong as well.
+static int was_complete(void)
+{
+    int v = 0;
+    for (int k = 1; k < 4; k++) if (bits(s_rec.head[0] ^ FORMAT[k].magic) < bits(s_rec.head[0] ^ FORMAT[v].magic)) v = k;
+    if (bits(s_rec.head[0] ^ FORMAT[v].magic) > 2) return 0;
+    return crc_fits(word(FORMAT[v].crc_at), crc32_update(0, &s_rec, FORMAT[v].crc_at)) == CUT_OFF ? 0 : v + 1;
+}
+
+static void look_at(store_t *s, int i)
+{
+    int v = read_index(s, i);
+    const index_rec_t *r = &s_rec.v4;
+    s->gen[i] = 0;
+    s->sick |= (uint16_t)(1u << i);
+    if (v < 0) { R.error |= (uint16_t)(1u << i); return; }
+    if (v) { R.version[i] = (uint8_t)v; R.number[i] = s_rec.head[1]; }
+    if (v == 4) { s->gen[i] = R.number[i]; s->sick &= (uint16_t)~(1u << i); }
+    if (v) return;
+    if (r->front.seq == ~r->front.inverse) s->gen[i] = r->front.seq;
+    else if (r->back.seq == ~r->back.inverse) s->gen[i] = r->back.seq;
+    if (was_complete()) R.trace = true;
+}
+
 // ---- writing the index ----
 
 static uint16_t s_failed;                        // sectors that took no record since the last one that was written. Outlives mounting again
@@ -260,13 +325,16 @@ static void drop_relics(store_t *s)
 }
 
 // What memory says becomes the next generation: in both sectors of the next pair, or, to fill the ring, in those of all pairs. The sector that is worth less goes
-// first, so that the other one shows that nothing newer has been here until the new record is complete.
+// first, so that the other one shows that nothing newer has been here until the new record is complete. Both are looked at just before: weeks may have passed
+// since the last look.
 static st_err_t write_index(store_t *s)
 {
-    int p = next_pair(s, s->index_sector < 0 ? PAIRS - 1 : s->index_sector / 2), done = 0;
+    int p = next_pair(s, s->index_sector < 0 ? PAIRS - 1 : s->index_sector / 2), from = p, done = 0;
     uint32_t seq = s->index_seq + 1;
-    make_record(s, seq, p);
     for (int left = s->fill ? good_pairs(s) : 1; left;) {
+        look_at(s, 2 * p);
+        look_at(s, 2 * p + 1);
+        make_record(s, seq, from);
         int x = 2 * p + (worth(s, 2 * p + 1) < worth(s, 2 * p));
         st_err_t e = put_record(s, x);
         if (!e) e = put_record(s, x ^= 1);
@@ -277,9 +345,9 @@ static st_err_t write_index(store_t *s)
         s->bad |= (uint8_t)(1u << p);
         s->relic |= (uint16_t)(3u << 2 * p);
         s->fill = true;
-        p = next_pair(s, p);
+        from = p = next_pair(s, p);
         left = good_pairs(s);
-        make_record(s, ++seq, p);
+        seq++;
     }
     s_failed = 0;
     s->index_sector = 2 * done;
@@ -292,72 +360,12 @@ static st_err_t write_index(store_t *s)
     return ST_OK;
 }
 
-// ---- reading the index ----
-
-// What the last look at the ring has found, sector by sector
-static struct {
-    uint8_t version[ST_INDEX_SECTORS];           // of the valid record, 0 = none
-    uint32_t number[ST_INDEX_SECTORS];           // its number
-    uint16_t error;                              // sectors that cannot be read at all
-    bool trace;                                  // a damaged record that had been complete: the store has been in use
-} R;
-
-static uint32_t word(uint32_t at) { uint32_t x; memcpy(&x, (const uint8_t *)&s_rec + at, sizeof x); return x; }
-
-// The CRC is the last word of a record. A power cut leaves bits of it unwritten, and only that proves a record to be unfinished. If merely some of its last bits
-// are missing, or one or two are wrong, everything before it is right all the same.
-typedef enum { FITS, CUT_OFF, WRONG } fit_t;
-static fit_t crc_fits(uint32_t stored, uint32_t right)
-{
-    int differ = bits(stored ^ right);
-    bool missing = (stored & right) == right;    // programming only clears bits
-    if (stored == right || (stored != UNWRITTEN && (differ <= 2 || (missing && differ <= 8)))) return FITS;
-    return stored == UNWRITTEN || missing ? CUT_OFF : WRONG;
-}
-
-// Reads index sector i into s_rec. 1 to 4 = version of the valid record, 0 = there is none, -1 = the sector cannot be read
-static int read_index(store_t *s, int i)
-{
-    uint32_t before = 0;
-    bool again = false;
-    for (int t = 0; t < 6; t++) {                // like read_hdr: valid, or twice the same
-        if (s->f.read(s->f.ctx, (uint32_t)i * ST_SECTOR, &s_rec, sizeof s_rec)) { again = false; continue; }
-        for (int v = 0; v < 4; v++)
-            if (s_rec.head[0] == FORMAT[v].magic && crc_fits(word(FORMAT[v].crc_at), crc32_update(0, &s_rec, FORMAT[v].crc_at)) == FITS
-                && (v > 1 || s_rec.v1.count <= ST_MAX_SLOTS)) return v + 1;
-        uint32_t c = crc32_update(0, &s_rec, sizeof s_rec);
-        if (again && c == before) return 0;
-        before = c;
-        again = true;
-    }
-    return -1;
-}
-
-// s_rec holds something invalid. Was it a complete record of ours that got damaged? 0 = no, or its version. Bits of the first word may be wrong as well.
-static int was_complete(void)
-{
-    int v = 0;
-    for (int k = 1; k < 4; k++) if (bits(s_rec.head[0] ^ FORMAT[k].magic) < bits(s_rec.head[0] ^ FORMAT[v].magic)) v = k;
-    if (bits(s_rec.head[0] ^ FORMAT[v].magic) > 2) return 0;
-    return crc_fits(word(FORMAT[v].crc_at), crc32_update(0, &s_rec, FORMAT[v].crc_at)) == CUT_OFF ? 0 : v + 1;
-}
+// ---- what the ring says ----
 
 static void look_at_ring(store_t *s)
 {
     memset(&R, 0, sizeof R);
-    s->sick = (uint16_t)~0u;
-    for (int i = 0; i < ST_INDEX_SECTORS; i++) {
-        int v = read_index(s, i);
-        const index_rec_t *r = &s_rec.v4;
-        s->gen[i] = 0;
-        if (v < 0) { R.error |= (uint16_t)(1u << i); continue; }
-        if (v) { R.version[i] = (uint8_t)v; R.number[i] = s_rec.head[1]; }
-        if (v == 4) { s->gen[i] = R.number[i]; s->sick &= (uint16_t)~(1u << i); }
-        if (v) continue;
-        if (r->front.seq == ~r->front.inverse) s->gen[i] = r->front.seq;
-        else if (r->back.seq == ~r->back.inverse) s->gen[i] = r->back.seq;
-        if (was_complete()) R.trace = true;
-    }
+    for (int i = 0; i < ST_INDEX_SECTORS; i++) look_at(s, i);
 }
 
 // The sector with the highest number: of the present format, or of the older ones, -1 = none. What a pair out of use still holds of those does not count.
@@ -400,7 +408,8 @@ static st_err_t ring_in_order(store_t *s, int best)
 }
 
 // The same question for versions 1.0 to 1.2. They wrote each record only once, one sector after the other. Another one after the newest valid one shows by its
-// last word that it was complete, and by its number that it is not the one from the round before.
+// last word that it was complete, and by its number that it is not the one from the round before. One of the present format is only the beginning of the change
+// to it, or the rest of an earlier one: nothing that the older version would have written.
 static st_err_t old_ring_in_order(store_t *s, int best)
 {
     int next = (best + 1) % ST_INDEX_SECTORS;
@@ -408,7 +417,7 @@ static st_err_t old_ring_in_order(store_t *s, int best)
     if (R.version[next]) return ST_OK;
     if (read_index(s, next)) return ST_ERR_FLASH;                  // it cannot be read, or not twice alike
     int v = was_complete();
-    if (!v) return ST_OK;
+    if (!v || v == 4) return ST_OK;
     uint32_t at = FORMAT[v - 1].crc_at, crc = word(at), number = s_rec.head[1];
     s_rec.head[0] = FORMAT[v - 1].magic;
     s_rec.head[1] = n + 1 - ST_INDEX_SECTORS;
@@ -464,15 +473,31 @@ static void mix(store_t *s, uint16_t *r, int n)
     for (int i = n - 1; i > 0; i--) { int k = (int)rnd(s, (uint32_t)i + 1); uint16_t t = r[i]; r[i] = r[k]; r[k] = t; }
 }
 
+// A new round is a proposal until its first drawing begins. Those of the old one that have been given up get another try before the next proposal
 static void round_new(store_t *s)
 {
-    int n = 0;                                   // photos of the old round that could not be read, if it ends before its time: they come first
-    for (int i = s->seen; i < s->count; i++) if (missed(s, s->round[i]) && !aside(s, s->round[i])) s_tmp[n++] = s->round[i];
+    memcpy(s->was, s->round, s->count * sizeof s->round[0]);
+    s->was_seen = s->seen;
+    s->anew = SHOWN_ANY;
     memcpy(s->round, s->order, s->count * sizeof s->order[0]);
     s->seen = 0;
     if (s->shuffle) mix(s, s->round, s->count);
-    while (n--) round_move(s, round_place(s, s_tmp[n]), 0);
     round_front(s);
+}
+
+static void round_old(store_t *s)
+{
+    if (!s->anew) return;
+    memcpy(s->round, s->was, s->count * sizeof s->was[0]);
+    s->seen = s->was_seen;
+    s->anew = 0;
+}
+// To be asked first by everything that changes something
+static st_err_t change(store_t *s)
+{
+    st_err_t e = usable(s);
+    if (!e) round_old(s);
+    return e;
 }
 
 static void round_saw(store_t *s, int slot)
@@ -520,30 +545,30 @@ static void leave(store_t *s, int slot)          // out of order, round and hist
     for (int k = s->hist_len - 1; k >= 0; k--) if (s->hist[k] == slot) hist_drop(s, k);
     if (may_be_visible(&s->glass, s->id[slot])) s->glass.replace = 1;
     s->id[slot] = 0;
+    if (!s->count) s->due = false;               // nothing left to wait for
     round_front(s);
 }
 
-// The place in the round of the n-th photo that may come next, -1 = none. The one shown last comes only if there is no other one, and not while it is on the
-// screen. all: also those that have been missed in this search
+// The place in the round of the n-th photo that may come next, -1 = none. When there is none left in line, those that have been set aside get their try. The one
+// shown last comes only if there is no other one, and not while it is on the screen. all: also those that have been missed in this search
 static int in_line(const store_t *s, int n, bool all)
 {
-    int k = 0, last = -1;
+    int k = 0, set_aside = -1, last = -1;
     for (int i = s->seen; i < s->count; i++) {
         int slot = s->round[i];
-        if (aside(s, slot) || (!all && missed(s, slot))) continue;
-        if (s->id[slot] != s->glass.photo) s_tmp[k++] = (uint16_t)i;
-        else if (!visible(s, s->id[slot])) last = i;
+        if (!all && missed(s, slot)) continue;
+        if (s->id[slot] == s->glass.photo) { if (!visible(s, s->id[slot])) last = i; }
+        else if (!aside(s, slot)) s_tmp[k++] = (uint16_t)i;
+        else if (set_aside < 0) set_aside = i;
     }
-    return k ? s_tmp[(n - 1) % k] : last;
-}
-// Those that have been set aside get one try in every round, at its end
-static int one_more_try(const store_t *s)
-{
-    for (int i = s->seen; i < s->count; i++) if (aside(s, s->round[i]) && !missed(s, s->round[i]) && !visible(s, s->id[s->round[i]])) return i;
-    return -1;
+    return k ? s_tmp[(n - 1) % k] : set_aside >= 0 ? set_aside : last;
 }
 
-void st_search(store_t *s) { for (int i = 0; i < s->slots; i++) s->mark[i] &= (uint8_t)~M_MISSED; }
+void st_search(store_t *s)
+{
+    round_old(s);
+    for (int i = 0; i < s->slots; i++) s->mark[i] &= (uint8_t)~(M_MISSED | M_NOTED);
+}
 
 bool st_waits(const store_t *s)
 {
@@ -554,16 +579,23 @@ bool st_waits(const store_t *s)
 uint32_t st_next(store_t *s, int n)
 {
     if (!s->ready || !s->count || n < 1) return 0;
-    const st_glass_t *g = &s->glass;
-    bool renew = g->replace || g->draw != DRAW_IDLE || !st_is_photo(g->shown);
-    for (bool anew = false; ; anew = true) {
+    for (;;) {
         int i = in_line(s, n, false);
-        bool waits = st_waits(s);
-        if (i < 0 && !waits) i = one_more_try(s);
-        if (i >= 0) return s->id[s->round[i]];
-        if (anew || (waits && !renew)) return 0;
+        if (i >= 0) {
+            uint32_t id = s->id[s->round[i]];
+            if (s->anew) s->anew = id;
+            return id;
+        }
+        if (s->anew || st_waits(s)) return 0;
         round_new(s);
     }
+}
+
+uint32_t st_return(const store_t *s)
+{
+    const uint16_t *r = s->anew ? s->was : s->round;
+    for (int i = !s->ready ? -1 : (s->anew ? s->was_seen : s->seen) - 1; i >= 0; i--) if (!missed(s, r[i])) return s->id[r[i]];
+    return 0;
 }
 
 uint32_t st_peek(const store_t *s, int n)
@@ -581,16 +613,25 @@ void st_missed(store_t *s, uint32_t id)
     if ((i = round_place(s, slot)) >= s->seen) round_move(s, i, s->count - 1);
 }
 
-void st_overdue(store_t *s) { if (!s->due) s->due = s->stale = true; }
+void st_overdue(store_t *s, bool due)
+{
+    round_old(s);                                // the search has come to nothing
+    if (s->due != due) s->stale = true;
+    s->due = due;
+}
 
 bool st_count_misses(store_t *s, uint32_t *at, uint32_t now_ms)
 {
     bool any = false;
     for (int i = 0; i < s->slots; i++) {
-        if (!missed(s, i) || aside(s, i) || (at[i] && now_ms - at[i] < ST_MISS_MS)) continue;
-        s->miss[i]++;
+        if (!missed(s, i) || aside(s, i)) continue;
+        if (!(s->mark[i] & M_NOTED)) {
+            if (at[i] && now_ms - at[i] < ST_MISS_MS) continue;
+            s->miss[i]++;
+            s->mark[i] |= M_NOTED;
+            any = s->stale = true;
+        }
         at[i] = now_ms ? now_ms : UINT32_MAX;
-        any = s->stale = true;
     }
     return any;
 }
@@ -615,7 +656,7 @@ uint32_t st_back(const store_t *s)
 
 st_err_t st_set_shuffle(store_t *s, bool on)
 {
-    st_err_t e = usable(s);
+    st_err_t e = change(s);
     if (e || s->shuffle == on) return e;
     s->shuffle = on;
     uint16_t *r = s->round + s->seen;
@@ -635,9 +676,12 @@ st_err_t st_draw_begin(store_t *s, uint32_t id, st_how_t how)
     if (e) return e;
     st_glass_t *g = &s->glass;
     int slot = st_is_photo(id) ? find_slot(s, id) : -1;
+    if (how == HOW_SHOW && s->anew == id) s->anew = 0;             // now the new round has begun
+    round_old(s);
     if (slot >= 0) s->miss[slot] = 0;            // its picture has just been read
     g->flight = id;
     g->how = (uint8_t)how;
+    if (how == HOW_INSTEAD) s->due = true;
     g->draw = DRAW_RUNNING;
     if (g->stuck < 255) g->stuck++;              // until it has ended: see st_glass_t
     comes_up(g, id);
@@ -646,7 +690,7 @@ st_err_t st_draw_begin(store_t *s, uint32_t id, st_how_t how)
 
 st_err_t st_draw_end(store_t *s, bool ok)
 {
-    st_err_t e = usable(s);
+    st_err_t e = change(s);
     if (e) return e;
     st_glass_t *g = &s->glass;
     if (g->draw == DRAW_IDLE) return ST_OK;
@@ -663,7 +707,7 @@ st_err_t st_draw_end(store_t *s, bool ok)
     if (st_is_photo(g->flight)) g->photo = g->flight;
     if (slot >= 0) {
         round_saw(s, slot);
-        if (g->how != HOW_BACK && !(s->hist_len && s->hist[s->hist_len - 1] == slot)) {
+        if (g->how == HOW_SHOW && !(s->hist_len && s->hist[s->hist_len - 1] == slot)) {
             if (s->hist_len == ST_HISTORY) hist_drop(s, 0);
             s->hist[s->hist_len++] = (uint16_t)slot;
         }
@@ -671,14 +715,14 @@ st_err_t st_draw_end(store_t *s, bool ok)
     g->flight = 0;
     g->draw = DRAW_IDLE;
     g->cut_off = g->stuck = 0;                   // only a complete drawing proves that battery and panel can do it
-    s->due = false;
+    if (g->how != HOW_INSTEAD) s->due = false;
     round_front(s);
     return write_index(s);
 }
 
 st_err_t st_draw_cut(store_t *s, st_cut_t why)
 {
-    st_err_t e = usable(s);
+    st_err_t e = change(s);
     st_glass_t *g = &s->glass;
     if (e || g->draw != DRAW_RUNNING) return e;
     g->draw = DRAW_FAILED;
@@ -1034,7 +1078,7 @@ bool st_has_work(const store_t *s)
 
 st_err_t st_scrub_step(store_t *s)
 {
-    st_err_t e = usable(s);
+    st_err_t e = change(s);
     if (e) return e;
     if (s->thin || s->fill) return write_index(s);                 // first of all the list itself: what follows cannot be undone
     if (s->relic) { drop_relics(s); return ST_OK; }
@@ -1049,7 +1093,7 @@ st_err_t st_scrub_step(store_t *s)
 
 st_err_t st_checkpoint(store_t *s)
 {
-    st_err_t e = usable(s);
+    st_err_t e = change(s);
     return e || !(s->stale || s->thin || s->fill) ? e : write_index(s);
 }
 
@@ -1088,7 +1132,7 @@ static st_err_t write_slot(store_t *s, int slot, const slot_hdr_t *h, const uint
 
 st_err_t st_add(store_t *s, const st_meta_t *meta, const uint8_t *frame, uint32_t *id_out)
 {
-    st_err_t e = usable(s), last = ST_ERR_FULL;
+    st_err_t e = change(s), last = ST_ERR_FULL;
     if (e) return e;
     slot_hdr_t h = { .magic = SLOT_MAGIC, .len = ST_FRAME_BYTES,
                      .data_crc = crc32_update(0, frame, ST_FRAME_BYTES), .taken = meta->taken, .added = meta->added,
@@ -1190,7 +1234,7 @@ st_err_t st_read_checked(store_t *s, uint32_t id, uint8_t *frame)
 
 st_err_t st_delete(store_t *s, uint32_t id)
 {
-    st_err_t e = usable(s);
+    st_err_t e = change(s);
     if (e) return e;
     int slot = find_slot(s, id);
     if (slot < 0) return ST_ERR_NOT_FOUND;
@@ -1207,7 +1251,7 @@ st_err_t st_reorder(store_t *s, const uint32_t *ids, uint32_t n)
     static uint8_t placed[ST_MAX_SLOTS];
     memset(placed, 0, sizeof placed);
     uint16_t k = 0;
-    st_err_t e = usable(s);
+    st_err_t e = change(s);
     if (e) return e;
     for (uint32_t i = 0; i < n; i++) {
         int slot = find_slot(s, ids[i]);
@@ -1227,7 +1271,7 @@ st_err_t st_reorder(store_t *s, const uint32_t *ids, uint32_t n)
 
 st_err_t st_clear(store_t *s)
 {
-    st_err_t e = usable(s);
+    st_err_t e = change(s);
     if (e) return e;
     if (s->glass.n_maybe) s->glass.replace = 1;
     for (int i = 0; i < s->slots; i++) {
