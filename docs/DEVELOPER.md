@@ -30,7 +30,9 @@ each, and one firmware build at a time on the whole computer. On 2026-12-23 some
 killed. Programs with the address sanitizer always *reserve* about 20 TB of addresses, which is not memory, and cannot start under `ulimit -v`; they have the
 sanitizer's own limits instead (1 GB in use, 512 MB for one allocation).
 
-With the test unit (one program at a time, they share one serial port; PY is a Python with pyserial, ~/.local/share/espenv/bin/python):
+With the test unit (PY is a Python with pyserial, ~/.local/share/espenv/bin/python). Every program opens the port through `open_port` in `tools/ttycheck.py`, also the Node ones
+(by way of `bridge.py`): it locks the port, so that a second program is refused, and then looks at the open port itself, not at its name. If that is not the test unit, or if anything
+else goes wrong, the port is closed again at once (`tests/test_port.py`):
 ```
 node tools/ppflash.mjs info                                   what is on it
 node tools/ppflash.mjs update [--app fw/build-bench/picpak_family.bin]
@@ -43,7 +45,8 @@ node web/test/browser/device.mjs                              the page with the 
 **Destructive ones ask for it by name.** `device.mjs cycle` and `interrupted.py original` replace the whole memory and want
 `--erase-everything-on-the-frame` and an empty frame; `device.py full` and `rounds` run only on an empty frame. All other tests put photos, order,
 settings and time zone back and compare all of it, every byte of the photos included, with the state before, also when they fail. What they read
-from the photo area is kept in a private folder (`/dev/shm`) and removed whatever happens. `ppflash.mjs ... --cut ADDRESS:PART` resets the frame in the middle of a write, on purpose.
+from the photo area is kept in a folder that only this user can read, in memory if the computer has `/dev/shm` and on the disk if not, and is removed at the end, also after a failure. (Not if
+the test program is killed: then look for `picpak-*` there.) `ppflash.mjs ... --cut ADDRESS:PART` resets the frame in the middle of a write, on purpose.
 
 Build the firmware before the page: the page contains `fw/prebuilt/` and refuses files that do not match the manifest.
 
@@ -139,10 +142,10 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
 - Settings: every value is read back after it was written; a write that fails is reported and undone, also in memory. "Not there" and "cannot be read" are
   different answers (`cfg_get`). A settings area that cannot be read is never erased by itself, and tried again; the page offers the reset.
 - Button: short = next (several quick presses skip several), hold 1.5 s (light blinks once) = previous, hold 5 s (light stays on) = info page.
-- No WiFi or Bluetooth code is linked. `check_no_radio.py` reads the link map and the symbols in the ELF file itself. It passes only if program, ELF
-  and map belong together, exactly the libraries in `libraries.txt` are linked (a list reviewed by hand; a new one stops the build), and no symbol or reference has a radio
-  or network name. Files that are missing, empty or cut off fail; a map that lost only the last file names of its last entry would not be
-  noticed. `prebuilt/link-audit.json` belongs to the shipped program by its checksum.
+- No WiFi or Bluetooth code is linked. `check_no_radio.py` reads the linker's map and the symbols in the ELF file itself. It passes only if exactly the libraries in `libraries.txt`
+  are linked (a list reviewed by hand; a new one stops the build), and no symbol or reference has a radio or network name. The three files must belong together and be complete: the
+  program for the frame is read as the chip reads it (parts, length, checksum, SHA-256) and compared with the ELF file byte by byte; and the map has to end with the name
+  `zzzz_end_of_the_map`, which `main.c` defines for this purpose only, because the linker sorts the names. `prebuilt/link-audit.json` belongs to the shipped program by its checksum.
 
 ## Adding the home WiFi picture server later
 Commands do not know about USB: `commands_handle(send, frame)` takes a complete frame and a function for the answer, and
