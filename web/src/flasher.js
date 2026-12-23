@@ -240,7 +240,7 @@ export class Flasher {
       if (await this.sum(0, NVS) !== md5(image.subarray(0, NVS)) || now.slot !== copy.slot || !await same(now.slot, SLOT_SIZE)) throw new Error(`The software on the frame is not where the copy has it. ${first} Nothing was changed.`);
     // A receipt that was cut off while it was written: nothing else can have been changed yet, and that is checked.
     } else if (!await this.equals(image, this.receiptDamaged ? [RECEIPT] : [], progress))
-      throw new Error(`The copy is not the same as the memory of the frame now. ${this.receiptDamaged ? 'Remove the rest of the note about an installation that was cut off, then save' : 'Save'} a new copy first. Nothing was changed.`);
+      throw new Error(`The copy is not the same as the memory of the frame now. ${this.receiptDamaged ? 'First remove the damaged note from the frame, then save a new copy' : 'Save a new copy first'}. Nothing was changed.`);
     return { ...copy, now };
   }
   /** (slot, size) -> does this half begin with the original program of the copy? */
@@ -274,7 +274,8 @@ export class Flasher {
    *  ours ever changes, are compared and not written. Cut off at any moment, a proven program starts: the one that was there, until the
    *  original is complete in the other half and has the loader's record; from then on the original.
    *  keep: only for the supervised rescue (docs/RESTORE.md; the page cannot ask for it). Somebody has seen for themselves that the program in this half
-   *  works, or that none does ('none'), and also answers for the copy if the frame has lost its receipt. */
+   *  works, or that none does ('none'), and also answers for the copy if the frame has lost its receipt. When the command is repeated after a cut, that half
+   *  may hold something else by then, so the original, once it is complete, counts more than the number. */
   async restore(image, progress = () => {}, { keep } = {}) {
     const copy = await verifyCopy(image, this.mac), home = copy.slot, same = this.holds(image, copy), part = (o, n) => image.subarray(o, o + n), original = !this.receipt && keep === undefined;
     if (this.receipt && (this.receipt.mac !== this.mac || this.receipt.sha256 !== copy.sha256)) throw new Error('This is not the copy that was saved before our software was installed on this frame. Please choose that one. Nothing was changed.');
@@ -283,13 +284,15 @@ export class Flasher {
       : `The note on the frame that names its copy is missing, so nobody can say whether this copy is the right one. ${HELP} Nothing was changed.`);
     if (await this.sum(0, NVS) !== md5(part(0, NVS))) throw new Error('The start program of this frame is not the one in the copy. It is never replaced here (see docs/RESTORE.md). Nothing was changed.');
     if (original) { this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, part(RECEIPT, SECTOR)); return progress(1); }
-    const app = part(SLOTS[home], SLOT_SIZE), rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]]; let now;
+    const app = part(SLOTS[home], SLOT_SIZE), rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]]; let now, half;
     // Going back may have been cut off before. The original program, byte for byte, needs no record to vouch for it, wherever it is.
     const there = async () => (await same(home) ? home : await same(1 - home) ? 1 - home : undefined);
     if (keep === undefined) try { now = await this.proven({ same, ...this.kind === 'ours' && { repair: `Connect the frame and click "Update now", which repairs this. Then go back. Is that not possible? ${HELP}` } }); } catch (e) {
-      const slot = e instanceof Unclear ? await there() : undefined; if (slot === undefined) throw e; now = await this.settle(slot);
-    } else if (keep !== 'none' && !await this.program(keep)) throw new Error(`There is no complete program in half ${keep}. Nothing was changed.`); else now = await this.settle(keep === 'none' ? await there() ?? 1 - home : keep);
-    this.allow(now, ...rest);
+      if (!(e instanceof Unclear) || (half = await there()) === undefined) throw e;
+    } else if ((half = await there()) === undefined) {
+      if (keep !== 'none' && !await this.program(keep)) throw new Error(`There is no complete program in half ${keep}. Nothing was changed.`); half = keep === 'none' ? 1 - home : keep;
+    }
+    now ??= await this.settle(half); this.allow(now, ...rest);
     let done = 0; const total = FLASH_LIMIT - NVS + SLOT_SIZE, shown = n => p => progress(Math.min(0.99, (done + p * n) / total)), put = async (o, data) => { await this.write(o, data, shown(data.length)); done += data.length; };
     const move = async () => { now = await this.load(now, app, VALID, shown(SLOT_SIZE)); this.allow(now, ...rest); done += SLOT_SIZE; };
     // What belongs to the original comes before it can start again, so that it never sees half of its settings. Ours does not use them.
@@ -322,7 +325,7 @@ export class Flasher {
    *  rest away, and a new copy can be made. Only if everything shows that it is one of these two moments: the original program starts, and there is
    *  no trace of ours, neither its program (or the rest of one) nor its settings. A complete note is never touched. */
   async clearReceipt() {
-    const no = t => { throw new Error(`The note cannot be removed: ${t}. ${HELP} Nothing was changed.`); };
+    const no = t => { throw new Error(`The note on the frame cannot be removed: ${t}. ${HELP} Nothing was changed.`); };
     if (!this.receiptDamaged) no(this.receipt ? 'it is complete, and it names the copy that belongs to this frame' : 'there is none');
     if (this.layout !== 'stock') no('the memory of the frame is not divided like the original');
     const now = await this.proven({ own: true }), other = await this.program(1 - now.slot);

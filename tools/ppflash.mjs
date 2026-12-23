@@ -10,7 +10,7 @@ const HELP = `Flash access to the test unit, with the very same code as the page
   ppflash.mjs update                       new program into the unused half. The running software is asked first; without its answer,
                                            or in the loader (--stay), nothing is written
   ppflash.mjs restore-stock BACKUP.bin     everything back to the copy, byte for byte
-  ppflash.mjs clear-receipt                take away the rest of a note that was cut off, if nothing else of ours is on the frame
+  ppflash.mjs clear-receipt                remove a damaged note (its writing was cut off), if nothing else of ours is on the frame
   ppflash.mjs rescue BACKUP.bin 0|1|none   only for the supervised rescue (docs/RESTORE.md): restore-stock for a frame whose start records are of no use.
                                            You have seen for yourself that the program in this half works, or that none does
   ppflash.mjs bootlog [SECONDS]            restart, print the log (2 s), then hold the frame in the loader
@@ -87,7 +87,7 @@ try {
       const next = cmd === 'install' ? await f.install(new Uint8Array(readFileSync(args[0])), progress) : cmd === 'update' ? await f.update(progress, running) : null;
       if (next) say(`written, checked and selected: ${info.version} ${next.build} in half ${next.slot}. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)`);
       if (cmd === 'restore-stock' || cmd === 'rescue') { await f.restore(new Uint8Array(readFileSync(args[0])), progress, cmd === 'rescue' ? { keep: args[1] === 'none' ? 'none' : Number(args[1]) } : {}); say('written and compared: the memory is the same as the copy, byte for byte'); }
-      if (cmd === 'clear-receipt') { await f.clearReceipt(); say('written: the rest of the note is gone, nothing else was touched'); }
+      if (cmd === 'clear-receipt') { await f.clearReceipt(); say('written: the damaged note is gone, nothing else was touched'); }
       if (cut) { say('the cut did not happen: nothing was written there'); failed = 1; } else say(`${cmd}: finished, ${secs()}`);
     } catch (e) {
       if (!hit) throw e;
