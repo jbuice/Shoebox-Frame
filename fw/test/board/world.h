@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+// The simulated world around the firmware: battery, button, cable, computer, panel, flash, time. See board.c.
+#pragma once
+#include "esp.h"
+
+enum { NOTHING, COMPUTER, HUB, CHARGER };                             // at the other end of the cable; HUB: a hub or computer that never talks to the frame
+enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, END_GO_BACK, END_STORY };
+#define END_NAMES { "?", "sleep", "restart", "crash", "watchdog", "power cut", "reset", "goes back", "end" }
+
+typedef struct {                       // one waking period: from a start to the end of it
+    uint64_t at, awake, light, panel;  // when; microseconds awake, of it in light sleep, with the panel's high voltage on
+    uint64_t timer;                    // the timer it armed for its deep sleep, 0 = none
+    uint64_t alone;                    // microseconds awake since a computer was last there
+    uint32_t erased;                   // flash sectors erased
+    uint8_t reason, end, draws;        // esp_reset_reason_t, END_*, refreshes begun
+    bool button, by_button, host;      // armed the button; woke up by it; a computer was there
+} start_t;
+typedef struct { uint64_t at; uint32_t photo; bool host; } picture_t; // a completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame
+
+typedef struct {
+    uint64_t now, until;               // microseconds since the story began
+    // what the story decides
+    struct { uint64_t from, to; int kind; } cable[16];
+    struct { uint64_t from, to; } press[4096];
+    int cables, presses;
+    int mv;                            // battery; 0 = cannot be measured
+    uint64_t busy_from, busy_to;       // a refresh begun in this time never ends: the panel stays busy
+    uint64_t hang_from, hang_to;       // in this time the SPI driver never comes back from a short transfer to the panel
+    uint64_t arm_from, arm_to;         // in this time the timer cannot be armed ...
+    uint64_t pin_from, pin_to;         // ... and the button cannot
+    uint64_t crash_after, crash_from, crash_to;      // every start in this time crashes after so many microseconds
+    uint64_t cut_at, reset_at;         // the battery is taken out for a moment; a hard reset by the USB lines
+    uint64_t bad_from, bad_to;         // in this time ...
+    uint32_t bad_photo;                // ... the picture with this number cannot be read
+    uint64_t cfg_from, cfg_to;         // ... and in this time no byte of the settings
+    uint64_t flip_at; uint32_t flip;   // one wrong bit in the settings, once, at the next read of this place after that time
+    bool verbose;
+    // the chip
+    int reason; uint32_t causes;
+    uint64_t boot, power;              // when this start and the clock began
+    uint64_t wake_timer; bool wake_pin; int wake_level;
+    void (*stub)(void);
+    uint8_t rtc_data[4096], rtc_noinit[4096];
+    int64_t clock;                     // system clock minus time since power on
+    int ota;                           // state of the running version in the loader's records; PENDING_VERIFY = on trial: a second start is one too many
+    int step;                          // for the computer's part of a story: survives restarts of the frame
+    // the panel lives on when the chip restarts
+    struct { bool reset, asleep, powered, hung, dc; uint64_t busy, done; uint32_t data, screen; uint8_t cmd; uint32_t got; } panel;
+    // what has been seen
+    uint64_t light, panel_on, alone, awake_with_host;
+    uint32_t erased, draws;
+    bool host;
+    start_t start[3000]; int starts, most;     // more starts than `most` are an error: 1000, unless the story says otherwise
+    picture_t pic[3000]; int pics;
+    int asleep_until_end;              // the story ended while it slept
+    uint32_t wear[0x1000000 / 0x1000];
+    char error[200];                   // something that must never happen, whatever the story is
+    uint8_t flash[0x1000000];
+} world_t;
+extern world_t *W;
+
+#define SEC 1000000ull
+#define HOUR (3600 * SEC)
+#define DAY (24 * HOUR)
+void world_new(void);                  // a frame with our software, confirmed, nothing stored, full battery; it starts at time 0
+void run(uint64_t until);              // only once per story: what a running program knows is lost at the end
+void press(uint64_t at, uint64_t for_us);
+void plug(uint64_t from, uint64_t to, int kind);
+extern void (*computer)(void);         // what the computer does each time it has recognised the frame; may block
+
+// for the computer: one request, its answer in answer[]. The status byte, or -1 without any answer
+extern uint8_t answer[4200]; extern int answer_len;
+int ask(uint8_t type, const void *payload, int len);
+void pause_us(uint64_t us);
+bool connected(void);
+int upload(uint32_t number);           // photo with this number in its first bytes; the status
