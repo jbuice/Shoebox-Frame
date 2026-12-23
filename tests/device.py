@@ -607,6 +607,41 @@ def endless():
         check(h[0][3] and h[0][2] > 9 and 590000 < h[0][1] < 680000, "asleep after %.0f s, %d refreshes meanwhile" % (h[0][1] / 1000, h[0][2]))
 
 
+def damaged():
+    """real wrong bits in the flash chip: in one copy of the list of photos, in a header, in a picture, in the settings, and last in both copies of the list (S2, S4, S5, S8)"""
+    with Frame() as f:
+        check(not f.before, "frame is empty")
+        f.settings(shuffle=0, interval=3600, name="Damaged"); d = [pattern(k) for k in ("bars", "check", "bars", "check")]
+        ids = [f.add(x, "damaged %d" % k, tx=k + 1, added=1000 + k) for k, x in enumerate(d)]; f.wait_idle(); want = f.list()
+        again = lambda k: struct.unpack("<II", f.request(0x12, struct.pack("<HII", k + 1, zlib.crc32(d[k]), 1000 + k)))[0]       # an upload whose answer got lost, asked for once more
+        for which in (1, 2):
+            f.test(24, which, 0); time.sleep(1.5); i = f.again()
+            check(i["store"] == "ok" and not i["lost"] and f.list() == want and all(f.read(n) == x for n, x in zip(ids, d)), "a wrong bit in copy %d of the list: all photos there" % which); f.wait_idle()
+
+        f.test(24, 5, 1); f.restart(); f.wait_idle(); l = f.list()
+        check([x["id"] for x in l] == ids and l[1]["title"] == "" and l[0] == want[0] and f.info()["damaged"] == 1, "a wrong bit in the header of photo 2: it stays in the list, without its title")
+        check(again(3) == ids[3], "a photo sent before is still found and not stored twice")
+        refuses(f, 10, 0x12, struct.pack("<HII", 2, zlib.crc32(d[1]), 1001), "is photo 2 there? The answer is neither yes nor no: the question")
+        x = f.add(os.urandom(30000), "one more", tx=77, added=5); check(len(f.list()) == 5, "and new photos can be sent"); f.delete(x); f.delete(ids[1]); f.mine.remove(x); f.mine.remove(ids[1])
+        i = f.info(); check([x["id"] for x in f.list()] == [ids[0], ids[2], ids[3]] and not i["damaged"], "it can be deleted like any other")
+
+        t = time.time(); f.show(ids[0]); f.wait_idle(); f.step(1); f.wait_idle(); f.test(24, 4, 2); f.step(1); time.sleep(3); i = f.info()
+        check(zlib.crc32(f.read(ids[3])) != zlib.crc32(d[3]) and i["shown"] == ids[2] and i["round"] == [2, 3], "a wrong bit in the picture of the last photo of the round: it is not drawn, and no other one instead")
+        h = f.series(TIMER, 5, 4, takes=5 * 8 + 40); i = f.wait_idle()
+        check([x[2] for x in h].count(1) >= 1 and i["unreadable"] == 1 and i["shown"] in (ids[0], ids[2]) and len(f.list()) == 3, "after three attempts it is set aside, the round goes on without it, and it stays in the list: %s" % h)
+
+        f.test(25); time.sleep(1.5); i = f.again(); check(not i["settings_ok"] and i["store"] == "ok", "a wrong bit in the settings: the frame says that it cannot read them")
+        refuses(f, 6, 0x50, b"interval=7200", "changing settings that nobody can read"); time.sleep(6); check(not f.info()["settings_ok"], "they are not replaced by the usual ones by themselves")
+        f.reset_settings(); i = f.info(); check(i["settings_ok"] and i["name"] == "" and i["photos"] == 3, "\"Reset the settings\" makes new ones, the photos stay")
+
+        f.wait_idle(); f.test(24, 3, 0); time.sleep(1.5); i = f.again()
+        check(i["store"] == "error" and i["lost"], "wrong bits in both copies of the list: the frame says that the list is lost, and does not go back to an older one")
+        refuses(f, 10, 0x20, b"\0\0", "the list"); refuses(f, 10, 0x10, struct.pack("<IIIIBBB", 30000, 0, 0, 0, 0, 0, 0), "a new photo")
+        f.restart(); check(f.info()["lost"], "the same after a restart")
+        f.clear(); f.mine.clear(); i = f.info(); check(i["store"] == "ok" and not i["lost"] and i["photos"] == 0 and i["erasing"], "\"Delete all\" begins a new list; %d places left to erase" % i["erasing"])
+        n = f.add(d[0], "after it"); check(n > x and f.read(n) == d[0], "photos can be sent again, and no number is used twice"); f.wait_idle()
+
+
 def shortwakes():
     """twelve photos deleted, and from then on the frame is awake only for moments: the erasing gets to the end all the same (S7)"""
     with Frame() as f:
@@ -787,7 +822,7 @@ def drift():
             if warm: check(z["wakes"] - w == 2, "timer fired early after a restart, slept on until the planned time")
 
 
-ANY, BENCH, LONG = (storage, schedule, panel, offscreen), (failures, doubts, gate, miss, arming, wake, lowbatt, stuck, crash, sleep), (rounds, erased, full, keep, page, drift, hangs, endless, shortwakes)
+ANY, BENCH, LONG = (storage, schedule, panel, offscreen), (failures, doubts, gate, miss, arming, wake, lowbatt, stuck, crash, sleep), (rounds, erased, full, keep, page, drift, hangs, endless, damaged, shortwakes)
 def main():
     parts = {g.__name__: g for g in (release,) + ANY + BENCH + LONG}
     if any(x not in parts for x in sys.argv[1:]): sys.exit(__doc__)
