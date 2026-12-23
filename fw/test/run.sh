@@ -17,5 +17,6 @@ for seed in 1 2 3 4 5 6 7 8; do ( $O/round $seed 4000 ) & pids+=($!); done
 ( gcc $CF test_schedule.c -o $O/sched && $O/sched ) & pids+=($!)
 ( gcc $CF test_clock.c -o $O/clock && $O/clock ) & pids+=($!)
 ( python3 -I test_radio_check.py ) & pids+=($!)
+( python3 ../../tests/test_device.py ) & pids+=($!)          # the scripts for the real frame, with a frame in memory
 rc=0; for p in "${pids[@]}"; do wait $p || rc=1; done
 [ $rc = 0 ] && echo "ALL HOST TESTS PASSED"; exit $rc

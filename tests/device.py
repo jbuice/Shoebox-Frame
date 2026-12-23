@@ -6,12 +6,15 @@ its address again in every answer to INFO).
   device.py [PART ...]       without a part: all that fit the program on the frame, except the long ones
 
   any program     release storage schedule panel offscreen
-  bench program   failures doubts wake lowbatt stuck crash sleep      (tools/ppflash.mjs update --app fw/build-bench/picpak_family.bin)
-  long            rounds (6 min; EMPTY FRAME, better with the bench program)   erased (5 min, reads the flash)   keep, page (1 min each, need Playwright)   drift (15 min)   full (4 min, EMPTIES THE FRAME)
+  bench program   failures doubts gate miss arming wake lowbatt stuck crash sleep      (tools/ppflash.mjs update --app fw/build-bench/picpak_family.bin)
+  long            rounds (6 min)   erased (5 min, reads the flash)   keep, page (1 min each, need Playwright)   drift (15 min)   full (4 min)
+  long, bench     hangs (7 min)   endless (11 min)   damaged (2 min)   shortwakes (4 min, reads the flash)
+
+rounds, full, damaged and shortwakes need a frame without photos: tests/owner.py takes the owner's away before and puts them back afterwards.
 
 Every part puts back what it changed, also when it fails: its own photos are deleted; order, settings and the time zone with its clock
 changes are restored; then all of it, and every byte of the photos that were there, is compared with the state before.
-PICPAK_ALSO=FILE: another program that may be on the frame, for example of an earlier version. "full" and the test of "delete everything" run only on a frame without photos."""
+PICPAK_ALSO=FILE: another program that may be on the frame, for example of an earlier version. "Delete everything" is tested only on a frame without photos."""
 import hashlib, json, os, random, struct, subprocess, sys, tempfile, time, zlib
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -39,6 +42,14 @@ def refuses(p, status, typ, payload, what):
         return check(e.status == status, "%s refused (%s)" % (what, e))
     check(False, what + " was accepted")
 
+def zone_at(zone, now):
+    """what a time zone as in INFO, [minutes, UTC seconds, minutes, ...], means from `now` on: (minutes, clock changes to come)"""
+    off, later = zone[0], []
+    for at, then in zip(zone[1::2], zone[2::2]):
+        if at <= now: off = then
+        else: later.append((at, then))
+    return off, later
+
 def pattern(kind):
     """packed frames, bottom row first"""
     rows = []
@@ -59,7 +70,7 @@ class Frame:
         check(i["mac"] == ttycheck.ALLOWED_MAC, "MAC is the test unit")
         check(i["store"] == "ok" and i["settings_ok"] and i["update"] == "confirmed", "photo memory and settings in order, version confirmed")
         self.before, self.set, self.mine = self.p.list(), {k: i[k] for k in SETTINGS}, []
-        self.shown, self.zone = i["shown"], i.get("zone")             # version 1.1 does not tell its time zone
+        self.shown, self.zone = i["shown"], i.get("zone")             # version 1.1 does not tell its time zone: then it cannot be put back or compared
         self.data = {x["id"]: self.p.read(x["id"]) for x in self.before}
         return self
 
@@ -94,6 +105,17 @@ class Frame:
         self.p = pp_session.connect()
         return self.p.info()
 
+    def series(self, kind, comeback, more, takes):
+        """1 + more starts as on battery, whatever causes them (timer, crash), takes = seconds for all of them: [(reason, ms awake, refreshes begun, slept in order)]"""
+        self.p.wait_idle(); self.p.test(27)
+        self.p.test(10, kind, comeback, 0, more); self.p.close(); time.sleep(takes); t = time.time()
+        while True:
+            self.again(60); h = self.p.test(27)
+            if len(h) > more or time.time() - t > 300: break
+            self.p.close(); time.sleep(5)           # still in the middle of it: a look at INFO does not disturb a simulated period
+        check(len(h) == more + 1, "%d waking periods as on battery: %s" % (more + 1, h))
+        return [(("reset", "button", "timer", "release")[a], b, c, bool(d)) for a, b, c, d in h]
+
     def run(self, kind, comeback=5, hold=0, takes=3):
         """one waking period as on battery, takes = seconds it should need at most; returns INFO and the frame's log after the
         timer has brought it back. The port stays closed meanwhile, so that nothing here can keep the frame awake."""
@@ -115,7 +137,7 @@ class Frame:
                 except (OSError, TimeoutError): time.sleep(15)
             if self.p.info()["safe_mode"]: self.p.reboot(); time.sleep(1.5); self.again()
             if self.p.info().get("bench"):
-                for off in ((5, 0, 0), (14, 0), (16, 1, 0), (17, 0, 0), (19, 0)): self.p.test(*off)
+                for off in ((5, 0, 0), (14, 0), (16, 1, 0), (17, 0, 0), (19, 0), (20, 0), (21, 0, 0), (22, 0), (23, 0, 0), (26, 0, 0, 0)): self.p.test(*off)
             self.p.wait_idle()
             here = {x["id"] for x in self.p.list()}
             for n in self.mine:
@@ -123,14 +145,14 @@ class Frame:
             old = [x["id"] for x in self.before]
             if old: self.p.reorder(old)
             i = self.p.settings(**{k: v for k, v in self.set.items()})
-            self.p.set_time(zone=self.zone if self.zone and len(self.zone) > 1 else None)
+            self.p.set_time(zone=self.zone)
             if old and self.shown in old: self.p.show(self.shown)
             self.p.wait_idle()
             now = self.p.list()
-            i = self.p.info(); passed = lambda z: [z[0]] + [v for c in zip(z[1::2], z[2::2]) if c[0] > time.time() for v in c]
-            zone = not self.zone or len(self.zone) == 1 or passed(i["zone"]) == passed(self.zone)
+            i = self.p.info(); t = time.time()
+            zone = self.zone is None or zone_at(i["zone"], t) == zone_at(self.zone, t)
             check(now == self.before and {k: i[k] for k in SETTINGS} == self.set and zone and all(self.p.read(n) == d for n, d in self.data.items()),
-                  "left as found: %d photos, their order and every byte, the settings and the time zone" % len(now))
+                  "left as found: %d photos, their order and every byte, the settings and the time zone%s" % (len(now), "" if self.zone else " (UNVERIFIED: this version does not tell it, now this computer's)"))
         finally:
             self.p.close()
         return False
@@ -158,11 +180,11 @@ def release():
     with Frame() as f:
         i = f.info()
         check("bench" not in i, "not a bench program")
-        for what in (*range(1, 20),):
+        for what in range(1, 28):
             try: f.request(0x7E, TOKEN + bytes([what]) + struct.pack("<I", 1)); check(False, "test command %d accepted" % what)
             except picpak.FrameError as e:
                 if e.status != 2: check(False, "test command %d: %s" % (what, e))
-        check(f.info()["uptime_s"] >= i["uptime_s"], "all 19 test commands with the right token: unknown command, and the frame runs on")
+        check(f.info()["uptime_s"] >= i["uptime_s"], "all 27 test commands with the right token: unknown command, and the frame runs on")
 
 
 def storage():
@@ -361,7 +383,7 @@ def doubts():
         check(not i["panel"]["ok"] and i["shown"] == 0 and i["pending"] == b, "the panel reports a failed refresh: what is on the screen counts as unknown, and the photo is still to be drawn")
         i = f.wait_idle(90); check(i["shown"] == b and i["panel"]["ok"], "drawn at the next try, %.0f s later" % (time.time() - t))
 
-        f.test(16, 2); f.show(a); t = time.time(); time.sleep(60); i = f.info()
+        f.test(20, 1); f.show(a); t = time.time(); time.sleep(60); i = f.info()
         check(i["busy"] and i["shown"] == b, "the panel never answers: after 60 s the frame still answers and does not call the photo shown")
         while i["reset"] != "crash" and time.time() - t < 110:
             try: i = f.again(20)
@@ -372,7 +394,7 @@ def doubts():
 
         # power cut (restart) at the n-th access to the list of photos, 50, 500 and 5000 us after it began
         ids, cuts, new = [x["id"] for x in want], 0, 0
-        for n in (1, 2):
+        for n in (1, 2, 3, 4):                               # erase and write the first copy, erase and write the second one
             for us in (50, 500, 5000):
                 was = [x["id"] for x in f.list()]; turned = was[::-1]; f.test(17, n, us)
                 try: f.reorder(turned)
@@ -380,7 +402,7 @@ def doubts():
                 time.sleep(1.2); i = f.again(); f.test(17, 0, 0); f.wait_idle(); now = [x["id"] for x in f.list()]
                 if now not in (was, turned) or i["store"] != "ok" or not whole(): check(False, "cut at access %d, %d us: %s" % (n, us, now))
                 cuts += i["uptime_s"] < 8; new += now == turned
-        check(cuts == 6, "6 restarts while the list of photos was written: afterwards the old order (%d times) or the new one (%d), every photo whole" % (6 - new, new))
+        check(cuts == 12, "12 restarts while the list of photos was written: afterwards the old order (%d times) or the new one (%d), every photo whole" % (12 - new, new))
         f.test(17, 1, 0); refuses(f, 6, 0x31, struct.pack("<%dI" % len(ids), *ids[::-1] if [x["id"] for x in f.list()] == ids else ids), "a new order that could not be written")
         t = time.time()
         while f.info()["store"] != "ok" and time.time() - t < 20: time.sleep(0.3)
