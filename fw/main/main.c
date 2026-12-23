@@ -286,7 +286,8 @@ void app_main(void)
         bool undecided = waiting && !seen;
 
         // A version on trial leaves the button's events in the queue until it is confirmed.
-        button_event_t b = s_started || (s_confirmed && !store_works()) ? input_get(0) : BTN_NONE;
+        bool asked = s_started || (s_confirmed && !store_works());
+        button_event_t b = asked ? input_get(0) : BTN_NONE;
         if (b != BTN_NONE) { s_no_power = false; last_person = up_ms(); }
         if (b == BTN_SHORT) { presses++; press_ms = up_ms(); }
         else if (b == BTN_LONG && connect_press) { presses++; press_ms = up_ms(); }   // same purpose, just held longer
@@ -338,10 +339,11 @@ void app_main(void)
         bool unrecorded = s_show.running && (display_busy() || up_ms() - s_over_ms < RECORD_MS);
         bool to_draw = may_draw && !s_no_power && s_show.rq != RQ_NONE;
         bool too_long = !display_busy() && up_ms() - (last_person > last_host ? last_person : last_host) > AWAKE_MAX_MS;
-        if (!host && !waiting && (too_long || (!unrecorded && !to_draw && !presses && !input_button_down()))) {
+        bool quiet = asked ? input_idle() : !input_button_down();       // a press nobody has looked at yet is something to do
+        if (!host && !waiting && (too_long || (!unrecorded && !to_draw && !presses && quiet))) {
             // Nothing else to do for a version on trial: decide now. It stays and goes on, or does not come back.
             if (!s_confirmed) s_confirmed = guard_confirm_update(health, up_ms(), true);
-            else go_to_sleep();
+            else if (asked) go_to_sleep();
         }
     }
 }

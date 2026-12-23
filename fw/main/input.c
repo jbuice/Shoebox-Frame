@@ -16,6 +16,7 @@
 static QueueHandle_t s_q;
 static SemaphoreHandle_t s_led;
 static volatile bool s_down, s_stuck;
+static volatile bool s_release;     // it was let go, and the event about that is not in the queue yet
 static volatile bool s_want;        // somebody waits for a measurement
 static volatile int s_got;
 
@@ -35,6 +36,7 @@ static void task(void *arg)
         if (d != s_down) {
             if (++same < DEBOUNCE) continue;
             same = 0;
+            s_release = !d;          // before s_down: nobody may find "not pressed" and no event
             s_down = d;
             if (d) {
                 since = now_ms();
@@ -48,6 +50,7 @@ static void task(void *arg)
                     push(held >= BTN_VERY_LONG_MS ? BTN_VERY_LONG : held >= BTN_LONG_MS ? BTN_LONG : BTN_SHORT);
                 }
                 s_stuck = false;
+                s_release = false;
             }
             continue;
         }
@@ -102,6 +105,8 @@ button_event_t input_get(TickType_t wait)
 }
 
 bool input_button_down(void) { return s_down && !s_stuck; }
+// The order counts: down, let go, event in the queue.
+bool input_idle(void) { return !input_button_down() && !s_release && !uxQueueMessagesWaiting(s_q); }
 bool input_button_stuck(void) { return s_stuck; }
 
 void led_blink(int times)
