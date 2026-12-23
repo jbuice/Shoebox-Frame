@@ -193,7 +193,7 @@ uint32_t esp_get_minimum_free_heap_size(void) { return 100000; }
 uint32_t esp_get_free_heap_size(void) { return 100000; }
 esp_err_t esp_efuse_mac_get_default(uint8_t *mac) { memcpy(mac, "\x90\x64\x9B\x5B\xC6\xA0", 6); return ESP_OK; }
 uint32_t esp_random(void) { return (uint32_t)rand() << 16 ^ (uint32_t)rand(); }
-const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { "0.0.0", "picpak_family" }; return &d; }
+const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { FW_VERSION, "picpak_family" }; return &d; }
 int esp_app_get_elf_sha256(char *dst, size_t size) { snprintf(dst, size, "%s", "0123456789abcdef"); return (int)strlen(dst); }
 const char *esp_err_to_name(esp_err_t e) { static char t[16]; snprintf(t, sizeof t, "error 0x%x", (unsigned)e); return t; }
 

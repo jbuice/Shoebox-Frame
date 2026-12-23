@@ -34,6 +34,10 @@ go simulated-device-1.txt     python3 tests/simulated.py storage schedule panel 
 go simulated-device-2.txt     python3 tests/simulated.py wake lowbatt stuck crash sleep full erased
 go simulated-device-3.txt     python3 tests/simulated.py rounds
 go simulated-device-4.txt     python3 tests/simulated.py -release release storage schedule panel offscreen rounds
+go simulated-device-5.txt     python3 tests/simulated.py gate miss arming hangs damaged
+go simulated-device-6.txt     python3 tests/simulated.py endless shortwakes
+go page-on-board.txt          env PY="$PWD/tests/simulated_bridge.py" node web/test/browser/device.mjs photos
+go migration.txt              tests/migration.sh
 go board-stories.txt          stories
 go host-tests.txt             bash fw/test/run.sh
 jobs_done; rc=$?

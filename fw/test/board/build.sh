@@ -19,6 +19,6 @@ for f in "$MAIN"/*.c; do
   n=$(basename "$f" .c); [ "$n" = bench ] && [ -z "$bench" ] && continue
   job limited gcc -std=gnu11 $S -Wall -Wno-unused-parameter -include "$T/inc/esp_attr.h" $I -I"$MAIN" "$@" -c "$f" -o "$T/fw_$n.o"
 done
-job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I "$@" -c board.c -o "$T/board.o"
+job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I "$@" -DFW_VERSION="\"$(cat "$MAIN/../version.txt")\"" -c board.c -o "$T/board.o"
 job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I "$@" -c ${STORY:-test_board.c} -o "$T/story.o"
 jobs_done && limited g++ $S "$T"/*.o "$NVS" -o "$OUT"

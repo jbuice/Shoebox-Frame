@@ -23,6 +23,8 @@ web/test/browser/run.sh             page in Chromium with simulated frames, no h
 fw/test/run.sh                      host tests of the firmware, with address and undefined-behaviour checks
 fw/test/board/build.sh OUT          the simulated board: OUT runs all stories, OUT NAME one of them
 tests/simulated.py [PART ...]       tests/device.py on the simulated board
+tests/migration.sh [COMMIT]         an update from an older version, in the middle of a round, on the simulated board
+PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the page in Chromium with the firmware on the simulated board
 tests/on_old_code.sh [PART ...]     the reviews' findings on the old and the new code
 ```
 **Memory.** All scripts that start compilers or simulations share the limits in `fw/test/limits.sh`: at most 8 at a time in one script (`PICPAK_JOBS`), 3 GB of addresses
@@ -66,7 +68,8 @@ flash chip, panel, battery, button, USB plug, clock and deep sleep. Time is simu
 - `test_chance.c`: random lives of a frame, with several faults at once. `chance FROM TO` runs these seeds, `-only KINDS` allows only some kinds of trouble, `-v` tells
   what happens. At every step the program checks the rules: no photo again before the others, nothing lost, nothing deleted that comes back, no high voltage without
   an end, no more than so many seconds awake. Every failure names its seed, and the same seed gives the same life.
-- `serve.c` with `tests/simulated.py`: the same board behind a simulated serial port, so that the tests for the frame and the bench program can be tried without the frame.
+- `serve.c` with `tests/simboard.py`: the same board behind a simulated serial port. So the tests for the frame and the bench program can be tried without the frame
+  (`tests/simulated.py`), and the page in a real browser can talk to the real firmware (`tests/simulated_bridge.py`, in the place of `tools/bridge.py`).
 
 It proves nothing about the hardware: its results never count as device evidence. The model of the panel, the flash chip and ESP-IDF is only as good as what is known about them.
 

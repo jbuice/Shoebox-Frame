@@ -6,12 +6,15 @@ const HELP = `The page in a real browser, connected to the real test unit (tools
   device.mjs cycle BACKUP.bin --erase-everything-on-the-frame
       original software back, copy of it, installation, all through the page. Only on a frame without photos: they would be lost.
       The bridge ignores the page's restart signal after the restoration, because the original software would switch USB off after a few
-      seconds and only its button brings it back. That it really starts is shown elsewhere (tools/ppflash.mjs bootlog).`;
+      seconds and only its button brings it back. That it really starts is shown elsewhere (tools/ppflash.mjs bootlog).
+Without a frame, against the whole firmware on the simulated board: PY=tests/simulated_bridge.py device.mjs photos`;
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { openPage, realSerial, photosOnTheWire, fixture, at, check, log } from './common.mjs';
 const [part, file, ok] = process.argv.slice(2); let bridge;
 if (!['photos', 'read', 'update', 'cycle'].includes(part) || (part === 'cycle' && ok !== '--erase-everything-on-the-frame')) { console.log(HELP); process.exit(2); }
+process.umask(0o077);                                    // copies and pictures of the page show what is on the frame: only this user may read them
+const SIMULATED = !!process.env.PY?.includes('simulated'); if (SIMULATED) log('SIMULATED BOARD, no hardware');
 log('page SHA-256', createHash('sha256').update(readFileSync(process.env.PAGE || at('../../picpak.html'))).digest('hex'), new Date().toISOString());
 const { browser, page, requests, errors } = await openPage(async p => { bridge = await realSerial(p); });
 const text = s => page.textContent(s), idle = () => page.waitForFunction(() => !document.querySelector('#gallery')?.textContent.includes('Being drawn'), null, { timeout: 60000 });
@@ -74,5 +77,5 @@ try {
     await says('Installed|went back|safe mode|not finished|not been seen|failed', 300000); check((await notice()).startsWith('Installed.'), 'installed, running and confirmed after ' + minutes(t) + ': ' + await notice() + ' ' + await text('#status-text'));
   }
   check(requests.every(u => u.startsWith('file://')), 'no network requests'); check(!errors.length, 'no script errors ' + errors.join());
-  console.log('PAGE WITH REAL FRAME: PASSED (' + part + ')');
+  console.log(`PAGE WITH ${SIMULATED ? 'THE SIMULATED BOARD, no hardware' : 'REAL FRAME'}: PASSED (${part})`);
 } catch (e) { log('notice:', await text('#notice span').catch(() => '')); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT }).catch(() => {}); throw e; } finally { await browser.close(); bridge?.stop(); }
