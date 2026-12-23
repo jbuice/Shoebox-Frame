@@ -12,13 +12,13 @@
 #define BENCH 1
 void bench_boot(wake_t *why);             // may turn this start into a simulated one, as on battery
 bool bench_battery(void);                 // behave as if no computer were connected
-bool bench_button(void);                  // the simulated finger
+bool bench_button(void);                  // the simulated finger, held once or pressing again and again
 int bench_adc(int real_mv);               // simulated battery voltage, -1 = measurement fails
 bool bench_nvs_fails(bool write);
 bool bench_ota_fails(void);               // the question whether this version is on trial
 bool bench_read_fails(uint32_t off, uint32_t len);     // called for every read of the photo store
 bool bench_write_fails(uint32_t off);     // called for every write and erase there; may restart the chip instead, in the middle of it
-int bench_panel(void);                    // 0 = normal, 1 = the refresh reports an error, 2 = the panel task never comes back
+int bench_panel(void);                    // called once per refresh. 0 = normal, 1 = it reports an error, 2 = it never comes back
 uint64_t bench_due(uint64_t due_us);      // a simulated battery run always ends with a timer, or nobody could get the frame back
 bool bench_arm_fails(bool timer);         // switching on a wake-up source reports an error: the timer, or the button
 void bench_last_chance(void);             // right before deep sleep: on the bench a timer runs in any case, whatever the program believes
