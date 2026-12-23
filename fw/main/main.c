@@ -115,6 +115,7 @@ int32_t app_next_change_s(void)
 // or a restart does not move the next automatic change.
 void app_plan_change(bool fresh)
 {
+    P.guessed = !settings_loaded();
     P.due_us = next_change(sleep_now_us(), fresh ? 0 : P.due_us, g_settings.interval_s, g_settings.daily_min, time(NULL), &g_settings.local);
 }
 
@@ -254,6 +255,7 @@ static void erase_some(void)
     if (!st_has_work(&g_store) || input_battery_now() < BATT_CRITICAL_MV) return;
     for (uint32_t t = up_ms(); st_has_work(&g_store) && input_idle() && up_ms() - t < bench_scrub_ms(SCRUB_MS);) {
         esp_task_wdt_reset();
+        vTaskDelay(1);                           // the idle task has a watchdog as well
         if (st_scrub_step(&g_store)) break;
     }
     if (st_checkpoint(&g_store)) ESP_LOGE(TAG, "what has been erased cannot be written down");
@@ -359,7 +361,7 @@ void app_main(void)
     }
     bool due = s_wake == WAKE_TIMER && (bench_battery() || (P.due_us && P.due_us <= sleep_now_us() + 500000));      // otherwise it is a retry
     if (due) P.planned = true;
-    if (!planned || !P.due_us != !g_settings.interval_s) app_plan_change(true);
+    if (!planned || (settings_loaded() && (P.guessed || !P.due_us != !g_settings.interval_s))) app_plan_change(true);
     else if (due) app_plan_change(false);
 
     // On battery there is nothing to wait for: draw and sleep. Only while the data lines show that a computer is there does
@@ -408,7 +410,7 @@ void app_main(void)
         if (!settings_loaded() && up_ms() - tried > 5000) {
             tried = up_ms();
             settings_retry();
-            if (settings_loaded()) app_plan_change(true);
+            if (settings_loaded() && (P.guessed || !P.due_us != !g_settings.interval_s)) app_plan_change(true);
         }
         health.store = store_works();
         health.settings = settings_ok();

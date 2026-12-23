@@ -237,13 +237,22 @@ static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
     }
     return ESP_OK;
 }
+// ESP-IDF's driver counts how long the flash has kept everybody else from running. Before a command that would make it more than 20 ms it waits for one tick.
+static uint64_t fl_from, fl_to;
+static void fl_command(uint64_t us)
+{
+    if (W->now >= fl_to + 1000) fl_from = W->now;
+    else if (W->now >= fl_from + 20000) { vTaskDelay(1); fl_from = W->now; }
+    work(us);
+    fl_to = W->now;
+}
 static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
     for (uint32_t o = 0; o < n;) {
         uint32_t k = 256 - (at + o) % 256; if (k > n - o) k = n - o;
         for (uint32_t i = 0; i < k / 2; i++) W->flash[at + o + i] &= b[o + i];       // a power cut leaves half of it
-        work(600);
+        fl_command(600);
         for (uint32_t i = k / 2; i < k; i++) W->flash[at + o + i] &= b[o + i];
         o += k;
     }
@@ -255,7 +264,7 @@ static esp_err_t fl_erase(uint32_t at, uint32_t n)
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
     for (uint32_t s = at; s < at + n; s += 4096) {
         for (int i = 0; i < 4096; i++) W->flash[s + i] |= (uint8_t)rand();
-        work(35000);
+        fl_command(35000);
         memset(W->flash + s, 0xFF, 4096);
         W->wear[s / 4096]++; W->erased++;
     }

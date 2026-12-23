@@ -3,7 +3,7 @@
 # Part of on_old_code.sh. The same stories run on the program of version 1.2.0 and on the present one.
 board3() {
   local STORIES=("hang|S3 the panel hangs at every drawing" "crash|S3 a crash at any time after every start" "timer|S3 the timer cannot be switched on" "nowake|S3 neither the timer nor the button can be switched on"
-    "unreadable|S4 A3 a photo that cannot be read for hours is not used up" "refused|S5 commands to a version that is not confirmed" "trial|S5 half a second of health before a version stays"
+    "defaults|S5 the settings cannot be read for half a day" "unreadable|S4 A3 a photo that cannot be read for hours is not used up" "refused|S5 commands to a version that is not confirmed" "trial|S5 half a second of health before a version stays"
     "bit|S5 one wrong bit in the settings storage" "erase|S7 deleted photos are erased in short waking periods" "lost|S2 the newest list of photos is damaged, all copies of it"
     "impatient|A2 presses while the frame sleeps lightly" "fidget|A2 the button is pressed all the time") s n
   bash fw/test/board/build.sh "$T/board_old" "$T/r2/fw/main" > "$T/cc.log" 2>&1 && bash fw/test/board/build.sh "$T/board_new" >> "$T/cc.log" 2>&1 || { cat "$T/cc.log"; exit 1; }

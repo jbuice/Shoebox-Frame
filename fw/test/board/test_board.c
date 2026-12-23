@@ -30,6 +30,12 @@ static void and_look(uint64_t at) { plug(at - 20 * SEC, at + 300 * SEC, COMPUTER
 static void looked(void) { EXPECT(W->step == 1000, "the frame did not answer the computer at the end"); }
 static void hang(int part)
 {
+    if (part == 2) {                             // the light sleep during a drawing has to end by itself: nothing else watches the panel then
+        begin(3, "interval=3600"); W->busy_from = W->arm_from = ALONE + 1800 * SEC; W->busy_to = W->arm_to = DAY; run(2 * DAY); sound();
+        sum_t s = sum(ALONE, 2 * DAY); report("the panel stays busy, and the timer cannot be switched on either", s);
+        EXPECT(s.longest < 180 && s.awake / s.days < 600, "awake for %.0f s at a time, %.0f s a day", s.longest, s.awake / s.days);
+        return;
+    }
     if (part) {
         begin(3, "interval=3600"); W->busy_from = ALONE; W->busy_to = 100 * DAY; run(10 * DAY); sound();
         sum_t b = sum(DAY, 10 * DAY); report("the panel stays busy for good: after the first day", b);
@@ -73,6 +79,15 @@ static void unreadable(int part)
     begin(3, "interval=3600"); W->bad_photo = photo_number(3); W->bad_from = ALONE; W->bad_to = 4 * HOUR + ALONE; run(DAY); sound();
     report("one of three photos cannot be read for four hours", sum(ALONE, DAY));
     rounds_complete(ALONE, 3);
+}
+
+// The settings cannot be read for twelve hours. What is planned with the defaults meanwhile ends with that: afterwards the owner's choice counts again
+static void defaults(int part)
+{
+    begin(3, part ? "interval=0" : "interval=7200"); W->cfg_from = 3 * HOUR; W->cfg_to = 15 * HOUR; press(6 * HOUR, 200000); press(16 * HOUR, 200000); run(3 * DAY); sound();
+    sum_t a = sum(16 * HOUR, 3 * DAY); report(part ? "settings unreadable for twelve hours, rotation off" : "settings unreadable for twelve hours, a new picture every two hours", a);
+    int before = pictures(3 * HOUR, 16 * HOUR), n = pictures(16 * HOUR, 3 * DAY);
+    EXPECT(part ? before == 1 && n == 1 : n >= 27 && n <= 29, "%d pictures while they were unreadable, %d from then on", before, n);
 }
 
 static char where[120];
@@ -132,7 +147,14 @@ static void impatient(int part)
 // Neither the timer nor the button can be armed. A deep sleep would be for ever then. It waits for the button in light sleep; a press brings it back when that is over
 static void nowake(int part)
 {
-    (void)part;
+    if (part) {                                  // the button alone: the planned changes go on all the time
+        begin(3, "interval=3600"); W->pin_from = ALONE - 100 * SEC; W->pin_to = 3 * DAY; run(5 * DAY); sound();
+        sum_t s = sum(ALONE, 5 * DAY); report("the button cannot be switched on for the wake-up for three days", s);
+        EXPECT(s.crashes <= 1 && s.longest < 20, "%d crashes, awake for %.1f s", s.crashes, s.longest);
+        EXPECT(pictures(ALONE, 5 * DAY) >= 118, "%d pictures in 5 days", pictures(ALONE, 5 * DAY));
+        rounds_complete(ALONE, 3);
+        return;
+    }
     begin(3, "interval=3600"); W->arm_from = W->pin_from = ALONE - 100 * SEC; W->arm_to = W->pin_to = 3 * DAY; press(DAY, 200000); press(2 * DAY, 200000); press(3 * DAY + HOUR, 200000); run(5 * DAY); sound();
     sum_t a = sum(ALONE, 3 * DAY), b = sum(4 * DAY, 5 * DAY); report("nothing can be armed for three days, two presses", a); report("... the second day after that", b);
     EXPECT((a.awake - a.light) / a.days < 300 && a.mah < 15, "not even in light sleep for %.0f s a day, %.1f mAh", (a.awake - a.light) / a.days, a.mah);
@@ -285,7 +307,7 @@ static void lost(int part)
 }
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
-    { "rotation", rotation, 2 }, { "hang", hang, 2 }, { "timer", timer, 2 }, { "nowake", nowake, 1 }, { "crash", crash, 7 }, { "unreadable", unreadable, 1 }, { "erase", erase, 2 },
+    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 7 }, { "unreadable", unreadable, 1 }, { "erase", erase, 2 },
     { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "refused", refused, 2 },
     { "lost", lost, 1 }, { "bit", bit, 8 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])

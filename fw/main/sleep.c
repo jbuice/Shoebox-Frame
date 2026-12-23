@@ -36,7 +36,8 @@ static RTC_DATA_ATTR bool s_await_release, s_was_stuck;       // the button was 
 static RTC_DATA_ATTR bool s_in_order;                         // set as the very last thing before a deep sleep; no other kind of restart leaves it set
 // The clock goes on over a crash, so what belongs to it has to as well. fix_us: sum of all corrections, see clock_core.h
 #define SLEEP_MAGIC 0x534C5031u
-static RTC_NOINIT_ATTR struct { uint32_t magic, arm_fails; uint64_t seen_us; int64_t fix_us; uint32_t check; } K;
+// fails: sleeps in a row for which the button, or the timer, could not be switched on
+static RTC_NOINIT_ATTR struct { uint32_t magic, fails[2]; uint64_t seen_us; int64_t fix_us; uint32_t check; } K;
 static bool s_slept_in_order;
 static uint32_t s_light_ms;
 static uint8_t s_draws;
@@ -76,6 +77,8 @@ static void RTC_IRAM_ATTR wake_stub(void)
     s_info.check_us = (esp_cpu_get_cycle_count() - c0) / esp_rom_get_cpu_ticks_per_us();
 }
 
+static uint32_t arm_fails(void) { return K.fails[0] > K.fails[1] ? K.fails[0] : K.fails[1]; }
+
 void sleep_init(void)
 {
     esp_reset_reason_t r = esp_reset_reason();
@@ -98,11 +101,10 @@ void sleep_init(void)
         gettimeofday(&t, NULL);
         int64_t us = t.tv_sec * 1000000LL + t.tv_usec + fix;
         settimeofday(&(struct timeval){ .tv_sec = us / 1000000, .tv_usec = us % 1000000 }, NULL);
-        if (s_why == WAKE_TIMER) K.arm_fails = 0;         // it can be switched on, and it works
     }
     K.seen_us = now;
     KEPT_SEAL(K, SLEEP_MAGIC);
-    s_info.arm_fails = K.arm_fails;
+    s_info.arm_fails = arm_fails();
 }
 
 wake_t sleep_wake_reason(void) { return s_why; }
@@ -143,12 +145,12 @@ static bool light(void)                         // false = the chip has refused 
 
 void sleep_light(int pin)
 {
-    // While the button is down the chip stays awake: somebody has to see how long, or three short presses look like a long one.
-    if (!input_idle()) { vTaskDelay(pdMS_TO_TICKS(10)); return; }
+    // While the button is down the chip stays awake: somebody has to see how long, or three short presses look like a long one. Without the timer it stays
+    // awake too: if the panel hangs nothing else would end the light sleep, and all watchdogs stand still in it.
+    if (!input_idle() || bench_arm_fails(true) || esp_sleep_enable_timer_wakeup(1000000)) { vTaskDelay(pdMS_TO_TICKS(10)); return; }
     gpio_wakeup_enable(pin, GPIO_INTR_HIGH_LEVEL);
     if (!input_button_stuck()) gpio_wakeup_enable(PIN_BUTTON, GPIO_INTR_LOW_LEVEL);
     esp_sleep_enable_gpio_wakeup();
-    esp_sleep_enable_timer_wakeup(1000000);
     light();
     gpio_wakeup_disable(PIN_BUTTON);
     gpio_wakeup_disable(pin);
@@ -174,7 +176,8 @@ void sleep_until_pressed(void)
 static bool arm(bool timer, uint64_t us, esp_deepsleep_gpio_wake_up_mode_t level)
 {
     for (int i = 0; i < 2; i++)
-        if (!bench_arm_fails(timer) && !(timer ? esp_sleep_enable_timer_wakeup(us) : esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_BUTTON, level))) return true;
+        if (!bench_arm_fails(timer) && !(timer ? esp_sleep_enable_timer_wakeup(us) : esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_BUTTON, level))) { K.fails[timer] = 0; return true; }
+    K.fails[timer]++;
     ESP_LOGE("sleep", "the %s cannot be switched on for the wake-up", timer ? "timer" : "button");
     return false;
 }
@@ -199,11 +202,10 @@ void sleep_enter(uint64_t due_us, bool stuck, bool in_order)
     uint64_t us = wake_us > now ? timer_request_us(wake_us - now, rtc_clk_cal(RTC_CAL_RTC_MUX, 256), s_info.cal_cold) + 1000 : 0;
     bool timer = wake_us && arm(true, us > 20000 ? us : 20000, 0);     // never so short that it is over before the sleep begins
     s_info.wake_ok = button && (timer || !wake_us);
-    if (!s_info.wake_ok) K.arm_fails++;
-    else if (timer) K.arm_fails = 0;
     KEPT_SEAL(K, SLEEP_MAGIC);
-    s_info.arm_fails = K.arm_fails;
-    if (!s_info.wake_ok && K.arm_fails == 1) abort();
+    s_info.arm_fails = arm_fails();
+    // The first time in a row a restart may help. After that it sleeps with the one that works, however often: more restarts would only end in safe mode.
+    if ((!button && K.fails[0] == 1) || (wake_us && !timer && K.fails[1] == 1)) abort();
     if (!button && !timer) return;
     epd_pins_sleep();
     memmove(&s_info.log[1], &s_info.log[0], sizeof s_info.log - sizeof s_info.log[0]);
