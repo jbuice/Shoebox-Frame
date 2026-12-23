@@ -3,7 +3,7 @@
 """owner.py on the simulated board, as on the day when the test frame is back: a frame with somebody's photos and settings has version OLD. They are saved and taken away, the
 frame gets the present version, and everything is put back. The whole firmware of both versions runs; the frame is handed on in a file. No port is opened, nothing about hardware.
 usage: test_owner.py [COMMIT of OLD, default 4a006b4 = version 1.2.0]"""
-import os, runpy, subprocess, sys, tempfile
+import os, runpy, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, os.path.join(ROOT, "tools")); sys.path.insert(0, HERE)
 import simboard
@@ -30,8 +30,14 @@ def main(old):
         p.settings(**SETTINGS); ids = [x["id"] for x in p.list()]; p.reorder(ids[5:] + ids[:5]); p.show(ids[9]); i = p.wait_idle(120); was = state(p, i); assert i["shown"] == ids[9]; p.close()
         owner("save", folder); owner("empty", folder); assert simboard.stop() == 0
         del os.environ["MAIN"]; simboard.start(True); simboard.pretend(); p, i = connect(); print("== version %s, build %s" % (i["fw"], i["build"]), flush=True); assert i["photos"] == 0 and i["fw"] != "1.2.0", i
-        p.upload(os.urandom(30000), "of a test"); n = p.list()[0]["id"]; p.delete(n); p.settings(interval=0, name="Test"); p.close()      # what the tests do to it
+        p.upload(os.urandom(30000), "of a test"); n = p.list()[0]["id"]; p.delete(n); p.settings(interval=0, name="Test")      # what the tests do to it
+        for k in range(2): p.upload(os.urandom(30000), "of a test that failed")
+        p.close(); owner("tidy", folder); p, i = connect(); assert p.list() == [] and len(os.listdir(folder + "/left")) == 4, "not tidied up"; p.close()
         owner("restore", folder); p, i = connect(); assert state(p, i) == was, "not the same as before"; place = [x["id"] for x in p.list()].index(i["shown"]); assert was[0][place] == was[0][(9 - 5)], "another photo is on the screen"; p.close()
+        p.close(); refused = False
+        try: owner("forget", folder)
+        except Exception: refused = True
+        assert refused and os.path.exists(folder + "/left"), "forgotten, although there is something that nobody has looked at"; shutil.rmtree(folder + "/left")
         owner("forget", folder); assert not os.path.exists(folder) and simboard.stop() == 0
     print("THE OWNER'S PHOTOS ON THE SIMULATED BOARD, no hardware: PASSED (23 photos, order, settings and the photo on the screen, from the old version to the present one)")
 

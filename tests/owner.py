@@ -5,6 +5,7 @@
   owner.py save FOLDER       photos, their order, settings and time zone into a new folder that only this user can read; nothing on the frame changes.
                              FOLDER appears when the copy is complete and compared. If it is there already the frame has to be as it says
   owner.py empty FOLDER      delete the photos from the frame, but only if every one of them is in FOLDER
+  owner.py tidy FOLDER       the frame is to be empty again, whatever a test that failed has left on it: photos that are not in FOLDER are moved to FOLDER/left
   owner.py restore FOLDER    put everything back and compare every byte; can be repeated after an interruption. Photos on the frame that are not in FOLDER
                              (a test that failed has left them, or somebody has put them there since) are moved to FOLDER/left first
   owner.py forget FOLDER     delete FOLDER, but only if the frame has everything that is in it, and nothing is in FOLDER/left
@@ -81,6 +82,11 @@ def set_aside(p, d, left):
         p.delete(x["id"])
     log("%d photos that are not in the folder were on the frame; they are in FOLDER/left now" % len(left)); erased(p)
 
+def tidy(p, i, d):
+    j, pictures = load(d); here, found = on_frame(p, j, pictures); left = [x for x in here if x["id"] not in found.values()]
+    if left: set_aside(p, d, left)
+    empty(p, i, d)
+
 def restore(p, i, d):
     j, pictures = load(d); check(i["mac"] == j["mac"], "it is the same frame")
     here, found = on_frame(p, j, pictures); log("%d of %d photos are there already" % (len(found), len(j["photos"])))
@@ -109,7 +115,7 @@ def forget(p, i, d):
     os.rmdir(d); check(not os.path.exists(d), "the folder is gone; the frame has everything")
 
 if __name__ == "__main__":
-    jobs = {g.__name__: g for g in (save, empty, restore, forget)}
+    jobs = {g.__name__: g for g in (save, empty, tidy, restore, forget)}
     if len(sys.argv) != 3 or sys.argv[1] not in jobs: sys.exit(__doc__)
     p = pp_session.connect()
     try:

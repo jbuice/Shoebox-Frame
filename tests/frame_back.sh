@@ -15,9 +15,11 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 for f in "$STOCK" fw/build-bench/picpak_family.bin fw/build-bad/picpak_family.bin fw/prebuilt/picpak_family.bin web/picpak.html; do [ -f "$f" ] || { echo "missing: $f"; exit 1; }; done
 $PY tools/ttycheck.py || { echo "Plug it in and press its button once."; exit 1; }
 if [ "$FIRST" = give-back ]; then
-  $PY tests/interrupted.py ours "$STOCK" && node tools/ppflash.mjs update && $PY tests/owner.py restore "$OWNER"; exit
+  $PY tests/interrupted.py ours "$STOCK" && node tools/ppflash.mjs update && $PY tests/owner.py restore "$OWNER" || exit 1
+  echo "The frame can be used. To test again later: another folder for the photos (OWNER=...), and from step 1."; exit 0
 fi
-[ "$FIRST" -lt 3 ] || $PY tests/interrupted.py ours "$STOCK" || exit 1
+# After a step that failed: our software has to run, and the photos of that test must not be in the way of the next one
+[ "$FIRST" -lt 3 ] || { $PY tests/interrupted.py ours "$STOCK" && $PY tests/owner.py tidy "$OWNER"; } || exit 1
 git show 4a006b4:fw/prebuilt/picpak_family.bin > "$T/1.2.0.bin" || exit 1        # what is on it when it comes back
 mkdir -p "$OUT"
 
