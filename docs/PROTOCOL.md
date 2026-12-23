@@ -67,8 +67,9 @@ answer means is this:
 | none | nobody knows | keep the three numbers and ask with END, first of all, the next time this frame is seen: before looking at the free space, before sending anything |
 
 A photo with an unreadable header does not make later uploads impossible: the frame remembers which photos were there when an upload began, and they cannot be
-that one. Only when it had to answer 10 for these three numbers, UPLOAD_BEGIN with the same ones is refused with 10 as well. The last eight uploads are
-in the index itself, so they are found even if their photo cannot be read any more. The page keeps its open questions as long as it stays open.
+that one. Only when it had to answer 10 for these three numbers, UPLOAD_BEGIN with the same ones is refused with 10 as well (for the last four such
+answers since the start). The last eight uploads are in the index itself, so they are found even if their photo cannot be read any more. The page keeps its
+open questions in the browser, also after it has been closed. Before it sends, it compares with the photos in the list, whoever has sent those.
 
 **Deleting** first records in the index that the slot has to be erased, then marks its header and erases its 32 KiB, and reads them back.
 Only a slot that was found blank is free again. CLEAR writes one new, empty index and erases the slots afterwards. After a power cut the
@@ -91,18 +92,23 @@ SHOW answers at once; drawing takes about 19 s, during which all other commands 
 Button, timer and SHOW use the same round, which is kept in the photo index together with the list. `next` shows a photo that has not been
 shown in this round; when all have been shown, a new round begins, never with the photo that was shown last (if there are two or more).
 In order, a round follows the list; with `shuffle` every round is mixed anew by the chip's random numbers.
-- A photo counts as shown when the panel has confirmed the complete refresh and that has been recorded, whoever asked for it (also SHOW with an
-  id, and `previous`). A refresh that failed or was cut off does not count: the photo is drawn again.
+- A photo has had its turn when the panel has confirmed the complete refresh and that has been recorded, whoever asked for it: also with
+  SHOW and an id, or with `previous`. A refresh that failed or was cut off does not count: the photo is drawn again.
+- Showing a photo **on purpose** (an id, `previous`) that has had its turn already is always possible. It changes nothing in the round.
+- `previous` goes back in the photos shown last (up to 16), over restarts too. Where nothing older is known it takes the one before in the list.
 - Several `next` in a row before drawing begins look further ahead; the photos skipped stay in line and come in the same round.
-- An uploaded photo joins the running round, a deleted one leaves it, REORDER begins a new round with the first photo of the new list. Changing
-  `shuffle` mixes or sorts only the photos still to come.
-- `previous` goes back in the photos shown last (up to 16), over restarts too, and does not change the round.
+- An uploaded photo joins the running round, a deleted one leaves it. Changing `shuffle` mixes or sorts only the photos still to come.
+- REORDER, in order: a new round begins with the first photo of the new list. If that is the one shown last, this counts as its turn, and
+  the second one comes next: not showing a photo twice in a row goes first. With `shuffle` REORDER changes only the list, and the round goes on.
 - The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of
   a refresh and its record (well under a second), that photo is drawn once more.
-- A photo whose picture cannot be read keeps its turn: the others of the round go first, and the round stays open for it, also when it is the only one left.
-  Nothing is drawn in its place then, `pending` shows it, and it is tried again: with a computer after a minute or so, on battery at the next change. Only after three
-  separate occasions (a quarter of an hour apart, or in different waking periods) it is set aside: it stays in the list, INFO counts it in `unreadable`, and the
-  round no longer waits for it. It still gets one try in every round, and if it can be read then, it is a photo like any other again.
+- A photo whose picture **cannot be read** keeps its turn: the others of the round go first, and the round stays open for it, also when it is the only
+  one left. The screen stays as it is then, `pending` names the photo, and it is tried again: with a computer after 1, 5, then every 15 minutes, on battery at
+  the next change or after 15 minutes, 1 hour and 6 hours, whatever comes first. Only after three separate occasions (a quarter of an hour apart, or in different waking periods) it is
+  set aside: it stays in the list, INFO counts it in `unreadable`, and the round no longer waits for it. It still gets one try at the end of every round, and if it
+  can be read then, it is a photo like any other again.
+- If the screen **has to** change (a deleted photo is on it, the last refresh failed, or it shows the info page) and nothing that is due can be read, the
+  photo shown last that can be read comes back. That is not a turn, and what is due stays due. If no photo at all can be read, the info page comes.
 - If the panel does not end a refresh three times in a row (`stuck`), nothing is drawn by itself any more, only by the button or a command, until one succeeds.
 
 ### Settings
