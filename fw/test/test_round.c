@@ -20,6 +20,7 @@ static uint32_t recorded;                        // the last photo of which the 
 static uint32_t unrecorded;                      // drawn for the first time in this round, the record of that not written yet
 static long twice;                               // ... and never written, because the power failed in between: the photo has its turn again
 static int stuck;                                // drawings in a row that the panel did not end, not because of the power
+static bool ended;                               // it has ended one well, and that is not recorded yet
 static struct { uint32_t id, last; int times, starts, late; bool this_start; } ill[SLOTS];     // by slot: on how many separate occasions has the frame found this photo unreadable?
 static uint32_t beginning;                       // the next photo, about to be drawn, not known yet whether that has been recorded
 
@@ -132,6 +133,8 @@ static void boot(st_cut_t why)
     if (unrecorded && s.glass.draw == DRAW_RUNNING && s.glass.flight == unrecorded) { drop(had, &n_had, unrecorded); last_photo = recorded; twice++; }
     else if (unrecorded) recorded = unrecorded;
     unrecorded = 0;
+    if (ended && s.glass.draw == DRAW_IDLE) stuck = 0;
+    ended = false;
     sync_model();
     assert(st_draw_cut(&s, why) == ST_OK);
     show_settle(&w);
@@ -150,7 +153,7 @@ static void work(int mishap)
     for (int guard = 0; guard < 40; guard++) {
         if (dead) { alive(); mishap = 0; continue; }
         if (s.suspect) { assert(!budget || st_mount(&s, &s.f) == ST_OK); }
-        if (w.running) { if (!show_record(&w, now, true) && !dead) continue; if (w.running) continue; recorded = last_photo; unrecorded = 0; }
+        if (w.running) { if (!show_record(&w, now, true) && !dead) continue; if (w.running) continue; recorded = last_photo; unrecorded = 0; if (ended) stuck = 0; ended = false; }
         uint32_t id, whole = 0; st_how_t how;
         show_settle(&w);
         if ((int32_t)(now - w.not_before) < 0) return;
@@ -180,7 +183,7 @@ static void work(int mishap)
         if (mishap == 3) { mishap = 0; stuck++; crashes++; boot(CUT_CRASH); continue; }
         if (mishap == 2) { mishap = 0; stuck++; panel_failures++; show_ended(&w, false); now += 700000; continue; }
         drawn(id);
-        stuck = 0;
+        ended = true;
         show_ended(&w, true);
     }
     assert(!"the frame never comes to rest");
@@ -282,7 +285,7 @@ static void fresh(int n, bool shuffle)
     f.random = shuffle ? rolled : NULL;
     assert(!st_mount(&s, &f));
     show_init(&w, &s);
-    n_had = n_present = stuck = 0; panel = last_photo = recorded = now = 0;
+    n_had = n_present = stuck = 0; panel = last_photo = recorded = now = 0; ended = false;
     memset(ill, 0, sizeof ill);
     if (shuffle) assert(!st_set_shuffle(&s, true));
     for (int i = 0; i < n; i++) upload();

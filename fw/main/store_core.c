@@ -225,12 +225,20 @@ static int read_index(store_t *s, int i)
     return -1;
 }
 
-// s_rec holds something invalid. Was it a complete record of ours that got damaged? 0 = no, or its version. Bits of the first word may be wrong as well.
+// s_rec holds something invalid. Was it a complete record of ours that got damaged? 0 = no, or its version. Bits of the first word may be wrong as well, and one
+// of them makes another version of it: so first the question whether everything else is right.
 static int was_complete(void)
 {
+    uint32_t magic = s_rec.head[0];
     int v = 0;
-    for (int k = 1; k < 4; k++) if (bits(s_rec.head[0] ^ FORMAT[k].magic) < bits(s_rec.head[0] ^ FORMAT[v].magic)) v = k;
-    if (bits(s_rec.head[0] ^ FORMAT[v].magic) > 2) return 0;
+    for (int k = 0; k < 4; k++) {
+        if (bits(magic ^ FORMAT[k].magic) < bits(magic ^ FORMAT[v].magic)) v = k;
+        s_rec.head[0] = FORMAT[k].magic;
+        bool right = crc_fits(word(FORMAT[k].crc_at), crc32_update(0, &s_rec, FORMAT[k].crc_at)) == FITS;
+        s_rec.head[0] = magic;
+        if (right) return k + 1;
+    }
+    if (bits(magic ^ FORMAT[v].magic) > 2) return 0;
     return crc_fits(word(FORMAT[v].crc_at), crc32_update(0, &s_rec, FORMAT[v].crc_at)) == CUT_OFF ? 0 : v + 1;
 }
 
@@ -395,7 +403,8 @@ static st_err_t ring_in_order(store_t *s, int best)
         oldest = r->from;
         ok = holds(s, oldest, g, g);
         for (p = oldest; next_pair(s, p) != oldest && holds(s, next_pair(s, p), g, g);) p = next_pair(s, p);
-        s->fill = next_pair(s, p) != oldest;
+        // Finished only if it is in every sector: anything else there could be a list from before, which would count again beside the next record
+        for (int i = 0; i < ST_INDEX_SECTORS; i++) if (!(s->bad >> i / 2 & 1) && ((s->sick >> i & 1) || s->gen[i] != g)) s->fill = true;
         s->base = s->fill ? r->base : 0;
     } else {
         oldest = next_pair(s, p);

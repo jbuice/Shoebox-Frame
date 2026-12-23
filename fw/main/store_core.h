@@ -111,7 +111,7 @@ typedef struct {
     bool ready;                           // false: not mounted, every operation is refused
     bool suspect;                         // the last record may or may not have been written: mount again before anything else
     bool stale;                           // memory knows something harmless that the newest record does not (see st_scrub_step)
-    bool first;                           // there was no index, or an old one: nothing of ours has been written yet
+    bool first;                           // there was no index, or one of version 1.0 or 1.1: nothing of ours has been written yet
     bool shuffle;                         // the order in which rounds are made up
     uint16_t slots, count;
     uint16_t to_scrub;                    // slots that still have to be erased
