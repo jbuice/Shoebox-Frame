@@ -39,10 +39,10 @@ export function nvs(mac) {
   return Buffer.concat([page, Buffer.alloc(0x3F000, 0xFF)]);
 }
 /** 16 MiB of made-up original software. `active`: which half it runs from. `other`: is there one in the other half too, or its version. */
-export function stockImage({ mac = MAC, active = 0, other = true } = {}) {
+export function stockImage({ mac = MAC, active = 0, other = true, size = 60000 } = {}) {
   const f = Buffer.alloc(LIMIT, 0xFF); program('', '', 16000, 7).copy(f); STOCK_TABLE.copy(f, 0x8000); nvs(mac).copy(f, 0x9000);
   const seq = 3 - active; record(seq, 2).copy(f, 0x49000 + ((seq + 1) % 2) * S); if (other) record(seq - 1, 2).copy(f, 0x49000 + (seq % 2) * S);
-  program('PicPak', 'V9.9.' + active, 60000, 11).copy(f, SLOTS[active]); if (other) program('PicPak', other === true ? 'V9.9.' + (1 - active) : other, 50000, 12).copy(f, SLOTS[1 - active]);
+  program('PicPak', 'V9.9.' + active, size, 11).copy(f, SLOTS[active]); if (other) program('PicPak', other === true ? 'V9.9.' + (1 - active) : other, size - 10000, 12).copy(f, SLOTS[1 - active]);
   program('', '', 9000, 5).copy(f, 0x350000); program('', '', 9000, 6).copy(f, 0xF00000);      // some photos
   return f;
 }
@@ -59,7 +59,7 @@ export class SimFlash {
   remains(what, o, data) {
     const old = Buffer.from(this.b.subarray(o, o + S)), none = Buffer.alloc(S, 0xFF), part = n => { const c = Buffer.from(none); data.copy(c, 0, 0, n); return c; };
     const states = b => (RECORD(o) && !b.equals(none) ? [0, 1, 2, 3, 4, 5, 0xFFFFFFFF].map(state => { const c = Buffer.from(b); c.writeUInt32LE(state, 24); return c; }) : []);
-    if (what === 'write') { const all = part(data.length); return [part(data.length >> 1), none, part(16), ...states(all), all]; }
+    if (what === 'write') { const all = part(data.length); return [part(data.length >> 1), none, part(16), part(256), ...states(all), all]; }
     const damaged = Buffer.from(old); damaged.fill(0xA5, 100, 1500); if (RECORD(o)) damaged[0] |= 0x55; return [damaged, old, ...states(old), none];
   }
   _step(what, o, data) {
@@ -88,16 +88,17 @@ const active = f => { const [a, b] = [0, 1].map(s => look(f, s)), ok = r => !r.b
 /** Versions that begin like this are sound images that do not work: they crash at once and never say that they are all right. */
 export const DEAD = 'dead';
 /** One start of the chip, step by step like ESP-IDF's loader with rollback (bootloader_utility.c, bootloader_common_loader.c). Returns the
- *  program that was started, or null: nothing there. confirm(): what a program that works does (esp_ota_mark_app_valid_cancel_rollback). */
+ *  program that was started, or null: nothing there. confirm(): what a program that works does (esp_ota_mark_app_valid_cancel_rollback).
+ *  flash.known: a Map for a test that looks thousands of times and knows itself which programs have not changed since. */
 export function start(flash) {
-  const f = flash.b; if (!validProgram(f.subarray(0, 0x8000))) return null;
+  const f = flash.b, sound = (o, n) => { const k = flash.known; if (k?.has(o)) return k.get(o); const p = validProgram(f.subarray(o, o + n)); k?.set(o, p); return p; }; if (!sound(0, 0x8000)) return null;
   const t = f.subarray(0x8000, 0x8C00); let i = 0; while (i < 96 && t[32 * i] === 0xAA) i++; if (!i || t[32 * i] !== 0xEB || !md5(t.subarray(0, 32 * i)).equals(t.subarray(32 * i + 16, 32 * i + 32))) return null;
   for (const s of [0, 1]) if (look(f, s).state === 1) mark(f, s, 4);         // did not prove itself last time
   const both = [look(f, 0), look(f, 1)]; let first = 0, lost = false;
   if (both.every(r => r.bad)) lost = both.every(r => r.seq === 0xFFFFFFFF || !r.sum);
   else { const r = active(f); if (r) { first = r.slot; if (r.state === 0) mark(f, r.s, 1); } }
   for (const slot of [first, 1 - first]) {
-    const p = validProgram(f.subarray(SLOTS[slot], SLOTS[slot] + SLOT_SIZE)); if (!p) continue;
+    const p = sound(SLOTS[slot], SLOT_SIZE); if (!p) continue;
     if (lost) store(f, 0, record(slot + 1, 2));                              // the loader's own record: it vouches for whatever has just started
     return { ...p, slot, works: !p.version.startsWith(DEAD), confirm: () => { const r = active(f); if (r && r.state !== 2) mark(f, r.s, 2); } };
   }

@@ -85,7 +85,7 @@ export async function confirmedSlot(area, { whole = async () => true, damaged = 
   const good = use[0], other = all.find(r => r.sector !== good?.sector);
   for (const r of all) if (r.kind === 'record' && ![VALID, INVALID, ABORTED].includes(r.state) && await whole(r.slot)) {
     if (r.state === PENDING || (r.state === NEW && r.sector === good?.sector)) throw new Unclear('An update has not finished yet.', AGAIN);
-    no(`one of its two start records has the unknown state ${r.state}`, again);
+    no(r.state === NEW ? 'one of them was never tried' : `one of its two start records has the unknown state ${r.state}`, again);
   }
   if (all.every(r => r.kind !== 'record')) no('both start records are lost', again);          // the loader makes a new one at the next start
   if (!good) no(named ? 'the one that it should start is damaged' : 'no start record says that one of them has proved itself');
