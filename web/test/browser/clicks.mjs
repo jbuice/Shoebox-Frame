@@ -69,8 +69,17 @@ const TESTS = {
     const a = new SimFrame(A, stockImage({ mac: A })), image = stockImage({ mac: B }), b = new SimFrame(B, image), t = await on([a, b], { present: [0] }), { page } = t, says = async () => (await t.left()).includes(A) || (/waiting for the computer/.test(await t.notice()) && await page.isVisible('#notice'));
     await t.look(); check(!await t.left(), 'the page has it in hand: nothing to say'); await t.ctl.unplug(0); await page.waitForTimeout(300); check(await says(), 'unplugged while it waits: ' + await t.notice() + await t.left());
     await t.close(); await t.ctl.plug(1); await t.ctl.pick(1); await t.look(); check(await says(), 'another one is checked: ' + await t.left()); await page.setInputFiles('#sw-have', bin('b.bin', image)); await t.ready(); check(await says(), 'its copy is right: ' + await t.left());
-    await page.click('#sw-install'); await page.waitForSelector('#ask[open]'); await t.yes(); await said(t, /Installed/); check(await says() && !(await t.left()).includes(B), 'and it has our software: ' + await t.left()); await t.tab('photos'); check(await says(), 'on every page');
+    await page.click('#sw-install'); await page.waitForSelector('#ask[open]'); await t.yes(); await page.waitForSelector('#sw-progress:not([hidden])'); check((await t.left()).includes(A) && !(await t.left()).includes(B), 'while the other one is written, only the first one waits');
+    await said(t, /Installed/); check(await says() && !(await t.left()).includes(B), 'and it has our software: ' + await t.left()); await t.tab('photos'); check(await says(), 'on every page');
     await t.ctl.unplug(1); await t.ctl.plug(0); await t.ctl.pick(0); await t.close(); await t.look(); check(!await t.left(), 'in hand again'); await page.click('#sw-leave'); await said(t, /has started again/); check(!await says(), 'and started again: nothing left to say');
+  },
+  async 'the cable comes out while the page looks at the frame'(on) {
+    for (const [what, op] of [['its table is read', 0x0E], ['its memory is asked for', 0x0B]]) {
+      const f = new SimFrame(A, stockImage({ mac: A })), command = f.command.bind(f), t = await on([f]), { page } = t; let out = false; f.command = p => { if (!out && p[1] === op) { out = true; t.ctl.unplug(0); } return out ? [] : command(p); };
+      await t.software(); await page.click('#sw-check'); await t.choose(); await said(t, /cannot be reached/); check(out && f.loader && /waiting for the computer/.test(await t.notice()), `${what}: it stays in its loader, and the page says so`);
+      await t.close(); check((await t.left()).includes(A), 'the line about it stays: ' + await t.left()); await page.reload(); await page.waitForSelector('body[data-ready]'); check((await t.left()).includes(A), 'also when the page is opened again');
+      f.command = command; f.slip = []; await t.ctl.plug(0); await t.look(); await page.click('#sw-leave'); await said(t, /has started again/); check(!await t.left() && !f.loader, 'then it is started again, and nothing is left to say'); await page.context().browser().close();
+    }
   },
   async 'a check that is cancelled'(on) {
     const f = new SimFrame(A, ourImage(A)), t = await on([f]), { page } = t; await t.software(); await page.click('#sw-check'); await t.choose(); await page.waitForSelector('#sw-update:not([disabled])', { timeout: 60000 }); await t.wait(() => /photo/.test(document.querySelector('#status-text').textContent));

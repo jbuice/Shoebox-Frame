@@ -83,7 +83,7 @@ export class Flasher {
     if (l.chip.CHIP_NAME !== 'ESP32-C3') throw new WrongFrame(`This is not a PICPAK frame (chip: ${l.chip.CHIP_NAME}). Nothing was changed.`);
     const mac = await this.readMac();
     if (expect && mac !== expect) throw new WrongFrame(`This is a different frame (${mac}) than the one chosen before (${expect}). Nothing was changed.`);
-    this.mac = mac;                                 // from here on it is known to be the right device
+    this.mac = mac; this.met?.(mac);                // from here on it is known to be the right device
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader
     await l.flashSpiAttach(0);
     const size = await l.readFlashId() >>> 16 & 0xFF;

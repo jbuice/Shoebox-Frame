@@ -464,15 +464,15 @@ async function withLoader(first, expect, job, failed = '') {
   if (f && expect && f.mac !== expect) throw new WrongFrame(`The connected frame is ${called(f.mac)}, not ${called(expect)}. Nothing was changed.`);
   if (!port) { port = await choosePort((expect ? `This is about the frame ${called(expect)}. ` : '') + 'For a frame with its original software: hold the button down, plug in the cable, and let go after two seconds. Then choose it here.'); await attached(); }
   if (!port || held !== f || flashing || sending) return false;
-  hush(); flashing = true; held = null; parked = false;
+  hush(); flashing = true; atWork = f?.mac; held = null; parked = false;
   const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, progress = p => { bar.value = p; };
   const controls = $$('#tab-software button, #tab-software input, #tab-software .button'); controls.forEach(b => { b.disabled = true; b.inert = true; });
   box.hidden = false; progress(0); if (frame.client) await drawn(step); await drop(); step(first);
   let ok = false, error = null;
   try {
     if (!f) {
-      f = new Flasher(port, pkg, t => console.debug(t));
-      try { await f.open(expect); atWork = f.mac; waiting.set(f.mac, true); } catch (e) { if (e instanceof WrongFrame) throw e; console.warn(e); throw new Error('The frame cannot be reached. Unplug it, hold its button down, plug it in again, and let go after two seconds. Then try again.'); }
+      f = new Flasher(port, pkg, t => console.debug(t)); f.met = m => { atWork = m; waiting.set(m, true); };         // at once: the cable may come out any moment from now on
+      try { await f.open(expect); } catch (e) { if (e instanceof WrongFrame) throw e; console.warn(e); throw new Error('The frame cannot be reached. Unplug it, hold its button down, plug it in again, and let go after two seconds. Then try again. If you leave it like this, it may go on waiting for the computer, and that empties its battery.'); }
     }
     await job(f, step, progress); ok = true;
   } catch (e) { error = e; }
