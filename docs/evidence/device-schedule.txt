@@ -22,5 +22,6 @@
    7.3 ok   daily at 08:00, told it is 07:58:20: next change in 99 s
    7.3 ok   daily at 07:57: tomorrow (86319 s)
    7.3 ok   daylight saving change in between is taken into account (82719 s)
-   7.3 clock was off by 2014770 s (set to the real time again)
+   7.3 clock was off by 2010977 s (set to the real time again)
   26.3 ok   choosing a photo does not move the plan (3599 -> 3580)
+DEVICE TESTS PASSED

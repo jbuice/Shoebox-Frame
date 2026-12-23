@@ -31,6 +31,9 @@ Cable unplugged. Tell me for each whether it happens:
   makes its sound, the page connects, and the photo does **not** change. Correct?
 - While it is connected, unplug it and press the button after 10 seconds: next photo?
 
+- With "once a day" chosen: does the photo still change at the right time after a week without the cable? (The clock was only
+  measured over minutes. Please tell me how many minutes it is off.)
+
 ## 6. The page on Windows
 Everything was tested in Chromium on Linux. Please try in Chrome on Windows: choosing the frame in the list, sending an iPhone
 photo (HEIC), and Software → "Check the frame".

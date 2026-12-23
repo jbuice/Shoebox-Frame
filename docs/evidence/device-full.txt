@@ -1,0 +1,11 @@
+   0.0 == full
+   0.0 ok   frame is empty, so this test may fill and clear it
+ 139.0 404 photos in 139 s
+ 139.0 ok   one more photo refused (full: frame is full)
+ 139.1 ok   all 404 listed in order
+ 139.6 ok   samples read back
+ 139.7 ok   all reordered
+ 172.3 ok   a full frame changes its picture on battery with 0.66 s of processor time
+ 172.3 ok   nothing lost over sleep
+ 190.6 ok   cleared in 0.1 s
+DEVICE TESTS PASSED

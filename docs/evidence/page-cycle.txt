@@ -1,11 +1,11 @@
-   0.4 status: Frame · battery 92 % · 0 photos
-   0.7 ok   half a copy is refused
- 160.9 ok   original software written back in 2.7 min
- 161.7 ok   Frame AA:BB:CC:DD:EE:FF: original software.
- 161.7 ok   no installation without a copy
- 163.8 ok   the copy of another frame is refused
- 293.0 ok   copy saved in 2.2 min, identical to the original backup, byte for byte
- 311.3 ok   installed and running after 0.3 min: Frame · battery 92 % · 0 photos
- 311.3 ok   no network requests
- 311.3 ok   no script errors 
+   0.4 status: Frame · battery 95 % · 0 photos
+   0.6 ok   half a copy is refused
+ 122.6 ok   original software written back in 2.0 min
+ 123.5 ok   Frame AA:BB:CC:DD:EE:FF: original software.
+ 123.5 ok   no installation without a copy
+ 125.4 ok   the copy of another frame is refused
+ 254.6 ok   copy saved in 2.2 min, identical to the original backup, byte for byte
+ 272.9 ok   installed and running after 0.3 min: Frame · battery 95 % · 0 photos
+ 272.9 ok   no network requests
+ 272.9 ok   no script errors 
 PAGE WITH REAL FRAME: PASSED (cycle)

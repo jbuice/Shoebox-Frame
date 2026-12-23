@@ -19,8 +19,8 @@
    5.2 ok   test command without the token refused (unknown command: unknown command)
    6.4 ok   still answers after garbage
    6.4 ok   settings stored
-   7.9 ok   settings survive a restart
+   8.0 ok   settings survive a restart
    8.0 ok   photos and order survive a restart
    8.4 ok   delete; earlier photos untouched
-   8.4 info {'heap': 227804, 'bad_frames': 0, 'crashes': 0}
+   8.4 info {'heap': 227760, 'bad_frames': 0, 'crashes': 0}
 DEVICE TESTS PASSED

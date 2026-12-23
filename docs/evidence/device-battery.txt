@@ -1,0 +1,8 @@
+   0.0 == battery
+  19.4 ok   low battery reported
+  43.4 ok   asleep after the refresh
+  79.8 back after 60.4 s
+  80.0 {'ever': True, 'ok': True, 'count': 15, 'power_on_ms': 109, 'refresh_ms': 17894, 'total_ms': 18472, 'rev': '000000'} {'lines': 0, 'lines_driven': 2, 'check_us': 135, 'boot_ms': 30, 'awake_ms': 93942, 'light_ms': 17884, 'wakes': 4, 'cal_sleep': 3605791, 'cal_cold': 3602867, 'fix_ms': -33}
+  80.0 ok   one refresh, then deep sleep until the timer
+  98.2 ok   both refreshes finished
+DEVICE TESTS PASSED

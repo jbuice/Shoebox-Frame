@@ -1,10 +1,10 @@
    0.0 == sleep
   19.4 ok   asleep: USB device gone after 0.0 s
   64.7 ok   stays asleep although a computer is connected, until the timer (45 s) wakes it after 45.3 s
-  83.1 {'lines': 0, 'lines_driven': 2, 'check_us': 133, 'boot_ms': 30, 'awake_ms': 115322, 'light_ms': 0, 'wakes': 1}
-  83.1 ok   timer changes the picture
-  83.1 ok   computer recognised on the data lines
-  83.1 ok   D+ reads high when the chip pulls it up, so the check can tell the difference
-  83.1 clock after sleep off by -1 s
-  83.1 ok   clock kept through deep sleep
+  83.1 {'lines': 0, 'lines_driven': 2, 'check_us': 135, 'boot_ms': 30, 'awake_ms': 115538, 'light_ms': 0, 'wakes': 1, 'cal_sleep': 3614966, 'cal_cold': 3599693, 'fix_ms': -190}
+  83.2 ok   timer changes the picture
+  83.2 ok   computer recognised on the data lines
+  83.2 ok   D+ reads high when the chip pulls it up, so the check can tell the difference
+  83.2 clock after sleep off by -1 s
+  83.2 ok   clock kept through deep sleep
 DEVICE TESTS PASSED

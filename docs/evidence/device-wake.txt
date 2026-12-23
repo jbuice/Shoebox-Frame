@@ -1,2 +1,7 @@
    0.0 == wake
   43.4 ok   asleep again after the picture change
+  52.2 second wake-up after 32.7 s {'ever': True, 'ok': True, 'count': 10, 'power_on_ms': 109, 'refresh_ms': 17894, 'total_ms': 18472, 'rev': '000000'} {'lines': 0, 'lines_driven': 2, 'check_us': 135, 'boot_ms': 30, 'awake_ms': 18534, 'light_ms': 17884, 'wakes': 3, 'cal_sleep': 3596616, 'cal_cold': 3603200, 'fix_ms': 21}
+  52.2 ok   awake for 18.53 s per change, 17.88 s of it in light sleep
+  52.2 ok   processor running for 0.65 s per change, start 0.03 s
+  70.3 ok   both pictures drawn
+DEVICE TESTS PASSED
