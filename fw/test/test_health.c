@@ -666,6 +666,23 @@ static void library(void)
     printf("  the library was cut off at %ld moments: all values were found and taken over (%ld times the new one of a small value; %ld times version 1.2 had lost the settings itself)\n", tries, fresh, lost);
 }
 
+// Wear: one erasing for each change, and two sectors take turns.
+static void wear(void)
+{
+    enum { N = 1000 };
+    EACH_PAST(h) {
+        past(h); state = ESP_OTA_IMG_VALID; settings_init(); settings_allow(true); g_settings.daily_min = N; assert(settings_save());      // takes over what is there
+        memset(erased, 0, sizeof erased);
+        for (int i = 0; i < N; i++) { g_settings.daily_min = (uint16_t)i; assert(settings_save()); }
+        long all = 0; for (int s = 0; s < 4; s++) { all += erased[s]; assert(erased[s] <= N / 2); }
+        assert(all == N);
+        for (int i = 0; i < N; i++) assert(settings_save());
+        for (int s = 0; s < 4; s++) all -= erased[s];
+        assert(!all);
+    }
+    printf("  %d changes erase %d sectors, none of them more than %d times; saving what is already there erases nothing\n", N, N, N / 2);
+}
+
 static void identity(void)
 {
     // three crashes; then the stored name of the program cannot be read: that is no new program, the count goes on
@@ -688,7 +705,7 @@ int main(int c, char **v)
     if (ran) review();
 #ifndef FIX1
     static const struct { const char *name; void (*test)(void); } T[] = { { "silent", silent }, { "reads", one_fault }, { "bits", bits }, { "cuts", cuts }, { "saves", saves }, { "trial", trial },
-        { "lookup", lookup }, { "schemas", schemas }, { "values", values }, { "absent", absent }, { "gate", gate }, { "without", without }, { "library", library }, { "mixed", mixed }, { "identity", identity } };
+        { "lookup", lookup }, { "schemas", schemas }, { "values", values }, { "absent", absent }, { "gate", gate }, { "without", without }, { "library", library }, { "mixed", mixed }, { "wear", wear }, { "identity", identity } };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!*p || !strcmp(p, T[i].name)) { ran = true; begin = 300; watching = false; gaps = 0; T[i].test(); }
 #endif
     if (!ran) { fprintf(stderr, "no such part: %s\n", p); return 2; }

@@ -26,6 +26,7 @@ static long cut = -1; static bool dead;           // the power fails in the midd
 static bool unsteady; static uint8_t weak[sizeof cfg];      // what was being written or erased then can read differently each time, until it is written or erased again
 static uint8_t did[1 << 15];                      // what each access was, see scope
 static int proofs;                                // how often a complete value named "proof" was in the flash when its sector was erased
+static long erased[sizeof cfg / 4096];            // how often each sector has been erased
 enum { FINE, FAILS, LIES, DIES };
 static int fate(int what)
 {
@@ -86,7 +87,7 @@ esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t o, size_t n
         int f = fate(4);
         if (f == DIES) for (size_t i = s; i < s + 4096; i++) { cfg[i] |= (uint8_t)rand(); weak[i] = (uint8_t)~cfg[i] & (uint8_t)rand(); }
         if (f == DIES || f == FAILS) return -1;
-        if (f == FINE) { proofs += has_proof(cfg + s); memset(cfg + s, 0xFF, 4096); memset(weak + s, 0, 4096); }
+        if (f == FINE) { proofs += has_proof(cfg + s); erased[s / 4096]++; memset(cfg + s, 0xFF, 4096); memset(weak + s, 0, 4096); }
     }
     return 0;
 }
