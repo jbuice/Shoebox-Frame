@@ -111,13 +111,17 @@ What the rescue does not relax: the copy has to be complete, startable and from 
 note, it has to name this copy. Only if the note is missing or damaged do you answer for the copy as well: it must be the one from before the first installation.
 
 ## An older version of our software
-Version 1.2 keeps its list of photos in a new form and takes over the list of 1.1. Version 1.1 does not know the new form: on the simulated flash it
-still found all photos by their own headers and could add new ones, but their order may be lost. This way back is not offered by the page.
+The page never installs an older version, and none is installed by itself: a new version that fails its trial has not written anything to the photo memory or the settings yet, so the version before it
+finds everything as it was. If somebody installs an older one all the same (command line, an older page), this happens to the photos. Tried with both programs on the same simulated flash:
 
-**Going 1.2 → 1.1 → 1.2 mixes up the list.** At the second update 1.2 finds its own old list and takes it for the newest one. Seen on the test frame (`evidence/fix2/device-120-110-120.txt`, the
-order was the old one) and on the simulated flash: photos deleted under 1.1 are listed as damaged, and one with a number used twice can be missing from the
-list. Nothing is overwritten. The way out is "Delete all photos" and sending them again. This cannot happen by itself: a new version that fails its trial has not
-written to the list yet. And no frame except the test unit ever had version 1.1.
+| From → to | What happens to the photos |
+|---|---|
+| 1.3 → 1.2 | 1.2 does not know the list of 1.3 and looks for the photos by their own headers. All are there, in the order in which they were sent, and a new round begins. **But photos that were deleted and not erased yet are there again** (after "Delete all", unplugged at once). And if there is no photo left at all, 1.2 says that the photo memory cannot be read, and nothing helps there except 1.3 |
+| 1.3 → 1.2 → 1.3 | 1.3 goes on with what 1.2 has left behind, also in the last case |
+| 1.2 → 1.1 | 1.1 finds all photos and can add new ones, but their order may be lost |
+| 1.2 → 1.1 → 1.2 | **mixes up the list.** 1.2 takes its own old list for the newest one: photos deleted under 1.1 are listed as damaged, and one with a number used twice can be missing. Nothing is overwritten. Seen on the test frame too (`evidence/fix2/device-120-110-120.txt`). The way out is "Delete all" and sending them again. No frame except the test unit ever had 1.1 |
+
+So before somebody goes back to 1.2: delete what has to go, and leave the frame plugged in until the page says that no picture of it is left to be erased.
 
 ## What our installation changes
 | Area | First installation | Update |
