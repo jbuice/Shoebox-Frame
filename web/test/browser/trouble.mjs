@@ -67,6 +67,14 @@ const TESTS = {
     await t.add('one', 'two'); let k = 0; a.app.then = q => { if (q.type === BEGIN && ++k === 2) t.ctl.unplug(0); }; await t.page.click('#send'); n = await message(t, /1 photo .*disconnected/); check(/1 photo .*disconnected/.test(n) && await isBad(t), 'cable out after the first of two photos: ' + n); a.app.then = () => {}; a.app.info.settings_ok = false;
     n = await back(); check(/1 photo sent/.test(n) && !/disconnected/.test(n) && /settings of the frame cannot be read/.test(n) && await isBad(t), 'in again: ' + n);
   },
+  async 'S9 the frame does not answer for a while, then it does again'(on) {
+    const a = frameOf(A, {}, 2), t = await on([a]); await t.connect(); await t.tab('settings'); await t.quiet(); a.app.lose = () => true; await t.page.click('#show-info');
+    let n = await message(t, /Unplug it/, 12000); check(/does not answer\. Unplug it/.test(n), 'no answer: ' + n); a.app.lose = () => false; n = await message(t, /for a moment/, 9000);
+    check(/did not answer for a moment/.test(n) && !/Unplug it/.test(n) && await isBad(t), 'it answers again, on the same connection: ' + n); check(/2 photos/.test(await t.page.textContent('#status-text')), 'and it is still connected');
+    // The frame has started in safe mode, and the page asks for something before it knows: in the words of the page, not of the program
+    await t.close(); a.app.info.safe_mode = true; await t.page.click('#show-info'); n = await message(t, /safe mode/); check(/started in safe mode/.test(n) && !/only info/.test(n), 'safe mode: ' + n);
+    await t.wait(() => /safe mode/.test(document.querySelector('#status-text').textContent), null, 8000); n = await t.notice(); check(n.split('started in safe mode').length === 2 && !/only info/.test(n), 'said once: ' + n);
+  },
   async 'S9 how an update ended is told when the frame comes back late'(on) {
     const a = new SimFrame(A, ourImage(A)); for (let i = 1; i < 4; i++) a.app.addPhoto(i); const t = await on([a], { granted: [0] }); await t.page.evaluate(m => localStorage.setItem('picpak.frames', m), A); await t.page.click('#connect'); await connected(t); await t.software();
     for (const [what, says, tells] of [['with the new version', undefined, /^Updated\. The frame lists 3 photos, as before\./], ['with the old one', { build: '0123456ab' }, /went back to the software it had before/]]) {

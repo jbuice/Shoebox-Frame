@@ -2,7 +2,7 @@
 import { METHODS, render, uprightSize } from './pixels.js';
 import { cropRect, settle, EDGE } from './crop.js';
 import { crc32, clipText, nameless, NoAnswer, FrameRefused, BadAnswer, Gone, S } from './protocol.js';
-import { plural, troubles, leftover, ghost, low, works, settled, clean, everything, LOST, UNREADABLE } from './health.js';
+import { plural, troubles, leftover, ghost, low, works, settled, clean, everything, LOST, SAFE, UNREADABLE } from './health.js';
 import { Tickets } from './tickets.js';
 import { Jobs, Line } from './jobs.js';
 import { loadPhoto, NoRoom, ROOM, thaw, freeze, compose, recrop, rotate, photoSize, frameSize, BORDERS, LOOK } from './photo.js';
@@ -25,9 +25,11 @@ let said = null, closed = [], fade, written;       // said: { text, bad, link, o
 const complaints = () => (frame.client ? troubles(frame.info) : []);
 /** link: about the connection; only one with the frame `of` ends it, if that is given */
 function notice(text, bad = false, link = '', of = null) {
-  const it = said = { text, bad, link, of }; written = null; clearTimeout(fade); if (!bad && !link) fade = setTimeout(() => { it.old = true; showNotice(); }, 8000); showNotice();
+  const it = said = { text, bad, link, of, client: frame.client }; written = null; clearTimeout(fade); if (!bad && !link) fade = setTimeout(() => { it.old = true; showNotice(); }, 8000); showNotice();
 }
 function connected() { if (!said?.link || (said.of && said.of !== frame.mac)) return; if (said.text) notice(said.text, said.bad); else { said = null; showNotice(); } }
+/** On the same connection, too: when the frame answers again, nobody has to unplug it any more. But what it did not answer to may not have happened. */
+function answers(c) { if (said?.link && said.client === c) notice([said.text, 'The frame did not answer for a moment. Please try again.'].filter(Boolean).join(' '), true); }
 function hush() { said = null; closed = complaints(); showNotice(); }
 function showNotice() {
   const n = $('#notice'), now = complaints(); closed = closed.filter(t => now.includes(t)); if (said?.old && !now.length) said = null; n.hidden = !said && now.every(t => closed.includes(t));
@@ -43,7 +45,8 @@ const WAITING = 'The frame may still be waiting for the computer, and that empti
 const plain = e => {
   if (e instanceof NoAnswer) return 'The frame does not answer. Unplug it, plug it in again and press its button once.';
   if (e instanceof FrameRefused) return { [S.FULL]: 'The frame is full. Delete some photos first.', [S.STORE]: frame.info?.lost ? LOST : UNREADABLE, [S.STATE]: 'The frame is busy just now. Please try again in a few seconds.',
-    [S.FLASH]: 'The frame could not write to its memory. Unplug it, plug it in again, press its button once and look at the photos before trying again.' }[e.status] || e.message;
+    [S.FLASH]: 'The frame could not write to its memory. Unplug it, plug it in again, press its button once and look at the photos before trying again.',
+    [S.SAFE_MODE]: SAFE }[e.status] || e.message;
   return e?.message || String(e);
 };
 const offline = e => e instanceof Gone || e instanceof NoAnswer || e instanceof BadAnswer;      // what to do about it is to connect the frame again
@@ -249,7 +252,7 @@ const names = { all: () => { try { return JSON.parse(store.get('names', '{}')) |
 const called = mac => { const n = names.all()[mac]; return typeof n === 'string' && n ? `"${n}" (${mac})` : mac; };
 const who = (i = frame.info) => (i ? `${i.name ? `"${i.name}"` : 'the frame'} (${i.mac})` : 'the frame');
 /** Whatever the frame says about itself comes in here, from any command, and nowhere else: the status, the messages and what is offered follow from it. */
-function learn(c, i) { if (!c || frame.client !== c) throw new Gone(); frame.info = i; names.set(i.mac, i.name); showStatus(); showNotice(); decide(i); return i; }
+function learn(c, i) { if (!c || frame.client !== c) throw new Gone(); frame.info = i; names.set(i.mac, i.name); showStatus(); answers(c); showNotice(); decide(i); return i; }
 /** Ask the frame on this connection how it is, also right before something that cannot be undone. An answer that makes no sense, or that comes from another
  *  frame or another program than before, ends the connection. `answer`: of a command that answers with the same. */
 async function sure(c, answer = c?.info()) {

@@ -6,6 +6,7 @@ export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const LOST = 'The list of photos on the frame is damaged. To be safe, the frame shows no other photo and changes nothing. Unplug it, plug it in again and press its button once. If this message stays, "Delete all" on the page "On the frame" starts over with an empty frame. The originals are on your computer: send them again after that.';
 export const UNREADABLE = 'The photo memory of the frame cannot be read at the moment. Nothing is deleted because of that, and nothing will be written to it. Unplug the frame, plug it in again and press its button once.';
 export const CHECKING = 'The frame has new software and has not finished checking it. Please wait a minute.';
+export const SAFE = 'The frame had a problem several times in a row and started in safe mode. There it shows no other photo and does not touch its photos. Open the Software page, click "Check the frame", then "Update now".';
 const HELP = 'If this message comes back, ask the person who gave you the frame.';
 
 /** The photos on it can be read and listed. */
@@ -15,7 +16,7 @@ export const settled = i => (i.update ?? 'confirmed') === 'confirmed';
 
 /** Everything that is wrong with the frame, the worst first, each with what to do about it. Only if this is empty may anything be called a success. */
 export function troubles(i) {
-  if (i.safe_mode) return ['The frame had a problem several times in a row and started in safe mode. There it shows no other photo and does not touch its photos. Open the Software page, click "Check the frame", then "Update now".'];
+  if (i.safe_mode) return [SAFE];
   const n = Math.max(i.unreadable ?? 0, i.damaged ?? 0), them = n === 1 ? 'it' : 'them'; return [
     i.lost ? LOST : i.store === 'error' && UNREADABLE,
     !settled(i) && CHECKING,
