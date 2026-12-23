@@ -16,7 +16,7 @@
 // changed until the owner has everything deleted (st_start_over).
 //
 // The first record ever, and the first one after an older version, goes into all pairs before the change is reported as done: from then on the rule above holds.
-// A sector that fails twice in a row takes its pair out of use, and the others are filled anew.
+// A sector that has failed is remembered. If it does not take the next record that is meant for it either, its pair is out of use, and the others are filled anew.
 //
 // Nothing is ever taken for free space because it cannot be read or makes no sense. Slots are
 //   BLANK        found blank after erasing
@@ -124,7 +124,8 @@ typedef struct {
     uint32_t id[ST_MAX_SLOTS];            // per slot, 0 = no photo
     uint8_t state[ST_MAX_SLOTS];          // slot_state_t
     uint8_t mark[ST_MAX_SLOTS];           // M_* in store_core.c, not stored
-    uint8_t miss[ST_MAX_SLOTS];           // occasions on which the picture could not be read; for alloc_slot: starts that could not tell whether it is complete
+    uint8_t miss[ST_MAX_SLOTS];           // occasions on which the picture could not be read; for alloc_slot: starts that could not tell whether it is complete;
+                                          // for other DIRTY slots: 1 = it could not be erased
     uint16_t order[ST_MAX_SLOTS];         // viewing order: slot numbers, count entries
     uint16_t round[ST_MAX_SLOTS];         // the same slots in the order of this round: `seen` that have had their turn, then the rest
     uint16_t seen;

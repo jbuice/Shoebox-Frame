@@ -68,7 +68,7 @@ typedef struct {
     uint32_t next_id, next_seq, base;
     uint16_t count, seen, cursor, hist_len, alloc_slot;
     uint8_t flags, bad, from, wipe;
-    uint16_t pad;
+    uint16_t failed;                                // sectors, see s_failed
     st_upload_t alloc, done[ST_JOURNAL];
     st_glass_t glass;
     uint16_t hist[ST_HISTORY];
@@ -183,6 +183,11 @@ static void set_state(store_t *s, int slot, slot_state_t to)
 }
 static void set_bad(store_t *s, int slot) { s->mark[slot] |= M_BAD; s->damaged++; }
 static st_err_t broken(store_t *s, st_err_t e) { s->suspect = true; return e; }   // flash and memory may differ now
+static bool flash_works(const store_t *s)        // or is there more wrong than this one sector or slot?
+{
+    uint32_t x;
+    return !s->f.read(s->f.ctx, s->index_sector < 0 ? 0 : (uint32_t)s->index_sector * ST_SECTOR, &x, sizeof x);
+}
 static st_err_t usable(const store_t *s) { return s->ready && !s->suspect ? ST_OK : ST_ERR_CLOSED; }
 
 // ---- reading the index ----
@@ -259,7 +264,7 @@ static void look_at(store_t *s, int i)
 
 // ---- writing the index ----
 
-static uint16_t s_failed;                        // sectors that took no record since the last one that was written. Outlives mounting again
+static uint16_t s_failed;                        // sectors that did not take the last record that was meant for them. Outlives mounting again
 
 static int good_pairs(const store_t *s) { return PAIRS - bits(s->bad); }
 static int next_pair(const store_t *s, int p) { do p = (p + 1) % PAIRS; while (s->bad >> p & 1); return p; }
@@ -282,6 +287,7 @@ static void make_record(const store_t *s, uint32_t seq, int from)
     r->bad = s->bad;
     r->from = (uint8_t)from;
     r->wipe = s->fill || !s->wipe ? 0 : (uint8_t)(s->wipe - 1);
+    r->failed = s_failed;
     r->alloc = s->alloc;
     memcpy(r->done, s->done, sizeof r->done);
     r->glass = s->glass;
@@ -314,6 +320,7 @@ static st_err_t put_record(store_t *s, int sector)
     if (e) return e;
     s->gen[sector] = s_rec.v4.front.seq;
     s->sick &= (uint16_t)~(1u << sector);
+    s_failed &= (uint16_t)~(1u << sector);
     return ST_OK;
 }
 
@@ -347,8 +354,9 @@ static st_err_t write_index(store_t *s)
         st_err_t e = put_record(s, x);
         if (!e) e = put_record(s, x ^= 1);
         if (!e) { done = p; p = next_pair(s, p); left--; continue; }
+        if (!flash_works(s)) return broken(s, e);                  // not the sector's fault
         if (!(s_failed >> x & 1) || good_pairs(s) <= 2) { s_failed |= (uint16_t)(1u << x); return broken(s, e); }
-        // Twice in a row: this sector takes no records any more, and its pair is left out from now on. It may hold this generation once, so the next one
+        // For the second time: this sector takes no records any more, and its pair is left out from now on. It may hold this generation once, so the next one
         // begins, and goes into all the others.
         s->bad |= (uint8_t)(1u << p);
         s->relic |= (uint16_t)(3u << 2 * p);
@@ -357,7 +365,6 @@ static st_err_t write_index(store_t *s)
         left = good_pairs(s);
         seq++;
     }
-    s_failed = 0;
     s->index_sector = 2 * done;
     s->index_seq = seq;
     s->wipe = s_rec.v4.wipe;
@@ -411,6 +418,7 @@ static st_err_t ring_in_order(store_t *s, int best)
         ok = holds(s, oldest, 1, g - 1);
     }
     if (!ok) return R.error >> 2 * oldest & 3 ? ST_ERR_FLASH : ST_ERR_LOST;
+    s_failed |= r->failed;
     s->index_sector = 2 * p + (s->sick >> 2 * p & 1);
     s->thin = (s->sick >> 2 * p & 3) || s->gen[2 * p] != s->gen[2 * p + 1];
     return ST_OK;
@@ -819,19 +827,18 @@ static bool load_v3(store_t *s)
     return true;
 }
 
-static bool flash_works(store_t *s)              // or is it more than this one slot that cannot be read?
-{
-    uint32_t x;
-    return !s->f.read(s->f.ctx, s->index_sector < 0 ? 0 : (uint32_t)s->index_sector * ST_SECTOR, &x, sizeof x);
-}
-
 static void remember(store_t *s, st_upload_t u)
 {
     memmove(&s->done[1], &s->done[0], sizeof s->done - sizeof s->done[0]);
     s->done[0] = u;
 }
 
-static void no_alloc(store_t *s) { s->alloc_slot = -1; s->alloc = (st_upload_t){ 0 }; }
+static void no_alloc(store_t *s)
+{
+    if (s->alloc_slot >= 0) s->miss[s->alloc_slot] = 0;
+    s->alloc_slot = -1;
+    s->alloc = (st_upload_t){ 0 };
+}
 
 // The power failed while this upload was being stored. If it is complete, only the record about it is missing. The header is written last, and its CRC last in it.
 // h = NULL: the header cannot be read
@@ -1092,12 +1099,20 @@ st_err_t st_scrub_step(store_t *s)
     if (s->thin || s->fill) return write_index(s);                 // first of all the list itself: what follows cannot be undone
     if (s->relic) { drop_relics(s); return ST_OK; }
     for (int i = 0; i < s->slots && s->erased < ST_NOTE; i++) {
-        if (!to_erase(s, i)) continue;
+        if (!to_erase(s, i) || s->miss[i]) continue;
         if (is_blank(s, i)) { now_blank(s, i); continue; }         // was erased before, and there was no time to write that down
-        erase_slot(s, i);
-        return ST_OK;
+        if (!erase_slot(s, i)) return ST_OK;
+        s->miss[i] = 1;                          // noted at once: after the next start, too, all others go first
+        s->stale = true;
+        break;
     }
-    return s->stale || s->wipe ? write_index(s) : ST_OK;
+    if (s->stale || s->wipe) return write_index(s);
+    for (int i = 0; i < s->slots; i++) {         // nothing else is left but those that could not be erased before
+        if (!to_erase(s, i)) continue;
+        if (is_blank(s, i)) now_blank(s, i); else erase_slot(s, i);
+        break;
+    }
+    return ST_OK;
 }
 
 st_err_t st_checkpoint(store_t *s)
