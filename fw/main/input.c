@@ -76,11 +76,16 @@ int input_battery_now(void)
     return s_got;
 }
 
+static void led_init(void)
+{
+    led(false);
+    gpio_config(&(gpio_config_t){ .pin_bit_mask = 1ULL << PIN_LED, .mode = GPIO_MODE_OUTPUT });
+}
+void input_flash(void) { led_init(); led(true); vTaskDelay(pdMS_TO_TICKS(20)); led(false); }
+
 bool input_init(bool woke_by_button, bool was_stuck)
 {
-    gpio_config_t l = { .pin_bit_mask = 1ULL << PIN_LED, .mode = GPIO_MODE_OUTPUT };
-    gpio_config(&l);
-    led(false);
+    led_init();
     gpio_config_t b = { .pin_bit_mask = 1ULL << PIN_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE };
     gpio_config(&b);
     vTaskDelay(pdMS_TO_TICKS(2));
@@ -105,8 +110,8 @@ button_event_t input_get(TickType_t wait)
 }
 
 bool input_button_down(void) { return s_down && !s_stuck; }
-// The order counts: down, let go, event in the queue.
-bool input_idle(void) { return !input_button_down() && !s_release && !uxQueueMessagesWaiting(s_q); }
+// The order counts: pin, down, let go, event in the queue.
+bool input_idle(void) { return (s_stuck || (!raw_down() && !s_down)) && !s_release && !uxQueueMessagesWaiting(s_q); }
 bool input_button_stuck(void) { return s_stuck; }
 
 void led_blink(int times)

@@ -3,8 +3,10 @@
 """Is there radio or network code in the firmware? check_no_radio.py MAP ELF BIN LIBRARIES.txt [AUDIT.json KEY=VALUE..]
 
 MAP: the linker's map file, ELF: the linked program, BIN: the program for the frame, LIBRARIES.txt: the reviewed list of libraries.
- - the three files belong together: BIN carries the checksum of ELF; every section of ELF is in MAP with the same address and size
-   and is filled by the parts listed there; every global symbol of ELF is in MAP's table of references
+ - BIN is complete: read as the chip's loader does it, with its checksum and its SHA-256, and not one byte more or less
+ - the three files belong together: every byte of BIN is the byte at the same address of ELF, or a zero between two parts, and nothing of ELF is missing;
+   every section of ELF is in MAP with the same address and size and is filled by the parts listed there; every global symbol of ELF is in MAP's table of
+   references, and that table ends with the name that main.c has for this purpose
  - exactly the libraries on the reviewed list have code or data in the program, no other and none less
  - no library, function or reference with the name of radio or network code
 Anything unexpected is a failure: a missing, empty, cut off or unknown file never counts as "nothing found". With AUDIT.json, what
@@ -17,11 +19,48 @@ NAMES = re.compile(r"^(esp_wifi_|wifi_|esp_bt_|ble_|nimble_|r_ble|r_llc_|r_llm_|
 # Belongs to the chip support library, contains no radio code: reads factory calibration data, clocks, sleep registers.
 HARMLESS = re.compile(r"^(phy_ll_|wifi_bt_common_module_|coex_pti_)")
 
+END = "zzzz_end_of_the_map", re.compile(r"/libmain\.a\(main\.c\.obj\)$")      # the linker sorts the table by name
+
 def fail(why):
     sys.exit("RADIO CHECK FAILED: " + why)
 
+def segments(b):
+    """[(address, bytes)] of a program for the frame"""
+    if len(b) < 24 or b[0] != 0xE9 or not 0 < b[1] <= 16 or b[12:14] != b"\5\0" or b[23] != 1:
+        fail("this is not a program for the frame, or its beginning is damaged")
+    out, o, x = [], 24, 0xEF
+    for _ in range(b[1]):
+        at, n = struct.unpack_from("<II", b, o) if o + 8 <= len(b) else (0, len(b))
+        if n % 4 or o + 8 + n > len(b):
+            fail("the program for the frame is cut off or damaged")
+        out.append((at, b[o + 8:o + 8 + n])); o += 8 + n
+        for v in out[-1][1]: x ^= v
+    end = o + 16 & ~15
+    if len(b) != end + 32 or b[end - 1] != x or any(b[o:end - 1]) or hashlib.sha256(b[:end]).digest() != b[end:]:
+        fail("the program for the frame is cut off or damaged")
+    return out
+
+def same_bytes(image, program, contents):
+    """image is made from this ELF file, and from nothing else"""
+    parts, missing = segments(image), {name: len(b) for name, (_, b) in contents.items()}
+    first = parts[0][1]                                                  # begins with the description of the program, which carries the checksum of the ELF file
+    if first[0x90:0xB0] != hashlib.sha256(program).digest():
+        fail("the program for the frame was not made from this ELF file")
+    parts[0] = parts[0][0], first[:0x90] + bytes(32) + first[0xB0:]
+    for at, data in parts:
+        rest = bytearray(data)
+        for name, (a, b) in contents.items():
+            lo, hi = max(a, at), min(a + len(b), at + len(data))
+            if lo >= hi: continue
+            if data[lo - at:hi - at] != b[lo - a:hi - a]: fail("section %s is not the same in the program for the frame and in the ELF file" % name)
+            rest[lo - at:hi - at] = bytes(hi - lo); missing[name] -= hi - lo
+        if any(rest): fail("there is something in the program for the frame that the ELF file does not have, at 0x%x" % at)
+    lost = [name for name, n in missing.items() if n]
+    if lost: fail("not in the program for the frame: " + ", ".join(lost))
+
 def elf(b):
-    """({section: (address, size)} of what is loaded, [(name, global function or variable, section index)] of all symbols); every offset is checked"""
+    """({section: (address, size)} of what is loaded, {section: (address, bytes)} of what has contents, [(name, global function or variable, section index)] of all
+    symbols); every offset is checked"""
     if len(b) < 52 or b[:7] != b"\x7fELF\x01\x01\x01" or struct.unpack_from("<HH", b, 16) != (2, 243):
         fail("this is not a linked RISC-V program")
     shoff, = struct.unpack_from("<I", b, 32); entry, n, names = struct.unpack_from("<HHH", b, 46)
@@ -35,14 +74,15 @@ def elf(b):
         if end < 0: fail("the ELF file has a damaged list of names")
         return table[o:end].decode()
     part = lambda h: b[h[4]:h[4] + h[5]]
-    loaded = {text(part(heads[names]), h[0]): (h[3], h[5]) for h in heads if h[2] & 2 and h[5]}
+    there = [(text(part(heads[names]), h[0]), h) for h in heads if h[2] & 2 and h[5]]
+    loaded, contents = {n: (h[3], h[5]) for n, h in there}, {n: (h[3], part(h)) for n, h in there if h[1] != 8}
     tables = [h for h in heads if h[1] == 2]
     if len(tables) != 1 or tables[0][9] != 16 or tables[0][5] % 16 or tables[0][6] >= n:
         fail("the ELF file has no symbol table, or a damaged one")
     strings, symbols = part(heads[tables[0][6]]), []
     for name, _, _, info, _, where in struct.iter_unpack("<IIIBBH", part(tables[0])):
         if name: symbols.append((text(strings, name), info >> 4 != 0 and info & 15 in (1, 2), where))
-    return loaded, symbols
+    return loaded, contents, symbols
 
 def linked(text, loaded):
     """{archive: bytes} of everything that got an address in the image; the parts must fill the sections of the ELF file"""
@@ -86,12 +126,13 @@ def references(text):
             name = p.pop(0)
         if name and p:
             out.setdefault(name, []).append(p[-1])
+    if name != END[0] or len(out.get(name, [])) != 1 or not END[1].search(out[name][0]):
+        fail("the end of the map is missing")
     return out
 
 def check(map_text, program, image, reviewed):
-    loaded, symbols = elf(program)
-    if image[:1] != b"\xe9" or image[0xB0:0xD0] != hashlib.sha256(program).digest():
-        fail("the program for the frame was not made from this ELF file")
+    loaded, contents, symbols = elf(program)
+    same_bytes(image, program, contents)
     sizes = linked(map_text, loaded)
     names = {s[0] for s in symbols}
     if "libmain.a" not in sizes or sum(sizes.values()) < 50000 or len(names) < 500 or "app_main" not in names:

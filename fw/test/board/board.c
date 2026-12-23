@@ -6,6 +6,7 @@
 // Time is counted, not waited for: it passes only when all tasks wait, or when something is done that takes long on the real frame (erasing, transfers).
 // Times of flash and panel are the ones measured on the test unit. Not simulated: how long the processor needs for calculations (about 0.1 s per picture),
 // interrupts, and that one task can interrupt another at any place.
+#undef _FORTIFY_SOURCE       // the checked longjmp refuses to change to another stack
 #define BOARD_ITSELF
 #include "world.h"
 #include "../../main/board.h"
@@ -13,6 +14,7 @@
 #include <errno.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
+#include <setjmp.h>
 #include <ucontext.h>
 #include <unistd.h>
 
@@ -42,13 +44,14 @@ static void end_of_start(int end)
 
 // ---- time and tasks ----
 
-struct sim_task { ucontext_t c; void (*fn)(void *); void *arg; const char *name; int prio; uint64_t wake; const void *waits_for; uint32_t notes; bool works, far; };
+// swapcontext asks the system twice for every change of tasks, and there are millions of them. So it is used only to begin a task.
+struct sim_task { ucontext_t c; jmp_buf at; bool begun; void (*fn)(void *); void *arg; const char *name; int prio; uint64_t wake; const void *waits_for; uint32_t notes; bool works, far; };
 struct sim_timer { esp_timer_create_args_t a; uint64_t at, every; };
 struct sim_queue { int size, cap, n; uint8_t *d; bool taken; };
 static struct sim_task T[8], *me;
 static struct sim_timer TM[8];
 static int nT, nTM;
-static ucontext_t scheduler;
+static jmp_buf scheduler;
 static bool wdt_on;
 static uint64_t wdt_fed, idle_at;
 #define WDT_US (15 * SEC)
@@ -71,6 +74,7 @@ static uint64_t button_next(uint64_t t, int level)     // when will the button b
     return level ? t : NEVER;
 }
 
+static bool loading;                   // the chip's own loader is running, nothing of ours
 static void pass(uint64_t t)           // time passes until t, or until something ends this start
 {
     while (W->now < t) {
@@ -81,7 +85,7 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
         EARLIER(W->reset_at, END_RESET);
         for (int i = 0; i < W->strikes; i++) EARLIER(W->strike[i].at, W->strike[i].end);
         if (wdt_on) { EARLIER(wdt_fed + WDT_US, END_WATCHDOG); EARLIER(idle_at + WDT_US, END_WATCHDOG); }
-        if (W->crash_after && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, END_CRASH);
+        if (W->crash_after && !loading && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, END_CRASH);
         W->now = stop;
         if (cable_now() == COMPUTER && W->now - W->boot > 900000) { W->host = true; W->alone = W->now; }
         if (W->verbose && end) printf("%12.3f  -- %s\n", W->now / 1e6, (const char *[])END_NAMES[end]);
@@ -89,7 +93,7 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
     }
 }
 static void burn(uint64_t us) { pass(W->now + us); }                                                       // the processor is busy, no other task has its turn
-static void wait_for(const void *what, uint64_t until) { me->waits_for = what; me->wake = until; swapcontext(&me->c, &scheduler); }
+static void wait_for(const void *what, uint64_t until) { me->waits_for = what; me->wake = until; if (!_setjmp(me->at)) _longjmp(scheduler, 1); }
 static void work(uint64_t us) { me->works = true; wait_for(NULL, W->now + us); me->works = false; }        // takes long, others run meanwhile
 static uint64_t deadline(TickType_t wait) { return wait == portMAX_DELAY ? NEVER : W->now + wait * 1000ull; }
 static void ready(const void *what) { for (int i = 0; i < nT; i++) if (T[i].waits_for == what) { T[i].wake = W->now; T[i].waits_for = NULL; } }
@@ -125,7 +129,10 @@ static void schedule(void)
             continue;
         }
         me = t; me->waits_for = NULL;
-        swapcontext(&scheduler, &t->c);
+        if (_setjmp(scheduler)) continue;
+        if (me->begun) _longjmp(me->at, 1);
+        me->begun = true;
+        setcontext(&me->c);
     }
 }
 
@@ -187,7 +194,7 @@ uint32_t esp_get_minimum_free_heap_size(void) { return 100000; }
 uint32_t esp_get_free_heap_size(void) { return 100000; }
 esp_err_t esp_efuse_mac_get_default(uint8_t *mac) { memcpy(mac, "\x90\x64\x9B\x5B\xC6\xA0", 6); return ESP_OK; }
 uint32_t esp_random(void) { return (uint32_t)rand() << 16 ^ (uint32_t)rand(); }
-const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { "0.0.0", "picpak_family" }; return &d; }
+const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { FW_VERSION, "picpak_family" }; return &d; }
 int esp_app_get_elf_sha256(char *dst, size_t size) { snprintf(dst, size, "%s", "0123456789abcdef"); return (int)strlen(dst); }
 const char *esp_err_to_name(esp_err_t e) { static char t[16]; snprintf(t, sizeof t, "error 0x%x", (unsigned)e); return t; }
 
@@ -237,13 +244,22 @@ static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
     }
     return ESP_OK;
 }
+// ESP-IDF's driver counts how long the flash has kept everybody else from running. Before a command that would make it more than 20 ms it waits for one tick.
+static uint64_t fl_from, fl_to;
+static void fl_command(uint64_t us)
+{
+    if (W->now >= fl_to + 1000) fl_from = W->now;
+    else if (W->now >= fl_from + 20000) { vTaskDelay(1); fl_from = W->now; }
+    work(us);
+    fl_to = W->now;
+}
 static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
     for (uint32_t o = 0; o < n;) {
         uint32_t k = 256 - (at + o) % 256; if (k > n - o) k = n - o;
         for (uint32_t i = 0; i < k / 2; i++) W->flash[at + o + i] &= b[o + i];       // a power cut leaves half of it
-        work(600);
+        fl_command(600);
         for (uint32_t i = k / 2; i < k; i++) W->flash[at + o + i] &= b[o + i];
         o += k;
     }
@@ -255,7 +271,7 @@ static esp_err_t fl_erase(uint32_t at, uint32_t n)
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
     for (uint32_t s = at; s < at + n; s += 4096) {
         for (int i = 0; i < 4096; i++) W->flash[s + i] |= (uint8_t)rand();
-        work(35000);
+        fl_command(35000);
         memset(W->flash + s, 0xFF, 4096);
         W->wear[s / 4096]++; W->erased++;
     }
@@ -346,7 +362,8 @@ static void spi_do(spi_device_handle_t d, spi_transaction_t *t)
 {
     const uint8_t *tx = t->flags & SPI_TRANS_USE_TXDATA ? t->tx_data : t->tx_buffer;
     if (d->cs == PIN_EPD_CS) { if (tx && t->length) panel_bytes(tx, (uint32_t)t->length / 8); if (t->flags & SPI_TRANS_USE_RXDATA) memcpy(t->rx_data, "\x01\x02\x03", 4); }
-    else if (t->flags & SPI_TRANS_USE_RXDATA) t->rx_data[0] = t->cmd == 0x8F ? 0x6A : 0;        // the motion sensor: its name, and all registers zero
+    else if (t->flags & SPI_TRANS_USE_RXDATA) t->rx_data[0] = t->cmd == 0x8F ? 0x6A : W->sensing ? 0x40 : 0;        // the motion sensor: its name, how fast it measures
+    else if (t->cmd == 0x12 && tx && tx[0] == 1 && W->now >= W->deaf) W->sensing = false;
 }
 esp_err_t spi_device_polling_start(spi_device_handle_t d, spi_transaction_t *t, TickType_t wait)
 {
@@ -487,15 +504,20 @@ int upload_end(uint32_t number)
     int s = ask(0x12, h, 10);
     return s == 0 && (answer_len != 8 || rd32(answer + 4) != crc) ? -2 : s;
 }
-int upload(uint32_t number)
+int upload_begin(uint32_t number)
 {
-    uint8_t h[80], d[4 + 4096]; char title[24]; int k = snprintf(title, sizeof title, "photo %u", (unsigned)number);
+    uint8_t h[80]; char title[24]; int k = snprintf(title, sizeof title, "photo %u", (unsigned)number);
     uint32_t crc = picture(number, pixels);
     memset(h, 0, sizeof h); wr32(h, 30000); wr32(h + 4, crc); wr32(h + 12, number); h[18] = (uint8_t)k; memcpy(h + 19, title, (size_t)k); wr16(h + 19 + k, (uint16_t)number);
-    int s = ask(0x10, h, 21 + k);
-    for (int o = 0; o < 30000 && !s; o += 4096) { int n = 30000 - o > 4096 ? 4096 : 30000 - o; wr32(d, (uint32_t)o); memcpy(d + 4, pixels + o, (size_t)n); s = ask(0x11, d, 4 + n); }
-    return s ? s : upload_end(number);
+    return ask(0x10, h, 21 + k);
 }
+int upload_data(uint32_t number)
+{
+    uint8_t d[4 + 4096]; int s = 0; picture(number, pixels);
+    for (int o = 0; o < 30000 && !s; o += 4096) { int n = 30000 - o > 4096 ? 4096 : 30000 - o; wr32(d, (uint32_t)o); memcpy(d + 4, pixels + o, (size_t)n); s = ask(0x11, d, 4 + n); }
+    return s;
+}
+int upload(uint32_t number) { int s = upload_begin(number); if (!s) s = upload_data(number); return s ? s : upload_end(number); }
 static void outside_task(void *arg) { (void)arg; outside(); }
 static void computer_task(void *arg) { (void)arg; do { while (!connected()) pause_us(100000); pause_us(200000); } while (!connected()); if (computer) computer(); }
 
@@ -504,7 +526,11 @@ static void computer_task(void *arg) { (void)arg; do { while (!connected()) paus
 static uint64_t timer_us; static bool pin_on; static int pin_level;
 static void (*stub)(void);
 uint32_t esp_sleep_get_wakeup_causes(void) { return W->causes; }
-esp_err_t esp_sleep_enable_timer_wakeup(uint64_t us) { if (W->now >= W->arm_from && W->now < W->arm_to) return ESP_ERR_INVALID_ARG; timer_us = us; return ESP_OK; }
+esp_err_t esp_sleep_enable_timer_wakeup(uint64_t us)
+{
+    if (W->now >= W->arm_from && W->now < W->arm_to) { if (W->arm_times && us != 1000000 && !--W->arm_times) W->arm_to = 0; return ESP_ERR_INVALID_ARG; }     // (1 s: light sleep)
+    timer_us = us; return ESP_OK;
+}
 esp_err_t esp_sleep_enable_gpio_wakeup(void) { return ESP_OK; }
 esp_err_t esp_deep_sleep_enable_gpio_wakeup(uint64_t mask, esp_deepsleep_gpio_wake_up_mode_t mode)
 {
@@ -518,7 +544,8 @@ esp_err_t esp_light_sleep_start(void)
     uint64_t t = timer_us ? W->now + timer_us : NEVER;
     if (light_wake[PIN_EPD_BUSY] == 2 && !(W->panel.asleep || W->panel.hung || !W->panel.reset)) { uint64_t r = W->panel.busy > W->now ? W->panel.busy : W->now; if (r < t) t = r; }
     if (light_wake[PIN_BUTTON]) { uint64_t r = button_next(W->now, light_wake[PIN_BUTTON] - 1); if (r < t) t = r; }
-    if (t == NEVER) { wrong("light sleep without an end"); t = W->now + SEC; }
+    if (t == NEVER) { if (!light_wake[PIN_BUTTON]) wrong("light sleep without an end"); t = W->until; }
+    W->causes = timer_us && t == W->now + timer_us ? BIT(ESP_SLEEP_WAKEUP_TIMER) : BIT(ESP_SLEEP_WAKEUP_GPIO);
     uint64_t d = t - W->now;
     wdt_fed += d; idle_at += d;                      // the watchdog and the tasks stand still
     for (int i = 0; i < nT; i++) if (&T[i] != me && !T[i].far && T[i].wake != NEVER) T[i].wake += d;
@@ -533,6 +560,7 @@ void esp_deep_sleep_start(void)
     panel_until(W->now);
     if (W->panel.powered && W->panel.reset) wrong("deep sleep while the panel's high voltage is on");
     if (!timer_us && !pin_on) wrong("deep sleep without any way to wake up");
+    if (W->sensing && W->now > W->deaf) wrong("deep sleep with the motion sensor running");
     W->wake_timer = timer_us ? W->now + timer_us : 0; W->wake_pin = pin_on; W->wake_level = pin_level; W->stub = stub;
     if (W->verbose) printf("%12.3f  -- deep sleep, %s%s\n", W->now / 1e6, timer_us ? "timer " : "no timer", pin_on ? pin_level ? ", button up" : ", button" : "");
     end_of_start(END_SLEEP);
@@ -557,7 +585,7 @@ static void one_start(void)
     W->boot = W->now; W->light = W->panel_on = 0; W->erased = W->draws = W->line_n = 0; W->host = false; W->alone = W->now;
     if (slept && W->stub) W->stub();
     srand((unsigned)(W->now / 1000) + 7);
-    pass(W->now + (slept ? 30000 : 300000));        // loader and system start
+    loading = true; pass(W->now + (slept ? 30000 : 300000)); loading = false;        // loader and system start
     start_t *s = &W->start[W->starts]; memset(s, 0, sizeof *s);
     s->at = W->boot; s->reason = (uint8_t)W->reason; s->by_button = slept && !(W->causes & BIT(ESP_SLEEP_WAKEUP_TIMER));
     if (W->verbose) printf("%12.3f  ** start %d, reason %d%s\n", W->now / 1e6, W->starts, W->reason, slept ? s->by_button ? " (button)" : " (timer)" : "");
@@ -578,7 +606,7 @@ void world_new(void)
     memset(W, 0, offsetof(world_t, flash));
     memset(W->flash, 0xFF, sizeof W->flash);
     for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
-    W->most = 1000; W->mv = 4000; W->ota = ESP_OTA_IMG_VALID; W->reason = ESP_RST_POWERON; W->panel.reset = true; W->panel.screen = UINT32_MAX;
+    W->most = 1000; W->mv = 4000; W->ota = ESP_OTA_IMG_VALID; W->reason = ESP_RST_POWERON; W->panel.reset = W->sensing = true; W->panel.screen = UINT32_MAX;
     computer = NULL;
 }
 

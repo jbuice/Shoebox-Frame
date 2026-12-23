@@ -53,6 +53,8 @@ void show_later(show_t *w, uint32_t now_ms, bool host);      // after PICK_LATER
 // order; a press of the button or a command draws once. A drawing that succeeds ends this.
 #define SHOW_STUCK_MAX 3
 bool show_gave_up(const show_t *w);
+// So many of them in a row. The record counts each one before it begins (st_glass_t); the one that is running does not count here, it may still succeed
+static inline unsigned show_stuck(const st_glass_t *g) { return g->stuck && g->draw == DRAW_RUNNING ? g->stuck - 1u : g->stuck; }
 // Seconds until the next try after `tries` waking periods without success: 15 minutes, 1 hour, 6 hours, then once a day
 static inline uint32_t show_retry_s(unsigned tries) { static const uint32_t T[] = { 900, 3600, 21600, 86400 }; return T[tries < 3 ? tries : 3]; }
 #define SHOW_TRIES 2                             // on battery: so many attempts per waking period

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // One photo in the queue: loading, cropping, and turning it into the frame's 30,000 bytes.
-import { INK, adjust, dither, pack, uprightSize, BLACK, WHITE, YELLOW, RED } from './pixels.js';
+import { INK, adjust, dither, pack, uprightSize, FRAME_BYTES, BLACK, WHITE, YELLOW, RED } from './pixels.js';
 import { autoCrop, bestShape, cropRect, turnBox, turnedSize } from './crop.js';
 import { checkPicture, LIMITS } from './sniff.js';
 import { takenDate } from './exif.js';
@@ -9,29 +9,43 @@ export const BORDERS = [['White', WHITE], ['Black', BLACK], ['Yellow', YELLOW], 
 export const LOOK = { bright: 0, contrast: 0, sat: 0, method: 'floyd' };
 const KEEP = 2400;           // longest side kept in memory; enough for a 5x zoom
 
+// Memory, in bytes. A photo in the list is kept as a reduced JPEG file (1 to 3 MB), with the picture on its card and, while it is worked on, unpacked.
+// Opening one takes much more for a moment: the file up to three times, and so many bytes for every pixel, measured with all processes of the browser together,
+// with several of the largest photos one after the other: 12 for the worst JPEG and PNG files (progressive, 16 bit), 17 for iPhone photos, whose decoder
+// alone takes 11. `kept` is enough for a full frame of 404 photos, `all` for the largest iPhone photo beside them.
+export const ROOM = { photos: 404, kept: 1.2e9, all: 2.2e9 };
+export class NoRoom extends Error { constructor() { super('There is no room for more photos in this list.'); } }
+const held = p => p.blob.size + 4 * 400 * 300 + FRAME_BYTES + (p.src ? 4 * p.w * p.h : 0), effort = (file, k) => 3 * file.size + (k ? k.w * k.h * (k.type === 'heic' ? 17 : 12) + 4 * KEEP * KEEP : 0);
+/** Throws unless one more photo to keep, and so many bytes of work for a moment, fit beside the photos in the list. */
+export function checkRoom(list, more, work = 0) { const kept = list.reduce((n, p) => n + held(p), more ? held(more) : 0); if (!(kept <= ROOM.kept && kept + work <= ROOM.all)) throw new NoRoom(); }
+
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
-/** The browser's own decoder cannot be stopped, but waiting for it can. What nobody waits for any more still takes memory, so nothing
- *  else is decoded before it has ended. */
+/** What the browser does by itself, reading a file and unpacking a picture, cannot be stopped, but waiting for it can. What nobody waits for any more still
+ *  takes memory, so nothing else is begun before it has ended. */
 let running = null; const LATE = { late: true };
 const within = (p, ms, e) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(e()), ms); })]).finally(() => clearTimeout(t)); };
-async function decode(blob, options, ms = 30000) {
-  if (running) await within(running, ms, () => new Error('The browser is still busy with an earlier photo. Reload this page and try again without that one.'));
-  const p = createImageBitmap(blob, options), end = running = p.then(b => { if (end.late) b.close(); }, () => {}).finally(() => { if (running === end) running = null; });
-  return within(p, ms, () => { end.late = true; return Object.assign(new Error('Opening this photo took too long.'), LATE); });
+async function alone(begin, ms, late, drop = () => {}) {
+  if (running) await within(running, ms, () => Object.assign(new Error('The browser is still busy with an earlier photo. Please try again in a minute.'), LATE));
+  const p = begin(), end = running = p.then(v => { if (end.late) drop(v); }, () => {}).finally(() => { if (running === end) running = null; });
+  return within(p, ms, () => { end.late = true; return Object.assign(new Error(late), LATE); });
 }
+const decode = (blob, options) => alone(() => createImageBitmap(blob, options), 30000, 'Opening this photo took too long.', b => b.close());
+/** Memory that is not used any more is given back whenever the browser gets round to it, perhaps after the next photo has taken its own. Big pieces go at once. */
+const release = a => { try { a.buffer.transfer(0); } catch { /* older browsers cannot do that */ } };
 
-/** Reads an image file. `jobs` runs slow work: jobs.heic(bytes), jobs.faces(rgba, w, h). */
-export async function loadPhoto(file, jobs) {
-  if (file.size > LIMITS.bytes) throw new Error('This file is too big to be a photo.');
-  const bytes = new Uint8Array(await file.arrayBuffer()), kind = checkPicture(bytes);
-  let src;
+/** Reads an image file. `jobs` runs slow work: jobs.heic(bytes), jobs.faces(rgba, w, h). `list`: the photos it has to find room beside. */
+export async function loadPhoto(file, jobs, list) {
+  if (file.size > LIMITS.bytes) throw new Error('This file is too big to be a photo.'); checkRoom(list, null, effort(file));
+  const bytes = new Uint8Array(await alone(() => file.arrayBuffer(), 60000, 'Reading this file took too long.')), kind = checkPicture(bytes); checkRoom(list, null, effort(file, kind));
+  const taken = takenDate(bytes, kind.exif) || Math.floor((file.lastModified || 0) / 1000); let src;
   if (kind.type === 'heic') {
-    const p = await jobs.heic(bytes.slice());
-    src = await createImageBitmap(new ImageData(p.data, p.width, p.height));
+    const p = await jobs.heic(bytes);
+    src = await createImageBitmap(new ImageData(p.data, p.width, p.height)); release(p.data);
   } else {
-    try { src = await decode(new Blob([bytes], { type: 'image/' + kind.type }), { imageOrientation: 'from-image' }); }
-    catch (e) { throw e.late || /still busy/.test(e.message) ? e : new Error('This photo is damaged and cannot be opened.'); }
+    const blob = new Blob([bytes], { type: 'image/' + kind.type }); release(bytes);
+    try { src = await decode(blob, { imageOrientation: 'from-image' }); }
+    catch (e) { throw e.late ? e : new Error('This photo is damaged and cannot be opened.'); }
     // The size that was checked before is the size that came out, perhaps turned; anything else is not what it claims to be.
     if (!(src.width === kind.w && src.height === kind.h) && !(src.width === kind.h && src.height === kind.w)) { src.close(); throw new Error('This photo is damaged and cannot be opened.'); }
   }
@@ -40,14 +54,14 @@ export async function loadPhoto(file, jobs) {
   g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);             // transparent pictures get a white background
   g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h); src.close();
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); if (!blob) throw new Error('There is not enough memory for this photo.');
-  const p = { name: file.name.replace(/\.[^.]*$/, ''), taken: takenDate(bytes, kind.exif) || Math.floor((file.lastModified || 0) / 1000), src: null, blob, w, h, faces: [], rot: 0, border: WHITE, look: { ...LOOK } };
-  try { p.faces = await findFacesIn(c, jobs); } catch { /* cropping works without faces */ }
+  const p = { name: file.name.replace(/\.[^.]*$/, ''), taken, src: null, blob, w, h, faces: [], rot: 0, border: WHITE, look: { ...LOOK } };
+  try { checkRoom(list, p); p.faces = await findFacesIn(c, jobs).catch(() => []); /* cropping works without faces */ } finally { c.width = c.height = 0; }
   p.shape = bestShape(w, h);
   recrop(p);
   return p;
 }
-/** Decoded photos need up to 20 MB each, so only those being worked on stay decoded. */
-export async function thaw(p) { if (!p.src) { const b = await createImageBitmap(p.blob); if (p.src) b.close(); else p.src = b; } }
+/** Decoded photos need up to 23 MB each, so only the one being worked on stays decoded. */
+export async function thaw(p) { p.src ??= await decode(p.blob); }
 export function freeze(p) { p.src?.close(); p.src = null; }
 
 async function findFacesIn(c, jobs) {

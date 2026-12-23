@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""One program at a time on the port of the test unit, and only on the right port: tools/ on a pseudo terminal in the place of the frame. No real port is opened.
+usage: test_port.py [NAME ...]        TOOLS=FOLDER: another version of the tools (tests/on_old_code.sh)"""
+import json, os, subprocess, sys, tty
+HERE = os.path.dirname(os.path.abspath(__file__)); TOOLS = os.path.abspath(os.environ.get("TOOLS", os.path.join(HERE, "../tools")))
+sys.path.insert(0, TOOLS)
+import picpak, ttycheck, pp_session
+master, slave = os.openpty(); tty.setraw(slave); PORT = os.ttyname(slave); os.close(slave)
+seen = []                                                # what was really looked at: the open port itself, not its name
+def verify(fd, *a):
+    seen.append(os.ttyname(fd))
+    if REFUSE: raise OSError("REFUSED: another device")
+REFUSE = False
+ttycheck.find, ttycheck.verify = lambda *a: PORT, verify
+
+class Bridge:
+    """tools/bridge.py as a program of its own, with the same pseudo terminal"""
+    def __init__(self, refuse=False, exclusive=True):
+        # a pseudo terminal keeps the "exclusive" mark of a program that was killed, a real port does not: for that test only the lock is used
+        code = ("" if exclusive else "import termios; termios.TIOCEXCL = termios.TIOCNXCL\n") + "import sys, runpy; sys.path.insert(0, %r); import ttycheck\ndef verify(*a):\n  if %r: raise OSError('REFUSED: another device')\nttycheck.find, ttycheck.verify = lambda *a: %r, verify\nrunpy.run_path(%r, run_name='__main__')" % (TOOLS, refuse, PORT, os.path.join(TOOLS, "bridge.py"))
+        self.p = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    def ask(self, op, **k):
+        """-> None, or the error"""
+        self.p.stdin.write(json.dumps(dict(id=1, op=op, **k)) + "\n"); self.p.stdin.flush()
+        while True:
+            r = json.loads(self.p.stdout.readline())
+            if r.get("id"): return r.get("error")
+    def end(self): self.p.kill(); self.p.wait(); self.p.stdin.close(); self.p.stdout.close()
+
+def busy(f):
+    """f must be refused, because somebody else has the port"""
+    try: r = f()
+    except OSError as e: r = str(e)
+    else:
+        if hasattr(r, "close"): r.close(); r = None
+    return r is not None and ("another program" in str(r) or "busy" in str(r) or "lock" in str(r) or "unavailable" in str(r))
+def free():
+    try: picpak.Picpak(PORT).close(); return True
+    except OSError: return False
+
+def lock():
+    """whoever comes second is refused, in both directions, and gets the port as soon as it is free, also after a kill"""
+    b = Bridge(); a = picpak.Picpak(PORT)
+    assert busy(lambda: picpak.Picpak(PORT)), "a second picpak.py got the port"
+    assert busy(lambda: b.ask("open")), "bridge.py got the port while picpak.py had it"
+    a.close(); assert b.ask("open") is None, "bridge.py does not get a free port"
+    assert busy(lambda: picpak.Picpak(PORT)), "picpak.py got the port while bridge.py had it"
+    c = Bridge(); assert busy(lambda: c.ask("open")), "a second bridge.py got the port"; c.end()
+    b.ask("close"); assert free(), "bridge.py keeps the port after closing it"; b.end()
+    b = Bridge(exclusive=False); assert b.ask("open") is None and not free(), "the lock alone does not keep others out"; b.end(); assert free(), "the lock outlives its program"
+    print("lock: picpak.py and bridge.py keep each other out; closing and dying both free the port")
+
+def foreign():
+    """a program that knows nothing of the lock is refused by the system"""
+    a = picpak.Picpak(PORT)
+    try: os.close(os.open(PORT, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)); other = False
+    except OSError: other = True
+    a.close(); assert other or os.geteuid() == 0, "a foreign program opened the port meanwhile"
+    print("foreign: refused by the system while the port is in use")
+
+def verified():
+    """the open port itself is checked, and closed at once if it is the wrong one"""
+    global REFUSE
+    seen.clear(); picpak.Picpak(PORT).close(); assert seen == [PORT]
+    REFUSE = True
+    try: keep = picpak.Picpak(PORT); assert False, "opened although the check refused it"
+    except OSError as e: held = e                        # holding the exception keeps everything alive that __init__ had
+    REFUSE = False; assert free(), "the refused port stayed open: %s" % held
+    b = Bridge(refuse=True); assert "REFUSED" in b.ask("open"); assert free(), "bridge.py kept a refused port"; b.end()
+    print("verified: the open port is looked at, and closed at once if it is the wrong one")
+
+def silent():
+    """a frame that does not answer: every try closes the port again"""
+    try: pp_session.connect(0.3); assert False
+    except TimeoutError as e: held = e
+    assert free(), "a try without an answer left the port open: %s" % held
+    print("silent: no answer, port closed again")
+
+if __name__ == "__main__":
+    jobs = (lock, foreign, verified, silent)
+    for j in jobs:
+        if len(sys.argv) < 2 or j.__name__ in sys.argv[1:]: j()
+    print("port ok")

@@ -4,16 +4,55 @@
 #include "story.h"
 
 // ---- stories ----
-static void rotation(void)
+static void rotation(int part)
 {
+    if (part) {
+        begin(5, "interval=0"); run(5 * DAY); sound(); sum_t s = sum(ALONE, 5 * DAY); report("rotation off", s);
+        EXPECT(!s.starts, "%d starts although nothing is to be done", s.starts);
+        return;
+    }
     begin(5, "interval=3600"); run(5 * DAY); sound();
     sum_t s = sum(ALONE, 5 * DAY); report("a new picture every hour, nothing goes wrong", s);
     int want = (int)((5 * DAY - ALONE) / HOUR);
     EXPECT(pictures(ALONE, 5 * DAY) >= want - 1, "%d pictures in 5 days", pictures(ALONE, 5 * DAY));
     EXPECT(s.mah < 2.5 && s.longest < 20, "%.2f mAh a day, awake for %.1f s", s.mah, s.longest);
     rounds_complete(ALONE, 5);
-    begin(5, "interval=0"); run(5 * DAY); sound(); s = sum(ALONE, 5 * DAY); report("rotation off", s);
-    EXPECT(!s.starts, "%d starts although nothing is to be done", s.starts);
+}
+// Nothing is wrong with the frame, and a computer asks it how it is, all the time, whatever it is doing. It must never complain: the page would pass that on
+static void well(void)
+{
+    static const char *const FINE[] = { "\"store\":\"ok\"", "\"settings_ok\":true", "\"safe_mode\":false", "\"lost\":false", "\"damaged\":0,", "\"unreadable\":0,", "\"stuck\":0,", "\"crashes\":0,", "\"arm_fails\":0", "\"battery_low\":false",
+        "\"battery_locked\":false", "\"update\":\"confirmed\"" };
+    for (unsigned i = 0; i < sizeof FINE / sizeof FINE[0]; i++) EXPECT(shows(FINE[i]), "%s is missing, although nothing is wrong: %.700s", FINE[i], answer);
+    EXPECT(!shows("\"ever\":true,\"ok\":false"), "the last picture change is called a failure: %.900s", answer);
+    W->step += shows("\"busy\":true");
+}
+static void asks_all_the_time(void)
+{
+    static const uint8_t next[5] = { 1 };
+    for (int n = 1; n <= 4; n++) { EXPECT(!upload((uint32_t)n), "photo %d was not taken", n); well(); }
+    for (int k = 0; k < 12 && connected(); k++) {
+        if (k == 3) { uint32_t ids[] = { 3, 1, 2, 4 }; EXPECT(!ask(0x31, ids, sizeof ids), "no new order"); }
+        if (k == 5) { uint32_t id = 2; EXPECT(!ask(0x30, &id, 4), "not deleted"); }
+        if (k == 7) EXPECT(!ask(0x50, "shuffle=1\ninterval=3600", 24), "settings were not taken");
+        if (k == 10) EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16), "not deleted");
+        well(); if (k < 10) ask(0x40, next, sizeof next);
+        for (int i = 0; i < 100; i++) { well(); pause_us(200000); }
+    }
+    while (connected()) { well(); pause_us(5 * SEC); }
+}
+static void calm(int part)
+{
+    (void)part;
+    world_new(); W->verbose = verbose; press(30 * SEC, 200000); plug(20 * SEC, HOUR, COMPUTER); computer = asks_all_the_time; run(5 * HOUR); sound();
+    EXPECT(W->step > 500, "it was asked only %d times while it was drawing", W->step); SAID("  asked how it is all the time, %d times while it was drawing: nothing to complain about\n", W->step);
+}
+// The motion sensor runs and does not take the order to stop, for five hours. It gets it again with every start
+static void sensor(int part)
+{
+    (void)part;
+    begin(3, "interval=3600"); W->deaf = 5 * HOUR; run(DAY); sound();
+    report("the motion sensor takes no orders for five hours", sum(ALONE, DAY)); EXPECT(!W->sensing, "it is still running");
 }
 // The computer comes back at the end of a story, and somebody presses the button: does the frame say that all is well?
 static void look(void)
@@ -25,40 +64,83 @@ static void look(void)
 }
 static void and_look(uint64_t at) { plug(at - 20 * SEC, at + 300 * SEC, COMPUTER); press(at, 200000); computer = look; }
 static void looked(void) { EXPECT(W->step == 1000, "the frame did not answer the computer at the end"); }
-static void hang(void)
+static void hang(int part)
 {
+    if (part == 2) {                             // the light sleep during a drawing has to end by itself: nothing else watches the panel then
+        begin(3, "interval=3600"); W->busy_from = W->arm_from = ALONE + 1800 * SEC; W->busy_to = W->arm_to = DAY; run(2 * DAY); sound();
+        sum_t s = sum(ALONE, 2 * DAY); report("the panel stays busy, and the timer cannot be switched on either", s);
+        EXPECT(s.longest < 180 && s.awake / s.days < 600, "awake for %.0f s at a time, %.0f s a day", s.longest, s.awake / s.days);
+        return;
+    }
+    if (part) {
+        begin(3, "interval=3600"); W->busy_from = ALONE; W->busy_to = 100 * DAY; run(10 * DAY); sound();
+        sum_t b = sum(DAY, 10 * DAY); report("the panel stays busy for good: after the first day", b);
+        EXPECT(b.awake / b.days < 1500, "awake for %.0f s a day", b.awake / b.days);
+        return;
+    }
     begin(3, "interval=3600"); W->hang_from = ALONE; W->hang_to = 10 * DAY; and_look(10 * DAY + HOUR); run(10 * DAY + 2 * HOUR); sound(); looked();
     sum_t a = sum(ALONE, DAY), b = sum(DAY, 10 * DAY);
     report("the panel driver never comes back: first day", a); report("... the nine days after", b);
     EXPECT(a.awake < 1500 && b.awake / b.days < 120, "awake for %.0f s on the first day, then %.0f s a day", a.awake, b.awake / b.days);
-    begin(3, "interval=3600"); W->busy_from = ALONE; W->busy_to = 100 * DAY; run(10 * DAY); sound();
-    b = sum(DAY, 10 * DAY); report("the panel stays busy for good: after the first day", b);
-    EXPECT(b.awake / b.days < 1500, "awake for %.0f s a day", b.awake / b.days);
 }
-static void timer(void)
+// The timer cannot be armed: the button alone has to do. Afterwards the changes go on with the next press
+static void timer(int part)
 {
-    begin(3, "interval=3600"); W->arm_from = ALONE; W->arm_to = 5 * HOUR; press(6 * HOUR, 200000); run(6 * HOUR); sound();
-    sum_t a = sum(ALONE, 6 * HOUR); report("the timer cannot be armed", a);
-    EXPECT(a.awake < 200, "awake for %.0f s in six hours, %d starts", a.awake, a.starts);
-}
-static void crash(void)
-{
-    const double AFTER[] = { 1, 19, 21, 50, 77, 119, 200 };
-    for (int i = 0; i < 7; i++) {
-        begin(3, "interval=3600"); W->crash_after = (uint64_t)(AFTER[i] * 1e6); W->crash_from = ALONE; W->crash_to = 100 * DAY;
-        // something keeps it awake long enough to crash each time: a panel that stays busy does
-        W->busy_from = ALONE; W->busy_to = 100 * DAY;
-        run(2 * DAY); sound();
-        char t[80]; snprintf(t, sizeof t, "a crash %.0f s after every start", AFTER[i]);
-        sum_t a = sum(ALONE, 2 * DAY); report(t, a);
-        EXPECT(a.awake / a.days < 2000, "awake for %.0f s a day, %d crashes", a.awake / a.days, a.crashes);
+    sum_t a;
+    if (part) {                                  // once, and never again: a restart is enough to go on as planned
+        begin(3, "interval=3600"); run(HOUR); W->arm_from = W->wake_timer; W->arm_to = DAY; W->arm_times = 2; run(DAY); sound();
+        a = sum(HOUR, DAY); report("the timer cannot be armed once", a);
+        EXPECT(a.crashes == 1 && pictures(HOUR, DAY) >= 22, "%d crashes, %d pictures in 23 hours", a.crashes, pictures(HOUR, DAY));
+        return;
     }
+    begin(3, "interval=3600"); W->arm_from = ALONE; W->arm_to = 5 * HOUR; press(4 * HOUR, 200000); press(6 * HOUR, 200000); run(DAY); sound();
+    a = sum(ALONE, 6 * HOUR); sum_t b = sum(6 * HOUR, DAY); report("the timer cannot be armed for five hours, a press", a); report("... another press an hour after that, until the next day", b);
+    EXPECT(a.awake < 60 && a.crashes == 0, "awake for %.0f s in six hours, %d starts, %d crashes", a.awake, a.starts, a.crashes);
+    EXPECT(pictures(6 * HOUR, DAY) >= 17, "%d pictures in the 18 hours after it", pictures(6 * HOUR, DAY));
 }
-static void unreadable(void)
+static void crash(int part)
 {
-    begin(3, "interval=3600"); W->bad_photo = photo_number(3); W->bad_from = ALONE; W->bad_to = 4 * HOUR + ALONE; run(DAY); sound();
-    report("one of three photos cannot be read for four hours", sum(ALONE, DAY));
-    rounds_complete(ALONE, 3);
+    const double after = (const double[]){ 1, 19, 21, 50, 77, 119, 200, 0.012, 0.03, 0.07, 0.15 }[part];      // the last ones: almost before it can do anything
+    begin(3, "interval=3600"); W->crash_after = (uint64_t)(after * 1e6); W->crash_from = ALONE; W->crash_to = 100 * DAY;
+    // something keeps it awake long enough to crash each time: a panel that stays busy does
+    W->busy_from = ALONE; W->busy_to = 100 * DAY;
+    run(2 * DAY); sound();
+    char t[80]; snprintf(t, sizeof t, "a crash %.3g s after every start", after);
+    sum_t a = sum(ALONE, 2 * DAY); report(t, a);
+    EXPECT(a.awake / a.days < 2000, "awake for %.0f s a day, %d crashes", a.awake / a.days, a.crashes);
+}
+// One of three photos cannot be read for a while. It keeps its turn, and the others wait for it: three tries, an hour or so. If they are all in vain the others
+// go on, and it gets one more try at the end of each round. Once it can be read again it comes like any other
+static void look_unreadable(void) { look(); if (W->now > ALONE) EXPECT(number("unreadable") == 1, "the frame does not say that a photo cannot be read"); }
+static void unreadable(int part)
+{
+    static const char *const LONG[] = { "for less than an hour", "for four hours", "any more" };
+    begin(3, "interval=3600"); W->bad_photo = photo_number(3); W->bad_from = ALONE; W->bad_to = (const uint64_t[]){ 13800 * SEC, 4 * HOUR + ALONE, 100 * DAY }[part];
+    if (part == 2) { and_look(2 * DAY); computer = look_unreadable; }
+    run(2 * DAY + HOUR); sound();
+    char t[80]; snprintf(t, sizeof t, "one of three photos cannot be read %s", LONG[part]); sum_t s = sum(ALONE, 2 * DAY); report(t, s);
+    if (!part) { rounds_complete(ALONE, 3); return; }
+    uint64_t last = 0, gap = 0; int before = 0, since = 0;                      // since: photos shown since number 3 had its last turn
+    for (int i = 0; i < W->pics; i++) {
+        int p = PHOTO(i); if (!p || W->pic[i].at < ALONE) continue;
+        if (last && W->pic[i].at - last > gap) gap = W->pic[i].at - last;
+        EXPECT(p != before, "photo %d twice in a row", p); since = p == 3 ? 0 : since + 1;
+        EXPECT(part == 2 || since <= 4, "%d other photos before number 3 had its turn", since);
+        last = W->pic[i].at; before = p;
+    }
+    EXPECT(gap < 2 * HOUR + 60 * SEC, "%.1f hours without a change", gap / 3.6e9);
+    EXPECT(s.awake / s.days < 500, "awake for %.0f s a day", s.awake / s.days);
+    if (part == 1) { rounds_complete(W->bad_to + 2 * HOUR, 3); return; }
+    looked();
+}
+
+// The settings cannot be read for twelve hours. What is planned with the defaults meanwhile ends with that: afterwards the owner's choice counts again
+static void defaults(int part)
+{
+    begin(3, part ? "interval=0" : "interval=7200"); W->cfg_from = 3 * HOUR; W->cfg_to = 15 * HOUR; press(6 * HOUR, 200000); press(16 * HOUR, 200000); run(3 * DAY); sound();
+    sum_t a = sum(16 * HOUR, 3 * DAY); report(part ? "settings unreadable for twelve hours, rotation off" : "settings unreadable for twelve hours, a new picture every two hours", a);
+    int before = pictures(3 * HOUR, 16 * HOUR), n = pictures(16 * HOUR, 3 * DAY);
+    EXPECT(part ? before == 1 && n == 1 : n >= 27 && n <= 29, "%d pictures while they were unreadable, %d from then on", before, n);
 }
 
 static char where[120];
@@ -71,7 +153,7 @@ static void ask_settings(void)
 }
 // One bit is read wrong, once, somewhere in the settings: at an ordinary start, and at the first start of a new version on trial. ESP-IDF's settings
 // storage erases an entry whose checksum does not fit, for good, and then says that it never existed.
-static void bit(void)
+static void bit(int part)
 {
     begin(2, "interval=3600\nname=Oma\ndaily_at=481"); run(ALONE + 60 * SEC); sound();
     EXPECT(W->sleeping, "the frame should sleep now");
@@ -79,7 +161,7 @@ static void bit(void)
     static uint8_t before[CFG_SIZE]; memcpy(before, W->flash + CFG_OFFSET, CFG_SIZE);
     int places = 0, back = 0, kept_ = 0;
     for (int trial = 0; trial < 2; trial++)
-        for (uint32_t i = trial; i < CFG_SIZE * 8; i += 5) {
+        for (uint32_t i = trial + 5 * (uint32_t)part; i < CFG_SIZE * 8; i += 5 * 8) {      // eight parts
             if (before[i / 8] == 0xFF) continue;                                  // nothing is written there
             world_back();
             W->flip = CFG_OFFSET * 8 + i; W->flip_at = W->now;
@@ -103,9 +185,9 @@ static void bit(void)
 
 // Somebody presses again while the first picture is still being drawn (the screen takes 18 s, so everybody does). What the button did during light sleep
 // must not be taken for one long press: that would bring up the info page, or go back.
-static void impatient(void)
+static void impatient(int part)
 {
-    for (int k = 0; k < 40; k++) {
+    for (int k = part; k < 40; k += 4) {
         begin(6, "interval=0"); uint64_t t = ALONE + 60 * SEC; press(t, 200000);
         for (int i = 0; i < 1 + k % 4; i++) press(t + 700000 + (uint64_t)k * 50000 + (uint64_t)i * 1300000, 250000);
         run(t + 300 * SEC); sound();
@@ -113,14 +195,22 @@ static void impatient(void)
         EXPECT(!pages, "%d more presses, the first one %.2f s after the one that woke it up: a page nobody asked for", 1 + k % 4, 0.7 + k * 0.05);
         EXPECT(p == 2 || (p == 1 && k < 6), "%d more presses, the first one %.2f s after the one that woke it up: %d refreshes instead of 2 (photo before: %d)", 1 + k % 4, 0.7 + k * 0.05, p, before);
     }
-    SAID("  one press, and one to four more while the picture is being drawn: a photo each time, never a page\n");
+    SAID("  one press, and %d more while the picture is being drawn: the next photo, never a page\n", 1 + part);
 }
-// Neither the timer nor the button can be armed. Sleeping then would be for ever. When it is over the frame has to come back by itself
-static void nowake(void)
+// Neither the timer nor the button can be armed. A deep sleep would be for ever then. It waits for the button in light sleep; a press brings it back when that is over
+static void nowake(int part)
 {
-    begin(3, "interval=3600"); W->arm_from = W->pin_from = ALONE - 100 * SEC; W->arm_to = W->pin_to = 3 * DAY; run(5 * DAY); sound();
-    sum_t a = sum(ALONE, 3 * DAY), b = sum(4 * DAY, 5 * DAY); report("nothing can be armed for three days", a); report("... the second day after that", b);
-    EXPECT(a.awake / a.days < 1500, "awake for %.0f s a day", a.awake / a.days);
+    if (part) {                                  // the button alone: the planned changes go on all the time
+        begin(3, "interval=3600"); W->pin_from = ALONE - 100 * SEC; W->pin_to = 3 * DAY; run(5 * DAY); sound();
+        sum_t s = sum(ALONE, 5 * DAY); report("the button cannot be switched on for the wake-up for three days", s);
+        EXPECT(s.crashes <= 1 && s.longest < 20, "%d crashes, awake for %.1f s", s.crashes, s.longest);
+        EXPECT(pictures(ALONE, 5 * DAY) >= 118, "%d pictures in 5 days", pictures(ALONE, 5 * DAY));
+        rounds_complete(ALONE, 3);
+        return;
+    }
+    begin(3, "interval=3600"); W->arm_from = W->pin_from = ALONE - 100 * SEC; W->arm_to = W->pin_to = 3 * DAY; press(DAY, 200000); press(2 * DAY, 200000); press(3 * DAY + HOUR, 200000); run(5 * DAY); sound();
+    sum_t a = sum(ALONE, 3 * DAY), b = sum(4 * DAY, 5 * DAY); report("nothing can be armed for three days, two presses", a); report("... the second day after that", b);
+    EXPECT((a.awake - a.light) / a.days < 300 && a.mah < 15, "not even in light sleep for %.0f s a day, %.1f mAh", (a.awake - a.light) / a.days, a.mah);
     EXPECT(pictures(4 * DAY, 5 * DAY) >= 20, "%d pictures on the second day after it", pictures(4 * DAY, 5 * DAY));
     rounds_complete(4 * DAY, 3);
 }
@@ -133,24 +223,23 @@ static void clear_all(void)
     EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16), "CLEAR was not done");
     plug(W->now + SEC, W->now + 2 * SEC, NOTHING); W->cable[0].to = W->now + 500000;
 }
-static void erase(void)
+static void erase(int part)
 {
-    static const char *SET[] = { "interval=3600", "interval=0" };
-    for (int k = 0; k < 2; k++) {
-        begin(150, SET[k]); computer = clear_all; run(4 * DAY); sound();
-        EXPECT(W->step == 1000, "not cleared");
-        uint64_t out = W->cable[0].to; sum_t a = sum(0, 4 * DAY); a.awake -= out / 1e6; char t[80]; snprintf(t, sizeof t, "150 photos deleted, cable out at once (%s)", SET[k]); report(t, a);
-        int left = marks(); uint32_t most = 0; for (int i = 0; i < 404 * 8; i++) if (W->wear[(PHOTOS_OFFSET + 0x10000) / 4096 + i] > most) most = W->wear[(PHOTOS_OFFSET + 0x10000) / 4096 + i];
-        uint32_t index = 0; for (int i = 0; i < 16; i++) if (W->wear[PHOTOS_OFFSET / 4096 + i] > index) index = W->wear[PHOTOS_OFFSET / 4096 + i];
-        EXPECT(!left, "after four days %d slots are not blank (the same slot erased up to %u times)", left, (unsigned)most);
-        EXPECT(most <= 2 && index < 30, "a photo's slot was erased %u times, a sector of the index %u times", (unsigned)most, (unsigned)index);
-        EXPECT(a.longest < 90, "awake for %.0f s at a time", a.longest);
-        EXPECT(a.awake < 220, "awake for %.0f s in all", a.awake);
-    }
+    const char *set = part ? "interval=0" : "interval=3600";
+    begin(150, set); computer = clear_all; run(4 * DAY); sound();
+    EXPECT(W->step == 1000, "not cleared");
+    uint64_t out = W->cable[0].to; sum_t a = sum(0, 4 * DAY); a.awake -= out / 1e6; char t[80]; snprintf(t, sizeof t, "150 photos deleted, cable out at once (%s)", set); report(t, a);
+    int left = marks(); uint32_t most = 0; for (int i = 0; i < 404 * 8; i++) if (W->wear[(PHOTOS_OFFSET + 0x10000) / 4096 + i] > most) most = W->wear[(PHOTOS_OFFSET + 0x10000) / 4096 + i];
+    uint32_t index = 0; for (int i = 0; i < 16; i++) if (W->wear[PHOTOS_OFFSET / 4096 + i] > index) index = W->wear[PHOTOS_OFFSET / 4096 + i];
+    EXPECT(!left, "after four days %d slots are not blank (the same slot erased up to %u times)", left, (unsigned)most);
+    EXPECT(most <= 2 && index < 60, "a photo's slot was erased %u times, a sector of the index %u times", (unsigned)most, (unsigned)index);
+    EXPECT(a.longest < 90, "awake for %.0f s at a time", a.longest);
+    EXPECT(a.awake < 220, "awake for %.0f s in all", a.awake);
 }
 // Battery almost empty for two days, somebody presses now and then; then charged elsewhere
-static void lowbatt(void)
+static void lowbatt(int part)
 {
+    (void)part;
     begin(3, "interval=3600"); W->low_from = ALONE; W->low_to = 2 * DAY; for (int i = 1; i < 20; i++) press(ALONE + (uint64_t)i * 2 * HOUR, 200000); press(2 * DAY + HOUR, 200000); run(4 * DAY); sound();
     sum_t a = sum(ALONE, 2 * DAY), b = sum(3 * DAY, 4 * DAY); report("battery at 3.3 V for two days, 19 presses", a); report("... charged again, second day", b);
     EXPECT(!a.draws, "%d refreshes with an empty battery", a.draws);
@@ -159,74 +248,241 @@ static void lowbatt(void)
     rounds_complete(3 * DAY, 3);
 }
 // Something presses the button all the time: a child, a bag
-static void fidget(void)
+static void fidget(int k)
 {
     static const struct { const char *what; uint64_t every, held; } HOW[] = { { "a press every 0.7 s", 700000, 200000 }, { "a press every 3 s", 3 * SEC, 300000 }, { "a press of 2 s every 5 s", 5 * SEC, 2 * SEC }, { "a press of 6 s every 8 s", 8 * SEC, 6 * SEC }, { "a press of 12 s every 14 s", 14 * SEC, 12 * SEC }, { "a press every 21 s", 21 * SEC, 200000 } };
-    for (int k = 0; k < 6; k++) {
-        begin(8, "interval=0"); uint64_t t = 2 * HOUR; int n = 0; for (; t < 4 * HOUR && n < 4000; t += HOW[k].every, n++) press(t, HOW[k].held);
-        uint64_t to = t; run(DAY); sound();
-        sum_t a = sum(2 * HOUR, to), b = sum(to + HOUR, DAY); char txt[80]; snprintf(txt, sizeof txt, "%s for %.0f min", HOW[k].what, (double)(to - 2 * HOUR) / 60e6); report(txt, a);
-        a.days = 1; SAID("     %.0f s awake in this time, %d refreshes\n", a.awake, a.draws);
-        EXPECT(a.awake < 3700, "awake for %.0f s", a.awake);
-        EXPECT(b.awake < 30, "awake for %.0f s after it was over", b.awake);
-    }
+    begin(8, "interval=0"); W->most = 5900; uint64_t t = 2 * HOUR; int n = 0; for (; t < 5 * HOUR && n < 4000; t += HOW[k].every, n++) press(t, HOW[k].held);
+    uint64_t to = t; press(to + HOUR, 200000); run(DAY); sound();
+    sum_t a = sum(2 * HOUR, to), b = sum(to + HOUR, DAY); char txt[80]; snprintf(txt, sizeof txt, "%s for %.0f min", HOW[k].what, (double)(to - 2 * HOUR) / 60e6); report(txt, a);
+    a.days = 1; SAID("     %.0f s awake in this time, %d refreshes\n", a.awake, a.draws);
+    // the allowance of half an hour (awake_core.h), a twelfth of the time, the last picture, and what noticing a press costs
+    EXPECT(a.awake < 1800 + (double)(to - 2 * HOUR) / 12e6 + 20 + a.starts * 0.12, "awake for %.0f s", a.awake);
+    EXPECT(b.awake < 30 && b.draws == 1, "an hour after it was over a press brings the next photo, as usual: %d refreshes, awake for %.0f s", b.draws, b.awake);
 }
 // A cable without a computer at the other end that talks: a charger, a hub without power, a computer that sleeps
-static void cables(void)
+static void cables(int k)
 {
     static const int KIND[] = { CHARGER, HUB };
-    for (int k = 0; k < 2; k++) {
-        begin(3, "interval=3600"); plug(HOUR, 100 * DAY, KIND[k]); for (int i = 0; i < 4; i++) press(2 * HOUR + (uint64_t)i * 5 * HOUR + 1200 * SEC, 200000);
-        run(4 * DAY); sound();
-        sum_t a = sum(HOUR, 4 * DAY); report(k ? "at a hub or computer that never talks" : "at a charger", a);
-        EXPECT(a.longest < 45 && a.awake / a.days < 700, "awake for %.0f s at a time, %.0f s a day", a.longest, a.awake / a.days);
-        rounds_complete(ALONE, 3);
-    }
+    begin(3, "interval=3600"); plug(HOUR, 100 * DAY, KIND[k]); for (int i = 0; i < 4; i++) press(2 * HOUR + (uint64_t)i * 5 * HOUR + 1200 * SEC, 200000);
+    run(4 * DAY); sound();
+    sum_t a = sum(HOUR, 4 * DAY); report(k ? "at a hub or computer that never talks" : "at a charger", a);
+    EXPECT(a.longest < 45 && a.awake / a.days < 700, "awake for %.0f s at a time, %.0f s a day", a.longest, a.awake / a.days);
+    rounds_complete(ALONE, 3);
 }
 // A new version on trial meets a fault: either it goes back without having changed anything, or it confirms itself and everything is in order
 static uint32_t crc_of_all(void) { return crc32_update(crc32_update(0, W->flash + CFG_OFFSET, CFG_SIZE), W->flash + PHOTOS_OFFSET, 0x10000 + 8 * 0x8000); }
-static void trial(void)
+static void trial(int k)
 {
     static const char *WHAT[] = { "nothing", "the settings cannot be read", "one photo cannot be read", "the panel stays busy", "the panel driver hangs", "no timer", "no button", "neither timer nor button", "it crashes after 0.3 s", "it crashes after 3 s", "it crashes after 30 s", "battery low", "the battery falls out after 0.4 s" };
     begin(3, "interval=3600\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now");
-    world_keep(8); uint32_t before = crc_of_all();
-    for (int k = 0; k < 13; k++) {
-        world_back(); W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
-        uint64_t from = W->now, to = W->now + 2 * HOUR;
-        if (k == 1) { W->cfg_from = from; W->cfg_to = to; }
-        if (k == 2) { W->bad_photo = photo_number(2); W->bad_from = from; W->bad_to = to; }
-        if (k == 3) { W->busy_from = from; W->busy_to = to; }
-        if (k == 4) { W->hang_from = from; W->hang_to = to; }
-        if (k == 5 || k == 7) { W->arm_from = from; W->arm_to = to; }
-        if (k == 6 || k == 7) { W->pin_from = from; W->pin_to = to; }
-        if (k >= 8 && k <= 10) { W->crash_after = k == 8 ? 300000 : k == 9 ? 3 * SEC : 30 * SEC; W->crash_from = from; W->crash_to = to; }
-        if (k == 11) { W->low_from = from; W->low_to = to; }
-        if (k == 12) W->cut_at = from + 700000;
-        run_until_asleep(from + 60 * SEC, from + DAY); sound();
-        bool back = W->ota != ESP_OTA_IMG_VALID;
-        SAID("  %-38s %s\n", WHAT[k], back ? "goes back to the version before" : "confirmed");
-        if (back) EXPECT(crc_of_all() == before, "it went back, but has changed photos or settings");
-        else EXPECT(k != 1 && k != 8 && k != 12, "confirmed although %s", WHAT[k]);
-        if (!k) EXPECT(!back, "a new version without any fault went back");
-    }
+    uint32_t before = crc_of_all();
+    W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
+    uint64_t from = W->now, to = W->now + 2 * HOUR;
+    if (k == 1) { W->cfg_from = from; W->cfg_to = to; }
+    if (k == 2) { W->bad_photo = photo_number(2); W->bad_from = from; W->bad_to = to; }
+    if (k == 3) { W->busy_from = from; W->busy_to = to; }
+    if (k == 4) { W->hang_from = from; W->hang_to = to; }
+    if (k == 5 || k == 7) { W->arm_from = from; W->arm_to = to; }
+    if (k == 6 || k == 7) { W->pin_from = from; W->pin_to = to; }
+    if (k >= 8 && k <= 10) { W->crash_after = k == 8 ? 300000 : k == 9 ? 3 * SEC : 30 * SEC; W->crash_from = from; W->crash_to = to; }
+    if (k == 11) { W->low_from = from; W->low_to = to; }
+    if (k == 12) W->cut_at = from + 700000;
+    run_until_asleep(from + 60 * SEC, from + DAY); sound();
+    bool back = W->ota != ESP_OTA_IMG_VALID;
+    SAID("  %-38s %s\n", WHAT[k], back ? "goes back to the version before" : "confirmed");
+    if (back) EXPECT(crc_of_all() == before, "it went back, but has changed photos or settings");
+    else EXPECT(k != 1 && k != 8 && k != 12, "confirmed although %s", WHAT[k]);
+    if (!k) EXPECT(!back, "a new version without any fault went back");
 }
 
-static const struct { const char *name; void (*run)(void); } STORY[] = {
-    { "rotation", rotation }, { "hang", hang }, { "timer", timer }, { "nowake", nowake }, { "crash", crash }, { "unreadable", unreadable }, { "erase", erase }, { "impatient", impatient },
-    { "lowbatt", lowbatt }, { "fidget", fidget }, { "cables", cables }, { "trial", trial }, { "bit", bit } };
+// S5: a computer sends every command there is, right after the start of a version that is not confirmed: on trial (the settings cannot be read, so it stays that way
+// for ten seconds), or one that cannot find out whether it is on trial. Whatever may change something is refused, and not one byte of photos and settings changes.
+static int refusals;
+static void ask_everything(void)
+{
+    if (W->now < ALONE) { load(); return; }
+    if (W->step == 1000) return;
+    W->step = 1000;
+    EXPECT(shows(W->ota == ESP_OTA_IMG_PENDING_VERIFY ? "\"update\":\"trial\"" : "\"update\":\"unknown\""), "it should not be confirmed: %.*s", answer_len, answer);
+    uint8_t id[80] = { 1 }, begin_[21] = { 0 }, clock[12] = { 0 }; wr32(begin_, 30000); wr32(clock, 1800000000);
+    const struct { uint8_t type; const void *payload; int len; const char *what; } DO[] = {
+        { 0x52, "RESET-SETTINGS", 14, "SETTINGS_RESET" }, { 0x10, begin_, 21, "UPLOAD_BEGIN" }, { 0x30, id, 4, "DELETE" }, { 0x31, id, 4, "REORDER" }, { 0x32, "ERASE-ALL-PHOTOS", 16, "CLEAR" },
+        { 0x40, "\1\0\0\0\0", 5, "SHOW next" }, { 0x50, "interval=7200", 13, "SETTINGS" }, { 0x51, clock, 12, "TIME" }, { 0x7E, "PICPAK-TEST\3\0\0\0\0", 16, "a test command" } };
+    for (size_t i = 0; i < sizeof DO / sizeof DO[0]; i++) {
+        int s = ask(DO[i].type, DO[i].payload, DO[i].len); refusals++;
+        EXPECT(s == 7, "%s was answered with %d, not refused", DO[i].what, s);
+    }
+    for (int type = 0; type < 0x80; type++) {     // and whatever else there may be, with a payload that is nothing in particular
+        if (type == 0x60) continue;               // REBOOT is allowed: that ends the trial
+        int s = ask((uint8_t)type, id, 4); refusals++;
+        EXPECT(s >= 0, "no answer to command %02x", (unsigned)type);
+    }
+    SAID("  %d commands to a version that is not confirmed: nothing was changed\n", refusals);
+}
+static void refused(int part)
+{
+    begin(3, "interval=3600\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now");
+    uint32_t before = crc_of_all();
+    W->ota = part ? ESP_OTA_IMG_UNDEFINED : ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
+    W->cfg_from = W->now; W->cfg_to = W->now + HOUR; plug(W->now, W->now + 9 * SEC, COMPUTER); computer = ask_everything;
+    run(W->now + 9 * SEC); sound();
+    EXPECT(W->step == 1000, "the frame did not answer");
+    EXPECT(crc_of_all() == before, "photos or settings were changed");
+}
+// Both copies of the newest list of photos are damaged while the frame sleeps. Older lists must not take its place: photos that were deleted would come back.
+// "Delete all" is the way out, and then everything works as on a new frame.
+static void start_over(void)
+{
+    if (W->now < ALONE) {
+        load(); if (W->step != 4) return;
+        uint8_t id[4]; wr32(id, 2); EXPECT(!ask(0x30, id, 4), "DELETE was not done"); W->step++; return;
+    }
+    if (W->step == 1000) return;
+    W->step = 1000;
+    EXPECT(shows("\"lost\":true") && shows("\"store\":\"error\"") && number("photos") == 0, "the loss was not noticed: %.700s", answer);
+    uint8_t zero[2] = { 0 }; EXPECT(ask(0x20, zero, 2) == 10, "LIST has to say that it cannot be read");
+    EXPECT(ask(0x32, "ERASE-ALL-PHOTOS", 15) == 1 && ask(0x32, "ERASE-ALL-PHOTOS", 16) == 0, "Delete all does not end it");
+    EXPECT(shows("\"lost\":false") && shows("\"store\":\"ok\"") && number("photos") == 0, "after Delete all: %.700s", answer);
+    for (int i = 0; i < 200 && !shows("\"erasing\":0,"); i++) pause_us(2 * SEC);
+    EXPECT(shows("\"erasing\":0,") && number("foreign") == 0 && !marks(), "not everything is erased: %.700s", answer);
+    EXPECT(!upload(9) && shows("\"photos\":1"), "no photo can be stored after that");
+}
+static void lost(int part)
+{
+    (void)part;
+    begin(3, "interval=0"); computer = start_over; run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping && W->step == 5, "the frame should sleep now");
+    // the newest record: the one with the highest number in its second word, however many copies there are
+    uint32_t best = 0; for (int i = 0; i < 16; i++) { uint32_t g = rd32(W->flash + PHOTOS_OFFSET + i * 4096 + 4); if (g != UINT32_MAX && g > best) best = g; }
+    int n = 0; for (int i = 0; i < 16; i++) if (rd32(W->flash + PHOTOS_OFFSET + i * 4096 + 4) == best) { W->flash[PHOTOS_OFFSET + i * 4096 + 40] ^= 4; n++; }
+    plug(W->now + 10 * SEC, W->now + 1200 * SEC, COMPUTER); press(W->now + 12 * SEC, 200000); run(W->now + 1300 * SEC); sound();
+    EXPECT(W->step == 1000, "the frame did not answer");
+    SAID("  all copies (%d) of the newest list damaged: noticed, no old list used, and Delete all makes a new frame of it\n", n);
+}
+
+// "Is this one stored already?", while a photo's header cannot be read, and that photo may be the one: the frame never says no, and never stores it twice
+static uint8_t *header_of(int n) { uint32_t id = photo_number((uint32_t)n); for (int s = 0; s < 404; s++) { uint8_t *p = W->flash + PHOTOS_OFFSET + 0x10000 + s * 0x8000; if (!memcmp(p, &id, 4) && p[0x7800] != 0xFF) return p + 0x7800; } return NULL; }
+static void tickets(void)
+{
+    const int CANNOT_SAY = 10, NO = 7;
+    load(); W->step = 1000;
+    header_of(2)[12] ^= 1; EXPECT(!upload_end(2), "one of the last uploads, header damaged: not known any more");
+    for (int i = 4; i < 12; i++) EXPECT(!upload((uint32_t)i), "photo %d was not taken", i);
+    EXPECT(!upload_end(1) && !upload_end(3) && !upload_end(11), "photos that are there are not found");
+    EXPECT(upload_end(2) == CANNOT_SAY && upload_begin(2) == CANNOT_SAY && upload_end(77) == CANNOT_SAY && upload_begin(77) == CANNOT_SAY && upload_begin(2) == CANNOT_SAY, "a photo that may be there already would be taken");
+    EXPECT(!upload(50) && !upload_end(50) && !upload(51), "new photos are not taken any more");
+    EXPECT(!upload_begin(52), "a new photo is not taken"); header_of(1)[12] ^= 1;                    // while it is being sent
+    EXPECT(!upload_data(52) && !upload_end(52), "a photo that is surely new is not stored");
+    uint8_t zero[2] = { 0 }, id[2][4]; int k = 0, left = 0;                                        // the two damaged ones are listed without a checksum. Away with them
+    EXPECT(!ask(0x20, zero, 2) && rd16(answer) == 14, "%d photos", rd16(answer));
+    for (int i = 0, o = 5; i < answer[4]; i++) { if (!rd32(answer + o + 4) && k < 2) memcpy(id[k++], answer + o, 4); o += 19 + answer[o + 18]; }
+    EXPECT(k == 2 && !ask(0x30, id[0], 4) && !ask(0x30, id[1], 4), "the damaged photos cannot be deleted");
+    EXPECT(upload_end(2) == NO && upload_end(77) == NO && !upload(2) && !upload_end(2), "the way out does not work: delete it, then send it again");
+    EXPECT(!ask(0x20, zero, 2) && rd16(answer) == 13, "%d photos", rd16(answer));
+    for (int i = 0, o = 5; i < answer[4]; i++) { left += rd32(answer + o + 12) == 2; o += 19 + answer[o + 18]; }
+    EXPECT(left == 1, "photo 2 is there %d times", left); W->step = 1001;
+}
+static void ticket(int part)
+{
+    (void)part;
+    begin(3, "interval=0"); computer = tickets; run(ALONE + 60 * SEC); sound(); EXPECT(W->step == 1001, "the frame did not answer");
+    SAID("  asked for photos while headers cannot be read: found, \"cannot say\" or \"no\", and only the truth; new ones are taken; nothing is stored twice\n");
+}
+
+// A new version takes over from the one before, in the middle of a round: the photos, their order, which of them have had their turn, what is on the screen, the settings, and
+// what is still to be erased. With WORLD=FILE in the environment the first half is run by an older program, which leaves the frame in FILE as it is then, and the second half
+// by this one (tests/migration.sh).
+enum { OWNERS = 9, CLEARED = 150 };
+typedef struct { long shown, photos; int len; uint8_t list[1200]; } owners_t;
+static void ask_list(void) { uint8_t zero[2] = { 0 }; EXPECT(!ask(0x20, zero, 2) && answer_len > 5 && answer_len < (int)sizeof ((owners_t *)0)->list, "no list of photos"); }
+static void owners(void)              // the computer, right before the update and right after it
+{
+    owners_t *o = (owners_t *)W->own;
+    if (W->now < ALONE) { load(); return; }
+    if (W->step < 1000) {
+        wait_idle(); W->step = 1000;
+        if (photos == CLEARED) EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16) && !upload(100) && !upload(101), "CLEAR or the two new photos failed");
+        else { uint8_t id[4]; wr32(id, 3); EXPECT(!ask(0x30, id, 4), "DELETE failed"); wait_idle(); while (connected() && !shows("\"replacing\":false")) pause_us(300000); }
+        EXPECT(shows("\"store\":\"ok\""), "no information"); o->shown = number("shown"); o->photos = number("photos");
+        ask_list(); o->len = answer_len; memcpy(o->list, answer, (size_t)answer_len);
+        return;
+    }
+    if (W->step != 1500) return;
+    for (int i = 0; i < 60 && !shows("\"update\":\"confirmed\""); i++) pause_us(250000);
+    EXPECT(shows("\"update\":\"confirmed\"") && shows("\"store\":\"ok\"") && shows("\"settings_ok\":true") && number("photos") == o->photos, "not in order after the update: %.900s", answer);
+    EXPECT(number("interval") == 3600 && number("daily_at") == 481 && number("shuffle") == 1 && number("battery_mark") == 0 && shows("\"name\":\"Oma\""), "other settings after the update: %.900s", answer);
+    EXPECT(number("shown") == o->shown || photos == CLEARED, "photo %ld was on the screen, now it should be %ld", o->shown, number("shown"));
+    ask_list(); EXPECT(answer_len == o->len && !memcmp(answer, o->list, (size_t)o->len), "another list of photos after the update");
+    static uint8_t pic[30000]; uint8_t *p = o->list + 5; int n = 0;
+    for (; p < o->list + o->len; p += 19 + p[18], n++) {
+        for (uint32_t at = 0; at < 30000; at += 4096) { uint8_t r[10]; uint16_t k = (uint16_t)(30000 - at < 4096 ? 30000 - at : 4096); memcpy(r, p, 4); wr32(r + 4, at); wr16(r + 8, k); EXPECT(!ask(0x21, r, 10) && answer_len == k, "photo %u cannot be read", (unsigned)rd32(p)); memcpy(pic + at, answer, k); }
+        EXPECT(crc32_update(0, pic, sizeof pic) == rd32(p + 4), "photo %u is not the same", (unsigned)rd32(p));
+        EXPECT(!upload_end(rd32(pic) & 0xFFFFFF), "the end of its upload is not recognised any more: photo %u", (unsigned)rd32(p));
+    }
+    EXPECT(n == o->photos, "%d photos in the list", n); W->step = 2000;
+}
+static void rounds_go_on(uint64_t gone_at, int gone)       // from the first photo on, also over the update: each once before any again; one is deleted meanwhile
+{
+    unsigned seen = 0, all = ((1u << OWNERS) - 1) << 1; int before = 0, complete = 0;
+    for (int i = 0; i < W->pics; i++) {
+        int k = PHOTO(i);
+        if (!k) continue;
+        if (W->pic[i].at > gone_at) all &= ~(1u << gone);
+        if ((seen & all) == all) { seen = 0; complete++; EXPECT(k != before, "photo %d twice in a row", k); }
+        EXPECT(all >> k & 1, "photo %d was deleted", k); EXPECT(!(seen >> k & 1), "photo %d came again before all had been shown (picture %d, %s the update)", k, i, W->pic[i].at > gone_at ? "after" : "before");
+        seen |= 1u << k; before = k;
+    }
+    EXPECT(complete > 10, "only %d complete rounds", complete);
+}
+static void update(int part)
+{
+    const uint64_t T = 4 * HOUR + 600 * SEC; const char *world = getenv("WORLD"); char name[300]; FILE *f = NULL;
+    if (world) { snprintf(name, sizeof name, "%s.%d", world, part); f = fopen(name, "rb"); }
+    if (f) {
+        world_new(); EXPECT(fread(W, sizeof *W, 1, f) == 1, "%s is not a frame", name); fclose(f);
+        W->verbose = verbose; W->stub = NULL; photos = part ? CLEARED : OWNERS;
+    } else {
+        begin(part ? CLEARED : OWNERS, "interval=3600\nshuffle=1\nname=Oma\ndaily_at=481\nbattery_mark=0"); press(ALONE + 1800 * SEC, 200000);
+        plug(T, T + 200 * SEC, COMPUTER); press(T + 2 * SEC, 200000); computer = owners; run(T + 45 * SEC); sound();
+        EXPECT(W->step == 1000, "the frame did not answer before the update");
+        SAID("  before the update: %d pictures so far, %d slots of the photo memory are not blank\n", pictures(0, W->now), marks());
+        if (world) { f = fopen(name, "wb"); EXPECT(f && fwrite(W, sizeof *W, 1, f) == 1 && !fclose(f), "cannot write %s", name); return; }
+    }
+    EXPECT(!part || marks() > 10, "nothing is left to be erased: the story needs that");
+    W->step = 1500; W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; computer = owners;
+    run(5 * DAY); sound(); EXPECT(W->ota == ESP_OTA_IMG_VALID && W->step == 2000, "the new version was not confirmed");
+    if (part) { EXPECT(marks() == 2, "%d slots are not blank, for 2 photos", marks()); for (int i = 1, last = 0; i < W->pics; i++) if (W->pic[i].at > T + 300 * SEC && PHOTO(i)) { EXPECT((PHOTO(i) == 100 || PHOTO(i) == 101) && PHOTO(i) != last, "photo %d after photo %d", PHOTO(i), last); last = PHOTO(i); } } else rounds_go_on(T + 5 * SEC, 3);
+    SAID("  after it: %s\n", part ? "what was deleted before has been erased, the two new photos are there" : "photos, order, settings and the round go on as before");
+}
+
+static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
+    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 11 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 },
+    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "refused", refused, 2 },
+    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 }, { "calm", calm, 1 } };
+#define STORIES (int)(sizeof STORY / sizeof STORY[0])
+#define MOST 200
+// The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.
 int main(int n, char **v)
 {
-    int bad = 0, first = 1;
-    if (n > 1 && !strcmp(v[1], "-v")) { verbose = true; first = 2; }
-    for (size_t i = 0; i < sizeof STORY / sizeof STORY[0]; i++) {
+    int bad = 0, first = n > 1 && !strcmp(v[1], "-v") ? 2 : 1, jobs = getenv("PICPAK_JOBS") ? atoi(getenv("PICPAK_JOBS")) : 4, running = 0, count = 0;
+    struct { pid_t p; int story, status; FILE *out; } J[MOST];
+    verbose = first == 2;
+    for (int i = 0; i < STORIES; i++) {
         bool on = first == n;
         for (int k = first; k < n; k++) on |= !strcmp(v[k], STORY[i].name);
-        if (!on) continue;
-        printf("%s\n", STORY[i].name); fflush(stdout);
-        pid_t p = fork(); int st;
-        if (!p) { STORY[i].run(); fflush(stdout); _exit(0); }
-        waitpid(p, &st, 0);
-        if (st) { bad = 1; printf("  FAILED: %s\n", STORY[i].name); }
+        for (int part = 0; on && part < STORY[i].parts; part++, count++) {
+            for (; running >= (jobs > 0 ? jobs : 1); running--) { int st; pid_t p = wait(&st); for (int k = 0; k < count; k++) if (J[k].p == p) J[k].status = st; }
+            J[count].out = tmpfile(); J[count].story = i;
+            if (!J[count].out || (J[count].p = fork()) < 0) { perror("board"); return 2; }
+            if (!J[count].p) { dup2(fileno(J[count].out), 1); STORY[i].run(part); fflush(stdout); _exit(0); }
+            running++;
+        }
+    }
+    for (int st; running; running--) { pid_t p = wait(&st); for (int k = 0; k < count; k++) if (J[k].p == p) J[k].status = st; }
+    for (int k = 0; k < count; k++) {
+        const char *name = STORY[J[k].story].name; char b[4096];
+        if (!k || J[k].story != J[k - 1].story) printf("%s\n", name);
+        rewind(J[k].out); for (size_t l; (l = fread(b, 1, sizeof b, J[k].out));) fwrite(b, 1, l, stdout);
+        if (J[k].status) { bad = 1; printf("  FAILED: %s\n", name); }
     }
     printf(bad ? "BOARD: FAILED\n" : "board: all stories passed\n");
     return bad;

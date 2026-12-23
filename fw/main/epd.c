@@ -4,16 +4,19 @@
 /* Panel driver for the PICPAK 4.2" 400x300 black/white/yellow/red e-paper (UC81xx-class controller).
  * Derived from open-picpak firmware/main/epd.c, Copyright (c) 2026 Jan-Stefan Janetzky, MPL-2.0.
  * Changes: errors and timeouts are reported, optional light sleep while busy, controller revision readback, the panel is
- * reset when it does not switch off, every step has a time limit, its pins are isolated in deep sleep, a bench test for its sleep, and the register values are the ones found in the init table of this unit's own stock firmware (V1.1.21). */
+ * reset when it does not switch off, every step has a time limit, its pins are isolated in deep sleep, it is held in reset or put to sleep whenever
+ * no refresh is running, a bench test for its sleep, and the register values are the ones found in the init table of this unit's own stock firmware (V1.1.21). */
 #include "epd.h"
 #include "board.h"
+#include "kept_core.h"
 #include "sleep.h"
 #include <string.h>
 #include "driver/gpio.h"
+#include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
-#include "esp_sleep.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -26,12 +29,33 @@ _Static_assert(T_SPI + T_RESET + T_INIT + T_ON + T_REFRESH + 2 * T_OFF + T_REST 
 static spi_device_handle_t s_dev;
 static const int KEEP[] = { PIN_EPD_SCLK, PIN_EPD_MOSI, PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY, PIN_IMU_CS, PIN_LED };
 
+// The panel does not notice when the chip restarts: in the middle of a refresh it goes on by itself, and then keeps its high voltage on for good. So it is
+// always in one of these states: refreshing (display.c watches the time), in its own deep sleep, or held in reset, which switches the voltage off.
+// Only the second one is worth remembering. Anything else, a power failure included, means: reset, and to sleep before the chip sleeps.
+#define PANEL_MAGIC 0x45504431u
+enum { PANEL_AWAKE, PANEL_ASLEEP, PANEL_RESTING };      // RESTING: epd_rest is talking to it
+static RTC_NOINIT_ATTR struct { uint32_t magic; uint8_t state, mute, pad[2]; uint32_t check; } K;       // mute: the chip has crashed in epd_rest
+
+static void note(uint8_t state) { K.state = state; KEPT_SEAL(K, PANEL_MAGIC); }
+
 spi_host_device_t epd_spi_host(void) { return HOST; }
+bool epd_asleep(void) { return K.state == PANEL_ASLEEP; }
+
+void epd_start(void)
+{
+    esp_reset_reason_t r = esp_reset_reason();
+    if (!KEPT_OK(K, PANEL_MAGIC) || r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT || r == ESP_RST_UNKNOWN) memset(&K, 0, sizeof K);
+    if (K.state == PANEL_RESTING && r != ESP_RST_USB) K.mute = 1;
+    if (epd_asleep()) return;                    // a reset would only wake it up
+    note(PANEL_AWAKE);
+    gpio_set_level(PIN_EPD_RST, 0);
+    gpio_config(&(gpio_config_t){ .pin_bit_mask = 1ULL << PIN_EPD_RST, .mode = GPIO_MODE_OUTPUT });
+}
 
 esp_err_t epd_bus_init(void)
 {
     if (s_dev) return ESP_OK;
-    gpio_set_level(PIN_EPD_RST, 1);
+    gpio_set_level(PIN_EPD_RST, epd_asleep());   // as it is: asleep, or held in reset
     gpio_set_level(PIN_IMU_CS, 1);
     gpio_config_t out = { .pin_bit_mask = 1ULL << PIN_EPD_DC | 1ULL << PIN_EPD_RST | 1ULL << PIN_IMU_CS,
                           .mode = GPIO_MODE_OUTPUT };
@@ -90,19 +114,8 @@ static esp_err_t wait_ready(const char *what, uint32_t timeout_ms, const volatil
     int64_t t0 = esp_timer_get_time();
     bool ok;
     while (!(ok = ready()) && esp_timer_get_time() - t0 < (int64_t)timeout_ms * 1000) {
-        if (low_power && *low_power) {
-            gpio_wakeup_enable(PIN_EPD_BUSY, GPIO_INTR_HIGH_LEVEL);
-            esp_sleep_enable_gpio_wakeup();
-            esp_sleep_enable_timer_wakeup(1000000);
-            int64_t t = esp_timer_get_time();
-            esp_light_sleep_start();
-            sleep_add_light((uint32_t)((esp_timer_get_time() - t) / 1000));
-            esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-            gpio_wakeup_disable(PIN_EPD_BUSY);
-            vTaskDelay(1);   // let the idle task feed the watchdog
-        } else {
-            vTaskDelay(pdMS_TO_TICKS(10));
-        }
+        if (low_power && *low_power) sleep_light(PIN_EPD_BUSY);
+        else vTaskDelay(pdMS_TO_TICKS(10));
     }
     uint32_t ms = (uint32_t)((esp_timer_get_time() - t0) / 1000);
     if (took_ms) *took_ms = ms;
@@ -148,26 +161,46 @@ static void read_rev(uint8_t rev[3])
     if (!e) memcpy(rev, t.base.rx_data, 3);
 }
 
-static void hard_reset(void)
+static void hard_reset(uint8_t state)
 {
+    note(state);
     gpio_set_level(PIN_EPD_RST, 1); vTaskDelay(pdMS_TO_TICKS(20));
     gpio_set_level(PIN_EPD_RST, 0); vTaskDelay(pdMS_TO_TICKS(20));
     gpio_set_level(PIN_EPD_RST, 1); vTaskDelay(pdMS_TO_TICKS(20));
 }
 
-// High voltage off, then the controller's own deep sleep. If it does not confirm the first, a reset does the same.
+// High voltage off, then the controller's own deep sleep.
+static esp_err_t off_and_sleep(void)
+{
+    esp_err_t e = send(0x02, (const uint8_t[]){ 0x00 }, 1);
+    vTaskDelay(pdMS_TO_TICKS(2));
+    if (!e) e = wait_ready("power off", T_OFF, NULL, NULL);
+    esp_err_t d = send(0x07, (const uint8_t[]){ 0xA5 }, 1);
+    return e ? e : d;
+}
+
+// If it does not confirm the first time, a reset switches the high voltage off as well. If it does not after that either, it stays in reset.
 static esp_err_t switch_off(void)
 {
-    esp_err_t e = ESP_FAIL;
-    for (int i = 0; i < 2 && e; i++) {
-        if (i) hard_reset();
-        e = send(0x02, (const uint8_t[]){ 0x00 }, 1);
-        vTaskDelay(pdMS_TO_TICKS(2));
-        if (!e) e = wait_ready("power off", T_OFF, NULL, NULL);
-        esp_err_t d = send(0x07, (const uint8_t[]){ 0xA5 }, 1);
-        if (!e) e = d;
-    }
+    esp_err_t e = off_and_sleep();
+    if (e) { hard_reset(PANEL_AWAKE); e = off_and_sleep(); }
+    if (e) epd_emergency_off();
+    else { K.mute = 0; note(PANEL_ASLEEP); }
     return e;
+}
+
+// While the chip sleeps nothing holds the reset line (sleep.c isolates all pins): a panel that was only reset would stand by all the time.
+bool epd_rest(void)
+{
+    if (epd_asleep()) return true;
+    bool ok = false;
+    if (!K.mute && !epd_bus_init()) {
+        hard_reset(PANEL_RESTING);               // from the first moment: if it crashes here every time, the next start leaves this out
+        ok = wait_ready("reset", T_RESET, NULL, NULL) == ESP_OK && off_and_sleep() == ESP_OK;
+        note(ok ? PANEL_ASLEEP : PANEL_AWAKE);
+    }
+    if (!ok) epd_emergency_off();
+    return ok;
 }
 
 #ifdef PICPAK_BENCH
@@ -183,20 +216,20 @@ void epd_bench_sleep(bool *awake, bool *asleep)
 {
     *awake = false; *asleep = true;
     if (epd_bus_init()) return;
-    hard_reset();
+    hard_reset(PANEL_AWAKE);
     if (wait_ready("reset", T_RESET, NULL, NULL)) return;
     for (size_t i = 0; i < sizeof INIT / sizeof INIT[0]; i++) send(INIT[i].cmd, INIT[i].data, INIT[i].len);
     *awake = reacts();
     if (switch_off()) return;
     vTaskDelay(pdMS_TO_TICKS(50));
     *asleep = reacts();
-    hard_reset(); switch_off();                  // whatever the test did, the panel ends switched off
+    hard_reset(PANEL_AWAKE); switch_off();                  // whatever the test did, the panel ends switched off
 }
 #endif
 
 static esp_err_t run(const uint8_t *frame, const volatile bool *low_power, epd_stats_t *st)
 {
-    hard_reset();
+    hard_reset(PANEL_AWAKE);
     ESP_RETURN_ON_ERROR(wait_ready("reset", T_RESET, NULL, NULL), TAG, "reset");
     read_rev(st->rev);
     for (size_t i = 0; i < sizeof INIT / sizeof INIT[0]; i++)
