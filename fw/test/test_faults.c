@@ -99,7 +99,7 @@ static void scrub_all(void) { for (int i = 0; i < 2 * SLOTS; i++) st_scrub_step(
 // A verification that fails once: the upload is repeated elsewhere. The first attempt must not stay behind as a second, forgotten copy.
 static void copies(void)
 {
-    for (long k = 0; k < 400; k++) {
+    for (long k = 0; k < 1000; k++) {
         fill(0);
         bad_read = k;
         st_meta_t m = meta(1);

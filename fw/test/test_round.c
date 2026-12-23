@@ -266,6 +266,20 @@ static void retry(void)
     assert(show_record(&w, now, true) && s.glass.shown == 4);
     // the record of the beginning cannot be written: nothing is drawn, the request stays
     show_next(&w, false); assert(show_pick(&w, buf, &id, &how) == PICK_DRAW); bad_erase = 0; assert(!show_begin(&w, id, how, now, false) && w.rq == RQ_NEXT && w.not_before);
+    // the welcome page was cut off, or the panel failed, and meanwhile there is a photo: that one comes, not the page again
+    for (int cut = 0; cut < 2; cut++) {
+        fresh(0, false); assert(show_pick(&w, buf, &id, &how) == PICK_DRAW && id == SHOWN_WELCOME && show_begin(&w, id, how, now, true));
+        upload();
+        if (cut) boot(); else { show_ended(&w, false); assert(show_record(&w, now, true)); }
+        assert(s.glass.draw == DRAW_FAILED && s.glass.flight == SHOWN_WELCOME && w.rq == RQ_NEXT);
+        sees(1, "the photo instead of the welcome page");
+        // the info page is wanted for itself: it is drawn again
+        show_info(&w); assert(show_pick(&w, buf, &id, &how) == PICK_DRAW && id == SHOWN_INFO && show_begin(&w, id, how, now, true));
+        boot(); assert(w.rq == RQ_AGAIN); sees(SHOWN_INFO, "the info page again");
+    }
+    // and without a photo the welcome page is drawn again
+    fresh(0, false); assert(show_pick(&w, buf, &id, &how) == PICK_DRAW && id == SHOWN_WELCOME && show_begin(&w, id, how, now, true));
+    boot(); assert(w.rq == RQ_AGAIN); sees(SHOWN_WELCOME, "the welcome page again");
     assert(show_retry_s(0) == 900 && show_retry_s(3) == 86400 && show_retry_s(200) == 86400);
     puts("  a deleted photo on the screen, a failing panel and a failing record: remembered over restarts until a drawing has succeeded");
 }

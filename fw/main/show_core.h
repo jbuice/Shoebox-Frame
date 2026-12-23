@@ -15,10 +15,15 @@ typedef struct {
     int steps;               // RQ_NEXT: how far ahead
     uint32_t id;             // RQ_PHOTO
     bool force, back;        // RQ_PHOTO: also if it is on the screen; returning from the info page
+    bool asked;              // the request comes from the button or from a command, not from the timer or the frame itself
+    bool looking;            // the search for the next photo goes on with the next call of show_pick
     bool running, over, ok;  // a drawing has begun; the panel has finished it; how
     uint32_t flight;         // its id
     uint8_t failures;        // drawings, or records of them, that failed in a row since the start
-    uint32_t not_before;     // milliseconds since the start: the next try
+    uint8_t waits;           // times in a row that no photo could be read, since the start
+    uint32_t now;            // milliseconds since the start, as far as this program has been told
+    uint32_t not_before;     // the next try
+    uint32_t at[ST_MAX_SLOTS];       // when a photo in this slot was last counted as not readable, see st_count_misses
 } show_t;
 
 void show_init(show_t *w, store_t *st);
@@ -31,14 +36,18 @@ uint32_t show_pending(const show_t *w);          // for INFO: 0 = nothing is wai
 
 typedef enum { PICK_NOTHING, PICK_DRAW, PICK_WAIT,
                PICK_LATER } pick_t;              // a photo is due, but none of those left in this round can be read now. The round stays open and the request stays
-// Which one exactly? A photo is read into frame, checked. Unreadable ones are left out. Nothing to do: the request is over.
+// Which one exactly? A photo is read into frame, checked, and tried up to SHOW_READS times: a short disturbance does not cost it its turn. Those that cannot be
+// read are left out for now. Nothing to do: the request is over. One call reads at most SHOW_READS_MOST pictures, because a watchdog and perhaps a computer are
+// waiting. If that is not enough it says PICK_WAIT, and the next call goes on from there, unless something else has been asked for.
+#define SHOW_READS      4
+#define SHOW_READS_MOST 24
 pick_t show_pick(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how);
 bool show_begin(show_t *w, uint32_t id, st_how_t how, uint32_t now_ms, bool host);   // false: could not be recorded, do not draw
 void show_drop(show_t *w);                       // the battery does not allow it
 void show_ended(show_t *w, bool ok);             // the panel is done
 bool show_record(show_t *w, uint32_t now_ms, bool host);     // call until true: the end is recorded
 bool show_wants(const show_t *w);                // the screen is not as it should be, or a photo is overdue: do not sleep without a timer
-void show_later(show_t *w, uint32_t now_ms, bool host);      // after PICK_LATER: when may the next try be?
+void show_later(show_t *w, uint32_t now_ms, bool host);      // after PICK_LATER: when may the next try be? 1, 5, then every 15 minutes at a computer
 // The panel has not ended SHOW_STUCK_MAX drawings in a row. From then on nothing is drawn by itself, not by the timer and not to put the screen in
 // order; a press of the button or a command draws once. A drawing that succeeds ends this.
 #define SHOW_STUCK_MAX 3
