@@ -2,14 +2,12 @@
 
 Please write the answer under each item. Nothing here blocks the build; the test unit has our software 1.2.0 on it. No button press was needed in fix round 2.
 
-## 0. Please read first: which frame did you take with you? (2026-12-23 13:25 UTC)
-The test frame, serial number **AA:BB:CC:DD:EE:FF**, is still plugged into this computer. It answers: version 1.2.0, no photos, running without a
-break since 08:30 UTC. So the frame you have with you is probably **another one of the family**. If it is:
-- **Nothing installed on it yet:** please do not press "Install". The third review of 1.2.0 said NO-GO for other frames; version 1.3.0, which
-  answers that review, is being made now. Looking at the page and choosing the frame in the list changes nothing on it.
-- **Already installed:** that is no accident by itself. Please keep the copy of the original software that the page saved, in two places (it cannot be made
-  again), do not use "Restore the original" or "Update" on it until 1.3.0 is there, and write its serial number here (the page shows it).
-- **It really is the test frame** (you took it after 13:25 UTC): all is well. Try whatever you like; your photos on it are saved before any test and put back.
+## 0. The test frame is with you (nothing to do)
+The test frame, serial number **AA:BB:CC:DD:EE:FF**, was unplugged here at 13:26:54 UTC on 2026-12-23. It has version 1.2.0 and had no photos on it.
+Try whatever you like. When it is plugged in here again, its photos and settings are saved first, and put back after the tests.
+- Please **do not install on other frames yet**: the third review of 1.2.0 said NO-GO for them. Version 1.3.0, which answers that review, is being made now.
+- On the test frame please leave out "Restore the original": 1.2.0 can get that wrong in rare cases (finding S1). Everything else on the page is fine to try.
+- When you are back: plug it into this computer and **press the button once** (it sleeps by then and does not show up on USB otherwise). The tests then start by themselves.
 
 ## 1. Done: button press on the test frame
 Asked 2026-12-23 02:05 UTC, the frame was back at 03:54 UTC. Thank you, if that was you. All tests on the frame could then be finished. The tool
