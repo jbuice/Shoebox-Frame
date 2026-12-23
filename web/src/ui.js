@@ -299,14 +299,15 @@ let held = null;      // its live connection, while it waits in the loader betwe
 let fresh = null;     // the copy just read from it, still in memory: { mac, image, sha256 }
 let copy = null;      // a copy that was saved, read back from the disk and found right: { mac, image }. Nothing else allows an installation.
 const fileName = c => `picpak-original-${c.mac.replace(/:/g, '')}-${c.sha256.slice(0, 16)}.bin`;
+let restarting = false;   // our software is starting again after a job: nothing is offered until it is connected
 const forget = () => { found = held = fresh = copy = null; };
 $('#about').textContent = `Page and frame software version ${manifest.version} (${build}).`; $('#licences').textContent = $('#licence-text').textContent;
 $$('[data-save]').forEach(b => { b.onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([$('#' + b.dataset.save).textContent], { type: 'text/plain' })), download: b.dataset.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; });
 function showSoftware() {
   const i = frame.info, on = !!frame.client, s = $('#sw-state'); if (flashing) return;
-  $('#sw-stock').hidden = !(held && found?.kind === 'stock'); $('#sw-ours').hidden = found?.kind !== 'ours'; $('#sw-install').disabled = !copy; $('#sw-start').hidden = !!(held && found);
+  $('#sw-stock').hidden = !(held && found?.kind === 'stock'); $('#sw-ours').hidden = found?.kind !== 'ours' || restarting; $('#sw-install').disabled = !copy; $('#sw-start').hidden = !!(held && found) || restarting;
   $('#sw-again').hidden = !fresh; $('#sw-again').textContent = copy ? 'Save a second copy…' : 'Save the copy again…'; $('#sw-backup').hidden = !!fresh;
-  s.textContent = found ? { stock: `Frame ${found.mac}: original software.${found.receipt ? ' An installation was begun on it before.' : ''}`, ours: `Frame ${found.mac}: our software is installed.`, unknown: `Frame ${found.mac}: this device has some other or damaged software. Nothing can be installed here. If you have the copy of its original software, you can go back to that below.` }[found.kind]
+  s.textContent = restarting ? 'The frame is starting again…' : found ? { stock: `Frame ${found.mac}: original software.${found.receipt ? ' An installation was begun on it before.' : ''}`, ours: `Frame ${found.mac}: our software is installed.`, unknown: `Frame ${found.mac}: this device has some other or damaged software. Nothing can be installed here. If you have the copy of its original software, you can go back to that below.` }[found.kind]
     : on ? (i.build === build ? `The frame has the newest software (version ${i.fw}).` : `The frame has version ${i.fw} (${i.build}). This page brings version ${manifest.version} (${build}).`) : 'Plug in the frame, press its button once, then click "Check the frame". Checking changes nothing.';
 }
 /** Run one job with a frame in its loader. `expect`: the address it must have; any other frame is let go. Afterwards the frame
@@ -338,9 +339,9 @@ $('#sw-leave').onclick = guard(async () => { const f = held; forget(); await f?.
 serial?.addEventListener('disconnect', () => { if (held && !flashing) { forget(); askEnd?.(); showSoftware(); notice('The frame was disconnected. Nothing was changed, but it is still waiting for the computer and will empty its battery. Plug it in again, click "Check the frame", then "Stop here, change nothing".', true); } });
 /** Our software starts after a job: connect to the same frame again. The computer may need a moment to see it. */
 async function reconnect(mac, first) {
-  for (let i = 0; i < 4 && !frame.client; i++) { await sleep(i ? 2000 : 3500); const now = await serial.getPorts(); for (const p of now.includes(first) ? [first, ...now.filter(x => x !== first)] : now) if (await attach(p, { quiet: true, expect: mac })) break; }
+  restarting = true; showSoftware();
+  try { for (let i = 0; i < 4 && !frame.client; i++) { await sleep(i ? 2000 : 3500); const now = await serial.getPorts(); for (const p of now.includes(first) ? [first, ...now.filter(x => x !== first)] : now) if (await attach(p, { quiet: true, expect: mac })) break; } } finally { restarting = false; showSoftware(); }
   if (!frame.client) notice('To connect the frame, press its button once and click "Connect frame".');
-  showSoftware();
 }
 const portOf = () => held?.port || frame.link?.port;
 
