@@ -66,6 +66,10 @@ answer means is this:
 | 10, 6 | nobody can say now: the photo memory or the header of a photo cannot be read | do **not** send it again; ask again later |
 | none | nobody knows | keep the three numbers and ask with END, first of all, the next time this frame is seen: before looking at the free space, before sending anything |
 
+A client that only wants to **know** whether an upload has arrived sends UPLOAD_ABORT first, then END. Otherwise a photo whose END never came, but which is still
+complete in the frame's working memory, would be stored by the question, though perhaps nobody wants it any more. (Unknown command as the answer to ABORT is no
+reason to stop: ask all the same.) The page does the same before "Delete all".
+
 A photo with an unreadable header does not make later uploads impossible: the frame remembers which photos were there when an upload began, and they cannot be
 that one. Only when it had to answer 10 for these three numbers, UPLOAD_BEGIN with the same ones is refused with 10 as well (for the last four such
 answers since the start). The last eight uploads are in the index itself, so they are found even if their photo cannot be read any more. The page keeps its

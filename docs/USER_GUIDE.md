@@ -104,7 +104,7 @@ most. If its screen does not answer three times in a row, it draws only when you
 | "The photo memory of the frame cannot be read at the moment" | Nothing is deleted because of that, and nothing can be changed meanwhile. Unplug the frame, plug it in again, press its button once. If it stays like this, do **not** install anything; ask the person who gave you the frame. |
 | "The list of photos on the frame is damaged" | Unplug the frame, plug it in again, press its button once. If the message stays: "On the frame" → "Delete all", then send your photos again. The frame does not go back to an older list by itself, because photos that you have deleted would come back with it. |
 | "The frame cannot read 1 photo in its memory" | Open "On the frame". Delete the photo that is marked as damaged there and send it again. If none is marked, there is nothing to do. |
-| "The frame cannot say whether the photo … has arrived" | Wait a minute and click "Send" again. It is not stored twice. |
+| "The frame cannot read one of its photos, so it cannot say whether the photos marked here are on it already" | They were not sent, so that nothing is stored twice. Wait a minute, then click "Send" again. If the message comes back: "On the frame" → delete the photo that is marked as damaged, then click "Send" again. |
 | "The screen of the frame has not answered several times" | Press the button on the frame once. If the message comes back, ask the person who gave you the frame. |
 | "The settings of the frame cannot be read or saved" | Settings → "Reset the settings". The photos are not affected. |
 | "The frame is in use by another window" | Close other windows with this page. |
@@ -114,7 +114,7 @@ most. If its screen does not answer three times in a row, it draws only when you
 | The page says that a frame is waiting for the computer | It waits in its loader and empties its battery. Plug it in, "Check the frame", then finish or click "Stop here, change nothing". |
 | "… has not been seen again yet" or "has not finished checking it" | It is not certain that the new software works. Leave the frame plugged in, press its button once, click "Connect frame", and look on the Software page. |
 | "Nothing was changed" on the Software page | The page is in doubt, says why, and has not touched the frame. Let the frame start, wait a minute and try once more. If it stays like this, ask the person who gave you the frame. |
-| "Safe mode" | Page "Software" → "Check the frame" → "Update now". An update does not touch the photos. |
+| The page says that the frame started in "safe mode" | Page "Software" → "Check the frame" → "Update now". An update does not touch the photos. |
 
 ## New software for the frame
 Open the new `picpak.html`, connect the frame, go to "Software", click "Check the frame", then "Update now". It takes about ten
