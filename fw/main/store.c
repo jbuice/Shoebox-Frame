@@ -29,6 +29,16 @@ static bool photo_area(st_flash_t *f)
     return true;
 }
 
+bool store_has_list(void)
+{
+    st_flash_t f;
+    uint32_t first;
+    bool has = false;
+    if (!photo_area(&f)) return false;
+    for (uint32_t i = 0; i < ST_INDEX_SECTORS && !has; i++) has = !rd(f.ctx, i * ST_SECTOR, &first, sizeof first) && st_is_list(first);
+    return has;
+}
+
 st_err_t store_init(void)
 {
     st_flash_t f;

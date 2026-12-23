@@ -30,7 +30,10 @@ cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len);     // chang
 // The keys that can be written are listed in settings.c. Each change erases one sector; writing what is already there costs nothing.
 bool cfg_set(const char *key, const void *buf, size_t len);
 
-void settings_init(void);                                   // partition "cfg"; must be the first call. Reads only
+// Before settings_init: must there be something in the storage? Every version writes its own name there at its first start, before there is a list of photos. So where
+// such a list exists, storage in which nothing is to be found cannot be read. It is not "never written".
+void settings_expect(bool something);
+void settings_init(void);                                   // partition "cfg"; before all that follows. Reads only
 // Writing. Off after the start: a version on trial cannot change the settings, whatever command arrives or whatever mistake it has. guard.c
 // switches it on when this version is confirmed. The first time this also puts away what a power cut has left behind. The one exception: settings_prove.
 void settings_allow(bool on);

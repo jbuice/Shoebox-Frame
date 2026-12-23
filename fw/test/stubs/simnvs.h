@@ -24,6 +24,9 @@ static bool no_reading;                           // no value can be read
 static long flip = -1, flip_from, flip_to;        // this bit reads wrong, from one access to another
 static long cut = -1; static bool dead;           // the power fails in the middle of this access: nothing works from then on
 static bool unsteady; static uint8_t weak[sizeof cfg];      // what was being written or erased then can read differently each time, until it is written or erased again
+static int broken = -1; static size_t spot;      // this sector fails for good, in one of these ways; the two stuck bits are at `spot` (counted in bits)
+static enum { NO_READING, READS_ZEROS, READS_ONES, READS_RUBBISH, NO_WRITING, WRITES_NOTHING, NO_ERASING, ERASES_NOTHING, STAYS_0, STAYS_1, BREAKDOWNS } breakdown;
+static bool breaks(size_t o, int how) { return broken >= 0 && (int)(o / 4096) == broken && (int)breakdown == how; }
 static uint8_t did[1 << 15];                      // what each access was, see scope
 static int proofs;                                // how often a complete value named "proof" was in the flash when its sector was erased
 static long erased[sizeof cfg / 4096];            // how often each sector has been erased
@@ -47,6 +50,10 @@ esp_err_t esp_partition_read(const esp_partition_t *p, size_t o, void *b, size_t
     if (f == LIES && way == 5) return 0;
     if (p == &P) { assert(o + n <= P.size); memcpy(d, cfg + o, n); } else { memset(d, 0x55, n); if (!o) d[0] = 0xE9; }
     if (p == &P && unsteady) for (size_t i = 0; i < n; i++) d[i] ^= weak[o + i] & (uint8_t)rand();
+    if (p == &P && broken >= 0 && breakdown <= READS_RUBBISH) for (size_t i = 0; i < n; i++) if ((int)((o + i) / 4096) == broken) {
+        if (breakdown == NO_READING) return -1;
+        d[i] = breakdown == READS_ZEROS ? 0 : breakdown == READS_ONES ? 0xFF : (uint8_t)rand();
+    }
     if (p == &P && flip >= 0 && calls > flip_from && calls <= flip_to && (size_t)flip / 8 >= o && (size_t)flip / 8 < o + n) d[(size_t)flip / 8 - o] ^= (uint8_t)(1 << flip % 8);
     if (f == LIES && way < 3) d[(size_t)way * (n - 1) / 2] ^= (uint8_t)(1 << way * 3);
     if (f == LIES && way > 2) memset(d, way == 3 ? 0xFF : 0, n);
@@ -57,7 +64,8 @@ esp_err_t esp_partition_write(const esp_partition_t *p, size_t o, const void *b,
     const uint8_t *s = b;
     assert(p == &P && o + n <= P.size);
     int f = fate(2);
-    if (f == FAILS) return -1;
+    if (f == FAILS || breaks(o, NO_WRITING)) return -1;
+    if (breaks(o, WRITES_NOTHING)) return 0;
     size_t m = f == DIES ? n / 2 : f == LIES ? way % 3 == 0 ? 0 : way % 3 == 2 ? n - (n + 3) / 4 : n : n;
     bool soft = f == LIES && way % 3 == 1;
     for (size_t i = 0; i < m; i++) {
@@ -66,6 +74,7 @@ esp_err_t esp_partition_write(const esp_partition_t *p, size_t o, const void *b,
         cfg[o + i] = was & (uint8_t)~gone;
         weak[o + i] &= s[i];
     }
+    if (breaks(spot / 8, STAYS_1) && spot / 8 >= o && spot / 8 < o + n) cfg[spot / 8] |= (uint8_t)(1 << spot % 8);
     if (f == DIES) cfg[o + m] &= s[m] | (uint8_t)rand();
     for (size_t i = m; f == DIES && i < n && i < m + 16; i++) weak[o + i] = (uint8_t)~s[i];
     return f == DIES ? -1 : 0;
@@ -86,8 +95,10 @@ esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t o, size_t n
     for (size_t s = o; s < o + n; s += 4096) {
         int f = fate(4);
         if (f == DIES) for (size_t i = s; i < s + 4096; i++) { cfg[i] |= (uint8_t)rand(); weak[i] = (uint8_t)~cfg[i] & (uint8_t)rand(); }
-        if (f == DIES || f == FAILS) return -1;
+        if (f == DIES || f == FAILS || breaks(s, NO_ERASING)) return -1;
+        if (breaks(s, ERASES_NOTHING)) continue;
         if (f == FINE) { proofs += has_proof(cfg + s); erased[s / 4096]++; memset(cfg + s, 0xFF, 4096); memset(weak + s, 0, 4096); }
+        if (breaks(s, STAYS_0)) cfg[spot / 8] &= (uint8_t)~(1 << spot % 8);
     }
     return 0;
 }

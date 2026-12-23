@@ -17,7 +17,9 @@ static settings_t s_saved;                              // what the storage says
 static const esp_partition_t *s_part;
 static bool s_loaded, s_save_failed, s_used, s_allowed;
 static bool s_remains;                                  // a power cut has left something behind
+static bool s_expected;                                 // something has been written here before, see settings_expect
 
+void settings_expect(bool something) { s_expected = something; }
 bool settings_loaded(void) { return s_loaded; }
 bool settings_ok(void) { return s_loaded && !s_save_failed; }
 
@@ -86,8 +88,8 @@ static kind_t kind(const uint8_t *page)
 }
 
 // The sectors that count, the oldest first. whole = it is a single one of ours, and nothing has touched it since: then nothing else can mean anything, and what
-// is not in it has never been written. full = the newest one that there must have been is missing.
-typedef struct { const uint8_t *img, *page[SECTORS], *strange[SECTORS]; int n, strangers; bool sure, full, whole; } force_t;
+// is not in it has never been written. full = the newest one that there must have been is missing. gap = an older one is.
+typedef struct { const uint8_t *img, *page[SECTORS], *strange[SECTORS]; int n, strangers; bool sure, full, gap, whole; } force_t;
 static force_t in_force(const uint8_t *img, const uint8_t *without)              // `without`: as if this sector were not there. NULL = all count
 {
     force_t r = { .img = img };
@@ -116,7 +118,10 @@ static force_t in_force(const uint8_t *img, const uint8_t *without)             
     for (const uint8_t *p = img; p < img + s_part->size; p += SECTOR) if (p != without && rd32(p + MARK) == OURS && header_ok(p) && rd32(p + SEQ) > rd32(new + SEQ)) r.full = false;
     r.whole = r.n == 1 && untouched;
     // sure = a strange one next to them has never counted, for no number is missing: the oldest is ours or the first there ever was, the newest is the last
-    r.sure = best == IN_FORCE && !r.full && (ours || !rd32(old + SEQ)) && rd32(new + SEQ) - rd32(old + SEQ) == (uint32_t)r.n - 1;
+    const bool all = (ours || !rd32(old + SEQ)) && rd32(new + SEQ) - rd32(old + SEQ) == (uint32_t)r.n - 1;
+    r.sure = best == IN_FORCE && !r.full && all;
+    // NVS gives back a sector only when it needs one, and then all but one are in use. If a number is missing and there are fewer, one of them only looks erased.
+    r.gap = !without && best == IN_FORCE && !all && r.n < (int)(s_part->size / SECTOR) - 1;
     return r;
 }
 
@@ -183,7 +188,10 @@ static cfg_t find(const force_t *f, const char *key, uint8_t *value, size_t *len
             if (whole) used = e;
         }
     }
-    if (f->full) odd = later = true;
+    if (f->full || (s_expected && !f->n)) odd = later = true;
+    // A gap counts for the settings only. If a power cut came at one certain moment of ours, and then NVS, it leaves a single sector with a higher number. The settings
+    // are in it, for they are in every one of ours, but another value may really never have been written.
+    if (f->gap && !strcmp(key, KEYS[0])) odd = true;
     for (int i = 0; i < f->strangers && !f->whole; i++) if (!f->sure || mentions(f->strange[i], name)) odd = later = true;
     const uint8_t *x = used || later ? used : last;
     if (!x) return last || odd ? CFG_FAIL : CFG_ABSENT;
@@ -304,7 +312,7 @@ static void add(uint8_t *page, int *n, const char *key, const void *value, size_
 // A complete sector: one new value, and all others as they are. The settings are always in it. What cannot be read is left out.
 static void build(uint8_t *page, const force_t *f, const char *key, const void *value, size_t len)
 {
-    uint32_t seq = 0;
+    uint32_t seq = s_expected && !f->n ? 1000000 : 0;     // the owner starts anew, but the old ones may still be there and come to light again: never above this
     int n = 0;
     for (const uint8_t *p = f->img; p < f->img + s_part->size; p += SECTOR) if (header_ok(p) && rd32(p + SEQ) >= seq) seq = rd32(p + SEQ) + 1;
     memset(page, 0xFF, SECTOR);

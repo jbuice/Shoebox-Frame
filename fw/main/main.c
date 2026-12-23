@@ -338,7 +338,10 @@ void app_main(void)
         sleep_enter(P.wake_us, P.stuck, sleep_in_order());
         abort();
     }
-    if (guard_settings()) settings_init();
+    if (guard_settings()) {
+        settings_expect(store_has_list() && !guard_first());
+        settings_init();
+    }
     s_safe = guard_boot();
     if (guard_proven(sleep_in_order(), false, 0, false)) guard_healthy();
     health_t health = { .settings = settings_ok(), .usb = transport_init() };

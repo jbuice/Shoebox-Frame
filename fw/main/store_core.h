@@ -54,6 +54,8 @@
 #define ST_MISSES        3     // a photo that could not be read on so many separate occasions is set aside
 #define ST_MISS_MS       900000u     // ... which are at least 15 minutes apart, or different waking periods
 
+static inline bool st_is_list(uint32_t first_word) { return (first_word & 0xFFFFFF) == 0x495050; }      // an index of ours, of whatever version: "PPI", then its number
+
 typedef enum { ST_OK = 0, ST_ERR_FLASH = -1, ST_ERR_FULL = -2, ST_ERR_NOT_FOUND = -3, ST_ERR_VERIFY = -4, ST_ERR_ARG = -5,
                ST_ERR_CLOSED = -6,
                ST_ERR_LOST = -7,      // the index is damaged beyond doubt, or gone: only st_start_over helps

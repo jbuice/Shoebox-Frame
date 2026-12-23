@@ -124,6 +124,13 @@ version_t guard_version(void)
     return s_version = st == ESP_OTA_IMG_VALID ? VERSION_CONFIRMED : st == ESP_OTA_IMG_PENDING_VERIFY || st == ESP_OTA_IMG_NEW || torn(me, st) ? VERSION_TRIAL : VERSION_UNKNOWN;
 }
 
+bool guard_first(void)
+{
+    const esp_partition_t *other = guard_version() == VERSION_TRIAL ? esp_ota_get_next_update_partition(NULL) : NULL;
+    esp_app_desc_t d;
+    return other && esp_ota_get_partition_description(other, &d) == ESP_OK && strncmp(d.project_name, esp_app_get_description()->project_name, sizeof d.project_name);
+}
+
 void guard_give_up(health_t h)
 {
     if (guard_version() != VERSION_TRIAL) { ESP_LOGE("guard", "cannot find out whether this version is on trial, or it cannot work: restarting"); abort(); }

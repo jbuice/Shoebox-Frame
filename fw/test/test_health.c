@@ -30,6 +30,8 @@ static enum { RUNS, RESTARTED, WENT_BACK } end;
 static esp_ota_img_states_t state; static bool lookup_fails, mark_fails, no_previous, other_next;      // other_next: the loader's newest record is not ours
 static char build_id[17]; static esp_reset_reason_t why;
 static bool watching; static void at_confirmation(void);
+static bool list;                                 // the photo memory has a list of ours, and this is not a first installation: see settings_expect
+static bool stock_before;                         // the program in the other half is the original one
 
 static void counted_restart(void) { end = RESTARTED; longjmp(out, 1); }
 esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { *st = state; return lookup_fails || fate(8) != FINE ? -1 : 0; }
@@ -41,6 +43,9 @@ esp_err_t esp_ota_mark_app_valid_cancel_rollback(void)
     if (f == FINE) state = ESP_OTA_IMG_VALID;
     return f == FINE || f == LIES ? 0 : -1;
 }
+const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { "1.3.0", "picpak_family" }; return &d; }
+const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *from) { static const esp_partition_t p = { .address = 0x1D0000, .size = 0x180000, .label = "ota_1" }; assert(!from); return &p; }
+esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_desc_t *d) { assert(p->address == 0x1D0000); *d = *esp_app_get_description(); if (stock_before) strcpy(d->project_name, "stock"); return lookup_fails; }
 esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { if (no_previous) return -1; end = WENT_BACK; longjmp(out, 1); }
 int esp_app_get_elf_sha256(char *d, size_t n) { memcpy(d, build_id, n); return 16; }
 uint32_t esp_random(void) { return (uint32_t)rand() * 2654435761u; }
@@ -77,7 +82,7 @@ static void power_up(void)                        // forgets everything that is 
 #ifdef FIX2
     s_open = false;
 #else
-    s_part = NULL; s_allowed = s_remains = false; memset(&s_saved, 0, sizeof s_saved);
+    s_part = NULL; s_allowed = s_remains = false; settings_expect(list); memset(&s_saved, 0, sizeof s_saved);
     s_ram = 0; s_why = BOOT_NORMAL; s_trial = (trial_t){ 0 }; s_early = s_leave = s_stored = false;
 #endif
     s_loaded = s_save_failed = s_used = false;
@@ -90,11 +95,11 @@ static const settings_t USUAL = DEFAULTS;
 static bool same(const settings_t *a, const settings_t *b) { return !memcmp(a, b, sizeof *a); }
 static bool mine(void) { return same(&g_settings, &MINE); }
 static settings_t theirs;                         // what the owner has saved last
-static uint8_t start_with[sizeof cfg];            // the flash when the trial began
-static void on_trial(void) { memcpy(start_with, cfg, sizeof cfg); strcpy(build_id, "00000000000000b2"); state = ESP_OTA_IMG_PENDING_VERIFY; why = ESP_RST_SW; memset(&R, 0, sizeof R); power_up(); }
+static uint8_t start_with[sizeof cfg]; static bool had_list;       // the flash when the trial began
+static void on_trial(void) { memcpy(start_with, cfg, sizeof cfg); had_list = list; strcpy(build_id, "00000000000000b2"); state = ESP_OTA_IMG_PENDING_VERIFY; why = ESP_RST_SW; memset(&R, 0, sizeof R); power_up(); }
 static void first_frame(void)                     // with nothing in its settings area
 {
-    old_table = unsteady = false; P.size = 0x3000; memset(weak, 0, sizeof weak); memset(cfg, 0xFF, sizeof cfg);
+    old_table = unsteady = list = stock_before = false; P.size = 0x3000; memset(weak, 0, sizeof weak); memset(cfg, 0xFF, sizeof cfg);
     power_up();
     strcpy(build_id, "00000000000000a1"); why = ESP_RST_SW; state = ESP_OTA_IMG_VALID; lookup_fails = mark_fails = no_previous = other_next = false; memset(&R, 0, sizeof R);
 }
@@ -102,6 +107,7 @@ static void frame(void)                           // a frame in use, a new versi
 {
     first_frame();
     settings_init(); settings_allow(true); g_settings = theirs = MINE; assert(settings_save()); settings_mark_store_used(); guard_boot();
+    list = true;
     on_trial();
 }
 // main.c in short: start, then ask until something is decided
@@ -119,6 +125,7 @@ static void run(bool store_ok)
         confirmed = ask((health_t){ store_ok, settings_ok(), true, true }, ms);
     }
     if (confirmed) guard_adopt();
+    if (confirmed && settings_ok()) list = true;  // from now on photos may be stored
 }
 
 // The two cases of the second review: values that cannot be read, and a loader's record that cannot be read. Neither may be confirmed.
@@ -169,7 +176,7 @@ static size_t nvs_reads(const char *key, void *v, size_t n)        // what the v
 static const char *const PAST[] = { "new", "saved by version 1.2", "saved by version 1.0", "often changed", "in two sectors", "a sector change later", "a saving cut off", "a sector change cut off",
                                     "taken over from 1.2", "back to 1.2 for a while", "a saving of ours cut off", "with the table of version 1.0", "never saved with 1.2", "never used" };
 enum { PASTS = sizeof PAST / sizeof *PAST, NEVER_USED = PASTS - 1, NEVER_SAVED = PASTS - 2 };
-static void again(void) { memcpy(cfg, start_with, sizeof cfg); memset(weak, 0, sizeof weak); on_trial(); }
+static void again(void) { memcpy(cfg, start_with, sizeof cfg); list = had_list; memset(weak, 0, sizeof weak); on_trial(); }
 static bool sector_used(size_t p) { return p < P.size / 4096 && memcmp(cfg + p * 4096, "\xFF\xFF\xFF\xFF", 4); }
 static int sectors(void) { return sector_used(0) + 2 * sector_used(1) + 4 * sector_used(2) + 8 * sector_used(3); }
 static void past(int n)                           // everything as if this had happened before; then a new version on trial
@@ -200,6 +207,7 @@ static void past(int n)                           // everything as if this had h
         g_settings = theirs; assert(settings_save()); g_settings.daily_min = 5; calls = 0; cut = k - 1; assert(!settings_save() && dead);
     }
     if (n >= NEVER_SAVED) theirs = USUAL;
+    list = n != NEVER_USED;
     on_trial();
 }
 #define EACH_PAST(h) const char *only_ = getenv("PAST"); for (int h = only_ ? atoi(only_) : 0; h < (only_ ? atoi(only_) + 1 : PASTS); h++)
@@ -347,7 +355,7 @@ static void bits(void)
         past(h); run(true); long n = calls; memcpy(good, start_with, sizeof good);
         for (long b = rand() % 29; b < (long)P.size * 8; b += all ? 1 : good[b / 8] == 0xFF ? 331 : 29) for (int from = 0; from < 3; from++) for (int trial = 0; trial < 2; trial++) {
             char t[160]; const bool lasts = from == 2; tries++;
-            memcpy(cfg, good, sizeof cfg); if (lasts) cfg[b / 8] ^= (uint8_t)(1 << b % 8);
+            memcpy(cfg, good, sizeof cfg); list = h != NEVER_USED; if (lasts) cfg[b / 8] ^= (uint8_t)(1 << b % 8);
             on_trial(); if (!trial) state = ESP_OTA_IMG_VALID;
             damaged = lasts; if (lasts) library_finds(&before);
             if (!lasts) { flip = b; flip_from = from ? rand() % n : 0; flip_to = LONG_MAX; }
@@ -502,7 +510,7 @@ static void values(void)
 }
 static void schemas(void)
 {
-    frame(); memset(cfg, 0xFF, sizeof cfg); on_trial(); run(true); assert(confirmed && g_settings.interval_s == DAILY_S);      // first installation
+    frame(); memset(cfg, 0xFF, sizeof cfg); list = false; on_trial(); run(true); assert(confirmed && g_settings.interval_s == DAILY_S);      // first installation
     uint8_t v[128]; memset(v, 0, sizeof v);
     for (size_t n = 1; n <= 128; n++) if (n != 48 && n != 104) { past(1); memcpy(v, &MINE, sizeof MINE); assert(nvs_way("settings", v, n)); char t[40]; snprintf(t, sizeof t, "%zu bytes", n); refused(t); }
     // and what the settings themselves are written with is always accepted again
@@ -613,7 +621,7 @@ static void mixed(void)
             if (ours) { settings_init(); settings_allow(true); if (!k) g_settings = s; ok = k ? cfg_set(K[k], v.v, v.n) : settings_save(); }
             else ok = nvs_way(K[k], v.v, v.n);
             failed += dead; if (!ok && !dead) { stuck++; assert(!ours); }       // the library can get stuck when the power fails in the middle of a change of sectors
-            if (ok) n[k] = 0;
+            if (ok) { n[k] = 0; list = true; }          // from now on there is always something: it can never look as if there were nothing
             if (ok || dead) may[k][n[k]++] = v;
             if (ours && !may[0][0].n) { may[0][n[0]].n = sizeof USUAL; memcpy(may[0][n[0]++].v, &USUAL, sizeof USUAL); }   // we always write the settings too
             power_up(); settings_init(); gap = in_the_gap();            // (then this version comes next: the other one only if the loader goes back at that very moment)
@@ -646,7 +654,7 @@ static void library(void)
     EACH_PAST(h) for (int key = 0; key < 5; key++) for (long k = 0, more = 1; more; k++) for (int once = 0; once < 2; once++) {
         settings_t neu = MINE; neu.interval_s = 3600; const void *value = key ? (const void *)"another value" : &neu; size_t len = key ? 13 : sizeof neu;
         if (!k && !once) { past(h); library_finds(&before); memcpy(good, start_with, sizeof good); }
-        memcpy(cfg, good, sizeof cfg); power_up(); cut = k; nvs_way(VALUES[key], value, len); if (!dead) { more = 0; break; }
+        memcpy(cfg, good, sizeof cfg); list = h != NEVER_USED; power_up(); cut = k; nvs_way(VALUES[key], value, len); if (!dead) { more = 0; break; }
         if (once) { nvs_starts(); lost += h < NEVER_SAVED && !nvs_reads("settings", v, sizeof v); }
         tries++; on_trial(); settings_init();
         for (int over = 0; over < 2; over++) {
@@ -683,6 +691,55 @@ static void wear(void)
     printf("  %d changes erase %d sectors, none of them more than %d times; saving what is already there erases nothing\n", N, N, N / 2);
 }
 
+// One sector fails for good, while everything else works. On trial, and in a version in use that is started eight times and has something to save each time.
+// Whatever it is: the settings in force are the owner's, or the frame says that it cannot read them.
+static struct { long trials, kept, starts, unread, done, unsure; } E;
+static void endures(const char *what, const uint8_t *good, bool listed, int s)      // in the way that `breakdown` and `spot` say
+{
+    char t[120]; snprintf(t, sizeof t, "%s; sector %d", what, s);
+    broken = -1; memcpy(cfg, good, sizeof cfg); list = listed; on_trial(); broken = s; run(true); E.trials++; E.kept += confirmed;
+    if (confirmed && (!settings_loaded() || !same(&g_settings, &theirs))) { printf("  WRONG (%s): confirmed with interval %u instead of %u\n", t, g_settings.interval_s, theirs.interval_s); assert(!"a confirmed version uses the owner's settings"); }
+    broken = -1; memcpy(cfg, good, sizeof cfg); list = listed; on_trial(); state = ESP_OTA_IMG_VALID; broken = s;
+    settings_t now = theirs, maybe = theirs;                       // what is saved; or this, if a saving ended without a clear answer
+    for (int i = 0; i < 8; i++) {
+        power_up(); settings_init(); settings_allow(true); E.starts++;
+        if (!settings_loaded()) { E.unread++; assert(!settings_ok()); continue; }
+        if (same(&g_settings, &maybe)) now = maybe;
+        if (!same(&g_settings, &now)) { printf("  WRONG (%s), start %d: interval %u, daily_min %u instead of %u, %u\n", t, i, g_settings.interval_s, g_settings.daily_min, now.interval_s, now.daily_min); assert(!"the owner's settings, or none"); }
+        maybe = now; maybe.daily_min = (uint16_t)(100 + i); g_settings = maybe;
+        if (settings_save()) { E.done++; now = maybe; } else if (settings_loaded()) maybe = now; else E.unsure++;
+    }
+    broken = -1;
+}
+static void stuck(void)
+{
+    static const char *const HOW[] = { "cannot be read", "reads as zeros", "looks erased", "reads as rubbish, new each time", "cannot be written", "takes nothing and does not say so", "cannot be erased",
+                                       "is not erased and does not say so", "has a bit that stays 0", "has a bit that stays 1" };
+    static uint8_t good[sizeof cfg]; uint8_t c = 0; begin = 8600;
+    for (int how = 0; how < BREAKDOWNS; how++) {
+        memset(&E, 0, sizeof E);
+        EACH_PAST(h) for (int older = 0; older < (h == 1 ? 2 : 1); older++) {
+            char t[80]; snprintf(t, sizeof t, "%s%s %s", PAST[h], older ? ", other values since, which are in the next sector" : "", HOW[how]);
+            past(h); for (int i = 0; older && !sector_used(1); i++) { c = (uint8_t)i; assert(i < 200 && nvs_way("crashes", &c, 1)); }
+            memcpy(good, cfg, sizeof good);
+            for (int s = 0; s < (int)(P.size / 4096); s++) for (int n = 0; n < (how >= STAYS_0 || how == READS_RUBBISH ? 60 : 4); n++) {
+                breakdown = how; spot = (size_t)s * 32768 + (n % 3 ? (size_t)rand() % 2048 : (size_t)rand() % 32768);
+                endures(t, good, h != NEVER_USED, s);
+            }
+        }
+        printf("  a sector that %-34s %5ld trials, %5ld confirmed; %6ld starts in use, %5ld times unreadable, and said so; %5ld savings, %ld not sure\n", HOW[how], E.trials, E.kept, E.starts, E.unread, E.done, E.unsure);
+    }
+    // Nothing in the settings, but a list of ours in the photo memory. That is no fault if the original program is in the other half: the installation is repeated, and
+    // the installer has erased them. Otherwise it is one, on trial and in use, until the owner resets them; whatever had looked erased never counts again after that.
+    static uint8_t old[4096]; past(1); memcpy(old, cfg, sizeof old); on_trial(); stock_before = true; assert(guard_first()); lookup_fails = true; assert(!guard_first()); lookup_fails = false;
+    state = ESP_OTA_IMG_VALID; assert(!guard_first()); state = ESP_OTA_IMG_PENDING_VERIFY; stock_before = false; power_up(); assert(!guard_first());
+    memset(cfg, 0xFF, sizeof cfg); list = false; on_trial(); run(true); assert(confirmed && settings_ok() && same(&g_settings, &USUAL));
+    memset(cfg, 0xFF, sizeof cfg); refused("nothing at all, although there is a list of photos");
+    for (int s = 0; s < 3; s++) if (blank(cfg + 4096 * s, 4096)) { memcpy(cfg + 4096 * s, old, sizeof old); break; }
+    power_up(); settings_init(); assert(settings_ok() && same(&g_settings, &USUAL)); settings_allow(true); power_up(); settings_init(); assert(settings_ok() && same(&g_settings, &USUAL));
+    puts("  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them");
+}
+
 static void identity(void)
 {
     // three crashes; then the stored name of the program cannot be read: that is no new program, the count goes on
@@ -705,7 +762,7 @@ int main(int c, char **v)
     if (ran) review();
 #ifndef FIX1
     static const struct { const char *name; void (*test)(void); } T[] = { { "silent", silent }, { "reads", one_fault }, { "bits", bits }, { "cuts", cuts }, { "saves", saves }, { "trial", trial },
-        { "lookup", lookup }, { "schemas", schemas }, { "values", values }, { "absent", absent }, { "gate", gate }, { "without", without }, { "library", library }, { "mixed", mixed }, { "wear", wear }, { "identity", identity } };
+        { "lookup", lookup }, { "schemas", schemas }, { "values", values }, { "absent", absent }, { "gate", gate }, { "without", without }, { "library", library }, { "mixed", mixed }, { "wear", wear }, { "stuck", stuck }, { "identity", identity } };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!*p || !strcmp(p, T[i].name)) { ran = true; begin = 300; watching = false; gaps = 0; T[i].test(); }
 #endif
     if (!ran) { fprintf(stderr, "no such part: %s\n", p); return 2; }
