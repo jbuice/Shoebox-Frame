@@ -127,17 +127,30 @@ static void cmd_info(void)
         d.ever ? "true" : "false", d.ok ? "true" : "false", (unsigned long)d.count, (unsigned long)d.stats.power_on_ms,
         (unsigned long)d.stats.refresh_ms, (unsigned long)d.stats.total_ms, d.stats.rev[0], d.stats.rev[1], d.stats.rev[2]);
     static const char *N[] = WAKE_NAMES;
-    add(",\"off\":{\"panel\":%s,\"imu\":%s,\"imu_id\":%u,\"wake\":%s}", !d.ever || d.stats.off ? "true" : "false", z->imu_off ? "true" : "false", z->imu_id,
+    // as it was at the last deep sleep
+    add(",\"off\":{\"panel\":%s,\"imu\":%s,\"imu_id\":%u,\"wake\":%s}", !z->wakes || z->panel_off ? "true" : "false", z->imu_off ? "true" : "false", z->imu_id,
         !z->wakes || z->wake_ok ? "true" : "false");
-    add(",\"sleep\":{\"lines\":%u,\"lines_driven\":%u,\"check_us\":%lu,\"boot_ms\":%lu,\"wakes\":%lu,\"cal_sleep\":%lu,\"cal_cold\":%lu,\"fix_ms\":%ld,\"log\":[", z->lines,
-        z->lines_driven, (unsigned long)z->check_us, (unsigned long)z->boot_ms, (unsigned long)z->wakes, (unsigned long)z->cal_sleep, (unsigned long)z->cal_cold, (long)z->fix_ms);
+    add(",\"sleep\":{\"lines\":%u,\"lines_driven\":%u,\"check_us\":%lu,\"boot_ms\":%lu,\"wakes\":%lu,\"arm_fails\":%lu,\"cal_sleep\":%lu,\"cal_cold\":%lu,\"fix_ms\":%ld,\"log\":[",
+        z->lines, z->lines_driven, (unsigned long)z->check_us, (unsigned long)z->boot_ms, (unsigned long)z->wakes, (unsigned long)z->arm_fails, (unsigned long)z->cal_sleep,
+        (unsigned long)z->cal_cold, (long)z->fix_ms);
     for (int i = 0; i < WAKE_LOG && (z->log[i].awake_ms || z->log[i].boot_ms); i++)
         add("%s[\"%s\",%u,%lu,%lu,%u]", i ? "," : "", N[z->log[i].why & 3], z->log[i].boot_ms, (unsigned long)z->log[i].awake_ms, (unsigned long)z->log[i].light_ms, z->log[i].draws);
     add("]}}");
     reply(RSP_OK, s_len);
 }
 
-// A version on trial must not touch the photos or settings: the previous one may be back in a moment.
+// A version on trial must not touch photos or settings: the previous one may be back in a moment. The same goes for a version that cannot find out whether it is
+// on trial. So whatever may change something is refused here, for all of them at once, until this version is confirmed; only what is named here is not. That
+// is the first gate. The second one is in store.c and settings.c: before that moment they write nothing at all, whatever this program believes.
+static bool only_reads(uint8_t type)
+{
+    switch (type) {
+    case CMD_INFO: case CMD_LIST: case CMD_READ: case CMD_REBOOT:
+    case CMD_UPLOAD_DATA: case CMD_UPLOAD_ABORT:                         // memory only, and an upload cannot have begun
+    case CMD_UPLOAD_END: return true;                                    // asks whether a photo is there; what it may store comes after its own look at the gate
+    default: return BENCH && type == CMD_BENCH;                          // also for commands that a later version adds
+    }
+}
 static bool may_change(void)
 {
     if (app_update_confirmed()) return true;
@@ -150,7 +163,6 @@ static void cmd_upload_begin(void)
 {
     const uint8_t *p = s_f->payload;
     if (!g_store.ready) { fail_store(ST_ERR_CLOSED); return; }
-    if (!may_change()) return;
     if (s_f->len < 19 || (s_f->len != 19 + p[18] && s_f->len != 21 + p[18]) || rd32(p) != FRAME_BYTES || p[16] > 3) { fail(RSP_BAD_REQUEST, "bad upload header"); return; }
     if (!st_free(&g_store)) { fail(RSP_FULL, "frame is full"); return; }
     if (!s_up.buf) s_up.buf = malloc(FRAME_BYTES);
@@ -254,7 +266,6 @@ static void cmd_read(void)
 static void cmd_delete(void)
 {
     if (s_f->len != 4) { fail(RSP_BAD_REQUEST, "bad delete request"); return; }
-    if (!may_change()) return;
     st_err_t e = st_delete(&g_store, rd32(s_f->payload));
     app_photos_changed();
     if (e) fail_store(e); else reply(RSP_OK, 0);
@@ -265,18 +276,17 @@ static void cmd_reorder(void)
     uint32_t n = s_f->len / 4u;
     static uint32_t ids[ST_MAX_SLOTS];
     if (s_f->len % 4 || n > ST_MAX_SLOTS) { fail(RSP_BAD_REQUEST, "bad order list"); return; }
-    if (!may_change()) return;
     for (uint32_t i = 0; i < n; i++) ids[i] = rd32(s_f->payload + 4 * i);
     st_err_t e = st_reorder(&g_store, ids, n);
     app_photos_changed();
     if (e) fail_store(e); else reply(RSP_OK, 0);
 }
 
+// Also the only way out when the list of photos is damaged beyond doubt: nothing that is there is trusted then, and everything gets erased.
 static void cmd_clear(void)
 {
     if (s_f->len != strlen(CLEAR_TOKEN) || memcmp(s_f->payload, CLEAR_TOKEN, s_f->len)) { fail(RSP_BAD_REQUEST, "confirmation missing"); return; }
-    if (!may_change()) return;
-    st_err_t e = st_clear(&g_store);
+    st_err_t e = store_lost() ? store_start_over() : st_clear(&g_store);
     app_photos_changed();
     if (e) fail_store(e); else reply(RSP_OK, 0);
 }
@@ -306,7 +316,6 @@ static void cmd_settings(void)
     if (s_f->len >= sizeof text) { fail(RSP_BAD_REQUEST, "settings too long"); return; }
     memcpy(text, s_f->payload, s_f->len);
     text[s_f->len] = 0;
-    if (!may_change()) return;
     settings_t old = g_settings;
     char *save;
     for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
@@ -324,7 +333,6 @@ static void cmd_time(void)
 {
     const uint8_t *p = s_f->payload;
     int n = (s_f->len - 6) / 6;
-    if (!may_change()) return;
     if (s_f->len < 12 || s_f->len % 6 || n > TZ_CHANGES) { fail(RSP_BAD_REQUEST, "bad time"); return; }
     local_time_t z = { .offset_min = (int16_t)rd16(p + 4), .change_at = rd32(p + 6), .offset_after_min = (int16_t)rd16(p + 10) };
     for (int i = 1; i < n; i++) z.more[i - 1] = (tz_change_t){ .at = rd32(p + 6 + 6 * i), .offset_min = (int16_t)rd16(p + 10 + 6 * i) };
@@ -376,6 +384,7 @@ void commands_handle(void *send, const proto_frame_t *f)
     if (f->type & PROTO_RESPONSE) return;   // an echo, not a request
     if (f->version != PROTO_VERSION) { fail(RSP_VERSION, "other protocol version"); return; }
     if (app_safe_mode() && f->type != CMD_INFO && f->type != CMD_REBOOT) { fail(RSP_SAFE_MODE, "safe mode: only info and reboot"); return; }
+    if (!only_reads(f->type) && !may_change()) return;
     switch (f->type) {
     case CMD_INFO:         cmd_info(); break;
     case CMD_UPLOAD_BEGIN: cmd_upload_begin(); break;
@@ -393,7 +402,7 @@ void commands_handle(void *send, const proto_frame_t *f)
     case CMD_SETTINGS_RESET: cmd_settings_reset(); break;
     case CMD_REBOOT:       cmd_reboot(); break;
 #ifdef PICPAK_BENCH
-    case 0x7E: {
+    case CMD_BENCH: {
         bool ok = false;
         s_len = 0;
         if (!bench_command(f, add, bench_ack, &ok)) fail(RSP_UNKNOWN, "unknown command");

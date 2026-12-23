@@ -220,9 +220,74 @@ static void trial(int k)
     if (!k) EXPECT(!back, "a new version without any fault went back");
 }
 
+// S5: a computer sends every command there is, right after the start of a version that is not confirmed: on trial (the settings cannot be read, so it stays that way
+// for ten seconds), or one that cannot find out whether it is on trial. Whatever may change something is refused, and not one byte of photos and settings changes.
+static int refusals;
+static void ask_everything(void)
+{
+    if (W->now < ALONE) { load(); return; }
+    if (W->step == 1000) return;
+    W->step = 1000;
+    EXPECT(shows(W->ota == ESP_OTA_IMG_PENDING_VERIFY ? "\"update\":\"trial\"" : "\"update\":\"unknown\""), "it should not be confirmed: %.*s", answer_len, answer);
+    uint8_t id[80] = { 1 }, begin_[21] = { 0 }, clock[12] = { 0 }; wr32(begin_, 30000); wr32(clock, 1800000000);
+    const struct { uint8_t type; const void *payload; int len; const char *what; } DO[] = {
+        { 0x52, "RESET-SETTINGS", 14, "SETTINGS_RESET" }, { 0x10, begin_, 21, "UPLOAD_BEGIN" }, { 0x30, id, 4, "DELETE" }, { 0x31, id, 4, "REORDER" }, { 0x32, "ERASE-ALL-PHOTOS", 16, "CLEAR" },
+        { 0x40, "\1\0\0\0\0", 5, "SHOW next" }, { 0x50, "interval=7200", 13, "SETTINGS" }, { 0x51, clock, 12, "TIME" }, { 0x7E, "PICPAK-TEST\3\0\0\0\0", 16, "a test command" } };
+    for (size_t i = 0; i < sizeof DO / sizeof DO[0]; i++) {
+        int s = ask(DO[i].type, DO[i].payload, DO[i].len); refusals++;
+        EXPECT(s == 7, "%s was answered with %d, not refused", DO[i].what, s);
+    }
+    for (int type = 0; type < 0x80; type++) {     // and whatever else there may be, with a payload that is nothing in particular
+        if (type == 0x60) continue;               // REBOOT is allowed: that ends the trial
+        int s = ask((uint8_t)type, id, 4); refusals++;
+        EXPECT(s >= 0, "no answer to command %02x", (unsigned)type);
+    }
+    SAID("  %d commands to a version that is not confirmed: nothing was changed\n", refusals);
+}
+static void refused(int part)
+{
+    begin(3, "interval=3600\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now");
+    uint32_t before = crc_of_all();
+    W->ota = part ? ESP_OTA_IMG_UNDEFINED : ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
+    W->cfg_from = W->now; W->cfg_to = W->now + HOUR; plug(W->now, W->now + 9 * SEC, COMPUTER); computer = ask_everything;
+    run(W->now + 9 * SEC); sound();
+    EXPECT(W->step == 1000, "the frame did not answer");
+    EXPECT(crc_of_all() == before, "photos or settings were changed");
+}
+// Both copies of the newest list of photos are damaged while the frame sleeps. Older lists must not take its place: photos that were deleted would come back.
+// "Delete all" is the way out, and then everything works as on a new frame.
+static void start_over(void)
+{
+    if (W->now < ALONE) {
+        load(); if (W->step != 4) return;
+        uint8_t id[4]; wr32(id, 2); EXPECT(!ask(0x30, id, 4), "DELETE was not done"); W->step++; return;
+    }
+    if (W->step == 1000) return;
+    W->step = 1000;
+    EXPECT(shows("\"lost\":true") && shows("\"store\":\"error\"") && number("photos") == 0, "the loss was not noticed: %.700s", answer);
+    uint8_t zero[2] = { 0 }; EXPECT(ask(0x20, zero, 2) == 10, "LIST has to say that it cannot be read");
+    EXPECT(ask(0x32, "ERASE-ALL-PHOTOS", 15) == 1 && ask(0x32, "ERASE-ALL-PHOTOS", 16) == 0, "Delete all does not end it");
+    EXPECT(shows("\"lost\":false") && shows("\"store\":\"ok\"") && number("photos") == 0, "after Delete all: %.700s", answer);
+    for (int i = 0; i < 200 && !shows("\"erasing\":0,"); i++) pause_us(2 * SEC);
+    EXPECT(shows("\"erasing\":0,") && number("foreign") == 0 && !marks(), "not everything is erased: %.700s", answer);
+    EXPECT(!upload(9) && shows("\"photos\":1"), "no photo can be stored after that");
+}
+static void lost(int part)
+{
+    (void)part;
+    begin(3, "interval=0"); computer = start_over; run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping && W->step == 5, "the frame should sleep now");
+    // the newest record: the one with the highest number in its second word, however many copies there are
+    uint32_t best = 0; for (int i = 0; i < 16; i++) { uint32_t g = rd32(W->flash + PHOTOS_OFFSET + i * 4096 + 4); if (g != UINT32_MAX && g > best) best = g; }
+    int n = 0; for (int i = 0; i < 16; i++) if (rd32(W->flash + PHOTOS_OFFSET + i * 4096 + 4) == best) { W->flash[PHOTOS_OFFSET + i * 4096 + 40] ^= 4; n++; }
+    plug(W->now + 10 * SEC, W->now + 1200 * SEC, COMPUTER); press(W->now + 12 * SEC, 200000); run(W->now + 1300 * SEC); sound();
+    EXPECT(W->step == 1000, "the frame did not answer");
+    SAID("  all copies (%d) of the newest list damaged: noticed, no old list used, and Delete all makes a new frame of it\n", n);
+}
+
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 2 }, { "timer", timer, 2 }, { "nowake", nowake, 1 }, { "crash", crash, 7 }, { "unreadable", unreadable, 1 }, { "erase", erase, 2 },
-    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "bit", bit, 8 } };
+    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "refused", refused, 2 },
+    { "lost", lost, 1 }, { "bit", bit, 8 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 64
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.
