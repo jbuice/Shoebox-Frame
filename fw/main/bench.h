@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+// Fault injection and simulated battery wake-ups for tests on the bench. Compiled only into the bench build
+// (fw/build.sh bench). In a release build every function here is an empty inline and the command does not exist;
+// build.sh and tests/device.py check that.
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#include "sleep.h"
+
+#ifdef PICPAK_BENCH
+#include "proto_core.h"
+#define BENCH 1
+void bench_boot(wake_t *why);             // may turn this start into a simulated one, as on battery
+bool bench_battery(void);                 // behave as if no computer were connected
+bool bench_button(void);                  // the simulated finger
+int bench_adc(int real_mv);               // simulated battery voltage, -1 = measurement fails
+bool bench_nvs_fails(void);
+bool bench_read_fails(void);              // called for every read of the photo store
+uint64_t bench_due(uint64_t due_us);      // a simulated battery run always ends with a timer, or nobody could get the frame back
+// false = not a bench command. ack: called before something that does not return
+bool bench_command(const proto_frame_t *f, void (*add)(const char *fmt, ...), void (*ack)(void), bool *ok);
+#else
+#define BENCH 0
+static inline void bench_boot(wake_t *why) { (void)why; }
+static inline bool bench_battery(void) { return false; }
+static inline bool bench_button(void) { return false; }
+static inline int bench_adc(int real_mv) { return real_mv; }
+static inline bool bench_nvs_fails(void) { return false; }
+static inline bool bench_read_fails(void) { return false; }
+static inline uint64_t bench_due(uint64_t due_us) { return due_us; }
+#endif

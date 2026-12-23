@@ -12,3 +12,4 @@ build_*.json
 build_*.stderr
 web/heic-wasm/target/
 backup_stock.sh
+fw/build-*/

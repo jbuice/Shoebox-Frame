@@ -11,6 +11,7 @@
 typedef struct {
     uint32_t power_on_ms, refresh_ms, total_ms;
     uint8_t rev[3];          // controller revision bytes, all zero or all 0xFF when the panel does not answer
+    bool off;                // the panel reported "high voltage off" and took the deep sleep command
 } epd_stats_t;
 
 esp_err_t epd_bus_init(void);                 // pins and SPI bus; safe to call again
@@ -18,3 +19,7 @@ spi_host_device_t epd_spi_host(void);
 // Full cycle: reset, init, write 30,000 bytes, refresh, power off, panel deep sleep. About 20 s.
 // low_power: light-sleep the CPU while the panel is busy (USB drops out meanwhile, so only on battery).
 esp_err_t epd_show(const uint8_t *frame, bool low_power, epd_stats_t *stats);
+void epd_pins_sleep(void);                    // before deep sleep: let the chip isolate the panel's pins like all others
+#ifdef PICPAK_BENCH
+void epd_bench_sleep(bool *reacts_awake, bool *reacts_asleep);   // does the panel still react to "power on" in its deep sleep?
+#endif

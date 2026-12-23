@@ -27,14 +27,16 @@ typedef struct {               // what is on the glass; kept in flash because e-
 #define SHOWN_INFO    0xFFFFFFFEu
 #define SHOWN_WELCOME 0xFFFFFFFDu
 
-_Static_assert(sizeof(settings_t) == 48, "no padding: append new fields");
+_Static_assert(sizeof(settings_t) == 104 && offsetof(settings_t, local) == 40, "no padding: append new fields");
 extern settings_t g_settings;
 extern shown_t g_shown;
 
 void settings_init(void);                                   // NVS partition "cfg"; must be the first call
+bool settings_ok(void);                                     // false: the storage cannot be used, everything is a default
+bool settings_reset(void);                                  // erase it and start with defaults; only on the owner's request
 bool settings_set(const char *key, const char *value);      // false = unknown key or bad value
-void settings_save(void);
-void shown_save(void);
-void cfg_get(const char *key, void *buf, size_t len);       // leaves buf alone if missing or longer; a shorter one fills the start
-void cfg_set(const char *key, const void *buf, size_t len);
+bool settings_save(void);                                   // false = not saved
+bool shown_save(void);
+bool cfg_get(const char *key, void *buf, size_t len);       // leaves buf alone if missing or longer; a shorter one fills the start
+bool cfg_set(const char *key, const void *buf, size_t len);
 void sanitize_text(char *dst, const char *src, size_t cap); // drops control characters, quotes and backslashes; cuts at a UTF-8 boundary

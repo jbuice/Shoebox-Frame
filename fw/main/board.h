@@ -19,5 +19,12 @@
 #define EPD_H 300
 #define FRAME_BYTES (EPD_W * EPD_H / 4)   // 2 bits per pixel = 30,000
 
+// Flash. We run under the original partition table and loader, which are never written. The original software leaves a gap
+// at 0x4C000; its photo area begins where ours does and is limited here to the part of the chip that really exists.
+#define CFG_OFFSET    0x4C000u
+#define CFG_SIZE      0x3000u            // settings. The sector after it holds the installer's receipt (docs/DEVELOPER.md)
+#define PHOTOS_OFFSET 0x350000u
+#define PHOTOS_SIZE   0xCB0000u
+
 // 2-bit colour codes, leftmost pixel in the top bits, rows stored bottom row first (panel scan order)
 enum { COL_BLACK = 0, COL_WHITE = 1, COL_YELLOW = 2, COL_RED = 3 };

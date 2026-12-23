@@ -26,19 +26,22 @@ static int log_out(const char *fmt, va_list ap)
     return n;
 }
 
-void transport_init(void)
+bool transport_init(void)
 {
     s_lock = xSemaphoreCreateMutex();
     usb_serial_jtag_driver_config_t c = { .rx_buffer_size = 8192, .tx_buffer_size = 8192 };
-    ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&c));
+    if (!s_lock || usb_serial_jtag_driver_install(&c)) return false;
     esp_log_set_vprintf(log_out);
+    return true;
 }
 
 void transport_poll(proto_handler_t h, void *ctx, TickType_t wait)
 {
-    static uint8_t buf[1024];
+    static uint8_t buf[256];      // small: whatever is in it gets handled before the main loop has its turn again
+    int64_t end = esp_timer_get_time() + pdTICKS_TO_MS(wait) * 1000 + 300000;
     int n;
-    while ((n = usb_serial_jtag_read_bytes(buf, sizeof buf, wait)) > 0) {
+    // Endless input must not keep the main loop from its other work, nor from resetting the watchdog.
+    while (esp_timer_get_time() < end && (n = usb_serial_jtag_read_bytes(buf, sizeof buf, wait)) > 0) {
         // A frame that stops arriving halfway must not swallow the next one.
         if (esp_timer_get_time() - s_last_rx > 1000000) proto_reset(&s_parser);
         s_last_rx = esp_timer_get_time();

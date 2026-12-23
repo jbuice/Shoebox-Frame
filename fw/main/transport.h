@@ -6,8 +6,8 @@
 #include "freertos/FreeRTOS.h"
 #include "proto_core.h"
 
-void transport_init(void);
-void transport_poll(proto_handler_t h, void *ctx, TickType_t wait);   // read and handle what has arrived
+bool transport_init(void);                                            // false = USB cannot be used
+void transport_poll(proto_handler_t h, void *ctx, TickType_t wait);   // handle what has arrived; returns after 0.3 s at the latest + one command
 bool transport_send(uint8_t type, uint16_t seq, const void *payload, size_t len);
 bool transport_host_present(void);   // a USB host is sending frame markers right now
 uint32_t transport_bad_frames(void);

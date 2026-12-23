@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "sleep.h"
+#include "bench.h"
 #include "board.h"
 #include "clock_core.h"
+#include "epd.h"
 #include "driver/gpio.h"
 #include "esp_attr.h"
 #include "esp_log.h"
@@ -21,12 +23,15 @@
 #include "soc/usb_serial_jtag_reg.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <string.h>
 #include <sys/time.h>
 
 static RTC_DATA_ATTR sleep_info_t s_info;
 static RTC_DATA_ATTR uint64_t s_slept_ticks, s_woke_ticks;   // when the last deep sleep began and ended
 static RTC_DATA_ATTR int64_t s_fix_us;                        // sum of all corrections, see clock_core.h
+static RTC_DATA_ATTR bool s_await_release, s_was_stuck;       // the button was down when the last sleep began
 static uint32_t s_light_ms;
+static uint8_t s_draws;
 static wake_t s_why;
 
 // Runs from RTC memory before anything else is up: registers and ROM functions only.
@@ -67,7 +72,8 @@ void sleep_init(void)
 {
     s_why = WAKE_RESET;
     if (esp_reset_reason() != ESP_RST_DEEPSLEEP) return;
-    s_why = esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER) ? WAKE_TIMER : WAKE_BUTTON;
+    // A release after a button that was merely pressed at the moment of falling asleep counts as that press.
+    s_why = esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER) ? WAKE_TIMER : s_await_release && s_was_stuck ? WAKE_RELEASE : WAKE_BUTTON;
     s_info.boot_ms = (uint32_t)(rtc_time_slowclk_to_us(rtc_time_get() - s_woke_ticks, esp_clk_slowclk_cal_get()) / 1000);
     s_info.wakes++;
     s_info.cal_cold = esp_clk_slowclk_cal_get();          // measured by the start-up code, some milliseconds after the wake-up
@@ -81,27 +87,60 @@ void sleep_init(void)
 }
 
 wake_t sleep_wake_reason(void) { return s_why; }
-bool sleep_computer_likely(void) { return s_why != WAKE_RESET && s_info.lines == 0; }
-sleep_info_t sleep_info(void) { return s_info; }
+void sleep_simulate(wake_t why) { s_why = why; }
+sleep_info_t *sleep_info(void) { return &s_info; }
 void sleep_add_light(uint32_t ms) { s_light_ms += ms; }
+void sleep_add_draw(void) { s_draws++; }
 uint64_t sleep_now_us(void) { return esp_rtc_get_time_us() + s_fix_us; }
 
-void sleep_enter(uint64_t due_us)
+bool sleep_usb_line_held(void)
+{
+    if (bench_battery()) return false;
+    // D- with the weak pull-up added: 15 kOhm in a computer or hub win against it, nothing else pulls it down. D+ and the
+    // USB block stay as they are. Traffic can lift the line for a moment, so the majority counts.
+    uint32_t m = REG_READ(IO_MUX_GPIO18_REG);
+    REG_WRITE(IO_MUX_GPIO18_REG, (m & ~FUN_PD) | FUN_IE | FUN_PU);
+    int low = 0;
+    esp_rom_delay_us(30);
+    for (int i = 0; i < 15; i++) { esp_rom_delay_us(7); low += !(REG_READ(GPIO_IN_REG) >> PIN_USB_DM & 1); }
+    REG_WRITE(IO_MUX_GPIO18_REG, m);
+    return low > 7;
+}
+
+bool sleep_computer_likely(void)
+{
+    if (bench_battery()) return false;
+    return s_why == WAKE_RESET ? sleep_usb_line_held() : s_info.lines == 0;
+}
+
+void sleep_enter(uint64_t due_us, bool stuck)
 {
     gpio_config_t b = { .pin_bit_mask = 1ULL << PIN_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE };
     gpio_config(&b);
     vTaskDelay(pdMS_TO_TICKS(5));
-    // A button that is still held would wake the chip at once.
-    for (int i = 0; i < 300 && gpio_get_level(PIN_BUTTON) == 0; i++) vTaskDelay(pdMS_TO_TICKS(10));
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-    esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_BUTTON, ESP_GPIO_WAKEUP_GPIO_LOW);
-    uint32_t awake = (uint32_t)(esp_timer_get_time() / 1000);
-    if (awake > 500) { s_info.awake_ms = awake; s_info.light_ms = s_light_ms; }     // not when only sleeping on
-    if (due_us) {
-        uint64_t now = sleep_now_us();
-        esp_sleep_enable_timer_wakeup(due_us > now ? timer_request_us(due_us - now, rtc_clk_cal(RTC_CAL_RTC_MUX, 256), s_info.cal_cold) + 1000 : 1000);
+    uint64_t now = sleep_now_us(), wake_us = due_us;
+    // A button that is still down would wake the chip at once, again and again. Then its release is the signal, without the
+    // internal pull-up, which would cost 70 uA all the time (the battery divider lifts the pin). Once an hour the timer has a
+    // look as well, in case the release was missed.
+    s_await_release = stuck || gpio_get_level(PIN_BUTTON) == 0 || bench_button();
+    s_was_stuck = stuck;
+    if (s_await_release) {
+        gpio_set_pull_mode(PIN_BUTTON, GPIO_FLOATING);
+        if (!wake_us || wake_us > now + 3600 * 1000000ull) wake_us = now + 3600 * 1000000ull;
     }
+    esp_err_t e = esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_BUTTON, s_await_release ? ESP_GPIO_WAKEUP_GPIO_HIGH : ESP_GPIO_WAKEUP_GPIO_LOW);
+    if (e && !wake_us) wake_us = now + 3600 * 1000000ull;            // never sleep without any way to wake up
+    esp_err_t t = ESP_OK;
+    if (wake_us) t = esp_sleep_enable_timer_wakeup(wake_us > now ? timer_request_us(wake_us - now, rtc_clk_cal(RTC_CAL_RTC_MUX, 256), s_info.cal_cold) + 1000 : 1000);
+    s_info.wake_ok = !e && !t;
+    epd_pins_sleep();
+    memmove(&s_info.log[1], &s_info.log[0], sizeof s_info.log - sizeof s_info.log[0]);
+    s_info.log[0] = (wake_log_t){ .why = (uint8_t)s_why, .draws = s_draws, .boot_ms = s_why == WAKE_RESET ? 0 : (uint16_t)s_info.boot_ms,
+                                  .awake_ms = (uint32_t)(esp_timer_get_time() / 1000), .light_ms = s_light_ms };
     esp_set_deep_sleep_wake_stub(&wake_stub);
     s_slept_ticks = rtc_time_get();
-    esp_deep_sleep_start();
+    if (e && t) esp_restart();
+    esp_deep_sleep_try_to_start();
+    esp_restart();                    // the chip refused to sleep: start afresh instead of staying awake
 }

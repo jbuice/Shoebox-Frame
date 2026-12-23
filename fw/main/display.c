@@ -2,6 +2,7 @@
 #include "display.h"
 #include "board.h"
 #include "settings.h"
+#include "sleep.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
@@ -25,18 +26,19 @@ static void task(void *arg)
         epd_stats_t st;
         bool ok = epd_show(s_buf, s_low_power, &st) == ESP_OK;
         g_shown.refreshing = 0;
-        g_shown.cut_off = 0;
+        if (ok) g_shown.cut_off = 0;               // only a complete refresh proves that the battery can do it again
         g_shown.shown_id = ok ? s_id : 0;
         shown_save();
+        sleep_add_draw();
         s_res = (display_result_t){ .ok = ok, .ever = true, .count = s_res.count + 1, .stats = st };
         s_busy = false;
     }
 }
 
-void display_init(void)
+bool display_init(void)
 {
     s_buf = heap_caps_malloc(FRAME_BYTES, MALLOC_CAP_DMA);
-    xTaskCreate(task, "display", 4096, NULL, 4, &s_task);
+    return s_buf && xTaskCreate(task, "display", 4096, NULL, 4, &s_task) == pdPASS;
 }
 
 bool display_busy(void) { return s_busy; }

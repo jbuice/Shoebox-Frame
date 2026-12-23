@@ -22,13 +22,28 @@ static inline int batt_percent(int mv)
 }
 
 // May the panel be refreshed? locked carries the hysteresis from one call to the next.
-// mv < 0 means "could not measure" (button held): allowed unless already locked.
+// mv < 0 means "could not measure": on battery that is never a reason to go ahead. The lock stays as it was, so that the
+// next successful measurement decides.
 static inline bool power_may_refresh(int mv, bool usb_host, uint8_t cut_off, bool *locked)
 {
     if (usb_host) { *locked = false; return true; }
-    if (mv < 0) return !*locked;
+    if (mv < 0) return false;
     int need = *locked ? BATT_RESUME_MV : BATT_CRITICAL_MV;
     if (cut_off >= 2 && need < BATT_CUT_OFF_MV) need = BATT_CUT_OFF_MV;
     *locked = mv < need;
     return !*locked;
+}
+
+// The button. Held longer than any gesture = something presses on it: stop waiting for it.
+#define BTN_LONG_MS      1500   // light blinks once: release for the previous picture
+#define BTN_VERY_LONG_MS 5000   // light stays on:    release for the info screen
+#define BTN_STUCK_MS     10000  // light goes off:    ignored until it is released
+
+// How long may the frame stay awake for a computer? evidence = the USB data lines are held low, as only a computer or a hub
+// does. Without evidence there is nothing to wait for.
+#define HOST_WAIT_MS  4000      // a computer needs this long to recognise the frame
+#define HOST_LOST_MS  3000      // it was there and has stopped talking, but the cable is still in: it may only be busy
+static inline bool host_wait(bool evidence, bool seen, uint32_t since_start_ms, uint32_t since_host_ms)
+{
+    return evidence && (seen ? since_host_ms < HOST_LOST_MS : since_start_ms < HOST_WAIT_MS);
 }

@@ -1,32 +1,41 @@
 // SPDX-License-Identifier: MIT
 // Deep sleep. Only the button and the timer of the next picture change wake the frame up; nothing runs in between.
+// While something presses on the button for good, the release takes the place of the press as wake-up signal.
 //
 // The board has no wire that tells the chip about USB power (see docs/DEVELOPER.md), so after plugging in the cable the
-// owner presses the button once. After such a wake-up a single look at the two USB data lines, 0.1 ms long, tells
-// whether a computer is there: its 15 kOhm resistors hold both lines low, an open plug leaves them high.
+// owner presses the button once. The USB data lines tell whether a computer is there: its 15 kOhm resistors hold them low,
+// an open plug or a phone charger leaves them high. After a wake-up both lines are looked at for 0.1 ms before the USB block
+// starts; later sleep_usb_line_held looks at one of them without disturbing the connection.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef enum { WAKE_RESET, WAKE_BUTTON, WAKE_TIMER } wake_t;
+typedef enum { WAKE_RESET, WAKE_BUTTON, WAKE_TIMER, WAKE_RELEASE } wake_t;   // RELEASE: a stuck button came free
+#define WAKE_NAMES { "reset", "button", "timer", "release" }
 
+typedef struct { uint8_t why, draws; uint16_t boot_ms; uint32_t awake_ms, light_ms; } wake_log_t;
+#define WAKE_LOG 6
 typedef struct {
     uint8_t lines;           // USB data lines at the last wake-up: bit 0 = D-, bit 1 = D+ (0 = held low by a computer)
     uint8_t lines_driven;    // the same with the chip's strong D+ pull-up on: shows that "high" can be read at all
     uint32_t check_us;       // how long that look took
     uint32_t boot_ms;        // from the wake-up to the start of the application
-    uint32_t awake_ms;       // application time of the previous waking period, from start to deep sleep
-    uint32_t light_ms;       // part of it spent in light sleep
     uint32_t wakes;
     uint32_t cal_sleep, cal_cold;   // oscillator as measured before and after the last deep sleep (clock_core.h)
     int32_t fix_ms;          // how far that moved the clock
+    wake_log_t log[WAKE_LOG];       // the last waking periods, newest first: application time and the part in light sleep
+    // switched off for sleeping? Kept over deep sleep so that INFO can tell later
+    uint8_t imu_id; bool imu_off, panel_off, wake_ok;
 } sleep_info_t;
 
 void sleep_init(void);                               // once, first thing after the start
 wake_t sleep_wake_reason(void);
-bool sleep_computer_likely(void);                    // after a wake-up: are the data lines held low?
-sleep_info_t sleep_info(void);
+void sleep_simulate(wake_t why);                     // bench only
+bool sleep_computer_likely(void);                    // at the start: is there a reason to wait for a computer?
+bool sleep_usb_line_held(void);                      // right now: does a computer or hub hold the data line low?
+sleep_info_t *sleep_info(void);
 void sleep_add_light(uint32_t ms);                   // light sleep during this waking period
+void sleep_add_draw(void);
 uint64_t sleep_now_us(void);                         // clock that keeps running in deep sleep
-// due_us: next automatic picture change on that clock, 0 = none (button only). Does not return.
-void sleep_enter(uint64_t due_us) __attribute__((noreturn));
+// due_us: next automatic picture change on that clock, 0 = none (button only). stuck: the button is held for good.
+void sleep_enter(uint64_t due_us, bool stuck) __attribute__((noreturn));

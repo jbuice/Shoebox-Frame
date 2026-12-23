@@ -4,12 +4,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "freertos/FreeRTOS.h"
+#include "power_core.h"
 
 typedef enum { BTN_NONE = 0, BTN_SHORT, BTN_LONG, BTN_VERY_LONG } button_event_t;
-#define BTN_LONG_MS      1500   // light blinks once: release for the previous picture
-#define BTN_VERY_LONG_MS 5000   // light stays on:    release for the info screen
 
-void input_init(bool woke_by_button);        // measures the battery once if the button is up
+// false = out of memory. Measures the battery if the button is up. was_stuck: as input_button_stuck said before the sleep
+bool input_init(bool woke_by_button, bool was_stuck);
+int input_battery_now(void);                 // a fresh measurement, -1 = not possible (button down, or it failed three times)
 button_event_t input_get(TickType_t wait);
-bool input_button_down(void);
+bool input_button_down(void);                // false also when it is stuck
+bool input_button_stuck(void);               // held for longer than any gesture; ends with the release
 void led_blink(int times);                   // blocks 200 ms per blink

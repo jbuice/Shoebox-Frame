@@ -14,6 +14,8 @@ bool app_safe_mode(void);
 const char *app_wake_name(void);
 int app_battery_mv(void);
 bool app_battery_locked(void);
-
-typedef enum { TEST_CRASH = 1, TEST_SLEEP = 2, TEST_HANG = 3, TEST_BATTERY_CYCLE = 4, TEST_FAKE_MV = 5, TEST_PINS = 6, TEST_DUE = 7, TEST_BATTERY_WAKE = 8 } app_test_t;
-bool app_test(app_test_t what, uint32_t arg);
+uint32_t app_deferred(void);               // picture changes left out in a row, because the battery was low or could not be measured
+bool app_replacing(void);                  // the photo on the screen has been deleted and still has to be drawn over
+bool app_update_confirmed(void);           // false: this version is still on trial, nothing may be changed yet
+void app_sleep_now(uint32_t seconds) __attribute__((noreturn));   // bench
+void app_set_due(uint32_t seconds);                               // bench

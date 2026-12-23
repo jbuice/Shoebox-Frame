@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "battery.h"
+#include "bench.h"
 #include "board.h"
 #include <stdlib.h>
 #include "driver/gpio.h"
@@ -7,13 +8,14 @@
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_rom_sys.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
-static int s_mv = -1;
-int battery_mv(void) { return s_mv; }
 
 static int cmp(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
 
-int battery_measure(void)
+static int measure(void)
 {
     adc_oneshot_unit_handle_t adc;
     adc_oneshot_unit_init_cfg_t uc = { .unit_id = ADC_UNIT_1 };
@@ -38,37 +40,23 @@ int battery_measure(void)
     // back to a button input
     gpio_config_t b = { .pin_bit_mask = 1ULL << PIN_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE };
     gpio_config(&b);
-    if (n < 9) return -1;
+    if (n < 9) return bench_adc(-1);
     qsort(s, n, sizeof s[0], cmp);
-    int mv = s[n / 2] * 145 / 100;              // board divider, factor from the stock firmware
-    if (mv < 2800 || mv > 4400) return -1;      // button held or no battery
-    return s_mv = mv;
+    int mv = bench_adc(s[n / 2] * 145 / 100);   // board divider, factor from the stock firmware
+    return mv < 2800 || mv > 4400 ? -1 : mv;    // button held or no battery
 }
 
-void board_pin_report(void (*add)(const char *fmt, ...))
+static int s_mv = -1;
+static int64_t s_at;
+int battery_measure(void)
 {
-    static const int PINS[] = { 0, 1, 5 };          // the only wake-up capable pins without a known function (5 = motion sensor)
-    add("{");
-    for (int i = 0; i < 3; i++) {
-        int p = PINS[i], up, down;
-        gpio_config_t c = { .pin_bit_mask = 1ULL << p, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE };
-        gpio_config(&c);
-        esp_rom_delay_us(2000); up = gpio_get_level(p);
-        gpio_set_pull_mode(p, GPIO_PULLDOWN_ONLY);
-        esp_rom_delay_us(2000); down = gpio_get_level(p);
-        gpio_set_pull_mode(p, GPIO_FLOATING);
-        int raw = -1;
-        adc_oneshot_unit_handle_t adc;
-        adc_oneshot_unit_init_cfg_t uc = { .unit_id = ADC_UNIT_1 };
-        if (p < 5 && !adc_oneshot_new_unit(&uc, &adc)) {
-            adc_oneshot_chan_cfg_t cc = { .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT };
-            adc_oneshot_config_channel(adc, p, &cc);
-            adc_oneshot_read(adc, p, &raw);
-            adc_oneshot_del_unit(adc);
-        }
-        gpio_reset_pin(p);
-        gpio_set_pull_mode(p, GPIO_FLOATING);
-        add("%s\"gpio%d\":{\"pull_up\":%d,\"pull_down\":%d,\"adc_raw\":%d}", i ? "," : "", p, up, down, raw);
+    int mv = -1;
+    for (int i = 0; i < 3 && mv < 0; i++) {
+        if (i) vTaskDelay(pdMS_TO_TICKS(10));
+        if (gpio_get_level(PIN_BUTTON) == 0) break;                  // pressed meanwhile
+        mv = measure();
     }
-    add("}");
+    s_at = esp_timer_get_time();
+    return s_mv = mv;                           // a failure replaces the old value: nobody may rely on that any more
 }
+int battery_mv(void) { return esp_timer_get_time() - s_at < 90 * 1000000ll ? s_mv : -1; }

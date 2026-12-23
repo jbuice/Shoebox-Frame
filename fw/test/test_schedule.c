@@ -40,9 +40,36 @@ int main(void)
     for (int64_t t = before - 86400; t < before + 2 * 86400; t += 977)
         for (int m = 0; m < 1440; m += 37) {
             uint64_t w = next_change(0, 0, 86400, (uint16_t)m, t, &z) / S;
-            assert(w > 0 && w <= 25 * 3600);
+            assert(w > 0 && w <= 26 * 3600);
             int64_t u = t + (int64_t)w, l = (u + local_offset_s(&z, u)) % 86400;
-            assert(l == m * 60 || (m >= 120 && m < 180));                     // 02:00-03:00 does not exist on that day
+            assert(l == m * 60 || (m >= 120 && m < 180 && l == m * 60 + 3600));   // 02:00-03:00 does not exist on that day: an hour later
         }
+
+    // Three years away from any computer (Berlin, 2026-2029), one simulated day after the other: exactly one change per
+    // local day and always at the right time, through gaps, repeated hours and several changes of the clocks.
+    z = (local_time_t){ .offset_min = 60, .change_at = 1774746000, .offset_after_min = 120, .more = {
+        { 1792890000, 60, 0 }, { 1806195600, 120, 0 }, { 1824944400, 60, 0 }, { 1837645200, 120, 0 }, { 1856394000, 60, 0 } } };
+    assert(local_time_ok(&z));
+    for (int m = 0; m < 1440; m += 30) {
+        int64_t t = day, last = 0;
+        int n2 = 0;
+        while (t < day + 1090 * 86400ll) {
+            t += (int64_t)(next_change(0, 0, 86400, (uint16_t)m, t, &z) / S);
+            int64_t w = t + local_offset_s(&z, t);
+            assert((w % 86400 == m * 60) || (m >= 120 && m < 180 && w % 86400 == m * 60 + 3600));
+            assert(!last || w / 86400 == last + 1);                                // not twice when the hour repeats, no day left out
+            last = w / 86400;
+            n2++;
+        }
+        assert(n2 >= 1090);
+    }
+    // the first of the two 02:30 on 2026-10-25 is 00:30 UTC
+    assert(next_change(0, 0, 86400, 150, 1792886400, &z) == 1800 * S);
+    // lists that cannot be right
+    local_time_t bad = z; bad.more[1].at = bad.more[0].at; assert(!local_time_ok(&bad));
+    bad = z; bad.change_at = 0; assert(!local_time_ok(&bad));
+    bad = z; bad.more[2].at = 0; assert(!local_time_ok(&bad));
+    bad = z; bad.more[4].offset_min = 2000; assert(!local_time_ok(&bad));
+    bad = (local_time_t){ .offset_min = 330 }; assert(local_time_ok(&bad));
     puts("schedule ok");
 }

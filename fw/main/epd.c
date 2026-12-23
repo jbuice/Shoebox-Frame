@@ -3,8 +3,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 /* Panel driver for the PICPAK 4.2" 400x300 black/white/yellow/red e-paper (UC81xx-class controller).
  * Derived from open-picpak firmware/main/epd.c, Copyright (c) 2026 Jan-Stefan Janetzky, MPL-2.0.
- * Changes: errors and timeouts are reported, optional light sleep while busy, controller revision readback, and the
- * register values are the ones found in the init table of this unit's own stock firmware (V1.1.21). */
+ * Changes: errors and timeouts are reported, optional light sleep while busy, controller revision readback, the panel is
+ * reset when it does not switch off, its pins are isolated in deep sleep, a bench test for its sleep, and the register values are the ones found in the init table of this unit's own stock firmware (V1.1.21). */
 #include "epd.h"
 #include "board.h"
 #include "sleep.h"
@@ -12,6 +12,7 @@
 #include "driver/gpio.h"
 #include "esp_check.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "esp_sleep.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -20,6 +21,7 @@
 static const char *TAG = "epd";
 #define HOST SPI2_HOST
 static spi_device_handle_t s_dev;
+static const int KEEP[] = { PIN_EPD_SCLK, PIN_EPD_MOSI, PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY, PIN_IMU_CS, PIN_LED };
 
 spi_host_device_t epd_spi_host(void) { return HOST; }
 
@@ -40,10 +42,11 @@ esp_err_t epd_bus_init(void)
                                           .queue_size = 1, .flags = SPI_DEVICE_HALFDUPLEX };
     ESP_RETURN_ON_ERROR(spi_bus_add_device(HOST, &dev, &s_dev), TAG, "device");
     // By default the chip floats its pins in light sleep. A floating RST would abort a refresh.
-    const int keep[] = { PIN_EPD_SCLK, PIN_EPD_MOSI, PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY, PIN_IMU_CS, PIN_LED };
-    for (size_t i = 0; i < sizeof keep / sizeof keep[0]; i++) gpio_sleep_sel_dis(keep[i]);
+    for (size_t i = 0; i < sizeof KEEP / sizeof KEEP[0]; i++) gpio_sleep_sel_dis(KEEP[i]);
     return ESP_OK;
 }
+
+void epd_pins_sleep(void) { for (size_t i = 0; i < sizeof KEEP / sizeof KEEP[0]; i++) gpio_sleep_sel_en(KEEP[i]); }
 
 static esp_err_t send(uint8_t cmd, const void *data, size_t len)
 {
@@ -128,11 +131,55 @@ static void read_rev(uint8_t rev[3])
     if (!e) memcpy(rev, t.base.rx_data, 3);
 }
 
-static esp_err_t run(const uint8_t *frame, bool low_power, epd_stats_t *st)
+static void hard_reset(void)
 {
     gpio_set_level(PIN_EPD_RST, 1); vTaskDelay(pdMS_TO_TICKS(20));
     gpio_set_level(PIN_EPD_RST, 0); vTaskDelay(pdMS_TO_TICKS(20));
     gpio_set_level(PIN_EPD_RST, 1); vTaskDelay(pdMS_TO_TICKS(20));
+}
+
+// High voltage off, then the controller's own deep sleep. If it does not confirm the first, a reset does the same.
+static esp_err_t switch_off(void)
+{
+    esp_err_t e = ESP_FAIL;
+    for (int i = 0; i < 2 && e; i++) {
+        if (i) hard_reset();
+        e = send(0x02, (const uint8_t[]){ 0x00 }, 1);
+        vTaskDelay(pdMS_TO_TICKS(2));
+        if (!e) e = wait_ready("power off", 10000, false, NULL);
+        esp_err_t d = send(0x07, (const uint8_t[]){ 0xA5 }, 1);
+        if (!e) e = d;
+    }
+    return e;
+}
+
+#ifdef PICPAK_BENCH
+static bool reacts(void)   // "power on" makes a panel that listens report busy
+{
+    bool low = false;
+    send(0x04, NULL, 0);
+    for (int i = 0; i < 300 && !low; i++) { esp_rom_delay_us(100); low = !ready(); }
+    if (low) wait_ready("bench power on", 10000, false, NULL);
+    return low;
+}
+void epd_bench_sleep(bool *awake, bool *asleep)
+{
+    *awake = false; *asleep = true;
+    if (epd_bus_init()) return;
+    hard_reset();
+    if (wait_ready("reset", 5000, false, NULL)) return;
+    for (size_t i = 0; i < sizeof INIT / sizeof INIT[0]; i++) send(INIT[i].cmd, INIT[i].data, INIT[i].len);
+    *awake = reacts();
+    if (switch_off()) return;
+    vTaskDelay(pdMS_TO_TICKS(50));
+    *asleep = reacts();
+    if (*asleep) switch_off();
+}
+#endif
+
+static esp_err_t run(const uint8_t *frame, bool low_power, epd_stats_t *st)
+{
+    hard_reset();
     ESP_RETURN_ON_ERROR(wait_ready("reset", 5000, false, NULL), TAG, "reset");
     read_rev(st->rev);
     for (size_t i = 0; i < sizeof INIT / sizeof INIT[0]; i++)
@@ -155,10 +202,8 @@ esp_err_t epd_show(const uint8_t *frame, bool low_power, epd_stats_t *stats)
     if (!e) {
         e = run(frame, low_power, &st);
         // Always try to switch the panel's high voltage off, also after an error.
-        send(0x02, (const uint8_t[]){ 0x00 }, 1);
-        vTaskDelay(pdMS_TO_TICKS(2));
-        esp_err_t off = wait_ready("power off", 10000, false, NULL);
-        send(0x07, (const uint8_t[]){ 0xA5 }, 1);
+        esp_err_t off = switch_off();
+        st.off = !off;
         if (!e) e = off;
     }
     // A picture change takes many seconds. "Done" almost at once means the panel never ran it.

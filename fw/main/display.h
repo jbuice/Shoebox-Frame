@@ -11,7 +11,7 @@ typedef struct {
     epd_stats_t stats;
 } display_result_t;
 
-void display_init(void);
+bool display_init(void);                       // false = out of memory
 bool display_busy(void);
 uint8_t *display_buffer(void);                 // 30,000 bytes; fill it only while !display_busy()
 void display_start(uint32_t shown_id, bool low_power);   // refresh from the buffer; records shown_id when it worked

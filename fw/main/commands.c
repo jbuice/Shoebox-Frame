@@ -3,6 +3,7 @@
 #include "app.h"
 #include "board.h"
 #include "battery.h"
+#include "bench.h"
 #include "display.h"
 #include "guard.h"
 #include "power_core.h"
@@ -21,12 +22,13 @@
 #include "esp_mac.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 #define CLEAR_TOKEN "ERASE-ALL-PHOTOS"
-#define TEST_TOKEN  "PICPAK-TEST"
+#define RESET_TOKEN "RESET-SETTINGS"
 
 static cmd_send_t s_send;
 static const proto_frame_t *s_f;
@@ -54,6 +56,7 @@ static void fail_store(st_err_t e)
     case ST_ERR_FULL:      fail(RSP_FULL, "frame is full"); break;
     case ST_ERR_VERIFY:    fail(RSP_CRC, "data check failed"); break;
     case ST_ERR_ARG:       fail(RSP_BAD_REQUEST, "bad argument"); break;
+    case ST_ERR_CLOSED:    fail(RSP_STORE, "photo memory cannot be read"); break;
     default:               fail(RSP_FLASH, "flash error"); break;
     }
 }
@@ -85,7 +88,7 @@ static void cmd_info(void)
     char sha[17];
     esp_app_get_elf_sha256(sha, sizeof sha);
     display_result_t d = display_result();
-    sleep_info_t z = sleep_info();
+    const sleep_info_t *z = sleep_info();
     int mv = app_battery_mv();
     s_len = 0;
     add("{\"product\":\"picpak-family\",\"proto\":%d,\"fw\":\"%s\",\"build\":\"%s\",\"mac\":\"%02X:%02X:%02X:%02X:%02X:%02X\"",
@@ -94,8 +97,12 @@ static void cmd_info(void)
     add(",\"battery_mv\":%d,\"battery_pct\":%d,\"battery_low\":%s,\"battery_locked\":%s", mv, batt_percent(mv),
         mv >= 0 && mv < BATT_LOW_MV ? "true" : "false", app_battery_locked() ? "true" : "false");
     add(",\"photos\":%u,\"slots\":%u,\"free\":%d", g_store.count, g_store.slots, g_store.slots - g_store.count);
+    add(",\"store\":\"%s\",\"erasing\":%u,\"settings_ok\":%s,\"update\":\"%s\"", g_store.ready ? "ok" : "error", g_store.to_scrub,
+        settings_ok() ? "true" : "false", app_update_confirmed() ? "confirmed" : "trial");
+    if (BENCH) add(",\"bench\":true");
     add(",\"shown\":%lu,\"pending\":%lu,\"busy\":%s", (unsigned long)g_shown.shown_id, (unsigned long)app_pending(),
         display_busy() ? "true" : "false");
+    add(",\"replacing\":%s,\"deferred\":%lu", app_replacing() ? "true" : "false", (unsigned long)app_deferred());
     add(",\"name\":\"%s\",\"interval\":%lu,\"shuffle\":%u,\"battery_mark\":%u,\"daily_at\":%u,\"next_change_s\":%ld", g_settings.name,
         (unsigned long)g_settings.interval_s, g_settings.shuffle, g_settings.battery_mark, g_settings.daily_min, (long)app_next_change_s());
     add(",\"time\":%lld,\"uptime_s\":%lld", (long long)time(NULL), (long long)(esp_timer_get_time() / 1000000));
@@ -106,23 +113,39 @@ static void cmd_info(void)
     add(",\"panel\":{\"ever\":%s,\"ok\":%s,\"count\":%lu,\"power_on_ms\":%lu,\"refresh_ms\":%lu,\"total_ms\":%lu,\"rev\":\"%02x%02x%02x\"}",
         d.ever ? "true" : "false", d.ok ? "true" : "false", (unsigned long)d.count, (unsigned long)d.stats.power_on_ms,
         (unsigned long)d.stats.refresh_ms, (unsigned long)d.stats.total_ms, d.stats.rev[0], d.stats.rev[1], d.stats.rev[2]);
-    add(",\"sleep\":{\"lines\":%u,\"lines_driven\":%u,\"check_us\":%lu,\"boot_ms\":%lu,\"awake_ms\":%lu,\"light_ms\":%lu,\"wakes\":%lu,\"cal_sleep\":%lu,\"cal_cold\":%lu,\"fix_ms\":%ld}}", z.lines,
-        z.lines_driven, (unsigned long)z.check_us, (unsigned long)z.boot_ms, (unsigned long)z.awake_ms, (unsigned long)z.light_ms, (unsigned long)z.wakes,
-        (unsigned long)z.cal_sleep, (unsigned long)z.cal_cold, (long)z.fix_ms);
+    static const char *N[] = WAKE_NAMES;
+    add(",\"off\":{\"panel\":%s,\"imu\":%s,\"imu_id\":%u,\"wake\":%s}", !d.ever || d.stats.off ? "true" : "false", z->imu_off ? "true" : "false", z->imu_id,
+        !z->wakes || z->wake_ok ? "true" : "false");
+    add(",\"sleep\":{\"lines\":%u,\"lines_driven\":%u,\"check_us\":%lu,\"boot_ms\":%lu,\"wakes\":%lu,\"cal_sleep\":%lu,\"cal_cold\":%lu,\"fix_ms\":%ld,\"log\":[", z->lines,
+        z->lines_driven, (unsigned long)z->check_us, (unsigned long)z->boot_ms, (unsigned long)z->wakes, (unsigned long)z->cal_sleep, (unsigned long)z->cal_cold, (long)z->fix_ms);
+    for (int i = 0; i < WAKE_LOG && (z->log[i].awake_ms || z->log[i].boot_ms); i++)
+        add("%s[\"%s\",%u,%lu,%lu,%u]", i ? "," : "", N[z->log[i].why & 3], z->log[i].boot_ms, (unsigned long)z->log[i].awake_ms, (unsigned long)z->log[i].light_ms, z->log[i].draws);
+    add("]}}");
     reply(RSP_OK, s_len);
 }
 
-// size u32 | crc u32 | taken u32 | added u32 | orientation u8 | flags u8 | title length u8 | title
+// A version on trial must not touch the photos or settings: the previous one may be back in a moment.
+static bool may_change(void)
+{
+    if (app_update_confirmed()) return true;
+    fail(RSP_STATE, "still starting, try again in a few seconds");
+    return false;
+}
+
+// size u32 | crc u32 | taken u32 | added u32 | orientation u8 | flags u8 | title length u8 | title | tx u16 (may be left out)
 static void cmd_upload_begin(void)
 {
     const uint8_t *p = s_f->payload;
-    if (s_f->len < 19 || s_f->len != 19 + p[18] || rd32(p) != FRAME_BYTES || p[16] > 3) { fail(RSP_BAD_REQUEST, "bad upload header"); return; }
+    if (!g_store.ready) { fail_store(ST_ERR_CLOSED); return; }
+    if (!may_change()) return;
+    if (s_f->len < 19 || (s_f->len != 19 + p[18] && s_f->len != 21 + p[18]) || rd32(p) != FRAME_BYTES || p[16] > 3) { fail(RSP_BAD_REQUEST, "bad upload header"); return; }
     if (g_store.count >= g_store.slots) { fail(RSP_FULL, "frame is full"); return; }
     if (!s_up.buf) s_up.buf = malloc(FRAME_BYTES);
     if (!s_up.buf) { fail(RSP_STATE, "out of memory"); return; }
     s_up.active = true;
     s_up.got = 0;
-    s_up.meta = (st_meta_t){ .crc = rd32(p + 4), .taken = rd32(p + 8), .added = rd32(p + 12), .orientation = p[16], .flags = p[17] };
+    s_up.meta = (st_meta_t){ .crc = rd32(p + 4), .taken = rd32(p + 8), .added = rd32(p + 12), .orientation = p[16], .flags = p[17],
+                              .tx = s_f->len == 21 + p[18] ? rd16(p + 19 + p[18]) : 0 };
     char title[256];
     memcpy(title, p + 19, p[18]);
     title[p[18]] = 0;
@@ -149,14 +172,26 @@ static void upload_drop(void)
     memset(&s_up, 0, sizeof s_up);
 }
 
+// (empty) or tx u16 | crc u32 | added u32 -> id u32 | crc u32. With the second form the request may be repeated when its answer
+// got lost: a photo that is already stored is found again, also after a restart, and never stored twice.
 static void cmd_upload_end(void)
 {
-    if (!s_up.active) { fail(RSP_STATE, "no upload running"); return; }
-    if (s_up.got != FRAME_BYTES) { fail(RSP_STATE, "upload incomplete"); return; }
-    if (crc32_update(0, s_up.buf, FRAME_BYTES) != s_up.meta.crc) { upload_drop(); fail(RSP_CRC, "picture arrived damaged"); return; }
-    uint32_t id;
-    st_err_t e = st_add(&g_store, &s_up.meta, s_up.buf, &id);
-    uint32_t crc = s_up.meta.crc;
+    const uint8_t *p = s_f->payload;
+    if (s_f->len && s_f->len != 10) { fail(RSP_BAD_REQUEST, "bad upload end"); return; }
+    uint32_t id = 0, crc = 0;
+    st_err_t e = ST_OK;
+    if (s_f->len) {
+        crc = rd32(p + 2);
+        id = st_find_upload(&g_store, rd16(p), crc, rd32(p + 6), &e);
+        if (e) { fail_store(e); return; }
+    }
+    if (!id) {
+        if (!s_up.active) { fail(RSP_STATE, "no upload running"); return; }
+        if (s_up.got != FRAME_BYTES) { fail(RSP_STATE, "upload incomplete"); return; }
+        if (crc32_update(0, s_up.buf, FRAME_BYTES) != s_up.meta.crc) { upload_drop(); fail(RSP_CRC, "picture arrived damaged"); return; }
+        e = st_add(&g_store, &s_up.meta, s_up.buf, &id);
+        crc = s_up.meta.crc;
+    }
     upload_drop();
     if (e) { fail_store(e); return; }
     wr32(s_out + 1, id);
@@ -168,6 +203,7 @@ static void cmd_upload_end(void)
 static void cmd_list(void)
 {
     if (s_f->len != 2) { fail(RSP_BAD_REQUEST, "bad list request"); return; }
+    if (!g_store.ready) { fail_store(ST_ERR_CLOSED); return; }       // never an empty list instead of an error
     uint16_t start = rd16(s_f->payload);
     uint8_t *o = s_out + 1;
     size_t n = 5;
@@ -200,6 +236,7 @@ static void cmd_read(void)
 static void cmd_delete(void)
 {
     if (s_f->len != 4) { fail(RSP_BAD_REQUEST, "bad delete request"); return; }
+    if (!may_change()) return;
     st_err_t e = st_delete(&g_store, rd32(s_f->payload));
     app_photos_changed();
     if (e) fail_store(e); else reply(RSP_OK, 0);
@@ -210,6 +247,7 @@ static void cmd_reorder(void)
     uint32_t n = s_f->len / 4u;
     static uint32_t ids[ST_MAX_SLOTS];
     if (s_f->len % 4 || n > ST_MAX_SLOTS) { fail(RSP_BAD_REQUEST, "bad order list"); return; }
+    if (!may_change()) return;
     for (uint32_t i = 0; i < n; i++) ids[i] = rd32(s_f->payload + 4 * i);
     st_err_t e = st_reorder(&g_store, ids, n);
     if (e) fail_store(e); else reply(RSP_OK, 0);
@@ -218,6 +256,7 @@ static void cmd_reorder(void)
 static void cmd_clear(void)
 {
     if (s_f->len != strlen(CLEAR_TOKEN) || memcmp(s_f->payload, CLEAR_TOKEN, s_f->len)) { fail(RSP_BAD_REQUEST, "confirmation missing"); return; }
+    if (!may_change()) return;
     st_err_t e = st_clear(&g_store);
     app_photos_changed();
     if (e) fail_store(e); else reply(RSP_OK, 0);
@@ -228,6 +267,7 @@ static void cmd_show(void)
 {
     if (s_f->len != 5 || s_f->payload[0] > 3) { fail(RSP_BAD_REQUEST, "bad show request"); return; }
     uint32_t id = rd32(s_f->payload + 1);
+    if (!g_store.ready && s_f->payload[0] != 3) { fail_store(ST_ERR_CLOSED); return; }
     switch (s_f->payload[0]) {
     case 0:
         if (st_index_of(&g_store, id) < 0) { fail(RSP_NOT_FOUND, "no such photo"); return; }
@@ -247,6 +287,7 @@ static void cmd_settings(void)
     if (s_f->len >= sizeof text) { fail(RSP_BAD_REQUEST, "settings too long"); return; }
     memcpy(text, s_f->payload, s_f->len);
     text[s_f->len] = 0;
+    if (!may_change()) return;
     settings_t old = g_settings;
     char *save;
     for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
@@ -254,24 +295,38 @@ static void cmd_settings(void)
         if (eq) *eq = 0;
         if (!eq || !settings_set(line, eq + 1)) { g_settings = old; fail(RSP_BAD_REQUEST, "unknown setting or value"); return; }
     }
-    if (memcmp(&old, &g_settings, sizeof old)) settings_save();
+    if (memcmp(&old, &g_settings, sizeof old) && !settings_save()) { g_settings = old; fail(RSP_FLASH, "settings could not be saved"); return; }
     if (old.interval_s != g_settings.interval_s || old.daily_min != g_settings.daily_min) app_plan_change(true);
     cmd_info();
 }
 
-// UTC seconds u32 | minutes east of UTC i16 | UTC seconds of the next daylight saving change u32 (0 = none) | minutes after it i16
+// UTC seconds u32 | minutes east of UTC i16 | then 1 to 8 times: UTC seconds of a daylight saving change u32 (0 = none) | minutes east after it i16
 static void cmd_time(void)
 {
     const uint8_t *p = s_f->payload;
-    if (s_f->len != 12) { fail(RSP_BAD_REQUEST, "bad time"); return; }
+    int n = (s_f->len - 6) / 6;
+    if (!may_change()) return;
+    if (s_f->len < 12 || s_f->len % 6 || n > TZ_CHANGES) { fail(RSP_BAD_REQUEST, "bad time"); return; }
     local_time_t z = { .offset_min = (int16_t)rd16(p + 4), .change_at = rd32(p + 6), .offset_after_min = (int16_t)rd16(p + 10) };
+    for (int i = 1; i < n; i++) z.more[i - 1] = (tz_change_t){ .at = rd32(p + 6 + 6 * i), .offset_min = (int16_t)rd16(p + 10 + 6 * i) };
     if (rd32(p) < CLOCK_MIN_S || !local_time_ok(&z)) { fail(RSP_BAD_REQUEST, "bad time"); return; }
     int64_t drift = (int64_t)time(NULL) - rd32(p);
     settimeofday(&(struct timeval){ .tv_sec = rd32(p) }, NULL);
-    if (memcmp(&z, &g_settings.local, sizeof z)) { g_settings.local = z; settings_save(); }
+    bool saved = true;
+    if (memcmp(&z, &g_settings.local, sizeof z)) { g_settings.local = z; saved = settings_save(); }
     if (g_settings.interval_s == DAILY_S) app_plan_change(true);
+    if (!saved) { fail(RSP_FLASH, "clock set, time zone not saved"); return; }
     wr32(s_out + 1, (uint32_t)(int32_t)(drift > 0x7FFFFFFF ? 0x7FFFFFFF : drift < -0x7FFFFFFF ? -0x7FFFFFFF : drift));   // how far the clock was off
     reply(RSP_OK, 4);
+}
+
+static void cmd_settings_reset(void)
+{
+    if (s_f->len != strlen(RESET_TOKEN) || memcmp(s_f->payload, RESET_TOKEN, s_f->len)) { fail(RSP_BAD_REQUEST, "confirmation missing"); return; }
+    if (display_busy()) { fail(RSP_STATE, "picture change in progress"); return; }
+    if (!settings_reset()) { fail(RSP_FLASH, "settings could not be saved"); return; }
+    app_plan_change(true);
+    cmd_info();
 }
 
 static void cmd_reboot(void)
@@ -285,8 +340,14 @@ static void cmd_reboot(void)
     esp_restart();
 }
 
+#ifdef PICPAK_BENCH
+static bool s_acked;
+static void bench_ack(void) { reply(RSP_OK, 0); transport_flush(); vTaskDelay(pdMS_TO_TICKS(30)); s_acked = true; }   // before something that never returns
+#endif
+
 void commands_handle(void *send, const proto_frame_t *f)
 {
+    esp_task_wdt_reset();                   // one command is a bounded piece of work, however many arrive at once
     s_send = (cmd_send_t)send;
     s_f = f;
     if (f->type & PROTO_RESPONSE) return;   // an echo, not a request
@@ -305,19 +366,20 @@ void commands_handle(void *send, const proto_frame_t *f)
     case CMD_CLEAR:        cmd_clear(); break;
     case CMD_SHOW:         cmd_show(); break;
     case CMD_SETTINGS:     cmd_settings(); break;
-    case CMD_TIME:
-        cmd_time();
-        break;
+    case CMD_TIME:         cmd_time(); break;
+    case CMD_SETTINGS_RESET: cmd_settings_reset(); break;
     case CMD_REBOOT:       cmd_reboot(); break;
-    case CMD_TEST: {       // bench only: token | what u8 | arg u32
-        size_t t = strlen(TEST_TOKEN);
-        if (f->len != t + 5 || memcmp(f->payload, TEST_TOKEN, t)) { fail(RSP_UNKNOWN, "unknown command"); break; }
-        if (f->payload[t] == TEST_PINS) { s_len = 0; board_pin_report(add); reply(RSP_OK, s_len); break; }
-        reply(RSP_OK, 0);
-        transport_flush();
-        app_test(f->payload[t], rd32(f->payload + t + 1));
+#ifdef PICPAK_BENCH
+    case 0x7E: {
+        bool ok = false;
+        s_len = 0;
+        if (!bench_command(f, add, bench_ack, &ok)) fail(RSP_UNKNOWN, "unknown command");
+        else if (!ok) fail(RSP_BAD_REQUEST, "bad test");
+        else if (!s_acked) reply(RSP_OK, s_len);
+        s_acked = false;
         break;
     }
+#endif
     default: fail(RSP_UNKNOWN, "unknown command"); break;
     }
 }

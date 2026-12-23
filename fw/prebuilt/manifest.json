@@ -1,43 +1,12 @@
 {
   "name": "PICPAK family firmware",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "chip": "esp32c3",
   "idf": "v5.5.7",
-  "flash_limit": 16777216,
-  "bootloader": {
-    "file": "bootloader.bin",
-    "offset": 0,
-    "sha256": "82472c0f168ef115d4554b74e9d50d6d50338955d1aab04be1ce3eb8f67fed01"
-  },
-  "partition_table": {
-    "file": "partition-table.bin",
-    "offset": 32768,
-    "sha256": "4b954cd81c2c36e38dd514fdf0be6a1d4d17bb491606dcf0e03075c7d1aff295"
-  },
   "app": {
     "file": "picpak_family.bin",
-    "slots": [
-      327680,
-      1900544
-    ],
-    "slot_size": 1572864,
-    "sha256": "29187a418e7269f27aec1a1e1137572e081353167e92c8cba2643712e76da3aa",
-    "build": "6cefebaba"
-  },
-  "otadata": {
-    "offset": 299008,
-    "size": 8192
-  },
-  "settings": {
-    "offset": 311296,
-    "size": 16384
-  },
-  "photos": {
-    "offset": 3473408,
-    "size": 13303808
-  },
-  "keep_stock_settings": {
-    "offset": 36864,
-    "size": 262144
+    "sha256": "4daad710b490b1fdab3e48db27685d737ecbb23fc326ffafc4463b176514675f",
+    "size": 263856,
+    "build": "0c9cd33ae"
   }
 }

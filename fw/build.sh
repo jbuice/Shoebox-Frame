@@ -1,43 +1,52 @@
 #!/bin/bash
-# Reproducible build: host tests, clean build with the pinned ESP-IDF, then fw/prebuilt/ with manifest and SHA256SUMS.
-# --quick: incremental build without the host tests, for development only.
+# Reproducible build: build.sh           host tests and clean release build -> prebuilt/ with manifest, link audit, SHA256SUMS
+#                     build.sh bench     bench builds with fault injection   -> build-bench/, build-bad/ (never in prebuilt/ or the page)
+#                     build.sh compare   two more independent clean builds in other folders must give the same program
 set -euo pipefail
 cd "$(dirname "$0")"
-PIN=v5.5.7
+PIN=v5.5.7; PIN_COMMIT=90072eb93770b5edeea9fe97456a240fc71645fd; GCC="esp-14.4.0_20261030"
 export IDF_PATH=${IDF_PATH:-$HOME/esp/esp-idf-$PIN}
-have=$(git -C "$IDF_PATH" describe --tags --exact-match 2>/dev/null || true)
-[ "$have" = "$PIN" ] || { echo "ESP-IDF $PIN required, found '$have' in $IDF_PATH"; exit 1; }
-if [ "${1:-}" != --quick ]; then ./test/run.sh; rm -rf build sdkconfig; fi
-./idf.sh build > build.log 2>&1 || { tail -40 build.log; exit 1; }
-if grep -E "esp_wifi|libbt|esp_netif|lwip|nimble|libphy|libpp\.a|libnet80211" build/picpak_family.map | grep -E "^ +0x[0-9a-f]+ " | grep -v "0x0 " | head -3 | grep .; then
-  echo "radio or network code found in the image"; exit 1
-fi
-rm -rf prebuilt && mkdir prebuilt
-cp build/bootloader/bootloader.bin build/partition_table/partition-table.bin build/picpak_family.bin prebuilt/
-python3 - <<'P'
-import hashlib, json
-ver = open("version.txt").read().strip()
-sha = lambda f: hashlib.sha256(open("prebuilt/" + f, "rb").read()).hexdigest()
-m = {
-    "name": "PICPAK family firmware", "version": ver, "chip": "esp32c3", "idf": "v5.5.7",
-    "flash_limit": 0x1000000,
-    "bootloader": {"file": "bootloader.bin", "offset": 0x0, "sha256": sha("bootloader.bin")},
-    "partition_table": {"file": "partition-table.bin", "offset": 0x8000, "sha256": sha("partition-table.bin")},
-    "app": {"file": "picpak_family.bin", "slots": [0x50000, 0x1d0000], "slot_size": 0x180000, "sha256": sha("picpak_family.bin"),
-            # as reported by INFO: start of the ELF checksum in the app description
-            "build": open("prebuilt/picpak_family.bin", "rb").read()[0x20 + 144:][:32].hex()[:9]},
-    "otadata": {"offset": 0x49000, "size": 0x2000},
-    "settings": {"offset": 0x4c000, "size": 0x4000},
-    "photos": {"offset": 0x350000, "size": 0xcb0000},
-    "keep_stock_settings": {"offset": 0x9000, "size": 0x40000},
+have=$(git -C "$IDF_PATH" rev-parse HEAD 2>/dev/null || true)
+[ "$have" = "$PIN_COMMIT" ] || { echo "ESP-IDF $PIN ($PIN_COMMIT) required, found '$have' in $IDF_PATH"; exit 1; }
+one() {   # folder, extra options: clean build
+  local d=$1; shift
+  rm -rf "$d"; mkdir -p "$d"
+  ./idf.sh -B "$d" -DSDKCONFIG="$d/sdkconfig" "$@" build > "$d.log" 2>&1 || { tail -40 "$d.log"; return 1; }
+  if grep -E "main/.*warning:" "$d.log"; then echo "warnings in our own code"; return 1; fi
 }
-json.dump(m, open("prebuilt/manifest.json", "w"), indent=2)
+cc() { sed -n 's/^set(CMAKE_C_COMPILER "\(.*\)").*/\1/p' build/CMakeFiles/*/CMakeCCompiler.cmake; }
+case "${1:-release}" in
+bench)
+  one build-bench -DPICPAK_BENCH=1 & a=$!; one build-bad -DPICPAK_BENCH=2 & b=$!; wait $a; wait $b
+  grep -aq PICPAK-TEST build-bench/picpak_family.bin; sha256sum build-bench/picpak_family.bin build-bad/picpak_family.bin; exit ;;
+compare)
+  T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+  for n in one two; do mkdir -p "$T/$n"; cp -r main CMakeLists.txt idf.sh partitions.csv sdkconfig.defaults version.txt "$T/$n/"; done
+  for n in one two; do ( cd "$T/$n" && ./idf.sh build > log 2>&1 ) & done; wait
+  sha256sum "$T/one/build/picpak_family.bin" "$T/two/build/picpak_family.bin" prebuilt/picpak_family.bin | sed "s#$T/##"
+  cmp "$T/one/build/picpak_family.bin" "$T/two/build/picpak_family.bin" && cmp "$T/one/build/picpak_family.bin" prebuilt/picpak_family.bin && echo "two independent clean builds are identical to prebuilt/"; exit ;;
+release) ;;
+*) echo "unknown: $1"; exit 1 ;;
+esac
+./test/run.sh & t=$!
+one build
+wait $t
+CC=$(cc); "$CC" --version | head -1 | grep -q "$GCC" || { echo "compiler $GCC required, found: $("$CC" --version | head -1)"; exit 1; }
+"${CC%gcc}nm" build/picpak_family.elf > build/symbols.txt
+sha() { sha256sum "$1" | cut -d' ' -f1; }
+python3 -I check_no_radio.py build/picpak_family.map build/symbols.txt build/link-audit.json app_sha256="$(sha build/picpak_family.bin)" \
+  elf_sha256="$(sha build/picpak_family.elf)" map_sha256="$(sha build/picpak_family.map)" idf="$PIN $PIN_COMMIT" compiler="$("$CC" --version | head -1)"
+if grep -aqE "PICPAK-TEST|bench:" build/picpak_family.bin || grep -qE " bench_" build/symbols.txt; then echo "bench commands found in the release"; exit 1; fi
+rm -rf prebuilt && mkdir prebuilt
+cp build/picpak_family.bin build/link-audit.json prebuilt/
+python3 -I - <<'P'
+import hashlib, json
+app = open("prebuilt/picpak_family.bin", "rb").read()
+json.dump({
+    "name": "PICPAK family firmware", "version": open("version.txt").read().strip(), "chip": "esp32c3", "idf": "v5.5.7",
+    # the only file that is ever written; offsets and limits are constants in web/src/flasher.js, not taken from here
+    "app": {"file": "picpak_family.bin", "sha256": hashlib.sha256(app).hexdigest(), "size": len(app),
+            "build": app[0x20 + 144:][:32].hex()[:9]},        # as reported by INFO: start of the ELF checksum
+}, open("prebuilt/manifest.json", "w"), indent=2)
 P
-# One merged file for a first install. It is a sparse .hex on purpose: a flat .bin would fill the gaps with 0xFF and wipe
-# the frame's factory settings at 0x9000.
-python3 ../tools/otadata.py 1 valid prebuilt/otadata-slot0.bin
-ESPTOOL=${ESPTOOL:-$HOME/.local/share/espenv/bin/esptool}
-"$ESPTOOL" --chip esp32c3 merge-bin --format hex -o prebuilt/picpak_family_first_install.hex \
-  0x0 prebuilt/bootloader.bin 0x8000 prebuilt/partition-table.bin 0x49000 prebuilt/otadata-slot0.bin \
-  0x50000 prebuilt/picpak_family.bin 0x1d0000 prebuilt/picpak_family.bin > /dev/null
-(cd prebuilt && sha256sum *.bin *.hex manifest.json > SHA256SUMS && cat SHA256SUMS)
+(cd prebuilt && sha256sum *.bin *.json > SHA256SUMS && cat SHA256SUMS)
