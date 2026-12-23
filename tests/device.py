@@ -407,6 +407,7 @@ def doubts():
                 if now not in (was, turned) or i["store"] != "ok" or not whole(): check(False, "cut at access %d, %d us: %s" % (n, us, now))
                 cuts += i["uptime_s"] < 8; new += now == turned
         check(cuts == 12, "12 restarts while the list of photos was written: afterwards the old order (%d times) or the new one (%d), every photo whole" % (12 - new, new))
+        for k in range(8): f.reorder([x["id"] for x in f.list()][::-1])      # every sector takes a whole list again: right after a cut, one failure more would put its pair out of use for good
         f.test(17, 1, 0); refuses(f, 6, 0x31, struct.pack("<%dI" % len(ids), *ids[::-1] if [x["id"] for x in f.list()] == ids else ids), "a new order that could not be written")
         t = time.time()
         while f.info()["store"] != "ok" and time.time() - t < 20: time.sleep(0.3)
