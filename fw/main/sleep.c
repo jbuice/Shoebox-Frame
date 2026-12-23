@@ -166,7 +166,7 @@ void sleep_until_pressed(void)
         gpio_wakeup_enable(PIN_BUTTON, free ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
         esp_sleep_enable_gpio_wakeup();
         bench_last_chance();
-        if (light() && esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER)) return;      // only on the bench
+        if (light() && (free || esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER))) return;     // free: pressed, and perhaps let go again already. The timer: only on the bench
         esp_task_wdt_reset();
         vTaskDelay(pdMS_TO_TICKS(50));
     }
@@ -214,7 +214,7 @@ void sleep_enter(uint64_t due_us, bool stuck, bool in_order)
     esp_set_deep_sleep_wake_stub(&wake_stub);
     s_slept_ticks = rtc_time_get();
     bench_last_chance();
-    s_in_order = in_order && s_info.wake_ok;
+    s_in_order = in_order;                       // also if only one of the two works: the program has come to its end, and K.fails counts the rest
     // Not esp_deep_sleep_try_to_start: that refuses when the button moves at this very moment. This one sleeps, wakes up at once
     // for that reason, and so neither the press nor the plan of the next picture change gets lost.
     esp_deep_sleep_start();

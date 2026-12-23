@@ -4,7 +4,8 @@
 #include <stdint.h>
 
 #define GUARD_LIMIT 4   // crashes in a row: safe mode
-#define GUARD_DEAD  8   // not even safe mode works: on battery it sleeps until the button is pressed
+#define GUARD_DEAD  8   // not even safe mode works: it sleeps until the button is pressed, before anything else is touched
+#define GUARD_DEAD_USB 16   // the same while a computer seems to be there, which might repair it. One that is switched off and gives no power looks the same
 
 // BOOT_DRAWING: a crash while a picture change was running, also one that the panel's watch (display.h) has ended. The photo memory counts those
 // (glass.stuck), and after SHOW_STUCK_MAX of them nothing is drawn by itself any more. So they are never the last step to safe mode, where

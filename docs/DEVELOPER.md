@@ -164,7 +164,7 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   frame sleeps and wakes at its release. Pressing again and again has an allowance of 30 minutes awake, which grows again while the frame sleeps; when it is used up the light flashes once.
 - On battery every refresh needs a voltage measured right now, with the button released. No measurement, no refresh. Below 3.35 V no
   picture change until 3.45 V; after two refreshes that ended in a power failure, not below 3.70 V until one has succeeded.
-- `guard.c`: four crashes in a row → safe mode: no panel, no store, only INFO and REBOOT over USB. Eight → on battery it sleeps at once until the button is pressed. The row ends only with proof that a start
+- `guard.c`: four crashes in a row → safe mode: no panel, no store, only INFO and REBOOT over USB. Eight, or sixteen on the cable of a computer → it sleeps at once until the button is pressed. The row ends only with proof that a start
   has come to its proper end: a wake-up from a sleep that was entered in order, or two minutes at a computer with no drawing open. A crash while drawing never leads to safe mode by itself,
   it counts for the panel (above). The count is kept in RTC memory first and in flash as soon as this version may write, so it works with broken settings. The button or a power cycle gives the normal
   start another try.

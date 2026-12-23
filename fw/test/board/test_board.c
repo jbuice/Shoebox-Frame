@@ -123,14 +123,16 @@ static void timer(int part)
 }
 static void crash(int part)
 {
-    const double after = (const double[]){ 1, 19, 21, 50, 77, 119, 200, 0.012, 0.03, 0.07, 0.15 }[part];      // the last ones: almost before it can do anything
+    // The short ones: almost before it can do anything. The last four: on the cable of a computer that is switched off, which looks like one that could repair the frame
+    const double after = (const double[]){ 1, 19, 21, 50, 77, 119, 200, 0.012, 0.03, 0.07, 0.15, 0.07, 1, 21, 119 }[part]; const bool cable = part > 10;
     begin(3, "interval=3600"); W->crash_after = (uint64_t)(after * 1e6); W->crash_from = ALONE; W->crash_to = 100 * DAY;
     // something keeps it awake long enough to crash each time: a panel that stays busy does
     W->busy_from = ALONE; W->busy_to = 100 * DAY;
+    if (cable) plug(ALONE + SEC, 100 * DAY, HUB);
     run(2 * DAY); sound();
-    char t[80]; snprintf(t, sizeof t, "a crash %.3g s after every start", after);
+    char t[80]; snprintf(t, sizeof t, "a crash %.3g s after every start%s", after, cable ? ", on a dead cable" : "");
     sum_t a = sum(ALONE, 2 * DAY); report(t, a);
-    EXPECT(a.awake / a.days < 2000, "awake for %.0f s a day, %d crashes", a.awake / a.days, a.crashes);
+    EXPECT(a.awake / a.days < 2000 && a.crashes < 100, "awake for %.0f s a day, %d crashes", a.awake / a.days, a.crashes);
 }
 // One of three photos cannot be read for a while. It keeps its turn, and the others wait for it: three tries, an hour or so. If they are all in vain the others
 // go on, and it gets one more try at the end of each round. Once it can be read again it comes like any other
@@ -223,24 +225,22 @@ static void impatient(int part)
 // Neither the timer nor the button can be armed. A deep sleep would be for ever then. It waits for the button in light sleep; a press brings it back when that is over
 static void nowake(int part)
 {
-    if (part) {                                  // the button alone: the planned changes go on all the time
-        begin(3, "interval=3600"); W->pin_from = ALONE - 100 * SEC; W->pin_to = 3 * DAY; run(5 * DAY); sound();
-        sum_t s = sum(ALONE, 5 * DAY); report("the button cannot be switched on for the wake-up for three days", s);
-        EXPECT(s.crashes <= 1 && s.longest < 20, "%d crashes, awake for %.1f s", s.crashes, s.longest);
-        EXPECT(pictures(ALONE, 5 * DAY) >= 118, "%d pictures in 5 days", pictures(ALONE, 5 * DAY));
+    if (part) {                                  // the button alone: the planned changes go on all the time. Also if the battery falls out now and then
+        begin(3, "interval=3600"); W->pin_from = ALONE - 100 * SEC; W->pin_to = 3 * DAY;
+        for (int i = 1; part > 1 && i <= 12; i++) { run_until_asleep(i * 5 * HOUR, 5 * DAY); W->strike[W->strikes].at = W->wake_timer + 3 * SEC; W->strike[W->strikes++].end = END_CUT; }
+        run(5 * DAY); sound();
+        sum_t s = sum(ALONE, 5 * DAY); report(part > 1 ? "... and the battery falls out every five hours" : "the button cannot be switched on for the wake-up for three days", s);
+        EXPECT(s.crashes <= 1 + W->strikes && s.longest < 20, "%d crashes, awake for %.1f s", s.crashes, s.longest);
+        EXPECT(pictures(ALONE, 5 * DAY) >= 118 - W->strikes, "%d pictures in 5 days", pictures(ALONE, 5 * DAY));      // with every cut the hour begins anew
         rounds_complete(ALONE, 3);
         return;
     }
-    begin(3, "interval=3600"); W->arm_from = W->pin_from = ALONE - 100 * SEC; W->arm_to = W->pin_to = 3 * DAY; press(DAY, 200000); press(2 * DAY, 200000); press(3 * DAY + HOUR, 200000); run(5 * DAY); sound();
+    begin(3, "interval=3600"); W->arm_from = W->pin_from = ALONE - 100 * SEC; W->arm_to = W->pin_to = 3 * DAY; press(DAY, 200000); press(2 * DAY, 200000); press(3 * DAY + HOUR, 50000); run(5 * DAY); sound();      // (the last press is as short as can be)
     sum_t a = sum(ALONE, 3 * DAY), b = sum(4 * DAY, 5 * DAY); report("nothing can be armed for three days, two presses", a); report("... the second day after that", b);
     EXPECT((a.awake - a.light) / a.days < 300 && a.mah < 15, "not even in light sleep for %.0f s a day, %.1f mAh", (a.awake - a.light) / a.days, a.mah);
     EXPECT(pictures(4 * DAY, 5 * DAY) >= 20, "%d pictures on the second day after it", pictures(4 * DAY, 5 * DAY));
     rounds_complete(4 * DAY, 3);
 }
-// "Delete all" with many photos, and the cable is pulled at once: what is left has to be erased in the short times the frame is awake
-static int marks(void) { int n = 0; for (int s = 0; s < 404; s++) for (uint32_t o = 0; o < 0x8000; o += 4) if (rd32(W->flash + PHOTOS_OFFSET + 0x10000 + s * 0x8000 + o) != UINT32_MAX) { n++; break; } return n; }
-static void clear_all(void)
-{
 // All photos have been shown, and the first picture of a new round does not succeed. Then photos are added: they belong to the round that is still open, and come first
 static void five_more(void)
 {
@@ -259,6 +259,10 @@ static void opening(int part)
     EXPECT(k == 5, "only %d pictures", k); rounds_complete(fifth + SEC, 8);
     SAID("  the first picture of a new round fails, then five photos are added (%s): they come first, then a round of all\n", part ? "random order" : "in order");
 }
+// "Delete all" with many photos, and the cable is pulled at once: what is left has to be erased in the short times the frame is awake
+static int marks(void) { int n = 0; for (int s = 0; s < 404; s++) for (uint32_t o = 0; o < 0x8000; o += 4) if (rd32(W->flash + PHOTOS_OFFSET + 0x10000 + s * 0x8000 + o) != UINT32_MAX) { n++; break; } return n; }
+static void clear_all(void)
+{
     if (W->step >= 1000) return;
     load(); W->step = 1000;
     EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16), "CLEAR was not done");
@@ -563,7 +567,7 @@ static void update(int part)
 }
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
-    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 11 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 16 },
+    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 16 },
     { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
     { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])

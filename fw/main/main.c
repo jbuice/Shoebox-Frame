@@ -323,7 +323,7 @@ void app_main(void)
     sleep_init();
     guard_early();
     bool planned = plan_recall();
-    if (guard_count() >= GUARD_DEAD && !sleep_computer_likely()) sleep_for_button();
+    if (guard_count() >= GUARD_DEAD && (guard_count() >= GUARD_DEAD_USB || !sleep_computer_likely())) sleep_for_button();
     s_wake = sleep_wake_reason();
     bench_boot(&s_wake);
     sleep_simulate(s_wake);
