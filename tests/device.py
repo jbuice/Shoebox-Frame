@@ -92,21 +92,25 @@ class Frame:
         self.p = pp_session.connect()
         return self.p.info()
 
-    def run(self, kind, comeback=5, hold=0, expect=60):
-        """one waking period as on battery; returns its log entry and INFO after the timer has brought the frame back"""
-        self.p.wait_idle()
+    def run(self, kind, comeback=5, hold=0, takes=3):
+        """one waking period as on battery, takes = seconds it should need at most; returns INFO and the frame's log after the
+        timer has brought it back. The port stays closed meanwhile, so that nothing here can keep the frame awake."""
+        was = self.p.wait_idle()["sleep"]["wakes"]
         self.p.test(10, kind, comeback, hold); self.p.close()
-        t = time.time()
-        while ttycheck.find() and time.time() - t < 5: time.sleep(0.02)
-        time.sleep(1.5)                                  # a simulated start shows up on USB for a moment
-        self.p = pp_session.connect(expect + comeback)
-        i = self.p.info()
+        time.sleep(1 + takes + comeback)
+        for _ in range(20):
+            i = self.again(60)
+            if (i["sleep"]["wakes"] == 1 if kind == RESET else i["sleep"]["wakes"] >= was + 2): break       # a reset clears the counter
+            self.p.close(); time.sleep(2)
+        else: check(False, "the frame did not come back as planned: %s" % i["sleep"])
         return i, [dict(zip(("why", "boot", "awake", "light", "draws"), x)) for x in i["sleep"]["log"]]
 
     def __exit__(self, kind, value, tb):
         if kind and kind is not Failed: log("ERROR", kind.__name__, value)
         try:
-            self.again()
+            for k in range(3):                       # it may be in the middle of a simulated waking period
+                try: self.again(); time.sleep(k * 5); self.p.wait_idle(); break
+                except (OSError, TimeoutError): time.sleep(15)
             if self.p.info()["safe_mode"]: self.p.reboot(); time.sleep(1.5); self.again()
             if self.p.info().get("bench"): self.p.test(5, 0, 0); self.p.test(14, 0)
             self.p.wait_idle()
@@ -348,7 +352,7 @@ def wake():
         def one(name, kind, draws, most, mv=0, hold=0, comeback=5):
             f.test(5, mv, 0)
             n = f.wait_idle()["panel"]["count"]
-            i, l = f.run(kind, comeback, hold)
+            i, l = f.run(kind, comeback, hold, takes=3 + 19 * draws + hold / 1000)
             e = l[0] if l[0]["why"] == ("reset", "button", "timer")[kind] else check(False, "log %s" % l)
             cpu = e["awake"] - e["light"] + e["boot"]
             rows.append((name, e["boot"], e["awake"], e["light"], cpu, e["draws"]))
@@ -376,7 +380,7 @@ def lowbatt():
         for k in ("bars", "check", "bars"): f.add(pattern(k), "low " + k)
         def one(what, draws, mv, fails, kind, hold=0):
             f.test(5, mv, fails); f.wait_idle()
-            i, l = f.run(kind, 5, hold)
+            i, l = f.run(kind, 5, hold, takes=5 + 19 * draws + hold / 1000)
             check(l[0]["draws"] == draws, "%s: %s (awake %d ms)" % (what, "drawn" if draws else "not drawn", l[0]["awake"]))
             f.test(5, 0, 0); f.wait_idle(); return l[0]
         one("3.20 V, timer", 0, 3200, 0, TIMER)
@@ -398,11 +402,11 @@ def stuck():
     with Frame() as f:
         for k in ("bars", "check"): f.add(pattern(k), "stuck " + k)
         f.show(f.mine[0]); f.wait_idle()
-        t = time.time(); i, l = f.run(BUTTON, 20, 3600000, expect=60)
-        log(l[:3], "back after %.0f s" % (time.time() - t))
+        t = time.time(); i, l = f.run(BUTTON, 20, 3600000, takes=12)
+        log(l[:3])
         e = next(x for x in l if x["why"] == "button")
         check(9000 < e["awake"] < 13000 and e["draws"] == 0, "gave up after %.1f s and slept, no picture drawn" % (e["awake"] / 1000))
-        check(i["wake"] == "timer" and time.time() - t < 45, "the timer still woke it")
+        check(i["wake"] == "timer" and time.time() - t < 45, "the timer still woke it, %.0f s after the start" % (time.time() - t))
 
 
 def crash():
@@ -482,7 +486,7 @@ def full():
         check(all(zlib.crc32(f.read(x)) == crc[x] for x in crc), "all %d read back" % n)
         ids = list(crc)[::-1]; f.reorder(ids); check([x["id"] for x in f.list()] == ids, "all reordered")
         if i.get("bench"):
-            i, l = f.run(TIMER, 5); cpu = l[0]["awake"] - l[0]["light"] + l[0]["boot"]
+            i, l = f.run(TIMER, 5, takes=22); cpu = l[0]["awake"] - l[0]["light"] + l[0]["boot"]
             check(l[0]["draws"] == 1 and cpu < 2500, "a full frame changes its picture on battery with %.2f s of processor time" % (cpu / 1000))
         else: f.restart()
         check(f.info()["photos"] == n, "nothing lost"); f.wait_idle()
