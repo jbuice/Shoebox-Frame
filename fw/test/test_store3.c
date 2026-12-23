@@ -70,9 +70,22 @@ static st_err_t step(store_t *x, int k, list_t *l)
     if (x->ready && x->next_id > top + 1) top = x->next_id - 1;
     return e;
 }
+// Asleep, the chip keeps nothing but the flash. What the store remembers beside store_t is overwritten here by the work of another one, on a flash without a fault
+static void forget(void)
+{
+    static store_t other;
+    static uint8_t was[SIZE], was_worn[sizeof sim_worn];
+    static uint32_t was_erased[sizeof erases / sizeof erases[0]];
+    memcpy(was, mem, SIZE); memcpy(was_worn, sim_worn, sizeof was_worn); memcpy(was_erased, erases, sizeof erases);
+    memset(mem, 0xFF, SIZE); memset(sim_worn, 0, sizeof sim_worn);
+    assert(!st_mount(&other, &FL));
+    for (int i = 0; i < 9; i++) assert(!st_set_shuffle(&other, !other.shuffle));              // the first record goes into all sectors, the others into the pairs in turn
+    memcpy(mem, was, SIZE); memcpy(sim_worn, was_worn, sizeof was_worn); memcpy(erases, was_erased, sizeof erases);
+}
 static void from_the_start(void)
 {
     heal();
+    forget();
     srand(3);
     memset(mem, 0xFF, SIZE);
     memset(&L, 0, sizeof L);
@@ -111,6 +124,14 @@ static void damage(int sector, int kind)
     }
 }
 
+static void work_off(store_t *x) { int n = 0; while (st_has_work(x)) { assert(!st_scrub_step(x)); assert(++n < 60 && "it never ends"); } }
+// Is there a list from before this generation in one of the index sectors, whether it counts or not? All formats have their number at the same place
+static bool an_older_list(uint32_t than)
+{
+    for (int i = 0; i < 16; i++) { uint32_t x[2]; memcpy(x, mem + i * ST_SECTOR, sizeof x); if ((x[0] & 0xFFFFFF) == 0x495050 && x[1] < than) return true; }
+    return false;
+}
+
 // The list is lost: nothing is shown, nothing can be changed, not one byte is written. Deleting everything is the way out, and then nothing of before is left.
 static void is_lost(bool to_the_end)
 {
@@ -126,9 +147,8 @@ static void is_lost(bool to_the_end)
     assert(st_mount(&t, &FL) == ST_OK && !t.count && t.to_scrub == SLOTS && t.glass.replace && t.next_id > top);
     m = meta(77);
     assert(!st_add(&t, &m, frame(77), &id) && id > top);
-    int n = 0;
-    while (st_has_work(&t)) { assert(!st_scrub_step(&t)); assert(++n < 60); }
-    assert(!st_mount(&t, &FL) && t.count == 1 && !t.to_scrub);
+    work_off(&t);
+    assert(!an_older_list(1000000) && !st_mount(&t, &FL) && t.count == 1 && !t.to_scrub);
     check(&t, id, 77);
     for (int i = 0; i < SLOTS; i++) assert(slot_blank(i) || i == t.order[0]);
 }
@@ -143,6 +163,7 @@ static void part_damage(int from, int to)
         assert(!st_mount(&ref, &FL) && is_list(&ref, &L));
         if (k < from) continue;
         keep();
+        if (PLAN[k].op == CLEAR) { assert(!st_mount(&t, &FL) && an_older_list(ref.index_seq)); work_off(&t); assert(!an_older_list(ref.index_seq)); back(); }
         int a = ref.index_sector & ~1, first = k == 0;                                        // the first record of all goes into all pairs
         for (int copy = 0; copy < 2; copy++) for (int d = D_MAGIC; d <= D_HEAD; d++) {
             damage(a + copy, d);
@@ -231,7 +252,6 @@ static bool before_or_after(store_t *x, int k, uint32_t made)  // made: the id o
     if (PLAN[k].op == ADD && x->ready && x->count == A.n + 1) { B = A; in_list(&B, made, seed_at(k)); }
     return is_list(x, &A) || is_list(x, &B);
 }
-static void work_off(store_t *x) { int n = 0; while (st_has_work(x)) { assert(!st_scrub_step(x)); assert(++n < 60 && "it never ends"); } }
 static bool only_these(store_t *x)                            // when the work is done: photos in their slots, all other slots blank
 {
     for (int i = 0; i < SLOTS; i++) { bool there = false; for (int k = 0; k < x->count; k++) there |= x->order[k] == i; if (!there && x->state[i] == SL_BLANK && !slot_blank(i)) return false; }
@@ -485,6 +505,7 @@ static void part_none(void)
 }
 
 // ---- deleting everything, also when the list is lost ----
+#define UNPROGRAMMED 0xFFFFFFFFu
 static void part_over(int from, int to)
 {
     static const char *WHAT[] = { "in order", "lost", "version 1.0", "version 1.1", "version 1.2", "lost, version 1.2", "headers only" };
@@ -494,7 +515,12 @@ static void part_over(int from, int to)
         long runs = 0;
         if (what >= 2 && what <= 5) old_frame(what > 3 ? 3 : what - 1, 20, true);
         else { from_the_start(); for (int k = 0; k < 20; k++) assert(!step(&s, k, &L)); }
-        if (what == 1) { damage(s.index_sector & ~1, D_ZERO); damage(s.index_sector | 1, D_MIDDLE); }
+        if (what == 1 || what == 6) {                         // the last number was given to a photo that is gone: only the list still knows of it
+            st_meta_t m = meta(6); uint32_t id;
+            assert(!st_add(&s, &m, frame(6), &id) && id > top && !st_delete(&s, id));
+            top = id;
+        }
+        if (what == 1) for (int i = 2; i < 16; i++) damage((s.index_sector + i + 2) % 16, i % 2 ? D_ZERO : D_MIDDLE);              // but the oldest one, which knows nothing of it
         if (what == 5) damage(19 % 16, D_MIDDLE);
         if (what == 6) memset(mem, 0xFF, ST_INDEX_BYTES);
         st_err_t was = st_mount(&t, &f);
@@ -513,7 +539,11 @@ static void part_over(int from, int to)
             budget = -1; dead = false;
             bool done = !e;
             e = st_mount(&t, &f);
-            if (!done && (e || t.count)) { assert(e == was && (e || is_list(&t, &L))); assert(!st_start_over(&t, &f)); }         // it had not begun
+            if (!done && (e || t.count)) {                    // it had not begun: the first record of the new list is not complete
+                for (int p = 0; p < 16; p += 2) { uint32_t n; memcpy(&n, mem + p * ST_SECTOR + 4, sizeof n); assert(n < 1000000 || n == UNPROGRAMMED || memcmp(mem + p * ST_SECTOR, mem + (p + 1) * ST_SECTOR, ST_SECTOR)); }
+                assert(e == was && (e || is_list(&t, &L)));
+                assert(!st_start_over(&t, &f));
+            }
             assert(!t.count && t.to_scrub == SLOTS && t.glass.replace && t.next_id > used && !t.damaged && !st_foreign(&t));
             // now and then the newest record is destroyed while the photos are being erased: lost, but nothing comes back
             for (int n = 0; st_has_work(&t); n++) {
@@ -528,6 +558,7 @@ static void part_over(int from, int to)
                 assert(!st_mount(&t, &f) && !t.count);
             }
             for (int k = 0; k < SLOTS; k++) assert(slot_blank(k));
+            assert(!an_older_list(1000000));
             st_meta_t m = meta(5); uint32_t id;
             assert(!st_add(&t, &m, frame(5), &id) && id > used && !st_mount(&t, &f) && t.count == 1);
             runs++;
@@ -540,6 +571,7 @@ static void part_over(int from, int to)
 // Like main.c: after an error the store is mounted again, and then the next change comes. How many errors have there been?
 static int insist(store_t *x, int k, list_t *l)
 {
+    bool shows = PLAN[k].op <= TURN;             // whether it has happened. Anything else is done once more
     for (int i = 0; ; i++) {
         uint32_t made = x->next_id;
         if (!step(x, k, l)) return i;
@@ -547,7 +579,7 @@ static int insist(store_t *x, int k, list_t *l)
         assert(st_mount(x, &FL) == ST_OK && "an error became a loss");
         list_t after = *l;
         apply(k, &after, made);
-        if (is_list(x, &after)) { *l = after; return i + 1; }        // it had happened all the same
+        if (shows && is_list(x, &after)) { *l = after; return i + 1; }        // it had happened all the same
         assert(is_list(x, l));
         assert(i < 16 && "it never recovers");                       // each sector may cost one error
     }
@@ -558,8 +590,8 @@ static int finish_work(store_t *x)
     for (int n = 0; st_has_work(x); n++) { if (st_scrub_step(x)) { errors++; assert(!st_mount(x, &FL)); } assert(n < 80 && "it never ends"); }
     return errors;
 }
-// The whole plan with these sectors worn out from step `since` on
-static int whole_plan(int since, int kind, uint32_t sectors)
+// The whole plan with these sectors worn out from step `since` on. asleep: the frame sleeps after every step
+static int whole_plan(int since, int kind, uint32_t sectors, bool asleep)
 {
     int errors = 0;
     from_the_start();
@@ -567,7 +599,8 @@ static int whole_plan(int since, int kind, uint32_t sectors)
         if (k == since) for (int i = 0; i < 16; i++) if (sectors >> i & 1) sim_worn[i] = (uint8_t)kind;
         errors += insist(&s, k, &L);
         assert(is_list(&s, &L));
-        if (k % 5 == 0) assert(!st_mount(&s, &FL) && is_list(&s, &L));
+        if (asleep) forget();
+        if (asleep || k % 5 == 0) assert(!st_mount(&s, &FL) && is_list(&s, &L));
     }
     return errors;
 }
@@ -577,10 +610,11 @@ static void part_worn(void)
     static const char *HOW[] = { "", "cannot be erased", "is not erased and does not say so", "cannot be written", "has a byte that stays 0" };
     for (int kind = WORN_ERASE; kind < WORN_KINDS; kind++) {
         int most = 0;
-        for (int x = 0; x < 16; x++) {
-            int e = whole_plan((x + kind) % 9, kind, 1u << x);
+        for (int x = 0; x < 16; x++) for (int asleep = 0; asleep < 2; asleep++) {
+            int e = whole_plan((x + kind) % 9, kind, 1u << x, asleep);
             if (e > most) most = e;
             assert(e >= 1 && e <= 2 && s.bad == 1 << x / 2);
+            for (int i = x & ~1; i <= (x | 1); i++) { uint32_t m; memcpy(&m, mem + i * ST_SECTOR, sizeof m); assert((m & 0xFFFFFF) != 0x495050 && "a list is left in it"); }
             // out of use means: not one more erasing
             uint32_t was = erases[x] + erases[x ^ 1];
             long calls = erase_calls;
@@ -595,8 +629,20 @@ static void part_worn(void)
             // starting over gives it another chance
             assert(!st_start_over(&t, &FL) && !t.count && finish_work(&t) <= 2 && !st_mount(&t, &FL) && !t.count && !t.to_scrub);
         }
-        printf("  each of the 16 index sectors once, one that %s: %d errors at most, then its pair is out of use and everything goes on\n", HOW[kind], most);
+        printf("  each of the 16 index sectors once, one that %s, awake all the time or asleep after every step: %d errors at most, then its pair is out of use and everything goes on\n", HOW[kind], most);
     }
+    // a failure that passes costs one error and no pair, however often that happens: the sector has taken a record since
+    for (int x = 0; x < 16; x++) for (int asleep = 0; asleep < 2; asleep++) {
+        from_the_start();
+        int errors = 0, well = 0;
+        for (int i = 0; i < 64; i++) {
+            sim_worn[x] = well > 8 ? WORN_WRITE : 0;
+            if (!st_set_shuffle(&s, !s.shuffle)) well++; else { errors++; well = 0; sim_worn[x] = 0; assert(!st_mount(&s, &FL)); }
+            if (asleep) { forget(); assert(!st_mount(&s, &FL)); }
+        }
+        assert(errors >= 3 && errors <= 7 && !s.bad);
+    }
+    puts("  a sector that fails now and then, and takes a record in between: one error each time, and its pair stays in use");
     int runs = 0, few = 0;
     for (int r = 0; r < 60; r++) {                            // several of them
         srand((unsigned)r);
@@ -606,7 +652,7 @@ static void part_worn(void)
         for (int p = 0; p < 8; p++) pairs += (sectors >> 2 * p & 3) != 0;
         if (pairs > 6) { few++; continue; }                   // two pairs have to remain
         int since = rand() % 30, kind = 1 + rand() % (WORN_KINDS - 1);
-        whole_plan(since, kind, sectors);
+        whole_plan(since, kind, sectors, r % 2);
         for (int i = 0; i < 30; i++) if (st_set_shuffle(&s, !s.shuffle)) assert(!st_mount(&s, &FL) && is_list(&s, &L));
         assert(out_of_use() == pairs);
         keep();
@@ -876,6 +922,8 @@ static bool same_list(store_t *x, const list_t *l)            // without reading
 static void life_start(void)                                  // and what the list says then: as before the step that was not finished, or as after it
 {
     N.starts++;
+    budget = -1; dead = false; bad_read = bad_write = bad_erase = -1;
+    if (rand() % 2) forget();
     for (int i = 0; ; i++) {
         budget = -1; dead = false; bad_read = bad_write = bad_erase = -1;
         st_err_t e = st_mount(&s, &FL);
@@ -966,7 +1014,7 @@ static void part_life(unsigned seed, int events)
             assert(!st_mount(&t, &FL) && equal(&t, &now));
         }
         // the list is lost: nothing of it comes back
-        if (rand() % 700 == 0 && s.index_sector >= 0 && !s.fill) {
+        if (rand() % 700 == 0 && s.index_sector >= 0 && !s.fill && !s.thin) {                    // thin: of a change that was cut off there is only one copy, and it may still turn out as not done
             keep();
             damage(s.index_sector & ~1, D_ZERO); damage(s.index_sector | 1, rand() % 2 ? D_ZERO : D_MIDDLE);
             st_err_t lost = st_mount(&t, &FL);
