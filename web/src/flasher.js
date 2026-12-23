@@ -1,49 +1,25 @@
 // SPDX-License-Identifier: MIT
-// Installing and updating the firmware over USB with Espressif's esptool-js (Apache-2.0).
+// Installing, updating and going back over USB with Espressif's esptool-js (Apache-2.0).
 //
 // Safety rules, enforced here and nowhere bypassed:
 //  * there is no way to erase the whole chip (it fails halfway on this flash and leaves the frame half wiped);
-//  * nothing outside the areas named in the firmware package is written, nothing at or above 16 MiB;
-//  * the chip must be an ESP32-C3 with one of the two known partition tables, otherwise nothing is written;
+//  * the original loader (0x0) and partition table (0x8000) are never written by an installation or an update;
+//  * the program that is known to work is never overwritten: the new one goes into the other half, and one small record then
+//    switches over. Cut off at any moment, the frame still starts one of the two;
+//  * each job may only write the areas it names, nothing at or above 16 MiB, and asks the chip for its address (MAC) again on
+//    the same connection before every single write;
+//  * the chip must be an ESP32-C3 with one of the two known, intact partition tables, otherwise nothing is installed;
 //  * every write is checked with an MD5 sum calculated by the chip itself;
 //  * the ROM loader is used, not the faster "stub", which is known to corrupt large transfers on this flash.
 import { ESPLoader } from 'esptool-js/lib/esploader.js';
 import { Transport } from 'esptool-js/lib/webserial.js';
 import { ESPError } from 'esptool-js/lib/types/error.js';
 import { md5 } from './md5.js';
-import { crc32 } from './protocol.js';
+import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, NVS, NVS_SIZE, OTADATA, CFG, CFG_SIZE, RECEIPT, SLOTS, SLOT_SIZE, PHOTOS, OUR_PROJECT, STOCK_PROJECT,
+  NEW, PENDING, VALID, blank, layoutOf, imageInfo, otaRecord, otaRecords, verifyCopy, makeReceipt, readReceipt } from './stock.js';
 
-export const FLASH_LIMIT = 0x1000000, SECTOR = 0x1000;
-const TABLE = 0x8000, TABLE_LEN = 0xC00;
-const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const blank = n => new Uint8Array(n).fill(0xFF);
-
-/** Names, offsets and sizes from a partition table image. */
-export function parseTable(b) {
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out = [];
-  for (let o = 0; o + 32 <= b.length && b[o] === 0xAA && b[o + 1] === 0x50; o += 32)
-    out.push({ name: new TextDecoder().decode(b.subarray(o + 12, o + 28)).replace(/\0.*$/, ''), offset: v.getUint32(o + 4, true), size: v.getUint32(o + 8, true) });
-  return out;
-}
-export function otaRecord(seq, valid) {
-  const s = blank(SECTOR), v = new DataView(s.buffer);
-  v.setUint32(0, seq, true); v.setUint32(24, valid ? 2 : 0, true);
-  // ESP-IDF starts this CRC with all ones already applied, unlike zlib.
-  v.setUint32(28, crc32(s.subarray(0, 4), 0xFFFFFFFF), true);
-  return s;
-}
-/** Which record does the bootloader use? -> { sector, seq } */
-export function activeOta(area) {
-  const v = new DataView(area.buffer, area.byteOffset, area.byteLength);
-  let best = null;
-  for (let i = 0; i < 2; i++) {
-    const o = i * SECTOR, seq = v.getUint32(o, true), state = v.getUint32(o + 24, true);
-    if (!seq || seq === 0xFFFFFFFF || state === 3 || state === 4 || v.getUint32(o + 28, true) !== crc32(area.subarray(o, o + 4), 0xFFFFFFFF)) continue;
-    if (!best || seq > best.seq) best = { sector: i, seq };
-  }
-  return best;
-}
+const M = 1 << 20, sleep = ms => new Promise(r => setTimeout(r, ms));
+export class WrongFrame extends Error {}
 
 /** esptool-js looks for new data with 1 ms timers, which browsers slow down to 4 ms, or to a second and more when the
  *  window is in the background. This version is woken by the data itself. */
@@ -78,29 +54,40 @@ class EventTransport extends Transport {
 
 export class Flasher {
   /** pkg: { manifest, files: { name: Uint8Array } }, port: Web Serial port (closed) */
-  constructor(port, pkg, log = () => {}) { this.port = port; this.pkg = pkg; this.log = log; }
+  constructor(port, pkg, log = () => {}) { this.port = port; this.pkg = pkg; this.log = log; this.zones = []; }
 
-  async open() {
+  /** `expect`: the address of the frame that was chosen before. Any other frame is let go untouched. */
+  async open(expect) {
     this.transport = new EventTransport(this.port, false);
     const l = this.loader = new ESPLoader({ transport: this.transport, baudrate: 115200, romBaudrate: 115200,
       terminal: { clean() {}, writeLine: s => this.log(s), write: s => this.log(s) } });
     await l.detectChip('default_reset');
-    if (l.chip.CHIP_NAME !== 'ESP32-C3') throw new Error(`This is not a PICPAK frame (chip: ${l.chip.CHIP_NAME}). Nothing was changed.`);
+    if (l.chip.CHIP_NAME !== 'ESP32-C3') throw new WrongFrame(`This is not a PICPAK frame (chip: ${l.chip.CHIP_NAME}). Nothing was changed.`);
+    const mac = await this.readMac();
+    if (expect && mac !== expect) throw new WrongFrame(`This is a different frame (${mac}) than the one chosen before (${expect}). Nothing was changed.`);
+    this.mac = mac;                                 // from here on it is known to be the right device
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader
-    this.mac = (await l.chip.readMac(l)).toUpperCase();
     await l.flashSpiAttach(0);
+    const size = await l.readFlashId() >>> 16 & 0xFF;
+    if (size < 24 || size > 26) throw new WrongFrame('This device does not have the memory of a PICPAK frame. Nothing was changed.');
     const p = new Uint8Array(24);
     [0, FLASH_LIMIT, 65536, SECTOR, 256, 0xFFFF].forEach((n, i) => new DataView(p.buffer).setUint32(4 * i, n, true));
     await l.checkCommand('set flash size', 0x0B, p);
-    this.kind = await this.identify();
-    return { mac: this.mac, kind: this.kind };
+    await this.identify();
+    return { mac: this.mac, kind: this.kind, receipt: this.receipt };
   }
-  /** 'ours', 'stock' or 'unknown' */
+  async readMac() { return (await this.loader.chip.readMac(this.loader)).toUpperCase(); }
+
+  /** Sets kind: 'ours', 'stock' (whose program starts) or 'unknown'; layout; records; receipt. Reads only. */
   async identify() {
-    const table = await this.read(TABLE, TABLE_LEN), mine = this.pkg.files[this.pkg.manifest.partition_table.file];
-    if (same(table, mine.subarray(0, TABLE_LEN))) return 'ours';
-    const t = parseTable(table), has = (n, o) => t.some(p => p.name === n && p.offset === o);
-    return has('nvs', 0x9000) && has('ota_0', 0x50000) && has('ota_1', 0x1d0000) && has('storage', 0x350000) ? 'stock' : 'unknown';
+    this.layout = layoutOf(await this.read(TABLE, TABLE_LEN)); this.receipt = readReceipt(await this.read(RECEIPT, SECTOR));
+    this.records = otaRecords(await this.read(OTADATA, 2 * SECTOR)); this.kind = 'unknown'; if (!this.layout) return this.kind;
+    const first = this.records[0]?.slot ?? 0;
+    for (const slot of [first, 1 - first]) {        // the loader takes the other half if the chosen one is empty or damaged
+      const h = await this.read(SLOTS[slot], 128), name = h[0] === 0xE9 ? new TextDecoder().decode(h.subarray(80, 112)).replace(/\0[^]*$/, '') : '';
+      if (name) { this.kind = { [OUR_PROJECT]: 'ours', [STOCK_PROJECT]: 'stock' }[name] || 'unknown'; break; }
+    }
+    return this.kind;
   }
 
   /** Read flash, checked with the chip's own MD5 sum. */
@@ -142,27 +129,47 @@ export class Flasher {
     return s;
   }
 
-  _allowed(offset, size) {
-    const m = this.pkg.manifest, inside = (o, s) => offset >= o && offset + size <= o + s;
-    return offset % SECTOR === 0 && size > 0 && offset + size <= FLASH_LIMIT
-      && (inside(0, TABLE) || inside(TABLE, SECTOR) || inside(m.otadata.offset, m.otadata.size) || inside(m.settings.offset, m.settings.size)
-        || m.app.slots.some(s => inside(s, m.app.slot_size)));
-  }
+  /** Every write goes through here. */
   async write(offset, data, progress = () => {}) {
-    if (!this._allowed(offset, data.length)) throw new Error('Internal safety check: write refused.');
-    await this._write(offset, data, progress);
+    if (offset % SECTOR || !data.length || offset + data.length > FLASH_LIMIT || !this.zones.some(([o, n]) => offset >= o && offset + data.length <= o + n)) throw new Error('Internal safety check: write refused.');
+    for (let o = 0; o < data.length; o += M) {
+      const part = data.subarray(o, o + M), want = md5(part), at = offset + o;
+      if (await this.sum(at, part.length) !== want) {
+        const mac = await this.readMac(); if (!this.mac || mac !== this.mac) throw new WrongFrame('This is not the frame that was chosen. Nothing was written to it.');
+        this.changed = true;
+        await this.loader.writeFlash({ fileArray: [{ data: part, address: at }], flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false,
+          compress: true, reportProgress: (_, done, total) => progress((o + part.length * done / total) / data.length) });
+        if (await this.sum(at, part.length) !== want) throw new Error('The check after writing failed. The frame still starts with the software it had. Please try again.');
+      }
+      progress((o + part.length) / data.length);
+    }
   }
-  async _write(offset, data, progress) {
-    this.changed = true;
-    if (await this.sum(offset, data.length) === md5(data)) { progress(1); return; }   // already there
-    await this.loader.writeFlash({ fileArray: [{ data, address: offset }], flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false,
-      compress: true, reportProgress: (_, done, total) => progress(done / total) });
-    if (await this.sum(offset, data.length) !== md5(data)) throw new Error('The check after writing failed. Please try again; nothing is lost.');
+  /** The complete, undamaged program in one half, or null. Reads and checks all of it. */
+  async program(slot) {
+    let n = 24; const head = await this.read(SLOTS[slot], 24); if (head[0] !== 0xE9 || head[1] > 16) return null;
+    for (let i = 0; i < head[1]; i++) { const h = await this.read(SLOTS[slot] + n, 8); n += 8 + new DataView(h.buffer).getUint32(4, true); if (n > SLOT_SIZE - 64) return null; }
+    return imageInfo(await this.read(SLOTS[slot], ((n + 16) & ~15) + 32 + 64));
+  }
+  /** The half that holds the program known to work, with its record. A version still on trial does not count. */
+  async good(same = async () => false) {
+    const top = Math.max(0, ...this.records.map(r => r.seq)), usable = this.records.filter(r => r.state !== NEW && r.state !== PENDING), tried = new Set();
+    for (const r of [...usable, { slot: 0, sector: -1 }, { slot: 1, sector: -1 }]) {
+      if (tried.has(r.slot)) continue; tried.add(r.slot);
+      if (r.sector < 0 && this.records.some(q => q.slot === r.slot)) continue;      // only a trial or a broken program there
+      if (await same(r.slot) || await this.program(r.slot)) return { slot: r.slot, sector: r.sector, top };
+    }
+    return null;
+  }
+  /** Let the loader start this half from now on. The record in use stays until the new one is complete. */
+  async point(good, slot, state) {
+    const sector = good.sector < 0 ? 1 - (this.records.find(r => r.slot === good.slot)?.sector ?? 1) : 1 - good.sector; let seq = good.top + 1; if ((seq - 1) % 2 !== slot) seq++;
+    await this.write(OTADATA + sector * SECTOR, otaRecord(seq, state));
+    return { slot, sector, top: seq };
   }
 
   /** Save all 16 MiB, checked 1 MiB at a time. */
   async backup(progress) {
-    const out = new Uint8Array(FLASH_LIMIT), M = 1 << 20;
+    const out = new Uint8Array(FLASH_LIMIT);
     for (let o = 0; o < FLASH_LIMIT; o += M) {
       const want = await this.sum(o, M);
       if (want === (this.blankSum ??= md5(blank(M)))) { out.fill(0xFF, o, o + M); progress((o + M) / FLASH_LIMIT); continue; }   // empty area
@@ -171,53 +178,70 @@ export class Flasher {
     progress(1);
     return out;
   }
-  /** Write a complete backup of this frame back. */
-  async restore(image, progress) {
-    const problem = checkBackup(image, this.mac);
-    if (problem) throw new Error(problem);
-    const M = 1 << 20, order = [...Array(16).keys()].slice(1).concat(0);   // start-up area last
-    for (let i = 0; i < 16; i++) { const o = order[i] * M; await this._write(o, image.subarray(o, o + M), p => progress((i + p) / 16)); }
-  }
 
-  /** First installation. The old software keeps working until the last, short step. */
-  async install(progress) {
+  /** First installation. `image`: the saved copy, read back from where it was saved. The original program stays in its half and
+   *  starts again by itself if ours does not prove itself. */
+  async install(image, progress = () => {}) {
     const { manifest: m, files } = this.pkg, app = files[m.app.file];
-    if (this.kind === 'unknown') throw new Error('This device does not look like a PICPAK frame. Nothing was changed.');
-    await this.write(m.app.slots[0], app, p => progress(p * 0.45));
-    await this.write(m.app.slots[1], app, p => progress(0.45 + p * 0.45));
-    await this.write(m.settings.offset, blank(m.settings.size));
-    const ota = blank(m.otadata.size); ota.set(otaRecord(1, true));
-    await this.write(m.otadata.offset, ota);
-    await this.write(m.partition_table.offset, files[m.partition_table.file], p => progress(0.92 + p * 0.03));
-    await this.write(m.bootloader.offset, files[m.bootloader.file], p => progress(0.95 + p * 0.05));
+    if (this.kind !== 'stock' || this.layout !== 'stock') throw new Error('This frame does not have its original software. Nothing was changed.');
+    const copy = await verifyCopy(image, this.mac), now = this.records[0];
+    if (!now || now.state === NEW || now.state === PENDING) throw new Error('The original software has not finished an update of its own. Let the frame start once, wait a minute, then try again. Nothing was changed.');
+    for (const [o, n] of [[0, TABLE], [TABLE, SECTOR], [SLOTS[now.slot], SLOT_SIZE]])
+      if (await this.sum(o, n) !== md5(image.subarray(o, o + n))) throw new Error('The copy does not match the software that is on the frame now. Save a new copy first. Nothing was changed.');
+    const slot = 1 - now.slot; this._fits(app);
+    this.zones = [[RECEIPT, SECTOR], [CFG, CFG_SIZE], [SLOTS[slot], SLOT_SIZE], [OTADATA + (1 - now.sector) * SECTOR, SECTOR]];
+    await this.write(RECEIPT, makeReceipt({ mac: this.mac, sha256: copy.sha256, size: FLASH_LIMIT, original: copy.version, installed: m.version, at: Math.floor(Date.now() / 1000) }));
+    await this.write(CFG, blank(CFG_SIZE));
+    await this.write(SLOTS[slot], app, p => progress(0.02 + p * 0.96));
+    await this.point({ slot: now.slot, sector: now.sector, top: now.seq }, slot, NEW);
+    progress(1);
   }
-  /** Update: the new version goes into the unused half; the old one stays as a fallback. Photos and settings are not touched. */
-  async update(progress) {
-    const { manifest: m, files } = this.pkg;
+  /** Update: only the program, and only in the half that is not in use. `running`: the half the frame itself reported, if known. */
+  async update(progress = () => {}, running) {
+    const { manifest: m, files } = this.pkg, app = files[m.app.file];
     if (this.kind !== 'ours') throw new Error('Our software is not on this frame yet. Use "Install".');
-    const active = activeOta(await this.read(m.otadata.offset, m.otadata.size)) || { sector: 1, seq: 1 };
-    await this.write(m.app.slots[active.seq % 2], files[m.app.file], p => progress(p * 0.9));
-    await this.write(m.bootloader.offset, files[m.bootloader.file], p => progress(0.9 + p * 0.05));
-    await this.write(m.otadata.offset + (1 - active.sector) * SECTOR, otaRecord(active.seq + 1, false), p => progress(0.95 + p * 0.05));
+    const good = await this.good(); this._fits(app);
+    if (!good) throw new Error('No complete program was found on this frame. Nothing was changed. Go back to the original software with your copy.');
+    const trial = this.records.find(r => (r.state === NEW || r.state === PENDING) && r.slot !== good.slot);
+    if (running !== undefined && running !== good.slot && !trial) throw new Error('The frame runs from another place than its records say. Nothing was changed.');
+    const slot = 1 - good.slot, sector = good.sector < 0 ? 1 - (this.records.find(r => r.slot === good.slot)?.sector ?? 1) : 1 - good.sector;
+    this.zones = [[SLOTS[slot], SLOT_SIZE], [OTADATA + sector * SECTOR, SECTOR]];
+    const old = this.records.find(r => r.slot === slot && r.seq === good.top);     // it would start the half that is about to be rewritten
+    if (old) await this.write(OTADATA + old.sector * SECTOR, blank(SECTOR));
+    await this.write(SLOTS[slot], app, p => progress(p * 0.98));
+    await this.point(good, slot, NEW);
+    progress(1);
+  }
+  _fits(app) { if (!app?.length || app.length > SLOT_SIZE) throw new Error('Internal safety check: wrong program size.'); }
+
+  /** Everything back to the saved copy, byte for byte. At every moment one complete program can start. */
+  async restore(image, progress = () => {}) {
+    const copy = await verifyCopy(image, this.mac), part = (o, n) => image.subarray(o, o + n);
+    if (this.receipt?.mac === this.mac) { if (this.receipt.sha256 !== copy.sha256) throw new Error('This is not the copy that was saved before our software was installed on this frame. Nothing was changed.'); }
+    else if (this.kind !== 'stock' && await this.sum(NVS, NVS_SIZE) !== md5(part(NVS, NVS_SIZE))) throw new Error('This copy does not fit the factory data on this frame. Nothing was changed.');
+    this.zones = [[0, FLASH_LIMIT]];
+    let done = 0; const total = FLASH_LIMIT + 2 * SLOT_SIZE, put = async (o, data) => { await this.write(o, data, p => progress((done + p * data.length) / total)); done += data.length; };
+    const app = part(SLOTS[copy.slot], SLOT_SIZE), sum = md5(app), same = async slot => await this.sum(SLOTS[slot], SLOT_SIZE) === sum;
+    let good = this.layout && await this.good(same) || { slot: 1 - copy.slot, sector: -1, top: Math.max(0, ...this.records.map(r => r.seq)) };
+    if (this.records[0] && good.top !== this.records.find(r => r.slot === good.slot && r.sector === good.sector)?.seq) good = await this.point(good, good.slot, VALID);   // a version on trial gives way
+    for (let o = PHOTOS; o < FLASH_LIMIT; o = (o + M) & -M) await put(o, part(o, Math.min(M - o % M, FLASH_LIMIT - o)));
+    if (!(good.slot === copy.slot && await same(copy.slot))) {
+      if (good.slot === copy.slot) { await put(SLOTS[1 - copy.slot], app); good = await this.point(good, 1 - copy.slot, VALID); }     // ours is where the original belongs: step aside first
+      await put(SLOTS[copy.slot], app); good = await this.point(good, copy.slot, VALID);
+    }
+    await put(SLOTS[1 - copy.slot], part(SLOTS[1 - copy.slot], SLOT_SIZE));
+    await put(NVS, part(NVS, NVS_SIZE)); await put(0x4B000, part(0x4B000, RECEIPT - 0x4B000));
+    const last = good.sector < 0 ? 0 : good.sector; for (const s of [1 - last, last]) await put(OTADATA + s * SECTOR, part(OTADATA + s * SECTOR, SECTOR));
+    await put(TABLE, part(TABLE, SECTOR)); await put(0, part(0, TABLE));       // the same as in the copy, unless version 1.0 of our installer replaced them
+    await put(RECEIPT, part(RECEIPT, SECTOR));                                 // last: until here the copy can be recognised again
+    for (let o = 0; o < FLASH_LIMIT; o += M) if (await this.sum(o, M) !== md5(part(o, M))) throw new Error('The final check failed. Please go back to the original software once more.');
+    progress(1);
   }
 
-  /** Start the firmware and release the port. */
+  /** Start the software and release the port. Registers are only touched on a frame that was recognised. */
   async finish() {
-    try { await this.loader.writeReg(0x600080F4, 0, 1); } catch { /* clears "always start the loader", normally not set */ }
+    if (this.mac) try { await this.loader.writeReg(0x600080F4, 0, 1); } catch { /* clears "always start the loader", normally not set */ }
     try { await this.transport.setDTR(false); await this.transport.setRTS(true); await sleep(100); await this.transport.setRTS(false); await sleep(50); } catch { /* unplugged */ }
     try { await this.transport.disconnect(); } catch { /* unplugged */ }
   }
-}
-
-/** Is this file a complete backup, and of this very frame? Returns a problem text or ''. */
-export function checkBackup(image, mac) {
-  if (image.length !== FLASH_LIMIT || image[0] !== 0xE9 || image[TABLE] !== 0xAA || image[TABLE + 1] !== 0x50) return 'This file is not a complete frame backup.';
-  if (mac) {
-    // Stock keeps the frame's own address next to the key "cal_mac" in its settings.
-    const want = mac.split(':').map(h => parseInt(h, 16)), nvs = image.subarray(0x9000, 0x49000);
-    let found = false;
-    for (let i = 0; !found && i + 6 <= nvs.length; i++) found = want.every((v, k) => nvs[i + k] === v);
-    if (!found) return 'This backup belongs to another frame. Restoring it would mix up the frames, so nothing was changed.';
-  }
-  return '';
 }

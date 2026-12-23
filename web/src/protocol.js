@@ -41,9 +41,12 @@ export class FrameParser {
 
 export class FrameRefused extends Error { constructor(status, text) { super(text); this.status = status; } }
 export class NoAnswer extends Error { constructor() { super('The frame does not answer.'); } }
+/** An answer that arrived whole but makes no sense. Never acted upon. */
+export class BadAnswer extends Error { constructor(what) { super(`The frame sent an answer that cannot be right (${what}). Unplug it, plug it in again, or update its software.`); } }
+export const S = { NOT_FOUND: 3, FULL: 4, CRC: 5, FLASH: 6, STATE: 7, SAFE_MODE: 8, VERSION: 9, STORE: 10 };
 
 const C = { INFO: 1, BEGIN: 0x10, DATA: 0x11, END: 0x12, ABORT: 0x13, LIST: 0x20, READ: 0x21, DELETE: 0x30, REORDER: 0x31, CLEAR: 0x32, SHOW: 0x40,
-  SETTINGS: 0x50, TIME: 0x51, REBOOT: 0x60 };
+  SETTINGS: 0x50, TIME: 0x51, RESET_SETTINGS: 0x52, REBOOT: 0x60 };
 const bytes = (...parts) => {   // [value, size] pairs, strings and byte arrays
   const list = parts.map(p => { if (p instanceof Uint8Array) return p; if (typeof p === 'string') return new TextEncoder().encode(p);
     const a = new Uint8Array(p[1]); for (let i = 0, v = p[0]; i < p[1]; i++) { a[i] = v % 256; v = Math.floor(v / 256); } return a; });
@@ -51,16 +54,22 @@ const bytes = (...parts) => {   // [value, size] pairs, strings and byte arrays
 };
 /** Shorten text to at most n UTF-8 bytes without cutting a character. */
 export function clipText(s, n) { let t = [...s.replace(/[\u0000-\u001f"\\\u007f]/g, '')]; while (new TextEncoder().encode(t.join('')).length > n) t.pop(); return t.join(''); }
+const need = (r, n, what) => { if (r.length !== n) throw new BadAnswer(`${what}: ${r.length} instead of ${n} bytes`); return new DataView(r.buffer, r.byteOffset, r.byteLength); };
 
 export class FrameClient {
   constructor(write) { this.write = write; this.parser = new FrameParser(); this.seq = Math.random() * 65535 | 0; this.waiting = null; this.queue = Promise.resolve(); this.closed = null; }
   receive(data) {
-    for (const f of this.parser.feed(data)) { const w = this.waiting; if (w && f.type === (w.type | 0x80) && f.seq === w.seq) { this.waiting = null; w.done(f.payload); } }
+    for (const f of this.parser.feed(data)) {
+      const w = this.waiting; if (!w || f.type !== (w.type | 0x80) || f.seq !== w.seq) continue;
+      this.waiting = null; if (f.version !== VERSION) w.fail(new BadAnswer('protocol version ' + f.version)); else if (!f.payload.length) w.fail(new BadAnswer('no status')); else w.done(f.payload);
+    }
   }
   /** The connection is gone: fail the running and all later requests. */
   close(err = new Error('The frame was disconnected.')) { this.closed = err; if (this.waiting) { this.waiting.fail(err); this.waiting = null; } }
   request(type, payload, timeout = 2500) {   // one at a time, in order
-    const again = !(type === C.END || type === C.DELETE || (type === C.SHOW && payload[0]));   // doing it twice changes nothing
+    // What may be repeated blindly when no answer came? Everything except "next photo", which would act twice, and a deletion
+    // or the end of an upload, whose callers know how to find out what happened.
+    const again = !(type === C.END || type === C.DELETE || (type === C.SHOW && payload[0]));
     const run = this.queue.then(() => this._request(type, payload, timeout).catch(e => { if (again && e instanceof NoAnswer) return this._request(type, payload, timeout); throw e; }));
     this.queue = run.catch(() => {});
     return run;
@@ -69,67 +78,94 @@ export class FrameClient {
     if (this.closed) return Promise.reject(this.closed);
     const seq = this.seq = (this.seq + 1) & 0xFFFF;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.waiting = null; reject(new NoAnswer()); }, timeout);
+      const timer = setTimeout(() => { this.waiting = null; this.parser = new FrameParser(); reject(new NoAnswer()); }, timeout);   // half an answer must not swallow the next one
       this.waiting = { type, seq,
         done: p => { clearTimeout(timer); p[0] ? reject(new FrameRefused(p[0], new TextDecoder().decode(p.subarray(1)))) : resolve(p.slice(1)); },
         fail: e => { clearTimeout(timer); reject(e); } };
       Promise.resolve(this.write(buildFrame(type, seq, payload))).catch(e => { if (this.waiting?.seq === seq) { this.waiting = null; clearTimeout(timer); reject(e); } });
     });
   }
-  async info(timeout) { return JSON.parse(new TextDecoder().decode(await this.request(C.INFO, undefined, timeout))); }
+  _json(r) {
+    let i; try { i = JSON.parse(new TextDecoder().decode(r)); } catch { throw new BadAnswer('information'); }
+    if (!i || typeof i !== 'object' || typeof i.product !== 'string' || typeof i.mac !== 'string') throw new BadAnswer('information');
+    this.modern = i.store !== undefined;                       // version 1.0 knows neither repeated uploads nor more than one clock change
+    return i;
+  }
+  async info(timeout) { return this._json(await this.request(C.INFO, undefined, timeout)); }
   /** Try for `ms` milliseconds: the frame may just be starting. */
   async hello(ms = 5000) { const end = Date.now() + ms; for (;;) try { return await this.info(700); } catch (e) { if (!(e instanceof NoAnswer) || Date.now() > end) throw e; } }
+  /** Store one photo, exactly once, even if answers get lost: the frame recognises a repeated end of the same upload. */
   async upload(frame, { title = '', taken = 0, turns = 0 } = {}, progress = () => {}) {
     if (frame.length !== FRAME_BYTES) throw new Error('wrong picture size');
-    const crc = crc32(frame), t = new TextEncoder().encode(clipText(title, 63));
-    await this.request(C.BEGIN, bytes([FRAME_BYTES, 4], [crc, 4], [Math.max(0, taken), 4], [Math.floor(Date.now() / 1000), 4], [turns, 1], [0, 1], [t.length, 1], t));
-    for (let o = 0; o < FRAME_BYTES; o += 4096) { await this.request(C.DATA, bytes([o, 4], frame.subarray(o, o + 4096))); progress(Math.min(1, (o + 4096) / FRAME_BYTES)); }
-    const r = await this.request(C.END, undefined, 15000), v = new DataView(r.buffer);
-    if (v.getUint32(4, true) !== crc) throw new Error('The photo did not arrive correctly.');
-    return v.getUint32(0, true);
+    const crc = crc32(frame), t = new TextEncoder().encode(clipText(title, 63)), tx = 1 + Math.floor(Math.random() * 65535), added = Math.floor(Date.now() / 1000);
+    const begin = bytes([FRAME_BYTES, 4], [crc, 4], [Math.max(0, taken), 4], [added, 4], [turns, 1], [0, 1], [t.length, 1], t, ...(this.modern ? [[tx, 2]] : []));
+    const end = this.modern ? bytes([tx, 2], [crc, 4], [added, 4]) : undefined;
+    for (let tries = 0; ; tries++) {
+      await this.request(C.BEGIN, begin);
+      for (let o = 0; o < FRAME_BYTES; o += 4096) {
+        const got = need(await this.request(C.DATA, bytes([o, 4], frame.subarray(o, o + 4096))), 4, 'upload').getUint32(0, true); if (got < Math.min(FRAME_BYTES, o + 4096)) throw new BadAnswer('upload position');
+        progress(Math.min(1, (o + 4096) / FRAME_BYTES));
+      }
+      try {
+        const v = need(await this._end(end), 8, 'end of upload'), id = v.getUint32(0, true);
+        if (v.getUint32(4, true) !== crc || !id) throw new Error('The photo did not arrive correctly.');
+        return id;
+      } catch (e) { if (!(this.modern && e instanceof FrameRefused && (e.status === S.STATE || e.status === S.CRC)) || tries === 2) throw e; }   // it has surely not been stored: send it again
+    }
+  }
+  async _end(end) {
+    for (let tries = 0; ; tries++) try { return await this.request(C.END, end, 15000); } catch (e) { if (!(e instanceof NoAnswer) || !end || tries === 2) throw e; }
   }
   async list() {
     const out = [];
     for (let total = 1; out.length < total;) {
-      const r = await this.request(C.LIST, bytes([out.length, 2])), v = new DataView(r.buffer);
-      total = v.getUint16(0, true);
-      let o = 5;
+      const r = await this.request(C.LIST, bytes([out.length, 2])), v = new DataView(r.buffer), bad = w => { throw new BadAnswer('list of photos, ' + w); };
+      if (r.length < 5) bad('too short'); if (v.getUint16(2, true) !== out.length) bad('wrong part');
+      if (out.length && total !== v.getUint16(0, true)) { out.length = 0; total = 1; continue; }     // changed in between: once more from the start
+      total = v.getUint16(0, true); let o = 5;
       for (let i = 0; i < r[4]; i++) {
-        const n = r[o + 18];
-        out.push({ id: v.getUint32(o, true), crc: v.getUint32(o + 4, true), taken: v.getUint32(o + 8, true), added: v.getUint32(o + 12, true), turns: r[o + 16], title: new TextDecoder().decode(r.subarray(o + 19, o + 19 + n)) });
+        const n = r[o + 18]; if (n === undefined || o + 19 + n > r.length) bad('cut off');
+        out.push({ id: v.getUint32(o, true), crc: v.getUint32(o + 4, true), taken: v.getUint32(o + 8, true), added: v.getUint32(o + 12, true), turns: r[o + 16] & 3, title: new TextDecoder().decode(r.subarray(o + 19, o + 19 + n)) });
         o += 19 + n;
       }
-      if (!r[4]) break;
+      if (o !== r.length || out.length > total || (!r[4] && out.length < total)) bad('incomplete');
     }
+    if (new Set(out.map(p => p.id)).size !== out.length) throw new BadAnswer('list of photos, one twice');
     return out;
   }
   async read(id) {
     const f = new Uint8Array(FRAME_BYTES);
-    for (let o = 0; o < FRAME_BYTES; o += 4096) f.set(await this.request(C.READ, bytes([id, 4], [o, 4], [Math.min(4096, FRAME_BYTES - o), 2])), o);
+    for (let o = 0; o < FRAME_BYTES; o += 4096) { const n = Math.min(4096, FRAME_BYTES - o), r = await this.request(C.READ, bytes([id, 4], [o, 4], [n, 2])); need(r, n, 'photo'); f.set(r, o); }
     return f;
   }
-  remove(id) { return this.request(C.DELETE, bytes([id, 4])); }
-  reorder(ids) { return this.request(C.REORDER, bytes(...ids.map(i => [i, 4]))); }
-  clear() { return this.request(C.CLEAR, bytes('ERASE-ALL-PHOTOS'), 15000); }
-  show(id) { return this.request(C.SHOW, bytes([0, 1], [id, 4])); }
-  showNext() { return this.request(C.SHOW, bytes([1, 1], [0, 4])); }
-  showInfo() { return this.request(C.SHOW, bytes([3, 1], [0, 4])); }
-  async settings(s) { return JSON.parse(new TextDecoder().decode(await this.request(C.SETTINGS, bytes(Object.entries(s).map(([k, v]) => `${k}=${k === 'name' ? clipText(v, 31) : v}`).join('\n'))))); }
-  /** Give the frame the computer's clock. Returns how many seconds the frame's own clock was off. */
+  /** Ids are never used twice, so "no such photo" after a lost answer means that the deletion worked. */
+  async remove(id) {
+    for (let tries = 0; ; tries++) try { await this.request(C.DELETE, bytes([id, 4]), 5000); return; } catch (e) {
+      if (tries && e instanceof FrameRefused && e.status === S.NOT_FOUND) return;
+      if (!(e instanceof NoAnswer) || tries === 2) throw e;
+    }
+  }
+  async reorder(ids) { await this.request(C.REORDER, bytes(...ids.map(i => [i, 4]))); }
+  async clear() { await this.request(C.CLEAR, bytes('ERASE-ALL-PHOTOS'), 15000); }
+  async show(id) { await this.request(C.SHOW, bytes([0, 1], [id, 4])); }
+  async showNext() { await this.request(C.SHOW, bytes([1, 1], [0, 4])); }
+  async showInfo() { await this.request(C.SHOW, bytes([3, 1], [0, 4])); }
+  async settings(s) { return this._json(await this.request(C.SETTINGS, bytes(Object.entries(s).map(([k, v]) => `${k}=${k === 'name' ? clipText(v, 31) : v}`).join('\n')))); }
+  async resetSettings() { return this._json(await this.request(C.RESET_SETTINGS, bytes('RESET-SETTINGS'), 5000)); }
+  /** Give the frame the computer's clock and the coming clock changes. Returns how many seconds the frame's own clock was off. */
   async setTime(now = new Date()) {
-    const z = localTime(now), r = await this.request(C.TIME, bytes([z.utc, 4], [z.offset & 0xFFFF, 2], [z.changeAt, 4], [z.offsetAfter & 0xFFFF, 2]));
-    return new DataView(r.buffer).getInt32(0, true);
+    const z = localTime(now), list = this.modern ? z.changes : z.changes.slice(0, 1); if (!list.length) list.push({ at: 0, offset: z.offset });
+    return need(await this.request(C.TIME, bytes([z.utc, 4], [z.offset & 0xFFFF, 2], ...list.flatMap(c => [[c.at, 4], [c.offset & 0xFFFF, 2]]))), 4, 'time').getInt32(0, true);
   }
 }
 
-/** Local time for the frame: minutes east of UTC now, and the next daylight saving change within a year. */
+/** Local time for the frame: minutes east of UTC now, and the clock changes that follow, at most eight (about four years). */
 export function localTime(now = new Date(), offsetAt = d => -d.getTimezoneOffset()) {
-  const t0 = Math.floor(now.getTime() / 1000), off = s => offsetAt(new Date(s * 1000)), offset = off(t0);
-  for (let d = 1; d <= 366; d++) {
-    let hi = t0 + d * 86400, lo = hi - 86400;
-    if (off(hi) === offset) continue;
-    while (hi - lo > 1) { const m = Math.floor((lo + hi) / 2); if (off(m) === offset) lo = m; else hi = m; }
-    return { utc: t0, offset, changeAt: hi, offsetAfter: off(hi) };
+  const t0 = Math.floor(now.getTime() / 1000), off = s => offsetAt(new Date(s * 1000)), offset = off(t0), changes = [];
+  for (let d = 1, last = offset; d <= 4 * 366 && changes.length < 8; d++) {
+    let hi = t0 + d * 86400, lo = hi - 86400; const next = off(hi); if (next === last) continue;
+    while (hi - lo > 1) { const m = Math.floor((lo + hi) / 2); if (off(m) === last) lo = m; else hi = m; }
+    changes.push({ at: hi, offset: last = next });
   }
-  return { utc: t0, offset, changeAt: 0, offsetAfter: offset };
+  return { utc: t0, offset, changes };
 }

@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32 as zcrc } from 'node:zlib';
-import { crc32, buildFrame, FrameParser, FrameClient, FrameRefused, NoAnswer, MAX_PAYLOAD, clipText, localTime } from '../src/protocol.js';
-import { otaRecord, activeOta, parseTable, checkBackup } from '../src/flasher.js';
+import { crc32, buildFrame, FrameParser, FrameClient, FrameRefused, NoAnswer, BadAnswer, MAX_PAYLOAD, clipText, localTime } from '../src/protocol.js';
+import { otaRecord, otaRecords, parseTable, layoutOf, verifyCopy, imageInfo, nvsValue, makeReceipt, readReceipt, NEW, VALID } from '../src/stock.js';
+import { stockImage, record, STOCK_TABLE, nvs, program, MAC } from './helpers/sim.mjs';
 import { md5 } from '../src/md5.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -34,33 +35,64 @@ test('parser: any split, log text in between, damaged frames', () => {
   const p = new FrameParser(); for (let i = 0; i < 200; i++) p.feed(randomBytes(500)); assert.ok(p.buf.length <= MAX_PAYLOAD + 12);
 });
 
-// a small imitation of the frame
-function fake({ mute = 0 } = {}) {
-  const up = {}, store = new Map(); let id = 0;
+// a small imitation of the frame; `lose(q, when)` decides whether a request ("in") or its answer ("out") gets lost, `twist` changes answers
+function fake({ lose = () => false, twist = (q, p) => p, modern = true, count = 3 } = {}) {
+  const up = {}, store = new Map(), log = []; let id = 0;
+  const u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24], u16 = n => [n & 255, n >> 8];
   const c = new FrameClient(async f => {
-    const [q] = new FrameParser().feed(f), v = new DataView(q.payload.buffer), ok = (...b) => setTimeout(() => c.receive(buildFrame(q.type | 0x80, q.seq, Uint8Array.from([0, ...b]))));
-    if (mute-- > 0) return;
-    const u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24];
-    if (q.type === 0x10) { up.buf = new Uint8Array(v.getUint32(0, true)); up.crc = v.getUint32(4, true); up.title = new TextDecoder().decode(q.payload.subarray(19)); ok(); }
-    else if (q.type === 0x11) { up.buf.set(q.payload.subarray(4), v.getUint32(0, true)); ok(...u32(0)); }
-    else if (q.type === 0x12) { assert.equal(zcrc(up.buf), up.crc); store.set(++id, { ...up }); ok(...u32(id), ...u32(fake.lie ? 1 : up.crc)); }
+    const [q] = new FrameParser().feed(f), p = q.payload, v = new DataView(p.buffer); log.push(q.type); if (lose(q, 'in')) return;
+    const answer = (...b) => { if (!lose(q, 'out')) setTimeout(() => c.receive(buildFrame(q.type | 0x80, q.seq, twist(q, Uint8Array.from(b))))); }, ok = (...b) => answer(0, ...b), no = (s, t) => answer(s, ...new TextEncoder().encode(t));
+    if (q.type === 1) ok(...new TextEncoder().encode(JSON.stringify({ product: 'picpak-family', mac: MAC, ...(modern ? { store: 'ok' } : {}) })));
+    else if (q.type === 0x10) { const n = 19 + p[18]; up.open = { buf: new Uint8Array(v.getUint32(0, true)), crc: v.getUint32(4, true), added: v.getUint32(12, true), title: new TextDecoder().decode(p.subarray(19, n)), tx: p.length > n ? v.getUint16(n, true) : 0 }; ok(); }
+    else if (q.type === 0x11) { const o = v.getUint32(0, true); up.open.buf.set(p.subarray(4), o); ok(...u32(o + p.length - 4)); }
+    else if (q.type === 0x12) {
+      if (p.length) for (const [i, x] of store) if (x.tx === v.getUint16(0, true) && x.crc === v.getUint32(2, true) && x.added === v.getUint32(6, true)) return ok(...u32(i), ...u32(x.crc));
+      if (!up.open) return no(7, 'no upload running'); store.set(++id, up.open); up.open = null; ok(...u32(id), ...u32(store.get(id).crc));
+    }
+    else if (q.type === 0x20) { const s = v.getUint16(0, true), l = [...store].slice(s, s + 2); ok(...u16(store.size), ...u16(s), l.length, ...l.flatMap(([i, x]) => [...u32(i), ...u32(x.crc), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 65])); }
     else if (q.type === 0x21) ok(...store.get(v.getUint32(0, true)).buf.subarray(v.getUint32(4, true), v.getUint32(4, true) + v.getUint16(8, true)));
-    else if (q.type === 0x51) { up.time = q.payload; ok(...u32(-5 >>> 0)); }
-    else setTimeout(() => c.receive(buildFrame(q.type | 0x80, q.seq, Uint8Array.from([3, ...new TextEncoder().encode('no such photo')]))));
+    else if (q.type === 0x30) store.delete(v.getUint32(0, true)) ? ok() : no(3, 'no such photo');
+    else if (q.type === 0x51) { up.time = p; ok(...u32(-5 >>> 0)); }
+    else no(2, 'unknown command');
   });
-  return { c, up, store };
+  const wait = c._request.bind(c); c._request = (t, p, ms) => wait(t, p, Math.min(ms, 40));      // do not wait for seconds in a test
+  return { c, up, store, log };
 }
 test('upload, read back, refusal, lost connection', async () => {
-  const { c, up } = fake(), f = randomBytes(30000), steps = [];
+  const { c, store } = fake(), f = randomBytes(30000), steps = []; await c.info();
   const id = await c.upload(f, { title: 'Zoë "1"\n', taken: 5 }, p => steps.push(p));
-  assert.equal(up.title, 'Zoë 1'); assert.equal(steps.at(-1), 1); assert.equal(steps.length, 8);
-  assert.deepEqual(Buffer.from(await c.read(id)), f);
+  assert.equal(store.get(id).title, 'Zoë 1'); assert.equal(steps.at(-1), 1); assert.equal(steps.length, 8); assert.deepEqual(Buffer.from(await c.read(id)), f);
   await assert.rejects(c.remove(9), e => e instanceof FrameRefused && e.status === 3 && e.message === 'no such photo');
-  fake.lie = true; await assert.rejects(c.upload(f), /did not arrive correctly/); fake.lie = false;
-  await assert.rejects(fake({ mute: 2 }).c.request(0x51, new Uint8Array(12), 50), NoAnswer);
-  assert.equal((await fake({ mute: 1 }).c.request(0x51, new Uint8Array(12), 50)).length, 4);            // a lost request is repeated
-  await assert.rejects(fake({ mute: 1 }).c.request(0x12, undefined, 50), NoAnswer);                       // but not one that would act twice
-  const g = fake({ mute: 9 }).c, s = g.request(1); setTimeout(() => g.close()); await assert.rejects(s, /disconnected/); await assert.rejects(g.request(1), /disconnected/);
+  const mute = n => fake({ lose: (q, w) => w === 'in' && n-- > 0 }).c;
+  await assert.rejects(mute(2).request(0x51, new Uint8Array(12)), NoAnswer); assert.equal((await mute(1).request(0x51, new Uint8Array(12))).length, 4);      // a lost request is repeated
+  await assert.rejects(mute(1).request(0x40, Uint8Array.of(1, 0, 0, 0, 0)), NoAnswer);                                                                       // but not one that would act twice
+  const g = mute(9), s = g.request(1); setTimeout(() => g.close()); await assert.rejects(s, /disconnected/); await assert.rejects(g.request(1), /disconnected/);
+});
+test('M2 every photo arrives exactly once, whatever gets lost', async () => {
+  for (const lost of ['in', 'out']) for (const type of [0x10, 0x11, 0x12]) for (const times of [1, 2]) {      // up to two in a row
+    let n = 0; const { c, store } = fake({ lose: (q, w) => w === lost && q.type === type && ++n <= times }); await c.info();
+    const f = randomBytes(30000);
+    if (times === 2 && type !== 0x12) await assert.rejects(c.upload(f), NoAnswer); else { const id = await c.upload(f); assert.equal(store.size, 1, `${lost} ${type}`); assert.deepEqual(Buffer.from(store.get(id).buf), f); }
+  }
+  // version 1.0 cannot tell a repeated end from a new one, so there the end is sent only once
+  const old = fake({ modern: false, lose: (q, w) => w === 'out' && q.type === 0x12 }); await old.c.info(); await assert.rejects(old.c.upload(randomBytes(30000)), NoAnswer); assert.equal(old.log.filter(t => t === 0x12).length, 1);
+});
+test('M2 a deletion whose answer got lost counts as done, a wrong id does not', async () => {
+  let n = 0; const { c, store } = fake({ lose: (q, w) => w === 'out' && q.type === 0x30 && n++ < 1 }); await c.info(); const id = await c.upload(randomBytes(30000)); await c.remove(id); assert.equal(store.size, 0); await assert.rejects(c.remove(id), /no such photo/);
+});
+test('M2 answers that cannot be right are refused', async () => {
+  const cases = [
+    [0x20, p => p.slice(0, 4), c => c.list()], [0x20, p => p.slice(0, -1), c => c.list()], [0x20, p => { p[1] = 200; p[5] = 0; return p.slice(0, 6); }, c => c.list()], [0x20, p => { p[3] = 7; return p; }, c => c.list()], [0x20, p => Uint8Array.from([...p, 1]), c => c.list()],
+    [0x21, p => p.slice(0, -1), c => c.read(1)], [0x21, p => Uint8Array.from([...p, 0]), c => c.read(1)], [0x12, p => p.slice(0, 5), c => c.upload(randomBytes(30000))], [0x11, p => { p[1] = p[2] = 0; return p; }, c => c.upload(randomBytes(30000))],
+    [0x51, p => p.slice(0, 2), c => c.setTime()], [1, p => p.slice(0, 20), c => c.info()], [1, () => Uint8Array.of(0, 0x34, 0x32), c => c.info()], [1, () => new Uint8Array(0), c => c.info()] ];
+  for (const [i, [type, twist, act]] of cases.entries()) {
+    let on = false; const { c } = fake({ twist: (q, p) => (on && q.type === type ? twist(p) : p) }); await c.info(); for (let k = 0; k < 3; k++) await c.upload(randomBytes(30000)); assert.equal((await c.list()).length, 3); on = true;
+    await assert.rejects(act(c), BadAnswer, 'case ' + i);
+  }
+  const { c } = fake({ lose: () => true }), p = c.request(1); const w = c.waiting ?? await new Promise(r => setTimeout(() => r(c.waiting))); const other = buildFrame(0x81, w.seq, Uint8Array.of(0)); other[2] = 2; new DataView(other.buffer).setUint32(9, crc32(other.subarray(2, 9)), true); c.receive(other); await assert.rejects(p, /version 2/);
+});
+test('M2 half an answer does not swallow the next one', async () => {
+  let n = 0; const { c } = fake({ lose: (q, w) => { if (w === 'out' && n++ === 0) { c.receive(Uint8Array.of(0xA5, 0x5A, 1, 0x81, 0, 0, 0, 16)); return true; } return false; } }); assert.equal((await c.info()).mac, MAC);
 });
 
 test('text is cut at whole characters', () => {
@@ -71,26 +103,44 @@ test('time zone and next daylight saving change', async () => {
   const zone = tz => d => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(d).map(x => [x.type, +x.value]));
     return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(d / 1000) * 1000) / 60000); };
   const now = new Date('2026-12-24T12:00:00Z');
-  assert.deepEqual(localTime(now, zone('America/New_York')), { utc: now / 1000, offset: -300, changeAt: Date.parse('2027-03-14T07:00:00Z') / 1000, offsetAfter: -240 });
-  assert.deepEqual(localTime(now, zone('Asia/Kolkata')), { utc: now / 1000, offset: 330, changeAt: 0, offsetAfter: 330 });
-  const { c, up } = fake(); assert.equal(await c.setTime(now), -5); assert.equal(up.time.length, 12);
+  assert.deepEqual(localTime(now, zone('America/New_York')), { utc: now / 1000, offset: -300, changes: ['2027-03-14T07:00:00Z', '2027-11-07T06:00:00Z', '2028-03-12T07:00:00Z', '2028-11-05T06:00:00Z', '2029-03-11T07:00:00Z', '2029-11-04T06:00:00Z', '2030-03-10T07:00:00Z', '2030-11-03T06:00:00Z'].map((t, i) => ({ at: Date.parse(t) / 1000, offset: i & 1 ? -300 : -240 })) });
+  assert.deepEqual(localTime(now, zone('Asia/Kolkata')), { utc: now / 1000, offset: 330, changes: [] });
+  const { c, up } = fake(); await c.info(); assert.equal(await c.setTime(now), -5); assert.ok(up.time.length >= 12 && up.time.length % 6 === 0);
+  const old = fake({ modern: false }); await old.c.info(); await old.c.setTime(now); assert.equal(old.up.time.length, 12);
 });
 
-test('update records equal those of the Python tool, and the bootloader rules', () => {
-  const py = (seq, st) => execFileSync('python3', ['-I', '-c', 'import sys;sys.path.insert(0,sys.argv[1]);import otadata;sys.stdout.buffer.write(otadata.sector(int(sys.argv[2]),sys.argv[3]))', here('../../tools'), seq, st]);
-  for (const [seq, v] of [[1, true], [2, false], [77, false]]) assert.deepEqual(Buffer.from(otaRecord(seq, v)), py(String(seq), v ? 'valid' : 'new'));
-  const area = (a, b) => Uint8Array.from([...a, ...b]), blank = new Uint8Array(4096).fill(0xFF);
-  assert.deepEqual(activeOta(area(otaRecord(3, true), otaRecord(4, false))), { sector: 1, seq: 4 });
-  assert.deepEqual(activeOta(area(otaRecord(3, true), blank)), { sector: 0, seq: 3 });
-  const bad = otaRecord(9, true); bad[28] ^= 1; assert.deepEqual(activeOta(area(otaRecord(3, true), bad)), { sector: 0, seq: 3 });
-  assert.equal(activeOta(area(blank, blank)), null);
+test('update records: the bytes the original software itself wrote, and the rules of the loader', () => {
+  // taken from the settings of the test unit's original software (no private data): record 3 and record 2, both confirmed
+  assert.equal(Buffer.from(otaRecord(3, VALID).subarray(0, 32)).toString('hex'), '03000000' + 'ff'.repeat(20) + '02000000' + '11504aed');
+  assert.equal(Buffer.from(otaRecord(2, VALID).subarray(0, 32)).toString('hex'), '02000000' + 'ff'.repeat(20) + '02000000' + '7437f655');
+  const area = (a, b) => Uint8Array.from([...a, ...b]), blank = new Uint8Array(4096).fill(0xFF), slots = x => otaRecords(x).map(r => [r.sector, r.seq, r.slot]);
+  assert.deepEqual(slots(area(otaRecord(3, VALID), otaRecord(4, NEW))), [[1, 4, 1], [0, 3, 0]]); assert.deepEqual(slots(area(otaRecord(3, VALID), blank)), [[0, 3, 0]]); assert.deepEqual(slots(area(blank, blank)), []);
+  const bad = otaRecord(9, VALID); bad[28] ^= 1; assert.deepEqual(slots(area(otaRecord(3, VALID), bad)), [[0, 3, 0]]); for (const st of [3, 4]) assert.deepEqual(slots(area(otaRecord(3, VALID), otaRecord(4, st))), [[0, 3, 0]]);
+  assert.deepEqual(Buffer.from(otaRecord(77, NEW).subarray(0, 32)), record(77, 0));
 });
 
-test('partition table and backup check', () => {
-  const t = readFileSync(here('../../fw/prebuilt/partition-table.bin')), p = parseTable(t);
-  assert.ok(p.some(x => x.name === 'photos' && x.offset === 0x350000 && x.size === 0xcb0000));
-  const img = new Uint8Array(0x1000000).fill(0xFF); assert.match(checkBackup(img, ''), /not a complete/);
-  img[0] = 0xE9; img.set(t, 0x8000); assert.match(checkBackup(img, 'AA:BB:CC:DD:EE:FF'), /another frame/);
-  img.set([0x90, 0x64, 0x9B, 0x5B, 0xC6, 0xA0], 0x9100); assert.equal(checkBackup(img, 'AA:BB:CC:DD:EE:FF'), ''); assert.match(checkBackup(img, '90:64:9B:5B:C6:A1'), /another frame/);
-  assert.match(checkBackup(img.subarray(1), ''), /not a complete/);
+test('partition table: only the two known ones, intact', () => {
+  const t = new Uint8Array(STOCK_TABLE); assert.equal(layoutOf(t), 'stock'); assert.equal(parseTable(t).length, 6);
+  for (let i = 0; i < 0xC0 + 64; i++) { const b = t.slice(); b[i] ^= 4; assert.equal(layoutOf(b), null, 'byte ' + i); }
+  assert.equal(layoutOf(new Uint8Array(0xC00).fill(0xFF)), null); assert.equal(layoutOf(t.subarray(0, 0xC0)), null);
+});
+
+test('programs are checked like the chip does it', async () => {
+  const p = new Uint8Array(program('PicPak', 'V1', 9000)), room = b => { const r = new Uint8Array(20000).fill(0xFF); r.set(b); return r; }; assert.equal((await imageInfo(room(p))).project, 'PicPak');
+  for (const i of [0, 1, 12, 23, 29, 40, 5000, p.length - 33, p.length - 1]) { const b = room(p); b[i] ^= 1; assert.equal(await imageInfo(b), null, 'byte ' + i); } assert.equal(await imageInfo(p.subarray(0, 8000)), null);
+});
+
+test('B1 a saved copy: complete, startable, and of this very frame', async () => {
+  const img = stockImage(), ok = await verifyCopy(img, MAC); assert.equal(ok.mac, MAC); assert.equal(ok.version, 'V9.9.0'); assert.equal(ok.sha256, createHash('sha256').update(img).digest('hex'));
+  await assert.rejects(verifyCopy(img, '02:00:00:00:00:09'), /another frame/); await assert.rejects(verifyCopy(img.subarray(1), MAC), /wrong size/); await assert.rejects(verifyCopy(new Uint8Array(0x1000000).fill(0xFF), MAC), /start program/);
+  const twist = async (o, n, re) => { const b = Buffer.from(img); b.fill(0, o, o + n); await assert.rejects(verifyCopy(b, MAC), re); };
+  await twist(200, 1, /start program/); await twist(0x8000, 3, /layout/); await twist(0x9000 + 96, 60, /which frame/); await twist(0x49000, 0x2000, /which program/); await twist(0x50000 + 30000, 50, /missing or damaged/);
+  // the address must be in its proper place: the same six bytes anywhere else prove nothing
+  const b = Buffer.from(img); nvs('02:00:00:00:00:09').copy(b, 0x9000); Buffer.from(MAC.replace(/:/g, ''), 'hex').copy(b, 0x30000); await assert.rejects(verifyCopy(b, MAC), /another frame/);
+  const ours = Buffer.from(img); program('picpak_family', '1', 60000, 3).copy(ours, 0x50000); await assert.rejects(verifyCopy(ours, MAC), /missing or damaged/);
+  assert.equal(nvsValue(nvs(MAC), 'phy', 'nothing'), null); assert.equal(nvsValue(nvs(MAC), 'other', 'cal_mac'), null);
+});
+test('the receipt on the frame', () => {
+  const r = { mac: MAC, sha256: 'ab'.repeat(32), size: 1 << 24 }, s = makeReceipt(r); assert.deepEqual(readReceipt(s), r);
+  for (const i of [0, 4, 8, 13, 60]) { const b = s.slice(); b[i] ^= 1; assert.equal(readReceipt(b), null); } assert.equal(readReceipt(new Uint8Array(4096).fill(0xFF)), null); assert.equal(readReceipt(new Uint8Array(4096)), null);
 });

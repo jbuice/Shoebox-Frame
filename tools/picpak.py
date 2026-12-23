@@ -6,12 +6,12 @@
   picpak.py upload FRAME.bin [TITLE]     30,000-byte packed frame
   picpak.py show ID | delete ID | read ID OUT.bin | set KEY=VALUE.. | reboot
 """
-import json, struct, sys, os, time, zlib
+import json, random, struct, sys, os, time, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 STATUS = {0: "ok", 1: "bad request", 2: "unknown command", 3: "not found", 4: "full", 5: "data check failed", 6: "flash error",
-          7: "wrong state", 8: "safe mode", 9: "protocol version"}
+          7: "wrong state", 8: "safe mode", 9: "protocol version", 10: "photo memory"}
 FRAME = 30000
 
 
@@ -35,6 +35,8 @@ class Picpak:
         # chip's USB block takes as "reset".
         self.s.dtr = self.s.rts = True
         self.s.open()
+        import ttycheck
+        ttycheck.verify(self.s.fileno())
         self.buf, self.seq, self.log = b"", int(time.time()) & 0x7FFF, log
 
     def close(self):
@@ -87,7 +89,11 @@ class Picpak:
         end = time.time() + timeout
         while True:
             try:
-                return self.info(timeout=0.5)
+                i = self.info(timeout=0.5)
+                import ttycheck
+                if i["mac"] != ttycheck.ALLOWED_MAC:
+                    raise OSError("REFUSED: frame %s is not the allowed unit" % i["mac"])
+                return i
             except TimeoutError:
                 if time.time() > end:
                     raise
@@ -95,14 +101,15 @@ class Picpak:
     def info(self, timeout=3):
         return json.loads(self.request(0x01, timeout=timeout))
 
-    def upload(self, frame, title="", taken=0, orientation=0, flags=0, chunk=4096):
+    def upload(self, frame, title="", taken=0, orientation=0, flags=0, chunk=4096, tx=0, added=0):
         assert len(frame) == FRAME
         t = title.encode()[:200]
         crc = zlib.crc32(frame)
-        self.request(0x10, struct.pack("<IIIIBBB", FRAME, crc, taken, int(time.time()), orientation, flags, len(t)) + t)
+        tx, added = tx or random.randrange(1, 65536), added or int(time.time())
+        self.request(0x10, struct.pack("<IIIIBBB", FRAME, crc, taken, added, orientation, flags, len(t)) + t + struct.pack("<H", tx))
         for o in range(0, FRAME, chunk):
             self.request(0x11, struct.pack("<I", o) + frame[o:o + chunk])
-        pid, back = struct.unpack("<II", self.request(0x12, timeout=10))
+        pid, back = struct.unpack("<II", self.request(0x12, struct.pack("<HII", tx, crc, added), timeout=10))
         assert back == crc
         return pid
 
@@ -131,13 +138,17 @@ class Picpak:
     def step(self, n): self.request(0x40, struct.pack("<BI", 1 if n > 0 else 2, 0))
     def info_screen(self): self.request(0x40, struct.pack("<BI", 3, 0))
     def settings(self, **kv): return json.loads(self.request(0x50, "\n".join("%s=%s" % i for i in kv.items()).encode()))
-    def set_time(self, at=None, offset=None, change_at=0, offset_after=0):
-        """returns how many seconds the frame's clock was off"""
+    def set_time(self, at=None, offset=None, change_at=0, offset_after=0, more=()):
+        """returns how many seconds the frame's clock was off. more: further clock changes (UTC seconds, minutes)"""
         if offset is None: offset = time.localtime().tm_gmtoff // 60
-        return struct.unpack("<i", self.request(0x51, struct.pack("<IhIh", int(at or time.time()), offset, change_at, offset_after)))[0]
-    def pins(self): return json.loads(self.request(0x7E, b"PICPAK-TEST" + struct.pack("<BI", 6, 0)))
+        p = struct.pack("<IhIh", int(at or time.time()), offset, change_at, offset_after) + b"".join(struct.pack("<Ih", *m) for m in more)
+        return struct.unpack("<i", self.request(0x51, p))[0]
+    def reset_settings(self): return json.loads(self.request(0x52, b"RESET-SETTINGS", timeout=5))
     def reboot(self): self.request(0x60, b"\0")
-    def test(self, what, arg=0): self.request(0x7E, b"PICPAK-TEST" + struct.pack("<BI", what, arg))
+    def test(self, what, *args, timeout=3):
+        """bench builds only (fw/main/bench.c)"""
+        r = self.request(0x7E, b"PICPAK-TEST" + struct.pack("<B", what) + b"".join(struct.pack("<I", a & 0xFFFFFFFF) for a in args or (0,)), timeout)
+        return json.loads(r) if r else None
 
     def wait_idle(self, timeout=60):
         end = time.time() + timeout

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Shared parts of the browser tests. Playwright is taken from the directory in $PLAYWRIGHT_DIR (default ~/esp/pw).
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
+import { bridge } from '../../../tools/serialport.mjs';
 const { chromium } = createRequire((process.env.PLAYWRIGHT_DIR || os.homedir() + '/esp/pw') + '/x.js')('playwright');
 export const at = f => fileURLToPath(new URL(f, import.meta.url));
 export const fixture = f => at('../fixtures/' + f);
@@ -22,11 +21,9 @@ export async function openPage(init, opts = {}) {
   return { browser, page, requests, errors };
 }
 
-/** navigator.serial backed by the real unit (bridge.py). */
+/** navigator.serial backed by the real unit (tools/bridge.py). */
 export async function realSerial(page) {
-  const py = spawn(process.env.PY || os.homedir() + '/.local/share/espenv/bin/python', [at('bridge.py')], { stdio: ['pipe', 'pipe', 'inherit'] }), open = new Map(); let n = 0;
-  const call = (op, more = {}) => new Promise((yes, no) => { open.set(++n, { yes, no }); py.stdin.write(JSON.stringify({ id: n, op, ...more }) + '\n'); });
-  createInterface({ input: py.stdout }).on('line', l => { const m = JSON.parse(l); if (m.event) { page.evaluate(m => window.__serial(m), m).catch(() => {}); return; } const j = open.get(m.id); open.delete(m.id); m.error ? j.no(new Error(m.error)) : j.yes(m.ok); });
+  const { call, stop } = bridge(m => { page.evaluate(m => window.__serial(m), m).catch(() => {}); });
   await page.exposeFunction('__bridge', (op, more) => call(op, more));
   await page.addInitScript(() => {
     const enc = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }, dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -39,7 +36,7 @@ export async function realSerial(page) {
     let allowed = !!window.__knownPort; const serial = Object.assign(new EventTarget(), { getPorts: async () => (allowed && await __bridge('present', {}) ? [port] : []), requestPort: async () => { if (!await __bridge('present', {})) throw new DOMException('No port selected by the user.', 'NotFoundError'); allowed = true; return port; } });
     Object.defineProperty(navigator, 'serial', { value: serial });
   });
-  return { call, stop: () => py.kill() };
+  return { call, stop };
 }
 /** Colours of a canvas as counts per colour, and its size. */
 export const canvasStats = (page, sel) => page.$eval(sel, c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = {}; for (let i = 0; i < d.length; i += 4) { const k = d[i] + ',' + d[i + 1] + ',' + d[i + 2]; n[k] = (n[k] || 0) + 1; } return { w: c.width, h: c.height, colours: n }; });
