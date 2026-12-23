@@ -54,8 +54,12 @@ Nothing is erased when there is a doubt. The page then says what is wrong, and s
 
 ## An older version of our software
 Version 1.2 keeps its list of photos in a new form and takes over the list of 1.1. Version 1.1 does not know the new form: on the simulated flash it
-still found all photos by their own headers and could add new ones, but their order may be lost. This way back is not offered by the page and was not
-tried on the frame.
+still found all photos by their own headers and could add new ones, but their order may be lost. This way back is not offered by the page.
+
+**Going 1.2 → 1.1 → 1.2 mixes up the list.** At the second update 1.2 finds its own old list and takes it for the newest one. Seen on the test frame (`evidence/fix2/device-120-110-120.txt`, the
+order was the old one) and on the simulated flash: photos deleted under 1.1 are listed as damaged, and one with a number used twice can be missing from the
+list. Nothing is overwritten. The way out is "Delete all photos" and sending them again. This cannot happen by itself: a new version that fails its trial has not
+written to the list yet. And no frame except the test unit ever had version 1.1.
 
 ## What our installation changes
 | Area | First installation | Update |
