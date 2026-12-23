@@ -34,7 +34,11 @@ test('ppflash.mjs on a simulated frame', { concurrency: 3 }, async t => {
       ok(await f.run('update', '--app', C, '--cut', part), /^running now: .*"confirmed":true/m, /RESET while/, /Project name: +picpak_family$/m, /App version: +works 1$/m, /^USB and loader reachable/m); assert.ok(half(f.b, 1).equals(good), part); assert.equal(runs(f.b), 'picpak_family works 1', part); ok(await f.run('run'));
     }
     ok(await f.run('update', '--app', C), /^written, checked and selected: dead 3/m); assert.equal(runs(f.b), 'picpak_family works 1'); ok(await f.run('update', '--app', B)); assert.equal(runs(f.b), 'picpak_family works 2'); assert.ok(half(f.b, 1).equals(good));
-    ok(await f.run('restore-stock', copy, '--cut', '0x1d0000:0.5'), /RESET while 0x1d0000/); await no(f, ['update', '--app', B], /does not answer.*ppflash\.mjs run/); assert.equal(runs(f.b), 'picpak_family works 2'); ok(await f.run('restore-stock', copy)); assert.ok(f.b.equals(image));
+  }));
+  parts.push(t.test('going back that is cut off, when ours is where the original belongs', async () => {
+    const f = frame('back', image), copy = save('copy5.bin', image); ok(await f.run('install', copy, '--app', A)); ok(await f.run('update', '--app', B)); assert.equal(runs(f.b), 'picpak_family works 2'); f.change(b => { program('', '', 90000, 8).copy(b, 0x400000); });
+    for (const part of ['0x400000:0.5', '0x1d0000:0.5', '0x1d0000:start']) ok(await f.run('restore-stock', copy, '--cut', part), /RESET while 0x(400000|1d0000)/, /App version: +works 2$/m, /^USB and loader reachable/m);
+    await no(f, ['update', '--app', A], /does not answer.*ppflash\.mjs run/); assert.equal(runs(f.b), 'picpak_family works 2'); ok(await f.run('restore-stock', copy)); assert.ok(f.b.equals(image));
   }));
   parts.push(t.test('a first installation that does not work: one try, then the original software by itself', async () => {
     const f = frame('bad', image), copy = save('copy4.bin', image); ok(await f.run('install', copy, '--app', C, '--stay'), /^written, checked and selected: dead 3/m); const { out } = ok(await f.run('bootlog', '1'), /^USB and loader reachable/m);
