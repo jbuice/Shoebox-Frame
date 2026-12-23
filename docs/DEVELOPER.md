@@ -7,22 +7,22 @@
 | `web/` | the page: `src/`, `build.mjs` → `picpak.html`; `assets/` (HEIC decoder, face weights), `heic-wasm/` (Rust wrapper), `test/` |
 | `tools/` | test unit only, named in `ttycheck.py`: `picpak.py` (USB client), `ppflash.mjs` (flashing with the code of the page), `bridge.py` (its serial port); `make_notices.py` |
 | `fw/test/board/` | the whole firmware on a simulated board, see below |
-| `tests/` | `all.sh` (everything that needs no frame), `frame_back.sh` (everything that needs the test frame, in the right order; `N` goes on with step N, `give-back` only gives the owner everything back), `device.py` (the tests on the frame), `simulated.py` (the same tests on the simulated board), `interrupted.py` (writes cut off on the frame), `owner.py` (saves the owner's photos before the tests, and puts them back), `on_old_code.sh` (the tests for the findings of the three reviews must fail on the reviewed code; `old/` helps with that), `reviewer_probes.sh` (the third reviewer's own programs) |
+| `tests/` | `all.sh` (everything that needs no frame), `frame_back.sh` (everything that needs the test frame, in the right order; `N` goes on with step N, `give-back` only gives the owner everything back), `device.py` (the tests on the frame), `simulated.py` (the same tests on the simulated board), `interrupted.py` (writes cut off on the frame), `owner.py` (saves the owner's photos before the tests, puts them back, and takes away what a test that failed has left), `on_old_code.sh` (the tests for the findings of the three reviews must fail on the reviewed code; `old/` helps with that), `reviewer_probes.sh` (the third reviewer's own programs) |
 | `docs/` | this file, `PROTOCOL.md`, `RESTORE.md`, `USER_GUIDE.md`, `REPORT.md`, `evidence/` (test logs) |
 
 ## Build and test
 ```
-fw/build.sh                         host tests, clean release build -> fw/prebuilt/, radio check          1 min
+fw/build.sh                         host tests, clean release build -> fw/prebuilt/, radio check          some minutes
 fw/build.sh bench                   bench programs with fault injection -> fw/build-bench/, fw/build-bad/
 fw/build.sh compare                 two more clean builds in other folders must give the same bytes
 tools/make_notices.py               licenses/NOTICES.txt again; needed whenever fw/prebuilt/ changes
 cd web && npm ci && npm run build   web/picpak.html
 tests/all.sh FOLDER                 everything below, three at a time, each with a log in FOLDER
 web/test/run.sh                     all unit tests of the page, the installer with a cut at every flash step
-web/test/browser/run.sh             page in Chromium with simulated frames, no hardware
+web/test/browser/run.sh             page in Chromium with simulated frames, no hardware. `chance.mjs` (SEEDS=11,12): somebody who clicks at random; `clicks.mjs`: what that has found
 fw/test/run.sh                      host tests of the firmware, with address and undefined-behaviour checks
 fw/test/board/build.sh OUT          the simulated board: OUT runs all stories, OUT NAME one of them
-tests/simulated.py [PART ...]       tests/device.py on the simulated board
+tests/simulated.py [PART ...]       tests/device.py on the simulated board, which has somebody's settings, not the usual ones
 tests/migration.sh [COMMIT]         an update from an older version, in the middle of a round, on the simulated board
 PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the page in Chromium with the firmware on the simulated board
 web/test/browser/board.mjs [PART ...]   the same pair while something is wrong: a panel that hangs, an index that is lost, settings that cannot be read, a cable that comes out
@@ -164,7 +164,8 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
 - Wear: one change of the index erases 2 of its 16 sectors, a picture change makes two changes. `test_round wear` counts them. Settings: one erasure for each change, and two of the three sectors take turns (`test_health wear`).
 - `schedule_core.h`: when the picture changes. Off, 1, 2, 4, 6 hours, daily. The rhythm is fixed: neither the button nor choosing a photo in
   the page moves the next automatic change. "Daily" uses the computer's time, sent at every connection together with the next eight
-  clock changes (four years). Without a clock (never connected since the battery was empty) it means every 24 h.
+  clock changes (four years). Without a clock (never connected since the battery was empty) it means every 24 h. The plan says for which day it is: the two clocks of the chip run apart a
+  little and every computer puts the time right, and neither may bring two changes on one day, or none.
 - `clock_core.h`: in deep sleep the chip's internal slow oscillator keeps the time. ESP-IDF measures it before the sleep, with the chip still
   warm; asleep it runs faster, which put the clock ahead by 0.58 % (8 minutes a day). So it is measured again right after the
   wake-up, and clock and timer are corrected. Remaining error: see REPORT.md. If the timer fired early, the frame sleeps on for the rest.
@@ -172,7 +173,8 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   first time in a row; after that it sleeps with the one that works, and with neither of them in light sleep until the button is pressed.
 - `power_core.h`: the frame waits for a computer only while the data lines show one (4 s after a start, 3 s after it was lost), also after a
   reset and in safe mode. Without that evidence it draws and sleeps. A button held for more than 10 s counts as stuck: it is ignored, and the
-  frame sleeps and wakes at its release. Pressing again and again has an allowance of 30 minutes awake, which grows again while the frame sleeps; when it is used up the light flashes once.
+  frame sleeps and wakes at its release. Pressing again and again has an allowance of 30 minutes awake, which grows by 1 minute in 12 while the frame sleeps. Everything a press
+  causes counts, the start of the chip too. When it is used up the light flashes once and the button is left alone for five seconds, so a contact that chatters does not start the chip all the time.
 - A press looks for a computer also while the frame is awake on battery already, for example in the middle of a picture change (`main.c`, main loop): only if the data line is held, for at most 4 s, and only then is it decided what
   the press means. If a computer answers it was "plug in, press once" and the photo stays; if not, the press does what it always does. During a drawing on battery the chip sleeps lightly and USB is off; the look ends that for as long as it takes, and
   for good if a computer answers.
@@ -184,7 +186,8 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   start another try.
 - `settings.c`: reads and writes the sector format of ESP-IDF's settings library (NVS), so that older versions can read what it writes and the other way round, but without the library, which erases what it
   cannot read. Every sector is read until two readings agree. A change is a complete new sector with a checksum of its own, which comes into force with one last bit; until then the old one
-  counts. "Not there" and "cannot be read" are different answers (`cfg_get`), and the first is only given when it is certain. Values that nobody can have saved are "cannot be read", not
+  counts. One wrong bit is put right with the checksum, and the sector is written anew as soon as something may be written; two are never taken for one. A saving that fails changes
+  nothing and leaves no mark: `settings_loaded()` only says whether the saved settings are in use. "Not there" and "cannot be read" are different answers (`cfg_get`), and the first is only given when it is certain. Values that nobody can have saved are "cannot be read", not
   replaced by the usual ones. An unreadable settings area is never erased by itself, and tried again; the page offers the reset.
 - Button: short = next (several quick presses skip several), hold 1.5 s (light blinks once) = previous, hold 5 s (light stays on) = info page.
 - No WiFi or Bluetooth code is linked. `check_no_radio.py` reads the linker's map and the symbols in the ELF file itself. It passes only if exactly the libraries in `libraries.txt`

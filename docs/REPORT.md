@@ -37,42 +37,47 @@ The page in Chrome on Windows was tried by the owner, with version 1.2.0: "The p
 The simulated board runs the real source code, but the chip around it is a model: it knows the order of things and their limits, not voltages, currents or real times. A power cut stops between or
 inside operations as the simulation knows them.
 
-## What was tested on the real frame: version 1.2.0
-None of this has been repeated with 1.3.0 yet. Panel driver, picture format, clock and the way the page writes were changed little or not at all since; photo memory, settings, sleeping and
-the guard against crashes were largely written anew.
+## What was tested on the real frame
+With version 1.3.0, on 2026-12-23, all of it on the one test frame. In the last column the names of the logs `device-*.txt`; (bench) = the same source built with fault injection, build `@@BENCH@@`, which is never part of the page.
 
-| What | Result | Evidence |
+| What | Result | Log |
 |---|---|---|
-| **No repeats (A3)** | 16 picture changes by USB, button, timer and on battery, in order and mixed, with quick presses, one photo added, one deleted, a restart and a reset in the middle of drawing: no photo twice in a round, none left out | `device-rounds.txt` (bench) |
-| Update from version 1.1.0 | 1.1.0 really installed first, next to the original software; then the update through the page: five photos byte for byte, their order and five settings unchanged | `device-migration-110-120.txt` |
-| First installation | under the original loader; loader, table and the original program in the other half unchanged, read back byte by byte | `interrupted-original.txt` |
-| First installation cut off by a reset at four moments (three while the program was written, one while the start record was) | the original V1.1.21 started each time, USB and loader reachable | `interrupted-original.txt` |
-| First installation of a program that crashes | one try, then the loader started the original software by itself | `interrupted-original.txt` |
-| Update cut off by a reset at four moments; to a program that crashes; complete | the version before, or at the end the new one; three photos, order, settings and time zone unchanged each time | `interrupted-updates.txt` |
-| Going back, cut off in the photo area and while a program was written; then completed | our software started both times; at the end all 16 MiB identical to the backup | `interrupted-original.txt` |
-| Round trip through the page | original software back in 3.2 min; a new copy in 2.2 min, byte for byte equal to the backup; installed, running and confirmed after 0.3 min; four wrong copies refused | `page-cycle.txt` |
-| Refresh fails, panel never answers | not called shown, drawn at the next try; after 77 s panel off and restart, then drawn | `device-doubts.txt` (bench) |
-| Restart at six moments while the list is written, and while a deleted photo is erased | the old list or the new one, photos whole; erasing goes on by itself | `device-doubts.txt` (bench) |
-| Settings or the loader's records cannot be read after the start | said so, nothing changed meanwhile, the owner's settings back by themselves | `device-doubts.txt` (bench) |
-| Photo memory or settings memory fails | nothing listed, nothing changed, back by itself; no false "Saved" | `device-failures.txt` (bench) |
-| Upload, list, read, reorder, delete | byte for byte; repeated upload stored once, also after a restart; wrong requests refused | `device-storage.txt` (bench), `device-storage-release.txt` |
-| Photos through the page | previews equal what comes back, all 120,000 pixels; the packed bytes read from the flash equal the bytes sent | `device-page.txt` |
-| Deleted photo | 30 marks and the title found in the flash before, nothing after, in the whole photo area | `device-erased.txt` |
-| Deleted photo on the screen | replaced; also after a hard reset in the middle of drawing it | `device-offscreen.txt` (bench), `device-offscreen-release.txt` |
-| Low battery, failing measurement, button held at the start | no refresh without a good voltage measured right then | `device-lowbatt.txt` (bench) |
-| Stuck button | gave up after 9.9 s, slept without drawing, and the timer still woke it | `device-stuck.txt` (bench) |
-| Awake time per start | see Battery | `device-wake.txt` (bench) |
-| Deep sleep with a computer attached | USB gone at once, stayed asleep until its timer after 45.3 s, picture changed, clock within a second | `device-sleep.txt` (bench) |
-| Full frame | 404 photos listed, read back and reordered, the next one refused; a picture change on battery takes 0.80 s of processor time; all erased in 114 s | `device-full.txt` (bench) |
-| Rotation setting | exactly Off, 1, 2, 4, 6 h, Daily, each over a restart; clock changes; showing a photo does not move the plan | `device-schedule.txt` (bench) |
-| Panel, motion sensor | refresh 17.9 s; panel switched off and deaf in its sleep; sensor read back as off | `device-panel.txt`, `device-failures.txt` (bench) |
-| Crash guard | four crashes → safe mode, USB answers; a hang is ended by the watchdog | `device-crash.txt` (bench) |
-| Release has no test commands | 19 commands with the right token refused | `device-release.txt` |
-| Screen | upright, not mirrored, colours in the right places: your two photos, of version 1.0 | `../../jt_photo_bars.jpg`, `../../jt_photo_welcome.jpg` |
+| **The owner's photos and settings** | saved before the first test and compared byte for byte; put back after the last one and compared again | `owner-save`, `owner-restore` |
+| **Update from 1.2.0** through the page | @@HWUPDATE@@ s; five photos byte for byte, their order and five settings unchanged | `migration-120-130` |
+| **No repeats (A3)** | 16 picture changes by USB, button, timer and on battery, in order and mixed, with quick presses, one photo added, one deleted, a restart and a reset in the middle of drawing: no photo twice in a round, none left out | `rounds-release`, `rounds` (bench) |
+| **A photo that cannot be read (S4)** | two bad readings: drawn all the same. Four: nothing else is drawn in its place, it is still to come, and it is drawn when it can be read; the same on battery, asleep after 0.2 s | `faults` (bench) |
+| **Real wrong bits in the flash chip (S2, S4, S5, S8)** | @@HWDAMAGED@@ | `damaged` (bench) |
+| **A version that cannot find out whether it is on trial (S5)** | nine commands refused, among them the reset of the settings and "Delete all"; nothing written or drawn; confirmed when the loader's records could be read | `faults` (bench) |
+| **A panel that hangs (S3)** | @@HWHANGS@@ | `hangs` (bench) |
+| **Timer or button cannot be switched on (S3)** | one restart, then asleep with the one that works; with neither, four restarts, then safe mode and light sleep; everything normal again afterwards | `faults` (bench) |
+| **Awake without end (amendment 2)** | @@HWENDLESS@@ | `endless` (bench) |
+| **Erasing in short waking periods (S7)** | @@HWSHORT@@ | `shortwakes` (bench) |
+| Deleted photo | 30 marks and the title found in the flash before, nothing after, in the whole photo area | `erased` |
+| Deleted photo on the screen | replaced; also after a hard reset in the middle of drawing it | `release` |
+| The cable comes while the picture changes on battery | the frame answers 0.4 s after the press, in the middle of drawing; one picture is drawn, not two | `battery` (bench) |
+| Refresh fails, panel never answers | not called shown, drawn at the next try; after 77 s panel off and restart, then drawn | `faults` (bench) |
+| Restart at 12 moments while the list is written, and while a deleted photo is erased | the old list or the new one, photos whole; erasing goes on by itself | `faults` (bench) |
+| Settings or the loader's records cannot be read after the start | said so, nothing changed meanwhile, the owner's settings back by themselves | `faults` (bench) |
+| Photo memory or settings memory fails | nothing listed, nothing changed, back by itself; no false "Saved" | `faults` (bench) |
+| Upload, list, read, reorder, delete | byte for byte; repeated upload stored once, also after a restart; wrong requests refused | `release` |
+| Photos through the page | previews equal what comes back, all 120,000 pixels; the packed bytes read from the flash equal the bytes sent | `page` |
+| Low battery, failing measurement, button held at the start | no refresh without a good voltage measured right then | `battery` (bench) |
+| Stuck button | gave up after 9.9 s, slept without drawing, and the timer still woke it | `battery` (bench) |
+| Deep sleep with a computer attached | USB gone at once, stayed asleep until its timer after 45.3 s, picture changed, clock within a second | `battery` (bench) |
+| Crash guard | four crashes → safe mode, USB answers; a hang is ended by the watchdog | `battery` (bench) |
+| Full frame | @@HWFULL@@ | `full` (bench) |
+| Clock in deep sleep | @@HWDRIFT@@ | `drift` (bench) |
+| Rotation setting | exactly Off, 1, 2, 4, 6 h, Daily, each over a restart; clock changes; showing a photo does not move the plan | `release` |
+| Panel, motion sensor | refresh 17.9 s; panel switched off and deaf in its sleep; sensor read back as off | `release`, `faults` (bench) |
+| Release has no test commands | 28 commands with the right token refused | `release` |
+| **Update cut off** | @@HWUPDATES@@ | `interrupted-updates` |
+| **First installation and going back, cut off** | @@HWORIGINAL@@ | `interrupted-original` |
+| **Round trip through the page** | @@HWCYCLE@@ | `page-cycle` |
 
-(bench) = the same source built with fault injection, build `1c5675495`. It is never part of the page. "Cut off" means a reset by the USB lines some
-milliseconds after a write was begun, or when the library reported a certain progress. It is not a measured phase of the flash chip, and not a loss of power.
-In the round trip a normal download was used, the refused "copy of another frame" was this copy with a changed address, and the test suppressed the restart after going back.
+"Cut off" means a reset by the USB lines some milliseconds after a write was begun, or when the library reported a certain progress. It is not a measured phase of the flash chip, and not a loss of power. In the round trip a normal download was used, the
+refused "copy of another frame" was this copy with a changed address, and the test suppressed the restart after going back.
+
+Only with older versions: the screen itself, upright, not mirrored, colours in the right places (two photos of version 1.0, `../../jt_photo_bars.jpg`, `../../jt_photo_welcome.jpg`); the update from 1.1.0 (`../fix2/device-migration-110-120.txt`).
 
 ## Hardware safety
 - Every write by page or tool goes through one function. It reads the address (MAC) of the chip again on the open connection, refuses anything outside
@@ -101,17 +106,17 @@ on a simulated board (`board-stories.txt`), not a measurement.
 |---|---|---|
 | **Asleep.** The timer is set only for a planned change, for something unfinished (below), and once an hour while the button is held down or cannot be switched on as a wake-up source | with the rotation off and nothing unfinished: never awake | `awake_core.h` wake_time; story `rotation`: 0 starts in 5 days |
 | Timer too early, a stuck button comes free, a press beyond the allowance (below) | asleep again after about 10 ms, 30 ms with the flash of the light. After a press beyond the allowance the button is left alone for 5 s, so a contact that chatters cannot start the chip all the time | `main.c`; stories `fidget`, `chatter`: 31 to 65 mAh a day with a contact that never rests |
-| **Planned change** | one drawing. Measuring the battery first: 5 tries, 2.9 s | measured 18.6 s awake, 17.9 s of it light sleep |
+| **Planned change** | one drawing. Measuring the battery first: 5 tries, 2.9 s | measured 18.8 s awake, 17.9 s of it light sleep |
 | **A drawing** | sum of all steps 66 s, checked by the compiler; a watch of its own switches the panel off and restarts the chip after 76 s, also from light sleep. If the timer cannot be set there is no light sleep | `epd.c`, `display.c`; story `hang` |
 | A drawing that failed | a second one after 1 s, then sleep. Again after 15 min, 1 h, 6 h, then daily; the planned changes wait for that too | `show_core.c`, `awake_core.h`; stories `hang`, `crash` |
 | **A panel that hangs** or a crash while drawing | counted in the photo memory *before* a drawing begins, so no restart forgets it. After 3 in a row nothing is drawn by itself any more, only once for a press or a command, until a drawing succeeds | `store_core.c`, `show_core.h` SHOW_STUCK_MAX; stories `hang`, `crash` |
 | The end of a drawing cannot be written down | 12 s of tries, then sleep | `awake_core.h` AWAKE_RECORD_MS |
-| **Button** | 0.5 s for more presses, then the drawing. Held for 10 s it counts as stuck and is ignored; its release only wakes the chip for a moment | `input.c`; measured 19.2 s for one press |
+| **Button** | 0.5 s for more presses, then the drawing. Held for 10 s it counts as stuck and is ignored; its release only wakes the chip for a moment | `input.c`; measured 19.3 s for one press |
 | Somebody goes on pressing | 4 min after the last press, 10 min in one piece, whatever happens. And an **allowance**: 30 min of being awake, growing again by 1 min in 12 while asleep. Used up: a press only makes the light flash | `awake_core.h`; `test_awake.c`, story `fidget`: 31 to 41 min awake in 47 to 180 min of constant pressing. Every start and every picture is counted; what is too much is a debt that has to be slept off first |
 | **Erasing** what was deleted | 20 s per waking period and not with a low battery. Again every 15 min as long as it gets further, otherwise later and later. What is done is written down every 8 photos and before sleeping | `main.c` SCRUB_MS; story `erase` |
 | Settings or list of photos cannot be read | sleep at once; again after 15 min, 1 h, 6 h, then daily | story `defaults` |
 | Battery too low, or not measurable | no drawing, sleep | story `lowbatt`: 15 s a day |
-| **Start** after a reset, a crash or an empty battery | the same limits; the chip's loader has a watchdog of 9 s. Measured 0.1 s if there is nothing to do | `../fix2/device-wake.txt` |
+| **Start** after a reset, a crash or an empty battery | the same limits; the chip's loader has a watchdog of 9 s. Measured 0.1 s if there is nothing to do | `device-battery.txt` |
 | **The motion sensor**, which the original software may have left running | not a reason to be awake, but it would use current all the time. It gets the order to switch off with every start until it has confirmed it once, and it cannot wake the chip | `imu.c`, `main.c`; story `sensor` |
 | **New version on trial** | stays awake until it has worked for half a second without a break; after 10 s it goes back | `guard_core.h`; stories `trial`, `refused` |
 | **Crashes** | four in a row: safe mode, asleep at once, only the button wakes it. Eight: asleep without a look at settings or photos; sixteen if the data lines show a computer, for one that is switched off looks the same. Before that the panel is put to sleep, once: if this ends the start, the next one leaves it alone. The row ends only when the frame has slept in order, or has worked for two minutes at a computer | `guard_core.h`, `main.c`; story `crash`: a crash at any time after every start costs at most 81 s awake a day; story `dip`: the battery breaks down whenever the panel is started |
@@ -120,36 +125,36 @@ on a simulated board (`board-stories.txt`), not a measurement.
 | **A computer that talks** | none: this is USB power, not the battery. When it goes to sleep the frame does too | |
 | **The chip's own loader**, between two steps of the installer | **none**: nothing of ours runs then. The page says at the end whether the frame has really started again, asks for the button or the cable if not, and warns before leaving. If a frame was left in there, a line on the page names it until it is known to have started again; `RESTORE.md` says what to do | not covered by our software; the page: `page-browser-tests.txt` |
 
-**Measured on the real frame, with version 1.2.0** (application time from the frame's own log; simulated battery starts with the cable in, because the test needs it; the code does not see the
+**Measured on the real frame** (application time from the frame's own log; simulated battery starts with the cable in, because the test needs it; the code does not see the
 computer in them):
 
 | Started by | Awake | of it light sleep | Processor running | Refreshes |
 |---|---|---|---|---|
-| timer, picture changes | 18.64 s | 17.88 s | 0.80 s | 1 |
-| button, next picture | 19.23 s | 17.88 s | 1.38 s | 1 |
-| reset, nothing to draw | 0.10 s | 0.00 s | 0.10 s | 0 |
-| timer, battery too low to draw | 0.11 s | 0.00 s | 0.14 s | 0 |
-| button, battery too low to draw | 1.27 s | 0.00 s | 1.30 s | 0 |
-| button held for 2 s, previous picture | 20.60 s | 17.88 s | 2.75 s | 1 |
+| timer, picture changes | 18.75 s | 17.89 s | 0.90 s | 1 |
+| button, next picture | 19.32 s | 17.88 s | 1.47 s | 1 |
+| reset, nothing to draw | 0.12 s | 0.00 s | 0.12 s | 0 |
+| timer, battery too low to draw | 0.13 s | 0.00 s | 0.16 s | 0 |
+| button, battery too low to draw | 1.29 s | 0.00 s | 1.32 s | 0 |
+| button held for 2 s, previous picture | 20.67 s | 17.88 s | 2.82 s | 1 |
 
-"Processor running" includes 0.03 s from the wake-up to our code. Evidence: `../fix2/device-wake.txt`, `../fix2/device-stuck.txt`. **1.3.0 needs a little more:** it writes every record of the photo memory twice, so
-two more sectors for each picture change. From the 114 s that erasing the full frame took (404 places of eight sectors) that is about 0.1 s of processor time, or 0.001 mAh. And it reads its settings more carefully, about 10 ms more for each start. Both are calculated, not measured.
+"Processor running" includes 0.03 s from the wake-up to our code. Evidence: `device-battery.txt` (bench). Compared with 1.2.0 (`../fix2/device-wake.txt`) a picture change needs 0.1 s more of the processor, about 0.0007 mAh: every record of the photo memory is
+written twice, and the settings are read more carefully.
 
 **Not measured: every current.** The table is an estimate from the measured times and these assumptions (`tools/battery_estimate.py`; its inputs and everything it assumes stand in `battery-estimate.txt`):
 - deep sleep 39.18 µA: measured by the picpak-tesserae-client project on this board with its firmware, not by us with ours
 - processor 25 mA, light sleep 0.4 mA: typical chip values. Panel while refreshing: 5, 10 or 20 mA, a guess
 - 400 mAh usable of about 500 mAh; self-discharge ignored, so long times are too optimistic
 
-One change: 0.032 / 0.057 / 0.107 mAh at a panel current of 5 / 10 / 20 mA
+One change: 0.033 / 0.058 / 0.108 mAh at a panel current of 5 / 10 / 20 mA
 
 | Rotation | mAh per day at 5 / 10 / 20 mA | Days at 5 / 10 / 20 mA |
 |---|---|---|
 | Off | 0.94 / 0.94 / 0.94 | 425 / 425 / 425 |
 | Daily | 0.97 / 1.00 / 1.05 | 411 / 401 / 382 |
-| 6 h | 1.07 / 1.17 / 1.37 | 374 / 342 / 292 |
-| 4 h | 1.13 / 1.28 / 1.58 | 353 / 312 / 253 |
-| 2 h | 1.33 / 1.63 / 2.22 | 301 / 246 / 180 |
-| 1 h | 1.72 / 2.31 / 3.51 | 233 / 173 / 114 |
+| 6 h | 1.07 / 1.17 / 1.37 | 373 / 341 / 292 |
+| 4 h | 1.14 / 1.29 / 1.59 | 351 / 311 / 252 |
+| 2 h | 1.34 / 1.64 / 2.23 | 299 / 245 / 179 |
+| 1 h | 1.73 / 2.33 / 3.52 | 231 / 172 / 114 |
 
 Each button press costs about the same as one change.
 
@@ -159,8 +164,8 @@ Each button press costs about the same as one change.
 |---|---|---|
 | nobody presses any more, and something keeps it awake | 240 s, once | 1.7 |
 | one waking period, whatever happens in it (a drawing under way still ends) | 676 s, once | 5.1 |
-| the button is pressed all the time: the allowance | 1800 s, once | 12.5 |
-| ... and what grows again, as long as that goes on | 7200 s a day | 50.0 |
+| the button is pressed all the time: the allowance, processor and panel at work | 1800 s, once | 22.5 |
+| ... and what grows again, as long as that goes on | 7200 s a day | 90.0 |
 | a button contact that chatters without end, when the allowance is used up | 7 to 9 % of the time | 31 to 65 a day (story `chatter`, panel at 10 mA) |
 | the panel hangs at every drawing, until the frame gives up | 3 x 76 s, once | 2.9 |
 | all 404 places for photos have to be erased, 20 s at a time | about 125 s, once | 0.9 |

@@ -44,7 +44,7 @@ The table in `REPORT.md`, "Battery", has every path with its limit and its test.
 | Safe mode | no 4-minute limit in its loop | the same rules as the main loop. Story `crash` |
 | The chip's own loader | no limit | **still none**, nothing of ours runs then. The page checks whether the frame has started again and warns before it is closed. If a frame was left there, a line on the page names it, also after the next start of the page, until it is known to have started again. Until then it empties its battery. Tests: `clicks.mjs`, "waits" |
 
-**Energy:** the value 3.50 was wrong with these inputs, it is 3.51; the inputs are printed with the table now (`battery-estimate.txt`), and also what every limit allows at most. **No current has been measured, and "at least as good as the
+**Energy:** the value 3.50 was wrong with its inputs, it was 3.51; with the times that 1.3.0 needs on the real frame it is 3.52. The inputs are printed with the table now (`battery-estimate.txt`), and also what every limit allows at most. **No current has been measured, and "at least as good as the
 original" is not claimed**; the measurement is described in `NEEDS_JT.md`, item 6.
 
 ## 3. Claims
@@ -55,7 +55,7 @@ original" is not claimed**; the measurement is described in `NEEDS_JT.md`, item 
 | `USER_GUIDE.md` 53–63: progress of erasing | FIXED | says how far the frame gets by itself, in which steps, and when it waits; how to empty a frame before giving it away |
 | `USER_GUIDE.md` 112–117: interrupted installation and going back | FIXED | the promise names what it needs (the same copy, a charged battery), and what to do if the page refuses or speaks of a damaged note |
 | `FIX2_REPORT.md`: rows that need the exceptions S1 to S11 | FIXED | note on top, exception in every row concerned |
-| `REPORT.md`: 3.50 mAh a day | FIXED | 3.51, inputs logged |
+| `REPORT.md`: 3.50 mAh a day | FIXED | it was 3.51; now 3.52, measured again with 1.3.0, inputs logged |
 | `PROTOCOL.md` 63–71 and 79–85 | FIXED | deleting, lost list, repeated uploads and the rules of a round as they are now |
 | 1.2 → new version in the middle of a round: not proven | TESTED | `tests/migration.sh`, on the simulated board: 1.2.0 stops in the middle of a round and of erasing, 1.3.0 goes on with the same memory → `migration.txt`. On the real frame: 1.2.0 → 1.3.0 through the page, photos, order and settings kept byte for byte → `device-migration-120-130.txt` |
 | Evidence of a bench program called evidence of the release | FIXED | the tables say (bench) where it was one; `REPORT.md` separates what the real frame has shown from what only tests on this computer have |
