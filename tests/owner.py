@@ -2,14 +2,16 @@
 # SPDX-License-Identifier: MIT
 """The owner's photos and settings on the test unit: save them before tests that need an empty frame, and put them back afterwards.
 
-  owner.py save FOLDER       photos, their order, settings and time zone into a new folder that only this user can read; nothing on the frame changes
+  owner.py save FOLDER       photos, their order, settings and time zone into a new folder that only this user can read; nothing on the frame changes.
+                             FOLDER appears when the copy is complete and compared. If it is there already the frame has to be as it says
   owner.py empty FOLDER      delete the photos from the frame, but only if every one of them is in FOLDER
-  owner.py restore FOLDER    put everything back and compare every byte; can be repeated after an interruption
-  owner.py forget FOLDER     delete FOLDER, but only if the frame has everything that is in it
+  owner.py restore FOLDER    put everything back and compare every byte; can be repeated after an interruption. Photos on the frame that are not in FOLDER
+                             (a test that failed has left them, or somebody has put them there since) are moved to FOLDER/left first
+  owner.py forget FOLDER     delete FOLDER, but only if the frame has everything that is in it, and nothing is in FOLDER/left
 
 Titles, names and pictures are private: nothing of them is printed. Not restored, because the protocol has no way to say it: the numbers (ids) of the
 photos, and which of them have had their turn in the present round."""
-import json, os, sys, time, zlib
+import json, os, shutil, sys, time, zlib
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "tools")); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pp_session, ttycheck
@@ -19,8 +21,13 @@ META = ("crc", "taken", "added", "orientation", "flags", "title")
 def put(path, data):
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f: f.write(data); f.flush(); os.fsync(f.fileno())
 
+def picture(p, x):
+    b = p.read(x["id"])
+    if zlib.crc32(b) != x["crc"]: check(False, "photo %d cannot be read from the frame without errors" % x["id"])
+    return b
+
 def load(d):
-    check(os.stat(d).st_mode & 0o77 == 0, "the folder is private")
+    check(os.path.exists(os.path.join(d, "frame.json")) and os.stat(d).st_mode & 0o77 == 0, "the folder holds a complete copy, and only this user can read it")
     with open(os.path.join(d, "frame.json")) as f: j = json.load(f)
     pictures = []
     for k, x in enumerate(j["photos"]):
@@ -37,31 +44,48 @@ def on_frame(p, j, pictures):
     return here, found
 
 def save(p, i, d):
+    if os.path.exists(d):                                # never over the only copy
+        log("the folder is there already. If the frame has changed since then, its photos need another folder"); j, pictures = load(d); return compare(p, j, pictures)
     t = time.time()
     while i["erasing"] and time.time() - t < 400: time.sleep(1); i = p.info()          # deleted a moment ago
     check(i["store"] == "ok" and i["settings_ok"] and not i["erasing"], "photo memory and settings in order (version %s, build %s)" % (i["fw"], i["build"]))
-    photos = p.list(); os.mkdir(d, 0o700)
-    for k, x in enumerate(photos):
-        b = p.read(x["id"])
-        if zlib.crc32(b) != x["crc"]: check(False, "photo %d cannot be read from the frame without errors" % k)
-        put(os.path.join(d, "%03d.bin" % k), b)
+    photos, part = p.list(), d + ".part"
+    if os.path.exists(part): log("an earlier try was broken off"); shutil.rmtree(part)      # not a copy of anything: the frame has not been touched yet
+    os.mkdir(part, 0o700)
+    for k, x in enumerate(photos): put(os.path.join(part, "%03d.bin" % k), picture(p, x))
     shown = next((k for k, x in enumerate(photos) if x["id"] == i["shown"]), None)
-    put(os.path.join(d, "frame.json"), json.dumps({"mac": i["mac"], "fw": i["fw"], "build": i["build"], "saved": int(time.time()), "photos": [{m: x[m] for m in META} for x in photos],
+    put(os.path.join(part, "frame.json"), json.dumps({"mac": i["mac"], "fw": i["fw"], "build": i["build"], "saved": int(time.time()), "photos": [{m: x[m] for m in META} for x in photos],
         "shown": shown, "round": i.get("round"), "settings": {k: i[k] for k in SETTINGS}, "zone": i.get("zone")}).encode())
-    j, pictures = load(d); here, found = on_frame(p, j, pictures)
+    j, pictures = load(part); here, found = on_frame(p, j, pictures)
     check(p.list() == photos and len(found) == len(here) == len(photos), "%d photos, order, settings and time zone saved, every byte compared with the frame" % len(photos))
+    os.rename(part, d); f = os.open(os.path.dirname(d), os.O_RDONLY); os.fsync(f); os.close(f)
+
+def erased(p):
+    p.wait_idle(); t = time.time()
+    while p.info()["erasing"] and time.time() - t < 400: time.sleep(1)
+    check(not p.info()["erasing"], "what was deleted is erased")
 
 def empty(p, i, d):
     j, pictures = load(d); here, found = on_frame(p, j, pictures)
     check(len(found) == len(here), "all %d photos on the frame are in the folder" % len(here))
     if here: p.clear()
-    p.wait_idle(); t = time.time()
-    while p.info()["erasing"] and time.time() - t < 400: time.sleep(1)
-    check(p.list() == [] and not p.info()["erasing"], "the frame is empty")
+    erased(p); check(p.list() == [], "the frame is empty")
+
+def set_aside(p, d, left):
+    d = os.path.join(d, "left"); os.makedirs(d, 0o700, exist_ok=True)
+    for x in left:
+        b = p.read(x["id"]); crc = zlib.crc32(b); name = os.path.join(d, "%08x" % crc)       # a damaged one goes there as it is
+        if not os.path.exists(name + ".json"):           # it may be there already, if this was broken off, or if it was on the frame twice
+            if os.path.exists(name + ".bin"): os.unlink(name + ".bin")
+            put(name + ".bin", b); put(name + ".json", json.dumps(dict({m: x[m] for m in META}, damaged=crc != x["crc"])).encode())
+        p.delete(x["id"])
+    log("%d photos that are not in the folder were on the frame; they are in FOLDER/left now" % len(left)); erased(p)
 
 def restore(p, i, d):
     j, pictures = load(d); check(i["mac"] == j["mac"], "it is the same frame")
-    here, found = on_frame(p, j, pictures); check(len(found) == len(here), "nothing else is on the frame (%d of %d photos are there already)" % (len(here), len(j["photos"])))
+    here, found = on_frame(p, j, pictures); log("%d of %d photos are there already" % (len(found), len(j["photos"])))
+    left = [x for x in here if x["id"] not in found.values()]
+    if left: set_aside(p, d, left)
     for k, x in enumerate(j["photos"]):
         if k not in found: found[k] = p.upload(pictures[k], x["title"], taken=x["taken"], orientation=x["orientation"], flags=x["flags"], added=x["added"])
     order = [found[k] for k in range(len(j["photos"]))]
@@ -80,6 +104,7 @@ def compare(p, j, pictures):
 
 def forget(p, i, d):
     j, pictures = load(d); compare(p, j, pictures)
+    check(not os.path.exists(os.path.join(d, "left")), "nothing is in FOLDER/left. (Otherwise: look at it, and delete it by hand if nobody needs it)")
     for name in ["%03d.bin" % k for k in range(len(pictures))] + ["frame.json"]: os.unlink(os.path.join(d, name))
     os.rmdir(d); check(not os.path.exists(d), "the folder is gone; the frame has everything")
 

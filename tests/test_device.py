@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """device.py and owner.py with a frame in memory: what belongs to the owner comes back. No port is opened.
 usage: test_device.py [zone|owner]        TESTS=FOLDER: other versions of the scripts (tests/on_old_code.sh)"""
-import contextlib, io, os, sys, tempfile, types, zlib
+import contextlib, io, os, shutil, sys, tempfile, types, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools")); sys.path.insert(0, os.environ.get("TESTS", HERE))
 sys.modules.setdefault("serial", types.ModuleType("serial"))
@@ -59,6 +59,8 @@ def zone():
     o = part(Frame([330], tells_zone=False), lambda f: None); assert "UNVERIFIED" in o, "a time zone that nobody knows was called compared: " + o
     print("zone: put back and compared, with and without clock changes; a lost one is noticed, an unknown one is said to be unknown")
 
+def refuse(e): raise e
+
 def owner():
     import owner
     with tempfile.TemporaryDirectory(prefix="picpak-") as t, contextlib.redirect_stdout(io.StringIO()) as out:
@@ -69,19 +71,26 @@ def owner():
         def refused(job):
             try: job(p, p.info(), d)
             except (device.Failed, TimeoutError): return True
-        p.erasing = 3; owner.save(p, p.info(), d); assert not p.erasing                               # something was deleted a moment ago: it waits
+        real, p.read = p.read, lambda n: real(n) if n != 10 else refuse(TimeoutError("cable"))         # the cable comes off while it is being saved
+        assert refused(owner.save) and not os.path.exists(d), "a part of the photos looks like a copy of all"
+        p.read = real; p.erasing = 3; owner.save(p, p.info(), d); assert not p.erasing and not os.path.exists(d + ".part")      # something was deleted a moment ago: it waits
+        owner.save(p, p.info(), d)                                                                     # once more: everything is there already
         assert os.stat(d).st_mode & 0o777 == 0o700 and all(os.stat(os.path.join(d, x)).st_mode & 0o777 == 0o600 for x in os.listdir(d))
-        p.upload(os.urandom(30000), "new"); assert refused(owner.empty) and len(p.ph) == 7, "deleted a photo that was not saved"
+        p.upload(os.urandom(30000), "new"); assert refused(owner.empty) and refused(owner.save) and len(p.ph) == 7, "deleted a photo that was not saved, or called the old copy complete"
         p.ph.pop(); owner.empty(p, p.info(), d); assert not p.ph
         p.set.update(interval=0, name="test"); p.zone = [60, 1_900_000_000, 120]
         p.left = 3; assert refused(owner.restore) and len(p.ph) == 3                                # the cable comes off
-        p.left = None; owner.restore(p, p.info(), d)
+        p.left = None; left = [os.urandom(30000) for _ in range(3)]                                    # and meanwhile there are other photos on it: whose they are nobody knows
+        for b in left: p.upload(b, "of a test")
+        p.left = 1; assert refused(owner.restore); p.left = None; owner.restore(p, p.info(), d)
+        put = [open(os.path.join(d, "left", x), "rb").read() for x in os.listdir(os.path.join(d, "left")) if x.endswith(".bin")]; assert sorted(put) == sorted(left), "photos that were not in the folder are gone"
+        assert refused(owner.forget) and os.path.isdir(d); shutil.rmtree(os.path.join(d, "left"))
         assert [(dict(x[0], id=0), x[1]) for x in p.ph] == was and p.set == before and p.zone == [330] and p.shown == p.ph[2][0]["id"]
         good = p.ph[2]; p.ph[2] = (good[0], good[1][:-1] + bytes([good[1][-1] ^ 1]))
         assert refused(owner.forget) and os.path.isdir(d), "forgot the copy although a photo on the frame is damaged"
         p.ph[2] = good; owner.forget(p, p.info(), d); assert not os.path.exists(d)
     assert "tle" not in out.getvalue(), "a title was printed"
-    print("owner: saved, emptied, restored after an interruption, forgotten; nothing is deleted that is not safe elsewhere")
+    print("owner: saved, emptied, restored after an interruption, forgotten; nothing is deleted that is not safe elsewhere, and a save that was broken off is no copy")
 
 if __name__ == "__main__":
     jobs = {"zone": zone, "owner": owner}
