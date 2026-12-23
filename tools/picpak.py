@@ -50,6 +50,7 @@ class Picpak:
         # Leave both lines on, as the system opens the port. Switching DTR off first would leave RTS alone, which the
         # chip's USB block takes as "reset".
         self.s.dtr = self.s.rts = True
+        self.s.exclusive = True                          # two tests at once would answer each other
         self.s.open()
         import ttycheck
         ttycheck.verify(self.s.fileno())
