@@ -12,10 +12,12 @@ bool guard_settings(void);    // before settings_init. false = that is where the
 bool guard_boot(void);        // after settings_init; true = stay in safe mode
 void guard_adopt(void);       // once this version is confirmed (if it was already, guard_boot has done it): its name and count go into the storage
 version_t guard_version(void);                               // looks once more as long as it is not CONFIRMED
-// A new version is on trial until this has been called with everything in order: until then a reset returns to the previous
-// one. When something needed is broken it returns to the previous version by itself (does not come back then). When it cannot be
-// found out whether this version is on trial, it restarts after 10 seconds as after a crash; four times lead to safe mode.
-bool guard_confirm_update(health_t h, uint32_t up_ms, bool going_to_sleep);   // true = confirmed, now or earlier
+// To be called again and again until it says true: this version is confirmed, now or earlier. Until then it is on trial, and a reset returns to the
+// previous one. If everything has worked for half a second it stays. If not, it returns to the previous version by itself after 10 seconds (does not come back
+// then). When it cannot be found out whether this version is on trial, it restarts after 10 seconds as after a crash; four times lead to safe mode.
+bool guard_confirm_update(health_t h, uint32_t up_ms);
+void guard_give_up(health_t h) __attribute__((noreturn));    // this version cannot work at all: the same end at once
+void guard_retry(void);       // the owner has pressed the button: safe mode allows one normal start
 void guard_drawing(bool on);  // a picture change is running, begun and not yet recorded as ended: see BOOT_DRAWING
 void guard_healthy(void);     // the firmware has proven itself, see guard_proven: clears the crash count
 void guard_clear(void);       // leave safe mode at the next boot

@@ -38,11 +38,15 @@ void sleep_simulate(wake_t why);                     // bench only
 bool sleep_computer_likely(void);                    // at the start: is there a reason to wait for a computer?
 bool sleep_usb_line_held(void);                      // right now: does a computer or hub hold the data line low?
 sleep_info_t *sleep_info(void);
-void sleep_add_light(uint32_t ms);                   // light sleep during this waking period
 void sleep_add_draw(void);
+// Light sleep, for the time that the panel needs: until this pin is high, somebody presses the button, or a second has passed. USB drops out meanwhile.
+void sleep_light(int pin);
 uint64_t sleep_now_us(void);                         // clock that keeps running in deep sleep
 // due_us: when the timer is to wake the frame, 0 = the button alone. stuck: the button is held for good. in_order: out of normal operation, which
 // proves that this start has come to its proper end (guard_core.h). The panel is put to sleep first if it is not.
-// If the timer cannot be switched on, the button alone has to do; if the button cannot, the timer alone, within an hour. Returns only if neither can:
-// a frame that nothing could wake up is never put to sleep.
+// If one of the two cannot be switched on, a restart may put that right: it gets one, which counts as a crash. If it still cannot then, the button alone has to
+// do without the timer, or the timer alone, within an hour, without the button. Returns only if neither can:
+// a frame that nothing could wake up is never put to sleep. Then sleep_until_pressed is the last resort: light sleep takes ten times as much, 0.4 mA, but it
+// has a way of its own to wake up by the button.
 void sleep_enter(uint64_t due_us, bool stuck, bool in_order);
+void sleep_until_pressed(void);

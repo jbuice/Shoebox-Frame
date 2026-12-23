@@ -4,6 +4,7 @@
 #include "board.h"
 #include "clock_core.h"
 #include "epd.h"
+#include "input.h"
 #include "kept_core.h"
 #include "driver/gpio.h"
 #include "esp_attr.h"
@@ -25,6 +26,7 @@
 #include "soc/usb_serial_jtag_reg.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
 
@@ -107,7 +109,6 @@ wake_t sleep_wake_reason(void) { return s_why; }
 bool sleep_in_order(void) { return s_slept_in_order; }
 void sleep_simulate(wake_t why) { s_why = why; }
 sleep_info_t *sleep_info(void) { return &s_info; }
-void sleep_add_light(uint32_t ms) { s_light_ms += ms; }
 void sleep_add_draw(void) { s_draws++; }
 uint64_t sleep_now_us(void) { return esp_rtc_get_time_us() + K.fix_us; }
 
@@ -129,6 +130,44 @@ bool sleep_computer_likely(void)
 {
     if (bench_battery()) return false;
     return s_why == WAKE_RESET ? sleep_usb_line_held() : s_info.lines == 0;
+}
+
+static bool light(void)                         // false = the chip has refused to sleep
+{
+    int64_t t = esp_timer_get_time();
+    bool slept = !esp_light_sleep_start();
+    s_light_ms += (uint32_t)((esp_timer_get_time() - t) / 1000);
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+    return slept;
+}
+
+void sleep_light(int pin)
+{
+    // While the button is down the chip stays awake: somebody has to see how long, or three short presses look like a long one.
+    if (!input_idle()) { vTaskDelay(pdMS_TO_TICKS(10)); return; }
+    gpio_wakeup_enable(pin, GPIO_INTR_HIGH_LEVEL);
+    if (!input_button_stuck()) gpio_wakeup_enable(PIN_BUTTON, GPIO_INTR_LOW_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
+    esp_sleep_enable_timer_wakeup(1000000);
+    light();
+    gpio_wakeup_disable(PIN_BUTTON);
+    gpio_wakeup_disable(pin);
+    vTaskDelay(1);                              // let the idle task feed the watchdog
+}
+
+void sleep_until_pressed(void)
+{
+    for (bool free = false;;) {                 // first it has to be let go, if it is down now
+        bool down = gpio_get_level(PIN_BUTTON) == 0;
+        if (free && down) return;
+        free |= !down;
+        gpio_wakeup_enable(PIN_BUTTON, free ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
+        esp_sleep_enable_gpio_wakeup();
+        bench_last_chance();
+        if (light() && esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER)) return;      // only on the bench
+        esp_task_wdt_reset();
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
 }
 
 // It fails only if this program or its memory is damaged. Another try costs nothing.
@@ -164,6 +203,7 @@ void sleep_enter(uint64_t due_us, bool stuck, bool in_order)
     else if (timer) K.arm_fails = 0;
     KEPT_SEAL(K, SLEEP_MAGIC);
     s_info.arm_fails = K.arm_fails;
+    if (!s_info.wake_ok && K.arm_fails == 1) abort();
     if (!button && !timer) return;
     epd_pins_sleep();
     memmove(&s_info.log[1], &s_info.log[0], sizeof s_info.log - sizeof s_info.log[0]);

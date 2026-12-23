@@ -52,7 +52,9 @@ static bool host_now(void) { return !bench_battery() && transport_host_present()
 
 static void plan_keep(void)
 {
-    P.seen_us = sleep_now_us();
+    uint64_t now = sleep_now_us();
+    P.allow_ms = host_now() ? ALLOW_MOST_MS : allow_after_waking(P.allow_ms, now - P.seen_us);
+    P.seen_us = now;
     K.plan = P;
     KEPT_SEAL(K, PLAN_MAGIC);
 }
@@ -60,10 +62,17 @@ static void plan_keep(void)
 static bool plan_recall(void)
 {
     esp_reset_reason_t r = esp_reset_reason();
-    if (r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT || !KEPT_OK(K, PLAN_MAGIC)) return false;
-    P = K.plan;
-    if (r == ESP_RST_DEEPSLEEP) P.enough = false;
-    return plan_check(&P, sleep_now_us());
+    uint64_t now = sleep_now_us(), slept = 0;
+    bool ok = r != ESP_RST_POWERON && r != ESP_RST_BROWNOUT && KEPT_OK(K, PLAN_MAGIC);
+    if (ok) {
+        P = K.plan;
+        if (r == ESP_RST_DEEPSLEEP) { P.enough = false; slept = now > P.seen_us ? now - P.seen_us : 0; }
+        ok = plan_check(&P, now);
+    }
+    if (!ok) P = (plan_t){ .seen_us = now, .allow_ms = ALLOW_MOST_MS };
+    wake_t w = sleep_wake_reason();
+    P.allow_ms = allow_after_sleep(P.allow_ms, slept, w == WAKE_BUTTON || w == WAKE_RELEASE);
+    return ok;
 }
 
 bool app_safe_mode(void) { return s_safe; }
@@ -275,13 +284,16 @@ static void go_to_sleep(bool over)
     abort();
 }
 
-// Without a wake-up time, so that nothing but the button ends it. Then the normal start gets another try. Returns if nothing at all could wake it up.
+// Without a wake-up time, so that nothing but the button ends it. Then the normal start gets another try. Never returns.
 static void sleep_for_button(void)
 {
     P.wake_us = 0;
     P.stuck = false;
     plan_keep();
     sleep_enter(0, false, false);
+    sleep_until_pressed();                       // nothing could have ended a deep sleep
+    guard_retry();
+    esp_restart();
 }
 
 static void safe_mode(void)   // never returns; does not touch the photo store, and the panel only to switch it off
@@ -294,10 +306,8 @@ static void safe_mode(void)   // never returns; does not touch the photo store, 
         a.here = host_now();
         if (a.here) { a.host = a.now; seen = true; }
         a.expected = !a.here && host_wait(sleep_usb_line_held(), seen, a.now, a.now - a.host);
-        if (awake_why(&a) == SLEEP_NOW) {
-            sleep_for_button();
-            for (uint32_t t = up_ms(); !host_now() && up_ms() - t < 60000; vTaskDelay(pdMS_TO_TICKS(250))) esp_task_wdt_reset();     // reachable at least, and once more in a minute
-        } else transport_poll(commands_handle, transport_send, pdMS_TO_TICKS(50));
+        if (awake_why(&a) == SLEEP_NOW) sleep_for_button();
+        transport_poll(commands_handle, transport_send, pdMS_TO_TICKS(50));
     }
 }
 
@@ -312,10 +322,13 @@ void app_main(void)
     s_wake = sleep_wake_reason();
     bench_boot(&s_wake);
     sleep_simulate(s_wake);
-    // Nothing to do: a stuck button came free, or the timer fired early (after the clock was put right, or to look at a stuck button). Sleep on.
+    // Nothing to do: a stuck button came free, the timer fired early (after the clock was put right, or to look at a stuck button), or the button
+    // has been pressed far too often. Sleep on.
     if (s_wake == WAKE_RELEASE) P.stuck = false;
     bool early = s_wake == WAKE_TIMER && !bench_battery() && (!P.wake_us || P.wake_us > sleep_now_us() + 500000);
-    if (planned && (s_wake == WAKE_RELEASE || early)) {
+    bool too_much = s_wake == WAKE_BUTTON && P.allow_ms < ALLOW_NEED_MS && !sleep_computer_likely();
+    if (planned && (s_wake == WAKE_RELEASE || early || too_much)) {
+        if (too_much) input_flash();
         plan_keep();
         sleep_enter(P.wake_us, P.stuck, sleep_in_order());
         abort();
@@ -336,8 +349,7 @@ void app_main(void)
     health.store = store_init() == ST_OK;
     health.tasks = display_init() & input_init(s_wake == WAKE_BUTTON, P.stuck);
     if (!health.tasks || !health.usb) {          // cannot work at all: back to the previous version, or count it as a crash
-        guard_confirm_update(health, up_ms(), true);
-        abort();
+        guard_give_up(health);
     }
 
     if (s_wake == WAKE_RESET) {
@@ -400,7 +412,7 @@ void app_main(void)
         }
         health.store = store_works();
         health.settings = settings_ok();
-        if (!s_confirmed) s_confirmed = guard_confirm_update(health, up_ms(), false);
+        if (!s_confirmed) s_confirmed = guard_confirm_update(health, up_ms());
         if (s_confirmed) { guard_adopt(); store_allow(true); }
         if (s_confirmed && guard_proven(false, host, up_ms(), s_show.running)) guard_healthy();
         if (!s_started) look_back();
@@ -423,7 +435,7 @@ void app_main(void)
             if (s_show.rq == RQ_NONE) P.planned = false;           // nothing to change
         }
         if (s_show.rq == RQ_NONE) s_wanted = false;
-        awake_t a = { .now = up_ms(), .host = last_host, .press = last_press, .here = host, .expected = waiting };
+        awake_t a = { .now = up_ms(), .host = last_host, .press = last_press, .here = host, .expected = waiting, .spent = !P.allow_ms };
         bool over = awake_over(&a), by_itself = !P.enough && !show_gave_up(&s_show);
         bool may_draw = ready && !over && !s_show.running && (s_wanted || by_itself) && (host || s_show.failures < SHOW_TRIES);
         if (may_draw) show_settle(&s_show);
@@ -435,10 +447,7 @@ void app_main(void)
         a.recording = s_show.running && !a.drawing && a.now - s_over_ms < AWAKE_RECORD_MS;
         a.button = presses || (listening ? !input_idle() : input_button_down());        // a press nobody has looked at yet is something to do
         a.to_draw = may_draw && s_show.rq != RQ_NONE && (s_wanted || !P.enough);
-        if (awake_why(&a) == SLEEP_NOW) {
-            // Nothing else to do for a version on trial: decide now. It stays and goes on, or does not come back.
-            if (!s_confirmed) s_confirmed = guard_confirm_update(health, up_ms(), true);
-            else if (listening || over) go_to_sleep(over);
-        }
+        // A version on trial does not sleep before it is decided whether it stays: that takes half a second, or ten if something is wrong.
+        if (s_confirmed && (listening || over) && awake_why(&a) == SLEEP_NOW) go_to_sleep(over);
     }
 }

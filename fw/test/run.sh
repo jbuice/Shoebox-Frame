@@ -14,6 +14,7 @@ for seed in 1 2 3 4 5 6 7 8; do job $O/round $seed 4000; done
 job run $O/faults test_faults.c ../main/store_core.c ../main/proto_core.c
 job run $O/proto test_proto.c ../main/proto_core.c
 job run $O/rules test_rules.c
+job run $O/awake test_awake.c ../main/show_core.c ../main/store_core.c ../main/proto_core.c
 job run $O/health -Wno-unused-parameter -Istubs test_health.c
 job run $O/sched test_schedule.c
 job run $O/clock test_clock.c

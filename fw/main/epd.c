@@ -16,7 +16,6 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
-#include "esp_sleep.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -115,19 +114,8 @@ static esp_err_t wait_ready(const char *what, uint32_t timeout_ms, const volatil
     int64_t t0 = esp_timer_get_time();
     bool ok;
     while (!(ok = ready()) && esp_timer_get_time() - t0 < (int64_t)timeout_ms * 1000) {
-        if (low_power && *low_power) {
-            gpio_wakeup_enable(PIN_EPD_BUSY, GPIO_INTR_HIGH_LEVEL);
-            esp_sleep_enable_gpio_wakeup();
-            esp_sleep_enable_timer_wakeup(1000000);
-            int64_t t = esp_timer_get_time();
-            esp_light_sleep_start();
-            sleep_add_light((uint32_t)((esp_timer_get_time() - t) / 1000));
-            esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-            gpio_wakeup_disable(PIN_EPD_BUSY);
-            vTaskDelay(1);   // let the idle task feed the watchdog
-        } else {
-            vTaskDelay(pdMS_TO_TICKS(10));
-        }
+        if (low_power && *low_power) sleep_light(PIN_EPD_BUSY);
+        else vTaskDelay(pdMS_TO_TICKS(10));
     }
     uint32_t ms = (uint32_t)((esp_timer_get_time() - t0) / 1000);
     if (took_ms) *took_ms = ms;

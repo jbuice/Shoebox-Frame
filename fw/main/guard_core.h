@@ -32,14 +32,17 @@ static inline bool guard_proven(bool slept_in_order, bool host, uint32_t up_ms, 
 
 // An update counts as good only when everything works that is needed to repair a bad one, and to keep the photos.
 typedef struct { bool store, settings, tasks, usb; } health_t;
-#define TRIAL_MIN_MS 500     // this long everything has to work before a new version is kept
-#define TRIAL_MAX_MS 10000   // after this it goes back
+#define TRIAL_MIN_MS 500     // for so long everything has to work without a break before a new version is kept. It stays awake for that, whatever else there is to do
+#define TRIAL_CHECKS 10      // ... and is looked at so often in this time
+#define TRIAL_MAX_MS 10000   // if it has not come to that by then, it goes back
 typedef enum { UPDATE_KEEP, UPDATE_WAIT, UPDATE_GO_BACK } update_t;
-static inline update_t update_decide(health_t h, uint32_t up_ms, bool going_to_sleep)
+typedef struct { uint32_t since_ms, checks; } trial_t;       // the present time without a fault: when it began, and how often that was seen. {0} at the start
+static inline update_t update_decide(trial_t *t, health_t h, uint32_t up_ms)
 {
-    if (up_ms < TRIAL_MIN_MS && !going_to_sleep) return UPDATE_WAIT;
-    if (h.store && h.settings && h.tasks && h.usb) return UPDATE_KEEP;
-    return up_ms > TRIAL_MAX_MS || going_to_sleep ? UPDATE_GO_BACK : UPDATE_WAIT;
+    if (!(h.store && h.settings && h.tasks && h.usb)) t->checks = 0;
+    else if (!t->checks++) t->since_ms = up_ms;
+    if (t->checks >= TRIAL_CHECKS && up_ms - t->since_ms >= TRIAL_MIN_MS) return UPDATE_KEEP;
+    return up_ms > TRIAL_MAX_MS ? UPDATE_GO_BACK : UPDATE_WAIT;
 }
 
 // What the loader's records say about the running version. UNKNOWN = they cannot be read, or say something that a running version

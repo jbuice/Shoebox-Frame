@@ -20,6 +20,7 @@ static uint8_t s_count;
 static version_t s_version;
 static int s_ram;                              // this program's count in R before this start, -1 = nothing is known there
 static guard_reason_t s_why;
+static trial_t s_trial;
 static bool s_early, s_leave, s_stored;        // guard_early has counted this start; see guard_settings; the storage has the count too, and gets every change
 
 static uint32_t app_id(void) { char sha[17] = ""; esp_app_get_elf_sha256(sha, sizeof sha); return kept_sum(sha, sizeof sha); }
@@ -84,15 +85,17 @@ bool guard_boot(void)
     return safe;
 }
 
-void guard_clear(void)
+static void set_count(uint8_t n)
 {
-    s_ram = 0;                                 // also for a guard_adopt still to come
+    s_ram = n;                                 // also for a guard_adopt still to come
     s_why = BOOT_NORMAL;
-    if (!s_count) return;
-    s_count = 0;
+    if (s_count == n) return;
+    s_count = n;
     keep(R.at);
     if (s_stored) cfg_set("crashes", &s_count, 1);
 }
+void guard_clear(void) { set_count(0); }
+void guard_retry(void) { set_count(guard_decide(s_count, BOOT_POWER_ON).count); }
 
 void guard_drawing(bool on) { keep(on ? AT_DRAWING : 0); }
 
@@ -107,35 +110,32 @@ version_t guard_version(void)
     return s_version = st == ESP_OTA_IMG_VALID ? VERSION_CONFIRMED : st == ESP_OTA_IMG_PENDING_VERIFY || st == ESP_OTA_IMG_NEW ? VERSION_TRIAL : VERSION_UNKNOWN;
 }
 
-bool guard_confirm_update(health_t h, uint32_t up_ms, bool going_to_sleep)
+void guard_give_up(health_t h)
 {
-    bool last = up_ms > TRIAL_MAX_MS || going_to_sleep;
-    switch (guard_version()) {
-    case VERSION_CONFIRMED: settings_allow(true); return true;
-    case VERSION_UNKNOWN:
-        if (last) { ESP_LOGE("guard", "cannot find out whether this version is on trial: restarting"); abort(); }
-        return false;
-    case VERSION_TRIAL: break;
-    }
-    update_t what = update_decide(h, up_ms, going_to_sleep);
-    // Before it stays, the storage must take something new and give it back.
-    if (what == UPDATE_KEEP && !settings_prove()) {
-        h.settings = false;
-        what = update_decide(h, up_ms, going_to_sleep);
-    }
-    if (what == UPDATE_WAIT) return false;
+    if (guard_version() != VERSION_TRIAL) { ESP_LOGE("guard", "cannot find out whether this version is on trial, or it cannot work: restarting"); abort(); }
+    ESP_LOGE("guard", "store %d settings %d tasks %d usb %d: going back to the previous version", h.store, h.settings, h.tasks, h.usb);
+    esp_ota_mark_app_invalid_rollback_and_reboot();            // returns only if there is no previous version, or on an error:
+    abort();                                                   // then the loader decides, and the crash count leads to safe mode
+}
+
+bool guard_confirm_update(health_t h, uint32_t up_ms)
+{
+    version_t v = guard_version();
+    if (v == VERSION_CONFIRMED) { settings_allow(true); return true; }
+    update_t what = v == VERSION_TRIAL ? update_decide(&s_trial, h, up_ms) : up_ms > TRIAL_MAX_MS ? UPDATE_GO_BACK : UPDATE_WAIT;
     if (what == UPDATE_KEEP) {
-        if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK && guard_version() == VERSION_CONFIRMED) {
+        // Before it stays, the storage must take something new and give it back.
+        if (settings_prove() && esp_ota_mark_app_valid_cancel_rollback() == ESP_OK && guard_version() == VERSION_CONFIRMED) {
             ESP_LOGI("guard", "update confirmed");
             settings_allow(true);
             return true;
         }
-        ESP_LOGE("guard", "confirming the update failed");
-        if (!last) return false;                               // once more in the next round
+        ESP_LOGE("guard", "the settings storage or the loader's record did not keep what was written");
+        s_trial = (trial_t){ 0 };                              // once more after another half second, until the time is up
+        if (up_ms > TRIAL_MAX_MS) what = UPDATE_GO_BACK;
     }
-    ESP_LOGE("guard", "store %d settings %d tasks %d usb %d: going back to the previous version", h.store, h.settings, h.tasks, h.usb);
-    esp_ota_mark_app_invalid_rollback_and_reboot();            // returns only if there is no previous version, or on an error:
-    abort();                                                   // then the loader decides, and the crash count leads to safe mode
+    if (what == UPDATE_GO_BACK) guard_give_up(h);
+    return false;
 }
 
 void guard_healthy(void) { guard_clear(); }
