@@ -1,0 +1,99 @@
+# 2026-12-23T01:48:49Z commit efb5e37: going back from version 1.0's layout, interrupted on purpose, then completed
+$ ppflash.mjs restore-stock BACKUP --cut 0x400000:0.5
+MAC checked: AA:BB:CC:DD:EE:FF · ours · v1
+  0 %  16.2 s
+  4 %  27.5 s
+  6 %  37.6 s
+  RESET while 0x400000 is written (0.5), 38.3 s
+  stopped as intended (The frame does not answer.)
+---- start-up log
+ESP-ROM:esp32c3-api1-20210207
+Build:Feb  7 2021
+rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+Saved PC:0x40389258
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+invalid header: 0xffffff7f
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fcd5820,len:0x113c
+load:0x403cbf10,len:0x9e8
+load:0x403ce710,len:0x2fdc
+entry 0x403cbf10
+I (80) cpu_start: Unicore app
+I (88) cpu_start: Pro cpu start user code
+I (88) cpu_start: cpu freq: 160000000 Hz
+I (88) app_init: Application information:
+I (89) app_init: Project name:     picpak_family
+I (89) app_init: App version:      1.1.0
+I (89) app_init: ELF file SHA256:  0c9cd33ae...
+I (89) app_init: ESP-IDF:          v5.5.7
+I (89) efuse_init: Min chip rev:     v0.3
+I (89) efuse_init: Max chip rev:     v1.99 
+I (89) efuse_init: Chip rev:         v0.4
+I (89) heap_init: Initializing. RAM available for dynamic allocation:
+I (90) heap_init: At 3FC96BE0 len 00029420 (165 KiB): RAM
+I (90) heap_init: At 3FCC0000 len 0001C710 (113 KiB): Retention RAM
+I (90) heap_init: At 3FCDC710 len 00002950 (10 KiB): Retention RAM
+I (90) heap_init: At 50000214 len 00001DC4 (7 KiB): RTCRAM
+I (91) spi_flash: detected chip: mxic
+W (91) spi_flash: Detected flash size > 16 MB, but access beyond 16 MB is not supported for this flash model yet.
+I (91) spi_flash: flash io: dio
+W (91) spi_flash: Detected size(32768k) larger than the size in the binary image header(16384k). Using the size in the binary image header.
+I (92) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+I (92) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+I (92) main_task: Started on CPU0
+I (92) main_task: Calling app_main()
+I (97) app: PICPAK family firmware 1.1.0, start by reset
+I (138) store: 0 photos, 404 slots, 308 to erase
+I (145) imu: motion sensor id 6a: off
+----
+USB and loader reachable: {"kind":"ours","layout":"v1","records":[{"sector":0,"seq":3,"state":2,"slot":0},{"sector":1,"seq":2,"state":2,"slot":1}]}
+exit 0
+
+$ ppflash.mjs restore-stock BACKUP --stay   (the same command again, to the end)
+MAC checked: AA:BB:CC:DD:EE:FF · ours · v1
+  4 %  12.9 s
+  6 %  23.0 s
+  9 %  33.2 s
+  14 %  44.3 s
+  19 %  60.8 s
+  25 %  77.3 s
+  30 %  93.9 s
+  35 %  110.3 s
+  40 %  126.8 s
+  46 %  143.4 s
+  51 %  159.9 s
+  56 %  176.3 s
+  62 %  192.9 s
+  67 %  214.8 s
+  71 %  224.8 s
+  75 %  241.1 s
+  79 %  251.1 s
+  88 %  263.0 s
+  100 %  322.4 s
+restore-stock done, 322.4 s
+exit 0
+$ ppflash.mjs compare BACKUP --stay
+MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+IDENTICAL, all 16 MiB 56.8 s
+compare done, 56.8 s
+exit 0

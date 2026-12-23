@@ -31,10 +31,12 @@
 <section id="tab-frame" hidden>
   <div class="row"><h2 id="frame-title">On the frame</h2><span class="grow"></span><button id="show-next">Show next photo</button><button id="clear" class="danger">Delete all…</button></div>
   <p class="hint">The frame shows the photos in this order. Drag them, or use the arrows, to change it.</p>
+  <p class="hint" id="erasing" hidden></p>
   <div id="gallery" class="grid"></div>
 </section>
 <section id="tab-settings" hidden>
   <h2>Settings</h2>
+  <div id="settings-broken" class="card" hidden><p>The settings on the frame cannot be read, so it uses the usual ones. Nothing was deleted.</p><button id="settings-reset" class="danger">Reset the settings…</button></div>
   <form id="settings" class="card">
     <label class="field"><span>Name of this frame</span><input name="name" maxlength="31" placeholder="For example: Grandma's kitchen"></label>
     <fieldset><legend>Show the next photo by itself</legend>
@@ -49,6 +51,7 @@
     <label><input type="checkbox" name="shuffle"> Mix the photos (random order)</label>
     <label><input type="checkbox" name="battery_mark"> Show a small battery sign on the photo when the battery is low</label>
     <div class="row"><button class="primary" type="submit">Save settings</button><button type="button" id="show-info">Show the info page on the frame</button></div>
+    <p class="hint" id="frame-id"></p>
   </form>
   <div class="card"><fieldset><legend>Upright photos: which side of the frame is up when it stands on its short side?</legend>
     <label><input type="radio" name="side" value="1"> The right side</label><label><input type="radio" name="side" value="3"> The left side</label></fieldset>
@@ -60,8 +63,8 @@
     <div class="row" id="sw-start"><button id="sw-check" class="primary">Check the frame</button></div>
     <div id="sw-stock" hidden>
       <h3>Step 1: Keep a copy of the original software</h3>
-      <p>This frame still has its original software. Save a copy first. It is the only way back, and every frame needs its own copy.</p>
-      <div class="row"><button id="sw-backup" class="primary">Save a copy…</button><label class="button">I already have the copy of this frame…<input id="sw-have" type="file" accept=".bin" hidden></label></div>
+      <p>This frame still has its original software. Save a copy first. It is the only complete way back, and every frame needs its own copy.</p>
+      <div class="row"><button id="sw-backup" class="primary">Save a copy…</button><button id="sw-again" hidden>Save the copy again…</button><label class="button">I already have the copy of this frame…<input id="sw-have" type="file" accept=".bin" hidden></label></div>
       <h3>Step 2: Install the new software</h3>
       <p>Photos that are on the frame now will be gone, and the frame no longer works with its phone app.</p>
       <div class="row"><button id="sw-install" class="primary" disabled>Install</button><button id="sw-leave">Stop here, change nothing</button></div>
@@ -74,7 +77,8 @@
     <p>You need the copy that was saved from <b>this</b> frame. All photos on the frame will be gone.</p>
     <label class="button">Choose the copy…<input id="sw-restore" type="file" accept=".bin" hidden></label></details>
   <details class="card"><summary>About this page</summary><p id="about"></p>
-    <p>Everything happens on this computer. This page has no connection to the internet, and neither has the frame.</p><pre id="licences"></pre></details>
+    <p>Everything happens on this computer. This page has no connection to the internet, and neither has the frame.</p>
+    <p>The part of the frame software that draws on the screen comes from the open-picpak project and is under the Mozilla Public License 2.0. Its exact source text is in this page: <button data-save="src-epd-c" data-name="epd.c">Save epd.c</button> <button data-save="src-epd-h" data-name="epd.h">Save epd.h</button></p><pre id="licences"></pre></details>
 </section>
 </main>
 
@@ -83,7 +87,7 @@
   <button id="clear-queue">Clear list</button><button id="send" class="primary big">Send to the frame</button></footer>
 
 <dialog id="editor"><div class="edit">
-  <div class="stage"><canvas id="preview" tabindex="0" aria-label="Preview. Drag to move the photo, use the mouse wheel to zoom."></canvas><p class="hint">This is exactly how the frame will show it, with the edge of its case. Drag to move, mouse wheel to zoom.</p></div>
+  <div class="stage"><canvas id="preview" tabindex="0" aria-label="Preview. Drag to move the photo, use the mouse wheel to zoom."></canvas><p class="hint">This is how the frame will show it, with the edge of its case. Only a small battery sign may be added in a corner when the battery is low. Drag to move, mouse wheel to zoom.</p></div>
   <div class="tools">
     <div class="seg" role="group" aria-label="Shape"><button data-shape="landscape"><i class="box"></i> Wide</button><button data-shape="portrait"><i class="box up"></i> Upright</button></div>
     <div class="seg" role="group" aria-label="Fit"><button data-fit="0">Fill the frame</button><button data-fit="1">Whole photo</button></div>

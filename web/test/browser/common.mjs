@@ -3,8 +3,11 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
+import { existsSync } from 'node:fs';
 import { bridge } from '../../../tools/serialport.mjs';
 const { chromium } = createRequire((process.env.PLAYWRIGHT_DIR || os.homedir() + '/esp/pw') + '/x.js')('playwright');
+// Chromium's system libraries, unpacked without administrator rights (docs/DEVELOPER.md); not needed where they are installed
+const lib = os.homedir() + '/esp/debs/root/usr/lib/x86_64-linux-gnu', LIBS = existsSync(lib) ? { LD_LIBRARY_PATH: [lib, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':') } : {};
 export const at = f => fileURLToPath(new URL(f, import.meta.url));
 export const fixture = f => at('../fixtures/' + f);
 const t0 = Date.now();
@@ -12,7 +15,7 @@ export const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1).p
 export const check = (ok, what) => { log(ok ? 'ok  ' : 'FAIL', what); if (!ok) throw new Error(what); };
 
 export async function openPage(init, opts = {}) {
-  const browser = await chromium.launch(), context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...opts }), page = await context.newPage();
+  const browser = await chromium.launch({ env: { ...process.env, ...LIBS } }), context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...opts }), page = await context.newPage();
   const requests = [], errors = [];
   page.on('request', r => { if (!/^(data|blob):/.test(r.url())) requests.push(r.url()); });
   page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error' || process.env.VERBOSE) { log('console', m.type(), m.text().slice(0, 300)); if (m.type() === 'error') errors.push(m.text()); } });

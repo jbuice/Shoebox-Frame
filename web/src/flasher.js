@@ -30,6 +30,17 @@ class EventTransport extends Transport {
     if (this._buf.length) return Promise.resolve(true);
     return new Promise(resolve => { const t = setTimeout(() => { this._wake = null; resolve(false); }, ms); this._wake = () => { clearTimeout(t); resolve(true); }; });
   }
+  /** The library keeps its hold on the port when a write fails, and then waits for itself forever. */
+  async write(data) {
+    if (!this.device.writable) throw new ESPError('The frame was disconnected.'); const w = this.device.writable.getWriter();
+    try { await w.write(this.slipWriter(data)); } finally { w.releaseLock(); }
+  }
+  /** Never waits longer than two seconds, whatever state the port is in. */
+  async disconnect() {
+    const d = this.device; try { await Promise.race([this.reader?.cancel(), sleep(1000)]); } catch { /* gone */ }
+    for (let i = 0; i < 20 && (d.readable?.locked || d.writable?.locked); i++) await sleep(50);
+    try { await d.close(); } finally { this.reader = undefined; }
+  }
   /** One SLIP packet. */
   async read(timeout) {
     const out = []; let open = false, esc = false;
@@ -179,15 +190,21 @@ export class Flasher {
     return out;
   }
 
+  /** Is `image` a good copy of exactly the original software that is on this frame now? Reads only. */
+  async matches(image) {
+    const copy = await verifyCopy(image, this.mac), now = this.records[0];
+    if (this.kind !== 'stock' || this.layout !== 'stock') throw new Error('This frame does not have its original software. Nothing was changed.');
+    if (!now || now.state === NEW || now.state === PENDING) throw new Error('The original software has not finished an update of its own. Let the frame start once, wait a minute, then try again. Nothing was changed.');
+    for (const [o, n] of [[0, TABLE], [TABLE, SECTOR], [SLOTS[now.slot], SLOT_SIZE]])
+      if (await this.sum(o, n) !== md5(image.subarray(o, o + n))) throw new Error('The copy does not match the software that is on the frame now. Save a new copy first. Nothing was changed.');
+    return copy;
+  }
   /** First installation. `image`: the saved copy, read back from where it was saved. The original program stays in its half and
    *  starts again by itself if ours does not prove itself. */
   async install(image, progress = () => {}) {
     const { manifest: m, files } = this.pkg, app = files[m.app.file];
     if (this.kind !== 'stock' || this.layout !== 'stock') throw new Error('This frame does not have its original software. Nothing was changed.');
-    const copy = await verifyCopy(image, this.mac), now = this.records[0];
-    if (!now || now.state === NEW || now.state === PENDING) throw new Error('The original software has not finished an update of its own. Let the frame start once, wait a minute, then try again. Nothing was changed.');
-    for (const [o, n] of [[0, TABLE], [TABLE, SECTOR], [SLOTS[now.slot], SLOT_SIZE]])
-      if (await this.sum(o, n) !== md5(image.subarray(o, o + n))) throw new Error('The copy does not match the software that is on the frame now. Save a new copy first. Nothing was changed.');
+    const copy = await this.matches(image), now = this.records[0];
     const slot = 1 - now.slot; this._fits(app);
     this.zones = [[RECEIPT, SECTOR], [CFG, CFG_SIZE], [SLOTS[slot], SLOT_SIZE], [OTADATA + (1 - now.sector) * SECTOR, SECTOR]];
     await this.write(RECEIPT, makeReceipt({ mac: this.mac, sha256: copy.sha256, size: FLASH_LIMIT, original: copy.version, installed: m.version, at: Math.floor(Date.now() / 1000) }));

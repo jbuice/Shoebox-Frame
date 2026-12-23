@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+// Slow work off the main thread, one job at a time. A job that takes too long or crashes ends with its worker; the next one gets
+// a new worker. Nothing slow is ever repeated on the main thread: the page must stay usable whatever the file is.
+export class Jobs {
+  /** start() -> a new Worker that answers { ready: true } once it can work */
+  constructor(start, { ready = 20000, heic = 60000, faces = 20000 } = {}) { this.start = start; this.limits = { ready, heic, faces }; this.last = Promise.resolve(); this.n = 0; }
+  _worker() {
+    if (this.worker) return this.worker;
+    const w = this.start(), me = this.worker = { w, wait: null };
+    const end = e => { if (this.worker === me) this.worker = null; w.terminate(); me.dead = e; me.wait?.no(e); me.wait = null; };
+    me.end = end; w.onerror = e => { e.preventDefault?.(); end(new Error('The photo could not be processed.')); }; w.onmessageerror = () => end(new Error('The photo could not be processed.'));
+    w.onmessage = ({ data: m }) => { const j = me.wait; if (!j || m.id !== j.id) return; me.wait = null; m.error ? j.no(new Error(m.error)) : j.yes(m.ok); };
+    return me;
+  }
+  _wait(me, id, ms, send) {
+    return new Promise((yes, no) => {
+      if (me.dead) return no(me.dead); const t = setTimeout(() => me.end(new Error('This took too long and was stopped.')), ms);
+      me.wait = { id, yes: v => { clearTimeout(t); yes(v); }, no: e => { clearTimeout(t); no(e); } }; send?.();
+    });
+  }
+  run(m, transfer = []) {
+    const job = this.last.then(async () => {
+      const me = this._worker(); if (!me.ready) { await this._wait(me, 0, this.limits.ready); me.ready = true; }
+      const id = ++this.n; return this._wait(me, id, this.limits[m.type], () => me.w.postMessage({ ...m, id }, transfer));
+    });
+    this.last = job.catch(() => {}); return job;
+  }
+  async heic(file) { try { return await this.run({ type: 'heic', file }, [file.buffer]); } catch (e) { throw new Error('This iPhone photo could not be opened (' + e.message + ').'); } }
+  faces(rgba, w, h) { return this.run({ type: 'faces', rgba, w, h }); }
+}

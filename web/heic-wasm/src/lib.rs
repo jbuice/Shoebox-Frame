@@ -2,6 +2,9 @@
 //! C-style WebAssembly exports around the `heifer` HEIC decoder. No imports, no network, no threads.
 use std::cell::RefCell;
 
+/// The largest iPhone photos have 48.8 million pixels. The page checks this before (web/src/sniff.js); a wrong header ends here.
+const MAX_PIXELS: u64 = 50_000_000;
+
 #[derive(Default)]
 struct Out { w: u32, h: u32, rgba: Vec<u8>, err: Vec<u8> }
 
@@ -25,7 +28,7 @@ pub extern "C" fn heic_input(len: usize) -> *mut u8 {
 #[no_mangle]
 pub extern "C" fn heic_decode() -> u32 {
     let bytes = INPUT.with(|i| std::mem::take(&mut *i.borrow_mut()));
-    let opts = heifer::Options { max_threads: 1, max_pixels: 120_000_000 };
+    let opts = heifer::Options { max_threads: 1, max_pixels: MAX_PIXELS };
     // Colour-managed first; fall back to raw code values for files heifer cannot colour-convert.
     let res = heifer::decode_srgb_rgba8(&bytes, &opts).or_else(|_| heifer::decode_rgba8(&bytes, &opts));
     OUT.with(|o| {

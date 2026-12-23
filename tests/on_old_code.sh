@@ -32,6 +32,17 @@ installer() {
     expect "${names[$i]}" "python3 -I tests/reason.py $T/i$i.old; grep -qE '^# tests [1-9]' $T/i$i.old && exit \$(cat $T/i$i.orc)" "cat $T/i$i.new; grep -qE '^# tests [1-9]' $T/i$i.new && exit \$(cat $T/i$i.nrc)"
   done
 }
-for part in "${@:-firmware installer}"; do for p in $part; do echo "== $p"; $p; done; done
+page() {
+  local names=("B1 the save dialog fails" "B1 the browser blocks the download" "B1 a file that only looks like a copy" "B2 unplugged while the question is open" "B2 delete all, while" "B2 not an ESP32-C3" "B2 what is remembered" "B2 an unknown frame") i=0 pids=()
+  git show $OLD:web/picpak.html > "$T/old.html"
+  for name in "${names[@]}"; do
+    while [ "$(jobs -rp | wc -l)" -ge 6 ]; do wait -n; done
+    ( PAGE="$T/old.html" timeout 100 node web/test/browser/installer.mjs "$name" > "$T/p$i.old" 2>&1; echo $? > "$T/p$i.orc"; timeout 100 node web/test/browser/installer.mjs "$name" > "$T/p$i.new" 2>&1; echo $? > "$T/p$i.nrc" ) & i=$((i + 1))
+  done; wait
+  for ((i = 0; i < ${#names[@]}; i++)); do
+    expect "${names[$i]}" "sed -n 's/^ *[0-9.]* FAIL /REASON /p; s/^FAILED [^:]*: /REASON /p' $T/p$i.old; exit \$(cat $T/p$i.orc)" "cat $T/p$i.new; exit \$(cat $T/p$i.nrc)"
+  done
+}
+for part in "${@:-firmware installer page}"; do for p in $part; do echo "== $p"; $p; done; done
 [ $bad = 0 ] && echo "AS EXPECTED: the tests catch the old code" || echo "NOT AS EXPECTED"
 exit $bad

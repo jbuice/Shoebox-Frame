@@ -114,7 +114,7 @@ export class FrameClient {
     }
   }
   async _end(end) {
-    for (let tries = 0; ; tries++) try { return await this.request(C.END, end, 15000); } catch (e) { if (!(e instanceof NoAnswer) || !end || tries === 2) throw e; }
+    for (let tries = 0; ; tries++) try { return await this.request(C.END, end, end ? 6000 : 15000); } catch (e) { if (!(e instanceof NoAnswer) || !end || tries === 2) throw e; }
   }
   async list() {
     const out = [];

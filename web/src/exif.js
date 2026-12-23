@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: MIT
-// When was the photo taken? Looks for the EXIF block of JPEG, HEIC, WebP or PNG files. Returns unix seconds (local time) or 0.
-export function takenDate(bytes) {
-  const lim = Math.min(bytes.length - 20, 4 << 20);
-  for (let i = 0; i < lim; i++) {
-    const le = bytes[i] === 0x49 && bytes[i + 1] === 0x49 && bytes[i + 2] === 42 && bytes[i + 3] === 0;
-    const be = bytes[i] === 0x4D && bytes[i + 1] === 0x4D && bytes[i + 2] === 0 && bytes[i + 3] === 42;
-    if (le || be) { const t = readTiff(bytes.subarray(i, i + 65536), le); if (t) return t; }
-  }
-  return 0;
+// When was the photo taken? Reads the camera's notes (EXIF) at the place sniff.js found. Returns unix seconds (local time) or 0.
+import { sniff } from './sniff.js';
+export function takenDate(bytes, at = sniff(bytes)?.exif ?? -1) {
+  if (at < 0 || at + 20 > bytes.length) return 0;
+  const b = bytes.subarray(at, at + 65536), le = b[0] === 0x49 && b[1] === 0x49 && b[2] === 42 && b[3] === 0;
+  return le || (b[0] === 0x4D && b[1] === 0x4D && b[2] === 0 && b[3] === 42) ? readTiff(b, le) : 0;
 }
 function readTiff(b, le) {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const dir = (off, want) => {
     if (off + 2 > b.length) return {};
-    const out = {}, n = v.getUint16(off, le);
+    const out = {}, n = Math.min(500, v.getUint16(off, le));
     for (let i = 0, e = off + 2; i < n && e + 12 <= b.length; i++, e += 12) { const tag = v.getUint16(e, le); if (want.includes(tag)) out[tag] = v.getUint32(e + 8, le); }
     return out;
   };

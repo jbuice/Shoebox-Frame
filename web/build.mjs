@@ -12,16 +12,18 @@ const bundle = async f => (await build({ entryPoints: [at(f)], bundle: true, wri
 const [ui, worker] = await Promise.all(['src/ui.js', 'src/worker.js'].map(bundle));
 
 const manifest = JSON.parse(text(FW + 'manifest.json')), fw = {};
-for (const k of ['bootloader', 'partition_table', 'app']) {
+for (const k of ['app']) {
   fw[k] = readFileSync(at(FW + manifest[k].file));
   if (sha(fw[k]) !== manifest[k].sha256) throw new Error('firmware file does not match its manifest: ' + manifest[k].file);
 }
-const licences = [text('../LICENSE'), text('../THIRD_PARTY.md'), text('node_modules/pako/LICENSE'), text('node_modules/atob-lite/LICENSE.md'), text('../licenses/Apache-2.0.txt'), text('../licenses/MPL-2.0.txt')].join('\n\n' + '-'.repeat(60) + '\n\n');
+const licences = [text('../LICENSE'), text('../THIRD_PARTY.md'), text('../licenses/NOTICES.txt'), text('../licenses/Apache-2.0.txt'), text('../licenses/MPL-2.0.txt')].join('\n\n' + '-'.repeat(60) + '\n\n');
 
 const safe = s => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--'), block = (id, s) => `<script type="text/plain" id="${id}">${s}</script>`, b64 = b => b.toString('base64');
 const script = safe(ui);
 const data = [block('worker-js', safe(worker)), block('heic-wasm', b64(readFileSync(at('assets/heic.wasm')))), block('face-weights', b64(readFileSync(at('assets/yunet.bin')))), block('fw-manifest', JSON.stringify(manifest)),
-  block('fw-build', manifest.app.build), ...Object.keys(fw).map(k => block('fw-' + k, b64(fw[k]))), block('licence-text', licences.replace(/<\/script/gi, ''))].join('\n');
+  ...Object.keys(fw).map(k => block('fw-' + k, b64(fw[k]))), block('licence-text', licences.replace(/<\/script/gi, '')),
+  // The files under the Mozilla Public License, exactly as compiled into the program above (MPL 2.0, section 3.2)
+  ...['c', 'h'].map(x => { const t = text('../fw/main/epd.' + x); if (/<\/script|<!--/i.test(t)) throw new Error('cannot embed epd.' + x); return block('src-epd-' + x, t); })].join('\n');
 // Only this script may run, and there is no way to load or send anything.
 const csp = `default-src 'none'; script-src 'sha256-${sha(script, 'base64')}' 'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'`;
 const fill = { CSP: csp, STYLE: text('src/style.css'), DATA: data, SCRIPT: script };

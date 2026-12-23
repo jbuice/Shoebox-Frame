@@ -31,11 +31,7 @@ export function turnBox(b, w, h, rot) {
 /** Fill-the-frame crop. With faces: all of them in view if possible, otherwise the biggest ones; heads slightly above the middle. */
 export function autoCrop(iw, ih, tw, th, faces = []) {
   const crop = { cx: 0.5, cy: 0.5, zoom: 1, fit: false };
-  if (!faces.length) {
-    // People and things mostly stand in the upper part of tall pictures.
-    if (ih / iw > th / tw * 1.15) crop.cy = 0.42;
-    return settle(iw, ih, tw, th, crop);
-  }
+  if (!faces.length) return settle(iw, ih, tw, th, crop);      // the middle
   const { w, h } = cropRect(iw, ih, tw, th, crop);
   const big = Math.max(...faces.map(f => f.w * f.h));
   const list = faces.filter(f => f.w * f.h > big * 0.12).sort((a, b) => b.w * b.h - a.w * a.h);   // ignore people far behind

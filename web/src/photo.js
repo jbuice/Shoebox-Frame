@@ -2,7 +2,7 @@
 // One photo in the queue: loading, cropping, and turning it into the frame's 30,000 bytes.
 import { INK, adjust, dither, pack, uprightSize, BLACK, WHITE, YELLOW, RED } from './pixels.js';
 import { autoCrop, bestShape, cropRect, turnBox, turnedSize } from './crop.js';
-import { isHeic } from './heic.js';
+import { checkPicture, LIMITS } from './sniff.js';
 import { takenDate } from './exif.js';
 
 export const BORDERS = [['White', WHITE], ['Black', BLACK], ['Yellow', YELLOW], ['Red', RED]];
@@ -11,24 +11,27 @@ const KEEP = 2400;           // longest side kept in memory; enough for a 5x zoo
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
+/** The browser's own decoder cannot be stopped, but waiting for it can. */
+const inTime = p => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('Opening this photo took too long.'), { late: true })), 30000); })]).finally(() => clearTimeout(t)); };
+
 /** Reads an image file. `jobs` runs slow work: jobs.heic(bytes), jobs.faces(rgba, w, h). */
 export async function loadPhoto(file, jobs) {
-  if (file.size > 150e6) throw new Error('This file is too big to be a photo.');
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (file.size > LIMITS.bytes) throw new Error('This file is too big to be a photo.');
+  const bytes = new Uint8Array(await file.arrayBuffer()), kind = checkPicture(bytes);
   let src;
-  if (isHeic(bytes)) {
+  if (kind.type === 'heic') {
     const p = await jobs.heic(bytes.slice());
     src = await createImageBitmap(new ImageData(p.data, p.width, p.height));
   } else {
-    try { src = await createImageBitmap(new Blob([bytes], { type: file.type }), { imageOrientation: 'from-image' }); }
-    catch { throw new Error('This file is not a photo that can be opened here (JPEG, PNG, WebP or HEIC).'); }
+    try { src = await inTime(createImageBitmap(new Blob([bytes], { type: 'image/' + kind.type }), { imageOrientation: 'from-image' })); }
+    catch (e) { throw e.late ? e : new Error('This photo is damaged and cannot be opened.'); }
   }
   const k = Math.min(1, KEEP / Math.max(src.width, src.height)), w = Math.max(1, Math.round(src.width * k)), h = Math.max(1, Math.round(src.height * k));
   const c = canvas(w, h), g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);             // transparent pictures get a white background
   g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h); src.close();
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); if (!blob) throw new Error('There is not enough memory for this photo.');
-  const p = { name: file.name.replace(/\.[^.]*$/, ''), taken: takenDate(bytes) || Math.floor((file.lastModified || 0) / 1000), src: null, blob, w, h, faces: [], rot: 0, border: WHITE, look: { ...LOOK } };
+  const p = { name: file.name.replace(/\.[^.]*$/, ''), taken: takenDate(bytes, kind.exif) || Math.floor((file.lastModified || 0) / 1000), src: null, blob, w, h, faces: [], rot: 0, border: WHITE, look: { ...LOOK } };
   try { p.faces = await findFacesIn(c, jobs); } catch { /* cropping works without faces */ }
   p.shape = bestShape(w, h);
   recrop(p);

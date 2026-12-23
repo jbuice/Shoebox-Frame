@@ -51,7 +51,7 @@ export class Cut extends Error {}
 /** Flash as the chip's ROM writes it: the whole area is erased first, then filled. Power fails after `left` steps. */
 export class SimFlash {
   constructor(image) { this.b = Buffer.from(image); this.left = Infinity; this.steps = []; }
-  _step(what, o) { this.steps.push([what, o]); if (--this.left < 0) { if (what === 'erase') this.b.fill(0xA5, o + 100, o + 1500); throw new Cut(`power lost: ${what} at 0x${o.toString(16)}`); } }
+  _step(what, o) { this.steps.push([what, o]); if (this.steps.length === this.alarm) this.ring(); if (--this.left < 0) { if (what === 'erase') this.b.fill(0xA5, o + 100, o + 1500); throw new Cut(`power lost: ${what} at 0x${o.toString(16)}`); } }
   write(at, data) {
     if (at % S) throw new Error('not at a sector'); const n = Math.ceil(data.length / S);
     for (let i = 0; i < n; i++) { this._step('erase', at + i * S); this.b.fill(0xFF, at + i * S, at + (i + 1) * S); }

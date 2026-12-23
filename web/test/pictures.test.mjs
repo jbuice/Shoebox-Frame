@@ -3,7 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { isHeic, decodeHeic } from '../src/heic.js';
+import { decodeHeic } from '../src/heic.js';
+import { sniff, checkPicture, LIMITS } from '../src/sniff.js';
+import { Jobs } from '../src/jobs.js';
 import { takenDate } from '../src/exif.js';
 import { findFaces, loadWeights } from '../src/faces.js';
 import { cropRect, settle, autoCrop, turnBox, bestShape, turnedSize } from '../src/crop.js';
@@ -13,7 +15,7 @@ const ref = JSON.parse(new TextDecoder().decode(F('heic_ref.json')));
 
 test('HEIC equals the libheif result, rotation property included', async () => {
   for (const n of ['plain', 'turned']) {
-    assert.ok(isHeic(F(n + '.heic')));
+    assert.equal(sniff(F(n + '.heic')).type, 'heic');
     const p = await decodeHeic(F(n + '.heic'), wasm), r = ref[n];
     assert.deepEqual([p.width, p.height], [r.w, r.h]);
     const sw = r.w / 20; let worst = 0, total = 0;
@@ -26,13 +28,49 @@ test('HEIC equals the libheif result, rotation property included', async () => {
 });
 test('damaged HEIC files give an error, not a crash', async () => {
   const f = F('plain.heic'); let failed = 0;
-  assert.ok(!isHeic(F('dated.jpg')) && !isHeic(new Uint8Array(3)));
   for (let k = 0; k < 60; k++) {
     const b = Uint8Array.from(k % 3 ? f : f.subarray(0, 200 + k * 180)); for (let i = 0; i < 12; i++) b[(k * 7919 + i * 104729) % b.length] ^= 1 << (i & 7);
-    try { const r = await decodeHeic(b, wasm); assert.equal(r.data.length, r.width * r.height * 4); } catch (e) { failed++; assert.ok(e instanceof Error); }
+    let r = null; try { r = await decodeHeic(b, wasm); } catch (e) { failed++; assert.ok(e instanceof Error); }
+    if (r) assert.equal(r.data.length, r.width * r.height * 4);
   }
   assert.ok(failed > 5);
   assert.equal((await decodeHeic(f, wasm)).width, 320);
+});
+const u16 = n => [n >> 8 & 255, n & 255], u32 = n => [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255], pad = a => Uint8Array.from([...a, ...new Array(40).fill(0)]), T = s => [...s].map(c => c.charCodeAt(0));
+const png = (w, h) => pad([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, ...u32(13), ...T('IHDR'), ...u32(w), ...u32(h), 8, 6]);
+const jpeg = (w, h) => pad([0xFF, 0xD8, 0xFF, 0xE0, ...u16(4), 0, 0, 0xFF, 0xC2, ...u16(11), 8, ...u16(h), ...u16(w), 1, 0, 0, 0]);
+const webp = (w, h) => pad([...T('RIFF'), 0, 0, 0, 0, ...T('WEBPVP8X'), 10, 0, 0, 0, 0, 0, 0, 0, (w - 1) & 255, (w - 1) >> 8 & 255, (w - 1) >> 16, (h - 1) & 255, (h - 1) >> 8 & 255, (h - 1) >> 16]);
+const heic = (w, h) => { const box = (t, ...b) => [...u32(b.length + 8), ...T(t), ...b]; return pad([...box('ftyp', ...T('heic'), 0, 0, 0, 0, ...T('mif1')), ...box('meta', 0, 0, 0, 0, ...box('iprp', ...box('ipco', ...box('ispe', 0, 0, 0, 0, ...u32(512), ...u32(512)), ...box('ispe', 0, 0, 0, 0, ...u32(w), ...u32(h)))))]); };
+test('M7 the size is known before anything is decoded, and too big is refused', () => {
+  for (const [n, w, h] of [['plain.png'], ['plain.webp'], ['plain.heic', 320, 200], ['dated.jpg'], ['turned.jpg'], ['face.png']]) { const p = checkPicture(F(n)); assert.ok(p.w > 50 && p.h > 50); if (w) assert.deepEqual([p.w, p.h], [w, h], n + ` ${p.w}x${p.h}`); }
+  for (const make of [png, jpeg, webp, heic]) {
+    const p = sniff(make(8064, 6048)); assert.deepEqual([p.w, p.h], [8064, 6048], p.type); assert.ok(checkPicture(make(8064, 6048)));      // the largest iPhone photo
+    assert.throws(() => checkPicture(make(16000, 12000)), /192 megapixels/); assert.throws(() => checkPicture(make(65000, 10)), /too big/); if (make === png || make === jpeg) assert.throws(() => checkPicture(make(0, 100)), /damaged/);
+  }
+  assert.throws(() => checkPicture(png(0xFFFFFFFF, 0xFFFFFFFF)), /too big/); assert.ok(LIMITS.pixels * 4 <= 256e6);
+  for (const t of ['GIF89a', 'BM', '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>', '\x00\x00\x01\x00']) assert.throws(() => checkPicture(pad(T(t))), /cannot|can be opened here/);
+  assert.throws(() => checkPicture(new Uint8Array(3)), /can be opened here/);
+});
+test('M7 damaged files: bounded work, never an unexpected error', () => {
+  const t = Date.now(), big = new Uint8Array(20 << 20);
+  for (const n of ['plain.png', 'plain.webp', 'plain.heic', 'turned.heic', 'dated.jpg']) for (let k = 0; k < 400; k++) { const b = F(n).slice(0, k % 2 ? undefined : 30 + k * 9); for (let i = 0; i < 6; i++) b[(k * 7919 + i * 131) % Math.min(b.length, 600)] ^= 1 << (k + i & 7); sniff(b); takenDate(b); }
+  // 20 MB full of false beginnings of camera notes: the reviewed version tried to read a list at each of a million places
+  for (let i = 0; i < big.length; i++) big[i] = [0x49, 0x49, 42, 0, 8, 0, 0, 0, 0xFF, 0xFF][i % 10]; big.set(png(300, 300)); assert.equal(takenDate(big), 0); big.set(heic(300, 300)); takenDate(big); big.set(jpeg(300, 300)); assert.equal(takenDate(big), 0);
+  assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`);
+});
+test('M7 a wrong size in the header does not reach the page, and the decoder can never take more than 1 GiB', async () => {
+  const f = F('plain.heic').slice(), v = new DataView(f.buffer); let n = 0; for (let i = 0; i + 16 < f.length; i++) if (String.fromCharCode(...f.subarray(i, i + 4)) === 'ispe') { v.setUint32(i + 8, 9000); v.setUint32(i + 12, 9000); n++; }
+  assert.ok(n); const r = await decodeHeic(f, wasm).catch(() => null); if (r) assert.deepEqual([r.width, r.height, r.data.length], [320, 200, 256000]); assert.equal(WebAssembly.Module.imports(wasm).length, 0);
+  const { exports: x } = await WebAssembly.instantiate(wasm, {}); assert.throws(() => x.memory.grow(16384), RangeError);
+});
+test('M7 slow jobs: ready first, one at a time, stopped when they hang, then a new worker', async () => {
+  let made = 0, killed = 0, early = 0;
+  const start = () => { made++; const w = { up: false, terminate() { killed++; w.gone = true; }, postMessage(m) { if (!w.up) early++; if (w.busy) early++; w.busy = true; if (m.rgba === 'hang') return; if (m.rgba === 'crash') { setTimeout(() => w.onerror({})); return; } setTimeout(() => { w.busy = false; w.gone || w.onmessage({ data: m.rgba === 'bad' ? { id: m.id, error: 'broken' } : { id: m.id, ok: m.rgba } }); }, 5); } };
+    setTimeout(() => { w.up = true; w.onmessage({ data: { id: 0, ok: true } }); }, 20); return w; };
+  const j = new Jobs(start, { ready: 200, faces: 60 }), r = await Promise.allSettled(['a', 'b', 'bad', 'hang', 'c', 'crash', 'd'].map(x => j.faces(x, 1, 1)));
+  assert.deepEqual(r.map(x => x.value ?? x.reason.message), ['a', 'b', 'broken', 'This took too long and was stopped.', 'c', 'The photo could not be processed.', 'd']);
+  assert.equal(early, 0, 'a job was sent before the worker was ready, or two at once'); assert.equal(made, 3); assert.equal(killed, 2);
+  const never = new Jobs(() => ({ terminate() {}, postMessage() {} }), { ready: 30 }); await assert.rejects(never.faces('x', 1, 1), /too long/);
 });
 test('date taken', () => {
   const want = new Date(2024, 11, 24, 18, 30, 15) / 1000;
@@ -56,6 +94,7 @@ test('crop: always inside the picture, right shape', () => {
   }
   const fit = cropRect(1000, 200, 400, 300, { fit: true }); const k = 400 / fit.w; assert.ok(Math.abs(-fit.x * k - 10) < 1e-9 && Math.abs((1000 - fit.x) * k - 390) < 1e-9 && fit.y < 0 && Math.abs(fit.w / fit.h - 4 / 3) < 1e-9);   // whole photo inside the part that the case leaves free
 });
+test('N1 without faces the crop is in the middle', () => { for (const [w, h] of [[1000, 4000], [3000, 4000], [4000, 1000]]) for (const f of [[400, 300], [300, 400]]) { const c = autoCrop(w, h, ...f); assert.equal(c.cx, 0.5); assert.equal(c.cy, 0.5); } });
 test('automatic crop keeps faces in view', () => {
   const inView = (r, f) => f.x >= r.x && f.y >= r.y && f.x + f.w <= r.x + r.w && f.y + f.h <= r.y + r.h;
   const one = [{ x: 300, y: 200, w: 400, h: 500 }], r = cropRect(3000, 4000, 400, 300, autoCrop(3000, 4000, 400, 300, one)); assert.ok(inView(r, one[0]));
