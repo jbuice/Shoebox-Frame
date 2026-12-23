@@ -121,6 +121,7 @@ typedef struct {
     int last_slot;
     int alloc_slot;                       // the upload that was begun and not decided yet, -1 = none ...
     st_upload_t alloc;                    // ... and what it will be
+    uint32_t adopted;                     // the photo of an upload that was cut off: found complete at this start, and no record says so yet. 0 = none
     uint32_t id[ST_MAX_SLOTS];            // per slot, 0 = no photo
     uint8_t state[ST_MAX_SLOTS];          // slot_state_t
     uint8_t mark[ST_MAX_SLOTS];           // M_* in store_core.c, not stored
@@ -155,7 +156,7 @@ st_err_t st_mount(store_t *s, const st_flash_t *f);                  // reads on
 st_err_t st_start_over(store_t *s, const st_flash_t *f);
 st_err_t st_add(store_t *s, const st_meta_t *meta, const uint8_t *frame, uint32_t *id_out);
 // The photo that an earlier upload with the same tx, crc and time has already stored; 0 with *err = ST_OK: surely none. *err = ST_ERR_UNSURE: a photo
-// whose header cannot be read may be the one.
+// whose header cannot be read may be the one. "Yes" holds for good: if no record says so yet, one is written before the answer.
 uint32_t st_find_upload(store_t *s, uint16_t tx, uint32_t crc, uint32_t added, st_err_t *err);
 // To be called when an upload begins: photos that are on the frame already cannot be this one, so an unreadable one among them leaves no
 // doubt. Holds until the next st_add. If the question is about another upload than the running one, set s->begun = 0 before asking.
