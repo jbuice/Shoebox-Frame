@@ -18,7 +18,7 @@ bench=; for o in "$@"; do case $o in -DPICPAK_BENCH*) bench=1 ;; esac; done
 for f in "$MAIN"/*.c; do
   n=$(basename "$f" .c); [ "$n" = bench ] && [ -z "$bench" ] && continue
   as=; [ "$n" = proto_core ] && as=-Dcrc32_update=crc32_shipped                               # ../fast_crc.c takes its place
-  job limited gcc -std=gnu11 $S -Wall -Wno-unused-parameter -include "$T/inc/esp_attr.h" $I -I"$MAIN" "$@" $as -c "$f" -o "$T/fw_$n.o"
+  job limited gcc -std=gnu11 $S -Wall -Werror=implicit-function-declaration -Wno-unused-parameter -include "$T/inc/esp_attr.h" $I -I"$MAIN" "$@" $as -c "$f" -o "$T/fw_$n.o"
 done
 job limited gcc -std=gnu11 $S -Wall -Wextra -Werror -c ../fast_crc.c -o "$T/fast_crc.o"
 job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I "$@" -DFW_VERSION="\"$(cat "$MAIN/../version.txt")\"" -c board.c -o "$T/board.o"

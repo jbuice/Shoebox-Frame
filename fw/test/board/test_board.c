@@ -294,6 +294,21 @@ static void trial(int k)
     else EXPECT(k != 1 && k != 8 && k != 12, "confirmed although %s", WHAT[k]);
     if (!k) EXPECT(!back, "a new version without any fault went back");
 }
+// The power failed while the loader, or the new version itself, wrote the record of the trial. Its state is something that nobody ever writes, or nothing at all, and the loader
+// starts this version again and again. It has to prove itself, and then the record is in order; if it cannot, it has to go back.
+static void torn(int part)
+{
+    static const int STATE[] = { ESP_OTA_IMG_UNDEFINED, 5, 0x401, 0x7FFF0002 };
+    const int fault = part % 2, state = STATE[part / 2];
+    begin(3, "interval=3600\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now");
+    uint32_t before = crc_of_all();
+    W->ota = state; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
+    if (fault) { W->cfg_from = W->now; W->cfg_to = W->now + 2 * HOUR; }
+    run_until_asleep(W->now + 60 * SEC, W->now + DAY); sound();
+    SAID("  its record has the state %#x, %-32s %s\n", (unsigned)state, fault ? "the settings cannot be read" : "nothing else is wrong", W->ota == ESP_OTA_IMG_VALID ? "confirmed" : W->ota == ESP_OTA_IMG_INVALID ? "goes back" : "stays like that for ever");
+    EXPECT(W->ota == (fault ? ESP_OTA_IMG_INVALID : ESP_OTA_IMG_VALID), "a version with a torn record %s", fault ? "does not go back, although it cannot work" : "never proves itself, although it works");
+    if (fault) EXPECT(crc_of_all() == before, "it went back, but has changed photos or settings");
+}
 
 // S5: a computer sends every command there is, right after the start of a version that is not confirmed: on trial (the settings cannot be read, so it stays that way
 // for ten seconds), or one that cannot find out whether it is on trial. Whatever may change something is refused, and not one byte of photos and settings changes.
@@ -303,7 +318,7 @@ static void ask_everything(void)
     if (W->now < ALONE) { load(); return; }
     if (W->step == 1000) return;
     W->step = 1000;
-    EXPECT(shows(W->ota == ESP_OTA_IMG_PENDING_VERIFY ? "\"update\":\"trial\"" : "\"update\":\"unknown\""), "it should not be confirmed: %.*s", answer_len, answer);
+    EXPECT(shows(!W->no_records ? "\"update\":\"trial\"" : "\"update\":\"unknown\""), "it should not be confirmed: %.*s", answer_len, answer);
     uint8_t id[80] = { 1 }, begin_[21] = { 0 }, clock[12] = { 0 }; wr32(begin_, 30000); wr32(clock, 1800000000);
     const struct { uint8_t type; const void *payload; int len; const char *what; } DO[] = {
         { 0x52, "RESET-SETTINGS", 14, "SETTINGS_RESET" }, { 0x10, begin_, 21, "UPLOAD_BEGIN" }, { 0x30, id, 4, "DELETE" }, { 0x31, id, 4, "REORDER" }, { 0x32, "ERASE-ALL-PHOTOS", 16, "CLEAR" },
@@ -323,7 +338,7 @@ static void refused(int part)
 {
     begin(3, "interval=3600\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now");
     uint32_t before = crc_of_all();
-    W->ota = part ? ESP_OTA_IMG_UNDEFINED : ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
+    W->no_records = part; W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
     W->cfg_from = W->now; W->cfg_to = W->now + HOUR; plug(W->now, W->now + 9 * SEC, COMPUTER); computer = ask_everything;
     run(W->now + 9 * SEC); sound();
     EXPECT(W->step == 1000, "the frame did not answer");
@@ -456,7 +471,7 @@ static void update(int part)
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 11 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 },
-    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "refused", refused, 2 },
+    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "torn", torn, 8 }, { "refused", refused, 2 },
     { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 }, { "calm", calm, 1 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 200

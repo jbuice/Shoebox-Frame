@@ -309,8 +309,9 @@ uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *b, uint32_t n) { return c
 // ---- loader records, in the simplest form ----
 
 const esp_partition_t *esp_ota_get_running_partition(void) { static const esp_partition_t p = { .label = "ota_0" }; return &p; }
-esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { (void)p; *st = (esp_ota_img_states_t)W->ota; return ESP_OK; }
-esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) { work(36000); W->ota = ESP_OTA_IMG_VALID; return ESP_OK; }
+const esp_partition_t *esp_ota_get_boot_partition(void) { return W->no_records ? NULL : esp_ota_get_running_partition(); }
+esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { (void)p; if (W->no_records) return ESP_FAIL; *st = (esp_ota_img_states_t)W->ota; return ESP_OK; }
+esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) { if (W->no_records) return ESP_FAIL; work(36000); W->ota = ESP_OTA_IMG_VALID; return ESP_OK; }
 esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { W->ota = ESP_OTA_IMG_INVALID; end_of_start(END_GO_BACK); }
 
 // ---- the panel, at its pins and its bus ----
