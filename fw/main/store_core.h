@@ -16,7 +16,7 @@
 // changed until the owner has everything deleted (st_start_over).
 //
 // The first record ever, and the first one after an older version, goes into all pairs before the change is reported as done: from then on the rule above holds.
-// A sector that fails twice in a row takes its pair out of use, and the others are filled anew.
+// A sector that has failed is remembered. If it does not take the next record that is meant for it either, its pair is out of use, and the others are filled anew.
 //
 // Nothing is ever taken for free space because it cannot be read or makes no sense. Slots are
 //   BLANK        found blank after erasing
@@ -111,7 +111,7 @@ typedef struct {
     bool ready;                           // false: not mounted, every operation is refused
     bool suspect;                         // the last record may or may not have been written: mount again before anything else
     bool stale;                           // memory knows something harmless that the newest record does not (see st_scrub_step)
-    bool first;                           // there was no index, or an old one: nothing of ours has been written yet
+    bool first;                           // there was no index, or one of version 1.0 or 1.1: nothing of ours has been written yet
     bool shuffle;                         // the order in which rounds are made up
     uint16_t slots, count;
     uint16_t to_scrub;                    // slots that still have to be erased
@@ -124,7 +124,8 @@ typedef struct {
     uint32_t id[ST_MAX_SLOTS];            // per slot, 0 = no photo
     uint8_t state[ST_MAX_SLOTS];          // slot_state_t
     uint8_t mark[ST_MAX_SLOTS];           // M_* in store_core.c, not stored
-    uint8_t miss[ST_MAX_SLOTS];           // occasions on which the picture could not be read; for alloc_slot: starts that could not tell whether it is complete
+    uint8_t miss[ST_MAX_SLOTS];           // occasions on which the picture could not be read; for alloc_slot: starts that could not tell whether it is complete;
+                                          // for other DIRTY slots: 1 = it could not be erased
     uint16_t order[ST_MAX_SLOTS];         // viewing order: slot numbers, count entries
     uint16_t round[ST_MAX_SLOTS];         // the same slots in the order of this round: `seen` that have had their turn, then the rest
     uint16_t seen;
