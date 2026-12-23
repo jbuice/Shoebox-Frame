@@ -20,4 +20,5 @@ job run $O/sched test_schedule.c
 job run $O/clock test_clock.c
 job python3 -I test_radio_check.py
 job python3 ../../tests/test_device.py          # the scripts for the real frame, with a frame in memory
+job python3 ../../tests/test_port.py            # its port: one program at a time, and only the right device
 jobs_done && echo "ALL HOST TESTS PASSED"

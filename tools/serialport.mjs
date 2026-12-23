@@ -9,7 +9,9 @@ import os from 'node:os';
 export function bridge(onEvent) {
   const py = spawn(process.env.PY || os.homedir() + '/.local/share/espenv/bin/python', [fileURLToPath(new URL('bridge.py', import.meta.url))], { stdio: ['pipe', 'pipe', 'inherit'] }), open = new Map(); let n = 0;
   createInterface({ input: py.stdout }).on('line', l => { const m = JSON.parse(l); if (m.event) return onEvent(m); const j = open.get(m.id); open.delete(m.id); m.error ? j.no(new Error(m.error)) : j.yes(m.ok); });
-  return { call: (op, more = {}) => new Promise((yes, no) => { open.set(++n, { yes, no }); py.stdin.write(JSON.stringify({ id: n, op, ...more }) + '\n'); }), stop: () => py.kill() };
+  let gone = null; const end = why => { gone ??= new Error('bridge.py has ended: ' + why); for (const j of open.values()) j.no(gone); open.clear(); };       // nobody waits for it forever
+  py.on('error', e => end(e.message)); py.on('exit', (code, signal) => end(signal || 'exit code ' + code)); py.stdin.on('error', () => {});
+  return { call: (op, more = {}) => new Promise((yes, no) => { if (gone) return no(gone); open.set(++n, { yes, no }); py.stdin.write(JSON.stringify({ id: n, op, ...more }) + '\n'); }), stop: () => py.kill() };
 }
 export class BridgePort extends EventTarget {
   constructor() { super(); this.readable = this.writable = null; this.bridge = bridge(m => { try { if (m.event === 'data') { this.tap?.(Buffer.from(m.data, 'base64')); this.ctl.enqueue(new Uint8Array(Buffer.from(m.data, 'base64'))); } else { const c = this.ctl; this.readable = this.writable = null; c.error(new Error('The device has been lost.')); } } catch { /* closed */ } }); }

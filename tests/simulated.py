@@ -60,7 +60,7 @@ time.time, time.sleep = lambda: START + now / 1e6, pause
 sys.modules["serial"] = types.SimpleNamespace(Serial=Serial, SerialException=OSError)
 import ttycheck
 ttycheck.find = lambda mac=None: "simulated" if ask("p")[0] else None
-ttycheck.verify = lambda *a: None
+ttycheck.verify = ttycheck.hold = lambda *a: None
 # the simulated build number, and a program file that has it
 program = os.path.join(tmp.name, "program.bin")
 with open(program, "wb") as f: f.write(bytes(0xB0) + bytes.fromhex("0123456789abcdef") + bytes(24))
