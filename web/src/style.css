@@ -27,6 +27,7 @@ body.dragging #drop { border-color: var(--go); background: #fdf1ee; }
 .item canvas { max-width: 100%; max-height: 100%; box-shadow: 0 1px 5px #0003; }
 .item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .item .row { gap: 6px; } .item .row button { padding: 6px 10px; }
 .item .state { color: var(--soft); font-size: .92rem; min-height: 1.3em; } .item .state.ok { color: var(--good); } .item .state.bad { color: var(--bad); }
+#queue[inert] .row { opacity: .45; } #complaints .notice { margin: 12px 0; }
 .item.showing { outline: 3px solid var(--good); } .item.over { outline: 3px dashed var(--go); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .row.end { margin-top: 14px; } .grow { flex: 1; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 24px; margin-bottom: 18px; max-width: 760px; }

@@ -106,7 +106,14 @@ static bool cut_test(int op, long cut)
     return finished;
 }
 
-#define RECORD (64 + 3648)       // what a whole index record takes: erasing counts as 64
+#define COPY (64 + 4044)         // what one copy of an index record takes: erasing counts as 64
+#define PICTURE (2 * COPY)       // the first record, twice, comes before the picture
+static long to_border(int op, long cut)      // how far is it to the next border between two steps, in either direction?
+{
+    long at[] = { 0, 64, COPY, COPY + 64, PICTURE, PICTURE + (op ? 520 : ST_FRAME_BYTES), PICTURE + ST_FRAME_BYTES + 100 }, best = 1000000;
+    for (unsigned i = 0; i < sizeof at / sizeof at[0]; i++) if (labs(cut - at[i]) < best) best = labs(cut - at[i]);
+    return best;
+}
 static void power_cuts(int first, int last)
 {
     int runs = 0;
@@ -115,8 +122,9 @@ static void power_cuts(int first, int last)
         for (;; runs++) {
             if (cut_test(op, cut)) break;
             // every byte near the borders between the steps, coarser inside the picture and inside a record
-            long at = cut - RECORD;                                      // the first record comes before the picture
-            cut += op == 0 && at > 200 && at < 29800 ? 997 : at < -200 || at > 30600 ? 7 : 1;
+            bool inside = op == 0 && cut > PICTURE && cut < PICTURE + ST_FRAME_BYTES;
+            long far = to_border(op, cut);
+            cut += far <= 200 ? 1 : !inside ? 7 : far > 1200 ? 997 : 200;
         }
     }
     printf("  %d power cuts survived\n", runs);

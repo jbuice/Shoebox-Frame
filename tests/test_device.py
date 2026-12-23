@@ -12,10 +12,11 @@ ttycheck.find = lambda *a: None                      # whatever is connected her
 class Frame(picpak.Picpak):
     """answers like the frame, without a port"""
     def __init__(self, zone=(0,), tells_zone=True):
-        self.ph, self.next, self.zone, self.tells, self.shown, self.left = [], 7, list(zone), tells_zone, 0, None
+        self.ph, self.next, self.zone, self.tells, self.shown, self.left, self.erasing = [], 7, list(zone), tells_zone, 0, None, 0
         self.set = dict(interval=3600, daily_at=481, shuffle=1, battery_mark=0, name="x")
     def info(self, timeout=3):
-        i = dict(mac=ttycheck.ALLOWED_MAC, fw="1.2.0", build="b", store="ok", settings_ok=True, erasing=0, update="confirmed", safe_mode=False, shown=self.shown, busy=False, pending=0, round=[1, 3], **self.set)
+        i = dict(mac=ttycheck.ALLOWED_MAC, fw="1.2.0", build="b", store="ok", settings_ok=True, erasing=self.erasing, update="confirmed", safe_mode=False, shown=self.shown, busy=False, pending=0, round=[1, 3], **self.set)
+        self.erasing = max(0, self.erasing - 1)
         return dict(i, zone=list(self.zone)) if self.tells else i
     def list(self): return [dict(x[0]) for x in self.ph]
     def read(self, n): return next(x[1] for x in self.ph if x[0]["id"] == n)
@@ -68,7 +69,7 @@ def owner():
         def refused(job):
             try: job(p, p.info(), d)
             except (device.Failed, TimeoutError): return True
-        owner.save(p, p.info(), d)
+        p.erasing = 3; owner.save(p, p.info(), d); assert not p.erasing                               # something was deleted a moment ago: it waits
         assert os.stat(d).st_mode & 0o777 == 0o700 and all(os.stat(os.path.join(d, x)).st_mode & 0o777 == 0o600 for x in os.listdir(d))
         p.upload(os.urandom(30000), "new"); assert refused(owner.empty) and len(p.ph) == 7, "deleted a photo that was not saved"
         p.ph.pop(); owner.empty(p, p.info(), d); assert not p.ph

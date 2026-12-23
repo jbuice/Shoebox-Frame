@@ -1,16 +1,58 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Battery estimate for docs/REPORT.md: battery_estimate.py PROCESSOR_MS LIGHT_SLEEP_MS REFRESH_MS   (measured by tests/device.py wake)
-Only the times are measured. Every current below is an assumption."""
-import sys
-SLEEP_UA = 39.18                 # deep sleep: measured by the picpak-tesserae-client project on this board, with its own firmware
-CPU_MA, LIGHT_MA = 25, 0.4       # typical values of the chip
-PANEL_MA = (5, 10, 20)           # a guess
+"""Battery estimate for docs/REPORT.md: battery_estimate.py WAKE_LOG PANEL_LOG     (logs of `tests/device.py wake` and `tests/device.py panel`)
+
+Only the times are measured, by the frame itself. Every current below is an assumption, so this is no measurement of the battery. Everything that goes
+into the result is printed with it: which logs, which numbers out of them, which assumptions, and which limits from the firmware's source."""
+import hashlib, os, re, sys
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+SLEEP_UA = 39.18                 # deep sleep: measured by the picpak-tesserae-client project on this board, with its own firmware, not with ours
+CPU_MA, LIGHT_MA = 25, 0.4       # typical values of the chip, not measured
+PANEL_MA = (5, 10, 20)           # while it refreshes: a guess
 USABLE_MAH = 400                 # of about 500; self-discharge ignored
-cpu, light, refresh = (float(x) / 3.6e6 for x in sys.argv[1:4])       # hours
-change = [cpu * CPU_MA + light * LIGHT_MA + refresh * p for p in PANEL_MA]
-print("one change: " + " / ".join("%.3f" % c for c in change) + " mAh at a panel current of " + " / ".join(map(str, PANEL_MA)) + " mA\n")
-print("| Rotation | mAh per day at %d / %d / %d mA | Days at %d / %d / %d mA |\n|---|---|---|" % (PANEL_MA * 2))
+
+if len(sys.argv) != 3: sys.exit(__doc__)
+def number(what, path, pattern):
+    """the last number in the file that the pattern finds, and a line about where it comes from"""
+    text = open(path, encoding="utf-8").read(); found = re.findall(pattern, text)
+    if not found: sys.exit("%s: not found: %s" % (path, what))
+    print("- %s: %s   (%s)" % (what, found[-1], os.path.relpath(path, ROOT)))
+    return float(found[-1])
+def limit(name, path, form=r"(\d+)"): return int(re.search(r"#define %s\s+%s" % (name, form), open(os.path.join(ROOT, "fw/main", path)).read()).group(1))
+
+wake, panel = sys.argv[1:]
+print("Logs:")
+for path in (wake, panel):
+    data = open(path, "rb").read(); head = [re.sub(r"^\s*[\d.]+ ", "", x) for x in data.decode().splitlines()[:2]]
+    print("- %s, SHA-256 %s\n  %s\n  %s" % (os.path.relpath(path, ROOT), hashlib.sha256(data).hexdigest(), *head))
+print("Measured, in milliseconds, for one planned picture change on battery:")
+row = r"\| timer, picture changes \| \d+ \| \d+ \| %s \| %s \| 1 \|"
+light = number("chip in light sleep", wake, row % (r"(\d+)", r"\d+"))
+cpu = number("processor running, from the wake-up on", wake, row % (r"\d+", r"(\d+)"))
+refresh = number("panel refreshing", panel, r"'ok': True.*'refresh_ms': (\d+)")
+print("Assumed: deep sleep %.2f uA, processor %g mA, light sleep %g mA, panel %s mA while it refreshes, %d mAh usable, no self-discharge\n" %
+      (SLEEP_UA, CPU_MA, LIGHT_MA, " / ".join(map(str, PANEL_MA)), USABLE_MAH))
+
+cost = lambda cpu_s, light_s, panel_s: [(cpu_s * CPU_MA + light_s * LIGHT_MA + panel_s * p) / 3600 for p in PANEL_MA]
+three = lambda form, values: " / ".join(form % v for v in values)
+change = cost(cpu / 1000, light / 1000, refresh / 1000)
+print("One change: %s mAh at a panel current of %s mA\n" % (three("%.3f", change), three("%d", PANEL_MA)))
+print("| Rotation | mAh per day at %s mA | Days at %s mA |\n|---|---|---|" % ((three("%d", PANEL_MA),) * 2))
 for name, n in (("Off", 0), ("Daily", 1), ("6 h", 4), ("4 h", 6), ("2 h", 12), ("1 h", 24)):
     day = [24 * SLEEP_UA / 1000 + n * c for c in change]
-    print("| %s | %s | %s |" % (name, " / ".join("%.2f" % d for d in day), " / ".join("%.0f" % (USABLE_MAH / d) for d in day)))
+    print("| %s | %s | %s |" % (name, three("%.2f", day), three("%.0f", [USABLE_MAH / d for d in day])))
+
+# What the limits in the firmware allow at most, with the same currents (panel: the highest one)
+quiet, most = limit("AWAKE_QUIET_MS", "awake_core.h") / 1000, limit("AWAKE_MOST_MS", "awake_core.h") / 1000
+allow, grows = limit("ALLOW_MOST_MS", "awake_core.h") / 1000, limit("ALLOW_GROWS", "awake_core.h")
+stuck, watch, scrub = limit("SHOW_STUCK_MAX", "show_core.h"), (limit("EPD_MAX_MS", "epd.h") + limit("DISPLAY_MAX_MS", "display.h", r"\(EPD_MAX_MS \+ (\d+)\)")) / 1000, limit("SCRUB_MS", "main.c") / 1000
+print("\nWhat the limits allow at most when something goes wrong (from fw/main/*.h; panel at %d mA):\n\n| What | Awake | mAh |\n|---|---|---|" % PANEL_MA[-1])
+for what, awake, mah in (
+    ("nobody presses any more, and something keeps it awake", "%d s, once" % quiet, cost(quiet, 0, 0)[-1]),
+    ("one waking period, whatever happens in it (a drawing under way still ends)", "%d s, once" % (most + watch), cost(most + watch, 0, watch)[-1]),
+    ("the button is pressed all the time: the allowance", "%d s, once" % allow, cost(allow, 0, 0)[-1]),
+    ("... and what grows again, as long as that goes on", "%d s a day" % (86400 / grows), cost(86400 / grows, 0, 0)[-1]),
+    ("the panel hangs at every drawing, until the frame gives up", "%d x %d s, once" % (stuck, watch), cost(stuck * watch, 0, stuck * watch)[-1]),
+    ("all 404 places for photos have to be erased, %d s at a time" % scrub, "about 125 s, once", cost(125, 0, 0)[-1]),
+    ("neither timer nor button can wake it: light sleep until the button is pressed", "all day", LIGHT_MA * 24)):
+    print("| %s | %s | %.1f |" % (what, awake, mah))

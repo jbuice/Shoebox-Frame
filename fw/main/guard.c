@@ -99,6 +99,18 @@ void guard_retry(void) { set_count(guard_decide(s_count, BOOT_POWER_ON).count); 
 
 void guard_drawing(bool on) { keep(on ? AT_DRAWING : 0); }
 
+// The loader notes "on trial" in the record of a new version when it starts it for the first time, and this version notes "valid" when it has proved itself. If the
+// power fails in the middle of either, the record may have a state that nobody ever writes, and a checksum that is right, because it covers only the number. The loader
+// would start this version for ever and never go back by itself. So it is still on trial; proving itself gives it an orderly record. Only if it is the record
+// that counts: that is the one which would be written.
+static bool torn(const esp_partition_t *me, esp_ota_img_states_t st)
+{
+    switch (st) {
+    case ESP_OTA_IMG_NEW: case ESP_OTA_IMG_PENDING_VERIFY: case ESP_OTA_IMG_VALID: case ESP_OTA_IMG_INVALID: case ESP_OTA_IMG_ABORTED: return false;
+    default: return esp_ota_get_boot_partition() == me;        // also ESP_OTA_IMG_UNDEFINED, which is what an erased state looks like
+    }
+}
+
 version_t guard_version(void)
 {
     if (s_version == VERSION_CONFIRMED) return s_version;
@@ -107,7 +119,7 @@ version_t guard_version(void)
     esp_err_t e = ESP_FAIL;
     for (int i = 0; i < 3 && e; i++) e = !me || bench_ota_fails() ? ESP_FAIL : esp_ota_get_state_partition(me, &st);
     if (e) return s_version = VERSION_UNKNOWN;
-    return s_version = st == ESP_OTA_IMG_VALID ? VERSION_CONFIRMED : st == ESP_OTA_IMG_PENDING_VERIFY || st == ESP_OTA_IMG_NEW ? VERSION_TRIAL : VERSION_UNKNOWN;
+    return s_version = st == ESP_OTA_IMG_VALID ? VERSION_CONFIRMED : st == ESP_OTA_IMG_PENDING_VERIFY || st == ESP_OTA_IMG_NEW || torn(me, st) ? VERSION_TRIAL : VERSION_UNKNOWN;
 }
 
 void guard_give_up(health_t h)

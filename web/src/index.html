@@ -31,12 +31,12 @@
 <section id="tab-frame" hidden>
   <div class="row"><h2 id="frame-title">On the frame</h2><span class="grow"></span><button id="show-next">Show next photo</button><button id="clear" class="danger">Delete all…</button></div>
   <p class="hint">The frame shows the photos in this order. Drag them, or use the arrows, to change it.</p>
-  <p class="hint" id="erasing" hidden></p>
+  <div id="complaints"></div><div id="notes"></div>
   <div id="gallery" class="grid"></div>
 </section>
 <section id="tab-settings" hidden>
   <h2>Settings</h2>
-  <div id="settings-broken" class="card" hidden><p>The settings on the frame cannot be read, so it uses the usual ones. Nothing was deleted.</p><button id="settings-reset" class="danger">Reset the settings…</button></div>
+  <div id="settings-broken" class="card" hidden><p>The settings on the frame cannot be read or saved, so it may use the usual ones. Nothing was deleted.</p><button id="settings-reset" class="danger">Reset the settings…</button></div>
   <form id="settings" class="card">
     <label class="field"><span>Name of this frame</span><input name="name" maxlength="31" placeholder="For example: Grandma's kitchen"></label>
     <fieldset><legend>Show the next photo by itself</legend>
@@ -62,6 +62,9 @@
   <div class="card"><p id="sw-state"></p>
     <div class="row" id="sw-start"><button id="sw-check" class="primary">Check the frame</button></div>
     <div id="sw-stock" hidden>
+      <div id="sw-note" hidden><h3>First: remove a damaged note</h3>
+        <p>An installation of the new software was cut off right at its beginning, or going back right at its end. That left a damaged note on the frame, and with it no new copy can be used. This page looks whether anything else was changed, and then removes only the note.</p>
+        <button id="sw-clear-note" class="primary">Remove the damaged note</button><p id="sw-no-help">But this page cannot remove it from this frame. Please ask the person who gave you the frame.</p></div>
       <h3>Step 1: Keep a copy of the original software</h3>
       <p>This frame still has its original software. Save a copy first. It is the only complete way back, and every frame needs its own copy.</p>
       <div class="row"><button id="sw-backup" class="primary">Save a copy…</button><button id="sw-again" hidden>Save the copy again…</button><label class="button">I already have the copy of this frame…<input id="sw-have" type="file" accept=".bin" hidden></label></div>
@@ -71,7 +74,7 @@
       <div class="row"><button id="sw-install" class="primary" disabled>Install</button><button id="sw-leave">Stop here, change nothing</button></div>
       <p class="hint">Do not unplug the frame here. It is waiting for the computer and would empty its battery. To stop, click "Stop here, change nothing".</p>
     </div>
-    <div id="sw-ours" hidden><p>Photos and settings stay on the frame.</p><button id="sw-update" class="primary">Update now</button></div>
+    <div id="sw-ours" hidden><p>An update writes only the new software. It does not touch the photos and settings on the frame.</p><button id="sw-update" class="primary">Update now</button></div>
     <div id="sw-progress" hidden><p id="sw-step"></p><progress max="1" value="0"></progress><p class="hint"><b>Do not unplug the frame</b> and keep this window open.</p></div>
   </div>
   <details class="card"><summary>Go back to the original software</summary>

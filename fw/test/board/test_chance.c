@@ -220,22 +220,25 @@ static uint32_t missing(const why_t *h, uint64_t before, uint64_t t)       // a 
 }
 static void rounds(void)
 {
-    int e = 0; uint64_t before = 0; uint32_t last = 0; bool page = false;       // the button leads from a page back to the photo that was there before it
+    int e = 0; uint64_t before = 0; uint32_t last = 0; bool page = false, page_again = false;   // the button leads from a page back to the photo that was there before it
     memset(now_, 0, sizeof now_[0]); n_now = 1;
     for (int i = 0; i < W->pics; i++) {
         uint32_t p = (uint32_t)PHOTO(i), q = 0; uint64_t t = W->pic[i].at;
+        bool lost = false;                                      // no time to record it: it is drawn once more
+        for (int k = 0; k < W->starts; k++) { const start_t *s = &W->start[k]; uint64_t end = s->at + s->awake; lost |= t >= s->at && t <= end + 20 * SEC && s->end != END_SLEEP && (t > end || end - t < 3 * SEC); }
         if (!p) {                                               // a page of the frame: when somebody has held the button, or when it has no photo it can show
-            int w = 0; while (w < O->wishes && !(O->wish[w].number == PAGE && O->wish[w].at < t)) w++;
-            if (w < O->wishes) O->wish[w].at = UINT64_MAX;
-            else for (q = 1; q < O->next; q++) { bool there_ = on_at(q, t - 25 * SEC) && on_at(q, t) && W->bad_photo != PHOTO_MARK + q; if (there_) tell(t + 1); EXPECT(!there_, "a page at %.0f s that nobody has asked for", t / 1e6); }
-            page = true; continue;
+            bool there_ = false; for (q = 1; q < O->next; q++) there_ |= on_at(q, t - 25 * SEC) && on_at(q, t) && W->bad_photo != PHOTO_MARK + q;
+            if (there_ && !page_again) {
+                int w = 0; while (w < O->wishes && !(O->wish[w].number == PAGE && O->wish[w].at < t)) w++;
+                if (w == O->wishes) tell(t + 1);
+                EXPECT(w < O->wishes, "a page at %.0f s that nobody has asked for", t / 1e6); O->wish[w].at = UINT64_MAX;
+            }
+            page = true; page_again = lost; continue;
         }
         EXPECT(p < O->next, "a photo nobody has sent: %u", (unsigned)p);
         if (O->p[p].gone && O->p[p].state == GONE && O->p[p].gone + 60 * SEC < t - 18 * SEC) tell(t + 1);
         EXPECT(!(O->p[p].gone && O->p[p].state == GONE && O->p[p].gone + 60 * SEC < t - 18 * SEC), "photo %u was deleted at %.0f s, but drawn at %.0f s", (unsigned)p, O->p[p].gone / 1e6, t / 1e6);
         for (; e < O->anews && O->anew[e] <= t; e++) for (int k = 0; k < n_now; k++) { now_[k].loose = true; memset(now_[k].later, 0, sizeof now_[k].later); }
-        bool lost = false;                                      // no time to record it
-        for (int k = 0; k < W->starts; k++) { const start_t *s = &W->start[k]; uint64_t end = s->at + s->awake; lost |= t >= s->at && t <= end && s->end != END_SLEEP && end - t < 3 * SEC; }
         n_then = 0;
         for (int k = 0; k < n_now; k++) {
             why_t h = now_[k], g; PUT(h.later, p);
@@ -250,7 +253,7 @@ static void rounds(void)
         }
         if (!n_then) tell(t + 1);
         EXPECT(n_then, "photo %u came again at %.0f s, but photo %u had not been shown yet (there since %.0f s)", (unsigned)p, t / 1e6, (unsigned)q, O->p[q].since / 1e6);
-        memcpy(now_, then_, sizeof now_[0] * (size_t)n_then); n_now = n_then; before = t; last = p; page = false;
+        memcpy(now_, then_, sizeof now_[0] * (size_t)n_then); n_now = n_then; before = t; last = p; page = page_again = false;
     }
 }
 static void one(uint32_t seed, const char *kinds)

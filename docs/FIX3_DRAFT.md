@@ -1,0 +1,102 @@
+# Fix round 3: what became of every finding
+
+Final version: program 1.3.0, build `@@BUILD@@`, SHA-256 `@@APPSHA@@`; bench program with fault injection from the same source, build `@@BENCH@@`;
+page SHA-256 `@@PAGESHA@@`. Reviewed code: `4a006b4` (1.2.0). Evidence files are in `docs/evidence/fix3/`.
+
+> **Nothing of 1.3.0 has run on a real frame.** The test frame has been away since 2026-12-23 13:26 UTC (`NEEDS_JT.md`). "FIXED" means here: changed in the code, and shown by tests on this
+> computer. The tests for the real frame are written, were tried on the simulated board, and wait: `bash tests/frame_back.sh`.
+
+"Fails on 1.2.0" means: the same test, run on the reviewed code by `tests/on_old_code.sh`, fails there for the reason that it names (`old-code-*.txt`). The reviewer's own probes from
+`review_r3/out/` were run by `tests/reviewer_probes.sh` on 1.2.0, where they give the reviewer's logs, and on 1.3.0 (`reviewer-probes.txt`). A **story** is a run of the whole firmware on the simulated board
+(`fw/test/board`: the real `main.c`, drivers, storage and sleep code; chip, flash, panel, battery, button and computer are simulated).
+
+## 1. One line per finding
+
+| Finding | Status | What changed | Regression test → evidence |
+|---|---|---|---|
+| **S1** restore can erase the only proven program | FIXED | **One decision for every job** (install, update, going back; page and command line) before the first erase: which program is proven to work? Unknown, unfinished, contradictory, tied, used-up or missing records are refused with nothing written, and the refusal says what helps. Accepted without records only: the original program, if it is there byte for byte. The proven half is not touched until the new program is complete, checked and selected. **The class:** a program that only looks whole can never be chosen, because the first 4 KiB of a program are erased first and written last, after its record. The next number is checked before it is used, both records are read back, and the page works out what the loader will take. The command line says "written and selected", not "works". Where nobody can know the answer there is a supervised rescue (`ppflash.mjs rescue`, `RESTORE.md`). | `installer.test.mjs` "S1 …": every pair of record states for every job, with whole and with cut-off programs; the review's seven cases; a power cut at any moment of every job followed by what the page then advises; random lives. `ppflash.test.mjs`: the command line on a simulated port. Fails on 1.2.0 → `page-unit-tests.txt`, `old-code-installer3.txt` |
+| **S2** an acknowledged "Delete all" can be undone; a stale record can erase a live picture | FIXED | Every change of the list is written **twice** and read back before it is reported as done. If both copies are damaged, that is **noticed** (the place after the newest record always holds an older one), and an older list is never used in its place: the frame says `lost`, lists nothing, changes nothing, and only "Delete all" helps, with numbers far above all used ones. A used memory without any index is a loss, not a first use. The slot of an upload is erased only when its header was read and is not that photo; if it cannot be read it is left alone. **The class:** "the highest number that survives wins" is gone. | `test_store3`: 49 steps, each with one copy, both copies or an old record destroyed, with a power cut at every border, and with both; indexes of 1.0 to 1.2 with every single wrong bit; raw search for deleted bytes. Story `lost`. @@S2OLD@@ → `host-tests.txt`, `board-stories.txt`, `old-code-store3.txt`, `old-code-board3.txt` |
+| **S3** a panel that hangs for good, or a timer that cannot be set, restarts the frame for ever | FIXED | A drawing is counted in the photo memory **before** it begins, and taken back only when it has ended: after 3 in a row that the panel did not end, nothing is drawn by itself any more, only once for a press or a command. The next tries come after 15 minutes and 1 hour, also over restarts. The count of crashes ends only when the frame has slept in order or has worked for two minutes at a computer, no longer after 20 s. Timer and button are set and read back one by one; if one fails: one restart, then sleep with the other one; if both fail: light sleep. The panel is held in reset or put to sleep whenever it does not draw. After 8 crashes the frame sleeps before it touches anything else. | Stories `hang` (panel hangs at every drawing), `timer`, `nowake`, `crash` (a crash at any time after every start, from 12 ms on): at most @@CRASHDAY@@ min awake a day. Fails on 1.2.0: it never stops → `board-stories.txt`, `old-code-board3.txt` |
+| **S4** a read miss uses up a photo that nobody has seen | FIXED | Three different things now: shown, waiting, given up. A photo that cannot be read **keeps its turn**: the others of the round go first, the round stays open, the screen stays as it is, and it is tried again (at a computer after 1, 5, then 15 min; on battery at the next change or after 15 min). Only after three separate occasions, 15 min apart or in different waking periods, is it given up for this round; it gets a try at the end of every round, the page says so, and it is in line again as soon as it can be read. The rules that the review calls contradictory are written down once and tested: *previous* and "Show now" may repeat a photo on purpose and count as its turn; a new order starts with its first photo, except if that one was shown last (then this was its turn); while mixed, a new order changes only the list. | `test_round`: every place, both orders, one to three presses, restarts; the review's sequences; random lives with reading faults and an observer of their own. Story `unreadable` (less than an hour, four hours, for good). Device part `miss`. Fails on 1.2.0 → `host-tests.txt`, `old-code-store3.txt`, `old-code-board3.txt` |
+| **S5** a version on trial can keep wrong settings; the reset is not gated | FIXED | @@S5@@ | @@S5TEST@@ |
+| **S6** a torn receipt strands a frame that still works | FIXED | The rest of a note is recognised as what it is. The page offers to remove it, but only if the original software is the one that starts and there is no trace of ours on the frame; then a new copy can be saved and installed. A complete note is never removed or replaced. In every other case the page refuses and says why (`RESTORE.md`, "The note itself was cut off"). The command line has the same (`clear-receipt`). | `installer.test.mjs` "S6 …": the note cut before, while and after it is written, and while going back removes it, the original software changing its data in between; page test "S6 the damaged note …". Fails on 1.2.0 → `page-unit-tests.txt`, `page-browser-tests.txt`, `old-code-installer3.txt` |
+| **S7** erasing may never get further; the warning about the screen can disappear | FIXED | What has been erased is written down every 8 photos and before every sleep, and the search goes on where it stopped; a slot that is blank already is not erased again. On battery 20 s per waking period (was 2 s), and the frame comes back every 15 minutes as long as it gets further. Which photos may be visible is remembered until a drawing has succeeded, also over failed drawings and restarts. "Delete all" also works with an empty list and with a lost one, erases what the original software has left, and writes over all old index sectors. The page says "nothing is left" only when the frame has found every place blank. | Story `erase` (404 places, short waking periods); `test_store3`; `test_round` "a deleted photo on the screen …"; page tests "S7 …"; device parts `shortwakes`, `erased`. Fails on 1.2.0 → `board-stories.txt`, `old-code-board3.txt`, `old-code-page3.txt` |
+| **S8** an upload can still be stored twice | FIXED | The last eight uploads are part of the index, so they are found even if their photo cannot be read. For older ones an unreadable header means "cannot say" (10), never "not there". The page keeps the numbers of an open upload in the browser, also when it is closed, and asks before it sends. Beyond that it compares: a picture that is on the frame already is not sent again, whoever has sent it. | Story `ticket`; `protocol.test.mjs` and page tests "S8 …" (the answer lost, the header unreadable, the memory not working, the cable pulled). Fails on 1.2.0 → `board-stories.txt`, `page-browser-tests.txt`, `old-code-page3.txt` |
+| **S9** the page contradicts its own status, sends a removed photo, believes anything, holds too much | FIXED | **Health:** one place (`health.js`) judges what the frame says; every message goes through it, and nothing is called a success while the frame has a problem. "Updated" says nothing about photos except how many the frame lists. **Send:** one lock from the click to the last answer; what is sent is what was in the list at the click. **Validation:** what a frame has to say follows from its version; impossible or contradictory numbers, unknown intervals and a frame that changes during a connection end it. **Memory:** the photo that comes in, its file and the work on it count together, before it is opened. | `page.test.mjs`, `protocol.test.mjs`, browser tests "S9 …", the memory peak measured with many big photos. Fails on 1.2.0 → `page-unit-tests.txt`, `page-browser-tests.txt`, `old-code-page3.txt` |
+| **S10** a fixed time zone is not restored; the lock is incomplete | FIXED | Every time zone is put back and compared, also one without clock changes; one that cannot be known is called unknown. Every tool opens the port through one function that locks it, checks the **open** port (not its name) and closes it on any doubt; a second program is refused. What tests read from the photo area goes into a new private folder and is removed at once; the folder is in memory only where the computer offers that (`/dev/shm`), and the documents no longer promise more. `backups/`: only this account can reach the folder. What must not go into a bundle for the family: `NEEDS_JT.md`, item 8. | `test_device.py` (zones), `test_port.py` (contention, a port that changes, wrong device). Fails on 1.2.0 → `host-tests.txt`, `old-code-tools3.txt` |
+| **S11** the radio check accepts a partial program | FIXED | The program file is read like the chip reads it: every segment, checksum, SHA-256 and length; then compared byte by byte with the ELF file. The linker's map needs an end mark, so a missing line is noticed. | `test_radio_check.py`: the review's files (208 bytes, last byte missing, last line of the map missing) and cuts in between. Fails on 1.2.0 → `host-tests.txt`, `old-code-tools3.txt`, `firmware-build.txt` |
+
+## 2. Amendment 2: the ways to be awake
+The table in `REPORT.md`, "Battery", has every path with its limit and its test. What the review marked, line by line:
+
+| Path | What the review found | Now |
+|---|---|---|
+| Asleep; early timer; stuck button | no USB or sensor wake-up; a failing timer aborts without end | one restart, then sleep with what works. A wake-up without a reason ends after about 10 ms. Stories `timer`, `nowake`, `rotation` (off: no start in 5 days) |
+| Start after a reset, a crash, an empty battery | no limit before the main loop | the watchdog (15 s) is switched on before anything else; crashes are counted before settings and storage are touched. Story `crash` |
+| Motion sensor | a failed order was only logged | repeated with every start until the sensor confirms it. Story `sensor` |
+| Trial, unknown version | "half a second" was uptime, not health; earlier if it slept | half a second of health without a break, and no sleep before the decision; after 10 s it goes back. Stories `trial`, `refused` |
+| Planned change; unreadable photo | up to 2 × count + 1 tries | one search tries each photo that is left once, with up to four readings; then the frame sleeps and comes back later. Story `unreadable` |
+| Button | repeated presses had no total limit | 4 min after the last press, 10 min in one piece, and an allowance of 30 min that grows by 1 min in 12. Presses during light sleep are seen. Stories `fidget`, `impatient` |
+| Low battery | – | unchanged; 15 s a day at most. Story `lowbatt` |
+| Drawing | 66 s is not strictly below 66; not a total limit | the sum of all steps is checked by the compiler, a watch ends it after 76 s, also from light sleep, and 3 such ends in a row stop it. Story `hang` |
+| Failed drawing, record, storage, settings | the retry alarm could be bypassed by a crash | the row of retries survives crashes; planned changes wait for it as well. Stories `hang`, `defaults`, `crash` |
+| Computer, cable just pulled, suspended computer | evidence, not proof | 4 s after a start, 3 s after the last contact, then asleep; the limits above hold there too. Story `cables`. A computer that talks supplies power: no limit |
+| Safe mode | no 4-minute limit in its loop | the same rules as the main loop. Story `crash` |
+| The chip's own loader | no limit | **still none**, nothing of ours runs then. The page checks whether the frame has started again, says so if not, warns before it is closed and reminds at the next start. A frame left there empties its battery |
+
+**Energy:** the value 3.50 was wrong with these inputs, it is 3.51; the inputs are printed with the table now (`battery-estimate.txt`), and also what every limit allows at most. **No current has been measured, and "at least as good as the
+original" is not claimed**; the measurement is described in `NEEDS_JT.md`, item 6.
+
+## 3. Claims
+
+| Claim | Status | What changed |
+|---|---|---|
+| `REPORT.md`: containment of repeated failures, no repeats without exception | FIXED | Rewritten for 1.3.0. The exceptions are listed under "Known limits": the power fails between a drawing and its record; a photo given up after three occasions; the screen has to change and nothing due can be read |
+| `USER_GUIDE.md` 53–63: progress of erasing | FIXED | says how far the frame gets by itself, in which steps, and when it waits; how to empty a frame before giving it away |
+| `USER_GUIDE.md` 112–117: interrupted installation and going back | FIXED | the promise names what it needs (the same copy, a charged battery), and what to do if the page refuses or speaks of a damaged note |
+| `FIX2_REPORT.md`: rows that need the exceptions S1 to S11 | FIXED | note on top, exception in every row concerned |
+| `REPORT.md`: 3.50 mAh a day | FIXED | 3.51, inputs logged |
+| `PROTOCOL.md` 63–71 and 79–85 | FIXED | deleting, lost list, repeated uploads and the rules of a round as they are now |
+| 1.2 → new version in the middle of a round: not proven | TESTED WITHOUT A FRAME | `tests/migration.sh`: 1.2.0 stops in the middle of a round and of erasing, 1.3.0 goes on with the same memory → `migration.txt`. On the real frame: step in `tests/frame_back.sh` |
+| Evidence of a bench program called evidence of the release | FIXED | the tables say (bench) where it was one; `REPORT.md` separates what the real frame has shown (1.2.0) from what only tests on this computer have (1.3.0) |
+| Wear: 200 erasures of each index sector for 1600 changes | CHANGED | 400 now, for the second copy: 21,900 per sector in ten years with one change an hour (rated for 100,000). Counts erasures of the simulated flash, says nothing about real endurance |
+
+## 4. Where the review was not followed to the letter
+- **S1, "resolve by actual boot/rollback":** the page does not start programs to find out. It asks the person to let the frame start and try again, which is the same thing without a second kind of writing.
+- **S2, "quarantine inconsistent pending allocations":** the slot is left alone and looked at again with the next two starts; then it is given up and erased. Otherwise one bad place would stay blocked for ever.
+- **S3, "arm a known-safe button wake and expose diagnostic USB":** the frame does not wait for USB on battery, not even then (amendment 2). It sleeps, the button wakes it, and at a computer it answers in every state.
+- **S4, "never mark it seen merely for exhausting tries":** after three separate occasions the round goes on without the photo. Otherwise one damaged photo would stop the frame for good. It is not marked as shown, the page names it, and
+  it gets its try at the end of every round.
+- **S6, "independently retained pre-install record":** there is none besides the note on the frame. Instead the only two moments in which a note can be torn are recognised by what else is on the frame.
+- **S10, permissions of `backups/`:** not changed. The brief says never to touch them; the folder above is closed to other accounts. `NEEDS_JT.md`, item 8 has the command.
+- **S11, "compare a regenerated image":** done by `fw/build.sh compare` for the release, not inside the check.
+
+## 5. Found besides the review
+Most of these were found by the simulated board, above all by its random lives, in 1.2.0 or in the first versions of the fixes:
+- A panel that is refreshing when the chip restarts goes on by itself and then keeps its high voltage on. It is now held in reset from the first moment of every start, and put to sleep before the chip sleeps.
+- A crash while the panel is switched off would have repeated with every start. It is remembered from its first moment, and the next start leaves that step out.
+- After a failed read of the settings the times for the next change came from the usual settings and stayed.
+- A press while the frame dozed during a drawing was lost.
+- One wrong bit in the first word of an index record made another version of it. In records of 1.0 to 1.2 this is noticed now too.
+- A new round began to count before its first drawing had: a power cut then lost the end of the old one.
+- The page sent a photo again if only its title had been changed, or if it was on the frame but damaged there. Both are found by comparing the pictures.
+- The loader itself rewrites the start record when a trial begins, and our program when it ends. If the power fails in just that moment the record can keep a state that nobody writes, with a right
+  checksum. The loader then starts this version for ever, and 1.2.0 never confirmed itself: a working frame ended in safe mode. Such a version now counts as still on trial (`guard.c`, story `torn`).
+- INFO counted the drawing that was still running as one that the panel had not ended, so the new page would have reported a problem with the screen after every photo that was sent. Found by running the
+  real page with the whole real firmware (`web/test/browser/board.mjs`); a frame without any trouble is now asked all the time and must never complain (story `calm`).
+- The simulated loader of the installer tests is now compared with ESP-IDF's own functions on 106,276 states of the start records (`loader.test.mjs`).
+- The scripts for the real frame themselves: all of them have run from beginning to end without it, those that write programs on a simulated chip with its loader (`page-on-chip.txt`,
+  `interrupted-on-chip-*.txt`), the one for the owner's photos with 1.2.0 and 1.3.0 on the simulated board (`owner-on-board.txt`).
+@@MOREFOUND@@
+
+## 6. What is not shown
+- Everything on the real frame, see the top. In particular: that the panel obeys its reset in every state, that a press wakes it from light sleep, times and wear of the real flash, Chrome on Windows, every current.
+- The simulation knows the order of things and their limits, not the electronics. A power cut stops between or inside operations as the simulated flash knows them.
+- @@NOTCOVERED@@
+
+## 7. The interrupted session
+The session of 14:24 UTC was not stopped by a runaway allocation. The program `health` used about 350 MB; the 21 TB in the kernel's message are addresses that the address sanitizer reserves and never uses, as it does in every
+program built with it. The memory went to about 150 compilers that several test scripts had started at the same time (some 14 GB). Now `fw/test/limits.sh` limits how many run at once, compilers and programs without the sanitizer get
+`ulimit -v`, and programs with it, which cannot run under that, get the sanitizer's own limits (`ASAN_OPTIONS`). ESP-IDF's settings library is built once and kept.
+
+(the last line of the finished report is the mark that the chain script looks for, see PROGRESS.md)

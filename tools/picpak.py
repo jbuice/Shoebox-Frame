@@ -44,16 +44,8 @@ def build(typ, seq, payload=b""):
 
 class Picpak:
     def __init__(self, port, log=None):
-        import serial
-        self.s = serial.Serial()
-        self.s.port, self.s.baudrate, self.s.timeout = port, 115200, 0.05
-        # Leave both lines on, as the system opens the port. Switching DTR off first would leave RTS alone, which the
-        # chip's USB block takes as "reset".
-        self.s.dtr = self.s.rts = True
-        self.s.exclusive = True                          # two tests at once would answer each other
-        self.s.open()
         import ttycheck
-        ttycheck.verify(self.s.fileno())
+        self.s = ttycheck.open_port(port)
         self.buf, self.seq, self.log = b"", int(time.time()) & 0x7FFF, log
 
     def close(self):

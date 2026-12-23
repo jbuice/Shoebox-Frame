@@ -32,6 +32,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+// Not used, and so not in the program: the linker's map lists all names in alphabetical order, and this one shows check_no_radio.py that its end is not missing.
+const char zzzz_end_of_the_map = 0;
+
 static const char *TAG = "app";
 #define SCRUB_MS 20000          // on battery: erase deleted photos for this long at most per waking period, about 0.3 s each
 _Static_assert(GUARD_PROOF_MS >= DISPLAY_MAX_MS + 15000, "the panel's watch and the task watchdog must have ended whatever hangs");
@@ -115,6 +118,7 @@ int32_t app_next_change_s(void)
 // or a restart does not move the next automatic change.
 void app_plan_change(bool fresh)
 {
+    P.guessed = !settings_loaded();
     P.due_us = next_change(sleep_now_us(), fresh ? 0 : P.due_us, g_settings.interval_s, g_settings.daily_min, time(NULL), &g_settings.local);
 }
 
@@ -254,6 +258,7 @@ static void erase_some(void)
     if (!st_has_work(&g_store) || input_battery_now() < BATT_CRITICAL_MV) return;
     for (uint32_t t = up_ms(); st_has_work(&g_store) && input_idle() && up_ms() - t < bench_scrub_ms(SCRUB_MS);) {
         esp_task_wdt_reset();
+        vTaskDelay(1);                           // the idle task has a watchdog as well
         if (st_scrub_step(&g_store)) break;
     }
     if (st_checkpoint(&g_store)) ESP_LOGE(TAG, "what has been erased cannot be written down");
@@ -352,14 +357,15 @@ void app_main(void)
         guard_give_up(health);
     }
 
-    if (s_wake == WAKE_RESET) {
+    // The original software may have left it running. If it does not take the order it gets it again with every start.
+    if (s_wake == WAKE_RESET || !sleep_info()->imu_off) {
         imu_state_t m = imu_power_down();
         sleep_info()->imu_id = m.id;
         sleep_info()->imu_off = m.off;
     }
     bool due = s_wake == WAKE_TIMER && (bench_battery() || (P.due_us && P.due_us <= sleep_now_us() + 500000));      // otherwise it is a retry
     if (due) P.planned = true;
-    if (!planned || !P.due_us != !g_settings.interval_s) app_plan_change(true);
+    if (!planned || (settings_loaded() && (P.guessed || !P.due_us != !g_settings.interval_s))) app_plan_change(true);
     else if (due) app_plan_change(false);
 
     // On battery there is nothing to wait for: draw and sleep. Only while the data lines show that a computer is there does
@@ -408,7 +414,7 @@ void app_main(void)
         if (!settings_loaded() && up_ms() - tried > 5000) {
             tried = up_ms();
             settings_retry();
-            if (settings_loaded()) app_plan_change(true);
+            if (settings_loaded() && (P.guessed || !P.due_us != !g_settings.interval_s)) app_plan_change(true);
         }
         health.store = store_works();
         health.settings = settings_ok();
@@ -440,7 +446,7 @@ void app_main(void)
         bool may_draw = ready && !over && !s_show.running && (s_wanted || by_itself) && (host || s_show.failures < SHOW_TRIES);
         if (may_draw) show_settle(&s_show);
         if (may_draw && s_show.rq != RQ_NONE && !presses && !undecided && (int32_t)(up_ms() - s_show.not_before) >= 0) draw_wanted(host, &by_button);
-        else if (ready && host && !s_show.running && st_has_work(&g_store)) st_scrub_step(&g_store);
+        else if (ready && host && !s_show.running && st_has_work(&g_store) && !bench_scrub_waits()) st_scrub_step(&g_store);
 
         a.now = up_ms();
         a.drawing = display_busy();

@@ -13,12 +13,14 @@ for h in $(grep -hoE '^#include [<"](esp_|driver/|freertos/|soc/|hal/|rom/|spi_)
 done
 touch "$T/inc/sdkconfig.h"
 C="-I$IDF/esp_common/include -I$IDF/esp_partition/include -I$IDF/nvs_flash/include"; I="-I$T/inc -I. $C"
-S="-O1 -g -fsanitize=undefined -fno-sanitize-recover=all"
+S="-O2 -g -fsanitize=undefined -fno-sanitize-recover=all"
 bench=; for o in "$@"; do case $o in -DPICPAK_BENCH*) bench=1 ;; esac; done
 for f in "$MAIN"/*.c; do
   n=$(basename "$f" .c); [ "$n" = bench ] && [ -z "$bench" ] && continue
-  job limited gcc -std=gnu11 $S -Wall -Wno-unused-parameter -include "$T/inc/esp_attr.h" $I -I"$MAIN" "$@" -c "$f" -o "$T/fw_$n.o"
+  as=; [ "$n" = proto_core ] && as=-Dcrc32_update=crc32_shipped                               # ../fast_crc.c takes its place
+  job limited gcc -std=gnu11 $S -Wall -Werror=implicit-function-declaration -Wno-unused-parameter -include "$T/inc/esp_attr.h" $I -I"$MAIN" "$@" $as -c "$f" -o "$T/fw_$n.o"
 done
-job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I "$@" -c board.c -o "$T/board.o"
+job limited gcc -std=gnu11 $S -Wall -Wextra -Werror -c ../fast_crc.c -o "$T/fast_crc.o"
+job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I "$@" -DFW_VERSION="\"$(cat "$MAIN/../version.txt")\"" -c board.c -o "$T/board.o"
 job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I "$@" -c ${STORY:-test_board.c} -o "$T/story.o"
 jobs_done && limited g++ $S "$T"/*.o "$NVS" -o "$OUT"

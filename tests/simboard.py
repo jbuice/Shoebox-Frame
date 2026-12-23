@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""The whole firmware on the simulated board (fw/test/board/serve.c) as a frame at a serial port, for simulated.py, simulated_bridge.py and test_owner.py.
+MAIN=FOLDER: the sources of another version of the firmware. WORLD=FILE: the frame is kept there from one run to the next."""
+import os, struct, subprocess, sys, tempfile, threading, time, types
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+_one = threading.Lock()                                  # one request at a time
+_real = time.time, time.sleep; _began = None
+
+def start(release=False, verbose=False):
+    """build the board and let it run"""
+    global _tmp, _board
+    _tmp = tempfile.TemporaryDirectory(prefix="picpak-"); program = os.path.join(_tmp.name, "board")
+    subprocess.run(["bash", os.path.join(ROOT, "fw/test/board/build.sh"), program, os.path.abspath(os.environ["MAIN"]) if "MAIN" in os.environ else "../../main"] + ([] if release else ["-DPICPAK_BENCH=1"]),
+        check=True, stdout=2, env=dict(os.environ, STORY="serve.c"))
+    _board = subprocess.Popen([program] + ["-v"] * verbose, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    return _tmp.name
+def stop(): time.time, time.sleep = _real; _board.stdin.close(); return _board.wait(20)
+def pretend():
+    """from now on every program in this process finds the simulated frame instead of a real one, and waits in its time, which costs nothing"""
+    global _began
+    if _began is None: _began = time.time() - now / 1e6
+    time.time, time.sleep = lambda: _began + now / 1e6, pause
+    sys.modules["serial"] = types.SimpleNamespace(Serial=Serial, SerialException=OSError)
+    import ttycheck
+    ttycheck.find = lambda mac=None: "simulated" if ask("p")[0] else None
+    ttycheck.verify = ttycheck.hold = lambda *a: None
+
+now = 0                                                  # its time in microseconds
+def ask(op, a=0, b=0, data=b""):
+    """one request to the simulated world: (value, bytes)"""
+    global now
+    with _one:
+        _board.stdin.write(struct.pack("<cII", op.encode(), a, b) + data); _board.stdin.flush()
+        h = _board.stdout.read(16)
+        if len(h) < 16: raise SystemExit("the simulated board has stopped")
+        now, value, n = struct.unpack("<QII", h)
+        return value, _board.stdout.read(n)
+
+def pause(s):
+    while s > 0: ask("s", int(min(s, 4000) * 1e6)); s -= 4000
+
+class Serial:
+    """as much of pyserial as tools/picpak.py uses"""
+    port = baudrate = timeout = exclusive = None
+    _number, _buf, _dtr, _rts = 0, b"", True, True
+    is_open = property(lambda self: bool(self._number))
+    def open(self):
+        self._number = ask("p")[0]; self._buf = b""
+        if not self._number: raise OSError("no such port")
+    def close(self): self._number = 0
+    def fileno(self): return -1
+    def write(self, b):
+        if not self._number or not ask("w", len(b), self._number, bytes(b))[0]: raise OSError("the port has gone")
+        return len(b)
+    @property
+    def in_waiting(self): return len(self._buf)
+    def read(self, n=1):
+        if not self._buf:
+            ok, self._buf = ask("r", int((self.timeout or 0) * 1e6), self._number)
+            if not ok: raise OSError("the port has gone")
+        b, self._buf = self._buf[:n], self._buf[n:]
+        return b
+    def reset_input_buffer(self): self._buf = b""
+    def _lines(self): ask("l", self._dtr, self._rts)
+    dtr = property(lambda self: self._dtr, lambda self, v: (setattr(self, "_dtr", bool(v)), self._number and self._lines())[0])
+    rts = property(lambda self: self._rts, lambda self, v: (setattr(self, "_rts", bool(v)), self._number and self._lines())[0])

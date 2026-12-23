@@ -107,6 +107,7 @@ typedef struct {
     bool planned;                // an automatic change is due; stays so until its drawing begins
     bool locked;                 // battery too low for picture changes, see power_may_refresh
     bool stuck;                  // something held the button down when the frame fell asleep
+    bool guessed;                // the settings could not be read: due_us comes from the defaults, and is planned anew as soon as they can
     bool enough;                 // nothing more is drawn by itself before the next sleep, however often the chip restarts until then
 } plan_t;
 #define PLAN_MAX_US (26 * 3600 * 1000000ull)      // "daily", with the clocks put back

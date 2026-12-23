@@ -4,32 +4,35 @@
 #                     build.sh compare   two more independent clean builds in other folders must give the same program
 set -euo pipefail
 cd "$(dirname "$0")"
+. ./test/limits.sh; alone idf      # one build script at a time, and not more than $PLACES compilers
 PIN=v5.5.7; PIN_COMMIT=90072eb93770b5edeea9fe97456a240fc71645fd; GCC="esp-14.4.0_20261030"
 export IDF_PATH=${IDF_PATH:-$HOME/esp/esp-idf-$PIN}
 have=$(git -C "$IDF_PATH" rev-parse HEAD 2>/dev/null || true)
 [ "$have" = "$PIN_COMMIT" ] || { echo "ESP-IDF $PIN ($PIN_COMMIT) required, found '$have' in $IDF_PATH"; exit 1; }
+# Ninja starts as many compilers as it sees processors, and two more. of 2 0 CMD: CMD sees the first half of $PLACES processors, of 2 1 CMD the second one
+of() { local n=$((PLACES / $1 > 0 ? PLACES / $1 : 1)) k=$2; shift 2; taskset -c $((k * n % $(nproc)))-$(((k * n + n - 1) % $(nproc))) "$@"; }
 one() {   # folder, extra options: clean build
   local d=$1; shift
   rm -rf "$d"; mkdir -p "$d"
-  ./idf.sh -B "$d" -DSDKCONFIG="$d/sdkconfig" "$@" build > "$d.log" 2>&1 || { tail -40 "$d.log"; return 1; }
+  of ${HALF:-1 0} ./idf.sh -B "$d" -DSDKCONFIG="$d/sdkconfig" "$@" build > "$d.log" 2>&1 || { tail -40 "$d.log"; return 1; }
   if grep -E "main/.*warning:" "$d.log"; then echo "warnings in our own code"; return 1; fi
 }
 cc() { sed -n 's/^set(CMAKE_C_COMPILER "\(.*\)").*/\1/p' build/CMakeFiles/*/CMakeCCompiler.cmake; }
 case "${1:-release}" in
 bench)
-  one build-bench -DPICPAK_BENCH=1 & a=$!; one build-bad -DPICPAK_BENCH=2 & b=$!; wait $a; wait $b
+  HALF="2 0" one build-bench -DPICPAK_BENCH=1 & a=$!; HALF="2 1" one build-bad -DPICPAK_BENCH=2 & b=$!; wait $a; wait $b
   grep -aq PICPAK-TEST build-bench/picpak_family.bin; sha256sum build-bench/picpak_family.bin build-bad/picpak_family.bin; exit ;;
 compare)
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
   for n in one two; do mkdir -p "$T/$n"; cp -r main CMakeLists.txt idf.sh partitions.csv sdkconfig.defaults version.txt "$T/$n/"; done
-  for n in one two; do ( cd "$T/$n" && ./idf.sh build > log 2>&1 ) & done; wait
+  k=0; for n in one two; do ( cd "$T/$n" && of 2 $k ./idf.sh build > log 2>&1 ) & k=$((k + 1)); done; wait
   sha256sum "$T/one/build/picpak_family.bin" "$T/two/build/picpak_family.bin" prebuilt/picpak_family.bin | sed "s#$T/##"
   cmp "$T/one/build/picpak_family.bin" "$T/two/build/picpak_family.bin" && cmp "$T/one/build/picpak_family.bin" prebuilt/picpak_family.bin && echo "two independent clean builds are identical to prebuilt/"; exit ;;
 release) ;;
 *) echo "unknown: $1"; exit 1 ;;
 esac
-./test/run.sh & t=$!
-one build
+PICPAK_JOBS=$(((PLACES + 1) / 2)) ./test/run.sh & t=$!
+HALF="2 1" one build
 wait $t
 CC=$(cc); "$CC" --version | head -1 | grep -q "$GCC" || { echo "compiler $GCC required, found: $("$CC" --version | head -1)"; exit 1; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
