@@ -32,6 +32,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+// Not used, and so not in the program: the linker's map lists all names in alphabetical order, and this one shows check_no_radio.py that its end is not missing.
+const char zzzz_end_of_the_map = 0;
+
 static const char *TAG = "app";
 #define SCRUB_MS 20000          // on battery: erase deleted photos for this long at most per waking period, about 0.3 s each
 _Static_assert(GUARD_PROOF_MS >= DISPLAY_MAX_MS + 15000, "the panel's watch and the task watchdog must have ended whatever hangs");
