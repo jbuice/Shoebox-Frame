@@ -15,9 +15,9 @@
 enum { NONE, ON, PERHAPS, GONE, PERHAPS_GONE };                 // PERHAPS: sent, but the last answer did not come. PERHAPS_GONE: the same for its deletion
 typedef struct {
     uint32_t rnd, next, seed;
-    struct { uint8_t state; uint64_t since, gone; } p[MAX];     // by number. since: certainly there from then on; gone: perhaps not there from then on
+    struct { uint8_t state; uint64_t since, gone, over; } p[MAX];     // by number. since: certainly there from then on; gone: perhaps not there from then on; over: certainly not
     struct { uint64_t at; uint32_t number; } wish[600]; int wishes;                       // somebody asked for it by name; 0: for one that has been shown before; PAGE: for the info page
-    uint64_t anew[300]; int anews;                              // from then on a new round may have begun although the old one was not over
+    uint64_t anew[300]; int anews; uint32_t first[300];         // from then on a new round may have begun although the old one was not over; the first photo of the new order
     char set[90], maybe[90];                                    // settings: answered; sent without an answer
     uint32_t interval; int visits; char kinds[32];
 } own_t;
@@ -66,20 +66,20 @@ static void visit(void)
             int i = (int)pick((uint32_t)listed); uint32_t n = there[i]; uint8_t was = O->p[n].state;
             O->p[n].state = PERHAPS_GONE; O->p[n].gone = W->now; wr32(b, ids[i]);
             s = ask(0x30, b, 4);
-            if (s == 0) O->p[n].state = GONE; else if (s > 0 && s != 6 && s != 10) O->p[n].state = was;
+            if (s == 0) { O->p[n].state = GONE; O->p[n].over = W->now; } else if (s > 0 && s != 6 && s != 10) O->p[n].state = was;
             break;
         }
         case 7: {
             if (list() || listed < 2) break;
-            for (int i = listed - 1; i > 0; i--) { int j = (int)pick((uint32_t)i + 1); uint32_t x = ids[i]; ids[i] = ids[j]; ids[j] = x; }
+            for (int i = listed - 1; i > 0; i--) { int j = (int)pick((uint32_t)i + 1); uint32_t x = ids[i]; ids[i] = ids[j]; ids[j] = x; x = there[i]; there[i] = there[j]; there[j] = x; }
             for (int i = 0; i < listed; i++) wr32(b + 4 * i, ids[i]);
-            O->anew[O->anews++] = W->now; ask(0x31, b, 4 * listed); O->anew[O->anews++] = W->now;
+            for (int k = 0; k < 2; k++) { O->first[O->anews] = there[0]; O->anew[O->anews++] = W->now; if (!k) ask(0x31, b, 4 * listed); }
             break;
         }
         case 8: if (!pick(4)) {
             uint8_t was[MAX]; for (int n = 0; n < MAX; n++) { was[n] = O->p[n].state; if (was[n] == ON || was[n] == PERHAPS) { O->p[n].state = PERHAPS_GONE; O->p[n].gone = W->now; } }
             O->anew[O->anews++] = W->now; s = ask(0x32, "ERASE-ALL-PHOTOS", 16); O->anew[O->anews++] = W->now;
-            for (int n = 0; n < MAX; n++) if (was[n] == ON || was[n] == PERHAPS || was[n] == PERHAPS_GONE) { if (s == 0) O->p[n].state = GONE; else if (s > 0 && s != 6 && s != 10) O->p[n].state = was[n]; }
+            for (int n = 0; n < MAX; n++) if (was[n] == ON || was[n] == PERHAPS || was[n] == PERHAPS_GONE) { if (s == 0) { O->p[n].state = GONE; O->p[n].over = W->now; } else if (s > 0 && s != 6 && s != 10) O->p[n].state = was[n]; }
             } break;
         case 9: case 10: {
             static const uint32_t EVERY[] = { 0, 3600, 7200, 14400, 21600, 86400 }; uint32_t every = EVERY[pick(6)];
@@ -184,6 +184,7 @@ static void plan(uint32_t seed, const char *kinds)
     window('u', 2, &W->bad_from, &W->bad_to, HOUR, 2 * DAY); W->bad_photo = W->bad_to ? PHOTO_MARK + 1 + pick(6) : 0;       // a photo cannot be read
     uint64_t when = span(ALONE, TROUBLE); uint32_t bit = pick(1u << 30), in = 1 + pick(3);
     if (may('f', 2)) { W->chance_in = (int)in; W->chance = bit; W->chance_at = when; }                       // one bit is read wrong once, or has changed for good in the photo index
+    press(TROUBLE + HOUR + 300 * SEC, 200000);                 // and once more: if the button could not be switched on for the last sleep, the frame notices within an hour that it can again
 }
 
 // ---- looking back ----
@@ -203,6 +204,13 @@ static void tell(uint64_t until)                                // the life of t
     }
     printf("\n");
 }
+// A long press asks for the photo before. So does the rest of a very long one, if the frame has started in the middle of it and has seen no more
+static bool asked_back(int w)
+{
+    if (O->wish[w].number != PAGE) return !O->wish[w].number;
+    for (int k = 0; k < W->starts; k++) { uint64_t end = W->start[k].at + W->start[k].awake; if (W->start[k].end != END_SLEEP && end > O->wish[w].at && end < O->wish[w].at + 9 * SEC) return true; }
+    return false;
+}
 static bool on_at(uint32_t n, uint64_t t) { return O->p[n].since && O->p[n].since < t && (O->p[n].state == ON || (O->p[n].gone && O->p[n].gone > t)); }
 // From outside nobody sees why a photo comes again: because a new round has begun, because somebody asked for it, or because its last refresh could not be
 // recorded. So all explanations that are possible so far are followed, and it is an error when none is left.
@@ -210,8 +218,21 @@ static bool on_at(uint32_t n, uint64_t t) { return O->p[n].since && O->p[n].sinc
 #define HAS(s, i) ((s)[(i) / 64] >> (i) % 64 & 1)
 #define PUT(s, i) ((s)[(i) / 64] |= 1ull << (i) % 64)
 typedef struct { SET(seen, MAX); SET(later, MAX); SET(used, 640); uint32_t again; bool loose; } why_t;     // later: shown since the photos were sorted (loose: that may have begun a round)
-static why_t now_[512], then_[512]; static int n_now, n_then;
-static void possible(why_t h) { for (int i = 0; i < n_then; i++) if (!memcmp(&then_[i], &h, sizeof h)) return; if (n_then < 512) then_[n_then++] = h; }
+#define WHYS 4096
+static why_t now_[WHYS], then_[WHYS]; static int n_now, n_then;
+static bool within(const uint64_t *a, const uint64_t *b, int n) { while (n--) if (a[n] & ~b[n]) return false; return true; }
+static void possible(why_t h)                                   // of two that differ only in the wishes they have used up, the one that needs fewer explains everything the other one does
+{
+    const int n = sizeof h.used / sizeof h.used[0];
+    for (int i = 0; i < n_then; i++) {
+        why_t *o = &then_[i];
+        if (memcmp(o->seen, h.seen, sizeof h.seen) || memcmp(o->later, h.later, sizeof h.later) || o->again != h.again || o->loose != h.loose) continue;
+        if (within(o->used, h.used, n)) return;
+        if (within(h.used, o->used, n)) { *o = h; return; }
+    }
+    EXPECT(n_then < WHYS, "the observer cannot follow so many explanations");
+    then_[n_then++] = h;
+}
 static uint32_t missing(const why_t *h, uint64_t before, uint64_t t)       // a photo that should have been shown before any other comes again
 {
     for (uint32_t q = 1; q < O->next; q++)
@@ -236,15 +257,24 @@ static void rounds(void)
             page = true; page_again = lost; continue;
         }
         EXPECT(p < O->next, "a photo nobody has sent: %u", (unsigned)p);
-        if (O->p[p].gone && O->p[p].state == GONE && O->p[p].gone + 60 * SEC < t - 18 * SEC) tell(t + 1);
-        EXPECT(!(O->p[p].gone && O->p[p].state == GONE && O->p[p].gone + 60 * SEC < t - 18 * SEC), "photo %u was deleted at %.0f s, but drawn at %.0f s", (unsigned)p, O->p[p].gone / 1e6, t / 1e6);
-        for (; e < O->anews && O->anew[e] <= t; e++) for (int k = 0; k < n_now; k++) { now_[k].loose = true; memset(now_[k].later, 0, sizeof now_[k].later); }
+        bool deleted = O->p[p].over && O->p[p].over < t - 18300000;            // before its drawing began
+        if (deleted) tell(t + 1);
+        EXPECT(!deleted, "photo %u was deleted at %.0f s, but drawn at %.0f s", (unsigned)p, O->p[p].over / 1e6, t / 1e6);
+        for (; e < O->anews && O->anew[e] <= t; e++) {
+            n_then = 0;
+            for (int k = 0; k < n_now; k++) for (int began = 0; began <= now_[k].loose; began++) {      // began: the time before this one has begun a round, and nothing has shown that yet
+                why_t h = now_[k]; if (began) memcpy(h.seen, h.later, sizeof h.seen);
+                h.loose = true; memset(h.later, 0, sizeof h.later); if (O->first[e] == last) PUT(h.later, last);      // on the screen, and the first of the new order: that was its turn
+                possible(h);
+            }
+            memcpy(now_, then_, sizeof now_[0] * (size_t)n_then); n_now = n_then;
+        }
         n_then = 0;
         for (int k = 0; k < n_now; k++) {
             why_t h = now_[k], g; PUT(h.later, p);
             if (!HAS(h.seen, p)) { PUT(h.seen, p); if (lost) h.again = p; possible(h); continue; }
             for (int any = 0; any < 2; any++)
-                for (int w = 0; w < O->wishes; w++) if (!HAS(h.used, w) && O->wish[w].at < t && O->wish[w].number == (any ? 0 : p)) { g = h; PUT(g.used, w); if (lost) g.again = p; possible(g); break; }
+                for (int w = 0; w < O->wishes; w++) if (!HAS(h.used, w) && O->wish[w].at < t && (any ? asked_back(w) : O->wish[w].number == p)) { g = h; PUT(g.used, w); if (lost) g.again = p; possible(g); break; }
             if (h.again == p || (page && p == last)) { g = h; g.again = lost ? p : 0; possible(g); }
             if (h.loose) { g = h; memcpy(g.seen, h.later, sizeof g.seen); g.loose = false; if (lost) g.again = p; possible(g); }
             uint32_t m = missing(&h, before, t);
@@ -261,7 +291,7 @@ static void one(uint32_t seed, const char *kinds)
     plan(seed, kinds); computer = at_the_end;
     run_until_asleep(TROUBLE + 120 * SEC, TROUBLE + 1800 * SEC); sound();
     int n = 0, sure = 0; for (uint32_t k = 1; k < O->next; k++) { n += O->p[k].state == ON || O->p[k].state == PERHAPS || O->p[k].state == PERHAPS_GONE; sure += O->p[k].state == ON; }
-    uint64_t from = TROUBLE + HOUR, quiet = (O->interval ? O->interval : 7200) * SEC * (uint64_t)(2 * n + 2); if (quiet < 2 * DAY) quiet = 2 * DAY; if (quiet > 40 * DAY) quiet = 40 * DAY;
+    uint64_t from = TROUBLE + 2 * HOUR, quiet = (O->interval ? O->interval : 7200) * SEC * (uint64_t)(2 * n + 2); if (quiet < 2 * DAY) quiet = 2 * DAY; if (quiet > 40 * DAY) quiet = 40 * DAY;
     uint64_t end = from + quiet;
     if (O->interval) W->most = W->starts + (int)(quiet / SEC / O->interval) + 300;
     if (W->most > 2990) W->most = 2990;
