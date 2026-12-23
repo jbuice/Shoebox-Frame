@@ -6,7 +6,7 @@ its address again in every answer to INFO).
   device.py [PART ...]       without a part: all that fit the program on the frame, except the long ones
 
   any program     release storage schedule panel offscreen
-  bench program   failures doubts gate miss arming wake lowbatt stuck crash sleep      (tools/ppflash.mjs update --app fw/build-bench/picpak_family.bin)
+  bench program   failures doubts gate miss arming wake cable lowbatt stuck crash sleep      (tools/ppflash.mjs update --app fw/build-bench/picpak_family.bin)
   long            rounds (6 min)   erased (5 min, reads the flash)   keep, page (1 min each, need Playwright)   drift (15 min)   full (4 min)
   long, bench     hangs (7 min)   endless (11 min)   damaged (2 min)   shortwakes (4 min, reads the flash)
 
@@ -138,7 +138,7 @@ class Frame:
             for k in range(6):                       # it may be in the middle of a simulated waking period, or of a drawing that will never end
                 try:
                     if self.again().get("bench"):
-                        for off in ((5, 0, 0), (14, 0), (16, 1, 0), (17, 0, 0), (19, 0), (20, 0), (21, 0, 0), (22, 0), (23, 0, 0), (26, 0, 0, 0)): self.p.test(*off)
+                        for off in ((5, 0, 0), (14, 0), (16, 1, 0), (17, 0, 0), (19, 0), (20, 0), (21, 0, 0), (22, 0), (23, 0, 0), (26, 0, 0, 0), (28, 0)): self.p.test(*off)
                     time.sleep(k * 5); self.p.wait_idle(); break
                 except (OSError, TimeoutError): time.sleep(15)
             if self.p.info()["safe_mode"]: self.p.reboot(); time.sleep(1.5); self.again()
@@ -184,11 +184,11 @@ def release():
     with Frame() as f:
         i = f.info()
         check("bench" not in i, "not a bench program")
-        for what in range(1, 28):
+        for what in range(1, 29):
             try: f.request(0x7E, TOKEN + bytes([what]) + struct.pack("<I", 1)); check(False, "test command %d accepted" % what)
             except picpak.FrameError as e:
                 if e.status != 2: check(False, "test command %d: %s" % (what, e))
-        check(f.info()["uptime_s"] >= i["uptime_s"], "all 27 test commands with the right token: unknown command, and the frame runs on")
+        check(f.info()["uptime_s"] >= i["uptime_s"], "all 28 test commands with the right token: unknown command, and the frame runs on")
 
 
 def storage():
@@ -466,6 +466,19 @@ def wake():
         # The next start is a real one from the timer, with the computer connected: it must notice the computer.
         z = f.info()["sleep"]; log({k: z[k] for k in ("lines", "lines_driven", "check_us", "boot_ms")})
         check(z["lines"] == 0 and z["lines_driven"] & 2, "computer recognised on the data lines, and the look at them can tell the difference")
+
+
+def cable():
+    """the cable is plugged in while the picture changes on battery, and the button pressed: that connects the frame, at once, and does not bring one more picture"""
+    with Frame() as f:
+        for k in ("bars", "check"): f.add(pattern(k), "cable " + k)
+        n = f.wait_idle()["panel"]["count"]
+        # pressed at the start and 9 s later, for 1.2 s, because a simulated finger cannot wake the chip from light sleep; the cable comes after 6 s
+        f.test(26, 9000, 1200, 10); f.test(28, 6000); f.test(10, BUTTON, 30, 0); f.p.close(); time.sleep(1); t = time.time()
+        i = f.again(30); took = time.time() - t
+        check(8.5 < took < 14 and i["busy"] and i["panel"]["count"] == n, "the frame answers %.1f s after the start, %.1f s after the second press, while the picture is still being drawn" % (took, took - 9))
+        f.wait_idle(); time.sleep(3); i = f.info()
+        check(i["panel"]["count"] == n + 1 and i["panel"]["ok"] and not i["busy"], "one picture has been drawn, not two")
 
 
 def lowbatt():
@@ -834,7 +847,7 @@ def drift():
             if warm: check(z["wakes"] - w == 2, "timer fired early after a restart, slept on until the planned time")
 
 
-ANY, BENCH, LONG = (storage, schedule, panel, offscreen), (failures, doubts, gate, miss, arming, wake, lowbatt, stuck, crash, sleep), (rounds, erased, full, keep, page, drift, hangs, endless, damaged, shortwakes)
+ANY, BENCH, LONG = (storage, schedule, panel, offscreen), (failures, doubts, gate, miss, arming, wake, cable, lowbatt, stuck, crash, sleep), (rounds, erased, full, keep, page, drift, hangs, endless, damaged, shortwakes)
 def main():
     parts = {g.__name__: g for g in (release,) + ANY + BENCH + LONG}
     if any(x not in parts for x in sys.argv[1:]): sys.exit(__doc__)

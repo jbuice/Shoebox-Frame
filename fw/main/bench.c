@@ -22,7 +22,7 @@
 #define TOKEN "PICPAK-TEST"
 #define MAGIC 0xBE4C4003u
 enum { T_CRASH = 1, T_SLEEP = 2, T_HANG = 3, T_ADC = 5, T_PINS = 6, T_DUE = 7, T_BUTTON = 9, T_RUN = 10, T_READ_FAIL = 12, T_NVS_FAIL = 14, T_PANEL_SLEEP = 15, T_PANEL_FAIL = 16, T_INDEX = 17, T_START_FAIL = 18, T_ERASE = 19,
-       T_HANGS = 20, T_ARM = 21, T_SCRUB = 22, T_MISS = 23, T_DAMAGE = 24, T_SETTINGS_DAMAGE = 25, T_PRESS = 26, T_HISTORY = 27 };
+       T_HANGS = 20, T_ARM = 21, T_SCRUB = 22, T_MISS = 23, T_DAMAGE = 24, T_SETTINGS_DAMAGE = 25, T_PRESS = 26, T_HISTORY = 27, T_CABLE = 28 };
 
 // Survives deep sleep and software resets, not a power failure.
 static RTC_NOINIT_ATTR struct {
@@ -40,6 +40,7 @@ static RTC_NOINIT_ATTR struct {
     uint32_t scrub_ms;             // on battery: time for erasing per waking period, 0 = as in the release
     uint32_t miss_slot, misses;    // the picture in this slot cannot be read, so many times
     uint32_t press_every, press_down, press_for;       // in the next simulated waking period the finger presses again and again
+    uint32_t cable_ms;             // so long after the next simulated start the cable is plugged in, 0 = never
     uint32_t starts;               // after the next one so many more starts are simulated as on battery, whatever causes them
     uint32_t n;                    // simulated waking periods so far, and how the last ones went
     struct { uint8_t why, draws, slept; uint32_t awake_ms; } history[16];
@@ -48,7 +49,7 @@ static bool s_battery, s_nvs_fails;
 static uint32_t s_comeback, s_read_fail, s_read_fail_ms, s_nvs_read_ms, s_nvs_write_ms, s_ota_ms;
 static uint32_t s_index_at, s_index_how, s_erase_at;
 static uint32_t s_every_us, s_press_us;
-static int64_t s_down_from, s_down_to, s_press_to;
+static int64_t s_down_from, s_down_to, s_press_to, s_cable_us;
 static bool s_no_timer;            // the program was told that the timer cannot be switched on
 
 #define NOW (B.history[(B.n - 1) % 16])
@@ -66,7 +67,8 @@ void bench_boot(wake_t *why)
         *why = (wake_t)(B.next - 1);
         s_down_to = (int64_t)B.hold_ms * 1000;
         s_every_us = B.press_every * 1000; s_press_us = B.press_down * 1000; s_press_to = B.press_for * 1000000ll;
-        B.press_every = 0;
+        s_cable_us = B.cable_ms * 1000ll;
+        B.press_every = B.cable_ms = 0;
     } else B.starts--;
     B.next = 0;
     s_battery = true;
@@ -80,7 +82,7 @@ void bench_boot(wake_t *why)
     if (*why == WAKE_BUTTON) app_set_due(3600);     // the timer that ended the sleep stands for a finger, not for a planned change
     esp_rom_printf("bench: simulated start, wake %d\n", *why);
 }
-bool bench_battery(void) { return s_battery; }
+bool bench_battery(void) { return s_battery && (!s_cable_us || esp_timer_get_time() < s_cable_us); }
 bool bench_button(void)
 {
     int64_t t = esp_timer_get_time();
@@ -242,6 +244,7 @@ bool bench_command(const proto_frame_t *f, void (*add)(const char *fmt, ...), vo
         break;
     case T_SETTINGS_DAMAGE: if (!damage_settings()) { *ok = false; break; } ack(); esp_restart();
     case T_PRESS: B.press_every = a[0]; B.press_down = a[1]; B.press_for = a[2]; break;       // ms, ms, s: for the next simulated waking period
+    case T_CABLE: B.cable_ms = a[0]; break;                                                   // ms, for the next simulated waking period as well
     case T_HISTORY:                           // the simulated waking periods, oldest first: reason, ms awake, refreshes begun, 1 = ended in deep sleep
         add("[");
         for (uint32_t i = B.n > 16 ? B.n - 16 : 0, first = i; i < B.n; i++)
