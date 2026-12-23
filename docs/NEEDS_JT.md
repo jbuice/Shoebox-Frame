@@ -1,6 +1,6 @@
 # Things only J.T. can do or see
 
-Please write the answer under each item. Nothing here blocks the build; the test unit has our software on it.
+Please write the answer under each item. Nothing here blocks the build; the test unit has our software 1.2.0 on it. No button press was needed in fix round 2.
 
 ## 1. Done: button press on the test frame
 Asked 2026-12-23 02:05 UTC, the frame was back at 03:54 UTC. Thank you, if that was you. All tests on the frame could then be finished. The tool
@@ -23,6 +23,7 @@ Settings, and tell me, so that it becomes the default.
 ## 4. Button
 Cable unplugged. Tell me for each whether it happens:
 - short press: next photo, after about 20 seconds; three quick presses: three photos further
+- with five photos on it: do you see all five before the first one comes again? Also with "Mix the photos"?
 - hold 2 seconds, the light blinks once, let go: previous photo
 - hold 5 seconds until the light stays on: info page; is the text readable?
 
@@ -44,12 +45,15 @@ photo (HEIC), and Software → "Check the frame".
 
 ## 7. Current, compared with the original software (needs a power profiler or a good multimeter in the battery line)
 This decides whether "battery life at least as good as the original" is true. Until then it is only an expectation.
-1. Our software, USB unplugged, 30 seconds after the last picture change: sleep current? Expected about 40 µA. More than 60 µA: tell me.
+1. Our software, USB unplugged, 30 seconds after the last picture change: sleep current? Expected about 40 µA. More than 60 µA: tell me at once, something is wrong then.
+   Less than 60 µA is **not** a pass by itself: what counts is the comparison in point 3.
 2. Our software, one picture change by the button: charge in mAh (or average current and duration)? Expected 0.03 to 0.11 mAh.
-3. The same two values with the original software, on another frame of the family that still has it (do not install anything there).
+3. The same two values with the original software, on another frame of the family that still has it (do not install anything there), with the same battery
+   voltage, room temperature and picture if possible. Passed = ours needs no more than the original in both.
+4. If you have the time: current one hour after pulling the cable in the middle of "Delete all" (the frame then wakes up a few times to finish erasing).
 
 ## 8. Copies of the original software of the other frames
-The review said not to touch the other frames yet; please wait for its second verdict. The page refuses to install before it has a checked copy
+Both reviews said not to touch the other frames yet; please wait for the next verdict. The page refuses to install before it has a checked copy
 of that very frame. Save it twice, in two places. Please keep these copies somewhere safe: they
 contain each frame's serial number and calibration, and cannot be made again after the first update. They also contain the photos and settings
 that were on the frame then, so keep them private.

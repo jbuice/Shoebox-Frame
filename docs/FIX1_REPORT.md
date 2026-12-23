@@ -1,5 +1,8 @@
 # Fix round 1: what became of every finding
 
+> **Superseded.** The second review found that several of these fixes were not complete (B1, B2, B3, B4, M1, M3 to M8, N4). What counts now is `FIX2_REPORT.md`.
+> Two lines that claimed more than was true are corrected below and marked *(corrected)*. "Cut at every flash step" was: at sampled moments of a simulated flash.
+
 Final version: program 1.1.0, build `820d6a5f9`; bench program with fault injection from the same source, build `a085082f1`. All tests on the real frame ran on
 AA:BB:CC:DD:EE:FF only.
 
@@ -21,7 +24,7 @@ code by `tests/on_old_code.sh`, fails there (`old-code-must-fail.txt`).
 | **M5** double upload, malformed answers | FIXED | Each upload has a number that is stored with the photo; asking again returns the first result, also after a restart. The page checks version, status byte, exact lengths and list bounds. | unit: `M2 every photo arrives exactly once` and 3 more (numbered M2 there); page with 17 lost requests → `page-unit-tests.txt`, `page-browser-tests.txt`; real frame: `storage` → `device-storage.txt` |
 | **M6** deleted photo stays | FIXED | The 32 KiB of the photo are erased, inside the photo area only. The screen is compared with the store at every start. INFO says what is left to erase and whether the screen still shows a deleted photo. | host: `erased`; old code fails → `old-code-must-fail.txt`. Real frame: `offscreen`, `erased` → `device-offscreen.txt`, `device-erased.txt` |
 | **M7** huge or broken photos | FIXED | Size is read from the first bytes and limited before decoding (64 megapixels, HEIC 50, 20,000 per side, 150 MB). Decoder memory at most 1 GiB. One job at a time, time limits, stuck workers are replaced, no fallback in the window. | unit: `M7 …` (4) → `page-unit-tests.txt` |
-| **M8** radio check can pass with matches | FIXED | `fw/check_no_radio.py` reads the whole map and symbol table and passes only for libraries on its list. Empty, missing, one and many matches fail. The audit names the checksum of the shipped program. | `test_radio_check.py` → `host-tests.txt`; `fw/prebuilt/link-audit.json` |
+| **M8** radio check can pass with matches | FIXED | `fw/check_no_radio.py` read map and symbol list and failed for libraries and names on a list of forbidden ones; there was no list of allowed ones, and a symbol list that had lost its end passed *(corrected)*. Empty, missing, one and many matches fail. The audit names the checksum of the shipped program. | `test_radio_check.py` → `host-tests.txt`; `fw/prebuilt/link-audit.json` |
 | **M9** MPL source and notices | FIXED | The page contains `epd.c` and `epd.h` as downloads, byte for byte the compiled files, and a notice file made from what is really linked. | page: `M9 …` → `page-browser-tests.txt`; `tools/make_notices.py check` |
 | **N1** crop and preview | FIXED | Without faces the crop is in the middle. Send is blocked while pictures are redrawn. The guide says where preview and screen differ. | unit: `N1 …` → `page-unit-tests.txt` |
 | **N2** reproducibility | FIXED | Compiler, Rust and face model pinned and checked. No HEX file any more. | two more clean builds, decoder and face weights identical → `reproducible-build.txt` |
@@ -32,7 +35,7 @@ code by `tests/on_old_code.sh`, fails there (`old-code-must-fail.txt`).
 | Row | Status | What changed |
 |---|---|---|
 | Recovery, page cycle, failed update, final backup checks | FIXED | The page test now says in its log that it uses a normal download, a made-up foreign copy and a suppressed restart, and REPORT.md repeats it. The start of the original software is shown separately, by the command line. Interrupted and failed updates are logged now, and the final check of both backups too. → `page-cycle.txt`, `first-install.txt`, `updates.txt`, `info-after-install.txt` |
-| Final build, update, settings | FIXED | Every log starts with commit, program, page or build, and the address of the frame. The update test goes from one build to another and compares all five settings. It is still no update between two released versions; one from 1.0 to 1.1.0 was done early in this round with two photos and kept them, but its log was not kept. REPORT.md says that the button itself was not tested. → `device-keep.txt`, `device-schedule.txt` |
+| Final build, update, settings | FIXED | Most logs start with commit, program, page or build; some say only "+ changes", some lack the address or the page's checksum *(corrected)*. The update test goes from one build to another and compares all five settings. It is still no update between two released versions; one from 1.0 to 1.1.0 was done early in this round with two photos and kept them, but its log was not kept. REPORT.md says that the button itself was not tested. → `device-keep.txt`, `device-schedule.txt` |
 | Sleep, battery, guard, clock | FIXED, except what needs J.T. | Forced behaviour is called simulated. Raw pin values are in the log. Every drift run is logged, also the failed one. Parity with the original software is no longer claimed. Current, behaviour without the cable and drift over days are open in NEEDS_JT.md. → `device-failures.txt`, `device-drift*.txt` |
 
 ## 2. Where the review was not followed to the letter

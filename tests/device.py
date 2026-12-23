@@ -482,6 +482,7 @@ def crash():
             f.test(1); time.sleep(1.5); i = f.again()
             check(i["crashes"] == k and i["reset"] == "crash" and i["safe_mode"] == (k == 4), "crash %d -> safe mode %s" % (k, i["safe_mode"]))
         refuses(f, 8, 0x20, b"\0\0", "photo commands in safe mode")
+        check(f.info()["update"] == "confirmed", "in safe mode it still says that its version is confirmed, so the page can repair it with an update")
         f.reboot(); time.sleep(1.5); i = f.again()
         check(not i["safe_mode"] and i["crashes"] == 0, "restart command leaves safe mode")
         f.wait_idle()

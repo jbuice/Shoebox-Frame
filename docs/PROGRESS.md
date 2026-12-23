@@ -1,28 +1,31 @@
 # Progress
 
-State of 2026-12-23, after fix round 1. What became of each finding: `FIX1_REPORT.md`. Details and evidence: `REPORT.md`.
+State of 2026-12-23, after fix round 2. What became of each finding: `FIX2_REPORT.md`. Details and evidence: `REPORT.md`.
 
 ## Done
-1. **Version 1.0** (2026-12-22/23): firmware, page, installer, tests, guides; both amendments. Reviewed independently: NO-GO, 4 blockers.
-2. **Fix round 1**, firmware and page 1.1.0:
-   - the original loader and partition table stay; the original program, and later the confirmed version, is never overwritten by a trial
-   - a copy counts only when it was read back; every write is bound to one frame
-   - photo memory closes itself when it cannot be read; deleting erases
-   - no waiting for a computer on battery without evidence of one; stuck button; voltage before every refresh
-   - test commands only in bench programs; radio check that fails closed; MPL source and notices inside the page
-   - the tests for the blockers fail on the reviewed code and pass now
-3. **On the test frame**: installations, updates and going back were cut off by hard resets and broken on purpose; all device tests repeated with
-   the final program. They found one more bug, now fixed: a press at the very moment of falling asleep restarted the frame.
+1. **Version 1.0** (2026-12-22/23): firmware, page, installer, tests, guides. First review: NO-GO, 4 blockers.
+2. **Fix round 1**, version 1.1.0: original loader and table stay, updates never touch the confirmed version, deleting erases, no waiting without evidence of a
+   computer. Second review: NO-GO, 6 blockers.
+3. **Fix round 2**, version 1.2.0:
+   - amendment 3: every photo once before any photo again, for button, timer and page, over sleep, restarts, updates and power cuts
+   - photo index as the only authority: nothing is free because it cannot be read; "to be erased" is recorded first
+   - the screen has its own record; a failed refresh is repeated; a watch ends a panel that hangs
+   - a version confirms itself only when settings and storage have proven to work
+   - a copy counts only if it equals the whole frame; loader and table are never written; doubtful start records stop everything
+   - uploads without an answer are cleared up first; one photo is opened at a time; "Updated" only when the frame itself has said so
+   - the reviewer's counterexamples are tests that fail on the code of fix round 1 and pass now
+4. **On the test frame**: rounds, faults, interrupted updates, going back and first installations, a real update from 1.1.0. They found one serious mistake of
+   this round (the panel driver never drew), now fixed.
 
 ## Waiting for J.T. (NEEDS_JT.md)
-Chrome on Windows, the button with the cable unplugged, a real photo on the screen, which side is up for upright photos, current
+Chrome on Windows, the button with the cable unplugged, real photos on the screen, which side is up for upright photos, current
 measurements against the original software.
 
 ## Next
-Second independent review. No other frame before that.
+Third independent review. No other frame before that.
 
 ## Later, not started
 Optional home WiFi picture server (`DEVELOPER.md`, "Adding the home WiFi picture server later").
 
 ## Blockers
-None.
+None in the code that are known. The open points above need a person.
