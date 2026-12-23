@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Two weeks in the life of a frame, at random: somebody uploads, deletes, sorts, changes settings and presses the button, while several things go wrong -
-// the cable is pulled, the battery falls out, it crashes, the panel hangs, nothing can be armed for sleeping, a photo or the settings cannot be read, a bit
-// is read wrong. Then a quiet time. Whatever has happened:
+// the cable is pulled, the battery falls out, it crashes, the panel hangs, nothing can be armed for sleeping, a photo or the settings cannot be read or look erased,
+// a bit is read wrong, a sector of the flash wears out. Then a quiet time. Whatever has happened:
 //   - it never sleeps with the panel's high voltage on or without a way to wake up, it does not start again and again, and its time awake is limited;
 //   - what was answered with "done" is done: photos, deletions, settings; nothing is there twice, nothing deleted comes back;
 //   - no photo comes again before every photo has been shown, but the one whose refresh had no time to be recorded (amendment 3);
@@ -181,9 +181,21 @@ static void plan(uint32_t seed, const char *kinds)
     window('l', 3, &W->low_from, &W->low_to, HOUR, 3 * DAY);                         // battery low
     window('a', 6, &W->crash_from, &W->crash_to, HOUR, 2 * DAY);                     // each start crashes after a while
     W->crash_after = span(20000, pick(2) ? SEC : 100 * SEC); if (!W->crash_to) W->crash_after = 0;
+    // The program crashes whatever it does, and nothing can wake the chip: then there is no way to rest at all, and this one goes on starting. So the crashes end before that
+    uint64_t all = W->crash_from; if (W->arm_from > all) all = W->arm_from; if (W->pin_from > all) all = W->pin_from;
+    if (all < W->crash_to && all < W->arm_to && all < W->pin_to) W->crash_to = all;
     window('u', 2, &W->bad_from, &W->bad_to, HOUR, 2 * DAY); W->bad_photo = W->bad_to ? PHOTO_MARK + 1 + pick(6) : 0;       // a photo cannot be read
     uint64_t when = span(ALONE, TROUBLE); uint32_t bit = pick(1u << 30), in = 1 + pick(3);
     if (may('f', 2)) { W->chance_in = (int)in; W->chance = bit; W->chance_at = when; }                       // one bit is read wrong once, or has changed for good in the photo index
+    // two that came later, with random numbers of their own, so that the life of a seed is still the same without them
+    uint32_t kept = O->rnd; O->rnd = seed * 2246822519u + 7; pick(2); pick(2);
+    window('g', 8, &W->gone_from, &W->gone_to, 60 * SEC, DAY);                       // the settings look erased
+    uint64_t old = span(0, TROUBLE); uint32_t sector = pick(16 + CFG_SIZE / 4096);
+    if (may('w', 4)) {                                         // a sector of the photo index or of the settings takes nothing any more, for good
+        W->worn = sector < 16 ? PHOTOS_OFFSET / 4096 + sector : CFG_OFFSET / 4096 + sector - 16; W->worn_from = old;
+        if (W->verbose) printf("  sector %u of the %s is worn out from %.0f s on\n", (unsigned)(sector < 16 ? sector : sector - 16), sector < 16 ? "index" : "settings", old / 1e6);
+    }
+    O->rnd = kept;
     press(TROUBLE + HOUR + 300 * SEC, 200000);                 // and once more: if the button could not be switched on for the last sleep, the frame notices within an hour that it can again
 }
 
@@ -218,7 +230,7 @@ static bool on_at(uint32_t n, uint64_t t) { return O->p[n].since && O->p[n].sinc
 #define HAS(s, i) ((s)[(i) / 64] >> (i) % 64 & 1)
 #define PUT(s, i) ((s)[(i) / 64] |= 1ull << (i) % 64)
 typedef struct { SET(seen, MAX); SET(later, MAX); SET(used, 640); uint32_t again; bool loose; } why_t;     // later: shown since the photos were sorted (loose: that may have begun a round)
-#define WHYS 4096
+#define WHYS 20000
 static why_t now_[WHYS], then_[WHYS]; static int n_now, n_then;
 static bool within(const uint64_t *a, const uint64_t *b, int n) { while (n--) if (a[n] & ~b[n]) return false; return true; }
 static void possible(why_t h)                                   // of two that differ only in the wishes they have used up, the one that needs fewer explains everything the other one does
@@ -314,7 +326,7 @@ static void one(uint32_t seed, const char *kinds)
 }
 int main(int n, char **v)
 {
-    int bad = 0, k = 1; const char *kinds = "crxbhtpslauf";
+    int bad = 0, k = 1; const char *kinds = "crxbhtpslaufgw";
     if (k < n && !strcmp(v[k], "-v")) { verbose = true; k++; }
     if (k + 1 < n && !strcmp(v[k], "-only")) { kinds = v[k + 1]; k += 2; }
     uint32_t from = k < n ? (uint32_t)atoi(v[k]) : 1, to = k + 1 < n ? (uint32_t)atoi(v[k + 1]) : from;
