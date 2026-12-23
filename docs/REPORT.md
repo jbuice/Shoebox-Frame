@@ -72,26 +72,35 @@ Simulated cuts are not physical ones: they stop between or inside flash operatio
 
 ## Battery (amendment 2)
 **Wake-up sources: button and timer, nothing else.** USB power is not visible to the chip as far as probing on the test unit shows
-(raw values in `device-failures.txt`: GPIO0 and GPIO1 follow the chip's own pull-up and pull-down, so nothing drives them), so connecting is "plug in, press the
-button once", and page, welcome page and guide say so. The button frees the frame from every state in which our software sleeps.
+(raw values in `../fix1/device-failures.txt`: GPIO0 and GPIO1 follow the chip's own pull-up and pull-down, so nothing drives them; that is one board), so connecting is
+"plug in, press the button once", and page, welcome page and guide say so. On battery the frame never waits for a cable, and it listens to USB only while the data lines
+show a computer or a hub. The button frees the frame from every state in which our software sleeps.
 
-**Every way to be awake on battery, with its limit** (limits of single steps as programmed; one flash operation may still end after its limit):
-| Started by | What it does | Limit |
+**Every way to be awake on battery, with its limit.** The limits are programmed ones. An operation of the flash chip or the panel that has begun may still end after them, and
+after 15 s without progress a watchdog restarts the chip, wherever that is (`main.c`: it is switched on before anything else). "Story" is a run of the whole firmware for days
+on a simulated board (`board-stories.txt`), not a measurement.
+
+| Started by, or kept awake by | Limit | Where; tested by |
 |---|---|---|
-| timer, picture change due | measure, draw, record, erase what was deleted, sleep | normal refresh 18 s. Measuring: 5 tries, about 3 s. Record: 12 s of tries. Erasing: 2 s and the step begun |
-| a refresh that goes wrong | tried once more after 1 s, then sleep | each step of the panel has its limit, together under 66 s; 76 s after the beginning a watch of its own switches the panel off and restarts the frame. Two tries per waking period |
-| button | the same, after the button is up; 0.5 s wait for more presses | each press starts this anew. Held longer than 10 s it is ignored, and the frame sleeps until it is released |
-| something unfinished (failed refresh, unreadable memory, deleted photos left to erase) | wakes by timer and tries again | after 15 min, 1 h, 6 h, then once a day, also with the rotation off |
-| battery too low | no refresh, sleep | as "unfinished" if the screen needs a change; otherwise the next planned change |
-| reset, or the battery was empty | start, draw only if the screen needs it, sleep | the same; no waiting for a computer unless the data lines show one |
-| timer early, or a stuck button came free | sleeps on at once | about 0.04 s |
-| new version on trial | decides, at the latest before it would sleep | 10 s, then back to the version before; if the records cannot be read, 10 s and a counted restart |
-| crash | restart | the fourth in a row: safe mode, sleeps at once, wakes only by the button |
-| main loop hangs | watchdog | 15 s, counted as a crash |
-| data lines held low | a computer or hub is there, or the cable was just pulled | 4 s after a start, 3 s after the computer has gone |
-| anything else that would keep it awake | sleep | 4 min after the last sign of a person or a computer, unless a refresh is running |
-| computer connected | stays awake | as long as it talks. This is USB power, not battery |
-| chip's own loader, between installer steps | waits for the page | **no limit**: nothing of ours runs then. Page and guide warn about it, and the page reminds at the next start |
+| **Asleep.** The timer is set only for a planned change, for something unfinished (below), and once an hour while the button is held down or cannot be switched on as a wake-up source | with the rotation off and nothing unfinished: never awake | `awake_core.h` wake_time; story `rotation`: 0 starts in 5 days |
+| Timer too early, a stuck button comes free, a press beyond the allowance (below) | asleep again after about 10 ms, 30 ms with the flash of the light | `main.c`; story `fidget` |
+| **Planned change** | one drawing. Measuring the battery first: 5 tries, 2.9 s | measured 18.6 s awake, 17.9 s of it light sleep |
+| **A drawing** | sum of all steps 66 s, checked by the compiler; a watch of its own switches the panel off and restarts the chip after 76 s, also from light sleep. If the timer cannot be set there is no light sleep | `epd.c`, `display.c`; story `hang` |
+| A drawing that failed | a second one after 1 s, then sleep. Again after 15 min, 1 h, 6 h, then daily; the planned changes wait for that too | `show_core.c`, `awake_core.h`; stories `hang`, `crash` |
+| **A panel that hangs** or a crash while drawing | counted in the photo memory *before* a drawing begins, so no restart forgets it. After 3 in a row nothing is drawn by itself any more, only once for a press or a command, until a drawing succeeds | `store_core.c`, `show_core.h` SHOW_STUCK_MAX; stories `hang`, `crash` |
+| The end of a drawing cannot be written down | 12 s of tries, then sleep | `awake_core.h` AWAKE_RECORD_MS |
+| **Button** | 0.5 s for more presses, then the drawing. Held for 10 s it counts as stuck and is ignored; its release only wakes the chip for a moment | `input.c`; measured 19.2 s for one press |
+| Somebody goes on pressing | 4 min after the last press, 10 min in one piece, whatever happens. And an **allowance**: 30 min of being awake, growing again by 1 min in 12 while asleep. Used up: a press only makes the light flash | `awake_core.h`; `test_awake.c`, story `fidget`: 31 to 45 min awake in 47 to 180 min of constant pressing |
+| **Erasing** what was deleted | 20 s per waking period and not with a low battery. Again every 15 min as long as it gets further, otherwise later and later. What is done is written down every 8 photos and before sleeping | `main.c` SCRUB_MS; story `erase` |
+| Settings or list of photos cannot be read | sleep at once; again after 15 min, 1 h, 6 h, then daily | story `defaults` |
+| Battery too low, or not measurable | no drawing, sleep | story `lowbatt`: 15 s a day |
+| **Start** after a reset, a crash or an empty battery | the same limits; the chip's loader has a watchdog of 9 s. Measured 0.1 s if there is nothing to do | `device-wake.txt` |
+| **New version on trial** | stays awake until it has worked for half a second without a break; after 10 s it goes back | `guard_core.h`; stories `trial`, `refused` |
+| **Crashes** | four in a row: safe mode, asleep at once, only the button wakes it. Eight: asleep before anything else is touched. The row ends only when the frame has slept in order, or has worked for two minutes at a computer | `guard_core.h`; story `crash`: a crash at any time after every start costs at most 4.3 min a day |
+| **A wake-up source cannot be switched on** | one restart, the first time in a row. Then it sleeps with the one that works. With neither: light sleep (about 0.4 mA) until the button is pressed | `sleep.c`; stories `timer`, `nowake` |
+| Data lines held low: a computer, a hub, or the cable just pulled | 4 s after a start, 3 s after the last contact | `power_core.h`; story `cables` |
+| **A computer that talks** | none: this is USB power, not the battery. When it goes to sleep the frame does too | |
+| **The chip's own loader**, between two steps of the installer | **none**: nothing of ours runs then. The page says at the end whether the frame has really started again, asks for the button or the cable if not, warns before leaving, and reminds at the next start; `RESTORE.md` says what to do | not covered by our software |
 
 **Measured on the real frame** (application time from the frame's own log; simulated battery starts with the cable in, because the test needs it; the code does not see the
 computer in them):
