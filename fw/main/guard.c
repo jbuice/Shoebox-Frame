@@ -49,6 +49,8 @@ void guard_early(void)
     s_early = true;
     s_stored = false;
     keep(0);
+    // A new version has one try: after a crash the loader starts the one before. It does not if the record of the trial is torn, see below. Then it is done here
+    if (mine && (s_why == BOOT_CRASH || s_why == BOOT_DRAWING) && guard_version() == VERSION_TRIAL) esp_ota_mark_app_invalid_rollback_and_reboot();      // returns if there is none
 }
 
 bool guard_settings(void)
@@ -101,8 +103,8 @@ void guard_drawing(bool on) { keep(on ? AT_DRAWING : 0); }
 
 // The loader notes "on trial" in the record of a new version when it starts it for the first time, and this version notes "valid" when it has proved itself. If the
 // power fails in the middle of either, the record may have a state that nobody ever writes, and a checksum that is right, because it covers only the number. The loader
-// would start this version for ever and never go back by itself. So it is still on trial; proving itself gives it an orderly record. Only if it is the record
-// that counts: that is the one which would be written.
+// would start this version for ever and never go back by itself. So it is still on trial: proving itself gives it an orderly record, and a crash ends the trial. Only if
+// it is the record that counts: that is the one which would be written.
 static bool torn(const esp_partition_t *me, esp_ota_img_states_t st)
 {
     switch (st) {

@@ -216,8 +216,8 @@ project should not be given away with a frame: `NEEDS_JT.md`, item 8.
 - When the computer goes to sleep, so does the frame. Press its button to reconnect. On a phone charger it charges and sleeps.
 - After the first *update* of our software the original program is no longer on the frame; the saved copy is then the only way back.
 - An update that is cut off can also start the new version: the last write may have been complete.
-- **Power lost in the first seconds of a new version**: the frame's own loader and the new version each rewrite its start record once. A power failure in just these hundredths of a second can leave a record that makes no sense
-  (`RESTORE.md`, "One moment is not in our hands"). With a charged battery, pulling the cable is no power failure.
+- **Power lost in the first seconds of a new version**: the frame's own loader and the new version each rewrite its start record once. A power failure in just these hundredths of a second can leave a record that makes no sense.
+  The new version then still proves itself or goes back, by itself. Only one that crashes in its very first moments would start again and again (`RESTORE.md`, "One moment is not in our hands"). With a charged battery, pulling the cable is no power failure.
 - Going back from 1.3 to 1.2 is not offered. What it would do to the photos stands in `RESTORE.md`.
 - The case hides about 10 pixels at each edge, measured on one photo of one frame. The preview shows this.
 

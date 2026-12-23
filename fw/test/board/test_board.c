@@ -295,18 +295,21 @@ static void trial(int k)
     if (!k) EXPECT(!back, "a new version without any fault went back");
 }
 // The power failed while the loader, or the new version itself, wrote the record of the trial. Its state is something that nobody ever writes, or nothing at all, and the loader
-// starts this version again and again. It has to prove itself, and then the record is in order; if it cannot, it has to go back.
+// starts this version again and again, whatever it does. It has to prove itself, and then the record is in order. If it cannot, or if it crashes, it has to go back.
 static void torn(int part)
 {
     static const int STATE[] = { ESP_OTA_IMG_UNDEFINED, 5, 0x401, 0x7FFF0002 };
-    const int fault = part % 2, state = STATE[part / 2];
+    static const char *const WHAT[] = { "nothing else is wrong", "the settings cannot be read", "it crashes after 0.4 s", "it crashes after 20 ms" };
+    const int fault = part % 4, state = STATE[part / 4];
     begin(3, "interval=3600\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now");
-    uint32_t before = crc_of_all();
+    uint32_t before = crc_of_all(); int starts = W->starts;
     W->ota = state; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
-    if (fault) { W->cfg_from = W->now; W->cfg_to = W->now + 2 * HOUR; }
-    run_until_asleep(W->now + 60 * SEC, W->now + DAY); sound();
-    SAID("  its record has the state %#x, %-32s %s\n", (unsigned)state, fault ? "the settings cannot be read" : "nothing else is wrong", W->ota == ESP_OTA_IMG_VALID ? "confirmed" : W->ota == ESP_OTA_IMG_INVALID ? "goes back" : "stays like that for ever");
+    if (fault == 1) { W->cfg_from = W->now; W->cfg_to = W->now + 2 * HOUR; }
+    if (fault > 1) { W->crash_after = fault == 2 ? 400000 : 20000; W->crash_from = W->now; W->crash_to = W->now + 2 * HOUR; }
+    run_until_asleep(W->now + 60 * SEC, W->now + DAY); sound(); starts = W->starts - starts;
+    SAID("  its record has the state %#x, %-32s %s after %d start%s\n", (unsigned)state, WHAT[fault], W->ota == ESP_OTA_IMG_VALID ? "confirmed" : W->ota == ESP_OTA_IMG_INVALID ? "goes back" : "stays like that for ever,", starts, starts == 1 ? "" : "s");
     EXPECT(W->ota == (fault ? ESP_OTA_IMG_INVALID : ESP_OTA_IMG_VALID), "a version with a torn record %s", fault ? "does not go back, although it cannot work" : "never proves itself, although it works");
+    if (fault > 1) EXPECT(starts == 2, "one that crashes went back after %d starts", starts);
     if (fault) EXPECT(crc_of_all() == before, "it went back, but has changed photos or settings");
 }
 
@@ -471,7 +474,7 @@ static void update(int part)
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 2 }, { "defaults", defaults, 2 }, { "crash", crash, 11 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 },
-    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "torn", torn, 8 }, { "refused", refused, 2 },
+    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 },
     { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "sensor", sensor, 1 }, { "calm", calm, 1 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 200
