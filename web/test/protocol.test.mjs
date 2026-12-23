@@ -148,6 +148,12 @@ test('S8 asking for an upload never stores it; a photo without notes is in the w
     const n = store.size; assert.equal(await c.arrived(ticket), 0, 'surely not there'); assert.equal(store.size, n, `${fw}: the question has stored it`); assert.equal(await c.upload(f, { ticket }), 3); assert.equal(store.size, n + 1);
   }
 });
+test('S8 a frame that does not know how to drop an upload is asked all the same; any other refusal of that counts', async () => {
+  let refuse = 8, mute = true; const f = randomBytes(30000), { c, store, log } = fake({ lose: (q, w) => mute && w === 'out' && q.type === 0x12, twist: (q, p) => (q.type === 0x13 ? Uint8Array.of(refuse, 65) : q.type === 0x32 ? Uint8Array.of(0) : p) }), ticket = c.ticket();
+  await c.info(); await assert.rejects(c.upload(f, { ticket }), NoAnswer); mute = false; log.length = 0;
+  await assert.rejects(c.arrived(ticket), e => e.status === 8); await assert.rejects(c.clear(), e => e.status === 8); assert.ok(ticket.sent, 'still open'); assert.deepEqual(log, [0x13, 0x13], 'nothing else is done');
+  refuse = 2; log.length = 0; assert.equal(await c.arrived(ticket), 1); await c.clear(); assert.deepEqual(log, [0x13, 0x12, 0x13, 0x32]); assert.equal(store.size, 1);
+});
 test('S8 "no such upload" proves nothing while the photo memory does not work', async () => {
   // the photo is stored, every answer got lost; then the frame knows of no upload, and its list is empty: it cannot read any of that just now
   for (const fw of ['1.3.0', '1.2.0', '1.1.0']) for (const ill of [{ store: 'error' }, { safe_mode: true }]) {

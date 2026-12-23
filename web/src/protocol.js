@@ -44,7 +44,7 @@ export class NoAnswer extends Error { constructor() { super('The frame does not 
 export class Gone extends Error { constructor() { super('The frame was disconnected. To connect again, plug it in and press its button once.'); } }
 /** An answer that arrived whole but makes no sense. Never acted upon. */
 export class BadAnswer extends Error { constructor(what) { super(`The frame sent an answer that cannot be right (${what}). Unplug it, plug it in again and press its button once. If this message stays, ask the person who gave you the frame.`); } }
-export const S = { NOT_FOUND: 3, FULL: 4, CRC: 5, FLASH: 6, STATE: 7, SAFE_MODE: 8, VERSION: 9, STORE: 10 };
+export const S = { UNKNOWN: 2, NOT_FOUND: 3, FULL: 4, CRC: 5, FLASH: 6, STATE: 7, SAFE_MODE: 8, VERSION: 9, STORE: 10 };
 
 const C = { INFO: 1, BEGIN: 0x10, DATA: 0x11, END: 0x12, ABORT: 0x13, LIST: 0x20, READ: 0x21, DELETE: 0x30, REORDER: 0x31, CLEAR: 0x32, SHOW: 0x40,
   SETTINGS: 0x50, TIME: 0x51, RESET_SETTINGS: 0x52, REBOOT: 0x60 };
@@ -133,12 +133,14 @@ export class FrameClient {
   /** The number of one upload. It belongs to one picture, one frame and one attempt of the user's, and has to be kept until it is known what
    *  became of it: with it that upload is recognised again, after lost answers, a new connection or a restart. No two have the same time. */
   ticket() { return { tx: 1 + Math.floor(Math.random() * 65535), added: lastAdded = Math.max(lastAdded + 1, Math.floor(Date.now() / 1000)), crc: 0, sent: false }; }
+  /** Drop an upload whose end never came: it is only in the frame's working memory. Every version of our software can do that; "unknown command" is no reason to stop. */
+  async _drop() { try { await this._do(C.ABORT); } catch (e) { if (!(e instanceof FrameRefused && e.status === S.UNKNOWN)) throw e; } }
   /** Has this upload arrived? -> the id of the photo, or 0: surely not stored. Throws if the frame cannot say; then the ticket stays open. This is only a question.
    *  To the frame it looks like the end of the upload, and if that never came, the photo may still be complete in its working memory. It would be stored
    *  now, though perhaps nobody wants it any more. So that is dropped first. */
   async arrived(t) {
     if (!t.sent) return 0;
-    if (this.modern && t.tx) try { await this._do(C.ABORT); return await this._ended(t); } catch (e) { if (!absent(e)) throw e; }
+    if (this.modern && t.tx) try { await this._drop(); return await this._ended(t); } catch (e) { if (!absent(e)) throw e; }
     return this._listed(t);
   }
   /** "No such upload" alone is no proof, from no version: 1.0 forgets the number, 1.1 and 1.2 pass over a photo whose notes cannot be read, and a
@@ -208,8 +210,7 @@ export class FrameClient {
     }
   }
   async reorder(ids) { await this._do(C.REORDER, bytes(...ids.map(i => [i, 4]))); }
-  /** Also of what is only in its working memory: an upload whose end never came. */
-  async clear() { await this._do(C.ABORT); await this._do(C.CLEAR, bytes('ERASE-ALL-PHOTOS'), 15000); }
+  async clear() { await this._drop(); await this._do(C.CLEAR, bytes('ERASE-ALL-PHOTOS'), 15000); }
   async show(id) { await this._do(C.SHOW, bytes([0, 1], [id, 4])); }
   async showNext() { await this._do(C.SHOW, bytes([1, 1], [0, 4])); }
   async showInfo() { await this._do(C.SHOW, bytes([3, 1], [0, 4])); }
