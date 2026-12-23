@@ -9,9 +9,16 @@
 #include <setjmp.h>
 #include <stdlib.h>
 #include <string.h>
+#if __has_include("fast_crc.c")                   // the same checksum, only faster; it compares itself with the one of the firmware
+#define crc32_update crc32_shipped
+#include "../main/proto_core.c"
+#undef crc32_update
+#include "fast_crc.c"
+#else                                             // a copy of this test inside old code
+#include "../main/proto_core.c"
+#endif
 static void counted_restart(void) __attribute__((noreturn));
 #define abort counted_restart
-#include "../main/proto_core.c"
 #include "../main/settings.c"
 #include "../main/guard.c"
 #undef abort
@@ -676,12 +683,14 @@ static void identity(void)
 int main(int c, char **v)
 {
     const char *p = c > 1 ? v[1] : "";
+    bool ran = !*p || !strcmp(p, "review");
     setvbuf(stdout, NULL, _IOLBF, 0);
-    if (!*p || !strcmp(p, "review")) review();
+    if (ran) review();
 #ifndef FIX1
     static const struct { const char *name; void (*test)(void); } T[] = { { "silent", silent }, { "reads", one_fault }, { "bits", bits }, { "cuts", cuts }, { "saves", saves }, { "trial", trial },
         { "lookup", lookup }, { "schemas", schemas }, { "values", values }, { "absent", absent }, { "gate", gate }, { "without", without }, { "library", library }, { "mixed", mixed }, { "identity", identity } };
-    for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!*p || !strcmp(p, T[i].name)) { begin = 300; watching = false; gaps = 0; T[i].test(); }
+    for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!*p || !strcmp(p, T[i].name)) { ran = true; begin = 300; watching = false; gaps = 0; T[i].test(); }
 #endif
+    if (!ran) { fprintf(stderr, "no such part: %s\n", p); return 2; }
     puts("health ok");
 }
