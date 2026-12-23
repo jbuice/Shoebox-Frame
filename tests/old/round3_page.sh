@@ -6,7 +6,7 @@ page3() {
   local R="$T/r2/web" i=0 n f; cp -r web/test/helpers web/test/*.test.mjs web/test/fixtures "$R/test/"; ln -sfn "$PWD/web/node_modules" "$R/node_modules"
   local unit=("S9 what a frame has to say follows from the version" "S9 numbers that cannot be true" "S9 within one connection" "S8 when the frame cannot say" "S8 .no such upload. proves nothing") names=() pass=("S9 the frame is changed while it is asked" "S8 the answer is heard" "S8 asking for a photo" "every version of our software")
   while read -r n; do f=; for p in "${pass[@]}"; do [[ $n == "$p"* ]] && f=1; done; [ $f ] || names+=("$n"); done < <(node web/test/browser/trouble.mjs --list)      # those are right on the old page as well
-  [ ${#names[@]} -ge 18 ] || { echo "too few tests: ${#names[@]}"; bad=1; }
+  [ ${#names[@]} -ge 21 ] || { echo "too few tests: ${#names[@]}"; bad=1; }
   for n in "${unit[@]}"; do
     job into "$T/u$i.old" env SRC="$R/src" FW="$T/r2/fw/prebuilt" timeout 100 node --test-reporter=tap --test-name-pattern="$n" "$R/test/protocol.test.mjs"
     job into "$T/u$i.new" timeout 100 node --test-reporter=tap --test-name-pattern="$n" web/test/protocol.test.mjs; i=$((i + 1))

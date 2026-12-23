@@ -59,6 +59,25 @@ const TESTS = {
     a.app.then = () => {}; a.app.info.store = 'ok'; await t.tab('photos'); await t.tab('frame'); await t.wait(() => /5 photos/.test(document.querySelector('#status-text').textContent), null, 8000); await t.close(); a.app.then = q => { if (q.type === CLEAR) a.app.info.store = 'error'; };
     await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); await t.yes(); said = await message(t, /cannot be read/); check(!/erased/i.test(said) && /cannot be read/.test(said) && await isBad(t), 'and right after "Delete all": ' + said);
   },
+  async 'S9 what was said about the connection ends with the next one'(on) {
+    const a = frameOf(A, {}, 2), healthy = { ...a.app.info }, t = await on([a]), out = async () => { await t.ctl.unplug(0); await t.wait(() => /Not connected/.test(document.querySelector('#status-text').textContent)); }, back = async () => { await t.ctl.plug(0); await connected(t); await t.quiet(300); return await t.page.isVisible('#notice') ? t.notice() : ''; }; await t.connect();
+    await out(); check(/was disconnected/.test(await t.notice()), 'the cable is out: ' + await t.notice()); let n = await back(); check(!/disconnected/.test(n), `and in again, the frame is connected: ${n || 'no message'}`);
+    a.app.info.interval = 17; await message(t, /cannot be right.* If this message stays/, 9000); await out(); Object.assign(a.app.info, healthy); n = await back(); check(!/cannot be right/.test(n), `an answer made no sense, and after connecting it again all is well: ${n || 'no message'}`);
+    // What was done stays, and what the frame complains about comes with it
+    await t.add('one', 'two'); let k = 0; a.app.then = q => { if (q.type === BEGIN && ++k === 2) t.ctl.unplug(0); }; await t.page.click('#send'); n = await message(t, /1 photo .*disconnected/); check(/1 photo .*disconnected/.test(n) && await isBad(t), 'cable out after the first of two photos: ' + n); a.app.then = () => {}; a.app.info.settings_ok = false;
+    n = await back(); check(/1 photo sent/.test(n) && !/disconnected/.test(n) && /settings of the frame cannot be read/.test(n) && await isBad(t), 'in again: ' + n);
+  },
+  async 'S9 how an update ended is told when the frame comes back late'(on) {
+    const a = new SimFrame(A, ourImage(A)); for (let i = 1; i < 4; i++) a.app.addPhoto(i); const t = await on([a], { granted: [0] }); await t.page.evaluate(m => localStorage.setItem('picpak.frames', m), A); await t.page.click('#connect'); await connected(t); await t.software();
+    for (const [what, says, tells] of [['with the new version', undefined, /^Updated\. The frame lists 3 photos, as before\./], ['with the old one', { build: '0123456ab' }, /went back to the software it had before/]]) {
+      a.says = undefined; a.after = null; await t.page.click('#sw-check'); await t.page.waitForSelector('#sw-ours:not([hidden])', { timeout: 30000 }); await t.close(); a.says = says; a.after = () => { a.after = null; setTimeout(() => t.ctl.unplug(0), 20); };
+      await t.page.click('#sw-update'); let n = await message(t, /not been seen again/, 60000); check(/not certain/.test(n), 'the cable came out when the frame started: ' + n); await t.ctl.plug(0); await connected(t); n = await message(t, tells, 8000); check(tells.test(n), `plugged in again, ${what}: ${n || 'no message'}`);
+    }
+  },
+  async 'S9 how an update ended is told when its check took long'(on) {
+    const a = new SimFrame(A, ourImage(A)); for (let i = 1; i < 4; i++) a.app.addPhoto(i); const t = await on([a]); await t.connect(); await t.software(); await t.page.click('#sw-check'); await t.page.waitForSelector('#sw-ours:not([hidden])', { timeout: 30000 }); await t.close();
+    a.says = { update: 'trial' }; await t.page.click('#sw-update'); let n = await message(t, /not finished checking/, 60000); check(/not certain/.test(n), 'still checking: ' + n); a.app.info.update = 'confirmed'; n = await message(t, /Updated/, 12000); check(/^Updated\. The frame lists 3 photos, as before\.$/.test(n), 'the check has ended: ' + n);
+  },
   async 'S9 the list is cleared while a slow frame is asked'(on) {
     const a = frameOf(A), t = await on([a]); await t.connect();
     for (const [what, sel] of [['"Clear list"', '#clear-queue'], ['"Remove"', '#queue .item .row button:last-child']]) {
