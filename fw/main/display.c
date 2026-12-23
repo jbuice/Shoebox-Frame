@@ -52,7 +52,7 @@ bool display_busy(void) { return s_busy; }
 uint8_t *display_buffer(void) { return s_buf; }
 display_result_t display_result(void) { return s_res; }
 
-void display_low_power(void) { s_low_power = true; }
+void display_low_power(bool on) { s_low_power = on; }
 
 void display_start(bool low_power)
 {

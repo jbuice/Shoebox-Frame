@@ -41,9 +41,9 @@ static inline bool power_may_refresh(int mv, bool usb_host, uint8_t cut_off, boo
 
 // How long may the frame stay awake for a computer? evidence = the USB data lines are held low, as only a computer or a hub
 // does. Without evidence there is nothing to wait for.
-#define HOST_WAIT_MS  4000      // a computer needs this long to recognise the frame
+#define HOST_WAIT_MS  4000      // a computer needs this long to recognise the frame, after the start or after a press that asks for it
 #define HOST_LOST_MS  3000      // it was there and has stopped talking, but the cable is still in: it may only be busy
-static inline bool host_wait(bool evidence, bool seen, uint32_t since_start_ms, uint32_t since_host_ms)
+static inline bool host_wait(bool evidence, bool seen, uint32_t waited_ms, uint32_t since_host_ms)
 {
-    return evidence && (seen ? since_host_ms < HOST_LOST_MS : since_start_ms < HOST_WAIT_MS);
+    return evidence && (seen ? since_host_ms < HOST_LOST_MS : waited_ms < HOST_WAIT_MS);
 }

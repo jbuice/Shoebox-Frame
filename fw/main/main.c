@@ -375,9 +375,9 @@ void app_main(void)
 
     // On battery there is nothing to wait for: draw and sleep. Only while the data lines show that a computer is there does
     // the frame wait for it, a few seconds at most.
-    bool may_wait = sleep_computer_likely(), seen = false, by_button = false;
+    bool may_wait = sleep_computer_likely(), seen = false, by_button = false, pressed = s_wake == WAKE_BUTTON;
     bool connect_press = s_wake == WAKE_BUTTON && may_wait;        // "plug in, press once" is meant for the computer
-    uint32_t last_host = 0, press_ms = 0, looked = 0, last_press = 0;
+    uint32_t wait_from = 0, last_host = 0, press_ms = 0, looked = 0, last_press = 0;
     uint32_t tried = up_ms(), marked = tried - 5001;
     int presses = 0, not_held = may_wait ? 0 : 2;
 
@@ -387,26 +387,32 @@ void app_main(void)
         bool host = host_now();
         if (host) { last_host = up_ms(); seen = true; not_held = 0; P.enough = false; }
         else if ((seen || may_wait) && up_ms() - looked >= 50) { looked = up_ms(); not_held = sleep_usb_line_held() ? 0 : not_held + 1; }
-        bool waiting = !host && host_wait(not_held < 2, seen, up_ms(), up_ms() - last_host);
+        bool waiting = !host && host_wait(not_held < 2, seen, up_ms() - wait_from, up_ms() - last_host);
         // Battery mode light-sleeps during a refresh, which takes USB down: so first wait whether a computer shows up.
         bool undecided = waiting && !seen;
         // USB is read only while a computer is there or may be. Otherwise the loop runs on only for the reasons in awake_core.h.
         if (host || waiting) transport_poll(commands_handle, transport_send, pdMS_TO_TICKS(20));
         else vTaskDelay(pdMS_TO_TICKS(20));
 
-        // A version on trial leaves the button's events in the queue until it is confirmed.
-        bool listening = s_started || (s_confirmed && !store_works());
-        button_event_t b = listening ? input_get(0) : BTN_NONE;
-        if (b != BTN_NONE) last_press = up_ms();
-        if (b == BTN_SHORT) { presses++; press_ms = up_ms(); }
-        else if (b == BTN_LONG && connect_press) { presses++; press_ms = up_ms(); }   // same purpose, just held longer
-        else if (b == BTN_LONG) { app_step(-1); by_button = true; }
-        else if (b == BTN_VERY_LONG) { app_show_info(); by_button = true; connect_press = false; }
-        if (connect_press && !undecided && presses) {
-            if (seen) presses--;                                   // it only connected the frame, the photo stays
-            connect_press = false;
+        // The cable may have been plugged in while the frame was changing its picture on battery. Then the next press does not wake it, but it means the same
+        bool was_pressed = pressed;
+        pressed = !input_idle();
+        if (pressed && !was_pressed && !host && !waiting && sleep_usb_line_held()) {
+            wait_from = up_ms(); not_held = 0; seen = false;
+            may_wait = connect_press = waiting = undecided = true;
         }
-        if (presses && !connect_press && up_ms() - press_ms > 500 && !input_button_down()) {   // several quick presses skip several photos
+        // The button's events stay in the queue until this version is confirmed, and until it is clear whether there is a computer.
+        bool listening = s_started || (s_confirmed && !store_works());
+        button_event_t b = listening && !undecided ? input_get(0) : BTN_NONE;
+        if (b != BTN_NONE) {
+            last_press = up_ms();
+            if (connect_press && seen && b != BTN_VERY_LONG) b = BTN_NONE;       // it only connected the frame, the photo stays
+            connect_press = false;
+        } else if (!undecided && !pressed) connect_press = false;
+        if (b == BTN_SHORT) { presses++; press_ms = up_ms(); }
+        else if (b == BTN_LONG) { app_step(-1); by_button = true; }
+        else if (b == BTN_VERY_LONG) { app_show_info(); by_button = true; }
+        if (presses && up_ms() - press_ms > 500 && !input_button_down()) {       // several quick presses skip several photos
             if (!st_is_photo(g_store.glass.shown)) presses = 1;    // from the info page back to the photo, not further
             for (; presses; presses--) app_step(1);
             by_button = true;
@@ -433,7 +439,7 @@ void app_main(void)
 
         // The end of a picture change counts when it is written down
         if (display_busy()) {
-            if (!host && !waiting) display_low_power();
+            display_low_power(!host && !waiting);
             s_over_ms = up_ms();
         } else if (s_show.running) {
             if (!s_show.over) show_ended(&s_show, display_result().ok);

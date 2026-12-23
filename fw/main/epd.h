@@ -17,7 +17,7 @@ typedef struct {
 esp_err_t epd_bus_init(void);                 // pins and SPI bus; safe to call again
 spi_host_device_t epd_spi_host(void);
 // Full cycle: reset, init, write 30,000 bytes, refresh, power off, panel deep sleep. About 20 s, never more than EPD_MAX_MS.
-// *low_power: light-sleep the CPU while the panel is busy (USB drops out meanwhile, so only on battery). May become true meanwhile.
+// *low_power: light-sleep the CPU while the panel is busy (USB drops out meanwhile, so only on battery). May change meanwhile.
 #define EPD_MAX_MS 66000
 esp_err_t epd_show(const uint8_t *frame, const volatile bool *low_power, epd_stats_t *stats);
 void epd_emergency_off(void);                 // from any task: holds the panel in reset, which switches its high voltage off

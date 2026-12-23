@@ -78,13 +78,13 @@ static void sensor(int part)
     report("the motion sensor takes no orders for five hours", sum(ALONE, DAY)); EXPECT(!W->sensing, "it is still running");
 }
 // The computer comes back at the end of a story, and somebody presses the button: does the frame say that all is well?
-static void look(void)
+static void look_at_it(void)
 {
-    if (W->now < ALONE) { load(); return; }
-    wait_idle(); W->step = 1000;
+    wait_idle();
     EXPECT(shows("\"store\":\"ok\"") && shows("\"settings_ok\":true") && shows("\"safe_mode\":false") && number("photos") == photos,
            "with a computer again: store, settings, safe mode or the %ld photos are not in order: %.600s", number("photos"), answer);
 }
+static void look(void) { if (W->now < ALONE) load(); else { look_at_it(); W->step = 1000; } }
 static void and_look(uint64_t at) { plug(at - 20 * SEC, at + 300 * SEC, COMPUTER); press(at, 200000); computer = look; }
 static void looked(void) { EXPECT(W->step == 1000, "the frame did not answer the computer at the end"); }
 static void hang(int part)
@@ -397,6 +397,28 @@ static void cables(int k)
     EXPECT(a.longest < 45 && a.awake / a.days < 700, "awake for %.0f s at a time, %.0f s a day", a.longest, a.awake / a.days);
     rounds_complete(ALONE, 3);
 }
+// The cable is plugged in while the frame changes its picture on battery, and then the button is pressed: that has to connect it, at once, and not to bring one more picture
+static uint64_t pressed;
+static void joined(void) { if (W->now < ALONE) load(); else if (W->step < 1000) { W->step = 1000 + (int)((W->now - pressed) / 1000); look_at_it(); } }
+static void joins(int part)
+{
+    static const char *const WHAT[] = { "changed by the timer, a short press", "changed by a press, a short press", "changed by the timer, a long press", "the computer slept, and wakes up", "a hub, where nobody answers", "no cable at all" };
+    begin(3, "interval=3600"); run(HOUR); uint64_t t = W->wake_timer; computer = joined;
+    if (part == 6) {                             // the wait must not turn "the photo before" into "the next photo"
+        t += HOUR; plug(HOUR, 100 * DAY, HUB); press(t + 600 * SEC, 2500000); run(t + HOUR / 2); sound();
+        SAID("  a long press wakes the frame at the cable of a computer that is switched off: the photo before\n");
+        EXPECT(W->pics > 2 && W->pic[W->pics - 1].at > t + 600 * SEC && W->pic[W->pics - 1].photo == W->pic[W->pics - 3].photo, "that is not the photo before");
+        return;
+    }
+    if (part == 1) { t += 600 * SEC; press(t, 200000); }
+    if (part == 3) { plug(HOUR, t + 6 * SEC, HUB); plug(t + 6 * SEC, t + 300 * SEC, COMPUTER); }
+    else if (part < 5) plug(t + 5 * SEC, t + 300 * SEC, part == 4 ? HUB : COMPUTER);
+    pressed = t + 10 * SEC; press(pressed, part == 2 ? 2500000 : 200000);
+    run(t + HOUR / 2); sound(); int n = pictures(t, t + 90 * SEC);
+    SAID("  the cable comes while a picture is drawn, %s: %d picture%s", WHAT[part], n, n == 1 ? "" : "s");
+    if (part < 4) { SAID(", the computer has its answer %.1f s after the press\n", (W->step - 1000) / 1e3); EXPECT(W->step >= 1000 && W->step < 4000, "no answer within three seconds"); EXPECT(n == 1, "%d pictures, one was wanted", n); }
+    else { SAID("\n"); EXPECT(n == 2, "%d pictures, two were wanted", n); EXPECT(!pictures(t + 90 * SEC, t + HOUR / 2), "more pictures than wanted"); }
+}
 // A new version on trial meets a fault: either it goes back without having changed anything, or it confirms itself and everything is in order
 static uint32_t crc_of_all(void) { return crc32_update(crc32_update(0, W->flash + CFG_OFFSET, CFG_SIZE), W->flash + PHOTOS_OFFSET, 0x10000 + 8 * 0x8000); }
 static void trial(int k)
@@ -693,7 +715,7 @@ static void update(int part)
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "dip", dip, 3 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 32 },
-    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
+    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "joins", joins, 7 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
     { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "late", late, 5 }, { "doubt", doubt, 24 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 200
