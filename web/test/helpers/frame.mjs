@@ -12,7 +12,7 @@ export class FakeApp {
   constructor(mac, info = {}) {
     this.info = { product: 'picpak-family', proto: 1, fw: '1.1.0', build: '5171a7ed0', mac, battery_mv: 3980, battery_pct: 80, battery_low: false, battery_locked: false, free: 404, photos: 0, store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed',
       shown: 0, pending: 0, busy: false, replacing: false, name: '', interval: 86400, daily_at: 480, shuffle: 0, battery_mark: 1, next_change_s: 40000, safe_mode: false, partition: 'ota_0', ...info };
-    this.photos = []; this.id = 0; this.parser = new FrameParser(); this.log = []; this.lose = () => false; this.lost = 0; this.changes = 0;
+    this.room = 404; this.photos = []; this.id = 0; this.parser = new FrameParser(); this.log = []; this.lose = () => false; this.lost = 0; this.changes = 0;
   }
   handle(bytes) {
     const out = [];
@@ -23,7 +23,7 @@ export class FakeApp {
     return out;
   }
   answer(q) {
-    const f = this, p = q.payload, v = new DataView(p.buffer), json = () => { f.info.photos = f.photos.length; f.info.free = 404 - f.photos.length; return [0, ...txt(JSON.stringify(f.info))]; };
+    const f = this, p = q.payload, v = new DataView(p.buffer), json = () => { f.info.photos = f.photos.length; f.info.free = f.room - f.photos.length; return [0, ...txt(JSON.stringify(f.info))]; };
     if ([0x12, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52].includes(q.type)) f.changes++;
     if (f.info.store === 'error' && [0x10, 0x12, 0x20, 0x21, 0x30, 0x31, 0x32].includes(q.type)) return [10, ...txt('photo memory cannot be read')];
     switch (q.type) {
@@ -34,7 +34,7 @@ export class FakeApp {
       case 0x12: {
         if (p.length) { const x = f.photos.find(y => y.tx === v.getUint16(0, true) && y.crc === v.getUint32(2, true) && y.added === v.getUint32(6, true)); if (x) return [0, ...le(x.id, 4), ...le(x.crc, 4)]; }
         const u = f.up; f.up = null; if (!u) return [7, ...txt('no upload running')]; if (crc32(u.data) !== u.crc) return [5, ...txt('damaged')];
-        f.photos.push({ ...u, id: ++f.id }); return [0, ...le(f.id, 4), ...le(u.crc, 4)]; }
+        if (f.photos.length >= f.room) return [4, ...txt('full')]; f.photos.push({ ...u, id: ++f.id }); return [0, ...le(f.id, 4), ...le(u.crc, 4)]; }
       case 0x20: { const s = v.getUint16(0, true), l = f.photos.slice(s, s + 40); return [0, ...le(f.photos.length, 2), ...le(s, 2), l.length, ...l.flatMap(x => [...le(x.id, 4), ...le(x.crc, 4), ...le(x.taken, 4), 0, 0, 0, 0, x.turns, 0, x.title.length, ...x.title])]; }
       case 0x21: { const x = f.photos.find(y => y.id === v.getUint32(0, true)), o = v.getUint32(4, true); return x ? [0, ...x.data.subarray(o, o + v.getUint16(8, true))] : [3, ...txt('no such photo')]; }
       case 0x30: { const n = f.photos.length; f.photos = f.photos.filter(x => x.id !== v.getUint32(0, true)); return f.photos.length < n ? [0] : [3, ...txt('no such photo')]; }
@@ -49,7 +49,7 @@ export class FakeApp {
   addPhoto(fill = 0x55) { const data = new Uint8Array(30000).fill(fill); this.photos.push({ id: ++this.id, data, crc: crc32(data), taken: 0, turns: 0, title: txt('photo ' + this.id) }); }
 }
 
-/** A whole frame on a USB port. image: its flash; without one it is just the app. chip: 'c3' or something else. */
+/** A whole frame on a USB port. `says`: what its program answers differently after the next start. image: its flash; without one it is just the app. chip: 'c3' or something else. */
 export class SimFrame {
   constructor(mac, image, { chip = 'c3', app } = {}) {
     this.mac = mac; this.chip = chip; this.flash = image && new SimFlash(image); this.app = app || null; this.loader = false; this.slip = []; this.regWrites = 0; this.boots = 0; this.lines = { dtr: true, rts: true };
@@ -57,7 +57,7 @@ export class SimFrame {
   }
   boot() {
     this.boots++; this.loader = false; const p = start(this.flash);
-    this.running = p; if (p?.project === 'picpak_family') { p.confirm(); this.app = new FakeApp(this.mac, { build: this.build || 'simulated', partition: 'ota_' + p.slot }); } else this.app = null;      // the original does not talk
+    this.running = p; if (p?.project === 'picpak_family') { if (this.says?.update !== 'trial') p.confirm(); this.app = new FakeApp(this.mac, { build: this.build || 'simulated', partition: 'ota_' + p.slot, ...this.says }); } else this.app = null;      // the original does not talk
   }
   signals({ dtr, rts }) {
     const was = { ...this.lines }; if (dtr !== undefined && dtr !== null) this.lines.dtr = dtr; if (rts !== undefined && rts !== null) this.lines.rts = rts;

@@ -26,14 +26,28 @@ async function setup(frames, { save = 'works', granted } = {}) {
   const software = () => page.click('nav [data-tab=software]');
   /** "Check the frame", until its original software was recognised and it waits in the loader */
   const look = async () => { await software(); await page.click('#sw-check'); await choose(); await page.waitForSelector('#sw-stock:not([hidden])', { timeout: 30000 }); await busy(); };
-  const canInstall = () => page.isEnabled('#sw-install');
+  /** Tick "I have two copies" where that is possible (the page of the first review does not ask). */
+  const two = async () => { if (await page.locator('#sw-two').count() && await page.isEnabled('#sw-two')) await page.check('#sw-two'); };
+  const canInstall = async () => { await two(); return page.isEnabled('#sw-install'); };
+  const ready = async () => { await wait(() => !(document.querySelector('#sw-two') || document.querySelector('#sw-install')).disabled); if (await page.locator('#sw-two').count()) { check(await page.isDisabled('#sw-install'), 'without the tick for the second copy nothing can be installed'); await two(); } await page.waitForSelector('#sw-install:not([disabled])'); };
   /** Say yes if the question is still there. */
   const yes = async () => { if (await page.isVisible('#ask')) await page.evaluate(() => document.querySelector('#ask [value=yes]').click()); };
-  return { ...o, ctl, text, notice, wait, busy, choose, look, software, canInstall, yes };
+  return { ...o, ctl, text, notice, wait, busy, choose, look, software, canInstall, ready, two, yes };
 }
 const connect = async (t, i = 0) => { await t.ctl.pick(i); await t.page.click('#connect'); await t.choose(); await t.wait(() => /photo/.test(document.querySelector('#status-text').textContent)); };
 /** A copy as the reviewed page wanted it: 16 MiB, the right first bytes, and the frame's address somewhere. */
 const junk = mac => { const b = Buffer.alloc(0x1000000, 0xFF); b[0] = 0xE9; b[0x8000] = 0xAA; b[0x8001] = 0x50; Buffer.from(mac.replace(/:/g, ''), 'hex').copy(b, 0x9100); return b; };
+
+/** Install through the page, then update; `says`: what the frame answers differently after the update. */
+async function afterUpdate(on, says, re, what, other = false) {
+  const image = stockImage({ mac: A }), a = new SimFrame(A, image), b = new SimFrame(B, null, { app: new FakeApp(B, { name: 'Ben' }) }), t = await on([b, a], { granted: [0, 1] });
+  a.build = await t.page.evaluate(() => JSON.parse(document.querySelector('#fw-manifest').textContent).app.build); await t.page.evaluate(m => localStorage.setItem('picpak.frames', m), B); await t.ctl.unplug(0); await t.ctl.pick(1);
+  await t.look(); await t.page.setInputFiles('#sw-have', bin('x.bin', image)); await t.ready(); await t.page.click('#sw-install'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => /Installed/.test(document.querySelector('#notice span').textContent)); check(true, 'installed: ' + await t.notice());
+  await t.software(); await t.page.click('#sw-check'); await t.page.waitForSelector('#sw-ours:not([hidden])', { timeout: 30000 }); await t.page.evaluate(() => { document.querySelector('#notice span').textContent = ''; });
+  a.says = says?.(a); const n = b.app.log.length; await t.page.click('#sw-update'); if (other) { await t.wait(() => !document.querySelector('#sw-progress').hidden); await t.ctl.plug(0); }
+  await t.wait(s => new RegExp(s).test(document.querySelector('#notice span').textContent), re, 60000); check(true, what + ': ' + await t.notice()); if (says) { check(!/Updated/.test(await t.notice()), 'not called a success'); return; }
+  check((await t.text('#frame-id')).includes(A), 'the frame that was updated is connected again, not the other known one'); check(!b.app.log.slice(n).some(x => x !== 1), 'the other frame was asked who it is, nothing else');
+}
 
 const TESTS = {
   async 'B1 the save dialog fails'(on) {
@@ -46,7 +60,7 @@ const TESTS = {
     const good = stockImage({ mac: A }), changed = Buffer.from(good); changed[0x360000] ^= 1;
     await t.page.setInputFiles('#sw-have', bin('x.bin', good.subarray(0, 9e6))); await t.wait(() => /not a complete/.test(document.querySelector('#notice span').textContent)); check(!await t.canInstall(), 'half a file does not count');
     await t.page.setInputFiles('#sw-have', bin('x.bin', changed)); await t.wait(() => /not the copy that was just made/.test(document.querySelector('#notice span').textContent)); check(!await t.canInstall(), 'one changed byte is noticed');
-    await t.page.setInputFiles('#sw-have', bin('x.bin', good)); await t.page.waitForSelector('#sw-install:not([disabled])'); check(!f.touched, 'the right file, chosen again, counts: ' + await t.notice());
+    await t.page.setInputFiles('#sw-have', bin('x.bin', good)); await t.ready(); check(!f.touched, 'the right file, chosen again, counts: ' + await t.notice());
   },
   async 'B1 a file that only looks like a copy'(on) {
     const f = new SimFrame(A, stockImage({ mac: A })), t = await on([f]); await t.look();
@@ -56,11 +70,11 @@ const TESTS = {
     const image = stockImage({ mac: A }), f = new SimFrame(A, image), t = await on([f], { save: 'cancel' }); await t.look(); await t.page.click('#sw-backup'); await t.page.waitForTimeout(300); check(!await t.canInstall(), 'cancelled');
     await t.page.evaluate(() => { window.__save = 'full'; }); await t.page.click('#sw-backup'); await t.wait(() => /was not saved/.test(document.querySelector('#notice span').textContent)); check(!await t.canInstall(), 'disk full: ' + await t.notice());
     await t.page.evaluate(() => { window.__save = 'short'; }); await t.page.click('#sw-again'); await t.wait(() => /not complete/.test(document.querySelector('#notice span').textContent)); check(!await t.canInstall(), 'cut short');
-    await t.page.evaluate(() => { window.__save = 'works'; }); await t.page.click('#sw-again'); await t.page.waitForSelector('#sw-install:not([disabled])'); check((await t.notice()).includes('second one'), await t.notice());
+    await t.page.evaluate(() => { window.__save = 'works'; }); await t.page.click('#sw-again'); await t.ready(); check((await t.notice()).includes('second one'), await t.notice());
     await t.page.click('#sw-again'); await t.wait(() => /second copy was saved/.test(document.querySelector('#notice span').textContent)); const sum = await t.page.evaluate(async () => { const [b] = Object.values(window.__files); return Object.keys(window.__files) + ' ' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join(''); }); check(/picpak-original-020000000001-([0-9a-f]{16})\.bin \1$/.test(sum), 'the file name carries its checksum: ' + sum); check(!f.touched, 'the frame is untouched');
   },
   async 'B2 unplugged while the question is open, then another frame'(on) {
-    const a = new SimFrame(A, stockImage({ mac: A })), b = new SimFrame(B, stockImage({ mac: B })), was = Buffer.from(b.flash.b), t = await on([a, b]); await t.look(); await t.page.click('#sw-backup'); await t.page.waitForSelector('#sw-install:not([disabled])');
+    const a = new SimFrame(A, stockImage({ mac: A })), b = new SimFrame(B, stockImage({ mac: B })), was = Buffer.from(b.flash.b), t = await on([a, b]); await t.look(); await t.page.click('#sw-backup'); await t.ready();
     await t.page.click('#sw-install'); await t.page.waitForSelector('#ask[open]'); check((await t.text('#ask p')).includes(A), 'the question names the frame'); await t.ctl.unplug(0); await t.page.waitForTimeout(200); await t.ctl.pick(1); await t.yes();
     for (let i = 0; i < 20; i++) { if (await t.page.isVisible('#help')) await t.page.click('#help-go'); await t.page.waitForTimeout(150); } await t.busy();
     check(!b.touched && b.flash.b.equals(was), 'nothing was written to the other frame'); check(!a.touched, 'nor to the first'); check(!await t.canInstall(), 'and nothing can be installed until a frame is checked again: ' + await t.notice());
@@ -87,11 +101,11 @@ const TESTS = {
   },
   async 'whole way: copy, install, update, back'(on) {
     const image = stockImage({ mac: A }), f = new SimFrame(A, image), b = new SimFrame(B, stockImage({ mac: B })), t = await on([f, b], { granted: [1] }); f.build = await t.page.evaluate(() => JSON.parse(document.querySelector('#fw-manifest').textContent).app.build);
-    await t.look(); await t.page.click('#sw-backup'); await t.page.waitForSelector('#sw-install:not([disabled])');
+    await t.look(); await t.page.click('#sw-backup'); await t.ready();
     // unplugged in the middle of the installation
     f.flash.left = 100; f.flash.alarm = f.flash.steps.length + 101; f.flash.ring = () => { t.ctl.unplug(0); }; await t.page.click('#sw-install'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => document.querySelector('#notice.bad:not([hidden])')); await t.busy(); f.flash.left = Infinity; f.flash.alarm = 0;
     const n1 = await t.notice(); check(/original software/.test(n1), 'cable pulled in the middle of the installation: ' + n1); f.boot(); check(f.running.project === 'PicPak', 'the original software still starts'); await t.ctl.plug(0);
-    await t.look(); check((await t.text('#sw-state')).includes('begun'), await t.text('#sw-state')); await t.page.setInputFiles('#sw-have', bin('x.bin', image)); await t.page.waitForSelector('#sw-install:not([disabled])');
+    await t.look(); check((await t.text('#sw-state')).includes('begun'), await t.text('#sw-state')); await t.page.setInputFiles('#sw-have', bin('x.bin', image)); await t.ready();
     await t.page.click('#sw-install'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => /photo/.test(document.querySelector('#status-text').textContent)); check(f.running.project === 'picpak_family', 'installed, running and connected: ' + await t.notice()); check(f.flash.b.subarray(0, 0x9000).equals(image.subarray(0, 0x9000)), 'loader and partition table untouched');
     await t.software(); await t.page.click('#sw-check'); await t.page.waitForSelector('#sw-ours:not([hidden])', { timeout: 30000 }); check(/photo/.test(await t.text('#status-text')), 'the update is offered only when the frame is connected again'); f.written = [];
     await t.page.click('#sw-update'); await t.wait(() => /Updated/.test(document.querySelector('#notice span').textContent)); check(!f.written.some(([o]) => o < 0x49000 || o >= 0x350000), 'updated, only program and record written: ' + f.written.map(w => w[0].toString(16)).join(' '));
@@ -100,6 +114,28 @@ const TESTS = {
     await t.page.setInputFiles('#sw-restore', bin('x.bin', stockImage({ mac: B }))); await t.wait(() => /belongs to the frame/.test(document.querySelector('#notice span').textContent)); check(!f.touched, 'copy of another frame: ' + await t.notice());
     await t.page.setInputFiles('#sw-restore', bin('x.bin', image)); await t.page.waitForSelector('#ask[open]'); check((await t.text('#ask p')).includes(A), 'the question names the frame'); await t.yes(); await t.wait(() => /byte for byte/.test(document.querySelector('#notice span').textContent), null, 120000);
     check(f.running.project === 'PicPak', await t.notice()); const d = Buffer.from(f.flash.b); check(d.equals(image), 'the memory is byte for byte the copy'); check(!b.touched, 'the other frame that was plugged in was never written to');
+  },
+  async 'R8 after an update, another known frame is there first'(on) { await afterUpdate(on, undefined, 'Updated', 'another known frame is plugged in and comes first in the list', true); },
+  async 'R8 after an update the frame runs another build'(on) { await afterUpdate(on, () => ({ build: '0123456ab' }), 'went back', 'another build than the one just written'); },
+  async 'R8 after an update the frame runs from the slot it had'(on) { await afterUpdate(on, a => ({ partition: 'ota_' + a.running.slot }), 'went back', 'the same build as before, from the slot it had before'); },
+  async 'R8 after an update the frame is in safe mode'(on) { await afterUpdate(on, () => ({ safe_mode: true }), 'safe mode', 'safe mode after the update'); },
+  async 'R8 after an update the check does not end'(on) { await afterUpdate(on, () => ({ update: 'trial' }), 'not finished checking', 'the check of the new version does not end'); },
+  async 'R6 the last free place, the answer gets lost, "Send" again'(on) {
+    const f = new FakeApp(A); f.room = 1; const t = await on([new SimFrame(A, null, { app: f })]); await connect(t);
+    await t.page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; c.getContext('2d').fillRect(0, 0, 200, 300); const d = new DataTransfer(); d.items.add(new File([await new Promise(r => c.toBlob(r))], 'one.png')); const i = document.querySelector('#files'); i.files = d.files; i.dispatchEvent(new Event('change')); });
+    await t.page.waitForSelector('#send:not([disabled])'); f.lose = (q, when) => when === 'out' && q.type === 0x12; await t.page.click('#send'); await t.wait(() => /Not sent|answer/i.test(document.querySelector('#queue .state').textContent) && document.querySelector('#queue .state.bad')); check(f.photos.length === 1, 'stored, but every answer was lost: ' + await t.text('#queue .state'));
+    f.lose = () => false; await t.page.waitForSelector('#send:not([disabled])'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok', { timeout: 20000 }).catch(() => {}); check(f.photos.length === 1 && await t.page.isVisible('#queue .state.ok'), `sent again by hand on the full frame: once on the frame (${f.photos.length}), and the page knows it: ` + await t.notice());
+  },
+  async 'R7 photos dropped twenty times at once are opened one after another'(on) {
+    const t = await on([]); const r = await t.page.evaluate(async () => {
+      let now = 0, peak = 0, big = 0; const real = window.createImageBitmap; window.createImageBitmap = async (...a) => { const file = a[0] instanceof Blob && a[1]; if (!file) return real(...a); big++; peak = Math.max(peak, ++now); try { const b = await real(...a); await new Promise(r => setTimeout(r, 20)); return b; } finally { now--; } };
+      let reading = 0, most = 0; const ab = File.prototype.arrayBuffer; File.prototype.arrayBuffer = async function () { most = Math.max(most, ++reading); try { return await ab.call(this); } finally { reading--; } };
+      const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; c.getContext('2d').fillRect(0, 0, 900, 900); const b = await new Promise(r => c.toBlob(r, 'image/jpeg'));
+      for (let i = 0; i < 20; i++) { const d = new DataTransfer(); d.items.add(new File([b], `p${i}.jpg`)); dispatchEvent(new DragEvent('drop', { dataTransfer: d, cancelable: true, bubbles: true })); }
+      const end = Date.now() + 50000; while (Date.now() < end && document.querySelectorAll('#queue canvas').length < 20) await new Promise(r => setTimeout(r, 100));
+      return { peak, big, most, cards: document.querySelectorAll('#queue canvas').length };
+    });
+    check(r.cards === 20 && r.big === 20, `all opened (${r.cards})`); check(r.peak === 1 && r.most === 1, `never more than one file read (${r.most}) or decoded (${r.peak}) at a time`);
   },
   async 'messages: memory, settings and safe mode'(on) {
     const a = new SimFrame(A, null, { app: new FakeApp(A, { store: 'error' }) }), t = await on([a]); a.app.addPhoto(); await connect(t).catch(() => {}); await t.wait(() => /cannot be read/.test(document.querySelector('#status-text').textContent));
