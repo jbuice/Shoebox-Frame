@@ -116,10 +116,10 @@ test('S9 what a frame has to say follows from the version it reports, never from
   for (const fw of ['0.9.0', '1.2', '1.2.0 ', 'v1.2.0', '1.2.x', '', '1.2.0-<b>', 12, null]) await assert.rejects(fake({ say: { fw } }).c.info(), BadAnswer, `version ${fw}`);
 });
 test('S9 numbers that cannot be true, or not together, are refused', async () => {
-  const good = [{}, { interval: 0, next_change_s: -1 }, { photos: 404, free: 0 }, { photos: 3, free: 390, damaged: 11 }, { battery_mv: -1, battery_pct: -1 }, { battery_mv: 3300, battery_pct: 2, battery_low: true }, { store: 'error', lost: true, photos: 0, slots: 0, free: 0 }, { foreign: 404 }, { photos: 9, free: 395, unreadable: 2, stuck: 7, erasing: 404 }, { shown: 0xFFFFFFFE, pending: 0xFFFFFFFC }];
+  const good = [{}, { interval: 0, next_change_s: -1 }, { photos: 404, free: 0 }, { photos: 3, free: 390, damaged: 11 }, { battery_mv: -1, battery_pct: -1 }, { battery_mv: 3300, battery_pct: 2, battery_low: true }, { store: 'error', lost: true, photos: 0, slots: 0, free: 0 }, { foreign: 404 }, { photos: 9, free: 395, unreadable: 2, stuck: 7, erasing: 404 }, { shown: 0xFFFFFFFE, pending: 0xFFFFFFFC }, { crashes: 3 }, { panel: { ever: false, ok: false, count: 0 } }];
   for (const say of good) await fake({ say }).c.info();
   const bad = [{ interval: 17 }, { interval: 3601 }, { interval: '3600' }, { photos: 404, free: 404 }, { photos: 1, free: 404 }, { slots: 0 }, { erasing: 405 }, { foreign: 405 }, { unreadable: 405 }, { damaged: 405 }, { foreign: -1 }, { stuck: -1 }, { stuck: 1.5 }, { lost: true }, { lost: 1 }, { battery_mv: -1 }, { battery_pct: -1 },
-    { battery_mv: -1, battery_pct: -1, battery_low: true }, { battery_pct: 101 }, { shown: 0xFFFFFFFF }, { pending: 0xFFFFFFFF }, { shown: -1 }, { width: 800 }, { frame_bytes: 60000 }, { sleep: { arm_fails: -1 } }, { sleep: null }, { update: 'maybe' }];
+    { battery_mv: -1, battery_pct: -1, battery_low: true }, { battery_pct: 101 }, { crashes: -1 }, { crashes: 'no' }, { panel: 'ok' }, { panel: { ever: true } }, { panel: { ever: 1, ok: 1 } }, { shown: 0xFFFFFFFF }, { pending: 0xFFFFFFFF }, { shown: -1 }, { width: 800 }, { frame_bytes: 60000 }, { sleep: { arm_fails: -1 } }, { sleep: null }, { update: 'maybe' }];
   for (const say of bad) await assert.rejects(fake({ say }).c.info(), BadAnswer, `${JSON.stringify(say)} was believed`);
   await assert.rejects(fake({ say: { product: 'something' } }).c.info(), /not one of our frames/); await assert.rejects(fake({ say: { proto: 2, store: undefined } }).c.info(), /does not match this page/);
 });
@@ -141,6 +141,17 @@ test('S8 when the frame cannot say whether an upload has arrived, the page keeps
     await assert.rejects(g.c.upload(f, { ticket: u }), e => e.status === 10); assert.ok(u.sent && g.store.size === 1); await g.c.remove(1); assert.equal(await g.c.upload(f, { ticket: u }), 2); assert.equal(g.store.size, 1);
   }
 });
+test('S8 "no such upload" proves nothing while the photo memory does not work', async () => {
+  // the photo is stored, every answer got lost; then the frame knows of no upload, and its list is empty: it cannot read any of that just now
+  for (const fw of ['1.3.0', '1.2.0', '1.1.0']) for (const ill of [{ store: 'error' }, { safe_mode: true }]) {
+    let mute = true, sick = false; const u16 = n => [n & 255, n >> 8], { c, store, log, say } = fake({ fw, lose: (q, w) => mute && w === 'out' && q.type === 0x12, twist: (q, p) => (sick && q.type === 0x12 ? Uint8Array.of(7, 65) : sick && q.type === 0x20 ? Uint8Array.of(0, ...u16(0), 0, 0, 0) : p) });
+    const f = randomBytes(30000), ticket = c.ticket(); await c.info(); await assert.rejects(c.upload(f, { ticket }), NoAnswer); assert.ok(ticket.sent && store.size === 1); mute = false; sick = true; Object.assign(say, ill); log.length = 0;
+    await assert.rejects(c.arrived(ticket), e => e.status === 10, `${fw} ${JSON.stringify(ill)}: taken for "not stored"`); await assert.rejects(c.upload(f, { ticket }), e => e.status === 10); assert.ok(ticket.sent, 'still open'); assert.ok(!log.includes(0x10), 'nothing is sent');
+    sick = false; Object.assign(say, { store: 'ok', safe_mode: false }); assert.equal(await c.upload(f, { ticket }), 1); assert.equal(store.size, 1, 'once on the frame'); assert.ok(!ticket.sent);
+  }
+  // "arrived damaged" and "full" at the end of an upload are looked up in the list, too
+  for (const status of [5, 4]) { let once = true; const { c, store } = fake({ twist: (q, p) => (once && q.type === 0x12 && !(once = false) ? Uint8Array.of(status, 65) : p) }), ticket = c.ticket(); await c.info(); assert.equal(await c.upload(randomBytes(30000), { ticket }), 1, 'it was stored all the same'); assert.equal(store.size, 1); }
+});
 test('S8 version 1.0 cannot be asked for an upload, but its list tells', async () => {
   let mute = true; const { c, store, log, say } = fake({ fw: '1.0.0', lose: (q, w) => mute && w === 'out' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info(); await assert.rejects(c.upload(f, { ticket }), NoAnswer); assert.ok(ticket.sent); mute = false; log.length = 0;
   assert.equal(await c.arrived(ticket), 1, 'it is there'); assert.equal(await c.upload(f, { ticket }), 1); assert.equal(store.size, 1); assert.ok(!log.includes(0x10));
@@ -154,7 +165,7 @@ test('M2 a deletion whose answer got lost counts as done, a wrong id does not', 
 });
 test('M2 answers that cannot be right are refused', async () => {
   const cases = [
-    [0x20, p => p.slice(0, 4), c => c.list()], [0x20, p => p.slice(0, -1), c => c.list()], [0x20, p => { p[1] = 200; p[5] = 0; return p.slice(0, 6); }, c => c.list()], [0x20, p => { p[3] = 7; return p; }, c => c.list()], [0x20, p => Uint8Array.from([...p, 1]), c => c.list()],
+    [0x20, p => p.slice(0, 4), c => c.list()], [0x20, p => { p[1] = p[2] = 0xFF; return p; }, c => c.list()], [0x20, p => p.slice(0, -1), c => c.list()], [0x20, p => { p[1] = 200; p[5] = 0; return p.slice(0, 6); }, c => c.list()], [0x20, p => { p[3] = 7; return p; }, c => c.list()], [0x20, p => Uint8Array.from([...p, 1]), c => c.list()],
     [0x21, p => p.slice(0, -1), c => c.read(1)], [0x21, p => Uint8Array.from([...p, 0]), c => c.read(1)], [0x12, p => p.slice(0, 5), c => c.upload(randomBytes(30000))], [0x11, p => { p[1] = p[2] = 0; return p; }, c => c.upload(randomBytes(30000))],
     [0x51, p => p.slice(0, 2), c => c.setTime()], [1, p => p.slice(0, 20), c => c.info()], [1, () => Uint8Array.of(0, 0x34, 0x32), c => c.info()], [1, () => new Uint8Array(0), c => c.info()] ];
   for (const [i, [type, twist, act]] of cases.entries()) {

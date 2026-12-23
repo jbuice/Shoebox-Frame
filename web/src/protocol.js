@@ -43,7 +43,7 @@ export class FrameRefused extends Error { constructor(status, text) { super(text
 export class NoAnswer extends Error { constructor() { super('The frame does not answer.'); } }
 export class Gone extends Error { constructor() { super('The frame was disconnected. To connect again, plug it in and press its button once.'); } }
 /** An answer that arrived whole but makes no sense. Never acted upon. */
-export class BadAnswer extends Error { constructor(what) { super(`The frame sent an answer that cannot be right (${what}). Unplug it, plug it in again, or update its software.`); } }
+export class BadAnswer extends Error { constructor(what) { super(`The frame sent an answer that cannot be right (${what}). Unplug it, plug it in again and press its button once. If this message stays, ask the person who gave you the frame.`); } }
 export const S = { NOT_FOUND: 3, FULL: 4, CRC: 5, FLASH: 6, STATE: 7, SAFE_MODE: 8, VERSION: 9, STORE: 10 };
 
 const C = { INFO: 1, BEGIN: 0x10, DATA: 0x11, END: 0x12, ABORT: 0x13, LIST: 0x20, READ: 0x21, DELETE: 0x30, REORDER: 0x31, CLEAR: 0x32, SHOW: 0x40,
@@ -68,16 +68,19 @@ const FIELDS = [
   [1001, { store: one('ok', 'error'), erasing: places, settings_ok: flag, update: one('confirmed', 'trial', 'unknown'), replacing: flag }],
   [1002, { damaged: places }],
   [1003, { lost: flag, foreign: places, unreadable: places, stuck: whole(0xFFFFFFFF), sleep: v => whole(0xFFFFFFFF)(v?.arm_fails) }]];
+// Every version sends these too, but they are only told to the owner, nothing is decided by them: they may be missing, not wrong.
+const MORE = { crashes: whole(0xFFFFFFFF), panel: v => flag(v?.ever) && flag(v.ok) };
 /** Throws unless everything is there, possible, and possible together. -> the version as a number */
 function checkInfo(i) {
   const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}([-+][\w.+-]{1,20})?$/.exec(i.fw), version = m ? m[1] * 1000 + +m[2] : 0, bad = what => { throw new BadAnswer('information, ' + what); };
   if (version < 1000) bad('fw'); for (const [since, fields] of FIELDS) if (version >= since) for (const [k, ok] of Object.entries(fields)) if (!ok(i[k])) bad(k);
+  for (const [k, ok] of Object.entries(MORE)) if (i[k] !== undefined && !ok(i[k])) bad(k);
   if (i.photos + i.free > i.slots) bad('more photos than places'); for (const k of ['erasing', 'damaged', 'foreign', 'unreadable']) if (i[k] > i.slots) bad(k);
   if (i.lost && i.store !== 'error') bad('lost'); if (i.battery_mv < 0 !== i.battery_pct < 0 || (i.battery_low && i.battery_mv < 0)) bad('battery');
   return version;
 }
 
-/** The end of an upload was refused in a way that says: it is not stored. Everything else says nothing about that. */
+/** The end of an upload was refused in a way that can mean: it is not stored. Everything else says nothing about that. */
 const absent = e => e instanceof FrameRefused && [S.STATE, S.CRC, S.FULL].includes(e.status);
 let lastAdded = 0;
 
@@ -115,7 +118,7 @@ export class FrameClient {
     let i; try { i = JSON.parse(new TextDecoder().decode(r)); } catch { /* not even text */ } if (!i || typeof i !== 'object') throw new BadAnswer('information');
     for (const k of ['product', 'mac', 'fw', 'build', 'partition']) if (this.first && i[k] !== this.first[k]) throw new BadAnswer(`information, another ${k} than before`);
     if (i.product !== 'picpak-family') throw new Error('This device is not one of our frames.');
-    if (i.proto !== VERSION) throw new Error('The software on this frame does not match this page. Please update it on the Software page.');
+    if (i.proto !== VERSION) throw new Error('The software on this frame does not match this page. Please use the newest version of this page.');
     this.version = checkInfo(i); this.first ??= i; return i;
   }
   /** Version 1.0 knows neither a repeated end of an upload nor more than one clock change. */
@@ -134,12 +137,13 @@ export class FrameClient {
     if (this.modern && t.tx) try { return await this._ended(t); } catch (e) { if (!absent(e)) throw e; }
     return this._listed(t);
   }
-  /** Until version 1.2 "no such upload" is no proof: 1.0 forgets the number, and 1.1 and 1.2 pass over a photo whose notes cannot be read. The
-   *  list shows both. */
+  /** "No such upload" alone is no proof, from no version: 1.0 forgets the number, 1.1 and 1.2 pass over a photo whose notes cannot be read, and a
+   *  frame whose photo memory does not work knows of nothing. The whole list has to say the same, with no photo in it that could be the one, and
+   *  after that the frame has to say that its photo memory works. */
   async _listed(t) {
-    if (this.version > 1002 && t.tx) return 0;
     const list = await this.list(), p = list.find(p => p.crc === t.crc && p.added === t.added); if (p) return p.id;
-    if (list.some(p => !p.crc && !p.added)) throw new FrameRefused(S.STORE, 'cannot say: a photo cannot be read'); return 0;
+    const i = await this.info(), unsure = i.safe_mode || i.store === 'error' ? 'the photo memory cannot be read' : list.some(p => !p.crc && !p.added) && 'a photo cannot be read';
+    if (unsure) throw new FrameRefused(S.STORE, 'cannot say: ' + unsure); return 0;
   }
   /** Store one photo, exactly once, even if answers get lost: the frame recognises a repeated end of the same upload. When this throws and
    *  ticket.sent is true, nobody knows whether the photo was stored: ask with arrived() before anything else. */
@@ -158,7 +162,7 @@ export class FrameClient {
       ticket.sent = true;                                    // from here on it may be stored, whatever we hear
       try { const id = await this._ended(ticket); ticket.sent = false; return id; } catch (e) {
         if (!absent(e)) throw e;
-        const id = e.status === S.FULL ? 0 : await this._listed(ticket); ticket.sent = false; if (id) return id;
+        const id = await this._listed(ticket); ticket.sent = false; if (id) return id;
         if (e.status === S.FULL || tries === 2) throw e;     // it has surely not been stored: send it again
       }
     }
@@ -174,7 +178,7 @@ export class FrameClient {
     const out = []; let again = 0;
     for (let total = 1; out.length < total;) {
       const r = await this.request(C.LIST, bytes([out.length, 2])), v = new DataView(r.buffer), bad = w => { throw new BadAnswer('list of photos, ' + w); };
-      if (r.length < 5) bad('too short'); if (v.getUint16(2, true) !== out.length) bad('wrong part');
+      if (r.length < 5) bad('too short'); if (v.getUint16(2, true) !== out.length) bad('wrong part'); if (!places(v.getUint16(0, true))) bad('too long');
       if (out.length && total !== v.getUint16(0, true)) { if (++again > 5) bad('it keeps changing'); out.length = 0; total = 1; continue; }     // changed in between: once more from the start
       total = v.getUint16(0, true); let o = 5;
       for (let i = 0; i < r[4]; i++) {
