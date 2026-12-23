@@ -43,16 +43,20 @@ export function sniff(b) {
     return { type: 'png', w: v.getUint32(16), h: v.getUint32(20), exif };
   }
   if (tag(b, 0) === 'RIFF' && tag(b, 8) === 'WEBP') {
-    let size = null, exif = -1;
-    for (let o = 12, count = 0; o + 8 <= b.length && count++ < 1000;) {
-      const t = tag(b, o), n = v.getUint32(o + 4, true), d = o + 8; if (d + Math.min(n, 10) > b.length) break;
-      if (t === 'VP8X') size = { w: 1 + (b[d + 4] | b[d + 5] << 8 | b[d + 6] << 16), h: 1 + (b[d + 7] | b[d + 8] << 8 | b[d + 9] << 16) };
-      if (t === 'VP8 ' && !size) size = { w: v.getUint16(d + 6, true) & 0x3FFF, h: v.getUint16(d + 8, true) & 0x3FFF };
-      if (t === 'VP8L' && !size) { const x = v.getUint32(d + 1, true); size = { w: 1 + (x & 0x3FFF), h: 1 + (x >>> 14 & 0x3FFF) }; }
-      if (t === 'EXIF') { exif = tag(b, d, 6) === 'Exif\0\0' ? d + 6 : d; break; }
+    // Two places can give the size: the header of an extended file and the picture itself. Both are read, whatever comes first or last,
+    // and they have to agree. A second header, or one that is not at the beginning, is an error.
+    let sheet = null, size = null, exif = -1, animated = false; const end = Math.min(b.length, 8 + v.getUint32(4, true));
+    for (let o = 12, count = 0; o + 8 <= end && count++ < 1000;) {
+      const t = tag(b, o), n = v.getUint32(o + 4, true), d = o + 8; if (d + n > end) return null; let now = null;
+      if (t === 'VP8X') { if (o !== 12 || n < 10) return null; animated = !!(b[d] & 2); sheet = { w: 1 + (b[d + 4] | b[d + 5] << 8 | b[d + 6] << 16), h: 1 + (b[d + 7] | b[d + 8] << 8 | b[d + 9] << 16) }; }
+      if (t === 'VP8 ' && n >= 10) now = { w: v.getUint16(d + 6, true) & 0x3FFF, h: v.getUint16(d + 8, true) & 0x3FFF };
+      if (t === 'VP8L' && n >= 5) { const x = v.getUint32(d + 1, true); now = { w: 1 + (x & 0x3FFF), h: 1 + (x >>> 14 & 0x3FFF) }; }
+      if (now) { if (size || animated) return null; size = now; }
+      if (t === 'EXIF' && exif < 0) exif = tag(b, d, 6) === 'Exif\0\0' ? d + 6 : d;
       o = d + n + (n & 1);
     }
-    return size && { type: 'webp', ...size, exif };
+    if (sheet && size && (sheet.w !== size.w || sheet.h !== size.h)) return null;
+    size = animated ? sheet : size; return size && { type: 'webp', ...size, exif };
   }
   if (tag(b, 4) === 'ftyp') {
     const n = Math.min(b.length, v.getUint32(0), 128); let ok = false; for (let o = 8; o + 4 <= n; o += 4) ok ||= o !== 12 && /^(hei[cxms]|hev[cxms]|mif1|msf1)$/.test(tag(b, o));

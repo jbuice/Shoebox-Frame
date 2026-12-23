@@ -7,7 +7,8 @@ const HELP = `Flash access to the test unit, with the very same code as the page
   ppflash.mjs backup FILE                  copy of all 16 MiB
   ppflash.mjs compare BACKUP.bin           is the flash identical to this copy?
   ppflash.mjs install BACKUP.bin           first installation next to the original software
-  ppflash.mjs update                       new program into the unused half
+  ppflash.mjs update                       new program into the unused half. The running software is asked first; without its answer,
+                                           or in the loader (--stay), nothing is written
   ppflash.mjs restore-stock BACKUP.bin     everything back to the copy, byte for byte
   ppflash.mjs bootlog [SECONDS]            restart, print the log (2 s), then hold the frame in the loader
   ppflash.mjs run                          restart
@@ -21,6 +22,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { BridgePort } from './serialport.mjs';
 import { Flasher } from '../web/src/flasher.js';
+import { SerialLink } from '../web/src/link.js';
 import { imageInfo, FLASH_LIMIT } from '../web/src/stock.js';
 import { md5 } from '../web/src/md5.js';
 const at = f => fileURLToPath(new URL(f, import.meta.url)), ALLOWED = /ALLOWED_MAC = "([0-9A-F:]{17})"/.exec(readFileSync(at('ttycheck.py'), 'utf8'))[1];
@@ -43,10 +45,20 @@ const listen = () => { let text = ''; port.tap = b => { text += b.toString('lati
 async function hold() {
   for (let i = 0; ; i++) try { const g = new Flasher(port, f.pkg); await g.open(ALLOWED); say('USB and loader reachable:', JSON.stringify({ kind: g.kind, layout: g.layout, records: g.records })); await g.transport.disconnect(); return; } catch (e) { await port.close().catch(() => {}); if (i === 40) throw e; await sleep(100); }
 }
+/** What the running software says about itself, on the connection of the allowed unit. */
+async function identity() {
+  const link = new SerialLink(port, () => {}), c = await link.open();
+  try {
+    let i = await c.hello(8000); for (let k = 0; k < 15 && i.update === 'trial'; k++) { await sleep(1000); i = await c.info(); }
+    if (i.mac !== ALLOWED) throw new Error('REFUSED: ' + i.mac + ' answered, not ' + ALLOWED);
+    return { slot: Number(i.partition.slice(-1)), build: i.build, confirmed: i.update === 'confirmed', version: i.fw };
+  } finally { await link.close(); }
+}
 let failed = 0;
 try {
   if (cmd === 'bootlog') { await port.open(); const end = listen(); await port.bridge.call('cut'); await sleep(Number(args[0] || 2) * 1000); end(); await port.close(); await hold(); }
   else {
+    const running = cmd === 'update' ? await identity() : null; if (running) say('running now:', JSON.stringify(running));
     await f.open(ALLOWED); say('MAC checked:', f.mac, '·', f.kind, '·', f.layout);
     let hit = false, end;
     if (cut) {
@@ -62,11 +74,11 @@ try {
     }
     try {
       if (cmd === 'info') say(JSON.stringify(state(), null, 1));
-      if (cmd === 'read') writeFileSync(args[2], await f.read(Number(args[0]), Number(args[1]), progress));
-      if (cmd === 'backup') { const b = await f.backup(progress); writeFileSync(args[0], b, { flag: 'wx' }); say('sha256', createHash('sha256').update(b).digest('hex'), secs()); }
+      if (cmd === 'read') writeFileSync(args[2], await f.read(Number(args[0]), Number(args[1]), progress), { flag: 'wx', mode: 0o600 });
+      if (cmd === 'backup') { const b = await f.backup(progress); writeFileSync(args[0], b, { flag: 'wx', mode: 0o600 }); say('sha256', createHash('sha256').update(b).digest('hex'), secs()); }
       if (cmd === 'compare') { const b = new Uint8Array(readFileSync(args[0])), diff = []; for (let o = 0; o < FLASH_LIMIT; o += 65536) if (await f.sum(o, 65536) !== md5(b.subarray(o, o + 65536))) diff.push('0x' + o.toString(16)); say(diff.length ? 'DIFFERENT in the 64 KiB blocks ' + diff.join(' ') : 'IDENTICAL, all 16 MiB', secs()); failed = diff.length ? 1 : 0; }
-      if (cmd === 'install') await f.install(new Uint8Array(readFileSync(args[0])), progress);
-      if (cmd === 'update') await f.update(progress);
+      if (cmd === 'install') say('written, has to run next:', JSON.stringify(await f.install(new Uint8Array(readFileSync(args[0])), progress)));
+      if (cmd === 'update') say('written, has to run next:', JSON.stringify(await f.update(progress, running)));
       if (cmd === 'restore-stock') await f.restore(new Uint8Array(readFileSync(args[0])), progress);
       if (cut) { say('the cut did not happen: nothing was written there'); failed = 1; } else say(`${cmd} done${cmd === "install" || cmd === "update" ? `, ${info.version} ${info.build}` : ""}, ${secs()}`);
     } catch (e) {

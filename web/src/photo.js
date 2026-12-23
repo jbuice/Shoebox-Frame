@@ -11,8 +11,15 @@ const KEEP = 2400;           // longest side kept in memory; enough for a 5x zoo
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
-/** The browser's own decoder cannot be stopped, but waiting for it can. */
-const inTime = p => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('Opening this photo took too long.'), { late: true })), 30000); })]).finally(() => clearTimeout(t)); };
+/** The browser's own decoder cannot be stopped, but waiting for it can. What nobody waits for any more still takes memory, so nothing
+ *  else is decoded before it has ended. */
+let running = null; const LATE = { late: true };
+const within = (p, ms, e) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(e()), ms); })]).finally(() => clearTimeout(t)); };
+async function decode(blob, options, ms = 30000) {
+  if (running) await within(running, ms, () => new Error('The browser is still busy with an earlier photo. Reload this page and try again without that one.'));
+  const p = createImageBitmap(blob, options), end = running = p.then(b => { if (end.late) b.close(); }, () => {}).finally(() => { if (running === end) running = null; });
+  return within(p, ms, () => { end.late = true; return Object.assign(new Error('Opening this photo took too long.'), LATE); });
+}
 
 /** Reads an image file. `jobs` runs slow work: jobs.heic(bytes), jobs.faces(rgba, w, h). */
 export async function loadPhoto(file, jobs) {
@@ -23,8 +30,10 @@ export async function loadPhoto(file, jobs) {
     const p = await jobs.heic(bytes.slice());
     src = await createImageBitmap(new ImageData(p.data, p.width, p.height));
   } else {
-    try { src = await inTime(createImageBitmap(new Blob([bytes], { type: 'image/' + kind.type }), { imageOrientation: 'from-image' })); }
-    catch (e) { throw e.late ? e : new Error('This photo is damaged and cannot be opened.'); }
+    try { src = await decode(new Blob([bytes], { type: 'image/' + kind.type }), { imageOrientation: 'from-image' }); }
+    catch (e) { throw e.late || /still busy/.test(e.message) ? e : new Error('This photo is damaged and cannot be opened.'); }
+    // The size that was checked before is the size that came out, perhaps turned; anything else is not what it claims to be.
+    if (!(src.width === kind.w && src.height === kind.h) && !(src.width === kind.h && src.height === kind.w)) { src.close(); throw new Error('This photo is damaged and cannot be opened.'); }
   }
   const k = Math.min(1, KEEP / Math.max(src.width, src.height)), w = Math.max(1, Math.round(src.width * k)), h = Math.max(1, Math.round(src.height * k));
   const c = canvas(w, h), g = c.getContext('2d');

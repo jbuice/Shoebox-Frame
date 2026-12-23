@@ -1,12 +1,12 @@
 {
   "name": "PICPAK family firmware",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "chip": "esp32c3",
   "idf": "v5.5.7",
   "app": {
     "file": "picpak_family.bin",
-    "sha256": "0530518dc1c512c358fc789844f76bac36560ed94ff8089b30766334d9826ae8",
-    "size": 263872,
-    "build": "820d6a5f9"
+    "sha256": "32116303f75a11dd572194d179bc90aac51fc44db509ea68ea33288c67c26172",
+    "size": 274288,
+    "build": "ae5f84f33"
   }
 }

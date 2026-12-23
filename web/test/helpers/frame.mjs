@@ -10,7 +10,7 @@ const le = (v, n) => Array.from({ length: n }, (_, i) => Math.floor(v / 256 ** i
 /** Our firmware as seen over USB. `lose(q, 'in' | 'out')`: this request or its answer gets lost. */
 export class FakeApp {
   constructor(mac, info = {}) {
-    this.info = { product: 'picpak-family', proto: 1, fw: '1.1.0', build: 'simulated', mac, battery_mv: 3980, battery_pct: 80, battery_low: false, battery_locked: false, free: 404, photos: 0, store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed',
+    this.info = { product: 'picpak-family', proto: 1, fw: '1.1.0', build: '5171a7ed0', mac, battery_mv: 3980, battery_pct: 80, battery_low: false, battery_locked: false, free: 404, photos: 0, store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed',
       shown: 0, pending: 0, busy: false, replacing: false, name: '', interval: 86400, daily_at: 480, shuffle: 0, battery_mark: 1, next_change_s: 40000, safe_mode: false, partition: 'ota_0', ...info };
     this.photos = []; this.id = 0; this.parser = new FrameParser(); this.log = []; this.lose = () => false; this.lost = 0; this.changes = 0;
   }

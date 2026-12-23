@@ -78,3 +78,9 @@ export function start(flash) {
   for (const slot of [first, 1 - first]) { const p = validProgram(f.subarray(SLOTS[slot], SLOTS[slot] + SLOT_SIZE)); if (p) return { ...p, slot, confirm: () => r && mark(r, 2) }; }
   return null;
 }
+/** What our software says about itself over USB: { slot, build, confirmed }. Does not start anything. */
+export function says(flash) {
+  const f = new SimFlash(flash.b), p = start(f); if (p?.project !== 'picpak_family') return undefined;
+  const same = [0, 1].map(s => flash.b.subarray(0x49000 + s * S, 0x49000 + s * S + 32)).filter(r => (r.readUInt32LE(0) - 1) % 2 === p.slot && r.readUInt32LE(24) === 2);
+  return { slot: p.slot, build: flash.b.subarray(SLOTS[p.slot] + 176, SLOTS[p.slot] + 208).toString('hex').slice(0, 9), confirmed: same.length > 0 };
+}

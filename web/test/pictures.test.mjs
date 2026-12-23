@@ -39,7 +39,7 @@ test('damaged HEIC files give an error, not a crash', async () => {
 const u16 = n => [n >> 8 & 255, n & 255], u32 = n => [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255], pad = a => Uint8Array.from([...a, ...new Array(40).fill(0)]), T = s => [...s].map(c => c.charCodeAt(0));
 const png = (w, h) => pad([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, ...u32(13), ...T('IHDR'), ...u32(w), ...u32(h), 8, 6]);
 const jpeg = (w, h) => pad([0xFF, 0xD8, 0xFF, 0xE0, ...u16(4), 0, 0, 0xFF, 0xC2, ...u16(11), 8, ...u16(h), ...u16(w), 1, 0, 0, 0]);
-const webp = (w, h) => pad([...T('RIFF'), 0, 0, 0, 0, ...T('WEBPVP8X'), 10, 0, 0, 0, 0, 0, 0, 0, (w - 1) & 255, (w - 1) >> 8 & 255, (w - 1) >> 16, (h - 1) & 255, (h - 1) >> 8 & 255, (h - 1) >> 16]);
+const webp = (w, h) => pad([...T('RIFF'), 0xFF, 0xFF, 0, 0, ...T('WEBPVP8X'), 10, 0, 0, 0, 2, 0, 0, 0, (w - 1) & 255, (w - 1) >> 8 & 255, (w - 1) >> 16, (h - 1) & 255, (h - 1) >> 8 & 255, (h - 1) >> 16]);
 const heic = (w, h) => { const box = (t, ...b) => [...u32(b.length + 8), ...T(t), ...b]; return pad([...box('ftyp', ...T('heic'), 0, 0, 0, 0, ...T('mif1')), ...box('meta', 0, 0, 0, 0, ...box('iprp', ...box('ipco', ...box('ispe', 0, 0, 0, 0, ...u32(512), ...u32(512)), ...box('ispe', 0, 0, 0, 0, ...u32(w), ...u32(h)))))]); };
 test('M7 the size is known before anything is decoded, and too big is refused', () => {
   for (const [n, w, h] of [['plain.png'], ['plain.webp'], ['plain.heic', 320, 200], ['dated.jpg'], ['turned.jpg'], ['face.png']]) { const p = checkPicture(F(n)); assert.ok(p.w > 50 && p.h > 50); if (w) assert.deepEqual([p.w, p.h], [w, h], n + ` ${p.w}x${p.h}`); }
@@ -71,6 +71,13 @@ test('M7 slow jobs: ready first, one at a time, stopped when they hang, then a n
   assert.deepEqual(r.map(x => x.value ?? x.reason.message), ['a', 'b', 'broken', 'This took too long and was stopped.', 'c', 'The photo could not be processed.', 'd']);
   assert.equal(early, 0, 'a job was sent before the worker was ready, or two at once'); assert.equal(made, 3); assert.equal(killed, 2);
   const never = new Jobs(() => ({ terminate() {}, postMessage() {} }), { ready: 30 }); await assert.rejects(never.faces('x', 1, 1), /too long/);
+});
+test('R7 WebP: the two places that give the size must agree', () => {
+  const u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24], chunk = (t, d) => [...Buffer.from(t), ...u32(d.length), ...d, ...(d.length & 1 ? [0] : [])], file = (...c) => { const b = [...Buffer.from('WEBP'), ...c.flat()]; return Uint8Array.from([...Buffer.from('RIFF'), ...u32(b.length), ...b]); };
+  const x = (w, h, flags = 0) => chunk('VP8X', [flags, 0, 0, 0, ...u32(w - 1).slice(0, 3), ...u32(h - 1).slice(0, 3)]), l = (w, h) => chunk('VP8L', [0x2F, ...u32((w - 1 | h - 1 << 14) >>> 0), 0, 0, 0, 0, 0]), p = (w, h) => chunk('VP8 ', [0, 0, 0, 0x9D, 1, 0x2A, w & 255, w >> 8, h & 255, h >> 8]);
+  const size = b => { const s = sniff(b); return s && [s.w, s.h]; };
+  assert.deepEqual(size(file(l(48, 32))), [48, 32]); assert.deepEqual(size(file(p(48, 32), l(1, 1).slice(0, 0))), [48, 32]); assert.deepEqual(size(file(x(48, 32), p(48, 32))), [48, 32]); assert.deepEqual(size(file(x(48, 32, 2), chunk('ANIM', [0, 0, 0, 0, 0, 0]))), [48, 32]);
+  for (const bad of [file(p(48, 32), x(1, 1)), file(l(48, 32), x(48, 32)), file(x(1, 1), p(16000, 16000)), file(x(48, 32), x(1, 1), p(1, 1)), file(p(4, 4), p(9000, 9000)), file(x(48, 32)), file(x(48, 32, 2), l(48, 32)), file(p(48, 32)).slice(0, -3)]) assert.equal(sniff(bad), null);      // the first is the review's file
 });
 test('date taken', () => {
   const want = new Date(2024, 11, 24, 18, 30, 15) / 1000;

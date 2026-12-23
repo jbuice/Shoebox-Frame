@@ -80,15 +80,23 @@ function addCard(p) {
     el('div', { className: 'row' }, button('Crop & adjust', () => !sending && openEditor(p)), button('Remove', () => { if (sending) return; queue.splice(queue.indexOf(p), 1); p.card.remove(); updateSendbar(); })));
   $('#queue').append(p.card);
 }
-async function addFiles(files) {
+// However many times files are chosen or dropped: one line for the whole page, and nothing of a file is read before its turn.
+const QUEUE = { photos: 404, bytes: 1e9 }; let imports = Promise.resolve();
+function addFiles(files) {
   openTab('photos');
   for (const f of files) {
     const wait = el('div', { className: 'item' }, el('div', { className: 'pic', textContent: 'Opening…' }), el('div', { className: 'name', textContent: f.name })); $('#queue').append(wait);
-    loading++; updateSendbar();
-    try { const p = await loadPhoto(f, jobs); queue.push(p); addCard(p); wait.replaceWith(p.card); await redrawAll([p]); setState(p, 'ready'); }
-    catch (e) { console.warn(e); wait.replaceChildren(el('div', { className: 'pic', textContent: '😕' }), el('div', { className: 'name', textContent: f.name }), el('div', { className: 'state bad', textContent: e.message }), button('Remove', () => wait.remove())); }
-    finally { loading--; updateSendbar(); }
+    loading++; updateSendbar(); imports = imports.then(() => addFile(f, wait));
   }
+  return imports;
+}
+async function addFile(f, wait) {
+  try {
+    if (!wait.isConnected) return;                         // "Remove all" was clicked meanwhile
+    if (queue.length >= QUEUE.photos || queue.reduce((n, p) => n + p.blob.size, 0) > QUEUE.bytes) throw new Error('There are too many photos here at once. Send these first, then remove them from the list.');
+    const p = await loadPhoto(f, jobs); if (!wait.isConnected) return; queue.push(p); addCard(p); wait.replaceWith(p.card); await redrawAll([p]); setState(p, 'ready');
+  } catch (e) { console.warn(e); wait.replaceChildren(el('div', { className: 'pic', textContent: '😕' }), el('div', { className: 'name', textContent: f.name }), el('div', { className: 'state bad', textContent: e.message }), button('Remove', () => wait.remove())); }
+  finally { loading--; updateSendbar(); }
 }
 $('#files').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
 $('#drop').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#files').click(); } };
@@ -109,20 +117,30 @@ $('#clear-queue').onclick = () => { queue.length = 0; $('#queue').replaceChildre
 $('#send').onclick = guard(async () => {
   if (!frame.client && !await connect()) return;
   const c = frame.client, name = who(), list = toSend(); if (frame.info.store === 'error') throw new Error(UNREADABLE); if (!list.length || drawing || loading || sending) return;
+  const mac = frame.info.mac; let done = 0, before = 0;
+  // Photos whose upload ended without an answer last time: the frame knows whether they have arrived. First of all, or they would be stored twice.
+  sending = true; updateSendbar();
+  try { for (const p of list) { const o = p.open?.[mac]; if (!o) continue; const id = await c.arrived(o.ticket); delete p.open[mac]; if (id) { pictures.set(id, { crc: o.ticket.crc, frame: o.frame }); if (o.version === p.version && o.title === p.name) { setState(p, 'sent'); before++; frame.sentTo = name; } } } }
+  finally { sending = false; updateSendbar(); }
+  if (frame.client !== c) throw new Error('The frame was disconnected.'); await updateInfo(); if (frame.client !== c) return;
+  for (let i = list.length - 1; i >= 0; i--) if (list[i].state === 'sent') list.splice(i, 1); if (!list.length) { notice(`${plural(before, 'photo')} had arrived already.`); return; }
   if (list.length > frame.info.free) { notice(`There is room for ${plural(frame.info.free, 'more photo')} on the frame, and you want to send ${list.length}. Delete some photos on the frame, or remove some here.`, true); return; }
   // Everything that belongs to one picture is taken at the same moment; later changes count for the next time.
-  sending = true; const bar = $('#send-progress'); bar.hidden = false; let done = 0; const items = list.map(p => ({ p, version: p.version, frame: p.frame.slice(), turns: p.turns, title: p.name, taken: p.taken }));
+  sending = true; const bar = $('#send-progress'); bar.hidden = false; const items = list.map(p => ({ p, version: p.version, frame: p.frame.slice(), turns: p.turns, title: p.name, taken: p.taken }));
   try {
     for (const j of items) {
       const { p } = j; $('#send-text').textContent = `Sending photo ${done + 1} of ${list.length} to ${name}…`; setState(p, 'sending');
-      let id; try { id = await c.upload(j.frame, j, f => { bar.value = (done + f) / list.length; }); }
-      catch (e) { setState(p, 'failed', e instanceof NoAnswer && !c.modern ? 'No answer. Look at "On the frame" first: it may have arrived.' : plain(e)); throw e; }
+      const ticket = j.ticket = c.ticket(); let id; try { id = await c.upload(j.frame, j, f => { bar.value = (done + f) / list.length; }); }
+      catch (e) {
+        if (ticket.sent && c.modern) (p.open ??= {})[mac] = { ticket, version: j.version, title: j.title, frame: j.frame };      // unknown whether it was stored: kept until the frame has said so
+        setState(p, 'failed', !ticket.sent ? plain(e) : c.modern ? 'The answer got lost. Click "Send" again: a photo that has arrived is not stored twice.' : 'No answer. Look at "On the frame" first: it may have arrived.'); throw e;
+      }
       if (frame.client !== c) throw new Error('The frame was disconnected.');
       pictures.set(id, { crc: crc32(j.frame), frame: j.frame }); done++; frame.sentTo = name; setState(p, p.version === j.version && p.name === j.title ? 'sent' : 'ready');
       if (done === 1 && $('#show-new').checked) await c.show(id);
     }
-    notice(`${plural(done, 'photo')} sent and checked.` + ($('#show-new').checked ? ' The frame needs about 20 seconds to draw the new photo.' : ''));
-  } finally { sending = false; bar.hidden = true; updateSendbar(); if (frame.client === c) await updateInfo(); }
+    notice(`${plural(done, 'photo')} sent and checked.${before ? ` ${plural(before, 'more')} had arrived already.`.replace('mores', 'more') : ''}` + ($('#show-new').checked ? ' The frame needs about 20 seconds to draw the new photo.' : ''));
+  } finally { sending = false; bar.hidden = true; updateSendbar(); if (frame.client === c) await updateInfo().catch(console.warn); }
 });
 addEventListener('beforeunload', e => { if (sending || flashing || held) e.preventDefault(); });
 
@@ -178,7 +196,13 @@ const frame = { link: null, client: null, info: null, mac: null, sentTo: '' }, p
 const serial = navigator.serial; $('#unsupported').hidden = !!serial;
 /** Frames that somebody has connected here with a click. Only those are connected by themselves later. */
 const known = { all: () => store.get('frames', '').split(',').filter(Boolean), has: m => known.all().includes(m), add: m => { if (!known.has(m)) store.set('frames', [...known.all(), m].slice(-50).join()); } };
+/** The names the owner gave, so that a question can name a frame that is just starting or waiting in its loader. */
+const names = { all: () => { try { return JSON.parse(store.get('names', '{}')) || {}; } catch { return {}; } }, set: (m, n) => { const a = names.all(); if (a[m] !== n) { a[m] = n; store.set('names', JSON.stringify(Object.fromEntries(Object.entries(a).slice(-50)))); } } };
+const called = mac => { const n = names.all()[mac]; return typeof n === 'string' && n ? `"${n}" (${mac})` : mac; };
 const who = (i = frame.info) => (i ? `${i.name ? `"${i.name}"` : 'the frame'} (${i.mac})` : 'the frame');
+/** Right before something that cannot be undone: is the frame on this very connection still the one the question was about? */
+async function sure(c) { const mac = frame.mac, i = await c.info(); if (frame.client !== c || i.mac !== mac) { await drop(); throw new WrongFrame(`Another frame (${i.mac}) answered, not ${mac}. Nothing was changed.`); } }
+let reserved = null;      // while this frame starts again after a job, no other one may connect
 function showStatus() {
   const i = frame.info, on = !!frame.client; $('#dot').className = on ? (i.battery_low || i.store === 'error' ? 'low' : 'on') : '';
   $('#status-text').textContent = !on ? (connecting ? 'Connecting…' : 'Not connected') : `${i.bench ? 'TEST SOFTWARE · ' : ''}${i.name || 'Frame'} · ${i.battery_mv < 0 ? '' : `battery ${i.battery_pct} % · `}${i.store === 'error' ? 'photos cannot be read' : plural(i.photos, 'photo')}`;
@@ -191,31 +215,32 @@ function showStatus() {
   $('#next-change').textContent = on && i.next_change_s >= 0 ? `Next change: ${new Date(Math.round(Date.now() / 60000 + i.next_change_s / 60) * 60000).toLocaleString([], { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
   showSoftware(); updateSendbar();
 }
-async function updateInfo() { const c = frame.client; if (!c) return; const i = await c.info(); if (frame.client !== c) return; frame.info = i; showStatus(); if (!$('#tab-frame').hidden) await refreshGallery(); }
+async function updateInfo() { const c = frame.client; if (!c) return; const i = await c.info(); if (frame.client !== c) return; if (i.mac !== frame.mac) { await drop(); throw new WrongFrame(`Another frame (${i.mac}) answered. Please connect again.`); } frame.info = i; showStatus(); if (!$('#tab-frame').hidden) await refreshGallery(); }
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. */
 function meet(mac) {
   if (frame.mac && frame.mac !== mac) { pictures.clear(); photos = []; frame.sentTo = ''; for (const p of queue) if (p.state === 'sent' || p.state === 'failed') setState(p, 'ready'); }
   frame.mac = mac;
 }
 /** expect: only this frame is acceptable. quiet: nobody has clicked, so only a frame that was connected here before. */
-async function attach(port, { quiet = false, expect = null } = {}) {
-  if (connecting || frame.client || flashing || held) return !!frame.client;
+async function attach(port, { quiet = false, expect = reserved } = {}) {
+  if (reserved && expect !== reserved) return false;
+  if (connecting || frame.client || flashing || held) return !!frame.client && (!expect || frame.info.mac === expect);
   connecting = (async () => {
     const link = new SerialLink(port, lost); let client;
     try { client = await link.open(); } catch (e) { throw new Error(/already open|Failed to open/i.test(e.message) ? 'The frame is in use by another window or program. Close it and try again.' : e.message); }
     try {
-      let info = await client.hello(6000);
+      let info = await client.hello(6000); const mac = info.mac, same = i => { if (i.mac !== mac) throw new WrongFrame(`Another frame (${i.mac}) answered in the middle. It was left alone.`); return i; };
       if (info.product !== 'picpak-family') throw new Error('This device is not one of our frames.');
       if (expect && info.mac !== expect) throw new WrongFrame(`This is a different frame (${info.mac}), not ${expect}. It was left alone.`);
       if (quiet && !expect && !known.has(info.mac)) throw new WrongFrame('A frame that was not connected here before. Click "Connect frame" to use it.');
       if (info.proto !== VERSION) throw new Error('The software on this frame does not match this page. Please update it on the Software page.');
-      for (let i = 0; info.update === 'trial' && !info.safe_mode && i < 15; i++) { await sleep(1000); info = await client.info(); }     // new software is still checking itself
-      meet(info.mac); known.add(info.mac); Object.assign(frame, { link, client, info });
+      for (let i = 0; info.update === 'trial' && !info.safe_mode && i < 15; i++) { await sleep(1000); info = same(await client.info()); }     // new software is still checking itself
+      meet(info.mac); known.add(info.mac); names.set(info.mac, info.name); if (store.get('loader', '') === info.mac) store.set('loader', ''); Object.assign(frame, { link, client, info });
       if (info.safe_mode) { notice('The frame had a problem and started in safe mode. Your photos are safe. On the Software page, click "Check the frame" to repair it.', true); openTab('software'); return true; }
       if (info.store === 'error') notice(UNREADABLE, true); else if (info.settings_ok === false) notice('The settings of the frame cannot be read, so it uses the usual ones. You can reset them on the Settings page. The photos are not affected.', true);
-      if (info.update === 'trial') { notice('The frame has new software and has not finished checking it. Please wait a minute.', true); fillSettings(); return true; }
+      if (info.update === 'trial' || info.update === 'unknown') { notice('The frame has new software and has not finished checking it. Please wait a minute.', true); fillSettings(); return true; }
       try { await client.setTime(); } catch (e) { if (!(e instanceof FrameRefused)) throw e; console.warn(e); }          // the clock is not worth losing the connection
-      frame.info = await client.info(); fillSettings(); return true;
+      frame.info = same(await client.info()); fillSettings(); return true;
     } catch (e) { await link.close(); frame.link = frame.client = null;
       if (e instanceof NoAnswer) throw new Error('The frame does not answer. If it still has its original software, open the Software page. Otherwise unplug it, plug it in again and press its button once.'); throw e; }
   })();
@@ -234,6 +259,7 @@ async function choosePort(more = '') {
   });
 }
 async function connect() {
+  if (reserved) { notice('The frame is starting again. Please wait a moment.'); return false; }
   if (held) { openTab('software'); return false; }
   if (!serial) { notice('Please open this page in Chrome or Edge to connect the frame.', true); return false; }
   const ports = await serial.getPorts(); if (ports.length === 1 && await attach(ports[0], { quiet: true })) return true;
@@ -242,7 +268,7 @@ async function connect() {
 $('#connect').onclick = guard(connect);
 serial?.addEventListener('connect', async e => { await sleep(400); if (!flashing && !held) attach(e.target, { quiet: true }); });
 serial?.getPorts().then(p => { if (p.length === 1) attach(p[0], { quiet: true }); });
-setInterval(() => { const c = frame.client; if (c && !sending && !flashing && !document.hidden) c.info().then(i => { if (frame.client !== c) return; const o = frame.info; frame.info = i; showStatus(); if (['shown', 'photos', 'busy', 'pending', 'store', 'replacing'].some(k => o[k] !== i[k])) refreshGallery(); }).catch(() => {}); }, 5000);
+setInterval(() => { const c = frame.client; if (c && !sending && !flashing && !document.hidden) c.info().then(i => { if (frame.client !== c) return; if (i.mac !== frame.mac) { drop(); return; } const o = frame.info; frame.info = i; showStatus(); if (['shown', 'photos', 'busy', 'pending', 'store', 'replacing'].some(k => o[k] !== i[k])) refreshGallery(); }).catch(() => {}); }, 5000);
 
 // ---------- photos on the frame ----------
 let galleryRun = 0;
@@ -262,12 +288,12 @@ async function refreshGallery() {
   } catch (e) { if (run === galleryRun && frame.client) { console.warn(e); notice(plain(e), true); } }
 }
 function card(p, i) {
-  const c = frame.client, on = frame.info.shown === p.id, busy = frame.info.busy && on || frame.info.pending === p.id; p.canvas = el('canvas', { width: 400, height: 300 });
+  const c = frame.client, on = frame.info.shown === p.id, busy = frame.info.pending === p.id; p.canvas = el('canvas', { width: 400, height: 300 });
   const e = el('div', { className: 'item' + (on ? ' showing' : ''), draggable: true }, el('div', { className: 'pic' }, p.canvas), el('div', { className: 'name', textContent: p.title || 'Photo', title: p.title }),
-    el('div', { className: 'state' + (on ? ' ok' : ''), textContent: busy ? 'Being drawn now…' : on ? 'On the screen now' : p.taken ? new Date(p.taken * 1000).toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' }) : '' }),
+    el('div', { className: 'state' + (on ? ' ok' : ''), textContent: busy ? (frame.info.busy ? 'Being drawn now…' : 'Comes next…') : on ? 'On the screen now' : p.taken ? new Date(p.taken * 1000).toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' }) : '' }),
     el('div', { className: 'row' }, button('Show now', guard(async () => { await c.show(p.id); await updateInfo(); notice('The frame needs about 20 seconds to draw the photo.'); }), { disabled: on && !busy }),
       button('◀', () => move(i, i - 1), { disabled: i === 0, title: 'Earlier' }), button('▶', () => move(i, i + 1), { disabled: i === photos.length - 1, title: 'Later' }),
-      button('Delete', guard(async () => { if (await askFor(() => frame.client === c && c, 'Delete this photo?', `"${p.title || 'Photo'}" will be deleted from ${who()}: out of its memory, and off its screen if it is shown there. The original on your computer stays.`, 'Delete')) { try { await c.remove(p.id); } finally { pictures.delete(p.id); await updateInfo(); } } }), { className: 'danger' })));
+      button('Delete', guard(async () => { if (await askFor(() => frame.client === c && c, 'Delete this photo?', `"${p.title || 'Photo'}" will be deleted from ${who()}: out of its memory, and off its screen if it is shown there. The original on your computer stays.`, 'Delete')) { await sure(c); try { await c.remove(p.id); } finally { pictures.delete(p.id); await updateInfo(); } } }), { className: 'danger' })));
   e.ondragstart = x => { x.dataTransfer.setData('text/x-photo', i); x.dataTransfer.effectAllowed = 'move'; };
   e.ondragover = x => { if (x.dataTransfer.types.includes('text/x-photo')) { x.preventDefault(); e.classList.add('over'); } }; e.ondragleave = () => e.classList.remove('over');
   e.ondrop = x => { const from = x.dataTransfer.getData('text/x-photo'); if (from !== '') { x.preventDefault(); move(+from, i); } };
@@ -275,7 +301,7 @@ function card(p, i) {
 }
 const move = guard(async (from, to) => { if (from === to) return; const ids = photos.map(p => p.id), [x] = ids.splice(from, 1); ids.splice(to, 0, x); if (!frame.client) return; await frame.client.reorder(ids); await refreshGallery(); });
 $('#show-next').onclick = guard(async () => { await frame.client.showNext(); await updateInfo(); });
-$('#clear').onclick = guard(async () => { const c = frame.client; if (await askFor(() => frame.client === c && c, 'Delete all photos?', `All ${plural(frame.info.photos, 'photo')} on ${who()} will be deleted. This cannot be undone.`, 'Delete all')) { try { await c.clear(); } finally { pictures.clear(); await updateInfo(); } notice('All photos were deleted. The frame now erases them from its memory; leave it plugged in for a moment.'); } });
+$('#clear').onclick = guard(async () => { const c = frame.client; if (await askFor(() => frame.client === c && c, 'Delete all photos?', `All ${plural(frame.info.photos, 'photo')} on ${who()} will be deleted. This cannot be undone.`, 'Delete all')) { await sure(c); try { await c.clear(); } finally { pictures.clear(); await updateInfo(); } notice('All photos were deleted. The frame now erases them from its memory; leave it plugged in for a moment.'); } });
 
 // ---------- settings ----------
 const form = $('#settings');
@@ -286,9 +312,9 @@ function fillSettings() {
 form.elements.daily_at.onfocus = () => { form.elements.interval.value = '86400'; };
 form.onsubmit = guard(async e => {
   e.preventDefault(); const f = form.elements, [h, m] = f.daily_at.value.split(':');
-  frame.info = await frame.client.settings({ name: f.name.value, interval: f.interval.value, daily_at: +h * 60 + +m, shuffle: +f.shuffle.checked, battery_mark: +f.battery_mark.checked }); fillSettings(); showStatus(); notice('Saved on the frame.');
+  frame.info = await frame.client.settings({ name: f.name.value, interval: f.interval.value, daily_at: +h * 60 + +m, shuffle: +f.shuffle.checked, battery_mark: +f.battery_mark.checked }); names.set(frame.mac, frame.info.name); fillSettings(); showStatus(); notice('Saved on the frame.');
 });
-$('#settings-reset').onclick = guard(async () => { const c = frame.client; if (await askFor(() => frame.client === c && c, 'Reset the settings?', `The settings of ${who()} go back to the usual ones: a new photo every day at 08:00. The photos stay.`, 'Reset')) { frame.info = await c.resetSettings(); fillSettings(); showStatus(); notice('The settings were reset.'); } });
+$('#settings-reset').onclick = guard(async () => { const c = frame.client; if (await askFor(() => frame.client === c && c, 'Reset the settings?', `The settings of ${who()} go back to the usual ones: a new photo every day at 08:00. The photos stay.`, 'Reset')) { await sure(c); frame.info = await c.resetSettings(); fillSettings(); showStatus(); notice('The settings were reset.'); } });
 $('#show-info').onclick = guard(async () => { await frame.client.showInfo(); notice('The frame needs about 20 seconds to draw the page. Press its button to go back to the photos.'); });
 $$('[name=side]').forEach(r => { r.checked = +r.value === side; r.onchange = () => { side = +r.value; store.set('side', side); redrawAll(queue.filter(p => p.shape === 'portrait')).catch(e => notice(e.message, true)); }; });
 
@@ -300,14 +326,16 @@ let fresh = null;     // the copy just read from it, still in memory: { mac, ima
 let copy = null;      // a copy that was saved, read back from the disk and found right: { mac, image }. Nothing else allows an installation.
 const fileName = c => `picpak-original-${c.mac.replace(/:/g, '')}-${c.sha256.slice(0, 16)}.bin`;
 let restarting = false;   // our software is starting again after a job: nothing is offered until it is connected
-const forget = () => { found = held = fresh = copy = null; };
+const forget = () => { found = held = fresh = copy = null; $('#sw-two').checked = false; };
+$('#sw-two').onchange = () => showSoftware();
 $('#about').textContent = `Page and frame software version ${manifest.version} (${build}).`; $('#licences').textContent = $('#licence-text').textContent;
 $$('[data-save]').forEach(b => { b.onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([$('#' + b.dataset.save).textContent], { type: 'text/plain' })), download: b.dataset.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; });
 function showSoftware() {
   const i = frame.info, on = !!frame.client, s = $('#sw-state'); if (flashing) return;
-  $('#sw-stock').hidden = !(held && found?.kind === 'stock'); $('#sw-ours').hidden = found?.kind !== 'ours' || restarting; $('#sw-install').disabled = !copy; $('#sw-start').hidden = !!(held && found) || restarting;
+  $('#sw-stock').hidden = !(held && found?.kind === 'stock'); $('#sw-ours').hidden = found?.kind !== 'ours' || restarting; $('#sw-start').hidden = !!(held && found) || restarting;
   $('#sw-again').hidden = !fresh; $('#sw-again').textContent = copy ? 'Save a second copy…' : 'Save the copy again…'; $('#sw-backup').hidden = !!fresh;
-  s.textContent = restarting ? 'The frame is starting again…' : found ? { stock: `Frame ${found.mac}: original software.${found.receipt ? ' An installation was begun on it before.' : ''}`, ours: `Frame ${found.mac}: our software is installed.`, unknown: `Frame ${found.mac}: this device has some other or damaged software. Nothing can be installed here. If you have the copy of its original software, you can go back to that below.` }[found.kind]
+  $('#sw-install').disabled = !copy || !$('#sw-two').checked; $('#sw-two').disabled = !copy;
+  s.textContent = restarting ? 'The frame is starting again…' : found ? { stock: `Frame ${called(found.mac)}: original software.${found.receipt ? ' An installation was begun on it before: only the copy saved then can be used.' : ''}`, ours: `Frame ${called(found.mac)}: our software is installed.`, unknown: `Frame ${called(found.mac)}: this device has some other or damaged software. Nothing can be installed here. If you have the copy of its original software, you can go back to that below.` }[found.kind]
     : on ? (i.build === build ? `The frame has the newest software (version ${i.fw}).` : `The frame has version ${i.fw} (${i.build}). This page brings version ${manifest.version} (${build}).`) : 'Plug in the frame, press its button once, then click "Check the frame". Checking changes nothing.';
 }
 /** Run one job with a frame in its loader. `expect`: the address it must have; any other frame is let go. Afterwards the frame
@@ -315,8 +343,8 @@ function showSoftware() {
 async function withLoader(first, expect, job, failed = '') {
   if (!serial) throw new Error('Please open this page in Chrome or Edge.');
   let f = held, port = f?.port || (frame.client && (!expect || frame.info.mac === expect) ? frame.link.port : null);
-  if (f && expect && f.mac !== expect) throw new WrongFrame(`The connected frame is ${f.mac}, not ${expect}. Nothing was changed.`);
-  if (!port) port = await choosePort((expect ? `This is about the frame ${expect}. ` : '') + 'For a frame with its original software: hold the button down, plug in the cable, and let go after two seconds. Then choose it here.');
+  if (f && expect && f.mac !== expect) throw new WrongFrame(`The connected frame is ${called(f.mac)}, not ${called(expect)}. Nothing was changed.`);
+  if (!port) port = await choosePort((expect ? `This is about the frame ${called(expect)}. ` : '') + 'For a frame with its original software: hold the button down, plug in the cable, and let go after two seconds. Then choose it here.');
   if (!port || held !== f || flashing) return false;
   $('#notice').hidden = true; flashing = true; held = null; await drop();
   const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, progress = p => { bar.value = p; };
@@ -326,28 +354,41 @@ async function withLoader(first, expect, job, failed = '') {
   try {
     if (!f) {
       f = new Flasher(port, pkg, t => console.debug(t));
-      try { await f.open(expect); } catch (e) { if (e instanceof WrongFrame) throw e; console.warn(e); throw new Error('The frame cannot be reached. Unplug it, hold its button down, plug it in again, and let go after two seconds. Then try again.'); }
+      try { await f.open(expect); store.set('loader', f.mac); } catch (e) { if (e instanceof WrongFrame) throw e; console.warn(e); throw new Error('The frame cannot be reached. Unplug it, hold its button down, plug it in again, and let go after two seconds. Then try again.'); }
     }
     await job(f, step, progress); ok = true;
   } catch (e) { if (f?.changed && failed) e.message += ' ' + failed; throw e; } finally {
-    if (f?.kind === 'stock' && f.mac && !f.changed && port.readable) { held = f; found = { mac: f.mac, kind: f.kind, receipt: f.receipt }; } else { await f?.finish(); if (!ok) forget(); }
+    if (f?.kind === 'stock' && f.mac && !f.changed && port.readable) { held = f; found = { mac: f.mac, kind: f.kind, receipt: f.receipt }; } else { await f?.finish(); if (!ok) forget(); }                       // the note about the loader goes when the frame answers again
     flashing = false; box.hidden = true; controls.forEach(b => { b.disabled = false; b.inert = false; }); showStatus();
   }
   return ok;
 }
-$('#sw-leave').onclick = guard(async () => { const f = held; forget(); await f?.finish(); showSoftware(); notice('Nothing was changed. The frame has started again with its original software.'); });
+$('#sw-leave').onclick = guard(async () => { const f = held; forget(); await f?.finish(); store.set('loader', ''); showSoftware(); notice('Nothing was changed. The frame has started again with its original software.'); });
 serial?.addEventListener('disconnect', () => { if (held && !flashing) { forget(); askEnd?.(); showSoftware(); notice('The frame was disconnected. Nothing was changed, but it is still waiting for the computer and will empty its battery. Plug it in again, click "Check the frame", then "Stop here, change nothing".', true); } });
-/** Our software starts after a job: connect to the same frame again. The computer may need a moment to see it. */
-async function reconnect(mac, first) {
-  restarting = true; showSoftware();
-  try { for (let i = 0; i < 4 && !frame.client; i++) { await sleep(i ? 2000 : 3500); const now = await serial.getPorts(); for (const p of now.includes(first) ? [first, ...now.filter(x => x !== first)] : now) if (await attach(p, { quiet: true, expect: mac })) break; } } finally { restarting = false; showSoftware(); }
-  if (!frame.client) notice('To connect the frame, press its button once and click "Connect frame".');
+/** Our software starts after a job. Only this frame may connect meanwhile. `want`: { slot, build } that has to be running then.
+ *  -> 'ok', or what is wrong: 'gone', 'safe', 'trial', 'back'. Nothing but 'ok' may be called a success. */
+async function reconnect(mac, first, want) {
+  restarting = true; reserved = mac; showSoftware();
+  try {
+    for (let i = 0; i < 5 && !(frame.client && frame.info.mac === mac); i++) {
+      await sleep(i ? 2000 : 3500); if (frame.client && frame.info.mac !== mac) await drop();
+      const now = await serial.getPorts(); for (const p of now.includes(first) ? [first, ...now.filter(x => x !== first)] : now) if (await attach(p, { quiet: true, expect: mac })) break;
+    }
+    const c = frame.client; if (!c) return 'gone'; const i = await c.info().catch(() => null); if (!i || frame.client !== c || i.mac !== mac) return 'gone'; frame.info = i; showStatus();
+    return i.safe_mode ? 'safe' : i.update !== 'confirmed' ? 'trial' : want && (i.build !== want.build || i.partition !== 'ota_' + want.slot) ? 'back' : 'ok';
+  } finally { restarting = false; reserved = null; showSoftware(); }
+}
+/** Say how an installation or update has ended. */
+function outcome(how, mac, good) {
+  const f = called(mac), t = { ok: good, back: `The new version did not work on the frame ${f}, so it went back to the software it had before. Its photos are still there.`, safe: `The frame ${f} started in safe mode: the new software has a problem with it. The photos are safe. Please click "Check the frame" and update once more, or go back to the original software.`,
+    trial: `The frame ${f} has not finished checking its new software. Leave it plugged in and look here again in a minute. Until then it is not certain that the new version stays.`, gone: `Everything was written, but the frame ${f} has not been seen again yet, so it is not certain that the new version works. Press its button once and click "Connect frame".` };
+  notice(t[how], how !== 'ok');
 }
 const portOf = () => held?.port || frame.link?.port;
 
 $('#sw-check').onclick = guard(async () => {
   forget(); let port, seen;
-  if (await withLoader('Looking at the frame…', null, async f => { port = f.port; seen = found = { mac: f.mac, kind: f.kind, receipt: f.receipt }; }) && seen.kind === 'ours') { await reconnect(seen.mac, port); found = seen; }
+  if (await withLoader('Looking at the frame…', null, async f => { port = f.port; seen = found = { mac: f.mac, kind: f.kind, receipt: f.receipt }; }) && seen.kind === 'ours') { if (await reconnect(seen.mac, port) === 'gone') notice('To connect the frame, press its button once and click "Connect frame".'); found = seen; }
   showSoftware();
 });
 const sameBytes = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
@@ -369,7 +410,7 @@ async function keep(c, where) {
   }
   let back; try { back = await saveCopy(c, where); } catch (e) { throw new Error(`The copy was not saved: ${e.message}. Is the disk full? Click "Save the copy again".`); }
   const second = !!copy; if (held?.mac !== c.mac) return; copy = { mac: c.mac, image: back };
-  notice(second ? 'The second copy was saved and checked. Keep the two in different places.' : `The copy "${where.name}" was saved, read back and checked. Best save a second one, for example on a USB stick. Now you can install the new software.`);
+  notice(second ? 'The second copy was saved and checked. Keep the two in different places.' : `The copy "${where.name}" was saved, read back and checked. Now save a second one somewhere else, for example on a USB stick, and tick the box. Then you can install the new software.`);
 }
 $('#sw-backup').onclick = guard(async () => {
   const mac = held?.mac; if (!mac) return; const where = await chooseFile(`picpak-original-${mac.replace(/:/g, '')}.bin`); if (!where) { notice('Nothing was saved.'); return; }
@@ -384,25 +425,29 @@ async function readFile(file) { if (file.size !== FLASH_LIMIT) throw new Error('
 $('#sw-have').onchange = guard(async e => {
   const file = e.target.files[0], f = held; e.target.value = ''; if (!file || !f) return; copy = null; showSoftware(); const image = await readFile(file); await verifyCopy(image, f.mac);
   if (fresh && !sameBytes(fresh.image, image)) throw new Error('This is not the copy that was just made. Please choose that file.');
-  if (await withLoader('Comparing the copy with the frame…', f.mac, x => x.matches(image)) && held === f) { copy = { mac: f.mac, image }; showSoftware(); notice('This is the right copy, complete and undamaged. Now you can install the new software.'); }
+  if (await withLoader('Comparing the copy with the frame…', f.mac, (x, step, progress) => x.matches(image, progress)) && held === f) { copy = { mac: f.mac, image }; showSoftware(); notice('This is the right copy, complete and undamaged. Keep it in two different places, tick the box, and you can install the new software.'); }
 });
 $('#sw-install').onclick = guard(async () => {
-  const f = held, c = copy; if (!f || !c || c.mac !== f.mac) return;
-  if (!await askFor(() => held === f && copy === c && f, 'Install the new software?', `This is about the frame ${f.mac}. Photos that are on it now will be gone. Its original software stays as a fallback until the new one has started properly. It takes about a minute.`, 'Install')) return;
-  const port = f.port, mac = f.mac;
-  if (await withLoader('Installing…', mac, (x, step, progress) => x.install(c.image, progress), 'The frame starts with its original software. Check it again to repeat the installation; your copy stays valid.')) { forget(); await reconnect(mac, port); if (frame.client) notice('Installed. The frame now draws its welcome page, which takes about 20 seconds.'); }
+  const f = held, c = copy; if (!f || !c || c.mac !== f.mac || !$('#sw-two').checked) return;
+  if (!await askFor(() => held === f && copy === c && f, 'Install the new software?', `This is about the frame ${called(f.mac)}. Photos that are on it now will be gone. Its original software stays as a fallback until the new one has started properly. It takes about a minute.`, 'Install')) return;
+  const port = f.port, mac = f.mac; let want;
+  if (await withLoader('Installing…', mac, async (x, step, progress) => { want = await x.install(c.image, progress); }, 'The frame starts with its original software. Check it again to repeat the installation; your copy stays valid.')) { forget(); outcome(await reconnect(mac, port, want), mac, 'Installed. The frame now draws its welcome page, which takes about 20 seconds.'); }
 });
 $('#sw-update').onclick = guard(async () => {
-  const mac = found?.mac; if (!mac) return; const port = portOf(), i = frame.info, running = frame.client && i.mac === mac && i.update === 'confirmed' ? Number(i.partition.slice(-1)) : undefined; let used = port;
-  if (await withLoader('Updating…', mac, (f, step, progress) => { used = f.port; return f.update(progress, running); }, 'The frame starts with the version it had. Photos and settings are untouched. Please try again.')) {
-    forget(); await reconnect(mac, used); if (frame.client) notice(frame.info.build === build ? 'Updated. The photos are still on the frame.' : 'The new version did not work on this frame, so it went back to its previous software. The photos are still there.', frame.info.build !== build); }
+  const mac = found?.mac; if (!mac) return;
+  if (!frame.client || frame.info.mac !== mac) throw new Error(`Please connect the frame ${called(mac)} first: it has to say which of its programs is running. Press its button once and click "Connect frame".`);
+  await sure(frame.client); const i = await frame.client.info(), running = { slot: Number(i.partition.slice(-1)), build: i.build, confirmed: i.update === 'confirmed' }, port = portOf(); let used = port, want;
+  if (await withLoader('Updating…', mac, async (f, step, progress) => { used = f.port; want = await f.update(progress, running); }, 'The frame starts with the version it had. Photos and settings are untouched. Please try again.')) {
+    forget(); outcome(await reconnect(mac, used, want), mac, 'Updated. The photos are still on the frame.'); }
 });
 $('#sw-restore').onchange = guard(async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return; const image = await readFile(file), { mac } = await verifyCopy(image, null);
-  if (frame.client && frame.info.mac !== mac) throw new Error(`This copy belongs to the frame ${mac}, but ${who()} is connected. Nothing was changed.`);
+  if (frame.client && frame.info.mac !== mac) throw new Error(`This copy belongs to the frame ${called(mac)}, but ${who()} is connected. Nothing was changed.`);
   const at = frame.client || held; if (!await (at ? askFor(() => frame.client || held, ...goBack(mac)) : ask(...goBack(mac)))) return;
-  if (await withLoader('Writing the original software…', mac, (f, step, progress) => f.restore(image, progress), 'Do not worry: click "Choose the copy" again with the same file, and it continues where it stopped.')) { forget(); notice(`The frame ${mac} has its original software again, checked byte for byte.`); showSoftware(); }
+  if (await withLoader('Writing the original software…', mac, (f, step, progress) => f.restore(image, progress), 'Do not worry: click "Choose the copy" again with the same file, and it continues where it stopped.')) { forget(); store.set('loader', ''); notice(`The frame ${called(mac)} has its original software again, checked byte for byte.`); showSoftware(); }
 });
-const goBack = mac => ['Go back to the original software?', `Everything on the frame ${mac} will be replaced by its copy, and all photos on it will be gone. This takes several minutes.`, 'Go back'];
+const goBack = mac => ['Go back to the original software?', `Everything on the frame ${called(mac)} will be replaced by its copy, and all photos on it will be gone. This takes several minutes.`, 'Go back'];
 
-openTab('photos'); showStatus(); document.body.dataset.ready = '1';
+openTab('photos'); showStatus();
+if (store.get('loader', '')) notice(`The frame ${called(store.get('loader', ''))} was last seen waiting for the computer, and this empties its battery. Plug it in, open the Software page and click "Check the frame".`, true);
+ document.body.dataset.ready = '1';

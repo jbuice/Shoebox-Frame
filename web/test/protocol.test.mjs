@@ -35,6 +35,7 @@ test('parser: any split, log text in between, damaged frames', () => {
   const p = new FrameParser(); for (let i = 0; i < 200; i++) p.feed(randomBytes(500)); assert.ok(p.buf.length <= MAX_PAYLOAD + 12);
 });
 
+const INFO = { product: 'picpak-family', proto: 1, mac: MAC, fw: '1.2.0', build: '0123456789', photos: 0, free: 404, battery_mv: 4000, battery_pct: 80, battery_low: false, shown: 0, pending: 0, busy: false, name: '', interval: 0, daily_at: 0, shuffle: 0, battery_mark: 1, next_change_s: -1, safe_mode: false, partition: 'ota_0' };
 // a small imitation of the frame; `lose(q, when)` decides whether a request ("in") or its answer ("out") gets lost, `twist` changes answers
 function fake({ lose = () => false, twist = (q, p) => p, modern = true, count = 3 } = {}) {
   const up = {}, store = new Map(), log = []; let id = 0;
@@ -42,7 +43,7 @@ function fake({ lose = () => false, twist = (q, p) => p, modern = true, count = 
   const c = new FrameClient(async f => {
     const [q] = new FrameParser().feed(f), p = q.payload, v = new DataView(p.buffer); log.push(q.type); if (lose(q, 'in')) return;
     const answer = (...b) => { if (!lose(q, 'out')) setTimeout(() => c.receive(buildFrame(q.type | 0x80, q.seq, twist(q, Uint8Array.from(b))))); }, ok = (...b) => answer(0, ...b), no = (s, t) => answer(s, ...new TextEncoder().encode(t));
-    if (q.type === 1) ok(...new TextEncoder().encode(JSON.stringify({ product: 'picpak-family', mac: MAC, ...(modern ? { store: 'ok' } : {}) })));
+    if (q.type === 1) ok(...new TextEncoder().encode(JSON.stringify({ ...INFO, ...(modern ? { store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed', replacing: false, battery_locked: false } : {}) })));
     else if (q.type === 0x10) { const n = 19 + p[18]; up.open = { buf: new Uint8Array(v.getUint32(0, true)), crc: v.getUint32(4, true), added: v.getUint32(12, true), title: new TextDecoder().decode(p.subarray(19, n)), tx: p.length > n ? v.getUint16(n, true) : 0 }; ok(); }
     else if (q.type === 0x11) { const o = v.getUint32(0, true); up.open.buf.set(p.subarray(4), o); ok(...u32(o + p.length - 4)); }
     else if (q.type === 0x12) {
@@ -76,6 +77,30 @@ test('M2 every photo arrives exactly once, whatever gets lost', async () => {
   }
   // version 1.0 cannot tell a repeated end from a new one, so there the end is sent only once
   const old = fake({ modern: false, lose: (q, w) => w === 'out' && q.type === 0x12 }); await old.c.info(); await assert.rejects(old.c.upload(randomBytes(30000)), NoAnswer); assert.equal(old.log.filter(t => t === 0x12).length, 1);
+});
+test('R6 all answers lost: nobody knows, and the next attempt asks before it sends', async () => {
+  // the review's case: three answers lost, then "Send" again
+  let n = 0; const { c, store, log } = fake({ lose: (q, w) => w === 'out' && q.type === 0x12 && ++n <= 3 }), f = randomBytes(30000), t = c.ticket(); await c.info();
+  await assert.rejects(c.upload(f, { ticket: t }), NoAnswer); assert.ok(t.sent); assert.equal(store.size, 1); log.length = 0;
+  assert.equal(await c.upload(f, { ticket: t }), 1); assert.equal(store.size, 1); assert.deepEqual(log, [0x12], 'only asked, nothing sent again'); assert.ok(!t.sent);
+  await assert.rejects(c.upload(randomBytes(30000), { ticket: { ...t, sent: true } }), /still open/);                        // another picture never takes over a number in doubt
+  // it had not arrived: then it is sent
+  n = 0; const g = fake({ lose: (q, w) => w === 'in' && q.type === 0x12 && ++n <= 3 }), u = g.c.ticket(); await g.c.info(); await assert.rejects(g.c.upload(f, { ticket: u }), NoAnswer); assert.ok(u.sent); assert.equal(g.store.size, 0);
+  assert.equal(await g.c.upload(f, { ticket: u }), 1); assert.equal(g.store.size, 1);
+  // the frame cannot say (its memory cannot be read): still in doubt, nothing is sent
+  const h = fake({ twist: (q, p) => (q.type === 0x12 ? Uint8Array.of(10, 65) : p) }), x = h.c.ticket(); await h.c.info(); await assert.rejects(h.c.upload(f, { ticket: x }), e => e.status === 10); assert.ok(x.sent); await assert.rejects(h.c.arrived(x), e => e.status === 10);
+});
+test('R6 the position in an upload has to be exact, and "done" has to be empty', async () => {
+  const f = randomBytes(30000), u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24];
+  for (const at of [0xFFFFFFFF, 4097, 4095, 30000, 0]) { const { c, store } = fake({ twist: (q, p) => (q.type === 0x11 ? Uint8Array.of(0, ...u32(at)) : p) }); await c.info(); await assert.rejects(c.upload(f), BadAnswer); assert.equal(store.size, 0); }
+  for (const [type, act] of [[0x10, c => c.upload(f)], [0x30, c => c.remove(1)]]) { let on = false; const { c } = fake({ twist: (q, p) => (on && q.type === type && !p[0] ? Uint8Array.of(0, 7) : p) }); await c.info(); await c.upload(f); on = true; await assert.rejects(act(c), BadAnswer); }
+  const { c } = fake({ twist: (q, p) => (q.type === 0x12 && !p[0] ? Uint8Array.from([...p.slice(0, 5), 1, 2, 3, 4]) : p) }); await c.info(); await assert.rejects(c.upload(f), BadAnswer);
+});
+test('R6 information with a senseless field is refused, a list that never settles ends', async () => {
+  for (const [k, v] of [['photos', -1], ['photos', '3'], ['free', 1e9], ['free', undefined], ['mac', 'x'], ['build', '<b>'], ['shown', 1.5], ['store', 'maybe'], ['update', undefined], ['safe_mode', 0], ['name', 5], ['partition', 'factory'], ['interval', null], ['battery_mv', 1e12]]) {
+    const { c } = fake({ twist: (q, p) => (q.type === 1 ? Uint8Array.from([0, ...new TextEncoder().encode(JSON.stringify({ ...JSON.parse(new TextDecoder().decode(p.subarray(1))), [k]: v }))]) : p) }); await assert.rejects(c.info(), BadAnswer, k + ' ' + v);
+  }
+  let total = 3; const { c, log } = fake({ twist: (q, p) => { if (q.type === 0x20) { p[1] = ++total; } return p; } }); await c.info(); for (let i = 0; i < 3; i++) await c.upload(randomBytes(30000)); await assert.rejects(c.list(), /keeps changing/); assert.ok(log.filter(t => t === 0x20).length < 20);
 });
 test('M2 a deletion whose answer got lost counts as done, a wrong id does not', async () => {
   let n = 0; const { c, store } = fake({ lose: (q, w) => w === 'out' && q.type === 0x30 && n++ < 1 }); await c.info(); const id = await c.upload(randomBytes(30000)); await c.remove(id); assert.equal(store.size, 0); await assert.rejects(c.remove(id), /no such photo/);
@@ -137,7 +162,7 @@ test('B1 a saved copy: complete, startable, and of this very frame', async () =>
   await twist(200, 1, /start program/); await twist(0x8000, 3, /layout/); await twist(0x9000 + 96, 60, /which frame/); await twist(0x49000, 0x2000, /which program/); await twist(0x50000 + 30000, 50, /missing or damaged/);
   // the address must be in its proper place: the same six bytes anywhere else prove nothing
   const b = Buffer.from(img); nvs('02:00:00:00:00:09').copy(b, 0x9000); Buffer.from(MAC.replace(/:/g, ''), 'hex').copy(b, 0x30000); await assert.rejects(verifyCopy(b, MAC), /another frame/);
-  const ours = Buffer.from(img); program('picpak_family', '1', 60000, 3).copy(ours, 0x50000); await assert.rejects(verifyCopy(ours, MAC), /missing or damaged/);
+  const ours = Buffer.from(img); program('picpak_family', '1', 60000, 3).copy(ours, 0x50000); await assert.rejects(verifyCopy(ours, MAC), /after our software/);
   assert.equal(nvsValue(nvs(MAC), 'phy', 'nothing'), null); assert.equal(nvsValue(nvs(MAC), 'other', 'cal_mac'), null);
 });
 test('the receipt on the frame', () => {

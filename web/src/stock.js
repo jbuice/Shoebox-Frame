@@ -59,6 +59,27 @@ export function otaRecords(area) {
   return out.sort((a, b) => b.seq - a.seq);
 }
 
+/** Everything both sectors say: [{ sector, kind: 'blank' | 'damaged' | 'record', seq, state, slot }] */
+export function otaSectors(area) {
+  const v = view(area);
+  return [0, 1].map(sector => {
+    const o = sector * SECTOR, seq = v.getUint32(o, true), state = v.getUint32(o + 24, true); if (isBlank(area.subarray(o, o + 32))) return { sector, kind: 'blank' };
+    if (!seq || seq === 0xFFFFFFFF || v.getUint32(o + 28, true) !== crc32(area.subarray(o, o + 4), 0xFFFFFFFF)) return { sector, kind: 'damaged' };
+    return { sector, kind: 'record', seq, state, slot: (seq - 1) % 2 };
+  });
+}
+export class Unclear extends Error {}
+/** Which half holds the program that is known to work? Only a record that says "confirmed" counts, and only if the other one does not
+ *  leave any doubt. Throws Unclear instead of guessing. `damaged`: may the other sector be unreadable (somebody else knows the answer)? */
+export function confirmedSlot(area, { damaged = false } = {}) {
+  const all = otaSectors(area), records = all.filter(r => r.kind === 'record'), no = t => { throw new Unclear(t); };
+  if (records.some(r => r.state === NEW || r.state === PENDING)) no('An update has not finished yet. Let the frame start, wait a minute, then try again. Nothing was changed.');
+  if (records.some(r => ![VALID, 3, 4].includes(r.state))) no('The frame does not say clearly which of its programs works. Nothing was changed.');
+  const good = records.filter(r => r.state === VALID).sort((a, b) => b.seq - a.seq);
+  if (!good.length || (good[1] && good[1].seq === good[0].seq) || (!damaged && all.some(r => r.kind === 'damaged'))) no('The frame does not say clearly which of its programs works. Nothing was changed.');
+  return { slot: good[0].slot, sector: good[0].sector, top: Math.max(...records.map(r => r.seq)) };
+}
+
 /** The value of one key in the settings of the original software (ESP-IDF "NVS", version 2). */
 export function nvsValue(area, space, key) {
   const v = view(area), all = [];
@@ -86,13 +107,16 @@ export async function verifyCopy(image, mac) {
   if (!own || own.length !== 6) no(`${part} (it does not say which frame it is from).`);
   const from = hex(own).toUpperCase().match(/../g).join(':');
   if (mac && from !== mac) no(`This copy belongs to another frame (${from}). Restoring it would mix up the frames, so nothing was changed.`);
-  const [first] = otaRecords(image.subarray(OTADATA, OTADATA + 2 * SECTOR)); if (!first) no(`${part} (nothing says which program to start).`);
+  let first; try { first = confirmedSlot(image.subarray(OTADATA, OTADATA + 2 * SECTOR), { damaged: true }); } catch { no(`${part} (nothing says clearly which program to start).`); }
+  // Made after an installation was begun? Then it is no copy of the original state, whatever else is in it.
+  if (!isBlank(image.subarray(CFG, SLOTS[0])) || SLOTS.some(o => str(image.subarray(o + 80, o + 112)) === OUR_PROJECT)) no('This copy was made after our software had been on the frame. Please use the one from before that.');
   const app = await imageInfo(image.subarray(SLOTS[first.slot], SLOTS[first.slot] + SLOT_SIZE));
   if (!app || app.project !== STOCK_PROJECT) no(`${part} (the original program is missing or damaged).`);
   return { mac: from, sha256: await sha256(image), slot: first.slot, version: app.version };
 }
 
-/** The receipt: a note on the frame itself, next to our settings, saying which copy was saved and checked before installing. */
+/** The receipt: a note on the frame itself, next to our settings, saying which copy was saved and checked before installing. Written once,
+ *  before anything else, and never replaced: from then on only that copy counts. */
 export function makeReceipt(r) {
   const s = blank(SECTOR), t = new TextEncoder().encode(JSON.stringify(r)); if (t.length > 1000) throw new Error('receipt too long');
   s.set([0x50, 0x50, 0x52, 0x31]); view(s).setUint32(4, t.length, true); view(s).setUint32(8, crc32(t), true); s.set(t, 12); return s;
