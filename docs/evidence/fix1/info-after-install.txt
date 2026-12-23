@@ -1,0 +1,74 @@
+# 2026-12-23T05:45:09Z the test frame at the end of fix round 1
+$ tools/picpak.py info
+{
+ "product": "picpak-family",
+ "proto": 1,
+ "fw": "1.1.0",
+ "build": "820d6a5f9",
+ "mac": "AA:BB:CC:DD:EE:FF",
+ "width": 400,
+ "height": 300,
+ "frame_bytes": 30000,
+ "battery_mv": 4168,
+ "battery_pct": 100,
+ "battery_low": false,
+ "battery_locked": false,
+ "photos": 0,
+ "slots": 404,
+ "free": 404,
+ "store": "ok",
+ "erasing": 0,
+ "settings_ok": true,
+ "update": "confirmed",
+ "shown": 4294967293,
+ "pending": 0,
+ "busy": false,
+ "replacing": false,
+ "deferred": 0,
+ "name": "",
+ "interval": 86400,
+ "shuffle": 0,
+ "battery_mark": 1,
+ "daily_at": 480,
+ "next_change_s": 8091,
+ "time": 1798004708,
+ "uptime_s": 44,
+ "safe_mode": false,
+ "crashes": 0,
+ "reset": "usb",
+ "wake": "reset",
+ "partition": "ota_1",
+ "heap": 228396,
+ "bad_frames": 0,
+ "panel": {
+  "ever": true,
+  "ok": true,
+  "count": 1,
+  "power_on_ms": 109,
+  "refresh_ms": 17886,
+  "total_ms": 18462,
+  "rev": "000000"
+ },
+ "off": {
+  "panel": true,
+  "imu": true,
+  "imu_id": 106,
+  "wake": true
+ },
+ "sleep": {
+  "lines": 0,
+  "lines_driven": 0,
+  "check_us": 0,
+  "boot_ms": 0,
+  "wakes": 0,
+  "cal_sleep": 0,
+  "cal_cold": 0,
+  "fix_ms": 0,
+  "log": []
+ }
+}
+$ sha256sum backups/AABBCCDDEEFF/stock_backup_*.bin   (SHA256SUMS of the backup itself:)
+1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2  backups/AABBCCDDEEFF/stock_backup_1.bin
+1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2  backups/AABBCCDDEEFF/stock_backup_2.bin
+1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2  stock_backup_1.bin
+1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2  stock_backup_2.bin
