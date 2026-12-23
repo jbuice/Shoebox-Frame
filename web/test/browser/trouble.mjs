@@ -104,8 +104,23 @@ const TESTS = {
   async 'S8 the notes of the photo cannot be read when the frame is asked'(on) {
     const a = frameOf(A, { fw: '1.2.0' }), t = await on([a]); await t.connect(); let n = await unheard(t, a, 'one', async () => { a.app.photos[0].headless = true; }); let said = await t.notice();
     check(n === 1, `the frame says "no upload running", and that proves nothing: not sent a second time (${n}): ${said}`); check(/cannot say/.test(said) && await isBad(t), 'the page says that nobody knows');
-    await t.add('two'); await t.page.click('#send'); await t.quiet(); check(a.app.photos.length === 2 && (await t.cards()).map(c => c.ok).join() === 'false,true', 'another photo can be sent meanwhile');
-    a.app.photos[0].headless = false; await t.close(); await t.page.click('#send'); await t.page.waitForSelector('#queue .item:first-child .state.ok'); check(a.app.photos.length === 2, 'and when they can be read again, the frame has it, once: ' + await t.notice());
+    await t.add('two'); await t.page.click('#send'); await t.quiet(); check(a.app.photos.length === 1 && (await t.cards()).every(c => !c.ok), 'nor another one meanwhile, because it could be that one as well');
+    a.app.photos[0].headless = false; await t.close(); await t.page.click('#send'); await t.wait(() => document.querySelectorAll('#queue .state.ok').length === 2); check(a.app.photos.length === 2, 'and when they can be read again, both are there once: ' + await message(t, /sent/));
+  },
+  async 'S8 asking for a photo stores nothing'(on) {
+    // All of it is in the frame's working memory, only the end never came. To the frame the question looks just like that end.
+    const a = frameOf(A), t = await on([a]); await t.connect(); await t.add('one'); a.app.lose = (q, when) => when === 'in' && q.type === END && (t.ctl.unplug(0), true); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.bad'); a.app.lose = () => false;
+    check(a.app.up?.got === 30000 && !a.app.photos.length, 'the photo is complete there, but not stored: ' + (await t.cards())[0].text); await t.page.click('#queue .item .row button:last-child'); await t.add('two'); await t.ctl.plug(0); await connected(t); await t.close();
+    await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); await t.quiet(); const there = a.app.photos.map(p => new TextDecoder().decode(Uint8Array.from(p.title))); check(there.join() === 'two', `it was taken out of the list, another one was sent. On the frame: ${there}. ` + await t.notice());
+  },
+  async 'S8 a photo without notes is on the frame: it could be any one'(on) {
+    // Both frames get the same photo. Then the first one cannot tell any more which one it has.
+    const a = frameOf(A), b = frameOf(B), t = await on([a, b], { present: [0] }); await t.connect(); await t.add('one'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); await t.quiet();
+    await t.ctl.unplug(0); await t.ctl.plug(1); await t.connect(1); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); await t.quiet(); check(b.app.photos.length === 1, 'sent to both');
+    a.app.photos[0].headless = true; await t.ctl.unplug(1); await t.ctl.pick(0); await t.ctl.plug(0); await connected(t); await t.close(); await t.page.click('#send'); const said = await message(t, /cannot say/); check(a.app.photos.length === 1 && await isBad(t), 'connected again, the first one gets no second copy: ' + said);
+    // What the page says there leads out of it
+    await t.tab('frame'); await t.page.waitForSelector('#gallery .state.bad'); check(true, 'the page shows which one it is: ' + await t.page.textContent('#gallery .state.bad')); await t.page.click('#gallery .danger'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => !document.querySelector('#gallery .item'));
+    await t.tab('photos'); await t.close(); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); check(a.app.photos.length === 1, 'then it is sent, and is there once: ' + await message(t, /sent/));
   },
   async 'S8 a photo that is on the frame, but cannot be read there now'(on) {
     const a = frameOf(A), t = await on([a]); await t.connect(); await t.add('one'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); await t.quiet(); a.app.photos[0].dead = true; await t.page.click('#clear-queue'); await t.ctl.unplug(0); await t.ctl.plug(0); await connected(t); await t.close();
@@ -125,8 +140,8 @@ const TESTS = {
     }
   },
   async 'S7 Delete all when the list is empty, but the memory is not'(on) {
-    const a = frameOf(A, { foreign: 300 }), t = await on([a]); a.app.wipes = 300; await t.connect(); await t.tab('frame'); check(await t.page.isEnabled('#clear'), 'Delete all is offered, for the old data of the original software'); let s = await told(t); check(/old data/.test(s) && !/no picture is left/.test(await t.text('#gallery')), 'it says why: ' + s);
-    await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); s = await t.text('#ask p'); check(/list .* is empty, but .* old data/.test(s) && /screen stays until/.test(s), 'the question says what it does: ' + s); await t.yes(); s = await message(t, /./); check(count(a, CLEAR) === 1 && !/All photos are deleted/.test(s) && /still erasing .*300 to go/.test(s), 'not called erased before it is: ' + s);
+    const a = frameOf(A, { foreign: 300 }), t = await on([a]); a.app.wipes = 300; a.app.up = { got: 30000 }; await t.connect(); await t.tab('frame'); check(await t.page.isEnabled('#clear'), 'Delete all is offered, for the old data of the original software'); let s = await told(t); check(/old data/.test(s) && !/no picture is left/.test(await t.text('#gallery')), 'it says why: ' + s);
+    await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); s = await t.text('#ask p'); check(/list .* is empty, but .* old data/.test(s) && /screen stays until/.test(s), 'the question says what it does: ' + s); await t.yes(); s = await message(t, /./); check(count(a, CLEAR) === 1 && !/All photos are deleted/.test(s) && /still erasing .*300 to go/.test(s), 'not called erased before it is: ' + s); check(!a.app.up, 'an upload whose end never came is gone from its working memory');
     check(!/no picture is left/.test(await t.text('#gallery')), 'nor below'); await t.wait(() => /no picture is left/.test(document.querySelector('#gallery').textContent), null, 12000); check(!/old data|erasing/.test(await t.page.textContent('#notes')), 'only when the frame says so: ' + await t.text('#gallery'));
     await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); check(/says that no picture is left/.test(await t.text('#ask p')), 'it stays possible: ' + await t.text('#ask p')); await t.page.click('#ask [value=no]');
   },

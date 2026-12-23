@@ -16,12 +16,13 @@ export const infoOf = (fw, mac) => { const v = version(fw); return { product: 'p
 /** Our firmware as seen over USB. info: what it says differently, `fw` chooses the version it behaves like.
  *  lose(q, 'in' | 'out'): this request or its answer gets lost. slow(q): so many ms until the answer. twist(q, answer): another answer. then(q): something happens
  *  right after this request was answered. holds: a drawing goes on until finish(). wipes: so many slots are erased between two answers to INFO.
- *  A photo with `dead` cannot be read, one with `headless` has lost its notes; `aside`: the frame has given up reading it. */
+ *  A photo with `dead` cannot be read, one with `headless` has lost its notes; `aside`: the frame has given up reading it. restart(): what only the running program knew is gone. */
 export class FakeApp {
   constructor(mac, info = {}) {
     this.info = { ...infoOf(info.fw || '1.3.0', mac), ...info }; this.version = version(this.info.fw); this.room = 404; this.photos = []; this.id = 0; this.parser = new FrameParser(); this.log = [];
-    this.lose = () => false; this.slow = () => 0; this.twist = (q, a) => a; this.then = () => {}; this.lost = 0; this.changes = 0; this.holds = false; this.wipes = 8;
+    this.lose = () => false; this.slow = () => 0; this.twist = (q, a) => a; this.then = () => {}; this.lost = 0; this.changes = 0; this.holds = false; this.wipes = 8; this.done = []; this.restart();
   }
+  restart() { this.up = null; this.doubts = []; }
   handle(bytes) {
     const out = []; this.wait = 0;
     for (const q of this.parser.feed(bytes)) {
@@ -42,6 +43,12 @@ export class FakeApp {
     if (now.store !== 'error') { if (i.erasing) i.erasing = Math.max(0, i.erasing - f.wipes); return now; }
     for (const k of ['photos', 'slots', 'free', 'erasing', 'damaged', 'foreign', 'unreadable']) if (k in now) now[k] = 0; return now;
   }
+  /** Is this upload stored? -> the photo, undefined, or null: cannot say. Like st_find_upload(): 1.3 knows the last eight by their numbers, whatever has become of their notes. Any other photo without
+   *  notes may be the one, unless it was there before the running upload began. Older versions pass over it without a word. */
+  find(t) {
+    const f = this, v3 = f.version > 1002, same = y => y && t.every((x, i) => x === [y.tx, y.crc, y.added][i]), known = y => v3 && f.done.includes(y.id);
+    return f.photos.find(y => same(y) && (known(y) || !y.headless)) || (v3 && f.photos.some(y => y.headless && !known(y) && !(same(f.up) && y.id < f.up.next)) ? null : undefined);
+  }
   answer(q) {
     const f = this, i = f.info, p = q.payload, v = new DataView(p.buffer), no = (s, t) => [s, ...txt(t)], json = () => [0, ...txt(JSON.stringify(f.says()))], v3 = f.version > 1002;
     if (i.safe_mode && q.type !== 1) return no(8, 'safe mode: only info and reboot');
@@ -52,15 +59,21 @@ export class FakeApp {
     switch (q.type) {
       case 1: return json();
       case 0x51: return [0, 0, 0, 0, 0];
-      case 0x10: { if (f.photos.length >= f.room) return no(4, 'frame is full'); const n = 19 + p[18]; f.up = { data: new Uint8Array(30000), crc: v.getUint32(4, true), taken: v.getUint32(8, true), added: v.getUint32(12, true), turns: p[16], title: [...p.subarray(19, n)], tx: p.length > n ? v.getUint16(n, true) : 0 }; return [0]; }
-      case 0x11: { const o = v.getUint32(0, true); if (!f.up) return no(7, 'no upload running'); f.up.data.set(p.subarray(4), o); return [0, ...le(o + p.length - 4, 4)]; }
+      case 0x10: {
+        if (f.photos.length >= f.room) return no(4, 'frame is full'); const n = 19 + p[18], t = [p.length > n ? v.getUint16(n, true) : 0, v.getUint32(4, true), v.getUint32(12, true)]; f.up = null;
+        if (t[0] && f.doubts.includes(t.join()) && f.find(t) === null) return no(10, 'cannot say: a photo cannot be read');
+        f.up = { data: new Uint8Array(30000), tx: t[0], crc: t[1], added: t[2], taken: v.getUint32(8, true), turns: p[16], title: [...p.subarray(19, n)], next: f.id + 1, got: 0 }; return [0]; }
+      case 0x11: { const o = v.getUint32(0, true), u = f.up; if (!u) return no(7, 'no upload running'); if (o > u.got) return no(1, 'block out of place'); u.data.set(p.subarray(4), o); u.got = Math.max(u.got, o + p.length - 4); return [0, ...le(u.got, 4)]; }
       case 0x12: {
-        if (f.version > 1000 && p.length) {
-          const x = f.photos.find(y => !y.headless && y.tx === v.getUint16(0, true) && y.crc === v.getUint32(2, true) && y.added === v.getUint32(6, true)); if (x) return [0, ...le(x.id, 4), ...le(x.crc, 4)];
-          if (v3 && f.photos.some(y => y.headless)) return no(10, 'cannot say: a photo cannot be read');      // 1.1 and 1.2 pass over it without a word
+        const t = f.version > 1000 && p.length && [v.getUint16(0, true), v.getUint32(2, true), v.getUint32(6, true)], u = f.up;
+        if (t) {
+          const x = f.find(t); f.doubts = f.doubts.filter(d => d !== t.join()).slice(-3); if (x) return [0, ...le(x.id, 4), ...le(x.crc, 4)];
+          if (x === null) { f.doubts.push(t.join()); return no(10, 'cannot say: a photo cannot be read'); }
         }
-        const u = f.up; f.up = null; if (!u) return no(7, 'no upload running'); if (crc32(u.data) !== u.crc) return no(5, 'picture arrived damaged');
-        if (f.photos.length >= f.room) return no(4, 'frame is full'); f.photos.push({ ...u, id: ++f.id }); return [0, ...le(f.id, 4), ...le(u.crc, 4)]; }
+        if (!u) return no(7, 'no upload running'); if (t ? t.join() !== [u.tx, u.crc, u.added].join() : u.tx) return no(7, 'another upload is running'); if (u.got < 30000) return no(7, 'upload incomplete');
+        f.up = null; if (crc32(u.data) !== u.crc) return no(5, 'picture arrived damaged');
+        if (f.photos.length >= f.room) return no(4, 'frame is full'); f.photos.push({ ...u, id: ++f.id }); f.done = [...f.done, f.id].slice(-8); return [0, ...le(f.id, 4), ...le(u.crc, 4)]; }
+      case 0x13: f.up = null; return [0];
       case 0x20: { const s = v.getUint16(0, true), l = f.photos.slice(s, s + 40).map(x => (x.headless ? { id: x.id, crc: 0, taken: 0, added: 0, turns: 0, title: [] } : x)); return [0, ...le(f.photos.length, 2), ...le(s, 2), l.length, ...l.flatMap(x => [...le(x.id, 4), ...le(x.crc, 4), ...le(x.taken, 4), ...le(x.added, 4), x.turns, 0, x.title.length, ...x.title])]; }
       case 0x21: { const x = f.photos.find(y => y.id === v.getUint32(0, true)), o = v.getUint32(4, true); return !x ? no(3, 'no such photo') : x.dead ? no(6, 'flash error') : [0, ...x.data.subarray(o, o + v.getUint16(8, true))]; }
       case 0x30: { const id = v.getUint32(0, true), k = f.photos.findIndex(x => x.id === id); if (k < 0) return no(3, 'no such photo'); f.photos.splice(k, 1); f._gone(1, i.shown === id); return [0]; }
@@ -86,7 +99,7 @@ export class SimFrame {
   boot() {
     this.boots++; this.loader = false; const p = start(this.flash);
     const was = this.app; this.running = p; if (p?.project !== 'picpak_family') { this.app = null; return; }                                            // the original does not talk
-    if (this.says?.update !== 'trial') p.confirm(); this.app = new FakeApp(this.mac, { build: this.build || this.flash.b.subarray(SLOTS[p.slot] + 176, SLOTS[p.slot] + 208).toString('hex').slice(0, 9), partition: 'ota_' + p.slot, ...this.says }); if (was) Object.assign(this.app, { photos: was.photos, id: was.id }); this.after?.(this.app);
+    if (this.says?.update !== 'trial') p.confirm(); this.app = new FakeApp(this.mac, { build: this.build || this.flash.b.subarray(SLOTS[p.slot] + 176, SLOTS[p.slot] + 208).toString('hex').slice(0, 9), partition: 'ota_' + p.slot, ...this.says }); if (was) Object.assign(this.app, { photos: was.photos, id: was.id, done: was.done }); this.after?.(this.app);
   }
   signals({ dtr, rts }) {
     const was = { ...this.lines }; if (dtr !== undefined && dtr !== null) this.lines.dtr = dtr; if (rts !== undefined && rts !== null) this.lines.rts = rts;
@@ -139,7 +152,8 @@ export async function plugIn(page, frames, { granted = [], present = frames.map(
     const enc = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }, dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
     const ctl = [], here = new Set(present), ok = new Set(granted), serial = new EventTarget();
     const ports = Array.from({ length: n }, (_, i) => { const p = Object.assign(new EventTarget(), { readable: null, writable: null, getInfo: () => ({ usbVendorId: 0x303A, usbProductId: 0x1001 }),
-      async open() { if (!here.has(i)) throw new DOMException('Failed to open serial port.', 'NetworkError'); if (p.readable) throw new DOMException('The port is already open.', 'InvalidStateError'); p.readable = new ReadableStream({ start(c) { ctl[i] = c; } }); p.writable = new WritableStream({ write: b => __tx(i, enc(b)) }); },
+      async open() { if (!here.has(i)) throw new DOMException('Failed to open serial port.', 'NetworkError'); if (p.readable) throw new DOMException('The port is already open.', 'InvalidStateError'); p.readable = new ReadableStream({ start(c) { ctl[i] = c; } });
+        const mine = p.writable = new WritableStream({ write: b => { if (p.writable !== mine) throw new DOMException('The device has been lost.', 'NetworkError'); return __tx(i, enc(b)); } }); },      // what still waits when the cable is pulled is lost
       async close() { if (p.readable?.locked || p.writable?.locked) throw new TypeError('Cannot close a locked port'); p.readable = p.writable = null; },
       async setSignals(s) { window.__signals = true; if (!here.has(i)) throw new DOMException('gone', 'NetworkError'); await __sig(i, { dtr: s.dataTerminalReady, rts: s.requestToSend }); } }); return p; });
     window.__rx = (i, s) => { try { ctl[i].enqueue(dec(s)); } catch { /* closed */ } }; window.__pick = 0;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { METHODS, render, uprightSize } from './pixels.js';
 import { cropRect, settle, EDGE } from './crop.js';
-import { crc32, clipText, NoAnswer, FrameRefused, BadAnswer, Gone, S } from './protocol.js';
+import { crc32, clipText, nameless, NoAnswer, FrameRefused, BadAnswer, Gone, S } from './protocol.js';
 import { plural, troubles, leftover, ghost, low, works, settled, clean, everything, LOST, UNREADABLE } from './health.js';
 import { Tickets } from './tickets.js';
 import { Jobs, Line } from './jobs.js';
@@ -35,7 +35,7 @@ function showNotice() {
   if (text !== written) n.firstElementChild.textContent = written = text;
 }
 $('#notice button').onclick = hush;
-const UNSURE = 'The frame cannot say whether the photo marked here has arrived before, so it was not sent again. Wait a minute, then click "Send" again. If this message comes back, open "On the frame", delete the photo that is marked as damaged there, and click "Send" again.';
+const UNSURE = 'The frame cannot read one of its photos, so it cannot say whether the photos marked here are on it already. They were not sent. Wait a minute, then click "Send" again. If this message comes back, open "On the frame", delete the photo that is marked as damaged there, and click "Send" again.';
 const BROKEN = 'A photo of this list is on the frame already, but damaged there. Open "On the frame", delete it there, then click "Send" again.';
 const WAITING = 'The frame may still be waiting for the computer, and that empties its battery. Plug it in again, open the Software page and click "Check the frame".';
 const plain = e => {
@@ -159,11 +159,11 @@ async function sendAll(c, list) {
     for (const t of tickets.of(mac)) try { const id = await c.arrived(t); if (id) { came.set(t.crc, id); over.push(t); } else tickets.drop(mac, t); } catch (e) { if (!(e instanceof FrameRefused) || e.status !== S.STORE) throw e; unsure.add(t.crc); }
     const i = await sure(c); if (!works(i) || !settled(i)) throw new Error('Nothing was sent.');
     // A picture that is on the frame already is not stored again, whoever has sent it and whenever that was. Every byte is compared. If it cannot be read there now,
-    // it is not sent either: it may be readable again later, and then there would be two.
-    const there = await c.list(); had = [...came.keys()].filter(crc => !list.some(x => x.crc === crc)).length;
+    // it is not sent either: it may be readable again later, and then there would be two. And as long as there is a photo of which nothing is known, it could be any of these.
+    const there = await c.list(), hidden = there.some(nameless); had = [...came.keys()].filter(crc => !list.some(x => x.crc === crc)).length;
     for (const x of list) {
       let id = came.get(x.crc) || 0, bad = false; for (const y of id ? [] : there.filter(y => y.crc === x.crc && y.turns === x.turns)) { const have = await pictureOf(c, y, true); if (!have) bad = true; else if (sameBytes(have, x.picture)) id = y.id; } still();
-      if (id) { stored(x, id); had++; renamed ||= there.some(y => y.id === id && y.title !== clipText(x.p.name, 63)); if (came.has(x.crc)) await show(id); } else if (unsure.has(x.crc)) setState(x.p, 'failed', 'The frame cannot say yet whether it has arrived.'); else if (bad) { setState(x.p, 'failed', 'It is on the frame, but damaged there. Delete it there first.'); broken = true; } else rest.push(x);
+      if (id) { stored(x, id); had++; renamed ||= there.some(y => y.id === id && y.title !== clipText(x.p.name, 63)); if (came.has(x.crc)) await show(id); } else if (bad) { setState(x.p, 'failed', 'It is on the frame, but damaged there. Delete it there first.'); broken = true; } else if (hidden || unsure.has(x.crc)) { unsure.add(x.crc); setState(x.p, 'failed', 'The frame cannot say yet whether it is there already.'); } else rest.push(x);
     }
     for (const t of over) tickets.drop(mac, t);              // not before the list knows it: until here it could be asked again
     const need = new Set(rest.map(x => x.key)).size; if (need > i.free) throw new Error(`There is room for ${plural(i.free, 'more photo')} on the frame, and you want to send ${need}. Delete some photos on the frame, or remove some here.`);
@@ -348,7 +348,7 @@ async function refreshGallery() {
 /** The picture of a photo on the frame, or null if it is damaged there: also the second time it did not come out as it was stored. One that was sent from here, or
  *  read before, is good enough to look at, unless the frame says that it cannot read some. `now`: it must have been there on this connection, and a damaged one is tried again. */
 async function pictureOf(c, p, now = false) {
-  let have = pictures.get(p.id); if (have?.crc === p.crc && (have.from === c ? have.frame || !now : !now && have.frame && !frame.info.unreadable && !frame.info.damaged)) return have.frame;
+  if (nameless(p)) return null; let have = pictures.get(p.id); if (have?.crc === p.crc && (have.from === c ? have.frame || !now : !now && have.frame && !frame.info.unreadable && !frame.info.damaged)) return have.frame;
   have = { crc: p.crc, from: c, frame: null };
   for (let tries = 0; tries < 2 && !have.frame; tries++) try { const f = await c.read(p.id); if (crc32(f) === p.crc) have.frame = f; } catch (e) { if (!(e instanceof FrameRefused) || e.status === S.STORE) throw e; }
   if (frame.client === c) pictures.set(p.id, have); return have.frame;
