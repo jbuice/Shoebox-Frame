@@ -63,7 +63,9 @@ static void visit(void)
         default: if (O->next < MAX) { O->next++; send(O->next - 1); } break;
         case 5: case 6: {
             if (list() || !listed) break;
-            int i = (int)pick((uint32_t)listed); uint32_t n = there[i]; uint8_t was = O->p[n].state;
+            int i = (int)pick((uint32_t)listed);
+            if (!pick(3) && !ask(1, NULL, 0)) { uint32_t now = (uint32_t)number("pending"); for (int j = 0; j < listed; j++) if (ids[j] == now) i = j; }      // the one that is being drawn
+            uint32_t n = there[i]; uint8_t was = O->p[n].state;
             O->p[n].state = PERHAPS_GONE; O->p[n].gone = W->now; wr32(b, ids[i]);
             s = ask(0x30, b, 4);
             if (s == 0) { O->p[n].state = GONE; O->p[n].over = W->now; } else if (s > 0 && s != 6 && s != 10) O->p[n].state = was;

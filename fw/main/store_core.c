@@ -743,8 +743,8 @@ st_err_t st_draw_end(store_t *s, bool ok)
     g->replace = st_is_photo(g->flight) && slot < 0;               // deleted while it was being drawn
     g->n_maybe = 0;
     comes_up(g, g->flight);
+    if (g->how == HOW_FIRST) { round_new(s); s->anew = 0; }        // now the new round has begun, also if somebody has deleted this photo while it was being drawn
     if (slot >= 0) {
-        if (g->how == HOW_FIRST) { round_new(s); s->anew = 0; }    // now the new round has begun
         round_saw(s, slot);
         if ((g->how == HOW_SHOW || g->how == HOW_FIRST) && !(s->hist_len && s->hist[s->hist_len - 1] == slot)) {
             if (s->hist_len == ST_HISTORY) hist_drop(s, 0);

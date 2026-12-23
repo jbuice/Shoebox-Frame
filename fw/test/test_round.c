@@ -15,7 +15,7 @@ static uint32_t now;
 #define MOST (SLOTS < 64 ? 64 : SLOTS)
 static uint32_t had[MOST], present[MOST];        // ids that had their turn in this round; ids on the frame
 static int n_had, n_present;
-static long draws, rounds, manual, cuts, crashes, uploads, deletions, reorders, boots, panel_failures, pauses, passed_over, returns, pages, faults, gave_up, spoils, worn, refused;
+static long draws, rounds, manual, cuts, crashes, uploads, deletions, reorders, boots, panel_failures, pauses, passed_over, returns, pages, faults, gave_up, spoils, worn, refused, meddled;
 static uint32_t panel, last_photo;               // what a person sees; 0 = a mess
 static uint32_t recorded;                        // the last photo of which the frame has noted that it was drawn
 static uint32_t unrecorded;                      // drawn for the first time in this round, the record of that not written yet
@@ -33,6 +33,7 @@ static bool other;                               // about to be drawn is neither
 static bool in(const uint32_t *l, int n, uint32_t id) { for (int i = 0; i < n; i++) if (l[i] == id) return true; return false; }
 static void put(uint32_t *l, int *n, uint32_t id) { if (!in(l, *n, id)) { assert(*n < MOST); l[(*n)++] = id; } }
 static void drop(uint32_t *l, int *n, uint32_t id) { int k = 0; for (int i = 0; i < *n; i++) if (l[i] != id) l[k++] = l[i]; *n = k; }
+static void gone(uint32_t id) { drop(present, &n_present, id); drop(had, &n_had, id); drop(had_before, &n_had_before, id); }
 static bool everyone(void) { for (int i = 0; i < n_present; i++) if (!in(had, n_had, present[i])) return false; return true; }
 static int slot_of(uint32_t id) { return s.order[st_index_of(&s, id)]; }
 
@@ -90,7 +91,9 @@ static void drawn(uint32_t id)
     if (!st_is_photo(id)) return;
     if ((opened = opening == id)) { memcpy(had_before, had, sizeof had); n_had_before = n_had; n_had = 0; opening = 0; rounds++; }
     if (in(had, n_had, id)) { manual++; }        // asked for by name, by "back", or the same one once more after a power cut
-    if (in(present, n_present, id) && !in(had, n_had, id)) { put(had, &n_had, id); unrecorded = id; }
+    bool turn = in(present, n_present, id) && !in(had, n_had, id);              // it may have been deleted while it was being drawn
+    if (turn) put(had, &n_had, id);
+    if (turn || opened) unrecorded = id;
     last_photo = id;
 }
 static uint32_t before[SLOTS];
@@ -130,7 +133,7 @@ static void rests(void)                          // nothing to do, by itself or 
 // ---- the frame ----
 static void sync_model(void)                     // after a power cut an operation has happened or not: look which
 {
-    for (int i = n_present - 1; i >= 0; i--) if (st_index_of(&s, present[i]) < 0) { uint32_t x = present[i]; drop(present, &n_present, x); drop(had, &n_had, x); }
+    for (int i = n_present - 1; i >= 0; i--) if (st_index_of(&s, present[i]) < 0) gone(present[i]);
     for (int i = 0; i < s.count; i++) put(present, &n_present, st_id_at(&s, i));
     if (beginning && s.glass.draw == DRAW_RUNNING && s.glass.flight == beginning) begins(beginning);
     if (other && s.glass.draw == DRAW_RUNNING) opening = 0;
@@ -197,6 +200,59 @@ static void wear_out(void)                       // an index sector, but not in 
     if (pairs < 4 && !sim_worn[x] && !sim_worn[x ^ 1]) { sim_worn[x] = (uint8_t)(1 + rand() % (WORN_KINDS - 1)); worn++; }
 }
 
+// ---- somebody at the page. Those that return a bool: false = the frame has started again or read its list again, for nobody knew whether the change has happened ----
+static uint32_t upload(void)
+{
+    st_meta_t m = meta(s.next_id);               // picture and title follow from the id
+    uint32_t id = 0, will = s.next_id;
+    st_err_t e = st_add(&s, &m, frame(will), &id);
+    if (e == ST_OK) { assert(id == will); put(present, &n_present, id); uploads++; }
+    return id;
+}
+static void cure(uint32_t slot, bool all)        // faults of this slot are over
+{
+    for (int k = 0; k < 8; k++) if (all || (sim_fault[k].at - ST_INDEX_BYTES) / ST_SLOT_BYTES == slot) sim_fault[k].times = 0;
+}
+static bool removes(uint32_t id)
+{
+    if (rand() % 2) cure((uint32_t)slot_of(id), false);                                           // otherwise it cannot be read back as blank
+    st_err_t e = st_delete(&s, id);
+    if (e == ST_OK || (!dead && !s.suspect)) { assert(st_index_of(&s, id) < 0); gone(id); deletions++; }
+    return alive();
+}
+static bool sorts(void)
+{
+    uint32_t ids[SLOTS]; int n = s.count;
+    for (int i = 0; i < n; i++) ids[i] = st_id_at(&s, i);
+    int a = rand() % n, b = (a + 1 + rand() % (n - 1)) % n;
+    uint32_t t = ids[a]; ids[a] = ids[b]; ids[b] = t;
+    st_err_t e = st_reorder(&s, ids, (uint32_t)n);
+    bool on = alive();
+    if ((on && e != ST_OK) || st_id_at(&s, a) != ids[a]) return on;
+    reorders++;
+    // in the fixed order a new round, of which the first photo has been shown if it is the one on the screen. In the random order the round goes on
+    if (!s.shuffle) { n_had = 0; if (ids[0] == recorded) put(had, &n_had, ids[0]); }
+    return on;
+}
+static bool empties(void) { if (st_clear(&s) == ST_OK) n_present = n_had = n_had_before = 0; return alive(); }
+// The same while the panel is working, with this photo. false: the power has failed meanwhile
+static bool hands;
+static bool meanwhile(uint32_t id)
+{
+    long b = boots;
+    for (int n = 1 + rand() % 4; n && b == boots; n--) {
+        int what = rand() % 100;
+        if (what < 40) { if (s.count < SLOTS - 1) { upload(); alive(); } }
+        else if (what < 65) { if (st_index_of(&s, id) >= 0) removes(id); }
+        else if (what < 80) { if (s.count) removes(st_id_at(&s, rand() % s.count)); }
+        else if (what < 92) { if (s.count > 1) sorts(); }
+        else if (what < 98) { st_set_shuffle(&s, !s.shuffle); alive(); }
+        else empties();
+        meddled++;
+    }
+    return b == boots;
+}
+
 // Let the frame draw what it wants to. mishap: 1 = power cut while the panel is working, 2 = the panel fails once, 3 = a crash, 4 = somebody restarts it.
 // away: after that nobody waits until it has tried again, so that anything can happen in between
 static bool away;
@@ -233,6 +289,7 @@ static void work(int mishap)
         beginning = 0;
         if (st_is_photo(id)) ill[slot_of(id)].id = 0;
         panel = 0;
+        if (hands && rand() % 4 == 0 && !meanwhile(id)) { mishap = 0; if (away) return; continue; }
         if (mishap == 1) { mishap = 0; cuts++; boot(CUT_POWER); if (away) return; continue; }
         if (mishap == 4) { mishap = 0; boot(CUT_RESTART); if (away) return; continue; }
         if (mishap == 3) { mishap = 0; stuck++; crashes++; boot(CUT_CRASH); if (away) return; continue; }
@@ -242,15 +299,6 @@ static void work(int mishap)
         show_ended(&w, true);
     }
     assert(!"the frame never comes to rest");
-}
-
-static uint32_t upload(void)
-{
-    st_meta_t m = meta(s.next_id);               // picture and title follow from the id
-    uint32_t id = 0, will = s.next_id;
-    st_err_t e = st_add(&s, &m, frame(will), &id);
-    if (e == ST_OK) { assert(id == will); put(present, &n_present, id); uploads++; }
-    return id;
 }
 
 // A photo gets a fault: in its picture or its header, wrong bits, rubbish or an error; short enough for the frame to read over it, or lasting
@@ -267,10 +315,6 @@ static void disturb(uint32_t id, bool lasting)
         return;
     }
 }
-static void cure(uint32_t slot, bool all)        // faults of this slot are over
-{
-    for (int k = 0; k < 8; k++) if (all || (sim_fault[k].at - ST_INDEX_BYTES) / ST_SLOT_BYTES == slot) sim_fault[k].times = 0;
-}
 
 static void random_life(unsigned seed, long events)
 {
@@ -280,6 +324,7 @@ static void random_life(unsigned seed, long events)
     work(0);
     assert(panel == SHOWN_WELCOME);
     int limit = 2 + rand() % 8;
+    hands = true;
     for (long k = 0; k < events; k++) {
         now += (uint32_t)rand() % 3000000;
         if (rand() % 400 == 0) limit = 1 + rand() % (SLOTS - 1);
@@ -299,26 +344,11 @@ static void random_life(unsigned seed, long events)
         else if (what < 72) { show_info(&w); work(mishap); }
         else if (what < 82 && s.count < limit) { upload(); if (alive() && rand() % 3 == 0 && !s.suspect) work(mishap); }
         else if (what < 87 && s.count) {
-            uint32_t id = st_id_at(&s, rand() % s.count);
-            if (rand() % 2) cure((uint32_t)slot_of(id), false);                                   // otherwise it cannot be read back as blank
-            st_err_t e = st_delete(&s, id);
-            if (e == ST_OK || (!dead && !s.suspect)) { assert(st_index_of(&s, id) < 0); drop(present, &n_present, id); drop(had, &n_had, id); deletions++; }
-            if (alive()) { show_settle(&w); work(mishap); }
-        } else if (what < 89 && s.count > 1) {
-            uint32_t ids[SLOTS]; int n = s.count;
-            for (int i = 0; i < n; i++) ids[i] = st_id_at(&s, i);
-            int a = rand() % n, b = (a + 1 + rand() % (n - 1)) % n;
-            uint32_t t = ids[a]; ids[a] = ids[b]; ids[b] = t;
-            st_err_t e = st_reorder(&s, ids, (uint32_t)n);
-            bool on = alive();                                                                    // !on: it has happened or not
-            if ((!on || e == ST_OK) && st_id_at(&s, a) == ids[a]) {
-                reorders++;
-                // in the fixed order a new round, of which the first photo has been shown if it is the one on the screen. In the random order the round goes on
-                if (!s.shuffle) { n_had = 0; if (ids[0] == recorded) put(had, &n_had, ids[0]); }
-            }
-        } else if (what < 91) { st_set_shuffle(&s, !s.shuffle); alive(); }
+            if (removes(st_id_at(&s, rand() % s.count))) { show_settle(&w); work(mishap); }
+        } else if (what < 89 && s.count > 1) sorts();
+        else if (what < 91) { st_set_shuffle(&s, !s.shuffle); alive(); }
         else if (what < 95) { if (s.suspect) continue; boot(CUT_RESTART); work(0); }              // sleep, restart, update
-        else if (what < 96 && rand() % 4 == 0) { if (st_clear(&s) == ST_OK) n_present = n_had = 0; if (alive()) show_settle(&w); work(0); }
+        else if (what < 96 && rand() % 4 == 0) { if (empties()) show_settle(&w); work(0); }
         else if (st_has_work(&s)) st_scrub_step(&s);
         alive();
         if (rand() % 6 == 0) budget = -1;
@@ -326,10 +356,10 @@ static void random_life(unsigned seed, long events)
         if (n_present && rand() % 3 == 0 && !w.running && !panel_dead && stuck < SHOW_STUCK_MAX && n_readable() == n_present) { now += 700000; work(0); assert(panel != 0 && (!st_is_photo(panel) || in(present, n_present, panel))); }
     }
     heal();
-    printf("  seed %u: %ld drawings in %ld rounds, %ld by name or again; %ld uploads, %ld deletions, %ld reorders, %ld starts, %ld power cuts (%ld between the end of a drawing and its record), "
+    printf("  seed %u: %ld drawings in %ld rounds, %ld by name or again; %ld uploads, %ld deletions, %ld reorders (%ld of these changes while a photo was being drawn), %ld starts, %ld power cuts (%ld between the end of a drawing and its record), "
            "%ld panel failures, %ld crashes, %ld times at rest because of them; %ld reading faults: %ld pauses, %ld times a round ended without a photo that was given up, %ld times the photo of before came back, %ld times the info page; "
            "%ld times one copy of the list damaged, %ld index sectors worn out, %ld times no record could be written\n",
-           seed, draws, rounds, manual, uploads, deletions, reorders, boots, cuts, twice, panel_failures, crashes, gave_up, faults, pauses, passed_over, returns, pages, spoils, worn, refused);
+           seed, draws, rounds, manual, uploads, deletions, reorders, meddled, boots, cuts, twice, panel_failures, crashes, gave_up, faults, pauses, passed_over, returns, pages, spoils, worn, refused);
     assert(rounds > events / 60);
 }
 
@@ -708,6 +738,26 @@ static void first_of_a_round(void)
         runs++;
     }
     printf("  %d times the first drawing of a new round did not succeed (both orders; panel, power, crash, restart): photos that are added then come first\n", runs);
+    // it succeeds, but the photo is deleted meanwhile, and others are added: it was on the screen, so the new round has begun, and nobody comes twice before the end of it
+    runs = 0;
+    for (int order = 0; order < 6; order++) for (int more = 0; more <= 3; more++) for (int restart = 0; restart < 2; restart++) {
+        uint32_t first; st_how_t how;
+        dice((uint32_t)order);
+        fresh(4, order > 0); work(0); until_left(0);
+        show_next(&w, false);
+        assert(show_pick(&w, buf, &first, &how) == PICK_DRAW && show_begin(&w, first, how, now, true));
+        begins(first); assert(opening == first);
+        assert(!st_delete(&s, first)); gone(first);
+        for (int i = 0; i < more; i++) upload();
+        drawn(first); show_ended(&w, true); assert(show_record(&w, now, true) && s.glass.replace);
+        recorded = last_photo; unrecorded = 0;
+        if (restart) sleeps();
+        soon();                                                                                    // it has to go from the screen
+        for (int i = 1; i <= 3 + more; i++) { assert(n_had == i && panel != first); timer(); }      // timer() fails if one comes too early
+        assert(n_had == 1);
+        runs++;
+    }
+    printf("  %d times the first photo of a new round was deleted while it was being drawn, and others were added: that round has begun, and each one comes once\n", runs);
 }
 
 static void retry(void)
