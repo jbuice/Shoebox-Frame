@@ -1,21 +1,22 @@
 #!/bin/bash
 # Host tests of the hardware-independent firmware parts, with address and undefined-behaviour checks.
 cd "$(dirname "$0")" || exit 1
+. ./limits.sh
 O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
+run() { local out=$1; shift; limited gcc $CF "$@" -o "$out" && "$out"; }     # compile, then run. The programs themselves have the sanitizer's limits
 CF="-std=gnu11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all"
-pids=()
-( gcc $CF test_store.c ../main/store_core.c ../main/proto_core.c -o $O/store && $O/store ) & pids+=($!)
+job run $O/store test_store.c ../main/store_core.c ../main/proto_core.c
 gcc $CF test_store.c ../main/store_core.c ../main/proto_core.c -o $O/cuts || exit 1
-for op in 0 1 2 3; do ( $O/cuts $op ) & pids+=($!); done
+for op in 0 1 2 3; do job $O/cuts $op; done
 gcc $CF test_round.c ../main/show_core.c ../main/store_core.c ../main/proto_core.c -o $O/round || exit 1
-( $O/round ) & pids+=($!)
-for seed in 1 2 3 4 5 6 7 8; do ( $O/round $seed 4000 ) & pids+=($!); done
-( gcc $CF test_faults.c ../main/store_core.c ../main/proto_core.c -o $O/faults && $O/faults ) & pids+=($!)
-( gcc $CF test_proto.c ../main/proto_core.c -o $O/proto && $O/proto ) & pids+=($!)
-( gcc $CF test_rules.c -o $O/rules && $O/rules ) & pids+=($!)
-( gcc $CF -Wno-unused-parameter -Istubs test_health.c -o $O/health && $O/health ) & pids+=($!)
-( gcc $CF test_schedule.c -o $O/sched && $O/sched ) & pids+=($!)
-( gcc $CF test_clock.c -o $O/clock && $O/clock ) & pids+=($!)
-( python3 -I test_radio_check.py ) & pids+=($!)
-rc=0; for p in "${pids[@]}"; do wait $p || rc=1; done
-[ $rc = 0 ] && echo "ALL HOST TESTS PASSED"; exit $rc
+job $O/round
+for seed in 1 2 3 4 5 6 7 8; do job $O/round $seed 4000; done
+job run $O/faults test_faults.c ../main/store_core.c ../main/proto_core.c
+job run $O/proto test_proto.c ../main/proto_core.c
+job run $O/rules test_rules.c
+job run $O/health -Wno-unused-parameter -Istubs test_health.c
+job run $O/sched test_schedule.c
+job run $O/clock test_clock.c
+job python3 -I test_radio_check.py
+job python3 ../../tests/test_device.py          # the scripts for the real frame, with a frame in memory
+jobs_done && echo "ALL HOST TESTS PASSED"
