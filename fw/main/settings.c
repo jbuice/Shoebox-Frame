@@ -223,8 +223,9 @@ static bool speaks(void)
 static bool sector(size_t at, uint8_t *to)
 {
     for (int tries = 0; tries < 5; tries++) if (esp_partition_read(s_part, at, to, SECTOR) == ESP_OK && reads(at, to)) return !blank(to, SECTOR) || speaks();
-    uint8_t *b = malloc(2 * SECTOR), *c = b + SECTOR;
+    uint8_t *b = malloc(2 * SECTOR);
     if (!b) return false;
+    uint8_t *c = b + SECTOR;
     memset(to, 0, SECTOR);                              // what is not delivered shall not be what happened to be in the memory
     memset(b, 0xFF, SECTOR);
     memset(c, 0, SECTOR);
@@ -368,7 +369,7 @@ static void moving(size_t at)
 static bool enforce(size_t at, uint8_t *page)
 {
     bool ok = false;
-    wr32(page, IN_USE);
+    wr32(page, rd32(page) & IN_USE);
     for (int tries = 0; tries < 3 && !ok; tries++) {
         esp_partition_write(s_part, at, page, sizeof(uint32_t));
         ok = verify(at, page);
@@ -376,9 +377,9 @@ static bool enforce(size_t at, uint8_t *page)
     uint8_t *now = ok ? image() : NULL;
     force_t f = now ? in_force(now, NULL) : (force_t){ 0 };
     ok = f.whole && f.page[0] == now + at;
-    for (int step = 0; ok && step < 2; step++) for (size_t o = 0; o < s_part->size; o += SECTOR) if (o != at && !blank(now + o, SECTOR)) step ? drop(o) : retire(o);
+    for (size_t o = 0; ok && o < s_part->size; o += SECTOR) if (o != at && !blank(now + o, SECTOR)) retire(o);
+    for (size_t o = 0; ok && o < s_part->size; o += SECTOR) if (o != at && !blank(now + o, SECTOR)) drop(o);
     free(now);
-    wr32(page, 0xFFFFFFFF);
     return ok;
 }
 

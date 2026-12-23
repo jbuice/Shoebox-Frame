@@ -24,22 +24,26 @@ extern settings_t g_settings;
 // treated like the second.
 typedef enum { CFG_OK, CFG_ABSENT, CFG_FAIL } cfg_t;
 cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len);     // changes nothing. buf is touched only by CFG_OK; longer than cap = CFG_FAIL
-// true = written, and the same was read back, and all other values are still there. false = refused (before settings_allow, or while the saved
-// settings cannot be used), or it failed: then all values are as they were.
+// true = written, and the next start will find it, together with all other values. false = refused (before settings_allow, or while the saved settings cannot
+// be used), or it failed: then all values are as they were. Only when the flash stops answering in the middle it is open whether the new value counts; then
+// settings_loaded() is false too, until settings_retry has read what is there.
+// The keys that can be written are listed in settings.c. Each change erases one sector; writing what is already there costs nothing.
 bool cfg_set(const char *key, const void *buf, size_t len);
 
 void settings_init(void);                                   // partition "cfg"; must be the first call. Reads only
 // Writing. Off after the start: a version on trial cannot change the settings, whatever command arrives or whatever mistake it has. guard.c
-// switches it on when this version is confirmed. The one exception: settings_prove.
+// switches it on when this version is confirmed. The first time this also puts away what a power cut has left behind. The one exception: settings_prove.
 void settings_allow(bool on);
-// The storage keeps what it is given: writes a new value under a key of its own and reads it back. And the settings in use are the saved ones.
+// True when the settings in use are exactly the saved ones, and the storage keeps what it is given: a new value of its own is written into a sector in which
+// nothing is in force, read back and taken away again. All other values stay as they are, byte for byte. If there is no such sector, the answer is no.
 bool settings_prove(void);
 void settings_retry(void);                                  // call now and then while !settings_loaded()
 // true: the storage works, the saved settings have been read (or none have ever been saved), and the last saving succeeded.
 // Settings that are there but cannot be read or make no sense are never corrected or written over; the frame uses the defaults meanwhile.
 bool settings_ok(void);
 bool settings_loaded(void);                                 // g_settings are the owner's settings, not a substitute
-bool settings_reset(void);                                  // erase and start with defaults; only on the owner's request
+// The defaults, saved. Only on the owner's request, and only after settings_allow. The one way to go on when the saved settings cannot be read or used.
+bool settings_reset(void);
 bool settings_set(const char *key, const char *value);      // false = unknown key or bad value
 bool settings_save(void);                                   // false = not saved
 // Has the photo area had an index of ours before? If that cannot be read the answer is yes.
