@@ -141,7 +141,9 @@ They are stored in flash and survive restarts, empty batteries and updates.
 `battery_mv` (-1 = unknown), `battery_pct`, `battery_low`, `battery_locked`, `photos`, `slots`, `free`, `store` ("ok", "error"),
 `lost` (the list of photos is damaged beyond doubt: only CLEAR helps), `damaged`, `foreign` (slots with bytes that belong to no photo in the list, for example of
 the original software; CLEAR erases them), `unreadable` (photos set aside because their picture cannot be read), `stuck` (refreshes in a row that the panel did not
-end), `erasing` (slots still to be erased), `settings_ok` (they have been read, and the last saving worked), `update` ("confirmed",
+end), `erasing` (slots still to be erased), `settings_ok` (`false`: the
+saved settings cannot be read, so the usual ones are in use. A saving that fails is answered with status 6 and leaves everything as it was; until version 1.2.0
+`settings_ok` stayed `false` after it, too), `update` ("confirmed",
 "trial", "unknown"), `shown` (what a completed refresh has put on the screen: photo id, 0 = not known for sure, 4294967294 = info page, 4294967293 =
 welcome page), `pending` (being drawn or still to be drawn; 0 = nothing, 4294967292 = the first photo of the next round), `busy` (being drawn, or its
 end not yet recorded), `replacing` (a deleted photo may still be visible; ends only with a completed refresh), `round` [photos of this round

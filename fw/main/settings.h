@@ -42,10 +42,9 @@ void settings_allow(bool on);
 // nothing is in force, read back and taken away again. All other values stay as they are, byte for byte. If there is no such sector, the answer is no.
 bool settings_prove(void);
 void settings_retry(void);                                  // call now and then while !settings_loaded()
-// true: the storage works, the saved settings have been read (or none have ever been saved), and the last saving succeeded.
+// true: g_settings are the owner's settings, as they are in the storage (or none have ever been saved there), also after a saving that failed.
 // Settings that are there but cannot be read or make no sense are never corrected or written over; the frame uses the defaults meanwhile.
-bool settings_ok(void);
-bool settings_loaded(void);                                 // g_settings are the owner's settings, not a substitute
+bool settings_loaded(void);
 // The defaults, saved. Only on the owner's request, and only after settings_allow. The one way to go on when the saved settings cannot be read or used.
 bool settings_reset(void);
 bool settings_set(const char *key, const char *value);      // false = unknown key or bad value

@@ -58,6 +58,9 @@ static void settings_retry(void) { }
 static void settings_mark_store_used(void) { }
 static void at_confirmation(void) { }
 #endif
+#if !defined FIX1 && !defined FIX2
+static bool settings_ok(void) { return settings_loaded(); }       // what INFO says; until 1.2.0 it stayed false after a saving that had failed
+#endif
 #ifdef FIX2
 #define OURS   0x31435050u
 #define IN_USE 0xFFFFFFFEu
@@ -81,12 +84,12 @@ static void power_up(void)                        // forgets everything that is 
     s_ok = s_confirmed = false;
 #else
 #ifdef FIX2
-    s_open = false;
+    s_open = s_save_failed = false;
 #else
     s_part = NULL; s_allowed = s_remains = s_sick = s_renewed = false; settings_expect(list); memset(&s_saved, 0, sizeof s_saved);
     s_ram = 0; s_why = BOOT_NORMAL; s_trial = (trial_t){ 0 }; s_early = s_leave = s_stored = false;
 #endif
-    s_loaded = s_save_failed = s_used = false;
+    s_loaded = s_used = false;
     s_version = VERSION_UNKNOWN;
 #endif
     g_settings = (settings_t)DEFAULTS; s_count = 0; end = RUNS;
@@ -468,10 +471,11 @@ static void saves(void)
             if (!next_fault(&f, t, sizeof t, PAST[h])) break;
             bool ok = settings_save(), either = !ok && !settings_loaded();
             settings_t want = theirs, neu = theirs; neu.daily_min = 1; if (ok) want = neu;
-            assert(ok == settings_ok()); if (ok) good++; else no++;
+            assert(!ok || settings_ok()); if (ok) good++; else no++;
             // "not sure" is only for a flash that cannot be read any more; or on a new frame, where a sector without its last bit is the only one there is
             assert(!either || (lasting && (scope & 1 || h == NEVER_USED)));
-            if (!lasting) { no_faults(); if (!ok) { settings_retry(); g_settings = neu; assert(settings_save() && settings_ok()); } want = neu; }
+            // A saving that failed leaves no mark: when the flash works again the settings are in order without having been saved, and the next saving works
+            if (!lasting) { no_faults(); if (!ok) { settings_retry(); if (!settings_ok()) { printf("  STILL BROKEN (%s): the flash works again, the settings are called unusable\n", t); assert(!"a saving that failed leaves no mark"); } g_settings = neu; assert(settings_save() && settings_ok()); } want = neu; }
             else if (either) {                    // the flash has stopped working right after the deciding bit: the frame says that it does not know
                 unsure++; power_up(); settings_init(); if (same(&g_settings, &neu)) want = neu;
             }

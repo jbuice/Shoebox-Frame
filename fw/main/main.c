@@ -346,7 +346,7 @@ void app_main(void)
     }
     s_safe = guard_boot();
     if (guard_proven(sleep_in_order(), false, 0, false)) guard_healthy();
-    health_t health = { .settings = settings_ok(), .usb = transport_init() };
+    health_t health = { .settings = settings_loaded(), .usb = transport_init() };
 #if BENCH && PICPAK_BENCH == 2
     esp_rom_printf("bench: a bad update, crashes before it is confirmed\n");
     vTaskDelay(pdMS_TO_TICKS(100));
@@ -428,7 +428,7 @@ void app_main(void)
             if (settings_loaded() && (P.guessed || !P.due_us != !g_settings.interval_s)) app_plan_change(PLAN_NEW);
         }
         health.store = store_works();
-        health.settings = settings_ok();
+        health.settings = settings_loaded();
         if (!s_confirmed) s_confirmed = guard_confirm_update(health, up_ms());
         if (s_confirmed) { guard_adopt(); store_allow(true); }
         if (s_confirmed && guard_proven(false, host, up_ms(), s_show.running)) guard_healthy();

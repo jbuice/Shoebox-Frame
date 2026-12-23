@@ -361,9 +361,8 @@ def failures():
         old = {k: f.info()[k] for k in SETTINGS}
         f.test(14, 1)
         refuses(f, 6, 0x50, b"interval=7200\nname=Not saved", "settings that cannot be stored (no false \"Saved\")")
-        check({k: f.info()[k] for k in SETTINGS} == old, "the old settings stay in force")
-        f.test(14, 0)
-        check(f.settings(interval=7200)["interval"] == 7200, "works again")
+        i = f.info(); check(i["settings_ok"] and {k: i[k] for k in SETTINGS} == old, "the old settings stay in force, and nobody is told to give them up")
+        f.test(14, 0); i = f.settings(interval=7200 if old["interval"] != 7200 else 3600); check(i["settings_ok"] and i["interval"] != old["interval"], "works again")
 
         r = f.test(15, timeout=8)
         log("panel in sleep:", r)

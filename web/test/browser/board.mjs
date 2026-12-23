@@ -44,10 +44,13 @@ const TESTS = {
     await t.page.click('#clear'); check(true, 'the question: ' + await t.yes()); await t.status('0 photos'); await t.says('out of the list|no picture is left'); check(!/damaged|cannot be read/.test(await t.notice()), 'afterwards: ' + await t.notice());
     await t.send(); await t.status('3 photos'); check(true, 'the photos can be sent again: ' + await t.notice());
   },
-  /** S5: a wrong bit in the settings. They are not replaced without asking, the photos stay. */
+  /** S5: a saving that fails is no reason to give anything up. Wrong bits in the settings: they are not replaced without asking, the photos stay. */
   async settings(t) {
     await t.connect(); await t.add(); await t.send(); await t.idle(); await t.tab('settings'); await t.page.fill('[name=name]', 'Oma'); await t.page.click('#settings [type=submit]'); await t.says('Saved on the frame');
-    await t.bench(25, 0); await t.gone(); await t.connect(); await t.says('settings of the frame cannot be read'); check(true, 'the page says: ' + await t.notice());
+    await t.bench(14, 1); await t.page.fill('[name=name]', 'Tante'); await t.page.click('#settings [type=submit]'); await t.says('could not save the settings'); await t.page.waitForTimeout(500);
+    check(await t.page.isEnabled('[name=name]') && await t.page.inputValue('[name=name]') === 'Tante' && !await t.page.isVisible('#settings-reset'), 'a saving that failed: the page says so, and nobody is asked to reset the settings'); await t.status('Oma.*3 photos');
+    await t.bench(14, 0); await t.page.click('#settings [type=submit]'); await t.says('Saved on the frame'); await t.status('Tante.*3 photos'); check(true, 'the next click saves them');
+    await t.bench(25, 2); await t.gone(); await t.connect(); await t.says('settings of the frame cannot be read'); check(true, 'the page says: ' + await t.notice());
     await t.tab('settings'); check(await t.page.isDisabled('[name=name]') && await t.page.isVisible('#settings-reset'), 'no settings can be saved, "Reset" is offered'); await t.page.click('#settings-reset'); await t.yes();
     await t.says('settings were reset'); check(!/problem|cannot/.test(await t.notice()), 'afterwards: ' + await t.notice()); await t.page.fill('[name=name]', 'Opa'); await t.page.click('#settings [type=submit]'); await t.says('Saved on the frame'); await t.status('Opa.*3 photos'); check(true, 'they can be saved again, the photos are still there');
   },

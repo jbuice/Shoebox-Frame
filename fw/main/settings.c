@@ -16,7 +16,7 @@
 settings_t g_settings = DEFAULTS;
 static settings_t s_saved;                              // what the storage says, valid while s_loaded
 static const esp_partition_t *s_part;
-static bool s_loaded, s_save_failed, s_used, s_allowed;
+static bool s_loaded, s_used, s_allowed;
 static bool s_remains;                                  // a power cut has left something behind
 static unsigned s_mended;                               // the sectors in which the last reading has put a wrong bit right, one bit for each
 static bool s_sick;                                     // the one in force is among them
@@ -25,7 +25,6 @@ static bool s_expected;                                 // something has been wr
 
 void settings_expect(bool something) { s_expected = something; }
 bool settings_loaded(void) { return s_loaded; }
-bool settings_ok(void) { return s_loaded && !s_save_failed; }
 
 // ---- the storage ----
 // Versions 1.0 to 1.2 used NVS, the storage library of ESP-IDF. Its format stays: their values are taken over, and 1.1 and 1.2 can read ours if the loader
@@ -518,10 +517,10 @@ static bool put(const char *key, const void *value, size_t len, bool reset)
 bool cfg_set(const char *key, const void *buf, size_t len)
 {
     if (!s_allowed || !s_loaded) return false;          // a refusal, not a failure
-    s_save_failed = !put(key, buf, len, false);
-    if (s_save_failed) ESP_LOGE("cfg", "%s not saved", key);
+    const bool ok = put(key, buf, len, false);
+    if (!ok) ESP_LOGE("cfg", "%s not saved", key);
     else if (!strcmp(key, KEYS[0])) memcpy(&s_saved, buf, sizeof s_saved);
-    return !s_save_failed;
+    return ok;
 }
 
 bool settings_prove(void)
@@ -617,10 +616,10 @@ bool settings_reset(void)
 {
     const settings_t usual = DEFAULTS;
     if (!s_allowed || !attach()) return false;
-    s_save_failed = !put(KEYS[0], &usual, sizeof usual, true);
+    const bool ok = put(KEYS[0], &usual, sizeof usual, true);
     s_loaded = false;
     load();                                             // what the storage says now
-    return settings_ok();
+    return ok && s_loaded;
 }
 
 bool settings_store_used(void) { return s_used || !s_part; }

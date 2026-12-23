@@ -107,7 +107,7 @@ static void cmd_info(void)
     add(",\"photos\":%u,\"slots\":%u,\"free\":%d,\"damaged\":%u", g_store.count, g_store.slots, g_store.ready ? st_free(&g_store) : 0, g_store.damaged);
     static const char *U[] = { "unknown", "trial", "confirmed" };
     add(",\"store\":\"%s\",\"erasing\":%u,\"settings_ok\":%s,\"update\":\"%s\"", store_works() ? "ok" : "error", g_store.to_scrub,
-        settings_ok() ? "true" : "false", U[guard_version()]);
+        settings_loaded() ? "true" : "false", U[guard_version()]);
     // lost: the photo list is damaged beyond doubt, only "delete all" helps. foreign: slots with bytes that belong to no photo in the list. unreadable:
     // photos set aside because their picture cannot be read. stuck: drawings in a row that the panel did not end
     add(",\"lost\":%s,\"foreign\":%d,\"unreadable\":%d,\"stuck\":%u", store_lost() ? "true" : "false", st_foreign(&g_store), st_unreadable(&g_store),
