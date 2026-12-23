@@ -12,31 +12,43 @@
 #define PART "cfg"
 #define DEFAULTS { .interval_s = DAILY_S, .shuffle = 0, .battery_mark = 1, .name = "", .daily_min = 8 * 60 }
 settings_t g_settings = DEFAULTS;
-shown_t g_shown;
-static bool s_ok;
+static bool s_open, s_loaded, s_save_failed, s_used;
 
-bool settings_ok(void) { return s_ok; }
+bool settings_loaded(void) { return s_open && s_loaded; }
+bool settings_ok(void) { return settings_loaded() && !s_save_failed; }
 
-bool cfg_get(const char *key, void *buf, size_t len)
+cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len)
 {
     nvs_handle_t h;
-    if (!s_ok || nvs_open_from_partition(PART, "picpak", NVS_READONLY, &h)) return false;
-    size_t n = 0;
-    bool ok = nvs_get_blob(h, key, NULL, &n) == ESP_OK && n <= len && nvs_get_blob(h, key, buf, &n) == ESP_OK;
+    if (!s_open || bench_nvs_fails(false)) return CFG_FAIL;
+    esp_err_t e = nvs_open_from_partition(PART, "picpak", NVS_READONLY, &h);
+    if (e == ESP_ERR_NVS_NOT_FOUND) return CFG_ABSENT;          // nothing has ever been saved
+    if (e) return CFG_FAIL;
+    uint8_t got[128];
+    size_t n = sizeof got;
+    e = nvs_get_blob(h, key, got, &n);
     nvs_close(h);
-    return ok;
+    if (e == ESP_ERR_NVS_NOT_FOUND) return CFG_ABSENT;
+    if (e || n > cap) return CFG_FAIL;
+    memcpy(buf, got, n);
+    if (len) *len = n;
+    return CFG_OK;
 }
 
 bool cfg_set(const char *key, const void *buf, size_t len)
 {
     nvs_handle_t h;
-    esp_err_t e = s_ok && !bench_nvs_fails() ? nvs_open_from_partition(PART, "picpak", NVS_READWRITE, &h) : ESP_ERR_INVALID_STATE;
+    uint8_t back[128];
+    size_t n = 0;
+    esp_err_t e = s_open && len <= sizeof back && !bench_nvs_fails(true) ? nvs_open_from_partition(PART, "picpak", NVS_READWRITE, &h) : ESP_ERR_INVALID_STATE;
     if (!e) {
         e = nvs_set_blob(h, key, buf, len);
         if (!e) e = nvs_commit(h);
         nvs_close(h);
     }
+    if (!e && (cfg_get(key, back, sizeof back, &n) != CFG_OK || n != len || memcmp(back, buf, len))) e = ESP_ERR_INVALID_RESPONSE;
     if (e) ESP_LOGE("cfg", "saving %s: %s", key, esp_err_to_name(e));
+    s_save_failed = e != ESP_OK;
     return !e;
 }
 
@@ -48,36 +60,73 @@ static void find_partition(void)
     if (e) ESP_LOGE("cfg", "partition: %s", esp_err_to_name(e));
 }
 
+#define LEN_V1_0 48        // settings of version 1.0: without the later daylight saving changes
+
 static void load(void)
 {
-    cfg_get("settings", &g_settings, sizeof g_settings);
-    g_settings.name[NAME_MAX_LEN - 1] = 0;
-    if (!interval_ok(g_settings.interval_s)) g_settings.interval_s = DAILY_S;
-    if (g_settings.daily_min >= 24 * 60) g_settings.daily_min = 8 * 60;
-    if (!local_time_ok(&g_settings.local)) g_settings.local = (local_time_t){ 0 };
-    cfg_get("shown", &g_shown, sizeof g_shown);
+    settings_t s = DEFAULTS;
+    size_t n = 0;
+    cfg_t r = cfg_get("settings", &s, sizeof s, &n);
+    if (r == CFG_OK && n != sizeof s && n != LEN_V1_0) r = CFG_FAIL;       // written by a version that we do not know
+    s_loaded = r != CFG_FAIL;
+    uint8_t used;
+    s_used = cfg_get("store", &used, 1, NULL) != CFG_ABSENT;
+    if (r != CFG_OK) return;
+    s.name[NAME_MAX_LEN - 1] = 0;
+    if (!interval_ok(s.interval_s)) s.interval_s = DAILY_S;
+    if (s.daily_min >= 24 * 60) s.daily_min = 8 * 60;
+    if (!local_time_ok(&s.local)) s.local = (local_time_t){ 0 };
+    g_settings = s;
 }
 
 void settings_init(void)
 {
     find_partition();
-    esp_err_t e = nvs_flash_init_partition(PART);
-    s_ok = !e;
     // Whatever is wrong, nothing is erased here: the frame runs with defaults, says so, and the owner decides (settings_reset).
-    if (e) ESP_LOGE("cfg", "settings unavailable, using defaults: %s", esp_err_to_name(e));
+    for (int i = 0; i < 3 && !settings_loaded(); i++) settings_retry();
+}
+
+void settings_retry(void)
+{
+    if (settings_loaded()) return;
+    if (!s_open) {
+        esp_err_t e = nvs_flash_init_partition(PART);
+        if (e) ESP_LOGE("cfg", "settings unavailable, using defaults: %s", esp_err_to_name(e));
+        s_open = !e;
+    }
     load();
 }
 
 bool settings_reset(void)
 {
     nvs_flash_deinit_partition(PART);
-    s_ok = nvs_flash_erase_partition(PART) == ESP_OK && nvs_flash_init_partition(PART) == ESP_OK;   // our own 12 KiB only
+    s_open = nvs_flash_erase_partition(PART) == ESP_OK && nvs_flash_init_partition(PART) == ESP_OK;   // our own 12 KiB only
+    if (!s_open) return false;
+    s_loaded = true;
     g_settings = (settings_t)DEFAULTS;
-    return s_ok && settings_save() && shown_save();
+    uint8_t one = 1;
+    bool ok = !s_used || cfg_set("store", &one, 1);
+    return settings_save() && ok;
 }
 
-bool settings_save(void) { return cfg_set("settings", &g_settings, sizeof g_settings); }
-bool shown_save(void) { return cfg_set("shown", &g_shown, sizeof g_shown); }
+bool settings_save(void) { return settings_loaded() && cfg_set("settings", &g_settings, sizeof g_settings); }
+
+bool settings_store_used(void) { return s_used; }
+void settings_mark_store_used(void)
+{
+    uint8_t one = 1;
+    if (!s_used && settings_loaded()) s_used = cfg_set("store", &one, 1);
+}
+
+void settings_old_screen(uint32_t *shown, uint32_t *photo)
+{
+    struct { uint32_t shown, photo; uint8_t refreshing, cut_off, pad[2]; } old = { 0 };
+    size_t n = 0;
+    *shown = *photo = 0;
+    if (cfg_get("shown", &old, sizeof old, &n) != CFG_OK || n != sizeof old) return;
+    *shown = old.refreshing ? 0 : old.shown;
+    *photo = old.photo;
+}
 
 void sanitize_text(char *dst, const char *src, size_t cap)
 {

@@ -1,34 +1,40 @@
 // SPDX-License-Identifier: MIT
 #include "display.h"
+#include "bench.h"
 #include "board.h"
-#include "settings.h"
 #include "sleep.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
+#include "esp_rom_sys.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <stdlib.h>
 
 static uint8_t *s_buf;
 static TaskHandle_t s_task;
 static volatile bool s_busy;
-static uint32_t s_id;
-static bool s_low_power;
+static volatile bool s_low_power;
+static esp_timer_handle_t s_watch;
 static RTC_DATA_ATTR display_result_t s_res;   // kept over deep sleep, so that INFO can report battery refreshes
+
+static void too_late(void *arg)
+{
+    if (!s_busy) return;
+    epd_emergency_off();
+    esp_rom_printf("display: no end of the refresh, restarting\n");
+    abort();
+}
 
 static void task(void *arg)
 {
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        g_shown.refreshing = 1;
-        g_shown.shown_id = s_id;
-        if (s_id < SHOWN_WELCOME) g_shown.last_photo = s_id;
-        shown_save();
-        epd_stats_t st;
-        bool ok = epd_show(s_buf, s_low_power, &st) == ESP_OK;
-        g_shown.refreshing = 0;
-        if (ok) g_shown.cut_off = 0;               // only a complete refresh proves that the battery can do it again
-        g_shown.shown_id = ok ? s_id : 0;
-        shown_save();
+        epd_stats_t st = { 0 };
+        int fault = bench_panel();
+        while (fault == 2) vTaskDelay(pdMS_TO_TICKS(1000));
+        bool ok = epd_show(s_buf, &s_low_power, &st) == ESP_OK && !fault;
+        esp_timer_stop(s_watch);
         sleep_add_draw();
         s_res = (display_result_t){ .ok = ok, .ever = true, .count = s_res.count + 1, .stats = st };
         s_busy = false;
@@ -38,17 +44,20 @@ static void task(void *arg)
 bool display_init(void)
 {
     s_buf = heap_caps_malloc(FRAME_BYTES, MALLOC_CAP_DMA);
-    return s_buf && xTaskCreate(task, "display", 4096, NULL, 4, &s_task) == pdPASS;
+    const esp_timer_create_args_t a = { .callback = too_late, .name = "panel" };
+    return s_buf && !esp_timer_create(&a, &s_watch) && xTaskCreate(task, "display", 4096, NULL, 4, &s_task) == pdPASS;
 }
 
 bool display_busy(void) { return s_busy; }
 uint8_t *display_buffer(void) { return s_buf; }
 display_result_t display_result(void) { return s_res; }
 
-void display_start(uint32_t id, bool low_power)
+void display_low_power(void) { s_low_power = true; }
+
+void display_start(bool low_power)
 {
-    s_id = id;
     s_low_power = low_power;
     s_busy = true;
+    if (esp_timer_start_once(s_watch, (EPD_MAX_MS + 10000) * 1000ull)) abort();      // never without the watch
     xTaskNotifyGive(s_task);
 }

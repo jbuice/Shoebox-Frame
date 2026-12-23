@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+// What to draw next, and what became of it. No hardware access: main.c connects it to panel, button, timer and USB; the host
+// tests run it with simulated flash and power cuts (fw/test/test_round.c).
+//
+// Requests are kept as requests ("the next one"), not as photo ids, until the panel is free. Several "next" in a row look
+// further ahead in the round, and the photos skipped that way stay in line. A drawing is recorded before it begins and again when it
+// has ended. Until a completed one is recorded, the round does not move and the request comes back by itself.
+#pragma once
+#include "store_core.h"
+
+typedef enum { RQ_NONE, RQ_NEXT, RQ_BACK, RQ_PHOTO, RQ_INFO, RQ_WELCOME, RQ_AGAIN } request_t;
+typedef struct {
+    store_t *st;
+    request_t rq;
+    int steps;               // RQ_NEXT: how far ahead
+    uint32_t id;             // RQ_PHOTO
+    bool force, back;        // RQ_PHOTO: also if it is on the screen; returning from the info page
+    bool running, over, ok;  // a drawing has begun; the panel has finished it; how
+    uint32_t flight;         // its id
+    uint8_t failures;        // drawings, or records of them, that failed in a row since the start
+    uint32_t not_before;     // milliseconds since the start: the next try
+} show_t;
+
+void show_init(show_t *w, store_t *st);
+void show_settle(show_t *w);                     // after mounting and after changes of the photos: does the screen need something?
+void show_next(show_t *w, bool button);          // the button on the info page: back to the photo
+void show_back(show_t *w);
+void show_photo(show_t *w, uint32_t id);
+void show_info(show_t *w);
+uint32_t show_pending(const show_t *w);          // for INFO: 0 = nothing is waiting
+
+typedef enum { PICK_NOTHING, PICK_DRAW, PICK_WAIT } pick_t;
+// Which one exactly? A photo is read into frame, checked. Unreadable ones are left out. Nothing to do: the request is over.
+pick_t show_pick(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how);
+bool show_begin(show_t *w, uint32_t id, st_how_t how, uint32_t now_ms, bool host);   // false: could not be recorded, do not draw
+void show_drop(show_t *w);                       // the battery does not allow it
+void show_ended(show_t *w, bool ok);             // the panel is done
+bool show_record(show_t *w, uint32_t now_ms, bool host);     // call until true: the end is recorded
+bool show_wants(const show_t *w);                // the screen is not as it should be: do not sleep without a timer
+// Seconds until the next try after `tries` waking periods without success: 15 minutes, 1 hour, 6 hours, then once a day
+static inline uint32_t show_retry_s(unsigned tries) { static const uint32_t T[] = { 900, 3600, 21600, 86400 }; return T[tries < 3 ? tries : 3]; }
+#define SHOW_TRIES 2                             // on battery: so many attempts per waking period

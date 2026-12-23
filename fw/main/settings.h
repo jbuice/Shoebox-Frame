@@ -17,26 +17,25 @@ typedef struct {
     // New fields go here, at the end: settings saved by an older version keep their values.
 } settings_t;
 
-typedef struct {               // what is on the glass; kept in flash because e-paper outlives power
-    uint32_t shown_id;         // photo id or SHOWN_* below, 0 = unknown; while refreshing = the picture being drawn
-    uint32_t last_photo;       // last photo on screen, for "next" and for returning from the info screen
-    uint8_t refreshing;        // 1 while a refresh runs: still set at boot = the last refresh was cut off
-    uint8_t cut_off;           // refreshes cut off in a row
-    uint8_t pad[2];
-} shown_t;
-#define SHOWN_INFO    0xFFFFFFFEu
-#define SHOWN_WELCOME 0xFFFFFFFDu
-
 _Static_assert(sizeof(settings_t) == 104 && offsetof(settings_t, local) == 40, "no padding: append new fields");
 extern settings_t g_settings;
-extern shown_t g_shown;
+
+// Reading tells three things apart: there, never written, and not readable just now. The last one is never treated like the second.
+typedef enum { CFG_OK, CFG_ABSENT, CFG_FAIL } cfg_t;
+cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len);     // buf is touched only by CFG_OK; longer than cap = CFG_FAIL
+bool cfg_set(const char *key, const void *buf, size_t len);             // true = written, and the same was read back
 
 void settings_init(void);                                   // NVS partition "cfg"; must be the first call
-bool settings_ok(void);                                     // false: the storage cannot be used, everything is a default
-bool settings_reset(void);                                  // erase it and start with defaults; only on the owner's request
+void settings_retry(void);                                  // call now and then while !settings_ok()
+// true: the storage works, the saved settings have been read (or there are none yet), and the last saving succeeded.
+// Settings that are there but cannot be read are never written over; the frame uses the defaults meanwhile.
+bool settings_ok(void);
+bool settings_loaded(void);                                 // g_settings are the owner's settings, not a substitute
+bool settings_reset(void);                                  // erase and start with defaults; only on the owner's request
 bool settings_set(const char *key, const char *value);      // false = unknown key or bad value
 bool settings_save(void);                                   // false = not saved
-bool shown_save(void);
-bool cfg_get(const char *key, void *buf, size_t len);       // leaves buf alone if missing or longer; a shorter one fills the start
-bool cfg_set(const char *key, const void *buf, size_t len);
+// Has the photo area had an index of ours before? If that cannot be read the answer is yes.
+bool settings_store_used(void);
+void settings_mark_store_used(void);
+void settings_old_screen(uint32_t *shown, uint32_t *photo); // what version 1.1 had noted about the screen, 0 = nothing
 void sanitize_text(char *dst, const char *src, size_t cap); // drops control characters, quotes and backslashes; cuts at a UTF-8 boundary

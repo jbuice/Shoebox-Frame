@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: MIT
+#include "show_core.h"
+#include <string.h>
+
+void show_init(show_t *w, store_t *st) { memset(w, 0, sizeof *w); w->st = st; }
+
+static void want(show_t *w, request_t rq) { w->rq = rq; w->steps = 1; w->force = w->back = false; }
+static bool here(const show_t *w, uint32_t id) { return st_index_of(w->st, id) >= 0; }
+
+void show_settle(show_t *w)
+{
+    const store_t *s = w->st;
+    const st_glass_t *g = &s->glass;
+    if (!s->ready || w->running) return;
+    if (w->rq == RQ_PHOTO && !here(w, w->id)) w->rq = RQ_NONE;
+    if (w->rq == RQ_AGAIN && (g->draw == DRAW_IDLE || (st_is_photo(g->flight) && !here(w, g->flight)))) w->rq = RQ_NONE;
+    if (w->rq == RQ_WELCOME && s->count) w->rq = RQ_NONE;
+    if (w->rq != RQ_NONE) return;
+    if (g->draw != DRAW_IDLE && g->flight && (!st_is_photo(g->flight) || here(w, g->flight))) want(w, RQ_AGAIN);
+    else if (g->draw != DRAW_IDLE || g->replace || !g->shown || (st_is_photo(g->shown) && !here(w, g->shown))) want(w, s->count ? RQ_NEXT : RQ_WELCOME);
+}
+
+void show_next(show_t *w, bool button)
+{
+    const st_glass_t *g = &w->st->glass;
+    if (!w->st->ready) return;                   // the photos are there, only unreadable just now: leave the screen alone
+    if (!w->st->count) { if (g->shown != SHOWN_WELCOME) want(w, RQ_WELCOME); return; }
+    if (!button && w->rq != RQ_NONE) return;     // a planned change: something is about to be drawn anyway
+    if (button && w->rq == RQ_NONE && !w->running && g->shown == SHOWN_INFO && here(w, g->photo)) { want(w, RQ_PHOTO); w->id = g->photo; w->back = true; return; }
+    if (w->rq == RQ_NEXT) w->steps++;
+    else want(w, RQ_NEXT);
+}
+
+void show_back(show_t *w)
+{
+    if (!w->st->ready || !w->st->count) return;
+    if (w->st->glass.shown == SHOWN_INFO && !w->running) { show_next(w, true); return; }
+    want(w, RQ_BACK);
+}
+
+void show_photo(show_t *w, uint32_t id) { want(w, RQ_PHOTO); w->id = id; }
+void show_info(show_t *w) { want(w, RQ_INFO); }
+
+uint32_t show_pending(const show_t *w)
+{
+    switch (w->rq) {
+    case RQ_NONE: return 0;
+    case RQ_NEXT: return st_peek(w->st, w->steps);
+    case RQ_BACK: return st_back(w->st);
+    case RQ_PHOTO: return w->id;
+    case RQ_INFO: return SHOWN_INFO;
+    case RQ_WELCOME: return SHOWN_WELCOME;
+    case RQ_AGAIN: return w->st->glass.flight;
+    }
+    return 0;
+}
+
+static bool readable(show_t *w, uint32_t id, uint8_t *frame)
+{
+    for (int i = 0; i < 2; i++) if (st_read_checked(w->st, id, frame) == ST_OK) return true;
+    return false;
+}
+
+static uint32_t pick_next(show_t *w, uint8_t *frame)
+{
+    store_t *s = w->st;
+    int left = s->count - s->seen;               // photos of this round that have not been tried yet
+    int n = w->steps;
+    for (int tries = 0; tries <= 2 * s->count; tries++) {
+        uint32_t id = st_next(s, n);
+        if (!id) return 0;
+        // Several presses led to the one seen last: go one further. It keeps its place in the round.
+        if (n > 1 && s->count > 1 && (id == s->glass.shown || id == s->glass.photo)) { n++; continue; }
+        if (id == s->glass.shown) {              // it is on the screen already
+            if (s->count == 1) return 0;
+            st_pass(s, id);                      // its turn has come and it is visible
+            left = s->count - s->seen;
+            continue;
+        }
+        if (readable(w, id, frame)) return id;
+        if (--left > 0) st_defer(s, id);         // perhaps later in this round
+        else { while (s->seen < s->count) st_pass(s, s->id[s->round[s->seen]]); left = s->count; }      // none of the rest can be read
+    }
+    return 0;
+}
+
+pick_t show_pick(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how)
+{
+    store_t *s = w->st;
+    st_glass_t *g = &s->glass;
+    if (!s->ready || s->suspect) return PICK_WAIT;
+    show_settle(w);
+    *how = HOW_SHOW;
+    *id = 0;
+    switch (w->rq) {
+    case RQ_NONE: return PICK_NOTHING;
+    case RQ_INFO: *id = SHOWN_INFO; return PICK_DRAW;
+    case RQ_WELCOME: *id = SHOWN_WELCOME; return PICK_DRAW;
+    case RQ_AGAIN:
+        *how = g->how;
+        if (!st_is_photo(g->flight) || readable(w, g->flight, frame)) { *id = g->flight; return PICK_DRAW; }
+        want(w, RQ_NEXT);
+        break;
+    case RQ_BACK: case RQ_PHOTO:
+        *id = w->rq == RQ_BACK ? st_back(s) : w->id;
+        if (w->rq == RQ_BACK || w->back) *how = HOW_BACK;
+        if (*id && (*id != g->shown || w->force) && readable(w, *id, frame)) return PICK_DRAW;
+        w->rq = RQ_NONE;                         // it is there already, or cannot be read; if the screen still needs something:
+        show_settle(w);
+        return w->rq == RQ_NONE ? PICK_NOTHING : PICK_WAIT;
+    case RQ_NEXT: break;
+    }
+    *how = HOW_SHOW;
+    if ((*id = pick_next(w, frame))) return PICK_DRAW;
+    w->rq = RQ_NONE;
+    if (!s->count) { *id = SHOWN_WELCOME; return g->shown == SHOWN_WELCOME ? PICK_NOTHING : PICK_DRAW; }
+    if (g->replace || !g->shown) { *id = SHOWN_INFO; return PICK_DRAW; }      // not one photo can be read, but the old one has to go
+    return PICK_NOTHING;
+}
+
+static void failed(show_t *w, uint32_t now_ms, bool host)
+{
+    if (w->failures < 255) w->failures++;
+    w->not_before = now_ms + (!host ? 1000 : w->failures < 2 ? 5000 : w->failures < 4 ? 30000 : 600000);
+}
+
+bool show_begin(show_t *w, uint32_t id, st_how_t how, uint32_t now_ms, bool host)
+{
+    if (st_draw_begin(w->st, id, how) != ST_OK) { failed(w, now_ms, host); return false; }     // the request stays
+    w->rq = RQ_NONE;
+    w->running = true;
+    w->over = false;
+    w->flight = id;
+    return true;
+}
+
+void show_drop(show_t *w) { w->rq = RQ_NONE; }
+
+void show_ended(show_t *w, bool ok) { w->over = true; w->ok = ok; }
+
+bool show_record(show_t *w, uint32_t now_ms, bool host)
+{
+    if (!w->running || !w->over) return true;
+    st_glass_t *g = &w->st->glass;
+    if (!w->st->ready || w->st->suspect) return false;                       // mounted again by the caller, then once more
+    if (g->draw != DRAW_IDLE && g->flight == w->flight && st_draw_end(w->st, w->ok) != ST_OK) return false;
+    w->running = w->over = false;
+    if (w->ok) { w->failures = 0; w->not_before = 0; } else failed(w, now_ms, host);
+    show_settle(w);
+    return true;
+}
+
+bool show_wants(const show_t *w)
+{
+    const st_glass_t *g = &w->st->glass;
+    return !w->st->ready || w->st->suspect || w->running || g->draw != DRAW_IDLE || g->replace || !g->shown;
+}

@@ -7,8 +7,10 @@
 #include "guard_core.h"
 
 bool guard_boot(void);        // call first; true = stay in safe mode
+version_t guard_version(void);                               // looks once more as long as it is not CONFIRMED
 // A new version is on trial until this has been called with everything in order: until then a reset returns to the previous
-// one. When something needed is broken it returns to the previous version by itself (does not come back then).
+// one. When something needed is broken it returns to the previous version by itself (does not come back then). When it cannot be
+// found out whether this version is on trial, it restarts after 10 seconds as after a crash; four times lead to safe mode.
 bool guard_confirm_update(health_t h, uint32_t up_ms, bool going_to_sleep);   // true = confirmed, now or earlier
 void guard_healthy(void);     // the firmware has proven itself: clears the crash count
 void guard_clear(void);       // leave safe mode at the next boot

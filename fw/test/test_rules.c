@@ -40,7 +40,7 @@ int main(void)
 
     // an update is confirmed only when everything needed for repairing it works
     health_t h = { true, true, true, true };
-    assert(update_decide(h, 0, false) == UPDATE_KEEP);
+    assert(update_decide(h, 0, false) == UPDATE_WAIT && update_decide(h, TRIAL_MIN_MS, false) == UPDATE_KEEP && update_decide(h, 0, true) == UPDATE_KEEP);
     for (int i = 0; i < 4; i++) {
         health_t b = { i != 0, i != 1, i != 2, i != 3 };
         assert(update_decide(b, 2000, false) == UPDATE_WAIT && update_decide(b, 10001, false) == UPDATE_GO_BACK && update_decide(b, 100, true) == UPDATE_GO_BACK);

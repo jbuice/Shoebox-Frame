@@ -14,8 +14,11 @@ void bench_boot(wake_t *why);             // may turn this start into a simulate
 bool bench_battery(void);                 // behave as if no computer were connected
 bool bench_button(void);                  // the simulated finger
 int bench_adc(int real_mv);               // simulated battery voltage, -1 = measurement fails
-bool bench_nvs_fails(void);
+bool bench_nvs_fails(bool write);
+bool bench_ota_fails(void);               // the question whether this version is on trial
 bool bench_read_fails(void);              // called for every read of the photo store
+bool bench_write_fails(uint32_t off);     // called for every write and erase there; may restart the chip instead, in the middle of it
+int bench_panel(void);                    // 0 = normal, 1 = the refresh reports an error, 2 = the panel task never comes back
 uint64_t bench_due(uint64_t due_us);      // a simulated battery run always ends with a timer, or nobody could get the frame back
 // false = not a bench command. ack: called before something that does not return
 bool bench_command(const proto_frame_t *f, void (*add)(const char *fmt, ...), void (*ack)(void), bool *ok);
@@ -25,7 +28,10 @@ static inline void bench_boot(wake_t *why) { (void)why; }
 static inline bool bench_battery(void) { return false; }
 static inline bool bench_button(void) { return false; }
 static inline int bench_adc(int real_mv) { return real_mv; }
-static inline bool bench_nvs_fails(void) { return false; }
+static inline bool bench_nvs_fails(bool write) { (void)write; return false; }
+static inline bool bench_ota_fails(void) { return false; }
 static inline bool bench_read_fails(void) { return false; }
+static inline bool bench_write_fails(uint32_t off) { (void)off; return false; }
+static inline int bench_panel(void) { return 0; }
 static inline uint64_t bench_due(uint64_t due_us) { return due_us; }
 #endif

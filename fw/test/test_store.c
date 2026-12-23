@@ -87,13 +87,13 @@ static bool cut_test(int op, long cut)
         // whatever happened, a second cut during the erasing must not bring anything back or leave anything behind
         if (s.count == 0) {
             budget = rand() % 40000;
-            while (s.to_scrub || s.scrub_all) if (st_scrub_step(&s)) break;
+            while (st_has_work(&s)) if (st_scrub_step(&s)) break;
             budget = -1; dead = false;
             assert(st_mount(&s, &FL) == ST_OK && s.count == 0);
         }
     }
     // the unfinished erasing is completed: no deleted picture is left
-    while (s.to_scrub || s.scrub_all) assert(st_scrub_step(&s) == ST_OK);
+    while (st_has_work(&s)) assert(st_scrub_step(&s) == ST_OK);
     if (op == 1) assert(traces(1) == (st_index_of(&s, id[0]) >= 0));
     if (op == 3 && s.count == 0) {
         assert(!traces(1) && !traces(2) && !traces(3));
@@ -106,6 +106,7 @@ static bool cut_test(int op, long cut)
     return finished;
 }
 
+#define RECORD (64 + 3648)       // what a whole index record takes: erasing counts as 64
 static void power_cuts(int first, int last)
 {
     int runs = 0;
@@ -113,8 +114,9 @@ static void power_cuts(int first, int last)
         long cut = 0;
         for (;; runs++) {
             if (cut_test(op, cut)) break;
-            // every byte near the critical header/index writes, coarser inside the 30,000 picture bytes
-            cut += (op == 0 && cut > 700 && cut < 30400) ? 997 : 1;
+            // every byte near the borders between the steps, coarser inside the picture and inside a record
+            long at = cut - RECORD;                                      // the first record comes before the picture
+            cut += op == 0 && at > 200 && at < 29800 ? 997 : at < -200 || at > 30600 ? 7 : 1;
         }
     }
     printf("  %d power cuts survived\n", runs);
@@ -138,7 +140,7 @@ static void wear(void)
     uint32_t ilo = ~0u, ihi = 0;
     for (int i = 0; i < ST_INDEX_SECTORS; i++) { if (erases[i] < ilo) ilo = erases[i]; if (erases[i] > ihi) ihi = erases[i]; }
     printf("  wear after 600 uploads: slots %u..%u erases, index %u..%u\n", lo, hi, ilo, ihi);
-    assert(hi - lo <= 2 && ihi - ilo <= 2);
+    assert(hi - lo <= 3 && ihi - ilo <= 2);      // each of the 12 restarts erases the slot deleted just before once more: nobody had recorded yet that it is blank
 }
 
 // Emptied and restarted again and again: the first slots must not take all the wear.
@@ -153,7 +155,7 @@ static void wear_restart(void)
         uint32_t id;
         assert(!st_add(&s, &m, frame(i), &id));
         assert(!(i & 1 ? st_clear(&s) : st_delete(&s, id)));
-        while (s.to_scrub || s.scrub_all) assert(!st_scrub_step(&s));
+        while (st_has_work(&s)) assert(!st_scrub_step(&s));
     }
     uint32_t lo = ~0u, hi = 0;
     for (int i = 0; i < SLOTS; i++) { uint32_t e = erases[ST_INDEX_SECTORS + i * 8]; if (e < lo) lo = e; if (e > hi) hi = e; }
@@ -191,6 +193,7 @@ static void old_index(void)
     for (uint32_t i = 0; i < 3; i++) { st_meta_t m = meta(i + 1); assert(!st_add(&s, &m, frame(i + 1), &id[i])); }
     r.magic = 0x31495050; r.seq = 5; r.next_id = 40; r.count = 3; r.ids[0] = id[2]; r.ids[1] = id[0]; r.ids[2] = id[1];
     r.crc = crc32_update(0, &r, sizeof r - 4);
+    memset(mem, 0xFF, ST_INDEX_BYTES);
     memcpy(mem + 4 * ST_SECTOR, &r, sizeof r);
     assert(!st_mount(&s, &FL) && s.count == 3 && st_id_at(&s, 0) == id[2] && st_id_at(&s, 1) == id[0] && s.next_id == 40 && s.last_slot == 2);
     assert(!st_delete(&s, id[0]) && !st_mount(&s, &FL) && s.count == 2 && st_id_at(&s, 0) == id[2] && s.index_seq == 6);

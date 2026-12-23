@@ -19,9 +19,16 @@ static inline guard_result_t guard_decide(uint8_t count, guard_reason_t why, boo
 
 // An update counts as good only when everything works that is needed to repair a bad one, and to keep the photos.
 typedef struct { bool store, settings, tasks, usb; } health_t;
+#define TRIAL_MIN_MS 500     // this long everything has to work before a new version is kept
+#define TRIAL_MAX_MS 10000   // after this it goes back
 typedef enum { UPDATE_KEEP, UPDATE_WAIT, UPDATE_GO_BACK } update_t;
 static inline update_t update_decide(health_t h, uint32_t up_ms, bool going_to_sleep)
 {
+    if (up_ms < TRIAL_MIN_MS && !going_to_sleep) return UPDATE_WAIT;
     if (h.store && h.settings && h.tasks && h.usb) return UPDATE_KEEP;
-    return up_ms > 10000 || going_to_sleep ? UPDATE_GO_BACK : UPDATE_WAIT;
+    return up_ms > TRIAL_MAX_MS || going_to_sleep ? UPDATE_GO_BACK : UPDATE_WAIT;
 }
+
+// What the loader's records say about the running version. UNKNOWN = they cannot be read, or say something that a running version
+// cannot be. Then nothing is changed on the frame: it may be on trial.
+typedef enum { VERSION_UNKNOWN, VERSION_TRIAL, VERSION_CONFIRMED } version_t;

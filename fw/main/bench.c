@@ -5,6 +5,7 @@
 #include "board.h"
 #include "epd.h"
 #include "guard.h"
+#include "store.h"
 #include "transport.h"
 #include <stdlib.h>
 #include <string.h>
@@ -16,8 +17,8 @@
 #include "esp_timer.h"
 
 #define TOKEN "PICPAK-TEST"
-#define MAGIC 0xBE4C4002u
-enum { T_CRASH = 1, T_SLEEP = 2, T_HANG = 3, T_ADC = 5, T_PINS = 6, T_DUE = 7, T_BUTTON = 9, T_RUN = 10, T_READ_FAIL = 12, T_NVS_FAIL = 14, T_PANEL_SLEEP = 15 };
+#define MAGIC 0xBE4C4003u
+enum { T_CRASH = 1, T_SLEEP = 2, T_HANG = 3, T_ADC = 5, T_PINS = 6, T_DUE = 7, T_BUTTON = 9, T_RUN = 10, T_READ_FAIL = 12, T_NVS_FAIL = 14, T_PANEL_SLEEP = 15, T_PANEL_FAIL = 16, T_INDEX = 17, T_START_FAIL = 18, T_ERASE = 19 };
 
 // Survives deep sleep and software resets, not a power failure.
 static RTC_NOINIT_ATTR struct {
@@ -28,9 +29,12 @@ static RTC_NOINIT_ATTR struct {
     uint32_t adc_fails;            // so many measurements fail first
     uint32_t read_fail;            // the n-th read of the photo store at the next start fails, 0 = none
     uint32_t read_fail_ms;         // every read of the photo store fails for this long after the next start
+    uint32_t nvs_read_ms, nvs_write_ms, ota_ms;    // the same for reading and saving settings, and for the loader's records
+    uint32_t panel_fails;          // so many refreshes fail
 } B;
 static bool s_battery, s_nvs_fails;
-static uint32_t s_comeback, s_read_fail, s_read_fail_ms;
+static uint32_t s_comeback, s_read_fail, s_read_fail_ms, s_nvs_read_ms, s_nvs_write_ms, s_ota_ms;
+static uint32_t s_index_at, s_index_how, s_erase_at, s_hangs;
 static int64_t s_down_from, s_down_to;
 
 void bench_boot(wake_t *why)
@@ -38,7 +42,8 @@ void bench_boot(wake_t *why)
     if (B.magic != MAGIC) { memset(&B, 0, sizeof B); B.magic = MAGIC; }
     s_read_fail = B.read_fail;
     s_read_fail_ms = B.read_fail_ms;
-    B.read_fail = B.read_fail_ms = 0;
+    s_nvs_read_ms = B.nvs_read_ms; s_nvs_write_ms = B.nvs_write_ms; s_ota_ms = B.ota_ms;
+    B.read_fail = B.read_fail_ms = B.nvs_read_ms = B.nvs_write_ms = B.ota_ms = 0;
     if (!B.next) return;
     *why = (wake_t)(B.next - 1);
     B.next = 0;
@@ -55,8 +60,28 @@ int bench_adc(int mv)
     if (B.adc_fails) { B.adc_fails--; return -1; }
     return B.adc_mv ? B.adc_mv : mv;
 }
-bool bench_nvs_fails(void) { return s_nvs_fails; }
-bool bench_read_fails(void) { return esp_timer_get_time() < s_read_fail_ms * 1000ll || (s_read_fail && --s_read_fail == 0); }
+static bool early(uint32_t ms) { return esp_timer_get_time() < ms * 1000ll; }
+bool bench_nvs_fails(bool write) { return write ? s_nvs_fails || early(s_nvs_write_ms) : early(s_nvs_read_ms); }
+bool bench_ota_fails(void) { return early(s_ota_ms); }
+int bench_panel(void)
+{
+    if (s_hangs) { s_hangs = 0; return 2; }
+    if (!B.panel_fails) return 0;
+    B.panel_fails--;
+    return 1;
+}
+static void cut(void *arg) { esp_restart(); }
+bool bench_write_fails(uint32_t off)
+{
+    // Erasing the sector and writing the record are two accesses per change of the index.
+    if (off < ST_INDEX_BYTES ? !(s_index_at && --s_index_at == 0) : !(s_erase_at && --s_erase_at == 0)) return false;
+    if (off < ST_INDEX_BYTES && !s_index_how) return true;           // reported as failed
+    static esp_timer_handle_t t;                                     // the chip restarts while the flash is busy with this access
+    const esp_timer_create_args_t a = { .callback = cut, .name = "cut", .skip_unhandled_events = true };
+    if (!esp_timer_create(&a, &t)) esp_timer_start_once(t, off < ST_INDEX_BYTES ? s_index_how : 3000);
+    return false;
+}
+bool bench_read_fails(void) { return early(s_read_fail_ms) || (s_read_fail && --s_read_fail == 0); }
 uint64_t bench_due(uint64_t due_us) { return s_battery ? sleep_now_us() + s_comeback * 1000000ull : due_us; }
 
 // Which spare pins are connected to anything? 0 and 1 are the only wake-up capable ones without a known function.
@@ -115,6 +140,11 @@ bool bench_command(const proto_frame_t *f, void (*add)(const char *fmt, ...), vo
         app_sleep_now(1);
     case T_READ_FAIL: B.read_fail = a[0]; B.read_fail_ms = a[1]; ack(); esp_restart();
     case T_NVS_FAIL: s_nvs_fails = a[0]; break;
+    case T_PANEL_FAIL: if (a[0] == 2) s_hangs = 1; else B.panel_fails = a[1]; break;      // 2 = hang once; 1, n = n refreshes fail
+    case T_INDEX: s_index_at = a[0]; s_index_how = a[1]; break;      // the n-th access to the index: 0 = fails, else the chip restarts after so many us
+    case T_ERASE: s_erase_at = a[0]; break;                          // the n-th write or erase of a photo slot: restart in the middle of it
+    // milliseconds after the next start: reading settings, saving them, asking for the state of this version.
+    case T_START_FAIL: B.nvs_read_ms = a[0]; B.nvs_write_ms = a[1]; B.ota_ms = a[2]; ack(); esp_restart();
     case T_PANEL_SLEEP: { bool awake, asleep; epd_bench_sleep(&awake, &asleep); add("{\"reacts_awake\":%s,\"reacts_asleep\":%s}", awake ? "true" : "false", asleep ? "true" : "false"); break; }
     default: *ok = false;
     }

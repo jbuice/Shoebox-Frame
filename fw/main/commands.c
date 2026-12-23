@@ -96,13 +96,20 @@ static void cmd_info(void)
     add(",\"width\":%d,\"height\":%d,\"frame_bytes\":%d", EPD_W, EPD_H, FRAME_BYTES);
     add(",\"battery_mv\":%d,\"battery_pct\":%d,\"battery_low\":%s,\"battery_locked\":%s", mv, batt_percent(mv),
         mv >= 0 && mv < BATT_LOW_MV ? "true" : "false", app_battery_locked() ? "true" : "false");
-    add(",\"photos\":%u,\"slots\":%u,\"free\":%d", g_store.count, g_store.slots, g_store.slots - g_store.count);
-    add(",\"store\":\"%s\",\"erasing\":%u,\"settings_ok\":%s,\"update\":\"%s\"", g_store.ready ? "ok" : "error", g_store.to_scrub,
-        settings_ok() ? "true" : "false", app_update_confirmed() ? "confirmed" : "trial");
+    add(",\"photos\":%u,\"slots\":%u,\"free\":%d,\"damaged\":%u", g_store.count, g_store.slots, g_store.ready ? st_free(&g_store) : 0, g_store.damaged);
+    static const char *U[] = { "unknown", "trial", "confirmed" };
+    add(",\"store\":\"%s\",\"erasing\":%u,\"settings_ok\":%s,\"update\":\"%s\"", store_works() ? "ok" : "error", g_store.to_scrub,
+        settings_ok() ? "true" : "false", U[guard_version()]);
     if (BENCH) add(",\"bench\":true");
-    add(",\"shown\":%lu,\"pending\":%lu,\"busy\":%s", (unsigned long)g_shown.shown_id, (unsigned long)app_pending(),
-        display_busy() ? "true" : "false");
-    add(",\"replacing\":%s,\"deferred\":%lu", app_replacing() ? "true" : "false", (unsigned long)app_deferred());
+    add(",\"shown\":%lu,\"pending\":%lu,\"busy\":%s", (unsigned long)g_store.glass.shown, (unsigned long)app_pending(),
+        app_drawing() ? "true" : "false");
+    add(",\"replacing\":%s,\"deferred\":%lu", g_store.glass.replace ? "true" : "false", (unsigned long)app_deferred());
+    add(",\"round\":[%u,%u],\"records\":%lu", g_store.seen, g_store.count, (unsigned long)g_store.index_seq);
+    const local_time_t *l = &g_settings.local;
+    add(",\"zone\":[%d", l->offset_min);
+    if (l->change_at) add(",%lu,%d", (unsigned long)l->change_at, l->offset_after_min);
+    for (int i = 0; i < TZ_CHANGES - 1 && l->more[i].at; i++) add(",%lu,%d", (unsigned long)l->more[i].at, l->more[i].offset_min);
+    add("]");
     add(",\"name\":\"%s\",\"interval\":%lu,\"shuffle\":%u,\"battery_mark\":%u,\"daily_at\":%u,\"next_change_s\":%ld", g_settings.name,
         (unsigned long)g_settings.interval_s, g_settings.shuffle, g_settings.battery_mark, g_settings.daily_min, (long)app_next_change_s());
     add(",\"time\":%lld,\"uptime_s\":%lld", (long long)time(NULL), (long long)(esp_timer_get_time() / 1000000));
@@ -139,7 +146,7 @@ static void cmd_upload_begin(void)
     if (!g_store.ready) { fail_store(ST_ERR_CLOSED); return; }
     if (!may_change()) return;
     if (s_f->len < 19 || (s_f->len != 19 + p[18] && s_f->len != 21 + p[18]) || rd32(p) != FRAME_BYTES || p[16] > 3) { fail(RSP_BAD_REQUEST, "bad upload header"); return; }
-    if (g_store.count >= g_store.slots) { fail(RSP_FULL, "frame is full"); return; }
+    if (!st_free(&g_store)) { fail(RSP_FULL, "frame is full"); return; }
     if (!s_up.buf) s_up.buf = malloc(FRAME_BYTES);
     if (!s_up.buf) { fail(RSP_STATE, "out of memory"); return; }
     s_up.active = true;
@@ -172,14 +179,17 @@ static void upload_drop(void)
     memset(&s_up, 0, sizeof s_up);
 }
 
-// (empty) or tx u16 | crc u32 | added u32 -> id u32 | crc u32. With the second form the request may be repeated when its answer
-// got lost: a photo that is already stored is found again, also after a restart, and never stored twice.
+// tx u16 | crc u32 | added u32 -> id u32 | crc u32. May be repeated when its answer got lost, also after a restart and with no upload
+// running: a photo that is already stored is found again and never stored twice. The three numbers must be those of the upload
+// that is running, or nothing gets stored. Empty: only for an upload that began without a tx.
 static void cmd_upload_end(void)
 {
     const uint8_t *p = s_f->payload;
-    if (s_f->len && s_f->len != 10) { fail(RSP_BAD_REQUEST, "bad upload end"); return; }
+    if ((s_f->len && s_f->len != 10) || (s_f->len && !rd16(p))) { fail(RSP_BAD_REQUEST, "bad upload end"); return; }
+    if (!store_works()) { fail_store(ST_ERR_CLOSED); return; }           // whether it is there cannot be said now
     uint32_t id = 0, crc = 0;
     st_err_t e = ST_OK;
+    bool mine = s_up.active && (s_f->len ? rd16(p) == s_up.meta.tx && rd32(p + 2) == s_up.meta.crc && rd32(p + 6) == s_up.meta.added : !s_up.meta.tx);
     if (s_f->len) {
         crc = rd32(p + 2);
         id = st_find_upload(&g_store, rd16(p), crc, rd32(p + 6), &e);
@@ -187,12 +197,14 @@ static void cmd_upload_end(void)
     }
     if (!id) {
         if (!s_up.active) { fail(RSP_STATE, "no upload running"); return; }
+        if (!mine) { fail(RSP_STATE, "another upload is running"); return; }
+        if (!may_change()) return;
         if (s_up.got != FRAME_BYTES) { fail(RSP_STATE, "upload incomplete"); return; }
         if (crc32_update(0, s_up.buf, FRAME_BYTES) != s_up.meta.crc) { upload_drop(); fail(RSP_CRC, "picture arrived damaged"); return; }
         e = st_add(&g_store, &s_up.meta, s_up.buf, &id);
         crc = s_up.meta.crc;
     }
-    upload_drop();
+    if (mine) upload_drop();
     if (e) { fail_store(e); return; }
     wr32(s_out + 1, id);
     wr32(s_out + 5, crc);   // checked by reading the flash back
@@ -250,6 +262,7 @@ static void cmd_reorder(void)
     if (!may_change()) return;
     for (uint32_t i = 0; i < n; i++) ids[i] = rd32(s_f->payload + 4 * i);
     st_err_t e = st_reorder(&g_store, ids, n);
+    app_photos_changed();
     if (e) fail_store(e); else reply(RSP_OK, 0);
 }
 
@@ -271,11 +284,11 @@ static void cmd_show(void)
     switch (s_f->payload[0]) {
     case 0:
         if (st_index_of(&g_store, id) < 0) { fail(RSP_NOT_FOUND, "no such photo"); return; }
-        app_show(id, false);
+        app_show(id);
         break;
     case 1: app_step(1); break;
     case 2: app_step(-1); break;
-    case 3: app_show(SHOWN_INFO, true); break;
+    case 3: app_show_info(); break;
     }
     reply(RSP_OK, 0);
 }
@@ -313,9 +326,13 @@ static void cmd_time(void)
     int64_t drift = (int64_t)time(NULL) - rd32(p);
     settimeofday(&(struct timeval){ .tv_sec = rd32(p) }, NULL);
     bool saved = true;
-    if (memcmp(&z, &g_settings.local, sizeof z)) { g_settings.local = z; saved = settings_save(); }
+    local_time_t old = g_settings.local;
+    if (memcmp(&z, &old, sizeof z)) {
+        g_settings.local = z;
+        if (!(saved = settings_save())) g_settings.local = old;          // or the same request would not try to save it again
+    }
     if (g_settings.interval_s == DAILY_S) app_plan_change(true);
-    if (!saved) { fail(RSP_FLASH, "clock set, time zone not saved"); return; }
+    if (!saved) { fail(RSP_FLASH, "clock set, but the time zone could not be saved"); return; }
     wr32(s_out + 1, (uint32_t)(int32_t)(drift > 0x7FFFFFFF ? 0x7FFFFFFF : drift < -0x7FFFFFFF ? -0x7FFFFFFF : drift));   // how far the clock was off
     reply(RSP_OK, 4);
 }
@@ -323,7 +340,7 @@ static void cmd_time(void)
 static void cmd_settings_reset(void)
 {
     if (s_f->len != strlen(RESET_TOKEN) || memcmp(s_f->payload, RESET_TOKEN, s_f->len)) { fail(RSP_BAD_REQUEST, "confirmation missing"); return; }
-    if (display_busy()) { fail(RSP_STATE, "picture change in progress"); return; }
+    if (app_drawing()) { fail(RSP_STATE, "picture change in progress"); return; }
     if (!settings_reset()) { fail(RSP_FLASH, "settings could not be saved"); return; }
     app_plan_change(true);
     cmd_info();
@@ -332,7 +349,7 @@ static void cmd_settings_reset(void)
 static void cmd_reboot(void)
 {
     if (s_f->len != 1 || s_f->payload[0]) { fail(RSP_BAD_REQUEST, "bad reboot request"); return; }
-    if (display_busy()) { fail(RSP_STATE, "picture change in progress"); return; }
+    if (app_drawing()) { fail(RSP_STATE, "picture change in progress"); return; }
     guard_clear();
     reply(RSP_OK, 0);
     transport_flush();

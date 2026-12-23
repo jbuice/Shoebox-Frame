@@ -62,7 +62,7 @@ static int f_erase(void *c, uint32_t o, uint32_t n)
     }
     return 0;
 }
-static const st_flash_t FL = { f_read, f_write, f_erase, NULL, SIZE };
+static const st_flash_t FL = { .read = f_read, .write = f_write, .erase = f_erase, .size = SIZE };
 static inline void heal(void) { bad_read = bad_write = bad_erase = budget = -1; dead = flip = false; }
 
 static uint8_t *frame(uint32_t seed)
@@ -95,3 +95,10 @@ static inline bool traces(uint32_t seed)
         if ((o - ST_INDEX_BYTES) % ST_SLOT_BYTES + 16 <= ST_FRAME_BYTES && !memcmp(mem + o, f + (o - ST_INDEX_BYTES) % ST_SLOT_BYTES, 16)) return true;
     return false;
 }
+// The raw bytes of a slot, whatever the store thinks of it
+static inline bool slot_blank(int slot)
+{
+    for (int i = 0; i < ST_SLOT_BYTES; i++) if (mem[ST_INDEX_BYTES + slot * ST_SLOT_BYTES + i] != 0xFF) return false;
+    return true;
+}
+static inline bool slot_holds(int slot, uint32_t seed) { return !memcmp(mem + ST_INDEX_BYTES + slot * ST_SLOT_BYTES, frame(seed), ST_FRAME_BYTES); }

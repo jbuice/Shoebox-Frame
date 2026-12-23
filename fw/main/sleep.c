@@ -143,7 +143,7 @@ void sleep_enter(uint64_t due_us, bool stuck)
                                   .awake_ms = (uint32_t)(esp_timer_get_time() / 1000), .light_ms = s_light_ms };
     esp_set_deep_sleep_wake_stub(&wake_stub);
     s_slept_ticks = rtc_time_get();
-    if (e && t) esp_restart();
+    if (t) abort();                             // it might never wake up again. Counted: four times lead to safe mode
     // Not esp_deep_sleep_try_to_start: that refuses when the button moves at this very moment. This one sleeps, wakes up at once
     // for that reason, and so neither the press nor the plan of the next picture change gets lost.
     esp_deep_sleep_start();

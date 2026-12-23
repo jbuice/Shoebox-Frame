@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Panel task: one refresh at a time, in the background, so that USB stays responsive.
+// Panel task: one refresh at a time, in the background, so that USB stays responsive. A refresh ends within EPD_MAX_MS, whatever the
+// panel does (epd.h). An independent timer watches that: if the task has not come back by then, it holds the panel in reset and
+// restarts the chip. That counts as a crash, so a panel that always does this leads to safe mode.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -14,5 +16,6 @@ typedef struct {
 bool display_init(void);                       // false = out of memory
 bool display_busy(void);
 uint8_t *display_buffer(void);                 // 30,000 bytes; fill it only while !display_busy()
-void display_start(uint32_t shown_id, bool low_power);   // refresh from the buffer; records shown_id when it worked
-display_result_t display_result(void);
+void display_start(bool low_power);            // refresh from the buffer. What it meant and what became of it is noted by show_core.c
+void display_low_power(void);                  // from now on: the computer has gone away in the middle of a refresh
+display_result_t display_result(void);         // valid once !display_busy()
