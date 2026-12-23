@@ -3,6 +3,12 @@
 #include "proto_core.h"   // crc32_update
 #include <stddef.h>
 #include <string.h>
+#if __has_include("esp_attr.h")
+#include "esp_attr.h"                                // the one thing from the chip: memory that outlives deep sleep
+#endif
+#ifndef RTC_DATA_ATTR
+#define RTC_DATA_ATTR
+#endif
 
 #define SLOT_MAGIC   0x31485050u  // "PPH1"
 #define INDEX1_MAGIC 0x31495050u  // "PPI1", written by version 1.0
@@ -265,7 +271,9 @@ static void look_at(store_t *s, int i)
 
 // ---- writing the index ----
 
-static uint16_t s_failed;                        // sectors that did not take the last record that was meant for them. Outlives mounting again
+// Sectors that did not take the last record that was meant for them. Outlives mounting again and deep sleep: on battery the frame often sleeps right after a failure, and
+// would begin with the same worn-out sector again and again. After a power failure it begins anew. One bit too many costs a pair at most, and two always remain.
+static RTC_DATA_ATTR uint16_t s_failed;
 
 static int good_pairs(const store_t *s) { return PAIRS - bits(s->bad); }
 static int next_pair(const store_t *s, int p) { do p = (p + 1) % PAIRS; while (s->bad >> p & 1); return p; }
