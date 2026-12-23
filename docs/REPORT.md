@@ -1,20 +1,47 @@
 # Report
 
-State of 2026-12-23, after fix round 2. Firmware 1.2.0, build `e48b8290e`, program SHA-256 `1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c`.
-Page `web/picpak.html`, SHA-256 `594c7d44e52130a4002c5dac9309e77fc110f303d55a35de6eb53e544e917abe`. All hardware tests ran on
-the one test unit, AA:BB:CC:DD:EE:FF. What became of each finding of the second review: `FIX2_REPORT.md`; of the first: `FIX1_REPORT.md`.
+State of 2026-12-23, after fix round 3. Firmware 1.3.0, build `@@BUILD@@`, program SHA-256 `@@APPSHA@@`.
+Page `web/picpak.html`, SHA-256 `@@PAGESHA@@`. What became of each finding of the third review: `FIX3_REPORT.md`; of the
+second: `FIX2_REPORT.md`; of the first: `FIX1_REPORT.md`.
 
-**How to read the evidence.** Files in `evidence/fix2/` belong to this version. Device logs name commit, files changed since, test script, program and
-frame; page logs with the real frame name the page. Files in `evidence/fix1/` (version 1.1.0) and directly in `evidence/` (1.0.0) are named here only where nothing
-newer exists.
+> **Version 1.3.0 has not run on a real frame yet.** The test frame, AA:BB:CC:DD:EE:FF, has been away since 13:26 UTC of this day. Everything said about 1.3.0 comes from tests on
+> this computer: the whole program on a simulated board, its parts on simulated memory, the page in a browser with simulated frames. The tests on the real frame are written, were tried on the
+> simulated board, and wait: `bash tests/frame_back.sh` (`NEEDS_JT.md`, item 0). What the real frame has shown with version 1.2.0 stands in its own table below.
+
+**How to read the evidence.** `evidence/fix3/` belongs to this version, all of it without a frame. `evidence/fix2/` belongs to 1.2.0 on the real frame, `evidence/fix1/` to 1.1.0, and the files directly in `evidence/`
+to 1.0.0; they are named here only where nothing newer exists. Logs of the real frame name commit, files changed since, test script, program and frame.
 
 ## In short
-Every photo is now shown once before any is shown again (amendment 3), and the findings of the second review were worked off one by one; two points are followed
-only in part, and the report says which. Installations, updates and going back were cut off or broken on purpose on the test frame, and in every one of these trials
-something started and USB stayed reachable. **Still open before the frames are given away:** Chrome on Windows, the real button without the cable, real photos on the
-screen in both directions, and the current compared with the original software (`NEEDS_JT.md`). And the reviewer's verdict.
+The third review confirmed the normal operation of 1.2.0 and found that its fixes held only as long as faults come one at a time and go away again. Version 1.3.0 is built for faults that stay, come back, or come together:
+a second fault, a restart or a power cut in the middle of handling the first one is part of the tests now. Every finding, S1 to S11, the list of awake paths and the claims have been worked off, each with a test that
+fails on 1.2.0 (`FIX3_REPORT.md`).
 
-## What was tested on the real frame, version 1.2.0
+**Still open before the frames are given away:** all tests of 1.3.0 on the real frame, Chrome on Windows, the real button without the cable, real photos on the
+screen in both directions, the current compared with the original software (`NEEDS_JT.md`), and the reviewer's verdict.
+
+## What was tested for version 1.3.0, without a frame
+| What | How | Result | Evidence |
+|---|---|---|---|
+| **The whole program** on a simulated board: its own `main.c`, panel driver, photo memory, settings, guard, clock and sleep code, with a simulated chip, flash, panel, battery, button and computer | @@STORIES@@ stories of hours to days each, with hangs, crashes at any moment, an empty battery, cables, wrong bits and people who go on pressing | awake time, drawings, order of the photos and what is left in the flash are as described here | `board-stories.txt` |
+| The same with **random lives** | @@LIVES@@ random sequences of everything above, several faults at once; an observer of its own checks the rules after every step (no photo twice in a round, none left out, nothing deleted that comes back, no waking period beyond its limit) | no rule broken | `board-chance.txt` |
+| **The tests for the real frame**, on the simulated board | the parts of `tests/device.py` that `tests/frame_back.sh` will run, over the same protocol | passed; times and currents of a simulation mean nothing | `simulated-device-*.txt` |
+| **The page with the real program**: page in Chromium, firmware on the simulated board | sending, showing, deleting, settings; the list damaged, settings damaged, a picture damaged, the cable pulled at several moments | what the page says is what is in the flash | `page-on-board.txt` |
+| **Update 1.2.0 → 1.3.0 → restart** on the simulated board | the memory that 1.2.0 leaves behind, in the middle of a round and of erasing | photos, order, settings and round go on; the erasing is finished | `migration.txt` |
+| **Photo memory** | every step of adding, deleting, reordering, clearing and drawing with a power cut before, in and after it; one copy or both of the newest list destroyed; places that lie or fail for a while or for good; worn sectors; both together. Afterwards a search of the raw memory for bytes of deleted photos | `test_store3`, `test_faults`, `test_store` | `host-tests.txt` |
+| **Rounds** | @@ROUNDS@@ | no repeat and none left out, except a photo whose power went between the end of its drawing and its record | `host-tests.txt` |
+| **Settings and the trial of a new version** | @@SETTINGS@@ | never confirmed with wrong settings, never replaced without a command | `host-tests.txt` |
+| **Installer** | cut off at every small write and at sampled moments of long ones, with all kinds of damaged start records and notes, on a simulated flash with a simplified loader, page and command line | always the program that has been proven to work, or nothing changed | `page-unit-tests.txt` |
+| **Page** | @@PAGEUNIT@@ unit tests; browser tests with simulated frames: installer, frames that change places, lose requests, are slow, damaged or full, 60 photos of 12 megapixels | no success is reported while the frame has a problem; no connection to the internet was tried | `page-unit-tests.txt`, `page-browser-tests.txt` |
+| **The reviewer's own probes** | the same scripts as in the review, on 1.2.0 and on this version | @@PROBES@@ | `reviewer-probes.txt` |
+| **The new tests on old programs** | every test for a finding, run on 1.2.0 | they fail there | `old-code-*.txt` |
+
+The simulated board runs the real source code, but the chip around it is a model: it knows the order of things and their limits, not voltages, currents or real times. A power cut stops between or
+inside operations as the simulation knows them.
+
+## What was tested on the real frame: version 1.2.0
+None of this has been repeated with 1.3.0 yet. Panel driver, picture format, clock and the way the page writes were changed little or not at all since; photo memory, settings, sleeping and
+the guard against crashes were largely written anew.
+
 | What | Result | Evidence |
 |---|---|---|
 | **No repeats (A3)** | 16 picture changes by USB, button, timer and on battery, in order and mixed, with quick presses, one photo added, one deleted, a restart and a reset in the middle of drawing: no photo twice in a round, none left out | `device-rounds.txt` (bench) |
@@ -48,27 +75,18 @@ screen in both directions, and the current compared with the original software (
 milliseconds after a write was begun, or when the library reported a certain progress. It is not a measured phase of the flash chip, and not a loss of power.
 In the round trip a normal download was used, the refused "copy of another frame" was this copy with a changed address, and the test suppressed the restart after going back.
 
-## What was only tested without the frame
-- **Rounds**: 120 random sequences on the real round and storage code: 381,628 drawings in 68,881 rounds, 48,105 uploads, 41,566 deletions, 9,406 new orders, 82,231 starts, 53,994 power cuts (9,355 of them between the end of a drawing and its record), and the reviewer's sequences (`host-tests.txt`). Between any two picture changes a round had no repeat and left nothing out, except photos whose refresh was cut off.
-- **Photo store**: 708 + 1,224 + 1,882 simulated power cuts, reads that fail or lie once or for good, raw search of all slots for bytes of deleted photos (`host-tests.txt`).
-- **Settings and confirmation**: a fault at every single access during a trial (`host-tests.txt`).
-- **Page unit tests**, 58 of them, with the installer running against a simulated flash and a simplified loader: installation, update and going back cut off at sampled
-  moments (every small write; beginning, middle and end of long ones); something always starts (`page-unit-tests.txt`).
-- **Page in Chromium with simulated frames**: 19 scenarios for the installer, uploads and frames that change places, a frame that loses requests, damaged photos, 60 photos
-  of 12 megapixels, no network request at all (`page-browser-tests.txt`).
-- **The tests catch the reviewed code** of both reviews: `old-code-must-fail.txt`.
-
-Simulated cuts are not physical ones: they stop between or inside flash operations as the simulation knows them.
-
 ## Hardware safety
 - Every write by page or tool goes through one function. It reads the address (MAC) of the chip again on the open connection, refuses anything outside
   the areas the job has named or above 16 MiB, and checks the result with the chip's own checksum.
 - Loader and partition table are never written, by no job. Installation and update write only: receipt (once), our settings area, the half that is not running, and
   one start record. Going back writes everything above the table, and only from the copy that the receipt on this very frame names.
-- Before the first installation the copy is compared with all 16 MiB of the frame. Doubtful start records stop everything before the first erase.
+- **One decision for all jobs** (install, update, going back, page and command line): which program on the frame has been proven to work? If the start records are in doubt, contradict each other, are used up or
+  damaged, nothing is erased at all. The proven program stays untouched until the new one is complete, checked and selected. The first piece of a program is written last, so that a half that was
+  cut off can never start.
+- Before the first installation the copy is compared with all 16 MiB of the frame.
 - The test tools also open only the test unit: its USB serial number is checked on the port that was really opened.
 - Nothing here asks for a full chip erase. The library in the page contains that function; no code calls it, and it is never offered.
-- Both of your backups were compared with their checksums at the very end and are unchanged (`info-after-install.txt`).
+- Your backups are read-only and were not touched. At the end of round 2 both were compared with their checksums (`../fix2/info-after-install.txt`), at the end of this round again (`backups.txt`).
 
 ## Battery (amendment 2)
 **Wake-up sources: button and timer, nothing else.** USB power is not visible to the chip as far as probing on the test unit shows
@@ -94,7 +112,8 @@ on a simulated board (`board-stories.txt`), not a measurement.
 | **Erasing** what was deleted | 20 s per waking period and not with a low battery. Again every 15 min as long as it gets further, otherwise later and later. What is done is written down every 8 photos and before sleeping | `main.c` SCRUB_MS; story `erase` |
 | Settings or list of photos cannot be read | sleep at once; again after 15 min, 1 h, 6 h, then daily | story `defaults` |
 | Battery too low, or not measurable | no drawing, sleep | story `lowbatt`: 15 s a day |
-| **Start** after a reset, a crash or an empty battery | the same limits; the chip's loader has a watchdog of 9 s. Measured 0.1 s if there is nothing to do | `device-wake.txt` |
+| **Start** after a reset, a crash or an empty battery | the same limits; the chip's loader has a watchdog of 9 s. Measured 0.1 s if there is nothing to do | `../fix2/device-wake.txt` |
+| **The motion sensor**, which the original software may have left running | not a reason to be awake, but it would use current all the time. It gets the order to switch off with every start until it has confirmed it once, and it cannot wake the chip | `imu.c`, `main.c`; story `sensor` |
 | **New version on trial** | stays awake until it has worked for half a second without a break; after 10 s it goes back | `guard_core.h`; stories `trial`, `refused` |
 | **Crashes** | four in a row: safe mode, asleep at once, only the button wakes it. Eight: asleep before anything else is touched. The row ends only when the frame has slept in order, or has worked for two minutes at a computer | `guard_core.h`; story `crash`: a crash at any time after every start costs at most 4.3 min a day |
 | **A wake-up source cannot be switched on** | one restart, the first time in a row. Then it sleeps with the one that works. With neither: light sleep (about 0.4 mA) until the button is pressed | `sleep.c`; stories `timer`, `nowake` |
@@ -102,7 +121,7 @@ on a simulated board (`board-stories.txt`), not a measurement.
 | **A computer that talks** | none: this is USB power, not the battery. When it goes to sleep the frame does too | |
 | **The chip's own loader**, between two steps of the installer | **none**: nothing of ours runs then. The page says at the end whether the frame has really started again, asks for the button or the cable if not, warns before leaving, and reminds at the next start; `RESTORE.md` says what to do | not covered by our software |
 
-**Measured on the real frame** (application time from the frame's own log; simulated battery starts with the cable in, because the test needs it; the code does not see the
+**Measured on the real frame, with version 1.2.0** (application time from the frame's own log; simulated battery starts with the cable in, because the test needs it; the code does not see the
 computer in them):
 
 | Started by | Awake | of it light sleep | Processor running | Refreshes |
@@ -114,9 +133,10 @@ computer in them):
 | button, battery too low to draw | 1.27 s | 0.00 s | 1.30 s | 0 |
 | button held for 2 s, previous picture | 20.60 s | 17.88 s | 2.75 s | 1 |
 
-"Processor running" includes 0.03 s from the wake-up to our code. Evidence: `device-wake.txt`, `device-stuck.txt`.
+"Processor running" includes 0.03 s from the wake-up to our code. Evidence: `../fix2/device-wake.txt`, `../fix2/device-stuck.txt`. **1.3.0 needs a little more:** it writes every record of the photo memory twice, so
+two more sectors for each picture change. From the 114 s that erasing the full frame took (404 places of eight sectors) that is about 0.1 s of processor time, or 0.001 mAh. Not measured.
 
-**Not measured: every current.** The table is an estimate from the measured times and these assumptions (`tools/battery_estimate.py`):
+**Not measured: every current.** The table is an estimate from the measured times and these assumptions (`tools/battery_estimate.py`; its inputs and everything it assumes stand in `battery-estimate.txt`):
 - deep sleep 39.18 µA: measured by the picpak-tesserae-client project on this board with its firmware, not by us with ours
 - processor 25 mA, light sleep 0.4 mA: typical chip values. Panel while refreshing: 5, 10 or 20 mA, a guess
 - 400 mAh usable of about 500 mAh; self-discharge ignored, so long times are too optimistic
@@ -130,14 +150,28 @@ One change: 0.032 / 0.057 / 0.107 mAh at a panel current of 5 / 10 / 20 mA
 | 6 h | 1.07 / 1.17 / 1.37 | 374 / 342 / 292 |
 | 4 h | 1.13 / 1.28 / 1.58 | 353 / 312 / 253 |
 | 2 h | 1.33 / 1.63 / 2.22 | 301 / 246 / 180 |
-| 1 h | 1.72 / 2.31 / 3.50 | 233 / 173 / 114 |
+| 1 h | 1.72 / 2.31 / 3.51 | 233 / 173 / 114 |
 
 Each button press costs about the same as one change.
+
+**What the limits allow at most when something goes wrong** (same assumptions, panel at 20 mA):
+
+| What | Awake | mAh |
+|---|---|---|
+| nobody presses any more, and something keeps it awake | 240 s, once | 1.7 |
+| one waking period, whatever happens in it (a drawing under way still ends) | 676 s, once | 5.1 |
+| the button is pressed all the time: the allowance | 1800 s, once | 12.5 |
+| ... and what grows again, as long as that goes on | 7200 s a day | 50.0 |
+| the panel hangs at every drawing, until the frame gives up | 3 x 76 s, once | 2.9 |
+| all 404 places for photos have to be erased, 20 s at a time | about 125 s, once | 0.9 |
+| neither timer nor button can wake it: light sleep until the button is pressed | all day | 9.6 |
 
 **Compared with the original software: not known, and not claimed.** We did not measure its consumption. "At least as good as the original" is the goal of
 amendment 2; reasons to expect it are that ours has no Bluetooth, no WiFi and no wake-up by the motion sensor. `NEEDS_JT.md` describes the measurement that settles it.
 
-**Wear.** The round is recorded in flash: a picture change writes the index twice, a list change once, each time into the next of 16 sectors. 1600 picture changes erased each of the 16 index sectors 200 times. One change every hour for 10 years: 10,950 erasures per sector; the chip is rated for 100,000 (`host-tests.txt`).
+**Wear.** The round is recorded in flash: a picture change writes the index twice, a change of the list once, each time both sectors of the next of 8 pairs. 1600 picture changes erased each of the 16 index
+sectors 400 times, twice as often as in 1.2.0: that is the price for a second copy. One change every hour for 10 years: 21,900 erasures per sector; the chip is rated for 100,000. While photos
+are erased the index is written after every 8th, not after each one. Settings: @@SETTINGSWEAR@@ (`host-tests.txt`).
 
 ## Clock (amendment 1)
 The computer sets the clock at every connection. Asleep, the chip's slow oscillator keeps the time; the firmware measures it again after each
@@ -149,30 +183,42 @@ worst observed error, extrapolated, is three and a half (`fix1/device-drift*.txt
 button press does not move the planned change; tested by choosing a photo from the computer.
 
 ## Privacy
-No WiFi or Bluetooth code is linked: exactly the 32 libraries of a reviewed list are in the program, by its checksum (`fw/libraries.txt`,
-`fw/prebuilt/link-audit.json`). The original software, which stays on the frame until the first update, is not covered by this. The page's own
-rules forbid every connection, and the browser tests saw none (the blocked requests in the log are deliberate probes). Deleted photos are erased from the
-flash, as soon as the frame is awake for long enough; until then the page says so. USB has no password: whoever has the frame and a cable can read its photos. The saved copy of
-the original software contains the photos, settings and, if it was set up, WiFi data that were on the frame then.
+No WiFi or Bluetooth code is linked: exactly the @@LIBS@@ libraries of a reviewed list are in the program, by its checksum (`fw/libraries.txt`,
+`fw/prebuilt/link-audit.json`), and the check refuses an incomplete program file, map or table. The original software, which stays on the frame until the first update, is not covered by this. The page's own
+rules forbid every connection, and the browser tests saw none (the blocked requests in the log are deliberate probes).
+
+**Deleted photos** are erased from the flash and read back as blank, not only taken off the list. This needs time: about 0.3 s for each, while the frame is connected, or 20 s every quarter of an hour on battery. Until it is done
+the page says so, and if the newest list gets damaged meanwhile, the frame does not go back to an older one that still has them. What the original software has stored is counted too (`foreign`), and "Delete all" erases it, also
+with an empty list. Only when the page says that no picture is left in its memory has the frame found every place blank. The screen keeps its picture until the next drawing has ended.
+
+USB has no password: whoever has the frame and a cable can read its photos. The saved copy of the original software contains the photos, settings and, if it was set up, WiFi data that were on the frame then. What of this
+project should not be given away with a frame: `NEEDS_JT.md`, item 8.
 
 ## Not tested
+- **Version 1.3.0 on a real frame**, see the top.
 - Chrome on **Windows**. Everything ran in Chromium on Linux, with a small bridge in place of the browser's own serial port.
 - Real button presses, and anything with the cable unplugged. The tests simulate the button inside the firmware.
 - A real photo on the screen, and upright photos (which side is up).
 - Any frame other than the test unit; another version of the original software. The installer refuses a partition table it does not know, and a frame whose start records
   are blank.
 - Sleep current, charge per picture change, a really empty battery.
-- Loss of power itself: the cuts were hard resets of the chip, with the battery connected. A panel that really hangs: that was simulated in the program.
+- Loss of power itself: the cuts on the real frame were hard resets of the chip, with the battery connected. A panel that really hangs: that was simulated in the program.
+- Real wear: worn and stuck places of the flash were only simulated.
 
 ## Known limits
 - If the power goes between the end of a refresh and its record, well under a second, that photo is drawn once more in the same round.
+- If a photo cannot be read on three separate occasions, the round goes on without it. If that was a passing fault, it gets its turn at the end of the next round.
+- If the screen has to change and nothing that is due can be read, an earlier photo comes back. That is the only repeat besides the first point, and only if a deleted photo is on the screen, a drawing has failed, or the info page is showing.
+- If both copies of the newest list of photos are damaged, the photos cannot be used any more, although their pictures may be whole: the frame cannot tell them from deleted ones. "Delete all", then send them again.
+- An upload whose answers all got lost is cleared up at the next "Send", also after the page was closed. If the browser keeps nothing (private window), the page compares the pictures instead; the same photo sent with
+  another crop or other colours is another picture and is stored as one.
 - The clock is lost when the battery is empty. Until the next connection, "Daily" then means every 24 hours.
 - When the computer goes to sleep, so does the frame. Press its button to reconnect. On a phone charger it charges and sleeps.
 - After the first *update* of our software the original program is no longer on the frame; the saved copy is then the only way back.
-- If all answers to an upload got lost and the page is closed before "Send" was clicked again, sending the same file later can store it twice.
 - An update that is cut off can also start the new version: the last write may have been complete.
-- Photos the original software had stored are no longer shown, but their bytes stay in the flash until new photos overwrite them or
-  "Delete all" is used, which erases the whole photo area.
+- **Power lost in the first seconds of a new version**: the frame's own loader and the new version each rewrite its start record once. A power failure in just these hundredths of a second can leave a record that makes no sense
+  (`RESTORE.md`, "One moment is not in our hands"). With a charged battery, pulling the cable is no power failure.
+- Going back from 1.3 to 1.2 is not offered. What it would do to the photos stands in `RESTORE.md`.
 - The case hides about 10 pixels at each edge, measured on one photo of one frame. The preview shows this.
 
 ## Repository

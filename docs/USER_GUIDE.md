@@ -76,7 +76,7 @@ If you unplug it earlier, the frame goes on by itself, some 20 seconds every qua
 while the battery is nearly empty.
 
 **Before you give the frame to somebody else:** plug it in, click "Delete all" (also if the list is empty: the memory may still hold photos from the original
-software), and wait until the page says that nothing is left. Copies of the original software that you saved earlier still contain the photos from back then.
+software), and wait until the page says that no picture is left in its memory. Copies of the original software that you saved earlier still contain the photos from back then.
 
 ![On the frame](images/frame.png)
 
