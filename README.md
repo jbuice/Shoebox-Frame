@@ -6,9 +6,11 @@ Shoebox is open replacement firmware and a one-file photo page for the **PICPAK*
 (ESP32-C3, 400x300, black/white/red/yellow). It loads photos over USB from Chrome or Edge (Web Serial): **no
 phone, no app, no account, no Wi-Fi, no Bluetooth.** The frame never touches your network, and nothing phones home.
 
-> **⚠️ Not ready to install yet.** This is work in progress. The latest independent review found failure paths
-> (interrupted installs, flash read errors) that could lose photos or make a frame hard to recover. Do not flash a
-> frame you care about until a release is tagged as ready. Always keep a full backup of your frame's original flash.
+> **⚠️ Not ready to install yet.** This is work in progress. The latest independent review found failure paths in
+> version 1.2.0 (interrupted installs, flash read errors) that could lose photos or make a frame hard to recover.
+> Version 1.3.0 answers them, but so far it has only been tested on a computer: it has not run on a real frame, and
+> it has not been reviewed again. Do not flash a frame you care about until a release is tagged as ready. Always keep
+> a full backup of your frame's original flash.
 
 ## No phone. No app. No network.
 - **No phone needed.** The factory firmware wants the vendor's phone app and Bluetooth. Shoebox needs only a USB
@@ -106,7 +108,7 @@ astronaut Eileen Collins from the test fixtures (NASA, public domain; NASA does 
 - `v1.0.0`: first complete build.
 - `v1.1.0`: fix round 1 after the first independent review.
 - `v1.2.0`: fix round 2 (no-repeat rotation, safer storage).
-- `main`: fix round 3 in progress.
+- `main`: 1.3.0, fix round 3 after the third independent review (`docs/FIX3_REPORT.md`). Not tested on a real frame yet.
 
 See `docs/USER_GUIDE.md`, `docs/DEVELOPER.md`, `docs/PROTOCOL.md` and `docs/RESTORE.md`.
 
