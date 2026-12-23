@@ -14,7 +14,8 @@ expect() {   # what, "old" command, "new" command
 }
 firmware() {
   cp fw/test/simflash.h fw/test/test_faults.c "$T/fw/test/"
-  gcc $CF "$T/fw/test/test_faults.c" "$T/fw/main/store_core.c" "$T/fw/main/proto_core.c" -o "$T/f_old" 2> /dev/null || exit 1
+  # version 1.0 had no erasing step by step: nothing to call there
+  gcc $CF "-Dst_scrub_step(x)=0" "$T/fw/test/test_faults.c" "$T/fw/main/store_core.c" "$T/fw/main/proto_core.c" -o "$T/f_old" 2> /dev/null || exit 1
   gcc $CF fw/test/test_faults.c fw/main/store_core.c fw/main/proto_core.c -o "$T/f_new" || exit 1
   expect "B4 a failed read while mounting must not make photos look free" "$T/f_old mount" "$T/f_new mount"
   expect "B4 a disturbed read (wrong data, no error) while mounting" "$T/f_old disturbed" "$T/f_new disturbed"
@@ -84,7 +85,7 @@ page2() {
     ( timeout 110 node web/test/browser/installer.mjs "$n" > "$T/q$i.new" 2>&1; echo $? > "$T/q$i.nrc" ) & i=$((i + 1))
   done; wait
   for ((i = 0; i < ${#names[@]}; i++)); do
-    expect "${names[$i]}" "sed -n 's/^ *[0-9.]* FAIL /REASON /p; s/^FAILED [^:]*: /REASON /p; s/^ *[0-9.]* notice: /REASON it said: /p' $T/q$i.old | sort -r; exit \$(cat $T/q$i.orc)" "cat $T/q$i.new; exit \$(cat $T/q$i.nrc)"
+    expect "${names[$i]}" "sed -n 's/^ *[0-9.]* FAIL /REASON /p; s/^FAILED [^:]*: /REASON /p; s/^ *[0-9.]* notice: \(.\)/REASON it said: \1/p' $T/q$i.old | sort; exit \$(cat $T/q$i.orc)" "cat $T/q$i.new; exit \$(cat $T/q$i.nrc)"
   done
 }
 for part in "${@:-firmware installer page firmware2 tests2 page2}"; do for p in $part; do echo "== $p"; $p; done; done
