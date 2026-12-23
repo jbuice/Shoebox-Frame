@@ -525,6 +525,7 @@ def rounds():
         def new(k):
             n = f.add(pattern("bars" if k % 2 else "check"), "photo " + "ABCDEFGH"[k]); name[n] = "ABCDEFGH"[k]; return n
         def look(i, how):
+            """a picture change has been completed: allowed now?"""
             nonlocal last, full
             n = i["shown"]; here = {x["id"] for x in f.list()}
             if here <= seen: seen.clear(); full += 1; story.append("|")
@@ -532,36 +533,38 @@ def rounds():
             if n in seen or (n == last and len(here) > 1): check(False, "%s shown again too early: %s" % (name[n], " ".join(story)))
             seen.add(n); last = n
             if i["round"] != [len(seen & here), len(here)]: check(False, "the frame counts %s, the test %d of %d: %s" % (i["round"], len(seen & here), len(here), " ".join(story)))
-        def usb(n=1):
-            for _ in range(n): f.step(1)
-            return f.wait_idle()
+        def watch(how):
+            """until nothing is left to draw; every single picture change is looked at"""
+            t = time.time(); i = f.info()
+            while i["busy"] or i["pending"] or i["shown"] != last:
+                if i["shown"] != last and i["shown"] in name: look(i, how)
+                if time.time() - t > 100: check(False, "still busy: %s" % i)
+                time.sleep(0.2); i = f.info()
+        def usb(): f.step(1); watch("usb")
+        def skip(): f.step(1); time.sleep(1); f.step(1); f.step(1); watch("usb, then two quick ones")
         def finger():
             if not bench: return usb()
-            f.test(9, 300); time.sleep(1.5); return f.wait_idle()
+            f.test(9, 300); time.sleep(1.5); watch("button")
         def timer():
             """two automatic changes: one as on battery, and one by the timer that brings the frame back"""
             if not bench: return usb()
-            i, l = f.run(TIMER, 5, takes=22); check(l[0]["draws"] == 1 and i["busy"], "one picture change as on battery, the next one is being drawn"); look(i, "battery")
-            return f.wait_idle()
+            i, l = f.run(TIMER, 5, takes=22); check(l[0]["draws"] == 1 and i["busy"], "one picture change as on battery, the next one is being drawn"); look(i, "battery"); watch("timer")
         def cut():
             """hard reset 6 s after the refresh has begun; the photo comes back by itself"""
-            f.step(1); time.sleep(6); i = f.info(); check(i["busy"], "reset while photo %s is being drawn" % name[i["pending"]]); n = i["pending"]
-            f.p.s.dtr = False; f.p.s.rts = True; time.sleep(0.1); f.p.s.rts = False; time.sleep(1.5); f.again(); i = f.wait_idle()
-            check(i["shown"] == n, "after the start it is drawn again, no other one instead"); return i
-        def restart(): f.restart(); return usb()
-        for shuffle in (0, 1):
-            f.settings(shuffle=shuffle, interval=3600)
-            if not shuffle:
-                for k in range(4): new(k)
-                i = f.wait_idle()
-                if i["shown"] in name: look(i, "first")
-            for how in ((usb, timer, finger, restart) if not shuffle else (timer, lambda: usb(2), cut, finger, timer)): look(how(), getattr(how, "__name__", "skip").replace("<lambda>", "skip"))
-            if not shuffle:
-                gone = next(n for n in name if n not in seen); f.delete(gone); f.mine.remove(gone); n = new(4); f.wait_idle(); story.append("-%s+%s" % (name[gone], name[n]))
-                while not {x["id"] for x in f.list()} <= seen: look(finger(), "finger")
-                check(n in seen and gone not in seen, "photo added in the middle of a round is shown in this round, the deleted one never")
-                f.reorder([x["id"] for x in f.list()][::-1]); seen.clear(); story.append("|new order|")
-        while not {x["id"] for x in f.list()} <= seen: look(usb(), "usb")
+            f.step(1); time.sleep(6); i = f.info(); n = i["pending"]; check(i["busy"] and n in name, "reset while photo %s is being drawn" % name.get(n))
+            f.p.s.dtr = False; f.p.s.rts = True; time.sleep(0.1); f.p.s.rts = False; time.sleep(1.5); f.again(); watch("again after the reset")
+            check(last == n, "after the start it is drawn again, no other one instead")
+        def restart(): f.restart(); usb()
+        for k in range(4): new(k)
+        time.sleep(0.5); i = f.info()
+        if i["shown"] in name or i["pending"]: watch("first")
+        for how in (usb, timer, finger, restart): how()
+        gone = next(n for n in name if n not in seen); f.delete(gone); f.mine.remove(gone); n = new(4); story.append("-%s+%s" % (name[gone], name[n])); watch("replaced")
+        while not {x["id"] for x in f.list()} <= seen: finger()
+        check(n in seen and gone not in seen, "photo added in the middle of a round is shown in this round, the deleted one never")
+        f.reorder([x["id"] for x in f.list()][::-1]); seen.clear(); story.append("| new order"); f.settings(shuffle=1, interval=3600); story.append("mixed:")
+        for how in (skip, cut, timer, finger, restart): how()
+        while not {x["id"] for x in f.list()} <= seen: usb()
         check(full >= 2, "%d pictures over %d turns of the round, none twice in a round: %s" % (sum("(" in s for s in story), full, " ".join(story)))
         i = f.info(); log("changes of the list of photos so far (each writes two of its sectors in turn):", i["records"])
 
