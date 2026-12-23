@@ -188,10 +188,15 @@ SOFTWARE.
 # Licences
 
 This project is MIT licensed (see LICENSE), except the files listed here. Full texts are in `licenses/`.
+`licenses/NOTICES.txt` is the complete set of notices for the program and the page and is contained in the page. `tools/make_notices.py`
+puts it together from the link audit of the shipped program, the Rust crates in `Cargo.lock` and the npm packages that are really
+bundled; it stops if a component has no notice, and `check` fails if the file is out of date.
 
 ## Firmware
 - `fw/main/epd.c`, `fw/main/epd.h`: Mozilla Public License 2.0. Derived from open-picpak, Copyright (c) 2026 Jan-Stefan
-  Janetzky. The source is in this repository; anyone who receives the firmware may have these files under the MPL.
+  Janetzky. Whoever receives the firmware gets it inside `picpak.html`, and the page contains exactly these two source files:
+  "Software" → "About this page", as downloads. `web/build.mjs` copies them from `fw/main/`, and the test
+  "M9 the source text" compares the download with the compiled files byte for byte. They may be used under the MPL.
 - `fw/main/font8x8.h`: public domain (Daniel Hepper, after Marcel Sondaar / IBM).
 - ESP-IDF v5.5.7, Copyright (c) Espressif Systems: Apache License 2.0. It contains FreeRTOS (MIT, Copyright (c) Amazon.com,
   Inc.), newlib (BSD style licences) and TLSF (BSD, Copyright (c) 2006-2016 Matthew Conte).
@@ -2568,13 +2573,13 @@ static esp_err_t switch_off(void)
 }
 
 #ifdef PICPAK_BENCH
-static bool reacts(void)   // "power on" makes a panel that listens report busy
+static bool reacts(void)   // a panel that listens to "power on" reports busy, then ready. Asleep it holds the line low for good.
 {
-    bool low = false;
+    bool before = ready(), low = false;
     send(0x04, NULL, 0);
     for (int i = 0; i < 300 && !low; i++) { esp_rom_delay_us(100); low = !ready(); }
-    if (low) wait_ready("bench power on", 10000, false, NULL);
-    return low;
+    bool done = low && wait_ready("bench power on", 1000, false, NULL) == ESP_OK;
+    ESP_LOGI(TAG, "bench: ready before %d, went busy %d, done %d", before, low, done); return done;
 }
 void epd_bench_sleep(bool *awake, bool *asleep)
 {
@@ -2587,7 +2592,7 @@ void epd_bench_sleep(bool *awake, bool *asleep)
     if (switch_off()) return;
     vTaskDelay(pdMS_TO_TICKS(50));
     *asleep = reacts();
-    if (*asleep) switch_off();
+    hard_reset(); switch_off();                  // whatever the test did, the panel ends switched off
 }
 #endif
 

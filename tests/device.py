@@ -54,7 +54,7 @@ class Frame:
     """One part of the tests: remembers photos, order and settings and puts them back at the end."""
     def __enter__(self):
         self.p = pp_session.connect()
-        i = self.p.wait_idle()
+        self.again(); i = self.p.wait_idle()
         check(i["mac"] == ttycheck.ALLOWED_MAC, "MAC is the test unit")
         check(i["store"] == "ok" and i["settings_ok"] and i["update"] == "confirmed", "photo memory and settings in order, version confirmed")
         self.before, self.set, self.mine = self.p.list(), {k: i[k] for k in SETTINGS}, []
@@ -73,6 +73,8 @@ class Frame:
         """connect again after a restart or sleep"""
         self.p.close()
         self.p = pp_session.connect(timeout)
+        t = time.time()                                  # in the first moments a version may still be on trial
+        while self.p.info()["update"] == "trial" and not self.p.info()["safe_mode"] and time.time() - t < 3: time.sleep(0.1)
         return self.p.info()
 
     def ppflash(self, *args):
@@ -104,8 +106,7 @@ class Frame:
     def __exit__(self, kind, value, tb):
         if kind and kind is not Failed: log("ERROR", kind.__name__, value)
         try:
-            try: self.p.info()
-            except Exception: self.again()
+            self.again()
             if self.p.info()["safe_mode"]: self.p.reboot(); time.sleep(1.5); self.again()
             if self.p.info().get("bench"): self.p.test(5, 0, 0); self.p.test(14, 0)
             self.p.wait_idle()
@@ -330,7 +331,7 @@ def failures():
         f.test(14, 0)
         check(f.settings(interval=7200)["interval"] == 7200, "works again")
 
-        r = f.test(15)
+        r = f.test(15, timeout=8)
         log("panel in sleep:", r)
         check(r["reacts_awake"] and not r["reacts_asleep"], "the panel obeys a command when awake and ignores the same command in its sleep")
         log("spare pins:", json.dumps(f.test(6)))

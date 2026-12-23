@@ -154,13 +154,13 @@ static esp_err_t switch_off(void)
 }
 
 #ifdef PICPAK_BENCH
-static bool reacts(void)   // "power on" makes a panel that listens report busy
+static bool reacts(void)   // a panel that listens to "power on" reports busy, then ready. Asleep it holds the line low for good.
 {
-    bool low = false;
+    bool before = ready(), low = false;
     send(0x04, NULL, 0);
     for (int i = 0; i < 300 && !low; i++) { esp_rom_delay_us(100); low = !ready(); }
-    if (low) wait_ready("bench power on", 10000, false, NULL);
-    return low;
+    bool done = low && wait_ready("bench power on", 1000, false, NULL) == ESP_OK;
+    ESP_LOGI(TAG, "bench: ready before %d, went busy %d, done %d", before, low, done); return done;
 }
 void epd_bench_sleep(bool *awake, bool *asleep)
 {
@@ -173,7 +173,7 @@ void epd_bench_sleep(bool *awake, bool *asleep)
     if (switch_off()) return;
     vTaskDelay(pdMS_TO_TICKS(50));
     *asleep = reacts();
-    if (*asleep) switch_off();
+    hard_reset(); switch_off();                  // whatever the test did, the panel ends switched off
 }
 #endif
 
