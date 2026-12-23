@@ -3,12 +3,23 @@
 **Your photos. Your frame. No cloud.**
 
 Shoebox is open replacement firmware and a one-file photo page for the **PICPAK** 4.2" four-colour e-ink frame
-(ESP32-C3, 400x300, black/white/red/yellow). It loads photos over USB from Chrome or Edge (Web Serial), with no app,
-no account, no Wi-Fi and no Bluetooth. Nothing phones home.
+(ESP32-C3, 400x300, black/white/red/yellow). It loads photos over USB from Chrome or Edge (Web Serial): **no
+phone, no app, no account, no Wi-Fi, no Bluetooth.** The frame never touches your network, and nothing phones home.
 
 > **⚠️ Not ready to install yet.** This is work in progress. The latest independent review found failure paths
 > (interrupted installs, flash read errors) that could lose photos or make a frame hard to recover. Do not flash a
 > frame you care about until a release is tagged as ready. Always keep a full backup of your frame's original flash.
+
+## No phone. No app. No network.
+- **No phone needed.** The factory firmware wants the vendor's phone app and Bluetooth. Shoebox needs only a USB
+  cable and a computer with Chrome or Edge. No app to install, no account, no sign-in.
+- **It can't get on your network.** The factory firmware has Bluetooth and an optional Wi-Fi cloud sync, so a
+  made-in-China IoT gadget would sit on your home network talking to servers you don't control. Shoebox removes
+  all of that: the Wi-Fi, Bluetooth and networking code is not even built into the firmware, and the build fails if
+  any of it sneaks in (`fw/check_no_radio.py` audits the linked program). With no network stack there is nothing to
+  join your Wi-Fi, scan your network or phone home.
+- **The page is offline too.** `web/picpak.html` is one self-contained file: no CDN, no analytics, no network
+  requests. Your photos go from your computer to the frame over the cable and nowhere else.
 
 ## What it does
 - Drag photos onto `web/picpak.html` (one offline file), crop them (face-aware, landscape or portrait, fill or fit),
