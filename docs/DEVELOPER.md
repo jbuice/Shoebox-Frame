@@ -94,19 +94,23 @@ Pins are in `fw/main/board.h`. Facts worth knowing:
 ## Installation
 Our program runs under the **original** loader and partition table; the installer never writes them. `web/src/stock.js` knows the
 layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.mjs`.
-- *Before anything:* `matches()` compares all 16 MiB with the copy, or asks the receipt for exactly this checksum. `confirmedSlot()` (`stock.js`) wants one
-  record that is complete, has a known state and says VALID, and refuses everything that leaves a doubt: missing or tied records, unknown
-  states, a version on trial. Loader and table are in no list of areas that may be written.
-- *Install:* receipt (0x4F000: address, checksum of the copy; written once) → our settings area blank → program into the half that is not running →
-  one record "NEW" into the unused record sector. Until that last 32-byte write the original software starts; after it our program has one
-  try. If it does not confirm itself, the loader goes back to the original.
-- *Update:* the frame first says over USB which build runs from which half and that it is confirmed. Only when that agrees with the
-  records and with the program found there, the other half is written, then the record. No update while a version is on trial.
-- *Success* is what the frame says afterwards: this address, the build just written, from the half just written, confirmed, not in safe mode.
+- *Before anything:* `matches()` compares all 16 MiB with the copy, or asks the receipt for exactly this checksum. Then `confirmedSlot()` (`stock.js`) says which program is proven to
+  work. It is the only place where that is decided, for installing, updating and going back alike, before the first byte is written. It wants the loader's two records without
+  any contradiction, and refuses whatever leaves a doubt: unknown states, a version on trial, two records with the same number or for the same half, none at all. A program that merely
+  looks complete proves nothing. An update may get along with one damaged record, because there the running program can speak for itself. Loader and table are in no list of areas that may be written.
+- *Every program* gets into its half by `load()`: its first sector is erased first and written last, after the start record. Without that sector the loader finds no program there, whatever
+  a power cut has left of the record or its state. So at every moment only programs that are proven can start, or the new one, complete, for its one try. After every record both are read
+  back, and `chosen()` works out by the loader's own rules what will start now; if that is not what was meant the job ends there.
+- *Install:* receipt (0x4F000: address, checksum of the copy; written once) → our settings area blank → our program into the half that is not running, record "NEW". The loader gives it
+  one try. If it does not confirm itself, the original starts again.
+- *Update:* the frame first says over USB which build runs from which half and that it is confirmed. Only when that agrees with the records and with the program found there, the
+  other half is written.
+- *Success* is what the frame says afterwards: this address, the build just written, from the half just written, confirmed, not in safe mode, photos and settings in order.
   Everything else gets its own message (`reconnect()` and `outcome()` in `ui.js`). Meanwhile no other frame may connect.
-- *Confirming* (`guard.c`): our program confirms itself when photo memory, tasks and USB work, the settings have really been read, and a value just
-  written to the settings memory was read back from it. Otherwise it goes back after 10 s. If the loader's records about it cannot be read, it is
-  "unknown": it changes nothing and restarts after 10 s, counted as a crash. Until it is confirmed it changes neither photos nor settings and draws nothing.
+- *Confirming* (`guard.c`): a new version keeps itself when photo memory, settings, tasks and USB have worked for half a second without a break, looked at ten times or more, and when the
+  settings memory has just kept a complete new sector, which is erased again. Nothing of the owner's is changed for that. If it does not come to that within 10 s it goes back. If the
+  loader's records about it cannot be read it is "unknown", which is treated like a trial and ends in a restart, counted as a crash. Until it is confirmed it cannot change one byte of the
+  photos or settings: not only the commands refuse, the functions that write to the flash do (`store_allow`, `settings_allow`).
 - *Going back:* see `RESTORE.md`.
 - *Which frame:* every job is bound to one address (MAC). It is read again on the open connection before every write of up to 1 MiB, and
   `write()` refuses everything outside the areas the job has named. The test tools also accept only the one test unit.
@@ -114,36 +118,47 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   the settings, not just anywhere. It counts only after it has been read back from where it was saved, or was compared with the frame.
 
 ## Firmware
-- `store_core.c`: photo store in 32 KiB slots, 404 of them. The index is the only authority on what a slot is for: state of every slot, list, round,
-  screen, next id, all in one record that is written to the next of 16 sectors in turn and read back. So every change happens completely or not
-  at all. The top of `store_core.h` explains states and order. The essence: **nothing is free because it cannot be read.** A slot is recorded as "to be
-  erased" before an upload programs its first byte and before a deletion starts, and until it has been read back as blank.
-- If anything cannot be read at the start, the store stays closed: nothing is listed, written or erased, and it tries again every 5 seconds. After a
-  failed write it is read again before the next change. If there has been an index before (noted in the settings) and none is found, that is a
-  loss and not a first use: nothing is taken for free.
-- `show_core.c`: what to draw next, and what became of it. Drawing is recorded before it begins and when it has ended; only a completed one moves the round and
-  counts as "on the screen". Failed ones are tried again: with a computer connected after a while, on battery twice per waking period, then after 15 minutes, 1 hour,
-  6 hours, then daily (`show_retry_s`), also with the rotation switched off.
-- `display.c`: the panel task has a watch of its own (a timer, not the main loop): 76 s after the start of a refresh it switches the panel off and restarts the frame,
-  counted as a crash. Every step of the driver has a limit; they add up to less than 66 s (`epd.c`, checked by the compiler).
-- The erasing of slots runs step by step (`st_scrub_step`), while a computer is connected or 2 seconds per wake-up.
-- Wear: one change of the index erases one of its 16 sectors, a picture change makes two changes. `test_round wear` counts them.
+- `store_core.c`: photo store in 32 KiB slots, 404 of them. The index is the only authority on what a slot is for: state of every slot, list, round, screen, the last uploads, next id, all
+  in one record. Every change writes a new one, a new generation, **twice**, into the next of 8 pairs of sectors, and is reported as done when both have been read back. So every change
+  happens completely or not at all, and one damaged sector changes nothing. If both copies of the newest generation are gone, the pair after it gives that away: it has to hold the oldest
+  record there is. Then nothing older is used in its place, deleted photos would come back; nothing is listed or changed until the owner has everything deleted (`ST_ERR_LOST`,
+  `st_start_over`). The top of `store_core.h` explains states and order.
+- **Nothing is free because it cannot be read.** A slot is recorded as "to be erased" before an upload programs its first byte and before a deletion starts, and until it has been read back as blank.
+- If the flash itself cannot be read at the start, the store stays closed: nothing is listed, written or erased, and it tries again every 5 seconds. After a failed write it is read again
+  before the next change.
+- **Rounds.** Only a drawing that has succeeded gives a photo its turn, whoever asked for it. A photo that cannot be read keeps its turn and stays in the round. After three occasions, 15 minutes
+  apart or in different waking periods, the round no longer waits for it; it still gets one try at the end of every round. INFO counts such photos in `unreadable`.
+- `show_core.c`: what to draw next, and what became of it. Drawing is recorded before it begins and when it has ended. Failed ones are tried again: with a computer connected after a while, on
+  battery twice per waking period, then after 15 minutes, 1 hour, 6 hours, then daily, also with the rotation switched off. **Three drawings in a row that the panel did not end**
+  (counted before each one begins, so a crash or a restart forgets nothing): then nothing is drawn by itself any more, only for a press or a command, until one succeeds.
+- `display.c`: the panel task has a watch of its own (a timer, not the main loop): 76 s after the start of a refresh it switches the panel off and restarts the frame. Every step of the
+  driver has a limit; they add up to 66 s at most (`epd.c`, checked by the compiler).
+- `awake_core.h`: everything that decides how long the frame stays awake and when it comes back, in one place, with a test that goes through all of it (`test_awake.c`). The table in `REPORT.md`
+  lists every way to be awake with its limit.
+- The erasing of slots runs step by step (`st_scrub_step`): while a computer is connected, or 20 seconds per waking period on battery, which comes again every 15 minutes as long as it gets
+  further. A slot that is blank already is only read, and what has been done is written down every 8 slots and before sleeping.
+- Wear: one change of the index erases 2 of its 16 sectors, a picture change makes two changes. `test_round wear` counts them. Settings: 3 sectors, about two erasures per change.
 - `schedule_core.h`: when the picture changes. Off, 1, 2, 4, 6 hours, daily. The rhythm is fixed: neither the button nor choosing a photo in
   the page moves the next automatic change. "Daily" uses the computer's time, sent at every connection together with the next eight
   clock changes (four years). Without a clock (never connected since the battery was empty) it means every 24 h.
 - `clock_core.h`: in deep sleep the chip's internal slow oscillator keeps the time. ESP-IDF measures it before the sleep, with the chip still
   warm; asleep it runs faster, which put the clock ahead by 0.58 % (8 minutes a day). So it is measured again right after the
   wake-up, and clock and timer are corrected. Remaining error: see REPORT.md. If the timer fired early, the frame sleeps on for the rest.
-- `sleep.c`: deep sleep with exactly two wake-up sources, button and timer. At a wake-up the data lines are looked at once for 0.1 ms.
+- `sleep.c`: deep sleep with exactly two wake-up sources, button and timer. At a wake-up the data lines are looked at once for 0.1 ms. If a source cannot be switched on: one restart, the
+  first time in a row; after that it sleeps with the one that works, and with neither of them in light sleep until the button is pressed.
 - `power_core.h`: the frame waits for a computer only while the data lines show one (4 s after a start, 3 s after it was lost), also after a
   reset and in safe mode. Without that evidence it draws and sleeps. A button held for more than 10 s counts as stuck: it is ignored, and the
-  frame sleeps and wakes at its release.
+  frame sleeps and wakes at its release. Pressing again and again has an allowance of 30 minutes awake, which grows again while the frame sleeps; when it is used up the light flashes once.
 - On battery every refresh needs a voltage measured right now, with the button released. No measurement, no refresh. Below 3.35 V no
   picture change until 3.45 V; after two refreshes that ended in a power failure, not below 3.70 V until one has succeeded.
-- `guard.c`: four crashes in a row → safe mode: no panel, no store, only INFO and REBOOT over USB. The count is kept in flash and in RTC
-  memory, so it works with broken settings. The button or a power cycle gives the normal start another try.
-- Settings: every value is read back after it was written; a write that fails is reported and undone, also in memory. "Not there" and "cannot be read" are
-  different answers (`cfg_get`). A settings area that cannot be read is never erased by itself, and tried again; the page offers the reset.
+- `guard.c`: four crashes in a row → safe mode: no panel, no store, only INFO and REBOOT over USB. Eight → on battery it sleeps at once until the button is pressed. The row ends only with proof that a start
+  has come to its proper end: a wake-up from a sleep that was entered in order, or two minutes at a computer with no drawing open. A crash while drawing never leads to safe mode by itself,
+  it counts for the panel (above). The count is kept in RTC memory first and in flash as soon as this version may write, so it works with broken settings. The button or a power cycle gives the normal
+  start another try.
+- `settings.c`: reads and writes the sector format of ESP-IDF's settings library (NVS), so that older versions can read what it writes and the other way round, but without the library, which erases what it
+  cannot read. Every sector is read until two readings agree. A change is a complete new sector with a checksum of its own, which comes into force with one last bit; until then the old one
+  counts. "Not there" and "cannot be read" are different answers (`cfg_get`), and the first is only given when it is certain. Values that nobody can have saved are "cannot be read", not
+  replaced by the usual ones. An unreadable settings area is never erased by itself, and tried again; the page offers the reset.
 - Button: short = next (several quick presses skip several), hold 1.5 s (light blinks once) = previous, hold 5 s (light stays on) = info page.
 - No WiFi or Bluetooth code is linked. `check_no_radio.py` reads the linker's map and the symbols in the ELF file itself. It passes only if exactly the libraries in `libraries.txt`
   are linked (a list reviewed by hand; a new one stops the build), and no symbol or reference has a radio or network name. The three files must belong together and be complete: the

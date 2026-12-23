@@ -7,11 +7,11 @@ The work is split into five branches, each in its own folder `.claude/worktrees/
 
 | Findings | Branch `worktree-agent-…` | State |
 |---|---|---|
-| S3, amendment 2, simulated board, integration, reports | `a5500374030db912b` | done, merged into `master` as it comes |
-| S2, S4, S7, S8: photo memory and rounds | `a20f04197cf65ac8c` | being written: every change of the list twice, unreadable photos keep their turn |
-| S1, S6: installer, `RESTORE.md` | `acf77b75cc0440dcf` | first part committed there |
-| S5, S10, S11: settings, tools, radio check | `a51c48ccd772817db` | S10, S11 committed there; settings being written |
-| S9, and the page's side of S6 to S8 | `a0c531228ebaf7896` | first part committed there |
+| S3, S10, S11, amendment 2, simulated board, integration, reports | `a5500374030db912b` | done; merged into `master` as it comes |
+| S2, S4, S7, S8: photo memory and rounds | `a20f04197cf65ac8c` | merged into the first branch; one more change to the rounds is being written there |
+| S1, S6: installer, `RESTORE.md` | `acf77b75cc0440dcf` | committed there, last corrections |
+| S5: settings | `a51c48ccd772817db` | being written: own reader and writer of the settings sectors |
+| S9, and the page's side of S6 to S8 | `a0c531228ebaf7896` | committed there, last tests |
 
 After the merges: `tests/all.sh docs/evidence/fix3` (everything without a frame), `tests/reviewer_probes.sh`, release build 1.3.0, page, `FIX3_REPORT.md`. The test frame is away:
 `tests/frame_back.sh` has all hardware tests in their order.
