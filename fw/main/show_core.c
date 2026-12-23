@@ -6,6 +6,12 @@ void show_init(show_t *w, store_t *st) { memset(w, 0, sizeof *w); w->st = st; }
 
 static void want(show_t *w, request_t rq) { w->rq = rq; w->steps = 1; w->force = w->back = false; }
 static bool here(const show_t *w, uint32_t id) { return st_index_of(w->st, id) >= 0; }
+// Is the drawing that did not succeed worth repeating? A photo only while it is there, the welcome page only while there is no photo.
+static bool repeat(const show_t *w)
+{
+    uint32_t id = w->st->glass.flight;
+    return id && (st_is_photo(id) ? here(w, id) : id != SHOWN_WELCOME || !w->st->count);
+}
 
 void show_settle(show_t *w)
 {
@@ -13,10 +19,10 @@ void show_settle(show_t *w)
     const st_glass_t *g = &s->glass;
     if (!s->ready || w->running) return;
     if (w->rq == RQ_PHOTO && !here(w, w->id)) w->rq = RQ_NONE;
-    if (w->rq == RQ_AGAIN && (g->draw == DRAW_IDLE || (st_is_photo(g->flight) && !here(w, g->flight)))) w->rq = RQ_NONE;
+    if (w->rq == RQ_AGAIN && (g->draw == DRAW_IDLE || !repeat(w))) w->rq = RQ_NONE;
     if (w->rq == RQ_WELCOME && s->count) w->rq = RQ_NONE;
     if (w->rq != RQ_NONE) return;
-    if (g->draw != DRAW_IDLE && g->flight && (!st_is_photo(g->flight) || here(w, g->flight))) want(w, RQ_AGAIN);
+    if (g->draw != DRAW_IDLE && repeat(w)) want(w, RQ_AGAIN);
     else if (g->draw != DRAW_IDLE || g->replace || !g->shown || (st_is_photo(g->shown) && !here(w, g->shown))) want(w, s->count ? RQ_NEXT : RQ_WELCOME);
 }
 
