@@ -2,6 +2,15 @@
 
 Please write the answer under each item. Nothing here blocks the build; the test unit has our software 1.2.0 on it. No button press was needed in fix round 2.
 
+## 0. Please read first: which frame did you take with you? (2026-12-23 13:25 UTC)
+The test frame, serial number **AA:BB:CC:DD:EE:FF**, is still plugged into this computer. It answers: version 1.2.0, no photos, running without a
+break since 08:30 UTC. So the frame you have with you is probably **another one of the family**. If it is:
+- **Nothing installed on it yet:** please do not press "Install". The third review of 1.2.0 said NO-GO for other frames; version 1.3.0, which
+  answers that review, is being made now. Looking at the page and choosing the frame in the list changes nothing on it.
+- **Already installed:** that is no accident by itself. Please keep the copy of the original software that the page saved, in two places (it cannot be made
+  again), do not use "Restore the original" or "Update" on it until 1.3.0 is there, and write its serial number here (the page shows it).
+- **It really is the test frame** (you took it after 13:25 UTC): all is well. Try whatever you like; your photos on it are saved before any test and put back.
+
 ## 1. Done: button press on the test frame
 Asked 2026-12-23 02:05 UTC, the frame was back at 03:54 UTC. Thank you, if that was you. All tests on the frame could then be finished. The tool
 no longer lets the original software fall asleep in the middle of a test.
@@ -57,3 +66,6 @@ Both reviews said not to touch the other frames yet; please wait for the next ve
 of that very frame. Save it twice, in two places. Please keep these copies somewhere safe: they
 contain each frame's serial number and calibration, and cannot be made again after the first update. They also contain the photos and settings
 that were on the frame then, so keep them private.
+
+## OWNER NOTE (relayed by Avery, 2026-12-23T13:16 UTC)
+J.T. has UNPLUGGED the test frame and taken it on the road to try the page (v1.2.0) on Windows. It is away until he is back (likely this evening). Do host work, simulations and subagent work now; queue the hardware tests and run them when /dev/ttyACM0 with MAC AA:BB:CC:DD:EE:FF reappears. Expect his photos and settings on it when it comes back: back them up first and put them back after tests. Do not wait idle on it.
