@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // One photo in the queue: loading, cropping, and turning it into the frame's 30,000 bytes.
-import { INK, adjust, dither, pack, uprightSize, BLACK, WHITE, YELLOW, RED } from './pixels.js';
+import { INK, adjust, dither, pack, uprightSize, FRAME_BYTES, BLACK, WHITE, YELLOW, RED } from './pixels.js';
 import { autoCrop, bestShape, cropRect, turnBox, turnedSize } from './crop.js';
 import { checkPicture, LIMITS } from './sniff.js';
 import { takenDate } from './exif.js';
@@ -8,6 +8,16 @@ import { takenDate } from './exif.js';
 export const BORDERS = [['White', WHITE], ['Black', BLACK], ['Yellow', YELLOW], ['Red', RED]];
 export const LOOK = { bright: 0, contrast: 0, sat: 0, method: 'floyd' };
 const KEEP = 2400;           // longest side kept in memory; enough for a 5x zoom
+
+// Memory, in bytes. A photo in the list is kept as a reduced JPEG file (1 to 3 MB), with the picture on its card and, while it is worked on, unpacked.
+// Opening one takes much more for a moment: the file up to three times and 4 bytes for every pixel; for an iPhone photo 19, because its decoder alone takes
+// up to 11 (measured with 12 and 48 megapixels) and the result exists twice after that. `kept` is enough for a full frame of 404 photos, `all` for
+// the largest iPhone photo beside them. A computer with 4 GB can still give that.
+export const ROOM = { photos: 404, kept: 1.2e9, all: 2.2e9 };
+export class NoRoom extends Error { constructor() { super('There is no room for more photos in this list.'); } }
+const held = p => p.blob.size + 4 * 400 * 300 + FRAME_BYTES + (p.src ? 4 * p.w * p.h : 0), effort = (file, k) => 3 * file.size + (k ? k.w * k.h * (k.type === 'heic' ? 19 : 4) + 4 * KEEP * KEEP : 0);
+/** Throws unless one more photo to keep, and so many bytes of work for a moment, fit beside the photos in the list. */
+export function checkRoom(list, more, work = 0) { const kept = list.reduce((n, p) => n + held(p), more ? held(more) : 0); if (kept > ROOM.kept || kept + work > ROOM.all) throw new NoRoom(); }
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
@@ -21,10 +31,10 @@ async function decode(blob, options, ms = 30000) {
   return within(p, ms, () => { end.late = true; return Object.assign(new Error('Opening this photo took too long.'), LATE); });
 }
 
-/** Reads an image file. `jobs` runs slow work: jobs.heic(bytes), jobs.faces(rgba, w, h). */
-export async function loadPhoto(file, jobs) {
-  if (file.size > LIMITS.bytes) throw new Error('This file is too big to be a photo.');
-  const bytes = new Uint8Array(await file.arrayBuffer()), kind = checkPicture(bytes);
+/** Reads an image file. `jobs` runs slow work: jobs.heic(bytes), jobs.faces(rgba, w, h). `list`: the photos it has to find room beside. */
+export async function loadPhoto(file, jobs, list) {
+  if (file.size > LIMITS.bytes) throw new Error('This file is too big to be a photo.'); checkRoom(list, null, effort(file));
+  const bytes = new Uint8Array(await file.arrayBuffer()), kind = checkPicture(bytes); checkRoom(list, null, effort(file, kind));
   let src;
   if (kind.type === 'heic') {
     const p = await jobs.heic(bytes.slice());
@@ -41,13 +51,13 @@ export async function loadPhoto(file, jobs) {
   g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h); src.close();
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); if (!blob) throw new Error('There is not enough memory for this photo.');
   const p = { name: file.name.replace(/\.[^.]*$/, ''), taken: takenDate(bytes, kind.exif) || Math.floor((file.lastModified || 0) / 1000), src: null, blob, w, h, faces: [], rot: 0, border: WHITE, look: { ...LOOK } };
-  try { p.faces = await findFacesIn(c, jobs); } catch { /* cropping works without faces */ }
+  checkRoom(list, p); try { p.faces = await findFacesIn(c, jobs); } catch { /* cropping works without faces */ }
   p.shape = bestShape(w, h);
   recrop(p);
   return p;
 }
-/** Decoded photos need up to 20 MB each, so only those being worked on stay decoded. */
-export async function thaw(p) { if (!p.src) { const b = await createImageBitmap(p.blob); if (p.src) b.close(); else p.src = b; } }
+/** Decoded photos need up to 23 MB each, so only the one being worked on stays decoded. */
+export async function thaw(p) { p.src ??= await decode(p.blob); }
 export function freeze(p) { p.src?.close(); p.src = null; }
 
 async function findFacesIn(c, jobs) {
