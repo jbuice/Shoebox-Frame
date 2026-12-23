@@ -52,7 +52,7 @@ void transport_poll(proto_handler_t h, void *ctx, TickType_t wait)
 
 bool transport_send(uint8_t type, uint16_t seq, const void *payload, size_t len)
 {
-    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (!xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000))) return false;      // held by others only while they hand a line of text to the driver
     size_t n = proto_build(s_tx, sizeof s_tx, type, seq, payload, len), sent = 0;
     while (sent < n) {
         size_t part = n - sent > 1024 ? 1024 : n - sent;

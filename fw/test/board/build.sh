@@ -13,7 +13,7 @@ for h in $(grep -hoE '^#include [<"](esp_|driver/|freertos/|soc/|hal/|rom/|spi_)
 done
 touch "$T/inc/sdkconfig.h"
 C="-I$IDF/esp_common/include -I$IDF/esp_partition/include -I$IDF/nvs_flash/include"; I="-I$T/inc -I. $C"
-S="-O1 -g -fsanitize=undefined -fno-sanitize-recover=all"
+S="-O2 -g -fsanitize=undefined -fno-sanitize-recover=all"
 bench=; for o in "$@"; do case $o in -DPICPAK_BENCH*) bench=1 ;; esac; done
 for f in "$MAIN"/*.c; do
   n=$(basename "$f" .c); [ "$n" = bench ] && [ -z "$bench" ] && continue

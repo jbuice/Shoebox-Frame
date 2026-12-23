@@ -6,7 +6,8 @@
 | `fw/` | firmware (ESP-IDF v5.5.7, C), `build.sh`, `prebuilt/` with `manifest.json` and `SHA256SUMS`, host tests in `test/` |
 | `web/` | the page: `src/`, `build.mjs` → `picpak.html`; `assets/` (HEIC decoder, face weights), `heic-wasm/` (Rust wrapper), `test/` |
 | `tools/` | test unit only, named in `ttycheck.py`: `picpak.py` (USB client), `ppflash.mjs` (flashing with the code of the page), `bridge.py` (its serial port); `make_notices.py` |
-| `tests/` | `device.py` (tests on the real test unit), `interrupted.py` (writes cut off on the real test unit), `on_old_code.sh` (the tests for the findings of both reviews must fail on the reviewed code; `old/` helps with that) |
+| `fw/test/board/` | the whole firmware on a simulated board, see below |
+| `tests/` | `all.sh` (everything that needs no frame), `frame_back.sh` (everything that needs the test frame, in the right order), `device.py` (the tests on the frame), `simulated.py` (the same tests on the simulated board), `interrupted.py` (writes cut off on the frame), `owner.py` (saves the owner's photos before the tests, and puts them back), `on_old_code.sh` (the tests for the findings of the three reviews must fail on the reviewed code; `old/` helps with that), `reviewer_probes.sh` (the third reviewer's own programs) |
 | `docs/` | this file, `PROTOCOL.md`, `RESTORE.md`, `USER_GUIDE.md`, `REPORT.md`, `evidence/` (test logs) |
 
 ## Build and test
@@ -16,16 +17,26 @@ fw/build.sh bench                   bench programs with fault injection -> fw/bu
 fw/build.sh compare                 two more clean builds in other folders must give the same bytes
 tools/make_notices.py               licenses/NOTICES.txt again; needed whenever fw/prebuilt/ changes
 cd web && npm ci && npm run build   web/picpak.html
-web/test/run.sh                     all unit tests of the page, the installer with a cut at every flash step   20 s
-web/test/browser/run.sh             page in Chromium with simulated frames, no hardware                        1 min
-tests/on_old_code.sh                the reviews' findings on the old and the new code (six parts)              3 min
+tests/all.sh FOLDER                 everything below, three at a time, each with a log in FOLDER
+web/test/run.sh                     all unit tests of the page, the installer with a cut at every flash step
+web/test/browser/run.sh             page in Chromium with simulated frames, no hardware
+fw/test/run.sh                      host tests of the firmware, with address and undefined-behaviour checks
+fw/test/board/build.sh OUT          the simulated board: OUT runs all stories, OUT NAME one of them
+tests/simulated.py [PART ...]       tests/device.py on the simulated board
+tests/on_old_code.sh [PART ...]     the reviews' findings on the old and the new code
 ```
+**Memory.** All scripts that start compilers or simulations share the limits in `fw/test/limits.sh`: at most 8 at a time in one script (`PICPAK_JOBS`), 3 GB of addresses
+each, and one firmware build at a time on the whole computer. On 2026-12-23 some eleven builds with 34 compilers each ran at once, wanted 14 GB, and the session was
+killed. Programs with the address sanitizer always *reserve* about 20 TB of addresses, which is not memory, and cannot start under `ulimit -v`; they have the
+sanitizer's own limits instead (1 GB in use, 512 MB for one allocation).
+
 With the test unit (one program at a time, they share one serial port; PY is a Python with pyserial, ~/.local/share/espenv/bin/python):
 ```
 node tools/ppflash.mjs info                                   what is on it
 node tools/ppflash.mjs update [--app fw/build-bench/picpak_family.bin]
 $PY tests/device.py                                           all tests that fit the program on the frame
-$PY tests/device.py rounds erased page keep drift             longer ones
+$PY tests/device.py rounds erased page keep drift             longer ones; without a part: its help text lists all of them
+tests/frame_back.sh                                           all of it in the right order, with the owner's photos saved before and put back afterwards
 $PY tests/interrupted.py updates                              updates cut off at four moments, one to a program that crashes
 node web/test/browser/device.mjs                              the page with the real frame; says what it can do
 ```
@@ -43,6 +54,18 @@ image: there is only the program, no loader, no table and no HEX file.
 
 Everything is installed below the home directory: ESP-IDF in `~/esp`, Playwright in `~/esp/pw`. Chromium's system libraries come from
 unpacked packages in `~/esp/debs`, which the browser tests find by themselves; on a computer that has them that folder is not needed.
+
+## The simulated board
+`fw/test/board/` compiles the complete firmware, except the USB driver and ESP-IDF itself, for the computer: every task, the real settings and photo code, on a simulated
+flash chip, panel, battery, button, USB plug, clock and deep sleep. Time is simulated, so a day takes a moment.
+- `test_board.c`: stories, each with what must hold in it, for example `hang` (a panel that never answers), `nowake` (the button cannot be switched on as a wake-up source for
+  three days), `defaults` (settings unreadable for twelve hours). `tests/on_old_code.sh board3` shows that they fail on version 1.2.0.
+- `test_chance.c`: random lives of a frame, with several faults at once. `chance FROM TO` runs these seeds, `-only KINDS` allows only some kinds of trouble, `-v` tells
+  what happens. At every step the program checks the rules: no photo again before the others, nothing lost, nothing deleted that comes back, no high voltage without
+  an end, no more than so many seconds awake. Every failure names its seed, and the same seed gives the same life.
+- `serve.c` with `tests/simulated.py`: the same board behind a simulated serial port, so that the tests for the frame and the bench program can be tried without the frame.
+
+It proves nothing about the hardware: its results never count as device evidence. The model of the panel, the flash chip and ESP-IDF is only as good as what is known about them.
 
 ## Hardware
 ESP32-C3 rev 0.4, 32 MB flash chip of which only the lower 16 MiB is usable (the upper half mirrors it), 400×300 BWRY panel.

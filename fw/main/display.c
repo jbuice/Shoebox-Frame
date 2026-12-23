@@ -58,6 +58,6 @@ void display_start(bool low_power)
 {
     s_low_power = low_power;
     s_busy = true;
-    if (esp_timer_start_once(s_watch, (EPD_MAX_MS + 10000) * 1000ull)) abort();      // never without the watch
+    if (esp_timer_start_once(s_watch, DISPLAY_MAX_MS * 1000ull)) abort();      // never without the watch
     xTaskNotifyGive(s_task);
 }
