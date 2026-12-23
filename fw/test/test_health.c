@@ -129,7 +129,7 @@ static void run(bool store_ok)
         confirmed = ask((health_t){ store_ok, settings_ok(), true, true }, ms);
     }
     if (confirmed) guard_adopt();
-    if (confirmed && settings_ok()) list = true;  // from now on photos may be stored
+    if (confirmed && !dead) list = true;          // from now on photos may be stored, whether something could be noted here or not
 }
 
 // The two cases of the second review: values that cannot be read, and a loader's record that cannot be read. Neither may be confirmed.
@@ -334,17 +334,26 @@ static void one_fault(void)
     begin = 8600; watching = true;
     EACH_PAST(h) {
         past(h); succeeds(); assert(same(&g_settings, &theirs)); unharmed(PAST[h], &theirs, NULL); past(h);
-        again(); library_finds(&before); run(true); long tries = 0, back = 0, kept = 0; char t[160]; fault_t f = faults();
+        again(); library_finds(&before); run(true); long tries = 0, back = 0, kept = 0, unread = 0; char t[160]; fault_t f = faults();
         for (;;) {
             again();
             if (!next_fault(&f, t, sizeof t, PAST[h])) break;
             run(true); tries++;
+            if (confirmed) settings_mark_store_used();       // main.c notes that there is a list of photos some seconds after the first one has come
             // (Marked, and only the look at the mark failed: everything had been proven before. It restarts and looks again.)
             if (confirmed) { kept++; assert(state == ESP_OTA_IMG_VALID && same(&g_settings, &theirs)); }
             else { back++; assert(end != RUNS && (state != ESP_OTA_IMG_VALID || end == RESTARTED)); went_back(t); }
+            // A new frame whose storage takes nothing any more once the version is confirmed: photos can be stored, but nothing here shows that settings never were. So the
+            // next start says that it cannot read them. The usual ones are in use, which are the right ones, and a reset ends it as soon as something can be written.
+            if (h == NEVER_USED && confirmed && lasting) {
+                power_up(); why = ESP_RST_POWERON; settings_init(); assert(same(&g_settings, &USUAL));
+                if (!settings_loaded()) { unread++; settings_allow(true); assert(!settings_save() && settings_reset()); }
+            }
             unharmed(t, &theirs, NULL);
         }
-        printf("  %-29s a fault at each of %ld accesses during a trial, %ld in all: %ld confirmed, %ld went back or restarted; settings never lost, never wrong ones confirmed\n", PAST[h], f.n, tries, kept, back);
+        printf("  %-29s a fault at each of %ld accesses during a trial, %ld in all: %ld confirmed, %ld went back or restarted; settings never lost, never wrong ones confirmed", PAST[h], f.n, tries, kept, back);
+        if (unread) printf(" (%ld times the storage of a new frame took nothing any more: unreadable, and said so)", unread);
+        puts("");
     }
     frame(); no_reading = true; run(true); assert(!confirmed && end == WENT_BACK && state != ESP_OTA_IMG_VALID);
 }
