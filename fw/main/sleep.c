@@ -132,7 +132,10 @@ void sleep_enter(uint64_t due_us, bool stuck)
     esp_err_t e = esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_BUTTON, s_await_release ? ESP_GPIO_WAKEUP_GPIO_HIGH : ESP_GPIO_WAKEUP_GPIO_LOW);
     if (e && !wake_us) wake_us = now + 3600 * 1000000ull;            // never sleep without any way to wake up
     esp_err_t t = ESP_OK;
-    if (wake_us) t = esp_sleep_enable_timer_wakeup(wake_us > now ? timer_request_us(wake_us - now, rtc_clk_cal(RTC_CAL_RTC_MUX, 256), s_info.cal_cold) + 1000 : 1000);
+    if (wake_us) {
+        uint64_t us = wake_us > now ? timer_request_us(wake_us - now, rtc_clk_cal(RTC_CAL_RTC_MUX, 256), s_info.cal_cold) + 1000 : 0;
+        t = esp_sleep_enable_timer_wakeup(us > 20000 ? us : 20000);  // never so short that it is over before the sleep begins
+    }
     s_info.wake_ok = !e && !t;
     epd_pins_sleep();
     memmove(&s_info.log[1], &s_info.log[0], sizeof s_info.log - sizeof s_info.log[0]);
@@ -141,6 +144,7 @@ void sleep_enter(uint64_t due_us, bool stuck)
     esp_set_deep_sleep_wake_stub(&wake_stub);
     s_slept_ticks = rtc_time_get();
     if (e && t) esp_restart();
-    esp_deep_sleep_try_to_start();
-    esp_restart();                    // the chip refused to sleep: start afresh instead of staying awake
+    // Not esp_deep_sleep_try_to_start: that refuses when the button moves at this very moment. This one sleeps, wakes up at once
+    // for that reason, and so neither the press nor the plan of the next picture change gets lost.
+    esp_deep_sleep_start();
 }
