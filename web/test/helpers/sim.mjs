@@ -181,11 +181,13 @@ export function give_up(flash) { const f = flash.b, r = active(f), o = r && look
 function goesOn(flash, p, mac) {
   const f = flash.b; if (!ours(p) || !p.works) return; const trial = onTrial(f, p); if (trial && keeps(f, p, mac)) p.confirm(); if (own(f, p.slot)?.state === 2) return; p.works = false; if (trial) { p.gave = true; give_up(flash); } else p.safe = true;
 }
+/** The original starts: if no page of its settings is in order, ESP-IDF's NVS makes the first one anew (nvs_pagemanager.cpp, load). So whatever a cut has left there, it can go on. */
+function original(f) { for (let o = 0x9000; o < 0x49000; o += S) if (f.readUInt32LE(o + 28) === idfcrc(f.subarray(o + 4, o + 28))) return; nvs(null).copy(f, 0x9000, 0, S); }
 /** The frame starts, and runs until something stays: like outcome(), but for good. What a program of ours does as soon as it is confirmed is done: its settings in its own format, its first list. -> the program that works, or the one that is in its safe mode; or null */
 export function run(flash, mac = MAC) {
   const f = flash.b;
   for (let i = 0; i < 5; i++) {
-    const p = start(flash); if (!p) return null; const trial = onTrial(f, p), n = trial && noteOf(f, p.slot, mac); goesOn(flash, p, mac); if (p.safe) return p; if (!p.works) { if (ours(p)) continue; return null; } if (!ours(p)) return p;
+    const p = start(flash); if (!p) return null; const trial = onTrial(f, p), n = trial && noteOf(f, p.slot, mac); goesOn(flash, p, mac); if (p.safe) return p; if (!p.works) { if (ours(p)) continue; return null; } if (!ours(p)) { original(f); return p; }
     if (release(p.version) >= 1004 && trial) {
       const now = witnessed(f, n) ? { gen: 1, photos: 2, settings: n.settings } : settingsOf(f); if (now.photos === 1) { writeList(f, 1); now.photos = 2; now.gen++; }
       for (let i = 0; i < 3; i++) settingsRecord(now.gen, now.photos, now.settings).copy(f, CFG + i * S);
