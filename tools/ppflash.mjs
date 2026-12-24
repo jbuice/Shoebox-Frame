@@ -19,7 +19,8 @@ The program on the frame is asked first: it has to hold still, and to say whethe
   --still            the frame says nothing (the original software, or a program that does not work), and you have seen that its picture stands still. Without this it is not restarted
   --stay             hold the frame in the loader at the end
   --app FILE         another program than fw/prebuilt/ (bench builds)
-  --vouched          nothing on the frame says any more which copy belongs to it, and you are sure that it is this one
+  --vouched          nothing on the frame says any more which copy belongs to it, and you are sure that it is this one. Or its note names another copy of this frame, and that file is lost:
+                     then an older one will do, for restore-stock and rescue only
   --untried-loader   go on although nobody has tried our software with the start program of this frame yet
   --wait SECONDS     bench: hold the frame for so long before the end, as a page does that waits for its person; then it has to be in its loader still
   --limit SECONDS    bench: how long a frame stays in its loader when nobody asks it anything (720); then it starts by itself
