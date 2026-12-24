@@ -4,6 +4,8 @@ Logs of the tests. The folder `fix4/` belongs to version 1.4. [fix4/MANIFEST.md]
 `tools/evidence.py` writes that list and checks it; every log begins and ends with the same block, so that it can speak for itself. "Frame: real" is the test frame, on the cable of a computer. "Frame: simulated" is the whole program on a
 simulated board (`fw/test/board`), or the installer on a simulated chip (`web/test/helpers/sim.mjs`). A log says only what is in it: a test on the simulated board is no test of the real frame.
 
+`measured/` has something else: what the design depends on and no data sheet says clearly enough, measured once on the test frame ([measured/README.md](measured/README.md)). Those logs belong to no version.
+
 The working repository of the project also has the logs of the older versions: `fix3/` (1.3.0), `fix2/` (1.2.0), `fix1/` (1.1.0), and 1.0.0 directly in this folder. In a public copy they are left out: nobody should use those versions.
 
 ## What has been taken out of the logs
