@@ -36,15 +36,17 @@ export function firstSettings() {
   const s = blank(SECTOR), b = s.subarray(0, 20 + LEN).fill(0), v = view(b); v.setUint32(0, PAST, true); v.setUint32(4, RECORD, true); v.setUint32(8, 1, true); v.setUint16(12, LEN, true);
   b.set(settingsBytes(FIRST), 16); b[16 + 104] = 1; v.setUint32(16 + LEN, crc32(b.subarray(0, 16 + LEN)), true); return s;
 }
-/** The record in one sector: { gen, used: has there ever been a list of photos, bytes }, or null. */
+/** The record in one sector: { gen, used: has there ever been a list of photos, bytes, mark: where these settings come from }, or null. */
 function copyIn(s) {
-  const end = 16 + (u32(s, 12) & 0xFFFF); if (u32(s, 0) !== PAST || u32(s, 4) !== RECORD || !u32(s, 8) || end < 16 + LEN || end > SECTOR - 4 || crc32(s.subarray(0, end)) !== u32(s, end)) return null;
-  return { gen: u32(s, 8), used: s[16 + 104] !== 1, bytes: s.slice(16, 16 + LEN).join() };
+  const end = 16 + (u32(s, 12) & 0xFFFF); if (u32(s, 0) !== PAST || u32(s, 4) !== RECORD || !u32(s, 8) || end < 16 + LEN || end > SECTOR - 260 || crc32(s.subarray(0, end)) !== u32(s, end)) return null;
+  return { gen: u32(s, 8), used: s[16 + 104] !== 1, bytes: s.slice(16, 16 + LEN).join(), mark: s.slice(16 + 128, 16 + 136).join() };
 }
 const sectors = area => [0, 1, 2].map(i => area.subarray(i * SECTOR, (i + 1) * SECTOR));
-/** The settings in force in the present format: two of three copies have to be good, and not contradict each other. -> { gen, used } or null: nobody knows. */
+/** The settings in force in the present format, by the rule of the frame (in_force in fw/main/three_core.c): two of three copies have to be good and have the same mark, and the newest of these must not contradict each other. One with another
+ *  mark is from before a reset, or from an earlier trial, and says nothing. -> { gen, used } or null: nobody knows. */
 export function settingsIn(area) {
-  const good = sectors(area).map(copyIn).filter(Boolean).sort((a, b) => b.gen - a.gen); return good.length < 2 || (good[0].gen === good[1].gen && good[0].bytes !== good[1].bytes) ? null : good[0];
+  const good = sectors(area).map(copyIn).filter(Boolean), kin = (a, b) => a !== b && a.mark === b.mark, top = good.filter(a => good.some(b => kin(a, b))).sort((a, b) => b.gen - a.gen)[0];
+  return !top || good.some(b => kin(top, b) && b.gen === top.gen && b.bytes !== top.bytes) ? null : top;
 }
 /** ESP-IDF's format, which versions 1.2 and 1.3 use: is this sector in use? Only with a right header and one of three states. */
 const inUse = s => [0xFFFFFFFE, 0xFFFFFFFC, 0xFFFFFFF8].includes(u32(s, 0)) && crc32(s.subarray(4, 28), 0xFFFFFFFF) === u32(s, 28);

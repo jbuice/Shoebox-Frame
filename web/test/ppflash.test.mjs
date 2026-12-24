@@ -53,7 +53,11 @@ test('ppflash.mjs on a simulated frame', { concurrency: 3 }, async t => {
   });
   part('a first installation that does not work: one try, then the original software by itself', async () => {
     const f = frame('bad', image), copy = copyOf('bad'); ok(await f.run('install', copy, '--app', C, '--still', '--stay'), /^written, checked and selected: dead 3/m); const { out } = ok(await f.run('bootlog', '1'), /^USB and loader reachable/m); assert.deepEqual([...out.matchAll(/Project name: +(\w+)/g)].map(m => m[1]), ['picpak_family', 'PicPak']); assert.ok(f.waits);
-    assert.deepEqual(json(ok(await f.run('info', '--stay'))).situation, { state: 'gave-up', actions: ['restore', 'install'] }); ok(await f.run('restore-stock', copy)); assert.ok(f.b.equals(image));
+    assert.deepEqual(json(ok(await f.run('info', '--stay'))).situation, { state: 'gave-up', actions: ['restore', 'install', 'repair'] });
+    // nobody finds the copy: another version of ours goes into its own half once more, and the original beside it is not touched. And later once more, when that one does nothing any more
+    const mine = () => assert.ok(half(f.b, 0).equals(half(image, 0))), again = async (...how) => { ok(await f.run('repair', '--app', A, ...how), /^written, checked and selected: 1\.4\.0 a [0-9a-f]{9} in half 1/m); mine(); assert.equal(runs(f.b), 'picpak_family 1.4.0 a'); };
+    await again(); await no(f, ['repair', '--app', A], /has just answered.*use the update/); f.change(b => { half(b, 1).fill(0xFF, 0, NOTE); readFileSync(C).copy(b, SLOTS[1]); }); await no(f, ['repair', '--app', A, '--still', '--stay'], /only for a frame that does not start any more/); await again('--dead');
+    ok(await f.run('restore-stock', copy)); assert.ok(f.b.equals(image));
   });
   // M1, the review's case: the program that does not work has a record that says it does, and the one that works has not
   part('a frame that does nothing: no command goes on without somebody who has seen it, and then the rescue', async () => {

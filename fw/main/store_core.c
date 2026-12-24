@@ -197,6 +197,7 @@ static struct {
     uint16_t hangs;                              // sectors that read differently each time
     bool unsteady;                               // another one has done so, too, but not every time
     bool trace;                                  // there is something of a list, and more than the beginning of a first one
+    uint8_t bad;                                 // pairs that are out of use, as the newest record says
 } R;
 enum { NONE = -1, HANGS = -2, ERROR = -3 };
 
@@ -435,6 +436,7 @@ static void drop_relics(store_t *s)
     s->relic = 0;
 }
 
+static bool left_behind(store_t *s, uint8_t among);                // an old list: see below
 static void leave_out(store_t *s, int pair)
 {
     s->bad |= (uint8_t)(1u << pair);
@@ -480,12 +482,15 @@ static st_err_t write_index(store_t *s)
         left = good_pairs(s);
         seq++;
     }
+    const bool all = s->fill;
     s->wipe = s_rec.v4.wipe;
     s->base = 0;
     s->asked = true;
     s->fill = s->renew = s->stale = false;
     if (s->relic) drop_relics(s);
-    return ST_OK;
+    if (!all || !s->bad) return ST_OK;
+    for (int i = 0; i < ST_INDEX_SECTORS; i++) if (s->bad >> i / 2 & 1) look_at(s, i);
+    return left_behind(s, s->bad) ? broken(s, ST_ERR_FLASH) : ST_OK;
 }
 
 // ---- what the ring says ----
@@ -529,27 +534,51 @@ static bool holds(const store_t *s, int pair, uint32_t from, uint32_t to)       
     return false;
 }
 
-// s_rec holds the newest valid record. Was there ever a newer one? It would have been written over the oldest one. Unless that pair was not taking records any more, and was left out from
-// then on: the records that say so are newer, too, and may be the ones that cannot be seen now, while the pairs that are out of use still show the old ones. Then more than one is silent
+// s_rec holds a valid record, the one of sector i. Was there ever a newer one? It would have been written over the oldest one. Unless that pair was not taking records any more, and was left out
+// from then on: the records that say so are newer, too, and may be the ones that cannot be seen now, while the pairs that are out of use still show the old ones. Then more than one is silent.
+// Of two both have to speak: otherwise one single sector that keeps for good what it holds could prove an old list
+static bool proves_itself(store_t *s, int i)
+{
+    const index_rec_t *r = &s_rec.v4;
+    const uint32_t g = R.number[i];
+    const bool filled = r->flags & F_FILL;       // all pairs hold this one, or are going to: the first of them is the next to be written over
+    s->bad = r->bad;
+    s->base = filled ? r->base : 0;
+    if (good_pairs(s) < 2 || r->from >= PAIRS || (s->bad >> r->from & 1)) return false;
+    return (filled ? holds(s, r->from, g, g) : holds(s, next_pair(s, i / 2), 1, g - 1)) && silent_pairs(s, g, 0) <= (good_pairs(s) > 2);
+}
+
+// Is there an older list in the pairs that are out of use, and would it prove itself if nothing newer could be seen? Pairs that are left out one by one never hold one: at least two of those
+// that it needs have got newer records. But a new list asks all pairs again, and may have got into others than the old one is in (see new_list). Then nothing may be answered yet: those of the
+// old one are in use again, and the next record goes into all pairs. among: pairs that are out of use, and the others have got a newer record since
+static bool left_behind(store_t *s, uint8_t among)
+{
+    const uint8_t bad = s->bad;
+    const uint32_t base = s->base;
+    uint8_t old = 0;
+    for (int i = 0; i < ST_INDEX_SECTORS && !old; i++)
+        if ((among >> i / 2 & 1) && R.format[i] == V4 && fetch(s, i) && proves_itself(s, i)) old = among & (uint8_t)~s->bad;
+    s->bad = bad & (uint8_t)~old;
+    s->base = base;
+    for (int i = 0; i < ST_INDEX_SECTORS; i++) if (old >> i / 2 & 1) s->relic &= (uint16_t)~(1u << i);
+    if (old) s->fill = true;
+    return old;
+}
+
+// The same for the newest valid record of all, in sector `best`: the list that counts. And what has to be put right in the ring
 static st_err_t ring_in_order(store_t *s, int best)
 {
     const index_rec_t *r = &s_rec.v4;
-    uint32_t g = s->index_seq;
-    int p = best / 2, oldest;
-    bool ok, filled = r->flags & F_FILL;
+    const uint32_t g = s->index_seq;
+    const bool filled = r->flags & F_FILL;
+    int p = best / 2;
     uint8_t reached = 0xFF;                      // pairs that a filling has got to before it was cut off
-    if (good_pairs(s) < 2 || r->from >= PAIRS || (s->bad >> r->from & 1)) return ST_ERR_LOST;
-    s->base = filled ? r->base : 0;
-    if (filled) {                                // all pairs hold this one, or are going to: the first of them is the next to be written over
-        oldest = r->from;
-        ok = holds(s, oldest, g, g);
+    if (!proves_itself(s, best)) return ST_ERR_LOST;
+    const int oldest = filled ? r->from : next_pair(s, p);
+    if (filled) {
         reached = (uint8_t)(1u << oldest);
         for (p = oldest; next_pair(s, p) != oldest && holds(s, next_pair(s, p), g, g);) { p = next_pair(s, p); reached |= (uint8_t)(1u << p); }
-    } else {
-        oldest = next_pair(s, p);
-        ok = holds(s, oldest, 1, g - 1);
     }
-    if (!ok || silent_pairs(s, g, 0) > 1) return ST_ERR_LOST;
     s->asked = next_pair(s, p) == oldest;
     s->index_sector = 2 * p + (s->sick >> 2 * p & 1);
     s->good = best;
@@ -1011,7 +1040,7 @@ static st_err_t find_list(store_t *s)
     if (best >= 0) {
         const index_rec_t *r = &s_rec.v4;
         s->index_seq = R.number[best];
-        s->bad = r->bad;
+        s->bad = R.bad = r->bad;
         old = newest(s, V3);
         for (int i = 0; i < ST_INDEX_SECTORS; i++) if ((s->bad >> i / 2 & 1) && R.format[i] >= 0 && !(s_dropped >> i & 1)) s->relic |= (uint16_t)(1u << i);
         // Records of version 1.2 beside it: the filling has not got there yet. Or else that version has been at work since, and only its record can count.
@@ -1040,6 +1069,7 @@ static st_err_t mount(store_t *s)
 {
     look_at_ring(s);
     st_err_t e = find_list(s);
+    if (!e) left_behind(s, R.bad);
     // After a power failure nobody knows how many records have been tried since the newest one. If any of them could still be there, the next number is far above
     if (!e && s_number < s->index_seq) s_number = s->index_seq + (st_settled(s) ? 0 : 1000);
     if (e != ST_ERR_LOST) return e;

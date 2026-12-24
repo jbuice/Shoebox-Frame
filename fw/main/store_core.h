@@ -13,7 +13,8 @@
 // noticed (ST_ERR_LOST), because the pair after the newest generation always holds an older record, unless something newer was there. A power cut cannot
 // look like that: of those two sectors the second one is erased only when the first one holds the new record. Each record says at both ends which generation
 // it is, so also a damaged one can prove that it is an old one. After a loss nothing is listed or changed until the owner has everything deleted
-// (st_start_over).
+// (st_start_over). The new list may then get into other pairs than the old one is in. As long as that one would prove itself without the new one, nothing is
+// reported as done, and each new record tries to get into its pairs as well.
 //
 // So every sector has to prove what it holds. One that does not may be harmless now, and later cost all photos, or bring a change to life that was reported as failed:
 // its record could not be read back then, but can be read again one day. That is looked at with every start, and put right with a new record (st_settle), in all

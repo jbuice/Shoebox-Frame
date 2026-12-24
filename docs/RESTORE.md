@@ -54,6 +54,8 @@ stands still: its panel must not be interrupted while it draws. In the loader th
 That something is *not* there proves nothing at first: a memory chip that does not answer for a moment reads as blank, without any error, and even its checksum is wrong in the same way. So whatever follows from a gap is looked at
 twice, some seconds apart and with the memory attached anew. As long as the two do not agree, nothing is recommended that takes anything off the frame.
 
+`repair` among the possibilities means that Shoebox could be written once more without the copy: see [Without the copy](#without-the-copy).
+
 ## In which order it writes
 **A program** goes into the half that does not run: its note (the last sector of that half; `DESIGN.md`, section 4), then its first sector is erased, then everything behind that is written, then the start record that names this half,
 and last its first sector. Without that one nothing can start there, whatever a power cut has left of the record. After every start record both are read back, and the installer works out by the loader's own rules which
@@ -61,6 +63,7 @@ program will start now. Only then does it go on.
 
 **Installing:** all 16 MiB are compared with the copy; then the note with its checksum, our settings (three times, and with them that there is no list of photos yet) and our program are written. The loader gives it one try. If it does not confirm
 itself within ten seconds, or crashes, the original starts again by itself, still in the other half.
+When an installation is begun again, or Shoebox is written once more without the copy, what is left of a list of our photos is erased before the settings.
 
 **The first update** goes over the original program. From then on the owner's file is the only one there is. So the installer page checks it once more before that, and the photo page does not do this update at all.
 
@@ -74,6 +77,7 @@ another one; the start records and the other half as in the copy; a comparison o
 | Going back, until the original program is complete | it still starts our software, but its photos are gone | go on with the same copy |
 | Going back, after that | it starts the original software | go on with the same copy |
 | The rescue | perhaps nothing | the same again, with the same copy |
+| Shoebox once more | it starts its original software, or Shoebox if all of it is there | the same again |
 
 "Written" is not the same as "works". The page says that an installation or an update has succeeded only after the frame has said so itself. The command line tool ends earlier: it says what is written and
 selected, and `python3 tools/picpak.py info` or `ppflash.mjs bootlog` shows what has become of it. After going back only a person can see whether the original software works: it does not talk to a computer.
@@ -107,6 +111,7 @@ INSTALL.md says what everybody can try; this is what is behind it. The code is i
 | `other-half` | the photo page may only write over a Shoebox, and in the half that is not running there is something else, mostly the original program | the installer page (`ppflash.mjs update COPY.bin`): it checks the copy first |
 | `busy` | the frame draws or erases, or wants to change its picture and cannot; or a job took so long that the frame has gone on with its own work | wait until its picture stands still, then the same again. If it stays like this, the photo page says why |
 | `mute` | the frame has been started, and the page has heard nothing from it | press its button, take another cable or socket, close the photo page. Somebody has to look whether the frame works |
+| `no-repair` | Shoebox can only be written once more without the copy if the complete original is in one half and ours is in the other | look for the copy: here it is the only way |
 | `write`, `cable` | what was read back is not what was written, or something got lost on the way | another cable, another socket, then the same again |
 | `gone`, `in-use`, `not-a-frame`, `wrong-frame` | unplugged, or the computer was asleep; another window or program has it open; something else has the same name in the list; another frame than the one from before | what the message says |
 | `internal` | a mistake in the page itself | try again. If it comes back, it belongs into a report, with the notes of the page |
@@ -127,6 +132,16 @@ installer, awake, and nothing in it would end that by itself: so do not leave it
 **A frame that a page has left in its loader** (the page was closed, the cable came out, the computer went to sleep) starts by itself after 12 minutes: whatever takes a frame into its loader, a page or
 `ppflash.mjs`, sets the chip's own watchdog for that, and sets it back as long as it is there. The next connection takes the frame as it finds it, waiting or started.
 
+## Without the copy
+Nothing can bring the original state back without it. But until the first update the original program is still complete in the other half, and then Shoebox can be written once more, into its own half. The page offers this when a frame does
+nothing any more and somebody says that the copy cannot be found; `ppflash.mjs repair` does the same (`--dead`: Shoebox would still start, and you have seen that the frame does nothing).
+- It needs no copy because it does not write to the original. That starts whenever Shoebox does not, also if the power fails in between.
+- It refuses if not both are certain: a complete original program in one half, and Shoebox, or what is left of it, in the other one.
+- Then it goes on like a first installation: settings as on a new frame, no photos, one try. The note that names the copy stays, so the old copy still is the one that counts.
+- Should the original have to start some day, it finds the remains of our photos where its own pictures were. Only going back with the copy puts that right.
+
+After an update there is no original on the frame any more. Then one on which nothing starts needs the copy.
+
 ## From the command line
 `ppflash.mjs` opens only the one frame that the file `test-frame.local` names (`DEVELOPER.md`, section *The test frame*), and it has no command that writes or erases an arbitrary place.
 ```
@@ -138,6 +153,7 @@ node tools/ppflash.mjs backup before.bin --stay   before a rescue: everything as
 node tools/ppflash.mjs bootlog 5                  what really starts: "Loaded app from partition at offset 0x50000" is half 0, 0x1d0000 is half 1. The same again and again with "rst:" in between: it crashes
 node tools/ppflash.mjs run                        let it run, and look at it
 node tools/ppflash.mjs rescue COPY.bin --dead     nothing on it works, and somebody has seen that
+node tools/ppflash.mjs repair --dead              the same, but the copy is lost: Shoebox once more, next to the original that is still there
 ```
 The tool asks the program on the frame first. If that says nothing, it does nothing until you have looked: with `--still` you say that the picture on the frame stands still. `--vouched` and `--untried-loader` are the answers to `vouch` and `loader`.
 
@@ -163,4 +179,4 @@ Whatever was in the other half before is gone then. If that was the original pro
 | 0x4C000–0x4EFFF our settings (unused by the original software) | written: the usual values, and that there is no list of photos yet | untouched by the installer |
 | 0x4F000 note: checksum and address of the copy | written | untouched |
 | 0x50000 and 0x1D0000 programs, each with a note of its own at the end of its half | only the half that is not running; the original program stays in the other | only the half that is not running |
-| 0x350000–0xFFFFFF photos | untouched by the installer. The original software keeps its photos in the same area, so they are lost as soon as ours is used | untouched |
+| 0x350000–0xFFFFFF photos | untouched by the installer, unless a list of our photos from before is there: then its 64 KiB (0x350000–0x35FFFF) are erased. The original software keeps its photos in the same area, so they are lost as soon as ours is used | untouched |
