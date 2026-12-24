@@ -21,7 +21,7 @@ That file is the only way back to the original software. Nobody else has it, and
 | **Your frame, charged** | If nobody has used it for a while, charge it for two hours first. |
 | **A USB cable that carries data** | Many cables can only charge. In step 4 you see whether yours is right. |
 | **A second place for the copy** | A USB stick. Or another computer, or a folder in your cloud. |
-| **Half an hour** | The page itself works for about five minutes. The rest is reading, plugging and saving. |
+| **Half an hour** | The page itself works for about seven minutes. The rest is reading, plugging and saving. |
 | **Two files** | [install.html](../../../releases/latest/download/install.html) and [picpak.html](../../../releases/latest/download/picpak.html), from the [latest release](../../../releases/latest). Put both into the same folder, for example *Documents*. Nothing is installed on your computer. |
 
 ## The copy
@@ -75,7 +75,7 @@ Has your computer only one USB socket? Then you may unplug the frame for this. P
 Another computer is fine as well, or a cloud folder. But be careful with OneDrive: on many computers the folder *Documents* is in OneDrive already, and then both are the same place.
 
 **9. "Install Shoebox now?"** This is the last question. Up to here your frame is as it was. Click "Install Shoebox", and leave everything plugged in.
-It takes about one minute. Then the frame starts, checks itself, and reports to the page.
+It takes two to three minutes. Then the frame starts, checks itself, and reports to the page.
 
 ![Do not unplug the frame](screenshots/install_07_work.png)
 
@@ -262,7 +262,8 @@ reason, and this page cannot help.
 
 - **With simulated frames:** all of the page, from the first screen to the last, by a simulated person who only does what is on the screen. That includes nearly every line of the tables above. The cable was pulled out, the battery taken
   away and the window closed at every screen, in the middle of the writing, and at random moments. Each time a newly opened page had to lead to a frame that works, and the original software had to be on the frame or in the file.
-- **On a real frame** (one, its original software was V1.1.21): the update from 1.3.0 to 1.4.0 with this page, with seven photos on the frame. It took 18 seconds. Photos, order and settings were the same afterwards. A program clicked there, not a person.
+- **On a real frame** (one, its original software was V1.1.21), with this page and version 1.4.0: the update from 1.3.0 with seven photos on the frame (half a minute; photos, order and settings were the same afterwards), going back to the
+  original software (four and a half minutes), and a first installation from the original software with a new copy (about seven minutes). A program clicked there, not a person.
 - **Not yet:** this page by hand on Windows; step 3 with the button held down, on a frame that has its original software; any other frame, and any other version of the original software.
 
 ## Privacy

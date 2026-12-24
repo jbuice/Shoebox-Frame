@@ -251,7 +251,7 @@ const DO = {
   async install() {
     step(1); if (here.state === 'original') await makeCopy(); else await findCopy();
     step(2); await knownStart(); await sure('sure', { reserve: here.loader.known ? 'If Shoebox does not start properly, the frame goes back to it by itself.' : 'If Shoebox does not start properly, perhaps the frame does not go back to it by itself. Then this page brings it back, with your copy.' }); const read = await keep(); if (frame.gone) throw GONE();
-    task.want = await onFrame('Installing Shoebox…', 'First this page compares the frame with your copy, then it writes Shoebox.' + read, 1, p => frame.install(task.copy.image, p, { loader: task.loader }));
+    task.want = await onFrame('Installing Shoebox…', 'First this page compares the frame with your copy, then it writes Shoebox.' + read, 3, p => frame.install(task.copy.image, p, { loader: task.loader }));
     const info = await listen('Shoebox starts for the first time…', FIRST); if (info) await finished(info);
   },
   async update() {
