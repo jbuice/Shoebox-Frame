@@ -18,7 +18,7 @@ fw/build.sh compare                 two more clean builds in other folders must 
 tools/make_notices.py               licenses/NOTICES.txt again; needed whenever fw/prebuilt/ changes
 cd web && npm ci && npm run build   web/picpak.html
 tests/all.sh FOLDER                 everything below, three at a time, each with a log in FOLDER
-web/test/run.sh                     all unit tests of the page, the installer with a cut at every flash step
+web/test/run.sh                     all unit tests of the page, the installer with a cut at every flash step; the page file is the same, byte for byte, in whatever folder it is built
 web/test/browser/run.sh             page in Chromium with simulated frames, no hardware. `chance.mjs` (SEEDS=11,12): somebody who clicks at random; `clicks.mjs`: what that has found;
                                     `jobs.mjs` (SEEDS=21,22): one job after the other on the Software page, two frames, and everything goes wrong that can
 fw/test/run.sh                      host tests of the firmware, with address and undefined-behaviour checks
