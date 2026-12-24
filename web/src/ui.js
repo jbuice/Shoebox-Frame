@@ -20,8 +20,8 @@ const byFrame = key => {
   let mem = {}; const all = () => { try { mem = { ...mem, ...JSON.parse(store.get(key, '{}')) }; } catch { /* nothing that can be read */ } return mem; };
   return { get: m => all()[m], set(m, v) { if (all()[m] === v) return; mem[m] = v; store.set(key, JSON.stringify(Object.fromEntries(Object.entries(mem).slice(-50)))); } };
 };
-/** The frames that an update from here has left in their loader, as far as anybody knows. There they wait for a computer, and that empties their battery. */
-const waiting = { all: () => store.get('loader', '').split(' ').filter(Boolean), set(mac, on) { store.set('loader', [...waiting.all().filter(m => m !== mac), ...(on ? [mac] : [])].join(' ')); showNotice(); } };
+/** The frames that an update from here has left in their loader, as far as anybody knows. They start by themselves after 12 minutes (flasher.js). Until then only those that are noted here may be told to start at once: any other one waits for the installer page. */
+const waiting = { all: () => store.get('loader', '').split(' ').filter(Boolean), set(mac, on) { store.set('loader', [...waiting.all().filter(m => m !== mac), ...(on ? [mac] : [])].join(' ')); } };
 const data = id => Uint8Array.from(atob($('#' + id).textContent.trim()), c => c.charCodeAt(0));
 
 // ---------- messages ----------
@@ -50,22 +50,13 @@ function hush() { said = null; closed = complaints(); showNotice(); }
 function showNotice() {
   const n = $('#notice'), now = complaints(); closed = closed.filter(t => now.includes(t)); if (said?.old && !now.length) said = null; n.hidden = !said && now.every(t => closed.includes(t));
   $('#complaints').replaceChildren(...(n.hidden ? now : []).map(t => para(t, 'notice bad')));      // closed on top, but still true
-  showLeft(); if (n.hidden) return; const own = said ? [said.text, said.link].filter(Boolean).join(' ') : '', good = own && !said.bad && !said.link; n.classList.toggle('bad', now.length > 0 || !good);
+  if (n.hidden) return; const own = said ? [said.text, said.link].filter(Boolean).join(' ') : '', good = own && !said.bad && !said.link; n.classList.toggle('bad', now.length > 0 || !good);
   const more = now.filter(t => !own.includes(t)), text = [own, good && now.length && 'But there is a problem:', ...more, good && frame.client && low(frame.info)].filter(Boolean).join(' ');
-  if (text !== written) { write(n.firstElementChild, written = text); showLeft(); }
+  if (text !== written) write(n.firstElementChild, written = text);
 }
 $('#notice button').onclick = hush;
-/** The frames that nobody has in hand and that go on emptying their battery, whatever else is being done here. So this has a line of its own, which no other message replaces. */
-const left = () => waiting.all().filter(m => ![atWork, reserved].includes(m)); let named = [], leftRead = [];      // the frames in the line, and those of them with which it was closed
-function showLeft(l = left()) {
-  if (said?.link) l = l.filter(m => m !== said.of);         // the message on top says already what to do with it
-  const n = $('#left'), many = l.length > 1; named = l; leftRead = leftRead.filter(m => l.includes(m)); n.hidden = l.every(m => leftRead.includes(m));
-  n.firstElementChild.textContent = `The frame${many ? 's' : ''} ${l.map(called).join(' and ')} ${many ? 'were' : 'was'} last seen waiting for the computer, and this empties ${many ? 'their batteries. Plug one of them' : 'its battery. Plug it'} in and click "Connect frame".`;
-}
-$('#left button').onclick = () => { leftRead = named; showLeft(); };
-addEventListener('storage', () => showLeft(left().filter(m => named.includes(m))));      // another window has started one of them again. One that is new there may be in its hands
 const UNSURE = 'The frame cannot read one of its photos, so it cannot say whether the photos marked here are on it already. They were not sent. Wait a minute, then click "Send" again. If this message comes back, open "On the frame", delete the photo that is marked as damaged there, and click "Send" again.';
-const WAITING = 'The frame may still be waiting for the computer, and that empties its battery. Plug it in again and click "Connect frame".';
+const WAITING = 'The frame may still be waiting for the computer. It should go on by itself within a quarter of an hour, and it does so at once if you plug it in again and click "Connect frame".';
 /** Why there is no update, in the words of this page, by `code` or `half` (flasher.js, approach.js). For all others their own words will do. */
 const STOPS = {
   busy: 'The frame is still drawing, or it cannot finish its picture. Please try again in a few minutes.',
@@ -362,7 +353,6 @@ async function sure(c, answer = c?.info()) {
   try { return learn(c, await answer); } catch (e) { if (e instanceof BadAnswer && frame.client === c) await drop(); throw e; }
 }
 let reserved = null;      // while this frame starts again after an update, no other one may connect
-let atWork = null;        // the frame that is being updated
 function showStatus() {
   const i = frame.info, on = !!frame.client, now = on && frame.sure, ok = now && works(i), free = !sending && !flashing; $('#dot').className = on ? (!now || i.battery_low || troubles(i).length ? 'low' : 'on') : '';
   $('#status-text').textContent = !on ? (connecting ? 'Connecting…' : 'Not connected') : !now ? 'Waiting for the answer of the frame…'
@@ -594,21 +584,21 @@ function offer(i) {
   return [both, true];
 }
 function showSoftware() {
-  showLeft(); if (flashing) return; const i = frame.client && frame.sure ? frame.info : null, [text, yes] = restarting ? ['The frame is starting again…'] : i ? offer(i) : ['Connect the frame to see which version of Shoebox it has.'];
+  if (flashing) return; const i = frame.client && frame.sure ? frame.info : null, [text, yes] = restarting ? ['The frame is starting again…'] : i ? offer(i) : ['Connect the frame to see which version of Shoebox it has.'];
   write($('#sw-state'), text); $('#sw-ours').hidden = !yes; $('#sw-update').disabled = sending;
 }
 /** The update. Into the loader it goes by one way only (approach.js): the frame itself has to say that it draws nothing and waits for that. If it says anything else, or nothing, the job ends there, and nothing has been done to the frame. */
 $('#sw-update').onclick = guard(async () => {
   const c = live(), was = await sure(c), { mac } = was, { port } = frame.link; if (sending || flashing || !offer(was)[1]) return;
   const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }; let f = null, error = null, told = true;
-  hush(); run++; clicks++; flashing = true; atWork = mac; $('#sw-update').disabled = true; box.hidden = false; bar.value = 0; step('Waiting until the frame has nothing to do…'); showStatus();
+  hush(); run++; clicks++; flashing = true; $('#sw-update').disabled = true; box.hidden = false; bar.value = 0; step('Waiting until the frame has nothing to do…'); showStatus();
   try {
     await changing; const running = await hold(c, { busy: () => step('The frame is still drawing. Please wait a moment…') }); try { mayUpdate(running); } catch (e) { await release(c); throw e; } u.was = running.info; await drop();      // the last thing it has said: what was clicked before the update is in it
     f = new Flasher(port, pkg, t => console.debug(t)); f.met = m => waiting.set(m, true);         // at once: the cable may come out any moment from now on
     step('Looking at the frame…'); await f.open({ expect: mac, running }).catch(e => { told = !e.waiting; throw e; });
     try { step('Writing the new version…'); u.want = await f.update(p => { bar.value = p; }); u.whole = true; } finally { told = await f.finish().catch(() => false) !== false; }
   } catch (e) { error = e; }
-  parked = !told; flashing = false; atWork = null; box.hidden = true; showStatus();
+  parked = !told; flashing = false; box.hidden = true; showStatus();
   if (!f) { refresh(); throw offline(error) ? error : new Error(`${plain(error)} Nothing was changed.`); }
   // Has anything been written? Then only the frame can say which version it has now, also if the job was cut off: it may have been the very last step.
   if (f.changed) { undecided.set(mac, u); if (error) notice('The update was not finished.', true, { link: plain(error), of: mac }); outcome(await reconnect(mac, port, u.want), mac, u, error); return; }
