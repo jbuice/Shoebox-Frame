@@ -234,7 +234,7 @@ project should not be given away with a frame: `NEEDS_JT.md`, item 8.
 - If the settings memory takes nothing three times in a row, the frame does not try to write notes of its own there any more until its next restart. What the owner changes is still tried every time.
 - Settings from long ago can come back if three things meet: a sector that still holds them and takes neither writing nor erasing any more; a power failure in the very moment, some millionths of a second, in which new ones
   are put into force; and another one within a tenth of a second at the start after that. Seen only in a simulation that was made for it.
-- A start that ends within the first 6 thousandths of a second or so cannot be counted, because it ends before our program can note anything. With a battery so empty that every start breaks down at once the chip therefore tries again and again, until it
+- A start that ends before our program has noted it cannot be counted: in the chip's loader, or in about the first hundredth of a second after it (story `crash` begins at 12 ms). With a battery so empty that every start breaks down at once the chip therefore tries again and again, until it
   is charged. (A new version that crashes so early is given up by the loader after its first try.)
 - An upload whose answers all got lost is cleared up at the next "Send", also after the page was closed. If the browser keeps nothing (private window), the page compares the pictures instead; the same photo sent with
   another crop or other colours is another picture and is stored as one.
