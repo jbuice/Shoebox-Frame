@@ -52,7 +52,7 @@ spoilt deleted-stays show_core.c "1 48" "still on (its|the) screen" \
 spoilt planned-by-computer main.c "1 48" "another picture, but in" \
   'else if (P.every == PLAN_OPEN ||' 'else if ((P.every == PLAN_OPEN && host_now()) ||'
 spoilt count-believed guard.c "840 860" "again and again|does not sleep|in a day" \
-  'return s_ram >= 0 || s_noted;' 'return true;'
+  'return (s_ram >= 0 || s_noted) && !s_again;' 'return true;'
 jobs_done
 for name in "${names[@]}"; do
   if [ -s "$T/$name/life" ]; then printf '%-20s life %s: %s\n' "$name" "$(cat "$T/$name/life")" "$(head -1 "$T/$name/found" | sed 's/^REASON //; s/   \[.*//' | cut -c1-170)"
