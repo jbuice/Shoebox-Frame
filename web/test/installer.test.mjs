@@ -231,6 +231,28 @@ function moody(x, flash, d, reads) {
   x.sum = async (a, len) => { const b = wrong(a, len); return b ? createHash('md5').update(b).digest('hex') : sum(a, len); }; x.read = async (a, len) => { const b = wrong(a, len); return b ? new Uint8Array(b) : read(a, len); };
   return () => `0x${at.toString(16)}+${size} ${['blank', 'zeros', 'a small number', 'one bit'][kind]}, ${hits} times from question ${from} on`;
 }
+/** One single wrong answer: a chip that does not answer for a moment reads as blank, without any error (docs/DEVELOPER.md), or one bit is wrong. It is the same in its sum and in what it sends. `many`: so many in a row from question k on.
+ *  -> asked: how many questions there were; hit: where an answer was wrong */
+function slip(x, flash, k, kind, many = 1) {
+  const { sum, read } = x, seen = { asked: 0, hit: '' }, wrong = (o, n) => {
+    const i = seen.asked++; if (i < k || i >= k + many) return null; const was = flash.b.subarray(o, o + n), b = Buffer.from(was); if (kind === 'blank') b.fill(0xFF); else b[n >> 1] ^= 4; if (b.equals(was)) return null; seen.hit ||= `${kind}, question ${k}: 0x${o.toString(16)}+0x${n.toString(16)}`; return b; };
+  x.sum = async (o, n) => { const b = wrong(o, n); return b ? createHash('md5').update(b).digest('hex') : sum(o, n); }; x.read = async (o, n) => { const b = wrong(o, n); return b ? new Uint8Array(b) : read(o, n); }; return seen;
+}
+const ODD = ['blank', 'bit'];
+test('a wrong answer of the memory while the copy is made: it never gets into the copy, and the next try has a right one', async t => {
+  const image = constant(stockImage()), flash = new SimFlash(image), seen = { first: 0, second: 0 };
+  for (const kind of ODD) for (let k = 0, all = 1; k < all; k++) {
+    const x = await on(flash), odd = slip(x, flash, k, kind); let copy = null, tries = 0; while (!copy && tries++ < 3) try { copy = Buffer.from(await x.backup(quiet)); } catch (e) { assert.ok(e instanceof Stop && e.code === 'cable' && !e.changed, e.stack); }
+    assert.ok(copy, `${odd.hit}: three tries, and no copy`); assert.ok(copy.equals(image), `${odd.hit}: the copy is not what is on the frame`); assert.ok(tries < 3, odd.hit); if (odd.hit) seen[tries === 1 ? 'first' : 'second']++; if (tries === 1) all = Math.max(all, odd.asked);
+  }
+  t.diagnostic(JSON.stringify(seen)); assert.ok(seen.second > 5);
+});
+test('one MiB reads as blank as long as the copy is made: the comparison before the installation finds it, and nothing is written', async () => {
+  const image = constant(stockImage()), AT = SLOTS[0] & -0x100000, flash = new SimFlash(image), x = await on(flash), { sum, read } = x, gone = (o, n) => o < AT + 0x100000 && o + n > AT; x.sum = async (o, n) => (gone(o, n) ? createHash('md5').update(Buffer.alloc(n, 0xFF)).digest('hex') : sum(o, n)); x.read = async (o, n) => (gone(o, n) ? new Uint8Array(n).fill(0xFF) : read(o, n));
+  const copy = Buffer.from(await x.backup(quiet)); assert.ok(!copy.equals(image)); Object.assign(x, { sum, read }); assert.equal((await refused(flash, () => told(() => x.install(copy, quiet)), 'copy')).kind, 'damaged');       // its loader is not there: such a copy is none
+  const y = await on(flash), late = { sum: y.sum, read: y.read }, FAR = 0xF00000; y.sum = async (o, n) => (o === FAR ? createHash('md5').update(Buffer.alloc(n, 0xFF)).digest('hex') : late.sum(o, n)); const other = Buffer.from(await y.backup(quiet)); assert.ok(!other.equals(image)); Object.assign(y, late);
+  const e = await refused(flash, () => told(() => y.install(other, quiet)), 'copy', /not as it was when this copy was made/); assert.deepEqual([e.kind, e.first], ['changed', 'backup']);
+});
 const FALSE = +process.env.FALSE || (LONG ? 1000 : 100);
 for (const [what, [prepare, job, names, complete]] of Object.entries(WAYS)) test(`false readings for a while, during ${what}: a program that works can always start, and a second try completes`, async t => {
   const before = await prepare(), evidence = says(before), P = what.includes('photo page') || what.includes('1.3') ? C : what.startsWith('an update') ? B : A, reads = [], seen = { done: 0, stopped: 0 };
