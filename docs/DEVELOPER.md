@@ -161,6 +161,8 @@ Our program runs under the **original** loader and partition table, which are ne
 - **Every program gets into its half in the same order** (`load()`): its note; the first sector erased; the rest; the start record; the first sector last. Without that sector the loader finds no program there, whatever a power cut has left. So at every moment only
   something that is proven can start, or the new program, complete, for its one try.
 - **Which frame:** every job is bound to one address. It is read again on the open connection before every write of up to 1 MiB, and `write()` refuses everything outside of the areas that the job has named. Loader and table are in no such list.
+- **As long as a frame is in its loader** its panel is held in its reset (`_quiet`), and the chip's own watchdog is set to 12 minutes (`_leash`) and set back as long as the page is there, also while it only waits for somebody. So a frame that is left there starts by itself. Whatever asks the chip for
+  something goes through `_ask`: otherwise setting it back can come between a question and its answer.
 - **Success** is what the frame says afterwards: this address, the build just written, from the half just written, confirmed, not in safe mode, photos and settings in order. Everything else has its own message.
 
 ## Firmware
