@@ -448,10 +448,11 @@ function showSoftware() {
     : on ? (i.build === build ? `The frame has the newest software (version ${i.fw}).` : `The frame has version ${i.fw} (${i.build}). This page brings version ${manifest.version} (${build}).`) + (i.update && i.update !== 'confirmed' ? ' It has not finished checking it.' : '') : 'Plug in the frame, press its button once, then click "Check the frame". Checking changes nothing.';
 }
 /** Not in the middle of a drawing: the screen would stay under high voltage for as long as the frame is in its loader. A drawing takes about 20 seconds. A frame that does not end it, or
- *  does not answer any more, is taken as it is. */
+ *  does not answer any more, is taken as it is. It is asked first: it may have begun since its last answer, with its button for example. */
 async function drawn(step) {
-  for (const t0 = Date.now(); frame.client && (frame.info.busy || (frame.info.pending && Date.now() - t0 < 5000)) && Date.now() - t0 < 70000; await sleep(1000)) {
-    step('The frame is still drawing. Please wait a moment…'); try { await sure(frame.client); } catch (e) { console.warn(e); return; }
+  for (const t0 = Date.now(); frame.client && Date.now() - t0 < 70000; await sleep(1000)) {
+    try { await sure(frame.client); } catch (e) { console.warn(e); return; }
+    if (!frame.info.busy && !(frame.info.pending && Date.now() - t0 < 5000)) return; step('The frame is still drawing. Please wait a moment…');
   }
 }
 /** Run one job with a frame in its loader. `expect`: the address it must have; any other frame is let go. Afterwards the frame
@@ -464,10 +465,11 @@ async function withLoader(first, expect, job, failed = '') {
   if (f && expect && f.mac !== expect) throw new WrongFrame(`The connected frame is ${called(f.mac)}, not ${called(expect)}. Nothing was changed.`);
   if (!port) { port = await choosePort((expect ? `This is about the frame ${called(expect)}. ` : '') + 'For a frame with its original software: hold the button down, plug in the cable, and let go after two seconds. Then choose it here.'); await attached(); }
   if (!port || held !== f || flashing || sending) return false;
+  const was = frame.client && frame.link.port === port ? frame.info.mac : '';        // the one that is connected may be another one: it came while the list was open
   hush(); flashing = true; atWork = f?.mac; held = null; parked = false;
   const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, progress = p => { bar.value = p; };
   const controls = $$('#tab-software button, #tab-software input, #tab-software .button'); controls.forEach(b => { b.disabled = true; b.inert = true; });
-  box.hidden = false; progress(0); if (frame.client) await drawn(step); await drop(); step(first);
+  box.hidden = false; progress(0); step(first); if (was) await drawn(step); await drop(); step(first);
   let ok = false, error = null;
   try {
     if (!f) {

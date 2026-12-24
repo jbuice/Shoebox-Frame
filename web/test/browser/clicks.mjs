@@ -54,6 +54,10 @@ const TESTS = {
     await page.waitForSelector('#sw-update:not([disabled])', { timeout: 60000 }); await t.wait(() => /photo/.test(document.querySelector('#status-text').textContent)); check(l.length === 1 && !l[0], 'then it goes on'); check(f.app.info.busy, 'after the start it draws again');
     f.after = null; await page.click('#sw-update'); await page.waitForTimeout(3000); check(l.length === 1 && /still drawing/.test(await t.text('#sw-step')), '"Update now" waits as well'); f.app.finish(); await said(t, /Updated/); check(l.length === 2 && !l[1], 'and then updates it');
   },
+  async 'a frame that has just begun to draw'(on) {
+    const f = new SimFrame(A, ourImage(A)); f.app.addPhoto(1); f.app.addPhoto(2); f.app.holds = true; const l = watch(f), t = await on([f]), { page } = t; await t.connect(); await t.software(); await t.quiet(300);
+    f.app.draw(2); await page.click('#sw-check'); await page.waitForTimeout(3000); check(!l.length && /still drawing/.test(await t.text('#sw-step')), 'its button was pressed right before the click, and the page has not heard of it yet: it asks, and waits'); f.app.finish(); await page.waitForSelector('#sw-ours:not([hidden])', { timeout: 60000 }); check(l.length === 1 && !l[0], 'then it goes on');
+  },
   async 'another frame is unplugged in the middle of an installation'(on) {
     const image = stockImage({ mac: A }), f = new SimFrame(A, Buffer.from(image)), t = await on([f, frameOf(B, { name: 'Ben' }, 3)], { granted: [1] }), { page } = t; await page.evaluate(b => localStorage.setItem('picpak.frames', b), B); await page.waitForTimeout(1000);
     await t.look(); await page.setInputFiles('#sw-have', bin('copy.bin', image)); await said(t, /right copy/); check(await t.canInstall(), 'one frame is ready to be installed'); await t.close(); await t.ctl.unplug(1); await page.waitForTimeout(500);
@@ -80,6 +84,11 @@ const TESTS = {
       await t.close(); check((await t.left()).includes(A), 'the line about it stays: ' + await t.left()); await page.reload(); await page.waitForSelector('body[data-ready]'); check((await t.left()).includes(A), 'also when the page is opened again');
       f.command = command; f.slip = []; await t.ctl.plug(0); await t.look(); await page.click('#sw-leave'); await said(t, /has started again/); check(!await t.left() && !f.loader, 'then it is started again, and nothing is left to say'); await page.context().browser().close();
     }
+  },
+  async 'another frame connects while the list is open, and it draws'(on) {
+    const a = frameOf(A, {}, 2), t = await on([a, new SimFrame(B, stockImage({ mac: B }))], { granted: [0], present: [1] }), { page } = t; await page.evaluate(m => localStorage.setItem('picpak.frames', m), A); a.app.holds = true; a.app.draw(1);
+    await t.ctl.pick(1); await t.software(); await page.click('#sw-check'); await page.waitForSelector('#help[open]'); await t.ctl.plug(0); await t.wait(() => /2 photos/.test(document.querySelector('#status-text').textContent)); await page.click('#help-go');
+    await page.waitForSelector('#sw-stock:not([hidden])', { timeout: 15000 }).catch(() => {}); check(await page.isVisible('#sw-stock'), 'the one that was chosen is not kept waiting for it: ' + (await page.isVisible('#sw-progress') ? await t.text('#sw-step') : await t.text('#sw-state')));
   },
   async 'a check that is cancelled'(on) {
     const f = new SimFrame(A, ourImage(A)), t = await on([f]), { page } = t; await t.software(); await page.click('#sw-check'); await t.choose(); await page.waitForSelector('#sw-update:not([disabled])', { timeout: 60000 }); await t.wait(() => /photo/.test(document.querySelector('#status-text').textContent));
