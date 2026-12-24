@@ -36,6 +36,8 @@ static const int KEEP[] = { PIN_EPD_SCLK, PIN_EPD_MOSI, PIN_EPD_CS, PIN_EPD_DC, 
 enum { PANEL_AWAKE, PANEL_ASLEEP, PANEL_RESTING };      // RESTING: epd_rest is talking to it
 static RTC_NOINIT_ATTR struct { uint32_t magic; uint8_t state, mute, pad[2]; uint32_t check; } K;       // mute: a start has ended in epd_rest, by a crash or a dip of the supply
 
+static bool s_silent;                                   // in this start epd_rest has tried it already, without an answer. The next picture change begins anew
+
 static void note(uint8_t state) { K.state = state; KEPT_SEAL(K, PANEL_MAGIC); }
 
 spi_host_device_t epd_spi_host(void) { return HOST; }
@@ -190,17 +192,18 @@ static esp_err_t switch_off(void)
     return e;
 }
 
-void epd_leave_alone(void) { K.mute = 1; note(K.state); }
+void epd_leave_alone(bool for_good) { s_silent = true; K.mute |= for_good; note(K.state); }
 
 // While the chip sleeps nothing holds the reset line (sleep.c isolates all pins): a panel that was only reset would stand by all the time.
 bool epd_rest(void)
 {
     if (epd_asleep()) return true;
     bool ok = false;
-    if (!K.mute && !epd_bus_init()) {
+    if (!K.mute && !s_silent && !epd_bus_init()) {
         hard_reset(PANEL_RESTING);               // from the first moment: if it crashes here every time, the next start leaves this out
         ok = wait_ready("reset", T_RESET, NULL, NULL) == ESP_OK && off_and_sleep() == ESP_OK;
         note(ok ? PANEL_ASLEEP : PANEL_AWAKE);
+        s_silent = !ok;
     }
     if (!ok) epd_emergency_off();
     return ok;
@@ -251,6 +254,7 @@ esp_err_t epd_show(const uint8_t *frame, const volatile bool *low_power, epd_sta
 {
     epd_stats_t st = { 0 };
     int64_t t0 = esp_timer_get_time();
+    s_silent = false;
     esp_err_t e = epd_bus_init();
     if (!e) {
         e = run(frame, low_power, &st);

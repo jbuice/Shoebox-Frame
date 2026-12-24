@@ -268,7 +268,7 @@ static void erase_some(void)
     if (st_checkpoint(&g_store)) ESP_LOGE(TAG, "what has been erased cannot be written down");
 }
 
-// Returns only if the button was pressed while photos were being erased.
+// Returns only if the button was pressed meanwhile.
 static void go_to_sleep(bool over)
 {
     uint16_t before = g_store.to_scrub;
@@ -278,6 +278,7 @@ static void go_to_sleep(bool over)
     }
     esp_task_wdt_reset();
     epd_rest();                                  // before anything is counted: if this restarts the chip, the retry is still the same one
+    if (!over && !input_idle()) return;          // a panel that does not answer has taken two seconds for that
     const st_glass_t *g = &g_store.glass;
     unfinished_t u = { .unread = !settings_loaded() || !store_works(), .screen = show_wants(&s_show) || P.planned, .failed = g->draw != DRAW_IDLE,
                        .stuck = g->stuck, .cut_off = g->cut_off, .erase = g_store.to_scrub, .progress = g_store.to_scrub < before, .tries = P.tries };
@@ -300,7 +301,7 @@ static void sleep_for_button(void)
     P.stuck = false;
     plan_keep();
     // Every sleep sends the panel to sleep first. If the supply breaks down each time that happens, the panel has to be left alone, or this never ends
-    if (guard_count() > GUARD_DEAD) epd_leave_alone();
+    if (guard_count() > GUARD_DEAD) epd_leave_alone(true);
     sleep_enter(0, ON_PRESS, false);
     sleep_until_pressed();                       // nothing could have ended a deep sleep
     guard_retry();
@@ -340,6 +341,7 @@ void app_main(void)
     if (s_wake == WAKE_RELEASE || (early && P.stuck && !input_look())) P.stuck = false;
     if (planned && (s_wake == WAKE_RELEASE || early || too_much)) {
         if (too_much) input_flash();
+        epd_leave_alone(false);                  // the last waking period has tried to send it to sleep. If it does not answer that takes two seconds, and a bad contact comes here all the time
         plan_keep();
         sleep_enter(P.wake_us, too_much ? AFTER_REST : P.stuck ? ON_RELEASE : ON_PRESS, sleep_in_order());
         abort();

@@ -26,6 +26,7 @@ typedef struct {
     int mv;                            // battery; 0 = cannot be measured
     uint64_t busy_from, busy_to;       // a refresh begun in this time never ends: the panel stays busy
     uint64_t hang_from, hang_to;       // in this time the SPI driver never comes back from a short transfer to the panel
+    uint64_t dead_from, dead_to;       // in this time the panel is dead, or its cable is loose: it says that it is busy, whatever it is told, also after a reset
     uint64_t arm_from, arm_to;         // in this time the timer cannot be armed ...
     int arm_times;                     // ... but not more often than this for a deep sleep, if it is not 0
     uint64_t pin_from, pin_to;         // ... and the button cannot

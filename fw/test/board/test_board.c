@@ -424,7 +424,7 @@ static void cables(int k)
 }
 // The cable is plugged in while the frame changes its picture on battery, and then the button is pressed: that has to connect it, at once, and not to bring one more picture
 static uint64_t pressed;
-static void joined(void) { if (W->now < ALONE) load(); else if (W->step < 1000) { W->step = 1000 + (int)((W->now - pressed) / 1000); look_at_it(); } }
+static void joined(void) { if (W->now < ALONE) load(); else if (W->step < 1000 && shows("\"store\"")) { W->step = 1000 + (int)((W->now - pressed) / 1000); look_at_it(); } }
 static void joins(int part)
 {
     static const char *const WHAT[] = { "changed by the timer, a short press", "changed by a press, a short press", "changed by the timer, a long press", "the computer slept, and wakes up", "a hub, where nobody answers", "no cable at all" };
@@ -443,6 +443,32 @@ static void joins(int part)
     SAID("  the cable comes while a picture is drawn, %s: %d picture%s", WHAT[part], n, n == 1 ? "" : "s");
     if (part < 4) { SAID(", the computer has its answer %.1f s after the press\n", (W->step - 1000) / 1e3); EXPECT(W->step >= 1000 && W->step < 4000, "no answer within three seconds"); EXPECT(n == 1, "%d pictures, one was wanted", n); }
     else { SAID("\n"); EXPECT(n == 2, "%d pictures, two were wanted", n); EXPECT(!pictures(t + 90 * SEC, t + HOUR / 2), "more pictures than wanted"); }
+}
+// The panel does not answer any more, not even when it is to go to sleep. That takes two seconds at the end of a waking period, and a press in them is one like any other
+static void dead(int part)
+{
+    begin(3, part == 1 ? "interval=0" : "interval=3600"); run(2 * HOUR + HOUR / 2); sound(); const uint64_t t = part == 1 ? 3 * HOUR : W->wake_timer; W->dead_from = t - SEC; W->dead_to = 100 * DAY;
+    if (part == 1) {                             // only once, after the battery has been changed. The next start has to find out that it answers again: standing by, it would use current for weeks
+        W->cut_at = t; W->dead_to = t + 60 * SEC; run(t + HOUR); sound(); EXPECT(!W->panel.asleep, "it sleeps: the story needs a panel that has not answered");
+        pressed = t + HOUR; plug(pressed - SEC, pressed + 60 * SEC, COMPUTER); press(pressed, 200000); computer = joined; run(t + 2 * HOUR); sound();
+        EXPECT(W->step >= 1000 && !pictures(t, t + 2 * HOUR), "the frame did not answer, or changed its picture"); EXPECT(W->panel.asleep, "it answers again, but nobody has sent it to sleep");
+        SAID("  the panel does not answer at one start, rotation off: the next one sends it to sleep\n");
+        return;
+    }
+    if (part == 2) {                             // and a contact that closes all the time: then there is always one more press
+        uint64_t to = t; W->most = 5900; for (int i = 0; i < 4000; i++, to += 2600000) press(to, 100000);
+        run(to); sound(); sum_t a = sum(t - SEC, to); report("the panel is dead, and a contact closes every 2.6 s for three hours", a);
+        EXPECT(a.awake < 1800 + (double)(to - t) / 12e6 + 30 + a.starts * 0.12, "awake for %.0f s", a.awake);
+        return;
+    }
+    world_keep(4); run(t + 120 * SEC); sound(); const start_t f = W->start[W->starts - 1]; const uint64_t end = f.at + f.awake, again = f.timer - end; int n = 0;
+    for (uint64_t at = end - 5 * SEC; at < end - 100000; at += 100000, n++) for (int cable = 0; cable < 2; cable++) {
+        world_back(); computer = joined; pressed = at; press(at, 200000); if (cable) plug(at - 100000, at + 60 * SEC, COMPUTER);
+        run(at + 120 * SEC); sound(); const start_t *l = &W->start[W->starts - 1]; const double left = (double)(end - at) / 1e6;
+        if (cable) EXPECT(W->step >= 1000 && W->step < 6000, "the cable is plugged in, and the button pressed %.1f s before the end of a waking period in which the panel did not answer: %s", left, W->step < 1000 ? "that connects nothing" : "it takes too long");
+        else EXPECT(llabs((long long)(l->timer - l->at - l->awake) - (long long)again) < SEC, "a press %.1f s before the end: the next try is in %.0f s instead of %.0f s", left, (double)(l->timer - l->at - l->awake) / 1e6, (double)again / 1e6);
+    }
+    SAID("  the panel is dead, a press at %d moments of the last five seconds awake: with the cable it connects, without it the next try comes no later for it\n", n);
 }
 // A new version on trial meets a fault: either it goes back without having changed anything, or it confirms itself and everything is in order
 static uint32_t crc_of_all(void) { return crc32_update(crc32_update(0, W->flash + CFG_OFFSET, CFG_SIZE), W->flash + PHOTOS_OFFSET, 0x10000 + 8 * 0x8000); }
@@ -740,7 +766,7 @@ static void update(int part)
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "dip", dip, 3 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 32 },
-    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "days", days, 7 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "joins", joins, 7 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
+    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "days", days, 7 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "joins", joins, 7 }, { "dead", dead, 3 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
     { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "late", late, 5 }, { "doubt", doubt, 24 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 250
