@@ -8,7 +8,8 @@ const FW = '../fw/prebuilt/';
 
 // The stub loaders are never used on this board (see flasher.js), so they stay out of the page.
 const noStubs = { name: 'no-stubs', setup(b) { b.onLoad({ filter: /stubFlasher\.js$/ }, () => ({ contents: 'export async function getStubJsonByChipName() { throw new Error("no stub loader"); }' })); } };
-const bundle = async f => (await build({ entryPoints: [at(f)], bundle: true, write: false, format: 'iife', target: 'chrome110', minifyWhitespace: true, minifySyntax: true, legalComments: 'none', charset: 'utf8', plugins: [noStubs] })).outputFiles[0].text;
+// The names of files outside these two folders would get into the page. So they count from here, wherever this is started, and also where node_modules is a link.
+const bundle = async f => (await build({ entryPoints: [at(f)], bundle: true, write: false, absWorkingDir: at('.'), preserveSymlinks: true, format: 'iife', target: 'chrome110', minifyWhitespace: true, minifySyntax: true, legalComments: 'none', charset: 'utf8', plugins: [noStubs] })).outputFiles[0].text;
 const [ui, worker] = await Promise.all(['src/ui.js', 'src/worker.js'].map(bundle));
 
 const manifest = JSON.parse(text(FW + 'manifest.json')), fw = {};
