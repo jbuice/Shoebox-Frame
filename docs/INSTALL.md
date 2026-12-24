@@ -71,6 +71,7 @@ your eyes. Wait until nothing moves any more, and click "The picture stands stil
 another folder: it may be the copy of another frame. The page then opens the file again and compares all of it with what it has read. Only then does the copy count.
 
 **8. "Now a second copy, in another place".** Plug in the USB stick, click "Save the second copy…", and choose the stick. It gets a name of its own, with `-second` at the end.
+Has your computer only one USB socket? Then you may unplug the frame for this. Plug it in again within ten minutes: after that it starts by itself, and the page has to read it once more.
 Another computer is fine as well, or a cloud folder. But be careful with OneDrive: on many computers the folder *Documents* is in OneDrive already, and then both are the same place.
 
 **9. "Install Shoebox now?"** This is the last question. Up to here your frame is as it was. Click "Install Shoebox", and leave everything plugged in.
@@ -165,7 +166,7 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "This is another frame" | It is not the one that you began with, and every frame needs its own copy. Plug in the right one. Nothing was written to the other one. |
 | "This is not a PICPAK frame" | Something else has the same name in the list. Unplug it, and plug in your frame. |
 | "Another window or program is using the frame" | Close the photo page, other windows with the installer page, and every other program that uses the frame. |
-| "The connection to the frame is not good" | Try again. If it happens once more, take another cable, or another USB socket of this computer. |
+| "The connection to the frame is not good" | Try again. If it happens once more, unplug the frame, and plug it in again with another cable, or into another USB socket of this computer. |
 | "The frame is busy" | Wait until its picture stands still, then try again. |
 
 **What the page finds on the frame**
@@ -181,6 +182,7 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "Something small has to be tidied up first" | Half a note is left from an installation that was cut off in its very first moment. Click "Remove the note". Nothing else is changed. |
 | "The note on this frame is damaged" | The note says which copy belongs to the frame. Click "Put everything back from my copy". After that you can begin anew. If the frame works and you want nothing else, you can also leave it as it is. |
 | "This page does not know the software on this frame" | If the frame works, click "Leave the frame as it is". |
+| "This page is not sure how your frame is" | What the page reads from the frame does not fit together. Mostly that is the connection. If the frame works, leave it as it is. If you want something from the page, use another USB cable or another computer. |
 
 **Saving or choosing the copy**
 
@@ -217,6 +219,9 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | What you see | What to do |
 |---|---|
 | "This frame is a little different from the ones we know" | Stopping is the safe choice. See [Known limits](#known-limits). |
+| "The frame cannot read its photos just now", or "The frame cannot read its settings just now" | The page changes nothing then. Connect the frame on the photo page: it says what helps. |
+| "The start program of this frame does not fit" | The frame starts with another small program than the one in your copy, or with one that nobody has tried yet. The page never replaces it, so it stops here. Ask for help. |
+| "That did not work" | Something that the page has no words of its own for. Try again. If it happens once more, ask for help, and send the text under "For somebody who helps you" with your question. |
 | "Something was not written correctly" | Try again. If it happens several times, the memory of the frame may be worn out. Then stop, and ask for help. |
 | "Something about this frame does not fit together" | Unplug the frame, plug it in again, press its button once, and wait a minute. Then look again. If it stays like this, the page brings the original software back from your copy. |
 | "The note on the frame is damaged", or "The original software on the frame has changed" | The page brings the original software back from your copy first. After that Shoebox can be installed anew. |
