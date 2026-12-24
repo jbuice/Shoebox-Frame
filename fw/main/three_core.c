@@ -101,7 +101,7 @@ static bool needed(const three_t *t, int s) { return !same(t, in_force(t, -1), i
 
 // Two copies of it, or one and the witness, or one and a sector that can never bring anything else to light: then every two good copies that there may ever be tell of this record. And
 // there must be nothing that may be a newer one and only cannot be read just now
-bool three_safe(const three_t *t)
+bool three_safe(const three_t *t, bool tried)
 {
     int holding = 0;
     bool never = false;
@@ -109,7 +109,7 @@ bool three_safe(const three_t *t)
         holding += equal(&t->copy[s], &t->now);
         if (t->copy[s].gen) continue;
         if (t->claims[s] > t->now.gen && t->claims[s] != THREE_MAYBE) return false;
-        never |= t->claims[s] == THREE_NEVER;
+        never |= t->claims[s] == THREE_NEVER || (tried && t->claims[s] == THREE_MAYBE);
     }
     return t->now.gen && holding + (t->witness || never) > 1;
 }
@@ -230,10 +230,14 @@ bool three_prove(three_t *t)
 bool three_start_over(three_t *t, const uint8_t content[THREE_LEN], uint32_t above)
 {
     three_copy_t r = { .gen = above };
+    uint8_t b[4], c[4];
     for (int s = 0; s < 3; s++) if (t->copy[s].gen > r.gen) r.gen = t->copy[s].gen;
     r.gen += r.gen < UINT32_MAX - FAR ? FAR : 1;
     memcpy(r.content, content, THREE_LEN);
-    const bool ok = r.gen && spread(t, &r, true);
+    // The place of the witness goes first, as with every saving. If that takes nothing at all, the values of the note might come back one day
+    const int w = t->old ? t->old->witness : 0;
+    const bool gone = !t->old || put(t, w, &r, 2) || (!t->f.read(w, 0, b, 4) && !t->f.read(w, 0, c, 4) && rd32(b) == PAST && rd32(c) == PAST);
+    const bool ok = r.gen && gone && spread(t, &r, true);
     three_read(t);
     return ok && equal(&t->now, &r);
 }
