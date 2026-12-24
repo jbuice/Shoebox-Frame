@@ -15,10 +15,10 @@ after an error, a short English text follows.
 | Status | Meaning | | Status | Meaning |
 |---|---|---|---|---|
 | 0 | done | | 5 | the picture is not stored: it arrived damaged, or no place in the memory took it |
-| 1 | bad request | | 6 | flash error: the change may have happened or not |
+| 1 | bad request | | 6 | flash error: the change may have happened or not. An upload gets it, too, when three places refuse to be erased and no other is free |
 | 2 | unknown command | | 7 | not possible right now |
 | 3 | no such photo | | 8 | safe mode: only INFO and REBOOT |
-| 4 | frame is full | | 9 | other protocol version |
+| 4 | frame is full: no place is free or to be erased | | 9 | other protocol version |
 | | | | 10 | "cannot say": the photo memory cannot be read, its list is lost, or it is not certain yet what the next start will find there (nothing is listed and nothing changed then); or UPLOAD_END cannot tell whether a photo is there |
 
 **After status 6 look before you go on** (LIST, INFO): the list is written twice, and one of the two may have been taken. After every other error nothing has changed; only UPLOAD_END with status 10 says
@@ -91,7 +91,7 @@ answer, either all photos are still there or none.
 **Damaged photos.** When the header of a photo cannot be read, the photo stays in the list with an empty title, and its slot is never
 written. That ends when it is deleted, with CLEAR, or at a start at which the header can be read again. INFO counts these photos in `damaged`.
 Slots that should be blank and are not, hold what looks like the remains of a photo, or could not be erased with three starts, are left alone too: `foreign` counts them, and they are
-not `free`. CLEAR tries them again. When only the picture of a photo cannot be read, see "Rounds".
+not `free`. CLEAR tries them again. An upload tries at most three places that refuse to be erased, and is answered with 6 if it finds no other one. When only the picture of a photo cannot be read, see "Rounds".
 
 **A lost list.** Every change of the list is written twice. If both copies of the newest one are damaged, an older list would bring back deleted photos. So
 the frame does not use it: INFO says `store: "error"` and `lost: true`, nothing is listed or changed, and only CLEAR helps. It erases everything and begins a
@@ -129,7 +129,7 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
 | Key | Values |
 |---|---|
 | `interval` | automatic change in seconds, exactly one of 0 (off), 3600, 7200, 14400, 21600, 86400 (daily) |
-| `daily_at` | minutes after midnight, local time, 0..1439; used by "daily" once the clock has been set. One change for each day of the calendar: neither a clock that is put right (by up to six hours) nor daylight saving time brings a second one or leaves one out |
+| `daily_at` | minutes after midnight, local time, 0..1439; used by "daily" once the clock has been set. One change for each day of the calendar: neither a clock that is put right (by up to six hours) nor daylight saving time brings a second one or leaves one out. Without a clock: every 24 hours. When a computer brings the time back, a day that has had its change does not get another one |
 | `shuffle` | 0, 1 |
 | `battery_mark` | 0, 1 |
 | `name` | up to 31 bytes UTF-8 |

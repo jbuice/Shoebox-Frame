@@ -19,7 +19,8 @@ tools/make_notices.py               licenses/NOTICES.txt again; needed whenever 
 cd web && npm ci && npm run build   web/picpak.html
 tests/all.sh FOLDER                 everything below, three at a time, each with a log in FOLDER
 web/test/run.sh                     all unit tests of the page, the installer with a cut at every flash step
-web/test/browser/run.sh             page in Chromium with simulated frames, no hardware. `chance.mjs` (SEEDS=11,12): somebody who clicks at random; `clicks.mjs`: what that has found
+web/test/browser/run.sh             page in Chromium with simulated frames, no hardware. `chance.mjs` (SEEDS=11,12): somebody who clicks at random; `clicks.mjs`: what that has found;
+                                    `jobs.mjs` (SEEDS=21,22): one job after the other on the Software page, two frames, and everything goes wrong that can
 fw/test/run.sh                      host tests of the firmware, with address and undefined-behaviour checks
 fw/test/board/build.sh OUT          the simulated board: OUT runs all stories, OUT NAME one of them
 tests/simulated.py [PART ...]       tests/device.py on the simulated board, which has somebody's settings, not the usual ones
@@ -72,6 +73,7 @@ flash chip, panel, battery, button, USB plug, clock and deep sleep. Time is simu
   three days), `defaults` (settings unreadable for twelve hours). `tests/on_old_code.sh board3` shows that they fail on version 1.2.0.
 - The flash of the board is as unkind as a real one: the chip programs 64 bytes at once, a write or an erasing that a power cut or a crash ends in the middle leaves some bits done, some not, and cells that read
   differently each time; a worn sector refuses erasing, too. The clocks of the chip run a little wrong.
+- What nobody has measured is tried in both ways: whether a cell that was programmed only half is firm after it has been programmed once more (`firm` in `world.h` and `simflash.h`).
 - `test_chance.c`: random lives of a frame, with several faults at once. `chance FROM TO` runs these seeds, `-only KINDS` allows only some kinds of trouble, `-v` tells
   what happens. At every step the program checks the rules: no photo again before the others, nothing lost, nothing deleted that comes back, no high voltage without
   an end, no more than so many seconds awake. Every failure names its seed, and the same seed gives the same life.
@@ -140,14 +142,21 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   record there is. Then nothing older is used in its place, deleted photos would come back; nothing is listed or changed until the owner has everything deleted (`ST_ERR_LOST`,
   `st_start_over`). The top of `store_core.h` explains states and order.
 - **An answer holds, whatever happens after it.** A record that could not be read back when it was written, and was therefore reported as failed, may be readable at a later start, and what was refused would happen after
-  all. So every sector of the ring has to prove what it holds. That is looked at with every start and put right with a new record (`st_settled`, `st_settle`) before anything is said about the photos; until then LIST, READ and
+  all. So every sector of the ring has to prove what it holds. That is looked at with every start and put right with a new record (`st_settled`, `st_settle`) before anything is said about the photos or a place is erased for a new one; until then LIST, READ and
   END answer 10, "cannot say". What cannot be read back is overwritten with zeros, which needs no erasing before. A sector that failed is remembered, also over deep sleep; if it does not take the next record either,
-  its pair is left out, and so is a pair of which neither sector can prove any more that it is the older one.
-- **Nothing is free because it cannot be read.** A slot is recorded as "to be erased" before an upload programs its first byte and before a deletion starts, and until it has been read back as blank. Its last sector, with
-  the header, is erased last, so a slot that looks blank after a power cut is blank but for that sector, and only that is done again. A slot that nobody can explain, or that could not be erased with three
-  starts, is no longer used (`SL_QUARANTINE`); only "Delete all" tries it again.
-- An upload whose end was cut off is kept if it is complete and given up if it is not. If neither can be read for certain, the slot waits for the next starts, and the third gives it up. Until then a sender
+  its pair is left out, and so is a pair of which neither sector can prove any more that it is the older one. A sector that has taken a record and lost it, and then loses the next one as well, has a cell that does
+  not keep its charge: its pair is left out, too, as long as more than half of the pairs are in use. Otherwise it would have all pairs written anew with every start. What is out of use is erased once, and if that
+  does not work, not again before the next restart.
+- **Nothing is free because it cannot be read, or because it looks blank.** A slot is recorded as "to be erased" before an upload programs its first byte and before a deletion starts, and until it has been read back as blank. Its last sector, with
+  the header, is erased last, so a slot that looks blank after a power cut is blank but for that sector, and only that is done again. The last word of a slot is made 0 before the first byte of a picture: where an
+  upload was cut off it never looks blank, whatever its half programmed cells say. A flash chip that does not answer reads as blank everywhere and reports no error, so the newest record has to be seen before and after
+  each sector that is looked at (`ask_blank`); if it is not, nothing is known, and the store is read again. A slot that nobody can explain, or that could not be erased with three
+  starts, is no longer used (`SL_QUARANTINE`); only "Delete all" tries it again. An upload tries at most three places that refuse to be erased, each of them takes seconds; if there is no other one it ends with a flash error, not with "full".
+- An upload whose end was cut off is kept if it is complete and given up if it is not. Its header may have been programmed only half and be readable today, but not later: so it is programmed once more before a record says that
+  the photo is there (`make_firm`). If neither can be read for certain, the slot waits for the next starts, and the third gives it up. Until then a sender
   who asks hears "cannot say", not "not there".
+- The first start after version 1.0 or 1.1, which had no states for slots: a listed photo whose header cannot be read stays in the list as damaged if there is only one place where it can be. If there are more, none of them
+  is erased or written to.
 - If the flash itself cannot be read at the start, the store stays closed: nothing is listed, written or erased, and it tries again every 5 seconds. After a failed write it is read again
   before the next change.
 - **Rounds.** Only a drawing that has succeeded gives a photo its turn, whoever asked for it. A photo that cannot be read keeps its turn and stays in the round. After three occasions, 15 minutes
@@ -157,6 +166,8 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   (counted before each one begins, so a crash or a restart forgets nothing): then nothing is drawn by itself any more, only for a press or a command, until one succeeds.
 - `display.c`: the panel task has a watch of its own (a timer, not the main loop): 76 s after the start of a refresh it switches the panel off and restarts the frame. Every step of the
   driver has a limit; they add up to 66 s at most (`epd.c`, checked by the compiler).
+- A panel that does not answer when it is sent to sleep gets two seconds for that, once in each start (`epd_rest`), and then the button is looked at once more. A start that has nothing to do, for a bad contact for example,
+  does not ask it at all.
 - `awake_core.h`: everything that decides how long the frame stays awake and when it comes back, in one place, with a test that goes through all of it (`test_awake.c`). The table in `REPORT.md`
   lists every way to be awake with its limit.
 - The erasing of slots runs step by step (`st_scrub_step`): while a computer is connected, or 20 seconds per waking period on battery, which comes again every 15 minutes as long as it gets
@@ -165,7 +176,9 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
 - `schedule_core.h`: when the picture changes. Off, 1, 2, 4, 6 hours, daily. The rhythm is fixed: neither the button nor choosing a photo in
   the page moves the next automatic change. "Daily" uses the computer's time, sent at every connection together with the next eight
   clock changes (four years). Without a clock (never connected since the battery was empty) it means every 24 h. The plan says for which day it is: the two clocks of the chip run apart a
-  little and every computer puts the time right, and neither may bring two changes on one day, or none.
+  little and every computer puts the time right, and neither may bring two changes on one day, or none. While a computer keeps the frame awake the plan follows the time, minute by minute. The plan also remembers when the
+  last planned change was: if the clock was lost and a computer brings the time back, a day that has had its change does not get another one. (If the time comes between the chosen hour and the 24 h that count without a clock,
+  that day has none.)
 - `clock_core.h`: in deep sleep the chip's internal slow oscillator keeps the time. ESP-IDF measures it before the sleep, with the chip still
   warm; asleep it runs faster, which put the clock ahead by 0.58 % (8 minutes a day). So it is measured again right after the
   wake-up, and clock and timer are corrected. Remaining error: see REPORT.md. If the timer fired early, the frame sleeps on for the rest.
@@ -188,7 +201,9 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   cannot read. Every sector is read until two readings agree. A change is a complete new sector with a checksum of its own, which comes into force with one last bit; until then the old one
   counts. One wrong bit is put right with the checksum, and the sector is written anew as soon as something may be written; two are never taken for one. A saving that fails changes
   nothing and leaves no mark: `settings_loaded()` only says whether the saved settings are in use. "Not there" and "cannot be read" are different answers (`cfg_get`), and the first is only given when it is certain. Values that nobody can have saved are "cannot be read", not
-  replaced by the usual ones. An unreadable settings area is never erased by itself, and tried again; the page offers the reset.
+  replaced by the usual ones. An unreadable settings area is never erased by itself, and tried again; the page offers the reset. The bit that puts a new sector into force may have been cut off and read differently each time: the first start after it reads it, writes it once more or puts it away, and what this start
+  has read counts for good (`settle`). After three savings in a row that did not work only what the owner changes is still tried, until that works or the chip restarts: the frame has something of its own to note at
+  nearly every wake-up, and each try may cost erasures.
 - Button: short = next (several quick presses skip several), hold 1.5 s (light blinks once) = previous, hold 5 s (light stays on) = info page.
 - No WiFi or Bluetooth code is linked. `check_no_radio.py` reads the linker's map and the symbols in the ELF file itself. It passes only if exactly the libraries in `libraries.txt`
   are linked (a list reviewed by hand; a new one stops the build), and no symbol or reference has a radio or network name. The three files must belong together and be complete: the
