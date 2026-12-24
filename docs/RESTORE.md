@@ -7,15 +7,17 @@ choose the copy. This file is for whoever helps: which copy is accepted, what th
 addresses, copies and interruptions.
 
 ## The copy
-Every frame needs the copy (16 MiB, `picpak-original-<address>-<checksum>.bin`) that was saved from **that** frame before the first installation. Page and command line use the same code
-(`web/src/installer.js`). It takes a file for such a copy only if
+Every frame needs the copy (16 MiB, `picpak-original-<address>-<checksum>.bin`) that was saved from **that** frame right before Shoebox came onto it the last time. Usually there is just one. But whoever goes back and installs again some
+day gets a new copy, because the original software has changed its own memory in the meantime, and from then on only the new one counts. The page saves each copy twice: the second file has the same content, and `-second` at the end of its name.
+
+Page and command line use the same code (`web/src/installer.js`). It takes a file for such a copy only if
 - it has the right length, a complete start program and the original partition table,
 - the original program in it is complete, both checksums are right, and it was not in the middle of an update of its own,
 - the settings in it are not damaged, and the address that they name is the one of this frame (the original writes its address down only once its radio has been on, so the copy of a new frame may name none),
 - nothing of our software is in it.
 
 Then the question is whether it is *the* copy of this frame:
-- **Before the first installation** all 16 MiB of the frame must be the same as the copy, byte for byte. Then its checksum is written on the frame, as a note (the "receipt" of the source text, at 0x4F000).
+- **Before an installation** all 16 MiB of the frame must be the same as the copy, byte for byte. Then its checksum is written on the frame, as a note (the "receipt" of the source text, at 0x4F000).
   A complete note is never replaced and never removed, except as the very last step of going back.
 - **Afterwards** only the copy with exactly the checksum in the note is accepted: to finish an installation, for the update that goes over the original program, and for going back.
 - **If the note cannot be read any more**, a copy still counts for going back if it names this frame, and the frame has the original program byte for byte where the copy has it. (If it names no frame: only if
@@ -92,7 +94,7 @@ INSTALL.md says what everybody can try; this is what is behind it. The code is i
 | `trial` | the last update is still being checked | wait a minute. A version that fails is given up by itself |
 | `safe-mode` | our program has crashed four times in a row | unplug, wait, press the button, plug in. If it comes back, go back with the copy |
 | `store`, `settings` | the frame does not know its list of photos, or its settings, at the moment. An update has to hand them over and does not begin without them | the photo page says what helps. Going back is possible all the same |
-| `copy` | the file is not a complete copy, belongs to another frame, is not the one that the note names, or the frame has changed since | the message says which. A new copy does not take the place of the first one. If the right one is lost for good there is no way back, and the frame goes on with the software it has |
+| `copy` | the file is not a complete copy, belongs to another frame, is not the one that the note names, or the frame has changed since | the message says which, and names the file that it has to be. Only the copy from right before the last installation counts; one that is made later has Shoebox in it and is none. If the right one is lost for good there is no way back, and the frame goes on with the software it has |
 | `note` | there is no note that can be read, so nothing names the copy, and with this update the original would be gone from the frame | go back with the copy first, then install |
 | `vouch` | nothing on the frame shows that this copy belongs to it | only somebody who knows where the file comes from can go on |
 | `loader` | the start program on the frame is not the one in the copy; or, before an installation, nobody has tried yet whether this one brings the original back by itself | the first is never replaced here. In the second case stopping is the safe choice |
@@ -107,7 +109,7 @@ that it does nothing. From the command line it is `rescue COPY.bin --dead`.
   both halves have one, over the one that the loader starts: just that one has been seen not to work.
 - It can be repeated until it is through. A frame that does not start cannot lose anything by it.
 - What it does not relax: the copy has to be complete and startable, it must not name another frame, loader and table on the frame have to be the ones in the copy, and if there is a complete note, it has to name this copy.
-  But on such a frame the note may be gone as well. Then somebody has to answer for the copy: it must be the one from before the first installation.
+  But on such a frame the note may be gone as well. Then somebody has to answer for the copy: it must be the one from right before the last installation.
 
 **If the computer does not see the frame at all:** the loader in the chip is in ROM and cannot be damaged. Unplug USB, hold the button, plug USB in while holding, count to three and let go. The frame then waits for the
 installer, awake, and nothing in it would end that by itself: so do not leave it like that on battery. If that does not help, try another cable, another socket and another computer. After that it is not a matter of software.

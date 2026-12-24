@@ -92,6 +92,17 @@ const TESTS = {
     }
     await t.page.click('#send'); await t.page.waitForSelector('#queue .item:last-child .state.ok'); check(a.app.photos.length === 2, 'and the first one gets them afterwards, each once');
   },
+  async 'whatever was to be sent and is not on the frame is counted, with the reason'(on) {
+    let k = 0; const at = (f, type, n, act) => { k = 0; f.app.then = q => { if (q.type === type && ++k === n) act(); }; };
+    for (const [what, says, left, act] of [
+      ['the cable comes out in the middle', /^1 photo sent and checked\. 2 photos were not sent\. .*disconnected/, 1, (t, f) => at(f, BEGIN, 2, () => t.ctl.unplug(0))], ['it comes out at the first one', /^Nothing was sent\. .*disconnected/, 0, (t, f) => at(f, BEGIN, 1, () => t.ctl.unplug(0))],
+      ['the answer to the second one is lost with it', /^1 photo sent and checked\. 1 photo was not sent\. For 1 photo there is no clear answer yet\. .*not stored twice\. .*disconnected/, 2, (t, f) => { k = 0; f.app.lose = (q, when) => when === 'out' && q.type === END && ++k === 2 && (t.ctl.unplug(0), true); }],
+      ['the frame becomes full', /^1 photo sent and checked\. 2 photos were not sent\. The frame is full\./, 1, (t, f) => at(f, END, 1, () => { f.app.room = 0; })], ['there is not enough room', /^There is room for 1 more photo on the frame, and you want to send 3\./, 0, (t, f) => { f.app.room = 1; }],
+      ['the first one is there already', /^1 photo was on the frame already\. 2 photos were not sent\. .*disconnected/, 1, async (t, f) => { await t.page.click('#clear-queue'); await t.add('one'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); await t.quiet(300); await t.page.click('#clear-queue'); await t.add('one', 'two', 'three'); at(f, BEGIN, 1, () => t.ctl.unplug(0)); }]]) {
+      const f = frameOf(A, { name: 'Anna' }), t = await on([f]); await t.connect(); await t.add('one', 'two', 'three'); await t.page.uncheck('#show-new'); await act(t, f); await t.close(); await t.page.click('#send');
+      const n = await t.message(says, 9000); check(says.test(n) && await t.isBad() && f.app.photos.length === left, `${what}: ${n} On the frame: ${f.app.photos.length}`); await t.browser.close();
+    }
+  },
   async 'what was said about one frame goes when another one is connected'(on) {
     const cable = (t, f, type) => { let on = false; f.app.then = q => { if (on) { f.app.then = () => {}; t.ctl.unplug(0); } else on = q.type === type; }; };      // with the next command after that one
     for (const [what, says, act] of [

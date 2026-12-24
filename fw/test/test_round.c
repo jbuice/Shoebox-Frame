@@ -43,7 +43,7 @@ static uint32_t panel;                           // what a person sees; 0 = a me
 static bool panel_dead;                          // for a while it ends no drawing at all
 static bool host = true;                         // a computer is there: the frame does not sleep
 static int presses;                              // of the button, since the last new order
-static long draws, rounds, manual, cuts, crashes, uploads, deletions, reorders, boots, panel_failures, pauses, notices, faults, gave_up, spoils, worn, refused, meddled, twice, late;
+static long draws, rounds, manual, cuts, crashes, uploads, deletions, reorders, boots, panel_failures, pauses, notices, faults, gave_up, spoils, worn, refused, limits, meddled, twice, late;
 
 static photo_t *of(uint32_t id) { for (int i = 0; i < M.n; i++) if (M.p[i].id == id) return &M.p[i]; return NULL; }
 static bool had(uint32_t id) { photo_t *x = of(id); return x && x->had; }
@@ -195,6 +195,16 @@ static void forget(void)                         // what the store remembers onl
     assert(!sim_first_on(&other, (st_flash_t){ .read = clean_read, .write = clean_write, .erase = clean_erase, .size = sizeof clean }));
 }
 static void starts(const show_keep_t *k) { show_init(&w, &s); show_kept(&w, k); now = 0; }
+// Two pairs of the list are left in use, and a sector of one of them is worn out: a limit of the store that is known (test_store3 cornered), only "delete all" would help. This is about other
+// things: the sector gets well again
+static void again(void)
+{
+    int left = 0, x = -1;
+    refused++;
+    assert(st_mount(&s, &F) == ST_OK);
+    for (int i = 0; i < ST_INDEX_SECTORS; i++) if (!(s.bad >> i / 2 & 1)) { left++; if (sim_worn[i]) x = i; }
+    if (left == 4 && x >= 0) { sim_worn[x] = WORN_NOT; limits++; }
+}
 static void boot(st_cut_t why)
 {
     show_keep_t k = { 0 };
@@ -212,7 +222,7 @@ static void boot(st_cut_t why)
             M.running = false;
             M.screen = 0;
             M.stuck += why == CUT_CRASH;
-            while (st_draw_cut(&s, why)) { refused++; assert(st_mount(&s, &F) == ST_OK); }        // an index sector that is worn out
+            while (st_draw_cut(&s, why)) again();                  // an index sector that is worn out
         }
     }
     show_settle(&w);
@@ -227,8 +237,7 @@ static bool alive(void)                          // false: the power failed, or 
 {
     if (dead) { cuts++; boot(CUT_POWER); return false; }
     if (!s.suspect) return true;
-    refused++;
-    assert(st_mount(&s, &F) == ST_OK);
+    again();
     if (!w.running || !w.over) look_which();     // otherwise show_record will find out
     return false;
 }
@@ -512,8 +521,8 @@ static void random_life(int seed, int events)
     heal();
     printf("  seed %u: %ld drawings in %ld rounds, %ld by name or again; %ld uploads, %ld deletions, %ld orders (%ld of these changes while a photo was being drawn), %ld starts, %ld power cuts (%ld between the end of a drawing and its record), "
            "%ld panel failures, %ld crashes, %ld times at rest because of them; %ld times on battery; %ld times the end of a drawing could be recorded only much later; %ld reading faults: %ld pauses, %ld times the page that says so; "
-           "%ld times one copy of the list damaged, %ld index sectors worn out, %ld times no record could be written\n",
-           seed, draws, rounds, manual, uploads, deletions, reorders, meddled, boots, cuts, twice, panel_failures, crashes, gave_up, unplugged, late, faults, pauses, notices, spoils, worn, refused);
+           "%ld times one copy of the list damaged, %ld index sectors worn out, %ld times no record could be written, %ld times never again without that\n",
+           seed, draws, rounds, manual, uploads, deletions, reorders, meddled, boots, cuts, twice, panel_failures, crashes, gave_up, unplugged, late, faults, pauses, notices, spoils, worn, refused, limits);
     assert(rounds > events / 60 && notices && late);
 }
 

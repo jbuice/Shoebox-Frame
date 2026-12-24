@@ -37,8 +37,6 @@ async function setup(frames, { granted, present, brings, fast, inside, ...more }
   /** The message on top, "" while there is none: what stands in a hidden bar is an old one. */
   const { page } = o, text = s => page.textContent(s), notice = async () => (await page.isVisible('#notice') ? text('#notice span') : ''), tab = name => page.click(`nav [data-tab=${name}]`);
   const wait = (f, a, t = 60000) => page.waitForFunction(f, a, { timeout: t }), busy = () => wait(() => document.querySelector('#sw-progress').hidden);
-  /** The line about frames that still wait for the computer ("" on pages that have none). */
-  const left = async () => (await page.isVisible('#left') ? text('#left span') : '');
   const choose = async () => { await page.waitForSelector('#help[open]'); await page.click('#help-go'); };
   /** Say yes if the question is still there. */
   const yes = async () => { if (await page.isVisible('#ask')) await page.evaluate(() => document.querySelector('#ask [value=yes]').click()); };
@@ -59,7 +57,7 @@ async function setup(frames, { granted, present, brings, fast, inside, ...more }
   /** The message on top as soon as it fits, or else whatever is there after that time. */
   const message = async (re, ms = 6000) => { await wait(([s, f]) => { const n = document.querySelector('#notice'); return !n.hidden && new RegExp(s, f).test(n.querySelector('span').textContent); }, [re.source, re.flags], ms).catch(() => {}); return notice(); };
   const isBad = () => page.$eval('#notice', n => !n.hidden && n.classList.contains('bad'));
-  const t = { ...o, ctl, text, notice, left, wait, busy, choose, tab, yes, connected, connect, close, quiet, add, cards, message, isBad };
+  const t = { ...o, ctl, text, notice, wait, busy, choose, tab, yes, connected, connect, close, quiet, add, cards, message, isBad };
   return Object.assign(t, kit.helpers?.(t));
 }
 

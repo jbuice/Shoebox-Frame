@@ -24,7 +24,7 @@ enum { NO_LIST = 1, NO_PICTURE = 2, NO_SETTINGS = 4, NO_PANEL = 8, STUCK = 16, O
 typedef struct { int v[6]; } set_t;                              // interval, shuffle, battery_mark, daily_at, time zone, name
 static const char *const KEY[] = { "interval", "shuffle", "battery_mark", "daily_at" };
 typedef struct {
-    uint32_t rnd, seed; char kinds[40]; bool told, quiet;
+    uint32_t rnd, seed; char kinds[40]; bool told, quiet, thin;      // thin: one of the three places for the settings is damaged for good
     struct { uint32_t id; uint64_t sent, sure, doubt, last, gone; } p[MOST]; int sent;     // perhaps there from `sent` on, certainly from `sure` to `doubt`, certainly not from `gone` on. last: when it was last to be deleted
     struct { uint64_t from, to; uint8_t what, photo; } wish[1000]; int wishes;
     struct { uint64_t from, to; uint8_t n, in[MOST]; bool maybe, turn; } order[60]; int orders;       // turn: the first one was on the screen
@@ -146,16 +146,13 @@ static void risk(uint64_t within)                                 // something h
     if (pick(8) || !strchr(O->kinds, k) || O->quiet) return;
     if (k == 'i' || k == 's') flash_lies(k, at, to); else blow(k, at);
 }
-// A place for a photo that could not be erased at three starts is given up, until somebody deletes all (docs/DEVELOPER.md). If the whole picture memory takes nothing for an hour these are all empty ones, and the frame is full
-static long given_up(void) { return was_dark(0, W->now, NO_PICTURE) && !ask(1, NULL, 0) ? number("damaged") : 0; }
-static bool full(void) { return given_up() && !number("free"); }
 static void send_one(void)
 {
     const int n = O->sent + 1; if (n == MOST) return;
     O->sent = n; int s = upload_begin((uint32_t)n); if (!s) s = upload_data((uint32_t)n);
-    if (s) { done(s, s != 4 || !full(), "a photo"); return; }
+    if (s) { done(s, true, "a photo"); return; }
     risk(600000); if (!connected()) return;
-    const uint64_t t = W->now; O->p[n].sent = t; s = upload_end((uint32_t)n); const uint32_t id = s ? 0 : rd32(answer); const sure_t is = done(s, s == 4 ? !full() : s != 5 || !was_dark(t, W->now, NO_PICTURE), "a photo");      // 5: it is not in the flash as it was sent
+    const uint64_t t = W->now; O->p[n].sent = t; s = upload_end((uint32_t)n); const uint32_t id = s ? 0 : rd32(answer); const sure_t is = done(s, s != 5 || !was_dark(t, W->now, NO_PICTURE), "a photo");      // 5: it is not in the flash as it was sent
     mark(t, "+%d%s", n, is == YES ? "" : is == NO ? " refused" : " ?");
     if (is == YES) { O->p[n].sure = W->now; O->p[n].id = id; } else if (is == NO) O->p[n].sent = NEVER;
 }
@@ -213,20 +210,25 @@ static void act(void)
         b[0] = (uint8_t)(1 + pick(20)); if (ask(0x61, b, 1)) return;
         t = W->now; const uint64_t to = t + b[0] * SEC; const bool lets_go = pick(3) == 0; mark(t, "held %d s", b[0]);
         for (int k = 0; connected() && W->now + 500000 < to && !(lets_go && k == 2); k++) {
-            memset(b, 0, 5); b[0] = 1; s = pick(2) ? ask(0x40, b, 5) : ask(0x50, "interval=0", 10); RULE(s >= 7 || s < 0, "the frame is held for the loader, and it answers a change with %d", s);       // 8: safe mode
+            const bool next = pick(2); memset(b, 0, 5); b[0] = 1; s = next ? ask(0x40, b, 5) : ask(0x50, "interval=0", 10); if (!s && next) ask_for(t, W->now, NEXT, 0); else if (!s) settings_become(YES, 1, &(set_t){ { 0 } });
+            RULE(s >= 7 || s < 0 || was_dark(t, W->now, STUCK), "the frame is held for the loader, and it answers a change with %d", s);       // 8: safe mode. STUCK: its clock may jump
              pause_us(span(100000, 2 * SEC));
         }
-        if (O->helds < 40) { O->held[O->helds].from = t; O->held[O->helds++].to = W->now < to ? W->now : to; }
+        if (O->helds < 40 && !was_dark(t, W->now, STUCK)) { O->held[O->helds].from = t; O->held[O->helds++].to = W->now < to ? W->now : to; }
         b[0] = 0; if (lets_go) ask(0x61, b, 1);
     } else if (pick(2)) { b[0] = 0; mark(t, "restart"); ask(0x60, b, 1); }
+}
+static void ask_again(void)                                       // the page does so when it does not know whether a photo has arrived
+{
+    for (int k = 1; k <= O->sent && connected(); k++) if (perhaps(k, W->now) && O->p[k].sure > W->now) {
+        const int s = upload_end((uint32_t)k); RULE(s <= 0 || (s >= 6 && s <= 8) || s == 10, "somebody asks whether a photo has arrived, and the answer is %d", s);
+        if (!s) O->p[k].sure = W->now; else if (s == 7 && said("no upload running")) O->p[k].gone = W->now;      // only this means that it is surely not stored (docs/PROTOCOL.md)
+    }
 }
 static void visit(void)
 {
     uint32_t id[404]; int no[404]; O->visits++; look_at_info();
-    for (int k = 1; k <= O->sent && connected(); k++) if (perhaps(k, W->now) && O->p[k].sure > W->now) {      // the page asks again when an answer has not come
-        const int s = upload_end((uint32_t)k); if (!s) O->p[k].sure = W->now; else if (done(s, false, "") == NO) O->p[k].gone = W->now;
-    }
-    look_at_list(id, no);
+    ask_again(); look_at_list(id, no);
     for (int k = (int)pick(12); k-- && connected();) { leave_a_while(); if (connected()) act(); if (!pick(3)) look_at_info(); }
     look_at_info(); look_at_list(id, no);
 }
@@ -247,12 +249,13 @@ static void add(state_t is, state_t was)
 static void go(void) { memcpy(now_, then_, sizeof now_[0] * (size_t)n_then); n_now = n_then; n_then = 0; }
 static void known(bool lost) { for (int k = 0; k < n_now; k++) { add(now_[k].is, now_[k].is); if (lost) add(now_[k].was, now_[k].was); } go(); }      // from now on the last picture has been, or perhaps not (lost)
 
+static int meant(uint64_t us) { return us < 1500000 || us > 10 * SEC ? PRESS : us < 5 * SEC ? BACK : PAGE; }      // by holding the button so long
 // Did somebody ask for this since the drawing before was decided?
 static bool asked(const state_t *s, int what, int photo, uint64_t t)
 {
     for (int i = O->wishes - 1; i >= 0 && O->wish[i].from + 2 * DAY > s->prev; i--) {
         const uint64_t from = O->wish[i].from, to = O->wish[i].to; int w = O->wish[i].what; if (to < s->prev || from > t - REFRESH) continue;
-        if (w & FINGER && w & (BACK | PAGE)) for (int k = W->starts - 1; k >= 0 && W->start[k].at > from; k--) if (W->start[k].at < to && W->start[k].at > from + 330000) w |= w & PAGE ? BACK | PRESS : PRESS;     // it has seen only the rest
+        if (w & FINGER) for (int k = W->starts - 1; k >= 0 && W->start[k].at > from + 330000; k--) if (W->start[k].at < to) w |= meant(to - W->start[k].at) | meant(to - W->start[k].at + 400000);     // it has seen only the rest
         if (w & what && (!(what & NAMED) || O->wish[i].photo == photo)) return true;
     }
     return false;
@@ -271,14 +274,14 @@ static int in_line(const state_t *s, uint64_t t, int p, int but)
 }
 static void a_picture(const picture_t *c)
 {
-    const uint64_t t = c->at, begun = before_(t, DRAWS); const int p = (c->photo & 0xFF000000u) == PHOTO_MARK ? (int)(c->photo & 0xFFFFFF) : 0; uint64_t all = 0; int late = 0;
-    for (int k = 1; k <= O->sent; k++) if (there(k, before_(begun, 4 * SEC), t)) all |= ONE(k);
+    const uint64_t t = c->at, begun = before_(t, DRAWS); const int p = (c->photo & 0xFF000000u) == PHOTO_MARK ? (int)(c->photo & 0xFFFFFF) : 0; uint64_t all = 0, may = 0; int late = 0;
+    for (int k = 1; k <= O->sent; k++) { if (there(k, before_(begun, 4 * SEC), t)) all |= ONE(k); if (perhaps(k, begun)) may |= ONE(k); }
     if (p) mark(t, "[%d]", p); else mark(t, "[%s]", (const char *[]){ "info", "?", "notice", "welcome" }[c->page]);
     // what holds whatever has happened before
     for (int i = 0; i < O->helds; i++) RULE(t - REFRESH <= O->held[i].from || t - REFRESH >= O->held[i].to, "a picture change has begun at %.1f s, while the frame was held for the loader", (t - REFRESH) / 1e6);
     if (p) {
         RULE(p <= O->sent && O->p[p].sent < t - REFRESH, "photo %d is on the screen, and nobody has sent it", p); RULE(O->p[p].gone > begun, "photo %d is on the screen at %.1f s, and it was not there any more since %.1f s", p, t / 1e6, O->p[p].gone / 1e6);
-        RULE(!c->wrong || (c->wrong < 1500 && was_dark(begun, t, OTHER)), "photo %d is on the screen, but %d of its bytes are wrong", p, c->wrong);       // (OTHER: the mark for a low battery)
+        RULE(!c->wrong || (c->wrong < 1500 && was_dark(before_(begun, 90 * SEC), t, OTHER)), "photo %d is on the screen, but %d of its bytes are wrong", p, c->wrong);       // (the mark for a low battery. It was measured up to 90 s before)
         if (O->p[p].sure > t) O->p[p].sure = t;                   // there it is
         if (O->p[p].last < before_(begun, 15 * SEC)) { RULE(O->p[p].gone == NEVER, "photo %d was still there at %.1f s, 15 seconds after somebody wanted to delete it, and then it is gone", p, t / 1e6); O->p[p].doubt = O->p[p].last = NEVER; }
     } else if (c->page == PAGE_WELCOME) RULE(!all, "the page for a frame without photos, at %.1f s, but there are some", t / 1e6);
@@ -289,7 +292,11 @@ static void a_picture(const picture_t *c)
         const state_t s = now_[k].is; state_t g = s; g.prev = begun; const uint64_t me = ONE(p), left = all & ~s.seen;
         if (!p) {
             bool right = c->page == PAGE_WELCOME || (c->page == PAGE_INFO && asked(&s, PAGE, 0, t)); g.page = c->page == PAGE_INFO;
-            if (c->page == PAGE_NOTICE) { int readable_ = 0, not = 0; for (int n = 1; n <= O->sent; n++) if ((left ? left : all) & ONE(n) && (left || n != s.last)) { if (readable(n, before_(begun, 6 * SEC), t - REFRESH)) readable_++; else not++; } right = !readable_ && not; }
+            for (int v = 0; c->page == PAGE_NOTICE && v < 2; v++) {    // the photo that it is about may have been deleted meanwhile, or only perhaps
+                const uint64_t in = v ? may : all, due = in & ~s.seen ? in & ~s.seen : in & ~ONE(s.last) ? in & ~ONE(s.last) : in; bool one = false, other = false;
+                for (int n = 1; n <= O->sent; n++) if (due & ONE(n)) { if (!readable(n, before_(begun, 6 * SEC), t - REFRESH)) one = true; else if (all & ONE(n)) other = true; }
+                right |= one && !other;
+            }
             if (right) add(g, s);
         } else {
             const bool back = asked(&s, BACK, 0, t), home = s.page && p == s.last && asked(&s, PRESS | NEXT | BACK, 0, t), wanted = asked(&s, NAMED, p, t) || back || home;
@@ -308,7 +315,7 @@ static void a_picture(const picture_t *c)
     }
     if (!n_then) {
         int q = 0; for (int k = 1; k <= O->sent; k++) if (all & ~now_[0].is.seen & ONE(k)) q = k;
-        RULE(p || c->page != PAGE_INFO, "the info page at %.1f s, and nobody has asked for it", t / 1e6); RULE(p, "the frame says at %.1f s that the next photo cannot be read, but photo %d can", t / 1e6, q);
+        RULE(p || c->page != PAGE_INFO, "the info page at %.1f s, and nobody has asked for it", t / 1e6); RULE(p, "the frame says at %.1f s that the next photo cannot be read, but %s", t / 1e6, q ? "it can" : "there is none");
         RULE(!late, "photo %d at %.1f s, but by the order that was confirmed it is the turn of photo %d", p, t / 1e6, late);
         RULE(!q, "photo %d came again at %.1f s before all others had been shown: photo %d is there since %.1f s", p, t / 1e6, q, O->p[q].sure / 1e6);
         RULE(false, "photo %d was the last one of a round, and at %.1f s it is the first one of the next", p, t / 1e6);
@@ -319,9 +326,10 @@ static void an_order(int o)
 {
     const uint64_t from = O->order[o].from, to = O->order[o].to; const int first = O->order[o].in[0]; const picture_t *c = NULL;
     for (int i = 0; i < J.pic; i++) if (W->pic[i].at + 300000 > from && W->pic[i].at <= to) c = &W->pic[i];       // a picture was complete in this moment. Which of the two came first? The frame looks a little later
+    const bool failed = J.blow > J.at || was_dark(J.at, to, NO_PANEL | STUCK);     // a drawing may have failed since the last picture. Then the frame does not know what is on the screen, and nothing had its turn by that
     for (int k = 0; k < n_now; k++) {
-        const state_t s = now_[k].is; state_t r = s; r.sorted = true; r.seen = O->order[o].turn && s.last == first ? ONE(first) : 0; add(r, r);
-        if (c) { r.seen = O->order[o].turn && now_[k].was.last == first ? ONE(first) : 0; add(r, r); if ((c->photo & 0xFF000000u) == PHOTO_MARK) { r.seen |= ONE(s.last); add(r, r); } }
+        const state_t s = now_[k].is; state_t r = s; r.sorted = true; r.seen = O->order[o].turn && s.last == first ? ONE(first) : 0; add(r, r); if (failed) { r.seen = 0; add(r, r); }
+        if (c) { r.seen = now_[k].was.last == first && !now_[k].was.page ? ONE(first) : 0; add(r, r); if ((c->photo & 0xFF000000u) == PHOTO_MARK) { r.seen |= ONE(s.last); add(r, r); } }
         if (O->order[o].maybe) add(s, now_[k].was);
     }
     go(); J.ordered = to; J.line = O->order[o].maybe ? -1 : o;
@@ -334,7 +342,7 @@ static void end_of(const start_t *s)
     // how long was it awake?
     for (int i = O->wishes - 1; i >= 0 && O->wish[i].from + DAY > s->at; i--) pressed |= O->wish[i].what & FINGER && O->wish[i].from < e && O->wish[i].to + 2 * SEC > s->at;
     for (int i = 0; i < W->cables; i++) cable |= W->cable[i].kind != CHARGER && W->cable[i].from < e && W->cable[i].to > s->at;
-    const int limit = pressed || cable || was_dark(s->at, e, STUCK) ? 725 : was_dark(before_(s->at, SEC), e, -1) ? 110 : 45;
+    const int limit = pressed || cable || was_dark(s->at, e, STUCK) ? 725 : was_dark(before_(s->at, SEC), e, -1) ? 115 : 45;      // 115: two tries with a panel that stays busy, 45.6 s each, and 20 s of erasing
     RULE(alone < limit, "awake on battery for %.1f s, from %.1f s on (at most %d s for this one)", alone, s->at / 1e6, limit); if (alone > J.longest) J.longest = alone;
     for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) day += q->alone / 1e6;
     RULE(day < 9000, "awake on battery for %.0f s in a day", day); if (day > J.worst) J.worst = day;
@@ -391,7 +399,7 @@ static void trouble(uint64_t at, uint64_t done_)
 static void finger(uint64_t at, uint64_t for_us)
 {
     if (W->presses && at < W->press[W->presses - 1].to + 60000) at = W->press[W->presses - 1].to + 60000;
-    press(at, for_us); ask_for(at, at + for_us, FINGER | (for_us < 1500000 || for_us > 10 * SEC ? PRESS : for_us < 5 * SEC ? BACK : PAGE), 0); mark(at, for_us < 1500000 ? "press" : "press %.1f s", for_us / 1e6);
+    press(at, for_us); ask_for(at, at + for_us, FINGER | meant(for_us), 0); mark(at, for_us < 1500000 ? "press" : "press %.1f s", for_us / 1e6);
 }
 static void scene(void)                                           // the frame sleeps. What happens next?
 {
@@ -422,12 +430,19 @@ static void scene(void)                                           // the frame s
 static void all_is_well(void)
 {
     uint32_t id[404]; int no[404]; if (W->step >= 2) return;
-    wait_idle(); look_at_info(); RULE(said("\"store\":\"ok\"") && said("\"settings_ok\":true") && said("\"safe_mode\":false") && said("\"lost\":false"), "nothing goes wrong any more, but not all is well: %.*s", answer_len, answer);
+    wait_idle(); look_at_info();
+    if (said("\"settings_ok\":false") && O->thin && was_dark(0, W->now, NO_SETTINGS)) {      // and a second one had a bad moment: then they are gone (docs/DESIGN.md, section 10), and somebody has to choose them again
+        const int s = ask(0x52, "RESET-SETTINGS", 14); RULE(!s, "the settings are gone, and they cannot be chosen again: %d", s); O->mays = 0; mark(W->now, "settings anew"); look_at_info();
+    }
+    RULE(said("\"store\":\"ok\"") && said("\"settings_ok\":true") && said("\"safe_mode\":false") && said("\"lost\":false"), "nothing goes wrong any more, but not all is well: %.*s", answer_len, answer);
     int n = look_at_list(id, no); RULE(n >= 0, "no list, although nothing goes wrong any more");
     if (!W->step) {
-        if (full()) { delete_all(); n = 0; mark(W->now, "full"); }
-        const set_t hourly = { { 3600 } }; for (; n < 3; n++) { if (O->sent == MOST - 1) return; const int s = O->sent; send_one(); RULE(there(s + 1, W->now, W->now), "it takes no photo, although nothing goes wrong any more"); }
-        const int s = ask(0x50, "interval=3600", 13); RULE(!s, "it takes no settings, although nothing goes wrong any more: %d", s); settings_become(YES, 1, &hourly); look_at_info(); W->step = 1; return;
+        for (int failed = 0; n < 3;) {
+            if (O->sent == MOST - 1) return;
+            send_one(); ask_again(); if (there(O->sent, W->now, W->now)) { n++; continue; }
+            RULE(W->worn >= PHOTOS_OFFSET / 4096 && !failed++, "it takes no photo, although nothing goes wrong any more");      // a sector of the list that is broken for good is left out when it has failed two times in a row
+        }
+        const set_t hourly = { { 3600 } }; const int s = ask(0x50, "interval=3600", 13); RULE(!s, "it takes no settings, although nothing goes wrong any more: %d", s); settings_become(YES, 1, &hourly); look_at_info(); W->step = 1; return;
     }
     for (int i = 0; i < n; i++) { const int s = upload_end((uint32_t)no[i]); RULE(!s, "photo %d is not on the frame as it was sent: %d", no[i], s); }
     int k = 0; while (k < n - 1 && W->panel.screen == PHOTO_MARK + (uint32_t)no[k]) k++;
@@ -439,7 +454,7 @@ static void all_is_well(void)
         char title[20]; snprintf(title, sizeof title, "photo %d", q);
         if (rd32(W->flash + slot) == PHOTO_MARK + (uint32_t)q || memmem(W->flash + slot + 0x7800, 128, title, strlen(title) + 1)) { left++; which = q; }
     }
-    RULE(left <= given_up(), "photo %d is not on the frame any more, but still in its flash", which);
+    RULE(!left, "photo %d is not on the frame any more, but still in its flash", which);
     W->step = 2;
 }
 static void one(uint32_t seed, const char *kinds)
@@ -451,6 +466,7 @@ static void one(uint32_t seed, const char *kinds)
     W->ppm = (int)pick(6001) - 3000; W->noise = seed * 668265263u | 1; W->firm = pick(2); W->limit_takes = pick(8) ? 0 : (int)pick(3);
     const uint32_t broken = pick(8), sector = pick(19), bit = pick(1u << 30); const uint64_t when = span(ALONE, TROUBLE);
     if (broken < 4 && strchr(kinds, 'w')) {
+        O->thin = broken == 3 || (broken < 2 && sector >= 16);
         if (broken < 2) { W->worn = sector < 16 ? PHOTOS_OFFSET / 4096 + sector : CFG_OFFSET / 4096 + sector - 16; W->worn_from = when; W->worn_erases = broken; mark(when, "sector %x takes nothing%s", (unsigned)W->worn, broken ? ", can be erased" : ""); }
         else { W->chance_in = 1 + (int)broken; W->chance = bit; W->chance_at = when; mark(when, "a bit changes (%s)", broken == 2 ? "list" : "settings"); }
     }
