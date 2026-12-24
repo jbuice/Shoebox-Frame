@@ -146,16 +146,13 @@ static void risk(uint64_t within)                                 // something h
     if (pick(8) || !strchr(O->kinds, k) || O->quiet) return;
     if (k == 'i' || k == 's') flash_lies(k, at, to); else blow(k, at);
 }
-// A place for a photo that could not be erased at three starts is given up, until somebody deletes all (docs/DEVELOPER.md). If the whole picture memory takes nothing for an hour these are all empty ones, and the frame is full
-static long given_up(void) { return was_dark(0, W->now, NO_PICTURE) && !ask(1, NULL, 0) ? number("damaged") : 0; }
-static bool full(void) { return given_up() && !number("free"); }
 static void send_one(void)
 {
     const int n = O->sent + 1; if (n == MOST) return;
     O->sent = n; int s = upload_begin((uint32_t)n); if (!s) s = upload_data((uint32_t)n);
-    if (s) { done(s, s != 4 || !full(), "a photo"); return; }
+    if (s) { done(s, true, "a photo"); return; }
     risk(600000); if (!connected()) return;
-    const uint64_t t = W->now; O->p[n].sent = t; s = upload_end((uint32_t)n); const uint32_t id = s ? 0 : rd32(answer); const sure_t is = done(s, s == 4 ? !full() : s != 5 || !was_dark(t, W->now, NO_PICTURE), "a photo");      // 5: it is not in the flash as it was sent
+    const uint64_t t = W->now; O->p[n].sent = t; s = upload_end((uint32_t)n); const uint32_t id = s ? 0 : rd32(answer); const sure_t is = done(s, s != 5 || !was_dark(t, W->now, NO_PICTURE), "a photo");      // 5: it is not in the flash as it was sent
     mark(t, "+%d%s", n, is == YES ? "" : is == NO ? " refused" : " ?");
     if (is == YES) { O->p[n].sure = W->now; O->p[n].id = id; } else if (is == NO) O->p[n].sent = NEVER;
 }
@@ -213,21 +210,25 @@ static void act(void)
         b[0] = (uint8_t)(1 + pick(20)); if (ask(0x61, b, 1)) return;
         t = W->now; const uint64_t to = t + b[0] * SEC; const bool lets_go = pick(3) == 0; mark(t, "held %d s", b[0]);
         for (int k = 0; connected() && W->now + 500000 < to && !(lets_go && k == 2); k++) {
-            memset(b, 0, 5); b[0] = 1; s = pick(2) ? ask(0x40, b, 5) : ask(0x50, "interval=0", 10); RULE(s >= 7 || s < 0 || was_dark(t, W->now, STUCK), "the frame is held for the loader, and it answers a change with %d", s);       // 8: safe mode. STUCK: its clock may jump
+            const bool next = pick(2); memset(b, 0, 5); b[0] = 1; s = next ? ask(0x40, b, 5) : ask(0x50, "interval=0", 10); if (!s && next) ask_for(t, W->now, NEXT, 0); else if (!s) settings_become(YES, 1, &(set_t){ { 0 } });
+            RULE(s >= 7 || s < 0 || was_dark(t, W->now, STUCK), "the frame is held for the loader, and it answers a change with %d", s);       // 8: safe mode. STUCK: its clock may jump
              pause_us(span(100000, 2 * SEC));
         }
         if (O->helds < 40 && !was_dark(t, W->now, STUCK)) { O->held[O->helds].from = t; O->held[O->helds++].to = W->now < to ? W->now : to; }
         b[0] = 0; if (lets_go) ask(0x61, b, 1);
     } else if (pick(2)) { b[0] = 0; mark(t, "restart"); ask(0x60, b, 1); }
 }
-static void visit(void)
+static void ask_again(void)                                       // the page does so when it does not know whether a photo has arrived
 {
-    uint32_t id[404]; int no[404]; O->visits++; look_at_info();
-    for (int k = 1; k <= O->sent && connected(); k++) if (perhaps(k, W->now) && O->p[k].sure > W->now) {      // the page asks again when an answer has not come
+    for (int k = 1; k <= O->sent && connected(); k++) if (perhaps(k, W->now) && O->p[k].sure > W->now) {
         const int s = upload_end((uint32_t)k); RULE(s <= 0 || (s >= 6 && s <= 8) || s == 10, "somebody asks whether a photo has arrived, and the answer is %d", s);
         if (!s) O->p[k].sure = W->now; else if (s == 7 && said("no upload running")) O->p[k].gone = W->now;      // only this means that it is surely not stored (docs/PROTOCOL.md)
     }
-    look_at_list(id, no);
+}
+static void visit(void)
+{
+    uint32_t id[404]; int no[404]; O->visits++; look_at_info();
+    ask_again(); look_at_list(id, no);
     for (int k = (int)pick(12); k-- && connected();) { leave_a_while(); if (connected()) act(); if (!pick(3)) look_at_info(); }
     look_at_info(); look_at_list(id, no);
 }
@@ -436,9 +437,12 @@ static void all_is_well(void)
     RULE(said("\"store\":\"ok\"") && said("\"settings_ok\":true") && said("\"safe_mode\":false") && said("\"lost\":false"), "nothing goes wrong any more, but not all is well: %.*s", answer_len, answer);
     int n = look_at_list(id, no); RULE(n >= 0, "no list, although nothing goes wrong any more");
     if (!W->step) {
-        if (full()) { delete_all(); n = 0; mark(W->now, "full"); }
-        const set_t hourly = { { 3600 } }; for (; n < 3; n++) { if (O->sent == MOST - 1) return; const int s = O->sent; send_one(); RULE(there(s + 1, W->now, W->now), "it takes no photo, although nothing goes wrong any more"); }
-        const int s = ask(0x50, "interval=3600", 13); RULE(!s, "it takes no settings, although nothing goes wrong any more: %d", s); settings_become(YES, 1, &hourly); look_at_info(); W->step = 1; return;
+        for (int failed = 0; n < 3;) {
+            if (O->sent == MOST - 1) return;
+            send_one(); ask_again(); if (there(O->sent, W->now, W->now)) { n++; continue; }
+            RULE(W->worn >= PHOTOS_OFFSET / 4096 && !failed++, "it takes no photo, although nothing goes wrong any more");      // a sector of the list that is broken for good is left out when it has failed two times in a row
+        }
+        const set_t hourly = { { 3600 } }; const int s = ask(0x50, "interval=3600", 13); RULE(!s, "it takes no settings, although nothing goes wrong any more: %d", s); settings_become(YES, 1, &hourly); look_at_info(); W->step = 1; return;
     }
     for (int i = 0; i < n; i++) { const int s = upload_end((uint32_t)no[i]); RULE(!s, "photo %d is not on the frame as it was sent: %d", no[i], s); }
     int k = 0; while (k < n - 1 && W->panel.screen == PHOTO_MARK + (uint32_t)no[k]) k++;
@@ -450,7 +454,7 @@ static void all_is_well(void)
         char title[20]; snprintf(title, sizeof title, "photo %d", q);
         if (rd32(W->flash + slot) == PHOTO_MARK + (uint32_t)q || memmem(W->flash + slot + 0x7800, 128, title, strlen(title) + 1)) { left++; which = q; }
     }
-    RULE(left <= given_up(), "photo %d is not on the frame any more, but still in its flash", which);
+    RULE(!left, "photo %d is not on the frame any more, but still in its flash", which);
     W->step = 2;
 }
 static void one(uint32_t seed, const char *kinds)
