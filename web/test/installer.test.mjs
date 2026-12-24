@@ -405,7 +405,8 @@ function saves(f, values = {}) {
 }
 /** The power will fail somewhere in the next job, now and then. */
 const badLuck = (f, d) => { f.watch = (kind, o, remains) => { if (d(TELLS.includes(o) ? 5 : 300)) return; f.left = 0; f.torn = d(remains().length); }; };
-/** Somebody who has kept every copy, and only does what situation() offers: always the first thing, or whatever leads to `goal`, until the frame works as it should. Between two steps the frame starts. luck: the power fails in the first job. -> what he has seen.
+/** Somebody who has kept every copy, and only does what situation() offers: always the first thing, or whatever leads to `goal`, until the frame works as it should. Between two steps the frame starts. When an update is refused because of
+ *  the settings or the list of photos, somebody does what the photo page offers then: chooses the settings, or clicks "Delete all" and begins with an empty list. luck: the power fails in the first job. -> what he has seen.
  *  When it is still 'unclear' after a start, the frame works and nothing has to be done; whoever wants something else takes the way that comes last.
  *  Only one end is not the goal: the original has replaced itself twice since an installation was begun, so it is not in any copy, and it cannot say that it works. Then it stays. */
 async function follow(f, copies, goal, { p = LATEST, luck = null, open = quick } = {}) {
@@ -416,7 +417,7 @@ async function follow(f, copies, goal, { p = LATEST, luck = null, open = quick }
     const still = s.state === 'unclear' && did.filter(d => d === 'unclear').length > 1; if (still && !goal && up?.works) return did;
     const act = WANT[goal]?.find(a => s.actions.includes(a)) ?? (still ? s.actions.at(-1) : s.actions[0]), copy = copies.find(c => c.sha === s.receipt?.sha256) ?? copies.at(-1); did.push(act); assert.ok(act, 'a dead end: ' + did.join(', ')); f.steps = []; if (luck && i === 0) badLuck(f, luck);
     try {
-      if (act === 'start') { tried = true; if (s.refused?.code === 'settings') saves(f); } else if (act === 'backup') { const c = keptCopy(await x.backup(quiet)); await x.belongs(c.image); copies.push(c); await x.install(c.image, quiet); } else if (act === 'install') await x.install(copy.image, quiet); else if (act === 'update') await x.update(quiet, copy.image);
+      if (act === 'start') { tried = true; if (s.refused?.code === 'settings') saves(f); if (s.refused?.code === 'store' && s.running.lost) writeList(f.b, 1); } else if (act === 'backup') { const c = keptCopy(await x.backup(quiet)); await x.belongs(c.image); copies.push(c); await x.install(c.image, quiet); } else if (act === 'install') await x.install(copy.image, quiet); else if (act === 'update') await x.update(quiet, copy.image);
       else if (act === 'restore') await x.restore(copy.image, quiet); else if (act === 'rescue') await x.rescue(copy.image, quiet, { dead: true }); else if (act === 'clearReceipt') await x.clearReceipt(); else assert.fail('unknown: ' + act);
     } catch (e) { const c = real(e); if (c.code === 'copy' && c.first === 'restore' && goal !== 'original') { goal = 'original'; continue; } if (c.code === 'not-now' && /it has updated itself since/.test(c.message)) { did.push('updated since'); return did; } if (!(c instanceof Cut)) throw new assert.AssertionError({ message: `${did.join(', ')}: ${c.message}` }); did.push('cut'); } finally { f.watch = null; f.left = Infinity; f.torn = 0; }
   }
