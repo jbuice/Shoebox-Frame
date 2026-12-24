@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """The whole firmware on the simulated board (fw/test/board/serve.c) as a frame at a serial port, for simulated.py, simulated_bridge.py and test_owner.py.
 MAIN=FOLDER: the sources of another version of the firmware. WORLD=FILE: the frame is kept there from one run to the next."""
-import os, struct, subprocess, sys, tempfile, threading, time, types
+import os, signal, struct, subprocess, sys, tempfile, threading, time, types
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 _one = threading.Lock()                                  # one request at a time
 _real = time.time, time.sleep; _began = None
@@ -10,6 +10,7 @@ _real = time.time, time.sleep; _began = None
 def start(release=False, verbose=False):
     """build the board and let it run"""
     global _tmp, _board
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(143))      # tools/serialport.mjs ends simulated_bridge.py that way. This folder has to go then, too
     _tmp = tempfile.TemporaryDirectory(prefix="picpak-"); program = os.path.join(_tmp.name, "board")
     subprocess.run(["bash", os.path.join(ROOT, "fw/test/board/build.sh"), program, os.path.abspath(os.environ["MAIN"]) if "MAIN" in os.environ else "../../main"] + ([] if release else ["-DPICPAK_BENCH=1"]),
         check=True, stdout=2, env=dict(os.environ, STORY="serve.c"))
