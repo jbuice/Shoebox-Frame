@@ -9,7 +9,7 @@ import { check } from './common.mjs';
 import { A, B, run } from './frames.mjs';
 import { SimFrame, installed, receipt } from '../helpers/frame.mjs';
 import { look, outcome, stockImage } from '../helpers/sim.mjs';
-const FAST = 8, JOBS = 10, MACS = [A, B], id = i => MACS[i]?.slice(-2), which = s => MACS.findIndex(m => s.includes(m)), title = p => new TextDecoder().decode(Uint8Array.from(p.title));
+const FAST = 8, JOBS = 10, MACS = [A, B], BLANK = Buffer.alloc(4096, 0xFF), id = i => MACS[i]?.slice(-2), which = s => MACS.findIndex(m => s.includes(m)), title = p => new TextDecoder().decode(Uint8Array.from(p.title));
 
 const life = seed => async on => {
   let x = Math.imul(seed + 1, 2654435761) >>> 0; const rnd = n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }, one = l => l[rnd(l.length)], story = [], wrong = [], did = { jobs: 0, cuts: 0, looks: 0, good: 0 };
@@ -57,7 +57,7 @@ const life = seed => async on => {
   const reopen = () => next(async () => { for (const f of frames) if (!f.loader) f.lost = true; await page.reload(); await opened(); for (const i of chosen) if (here.has(i)) { await ctl.pick(i); await page.evaluate(() => { navigator.serial.requestPort(); }); } for (const i of [0, 1]) await (here.has(i) ? ctl.plug(i) : ctl.unplug(i)); });
 
   const state = () => page.evaluate(() => { const top = s => { const e = document.querySelector(s), b = e.getBoundingClientRect(); return b.width > 0 && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === e; }, v = s => document.querySelector(s).getClientRects().length > 0, x = s => (v(s) ? document.querySelector(s).textContent : ''), address = s => /(..:){5}../.exec(s)?.[0] ?? '', cards = [...document.querySelectorAll('#queue .item')].map(e => [e.querySelector('.name').textContent, e.querySelector('.state')?.textContent ?? '', !!e.querySelector('.state.ok')]);
-    return { top: x('#notice span'), line: x('#left span'), soft: x('#sw-state'), held: v('#sw-stock') ? address(x('#sw-state')) : '', connected: /not connected|connecting/i.test(x('#status-text')) ? '' : address(document.querySelector('#frame-id').textContent), sent: cards.filter(c => c[2]).map(c => c[0]), asks: top('#ask [value=yes]'), chooses: top('#help-go'),
+    return { top: x('#notice span'), line: x('#left span'), soft: x('#sw-state'), held: v('#sw-stock') ? address(x('#sw-state')) : '', connected: /not connected|connecting/i.test(x('#status-text')) ? '' : address(document.querySelector('#frame-id').textContent), sent: cards.filter(c => c[2]).map(c => c[0]), asks: top('#ask [value=yes]'), chooses: top('#help-go'), works: v('#sw-progress'),
       busy: v('#sw-progress') || /starting again|Connecting/.test(x('#sw-state') + x('#status-text')) || cards.some(c => /^Sending/.test(c[1])), known: localStorage.getItem('picpak.frames') ?? '', stored: localStorage.getItem('picpak.loader') ?? '' }; });
   const rest = async () => { for (let n = 0, k = 0; k < 1500; k++) { const s = await state(); n = s.busy ? 0 : n + 1; if (n === 3) return s; await page.waitForTimeout(40); } throw new Error('the page does not come to rest: ' + JSON.stringify(await state())); };
   /** What the page shows, compared with what is */
@@ -75,15 +75,15 @@ const life = seed => async on => {
   const judge = async () => { let s = await rest(); const l = faults(s); if (l.length) { await page.waitForTimeout(12000 / FAST); s = await rest(); const still = faults(s).find(w => l.includes(w)); if (still) no(`${still}. On top: "${s.top}", the line: "${s.line}", below: "${s.soft}"`); } if (wrong.length) check(false, wrong[0]); return s; };
 
   const can = s => page.evaluate(s => { const e = document.querySelector(s), d = document.querySelector('dialog[open]'); return !e.disabled && !e.closest('[inert]') && (!d || !!e.closest('dialog')) && (e.type === 'file' || e.getClientRects().length > 0); }, s), click = async s => { if (!await can(s)) return false; await page.evaluate(s => document.querySelector(s).click(), s); return true; };
-  const older = b => { const c = Buffer.from(b); c[0x400000] ^= 1; return c; }, sectors = b => Array.from({ length: b.length >> 12 }, (_, k) => [k << 12, b.subarray(k << 12, k + 1 << 12)]).filter(([, s]) => !s.every(v => v === 255)).map(([o, s]) => [o, s.toString('base64')]);
+  const older = b => { const c = Buffer.from(b); c[0x400000] ^= 1; return c; }, sectors = b => Array.from({ length: b.length >> 12 }, (_, k) => [k << 12, b.subarray(k << 12, k + 1 << 12)]).filter(([, s]) => !s.equals(BLANK)).map(([o, s]) => [o, s.toString('base64')]);
   /** Choose a file: the right copy or, unless `sure`, now and then an older one of this frame or that of the other one */
   const give = async (s, i, sure) => { if (await can(s)) await page.evaluate(([s, parts]) => { const e = document.querySelector(s), b = new Uint8Array(1 << 24).fill(255), d = new DataTransfer(); for (const [o, x] of parts) b.set(Uint8Array.from(atob(x), c => c.charCodeAt(0)), o); d.items.add(new File([b], 'copy.bin')); e.files = d.files; e.dispatchEvent(new Event('change')); }, [s, sectors(sure || rnd(4) ? copies[i] : one([older(copies[i]), copies[1 - i]]))]); await page.waitForTimeout(150); };
   const begin = i => { const f = frames[i]; job = i; before = steps(); did.jobs++; if (f) f.next = { from: f.app ? f.running.slot : null, listed: f.app?.photos.length, back: false }; };
-  /** Questions, and the list of the browser: mostly yes and the right frame */
+  /** Questions, and the list of the browser: mostly yes and the right frame, until the job runs or nothing more is asked */
   const answer = async (i, sure) => {
-    for (let k = 0, n = 0; k < 8 && n < 100; k++, n++) {
-      const s = await state(); if (s.asks) { begin(which(await t.text('#ask p'))); await click(sure || rnd(9) ? '#ask [value=yes]' : '#ask [value=no]'); k = 0; }
-      else if (s.chooses) { const j = sure || rnd(4) ? i : 1 - i; if (here.has(j)) { await ctl.pick(j); chosen.add(j); await click('#help-go'); } else await click('#help-cancel'); k = 0; } await page.waitForTimeout(25);
+    for (let k = sure ? 40 : 8, n = 0; k && n < 100; k--, n++) {
+      const s = await state(); if (s.asks) { begin(which(await t.text('#ask p'))); await click(sure || rnd(9) ? '#ask [value=yes]' : '#ask [value=no]'); k = 8; }
+      else if (s.chooses) { const j = sure || rnd(4) ? i : 1 - i; if (here.has(j)) { await ctl.pick(j); chosen.add(j); await click('#help-go'); } else await click('#help-cancel'); k = 8; } else if (s.works) return; await page.waitForTimeout(25);
     }
   };
   const DO = {
@@ -103,13 +103,13 @@ const life = seed => async on => {
     for (let n = rnd(4); n; n--) { await page.waitForTimeout(rnd(400)); const [name, act] = one(Object.entries(MORE)), j = rnd(3) ? i : 1 - i; story.push(`${name} ${id(j)}`); await act(j); }
     await rest(); trap = null; for (const g of frames) g.flash.left = Infinity; await click('#ask [value=no]'); await click('#help-cancel'); const s = await judge(); if (s.top && rnd(2)) { await MORE.close(); await judge(); }
   }
-  // Everything works again. If the page says that something has to be tried once more, that helps.
+  // Everything works again. If the page says what has to be done first, or that it has to be tried once more, that helps.
   story.push('the end'); for (const i of [0, 1]) { frames[i].bad = false; await pull(i); }
   for (const [i, f] of frames.entries()) {
-    const must = async (what, re) => { let ok = false; heard = []; for (let n = 0; n < 2 && !ok; n++) { await rest(); await MORE.close(); await DO[what](i, true); await rest(); ok = heard.some(s => re.test(s)); } check(ok, `${id(i)}, ${what}: ${heard.at(-1) ?? 'nothing is said'}${ok ? '' : ` [${story.slice(-12).join(', ')}]`}`); await judge(); };
+    const must = async (what, re) => { let ok = false; heard = []; for (let n = 0; n < 2 && !ok; n++) { await rest(); await MORE.close(); if (/go back to the original software with this copy first/.test(heard.at(-1) ?? '')) { await DO.back(i, true); await rest(); await MORE.close(); } await DO[what](i, true); await rest(); ok = heard.some(s => re.test(s)); } check(ok, `${id(i)}, ${what}: ${heard.at(-1) ?? 'nothing is said'}${ok ? '' : ` [${story.slice(-12).join(', ')}]`}`); await judge(); };
     await plug(i); await rest(); await DO.check(i, true); if ((await rest()).held) await must('install', /^Installed\./); else await must('update', /^(Updated\.|The new software runs)/); await must('back', /original software again/); check(!f.app && !f.loader, 'and that runs'); await pull(i);
   }
   const s = await judge(); check(!s.line && !s.stored, `both frames have started again: "${s.line}" ${s.stored}`); check(true, `${did.jobs} jobs, ${did.cuts} of them cut off, ${did.good} successes, looked at ${did.looks} times`);
 };
-// Each of these four finds another fault of the page in commit 817b990.
-const seeds = (process.env.SEEDS || '21,22,30,52').split(',').map(Number); await run(Object.fromEntries(seeds.map(s => [`S1 S8 S9 jobs ${s}`, life(s)])), 'ONE JOB AFTER THE OTHER, AT RANDOM: PASSED');
+// On the page of commit 817b990 each of these finds another fault, every time; 26 and 48 find one as well, 22 and 30 mostly.
+const seeds = (process.env.SEEDS || '21,23,52').split(',').map(Number); await run(Object.fromEntries(seeds.map(s => [`S1 S8 S9 jobs ${s}`, life(s)])), 'ONE JOB AFTER THE OTHER, AT RANDOM: PASSED');
