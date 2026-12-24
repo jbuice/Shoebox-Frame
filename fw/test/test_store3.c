@@ -70,19 +70,17 @@ static st_err_t step(store_t *x, int k, list_t *l)
     if (x->ready && x->next_id > top + 1) top = x->next_id - 1;
     return e;
 }
-// Asleep, the chip keeps nothing but the flash. What the store remembers beside store_t is overwritten here by the work of another one, on a flash without a fault
+// Without power the chip keeps nothing but the flash. What the store remembers beside store_t is overwritten here by the work of another one, on a small flash without a fault:
+// its first record goes into all index sectors
+static uint8_t clean[ST_INDEX_BYTES + ST_SLOT_BYTES];
+static int clean_read(void *c, uint32_t o, void *b, uint32_t n) { (void)c; memcpy(b, clean + o, n); return 0; }
+static int clean_write(void *c, uint32_t o, const void *b, uint32_t n) { (void)c; memcpy(clean + o, b, n); return 0; }
+static int clean_erase(void *c, uint32_t o, uint32_t n) { (void)c; memset(clean + o, 0xFF, n); return 0; }
 static void forget(void)
 {
     static store_t other;
-    static uint8_t was[SIZE], was_worn[sizeof sim_worn];
-    static uint32_t was_erased[sizeof erases / sizeof erases[0]];
-    sim_fault_t was_wrong[8];
-    memcpy(was_wrong, sim_fault, sizeof was_wrong); memset(sim_fault, 0, sizeof sim_fault);
-    memcpy(was, mem, SIZE); memcpy(was_worn, sim_worn, sizeof was_worn); memcpy(was_erased, erases, sizeof erases);
-    memset(mem, 0xFF, SIZE); memset(sim_worn, 0, sizeof sim_worn);
-    assert(!st_mount(&other, &FL));
-    for (int i = 0; i < 9; i++) assert(!st_set_shuffle(&other, !other.shuffle));              // the first record goes into all sectors, the others into the pairs in turn
-    memcpy(mem, was, SIZE); memcpy(sim_worn, was_worn, sizeof was_worn); memcpy(erases, was_erased, sizeof erases); memcpy(sim_fault, was_wrong, sizeof was_wrong);
+    memset(clean, 0xFF, sizeof clean);
+    assert(!st_mount(&other, &(st_flash_t){ .read = clean_read, .write = clean_write, .erase = clean_erase, .size = sizeof clean }) && !st_checkpoint(&other) && st_settled(&other));
 }
 static void from_the_start(void)
 {
@@ -248,6 +246,7 @@ static bool cut_step(int k, long cut)
     sim_hang = false;
     assert(finished == (e == ST_OK) || PLAN[k].op == SCRUB);      // a slot that could not be erased is no error there
     budget = -1; dead = false;
+    forget();
     st_err_t m = st_mount(&t, &FL);
     if (m) printf("step %d (%s), cut after %ld: mount %d\n", k, NAME[PLAN[k].op], cut, m);
     assert(m == ST_OK);
@@ -528,7 +527,8 @@ static void part_old(int version)
                 sim_erased = rand() % 101;
                 budget = i % 5 ? rand() % 66000 : rand() % 64;                                    // of all that it writes, or of the first erasing
                 st_err_t e = st_set_shuffle(&t, !t.shuffle);
-                assert(!e == !dead || (!e && t.bad));                                             // done: the last thing is to erase the old list in a pair that is left out
+                assert(!e == !dead);
+                if (dead) forget();
                 budget = -1; dead = false;
                 twice++;
             }
@@ -1317,6 +1317,7 @@ static void part_moment(void)
     keep();
     for (int all = 0; all < 2; all++) for (unsigned k = 0; k < sizeof LONG / sizeof LONG[0]; k++) for (long at = k % 3, end = at + 1; at < end; at += 3) {
         back();
+        forget();
         assert(!st_mount(&t, &known));
         reads = 0;
         sim_gone = at; sim_gone_for = LONG[k];
