@@ -130,6 +130,13 @@ const TESTS = {
       check(!/cannot be reached|waiting for the computer/.test(await t.notice()) && !await t.left(), `the cable came out ${what}: ${n} -> connected again: ${await t.notice() || 'no message'}`); await t.close();
     }
   },
+  async 'what was said about one frame ends when another one is connected'(on) {
+    for (const cable of [false, true]) {
+      const a = new SimFrame(A, ourImage(A)), command = a.command.bind(a), t = await on([a, frameOf(B, {}, 2)], { present: [0] }), { page } = t; await t.connect(); await t.software();
+      a.command = () => { if (cable) t.ctl.unplug(0); return []; }; await page.click('#sw-check'); await said(t, /cannot be reached/); await t.busy(); a.command = command; const n = await t.notice(); check(a.loader === cable, `the first one ${cable ? 'waits' : 'could be told to start'}: ${n}`);
+      if (!cable) await t.ctl.unplug(0); await t.ctl.plug(1); await t.connect(1); const now = await t.notice(); check(cable ? now === n : !now, `another one is connected: ${now || 'no message'}`);
+    }
+  },
   async 'going back is chosen while the new software starts'(on) {
     const copy = stockImage({ mac: A }), f = installed(A, copy, 3), t = await on([f]), { page } = t, seen = new Set(); let until = Infinity; await t.connect(); await t.ours(); f.after = app => { app.lose = () => Date.now() < until; }; await page.click('#sw-update'); await t.wait(() => /starting again/.test(document.querySelector('#sw-state').textContent));      // it takes its time
     await t.back(copy); until = Date.now() + 8000; page.waitForSelector('#help[open]').then(() => page.click('#help-go')).catch(() => {}); await said(t, /original software again/); check(f.running.project === 'PicPak' && !f.loader, await t.notice()); await t.ctl.unplug(0);

@@ -490,7 +490,7 @@ async function withLoader(first, expect, job, failed = '') {
   if (f?.kind === 'stock' && f.mac && !f.changed && port.readable) { held = f; found = facts(f); } else { const told = await f?.finish().catch(() => false); parked = !!f?.seen && told === false; if (f?.seen && !parked && f.kind !== 'ours') waiting.set(f.seen, false); if (!ok) forget(); }      // our software has to answer first, the original one cannot
   flashing = false; atWork = null; box.hidden = true; controls.forEach(b => { b.disabled = false; b.inert = false; }); showStatus();
   if (!error) return true; if (f?.kind === 'ours' && !parked) reconnect(f.mac, port).catch(console.warn);        // refused or not finished: it starts with the program it had
-  throw Object.assign(error, { more: f?.changed ? failed : '', link: parked ? WAITING : '', of: f?.seen });
+  throw Object.assign(error, { more: f?.changed ? failed : '', link: parked ? WAITING : '', of: waiting.all().find(m => m === f?.seen) });      // what is said about a frame that does not wait ends with the next one that is connected
 }
 $('#sw-leave').onclick = guard(async () => {
   const f = held; if (!f) return; forget(); const told = await f.finish() !== false; if (told) waiting.set(f.mac, false); showSoftware();
