@@ -33,6 +33,7 @@ void settings_init(void);                                   // before all that f
 void settings_allow(bool on);
 bool settings_loaded(void);
 void settings_retry(void);                                  // reads them again: call now and then while !settings_loaded()
+bool settings_waiting(void);                                // one of the three sectors is in trouble, and what that means is only known after some more wake-ups (see settings_save): four at most
 
 // Changes g_settings. false = unknown key or bad value
 bool settings_set(const char *key, const char *value);

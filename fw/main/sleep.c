@@ -285,8 +285,8 @@ void sleep_enter(uint64_t due_us, button_wakes_t by, bool in_order)
     s_was_stuck = by == ON_RELEASE;
     if (s_await_release) gpio_set_pull_mode(PIN_BUTTON, GPIO_FLOATING);
     bool button = s_rest || arm(false, 0, s_await_release ? ESP_GPIO_WAKEUP_GPIO_HIGH : ESP_GPIO_WAKEUP_GPIO_LOW);
-    // If the release may be missed, or if there is only the timer, it has a look once an hour.
-    if ((s_await_release || !button) && (!wake_us || wake_us > now + LOOK_US)) wake_us = now + LOOK_US;
+    // If the release may be missed, or if there is only the timer, it has a look once an hour. The same if the panel still has to be sent to sleep.
+    if ((s_await_release || !button || epd_waits()) && (!wake_us || wake_us > now + LOOK_US)) wake_us = now + LOOK_US;
     bool needed = !s_rest && wake_us, timer = !needed || arm_timer(now, wake_us);
     s_info.wake_ok = button && timer;
     KEPT_SEAL(K, SLEEP_MAGIC);

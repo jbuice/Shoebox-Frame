@@ -33,28 +33,33 @@ static const int KEEP[] = { PIN_EPD_SCLK, PIN_EPD_MOSI, PIN_EPD_CS, PIN_EPD_DC, 
 // always in one of these states: refreshing (display.c watches the time), in its own deep sleep, or held in reset, which switches the voltage off.
 // Only the second one is worth remembering, as long as the supply lasts. Anything else means: reset, and to sleep before the chip sleeps.
 #define PANEL_MAGIC 0x45504431u
-enum { PANEL_AWAKE, PANEL_ASLEEP, PANEL_RESTING };      // RESTING: epd_rest is talking to it
+enum { PANEL_AWAKE, PANEL_ASLEEP, PANEL_RESTING, PANEL_LATER };      // RESTING: epd_rest is talking to it. LATER: the next start has to send it to sleep, see s_dip
 static RTC_NOINIT_ATTR struct { uint32_t magic; uint8_t state, mute, pad[2]; uint32_t check; } K;       // mute: a start has ended in epd_rest, by a crash or a dip of the supply
 
 static bool s_silent;                                   // in this start epd_rest has tried it already, without an answer. The next picture change begins anew
+// The supply has failed just before this start. Does the panel do that to it, each time that it is let out of its reset? Nobody could know: the memory is gone, and a power failure is no
+// crash that would be counted. So in such a start only a picture change lets it out, because that is written down before. For the rest the frame comes back within an hour (sleep_enter)
+static bool s_dip;
 
 static void note(uint8_t state) { K.state = state; KEPT_SEAL(K, PANEL_MAGIC); }
 
 spi_host_device_t epd_spi_host(void) { return HOST; }
 bool epd_asleep(void) { return K.state == PANEL_ASLEEP; }
+bool epd_waits(void) { return K.state == PANEL_LATER; }
 
 void epd_start(void)
 {
     esp_reset_reason_t r = esp_reset_reason();
     if (!KEPT_OK(K, PANEL_MAGIC)) memset(&K, 0, sizeof K);
-    const bool supply = r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT || r == ESP_RST_UNKNOWN;          // it had none either, for a moment
+    // Then the panel had none either, for a moment. It stays like that until the frame has slept: a crash or a restart in between is not the hour that this has to wait
+    s_dip = r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT || r == ESP_RST_UNKNOWN || (epd_waits() && r != ESP_RST_DEEPSLEEP && !sleep_was_last_resort());
     // Or the frame has been in the loader of the chip: there the page holds the panel in its reset, and that wakes it up. What ends such a visit is the page or the watchdog that it has set.
     // (Not where that is the alarm clock: then each minute would begin with the panel)
     const bool loader = r == ESP_RST_USB || (r == ESP_RST_WDT && !sleep_was_last_resort());
-    if (epd_asleep() && (supply || loader)) K.state = PANEL_AWAKE;
+    if (epd_asleep() && (s_dip || loader)) K.state = PANEL_AWAKE;
     if (K.state == PANEL_RESTING && r != ESP_RST_USB) K.mute = 1;
     if (epd_asleep()) return;                    // a reset would only wake it up
-    note(PANEL_AWAKE);
+    note(epd_waits() ? PANEL_LATER : PANEL_AWAKE);
     gpio_set_level(PIN_EPD_RST, 0);
     gpio_config(&(gpio_config_t){ .pin_bit_mask = 1ULL << PIN_EPD_RST, .mode = GPIO_MODE_OUTPUT });
 }
@@ -208,7 +213,8 @@ bool epd_rest(void)
 {
     if (epd_asleep()) return true;
     bool ok = false;
-    if (!K.mute && !s_silent && !epd_bus_init()) {
+    if (s_dip && !K.mute) note(PANEL_LATER);
+    else if (!K.mute && !s_silent && !epd_bus_init()) {
         hard_reset(PANEL_RESTING);               // from the first moment: if it crashes here every time, the next start leaves this out
         ok = wait_ready("reset", T_RESET, NULL, NULL) == ESP_OK && off_and_sleep() == ESP_OK;
         note(ok ? PANEL_ASLEEP : PANEL_AWAKE);
@@ -263,7 +269,7 @@ esp_err_t epd_show(const uint8_t *frame, const volatile bool *low_power, void (*
 {
     epd_stats_t st = { 0 };
     int64_t t0 = esp_timer_get_time();
-    s_silent = false;
+    s_silent = s_dip = false;
     esp_err_t e = epd_bus_init();
     if (!e) {
         e = run(frame, low_power, &st);

@@ -24,10 +24,6 @@ static int s_ram;                              // this program's count in R befo
 static guard_reason_t s_why;
 static trial_t s_trial;
 static bool s_early, s_leave, s_stored, s_noted;        // guard_early has counted this start; see guard_settings; the storage has the count too, and gets every change; it has taken the last one
-// A power failure is no crash, so nothing counts it. But what if the supply is gone each time that the panel is let out of its reset? So the storage has a flag beside the count: a start that has
-// found nothing in the memory that outlives sleep, and has not come to its end yet. If the next one finds the flag, and again nothing in that memory, it leaves the panel alone
-#define LOST 0x80
-static bool s_lost, s_again;                   // this is such a start; the one before was, too
 
 static uint32_t app_id(void) { char sha[17] = ""; esp_app_get_elf_sha256(sha, sizeof sha); return kept_sum(sha, sizeof sha); }
 static void keep(uint32_t at) { R.app = app_id(); R.count = s_count; R.at = at; KEPT_SEAL(R, MAGIC); }
@@ -67,26 +63,14 @@ bool guard_settings(void)
 }
 
 // Written only when something has changed, so normal wake-ups cost no flash wear
-static void store_count(void)
-{
-    char sha[17] = "";
-    esp_app_get_elf_sha256(sha, sizeof sha);
-    s_noted = settings_note_crashes(sha, (uint8_t)((s_count < LOST ? s_count : LOST - 1) | (s_lost ? LOST : 0)));
-}
+static void store_count(void) { char sha[17] = ""; esp_app_get_elf_sha256(sha, sizeof sha); s_noted = settings_note_crashes(sha, s_count); }
 void guard_adopt(void)
 {
     settings_allow(true);
     if (s_stored || !settings_loaded()) return;         // not known yet: the crashes counted so far stay, and what the storage says comes later
     char sha[17] = "";
     esp_app_get_elf_sha256(sha, sizeof sha);
-    const uint8_t noted = settings_crashes(sha);
-    s_lost = noted & LOST;                     // a crash since then is no end
-    if (s_ram < 0) {
-        s_count = guard_decide(noted & (LOST - 1), s_why).count;
-        keep(R.at);
-        const esp_reset_reason_t r = esp_reset_reason();         // else it is a new version, and what is in that memory belongs to the one before
-        if (r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT || r == ESP_RST_UNKNOWN) { s_again = s_lost; s_lost = true; }
-    }
+    if (s_ram < 0) { s_count = guard_decide(settings_crashes(sha), s_why).count; keep(R.at); }
     s_stored = true;
     store_count();
 }
@@ -105,17 +89,14 @@ bool guard_boot(void)
 
 static void set_count(uint8_t n)
 {
-    const bool same = s_count == n && !s_lost;
     s_ram = n;                                 // also for a guard_adopt still to come
     s_why = BOOT_NORMAL;
-    s_lost = s_again = false;
-    if (same) return;
+    if (s_count == n) return;
     s_count = n;
     keep(R.at);
     if (s_stored) store_count();
 }
 void guard_clear(void) { set_count(0); }
-void guard_rested(void) { if (s_lost) set_count(s_count); }
 
 void guard_drawing(bool on) { keep(on ? AT_DRAWING : 0); }
 
@@ -183,4 +164,4 @@ bool guard_confirm_update(health_t h, uint32_t up_ms)
 
 void guard_healthy(void) { guard_clear(); }
 uint8_t guard_count(void) { return s_count; }
-bool guard_remembers(void) { return (s_ram >= 0 || s_noted) && !s_again; }
+bool guard_remembers(void) { return s_ram >= 0 || s_noted; }

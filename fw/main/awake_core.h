@@ -69,6 +69,7 @@ static inline bool may_wait_for_it(uint64_t now_us, uint64_t waited_us) { return
 // Besides the planned picture changes only these reasons set the timer. "Later and later" is show_retry_s: 15 minutes, 1 hour, 6 hours, then once a day,
 // counted in waking periods in a row that ended without success.
 //   the settings or the list of photos cannot be read, or cannot be begun   after 15 minutes, then every hour: a look takes a tenth of a second, and without it nothing goes on
+//   one of the three places of the settings does not work                   the same, but only four times: then it is taken for broken, and the settings can be changed again without it
 //   the screen is unfinished, or no photo that is due can be read           later and later
 //   the panel did not end a drawing                                         after 15 minutes, then after 1 hour, then never: from the third time on only
 //                                                                           the button or a command draws (show_gave_up)
@@ -78,7 +79,7 @@ static inline bool may_wait_for_it(uint64_t now_us, uint64_t waited_us) { return
 #define ERASE_AGAIN_S 900
 #define READ_AGAIN_S  3600
 typedef struct {
-    bool unread;                 // settings, list of photos
+    bool unread;                 // settings, list of photos. Or one place of the settings, see settings_waiting
     bool screen;                 // it is not as it should be, or a photo is overdue
     bool failed;                 // the last drawing did not succeed
     uint8_t stuck, cut_off;      // drawings in a row that the panel did not end, that the battery ended (st_glass_t)
