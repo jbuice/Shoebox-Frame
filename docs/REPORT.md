@@ -226,6 +226,7 @@ project should not be given away with a frame: `NEEDS_JT.md`, item 8.
   its power, down to the battery, after exactly one try each time. Then it does not learn from it, and no change succeeds as long as that goes on. No photo is lost by that.
 - A pair of index sectors that is left out stays out, also after "Delete all". Two of the eight pairs are enough to work with. A pair with a cell that does not keep its charge is left out only as long as more than four are in use.
 - If both copies of the newest list of photos are damaged, the photos cannot be used any more, although their pictures may be whole: the frame cannot tell them from deleted ones. "Delete all", then send them again.
+- If the flash chip does not answer at all while the frame starts, longer than its three tries take, the frame can say for five seconds that its list is lost, until it looks again. The page asks the frame once more before it deletes anything.
 - An update from 1.2.0: that version wrote its list only once. If the power failed in the very last piece of that one record, the list can look as if a newer one had been lost, and the frame then asks for "Delete all".
   In a test that cuts off everything everywhere this was 1 of about 4,000 lists; when the chip writes in the pieces that it really uses (64 bytes) it was none of 50,000.
 - Settings: one wrong bit is put right by its checksum. If two bits of the same record are wrong, or the whole sector is lost, the frame says that its settings cannot be read, and goes on with the usual ones. Then they have to be entered again.
