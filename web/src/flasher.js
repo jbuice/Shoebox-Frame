@@ -158,15 +158,16 @@ export class Flasher {
   _off() { return this._twice(async () => { await this._dog([DOG.set, 0]); return !(await this.loader.readReg(DOG.set) >>> 31); }); }
   /** Never stops a job. If it fails, the next question or the timer feeds. */
   async _feed() { if (await this._twice(async () => { await this._dog([DOG.feed, FEED]); return true; })) this.fed = Date.now(); }
-  /** Nobody has fed it for so long that the frame has started by itself: the computer was asleep. From then on it does what it wants, and perhaps it draws. */
-  get away() { return !!this.dog && Date.now() - this.fed > this.limit * 1000; }
+  /** Nobody has fed it for so long that the frame may have started by itself: the computer was asleep. From then on it does what it wants, and perhaps it draws. The slow clock of a chip is not exact (a real frame took 38 s for 40, and
+   *  a warm one may be faster still), so that is said from two thirds of the time on. The timer feeds much more often. */
+  get away() { return !!this.dog && Date.now() - this.fed > this.limit * 1000 * 2 / 3; }
   /** Whatever asks the chip for something does it in here. So the timer never comes between a question and its answer. */
   async _ask(run) { this.asks++; try { await this.feeding; return await run(); } finally { this.asks--; } }
 
   /** One job. Whatever ends it says whether anything on the frame was changed, and whether the frame still waits in its loader: then finish() lets it start. */
   async _job(run) { try { return await run(); } catch (e) { throw this._told(e); } finally { this.reading = undefined; } }
   _told(e) {
-    const s = e instanceof Stop ? e : this.away ? new Stop('gone', 'The computer was asleep for so long that the frame has started by itself.', 'Plug it in again, then try again.', { cause: e }) : !this.port.readable || !this.port.writable || e.name === 'NetworkError' ? new Stop('gone', 'The frame was unplugged.', 'Plug it in again, then try again.', { cause: e })
+    const s = e instanceof Stop ? e : this.away ? new Stop('gone', 'The computer was asleep for so long that the frame has started by itself, or is about to.', 'Plug it in again, then try again.', { cause: e }) : !this.port.readable || !this.port.writable || e.name === 'NetworkError' ? new Stop('gone', 'The frame was unplugged.', 'Plug it in again, then try again.', { cause: e })
       : e instanceof ESPError || e.name === 'DOMException' ? new Stop('cable', 'The connection to the frame is not reliable.', 'Try another USB cable or another socket.', { cause: e })
         : new Stop('internal', e.message, 'Please try again. If this happens again, please ask for help.', { cause: e });
     return Object.assign(s, { changed: this.changed, waiting: this.waiting });
@@ -325,10 +326,11 @@ export class Flasher {
     const t = this.transport; if (!t) return !this.waiting; let told = !this.waiting; this.transport = this.running = null; const dog = await this._unleash();
     if (this.waiting) try {
       if (this.mac) try { await this.loader.writeReg(0x600080F4, 0, 1); } catch { /* clears "always start the loader", normally not set */ }
-      // The watchdog goes off last of all. ESP-IDF sets it anew in the loader and switches it off before a program begins (bootloader_config_wdt, init_disable_rtc_wdt), but both can be left out, and nobody knows how the original software was built
-      const off = dog && await this._off();
-      // If it says that it is off, the frame is in its loader still. If not, and its time is over, it runs: no line is touched any more
-      if (off || !this.away) { t.restarted = null; await t.setDTR(false); await t.setRTS(true); await sleep(100); await t.setRTS(false); await sleep(50); told = true; }
+      // After a long sleep of the computer only an answer says that the frame is in its loader still. Without one no line is touched, and its watchdog is left alone, too: if the frame has not started yet, that is what lets it start
+      if (!this.away || await this._twice(async () => { await this.loader.readReg(DOG.set); return true; })) {
+        // The watchdog goes off last of all. ESP-IDF sets it anew in the loader and switches it off before a program begins (bootloader_config_wdt, init_disable_rtc_wdt), but both can be left out, and nobody knows how the original software was built
+        if (dog) await this._off(); t.restarted = null; await t.setDTR(false); await t.setRTS(true); await sleep(100); await t.setRTS(false); await sleep(50); told = true;
+      }
       this.waiting = false;
     } catch { if (dog) await this._on(); /* unplugged; or only the lines of the port fail, and then nothing else would end its stay */ }
     try { await t.disconnect(); } catch { /* unplugged */ }
