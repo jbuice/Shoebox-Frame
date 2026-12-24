@@ -2,7 +2,7 @@
 // The whole firmware on a simulated board. Compiled in are the real files of fw/main and the real settings storage of ESP-IDF (nvs); simulated are
 // the chip's functions below that, the tasks, the time, the panel, the flash chip, the button, the cable and a computer.
 //
-// Every start of the chip is a process of its own (fork), so that nothing survives but flash, RTC memory and the panel, which live in shared memory.
+// Every start of the chip is a process of its own (fork), so that nothing survives but flash, RTC memory, the last watchdog and the panel, which live in shared memory.
 // Time is counted, not waited for: it passes only when all tasks wait, or when something is done that takes long on the real frame (erasing, transfers).
 // Times of flash and panel are the ones measured on the test unit. Not simulated: how long the processor needs for calculations (about 0.1 s per picture),
 // interrupts, and that one task can interrupt another at any place.
@@ -22,6 +22,7 @@ world_t *W;
 extern char __start_rtc_data[], __stop_rtc_data[], __start_rtc_noinit[], __stop_rtc_noinit[];
 void app_main(void);
 #define NEVER UINT64_MAX
+#define V14 (FW_VERSION[0] > '1' || FW_VERSION[2] >= '4')         // from this version on the frame needs what the installer leaves there
 
 // ---- one start and its end ----
 
@@ -38,7 +39,7 @@ static void end_of_start(int end)
     start_t *s = &W->start[W->starts];
     s->end = (uint8_t)end; s->awake = W->now - W->boot; s->light = W->light; s->panel = W->panel_on; s->draws = (uint8_t)W->draws; s->erased = W->erased;
     s->host = W->host; s->alone = W->now - W->alone;
-    if (end == END_SLEEP) { s->timer = W->wake_timer; s->button = W->wake_pin; }
+    if (end == END_SLEEP) { s->timer = W->wake_timer; s->button = W->wake_pin; s->alarm = W->last.on && !W->last.stands ? W->last.at : 0; }
     if (++W->starts >= W->most) wrong("it starts again and again");
     fflush(stdout);
     _exit(0);
@@ -87,9 +88,11 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
         EARLIER(W->reset_at, END_RESET);
         for (int i = 0; i < W->strikes; i++) EARLIER(W->strike[i].at, W->strike[i].end);
         if (wdt_on) { EARLIER(wdt_fed + WDT_US, END_WATCHDOG); EARLIER(idle_at + WDT_US, END_WATCHDOG); }
+        if (W->last.on && !loading) EARLIER(W->last.at, END_LIMIT);
         if (W->crash_after && !loading && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, END_CRASH);
         W->now = stop;
         if (cable_now() == COMPUTER && W->now - W->boot > 900000) { W->host = true; W->alone = W->now; }
+        if (V14 && W->now - W->alone > 725 * SEC) wrong("awake on battery for more than twelve minutes");       // whatever the story is. (Older versions: the stories say what they expect)
         if (W->verbose && end) printf("%12.3f  -- %s\n", W->now / 1e6, (const char *[])END_NAMES[end]);
         if (end) end_of_start(end);
     }
@@ -177,7 +180,12 @@ BaseType_t xSemaphoreTake(SemaphoreHandle_t s, TickType_t wait)
 }
 BaseType_t xSemaphoreGive(SemaphoreHandle_t s) { s->taken = false; ready(s); return pdTRUE; }
 
-int64_t esp_timer_get_time(void) { burn(1); return (int64_t)(W->now - W->boot); }       // asking costs time, or a loop that waits for the clock would never end
+int64_t esp_timer_get_time(void)       // asking costs time, or a loop that waits for the clock would never end
+{
+    burn(1);
+    const uint64_t t = W->now >= W->frozen_from && W->now < W->frozen_to ? W->frozen_from > W->boot ? W->frozen_from : W->boot : W->now;
+    return (int64_t)(t - W->boot);
+}
 esp_err_t esp_timer_create(const esp_timer_create_args_t *a, esp_timer_handle_t *out) { TM[nTM].a = *a; *out = &TM[nTM++]; return ESP_OK; }
 esp_err_t esp_timer_start_once(esp_timer_handle_t t, uint64_t us) { if (t->at) return ESP_ERR_INVALID_STATE; t->at = W->now + us; t->every = 0; return ESP_OK; }
 esp_err_t esp_timer_start_periodic(esp_timer_handle_t t, uint64_t us) { if (t->at) return ESP_ERR_INVALID_STATE; t->at = W->now + us; t->every = us; return ESP_OK; }
@@ -194,10 +202,10 @@ void esp_restart(void) { end_of_start(END_RESTART); }
 esp_reset_reason_t esp_reset_reason(void) { return (esp_reset_reason_t)W->reason; }
 uint32_t esp_get_minimum_free_heap_size(void) { return 100000; }
 uint32_t esp_get_free_heap_size(void) { return 100000; }
-esp_err_t esp_efuse_mac_get_default(uint8_t *mac) { memcpy(mac, "\x90\x64\x9B\x5B\xC6\xA0", 6); return ESP_OK; }
+#define MADE_UP_MAC "\x02\x00\x00\x00\x00\x01"          // no real frame can have this address
+esp_err_t esp_efuse_mac_get_default(uint8_t *mac) { memcpy(mac, MADE_UP_MAC, 6); return ESP_OK; }
 uint32_t esp_random(void) { return (uint32_t)rand() << 16 ^ (uint32_t)rand(); }
 const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { FW_VERSION, "picpak_family" }; return &d; }
-int esp_app_get_elf_sha256(char *dst, size_t size) { snprintf(dst, size, "%s", "0123456789abcdef"); return (int)strlen(dst); }
 const char *esp_err_to_name(esp_err_t e) { static char t[16]; snprintf(t, sizeof t, "error 0x%x", (unsigned)e); return t; }
 
 static vprintf_like_t log_to;
@@ -219,11 +227,27 @@ int sim_settimeofday(const struct timeval *t, const void *z) { (void)z; W->clock
 uint64_t rtc_time_get(void) { return (uint64_t)((unsigned __int128)(W->now - W->power + (uint64_t)ahead()) * (1 << 19) / CAL); }
 uint64_t rtc_cntl_ll_get_rtc_time(void) { return rtc_time_get(); }
 uint64_t rtc_time_slowclk_to_us(uint64_t ticks, uint32_t cal) { return (uint64_t)((unsigned __int128)ticks * cal >> 19); }
+uint64_t rtc_time_us_to_slowclk(uint64_t us, uint32_t cal) { return (uint64_t)(((unsigned __int128)us << 19) / cal); }
 uint32_t rtc_clk_cal(int src, uint32_t cycles) { (void)src; burn(cycles * 1000 / 136); return CAL; }
 uint32_t esp_clk_slowclk_cal_get(void) { return CAL; }
 uint64_t esp_rtc_get_time_us(void) { return W->now - W->power + (uint64_t)ahead(); }
 uint32_t esp_cpu_get_cycle_count(void) { return (uint32_t)(W->now * ESP_ROM_TICKS); }
 void esp_rom_delay_us(uint32_t us) { burn(us); }
+
+// ---- the last watchdog: RWDT. The loader and the system start have switched it off before the program begins ----
+rwdt_dev_t RWDT_ON_CHIP;
+static bool last_open;                 // its registers take something. Otherwise what is written goes nowhere, and nobody says so
+void wdt_hal_init(wdt_hal_context_t *w, wdt_inst_t inst, uint32_t prescaler, bool interrupt)
+{ (void)prescaler; (void)interrupt; if (inst != WDT_RWDT) wrong("a watchdog that belongs to the system"); *w = (wdt_hal_context_t)RWDT_HAL_CONTEXT_DEFAULT(); memset(&W->last, 0, sizeof W->last); W->last.stands = true; last_open = false; }
+void wdt_hal_write_protect_disable(wdt_hal_context_t *w) { (void)w; last_open = true; }
+void wdt_hal_write_protect_enable(wdt_hal_context_t *w) { (void)w; last_open = false; }
+void wdt_hal_config_stage(wdt_hal_context_t *w, wdt_stage_t stage, uint32_t ticks, wdt_stage_action_t what)
+{ (void)w; if (last_open && stage == WDT_STAGE0 && what >= WDT_STAGE_ACTION_RESET_SYSTEM) { W->last.ticks = ticks; W->last.whole = what == WDT_STAGE_ACTION_RESET_RTC; } }
+void rwdt_ll_set_pause_in_sleep_en(rwdt_dev_t *hw, bool on) { (void)hw; if (last_open) W->last.stands = on; }
+void wdt_hal_feed(wdt_hal_context_t *w)
+{ (void)w; if (last_open) W->last.at = W->now + (uint64_t)((double)rtc_time_slowclk_to_us(W->last.ticks, CAL) / (1 + W->ppm / 1e6)); }
+void wdt_hal_enable(wdt_hal_context_t *w) { if (last_open) { wdt_hal_feed(w); W->last.on = W->last.ticks; } }
+void wdt_hal_disable(wdt_hal_context_t *w) { (void)w; if (last_open) W->last.on = false; }
 
 // ---- flash: measured on the test unit, 0.28 s for the eight sectors of a slot ----
 // With SLOWFLASH in the environment every step takes as long as the data sheets of such chips allow at most, at the end of their life: 3 ms to write a page, 0.4 s to erase a sector
@@ -251,6 +275,18 @@ static int fl_between(uint32_t at, uint32_t n, const uint8_t *data)       // som
 }
 static bool fl_worn(uint32_t at) { return W->worn && at / 4096 == W->worn && W->now >= W->worn_from; }
 
+void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what) { W->lie[W->lies++] = (lie_t){ .from = from, .to = to, .at = at, .n = n, .what = what }; }
+static esp_err_t fl_lie(uint32_t at, uint8_t *b, uint32_t n)
+{
+    for (lie_t *l = W->lie; l < W->lie + W->lies; l++) {
+        if (l->until_photos && at >= PHOTOS_OFFSET + 0x10000) l->to = 0;
+        if (W->now < l->from || W->now >= l->to || at >= l->at + l->n || at + n <= l->at) continue;
+        if (l->times && !--l->times) l->to = 0;
+        if (l->what == LIE_ERROR) return ESP_FAIL;
+        for (uint32_t i = l->at > at ? l->at : at; i < at + n && i < l->at + l->n; i++) b[i - at] = l->what == LIE_BLANK ? 0xFF : b[i - at] ^ (uint8_t)(noise() & noise() & noise());
+    }
+    return ESP_OK;
+}
 static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
@@ -271,7 +307,7 @@ static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
         uint32_t slot = at - (at - PHOTOS_OFFSET) % 0x8000;
         if (at - slot < 30000 && !memcmp(W->flash + slot, &W->bad_photo, 4)) b[n / 2] ^= 0x10;
     }
-    return ESP_OK;
+    return fl_lie(at, b, n);
 }
 // ESP-IDF's driver counts how long the flash has kept everybody else from running. Before a command that would make it more than 20 ms it waits for one tick.
 static uint64_t fl_from, fl_to;
@@ -285,7 +321,6 @@ static void fl_command(uint64_t us)
 static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
-    if (at >= CFG_OFFSET && at < CFG_OFFSET + CFG_SIZE && at % 4096 == 0 && b[0] == 0xFE) W->decided = W->now;
     if (fl_worn(at)) { fl_command(fl_time(600, 3000)); return ESP_OK; }
     for (uint32_t o = at, end; o < at + n; o = end) {              // 256 bytes at a time, and which 64 of them are being programmed when the power fails is left to chance
         end = o - o % 256 + 256; if (end > at + n) end = at + n;
@@ -344,18 +379,55 @@ esp_err_t esp_flash_read(esp_flash_t *chip, void *b, uint32_t at, uint32_t n) { 
 esp_err_t esp_flash_write(esp_flash_t *chip, const void *b, uint32_t at, uint32_t n) { (void)chip; return fl_write(at, b, n); }
 uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *b, uint32_t n) { return crc32_update(crc, b, n); }
 
-// ---- loader records, in the simplest form ----
+// ---- the two programs and the loader's records, in the simplest form ----
 
-#define PROGRAM 0x50000                 // nothing of it is in the flash except its first byte: by that the firmware sees that the flash tells the truth
-#define OTHER   0x1D0000                // and of the program in the other half only its name
-const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *from) { (void)from; static const esp_partition_t p = { .type = ESP_PARTITION_TYPE_APP, .subtype = ESP_PARTITION_SUBTYPE_APP_OTA_0 + 1, .address = OTHER, .size = 0x180000, .erase_size = 4096, .label = "ota_1" }; return &p; }
-esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_desc_t *d) { memset(d, 0, sizeof *d); esp_err_t e = fl_read(p->address + 0x50, (uint8_t *)d->project_name, sizeof d->project_name); return e ? e : d->project_name[0] == (char)0xFF ? ESP_ERR_NOT_FOUND : ESP_OK; }
-void world_other(const char *project) { memset(W->flash + OTHER + 0x50, 0, 32); strcpy((char *)W->flash + OTHER + 0x50, project); }
-const esp_partition_t *esp_ota_get_running_partition(void) { static const esp_partition_t p = { .type = ESP_PARTITION_TYPE_APP, .subtype = ESP_PARTITION_SUBTYPE_APP_OTA_0, .address = PROGRAM, .size = 0x180000, .erase_size = 4096, .label = "ota_0" }; return &p; }
+// Nothing of the running program is in the flash except its first byte (by that the firmware sees that the flash tells the truth) and the installer's note, and of the one in the
+// other half only its name
+#define HALF(h) (0x50000u + (h) * 0x180000u)
+#define NAME_AT 0x50
+#define NOTE_AT 0x17F000
+#ifdef BOARD_LOADER
+#include BOARD_LOADER                  // a real one: tests/whole_life.sh
+#else
+int esp_app_get_elf_sha256(char *dst, size_t size) { snprintf(dst, size, "%s", "0123456789abcdef"); return (int)strlen(dst); }
+static const esp_partition_t *half(int h)
+{
+    static const esp_partition_t p[2] = { { .type = ESP_PARTITION_TYPE_APP, .subtype = ESP_PARTITION_SUBTYPE_APP_OTA_0, .address = HALF(0), .size = 0x180000, .erase_size = 4096, .label = "ota_0" },
+                                          { .type = ESP_PARTITION_TYPE_APP, .subtype = ESP_PARTITION_SUBTYPE_APP_OTA_0 + 1, .address = HALF(1), .size = 0x180000, .erase_size = 4096, .label = "ota_1" } };
+    return &p[h];
+}
+const esp_partition_t *esp_ota_get_running_partition(void) { return half(W->half); }
+const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *from) { (void)from; return half(!W->half); }
 const esp_partition_t *esp_ota_get_boot_partition(void) { return W->no_records ? NULL : esp_ota_get_running_partition(); }
 esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { (void)p; if (W->no_records) return ESP_FAIL; *st = (esp_ota_img_states_t)W->ota; if (W->misread_at && W->now >= W->misread_at) { W->misread_at = 0; *st ^= 1u << W->misread; } return ESP_OK; }
 esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) { if (W->no_records) return ESP_FAIL; work(36000); W->ota = ESP_OTA_IMG_VALID; return ESP_OK; }
 esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { W->ota = ESP_OTA_IMG_INVALID; end_of_start(END_GO_BACK); }
+#endif
+esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_desc_t *d) { memset(d, 0, sizeof *d); esp_err_t e = fl_read(p->address + NAME_AT, (uint8_t *)d->project_name, sizeof d->project_name); return e ? e : d->project_name[0] == (char)0xFF ? ESP_ERR_NOT_FOUND : ESP_OK; }
+void world_other(const char *project) { uint8_t *p = W->flash + HALF(!W->half) + NAME_AT; memset(p, project ? 0 : 0xFF, 32); if (project) strcpy((char *)p, project); }
+
+// ---- the installer: docs/DESIGN.md, sections 3 and 4. Written down here once more: what the firmware's own code writes it can read in any case ----
+
+const slip_t FIRST_TIME = { .kind = 1, .spare = 255, .witness = 255, .gen = 1, .settings = { 0x80, 0x51, 0x01, 0x00, 0, 1, [38] = 480 & 0xFF, 480 >> 8 } };     // once a day, in order, with the mark
+void install_note(const slip_t *n)
+{
+    uint8_t *p = W->flash + HALF(W->half) + NOTE_AT; char build[17] = "";
+    memset(p, 0xFF, 4096); memset(p, 0, 160);
+    wr32(p, 0x31555050); wr16(p + 4, 160); wr16(p + 6, (uint16_t)n->kind); memcpy(p + 8, MADE_UP_MAC, 6);
+    esp_app_get_elf_sha256(build, sizeof build); memcpy(p + 16, build, 16);
+    wr32(p + 32, n->records); wr32(p + 36, n->photos); wr32(p + 40, n->erasing); p[44] = (uint8_t)n->spare; p[45] = (uint8_t)n->witness;
+    if (n->witness < 3) wr32(p + 48, crc32_update(0, W->flash + CFG_OFFSET + 4096 * n->witness, 4096));
+    wr32(p + 52, n->gen); memcpy(p + 56, n->settings, 104); wr32(p + 160, crc32_update(0, p, 160));
+}
+void install_settings(const uint8_t settings[104], int photos, uint32_t gen)
+{
+    for (int k = 0; k < 3; k++) {
+        uint8_t *p = W->flash + CFG_OFFSET + 4096 * k;
+        memset(p, 0xFF, 4096); memset(p, 0, 160);
+        wr32(p, 0x54534150); wr32(p + 4, 0x31535050); wr32(p + 8, gen); wr16(p + 12, 144); memcpy(p + 16, settings, 104); p[16 + 104] = (uint8_t)photos;
+        wr32(p + 160, crc32_update(0, p, 160));
+    }
+}
 
 // ---- the panel, at its pins and its bus ----
 
@@ -366,8 +438,8 @@ static void panel_until(uint64_t t)    // a refresh is over when its time has pa
     if (W->panel.powered) W->panel_on += t - since;
     since = t;
     if (!W->panel.done || t < W->panel.done) return;
-    W->panel.screen = W->panel.data;
-    if (W->pics < 3000) W->pic[W->pics++] = (picture_t){ .at = W->panel.done, .photo = W->panel.data, .host = connected() };
+    W->panel.screen = W->panel.data; memcpy(W->panel.image, W->panel.sent, sizeof W->panel.image);
+    if (W->pics < 3000) W->pic[W->pics++] = (picture_t){ .at = W->panel.done, .photo = W->panel.data, .host = connected(), .page = W->panel.image[299 * 100] >> 6 };     // the bottom row comes first
     if (W->verbose) printf("%12.3f  == on the screen: %u\n", W->panel.done / 1e6, W->panel.data);
     W->panel.done = 0;
 }
@@ -384,7 +456,7 @@ static void panel_bytes(const uint8_t *b, uint32_t n)
 {
     panel_until(W->now);
     if (!W->panel.reset || W->panel.asleep || panel_dead()) return;
-    if (W->panel.dc) { if (W->panel.cmd == 0x10) { if (!W->panel.got) memcpy(&W->panel.data, b, 4); W->panel.got += n; } return; }
+    if (W->panel.dc) { if (W->panel.cmd == 0x10) { if (!W->panel.got) memcpy(&W->panel.data, b, 4); if (W->panel.got + n <= sizeof W->panel.sent) memcpy(W->panel.sent + W->panel.got, b, n); W->panel.got += n; } return; }
     W->panel.cmd = b[0]; W->panel.got = 0;
     switch (b[0]) {
     case 0x04: W->panel.powered = true; W->panel.busy = W->now + 100000; break;
@@ -457,7 +529,7 @@ int gpio_get_level(int pin)
 esp_err_t gpio_set_pull_mode(int pin, gpio_pull_mode_t m) { (void)pin; (void)m; return ESP_OK; }
 esp_err_t gpio_sleep_sel_dis(int pin) { (void)pin; return ESP_OK; }
 esp_err_t gpio_sleep_sel_en(int pin) { (void)pin; return ESP_OK; }
-esp_err_t gpio_wakeup_enable(int pin, gpio_int_type_t t) { light_wake[pin] = t == GPIO_INTR_HIGH_LEVEL ? 2 : 1; return ESP_OK; }
+esp_err_t gpio_wakeup_enable(int pin, gpio_int_type_t t) { if (W->now >= W->numb_from && W->now < W->numb_to) return ESP_ERR_INVALID_ARG; light_wake[pin] = t == GPIO_INTR_HIGH_LEVEL ? 2 : 1; return ESP_OK; }
 esp_err_t gpio_wakeup_disable(int pin) { light_wake[pin] = 0; return ESP_OK; }
 esp_err_t gpio_hold_en(int pin) { (void)pin; return ESP_OK; }
 esp_err_t gpio_hold_dis(int pin) { (void)pin; return ESP_OK; }
@@ -593,13 +665,15 @@ esp_err_t esp_deep_sleep_enable_gpio_wakeup(uint64_t mask, esp_deepsleep_gpio_wa
 esp_err_t esp_sleep_disable_wakeup_source(esp_sleep_source_t s) { (void)s; timer_us = 0; pin_on = false; return ESP_OK; }
 esp_err_t esp_light_sleep_start(void)
 {
+    if (W->now >= W->refuse_from && W->now < W->refuse_to) return ESP_FAIL;
     uint64_t t = timer_us ? W->now + timer_us : NEVER;
     if (light_wake[PIN_EPD_BUSY] == 2 && !(panel_dead() || W->panel.asleep || W->panel.hung || !W->panel.reset)) { uint64_t r = W->panel.busy > W->now ? W->panel.busy : W->now; if (r < t) t = r; }
     if (light_wake[PIN_BUTTON]) { uint64_t r = button_next(W->now, light_wake[PIN_BUTTON] - 1); if (r < t) t = r; }
     if (t == NEVER) { if (!light_wake[PIN_BUTTON]) wrong("light sleep without an end"); t = W->until; }
     W->causes = timer_us && t == W->now + timer_us ? BIT(ESP_SLEEP_WAKEUP_TIMER) : BIT(ESP_SLEEP_WAKEUP_GPIO);
     uint64_t d = t - W->now;
-    wdt_fed += d; idle_at += d;                      // the watchdog and the tasks stand still
+    wdt_fed += d; idle_at += d;                      // the watchdog and the tasks stand still, the last watchdog only if it was told to
+    if (W->last.stands) W->last.at += d;
     for (int i = 0; i < nT; i++) if (&T[i] != me && !T[i].far && T[i].wake != NEVER) T[i].wake += d;
     W->light += d; pass(t); burn(300);
     light_until = W->now;
@@ -611,10 +685,11 @@ void esp_deep_sleep_start(void)
 {
     panel_until(W->now);
     if (W->panel.powered && W->panel.reset) wrong("deep sleep while the panel's high voltage is on");
-    if (!timer_us && !pin_on) wrong("deep sleep without any way to wake up");
+    if (W->last.on && !W->last.stands && !W->last.whole) wrong("a watchdog that would reset only a part of the chip that has no power");
+    if (!timer_us && !pin_on && !(W->last.on && !W->last.stands)) wrong("deep sleep without any way to wake up");
     if (W->sensing && W->now > W->deaf) wrong("deep sleep with the motion sensor running");
     W->wake_timer = timer_us ? W->now + timer_us : 0; W->wake_pin = pin_on; W->wake_level = pin_level; W->stub = stub;
-    if (W->verbose) printf("%12.3f  -- deep sleep, %s%s\n", W->now / 1e6, timer_us ? "timer " : "no timer", pin_on ? pin_level ? ", button up" : ", button" : "");
+    if (W->verbose) printf("%12.3f  -- deep sleep, %s%s%s\n", W->now / 1e6, timer_us ? "timer " : "no timer", pin_on ? pin_level ? ", button up" : ", button" : "", W->last.on ? ", the last watchdog" : "");
     end_of_start(END_SLEEP);
 }
 
@@ -635,6 +710,7 @@ static void one_start(void)
     bool slept = W->reason == ESP_RST_DEEPSLEEP;
     if (slept) memcpy(__start_rtc_data, W->rtc_data, (size_t)(__stop_rtc_data - __start_rtc_data));
     W->boot = W->now; W->light = W->panel_on = 0; W->erased = W->draws = W->line_n = 0; W->host = false; W->alone = W->now;
+    W->last.on = false;
     if (slept && W->stub) W->stub();
     srand((unsigned)(W->now / 1000) + 7);
     loading = true; pass(W->now + (slept ? 30000 : 300000)); loading = false;        // loader and system start
@@ -657,25 +733,24 @@ void world_new(void)
     if (!W) W = mmap(NULL, sizeof *W, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     memset(W, 0, offsetof(world_t, flash));
     memset(W->flash, 0xFF, sizeof W->flash);
-    W->flash[PROGRAM] = 0xE9; world_other("picpak_family");
+    W->flash[HALF(0)] = 0xE9; world_other("picpak_family");
     for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
     W->noise = 2463534242u; W->most = 1000; W->mv = 4000; W->ota = ESP_OTA_IMG_VALID; W->reason = ESP_RST_POWERON; W->panel.reset = W->sensing = true; W->panel.screen = UINT32_MAX;
+    if (V14) { install_note(&FIRST_TIME); install_settings(FIRST_TIME.settings, 1, FIRST_TIME.gen); }
     computer = NULL;
 }
 
-// A photo area of n slots is as good as the whole one for this, and 50 times faster
+// A photo area of n slots is as good as the whole one for this, and 50 times faster. The two programs and the loader's records belong to it as well
 static world_t *kept; static int kept_slots;
-void world_keep(int slots)
+static void world_copy(world_t *to, const world_t *from)
 {
-    if (!kept) kept = malloc(sizeof *kept);
-    kept_slots = slots; memcpy(kept, W, offsetof(world_t, flash));
-    memcpy(kept->flash + CFG_OFFSET, W->flash + CFG_OFFSET, CFG_SIZE); memcpy(kept->flash + PHOTOS_OFFSET, W->flash + PHOTOS_OFFSET, 0x10000 + (size_t)slots * 0x8000);
+    const uint32_t part[][2] = { { CFG_OFFSET, CFG_SIZE }, { 0x49000, 0x2000 }, { HALF(0), 0x1000 }, { HALF(0) + NOTE_AT, 0x1000 }, { HALF(1), 0x1000 }, { HALF(1) + NOTE_AT, 0x1000 },
+                                 { PHOTOS_OFFSET, 0x10000 + (uint32_t)kept_slots * 0x8000 } };
+    memcpy(to, from, offsetof(world_t, flash));
+    for (size_t i = 0; i < sizeof part / sizeof part[0]; i++) memcpy(to->flash + part[i][0], from->flash + part[i][0], part[i][1]);
 }
-void world_back(void)
-{
-    memcpy(W, kept, offsetof(world_t, flash));
-    memcpy(W->flash + CFG_OFFSET, kept->flash + CFG_OFFSET, CFG_SIZE); memcpy(W->flash + PHOTOS_OFFSET, kept->flash + PHOTOS_OFFSET, 0x10000 + (size_t)kept_slots * 0x8000);
-}
+void world_keep(int slots) { if (!kept) kept = malloc(sizeof *kept); kept_slots = slots; world_copy(kept, W); }
+void world_back(void) { world_copy(W, kept); }
 
 static void power_on(void)
 {
@@ -685,6 +760,13 @@ static void power_on(void)
     W->panel.done = 0; W->panel.powered = W->panel.asleep = W->panel.hung = false; W->panel.reset = true;
 }
 
+static void limit_reached(void)        // the whole chip is reset, but nothing has lost its power
+{
+    W->reason = ESP_RST_WDT; W->causes = 0;
+    if (W->limit_takes < 2) { W->power = W->now; W->clock = 0; }
+    if (W->limit_takes == 1) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
+}
+
 static uint64_t enough;
 void run_until_asleep(uint64_t from, uint64_t until) { enough = from; run(until); enough = 0; }
 void run(uint64_t until)
@@ -692,7 +774,9 @@ void run(uint64_t until)
     W->until = until;
     while (W->now < until && !*W->error) {
         if (W->sleeping) {
+            const uint64_t alarm = W->last.on && !W->last.stands ? W->last.at : NEVER;
             uint64_t t = W->wake_timer ? W->wake_timer : NEVER, b = W->wake_pin && !(W->wake_level && W->now >= W->unseen_from && W->now < W->unseen_to) ? button_next(W->now, W->wake_level) : NEVER, w = t < b ? t : b;
+            if (alarm < w) w = alarm;
             uint64_t cut = W->cut_at > W->now ? W->cut_at : NEVER;      // a sleeping chip notices no reset by the USB lines, but the battery being taken out
             for (int i = 0; i < W->strikes; i++) if (W->strike[i].end == END_CUT && W->strike[i].at > W->now && W->strike[i].at < cut) cut = W->strike[i].at;
             if (cut < w && cut < until) { W->now = cut + 1000; W->sleeping = false; W->causes = 0; power_on(); continue; }
@@ -701,6 +785,7 @@ void run(uint64_t until)
             if (w >= until) { W->now = until; return; }
             W->now = w; W->sleeping = false; W->reason = ESP_RST_DEEPSLEEP;
             W->causes = (b <= t ? BIT(ESP_SLEEP_WAKEUP_GPIO) : 0) | (t <= b ? BIT(ESP_SLEEP_WAKEUP_TIMER) : 0);
+            if (w == alarm) limit_reached();
         }
         one_start();
         if (*W->error || W->now >= until) return;
@@ -710,6 +795,7 @@ void run(uint64_t until)
         case END_SLEEP: W->sleeping = true; break;
         case END_RESTART: W->reason = ESP_RST_SW; break;
         case END_WATCHDOG: W->reason = ESP_RST_TASK_WDT; break;
+        case END_LIMIT: limit_reached(); break;
         case END_RESET: W->reason = ESP_RST_USB; break;
         case END_GO_BACK: W->now = until; return;             // the version before is back: not this story's any more
         case END_CUT: power_on(); break;

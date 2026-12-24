@@ -9,6 +9,7 @@
 #define AWAKE_QUIET_MS  240000   // after the last press, or the last computer, nothing keeps it awake for longer ...
 #define AWAKE_MOST_MS   600000   // ... and after the start, or the last computer, not even somebody who goes on pressing
 #define AWAKE_RECORD_MS 12000    // so long it tries to write down how a picture change ended
+#define AWAKE_END_MS    720000   // after the start, or the last computer: the end, whatever this program does or does not do. A watchdog sees to that (sleep_watch)
 typedef struct {
     uint32_t now, host, press;   // milliseconds since the start; the last computer, the last press: 0 = none so far
     bool here, expected;         // a computer is there; one is being waited for (host_wait in power_core.h, a few seconds)
@@ -16,7 +17,7 @@ typedef struct {
     bool drawing;                // the panel is at work. That is never interrupted, and ends by itself or by the watch in display.c
     bool recording;              // the end of it is not written down yet, for AWAKE_RECORD_MS at most
     bool button;                 // it is held down, or a press has not been acted upon
-    bool to_draw;                // a picture change is about to begin
+    bool to_draw;                // a picture change begins now. One that has to wait for something is no reason to stay awake: the timer brings it (come_back)
 } awake_t;
 typedef enum { SLEEP_NOW, AWAKE_COMPUTER, AWAKE_DRAWING, AWAKE_RECORDING, AWAKE_EXPECTED, AWAKE_BUTTON, AWAKE_TO_DRAW } awake_why_t;
 
@@ -61,7 +62,7 @@ static inline int32_t allow_after_waking(int32_t ms, uint64_t awake_us)
 // ---- coming back ----
 // Besides the planned picture changes only these reasons set the timer. "Later and later" is show_retry_s: 15 minutes, 1 hour, 6 hours, then once a day,
 // counted in waking periods in a row that ended without success.
-//   the settings or the list of photos cannot be read                       later and later
+//   the settings or the list of photos cannot be read, or cannot be begun   later and later
 //   the screen is unfinished, or no photo that is due can be read           later and later
 //   the panel did not end a drawing                                         after 15 minutes, then after 1 hour, then never: from the third time on only
 //                                                                           the button or a command draws (show_gave_up)
@@ -109,17 +110,20 @@ typedef struct {
     uint64_t seen_us;            // the clock (sleep_now_us) when this was written
     uint64_t due_us;             // next automatic change, 0 = off
     uint64_t wake_us;            // for this moment the timer was set, 0 = for none
+    uint64_t missed;             // see show_t: when photos that cannot be read were last counted. It has no other meaning here, and needs no care
     int64_t made_us;             // the last planned change, 0 = none since the plan was new. Before the beginning of the clock if that has begun anew meanwhile
     uint32_t deferred;           // picture changes left out in a row because of the battery
     int32_t allow_ms;            // what is left of the allowance
     uint16_t day;                // "daily": due_us is the change for this day, see next_change
+    uint16_t daily_min;          // the settings that due_us was made with. If others are in force now, for whatever reason, it is planned anew
+    uint32_t every;              // ... interval_s, or PLAN_OPEN: there is nothing planned yet, or nobody knew the settings when the plan had to be made or put right
     uint8_t tries;               // waking periods in a row that ended without success
     bool planned;                // an automatic change is due; stays so until its drawing begins
     bool locked;                 // battery too low for picture changes, see power_may_refresh
     bool stuck;                  // something held the button down when the frame fell asleep
-    bool guessed;                // the settings could not be read: due_us comes from the defaults, and is planned anew as soon as they can
     bool enough;                 // nothing more is drawn by itself before the next sleep, however often the chip restarts until then
 } plan_t;
+#define PLAN_OPEN UINT32_MAX
 #define PLAN_MAX_US (50 * 3600 * 1000000ull)      // "daily": this day has had its change in the first minute, and the next one, with the clocks put back, gets it in the last
 
 // Some resets begin the clock anew as well: then the distances count, not the times. false = the next change has to be planned anew.
