@@ -218,8 +218,8 @@ const WHY = {
   gift: ['The original software is still on the frame as a reserve, and this step goes over it. After that it is only in your copy. So this page checks first that your copy is good.', LAST, STAYS],
   restore: ['The original software comes from the copy that you saved before Shoebox came on the frame.', '', 'Your frame goes on working as it is.'],
 };
-/** Going back without the copy: is the original software really nowhere else? */
-const nowhere = () => (here.other === 'original' || ['original', 'begun', 'gave-up', 'damaged-note'].includes(here.state) ? 'The original software itself is still on your frame. But this page puts everything back as it was before Shoebox, and that is only in your copy.'
+/** Going back without the copy: is the original software really nowhere else? Where Shoebox can be installed, it is what starts. */
+const nowhere = () => (here.other === 'original' || here.state === 'damaged-note' || here.actions.includes('install') ? 'The original software itself is still on your frame. But this page puts everything back as it was before Shoebox, and that is only in your copy.'
   : 'The original software is only in your copy. Nobody else has it, not even we.');
 WHY.rescue = WHY.restore;
 /** Nothing on the frame says any more which copy belongs to it. Then the person has to, and not every copy says from which frame it is. */
