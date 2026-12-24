@@ -121,6 +121,7 @@ not get lost by that.
 
 **"The frame has not confirmed …"** means: nobody knows whether what you wanted has happened. The page has asked the frame again and shows how it is now. Look there, and do it once more
 if it is not as you want it. If the frame could not even be asked, the page does that as soon as it answers again.
+**"The frame has confirmed …"** means: it is done, also if the frame did not answer to the next question. Do not do it a second time.
 
 | What you see | What to do |
 |---|---|
