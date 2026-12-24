@@ -198,7 +198,7 @@ const WRITES = {
 };
 for (const [what, [make, other, last, end]] of Object.entries(WRITES)) T[`${what}: the copy is gone, or empty, right before it begins`] = async open => {
   const copy = stockImage(), f = make(copy), w = await open([f], { ...(what === 'a first installation' ? { copy } : mine(copy)), fast: 4 }); let gone = false;
-  w.event = s => { if (!gone && last.test(s.title)) { gone = true; w.files().forEach((p, i) => (i ? rmSync(p) : writeFileSync(p, ''))); } }; has(await w.follow('save', { other, until: () => gone }), /not there any more, or not complete.*save the copy once more: this page still has all of it/, 'noticed'); same(w, 0);
+  w.heads = t => { if (!gone && last.test(t)) { gone = true; w.files().forEach((p, i) => (i ? rmSync(p) : writeFileSync(p, ''))); } }; has(await w.follow('save', { other, until: () => gone }), /not there any more, or not complete.*save the copy once more: this page still has all of it/, 'noticed'); same(w, 0);
   await w.follow(end, { other }); check(whole(w, copy) > 0 && steps(w) > 0, `saved again, and only then written: ${w.path.join(', ')}`);
 };
 T['back, used for a while, and installed once more: from then on only the new copy counts, and nothing on the way says something else'] = async open => {

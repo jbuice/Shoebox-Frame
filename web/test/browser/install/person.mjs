@@ -22,6 +22,8 @@ const windows = () => {
   // Did the heading have the focus when this screen came up? A click moves it to the button, and can come before the first look: the button that was seen has gone, the click waits, and the same button comes back.
   const head = () => document.querySelector('.screen:not([hidden]) h2'); window.__shown = 0; addEventListener('click', e => { if (e.isTrusted) window.__clicked = window.__shown; }, true);
   new MutationObserver(all => { if (all.some(m => m.target.matches('.screen'))) { window.__shown++; window.__headed = document.activeElement === head(); } }).observe(document, { subtree: true, attributeFilter: ['hidden'] });
+  // Every new heading is told at once, before anything that the page asks of a frame or of a file after that. Whoever only looks now and then can miss a short one
+  let last = ''; new MutationObserver(() => { const t = head()?.textContent; if (t && t !== last) __heads(last = t); }).observe(document, { subtree: true, childList: true, attributeFilter: ['hidden'] });
   window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { window.__asked = (window.__asked || 0) + 1; window.__locks++; let on = true; return { release: async () => { if (on) window.__locks--; on = false; } }; } } });
 };
 /** What can be seen on the page now. n: how often a screen was put up so far, for the same one can come twice. */
@@ -36,7 +38,7 @@ export class Person {
   constructor() { for (const d of ['Documents', 'Downloads', 'Stick']) mkdirSync(join(this.dir, d)); }
   /** The browser's windows for one tab. plain: a browser without a window for saving. */
   async sits(page) {
-    this.page = page; await page.exposeFunction('__list', () => this.lists()); await page.exposeFunction('__where', name => this.chooses(name)); await page.exposeFunction('__disk', (...a) => this.stores(...a)); await page.exposeFunction('__taken', what => !!(what ? this.mute : this.taken));
+    this.page = page; await page.exposeFunction('__list', () => this.lists()); await page.exposeFunction('__where', name => this.chooses(name)); await page.exposeFunction('__disk', (...a) => this.stores(...a)); await page.exposeFunction('__taken', what => !!(what ? this.mute : this.taken)); await page.exposeFunction('__heads', t => { this.heads?.(t); });
     await page.addInitScript(windows); if (this.plain) await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
     page.on('filechooser', c => this.opens(c)); page.on('download', d => d.saveAs(join(this.dir, 'Downloads', d.suggestedFilename())).catch(() => {})); page.on('dialog', d => { this.dialogs++; (this.stays ? d.dismiss() : d.accept()).catch(() => {}); });
   }
@@ -82,7 +84,7 @@ export class Person {
   /** The screen may have changed in the moment of the click. */
   tries(label) { return this.click(label).catch(() => {}); }
   /** Look at the screen, and do the one thing that it asks for. other: { screen: what to click instead of the recommended button, or a function }. there(s): this is the one to stop at. -> what was on the screen
-   *  event(s): something happens as soon as a new screen is seen. -> true: then nothing else is done on it */
+   *  event(s): something happens as soon as a new screen is seen. -> true: then nothing else is done on it. That can be too late for a short one. heads(title): in the moment in which a new heading comes, however short it is there */
   async does(other = {}, there = () => false) {
     const s = await this.see(); if (!s) { await sleep(100); return null; } const now = [s.n, s.title, s.text, s.buttons.map(b => b.text)].join('|');
     if (now !== this.last) { this.last = now; this.since = Date.now(); this.acted = false; this.path.push(s.id); this.words.push(s.title); if (process.env.VERBOSE) log('     sees', s.id, '-', s.title); await this.checks(s); if (await this.event?.(s)) return s; }
