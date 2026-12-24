@@ -342,6 +342,7 @@ static void go_to_sleep(bool over)
         if (!input_idle()) return;
     }
     esp_task_wdt_reset();
+    if (!guard_remembers()) epd_leave_alone(true);
     epd_rest();                                  // before anything is counted: if this restarts the chip, the retry is still the same one
     if (!over && !input_idle()) return;          // a panel that does not answer has taken two seconds for that
     const st_glass_t *g = &g_store.glass;
@@ -531,7 +532,7 @@ void app_main(void)
         }
         if (s_show.rq == RQ_NONE) s_wanted = false;
         awake_t a = { .now = up_ms(), .host = last_host, .press = last_press, .here = host, .expected = waiting, .spent = P.allow_ms <= 0 };
-        bool over = awake_over(&a), by_itself = !P.enough && !show_gave_up(&s_show), calm = ahead(s_calm_ms);
+        bool over = awake_over(&a), by_itself = !P.enough && guard_remembers() && !show_gave_up(&s_show), calm = ahead(s_calm_ms);
         bool may_draw = ready && !over && !calm && !s_show.running && (s_wanted || by_itself) && (host || s_show.failures < SHOW_TRIES);
         if (may_draw) show_settle(&s_show);
         const bool may_try = show_time(&s_show, up_ms(), sleep_now_us());        // false: a pause, after something that went wrong

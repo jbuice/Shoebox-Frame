@@ -48,6 +48,7 @@ static void life(void)
 {
     if (O->told) return;
     O->told = true; int n = O->tales < 480 ? O->tales : 480, k = 0; qsort(O->tale, (size_t)n, sizeof O->tale[0], by_time);
+    if (W->worn) printf("  from %.0f s on sector %x takes nothing%s\n", W->worn_from / 1e6, (unsigned)W->worn, W->worn_erases ? ", but it can be erased" : "");
     printf("  life %u:", (unsigned)O->seed); for (int i = 0; i < n; i++) if (O->tale[i].at + 3 * DAY > W->now && O->tale[i].at < W->now + 60 * SEC && i > n - 160) printf("%s%.1f %s", k++ % 8 ? " | " : "\n    ", O->tale[i].at / 1e6, O->tale[i].text);
     printf("\n");
 }
