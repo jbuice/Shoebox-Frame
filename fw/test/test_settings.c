@@ -1338,13 +1338,14 @@ static void left_by(const uint32_t gen[3])         // the newest is told already
     if (gen[0] + gen[1] + gen[2] > 16) told = v; else if (gen[0] + gen[1] + gen[2] > 15) ask(&v);
     frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
 }
+enum { USUAL_ONES = 1000 };                        // a choice: the owner wants the usual settings
 static bool lives(start_t how, int choice)         // one waking period. false: it did not come to its end
 {
     if (!start(how)) return false;
     if (setjmp(out)) return false;
     if (choice < 0) return true;
-    view_t v = told; v.s = number(20 + choice).s;
-    if (settings_loaded()) { ask(&v); g_settings = v.s; const bool ok = settings_save(); answer(ok, &v); }
+    view_t v = told; v.s = choice == USUAL_ONES ? usual(told.photos, told.crashes).s : number(20 + choice).s;
+    if (settings_loaded()) { ask(&v); g_settings = v.s; const bool ok = choice == USUAL_ONES ? settings_reset() : settings_save(); answer(ok, &v); }
     for (int i = 0; i < 2; i++) { if (!settings_loaded()) settings_retry(); tell(); }
     return true;
 }
@@ -1409,11 +1410,11 @@ static void silent(void)
     }
     printf("%ld frames, up to %ld accesses\n", frames, most);
     // And the rule itself: nothing that is needed is written over in the start in which a trouble begins. A sector has lost its copy, and gets it back in a start in which another one is read wrong, twice in
-    // the same way, at any access. In the next start it is silent again, and the owner chooses something. That is a new trouble, so both others stay as they are
+    // the same way, at any access. In the next start it is silent again, and the owner chooses something, or wants the usual settings. That is a new trouble, so both others stay as they are
     long again = 0;
-    for (int s = 0; s < 3; s++) for (int h = 0; h < WAYS; h++) for (int other = 0; other < 3; other++) for (long c = 1, n = 1; other != s && c <= n; c++) {
+    for (int s = 0; s < 3; s++) for (int h = 0; h < WAYS; h++) for (int other = 0; other < 3; other++) for (int reset = 0; reset < 2; reset++) for (long c = 1, n = 1; other != s && c <= n; c++) {
         mute = -1; left_by(LEFT[0]);
-        snprintf(at_what, sizeof at_what, "sector %d gets its copy back, and sector %d is read wrong (%d) at access %ld", s, other, h, c);
+        snprintf(at_what, sizeof at_what, "sector %d gets its copy back, and sector %d is read wrong (%d) at access %ld; then a %s", s, other, h, c, reset ? "reset" : "change");
         earlier(s, true, -1);
         calm(); wrong2.from = c; wrong2.to = c + 1; wrong2.what = READS; wrong2.how = h; wrong2.where = 1 << other;
         if (!lives(WAKES, -1)) broken("it ends");
@@ -1421,7 +1422,7 @@ static void silent(void)
         if (!good(chip[s])) continue;              // it has not got it back: then it is the same trouble
         const long worn = wear[(s + 1) % 3] + wear[(s + 2) % 3];
         calm(); mute = s; wrong.from = 1; wrong.to = 1 << 30; wrong.what = READS; wrong.where = 1 << s;
-        if (!lives(WAKES, 60)) broken("it ends");
+        if (!lives(WAKES, reset ? USUAL_ONES : 60)) broken("it ends");
         if (wear[(s + 1) % 3] + wear[(s + 2) % 3] != worn) broken("a copy that is needed was written over in the start in which the trouble began");
         is_over("a sector was silent again", false);
         again++;
