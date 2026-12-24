@@ -23,7 +23,7 @@ static version_t s_version;
 static int s_ram;                              // this program's count in R before this start, -1 = nothing is known there
 static guard_reason_t s_why;
 static trial_t s_trial;
-static bool s_early, s_leave, s_stored;        // guard_early has counted this start; see guard_settings; the storage has the count too, and gets every change
+static bool s_early, s_leave, s_stored, s_noted;        // guard_early has counted this start; see guard_settings; the storage has the count too, and gets every change; it has taken the last one
 
 static uint32_t app_id(void) { char sha[17] = ""; esp_app_get_elf_sha256(sha, sizeof sha); return kept_sum(sha, sizeof sha); }
 static void keep(uint32_t at) { R.app = app_id(); R.count = s_count; R.at = at; KEPT_SEAL(R, MAGIC); }
@@ -63,7 +63,7 @@ bool guard_settings(void)
 }
 
 // Written only when something has changed, so normal wake-ups cost no flash wear
-static void store_count(void) { char sha[17] = ""; esp_app_get_elf_sha256(sha, sizeof sha); settings_note_crashes(sha, s_count); }
+static void store_count(void) { char sha[17] = ""; esp_app_get_elf_sha256(sha, sizeof sha); s_noted = settings_note_crashes(sha, s_count); }
 void guard_adopt(void)
 {
     settings_allow(true);
@@ -164,3 +164,4 @@ bool guard_confirm_update(health_t h, uint32_t up_ms)
 
 void guard_healthy(void) { guard_clear(); }
 uint8_t guard_count(void) { return s_count; }
+bool guard_remembers(void) { return s_ram >= 0 || s_noted; }
