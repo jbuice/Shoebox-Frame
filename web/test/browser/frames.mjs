@@ -29,6 +29,10 @@ async function setup(frames, { save = 'works', granted, present } = {}) {
   const software = () => tab('software');
   /** "Check the frame", until its original software was recognised and it waits in the loader */
   const look = async () => { await software(); await page.click('#sw-check'); await choose(); await page.waitForSelector('#sw-stock:not([hidden])', { timeout: 30000 }); await busy(); };
+  /** "Check the frame", until our software was recognised and it is connected again: now it can be updated. */
+  const ours = async () => { await software(); await page.click('#sw-check'); await page.waitForSelector('#sw-ours:not([hidden])', { timeout: 60000 }); };
+  /** Choose a copy of the original software to go back to, and say yes. */
+  const back = async copy => { await software(); await page.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; })); await page.setInputFiles('#sw-restore', bin('copy.bin', copy)); await page.waitForSelector('#ask[open]', { timeout: 60000 }); await yes(); };
   /** Tick "I have two copies" where that is possible (the page of the first review does not ask). */
   const two = async () => { if (await page.locator('#sw-two').count() && await page.isEnabled('#sw-two')) await page.check('#sw-two'); };
   const canInstall = async () => { await two(); return page.isEnabled('#sw-install'); };
@@ -48,7 +52,7 @@ async function setup(frames, { save = 'works', granted, present } = {}) {
   };
   /** The cards in the list: { name, ok (marked as sent), text }. */
   const cards = () => page.$$eval('#queue .item', l => l.map(e => ({ name: e.querySelector('.name').textContent, ok: e.querySelector('.state')?.classList.contains('ok') || false, text: e.querySelector('.state')?.textContent ?? '' })));
-  return { ...o, ctl, text, notice, left, wait, busy, choose, look, software, tab, canInstall, ready, two, yes, connect, close, quiet, add, cards };
+  return { ...o, ctl, text, notice, left, wait, busy, choose, look, ours, back, software, tab, canInstall, ready, two, yes, connect, close, quiet, add, cards };
 }
 
 /** Run the tests that are named on the command line, or all, each in a browser of its own. --list: only print their names, for run.sh. */
