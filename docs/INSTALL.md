@@ -31,7 +31,8 @@ software, its settings and its pictures.
 
 **Why it matters.** The maker of the frame does not offer this software as a file, and we do not have it either. So the page cannot bring it back for you. Only your file can.
 
-**It belongs to one frame.** Every frame has its own. If you have three frames, you get three files. The page notices when somebody takes the wrong one, and refuses it.
+**It belongs to one frame.** Every frame has its own. If you have three frames, you get three files. **Make one folder for each frame,** and give it a name that you will understand later, for example *Frame in the kitchen*.
+Then the copy of one frame cannot take the place of another one by accident. When you go back, the page notices it if somebody takes the wrong file, and refuses it.
 
 **It is private.** The pictures that were on the frame are in it, and the password of your Wi-Fi if the frame knew it. Do not send it to anybody, and do not put it on the internet.
 
@@ -169,6 +170,8 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "Nothing was saved" | The window for saving was closed. Click the button again, and choose a place. |
 | "The copy could not be saved there" | There is not enough room, or the USB stick came out or is protected against writing. Choose another place. If that does not work either, the page shows you another way. |
 | "That is the file that you had already" | The second copy went to the place of the first one. The page has saved the first one there once more, and it is complete. Now choose another place for the second one. |
+| "That was the copy of another frame" | In the window for saving, the file of another frame was chosen, and the computer has replaced it. What was in it is gone. Look for the second copy of that frame, and put it in this place again. Or make a new copy, if that frame still has its original software. |
+| "That was an earlier copy of this frame" | The same with an older file of this frame. It is not needed any more. Choose another place, and leave the name as the page proposes it. |
 | "This file is not there any more, or not complete" | Right before the page changes anything on the frame, it opens your copy once more. Something has happened to the file since it was saved. Save it once more: the page still has all of it. |
 | "This page cannot make a good copy of this frame" | Perhaps the original software is just updating itself. Let the frame start, leave it alone for some minutes, then try again. If it stays like this, Shoebox cannot be installed on this frame. |
 | "The frame has changed since the copy was made" | The original software has written something in the meantime. The page reads the frame once more, and you save the new copy. |

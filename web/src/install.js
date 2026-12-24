@@ -176,6 +176,13 @@ async function keep() {
   }
   return '';
 }
+/** Was the copy of another frame in this file before, or an earlier one of this frame? Its name says so. The system has asked whether it may be replaced, and now it is empty, or has ours in it. Nobody can undo that, but the person has to know.
+ *  Nothing counts under that name: later it would be taken for what it was. */
+async function replaced(name, c) {
+  const [was] = name.match(/^picpak-original-[0-9A-F]{12}/i) || []; if (!was || name.startsWith(begins(c.sum))) return false; const mine = was.toUpperCase() === begins().toUpperCase();
+  await ask('replaced', { title: mine ? 'That was an earlier copy of this frame' : 'That was the copy of another frame', file: name, what: mine ? 'For the way back only the copy counts that you are saving now, so nothing is missing. You can delete that file.'
+    : 'That other frame needs it for its own way back. So look for its second copy, for example on your USB stick, and put it in this place again. If that frame still has its original software, this page can also make a new copy of it later.' }, { alone: true }); return true;
+}
 /** Save the copy where the person wants it. It counts only after it was opened again from there, and compared. By the time this page hears of the place, the browser has emptied a file that was there: also one that counts.
  *  -> '' or what the person has to know */
 async function saveAs(c, name) {
@@ -184,6 +191,7 @@ async function saveAs(c, name) {
   catch (e) { note(e.message); if (e.name === 'AbortError') return 'Nothing was saved. Please click the button again, and choose a place for the file.'; }
   if (to) {
     for (const f of c.files) if (await f.isSameEntry?.(to)) mine = f; c.files = c.files.filter(f => f !== mine);
+    if (!mine && await replaced(to.name, c)) return '';
     try { ok = await work('Saving the copy…', 'Then this page opens it again, and compares all of it.', 0, async () => { const w = await to.createWritable(); await w.write(c.image); await w.close(); return same(to, c); }); } catch (e) { note(e.message); }
   }
   if (ok) { c.files.push(to); c.fails = 0; return mine ? 'That is the file that you had already. This page has saved the copy in it once more, and it is complete. But the second one has to go to another place.' : ''; }
@@ -195,7 +203,7 @@ async function download(c, name, fill) {
   const get = () => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([c.image])), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; get();
   for (let bad = ''; ;) {
     const file = await ask('check', { ...fill, file: name, note: bad }, { alone: true }); if (file === 'save') { get(); continue; } if (file === 'place') { c.fails = 0; return ''; }
-    if (await same(file, c)) { c.files.push(file); c.where = 'your folder Downloads'; return ''; } bad = 'That file is not the copy, or not all of it is there. Please choose the one with the name below, or save it again.';
+    if (await same(file, c)) { if (!await replaced(file.name, c)) { c.files.push(file); c.where = 'your folder Downloads'; } return ''; } bad = 'That file is not the copy, or not all of it is there. Please choose the one with the name below, or save it again.';
   }
 }
 

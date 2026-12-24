@@ -72,7 +72,7 @@ const NOTHING = { welcome: 'Repair it' };
 T['the guide says what a person sees, step by step'] = async open => {
   const guide = readFileSync(at('../../../docs/INSTALL.md'), 'utf8'), named = title => [...guide.split(`\n## ${title}\n`)[1].split('\n## ')[0].replace(/\s+/g, ' ').matchAll(/"([^"]+)"/g)].map(m => m[1].replace(/[.,:]$/, ''));
   // What only some people see, and what the page shows while it works
-  const some = ['Please open this page in Chrome or Edge', 'Please look at the frame: is its picture still changing?', 'The picture stands still'], short = /^(Looking at|Reading|Saving|Checking|Installing|Updating|The new Shoebox starts|Shoebox starts|Bringing the)/, first = named('Step by step');
+  const some = ['Please open this page in Chrome or Edge', 'Please look at the frame: is its picture still changing?', 'The picture stands still'], short = /^(Looking at|Reading|Saving|Opening|Checking|Installing|Updating|The new Shoebox starts|Shoebox starts|Bringing the)/, first = named('Step by step');
   const copy = stockImage(), OWNS = { welcome: 'Update it, or go back to the original software' };
   for (const [title, f, other, end] of [['Step by step', fresh(), {}, 'ready'], ['Updating Shoebox', withShoebox(copy, { fw: '1.3.0' }), OWNS, 'ready'], ['Going back to the original software', withShoebox(copy), { ...OWNS, newest: 'Bring the original software back…' }, 'restored']]) {
     const w = await open([f], f.app ? mine(copy) : { copy }), s = await w.follow(end, { other }), sees = [...w.words.slice(0, w.words.lastIndexOf(s.title) + 1), ...s.buttons.filter(b => b.first).map(b => b.text)], says = named(title).filter(t => !some.includes(t));
@@ -154,6 +154,13 @@ T['the only socket is needed for the stick: the frame is unplugged for the savin
   // A file that is there and is something else is not the same as a stick that is not there
   const v = await open([fresh()], { copy }); await v.follow('sure'); for (const f of v.files()) if (stick(f)) writeFileSync(f, ''); const s = await v.follow('second'); has(s, /not complete/, 'the second one is empty'); check(s.text.includes(two), 'it is named'); same(v, 0);
   await v.follow('ready'); check(whole(v, copy) === 2, 'and written anew before Shoebox is installed');
+};
+T['the file with the copy of another frame is chosen as the place, and replaced'] = async open => {
+  const one = stockImage(), two = stockImage({ mac: B }), old = Buffer.from(two); old[0x400000] ^= 1; const w = await open([fresh(B)], { files: [[nameOf(A, one), one], [nameOf(B, old), old]], fast: 4 }), { saves } = w; await w.follow('save'); const [his, earlier] = [nameOf(A, one), nameOf(B, old)].map(n => w.files().find(f => f.endsWith(n)));
+  w.saves = async () => his; let s = await w.follow('replaced'); has(s, /copy of another frame.*You have just replaced this file: picpak-original-020000000001-.*gone now.*look for its second copy.*make a new copy.*does not count.*choose another place/, 'the other frame'); check(!readFileSync(his).length, 'and nothing of this frame is put under that name');
+  w.saves = async () => earlier; s = await w.follow('replaced', { fresh: true }); has(s, /earlier copy of this frame.*picpak-original-020000000002-.*nothing is missing/, 'an earlier copy of this frame'); check(!readFileSync(earlier).length, 'the same there'); w.saves = saves;
+  await w.follow('ready'); check(whole(w, two) === 2 && w.files().filter(f => readFileSync(f).equals(two)).every(f => basename(f).startsWith(basename(nameOf(B, two), '.bin'))), 'in the end this frame has two copies, under its own name');
+  const v = await open([fresh(B)], { plain: true, files: [[nameOf(A, one), two]], fast: 4 }); await v.follow('check'); v.picks.push(v.files().find(f => f.endsWith(nameOf(A, one)))); has(await v.follow('replaced'), /copy of another frame/, 'the same when the browser saves into the downloads, and has asked for a name'); await v.follow('check', { fresh: true });
 };
 /** Everything that is written to a frame that has to do with the copy: [the frame, what the person clicks, the last screen before it, the end] */
 const WRITES = {
