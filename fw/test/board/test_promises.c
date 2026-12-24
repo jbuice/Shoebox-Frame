@@ -470,14 +470,43 @@ static void visited(int part)
     SAID("  %s, %s: the panel sleeps whenever the chip does\n", part < 2 ? "no automatic change" : "a change once a day", W->left ? "the page has left it in the loader, and the watchdog starts it" : "the page has had it in the loader");
 }
 
+// The battery is put in, once, or with a contact that opens and closes a few times. Such a start does not let the panel out of its reset only to send it to sleep: if just that makes the supply fail, it would never end
+// (story "dip" in test_board.c). So the panel stands by at first; an hour later, at most, it sleeps, whatever else there is to do. Nothing is written into the settings for that. And a press draws at once, as always
+static uint32_t settings_worn(void) { return W->wear[CFG_OFFSET / 4096] + W->wear[CFG_OFFSET / 4096 + 1] + W->wear[CFG_OFFSET / 4096 + 2]; }
+enum { AS_USUAL, ONE_BROKEN, IN_DRAWING, IN_SAFE_MODE, NO_POWER };
+static void put_in(int part)
+{
+    static const struct { const char *set, *what; int times, how; bool press; int photos; } P[] = {
+        { "interval=0", "no automatic change", 1, AS_USUAL, 0, 3 }, { "interval=0", "no automatic change, the contact bounces", 7, AS_USUAL, 0, 3 }, { "interval=86400\ndaily_at=480", "a change once a day, the contact bounces", 7, AS_USUAL, 0, 3 },
+        { "interval=0", "one place of the settings is broken", 3, ONE_BROKEN, 0, 3 }, { "interval=3600", "in the middle of a picture change", 3, IN_DRAWING, 0, 3 }, { "interval=0", "somebody presses the button at once", 2, AS_USUAL, 1, 3 },
+        { "interval=0", "in the middle of a picture change, and somebody presses the button at once", 1, IN_DRAWING, 1, 3 }, { "interval=3600", "and breaks down until the frame is in safe mode", 6, IN_SAFE_MODE, 0, 3 }, { "interval=0", "it is empty, a press every ten minutes", 1, NO_POWER, 0, 3 },
+        { "interval=0", "no photos, a press every ten minutes", 1, AS_USUAL, 0, 0 } };
+    const int how = P[part].how; const bool often = how == NO_POWER || !P[part].photos; computer = NULL; begin(P[part].photos, P[part].set);
+    if (how == ONE_BROKEN) { W->worn = CFG_OFFSET / 4096 + 1; W->worn_from = 700 * SEC; } if (how == NO_POWER) { W->low_from = HOUR; W->low_to = 9 * DAY; }
+    if (part == 6) press(2 * HOUR, 200000);
+    run(2 * HOUR - 100 * SEC); sound(); const int n = pictures(0, W->now); const uint32_t worn = settings_worn(); uint64_t t = part == 6 ? 2 * HOUR + 9 * SEC : how == IN_DRAWING ? W->wake_timer + 9 * SEC : 2 * HOUR; const uint64_t first = t;
+    for (int i = 0; i < P[part].times; i++) {            // 0.09, 0.18 ... 0.54 s after the one before. Or, for safe mode, brown-outs, each soon after a start
+        t = first + (uint64_t)i * (how == IN_SAFE_MODE ? 340000 : (i + 1) * 45000); W->strike[W->strikes].at = t; W->strike[W->strikes++].end = i && how == IN_SAFE_MODE ? END_DIP : END_CUT;
+    }
+    if (P[part].press) press(t + 370000, 200000);
+    if (often) for (int i = 1; i <= 12; i++) press(t + (uint64_t)i * 600 * SEC, 200000);
+    run(t + 60 * SEC); sound(); if (P[part].press) EXPECT(pictures(0, W->now) == n + 1 && W->panel.asleep, "%d pictures after a press, and the panel %s", pictures(0, W->now) - n, W->panel.asleep ? "sleeps" : "stands by");
+    int minutes = 0; for (int m = 1; m <= 2880; m++) { run(t + (uint64_t)m * 60 * SEC + 30 * SEC); sound(); if (W->sleeping && !W->panel.asleep) minutes++; }        // (never in the middle of a start)
+    EXPECT(minutes <= (often ? 10 : 60), "the battery has been put in, and the panel stands by for %d minutes of the next two days", minutes);
+    if (how == IN_SAFE_MODE || often) EXPECT(!pictures(first, W->now), "a picture where there should be none"); // that it has been in safe mode, or that no press has drawn
+    if (how != ONE_BROKEN && how != IN_SAFE_MODE) EXPECT(settings_worn() == worn, "the battery has been put in, and that costs %u erasures of the settings", (unsigned)(settings_worn() - worn));
+    SAID("  the battery is put in, %s: after %d minutes the panel sleeps\n", P[part].what, minutes + 1);
+}
+
 // ---- S-C, P-A: how often it has crashed is not known. That is not "never" ----
 // Whenever the panel starts the supply breaks down, so far that the memory for deep sleep is lost. The number of crashes could only be in the settings, and just then they cannot be read, or take nothing
 static void uncounted(int part)
 {
-    computer = NULL; begin(3, "interval=3600"); W->dip = part < 3 ? 2 : 4; W->dip_from = ALONE; W->dip_to = 2 * DAY; const bool gone = part >= 3; part %= 3;
+    const bool gone = part / 3 & 1, deaf = part >= 6; part %= 3; computer = NULL; begin(3, "interval=3600"); W->dip = gone ? 4 : 2; W->dip_from = ALONE; W->dip_to = 2 * DAY;
+    if (deaf) { W->pin_from = ALONE; W->pin_to = 2 * DAY; }              // the first time in a row the program restarts for that: a start that no failure of the supply has begun
     if (part < 2) world_lie(ALONE + 60 * SEC, 2 * DAY, CFG_OFFSET, CFG_SIZE, part ? LIE_DEAD : LIE_BLANK); else world_lie(DAY + 500000, 2 * DAY, CFG_OFFSET + 0x1000, 0x1000, LIE_DEAD);      // 2: the press has just made it 3 crashes in a row, and now nobody can raise that
     W->most = 5900; press(DAY, 200000); press(2 * DAY + HOUR, 200000); run(4 * DAY); sound(); const sum_t a = sum(ALONE, DAY), b = sum(DAY, 2 * DAY);
-    char t[80]; snprintf(t, sizeof t, "%s, and %s", gone ? "power failures" : "brown-outs", (const char *[]){ "the settings look erased", "the settings take nothing", "one place of the settings answers nothing" }[part]); report(t, a);
+    char t[90]; snprintf(t, sizeof t, "%s%s, %s", gone ? "power failures" : "brown-outs", deaf ? ", no button" : "", (const char *[]){ "the settings look erased", "the settings take nothing", "one place of them says nothing" }[part]); report(t, a);
     EXPECT(a.starts < 250 && b.starts < 250 && a.awake < 300 && b.awake < 300, "%d and %d starts a day, awake for %.0f and %.0f s", a.starts, b.starts, a.awake, b.awake);
     EXPECT(pictures(3 * DAY, 4 * DAY) >= 23, "%d pictures on the second day after it", pictures(3 * DAY, 4 * DAY)); rounds_complete(3 * DAY, 3);
 }
@@ -578,5 +607,5 @@ static void unrecorded(int part)
 static const story_t STORY[] = {
     FAILS(deleted, 4, "but it was deleted"), TOLD(first, 4), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
     FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"), FAILS(just_ended, 9, "came again before all others"),
-    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 6, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), TOLD(each_minute, 3), TOLD(visited, 4), FAILS(hold, 36, "does not know LOADER") };
+    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 12, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), TOLD(each_minute, 3), TOLD(visited, 4), TOLD(put_in, 10), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

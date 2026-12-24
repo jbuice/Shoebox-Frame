@@ -351,8 +351,7 @@ static void go_to_sleep(bool over)
         if (!input_idle()) return;
     }
     esp_task_wdt_reset();
-    if (!guard_remembers()) epd_leave_alone(true);
-    if (epd_rest()) guard_rested();              // before anything is counted: if this restarts the chip, the retry is still the same one
+    epd_rest();                                  // before anything is counted: if this restarts the chip, the retry is still the same one
     if (!over && !input_idle()) return;          // a panel that does not answer has taken two seconds for that
     const st_glass_t *g = &g_store.glass;
     unfinished_t u = { .unread = settings_photos() != PHOTOS_IN_USE || !store_works(), .screen = show_wants(&s_show) || P.planned, .failed = g->draw != DRAW_IDLE,
@@ -428,7 +427,7 @@ void app_main(void)
     if (chance) P.waited_us = sleep_now_us();
     if (planned && ((s_wake == WAKE_RELEASE && !chance) || early || too_much)) {
         if (too_much) input_flash();
-        epd_leave_alone(false);                  // the last waking period has tried to send it to sleep. If it does not answer that takes two seconds, and a bad contact comes here all the time
+        if (!epd_waits()) epd_leave_alone(false);          // the last waking period has tried to send it to sleep. If it does not answer that takes two seconds, and a bad contact comes here all the time
         plan_keep();
         sleep_enter(P.wake_us, too_much ? AFTER_REST : P.stuck ? ON_RELEASE : ON_PRESS, sleep_in_order());
         abort();

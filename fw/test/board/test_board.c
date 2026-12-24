@@ -151,7 +151,8 @@ static void dip(int part)
     begin(3, off ? "interval=0" : "interval=3600"); W->dip = P[part].dip; W->dip_from = ALONE + 1800 * SEC; W->dip_to = 2 * DAY; if (off) W->cut_at = ALONE + HOUR; press(DAY, 200000); press(2 * DAY + HOUR, 200000); run(4 * DAY); sound();
     sum_t a = sum(ALONE, DAY), b = sum(DAY, 2 * DAY), c = sum(3 * DAY, 4 * DAY); char t[80]; snprintf(t, sizeof t, "the panel starts: %s; the first day", P[part].what);
     report(t, a); report("... a press, the second day", b); report("... charged, a press, the second day after it", c);
-    EXPECT(a.starts < 30 && b.starts < 30 && a.awake < 300 && b.awake < 300, "%d and %d starts, awake for %.0f and %.0f s", a.starts, b.starts, a.awake, b.awake);
+    const int most = P[part].dip == 4 || P[part].dip == 42 ? 80 : 30;          // after a power-on nobody knows how often: then three starts an hour for some tenths of a second, as long as that goes on
+    EXPECT(a.starts < most && b.starts < most && a.awake < 12 && b.awake < 12, "%d and %d starts, awake for %.0f and %.0f s", a.starts, b.starts, a.awake, b.awake);
     if (off) { EXPECT(pictures(2 * DAY, 4 * DAY) == 1, "%d pictures after a press", pictures(2 * DAY, 4 * DAY)); return; }
     EXPECT(pictures(3 * DAY, 4 * DAY) >= 23, "%d pictures on the second day after it", pictures(3 * DAY, 4 * DAY)); rounds_complete(3 * DAY, 3);
 }

@@ -59,7 +59,7 @@ Three sectors of 4 KiB: 0x4C000, 0x4D000, 0x4E000. Each holds one complete recor
 
 The last 256 bytes of a sector never belong to a record (see "one dead sector" below).
 
-Content: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 = NONE YET, no list of photos has ever been begun on this frame; 2 = IN USE); 105 crashes in a row (1 byte; its highest bit: see section 8); 106 two bytes 0; 108 `app`, 16 characters of the program's SHA-256 that counted them, and a zero
+Content: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 = NONE YET, no list of photos has ever been begun on this frame; 2 = IN USE); 105 crashes in a row (1 byte); 106 two bytes 0; 108 `app`, 16 characters of the program's SHA-256 that counted them, and a zero
 (20 bytes); 128 the **mark**, two numbers of 4 bytes that say where these settings come from; 136 eight bytes 0. The first number is the checksum of the note (its bytes 160 to 163) with which they were taken over from 1.2 or 1.3, or 0: they began
 with three copies from an installer. `0xFFFFFFFF`: the owner has started over, and no note could be read. The second one is 0, or a random number, a new one each time the owner starts over because nobody knows the settings; if the source of random
 numbers gives one that a sector already shows, the next one that none shows. An installer writes zeros. Every saving and every update takes the mark over as it is.
@@ -167,8 +167,10 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 - What decides about an end is counted in differences and in 64 bits: at a computer the frame runs for months, and something that is over must not begin again when a counter does.
 - When the computer goes, every pause that was meant for a computer ends. What can be done now is tried once; everything else goes to the timer (P-B).
 - If neither timer nor button can be set for deep sleep: a few tries of light sleep, then deep sleep with the RWDT as the alarm clock. It restarts the chip every minute, which looks at the button for some milliseconds and sleeps again. *How to get out: hold the button for a minute.* The same look is made with every other start after a sleep for which the button could not be switched on.
-- How often it has crashed in a row is counted in memory that outlives sleep, and in the settings. If neither can tell, that is not the same as "never": then the frame sleeps before it draws by itself or touches the panel. The same if the supply was gone altogether, and in a start just before, which had not come to its end: that is no crash, so only a flag beside the count tells (its highest bit).
-- The panel's high voltage counts as switched off only when the panel was ready to take that command. Before deep sleep it is asked again, reset if it does not answer, and held in its reset if that does not help either.
+- How often it has crashed in a row is counted in memory that outlives sleep, and in the settings. If neither can tell, that is not the same as "never": then the frame sleeps once before it draws by itself.
+- A failure of the supply that takes the memory along is counted by nothing, and the panel may be the reason for it, each time that it is let out of its reset. So a start after any failure of the supply lets the panel out only for a picture change, which is written down before. If there is none, the panel is not
+  sent to sleep in that start, nor in a restart that follows it: the timer brings the frame back for that within an hour. Until then the panel stands by.
+- The panel's high voltage counts as switched off only when the panel was ready to take that command. Before deep sleep it is asked again, reset if it does not answer, and held in its reset if that does not help either. That ends when the chip sleeps, because no pin is held then: a panel that was only reset stands by, with its high voltage off.
 - A frame that somebody has put into its loader by hand, and that no page has touched there, stays there: nothing of ours runs in it that could end that.
 
 ## 9. Commands and INFO (additions in 1.4)
@@ -197,4 +199,6 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 - A place for a photo with three or more sectors that are broken for good is never given up, because that looks like a memory that takes nothing just now. It is tried again at each start, and the page goes on saying that something is still to be erased.
 - A photo that can never be read again stops the automatic change until somebody deletes it. That follows from R-B. The notice on the screen says so.
 - Whether the original program works is known from the time before the installation only: it ran, and the copy was made from it.
+- After a failure of the supply, for instance when the battery is put in, the panel can stand by for up to an hour before it is sent to sleep. (What it takes then has not been measured.)
+- If the supply fails each time that the panel starts, the frame goes on trying as long as that lasts: about three starts an hour, half a second each at most.
 - With neither timer, button nor watchdog working the chip cannot be made to sleep and wake up again. Nothing in the program can help there.
