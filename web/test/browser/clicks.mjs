@@ -2,7 +2,7 @@
 // The owner clicks something at a moment that nobody has thought of (second review of round 3): clicks.mjs [name...]
 import { check, log } from './common.mjs';
 import { A, B, bin, frameOf, run } from './frames.mjs';
-import { SimFrame, ourImage } from '../helpers/frame.mjs';
+import { SimFrame, ourImage, plugIn } from '../helpers/frame.mjs';
 import { start, stockImage } from '../helpers/sim.mjs';
 const said = (t, re, ms = 60000) => t.wait(s => { const n = document.querySelector('#notice'); return !n.hidden && new RegExp(s).test(n.textContent); }, re.source, ms);
 const open = (t, id) => t.page.evaluate(id => document.querySelector(id).open, id);
@@ -77,12 +77,57 @@ const TESTS = {
     await said(t, /Installed/); check(await says() && !(await t.left()).includes(B), 'and it has our software: ' + await t.left()); await t.tab('photos'); check(await says(), 'on every page');
     await t.ctl.unplug(1); await t.ctl.plug(0); await t.ctl.pick(0); await t.close(); await t.look(); check(!await t.left(), 'in hand again'); await page.click('#sw-leave'); await said(t, /has started again/); check(!await says(), 'and started again: nothing left to say');
   },
+  async 'a line that was read and closed comes back when the frame waits again'(on) {
+    const a = new SimFrame(A, stockImage({ mac: A })), t = await on([a, new SimFrame(B, ourImage(B))], { present: [0] }), { page } = t, out = async () => { await t.look(); await t.ctl.unplug(0); await page.waitForTimeout(300); await t.close(); };
+    await out(); check((await t.left()).includes(A), 'unplugged while it waits: ' + await t.left()); await page.click('#left button'); check(!await t.left(), 'read and closed'); await t.ctl.plug(1); await t.connect(1); await t.ours(); check(!await t.left(), 'it stays closed, whatever is done with another frame');
+    await t.ctl.unplug(1); await t.ctl.plug(0); await t.ctl.pick(0); await t.look(); await page.click('#sw-leave'); await said(t, /has started again/); await out(); check(a.loader && (await t.left()).includes(A), 'the frame was started again, and later it waits again: ' + (await t.left() || 'nothing is said'));
+  },
+  async 'a message about one frame, and another one that waits'(on) {
+    const a = new SimFrame(A, stockImage({ mac: A })), b = new SimFrame(B, ourImage(B)), t = await on([a, b], { present: [0] }), { page } = t; await t.look(); await t.ctl.unplug(0); await page.waitForTimeout(300); await t.close();
+    b.command = () => []; await t.ctl.plug(1); await t.ctl.pick(1); await t.software(); await page.click('#sw-check'); await t.choose(); await said(t, /cannot be reached/); check((await t.left()).includes(A), 'another one cannot be reached, and the first one is not forgotten: ' + (await t.left() || await t.notice()));
+  },
+  async 'one instruction for one frame'(on) {
+    const l = [A, B].map(m => new SimFrame(m, ourImage(m))), t = await on(l), { page } = t; await t.software();
+    for (const [i, mac] of [A, B].entries()) {          // each is told to start, and the cable comes out before it has answered
+      await t.close(); l[i].after = () => { l[i].after = null; setTimeout(() => t.ctl.unplug(i), 20); }; await t.ctl.pick(i); await page.click('#sw-check'); await t.choose(); await said(t, /press its button once and click "Connect frame"/); check(!(await t.left()).includes(mac), `what helps is said once: ${await t.notice()} | ${await t.left()}`);
+    }
+    check((await t.left()).includes(A), 'the other one has the line for itself'); await t.close(); check((await t.left()).includes(A) && (await t.left()).includes(B), 'when the message was read and closed, the line names both: ' + await t.left());
+  },
+  async 'a frame that waits is started again in another window'(on) {
+    const a = new SimFrame(A, stockImage({ mac: A })), t = await on([a]), { page } = t, other = await page.context().newPage(); await t.look(); await t.ctl.unplug(0); await page.waitForTimeout(300); await t.close(); check((await t.left()).includes(A), 'it waits: ' + await t.left());
+    await plugIn(other, [a]); await other.goto(page.url()); await other.click('nav [data-tab=software]'); const there = async () => { await other.click('#sw-check'); await other.waitForSelector('#help[open]'); await other.click('#help-go'); await other.waitForSelector('#sw-stock:not([hidden])', { timeout: 30000 }); };
+    await there(); await other.click('#sw-leave'); await t.wait(() => document.querySelector('#left').hidden, null, 5000).catch(() => {}); check(!a.loader && !await t.left(), 'started again there, and this window does not go on saying that it waits ' + await t.left());
+    await there(); await page.waitForTimeout(500); check(a.loader && !await t.left(), 'that window has it in hand: nothing to say here');
+  },
+  async 'a frame that waits is let go because another one was meant'(on) {
+    const a = new SimFrame(A, stockImage({ mac: A })), t = await on([a]), { page } = t; await t.look(); await t.ctl.unplug(0); await page.waitForTimeout(300); await t.close(); await t.ctl.plug(0); await t.back(stockImage({ mac: B })); await t.choose(); await said(t, /different frame/); await t.busy();
+    check(!a.loader, 'it has been started again: ' + await t.notice()); await t.close(); check(!await t.left(), 'and it is not said to wait ' + await t.left());
+  },
+  async 'the cable comes out before the wrong frame is let go'(on) {
+    const a = new SimFrame(A, stockImage({ mac: A })), command = a.command.bind(a), t = await on([a]); a.command = p => { if (p[1] === 0x0A && p.readUInt32LE(8) === 0x60008848) setTimeout(() => t.ctl.unplug(0)); return command(p); };      // its address has just been read
+    await t.back(stockImage({ mac: B })); await t.choose(); await said(t, /different frame/); await t.busy(); const n = await t.notice(); await t.close(); check(a.loader && /waiting for the computer/.test(n) && (await t.left()).includes(A), `it stays in its loader, and the page says so: ${n} | ${await t.left()}`);
+  },
+  async 'the cable comes out before the address is read'(on) {
+    const f = new SimFrame(A, ourImage(A)), command = f.command.bind(f), t = await on([f]), { page } = t, fails = async () => { await said(t, /cannot be reached/); await t.busy(); await t.close(); }, connected = () => t.wait(() => /photo/.test(document.querySelector('#status-text').textContent)); await t.connect(); await t.software();
+    let out = false; f.command = p => { if (!out && p[1] === 0x08) { out = true; t.ctl.unplug(0); } return out ? [] : command(p); }; await page.click('#sw-check'); await fails(); check(f.loader && (await t.left()).includes(A), 'it stays in its loader. It was connected before, so the page knows which one it is: ' + (await t.left() || 'nothing is said'));
+    f.boot(); await t.ctl.plug(0); await connected(); const signals = f.signals.bind(f); let n = 0; f.command = command; f.signals = s => { signals(s); if (s.dtr && !n++) t.ctl.unplug(0); }; await page.click('#sw-check'); await fails(); check(!f.loader && !await t.left(), 'a moment before the reset: it is not said to wait ' + await t.left());
+    delete f.signals; await t.ctl.plug(0); await connected(); f.app.holds = true; f.app.draw(0); await page.click('#sw-check'); await t.wait(() => /still drawing/.test(document.querySelector('#sw-step').textContent)); await t.ctl.unplug(0); await fails(); check(!f.loader && !await t.left(), 'while the page waits for a drawing to end: nor then ' + await t.left());
+    f.app.finish(); await t.ctl.plug(0); await connected(); f.command = () => []; await page.click('#sw-check'); await fails(); check(!f.loader && !await t.left(), 'its loader does not answer, but it could be told to start: nor then ' + await t.left());
+  },
   async 'the cable comes out while the page looks at the frame'(on) {
     for (const [what, op] of [['its table is read', 0x0E], ['its memory is asked for', 0x0B]]) {
       const f = new SimFrame(A, stockImage({ mac: A })), command = f.command.bind(f), t = await on([f]), { page } = t; let out = false; f.command = p => { if (!out && p[1] === op) { out = true; t.ctl.unplug(0); } return out ? [] : command(p); };
       await t.software(); await page.click('#sw-check'); await t.choose(); await said(t, /cannot be reached/); check(out && f.loader && /waiting for the computer/.test(await t.notice()), `${what}: it stays in its loader, and the page says so`);
       await t.close(); check((await t.left()).includes(A), 'the line about it stays: ' + await t.left()); await page.reload(); await page.waitForSelector('body[data-ready]'); check((await t.left()).includes(A), 'also when the page is opened again');
       f.command = command; f.slip = []; await t.ctl.plug(0); await t.look(); await page.click('#sw-leave'); await said(t, /has started again/); check(!await t.left() && !f.loader, 'then it is started again, and nothing is left to say'); await page.context().browser().close();
+    }
+  },
+  async 'what was said about its loader ends when the frame is connected'(on) {
+    const f = new SimFrame(A, ourImage(A)); f.app.addPhoto(1); const command = f.command.bind(f), t = await on([f]), { page } = t; await t.connect();
+    for (const [what, op, job] of [['before its address is read', 0x08, '#sw-check'], ['when its table is read', 0x0E, '#sw-check'], ['in the middle of an update', 0x11, '#sw-update']]) {
+      if (job === '#sw-update') await t.ours(); await t.software(); let out = false; f.command = p => { if (!out && p[1] === op) { out = true; t.ctl.unplug(0); } return out ? [] : command(p); };
+      await page.click(job); await said(t, /cannot be reached|disconnected/); await t.busy(); const n = await t.notice(); f.command = command; f.boot(); await t.ctl.plug(0); await t.wait(() => /photo/.test(document.querySelector('#status-text').textContent)); await page.waitForTimeout(6000);      // it had lost its power, and starts when it is plugged in
+      check(!/cannot be reached|waiting for the computer/.test(await t.notice()) && !await t.left(), `the cable came out ${what}: ${n} -> connected again: ${await t.notice() || 'no message'}`); await t.close();
     }
   },
   async 'another frame connects while the list is open, and it draws'(on) {

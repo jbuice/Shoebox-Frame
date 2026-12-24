@@ -89,6 +89,11 @@ const TESTS = {
   async 'R8 after an update the frame runs from the slot it had'(on) { await afterUpdate(on, a => ({ partition: 'ota_' + a.running.slot }), 'went back', 'the same build as before, from the slot it had before'); },
   async 'R8 after an update the frame is in safe mode'(on) { await afterUpdate(on, () => ({ safe_mode: true }), 'safe mode', 'safe mode after the update'); },
   async 'R8 after an update the check does not end'(on) { await afterUpdate(on, () => ({ update: 'trial' }), 'not finished checking', 'the check of the new version does not end'); },
+  async 'R8 the cable comes out, and the browser itself ends the request'(on) {
+    const image = stockImage({ mac: A }), f = new SimFrame(A, image), t = await on([f]); await t.look(); await t.page.setInputFiles('#sw-have', bin('x.bin', image)); await t.ready();
+    await t.page.evaluate(() => { const tx = window.__tx; let wrote = false; window.__tx = (i, s) => { const op = atob(s).charCodeAt(2); wrote ||= op === 0x11; if (!wrote || op !== 0x13) return tx(i, s); window.__tx = tx; setTimeout(() => window.__unplug(i)); throw new DOMException('The device has been lost.', 'NetworkError'); }; });      // one for a checksum: these are not repeated
+    await t.page.click('#sw-install'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => document.querySelector('#notice.bad:not([hidden])')); const n = await t.notice(); check(f.touched && /starts with its original software/.test(n) && /waiting for the computer/.test(n), 'the page says what has become of the frame, and what to do: ' + n);
+  },
   async 'R6 the last free place, the answer gets lost, "Send" again'(on) {
     const f = new FakeApp(A); f.room = 1; const t = await on([new SimFrame(A, null, { app: f })]); await t.connect();
     await t.page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; c.getContext('2d').fillRect(0, 0, 200, 300); const d = new DataTransfer(); d.items.add(new File([await new Promise(r => c.toBlob(r))], 'one.png')); const i = document.querySelector('#files'); i.files = d.files; i.dispatchEvent(new Event('change')); });

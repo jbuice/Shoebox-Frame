@@ -42,6 +42,8 @@ class EventTransport extends Transport {
     if (!this.device.writable) throw new ESPError('The frame was disconnected.'); const w = this.device.writable.getWriter();
     try { await w.write(this.slipWriter(data)); } finally { w.releaseLock(); }
   }
+  /** RTS without DTR starts the chip again; Flasher.open() has said before that it is to stay in its loader then. */
+  async setRTS(on) { await super.setRTS(on); if (on && !this._DTR_state) this.restarted?.(); }
   /** Never waits longer than two seconds, whatever state the port is in. */
   async disconnect() {
     const d = this.device; try { await Promise.race([this.reader?.cancel(), sleep(1000)]); } catch { /* gone */ }
@@ -74,16 +76,17 @@ export class Flasher {
   /** pkg: { manifest, files: { name: Uint8Array } }, port: Web Serial port (closed) */
   constructor(port, pkg, log = () => {}) { this.port = port; this.pkg = pkg; this.log = log; this.zones = []; this.sums = new Map(); }
 
-  /** `expect`: the address of the frame that was chosen before. Any other frame is let go untouched. */
-  async open(expect) {
-    this.transport = new EventTransport(this.port, false);
+  /** `expect`: the address of the frame that was chosen before. Any other frame is let go untouched. `was`: the address of the one that was connected at this port until now, if any.
+   *  seen, met(): the frame that is in its loader now, from the first moment that this is known: the cable may come out any moment. */
+  async open(expect, was) {
+    this.transport = new EventTransport(this.port, false); this.transport.restarted = () => { if (was) this.met?.(this.seen = was); };
     const l = this.loader = new ESPLoader({ transport: this.transport, baudrate: 115200, romBaudrate: 115200,
       terminal: { clean() {}, writeLine: s => this.log(s), write: s => this.log(s) } });
     await l.detectChip('default_reset');
     if (l.chip.CHIP_NAME !== 'ESP32-C3') throw new WrongFrame(`This is not a PICPAK frame (chip: ${l.chip.CHIP_NAME}). Nothing was changed.`);
-    const mac = await this.readMac();
+    const mac = this.seen = await this.readMac(); this.met?.(mac);
     if (expect && mac !== expect) throw new WrongFrame(`This is a different frame (${mac}) than the one chosen before (${expect}). Nothing was changed.`);
-    this.mac = mac; this.met?.(mac);                // from here on it is known to be the right device
+    this.mac = mac;                                 // from here on it is known to be the right device
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader
     await l.flashSpiAttach(0);
     const size = await l.readFlashId() >>> 16 & 0xFF;
@@ -342,7 +345,7 @@ export class Flasher {
   async finish() {
     let ok = true;
     if (this.mac) try { await this.loader.writeReg(0x600080F4, 0, 1); } catch { /* clears "always start the loader", normally not set */ }
-    try { await this.transport.setDTR(false); await this.transport.setRTS(true); await sleep(100); await this.transport.setRTS(false); await sleep(50); } catch { ok = false; /* unplugged */ }
+    try { this.transport.restarted = null; await this.transport.setDTR(false); await this.transport.setRTS(true); await sleep(100); await this.transport.setRTS(false); await sleep(50); } catch { ok = false; /* unplugged */ }
     try { await this.transport.disconnect(); } catch { /* unplugged */ }
     return ok;
   }
