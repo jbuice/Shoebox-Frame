@@ -147,9 +147,12 @@ export function oldSettingsOf(f, version = '1.3.0') {
   const all = [0, 1, 2].map(i => sector(f, i)), used = s => [0xFFFFFFFE, 0xFFFFFFFC].includes(s.readUInt32LE(0)) && idfcrc(s.subarray(4, 28)) === s.readUInt32LE(28), free = s => s.readUInt32LE(0) === 0x54534150 || s.every(v => v === 0xFF) || release(version) < 1003;
   const mine = all.filter(used).sort((a, b) => b.readUInt32LE(4) - a.readUInt32LE(4)); return mine.length && all.every(s => used(s) || free(s)) ? { gen: 0, photos: 2, settings: unpacked(mine[0].subarray(128, 232)) } : null;
 }
-/** The generation of the list of photos: 0 = there is none. Its magic is the real one (PPI4), the rest is shorthand. */
-export const listOf = f => { for (let o = LIST; o < LIST + 16 * S; o += S) if (f.toString('latin1', o, o + 3) === 'PPI' && f.readUInt32LE(o + 8) === (~f.readUInt32LE(o + 4) >>> 0)) return f.readUInt32LE(o + 4); return 0; };
-export function writeList(f, records) { f.fill(0xFF, LIST, LIST + 16 * S); for (const o of [0, S]) { f.write('PPI4', LIST + o); f.writeUInt32LE(records >>> 0, LIST + o + 4); f.writeUInt32LE(~records >>> 0, LIST + o + 8); } }
+/** The list of photos: eight pairs of sectors, here all with the same number. The magic is the real one (PPI4), the rest is shorthand. It proves itself as in fw/main/store_core.c: no more than one pair may be silent.
+ *  -> its generation, 0 = there is none that does. traces(): there is something of one. If that does not prove itself it is LOST, whatever the settings say about it. */
+const PAGES = Array.from({ length: 16 }, (_, i) => LIST + i * S), NIL = Buffer.alloc(2036), whole = (f, o) => f.toString('latin1', o, o + 4) === 'PPI4' && f.readUInt32LE(o + 8) === (~f.readUInt32LE(o + 4) >>> 0) && !f.compare(NIL, 0, 2036, o + 12, o + 2048);
+export const LIST_SIZE = 16 * S, traces = f => PAGES.some(o => f.toString('latin1', o, o + 3) === 'PPI');
+export const listOf = f => { const good = PAGES.filter(o => whole(f, o)); return new Set(good.map(o => (o - LIST) >> 13)).size > 6 ? f.readUInt32LE(good[0] + 4) : 0; };
+export function writeList(f, records) { f.fill(0xFF, LIST, LIST + LIST_SIZE); for (const o of PAGES) { f.fill(0, o, o + 2048); f.write('PPI4', o); f.writeUInt32LE(records >>> 0, o + 4); f.writeUInt32LE(~records >>> 0, o + 8); } }
 /** Gives the program in this half a note for this frame, as an installer has written it when that version came: from there on it has had this list and these settings, in the present format. */
 export function writeNote(f, slot, { mac = MAC, kind = 2, records = 1, gen = 1, settings = USUAL } = {}) {
   const b = Buffer.alloc(S, 0xFF); b.fill(0, 0, 160); b.writeUInt32LE(0x31555050, 0); b.writeUInt16LE(160, 4); b.writeUInt16LE(kind, 6); macBytes(mac).copy(b, 8); b.write(buildOf(f, slot), 16); b.writeUInt32LE(kind === 2 ? records : 0, 32); b[44] = b[45] = 255; b.writeUInt32LE(gen, 52);
@@ -169,7 +172,7 @@ const onTrial = (f, p) => { const r = ours(p) && own(f, p.slot); return !!r && (
 /** A version on trial: does it keep itself? Older ones ask nothing of the installer. 1.4 needs its note, and everything at least as new as that says. */
 export function keeps(f, p, mac = MAC) {
   if (p.version.includes(DEAD)) return false; if (release(p.version) < 1004) return true; const n = noteOf(f, p.slot, mac), now = settingsOf(f); if (!n) return false;
-  if (n.kind === 1) return now?.gen >= n.gen && (now.photos === 1 || listOf(f) > 0);
+  if (n.kind === 1) return now?.gen >= n.gen && (listOf(f) > 0 || (now.photos === 1 && !traces(f)));
   return listOf(f) >= n.records && n.records > 0 && (now?.gen >= n.gen || witnessed(f, n));
 }
 /** Nothing has been saved since the update from an older format: the sector with the old values is still what the note says. */
@@ -189,7 +192,7 @@ export function run(flash, mac = MAC) {
   for (let i = 0; i < 5; i++) {
     const p = start(flash); if (!p) return null; const trial = onTrial(f, p), n = trial && noteOf(f, p.slot, mac); goesOn(flash, p, mac); if (p.safe) return p; if (!p.works) { if (ours(p)) continue; return null; } if (!ours(p)) { original(f); return p; }
     if (release(p.version) >= 1004 && trial) {
-      const now = witnessed(f, n) ? { gen: 1, photos: 2, settings: n.settings } : settingsOf(f); if (now.photos === 1) { writeList(f, 1); now.photos = 2; now.gen++; }
+      const now = witnessed(f, n) ? { gen: 1, photos: 2, settings: n.settings } : settingsOf(f); if (now.photos === 1) { if (!listOf(f)) writeList(f, 1); now.photos = 2; now.gen++; }
       for (let i = 0; i < 3; i++) settingsRecord(now.gen, now.photos, now.settings).copy(f, CFG + i * S);
     } else if (trial && !listOf(f)) { writeList(f, 1); oldRecord(1, USUAL, p).copy(f, CFG); f.fill(0xFF, CFG + S, CFG + 3 * S); }
     return p;
