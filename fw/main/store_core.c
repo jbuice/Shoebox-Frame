@@ -268,7 +268,8 @@ static int was_complete(void)
 
 // Is what s_rec holds (v: see read_index) more than the beginning of a first list? That is an empty one, on its way into all pairs, with not a single slot ever used; or one
 // that was cut off in the middle of the writing; or one that the next beginning was just erasing: that only sets bits, and leaves FOREIGN as it is. Whatever begins like a list of an
-// older version, versions 1.0 and 1.1 included ("PPI1", "PPI2"), is something else.
+// older version, versions 1.0 and 1.1 included ("PPI1", "PPI2"), is something else. Only a new list goes into all pairs without knowing any number of before (see new_list). That is enough,
+// whatever else is there: a sector that has not taken it gets written over with zeros, and may not take all of them either
 static bool has_been_used(const store_t *s, int v)
 {
     const index_rec_t *r = &s_rec.v4;
@@ -276,6 +277,7 @@ static bool has_been_used(const store_t *s, int v)
     if (!old || old == 1u << 24 || old == 2u << 24) return true;
     if (v < 0) v = was_complete();
     if (v != V4) return v == V3;
+    if ((r->flags & F_FILL) && r->base == UINT32_MAX) return false;
     bool used = !(r->flags & F_FILL);
     for (int i = 0; i < s->slots; i++) used |= (r->state[i] & SL_FOREIGN) != SL_FOREIGN;
     return used;
