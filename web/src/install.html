@@ -71,14 +71,6 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <div class="other"><button data-say="over">It works again</button></div>
 </section>
 
-<section id="waits" class="screen" hidden>
-  <h2>Go on where it stopped?</h2>
-  <p>The last time, this page was closed while a frame was waiting for it. Perhaps that frame is waiting still, and that empties its battery.</p>
-  <p><b>Plug the frame into this computer,</b> or leave it plugged in. This page asks the frame how far it got, and goes on from there.</p>
-  <div class="go"><button data-say="go" class="primary big">Go on where it stopped</button></div>
-  <div class="other"><button data-say="over">Begin from the start</button></div>
-</section>
-
 <section id="browser" class="screen" hidden>
   <h2>Please open this page in Chrome or Edge</h2>
   <p>This browser cannot talk to a frame. Nothing is wrong with your frame, and nothing has happened to it.</p>
@@ -123,6 +115,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <progress aria-label="Waiting for the frame"></progress>
   <p><b>Nothing happens after ten seconds?</b> Then press the round button on the frame once.</p>
   <div class="other">Still nothing? <button data-say="find">Find my frame</button></div>
+  <p class="hint" data-fill="stop"></p>
 </section>
 
 <section id="pick" class="screen" hidden>
@@ -249,8 +242,9 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 </section>
 
 <section id="newest" class="screen" hidden>
-  <h2>Shoebox is on your frame, and up to date</h2>
-  <p class="good">Version <b data-fill="has"></b>. There is nothing to do here.</p>
+  <h2>Your frame has the Shoebox that this page brings</h2>
+  <p class="good">It is version <b data-fill="has"></b>. So with this page there is nothing to update.</p>
+  <p>Later versions come with a page of their own, from where you got this one.</p>
   <p>To put photos on the frame, use the photo page <b>picpak.html</b>.</p>
   <div class="go"><button data-say="done" class="primary big">Finish</button></div>
   <div class="other"><p data-fill="gift"></p><button data-say="update">Install Shoebox again…</button> <button data-say="restore">Bring the original software back…</button></div>
@@ -321,14 +315,14 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
     <li><b>It is private.</b> It holds what was on the frame: its pictures, its settings, and the password of your Wi-Fi if the frame knew it.</li>
     <li><b>It belongs in two places:</b> on this computer, and on a USB stick or another computer. The next steps help you with that.</li>
   </ul>
-  <div class="go"><button data-say="read" class="primary big">Read the frame</button><span class="hint">takes about 3 minutes</span></div>
+  <div class="go"><button data-say="read" class="primary big">Read the frame</button><span class="hint">takes about 4 minutes</span></div>
 </section>
 
 <section id="save" class="screen" hidden>
   <h2>Save the copy on this computer</h2>
   <p class="notice bad" role="alert" data-fill="note"></p>
   <p><span data-fill="read"></span> Now click the button, choose a folder that you will find again, for example <b>Documents</b>, and click <b>Save</b> there.</p>
-  <p>Please leave the name of the file as it is.</p>
+  <p>Please leave the name of the file as it is. Does the computer ask whether to replace a file? Then click <b>No</b>, and choose another folder.</p>
   <div class="go"><button data-say="save" class="primary big">Save the copy…</button></div>
 </section>
 
@@ -354,6 +348,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p class="notice bad" role="alert" data-fill="note"></p>
   <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
   <p>But computers break. So plug in a <b>USB stick</b>, and save the file there, too. Another computer in your home is fine as well, or a folder of your cloud (Google Drive, Dropbox, OneDrive), if it is not the one where the first copy is.</p>
+  <p>Does the computer ask whether to replace a file? Then click <b>No</b>, and choose another place.</p>
   <p class="hint">Does your computer have only one USB socket? Then you may unplug the frame for this. Plug it in again afterwards.</p>
   <div class="go"><button data-say="save" class="primary big">Save the second copy…</button></div>
   <div class="other"><button data-say="done">I have put it in a second place myself</button></div>
@@ -386,7 +381,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2 data-fill="title"></h2>
   <p data-fill="why"></p>
   <p>The name of the right file begins with <span class="file" data-fill="file"></span></p>
-  <p class="hint">Look where you saved it: on this computer, on a USB stick, in your cloud folder.</p>
+  <p class="hint">Look where you saved it: on this computer, on a USB stick, in your cloud folder. Is it on a stick, and your computer has only one USB socket? Then unplug the frame, copy the file from the stick to this computer, and plug the frame in again.</p>
   <div class="go"><button data-say="choose" class="primary big">Choose my copy…</button></div>
   <div class="other"><button data-say="lost">I cannot find that file</button></div>
 </section>
@@ -403,7 +398,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="vouch" class="screen" hidden>
   <h2>Is this the copy from before Shoebox?</h2>
   <p data-fill="whose"></p>
-  <p>If you have several copies of this frame, take the one that you saved right before Shoebox came on it for the first time.</p>
+  <p>If you have several copies of this frame, take the newest one: the one that you saved right before Shoebox came on the frame the last time.</p>
   <div class="go"><button data-say="go" class="primary big">Yes, use this copy</button></div>
   <div class="other"><button data-say="no">No, choose another file…</button></div>
 </section>
@@ -485,13 +480,14 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2>The original software is back</h2>
   <p class="good">This page has compared the whole memory of the frame with your copy. It is the same, byte for byte.</p>
   <p><b>Now unplug the frame, and press its button once.</b> After some seconds the picture changes. Only you can see that: the original software does not talk to this page.</p>
-  <p>Please keep the copy. You need it again if you ever put Shoebox on the frame once more.</p>
+  <p>Please keep the copy all the same. Should the original software ever stop working, this page can repair it with this file.</p>
   <p class="hint">Nothing changes on the frame? Then charge it for two hours, and press its button again.</p>
   <div class="go"><button data-say="done" class="primary big">Finish</button></div>
 </section>
 
 <section id="bye" class="screen" hidden>
   <h2 data-fill="title"></h2>
+  <p data-fill="goes"></p>
   <p data-fill="about"></p>
   <p>You can unplug the frame and close this page.</p>
   <div class="other"><button data-say="over">Begin again, or connect another frame</button></div>

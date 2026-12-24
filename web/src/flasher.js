@@ -12,7 +12,7 @@
 //  * each job may only write the areas it names, nothing at or above 16 MiB, and asks the chip for its address (MAC) again on the same connection before every single write;
 //  * every write is checked with an MD5 sum calculated by the chip itself, and in the end the loader has to choose, by its own rules, what was meant;
 //  * a frame is only taken into its loader while it is held, or after a person has said that its picture stands still. There the panel is held in its reset at once;
-//  * no frame stays in its loader for good: 12 minutes after it has heard from here for the last time it starts by itself;
+//  * no frame stays in its loader for good, whatever is on it: 12 minutes after it has heard from here for the last time it starts by itself;
 //  * the ROM loader is used, not the faster "stub", which is known to corrupt large transfers on this flash.
 import { ESPLoader } from 'esptool-js/lib/esploader.js';
 import { Transport } from 'esptool-js/lib/webserial.js';
@@ -112,43 +112,51 @@ export class Flasher {
     this.waiting = true; l.applyDetectedChip(await l.identifyChip());
     const other = why => { throw new Stop('not-a-frame', `This is not a PICPAK frame (${why}).`, 'Unplug it, and connect the frame.'); };
     if (l.chip.CHIP_NAME !== 'ESP32-C3') other(l.chip.CHIP_NAME);
-    const mac = this.seen = await this.readMac(); this.met?.(mac); if ([expect, running?.mac].some(m => m && m !== mac)) throw new Stop('wrong-frame', `This is another frame (${mac}) than the one chosen before (${expect || running.mac}).`, 'Unplug it, and connect the right one.');
+    // From here on it starts by itself if nobody comes back to it, whatever is on it and whatever goes wrong next. Only if the cable comes out in the first tenths of a second after the reset, before the chip has said anything, it waits until its button is pressed or its battery is empty
+    const mac = this.seen = await this.readMac(); this.met?.(mac); await this._leash(); if ([expect, running?.mac].some(m => m && m !== mac)) throw new Stop('wrong-frame', `This is another frame (${mac}) than the one chosen before (${expect || running.mac}).`, 'Unplug it, and connect the right one.');
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader
     await l.flashSpiAttach(0); const size = await l.readFlashId() >>> 16 & 0xFF; if (size < 24 || size > 26) other('its memory is too small');
     const p = new Uint8Array(24); [0, FLASH_LIMIT, 65536, SECTOR, 256, 0xFFFF].forEach((n, i) => new DataView(p.buffer).setUint32(4 * i, n, true)); await l.checkCommand('set flash size', 0x0B, p);
-    this.layout = knownLayout(await this.read(TABLE, TABLE_LEN)); if (this.layout) { await this._quiet(); await this._leash(); }
+    this.layout = knownLayout(await this.read(TABLE, TABLE_LEN)); if (this.layout) await this._quiet();
     this.mac = mac; this.running = running;         // from here on it is known to be the right device
   }
   async readMac() { return (await this.loader.chip.readMac(this.loader)).toUpperCase(); }
   /** Holds the panel in its reset, by the pin (GPIO10, RST in fw/main/board.h), until the frame starts again. Whatever a program had begun to draw, nothing drives the picture any more.
    *  For a frame with the original software this is the only protection there is: that one cannot be asked. First the level, then the way to the pin, then the pin itself. */
   async _quiet() {
-    const l = this.loader, OUT = 0x60004004, OUT_CLEAR = 0x6000400C, ENABLE = 0x60004020, ENABLE_SET = 0x60004024, IN = 0x6000403C, MATRIX = 0x6000457C, MUX = 0x6000902C, pin = 1 << 10, reg = async a => await l.readReg(a) >>> 0; let held = false;
-    try {
+    const l = this.loader, OUT = 0x60004004, OUT_CLEAR = 0x6000400C, ENABLE = 0x60004020, ENABLE_SET = 0x60004024, IN = 0x6000403C, MATRIX = 0x6000457C, MUX = 0x6000902C, pin = 1 << 10, reg = async a => await l.readReg(a) >>> 0;
+    const held = await this._twice(async () => {
       const mux = (await reg(MUX) & ~(7 << 12) | 1 << 12 | 1 << 9) >>> 0;      // plain input and output, and the input switched on, to see what the pin really does
       await l.writeReg(OUT_CLEAR, pin); await l.writeReg(MATRIX, 128); await l.writeReg(MUX, mux); await l.writeReg(ENABLE_SET, pin);
-      held = await reg(MATRIX) === 128 && await reg(MUX) === mux && !!(await reg(ENABLE) & pin) && !(await reg(OUT) & pin) && !(await reg(IN) & pin);
-    } catch (e) { this.log(e.message); }
+      return await reg(MATRIX) === 128 && await reg(MUX) === mux && !!(await reg(ENABLE) & pin) && !(await reg(OUT) & pin) && !(await reg(IN) & pin);
+    });
     this.log(held ? 'The panel is held in its reset.' : 'The panel could not be held in its reset. Going on.');
   }
+
+  /** An answer can get lost, and then nobody knows whether the chip has done what it was told. So all of it is done once more. -> what came out, or undefined: it failed twice */
+  async _twice(run) { for (let i = 0; i < 2; i++) try { return await run(); } catch (e) { this.log(e.message); } }
 
   /** A reset over USB does not touch the watchdog of the chip (esptool: esp32c3.py, disable_watchdogs). One that the program had running, as version 1.4 does, would restart the frame in the middle of a job. So it is set anew,
    *  whatever was there before, and put to use: as long as this page holds the frame it is fed, with everything that is read, summed or written, and by a timer while the frame only waits for somebody. When the page is closed,
    *  the cable comes out or the computer goes to sleep, nobody feeds it any more, and after 12 minutes the frame starts by itself. Nothing else would ever end that stay, and the battery would pay for it. */
   async _leash() {
-    const reg = async a => await this.loader.readReg(a) >>> 0; let on = false;
-    try {
-      // The time is counted in ticks of the slow clock that the program has chosen, and the chip doubles it, or more, as its fuses say
-      const time = Math.floor(this.limit * ([136000, 32768, 68359][await reg(DOG.clock) >>> 30] ?? 136000) / 2 ** (1 + (await reg(DOG.fuses) >>> 16 & 3)));
-      await this._dog([DOG.set, 0], [DOG.time, time], [DOG.feed, FEED], [DOG.set, ON]); on = await reg(DOG.set) === ON && await reg(DOG.time) === time; if (!on) await this._dog([DOG.set, 0]);
-    } catch (e) { this.log(e.message); }
-    this.log(on ? `If nobody asks it anything for ${this.limit} seconds, the frame starts by itself.` : 'The watchdog of the chip could not be set. It is off. Going on.'); if (!on) return;
-    this.fed = Date.now(); this.pulse = Math.min(this.pulse, this.limit * 250);
-    this.timer = setInterval(() => { if (this.waiting && !this.asks && !this.feeding) this.feeding = this._feed().catch(e => this.log(e.message)).finally(() => { this.feeding = null; }); }, this.pulse); this.timer.unref?.();
+    const on = await this._on(); this.log(on ? `If nobody asks it anything for ${this.limit} seconds, the frame starts by itself.` : await this._off() ? 'The watchdog of the chip could not be set. It is off. Going on.' : 'Nobody can say what the watchdog of the chip does. Going on.');
+    // Whatever has come out of this, it is fed as long as this page holds the frame. After an error it may run all the same, this one or the one of the program. Feeding one that is off does no harm
+    this.fed = on ? Date.now() : 0; this.pulse = Math.min(this.pulse, this.limit * 250);
+    this.timer = setInterval(() => { if (this.waiting && !this.asks && !this.feeding) this.feeding = this._feed().finally(() => { this.feeding = null; }); }, this.pulse); this.timer.unref?.();
   }
   /** Its registers have a lock of their own. */
   async _dog(...writes) { for (const [at, value] of [[DOG.lock, KEY], ...writes, [DOG.lock, 0]]) await this.loader.writeReg(at, value); }
-  async _feed() { await this._dog([DOG.feed, FEED]); this.fed = Date.now(); }
+  /** Sets it anew. -> it says itself that it runs */
+  _on() { return this._twice(async () => {
+    // The time is counted in ticks of the slow clock that the program has chosen, and the chip doubles it, or more, as its fuses say
+    const reg = async a => await this.loader.readReg(a) >>> 0, time = Math.floor(this.limit * ([136000, 32768, 68359][await reg(DOG.clock) >>> 30] ?? 136000) / 2 ** (1 + (await reg(DOG.fuses) >>> 16 & 3)));
+    await this._dog([DOG.set, 0], [DOG.time, time], [DOG.feed, FEED], [DOG.set, ON]); return await reg(DOG.set) === ON && await reg(DOG.time) === time;
+  }); }
+  /** Switches it off. -> it says itself that it is off */
+  _off() { return this._twice(async () => { await this._dog([DOG.set, 0]); return !(await this.loader.readReg(DOG.set) >>> 31); }); }
+  /** Never stops a job. If it fails, the next question or the timer feeds. */
+  async _feed() { if (await this._twice(async () => { await this._dog([DOG.feed, FEED]); return true; })) this.fed = Date.now(); }
   /** Whatever asks the chip for something does it in here. So the timer never comes between a question and its answer. */
   async _ask(run) { this.asks++; try { await this.feeding; return await run(); } finally { this.asks--; } }
 
@@ -200,12 +208,13 @@ export class Flasher {
     return s;
   }); }
 
-  /** Every write goes through here. What is there already is not written again, but the frame has to be the right one for that too. */
+  /** Every write goes through here. What is there already is not written again, but the frame has to be the right one for that too. That something is blank already is not believed: a chip that does not answer for a moment
+   *  reads like that, without any error. So it is erased, once more if need be. Only whole MiB are left out if they read as blank: they only occur when going back, and that compares everything at its end. */
   async write(offset, data, progress = () => {}) {
     if (offset % SECTOR || !data.length || offset + data.length > FLASH_LIMIT || !this.zones.some(([o, n]) => offset >= o && offset + data.length <= o + n)) throw new Error('Internal safety check: write refused.');
     SLOTS.forEach((o, slot) => { if (offset < o + SLOT_SIZE && offset + data.length > o) this.whole[slot] = null; });
     for (let o = 0; o < data.length; o += M) {
-      const part = data.subarray(o, o + M), want = md5(part), at = offset + o, there = await this.sum(at, part.length) === want, mac = await this._ask(() => this.readMac());
+      const part = data.subarray(o, o + M), want = md5(part), at = offset + o, there = (part.length === M || !isBlank(part)) && await this.sum(at, part.length) === want, mac = await this._ask(() => this.readMac());
       if (!this.mac || mac !== this.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.', 'Unplug it, and connect the right one.');
       if (!there) {
         this.changed = true;
@@ -295,20 +304,20 @@ export class Flasher {
     const { slot } = await this.load(now, ours.app, NEW, p => progress(p * 0.98, 'write'), note); this.running = null; progress(1, 'check'); return { slot, build: ours.build };
   }
 
-  /** Let the frame start, and release the port. Registers are only touched on a frame that was recognised. -> was it told to start? */
+  /** Let the frame start, and release the port. -> was it told to start? */
   async finish() {
     const t = this.transport; if (!t) return !this.waiting; let told = !this.waiting; this.transport = this.running = null; const dog = await this._unleash();
     if (this.waiting) try {
       if (this.mac) try { await this.loader.writeReg(0x600080F4, 0, 1); } catch { /* clears "always start the loader", normally not set */ }
       // The watchdog goes off last of all. ESP-IDF sets it anew in the loader and switches it off before a program begins (bootloader_config_wdt, init_disable_rtc_wdt), but both can be left out, and nobody knows how the original software was built
-      if (dog) try { await this._dog([DOG.set, 0]); } catch { /* then it does its work */ }
+      if (dog) await this._off();
       t.restarted = null; await t.setDTR(false); await t.setRTS(true); await sleep(100); await t.setRTS(false); await sleep(50); told = true; this.waiting = false;
-    } catch { /* unplugged */ }
+    } catch { if (dog) await this._on(); /* unplugged; or only the lines of the port fail, and then nothing else would end its stay */ }
     try { await t.disconnect(); } catch { /* unplugged */ }
     return told;
   }
   /** The timer ends. -> was the watchdog set here? */
   async _unleash() { const was = !!this.timer; clearInterval(this.timer); this.timer = undefined; await this.feeding; return was; }
   /** Release the port, and nothing else: no line is touched. A frame that open({}) has found in its loader stays there. Somebody else's job may have left it so, and only that one knows what comes next. Its 12 minutes begin anew. */
-  async leave() { const t = this.transport; this.transport = this.running = null; if (await this._unleash() && this.waiting) try { await this._feed(); } catch { /* unplugged */ } try { await t?.disconnect(); } catch { /* unplugged */ } }
+  async leave() { const t = this.transport; this.transport = this.running = null; if (await this._unleash() && this.waiting) await this._feed(); try { await t?.disconnect(); } catch { /* unplugged */ } }
 }

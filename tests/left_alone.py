@@ -9,8 +9,7 @@ import os, subprocess, sys, time
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "tools")); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pp_session
-from device import check, log
-HELD, LIMIT = 100, 40
+from device import check
 SAME = ("fw", "build", "photos", "records", "store", "settings_ok", "settings_gen", "interval", "shuffle", "daily_at", "name", "update", "shown")
 
 def info():
@@ -18,19 +17,22 @@ def info():
     try: return p.info()
     finally: p.close()
 
-before = info(); check(before["update"] == "confirmed" and before["store"] == "ok" and before["settings_ok"], "our software is on the frame, %s, build %s, and all is well" % (before["fw"], before["build"]))
-r = subprocess.run(["node", os.path.join(ROOT, "tools/ppflash.mjs"), "info", "--stay", "--limit", str(LIMIT), "--wait", str(HELD)], capture_output=True, text=True); t = time.time()
-check(r.returncode == 0 and "still in its loader after %d s of waiting" % HELD in r.stdout, "with a limit of %d s it is still in its loader after %d s, because it is held" % (LIMIT, HELD) if r.returncode == 0 else r.stdout[-300:])
-now = None
-while not now and time.time() - t < 3 * LIMIT:
-    p = None
-    try: p = pp_session.connect(1); now = p.info(); after = time.time() - t
-    except TimeoutError: pass
-    finally:
-        if p: p.close()
-check(now, "left alone it starts by itself" if now else "it has not started within %d s" % (3 * LIMIT))
-check(0.75 * LIMIT < after - now["uptime_s"] < 1.4 * LIMIT, "after %.0f s (the watchdog runs on a clock of the chip that is not exact)" % (after - now["uptime_s"]))
-check(now["reset"] == "watchdog", "and it knows why: reset %s, crashes in a row %s" % (now["reset"], now["crashes"]))
-other = {k: (before.get(k), now.get(k)) for k in SAME if before.get(k) != now.get(k)}; check(not other, "everything is as it was: %d photos, the settings" % now["photos"] if not other else "not as before: %s" % other)
-p = pp_session.connect(20); p.set_time(zone=before["zone"]); p.close()
-print("LEFT ALONE: PASSED")
+def main(held=100, limit=40):
+    before = info(); check(before["update"] == "confirmed" and before["store"] == "ok" and before["settings_ok"], "our software is on the frame, %s, build %s, and all is well" % (before["fw"], before["build"]))
+    r = subprocess.run(["node", os.path.join(ROOT, "tools/ppflash.mjs"), "info", "--stay", "--limit", str(limit), "--wait", str(held)], capture_output=True, text=True); t = time.time()
+    check(r.returncode == 0 and "still in its loader after %d s of waiting" % held in r.stdout, "with a limit of %d s it is still in its loader after %d s, because it is held" % (limit, held) if r.returncode == 0 else r.stdout[-300:])
+    now = None
+    while not now and time.time() - t < 3 * limit:
+        p = None
+        try: p = pp_session.connect(1); now = p.info(); after = time.time() - t
+        except TimeoutError: pass
+        finally:
+            if p: p.close()
+    check(now, "left alone it starts by itself" if now else "it has not started within %d s" % (3 * limit))
+    check(0.75 * limit < after - now["uptime_s"] < 1.4 * limit, "after %.0f s (the watchdog runs on a clock of the chip that is not exact)" % (after - now["uptime_s"]))
+    check(now["reset"] == "watchdog", "and it knows why: reset %s, crashes in a row %s" % (now["reset"], now["crashes"]))
+    other = {k: (before.get(k), now.get(k)) for k in SAME if before.get(k) != now.get(k)}; check(not other, "everything is as it was: %d photos, the settings" % now["photos"] if not other else "not as before: %s" % other)
+    p = pp_session.connect(20); p.set_time(zone=before["zone"]); p.close()
+    print("LEFT ALONE: PASSED")
+
+if __name__ == "__main__": main()

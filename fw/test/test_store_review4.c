@@ -87,38 +87,15 @@ static void stock(uint32_t n)                    // photos 1 to n, in places 0 t
 }
 static int whole(uint32_t n) { int k = 0; st_meta_t m; for (uint32_t i = 1; i <= n; i++) k += st_index_of(&s, i) >= 0 && !st_meta(&s, i, &m) && !st_read_checked(&s, i, buf) && !memcmp(buf, frame(i), ST_FRAME_BYTES); return k; }
 
-// ---- lists of 1.1 and 1.2, from their description. Photo x lies in place x - 1 ----
+// ---- a list of 1.1, from its description. Photo x lies in place x - 1 ----
 static struct { uint32_t magic, seq, next_id, count, next_seq, floor_id; uint16_t cursor, flags; uint32_t ids[ST_MAX_SLOTS], crc; } o2;
-static struct {
-    uint32_t magic, seq, next_id, next_seq;
-    uint16_t count, seen, cursor, flags;
-    uint32_t alloc_id;
-    uint16_t alloc_slot, hist_len;
-    uint32_t shown, photo, flight;
-    uint8_t draw, how, replace, cut_off;
-    uint16_t hist[16];
-    uint32_t id[ST_MAX_SLOTS];
-    uint8_t state[ST_MAX_SLOTS / 2];
-    uint16_t order[ST_MAX_SLOTS], round[ST_MAX_SLOTS], pad;
-    uint32_t crc;
-} o3;
-static void old_list(uint32_t seq, const void *r, size_t n) { memset(mem + (seq - 1) % 16 * ST_SECTOR, 0xFF, ST_SECTOR); memcpy(mem + (seq - 1) % 16 * ST_SECTOR, r, n); }
-static void list_12(uint32_t seq, int n, int used)            // n photos; after that, places that have to be erased
-{
-    memset(&o3, 0, sizeof o3);
-    o3.magic = 0x33495050; o3.seq = seq; o3.next_id = o3.next_seq = (uint32_t)used + 1; o3.count = (uint16_t)n; o3.cursor = (uint16_t)(used - 1); o3.alloc_slot = 0xFFFF;
-    for (int i = 0; i < SLOTS; i++) o3.state[i / 2] |= (uint8_t)((i < n ? SL_LIVE : i < used ? SL_DIRTY : SL_FOREIGN) << i % 2 * 4);
-    for (int i = 0; i < n; i++) { o3.id[i] = (uint32_t)i + 1; o3.order[i] = o3.round[i] = (uint16_t)i; }
-    o3.crc = crc32_update(0, &o3, sizeof o3 - 4);
-    old_list(seq, &o3, sizeof o3);
-}
 static void list_11(uint32_t seq, int n, bool erasing)
 {
     memset(&o2, 0, sizeof o2);
     o2.magic = 0x32495050; o2.seq = seq; o2.next_id = o2.next_seq = (uint32_t)n + 1; o2.count = (uint32_t)n; o2.cursor = (uint16_t)n; o2.flags = erasing;
     for (int i = 0; i < n; i++) o2.ids[i] = (uint32_t)i + 1;
     o2.crc = crc32_update(0, &o2, sizeof o2 - 4);
-    old_list(seq, &o2, sizeof o2);
+    sim_old_list(seq, &o2, sizeof o2);
 }
 
 // ---- Q1: a deleted photo never comes back ----
@@ -142,8 +119,8 @@ static void cleared_12(void)
 {
     stock(6);
     memset(mem, 0xFF, ST_INDEX_BYTES);
-    for (uint32_t k = 5; k < 20; k++) list_12(k, 6, 6);
-    list_12(20, 0, 6);
+    for (uint32_t k = 5; k < 20; k++) sim_list_12(k, 6, 6);
+    sim_list_12(20, 0, 6);
     known = 20;
     sim_bad.kind = BAD_BLANK; sim_bad.from = 3 * ST_SECTOR; sim_bad.to = 4 * ST_SECTOR;
     st_err_t e = start(true);

@@ -13,13 +13,15 @@ const sent = async (t, n) => { await t.page.click('#send'); await t.wait(n => do
 const asked = async t => { await t.page.waitForSelector('#ask[open]', { timeout: 8000 }).catch(() => {}); return await t.page.isVisible('#ask') ? `${await t.text('#ask h2')} ${await t.text('#ask p')}` : `(nothing is asked. ${await t.notice()})`; };
 /** The gallery: 1 for every photo of which it says that it stands on its head. */
 const heads = async (t, n) => { await t.tab('frame'); await t.wait(n => document.querySelectorAll('#gallery .item').length === n, n, 9000).catch(() => {}); await t.quiet(300); return t.page.$$eval('#gallery .item', l => l.map(e => +/on its head/.test(e.innerText)).join('')); };
+/** What the marked photos in the gallery say, each once. */
+const advice = t => t.page.$$eval('#gallery .head', l => [...new Set(l.map(e => e.textContent))].join(' | '));
 /** The next command of this type is refused. `happens`: it was carried out all the same. */
 const refuses = (app, type, happens) => { const real = app.answer; app.answer = function (q) { if (q.type !== type) return real.call(this, q); app.answer = real; if (happens) real.call(this, q); return [6, ...txt('not confirmed: it could not be saved')]; }; };
 
 const TESTS = {
   async 'sent again for the other side: the old ones are marked, and after a yes the new ones take their places'(on) {
     const f = frameOf(A), t = await on([f]); await t.connect(); await picture(t, true); await t.add('tree'); await picture(t, true, 1); await t.add('house'); await sent(t, 4); const was = f.app.photos.map(p => ({ ...p })), names = titles(f); check(turns(f) === '1,0,1,0', 'four photos, two of them upright: ' + turns(f));
-    check(await heads(t, 4) === '0000', 'none of them stands on its head'); await side(t, 3); const marks = await heads(t, 4); check(marks === '1010', `the other side is chosen: the page "On the frame" marks those that stand on their heads now: ${marks}`);
+    check(await heads(t, 4) === '0000', 'none of them stands on its head'); await side(t, 3); const marks = await heads(t, 4); check(marks === '1010', `the other side is chosen: the page "On the frame" marks those that stand on their heads now: ${marks}`); check(/^Stands on its head, if the setting for upright photos is right\. Send it again to replace it\.$/.test(await advice(t)), await advice(t));
     const steps = []; let least = 4; f.app.then = q => { least = Math.min(least, f.app.photos.length); if ([END, DELETE].includes(q.type)) steps.push(q.type === END ? 'new' : 'old'); if (q.type === REORDER) { const l = Array.from({ length: q.payload.length / 4 }, (_, i) => new DataView(q.payload.buffer).getUint32(4 * i, true)); steps.push(new Set(l).size === l.length && l.length === 4 ? 'order' : `bad order ${l}`); } };
     await t.tab('photos'); check((await t.cards()).map(c => +c.ok).join('') === '0101', 'the upright ones in the list are other ones now: ' + (await t.cards()).map(c => c.text).join('; ')); await t.page.click('#send'); const q = await asked(t);
     check(/2 of these photos are on .*the other way up/.test(q) && /new one is stored first\. Then the old one is deleted/.test(q) && !steps.length, 'before anything is sent, it asks: ' + q); await t.yes(); const n = await t.message(/deleted/, 9000); await t.quiet(300);
@@ -29,7 +31,7 @@ const TESTS = {
   },
   async 'both are kept, or nobody answers: nothing is deleted'(on) {
     const f = frameOf(A), t = await on([f]); await t.connect(); await picture(t, true); await sent(t, 1); await side(t, 3); await t.page.click('#send'); const q = await asked(t); check(/^Replace the old one\?/.test(q), q); await t.page.click('#ask [value=no]'); let n = await t.message(/sent/); await t.quiet(300);
-    check(/^1 photo sent and checked\./.test(n) && !/delete/.test(n) && turns(f) === '1,3' && !count(f, DELETE), `"Keep both": ${n} On the frame: ${turns(f)}`); check(await heads(t, 2) === '10', 'the old one stays marked');
+    check(/^1 photo sent and checked\./.test(n) && !/delete/.test(n) && turns(f) === '1,3' && !count(f, DELETE), `"Keep both": ${n} On the frame: ${turns(f)}`); check(await heads(t, 2) === '10' && /The right one is on the frame too: delete this one here\.$/.test(await advice(t)), 'the old one stays marked: ' + await advice(t));
     const again = async () => { await t.tab('photos'); await t.page.click('#clear-queue'); await picture(t, true); await t.close(); await t.page.click('#send'); return asked(t); }; const begun = count(f, BEGIN);
     check(/One of these photos is on /.test(await again()), 'both are there, and the same picture is sent once more: it asks again'); await t.page.keyboard.press('Escape'); n = await t.message(/Nothing/); check(/Nothing was sent/.test(n) && turns(f) === '1,3' && !count(f, DELETE), 'no answer: ' + n);
     await again(); await t.ctl.unplug(0); await t.wait(() => !document.querySelector('#ask').open); n = await t.message(/disconnected/); check(/disconnected/.test(n) && !/deleted|sent and/.test(n) && turns(f) === '1,3' && !count(f, DELETE), 'the cable comes out while it asks: ' + n); await t.ctl.plug(0); await t.connected();
@@ -59,12 +61,15 @@ const TESTS = {
     check(!q && turns(f) === '3,3' && /^2 photos were on the frame already\./.test(await t.notice()), `the same photos are sent from there: ${q}${await t.notice()} On the frame: ${turns(f)}`);
   },
   async 'upright photos of both kinds, and nobody has chosen: nothing is marked, and before sending it asks'(on) {
-    for (const [what, answer, left, marks] of [['the right side', 'The right side', '1,0,1', '000'], ['the left side', 'The left side', '3,0', '00']]) {
+    for (const [what, answer] of [['the right side', 'The right side'], ['the left side', 'The left side']]) {
       const f = frameOf(A), t = await on([f]); await t.connect(); await picture(t, true); await sent(t, 1); const [p] = f.app.photos; f.app.photos.push({ ...p, id: ++f.app.id, turns: 0 }, { ...p, id: ++f.app.id, turns: 3, data: Uint8Array.from(p.data).fill(5), crc: 1 }); await t.page.evaluate(() => localStorage.clear()); await t.page.reload(); await t.page.waitForSelector('body[data-ready]'); await t.connect();
       if (what === 'the left side') f.app.photos.pop(), f.app.photos.unshift({ ...p, id: ++f.app.id, turns: 3, data: Uint8Array.from([...p.data].reverse().map(b => (b & 3) << 6 | (b & 12) << 2 | (b & 48) >> 2 | b >> 6)) }), f.app.photos[0].crc = crc32(f.app.photos[0].data);
       const n = f.app.photos.length, m = await heads(t, n); check(!/1/.test(m), `made for these sides: ${turns(f)}. Nothing is marked: ${m}`); await picture(t, true); await t.page.click('#send'); const q = await asked(t); check(/^Which side of the frame is up\? Some upright photos on .* right side up, and some for one with its left side up\./.test(q), q); check(await t.text('#ask [value=yes]') === 'The left side', 'the newest one says left');
       await t.page.click(`#ask button:text-is("${answer}")`); await t.quiet(300); check(true, `${answer}: ${turns(f)}`); await t.browser.close();
     }
+    // the big button stands for most of them. Here the last one was sent from another computer, for the wrong side
+    const f = frameOf(A), t = await on([f]); for (const n of [3, 3, 1]) f.app.addPhoto(7, { turns: n }); await t.connect(); check(await heads(t, 3) === '000', 'nothing is marked'); await picture(t, true); await t.page.click('#send'); const q = await asked(t); check(/^Which side/.test(q) && await t.text('#ask [value=yes]') === 'The left side', `made for these sides: ${turns(f)}. The big button says "${await t.text('#ask [value=yes]')}"`);
+    await t.yes(); await t.wait(() => document.querySelector('#queue .state.ok')); await t.quiet(300); check(turns(f) === '3,3,1,3' && await heads(t, 4) === '0010', `sent for that side, and now the other one is marked: ${turns(f)}`);
   },
   async 'a side that was chosen for one frame says nothing about the photos on another one'(on) {
     const [f, g] = [A, B].map(m => frameOf(m)), t = await on([f, g], { granted: [0, 1], present: [0] }); g.app.addPhoto(7, { turns: 1 }); g.app.addPhoto(8, { turns: 1 }); await t.connect(); await side(t, 3); await picture(t, true); await sent(t, 1); check(turns(f) === '3' && await kept(t) === '3,3', 'the left side is chosen for the first one');

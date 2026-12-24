@@ -64,11 +64,12 @@ static long sim_gone = -1, sim_gone_for;
 // Bad times: the accesses to one area go wrong in this way, all of them or one in so many, for so many times or (0) until it is BAD_NOT again. The first ones concern readings, the
 // others writing and erasing: refused = nothing happens, and an error; silent = nothing happens, and no error; called = it happens, but is called an error
 enum { BAD_NOT, BAD_BLANK, BAD_ZERO, BAD_ERROR, BAD_BIT, BAD_NOISE, BAD_REFUSED, BAD_SILENT, BAD_CALLED, BAD_KINDS };
-static struct { uint8_t kind; uint32_t from, to; int in; long times; } sim_bad;
+static struct { uint8_t kind; uint32_t from, to; int in; long times; uint32_t set; } sim_bad;            // set: of the index only these sectors, one bit each; 0 = all
 static inline int sim_goes_bad(bool reading, uint32_t at, uint32_t n)
 {
     int kind = sim_bad.kind;
     if (!kind || !n || reading != (kind < BAD_REFUSED) || at >= sim_bad.to || at + n <= sim_bad.from || (sim_bad.in > 1 && rand() % sim_bad.in)) return BAD_NOT;
+    if (sim_bad.set && at < ST_INDEX_BYTES && !(sim_bad.set >> at / ST_SECTOR & 1)) return BAD_NOT;
     if (sim_bad.times && !--sim_bad.times) sim_bad.kind = BAD_NOT;
     return kind;
 }
@@ -229,6 +230,31 @@ static inline bool slot_blank(int slot)
     return true;
 }
 static inline bool slot_holds(int slot, uint32_t seed) { return !memcmp(mem + ST_INDEX_BYTES + slot * ST_SLOT_BYTES, frame(seed), ST_FRAME_BYTES); }
+
+// A list of version 1.2, from its description. Photo x lies in place x - 1
+static struct {
+    uint32_t magic, seq, next_id, next_seq;
+    uint16_t count, seen, cursor, flags;
+    uint32_t alloc_id;
+    uint16_t alloc_slot, hist_len;
+    uint32_t shown, photo, flight;
+    uint8_t draw, how, replace, cut_off;
+    uint16_t hist[16];
+    uint32_t id[ST_MAX_SLOTS];
+    uint8_t state[ST_MAX_SLOTS / 2];
+    uint16_t order[ST_MAX_SLOTS], round[ST_MAX_SLOTS], pad;
+    uint32_t crc;
+} sim_o3;
+static inline void sim_old_list(uint32_t seq, const void *r, size_t n) { memset(mem + (seq - 1) % 16 * ST_SECTOR, 0xFF, ST_SECTOR); memcpy(mem + (seq - 1) % 16 * ST_SECTOR, r, n); }
+static inline void sim_list_12(uint32_t seq, int n, int used)            // n photos; after that, places that have to be erased
+{
+    memset(&sim_o3, 0, sizeof sim_o3);
+    sim_o3.magic = 0x33495050; sim_o3.seq = seq; sim_o3.next_id = sim_o3.next_seq = (uint32_t)used + 1; sim_o3.count = (uint16_t)n; sim_o3.cursor = (uint16_t)(used - 1); sim_o3.alloc_slot = 0xFFFF;
+    for (int i = 0; i < SLOTS; i++) sim_o3.state[i / 2] |= (uint8_t)((i < n ? SL_LIVE : i < used ? SL_DIRTY : SL_FOREIGN) << i % 2 * 4);
+    for (int i = 0; i < n; i++) { sim_o3.id[i] = (uint32_t)i + 1; sim_o3.order[i] = sim_o3.round[i] = (uint16_t)i; }
+    sim_o3.crc = crc32_update(0, &sim_o3, sizeof sim_o3 - 4);
+    sim_old_list(seq, &sim_o3, sizeof sim_o3);
+}
 
 // The parts of a test program.   PROGRAM: all of them.   PROGRAM PART: this one.   PROGRAM PART FROM TO: some of its steps, or a life: its number, and how many events it has.
 // PROGRAM list: the calls that make up the whole program, for run_store.sh, which so has no list of its own in which a part could be missing or be left over.

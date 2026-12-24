@@ -224,6 +224,9 @@ for (const [what, [prepare, , , complete]] of Object.entries(WAYS)) test(`B2 ano
   };
   const all = await go(-1); let noticed = 0; for (let k = 0; k < all; k++) noticed += (await go(k)) ?? 0; assert.ok(other.b.equals(was)); assert.ok(noticed); t.diagnostic(`${n} moments, ${noticed} times by its address`);
 });
+/** What a job brings along, and how it is called on an Installer that is there already. */
+const brings = what => (what.includes('photo page') || what.includes('1.3') ? C : what.startsWith('an update') ? B : A), does = (what, x, progress = quiet) => told(() => (what.startsWith('a first') ? x.install(PRISTINE, progress) : what.startsWith('an update') ? x.update(progress, PRISTINE)
+  : what === 'the rescue' ? x.rescue(PRISTINE, progress, { dead: true }) : what.startsWith('taking') ? x.clearReceipt() : what.startsWith('saving') ? x.backup(progress) : x.restore(PRISTINE, progress)));
 /** One spot of the memory reads wrong for a while, but both ways the same: in what the chip sends, and in the sum that it calculates. (If only one of them is wrong the reading is repeated: approach.test.mjs) */
 function moody(x, flash, d, reads) {
   const from = d(reads.length), [o, n] = reads[from], at = o + d(Math.min(n, d(3) ? 200 : n)), size = [1, 4, S][d(3)], kind = d(4), bit = 1 << d(8), many = [1, 2, 6, Infinity][d(4)], { sum, read } = x; let k = 0, hits = 0;
@@ -231,15 +234,36 @@ function moody(x, flash, d, reads) {
   x.sum = async (a, len) => { const b = wrong(a, len); return b ? createHash('md5').update(b).digest('hex') : sum(a, len); }; x.read = async (a, len) => { const b = wrong(a, len); return b ? new Uint8Array(b) : read(a, len); };
   return () => `0x${at.toString(16)}+${size} ${['blank', 'zeros', 'a small number', 'one bit'][kind]}, ${hits} times from question ${from} on`;
 }
+/** One single wrong answer: a chip that does not answer for a moment reads as blank, without any error (docs/DEVELOPER.md), or one bit is wrong. It is the same in its sum and in what it sends. `many`: so many in a row from question k on.
+ *  -> asked: how many questions there were; hit: where an answer was wrong */
+function slip(x, flash, k, kind, many = 1) {
+  const { sum, read } = x, seen = { asked: 0, hit: '' }, wrong = (o, n) => {
+    const i = seen.asked++; if (i < k || i >= k + many) return null; const was = flash.b.subarray(o, o + n), b = Buffer.from(was); if (kind === 'blank') b.fill(0xFF); else b[n >> 1] ^= 4; if (b.equals(was)) return null; seen.hit ||= `${kind}, question ${k}: 0x${o.toString(16)}+0x${n.toString(16)}`; return b; };
+  x.sum = async (o, n) => { const b = wrong(o, n); return b ? createHash('md5').update(b).digest('hex') : sum(o, n); }; x.read = async (o, n) => { const b = wrong(o, n); return b ? new Uint8Array(b) : read(o, n); }; return seen;
+}
+const ODD = ['blank', 'bit'];
+test('a wrong answer of the memory while the copy is made: it never gets into the copy, and the next try has a right one', async t => {
+  const image = constant(stockImage()), flash = new SimFlash(image), seen = { first: 0, second: 0 };
+  for (const kind of ODD) for (let k = 0, all = 1; k < all; k++) {
+    const x = await on(flash), odd = slip(x, flash, k, kind); let copy = null, tries = 0; while (!copy && tries++ < 3) try { copy = Buffer.from(await x.backup(quiet)); } catch (e) { assert.ok(e instanceof Stop && e.code === 'cable' && !e.changed, e.stack); }
+    assert.ok(copy, `${odd.hit}: three tries, and no copy`); assert.ok(copy.equals(image), `${odd.hit}: the copy is not what is on the frame`); assert.ok(tries < 3, odd.hit); if (odd.hit) seen[tries === 1 ? 'first' : 'second']++; if (tries === 1) all = Math.max(all, odd.asked);
+  }
+  t.diagnostic(JSON.stringify(seen)); assert.ok(seen.second > 5);
+});
+test('one MiB reads as blank as long as the copy is made: the comparison before the installation finds it, and nothing is written', async () => {
+  const image = constant(stockImage()), AT = SLOTS[0] & -0x100000, flash = new SimFlash(image), x = await on(flash), { sum, read } = x, gone = (o, n) => o < AT + 0x100000 && o + n > AT; x.sum = async (o, n) => (gone(o, n) ? createHash('md5').update(Buffer.alloc(n, 0xFF)).digest('hex') : sum(o, n)); x.read = async (o, n) => (gone(o, n) ? new Uint8Array(n).fill(0xFF) : read(o, n));
+  const copy = Buffer.from(await x.backup(quiet)); assert.ok(!copy.equals(image)); Object.assign(x, { sum, read }); assert.equal((await refused(flash, () => told(() => x.install(copy, quiet)), 'copy')).kind, 'damaged');       // its loader is not there: such a copy is none
+  const y = await on(flash), late = { sum: y.sum, read: y.read }, FAR = 0xF00000; y.sum = async (o, n) => (o === FAR ? createHash('md5').update(Buffer.alloc(n, 0xFF)).digest('hex') : late.sum(o, n)); const other = Buffer.from(await y.backup(quiet)); assert.ok(!other.equals(image)); Object.assign(y, late);
+  const e = await refused(flash, () => told(() => y.install(other, quiet)), 'copy', /not as it was when this copy was made/); assert.deepEqual([e.kind, e.first], ['changed', 'backup']);
+});
 const FALSE = +process.env.FALSE || (LONG ? 1000 : 100);
 for (const [what, [prepare, job, names, complete]] of Object.entries(WAYS)) test(`false readings for a while, during ${what}: a program that works can always start, and a second try completes`, async t => {
-  const before = await prepare(), evidence = says(before), P = what.includes('photo page') || what.includes('1.3') ? C : what.startsWith('an update') ? B : A, reads = [], seen = { done: 0, stopped: 0 };
-  const go = (x, image = PRISTINE) => told(() => (what.startsWith('a first') ? x.install(image, quiet) : what.startsWith('an update') ? x.update(quiet, image) : x.restore(image, quiet)));
+  const before = await prepare(), evidence = says(before), P = brings(what), reads = [], seen = { done: 0, stopped: 0 }, go = x => does(what, x);
   { const f = new SimFlash(before.b), x = await on(f, P, { running: evidence }), { sum, read } = x; x.sum = (o, n) => { reads.push([o, n]); return sum(o, n); }; x.read = (o, n) => { reads.push([o, n]); return read(o, n); }; await go(x); }
   for (let seed = 0; seed < FALSE; seed++) {
     const f = new SimFlash(before.b), x = await on(f, P, { running: evidence }), said = moody(x, f, dice(seed), reads); let end = 'done';
     try { await everyCut(f, () => go(x), (list, when) => only(f, names, OURS + P.manifest.version)(list, `seed ${seed}, ${said()}, ${when}`)); } catch (e) { if (e instanceof assert.AssertionError) throw e; end = 'stopped'; assert.ok(e instanceof Stop && e.code !== 'internal' && e.changed === f.steps.length > 0, `seed ${seed}, ${said()}: ${e.stack}`); } seen[end]++;
-    stays(f, names, `seed ${seed}, ${said()}`); await job(f).catch(e => { throw new Error(`seed ${seed}, ${said()}, ${end}, and then the second try: ${e.message}`); }); run(f); complete(f);
+    stays(f, names, `seed ${seed}, ${said()}`); if (end === 'done' && what.startsWith('going back')) complete(f); await job(f).catch(e => { throw new Error(`seed ${seed}, ${said()}, ${end}, and then the second try: ${e.message}`); }); run(f); complete(f);
   }
   t.diagnostic(JSON.stringify(seen)); assert.ok(seen.stopped);
 });
@@ -345,6 +369,23 @@ async function follow(f, copies, goal, { p = LATEST, luck = null, open = quick }
 }
 WAYS['the rescue'] = [async () => { const f = await ours(PRISTINE, { updated: true }); LOST['the start record names a version that never worked'](f); return f; }, f => rescue(f, PRISTINE), null, asWas];
 WAYS['taking a damaged note away'] = [async () => { const f = new SimFlash(PRISTINE); receipt(MAC, PRISTINE).copy(f.b, RECEIPT, 0, 50); return f; }, async f => (await on(f)).clearReceipt().catch(e => { throw real(e); }), null, asWas];
+for (const [what, [prepare, job, names, complete]] of Object.entries(WAYS)) test(`one wrong answer of the memory, at any question of ${what}: when it says that it is done, it is done, and otherwise the next try does it`, async t => {
+  // Of a new version nobody but the frame can say that it stays: if a wrong bit got into its note it gives itself up, and the one before runs on
+  const before = await prepare(), evidence = says(before), seen = { done: 0, stopped: 0 }, tries = /^a first|^an update/.test(what), begin = async (k, kind) => { const f = new SimFlash(before.b), x = await on(f, brings(what), { running: evidence }); return { f, x, odd: slip(x, f, k, kind) }; }, right = await begin(-1); await does(what, right.x);
+  for (const kind of ODD) for (let k = 0; k < right.odd.asked; k++) {
+    const { f, x, odd } = await begin(k, kind); let e = null; try { await does(what, x); } catch (x) { e = x; } if (!odd.hit) continue;
+    if (e) assert.ok(e instanceof Stop && e.code !== 'internal' && e.changed === f.steps.length > 0, `${odd.hit}: ${e.stack}`); seen[e ? 'stopped' : 'done']++;
+    if (names) stays(f, names, odd.hit); else run(f); let good = true; try { complete(f); } catch (x) { good = false; assert.ok(e || tries, `${odd.hit}: it says that it is done. ${x.message}`); }
+    if (!good) { await job(f).catch(e => { throw new Error(`${odd.hit}, and then the second try: ${e.message}`); }); run(f); complete(f); }
+  }
+  t.diagnostic(`${right.odd.asked} questions: ${JSON.stringify(seen)}`); assert.ok(seen.done > 5);
+});
+test('the progress of every job never goes back, and only the end is 100 %', async t => {
+  for (const [what, [prepare]] of Object.entries({ 'saving the original software': [() => new SimFlash(PRISTINE)], ...WAYS })) {
+    if (what.startsWith('taking')) continue; const f = await prepare(), x = await on(f, brings(what)), seen = []; await does(what, x, (p, how) => { const [last] = seen.at(-1) ?? [0]; assert.ok(p >= last && p <= 1 && last < 1 + (p === 1), `${what}: from ${last} to ${p} (${how})`); seen.push([p, how]); });
+    assert.ok(seen.length > 3 && seen.at(-1)[0] === 1 && seen.at(-1)[1] === 'check', what); if (/^saving|^going|^the rescue/.test(what)) assert.ok(seen.filter(s => s[1] === 'check').length > 15, what + ': the last comparison takes a while, and it can be seen'); t.diagnostic(`${what}: ${[...new Set(seen.map(s => s[1]))]}`);
+  }
+});
 for (const [what, [prepare, job]] of Object.entries(WAYS)) test(`S1 the power fails at any moment of ${what}, and once more later: what situation() recommends leads to a frame that works, to our newest version, and back to the original`, async t => {
   const before = await prepare(), seen = {}, turn = some(3); let k = 0;
   const n = await everyCutOf(before, job, async (f, when) => { for (const goal of [undefined, 'newest', 'original']) { if (!LONG && k++ % 3) continue; const x = new SimFlash(f.b); try {
