@@ -133,17 +133,18 @@ async function live(w, seed) {
   }
   const f = frames[0], holds = (app, c, side) => app.photos.some(p => seenAs(p) === c.as && upright(p) === c.tall && (!c.tall || p.turns === side)), done = type => frames.reduce((n, y) => n + (y.did[type] || 0), 0), stores = () => frames[0].stores + frames[1].stores, good = new Set();      // good: what was marked as sent, and rightly so
   // ---- Which side is up. chosen: said for this frame while it was connected. wish: said while none was. The next frame gets it, unless another side was chosen for that one, or its photos say something else. That happens
-  // when the page has read the list, and nobody can see here when that is. So until the page has come to rest, maybe: the frames that can have got it. vague: whether they did will never be known
-  const chosen = kind === 'sides' ? Object.fromEntries(MACS.filter(() => rnd(3)).map(m => [m, one([1, 3])])) : {}, maybe = new Set(), vague = new Set(); let wish = 0;
-  const wished = (n = 0) => { maybe.forEach(m => vague.add(m)); maybe.clear(); wish = n; }, chose = (mac, n) => { maybe.delete(mac); wished(); vague.delete(mac); chosen[mac] = n; };
+  // when the page has read the list, and nobody can see here when that is. So until the page has come to rest, maybe: the frames that can have got it. vague: whether they did will never be known.
+  // loose: such a frame was there, so nobody can see here whether the next one gets it still. Then nothing is expected of the side, until somebody chooses again
+  const chosen = kind === 'sides' ? Object.fromEntries(MACS.filter(() => rnd(3)).map(m => [m, one([1, 3])])) : {}, maybe = new Set(), vague = new Set(); let wish = 0, loose = false;
+  const wished = (n = 0, l = false) => { maybe.forEach(m => vague.add(m)); maybe.clear(); wish = n; loose = l; }, chose = (mac, n) => { maybe.delete(mac); wished(); vague.delete(mac); chosen[mac] = n; };
   /** The sides for which the upright photos on a frame were made. null: one of them could not be read for a while, so the page may know less. */
   const sidesOf = l => (l.some(p => p.sick && upright(p)) ? null : [...new Set(l.filter(upright).map(p => p.turns))]);
   /** Is it the wish that counts for this frame? null: that cannot be said. */
   const fits = (y, l = y.app.photos) => { const s = sidesOf(l); return vague.has(y.mac) || !s ? null : [0, wish].includes(chosen[y.mac] ?? 0) && s.every(n => n === wish); };
   /** What somebody has chosen for this frame, 0: nothing that counts yet. null: that cannot be said. */
-  const ownOf = y => (vague.has(y.mac) || (wish && maybe.size) ? null : wish ? 0 : chosen[y.mac] ?? 0);
+  const ownOf = y => (loose || vague.has(y.mac) || (wish && maybe.size) ? null : wish ? 0 : chosen[y.mac] ?? 0);
   /** The page has come to rest with this frame, and has read its list. */
-  const settle = y => { if (!wish) return; const f = fits(y); if (f === false) return; if (f && [...maybe].every(m => m === y.mac)) { total.wishes++; chose(y.mac, wish); } else { maybe.add(y.mac); wished(); } };
+  const settle = y => { if (!wish) return; const f = fits(y); if (f === false) return; if (f && [...maybe].every(m => m === y.mac)) { total.wishes++; chose(y.mac, wish); } else { maybe.add(y.mac); wished(0, f === null); } };
 
   // ---- The observer
   const JOBS = { '#send': ['send'], '#settings [type=submit]': ['save', C.settings], '#settings-reset': ['reset', C.reset], '#gallery .danger': ['delete', C.delete], '#clear': ['delete all', C.clear], '#sw-update': ['update'] };
