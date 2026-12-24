@@ -201,8 +201,9 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   cannot read. Every sector is read until two readings agree. A change is a complete new sector with a checksum of its own, which comes into force with one last bit; until then the old one
   counts. One wrong bit is put right with the checksum, and the sector is written anew as soon as something may be written; two are never taken for one. A saving that fails changes
   nothing and leaves no mark: `settings_loaded()` only says whether the saved settings are in use. "Not there" and "cannot be read" are different answers (`cfg_get`), and the first is only given when it is certain. Values that nobody can have saved are "cannot be read", not
-  replaced by the usual ones. An unreadable settings area is never erased by itself, and tried again; the page offers the reset. The bit that puts a new sector into force may have been cut off and read differently each time: the first start after it reads it, writes it once more or puts it away, and what this start
-  has read counts for good (`settle`). After three savings in a row that did not work only what the owner changes is still tried, until that works or the chip restarts: the frame has something of its own to note at
+  replaced by the usual ones. An unreadable settings area is never erased by itself, and tried again; the page offers the reset. The bit that puts a new sector into force may have been cut off and read differently each time: what the first start after it has
+  read counts for good (`settle`). If that is the new sector and the one before it is still there, everything is written anew into a third one, with a bit that has been written completely: for the old one may take nothing any more,
+  not even that it is over. After three savings in a row that did not work only what the owner changes is still tried, until that works or the chip restarts: the frame has something of its own to note at
   nearly every wake-up, and each try may cost erasures.
 - Button: short = next (several quick presses skip several), hold 1.5 s (light blinks once) = previous, hold 5 s (light stays on) = info page.
 - No WiFi or Bluetooth code is linked. `check_no_radio.py` reads the linker's map and the symbols in the ELF file itself. It passes only if exactly the libraries in `libraries.txt`

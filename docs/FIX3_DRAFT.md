@@ -180,7 +180,7 @@ a flash chip that does not answer for a moment, sectors that refuse, a clock tha
   - One cell that does not keep its charge, in a frame that has nothing to change, had all pairs of the index written anew with every start, for years. The pair is left out. A dead sector out of use was erased again with every start.
   - The first start after 1.0 or 1.1: a photo whose header could not be read at that moment was dropped from the list, and erased if "Delete all" had not ended yet.
 - *Starts, sleep and settings* (stories `days`, `dead`, `undecided`, `stuckbit`; `test_health` `cuts`, `worn`; `test_schedule` `reconnects`)
-  - A saving that was cut off in its deciding bit could be in force at one start and not at the next. The first start after it decides for good.
+  - A saving that was cut off in its deciding bit could be in force at one start and not at the next. The first start after it decides for good, also when the sector with the old settings takes nothing any more.
   - A cell of the settings that stays 0 cost up to 72 erasures a day; a storage that takes nothing, some 78 at each wake-up.
   - The name for "nothing in this sector counts any more" could be cut off so that 1.2.0, after going back to it, took the sector for one of its own, found every value twice and erased both.
   - "Daily" when the clock had been lost: a day could have two pictures. When a computer came while the settings could not be read: none. After days at a computer: up to eight minutes early or late.
