@@ -1,17 +1,32 @@
 #!/bin/bash
-# All browser tests that need no frame, several at a time: test/browser/run.sh     (PICPAK_JOBS: how many)
+# All browser tests that need no frame, several at a time: test/browser/run.sh [file...]     (PICPAK_JOBS: how many; without a file name: all)
+# Nothing is tried twice. If something fails, what every test has said and what the page looked like stays in a folder, and its name is printed. A browser that died
+# and a test that ran out of time are told apart from a page that did something wrong; the run has not passed with any of them.
 cd "$(dirname "$0")/../.." || exit 1
 . ../fw/test/limits.sh
 alone browser          # a second run on this computer waits until the first one has ended
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; names=()
-into() { local f="$T/$1"; shift; timeout 200 node "$@" > "$f" 2>&1; echo $? > "$f.rc"; }
-go() { local n; n=$(printf '%02d' ${#names[@]}); names+=("$n"); job into "$n" "$@"; }
+T=$(mktemp -d "${TMPDIR:-/tmp}/picpak-browser.XXXXXX"); names=()
+into() { local f="$T/$1"; shift; KEEP="$f.page" timeout 240 node "$@" > "$f" 2>&1; echo $? > "$f.rc"; }
+go() { local n; n=$(printf '%03d' ${#names[@]}); names+=("$n"); echo "$*" > "$T/$n.what"; job into "$n" "$@"; }
+want() { [ ${#only[@]} = 0 ] || [[ " ${only[*]} " == *" $1 "* ]]; }; only=("$@")
 # the long ones first, so that nothing is left to wait for at the end; every test of the other files on its own, by the names that they give themselves
-go test/browser/fake.mjs; go test/browser/many.mjs usual; go test/browser/many.mjs largest
-for f in jobs installer trouble clicks chance; do
-  list=$(node test/browser/$f.mjs --list) && [ -n "$list" ] || { echo "FAILED: $f.mjs has no tests"; exit 1; }
-  while read -r n; do go test/browser/$f.mjs "$n"; done <<< "$list"
+want fake && go test/browser/fake.mjs; want many && for n in usual largest worker; do go test/browser/many.mjs $n; done
+for f in test/browser/install*.mjs test/browser/{luck,update,trouble,clicks,doubt,sides,chance}.mjs; do
+  [ -e "$f" ] && want "$(basename "$f" .mjs)" || continue
+  list=$(node "$f" --list) && [ -n "$list" ] || { echo "FAILED: $f has no tests"; exit 1; }
+  while read -r n; do go "$f" "$n"; done <<< "$list"
 done
-go test/browser/offline.mjs; jobs_done
-rc=0; for n in "${names[@]}"; do cat "$T/$n"; [ "$(cat "$T/$n.rc" 2> /dev/null)" = 0 ] || { rc=1; echo "^^^ FAILED"; }; done
-[ $rc = 0 ] && echo "ALL BROWSER TESTS WITHOUT A FRAME PASSED"; exit $rc
+want offline && go test/browser/offline.mjs; jobs_done
+failed=0; broken=0
+for n in "${names[@]}"; do
+  rc=$(cat "$T/$n.rc" 2> /dev/null); cat "$T/$n"
+  case $rc in
+    0) ;;
+    2) broken=$((broken + 1)); echo "^^^ NOT TESTED: the browser has failed, not the page" ;;
+    124) failed=$((failed + 1)); echo "^^^ OUT OF TIME (240 s): $(cat "$T/$n.what")" ;;
+    '' | 13[0-9] | 14[0-9]) broken=$((broken + 1)); echo "^^^ NOT TESTED: the test itself was ended from outside (${rc:-no result}): $(cat "$T/$n.what")" ;;
+    *) failed=$((failed + 1)); echo "^^^ FAILED: $(cat "$T/$n.what")" ;;
+  esac
+done
+if [ $failed = 0 ] && [ $broken = 0 ] && [ ${#names[@]} -gt 0 ]; then rm -rf "$T"; echo "ALL BROWSER TESTS WITHOUT A FRAME PASSED (${#names[@]})"; exit 0; fi
+echo "$failed FAILED, $broken NOT TESTED, of ${#names[@]}. Everything they have said is kept in $T"; exit 1

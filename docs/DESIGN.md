@@ -65,7 +65,8 @@ Content: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 
 - **Saving.** The new generation is written into the sector that is needed least (a bad one first, else the oldest), read back, then into the next one. Only then it is reported as saved. So of any two good copies at least one is the newest that was ever reported: an older value can never be taken for it.
   A sector that is still needed is never erased: if there is no other one, saving is refused.
 - **After anything but success** the storage is read again, and what a restart would find is in force from now on, also in memory. The answer is "not saved", and the caller asks what is in force.
-- **Putting right.** As soon as this version may write: if the three copies are not (g, g, g) or (g, g, something older), the odd one is written anew, once per restart, before anything is said about the settings.
+- **Putting right.** As soon as this version may write: if the three copies are not (g, g, g) or (g, g, something older), the odd one is written anew, before anything is said about the settings. That includes a sector that does not answer just then: a newer copy
+  may be in it that nobody has been told of. If it does not work, it is tried three times in that waking period, then after 1, 2, 4, 8, 16, 32 and every further 32 waking periods: a sector that had a bad moment gets its copy back, and one that takes nothing any more does not cost the battery much.
 - **Blank is never "never saved".** A frame gets its first three copies from the installer, together with our program (section 5).
 
 ## 4. The note of the installer
@@ -109,6 +110,9 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
 | anything else, whatever it looks like | the list is LOST (or the flash does not answer). Nothing is listed, written or erased. It is read again every few seconds. Only the owner's "delete all" ends it |
 
 - Photos are never put into the list from what the slots hold. The only way into the list is an upload.
+- Every change is a whole new list, written twice, into the two sectors of the next of eight pairs. A pair that does not take its record two times in a row is left out from then on, and all others are filled anew. Two pairs always stay in use.
+- A place for a photo is given up only for its own fault: at three starts one or two of its sectors could not be erased, three times in a row each time, while the one beside them could. If the whole memory takes nothing for a while no place is
+  given up. After three places in a row the others are left for the next start, and an upload is answered with a flash error, not with "full".
 - After "delete all" of a lost list, and for a first list, photo numbers begin at a random place far away from all known ones, so a number is not given twice.
 
 ## 6. Rounds
@@ -116,6 +120,8 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
 - Misses are counted per occasion: occasions are 15 minutes apart, by the clock that runs through deep sleep. They decide nothing about the round. After the third one, or when somebody presses the button for the next photo, or when a deleted photo has to go from the screen, the frame draws a **notice** instead
   (`SHOWN_NOTICE`): the next photo cannot be read, the others are safe, connect the frame and delete it or send it again. Once; not again while it is on the screen. A photo that was shown already is never drawn in its place.
 - INFO names the photo that keeps the round open (`blocked`), and the page shows it.
+- The record that a photo was shown is written after its drawing. Until it is there, the drawing is remembered in memory that outlives sleep, crashes and resets: its end from the moment on in which the panel says that the picture is complete, before the panel is switched off. It is written down before any command that changes
+  the list. Only when the power fails in that moment (about a second) the photo comes once more: nobody can know then that it was shown.
 - A new order from the page begins the round anew in that order, mixed or not. If its first photo is the one on the screen, that was its turn.
 
 ## 7. Programs: what is proven
@@ -134,10 +140,17 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 | waiting for a computer, only while the data line shows one | 4 s after a start or a press, 3 s after the last contact | main loop |
 | after the last press or the last computer | 240 s | main loop |
 | in one piece, whoever presses | 600 s, a drawing that has begun is finished (76 s) and recorded (12 s) | main loop |
+| all waking time on battery together | an allowance of 30 minutes, which grows again by 1 minute in 12 of sleep. A start by the timer always gets the time for one picture | main loop, in memory that outlives sleep and resets |
 | **every waking period on battery, whatever happens** | **720 s** | **RWDT, not the program** |
+| in its loader, after the last word from a page | 720 s | RWDT, set and fed by the page |
 
+- With the allowance used up a press only makes the light flash. But if the data lines show that a computer may be there, it gets its 4 s all the same, every two minutes at most: otherwise nobody could connect a frame that somebody has played with.
+- What decides about an end is counted in differences and in 64 bits: at a computer the frame runs for months, and something that is over must not begin again when a counter does.
 - When the computer goes, every pause that was meant for a computer ends. What can be done now is tried once; everything else goes to the timer (P-B).
-- If neither timer nor button can be set for deep sleep: a few tries of light sleep, then deep sleep with the RWDT as the alarm clock. It restarts the chip every minute, which looks at the button for some milliseconds and sleeps again. *How to get out: hold the button for a minute.*
+- If neither timer nor button can be set for deep sleep: a few tries of light sleep, then deep sleep with the RWDT as the alarm clock. It restarts the chip every minute, which looks at the button for some milliseconds and sleeps again. *How to get out: hold the button for a minute.* The same look is made with every other start after a sleep for which the button could not be switched on.
+- How often it has crashed in a row is counted in memory that outlives sleep, and in the settings. If neither can tell, that is not the same as "never": then the frame sleeps before it draws by itself or touches the panel.
+- The panel's high voltage counts as switched off only when the panel was ready to take that command. Before deep sleep it is asked again, reset if it does not answer, and held in its reset if that does not help either.
+- A frame that somebody has put into its loader by hand, and that no page has touched there, stays there: nothing of ours runs in it that could end that.
 
 ## 9. Commands and INFO (additions in 1.4)
 - `LOADER` (0x61), one byte: seconds, 1 to 60; 0 = let go. The frame ends what it is doing. If a drawing runs, or something is being stored, the answer is RSP_STATE and the page asks again. With RSP_OK the panel is off, everything is written down, and for that many seconds nothing begins: no drawing, no erasing, no
@@ -153,6 +166,8 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 ## 10. Known limits of this design
 - If two of the three settings sectors are damaged for good, the settings are gone, and the owner chooses them again. The frame says so; it does not guess.
 - If both copies of the newest photo list are damaged for good, the list is lost, and the photos have to be sent again.
+- If six of the eight pairs of the list are out of use, and then a sector of the last two wears out, the frame keeps its picture, takes no change any more, and mostly cannot list its photos. "Delete all" makes it work again.
+- A place for a photo with three or more sectors that are broken for good is never given up, because that looks like a memory that takes nothing just now. It is tried again at each start, and the page goes on saying that something is still to be erased.
 - A photo that can never be read again stops the automatic change until somebody deletes it. That follows from R-B. The notice on the screen says so.
 - Whether the original program works is known from the time before the installation only: it ran, and the copy was made from it.
 - With neither timer, button nor watchdog working the chip cannot be made to sleep and wake up again. Nothing in the program can help there.

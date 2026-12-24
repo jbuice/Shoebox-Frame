@@ -32,13 +32,13 @@ S1 S5 the power failed while the record of the trial was written
    old code fails: a version with a torn record never proves itself, although it works   [test_board.c:547: W->ota == (fault ? ESP_OTA_IMG_INVALID : ESP_OTA_IMG_VALID)]
    new code passes
 S5 one wrong bit in the settings storage
-   old code fails: bit 0 of byte 0x0 was read wrong once: the owner's settings are gone: {"product":"picpak-family","proto":1,"fw":"1.2.0","build":"0123456789abcdef","mac":"90:64:9B:5B:C6:A
+   old code fails: bit 0 of byte 0x0 was read wrong once: the owner's settings are gone: {"product":"picpak-family","proto":1,"fw":"1.2.0","build":"0123456789abcdef","mac":"90:64:9B:xx:xx:x
    new code passes
 S7 deleted photos are erased in short waking periods
    old code fails: after four days 141 slots are not blank (the same slot erased up to 97 times)   [test_board.c:324: !left]
    new code passes
 S2 the newest list of photos is damaged, all copies of it
-   old code fails: the loss was not noticed: {"product":"picpak-family","proto":1,"fw":"1.2.0","build":"0123456789abcdef","mac":"AA:BB:CC:DD:EE:FF","width":400,"height":300,"frame_bytes":30
+   old code fails: the loss was not noticed: {"product":"picpak-family","proto":1,"fw":"1.2.0","build":"0123456789abcdef","mac":"90:64:9B:xx:xx:xx","width":400,"height":300,"frame_bytes":30
    new code passes
 S7 one sector of the photo index is worn out
    old code fails: after two days 51 slots are not blank, for sector 0 of the index is worn out   [test_board.c:345: !left]

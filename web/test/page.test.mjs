@@ -1,40 +1,51 @@
 // SPDX-License-Identifier: MIT
-// The parts of the page that need no browser: what it says about a frame, uploads without an answer, the waiting line, room for photos.
+// The parts of the page that need no browser: what it says about a frame, uploads without an answer, the waiting line, room for photos. And its guide, docs/USER_GUIDE.md.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { troubles, leftover, ghost, low, works, settled, clean, everything, LOST, UNREADABLE, CHECKING } from '../src/health.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { troubles, leftover, ghost, low, works, settled, knows, takes, clean, everything, INSTALLER, LOST, SAFE, UNREADABLE, CHECKING } from '../src/health.js';
 import { Line } from '../src/jobs.js';
-import { checkRoom, NoRoom, ROOM } from '../src/photo.js';
+import { checkRoom, NoRoom, ROOM, turnOver } from '../src/photo.js';
+import { pack } from '../src/pixels.js';
 import { LIMITS } from '../src/sniff.js';
 import { Tickets } from '../src/tickets.js';
 import { infoOf } from './helpers/frame.mjs';
-const MAC = '02:00:00:00:00:01', OTHER = '02:00:00:00:00:02', FW = ['1.0.0', '1.1.0', '1.2.0', '1.3.0'];
+const MAC = '02:00:00:00:00:01', OTHER = '02:00:00:00:00:02', FW = ['1.2.0', '1.3.0', '1.4.0'];
 
 test('S9 a healthy frame of any version has nothing to complain about', () => {
   for (const fw of FW) assert.deepEqual(troubles(infoOf(fw, MAC)), [], fw);
-  for (const more of [{ photos: 404, free: 0 }, { panel: { ever: true, ok: true } }, { panel: { ever: false, ok: false } }, { battery_mv: -1, battery_pct: -1 }, { crashes: 0 }, { busy: true, pending: 5 }, { foreign: 300 }, { erasing: 9, replacing: true }]) assert.deepEqual(troubles({ ...infoOf('1.3.0', MAC), ...more }), [], JSON.stringify(more));
+  for (const more of [{ photos: 404, free: 0 }, { panel: { ever: true, ok: true } }, { panel: { ever: false, ok: false } }, { battery_mv: -1, battery_pct: -1 }, { crashes: 0 }, { busy: true, pending: 5 }, { foreign: 300 }, { erasing: 9, replacing: true }, { held: 30 }, { other: 'original' }, { shown: 0xFFFFFFFB, pending: 0xFFFFFFFB }]) assert.deepEqual(troubles({ ...infoOf('1.4.0', MAC), ...more }), [], JSON.stringify(more));
 });
 test('S9 every problem that a frame can report is told, and together with the others', () => {
-  const all = [[{ store: 'error' }, /photo memory .* cannot be read/], [{ store: 'error', lost: true }, /list of photos .* damaged.*Delete all/], [{ update: 'trial' }, /not finished checking/], [{ update: 'unknown' }, /not finished checking/], [{ settings_ok: false }, /settings .* cannot be read/],
-    [{ unreadable: 1 }, /cannot read 1 photo .*leaves it out/], [{ unreadable: 3 }, /cannot read 3 photos .*leaves them out/], [{ damaged: 2 }, /cannot read 2 photos/], [{ stuck: 1 }, /screen .* again by itself/], [{ stuck: 3 }, /screen .* only when you ask/], [{ panel: { ever: true, ok: false } }, /screen .* again by itself/],
+  const all = [[{ store: 'error' }, /photo memory .* cannot be read/], [{ store: 'error', lost: true }, /list of photos .* damaged.*Delete all/], [{ store: 'new' }, /getting ready for its first photos/], [{ update: 'trial' }, /not finished checking/], [{ update: 'unknown' }, /not finished checking/], [{ settings_ok: false }, /settings .* cannot be read/],
+    [{ unreadable: 1 }, /cannot read 1 photo /], [{ unreadable: 3 }, /cannot read 3 photos /], [{ damaged: 2 }, /cannot read 2 photos/], [{ blocked: 7, unreadable: 1 }, /waits with the next photo because of it.*marked there.*Delete it/], [{ stuck: 1 }, /screen .* again by itself/], [{ stuck: 3 }, /screen .* only when you ask/], [{ panel: { ever: true, ok: false } }, /screen .* again by itself/],
     [{ crashes: 1 }, /started again by itself/], [{ sleep: { arm_fails: 1 } }, /button or its alarm clock/], [{ battery_locked: true }, /battery .* nearly empty/]];
-  for (const [say, re] of all) { const t = troubles({ ...infoOf('1.3.0', MAC), ...say }); assert.equal(t.length, 1, JSON.stringify(say)); assert.match(t[0], re); }
-  const t = troubles({ ...infoOf('1.3.0', MAC), store: 'error', settings_ok: false, stuck: 5, crashes: 2, sleep: { arm_fails: 4 }, battery_locked: true, update: 'trial' }); assert.equal(t.length, 7); assert.equal(t[0], UNREADABLE, 'the worst first');
-  assert.equal(troubles({ ...infoOf('1.3.0', MAC), store: 'error', lost: true })[0], LOST); assert.ok(troubles({ ...infoOf('1.1.0', MAC), update: 'trial' }).includes(CHECKING));
+  for (const fw of ['1.3.0', '1.4.0']) for (const [say, re] of all) { const t = troubles({ ...infoOf(fw, MAC), ...say }); assert.equal(t.length, 1, JSON.stringify(say)); assert.match(t[0], re); assert.doesNotMatch(t[0], /leaves (it|them) out/, 'no version is said to pass over a photo'); }
+  assert.equal(troubles({ ...infoOf('1.4.0', MAC), blocked: 7, unreadable: 3 }).length, 2, 'one of three keeps the round waiting: the others are told as well');
+  const t = troubles({ ...infoOf('1.4.0', MAC), store: 'error', settings_ok: false, stuck: 5, crashes: 2, sleep: { arm_fails: 4 }, battery_locked: true, update: 'trial' }); assert.equal(t.length, 7); assert.equal(t[0], UNREADABLE, 'the worst first');
+  assert.equal(troubles({ ...infoOf('1.3.0', MAC), store: 'error', lost: true })[0], LOST); assert.ok(troubles({ ...infoOf('1.2.0', MAC), update: 'trial' }).includes(CHECKING));
   // in safe mode nothing else that it says means anything
-  assert.equal(troubles({ ...infoOf('1.3.0', MAC), safe_mode: true, store: 'error', settings_ok: false, crashes: 4 }).length, 1); assert.match(troubles({ ...infoOf('1.0.0', MAC), safe_mode: true })[0], /safe mode/);
+  assert.deepEqual(troubles({ ...infoOf('1.4.0', MAC), safe_mode: true, store: 'error', settings_ok: false, crashes: 4 }), [SAFE]); assert.match(SAFE, /tries again\. If safe mode comes back, open install\.html\./); assert.match(INSTALLER, /^install\.html\. That file lies in the same place where you got this page\.$/);
+});
+test('Q1 a list that cannot be read may only be damaged for the moment: what helps comes first, and "Delete all" last, with what it costs', () => {
+  const at = ['Nothing is deleted', 'Unplug it, wait a minute, plug it in again, press its button once and connect it again', 'Only if this message is still there after that: "Delete all"', 'Everything in its photo memory is erased then, and you have to send your photos again'].map(x => LOST.indexOf(x)); assert.ok(at.every((n, k) => n > (at[k - 1] ?? 0)), at.join());
+  assert.match(everything({ ...infoOf('1.4.0', MAC), store: 'error', lost: true }, 'it').text, /Have you unplugged the frame, waited a minute.*If it can read the list then, all photos are there again\./);
+});
+test('Q5 Q7 what nobody knows is not known, and no photo goes to a frame that takes none', () => {
+  const [old, now] = ['1.3.0', '1.4.0'].map(fw => infoOf(fw, MAC)); assert.ok(knows(now) && !knows({ ...now, settings_ok: false })); assert.ok(takes(old) && takes(now)); assert.ok(takes({ ...old, settings_ok: false }), 'before 1.4 the settings had nothing to do with it'); assert.ok(!takes({ ...now, settings_ok: false, settings_gen: 0 }));
+  for (const more of [{ store: 'new' }, { store: 'error' }, { safe_mode: true }, { update: 'trial' }]) assert.ok(!takes({ ...now, ...more }), JSON.stringify(more)); assert.match(troubles({ ...now, settings_ok: false, settings_gen: 0 })[0], /the frame takes no new photos/); assert.doesNotMatch(troubles({ ...old, settings_ok: false })[0], /no new photos/);
 });
 test('S7 nothing is called erased before the frame says that nothing is left', () => {
   const i = infoOf('1.3.0', MAC); assert.equal(leftover(i), ''); assert.match(leftover({ ...i, erasing: 7 }), /still erasing .*7 to go/); assert.match(leftover({ ...i, foreign: 7 }), /old data .*Delete all/); assert.match(leftover({ ...i, foreign: 7, erasing: 2 }), /still erasing/);
-  for (const fw of ['1.0.0', '1.1.0', '1.2.0']) assert.match(leftover(infoOf(fw, MAC)), /cannot say/, fw + ' does not know about old data');
+  assert.match(leftover(infoOf('1.2.0', MAC)), /cannot say/, 'version 1.2 does not know about old data');
   assert.equal(ghost(i), ''); assert.match(ghost({ ...i, replacing: true }), /may still be on the screen/); assert.match(ghost({ ...i, replacing: true, busy: true }), /being replaced/); assert.match(ghost({ ...i, replacing: true, stuck: 3 }), /Show next photo/);
-  assert.equal(low(i), ''); assert.match(low({ ...i, battery_low: true }), /low/); assert.ok(works(i) && !works({ ...i, store: 'error' }) && !works({ ...i, safe_mode: true })); assert.ok(settled(i) && settled(infoOf('1.0.0', MAC)) && !settled({ ...i, update: 'unknown' }));
+  assert.equal(low(i), ''); assert.match(low({ ...i, battery_low: true }), /low/); assert.ok(works(i) && !works({ ...i, store: 'error' }) && !works({ ...i, safe_mode: true })); assert.ok(settled(i) && !settled({ ...i, update: 'unknown' }));
 });
 test('S7 "Delete all": the question says what will be erased, and only a frame that says so is empty', () => {
   const i = infoOf('1.3.0', MAC), ask = more => { const q = everything({ ...i, ...more }, '"Anna" (' + MAC + ')'); assert.match(q.text, /"Anna" \(.*This cannot be undone\. The picture on the screen stays until/); return q; };
   assert.match(ask({ photos: 1 }).text, /^The photo on .* will be deleted\./); assert.match(ask({ photos: 5, foreign: 3 }).text, /^All 5 photos on .* together with the old data .*original software/); assert.match(ask({ foreign: 3 }).text, /list .* is empty, but its memory still holds old data/);
-  assert.match(ask({ erasing: 3 }).text, /Whatever is left/); assert.match(ask({ foreign: undefined }).text, /Whatever is left/, 'version 1.2.0 does not say'); assert.match(ask({}).text, /says that no picture is left/); const lost = ask({ store: 'error', lost: true }); assert.match(lost.text, /damaged .*Everything .* erased/); assert.match(lost.title, /Start over/);
-  assert.ok(clean(i)); for (const more of [{ photos: 1 }, { erasing: 1 }, { foreign: 1 }, { damaged: 1 }, { store: 'error' }, { safe_mode: true }, { foreign: undefined }]) assert.ok(!clean({ ...i, ...more }), JSON.stringify(more)); for (const fw of ['1.0.0', '1.1.0', '1.2.0']) assert.ok(!clean(infoOf(fw, MAC)), fw + ' cannot promise that');
+  assert.match(ask({ erasing: 3 }).text, /Whatever is left/); assert.match(ask({ foreign: undefined }).text, /Whatever is left/, 'version 1.2.0 does not say'); assert.match(ask({}).text, /says that no picture is left/); const lost = ask({ store: 'error', lost: true }); assert.match(lost.text, /damaged .*everything .* erased/); assert.match(lost.title, /Start over/);
+  assert.ok(clean(i)); for (const more of [{ photos: 1 }, { erasing: 1 }, { foreign: 1 }, { damaged: 1 }, { store: 'error' }, { safe_mode: true }, { foreign: undefined }]) assert.ok(!clean({ ...i, ...more }), JSON.stringify(more)); assert.ok(!clean(infoOf('1.2.0', MAC)), 'version 1.2 cannot promise that');
 });
 
 test('R7 S9 one piece of work at a time, in order; the photo that somebody looks at comes next; one that fails stops nobody', async () => {
@@ -53,15 +64,46 @@ test('S9 room for photos: what is in the list, what comes in, and the work on it
 /** The browser's storage, as far as it is used here. */
 const shelf = () => { const m = new Map(); return { get length() { return m.size; }, key: i => [...m.keys()][i], getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); }, m }; };
 test('S8 an upload without an answer is remembered until the frame has said what became of it', () => {
-  const s = shelf(), a = new Tickets(() => s), t = { tx: 77, crc: 0xFFFFFFF0, added: 1800000000, sent: false }, u = { tx: 5, crc: 9, added: 1700000000, sent: false }; s.setItem('picpak.frames', MAC); s.setItem('picpak.sent.' + MAC + '.x.y', 'junk');
+  const s = shelf(), a = new Tickets(() => s), t = { tx: 77, crc: 0xFFFFFFF0, added: 1800000000, turns: 3, sent: false }, u = { tx: 5, crc: 9, added: 1700000000, turns: 0, sent: false }; s.setItem('picpak.frames', MAC); s.setItem('picpak.sent.' + MAC + '.x.y', 'junk');
   a.keep(MAC, t); a.keep(MAC, u); a.keep(OTHER, t); assert.ok(!a.loose, 'closing the page loses nothing');
   const b = new Tickets(() => s), all = b.of(MAC); assert.deepEqual(all, [{ ...u, sent: true }, { ...t, sent: true }], 'the page was opened again: the oldest first, as something that may have arrived');
   b.drop(MAC, all[1]); assert.deepEqual(b.of(MAC).map(x => x.tx), [5]); assert.deepEqual(b.of(OTHER).map(x => x.tx), [77], 'the same picture on another frame is another matter'); b.drop(MAC, all[0]); assert.deepEqual(new Tickets(() => s).of(MAC), []); assert.equal(s.getItem('picpak.frames'), MAC, 'nothing else is touched');
-  // version 1.0 is sent no number; the ticket is found again nevertheless
-  b.keep(MAC, t); t.tx = 0; b.drop(MAC, t); assert.deepEqual(b.of(MAC), []);
+  // one that version 1.3 of this page has kept: it did not write down which side is up. So nobody knows, and it is not taken for "wide"
+  s.setItem(`picpak.sent.${MAC}.12.1700000001`, '34'); assert.deepEqual(b.of(MAC), [{ tx: 34, crc: 12, added: 1700000001, turns: undefined, sent: true }]); b.drop(MAC, b.of(MAC)[0]); assert.deepEqual(b.of(MAC), []);
 });
 test('S8 a browser that keeps nothing: the open page remembers, and warns before it is closed', () => {
   for (const storage of [() => { throw new Error('SecurityError'); }, () => { const s = shelf(); return { ...s, length: 0, setItem() { throw new Error('QuotaExceededError'); }, getItem: () => null }; }, () => ({ length: 0, setItem() {}, getItem: () => null, removeItem() {} })]) {
-    const a = new Tickets(storage), t = { tx: 7, crc: 8, added: 9 }; assert.ok(!a.loose); a.keep(MAC, t); assert.deepEqual(a.of(MAC), [{ ...t, sent: true }]); assert.ok(a.loose); a.drop(MAC, t); assert.deepEqual(a.of(MAC), []); assert.ok(!a.loose);
+    const a = new Tickets(storage), t = { tx: 7, crc: 8, added: 9, turns: 1 }; assert.ok(!a.loose); a.keep(MAC, t); assert.deepEqual(a.of(MAC), [{ ...t, sent: true }]); assert.ok(a.loose); a.drop(MAC, t); assert.deepEqual(a.of(MAC), []); assert.ok(!a.loose);
   }
+});
+test('an upright photo for the other side of the frame: the same dots, each in the opposite place, as if it had been made for that side', () => {
+  let x = 1; const codes = Uint8Array.from({ length: 120000 }, () => (x = Math.imul(x, 1103515245) + 12345 >>> 0) >>> 16 & 3), [right, left] = [1, 3].map(turns => pack(codes, turns));
+  assert.deepEqual(turnOver(right), left); assert.deepEqual(turnOver(left), right); assert.notDeepEqual(right, left);
+});
+
+// ---- docs/USER_GUIDE.md. Somebody looks for a message in it word by word, and for a button by its name. So what stands in quotation marks there is on the page, and it is the whole name or
+// sentence: where the guide leaves something out, or the page puts something in, there is "…" (or "3 photos"). What is slanted is on the screen of the frame, or belongs to the browser ----
+const ROOT = new URL('../../', import.meta.url), read = f => readFileSync(new URL(f, ROOT), 'utf8'), flat = s => s.replace(/\s+/g, ' ').trim(), bare = s => s.replace(/[.,:;]$/, '');
+const GUIDE = flat(read('docs/USER_GUIDE.md').replace(/```[^]*?```|`[^`\n]*`/g, ' ')), quoted = [...new Set([...GUIDE.matchAll(/"([^"]+)"/g)].map(m => bare(m[1])))], SLANTED = /(?<!\*)\*([^*]+)\*(?!\*)/g;
+/** Everything that this page can say, and nothing of the installer page: names of buttons, sentences. What it puts in itself is "…". */
+const PIECES = (() => {
+  const all = new Set(), add = t => { t = flat(t.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&')); for (const x of [t, ...t.split(/(?<=[.?!:])\s+/)]) all.add(bare(x)); }, html = read('web/src/index.html');
+  for (const tag of ['button', 'h2', 'p', 'b', 'li', 'label', 'legend', 'span', 'strong', 'small', 'summary']) for (const [, t] of html.matchAll(new RegExp(`<${tag}\\b[^>]*>([^]*?)</${tag}>`, 'g'))) add(t);
+  for (const f of ['ui', 'health', 'photo', 'jobs', 'link', 'tickets', 'protocol', 'approach', 'flasher']) for (const [, x, y] of read(`web/src/${f}.js`).matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) add((x ?? y).replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, '…'));
+  return [...all];
+})();
+const put = s => s.replace(/\b\d+ photos?\b/g, '…'), like = q => new RegExp('^' + q.split('…').map(x => put(x.trim()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'), says = q => PIECES.some(x => like(q).test(x));
+test('the guide: every message and every button that it names is on this page, whole and word for word', () => {
+  assert.deepEqual(quoted.filter(q => !says(q)), []); assert.ok(quoted.length > 40, `only ${quoted.length} names found`);
+  for (const q of ['Send', 'Delete', 'Show now', 'Delete 3 photos', 'Check the frame', 'The frame does not reply', 'The settings of the frame cannot be read']) assert.equal(says(q), ['Delete', 'Show now'].includes(q), `"${q}"`);
+});
+test('the guide: what is slanted is on the screen of the frame, or it is a name in the browser', () => {
+  const screen = flat([...read('fw/main/main.c').matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map(m => m[1]).join(' ')), names = [...GUIDE.matchAll(SLANTED)].map(m => bare(m[1]));
+  assert.deepEqual(names.filter(n => !screen.includes(n)).sort(), ['Connect', 'Open with → Chrome', 'Slanted']); assert.ok(names.length > 5);
+});
+test('the guide knows every message after which the owner has to decide something, and its links and pictures are there', () => {
+  const first = m => bare(m.split(/(?<=\.)\s/)[0]), all = [LOST, UNREADABLE, SAFE, CHECKING, ...FW.flatMap(fw => [{ settings_ok: false }, { blocked: 7, unreadable: 1 }, { unreadable: 1 }, { stuck: 3 }].flatMap(x => troubles({ ...infoOf(fw, MAC), ...x })))].map(first);
+  assert.deepEqual([...new Set(all)].filter(m => !quoted.some(q => like(q).test(put(m)))), []);
+  const anchors = f => [...read(f).matchAll(/^#+ (.*)$/gm)].map(m => m[1].toLowerCase().replace(/[^\w -]/g, '').replace(/ /g, '-')), links = [...GUIDE.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1].split('#')); assert.ok(links.length > 10);
+  for (const [file, at] of links) { assert.ok(!file || existsSync(new URL('docs/' + file, ROOT)), file); if (at) assert.ok(anchors('docs/' + (file || 'USER_GUIDE.md')).includes(at), `${file}#${at}`); }
 });

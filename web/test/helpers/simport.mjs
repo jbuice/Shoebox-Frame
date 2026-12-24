@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: MIT
 // tools/ppflash.mjs without a frame: `SIM_FLASH=file node --import .../simport.mjs tools/ppflash.mjs ...` talks to a simulated one. Its memory is kept in the
-// file from one run to the next, and file.held says that it waits in its loader. The module that opens the real serial port is replaced by this one, so it cannot be reached.
+// file from one run to the next, and file.held says that it waits in its loader, how long its watchdog lets it, and for how long that has not been fed. The module that opens the real serial port is replaced by this one, so it cannot be reached.
+// SIM_MAC: the address of the frame at the port, if it is not the one that may be opened. SIM_BUSY: so many ms our program draws from now on. SIM_LOADER=new: nobody has tried our software with its start program.
 import { registerHooks } from 'node:module';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { constants, inflateSync } from 'node:zlib';
-import { FakeApp, SimFrame } from './frame.mjs';
-import { S, SLOTS, says, start } from './sim.mjs';
+import { SimFrame, SimPort } from './frame.mjs';
+import { LOADER, MAC, S, SLOTS, outcome } from './sim.mjs';
+import { KNOWN_LOADERS } from '../../src/installer.js';
 registerHooks({ resolve: (spec, ctx, next) => (spec === './serialport.mjs' ? { url: import.meta.url, shortCircuit: true } : next(spec, ctx)) });
+if (process.env.SIM_LOADER !== 'new') KNOWN_LOADERS.add(createHash('sha256').update(LOADER).digest('hex'));
 
 const file = process.env.SIM_FLASH; let held = existsSync(file + '.held');
 class Frame extends SimFrame {
-  /** A program that does not work crashes at once, until the loader gives it up. */
+  /** Every start is in the log, also those of a program that does not work, until the loader gives it up. */
   boot() {
-    let p; if (held) { held = false; this.loader = true; return; } this.boots++; this.loader = false; this.app = null; this.log = '';
-    for (let i = 0; i < 6 && !p?.works; i++) { p = start(this.flash); this.log += p ? `rst:0x1 (POWERON)\nI (52) boot: Loaded app from partition at offset 0x${SLOTS[p.slot].toString(16)}\nI (90) app_init: Project name:     ${p.project}\nI (95) app_init: App version:      ${p.version}\n${p.works ? '' : 'bench: a bad update\nabort() was called\n'}` : 'E (52) boot: No bootable app partitions in the partition table\n'; }
-    p?.confirm(); if (p?.project === 'picpak_family') { const s = says(this.flash); this.app = new FakeApp(this.mac, { build: s.build, partition: 'ota_' + s.slot, update: s.confirmed ? 'confirmed' : 'trial' }); }
+    if (held) { held = false; this.loader = true; return; }
+    this.log = outcome(this.flash, this.mac).map(p => `rst:0x1 (POWERON)\nI (52) boot: Loaded app from partition at offset 0x${SLOTS[p.slot].toString(16)}\nI (90) app_init: Project name:     ${p.project}\nI (95) app_init: App version:      ${p.version}\n${p.works ? '' : 'bench: a bad update\nabort() was called\n'}`).join('')
+      || 'E (52) boot: No bootable app partitions in the partition table\n'; super.boot();
   }
+  /** Our program never has to be restarted while it draws. */
+  signals(s) { const was = this.loader; super.signals(s); if (this.loader && !was && this.app?.info.busy) console.log('TORN: restarted while it draws'); }
   /** A hard reset right now. What is being erased or written stays half done. */
   cut() {
     const j = this.job, f = this.flash.b; this.job = null;
@@ -23,16 +29,13 @@ class Frame extends SimFrame {
     this.boot();
   }
 }
-export class BridgePort extends EventTarget {
+/** mac: the frame that may be opened. */
+export class BridgePort extends SimPort {
   constructor() {
-    super(); this.readable = this.writable = null; const f = this.frame = new Frame(process.env.SIM_MAC || 'AA:BB:CC:DD:EE:FF', readFileSync(file)); process.on('exit', () => { writeFileSync(file, f.flash.b); f.loader ? writeFileSync(file + '.held', '') : rmSync(file + '.held', { force: true }); });
+    super(new Frame(process.env.SIM_MAC || MAC, readFileSync(file))); const f = this.frame; process.on('exit', () => { writeFileSync(file, f.flash.b); f.loader ? writeFileSync(file + '.held', JSON.stringify({ seconds: f.dog.seconds, ago: Date.now() - f.dog.fed })) : rmSync(file + '.held', { force: true }); });
+    if (process.env.SIM_BUSY && f.app) { f.app.holds = true; f.app.draw(7); setTimeout(() => f.app.finish(), +process.env.SIM_BUSY).unref(); }
     this.bridge = { call: async op => { if (op === 'cut') { f.cut(); this.tap?.(Buffer.from(f.log)); } }, stop() {} };
   }
-  getInfo() { return { usbVendorId: 0x303A, usbProductId: 0x1001 }; }
-  async open() {
-    this.readable = new ReadableStream({ start: c => { this.ctl = c; } });
-    this.writable = new WritableStream({ write: async b => { const f = this.frame, out = f.handle(b), { boots } = f; if (f.loader && f.job && !f.job.parts.length) await new Promise(r => setTimeout(r, 40)); if (out.length && boots === f.boots) this.ctl.enqueue(Uint8Array.from(out)); } });      // erasing takes a moment
-  }
-  async close() { this.readable = this.writable = null; }
-  async setSignals(s) { this.frame.signals({ dtr: s.dataTerminalReady, rts: s.requestToSend }); }
+  pace(f) { return f.loader && f.job && !f.job.parts.length ? 40 : 0; }      // erasing takes a moment
+  async open() { await super.open(); this.mac = MAC; }
 }

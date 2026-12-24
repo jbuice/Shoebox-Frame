@@ -1,32 +1,33 @@
 // SPDX-License-Identifier: MIT
-// Installing, updating and going back over USB with Espressif's esptool-js (Apache-2.0).
+// Updating a frame over USB with Espressif's esptool-js (Apache-2.0). This class is all that the photo page can do. Everything else is in installer.js, and only the installer has that.
 //
-// Safety rules, enforced here and nowhere bypassed:
-//  * there is no way to erase the whole chip (it fails halfway on this flash and leaves the frame half wiped);
-//  * the original loader (0x0) and partition table (0x8000) are never written, by no job at all;
-//  * a first installation begins only when all 16 MiB on the frame equal the saved copy. The receipt written then names that copy
-//    for good, and going back accepts no other;
-//  * which program works is never guessed: one function decides it before the first write of every job. The loader's records must say so
-//    without any contradiction, and for an update the running program as well. A program that merely looks complete proves nothing;
-//  * that program is not touched before another proven one can start. Every program, a new one and the original, goes into the other half, and
-//    its very first sector is written last, after its start record: until then nothing can start in that half. So a start record is only ever
-//    changed while its half is empty, or while nothing but the original can start, and it does not matter what a power cut leaves of it;
-//  * after every start record both are read back, and by the loader's own rules it now has to choose what was meant;
-//  * each job may only write the areas it names, nothing at or above 16 MiB, and asks the chip for its address (MAC) again on
-//    the same connection before every single write;
-//  * the chip must be an ESP32-C3 with one of the two known, intact partition tables, otherwise nothing is installed;
-//  * every write is checked with an MD5 sum calculated by the chip itself;
+// Safety rules, enforced here and nowhere bypassed (what must always hold: docs/DESIGN.md, sections 1, 7 and 9):
+//  * a program works if it has just said so itself, over USB, held for its loader (approach.js): this frame, this half of the memory, this build, confirmed, not in safe mode. The records
+//    of the loader prove nothing. Without that nothing is written;
+//  * that program is not touched. The new one goes into the other half, and its very first sector is written last, after its note and its start record: until then nothing can start in
+//    that half. So a start record is only ever changed while its half is empty, and it does not matter what a power cut leaves of it;
+//  * the other half is only written to if a program of ours is there, positively, or if an installer has given it up for one. The original software is never that;
+//  * nothing but a program of ours, its note and its start record is ever written by this class;
+//  * the original loader (0x0) and partition table (0x8000) are never written, by no job at all, and there is no way to erase the whole chip;
+//  * each job may only write the areas it names, nothing at or above 16 MiB, and asks the chip for its address (MAC) again on the same connection before every single write;
+//  * every write is checked with an MD5 sum calculated by the chip itself, and in the end the loader has to choose, by its own rules, what was meant;
+//  * a frame is only taken into its loader while it is held, or after a person has said that its picture stands still. There the panel is held in its reset at once;
+//  * no frame stays in its loader for good, whatever is on it: 12 minutes after it has heard from here for the last time it starts by itself;
 //  * the ROM loader is used, not the faster "stub", which is known to corrupt large transfers on this flash.
 import { ESPLoader } from 'esptool-js/lib/esploader.js';
 import { Transport } from 'esptool-js/lib/webserial.js';
+import { UsbJtagSerialReset } from 'esptool-js/lib/reset.js';
 import { ESPError } from 'esptool-js/lib/types/error.js';
 import { md5 } from './md5.js';
-import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, NVS, NVS_SIZE, OTADATA, PHY, CFG, CFG_SIZE, RECEIPT, SLOTS, SLOT_SIZE, PHOTOS, OUR_PROJECT, STOCK_PROJECT,
-  NEW, PENDING, VALID, INVALID, ABORTED, LAST, HELP, AGAIN, Unclear, blank, isBlank, layoutOf, imageInfo, nameOf, otaRecord, otaRecords, otaSectors, chosen, confirmedSlot, verifyCopy, makeReceipt, readReceipt } from './stock.js';
+import { HOLDS, Stop } from './protocol.js';
+import { NOTE, isNote, makeNote, oldSettings, settingsIn } from './note.js';
+import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, OTADATA, CFG, CFG_SIZE, SLOTS, SLOT_SIZE, OUR_PROJECT, STOCK_PROJECT, NEW, PENDING, VALID, LAST, blank, isBlank, knownLayout, imageInfo, nameOf, otaRecord, otaRecords, otaSectors, chosen } from './stock.js';
 
 const M = 1 << 20, sleep = ms => new Promise(r => setTimeout(r, ms));
-const failed = () => new Error('The check after writing failed. The frame still has a program that works. Please try again.');
-export class WrongFrame extends Error {}
+const failed = () => new Stop('write', 'The check after writing failed.', 'Please try again.');
+export const WAIT = 'Let the frame start, wait a minute, then try again.', PAGE = 'the installer page can bring the original software back';
+/** The watchdog in the chip that runs on a slow clock of its own (RWDT). Registers and bits as in ESP-IDF v5.5.7 for the ESP32-C3 (rtc_cntl_reg.h, rwdt_ll.h, wdt_hal_iram.c): on, and its first stage resets the system and the RTC part. After that it is off again. */
+const DOG = { set: 0x60008090, time: 0x60008094, feed: 0x600080A4, lock: 0x600080A8, clock: 0x60008070, fuses: 0x60008834 }, KEY = 0x50D83AA1, ON = 0xC007EA00, FEED = 0x80000000;
 
 /** esptool-js looks for new data with 1 ms timers, which browsers slow down to 4 ms, or to a second and more when the
  *  window is in the background. This version is woken by the data itself. */
@@ -72,59 +73,120 @@ class EventTransport extends Transport {
   }
 }
 
+/** Can a frame that says this about itself be updated? Throws a Stop if not. A page can ask this before it takes the frame into its loader. */
+export function mayUpdate(r) {
+  if (!r) throw new Stop('silent', 'The frame has not said whether its program works.', WAIT);
+  if (r.safe) throw new Stop('safe-mode', 'The frame has stopped its normal work after several crashes.', `Unplug it, plug it in again, press its button once and wait a minute. If that changes nothing, ${PAGE}.`);
+  if (!r.confirmed) throw new Stop('trial', 'The last update of this frame has not finished yet.', WAIT);
+  if (r.store === 'new' || (r.store === 'ok' && !r.records)) throw new Stop('store', 'This frame has not begun its list of photos yet.', 'Let it start and send it a photo, then try again.');
+  if (r.store !== 'ok') throw new Stop('store', 'The frame cannot read its list of photos at the moment, and an update must not go on without it.', 'Connect the frame on the photo page: it says what helps.');
+  if (!r.settings) throw new Stop('settings', 'The frame does not know its settings at the moment, and an update must not go on without them.', 'Connect the frame on the photo page and choose the settings once more, then try again.');
+}
+
 export class Flasher {
-  /** pkg: { manifest, files: { name: Uint8Array } }, port: Web Serial port (closed) */
-  constructor(port, pkg, log = () => {}) { this.port = port; this.pkg = pkg; this.log = log; this.zones = []; this.sums = new Map(); }
+  mac = ''; seen = ''; changed = false; waiting = false; running = null; zones = []; whole = []; asks = 0;
+  /** So many seconds without a word from here, and the frame leaves its loader by itself; so often (ms) it is told that somebody is still there; and so long (ms) it takes before it is looked for something once more. */
+  limit = 720; pulse = 30000; pause = 3000;
+  /** port: a Web Serial port, closed. pkg: { manifest, files: { name: Uint8Array } }, the program that the page brings along. met(mac), if set, is called as soon as it is known which
+   *  frame waits in its loader now: the cable may come out any moment. */
+  constructor(port, pkg, log = () => {}) { Object.assign(this, { port, pkg, log }); }
 
-  /** `expect`: the address of the frame that was chosen before. Any other frame is let go untouched. `was`: the address of the one that was connected at this port until now, if any.
-   *  seen, met(): the frame that is in its loader now, from the first moment that this is known: the cable may come out any moment. */
-  async open(expect, was) {
-    this.transport = new EventTransport(this.port, false); this.transport.restarted = () => { if (was) this.met?.(this.seen = was); };
-    const l = this.loader = new ESPLoader({ transport: this.transport, baudrate: 115200, romBaudrate: 115200,
-      terminal: { clean() {}, writeLine: s => this.log(s), write: s => this.log(s) } });
-    await l.detectChip('default_reset');
-    if (l.chip.CHIP_NAME !== 'ESP32-C3') throw new WrongFrame(`This is not a PICPAK frame (chip: ${l.chip.CHIP_NAME}). Nothing was changed.`);
-    const mac = this.seen = await this.readMac(); this.met?.(mac);
-    if (expect && mac !== expect) throw new WrongFrame(`This is a different frame (${mac}) than the one chosen before (${expect}). Nothing was changed.`);
-    this.mac = mac;                                 // from here on it is known to be the right device
+  /** Takes the frame into the loader in its chip, or finds it there. -> { mac }
+   *  expect: the address of the frame that was chosen before. Any other one is let go, untouched.
+   *  running: what hold() has brought (approach.js). The frame is restarted at once, while it is still held.
+   *  still: a person has said that the picture on the frame stands still. Only then may one that says nothing be restarted.
+   *  Without these two it is only asked whether it waits in its loader already, for example because somebody has held its button. No line is touched for that.
+   *  When this fails the port is closed again, and the frame has been told to start (if not: e.waiting). */
+  async open({ expect, running = null, still = false } = {}) {
+    try { await this._enter(expect, running, still); return { mac: this.mac }; } catch (e) { const s = this._told(e); await this.finish(); s.waiting = this.waiting; throw s; }
+  }
+  async _enter(expect, running, still) {
+    if (running && !(Date.now() < running.until)) throw new Stop('busy', 'This took too long, and the frame has gone on with its own work.', 'Please try again.');
+    const t = this.transport = new EventTransport(this.port, false), l = this.loader = new ESPLoader({ transport: t, baudrate: 115200, romBaudrate: 115200, terminal: { clean() {}, writeLine: s => this.log(s), write: s => this.log(s) } });
+    try { await t.connect(115200); } catch (e) { this.transport = null; throw new Stop('in-use', 'The frame cannot be opened.', 'Another window or program is using it: close that. Or plug the frame in again.', { cause: e }); }
+    t.readLoop(); t.restarted = () => { this.waiting = true; if (running) this.met?.(this.seen = running.mac); };
+    let there = !running && await l._connectAttempt('no_reset', null) === 'success';
+    // Each further try comes within a second: too early for a program that has started instead to begin a drawing
+    for (let i = 0; i < 3 && !there && (running || still); i++) there = await l._connectAttempt('default_reset', new UsbJtagSerialReset(t)) === 'success';
+    if (!there) throw new Stop('silent', 'The frame does not answer.', 'Unplug it, plug it in again and press its button once.');
+    this.waiting = true; l.applyDetectedChip(await l.identifyChip());
+    const other = why => { throw new Stop('not-a-frame', `This is not a PICPAK frame (${why}).`, 'Unplug it, and connect the frame.'); };
+    if (l.chip.CHIP_NAME !== 'ESP32-C3') other(l.chip.CHIP_NAME);
+    // From here on it starts by itself if nobody comes back to it, whatever is on it and whatever goes wrong next. Only if the cable comes out in the first tenths of a second after the reset, before the chip has said anything, it waits until its button is pressed or its battery is empty
+    const mac = this.seen = await this.readMac(); this.met?.(mac); await this._leash(); if ([expect, running?.mac].some(m => m && m !== mac)) throw new Stop('wrong-frame', `This is another frame (${mac}) than the one chosen before (${expect || running.mac}).`, 'Unplug it, and connect the right one.');
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader
-    await l.flashSpiAttach(0);
-    const size = await l.readFlashId() >>> 16 & 0xFF;
-    if (size < 24 || size > 26) throw new WrongFrame('This device does not have the memory of a PICPAK frame. Nothing was changed.');
-    const p = new Uint8Array(24);
-    [0, FLASH_LIMIT, 65536, SECTOR, 256, 0xFFFF].forEach((n, i) => new DataView(p.buffer).setUint32(4 * i, n, true));
-    await l.checkCommand('set flash size', 0x0B, p);
-    await this.identify();
-    return { mac: this.mac, kind: this.kind, receipt: this.receipt };
+    await l.flashSpiAttach(0); const size = await l.readFlashId() >>> 16 & 0xFF; if (size < 24 || size > 26) other('its memory is too small');
+    await this._size(); this.layout = await this.find(async () => knownLayout(await this.read(TABLE, TABLE_LEN))); if (this.layout) await this._quiet();
+    this.mac = mac; this.running = running;         // from here on it is known to be the right device
   }
+  /** The loader in the chip has to know how large the memory is. */
+  _size() { const p = new Uint8Array(24); [0, FLASH_LIMIT, 65536, SECTOR, 256, 0xFFFF].forEach((n, i) => new DataView(p.buffer).setUint32(4 * i, n, true)); return this.loader.checkCommand('set flash size', 0x0B, p); }
   async readMac() { return (await this.loader.chip.readMac(this.loader)).toUpperCase(); }
-
-  /** Sets kind: 'ours', 'stock' (whose program starts next) or 'unknown'; gaveUp; layout; records; receipt, or that there is only the rest of one. Reads only. */
-  async identify() {
-    this.layout = layoutOf(await this.read(TABLE, TABLE_LEN)); const note = await this.read(RECEIPT, SECTOR); this.receipt = readReceipt(note); this.receiptDamaged = !this.receipt && !isBlank(note);
-    const use = await this.look(), first = use?.slot ?? 0, a = nameOf(await this.read(SLOTS[first], 128)), b = nameOf(await this.read(SLOTS[1 - first], 128));
-    // The loader takes the other half if the chosen one is empty or damaged. Reading a whole program takes up to half a minute, so only where it decides something
-    // and a program may really have been cut off. An original is not that if ours has been given up: it is only written while ours has a confirmed record.
-    const alone = use && this.records.every(r => r === use || r.state === PENDING), name = a && (!b || a === b || (a === STOCK_PROJECT && alone) || await this.program(first)) ? a : b;
-    this.kind = (this.layout && { [OUR_PROJECT]: 'ours', [STOCK_PROJECT]: 'stock' }[name]) || 'unknown';
-    this.gaveUp = this.kind === 'stock' && [a, b].includes(OUR_PROJECT) && otaSectors(this.ota).some(r => r.kind === 'record' && [ABORTED, INVALID].includes(r.state));      // ours was started once, and the loader (ABORTED) or ours itself (INVALID) has given it up
-    this.canClearReceipt = this.receiptDamaged && this.kind === 'stock' && this.layout === 'stock';      // worth trying; clearReceipt() looks at everything
-    return this.kind;
+  /** Holds the panel in its reset, by the pin (GPIO10, RST in fw/main/board.h), until the frame starts again. Whatever a program had begun to draw, nothing drives the picture any more.
+   *  For a frame with the original software this is the only protection there is: that one cannot be asked. First the level, then the way to the pin, then the pin itself. */
+  async _quiet() {
+    const l = this.loader, OUT = 0x60004004, OUT_CLEAR = 0x6000400C, ENABLE = 0x60004020, ENABLE_SET = 0x60004024, IN = 0x6000403C, MATRIX = 0x6000457C, MUX = 0x6000902C, pin = 1 << 10, reg = async a => await l.readReg(a) >>> 0;
+    const held = await this._twice(async () => {
+      const mux = (await reg(MUX) & ~(7 << 12) | 1 << 12 | 1 << 9) >>> 0;      // plain input and output, and the input switched on, to see what the pin really does
+      await l.writeReg(OUT_CLEAR, pin); await l.writeReg(MATRIX, 128); await l.writeReg(MUX, mux); await l.writeReg(ENABLE_SET, pin);
+      return await reg(MATRIX) === 128 && await reg(MUX) === mux && !!(await reg(ENABLE) & pin) && !(await reg(OUT) & pin) && !(await reg(IN) & pin);
+    });
+    this.log(held ? 'The panel is held in its reset.' : 'The panel could not be held in its reset. Going on.');
   }
-  /** Read both start records. -> the one that the loader goes by */
-  async look() { this.ota = await this.read(OTADATA, 2 * SECTOR); this.records = otaRecords(this.ota); return chosen(this.ota); }
+
+  /** An answer can get lost, and then nobody knows whether the chip has done what it was told. So all of it is done once more. -> what came out, or undefined: it failed twice */
+  async _twice(run) { for (let i = 0; i < 2; i++) try { return await run(); } catch (e) { this.log(e.message); } }
+
+  /** A reset over USB does not touch the watchdog of the chip (esptool: esp32c3.py, disable_watchdogs). One that the program had running, as version 1.4 does, would restart the frame in the middle of a job. So it is set anew,
+   *  whatever was there before, and put to use: as long as this page holds the frame it is fed, with everything that is read, summed or written, and by a timer while the frame only waits for somebody. When the page is closed,
+   *  the cable comes out or the computer goes to sleep, nobody feeds it any more, and after 12 minutes the frame starts by itself. Nothing else would ever end that stay, and the battery would pay for it. */
+  async _leash() {
+    const on = await this._on(); this.log(on ? `If nobody asks it anything for ${this.limit} seconds, the frame starts by itself.` : await this._off() ? 'The watchdog of the chip could not be set. It is off. Going on.' : 'Nobody can say what the watchdog of the chip does. Going on.');
+    // Whatever has come out of this, it is fed as long as this page holds the frame. After an error it may run all the same, this one or the one of the program. Feeding one that is off does no harm
+    this.fed = on ? Date.now() : 0; this.pulse = Math.min(this.pulse, this.limit * 250);
+    this.timer = setInterval(() => { if (this.waiting && !this.asks && !this.feeding) this.feeding = this._feed().finally(() => { this.feeding = null; }); }, this.pulse); this.timer.unref?.();
+  }
+  /** Its registers have a lock of their own. */
+  async _dog(...writes) { for (const [at, value] of [[DOG.lock, KEY], ...writes, [DOG.lock, 0]]) await this.loader.writeReg(at, value); }
+  /** Sets it anew. -> it says itself that it runs */
+  _on() { return this._twice(async () => {
+    // The time is counted in ticks of the slow clock that the program has chosen, and the chip doubles it, or more, as its fuses say
+    const reg = async a => await this.loader.readReg(a) >>> 0, time = Math.floor(this.limit * ([136000, 32768, 68359][await reg(DOG.clock) >>> 30] ?? 136000) / 2 ** (1 + (await reg(DOG.fuses) >>> 16 & 3)));
+    await this._dog([DOG.set, 0], [DOG.time, time], [DOG.feed, FEED], [DOG.set, ON]); return await reg(DOG.set) === ON && await reg(DOG.time) === time;
+  }); }
+  /** Switches it off. -> it says itself that it is off */
+  _off() { return this._twice(async () => { await this._dog([DOG.set, 0]); return !(await this.loader.readReg(DOG.set) >>> 31); }); }
+  /** Never stops a job. If it fails, the next question or the timer feeds. */
+  async _feed() { if (await this._twice(async () => { await this._dog([DOG.feed, FEED]); return true; })) this.fed = Date.now(); }
+  /** Whatever asks the chip for something does it in here. So the timer never comes between a question and its answer. */
+  async _ask(run) { this.asks++; try { await this.feeding; return await run(); } finally { this.asks--; } }
+
+  /** One job. Whatever ends it says whether anything on the frame was changed, and whether the frame still waits in its loader: then finish() lets it start. */
+  async _job(run) { try { return await run(); } catch (e) { throw this._told(e); } }
+  _told(e) {
+    const s = e instanceof Stop ? e : !this.port.readable || !this.port.writable || e.name === 'NetworkError' ? new Stop('gone', 'The frame was unplugged.', 'Plug it in again, then try again.', { cause: e })
+      : e instanceof ESPError || e.name === 'DOMException' ? new Stop('cable', 'The connection to the frame is not reliable.', 'Try another USB cable or another socket.', { cause: e })
+        : new Stop('internal', e.message, 'Please try again. If this happens again, please ask for help.', { cause: e });
+    return Object.assign(s, { changed: this.changed, waiting: this.waiting });
+  }
+
+  /** What is found on a frame is a proof. That something is not there is none: a memory chip that does not answer for a moment reads as blank, everywhere, without any error, and the sum that the chip calculates of it is wrong in the
+   *  same way. So nothing follows from "not there" before it is still so some seconds later, when the memory was attached anew. look(): what it finds, or something falsy. */
+  async find(look) { return await look() || (await this.anew(), await look()); }
+  async anew() { await sleep(this.pause); await this._ask(async () => { await this.loader.flashSpiAttach(0); await this._size(); }); }
+  /** Are these bytes there? No sum is ever kept, the chip calculates it each time. */
+  like(at, bytes) { return this.find(async () => await this.sum(at, bytes.length) === md5(bytes)); }
 
   /** Read flash, checked with the chip's own MD5 sum. */
   async read(offset, size, progress) {
     for (let tries = 0; ; tries++) {
-      const want = await this.sum(offset, size);
-      let data;
+      const want = await this.sum(offset, size); let data;
       try { data = await this._read(offset, size, progress); } catch (e) { if (tries === 2) throw e; await this.transport.drainInput(); continue; }
       if (md5(data) === want) return data;
-      if (tries === 2) throw new Error('Reading the frame failed several times. Try another USB cable or port.');
+      if (tries === 2) throw new ESPError('Reading the frame failed several times.');
     }
   }
-  async _read(offset, size, progress) {   // the ROM gives 64 bytes per request, so many requests are sent at once
+  _read(offset, size, progress) { return this._ask(async () => {      // the ROM gives 64 bytes per request, so many requests are sent at once
     const out = new Uint8Array(size), t = this.transport, BATCH = 64;
     await t.flushInput();
     for (let o = 0; o < size;) {
@@ -138,215 +200,133 @@ export class Flasher {
       const w = this.port.writable.getWriter(); try { await w.write(all); } finally { w.releaseLock(); }
       for (let k = 0; k < parts.length; k++) {
         const [, d] = await this.loader.readPacket(0x0E, 3000), n = Math.min(64, size - start - 64 * k);
-        if (d.length < 66 || d[64]) throw new Error('Reading the frame failed.');
+        if (d.length < 66 || d[64]) throw new ESPError('Reading the frame failed.');
         out.set(d.subarray(0, n), start + 64 * k);
       }
       if (progress) progress(Math.min(1, o / size));
     }
     return out;
-  }
-  /** MD5 of a flash area, calculated by the chip. The ROM answers with 32 hexadecimal characters. */
-  async sum(offset, size) {
+  }); }
+  /** MD5 of a flash area, calculated by the chip. The ROM answers with 32 hexadecimal characters. Nothing is read or written without this, and never more than 1 MiB at a time: so the watchdog gets its food here. */
+  sum(offset, size) { return this._ask(async () => {
+    if (this.timer && Date.now() - this.fed > this.pulse / 3) await this._feed();
     const p = new Uint8Array(16), v = new DataView(p.buffer); v.setUint32(0, offset, true); v.setUint32(4, size, true);
     const s = new TextDecoder().decode(await this.loader.checkCommand('check flash', 0x13, p, 0, 32, 10000 + size / 100)).toLowerCase();
-    if (!/^[0-9a-f]{32}$/.test(s)) throw new Error('Reading the frame failed.');
+    if (!/^[0-9a-f]{32}$/.test(s)) throw new ESPError('Reading the frame failed.');
     return s;
-  }
+  }); }
 
-  /** Every write goes through here. */
+  /** Every write goes through here. What is there already is not written again, but the frame has to be the right one for that too. That something is blank already is not believed: a chip that does not answer for a moment
+   *  reads like that, without any error. So it is erased, once more if need be. Only whole MiB are left out if they read as blank: they only occur when going back, and that compares everything at its end. */
   async write(offset, data, progress = () => {}) {
     if (offset % SECTOR || !data.length || offset + data.length > FLASH_LIMIT || !this.zones.some(([o, n]) => offset >= o && offset + data.length <= o + n)) throw new Error('Internal safety check: write refused.');
+    SLOTS.forEach((o, slot) => { if (offset < o + SLOT_SIZE && offset + data.length > o) this.whole[slot] = null; });
     for (let o = 0; o < data.length; o += M) {
-      const part = data.subarray(o, o + M), want = md5(part), at = offset + o;
-      if (await this.sum(at, part.length) !== want) {
-        const mac = await this.readMac(); if (!this.mac || mac !== this.mac) throw new WrongFrame('This is not the frame that was chosen. Nothing was written to it.');
-        this.changed = true; this.sums.clear();
-        await this.loader.writeFlash({ fileArray: [{ data: part, address: at }], flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false,
-          compress: true, reportProgress: (_, done, total) => progress((o + part.length * done / total) / data.length) });
-        if (await this.sum(at, part.length) !== want) throw failed();
+      const part = data.subarray(o, o + M), want = md5(part), at = offset + o, there = (part.length === M || !isBlank(part)) && await this.sum(at, part.length) === want, mac = await this._ask(() => this.readMac());
+      if (!this.mac || mac !== this.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.', 'Unplug it, and connect the right one.');
+      if (!there) {
+        this.changed = true;
+        await this._ask(() => this.loader.writeFlash({ fileArray: [{ data: part, address: at }], flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false,
+          compress: true, reportProgress: (_, done, total) => progress((o + part.length * done / total) / data.length) }));
+        if (!await this.like(at, part)) throw failed();
       }
       progress((o + part.length) / data.length);
     }
   }
-  /** The complete, undamaged program in one half, or null. Reads and checks all of it. */
+
+  // ---- what is on the frame. Reads only ----
+
+  /** The complete, undamaged program in one half, or null. Reads and checks all of it. Its checksum cannot come out right by mistake, so what was found is kept until this half is written to. */
   async program(slot) {
+    if (this.whole[slot]) return this.whole[slot];
     let n = 24; const head = await this.read(SLOTS[slot], 24); if (head[0] !== 0xE9 || head[1] > 16) return null;
     for (let i = 0; i < head[1]; i++) { const h = await this.read(SLOTS[slot] + n, 8); n += 8 + new DataView(h.buffer).getUint32(4, true); if (n > SLOT_SIZE - 64) return null; }
-    return imageInfo(await this.read(SLOTS[slot], ((n + 16) & ~15) + 32 + 64));
+    const size = Math.min(SLOT_SIZE, ((n + 16) & ~15) + 32 + 64); return this.whole[slot] = await imageInfo(await this.read(SLOTS[slot], size));
   }
-  /** The one decision before anything is written, the same for every job: the start record of the program that is proven to work, and that program.
-   *  same(slot): does this half hold the program of the copy, byte for byte? Then it need not be read. The rest: see confirmedSlot(). */
-  async proven({ same = async () => false, ...how }) {
-    const seen = {}, whole = async slot => (seen[slot] ??= await same(slot) || await this.program(slot) || false);
-    await this.look(); const good = await confirmedSlot(this.ota, { ...how, whole }); return { ...good, program: seen[good.slot] };
+  /** What does this half hold? 'shoebox': a program of ours, or an installer has given the half up for one: its note is there, and no complete program. Otherwise 'original', 'empty', or
+   *  'unknown'. Whatever cannot be told is not 'shoebox'. */
+  async holds(slot) {
+    const head = await this.read(SLOTS[slot], 128), name = nameOf(head); if (name === OUR_PROJECT) return 'shoebox'; if (name === STOCK_PROJECT) return 'original';
+    if (isNote(await this.read(SLOTS[slot] + NOTE, SECTOR), this.mac) && !await this.program(slot)) return 'shoebox'; return isBlank(head) ? 'empty' : 'unknown';
   }
+  records() { return this.read(OTADATA, 2 * SECTOR); }
+  /** What the loader does if the frame starts now: it goes by the highest record that is not on trial (that one has had its turn), and passes over a half without a complete program. -> that half, and its record
+   *  if there is one that it can use; undefined: nothing can start. */
+  async starts() {
+    const area = await this.records(), first = chosen(area)?.slot ?? 0;
+    for (const slot of [first, 1 - first]) if (await this.program(slot)) return { slot, ...otaRecords(area).find(r => r.slot === slot && r.state !== PENDING) };
+  }
+  /** The record by which the loader starts this half, if it is in order: it calls the program valid, higher numbers are left, and it is the only one that names this half (a program of ours goes by the first of two, the
+   *  loader by the higher one). -> the record, or undefined */
+  async orderly(slot) { const now = await this.starts(); if (now?.slot === slot && now.state === VALID && now.seq < LAST && otaSectors(await this.records())[1 - now.sector].slot !== slot) return now; }
+  /** Is the program that has just spoken the one that is in its half? */
+  async fits() { const r = this.running, p = r && await this.program(r.slot); return p?.project === OUR_PROJECT && p.build === r.build; }
+  /** The program that has just spoken, and the record by which the loader starts it. All has to agree: what the program has said while it was held, what is in its half, and what the loader will do
+   *  if the power fails from now on. -> that record */
+  async proven() {
+    const r = this.running; if (!r || r.safe || !r.confirmed || r.mac !== this.mac) throw new Stop('silent', 'Nobody can say whether the program on this frame works: it has not said so itself.', WAIT);
+    const now = await this.find(async () => await this.fits() && this.orderly(r.slot)); if (!now) throw new Stop('unclear', 'What the frame says about its program and what is in its memory do not agree.', `${WAIT} If that changes nothing, ${PAGE}.`);
+    return now;
+  }
+
+  // ---- writing a program ----
+
   /** From now on a job may write to the half that is not the proven one, to the start record that is not in use, and to `more`. */
   allow(now, ...more) { this.zones = [[SLOTS[1 - now.slot], SLOT_SIZE], [OTADATA + (1 - now.sector) * SECTOR, SECTOR], ...more]; }
   /** Read both start records back: by its own rules the loader now has to go by the one that is meant. -> that one */
-  async chooses(want) {
-    const now = await this.look(); if (!now || Object.keys(want).some(k => now[k] !== want[k])) throw new Error('The check after writing failed: the frame would not start the right program. Please check the frame, then try again.');
-    return now;
-  }
-  /** Every start record is written here. One that was cut off can look right and have any state. So it is only written while nothing can start in the half
-   *  that it names, or while the original is the only program that can start at all. */
-  async record(sector, data, want) { await this.write(OTADATA + sector * SECTOR, data); return this.chooses(want); }
-  /** Let the loader go by a new record for this half. The one in use stays until the new one is complete. */
-  async point(now, slot, state) {
-    const sector = 1 - now.sector, seq = now.seq + (slot === now.slot ? 2 : 1); if (seq >= LAST + 16) throw new Error('Internal safety check: no number left.');
-    return this.record(sector, otaRecord(seq, state), { sector, seq, state, slot });
-  }
-  /** A program into the half that is not the proven one. state: NEW = something for the loader to try once, VALID = the original. Its first sector goes first
-   *  and comes last: in between that half has nothing that can start, so the loader passes over it, whatever the record says. Only that last write lets the
-   *  program in, and then its record is complete. -> that record */
-  async load(now, app, state, progress) {
-    const slot = 1 - now.slot, at = SLOTS[slot]; await this.write(at, blank(SECTOR)); await this.write(at + SECTOR, app.subarray(SECTOR), progress);
-    const next = await this.point(now, slot, state); await this.write(at, app.subarray(0, SECTOR));
-    if (await this.sum(at, app.length) !== md5(app)) throw failed(); return this.chooses(next);
+  async chooses(want) { const now = await this.find(async () => { const now = chosen(await this.records()); return now && Object.keys(want).every(k => now[k] === want[k]) && now; }); if (!now) throw failed(); return now; }
+  /** Let the loader go by a new record, for the half that is not the proven one. The record in use stays until the new one is complete. One that was cut off can look right and have any state. So this is only
+   *  done while nothing can start in the half that it names. */
+  async point(now, state) { const sector = 1 - now.sector, seq = now.seq + 1; await this.write(OTADATA + sector * SECTOR, otaRecord(seq, state)); return this.chooses({ sector, seq, state, slot: 1 - now.slot }); }
+  /** A program into the half that is not the proven one. The note comes first: from then on it says that an installer has given this half up, wherever the power fails. Then the first sector goes, and it
+   *  comes last: in between that half has nothing that can start, so the loader passes over it, whatever the record says. Only that last write lets the program in, and then its note and its record
+   *  are complete. state: NEW = something for the loader to try once. -> the new record */
+  async load(now, app, state, progress, note) {
+    const slot = 1 - now.slot, at = SLOTS[slot]; if (note) await this.write(at + NOTE, note);
+    await this.write(at, blank(SECTOR)); await this.write(at + SECTOR, app.subarray(SECTOR), progress);
+    const next = await this.point(now, state); await this.write(at, app.subarray(0, SECTOR));
+    if (!await this.like(at, app) || (note && !await this.like(at + NOTE, note))) throw failed(); return this.chooses(next);
   }
   /** The program that this page brings along: complete, and ours. */
   async fresh() {
-    const app = this.pkg.files[this.pkg.manifest.app.file], room = blank(SLOT_SIZE); if (!(app?.length > SECTOR) || app.length > SLOT_SIZE) throw new Error('Internal safety check: wrong program size.');
-    room.set(app); const p = await imageInfo(room); if (p?.project !== OUR_PROJECT) throw new Error('Internal safety check: this is not a program of ours.'); return { app, build: p.build };
+    const app = this.pkg.files[this.pkg.manifest.app.file], room = blank(SLOT_SIZE); if (!(app?.length > SECTOR) || app.length > NOTE) throw new Error('Internal safety check: wrong program size.');
+    room.set(app); const p = await imageInfo(room); if (p?.project !== OUR_PROJECT) throw new Error('Internal safety check: this is not a program of ours.'); return { app, build: p.build, version: p.version };
+  }
+  /** What the note of the new version has to say: what the present one has said last. The new version keeps itself only if it finds everything at least as new (DESIGN, section 4). */
+  async carry(r) {
+    const area = await this.read(CFG, CFG_SIZE), more = r.release < HOLDS ? oldSettings(area) : settingsIn(area)?.gen === r.settings_gen && { gen: r.settings_gen };
+    if (!more) throw new Stop('settings', 'The settings on the frame cannot be taken over as they are now.', `Let the frame start, wait a minute, save its settings once on the photo page, then try again. If that changes nothing, ${PAGE}; after that the newest version can be installed.`);
+    return { kind: 2, mac: this.mac, records: r.records, photos: r.photos, erasing: r.erasing, settings: r.settings, ...more };
+  }
+  /** May the program in this half be given up for a new one? */
+  async spare(slot) {
+    const half = await this.holds(slot); if (half === 'shoebox') return;
+    throw new Stop('other-half', half === 'original' ? 'The original software is still on this frame, next to Shoebox. Only the installer page may replace it, because it checks your saved copy first.'
+      : 'A part of the memory of this frame does not hold what this page expects.', 'Please use the installer page for this update.', { half });
+  }
+  /** Puts the program that the page brings along into the half that is not running, whatever version that is, also the same one again. Afterwards: finish(). At its next start the frame tries it once; whether it works
+   *  only the frame can say (comesBack() in approach.js). -> { slot, build }: what has to be running then */
+  update(progress = () => {}) { return this._job(() => this._update(progress)); }
+  async _update(progress, ...more) {
+    const ours = await this.fresh(); mayUpdate(this.running); if (!this.layout) throw new Stop('unclear', 'The memory of this frame is not divided as expected.', 'Please ask for help.');
+    const now = await this.proven(), note = makeNote({ ...await this.carry(this.running), build: ours.build }); await this.spare(1 - now.slot, ...more); this.allow(now);
+    const { slot } = await this.load(now, ours.app, NEW, p => progress(p * 0.98, 'write'), note); this.running = null; progress(1, 'check'); return { slot, build: ours.build };
   }
 
-  /** The chip's own MD5 sum of each MiB. While the frame stays in the loader only this program changes the memory, so they are kept. */
-  async mib(o) { if (!this.sums.has(o)) this.sums.set(o, await this.sum(o, M)); return this.sums.get(o); }
-  /** Save all 16 MiB, checked 1 MiB at a time. */
-  async backup(progress) {
-    const out = new Uint8Array(FLASH_LIMIT);
-    for (let o = 0; o < FLASH_LIMIT; o += M) {
-      const want = await this.mib(o);
-      if (want === (this.blankSum ??= md5(blank(M)))) { out.fill(0xFF, o, o + M); progress((o + M) / FLASH_LIMIT); continue; }   // empty area
-      const part = await this.read(o, M, p => progress((o + p * M) / FLASH_LIMIT)); if (md5(part) !== want) throw new Error('The memory of the frame changed while it was read. Please start again.'); out.set(part, o);
-    }
-    progress(1);
-    return out;
-  }
-  /** Is everything on the frame as in the image, except in the sectors named? */
-  async equals(image, except = [], progress = () => {}) {
-    for (let o = 0; o < FLASH_LIMIT; o += M) {
-      const cuts = except.filter(e => e >= o && e < o + M).sort((a, b) => a - b); let from = o;
-      if (!cuts.length) { if (await this.mib(o) !== md5(image.subarray(o, o + M))) return false; }
-      else for (const c of [...cuts, o + M]) { if (c > from && await this.sum(from, c - from) !== md5(image.subarray(from, c))) return false; from = c + SECTOR; }
-      progress((o + M) / FLASH_LIMIT);
-    }
-    return true;
-  }
-
-  /** Is `image` the copy that belongs to this frame, before a first installation? Reads only. Either every single byte is the same, or an
-   *  installation was begun before and its receipt names exactly this copy. -> the facts about it, and `now`: the proven program on the frame */
-  async matches(image, progress = () => {}) {
-    const copy = await verifyCopy(image, this.mac), same = this.holds(image, copy), begun = !!this.receipt, first = 'Please go back to the original software with this copy first, then install.';
-    if (this.kind !== 'stock' || this.layout !== 'stock') throw new Error('This frame does not have its original software. Nothing was changed.');
-    if (begun && (this.receipt.mac !== this.mac || this.receipt.sha256 !== copy.sha256)) throw new Error('This is not the copy that was saved before the installation was begun on this frame. Please choose that one. Nothing was changed.');
-    const now = await this.proven({ same, damaged: begun, own: true, ...begun && { help: first } });
-    if (begun) {
-      if (await this.sum(0, NVS) !== md5(image.subarray(0, NVS)) || now.slot !== copy.slot || !await same(now.slot, SLOT_SIZE)) throw new Error(`The software on the frame is not where the copy has it. ${first} Nothing was changed.`);
-    // A receipt that was cut off while it was written: nothing else can have been changed yet, and that is checked.
-    } else if (!await this.equals(image, this.receiptDamaged ? [RECEIPT] : [], progress))
-      throw new Error(`The copy is not the same as the memory of the frame now. ${this.receiptDamaged ? 'First remove the damaged note from the frame, then save a new copy' : 'Save a new copy first'}. Nothing was changed.`);
-    return { ...copy, now };
-  }
-  /** (slot, size) -> does this half begin with the original program of the copy? */
-  holds(image, copy) { return async (slot, size = copy.size) => await this.sum(SLOTS[slot], size) === md5(image.subarray(SLOTS[copy.slot], SLOTS[copy.slot] + size)); }
-  /** First installation. `image`: the saved copy, read back from where it was saved. The original program stays in its half and
-   *  starts again by itself if ours does not prove itself. -> { slot, build }: what has to be running afterwards */
-  async install(image, progress = () => {}) {
-    const ours = await this.fresh(), { now, ...copy } = await this.matches(image, p => progress(p * 0.2));
-    if (!this.receipt) {
-      this.allow(now, [RECEIPT, SECTOR]);
-      await this.write(RECEIPT, makeReceipt({ mac: this.mac, sha256: copy.sha256, size: FLASH_LIMIT, original: copy.version, installed: this.pkg.manifest.version, at: Math.floor(Date.now() / 1000) }));
-      this.receipt = readReceipt(await this.read(RECEIPT, SECTOR)); if (this.receipt?.sha256 !== copy.sha256) throw failed();
-    }
-    this.allow(now, [CFG, CFG_SIZE]); await this.write(CFG, blank(CFG_SIZE));
-    const { slot } = await this.load(now, ours.app, NEW, p => progress(0.22 + p * 0.76)); progress(1); return { slot, build: ours.build };
-  }
-  /** Update: only the program, and only in the half that is not in use. `running`: what the frame itself said just before, over USB:
-   *  { slot, build, confirmed }. Without that, or when it does not agree with the loader's records and the program there, nothing is written. */
-  async update(progress = () => {}, running) {
-    const ours = await this.fresh(); if (this.kind !== 'ours') throw new Error('Our software is not on this frame yet. Use "Install". Nothing was changed.');
-    if (this.layout !== 'stock') throw new Error('This frame has a very early version that cannot be updated here (see docs/RESTORE.md). Nothing was changed.');
-    if (!running) throw new Error('The frame has to say first which of its programs is running. Connect it, then try again. Nothing was changed.');
-    const now = await this.proven({ damaged: true });
-    if (!running.confirmed) throw new Error(`The frame says that its last update has not finished yet. ${AGAIN} Nothing was changed.`);
-    if (running.slot !== now.slot || now.program.project !== OUR_PROJECT || now.program.build !== running.build)
-      throw new Error(`What the frame says about its program and what is in its memory do not agree. Connect the frame again, then try again. Does that change nothing? ${HELP} Nothing was changed.`);
-    this.allow(now); const { slot } = await this.load(now, ours.app, NEW, p => progress(p * 0.98)); progress(1); return { slot, build: ours.build };
-  }
-
-  /** Everything back to the saved copy, byte for byte. Only the copy named by the receipt is accepted, and the loader and table, which nothing of
-   *  ours ever changes, are compared and not written. Cut off at any moment, a proven program starts: the one that was there, until the
-   *  original is complete in the other half and has the loader's record; from then on the original.
-   *  keep: only for the supervised rescue (docs/RESTORE.md; the page cannot ask for it). Somebody has seen for themselves that the program in this half
-   *  works, or that none does ('none'), and also answers for the copy if the frame has lost its receipt. When the command is repeated after a cut, that half
-   *  may hold something else by then, so the original, once it is complete, counts more than the number. */
-  async restore(image, progress = () => {}, { keep } = {}) {
-    const copy = await verifyCopy(image, this.mac), home = copy.slot, same = this.holds(image, copy), part = (o, n) => image.subarray(o, o + n), original = !this.receipt && keep === undefined;
-    if (this.receipt && (this.receipt.mac !== this.mac || this.receipt.sha256 !== copy.sha256)) throw new Error('This is not the copy that was saved before our software was installed on this frame. Please choose that one. Nothing was changed.');
-    if (original && !await this.equals(image, this.receiptDamaged ? [RECEIPT] : [], progress)) throw new Error(this.kind === 'stock'
-      ? 'This frame has its original software already, so nothing has to be taken back. It has changed since this copy was made, and without a complete note on the frame nobody can say whether the copy is the right one. Nothing was changed.'
-      : `The note on the frame that names its copy is missing, so nobody can say whether this copy is the right one. ${HELP} Nothing was changed.`);
-    if (await this.sum(0, NVS) !== md5(part(0, NVS))) throw new Error('The start program of this frame is not the one in the copy. It is never replaced here (see docs/RESTORE.md). Nothing was changed.');
-    // The same as the copy in every byte: what verifyCopy() has decided about the copy's records is decided for the frame too. Only the rest of a note may go.
-    if (original) { this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, part(RECEIPT, SECTOR)); this.changed = true; return progress(1); }      // done, whether something had to be written or not: it may start
-    const app = part(SLOTS[home], SLOT_SIZE), rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]]; let now, half;
-    // Going back may have been cut off before. The original program, byte for byte, needs no record to vouch for it, wherever it is.
-    const there = async () => (await same(home) ? home : await same(1 - home) ? 1 - home : undefined);
-    if (keep === undefined) try { now = await this.proven({ same, ...this.kind === 'ours' && { repair: `Connect the frame and click "Update now", which repairs this. Then go back. Is that not possible? ${HELP}` } }); } catch (e) {
-      if (!(e instanceof Unclear) || (half = await there()) === undefined) throw e;
-    } else if ((half = await there()) === undefined) {
-      if (keep !== 'none' && !await this.program(keep)) throw new Error(`There is no complete program in half ${keep}. Nothing was changed.`); half = keep === 'none' ? 1 - home : keep;
-    }
-    this.kind = 'unknown'; now ??= await this.settle(half); this.allow(now, ...rest);      // from here on nobody can say what starts when this is cut off
-    let done = 0; const total = FLASH_LIMIT - NVS + SLOT_SIZE, shown = n => p => progress(Math.min(0.99, (done + p * n) / total)), put = async (o, data) => { await this.write(o, data, shown(data.length)); done += data.length; };
-    const move = async () => { now = await this.load(now, app, VALID, shown(SLOT_SIZE)); this.allow(now, ...rest); done += SLOT_SIZE; };
-    // What belongs to the original comes before it can start again, so that it never sees half of its settings. Ours does not use them.
-    for (let o = PHOTOS; o < FLASH_LIMIT; o = (o + M) & -M) await put(o, part(o, Math.min(M - o % M, FLASH_LIMIT - o)));
-    await put(NVS, part(NVS, NVS_SIZE)); await put(PHY, part(PHY, SECTOR));
-    if (!await same(now.slot, now.slot === home ? SLOT_SIZE : copy.size)) await move();        // if ours is where the original belongs, the original steps aside first
-    if (now.slot !== home) await move();
-    await put(CFG, part(CFG, CFG_SIZE));
-    if (md5(this.ota) !== md5(part(OTADATA, 2 * SECTOR))) {
-      // The copy's own records. Both name the original's half until the last one is replaced, and nothing can start in the other half meanwhile.
-      await this.write(SLOTS[1 - home], blank(SECTOR)); if (now.sector === copy.sector) { now = await this.point(now, home, VALID); this.allow(now, ...rest); }
-      now = await this.record(copy.sector, part(OTADATA + copy.sector * SECTOR, SECTOR), { slot: home, state: VALID }); this.zones.push([OTADATA, 2 * SECTOR]);
-      now = await this.record(1 - copy.sector, part(OTADATA + (1 - copy.sector) * SECTOR, SECTOR), { slot: home, state: VALID, sector: copy.sector });
-    }
-    await put(SLOTS[1 - home], part(SLOTS[1 - home], SLOT_SIZE));
-    if (!await this.equals(image, [RECEIPT])) throw new Error('The final check failed. Please go back to the original software once more.');
-    await this.write(RECEIPT, part(RECEIPT, SECTOR));                          // last: until here the copy can be recognised again
-    progress(1);
-  }
-  /** Only for going back: this half holds the original program (or the one to keep), but the start records are of no use. First nothing in the other half
-   *  can start any more, so from there on the records do not matter. Then they are made new, like the loader does it on a new frame. */
-  async settle(slot) {
-    this.zones = [[SLOTS[1 - slot], SLOT_SIZE], [OTADATA, 2 * SECTOR]];
-    await this.write(SLOTS[1 - slot], blank(SECTOR)); await this.write(OTADATA + SECTOR, blank(SECTOR));
-    return this.point({ sector: 1, seq: 0, slot: 1 }, slot, VALID);
-  }
-
-  /** An installation that is cut off while it writes its note, the very first thing it does, leaves the rest of a note that names no copy; so does going
-   *  back, which erases the note as the very last thing. The original software runs then and changes its own data, so no copy fits any more. This takes the
-   *  rest away, and a new copy can be made. Only if everything shows that it is one of these two moments: the original program starts, and there is
-   *  no trace of ours, neither its program (or the rest of one) nor its settings. A complete note is never touched. */
-  async clearReceipt() {
-    const no = t => { throw new Error(`The note on the frame cannot be removed: ${t}. ${HELP} Nothing was changed.`); };
-    if (!this.receiptDamaged) no(this.receipt ? 'it is complete, and it names the copy that belongs to this frame' : 'there is none');
-    if (this.layout !== 'stock') no('the memory of the frame is not divided like the original');
-    const now = await this.proven({ own: true }), other = await this.program(1 - now.slot);
-    if (now.program.project !== STOCK_PROJECT) no('the program that starts is not the original one');
-    if (!isBlank(await this.read(CFG, CFG_SIZE))) no('there are settings of our software on the frame');
-    if (other ? other.project === OUR_PROJECT : await this.sum(SLOTS[1 - now.slot], SLOT_SIZE) !== md5(blank(SLOT_SIZE))) no(`the other half of the memory holds ${other ? 'our program' : 'the rest of a program'}`);
-    this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, blank(SECTOR)); this.zones = [];
-    this.changed = false; await this.identify();                               // now it is as if nothing had been begun
-  }
-
-  /** Start the software and release the port. Registers are only touched on a frame that was recognised. -> was it told to start? */
+  /** Let the frame start, and release the port. -> was it told to start? */
   async finish() {
-    let ok = true;
-    if (this.mac) try { await this.loader.writeReg(0x600080F4, 0, 1); } catch { /* clears "always start the loader", normally not set */ }
-    try { this.transport.restarted = null; await this.transport.setDTR(false); await this.transport.setRTS(true); await sleep(100); await this.transport.setRTS(false); await sleep(50); } catch { ok = false; /* unplugged */ }
-    try { await this.transport.disconnect(); } catch { /* unplugged */ }
-    return ok;
+    const t = this.transport; if (!t) return !this.waiting; let told = !this.waiting; this.transport = this.running = null; const dog = await this._unleash();
+    if (this.waiting) try {
+      if (this.mac) try { await this.loader.writeReg(0x600080F4, 0, 1); } catch { /* clears "always start the loader", normally not set */ }
+      // The watchdog goes off last of all. ESP-IDF sets it anew in the loader and switches it off before a program begins (bootloader_config_wdt, init_disable_rtc_wdt), but both can be left out, and nobody knows how the original software was built
+      if (dog) await this._off();
+      t.restarted = null; await t.setDTR(false); await t.setRTS(true); await sleep(100); await t.setRTS(false); await sleep(50); told = true; this.waiting = false;
+    } catch { if (dog) await this._on(); /* unplugged; or only the lines of the port fail, and then nothing else would end its stay */ }
+    try { await t.disconnect(); } catch { /* unplugged */ }
+    return told;
   }
+  /** The timer ends. -> was the watchdog set here? */
+  async _unleash() { const was = !!this.timer; clearInterval(this.timer); this.timer = undefined; await this.feeding; return was; }
+  /** Release the port, and nothing else: no line is touched. A frame that open({}) has found in its loader stays there. Somebody else's job may have left it so, and only that one knows what comes next. Its 12 minutes begin anew. */
+  async leave() { const t = this.transport; this.transport = this.running = null; if (await this._unleash() && this.waiting) await this._feed(); try { await t?.disconnect(); } catch { /* unplugged */ } }
 }
