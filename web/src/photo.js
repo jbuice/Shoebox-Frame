@@ -34,10 +34,11 @@ const decode = (blob, options) => alone(() => createImageBitmap(blob, options), 
 /** Memory that is not used any more is given back whenever the browser gets round to it, perhaps after the next photo has taken its own. Big pieces go at once. */
 const release = a => { try { a.buffer.transfer(0); } catch { /* older browsers cannot do that */ } };
 
+const UNREAD = 'This cannot be read. If it is a folder, open it and add the photos in it. If it is a photo in your cloud, let it be downloaded first.';
 /** Reads an image file. `jobs` runs slow work: jobs.heic(bytes), jobs.faces(rgba, w, h). `list`: the photos it has to find room beside. */
 export async function loadPhoto(file, jobs, list) {
   if (file.size > LIMITS.bytes) throw new Error('This file is too big to be a photo.'); checkRoom(list, null, effort(file));
-  const bytes = new Uint8Array(await alone(() => file.arrayBuffer(), 60000, 'Reading this file took too long.')), kind = checkPicture(bytes); checkRoom(list, null, effort(file, kind));
+  const bytes = new Uint8Array(await alone(() => file.arrayBuffer().catch(e => { console.warn(e); throw new Error(UNREAD); }), 60000, 'Reading this file took too long.')), kind = checkPicture(bytes); checkRoom(list, null, effort(file, kind));
   const taken = takenDate(bytes, kind.exif) || Math.floor((file.lastModified || 0) / 1000); let src;
   if (kind.type === 'heic') {
     const p = await jobs.heic(bytes);

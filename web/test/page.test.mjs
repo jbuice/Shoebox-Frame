@@ -7,7 +7,7 @@ import { troubles, leftover, ghost, low, works, settled, knows, takes, clean, ev
 import { Line } from '../src/jobs.js';
 import { checkRoom, NoRoom, ROOM, turnOver } from '../src/photo.js';
 import { pack } from '../src/pixels.js';
-import { LIMITS } from '../src/sniff.js';
+import { LIMITS, checkPicture } from '../src/sniff.js';
 import { Tickets } from '../src/tickets.js';
 import { infoOf } from './helpers/frame.mjs';
 const MAC = '02:00:00:00:00:01', OTHER = '02:00:00:00:00:02', FW = ['1.2.0', '1.3.0', '1.4.0'];
@@ -106,4 +106,9 @@ test('the guide knows every message after which the owner has to decide somethin
   assert.deepEqual([...new Set(all)].filter(m => !quoted.some(q => like(q).test(put(m)))), []);
   const anchors = f => [...read(f).matchAll(/^#+ (.*)$/gm)].map(m => m[1].toLowerCase().replace(/[^\w -]/g, '').replace(/ /g, '-')), links = [...GUIDE.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1].split('#')); assert.ok(links.length > 10);
   for (const [file, at] of links) { assert.ok(!file || existsSync(new URL('docs/' + file, ROOT)), file); if (at) assert.ok(anchors('docs/' + (file || 'USER_GUIDE.md')).includes(at), `${file}#${at}`); }
+});
+test('a photo that is too big: the numbers in the message say why', () => {
+  const says = (w, h) => { const b = new Uint8Array(40); b.set([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); const v = new DataView(b.buffer); v.setUint32(16, w); v.setUint32(20, h); try { checkPicture(b); return ''; } catch (e) { return e.message; } };
+  assert.equal(says(8000, 8000), ''); assert.match(says(8001, 8000), /8001 × 8000, 64\.1 megapixels\)\. Up to 64 megapixels are possible/); assert.match(says(16000, 12000), /, 192 megapixels\)/);
+  assert.equal(says(20000, 100), ''); assert.match(says(20001, 100), /\(20001 × 100\)\. Up to 20000 pixels on each side are possible/);
 });

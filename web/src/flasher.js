@@ -112,7 +112,7 @@ export class Flasher {
     this.waiting = true; l.applyDetectedChip(await l.identifyChip());
     const other = why => { throw new Stop('not-a-frame', `This is not a PICPAK frame (${why}).`, 'Unplug it, and connect the frame.'); };
     if (l.chip.CHIP_NAME !== 'ESP32-C3') other(l.chip.CHIP_NAME);
-    // From here on it starts by itself if nobody comes back to it, whatever is on it and whatever goes wrong next. Only if the cable comes out in the first tenths of a second after the reset, before the chip has said anything, it waits until its button is pressed or its battery is empty
+    // From here on it starts by itself if nobody comes back to it, whatever is on it and whatever goes wrong next. Only if the cable comes out in the first tenths of a second after the reset, before the chip has said anything, it waits until it is plugged in again and told to start, or until its battery is empty: its button does nothing there
     const mac = this.seen = await this.readMac(); this.met?.(mac); await this._leash(); if ([expect, running?.mac].some(m => m && m !== mac)) throw new Stop('wrong-frame', `This is another frame (${mac}) than the one chosen before (${expect || running.mac}).`, 'Unplug it, and connect the right one.');
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader
     await l.flashSpiAttach(0); const size = await l.readFlashId() >>> 16 & 0xFF; if (size < 24 || size > 26) other('its memory is too small');
