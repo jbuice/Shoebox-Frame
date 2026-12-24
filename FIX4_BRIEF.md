@@ -67,3 +67,13 @@ Also: docs/INSTALL.md for strangers (what you need, step by step, how to undo, k
 pointing at a GitHub Release with both HTML files attached and at GitHub Pages if enabled, and a release checklist.
 Never put anyone's backup or frame-specific data in the repository. Astra's review judges this page as the main
 safety surface: a stranger with one frame and no help must not be able to brick it or lose the original.
+
+## AMENDMENT 2 (J.T., 2026-12-24 ~22:45 UTC): spare the test frame - it is a gift
+"Let's not torture test the frame currently plugged in, please. It's still a gift and I don't want to reduce its life."
+From now on, and in every later round, the real frame gets only a SHORT functional check per release: install or
+update once, send a few photos, one rotation, one sleep/wake, confirm settings and photos survive, restore the
+owner's photos. NO deliberate flash corruption, fault injection, endurance or repeated-write loops, power-cycle or
+reset loops, brown-out or cable-pull series, or long refresh runs on the hardware. All stress, fault and wear testing
+runs in the simulator (simflash / random lives) only. Keep a running count of flash erases per region done on the
+device and report it in the FIX report. If a finding truly cannot be closed without hardware stress, write it in
+docs/NEEDS_JT.md and ask; do not do it.
