@@ -93,6 +93,13 @@ const TESTS = {
     const a = new SimFrame(A, ourImage(A)); for (let i = 1; i < 4; i++) a.app.addPhoto(i); const t = await on([a]); await t.connect(); await t.software(); await t.page.click('#sw-check'); await t.page.waitForSelector('#sw-ours:not([hidden])', { timeout: 30000 }); await t.close();
     a.says = { update: 'trial' }; await t.page.click('#sw-update'); let n = await message(t, /not finished checking/, 60000); check(/not certain/.test(n), 'still checking: ' + n); a.app.info.update = 'confirmed'; n = await message(t, /Updated/, 12000); check(/^Updated\. The frame lists 3 photos, as before\.$/.test(n), 'the check has ended: ' + n);
   },
+  async 'S9 two frames are updated, and how the first one ended is told when it is back'(on) {
+    for (const [what, job] of [['looked at', async () => {}], ['updated, too', async t => { await t.page.click('#sw-update'); await message(t, /^Updated/, 60000); }]]) {
+      const [a, b] = [A, B].map(m => new SimFrame(m, ourImage(m))); for (let i = 0; i < 10; i++) { a.app.addPhoto(i); if (i < 3) b.app.addPhoto(i); } const t = await on([a, b], { present: [0] }); await t.connect(0); await t.ours();
+      a.after = app => { app.photos.length = 3; a.after = null; setTimeout(() => t.ctl.unplug(0), 20); }; await t.page.click('#sw-update'); await message(t, /not been seen again/, 60000); await t.close(); await t.ctl.plug(1); await t.connect(1); await t.ours(); await job(t); await t.ctl.unplug(1); await t.page.waitForTimeout(300); await t.close();
+      await t.ctl.plug(0); await connected(t); const n = await message(t, /frame lists/, 8000); check(/lists 3 photos, but it was 10 before/.test(n) && await isBad(t), `the cable came out when the first one started. Meanwhile another one with 3 photos was ${what}: ${n || 'nothing is said'}`); await t.browser.close();
+    }
+  },
   async 'S9 the list is cleared while a slow frame is asked'(on) {
     const a = frameOf(A), t = await on([a]); await t.connect();
     for (const [what, sel] of [['"Clear list"', '#clear-queue'], ['"Remove"', '#queue .item .row button:last-child']]) {

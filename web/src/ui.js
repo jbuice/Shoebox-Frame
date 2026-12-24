@@ -324,8 +324,7 @@ async function attach(port, { quiet = false, expect = reserved } = {}) {
 }
 function lost(link) { if (frame.link !== link) return; frame.link = frame.client = null; photos = []; askEnd?.(); showStatus(); refreshGallery(); if (!flashing) tell(new Gone()); }
 let failure = null;       // why the last attempt to connect did not work
-let previous = null;      // what the frame said about itself right before the last job with its loader; null: it did not run our software
-async function drop() { const l = frame.link; if (flashing) previous = frame.client && frame.info; frame.link = frame.client = null; photos = []; askEnd?.(); showStatus(); showNotice(); refreshGallery(); if (l) await l.close(); }
+async function drop() { const l = frame.link; frame.link = frame.client = null; photos = []; askEnd?.(); showStatus(); showNotice(); refreshGallery(); if (l) await l.close(); }
 let clicks = 0;           // that want a frame. Before the list is opened the page may try for some seconds by itself; if there was another click meanwhile, only the last one opens it
 /** Ask for the frame in the browser's own list. Must follow a click. */
 async function choosePort(more = '') {
@@ -436,7 +435,7 @@ let copy = null;      // a copy that was saved, read back from the disk and foun
 const fileName = c => `picpak-original-${c.mac.replace(/:/g, '')}-${c.sha256.slice(0, 16)}.bin`;
 let restarting = false;   // our software is starting again after a job: nothing is offered until it is connected
 let parked = false;       // the last frame that was in its loader could not be told to start
-let undecided = null;     // { mac, want, good }: an installation or update of which it is not known yet how it ended
+const undecided = new Map();      // address -> { want, good, was }: an installation or update of which it is not known yet how it ended
 /** torn: the damaged rest of a note about an installation is on it, see "Remove the damaged note" */
 const facts = f => ({ mac: f.mac, kind: f.kind, receipt: f.receipt, torn: !!f.receiptDamaged, fixable: !!f.canClearReceipt, gaveUp: !!f.receipt && f.gaveUp });
 const forget = () => { found = held = fresh = copy = null; $('#sw-two').checked = false; };
@@ -463,6 +462,7 @@ async function drawn(step) {
 /** Run one job with a frame in its loader. `expect`: the address it must have; any other frame is let go. Afterwards the frame
  *  starts again, except between the steps of an installation. */
 async function withLoader(first, expect, job, failed = '') {
+  while (restarting) await sleep(200);      // the frame starts again after the last job, and how that ends is to be told first
   if (!serial) throw new Error('Please open this page in Chrome or Edge.'); if (sending) throw new Error('Please wait until the photos are sent.');
   // The page may be trying the very same frame by itself, because it has just been plugged in. Both at once reach nothing.
   clicks++; const attached = async () => { if (connecting) { $('#sw-state').textContent = 'Connecting…'; await connecting.catch(() => {}); } }; await attached();
@@ -483,7 +483,7 @@ async function withLoader(first, expect, job, failed = '') {
     }
     await job(f, step, progress); ok = true;
   } catch (e) { error = e; }
-  if (f?.changed) { undecided = null; if (f.kind !== 'ours' && f.mac === frame.mac) unsent(); }
+  if (f?.changed) { undecided.delete(f.mac); if (f.kind !== 'ours' && f.mac === frame.mac) unsent(); }
   if (f?.kind === 'stock' && f.mac && !f.changed && port.readable) { held = f; found = facts(f); } else { const told = await f?.finish().catch(() => false); parked = !!f?.seen && told === false; if (f?.seen && !parked && f.kind !== 'ours') waiting.set(f.seen, false); if (!ok) forget(); }      // our software has to answer first, the original one cannot
   flashing = false; atWork = null; box.hidden = true; controls.forEach(b => { b.disabled = false; b.inert = false; }); showStatus();
   if (!error) return true;
@@ -513,10 +513,10 @@ async function reconnect(mac, first, want) {
   } finally { restarting = false; reserved = null; showSoftware(); }
 }
 /** Say how an installation or update has ended. That the new version runs and has proved itself is all that is known then. What the frame complains about comes with
- *  it, as with every message. Of its photos only one thing is known: how many it lists. That is compared with before, and nothing is promised. */
-function outcome(how, mac, want, good, more = '') {
-  undecided = how === 'gone' || how === 'trial' ? { mac, want, good } : null;
-  const f = called(mac), i = frame.info, was = previous, counted = how !== 'gone' && !!was && works(was) && works(i), same = !counted || was.photos === i.photos;
+ *  it, as with every message. Of its photos only one thing is known: how many it lists. That is compared with what it said right before (`was`), and nothing is promised. */
+function outcome(how, mac, want, good, was, more = '') {
+  if (how === 'gone' || how === 'trial') undecided.set(mac, { want, good, was }); else undecided.delete(mac);
+  const f = called(mac), i = frame.info, counted = how !== 'gone' && !!was && works(was) && works(i), same = !counted || was.photos === i.photos;
   const text = { ok: () => (same && !troubles(i).length ? good + more : `The new software runs on the frame ${f}.`), back: () => `The new version did not work on the frame ${f}, so it went back to the software it had before.`,
     safe: () => `The new software does not work properly on the frame ${f}.`, trial: () => `Everything was written to the frame ${f}. Leave it plugged in: until the check has ended, it is not certain that the new version stays.`,
     gone: () => (failure instanceof BadAnswer ? `Everything was written, but the new version has not been seen working on the frame ${f}. ${plain(failure)}`
@@ -524,7 +524,7 @@ function outcome(how, mac, want, good, more = '') {
   if (how === 'gone') notice('', false, text, mac); else notice(text + (counted ? ` The frame lists ${plural(i.photos, 'photo')}, ${same ? 'as before.' : `but it was ${was.photos} before. Please look at the page "On the frame".`}` : ''), how !== 'ok' || !same);
 }
 /** What was not known then is told as soon as the frame says it: it may have needed longer, or was connected again by hand. */
-function decide(i) { const u = undecided; if (u?.mac !== i.mac || restarting) return; const how = ended(i, u.want); if (how !== 'trial') outcome(how, u.mac, u.want, u.good); }
+function decide(i) { const u = undecided.get(i.mac); if (!u || restarting) return; const how = ended(i, u.want); if (how !== 'trial') outcome(how, i.mac, u.want, u.good, u.was); }
 const portOf = () => held?.port || frame.link?.port;
 
 $('#sw-check').onclick = guard(async () => {
@@ -572,13 +572,13 @@ $('#sw-install').onclick = guard(async () => {
   const f = held, c = copy; if (!f || !c || c.mac !== f.mac || !$('#sw-two').checked) return;
   if (!await askFor(() => held === f && copy === c && f, 'Install the new software?', `This is about the frame ${called(f.mac)}. Photos that are on it now will be gone. Its original software stays as a fallback until the new one has started properly. It takes about a minute.`, 'Install')) return;
   const port = f.port, mac = f.mac; let want;
-  if (await withLoader('Installing…', mac, async (x, step, progress) => { want = await x.install(c.image, progress); }, 'The frame starts with its original software. Check it again to repeat the installation; your copy stays valid.')) { forget(); outcome(await reconnect(mac, port, want), mac, want, 'Installed.', ' The frame now draws its welcome page, which takes about 20 seconds.'); }
+  if (await withLoader('Installing…', mac, async (x, step, progress) => { want = await x.install(c.image, progress); }, 'The frame starts with its original software. Check it again to repeat the installation; your copy stays valid.')) { forget(); outcome(await reconnect(mac, port, want), mac, want, 'Installed.', null, ' The frame now draws its welcome page, which takes about 20 seconds.'); }
 });
 $('#sw-update').onclick = guard(async () => {
   const mac = found?.mac; if (!mac) return;
   const c = frame.client; if (!c || frame.info.mac !== mac) throw new Error(`Please connect the frame ${called(mac)} first: it has to say which of its programs is running. Press its button once and click "Connect frame".`);
   const i = await sure(c), running = { slot: Number(i.partition.slice(-1)), build: i.build, confirmed: i.update === 'confirmed' }, port = portOf(); let used = port, want;
-  if (await withLoader('Updating…', mac, async (f, step, progress) => { used = f.port; want = await f.update(progress, running); }, 'The frame starts with the version it had. Please try again.')) { forget(); outcome(await reconnect(mac, used, want), mac, want, 'Updated.'); }
+  if (await withLoader('Updating…', mac, async (f, step, progress) => { used = f.port; want = await f.update(progress, running); }, 'The frame starts with the version it had. Please try again.')) { forget(); outcome(await reconnect(mac, used, want), mac, want, 'Updated.', i); }
 });
 $('#sw-restore').onchange = guard(async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return; const image = await readFile(file), { mac } = await verifyCopy(image, null);

@@ -2,7 +2,7 @@
 // The owner clicks something at a moment that nobody has thought of (second review of round 3): clicks.mjs [name...]
 import { check, log } from './common.mjs';
 import { A, B, bin, frameOf, run } from './frames.mjs';
-import { SimFrame, ourImage, plugIn } from '../helpers/frame.mjs';
+import { SimFrame, installed, ourImage, plugIn } from '../helpers/frame.mjs';
 import { start, stockImage } from '../helpers/sim.mjs';
 const said = (t, re, ms = 60000) => t.wait(s => { const n = document.querySelector('#notice'); return !n.hidden && new RegExp(s).test(n.textContent); }, re.source, ms);
 const open = (t, id) => t.page.evaluate(id => document.querySelector(id).open, id);
@@ -129,6 +129,11 @@ const TESTS = {
       await page.click(job); await said(t, /cannot be reached|disconnected/); await t.busy(); const n = await t.notice(); f.command = command; f.boot(); await t.ctl.plug(0); await t.wait(() => /photo/.test(document.querySelector('#status-text').textContent)); await page.waitForTimeout(6000);      // it had lost its power, and starts when it is plugged in
       check(!/cannot be reached|waiting for the computer/.test(await t.notice()) && !await t.left(), `the cable came out ${what}: ${n} -> connected again: ${await t.notice() || 'no message'}`); await t.close();
     }
+  },
+  async 'going back is chosen while the new software starts'(on) {
+    const copy = stockImage({ mac: A }), f = installed(A, copy, 3), t = await on([f]), { page } = t, seen = new Set(); let until = Infinity; await t.connect(); await t.ours(); f.after = app => { app.lose = () => Date.now() < until; }; await page.click('#sw-update'); await t.wait(() => /starting again/.test(document.querySelector('#sw-state').textContent));      // it takes its time
+    await t.back(copy); until = Date.now() + 8000; page.waitForSelector('#help[open]').then(() => page.click('#help-go')).catch(() => {}); await said(t, /original software again/); check(f.running.project === 'PicPak' && !f.loader, await t.notice()); await t.ctl.unplug(0);
+    for (let i = 0; i < 60; i++) { seen.add(await t.notice()); await page.waitForTimeout(250); } check(![...seen].some(n => /not certain|new version/.test(n)), 'and nothing more is said about the update: ' + [...seen].filter(Boolean).join(' -> '));
   },
   async 'another frame connects while the list is open, and it draws'(on) {
     const a = frameOf(A, {}, 2), t = await on([a, new SimFrame(B, stockImage({ mac: B }))], { granted: [0], present: [1] }), { page } = t; await page.evaluate(m => localStorage.setItem('picpak.frames', m), A); a.app.holds = true; a.app.draw(1);
