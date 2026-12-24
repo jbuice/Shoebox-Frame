@@ -30,9 +30,9 @@ export async function hold(client, { seconds = 30, ms = 100000, busy = () => {} 
 /** Lets go of a frame that was held, and does not mind if that does not work: it ends by itself. */
 export async function release(client) { try { if (client.version >= HOLDS) await client.loader(0); } catch { /* it ends by itself */ } }
 
-/** What a frame says after an installation or an update. want: what these have returned. 'ok': the new program works and stays. 'trial': it has not decided yet. 'back': it did not prove itself, and the program from
+/** What a frame says after an installation or an update. want: what these have returned; without it any program of ours will do. 'ok': the new program works and stays. 'trial': it has not decided yet. 'back': it did not prove itself, and the program from
  *  before runs again. 'safe': it has crashed several times. */
-export const became = (i, want) => (i.safe_mode ? 'safe' : +i.partition.slice(-1) !== want.slot || i.build !== want.build ? 'back' : i.update === 'confirmed' ? 'ok' : 'trial');
+export const became = (i, want) => (i.safe_mode ? 'safe' : want && (+i.partition.slice(-1) !== want.slot || i.build !== want.build) ? 'back' : i.update === 'confirmed' ? 'ok' : 'trial');
 /** Waits for the frame after a job. ports: async () => the ports that may be opened. mac: the frame, any other one is let go. -> { how: see became(), or 'silent': it has said nothing; link, client, info }. Unless how is
  *  'silent' the connection is open, and belongs to the caller. */
 export async function comesBack(ports, { mac, want, ms = 60000 }) {
