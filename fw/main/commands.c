@@ -122,10 +122,10 @@ static void cmd_info(void)
     // store "new": a first list of photos is about to be begun. settings_ok false: nobody knows the settings, so what they say is left out below
     add(",\"store\":\"%s\",\"erasing\":%u,\"settings_ok\":%s,\"settings_gen\":%lu,\"update\":\"%s\"", store_works() ? "ok" : store_is_new() ? "new" : "error", g_store.to_scrub,
         settings_loaded() ? "true" : "false", (unsigned long)settings_generation(), U[guard_version()]);
-    // lost: the photo list is damaged beyond doubt, only "delete all" helps. foreign: slots with bytes that belong to no photo in the list. blocked: the photo that
-    // keeps the round open because it cannot be read. stuck: drawings in a row that the panel did not end
-    add(",\"lost\":%s,\"foreign\":%d,\"blocked\":%lu,\"stuck\":%u", store_lost() ? "true" : "false", st_foreign(&g_store), (unsigned long)st_blocked(&g_store),
-        show_stuck(&g_store.glass));
+    // lost: the photo list is damaged beyond doubt, only "delete all" helps. foreign: slots with bytes that belong to no photo in the list. unreadable: photos whose
+    // picture could not be read when it was their turn. blocked: the one of them that keeps the round open. stuck: drawings in a row that the panel did not end
+    add(",\"lost\":%s,\"foreign\":%d,\"unreadable\":%d,\"blocked\":%lu,\"stuck\":%u", store_lost() ? "true" : "false", st_foreign(&g_store), st_unreadable(&g_store),
+        (unsigned long)st_blocked(&g_store), show_stuck(&g_store.glass));
     add(",\"held\":%lu,\"other\":\"%s\"", (unsigned long)app_held(), other_half());
     if (BENCH) add(",\"bench\":true");
     add(",\"shown\":%lu,\"pending\":%lu,\"busy\":%s", (unsigned long)g_store.glass.shown, (unsigned long)app_pending(),
