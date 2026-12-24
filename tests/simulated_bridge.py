@@ -17,6 +17,7 @@ if os.environ.get("UPRIGHT"):
     p = pp_session.connect(); [p.upload(os.urandom(30000), "for side " + n, orientation=int(n)) for n in os.environ["UPRIGHT"].split(",")]; p.close(); time.time, time.sleep = simboard._real
 s = simboard.Serial(); s.timeout = 0; out = threading.Lock()
 simboard.pause(40)                                       # it was plugged in a while ago: its welcome page is on the screen
+simboard.count()
 def say(**k):
     with out: sys.stdout.write(json.dumps(k) + "\n"); sys.stdout.flush()
 def clock():

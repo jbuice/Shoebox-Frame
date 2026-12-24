@@ -6,6 +6,7 @@
 //   r a b  read from port b, up to a microseconds until something comes          l a b  DTR, RTS                   f a b   b bytes of the flash from a
 //   k a b  the button: down in a microseconds for b                            c a b  cable: 0 out, 1 computer, 2 hub, 3 charger, from now on
 //   x a b  in a microseconds this waking period ends like b (END_* in world.h: 5 = the battery is out for a moment)
+//   e a b  how often each of b sectors from number a on has been erased (u32 each). The value: how often the panel has begun to draw. tests/erases.py
 // With WORLD=FILE in the environment the frame is left in FILE at the end. If FILE is there already, that frame goes on, and it has just been given this program. SAID=FILE: the last INFO of the version before,
 // as the page has it when it installs an update: then it has got the installer's note as well.
 // With the real loader (loader.h) it is what the loader finds in the flash that goes on: after a reset, with START=power after a power cut, with START=chosen right after the loader has chosen. Exit code 3:
@@ -42,6 +43,7 @@ static bool any(void)                 // what does not depend on whether the fra
     case 'f': done(0, W->flash + Q->a, Q->b); return true;
     case 'k': press(W->now + Q->a, Q->b); done(0, NULL, 0); return true;
     case 'c': W->cables = 0; if (Q->a) plug(W->now, UINT64_MAX, (int)Q->a); done(0, NULL, 0); return true;
+    case 'e': { uint32_t d = W->sleeping ? 0 : W->draws; for (int i = 0; i < W->starts; i++) d += W->start[i].draws; done(d, W->wear + Q->a, 4 * Q->b); return true; }
     case 'x': W->strike[0].at = W->now + Q->a; W->strike[0].end = (int)Q->b; W->strikes = Q->b ? 1 : 0; done(0, NULL, 0); return true;
     }
     return false;

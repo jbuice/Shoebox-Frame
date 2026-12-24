@@ -35,9 +35,14 @@ here["Frame"].ppflash = ppflash
 sys.argv = ["device.py"] + args
 print("SIMULATED BOARD, no hardware")
 # a frame that somebody uses: not the settings that a new one has, on which a test could rely without knowing
-p = here["pp_session"].connect(); p.wait_idle(120); p.settings(interval=7200, daily_at=1111, shuffle=1, battery_mark=0, name="Oma"); p.close()
+p = here["pp_session"].connect(); p.wait_idle(120); p.settings(interval=7200, daily_at=1111, shuffle=1, battery_mark=0, name="Oma")
+def settle(p):                                           # until nothing is left to erase
+    while p.info()["erasing"]: time.sleep(1)
+if "WEAR" in os.environ: p.clear(); settle(p)            # like the real test frame: each place for a photo has been erased before, so "delete all" does not do that again
+p.close(); simboard.count()
 rc = 0
 try: here["main"]()
 except SystemExit as e: rc = e.code or 0; print(e.code if isinstance(e.code, str) else "", end="")
+if "WEAR" in os.environ: p = here["pp_session"].connect(); settle(p); p.close()          # what a part leaves to be done counts as well
 simboard.stop()
 sys.exit(1 if rc else 0)

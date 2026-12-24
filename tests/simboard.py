@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """The whole firmware on the simulated board (fw/test/board/serve.c) as a frame at a serial port, for simulated.py, simulated_bridge.py and test_owner.py.
-MAIN=FOLDER: the sources of another version of the firmware. WORLD=FILE: the frame is kept there from one run to the next."""
-import os, signal, struct, subprocess, sys, tempfile, threading, time, types
+MAIN=FOLDER: the sources of another version of the firmware. WORLD=FILE: the frame is kept there from one run to the next. WEAR=FILE: see count()."""
+import atexit, json, os, signal, struct, subprocess, sys, tempfile, threading, time, types
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 _one = threading.Lock()                                  # one request at a time
 _real = time.time, time.sleep; _began = None
@@ -16,7 +16,7 @@ def start(release=False, verbose=False):
         check=True, stdout=2, env=dict(os.environ, STORY="serve.c"))
     _board = subprocess.Popen([program] + ["-v"] * verbose, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     return _tmp.name
-def stop(): time.time, time.sleep = _real; _board.stdin.close(); return _board.wait(20)
+def stop(): _wear(); time.time, time.sleep = _real; _board.stdin.close(); return _board.wait(20)
 def pretend():
     """from now on every program in this process finds the simulated frame instead of a real one, and waits in its time, which costs nothing"""
     global _began
@@ -38,6 +38,17 @@ def ask(op, a=0, b=0, data=b""):
         if len(h) < 16: raise SystemExit("the simulated board has stopped")
         now, value, n = struct.unpack("<QII", h)
         return value, _board.stdout.read(n)
+
+_wear = lambda: None
+def count(since=None):
+    """from now on (0: from the beginning): WEAR=FILE gets at the end how often each sector has been erased, and last how often the panel has drawn (tests/erases.py)"""
+    global _wear
+    if "WEAR" not in os.environ: return
+    look = lambda: (lambda n, b: struct.unpack("<4096I", b) + (n,))(*ask("e", 0, 4096)); was = look() if since is None else [0] * 4097
+    def _wear():
+        atexit.unregister(_wear)
+        with open(os.environ["WEAR"], "w") as f: json.dump([b - a for a, b in zip(was, look())], f)
+    atexit.register(_wear)
 
 def pause(s):
     while s > 0: ask("s", int(min(s, 4000) * 1e6)); s -= 4000
