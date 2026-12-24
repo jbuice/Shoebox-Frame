@@ -405,7 +405,7 @@ $('#connect').onclick = guard(connect);
 // By itself only a page that somebody looks at: behind another one it may be the installer that works with the frame.
 serial?.addEventListener('connect', async e => { await sleep(400); if (!flashing && !document.hidden) attach(e.target, { quiet: true }); });
 serial?.getPorts().then(p => { if (p.length === 1) attach(p[0], { quiet: true }); });
-/** What the gallery and the marks follow from. shows: what they were made from last (read() below). If the frame says something else, whoever has asked it, they are made anew. */
+/** What the gallery and the marks follow from. shows: what they were made from last (read() below), null: they are not complete. If the frame says something else, whoever has asked it, they are made anew. */
 let shows = ''; const seen = i => [i.shown, i.photos, i.busy, i.pending, i.store, i.lost, i.replacing, i.unreadable, i.damaged, i.blocked, i.records, !i.erasing, !i.foreign].join();
 setInterval(async () => {
   const c = frame.client; if (!c || sending || flashing || document.hidden) return;
@@ -413,7 +413,7 @@ setInterval(async () => {
 }, 5000);
 
 // ---------- photos on the frame ----------
-let run = 0, unread = false;      // unread: the last time it did not work
+let run = 0, unread = false;      // unread: the last time it did not work. Then the next answer of the frame begins it again
 /** What is on the frame, asked anew: the cards, the marks in our own list, and then the pictures. A later call ends an earlier one. -> as soon as cards and marks are right */
 async function read(mine) {
   const c = frame.client, me = ++run, box = $('#gallery'), old = () => me !== run || frame.client !== c, say = t => { photos = []; box.replaceChildren(para(t)); }; shows = c && frame.sure ? seen(frame.info) : '';
@@ -433,7 +433,7 @@ async function read(mine) {
       if (p.state === state && p.frame === picture) setState(p, y ? 'sent' : y === null ? 'unknown' : 'ready');
     }
     if (shown) paintAll(c, list, old);
-  } catch (e) { if (old()) return; unread = true; throw e; }
+  } catch (e) { if (old()) return; unread = true; shows = null; throw e; }
 }
 /** The same when nobody waits for it. */
 function refresh() { const c = frame.client; read().catch(e => { if (frame.client === c) tell(e); }); }
@@ -444,7 +444,7 @@ async function paintAll(c, list, old) {
       if (!have && frame.info.blocked !== p.id) { const s = p.card.querySelector('.state'); s.className = 'state bad'; s.textContent = 'This photo is damaged. Delete it and send it again.'; }
     }
     if (unread) { unread = false; worked(); }
-  } catch (e) { if (!old()) { unread = true; tell(e); } }
+  } catch (e) { if (!old()) { unread = true; shows = null; tell(e); } }
 }
 /** The picture of a photo on the frame, or null if it is damaged there: also the second time it did not come out as it was stored. One that was sent from here, or
  *  read before, is good enough to look at, unless the frame says that it cannot read some. `now`: it must have been there on this connection, and a damaged one is tried again. */

@@ -121,6 +121,13 @@ const TESTS = {
     // it can be read again
     f.app.photos[0].dead = true; Object.assign(f.app.info, { blocked: f.app.photos[0].id, unreadable: 1 }); check(await until(async () => (await cards())[0]?.bad), 'another one: ' + (await cards())[0].text); f.app.photos[0].dead = false; Object.assign(f.app.info, { blocked: 0, unreadable: 0 }); check(await until(async () => !(await cards())[0]?.bad && !await t.notice()), 'and it can be read again: ' + ((await cards())[0].text || 'nothing on its card'));
   },
+  async 'the answer with the list, or with a picture, gets lost: it is asked for again without a click'(on) {
+    for (const [what, type] of [['the list', LIST], ['a picture', 0x21]]) {
+      const f = frameOf(A, {}, 3), t = await on([f]); await t.connect(); await t.quiet(300); let n = 0; f.app.lose = (q, when) => when === 'out' && q.type === type && ++n <= 2; await t.tab('frame'); const said = await t.message(/not answer/, 9000);      // twice: then the page gives up
+      check(/not answer/.test(said), `${what} does not come: ${said}`); const there = () => t.page.$$eval('#gallery canvas', l => l.filter(c => c.getContext('2d').getImageData(200, 150, 1, 1).data[3]).length);
+      check(await until(async () => await there() === 3, 12000), `then the frame answers again, and the page shows its photos, with their pictures: ${await there()}`); check(await until(async () => !await t.notice()), 'and has nothing to complain about: ' + (await t.notice() || 'no message')); await t.browser.close();
+    }
+  },
   async 'the list of photos is lost: first what helps, and "Delete all" after that'(on) {
     const f = frameOf(A, { store: 'error', lost: true }, 3), t = await on([f]); await t.page.click('#connect'); await t.choose(); const n = await t.message(/list of photos/), where = ['Nothing is deleted', 'Unplug it, wait a minute', 'press its button', 'connect it again', 'Only if this message is still there', '"Delete all"', 'Everything in its photo memory is erased'].map(x => n.indexOf(x)); check(where.every((x, k) => x > (where[k - 1] ?? 0)) && await t.isBad(), n);
     await t.tab('frame'); check(await t.page.isEnabled('#clear') && /damaged or cannot be read now/.test(await t.text('#gallery')), 'the way out is there: ' + await t.text('#gallery')); await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); const q = await t.text('#ask p'); check(/Have you unplugged the frame, waited a minute/.test(q) && /send your photos again/.test(q) && /cannot be undone/.test(q), 'the question: ' + q); await t.page.click('#ask [value=no]');
