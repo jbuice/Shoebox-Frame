@@ -50,7 +50,9 @@ const AREAS = [[0x9000, 'its start program or table'], [0x49000, 'its settings']
 function written(out) {
   const all = Buffer.concat(out), sums = {}; for (let i = 0; (i = all.indexOf(0xC0, i)) >= 0;) {
     const end = all.indexOf(0xC0, i + 1); if (end < 0) break; if (all[i + 1] !== 0 || end - i < 9) { i = end; continue; }
-    const p = []; for (let k = i + 1; k < end && p.length < 24; k++) p.push(all[k] === 0xDB ? (all[++k] === 0xDC ? 0xC0 : 0xDB) : all[k]); const b = Buffer.from(p), op = b[1]; i = end + 1; if (READS.includes(op) || op === 0x11 || op === 0x12) continue;
+    // What is said to Shoebox itself went out here, too, and a number in it can look like the beginning of a command (one run in 256). But a command says how long it is, and the loader takes no other
+    const p = []; for (let k = i + 1; k < end; k++) p.push(all[k] === 0xDB ? (all[++k] === 0xDC ? 0xC0 : 0xDB) : all[k]); const b = Buffer.from(p), op = b[1]; if (b.length < 8 || b.readUInt16LE(2) !== b.length - 8) { i = end; continue; }
+    i = end + 1; if (READS.includes(op) || op === 0x11 || op === 0x12) continue;
     if (op !== 0x10) { sums[`unknown command ${op.toString(16)}`] = 1; continue; } const size = b.readUInt32LE(8), from = b.readUInt32LE(20); for (let o = from; o < from + size; o += 4096) { const [, name] = AREAS.find(([e]) => o < e) || [0, 'beyond its memory']; sums[name] = (sums[name] || 0) + 4096; }
   } return sums;
 }
