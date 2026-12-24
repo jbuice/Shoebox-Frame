@@ -447,14 +447,37 @@ static void looks(int part)
     SAID("  the button cannot be switched on, no automatic change: %s\n", part ? "whoever holds the button down until the light comes on gets the next photo" : "it answers a computer within an hour");
 }
 
+// Neither of the two can be switched on, and the last watchdog starts the chip every minute. The cable is in, with a hub without power at its other end, or a computer that is switched off: that looks like a
+// computer, but it is no reason to wait for one each time. Whoever connects a real one holds the button until the light comes on, as without a cable
+static void each_minute(int part)
+{
+    static const char *const WHAT[] = { "without a cable", "at a hub without power", "at a hub without power, and the panel does not answer" };
+    begin(3, "interval=0"); W->most = 5900; W->arm_from = W->pin_from = 500 * SEC; W->arm_to = W->pin_to = 400 * DAY; if (part) plug(ALONE + 60 * SEC, DAY, HUB); if (part == 2) { W->dead_from = ALONE; W->dead_to = DAY; }
+    run(DAY); sound(); const sum_t s = sum(ALONE + 60 * SEC, DAY); char t[100]; snprintf(t, sizeof t, "neither timer nor button, %s", WHAT[part]); report(t, s); EXPECT(W->panel.asleep, "the look each minute wakes up the panel");
+    plug(DAY + 60 * SEC, DAY + 400 * SEC, COMPUTER); pressed = DAY + 100 * SEC; press(pressed, 61 * SEC); W->step = 0; computer = joined; run(DAY + HOUR); sound(); const int took = W->step < 1000 ? 999999 : W->step - 1000;
+    EXPECT(took < 66000, "the button is held for a minute, and that does not connect it to the computer"); EXPECT(s.starts > 1400 && s.awake < 50, "%d starts, awake for %.0f s a day", s.starts, s.awake);
+}
+
+// The page has taken the frame into the loader of the chip. There it holds the panel in its reset (flasher.js, _quiet), and that wakes up a panel that was asleep. Afterwards it has to be sent to sleep again, or it
+// stands by up to the next picture: without an automatic change that is for ever. The page starts the program again; or it goes away, and the watchdog that it has set does that
+static void to_loader(void) { load(); if (W->now < 1000 * SEC || W->step >= 1000) return; wait_idle(); const uint8_t s = 30; ask(0x61, &s, 1); W->step = 1000; hard_reset_now(); }
+static void visited(int part)
+{
+    begin(3, part < 2 ? "interval=0" : "interval=86400\ndaily_at=480"); computer = to_loader; W->left = part % 2; W->visit = (W->left ? 720 : 20) * SEC; plug(2990 * SEC, 3060 * SEC, COMPUTER); press(3000 * SEC, 200000);
+    run(HOUR + 1800 * SEC); sound(); EXPECT(W->step == 1000, "the frame did not answer"); const int n = pictures(0, W->now); int hours = 0;
+    for (int h = 1; h <= 48; h++) { EXPECT(W->sleeping, "awake at %d:30", h); hours += !W->panel.asleep; run(W->now + HOUR); sound(); }
+    EXPECT(!hours, "the panel stands by while the chip sleeps, for %d of 48 hours after a visit in the loader", hours); EXPECT(pictures(0, W->now) == n + (part < 2 ? 0 : 2), "%d pictures in two days", pictures(0, W->now) - n);
+    SAID("  %s, %s: the panel sleeps whenever the chip does\n", part < 2 ? "no automatic change" : "a change once a day", W->left ? "the page has left it in the loader, and the watchdog starts it" : "the page has had it in the loader");
+}
+
 // ---- S-C, P-A: how often it has crashed is not known. That is not "never" ----
 // Whenever the panel starts the supply breaks down, so far that the memory for deep sleep is lost. The number of crashes could only be in the settings, and just then they cannot be read, or take nothing
 static void uncounted(int part)
 {
-    computer = NULL; begin(3, "interval=3600"); W->dip = 2; W->dip_from = ALONE; W->dip_to = 2 * DAY;
+    computer = NULL; begin(3, "interval=3600"); W->dip = part < 3 ? 2 : 4; W->dip_from = ALONE; W->dip_to = 2 * DAY; const bool gone = part >= 3; part %= 3;
     if (part < 2) world_lie(ALONE + 60 * SEC, 2 * DAY, CFG_OFFSET, CFG_SIZE, part ? LIE_DEAD : LIE_BLANK); else world_lie(DAY + 500000, 2 * DAY, CFG_OFFSET + 0x1000, 0x1000, LIE_DEAD);      // 2: the press has just made it 3 crashes in a row, and now nobody can raise that
     W->most = 5900; press(DAY, 200000); press(2 * DAY + HOUR, 200000); run(4 * DAY); sound(); const sum_t a = sum(ALONE, DAY), b = sum(DAY, 2 * DAY);
-    report((const char *[]){ "brown-outs, and the settings look erased", "brown-outs, and the settings take nothing", "brown-outs, and one place of the settings answers nothing" }[part], a);
+    char t[80]; snprintf(t, sizeof t, "%s, and %s", gone ? "power failures" : "brown-outs", (const char *[]){ "the settings look erased", "the settings take nothing", "one place of the settings answers nothing" }[part]); report(t, a);
     EXPECT(a.starts < 250 && b.starts < 250 && a.awake < 300 && b.awake < 300, "%d and %d starts a day, awake for %.0f and %.0f s", a.starts, b.starts, a.awake, b.awake);
     EXPECT(pictures(3 * DAY, 4 * DAY) >= 23, "%d pictures on the second day after it", pictures(3 * DAY, 4 * DAY)); rounds_complete(3 * DAY, 3);
 }
@@ -555,5 +578,5 @@ static void unrecorded(int part)
 static const story_t STORY[] = {
     FAILS(deleted, 4, "but it was deleted"), TOLD(first, 4), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
     FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"), FAILS(just_ended, 9, "came again before all others"),
-    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 3, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), FAILS(hold, 36, "does not know LOADER") };
+    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 6, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), TOLD(each_minute, 3), TOLD(visited, 4), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

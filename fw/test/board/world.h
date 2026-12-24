@@ -69,7 +69,11 @@ typedef struct {
     int chance_in; uint64_t chance_at; uint32_t chance;    // one wrong bit wherever the next read after that time takes place: 1 in the settings, 2 in the photo index;
                                        // 3: a written bit of the index has changed for good, 4: the same in the settings
     uint64_t dip_from, dip_to; int dip;              // in this time the supply breaks down, 3 ms after the panel has been let out of its reset; dip = 1: the memory for
-                                                     // deep sleep survives that, 2: it does not, 3: it is no brown-out but a crash
+                                                     // deep sleep survives that, 2: it does not, 3: it is no brown-out but a crash, 4: nothing is left of the supply, so the
+                                                     // next start is a power-on. Several digits: one after the other, the last one first
+    int dips;                                        // the rest of them; the last digit is what has just happened
+    uint64_t visit; bool left;                       // a reset by the USB lines leads into the loader of the chip, for so long. There the page holds the panel in its reset (flasher.js,
+                                                     // _quiet). Then it starts the program; left: it has gone away, and the watchdog that it has set does that
     uint64_t unseen_from, unseen_to;                 // in this time the sleeping chip does not notice that the button is let go
     uint64_t misread_at; int misread;                // the first look at the loader's records after that time has this wrong bit in the state
     int ppm;                                         // so many millionths the slow clock, which counts the time asleep, runs faster than the crystal, which counts the time awake

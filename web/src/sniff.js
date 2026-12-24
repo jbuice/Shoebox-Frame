@@ -59,7 +59,9 @@ export function sniff(b) {
     size = animated ? sheet : size; return size && { type: 'webp', ...size, exif };
   }
   if (tag(b, 4) === 'ftyp') {
-    const n = Math.min(b.length, v.getUint32(0), 128); let ok = false; for (let o = 8; o + 4 <= n; o += 4) ok ||= o !== 12 && /^(hei[cxms]|hev[cxms]|mif1|msf1)$/.test(tag(b, o));
+    // AVIF comes in the same boxes, with a kind of picture in them that cannot be opened here, and most of those files say mif1 as well
+    const n = Math.min(b.length, v.getUint32(0), 128), brands = []; for (let o = 8; o + 4 <= n; o += 4) if (o !== 12) brands.push(tag(b, o));
+    const is = re => brands.some(t => re.test(t)), avif = /^avi[fs]$/, ok = !avif.test(brands[0]) && (is(/^(hei|hev)[cxms]$/) || (is(/^m[is]f1$/) && !is(avif)));
     const size = ok && heicSize(b); if (!size) return null;
     let exif = -1;                                        // the notes are stored somewhere in the file; look for their beginning, once
     for (let o = b.indexOf(0x45, 16); o >= 0 && o + 16 < b.length; o = b.indexOf(0x45, o + 1)) if (b[o + 1] === 0x78 && b[o + 2] === 0x69 && b[o + 3] === 0x66 && !b[o + 4] && !b[o + 5] && (b[o + 6] === 0x49 && b[o + 8] === 42 || b[o + 6] === 0x4D && b[o + 9] === 42)) { exif = o + 6; break; }

@@ -11,6 +11,7 @@
 
 // ---- the ledger ----
 typedef struct { settings_t s; uint8_t photos, crashes, none[2]; } view_t;         // what can be asked for and told
+#define LOST 0x80                                  // beside the crashes: the supply was gone, see the part "crashes". Nobody is told of it, so it is not in the ledger
 #define ASKS 256
 static view_t told, asked[ASKS];
 static int asks;
@@ -24,7 +25,7 @@ static __attribute__((noreturn, format(printf, 1, 2))) void broken(const char *f
     exit(1);
 }
 static bool same(const view_t *a, const view_t *b) { return !memcmp(a, b, sizeof *a); }
-static view_t view(void) { return (view_t){ .s = g_settings, .photos = (uint8_t)settings_photos(), .crashes = settings_crashes(build) }; }
+static view_t view(void) { return (view_t){ .s = g_settings, .photos = (uint8_t)settings_photos(), .crashes = settings_crashes(build) & (LOST - 1) }; }
 static bool tell(void)                             // the frame says what it knows. false: it says that it does not know
 {
     static const settings_t NOTHING;
@@ -732,14 +733,16 @@ static void years(void)
         if (first) { told = usual(PHOTOS_NONE_YET, 0); uint8_t c[144]; content_of(c, &told); for (int s = 0; s < 3; s++) copy_of(chip[s], 1, c); note_of(chip[NOTE], 1, 255, 255, 0, 1, &told.s); }
         sim_errors = 0;
         if (!start(RESTARTS)) broken("a healthy version is not kept");
-        long worn = 0;
         for (int i = 0; i < 30; i++) {
-            if (i == 2) worn = wear[0] + wear[1] + wear[2];
+            const long worn = wear[0] + wear[1] + wear[2];
             woken = i % 3 ? WAKE_TIMER : WAKE_RESET; why = i % 3 ? ESP_RST_DEEPSLEEP : ESP_RST_POWERON;
             if (!start(i % 3 ? WAKES : POWER_ON) || !first_known || !settings_loaded()) broken("start %d: the settings are not known at the first question", i);
+            if (i % 3) guard_healthy();            // (so does main.c when it wakes up)
+            // The battery has been put in: that is noted, and with the first wake-up the note goes. Two sectors each time. Nothing else costs anything
+            const long costs = wear[0] + wear[1] + wear[2] - worn;
+            if (i > 1 && costs != (i % 3 < 2 ? 2 : 0)) broken("start %d costs %ld erasures", i, costs);
         }
         if (sim_errors) broken("%ld lines in the log say that something is wrong", sim_errors);
-        if (wear[0] + wear[1] + wear[2] != worn) broken("starting costs erasures");
     }
 }
 
@@ -915,7 +918,7 @@ typedef struct {
     struct { int s, bit; } weak[4];
     uint32_t gen;                                  // the generation that the frame has said last
     uint8_t weaks, hurt, least, chosen;            // of the choices 0, 1, 2 of the owner: what the frame has said last, and what he has asked for last
-    uint8_t untold, none[3];                       // the entry of the older version was still there, as it was, when a start began, and since then the frame has not said anything
+    uint8_t untold, none[3];                       // the entry of the older version was still there, as it was, and no two copies of this one, when a start began, and since then the frame has not said anything
 } day_t;
 enum { DAYS = 300000, S4S = 30000 };
 static struct { day_t is; int from, depth; char how[sizeof at_what]; } *D;
@@ -937,7 +940,7 @@ static void not_older(void)
     for (int i = 0; i <= now.chosen; i++) { const view_t v = number(20 + i); if (!memcmp(&v.s, &g_settings, sizeof v.s)) n = i; }
     if (n < 0) broken("\"%s\" is in force, and nobody has chosen that since the confirmation", g_settings.name);
     if (n < now.least) broken("choice %d was in force already, and now it is choice %d", now.least, n);
-    // As long as the old entry is there as it was, nothing has been saved since, and the values are those of the note. Then the generations may begin anew
+    // As long as the old entry is there as it was, and not two copies of this version, nothing has been saved since, and the values are those of the note. Then the generations may begin anew
     if (now.untold && n) broken("choice %d is in force, and the entry of the older version was still there", n);
     if (!now.untold && settings_generation() < now.gen) broken("generation %u was in force already, and now it is %u", now.gen, settings_generation());
     now.untold = false;
@@ -968,6 +971,15 @@ static void next_day(int depth)
     snprintf(D[days].how, sizeof D->how, "%s", at_what);
     day_at[h] = ++days;
 }
+static bool two_of_ours(void)                      // are there two copies with the same mark, or could there be, if weak cells say so? (The sector of the old entry may be the one that takes nothing any more)
+{
+    static uint8_t raw[4096];
+    uint8_t mark[3][8];
+    bool is[3] = { false };
+    for (int s = 0; s < 3; s++) for (int c = 0; c < reading(s, raw, c); c++) if (good(raw)) { is[s] = true; memcpy(mark[s], raw + 144, 8); }
+    for (int s = 0; s < 3; s++) if (is[s] && is[(s + 1) % 3] && !memcmp(mark[s], mark[(s + 1) % 3], 8)) return true;
+    return false;
+}
 static void this_day(void)                         // what is there as it was
 {
     now = D[today].is;
@@ -975,7 +987,7 @@ static void this_day(void)                         // what is there as it was
     weaks = now.weaks;
     for (int i = 0; i < weaks; i++) { weak[i].s = now.weak[i].s; weak[i].bit = now.weak[i].bit; }
     calm();
-    now.untold |= from_older && untouched(W);
+    now.untold |= from_older && untouched(W) && !two_of_ours();
     floors++;
 }
 static void first_days(void)                       // a start of the confirmed version; the owner chooses something, and something else
@@ -1696,7 +1708,7 @@ static void crashes(void)
         for (int i = 0; i < GUARD_LIMIT; i++) {
             why = i ? ESP_RST_PANIC : ESP_RST_POWERON;
             { view_t v = told; for (int n = 0; n <= GUARD_LIMIT; n++) { v.crashes = (uint8_t)n; ask(&v); } }
-            if (!start(i ? RESTARTS : POWER_ON) || guard_count() != i || settings_crashes(build) != i) broken("crash %d is counted as %d, and noted as %d", i, guard_count(), settings_crashes(build));
+            if (!start(i ? RESTARTS : POWER_ON) || guard_count() != i || settings_crashes(build) != (i | LOST)) broken("crash %d is counted as %d, and noted as %d", i, guard_count(), settings_crashes(build));
         }
         char was[17];
         memcpy(was, build, sizeof was);
@@ -1712,6 +1724,18 @@ static void crashes(void)
         memcpy(build, was, sizeof was);
         if (guard_count() != should || safe != (should == GUARD_LIMIT)) broken("%d crashes, %s%s: %d are counted", GUARD_LIMIT, other ? "by another program, " : "", (const char *[]){ "all can be read", "the settings cannot be read", "the power has failed" }[blind], guard_count());
     }
+    // The supply was gone altogether. That is no crash, but it is noted beside the count until a start has come to its end. If it is there already, the panel may be the reason, and it is left alone
+    static const struct { start_t how; esp_reset_reason_t why; int crashes; bool noted, minds; const char *what; } NEXT[] = {
+        { POWER_ON, ESP_RST_SW, 0, false, false, "a new version starts for the first time" }, { POWER_ON, ESP_RST_POWERON, 0, true, false, "the battery has been put in" }, { RESTARTS, ESP_RST_PANIC, 1, true, false, "a crash, which is no end" },
+        { POWER_ON, ESP_RST_BROWNOUT, 2, true, true, "the supply was gone again" }, { POWER_ON, ESP_RST_UNKNOWN, 3, true, true, "and again" }, { RESTARTS, ESP_RST_SW, 3, true, false, "the memory outlives a restart" } };
+    present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
+    for (int i = 0; i < 6; i++) {
+        view_t v = told; v.crashes = (uint8_t)NEXT[i].crashes; ask(&v); why = NEXT[i].why;
+        if (!start(NEXT[i].how) || guard_count() != v.crashes || !(settings_crashes(build) & LOST) == NEXT[i].noted || guard_remembers() == NEXT[i].minds)
+            broken("%s: %d crashes, noted as %d, the panel %s", NEXT[i].what, guard_count(), settings_crashes(build), guard_remembers() ? "is not left alone" : "is left alone");
+    }
+    guard_rested();
+    if (settings_crashes(build) != 3) broken("the panel sleeps, and it is still noted that the supply was gone: %d", settings_crashes(build));
 }
 
 // ---- life: random histories. Whatever happens to a frame, one thing after the other: it starts, wakes up, crashes, loses its power; the owner chooses something; new versions come and
@@ -1951,7 +1975,7 @@ static void quiet(void)                            // for weeks it only sleeps a
         counts();
     }
     if (sound() < 3) broken("after 33 quiet wake-ups there are not three copies");
-    if (settings_crashes(build) != guard_count()) broken("after 33 quiet wake-ups the crashes in a row are not noted");
+    if ((settings_crashes(build) & (LOST - 1)) != guard_count()) broken("after 33 quiet wake-ups the crashes in a row are not noted");
     view_t v = told; v.photos = PHOTOS_IN_USE;
     ask(&v);
     const bool ok = settings_photos_begun();
