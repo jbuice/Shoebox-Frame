@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What the page says when it cannot know: a change that the frame has not confirmed, settings that nobody knows, a photo that may be another one (fourth review, Q7 and Q9): doubt.mjs [name...]
 import { check } from './common.mjs';
-import { A, B, frameOf, run } from './frames.mjs';
+import { A, B, frameOf, picture, run } from './frames.mjs';
 import { crc32 } from 'node:zlib';
 const BEGIN = 0x10, END = 0x12, LIST = 0x20, REORDER = 0x31, SETTINGS = 0x50, TIME = 0x51, RESET = 0x52, INFO = 1, count = (f, type) => f.app.log.filter(x => x === type).length, txt = s => [...new TextEncoder().encode(s)];
 /** The next command of this type is carried out, or not, and the frame says that it had a problem with its memory. What it says about itself after that is how it is. */
@@ -19,13 +19,6 @@ const WAYS = {
 const form = t => t.page.evaluate(() => { const f = document.querySelector('#settings').elements, r = [...f.interval].find(x => x.checked), tick = x => (x.indeterminate ? null : +x.checked); return { name: f.name.value, interval: r ? +r.value : null, daily_at: f.daily_at.value || null, shuffle: tick(f.shuffle), battery_mark: tick(f.battery_mark), on: !f.name.disabled }; });
 const clock = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, has = f => { const i = f.app.info; return { name: i.name, interval: i.interval, daily_at: clock(i.daily_at), shuffle: i.shuffle, battery_mark: i.battery_mark, on: true }; }, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; !await f() && Date.now() < end;) await new Promise(r => setTimeout(r, 100)); return f(); };
-/** One picture of 400 x 300 or 300 x 400: hung as they are meant to, they show different things. For the screen their bytes are the same ones (ASTRA, turns.mjs). */
-const picture = async (t, tall) => {
-  await t.tab('photos'); const n = await t.page.locator('#queue canvas').count(); await t.page.evaluate(async tall => {
-    const d = new DataTransfer(), c = document.createElement('canvas'); c.width = tall ? 300 : 400; c.height = tall ? 400 : 300; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; if (tall) g.fillRect(0, 300, 300, 100); else g.fillRect(0, 0, 100, 300);
-    d.items.add(new File([await new Promise(r => c.toBlob(r))], tall ? 'upright.png' : 'wide.png', { lastModified: 1.7e12 })); const i = document.querySelector('#files'); i.files = d.files; i.dispatchEvent(new Event('change'));
-  }, tall); await t.wait(n => document.querySelectorAll('#queue canvas').length > n && !document.querySelector('#send').disabled, n);
-};
 const stored = f => f.app.photos.map(p => p.turns).join(), again = async t => { await t.ctl.unplug(0); await t.page.waitForTimeout(200); await t.ctl.plug(0); await t.connected(); };
 /** Another picture with the same CRC-32: some bytes are changed, and four others put that right. */
 function twin(data) {
@@ -127,6 +120,10 @@ const TESTS = {
       check(/not answer/.test(said), `${what} does not come: ${said}`); const there = () => t.page.$$eval('#gallery canvas', l => l.filter(c => c.getContext('2d').getImageData(200, 150, 1, 1).data[3]).length);
       check(await until(async () => await there() === 3, 12000), `then the frame answers again, and the page shows its photos, with their pictures: ${await there()}`); check(await until(async () => !await t.notice()), 'and has nothing to complain about: ' + (await t.notice() || 'no message')); await t.browser.close();
     }
+  },
+  async 'connected is connected: while the frame is still given the time, the gallery does not ask for a frame'(on) {
+    const f = frameOf(A, {}, 3), t = await on([f]); let asked = 0; f.app.slow = q => (q.type === TIME ? (asked++, 1500) : 0); await t.tab('frame'); check(/^Connect the frame/.test(await t.text('#gallery')), 'before: ' + await t.text('#gallery')); await t.page.click('#connect'); await t.choose(); await t.connected(); await until(() => asked);
+    check(asked === 1 && /^Reading the photos/.test(await t.text('#gallery')), `the frame has not answered to the time yet: ${await t.text('#status-text')} | ${await t.text('#gallery')}`); check(await until(async () => await t.page.locator('#gallery .item').count() === 3), 'and then its photos are there');
   },
   async 'the list of photos is lost: first what helps, and "Delete all" after that'(on) {
     const f = frameOf(A, { store: 'error', lost: true }, 3), t = await on([f]); await t.page.click('#connect'); await t.choose(); const n = await t.message(/list of photos/), where = ['Nothing is deleted', 'Unplug it, wait a minute', 'press its button', 'connect it again', 'Only if this message is still there', '"Delete all"', 'Everything in its photo memory is erased'].map(x => n.indexOf(x)); check(where.every((x, k) => x > (where[k - 1] ?? 0)) && await t.isBad(), n);
