@@ -1573,7 +1573,7 @@ static void values(void)
     }
 }
 
-// ---- wear: a change costs two erasures, never two of one sector; and what is there already is not written again. With a sector that is broken for good it goes on as long, also when there is no
+// ---- wear: a change costs two erasures, never two of one sector, and one wrong reading none; and what is there already is not written again. With a sector that is broken for good it goes on as long, also when there is no
 // place left for the question whether the others take something ----
 static void wears(void)
 {
@@ -1599,6 +1599,14 @@ static void wears(void)
         for (int i = 0; i < 3000; i++) { view_t v = told; v.s = number(i).s; ask(&v); g_settings = v.s; const bool ok = settings_save(); answer(ok, &v); if (!ok) broken("one sector is broken, and change %d is refused", i); }
         for (int o = 0; o < 3; o++) if (o != s && wear[o] > 3000) broken("3000 changes erase sector %d %ld times", o, wear[o]);
         dead.place = 0;
+    }
+    // One reading that goes wrong is no reason to erase anything: then it is read again
+    for (int how = 0; how < WAYS; how++) for (long c = 1, n = 1; c <= n; c++) {
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
+        calm(); wrong.from = wrong.to = c; wrong.what = READS; wrong.how = how; wrong.where = 7;
+        if (!start(RESTARTS) || !settings_loaded()) broken("access %ld goes wrong (%d), and nobody knows the settings", c, how);
+        n = calls;
+        if (wear[0] + wear[1] + wear[2]) broken("access %ld goes wrong (%d), and a sector is erased", c, how);
     }
 }
 
