@@ -3,7 +3,7 @@
  "proto": 1,
  "fw": "1.0.0",
  "build": "6cefebaba",
- "mac": "AA:BB:CC:DD:EE:FF",
+ "mac": "90:64:9B:xx:xx:xx",
  "width": 400,
  "height": 300,
  "frame_bytes": 30000,

@@ -4,7 +4,7 @@ State of 2026-12-24, after fix round 3. Firmware 1.3.0, build `2fb687f68`, progr
 Page `web/picpak.html`, SHA-256 `32928d9f1bcd914d648942a71d47f34472fd01005e57fc9b058bb7d4373a193d`. What became of each finding of the third review: `FIX3_REPORT.md`; of the
 second: `FIX2_REPORT.md`; of the first: `FIX1_REPORT.md`.
 
-> **What has run where.** The test frame, AA:BB:CC:DD:EE:FF, was away on 2026-12-23 from 13:26 to 19:44 UTC. Most of version 1.3.0 was written and tested without it: the whole program on a simulated board, its parts on simulated memory, the
+> **What has run where.** The test frame, 90:64:9B:xx:xx:xx, was away on 2026-12-23 from 13:26 to 19:44 UTC. Most of version 1.3.0 was written and tested without it: the whole program on a simulated board, its parts on simulated memory, the
 > page in a browser with simulated frames. Then every test for the real frame ran on it with exactly this program (`tests/frame_back.sh`). Each of the two has a table of its own below. No other frame has been touched.
 
 **How to read the evidence.** `evidence/fix3/` belongs to this version: `device-*.txt` come from the real frame, everything else from this computer. `evidence/fix2/` belongs to 1.2.0, `evidence/fix1/` to 1.1.0, and the files directly in `evidence/`

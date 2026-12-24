@@ -1,5 +1,5 @@
    0.0 commit e21c858 + changes, tests/device.py 535fe93e84cf 2026-12-23 05:21 UTC
-   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.1.0, build 820d6a5f9, runs from ota_1
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.1.0, build 820d6a5f9, runs from ota_1
    0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 0530518dc1c512c358fc789844f76bac36560ed94ff8089b30766334d9826ae8
    0.0 == erased
    0.0 ok   MAC is the test unit

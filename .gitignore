@@ -13,9 +13,13 @@ build_*.stderr
 web/heic-wasm/target/
 backup_stock.sh
 fw/build-*/
+# tools/release.sh
+dist/
 
-# what belongs to the owner of the test unit: tests/owner.py
+# what belongs to the owner of the test frame: which one it is (tools/ttycheck.py), the photos on it (tests/owner.py), his room
+test-frame.local
 owner-photos*/
+docs/jt_photo_*
 review_*/
 chain_*.sh
 chain_*.status

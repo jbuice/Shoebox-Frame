@@ -1,5 +1,5 @@
 running now: {"slot":0,"build":"2fb687f68","confirmed":true,"version":"1.3.0"}
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
   0 %  7.2 s
   100 %  12.9 s
 written, checked and selected: 1.3.0-bench1 f04c7196d in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)

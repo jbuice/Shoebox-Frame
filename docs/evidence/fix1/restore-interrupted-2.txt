@@ -1,11 +1,11 @@
-# 2026-12-23T05:29:03Z commit 615854c, test unit AA:BB:CC:DD:EE:FF, release 0530518dc1c512c3: going back to the original software, interrupted twice, then completed
+# 2026-12-23T05:29:03Z commit 615854c, test unit 90:64:9B:xx:xx:xx, release 0530518dc1c512c3: going back to the original software, interrupted twice, then completed
 $ ppflash.mjs info --stay
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
 info done, 0.6 s
 exit 0
 ## cut off in the photo area
 $ ppflash.mjs restore-stock BACKUP --cut 0x400000:0.5
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
   RESET while 0x400000 is written (0.5), 37.4 s
 rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
 I (69) boot: Loaded app from partition at offset 0x1d0000
@@ -18,7 +18,7 @@ USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1
 exit 0
 ## cut off while the original program is being written
 $ ppflash.mjs restore-stock BACKUP --cut 0x50000:0.5
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
   RESET while 0x50000 is written (0.5), 85.2 s
 rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
 I (69) boot: Loaded app from partition at offset 0x1d0000
@@ -31,11 +31,11 @@ USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1
 exit 0
 ## to the end
 $ ppflash.mjs restore-stock BACKUP --stay
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
 restore-stock done, 167.2 s
 exit 0
 $ ppflash.mjs compare BACKUP --stay
-MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
 IDENTICAL, all 16 MiB 56.8 s
 compare done, 56.8 s
 exit 0

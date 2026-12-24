@@ -1,5 +1,5 @@
    0.0 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 04:38 UTC
-   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.2.0, build e48b8290e, runs from ota_1
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.2.0, build e48b8290e, runs from ota_1
    0.0 that is /tmp/tmp.K6kYkfANdz/1.2.0.bin, SHA-256 1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c
    0.0 == keep
    0.0 ok   MAC is the test unit
@@ -7,7 +7,7 @@
    0.0 page SHA-256 32928d9f1bcd914d648942a71d47f34472fd01005e57fc9b058bb7d4373a193d 2026-12-24T04:38:12.892Z
    0.4 status: Keep me · battery 92 % · 5 photos
    0.5 The frame has version 1.2.0 (e48b8290e). This page brings version 1.3.0 (2fb687f68).
-   9.3 ok   Frame "Keep me" (AA:BB:CC:DD:EE:FF): our software is installed.
+   9.3 ok   Frame "Keep me" (90:64:9B:xx:xx:xx): our software is installed.
   29.5 ok   Updated. The frame lists 5 photos, as before. (20 s)
   29.5 ok   still 5 photos
   29.5 The frame has the newest software (version 1.3.0).

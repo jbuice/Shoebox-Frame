@@ -1,13 +1,13 @@
    0.0 commit 05549c4 with changes in docs/evidence/fix2/device-migration-110-120.txt, tests/device.py a80bd52fe276 2026-12-23 08:07 UTC
-   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.1.0, build 820d6a5f9, runs from ota_0
-   0.0 that is /home/jbuice/esp/tmp/v11/picpak_family.bin, SHA-256 0530518dc1c512c358fc789844f76bac36560ed94ff8089b30766334d9826ae8
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.1.0, build 820d6a5f9, runs from ota_0
+   0.0 that is ~/esp/tmp/v11/picpak_family.bin, SHA-256 0530518dc1c512c358fc789844f76bac36560ed94ff8089b30766334d9826ae8
    0.0 == keep
    0.0 ok   MAC is the test unit
    0.0 ok   photo memory and settings in order, version confirmed
    0.0 page SHA-256 594c7d44e52130a4002c5dac9309e77fc110f303d55a35de6eb53e544e917abe 2026-12-23T08:07:08.669Z
    0.5 status: Keep me · battery 92 % · 5 photos
    0.5 The frame has version 1.1.0 (820d6a5f9). This page brings version 1.2.0 (e48b8290e).
-   5.3 ok   Frame "Keep me" (AA:BB:CC:DD:EE:FF): our software is installed.
+   5.3 ok   Frame "Keep me" (90:64:9B:xx:xx:xx): our software is installed.
   18.9 ok   Updated. The photos are still on the frame. (14 s)
   18.9 ok   still 5 photos
   18.9 The frame has the newest software (version 1.2.0).

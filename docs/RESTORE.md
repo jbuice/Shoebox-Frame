@@ -16,11 +16,11 @@ of this page suggested it.)
 ## With the page
 "Software" → "Go back to the original software" → choose the copy. The page names the frame and asks. All photos on it are lost.
 
-## Test unit AA:BB:CC:DD:EE:FF, command line
+## Test unit 90:64:9B:xx:xx:xx, command line
 ```
 cd ~/workspace/projects/picpak
-node tools/ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin
-node tools/ppflash.mjs compare backups/AABBCCDDEEFF/stock_backup_1.bin        is every byte the same? (1 minute)
+node tools/ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin
+node tools/ppflash.mjs compare backups/90649Bxxxxxx/stock_backup_1.bin        is every byte the same? (1 minute)
 ```
 `ppflash.mjs` opens only this one unit and has no command that writes to an arbitrary place.
 

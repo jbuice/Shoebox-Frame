@@ -2,7 +2,7 @@ commit cb4f887, 2026-12-24 04:36 UTC, no hardware
 $ python3 tests/simulated.py rounds
 SIMULATED BOARD, no hardware
   20.6 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 04:36 UTC
-  20.6 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0, build 0123456789abcdef, runs from ota_0, BENCH PROGRAM
+  20.6 frame 90:64:9B:xx:xx:xx, firmware 1.3.0, build 0123456789abcdef, runs from ota_0, BENCH PROGRAM
   20.6 that is /tmp/picpak-t3cofj9u/program.bin, SHA-256 18eb61df7e68d14cf9efa94c2e9f925ec9bd816548092dc7805386ebf894281a
   20.6 == rounds
   20.6 ok   MAC is the test unit
