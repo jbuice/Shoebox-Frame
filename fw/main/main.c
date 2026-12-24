@@ -46,7 +46,7 @@ static bool s_confirmed;         // this version is not, or no longer, on trial
 static bool s_started;           // the store's records about the screen have been looked at after the start
 static bool s_wanted;            // a person or a command wants something drawn: that is done once, also when nothing is drawn by itself any more
 static uint32_t s_over_ms;
-#define PLAN_MAGIC 0x504C4E32u
+#define PLAN_MAGIC 0x504C4E33u
 static RTC_NOINIT_ATTR struct { uint32_t magic; plan_t plan; uint32_t check; } K;
 static plan_t P;                 // the same, in use
 
@@ -118,8 +118,10 @@ int32_t app_next_change_s(void)
 // or a restart does not move the next automatic change.
 void app_plan_change(plan_why_t why)
 {
+    const uint64_t now = sleep_now_us();
+    if (why != PLAN_CLOCK) P.made_us = why == PLAN_NEXT ? (int64_t)now : 0;
     P.guessed = !settings_loaded();
-    P.due_us = next_change(why, sleep_now_us(), P.due_us, &P.day, g_settings.interval_s, g_settings.daily_min, time(NULL), &g_settings.local);
+    P.due_us = next_change(why, now, P.due_us, P.made_us, &P.day, g_settings.interval_s, g_settings.daily_min, time(NULL), &g_settings.local);
 }
 
 void app_show(uint32_t id) { show_photo(&s_show, id); s_wanted = true; }

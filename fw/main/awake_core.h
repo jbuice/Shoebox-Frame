@@ -109,6 +109,7 @@ typedef struct {
     uint64_t seen_us;            // the clock (sleep_now_us) when this was written
     uint64_t due_us;             // next automatic change, 0 = off
     uint64_t wake_us;            // for this moment the timer was set, 0 = for none
+    int64_t made_us;             // the last planned change, 0 = none since the plan was new. Before the beginning of the clock if that has begun anew meanwhile
     uint32_t deferred;           // picture changes left out in a row because of the battery
     int32_t allow_ms;            // what is left of the allowance
     uint16_t day;                // "daily": due_us is the change for this day, see next_change
@@ -119,7 +120,7 @@ typedef struct {
     bool guessed;                // the settings could not be read: due_us comes from the defaults, and is planned anew as soon as they can
     bool enough;                 // nothing more is drawn by itself before the next sleep, however often the chip restarts until then
 } plan_t;
-#define PLAN_MAX_US ((26 * 3600 + CLOCK_OFF_S) * 1000000ull)      // "daily", with the clocks put back, and right after the frame's own clock has been
+#define PLAN_MAX_US (50 * 3600 * 1000000ull)      // "daily": this day has had its change in the first minute, and the next one, with the clocks put back, gets it in the last
 
 // Some resets begin the clock anew as well: then the distances count, not the times. false = the next change has to be planned anew.
 static inline bool plan_check(plan_t *p, uint64_t now_us)
@@ -128,7 +129,8 @@ static inline bool plan_check(plan_t *p, uint64_t now_us)
         uint64_t back = p->seen_us - now_us;
         if (p->due_us) p->due_us = p->due_us > p->seen_us ? p->due_us - back : now_us;
         if (p->wake_us) p->wake_us = p->wake_us > p->seen_us ? p->wake_us - back : now_us;
+        if (p->made_us) p->made_us -= (int64_t)back;
     }
     p->seen_us = now_us;
-    return p->due_us < now_us + PLAN_MAX_US && p->wake_us < now_us + PLAN_MAX_US && p->allow_ms >= ALLOW_LEAST_MS && p->allow_ms <= ALLOW_MOST_MS;
+    return p->due_us < now_us + PLAN_MAX_US && p->wake_us < now_us + PLAN_MAX_US && p->made_us <= (int64_t)now_us && p->allow_ms >= ALLOW_LEAST_MS && p->allow_ms <= ALLOW_MOST_MS;
 }

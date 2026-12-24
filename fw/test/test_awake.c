@@ -66,9 +66,10 @@ int main(void)
     assert(wake_time(0, due, c) == ERASE_AGAIN_S * 1000000ull && wake_time(0, 60 * 1000000ull, c) == 60 * 1000000ull);
 
     // What outlives a restart: a clock that begins anew keeps the distances
-    plan_t p = { .seen_us = day, .due_us = day + due, .wake_us = day + 900 * 1000000ull, .allow_ms = 5 }, q = p;
-    assert(plan_check(&p, day + 5) && p.due_us == q.due_us && p.seen_us == day + 5);
-    p = q; assert(plan_check(&p, 1000) && p.due_us == 1000 + due && p.wake_us == 1000 + 900 * 1000000ull);
+    plan_t p = { .seen_us = day, .due_us = day + due, .wake_us = day + 900 * 1000000ull, .made_us = (int64_t)day - 60 * 1000000, .allow_ms = 5 }, q = p;
+    assert(plan_check(&p, day + 5) && p.due_us == q.due_us && p.made_us == q.made_us && p.seen_us == day + 5);
+    p = q; assert(plan_check(&p, 1000) && p.due_us == 1000 + due && p.wake_us == 1000 + 900 * 1000000ull && p.made_us == 1000 - 60 * 1000000);
+    p = q; p.made_us = 0; assert(plan_check(&p, 1000) && !p.made_us); p.made_us = 2000; assert(!plan_check(&p, 1500));        // no change so far; one in the future
     p = q; p.due_us = day - 5; assert(plan_check(&p, 1000) && p.due_us == 1000);              // overdue stays due
     p = q; p.due_us = day + 30 * day; assert(!plan_check(&p, day));                           // senseless: planned anew
     p = q; p.allow_ms = ALLOW_MOST_MS + 1; assert(!plan_check(&p, day)); p.allow_ms = ALLOW_LEAST_MS - 1; assert(!plan_check(&p, day)); p.allow_ms = ALLOW_LEAST_MS; assert(plan_check(&p, day));
