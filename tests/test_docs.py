@@ -83,7 +83,7 @@ if codes != told or len(codes) < 20: bad.append("%s: other codes than web/src/*.
 # DEVELOPER.md knows every part
 D = text("docs/DEVELOPER.md")
 for f in sorted(files):
-    if re.fullmatch(r"fw/main/\w+\.c|web/src/\w+\.(js|html|css)|(tests|tests/measure|tools)/[\w-]+\.(py|sh|mjs|txt)|fw/\w+\.(sh|py)|fw/test/board/\w+\.sh", f) and not re.search(r"(?<![\w-])%s" % re.escape(os.path.basename(f)), D) \
+    if re.fullmatch(r"fw/main/\w+\.c|web/src/\w+\.(js|html|css)|(tests|tests/measure|tools)/[\w-]+\.(py|sh|mjs|txt)|fw/\w+\.(sh|py)|fw/test/board/\w+\.sh|fw/test/(board/)?test_\w+\.c", f) and not re.search(r"(?<![\w-])%s" % re.escape(os.path.basename(f)), D) \
        and not any(fnmatch.fnmatch(f, p) for p in re.findall(r"[\w/]+\*[\w.*]*", D)): bad.append("docs/DEVELOPER.md: says nothing about " + f)
 
 # every test is called by a script. Two that somebody had written with much care were not, and nobody noticed
