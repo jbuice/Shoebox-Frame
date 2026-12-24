@@ -91,3 +91,6 @@ J.T. used web/picpak.html v1.2.0 on Windows Chrome on the road: "The page worked
 
 ## OWNER NOTE 2026-12-24T14:07Z: FIX4 BRIEF AMENDED, READ IT NOW
 J.T.: "This firmware needs to be easily installable for anyone. I am making the project public on GitHub." The owner-only page becomes a PUBLIC step-by-step installer page for any PICPAK owner (see the AMENDMENT at the end of FIX4_BRIEF.md). Re-read FIX4_BRIEF.md before continuing; tell your subagents.
+
+## OWNER NOTE 2026-12-24T23:01Z: STOP STRESS TESTS ON THE FRAME NOW
+J.T.: "Lets not torture test the frame currently plugged in, please. Its still a gift and I dont want to reduce its life." Stop any running fault-injection, corruption, endurance, power/reset-loop or long refresh tests on the device at the next safe point (never mid-write), finish only the short functional check in AMENDMENT 2 of FIX4_BRIEF.md, restore his photos, and report the device flash-erase count. Tell your subagents.
