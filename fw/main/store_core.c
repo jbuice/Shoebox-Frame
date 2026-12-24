@@ -190,7 +190,6 @@ static bool blank_at(store_t *s, uint32_t at, uint32_t len)
     }
     return true;
 }
-static bool is_blank(store_t *s, int slot) { return blank_at(s, slot_off(slot), ST_SLOT_BYTES); }
 
 static void set_state(store_t *s, int slot, slot_state_t to)
 {
@@ -205,6 +204,11 @@ static bool flash_works(const store_t *s)        // or is there more wrong than 
 {
     uint32_t x;
     return !s->f.read(s->f.ctx, s->index_sector < 0 ? 0 : (uint32_t)s->index_sector * ST_SECTOR, &x, sizeof x);
+}
+static bool sees_index(const store_t *s)         // the newest record. While the flash does not answer everything looks blank, and no error is reported
+{
+    uint32_t magic;
+    return !s->f.read(s->f.ctx, (uint32_t)s->index_sector * ST_SECTOR, &magic, sizeof magic) && magic == INDEX_MAGIC;
 }
 static st_err_t usable(const store_t *s) { return s->ready && !s->suspect ? ST_OK : ST_ERR_CLOSED; }
 
@@ -394,6 +398,7 @@ static st_err_t write_index(store_t *s)
         look_at(s, 2 * p + 1);
         int a = worth(s, 2 * p), b = worth(s, 2 * p + 1), x = 2 * p + (b < a);
         bool leave_out = asked && !a && !b && good_pairs(s) > 2;
+        if (leave_out && !sees_index(s)) return broken(s, ST_ERR_FLASH);           // not the sectors' fault
         asked = false;
         if (!leave_out) {
             make_record(s, seq, from, p);
@@ -1158,26 +1163,35 @@ st_err_t st_start_over(store_t *s, const st_flash_t *f)
 
 static void now_blank(store_t *s, int slot) { set_state(s, slot, SL_BLANK); s->erased++; s->stale = true; }
 
-// Only ever called for DIRTY slots. The address cannot leave the slot. BLANK afterwards means: read back as blank, and firmly so. A sector whose erasing was cut off
-// may look blank and lose that again. So the last sector, with the header, holds something until all others are done: a slot that looks blank altogether has been
-// erased but for the last moment of the last sector, and only that is done again. A sector that cannot be erased does not save the others, and what it holds is
-// written over: programming may still work.
+// Is all of this place blank? The index is looked at before and after each sector. If it cannot be seen, nothing is known about this place, and it is not its fault: the
+// store has to be mounted again
+static st_err_t ask_blank(store_t *s, int slot, bool *blank)
+{
+    for (int t = 0; t < 3; t++)                  // a disturbed reading is no reason to give it up
+        for (uint32_t o = 0; sees_index(s); o += ST_SECTOR) {
+            *blank = o == ST_SLOT_BYTES;
+            if (*blank || !blank_at(s, slot_off(slot) + o, ST_SECTOR)) return ST_OK;
+        }
+    return broken(s, ST_ERR_FLASH);
+}
+
+// Only ever called for DIRTY slots, and when the list is settled. The address cannot leave the slot. BLANK afterwards means: read back as blank, and firmly so. A sector
+// whose erasing was cut off may look blank and lose that again. So the last sector, with the header, holds something until all others are done: a slot that looks blank
+// altogether (blank: ask_blank has just said so) has been erased but for the last moment of the last sector, and only that is done again. A sector that cannot be erased
+// does not save the others, and what it holds is written over: programming may still work.
 static st_err_t erase_slot(store_t *s, int slot, bool blank)
 {
     static const uint32_t zero;
-    uint32_t end = slot_off(slot + 1);
-    st_err_t e = ST_OK;
+    uint32_t from = slot_off(slot), refused = 0;
     if (s->state[slot] != SL_DIRTY || s->id[slot]) return ST_ERR_ARG;
-    if (!blank) s->f.write(s->f.ctx, slot_off(slot) + ST_HDR_OFF + offsetof(slot_hdr_t, live), &zero, sizeof zero);
-    for (uint32_t at = blank ? end - ST_SECTOR : slot_off(slot); at < end; at += ST_SECTOR) {
-        bool refused = s->f.erase(s->f.ctx, at, ST_SECTOR);
-        if (!refused && blank_at(s, at, ST_SECTOR)) continue;
-        if (e != ST_ERR_FLASH) e = refused ? ST_ERR_FLASH : ST_ERR_VERIFY;
-        overwrite(s, at, ST_SECTOR);
-    }
-    if (e) { s->mark[slot] |= M_TRIED; return e; }
-    now_blank(s, slot);
-    return ST_OK;
+    if (!blank) s->f.write(s->f.ctx, from + ST_HDR_OFF + offsetof(slot_hdr_t, live), &zero, sizeof zero);
+    for (uint32_t o = blank ? ST_SLOT_BYTES - ST_SECTOR : 0; o < ST_SLOT_BYTES; o += ST_SECTOR) if (s->f.erase(s->f.ctx, from + o, ST_SECTOR)) refused |= 1u << o / ST_SECTOR;
+    st_err_t e = ask_blank(s, slot, &blank);
+    if (e) return e;
+    if (blank && !refused) { now_blank(s, slot); return ST_OK; }
+    for (uint32_t o = 0; o < ST_SLOT_BYTES; o += ST_SECTOR) if ((refused >> o / ST_SECTOR & 1) || !blank_at(s, from + o, ST_SECTOR)) overwrite(s, from + o, ST_SECTOR);
+    s->mark[slot] |= M_TRIED;
+    return refused ? ST_ERR_FLASH : ST_ERR_VERIFY;
 }
 
 static bool to_erase(const store_t *s, int slot) { return s->state[slot] == SL_DIRTY && !(s->mark[slot] & (M_TRIED | M_DOUBT)); }
@@ -1219,9 +1233,11 @@ st_err_t st_scrub_step(store_t *s)
     if (!st_settled(s)) return write_index(s);   // first of all the list itself: what follows cannot be undone
     if (s->relic) { drop_relics(s); return ST_OK; }
     for (int i = 0; i < s->slots && s->erased < ST_NOTE; i++) {
+        bool blank;                              // erased before, and there was no time to write that down
         if (!to_erase(s, i) || s->miss[i]) continue;
-        bool blank = is_blank(s, i);             // erased before, and there was no time to write that down
-        if (!erase_slot(s, i, blank)) { if (blank) continue; return ST_OK; }
+        if ((e = ask_blank(s, i, &blank))) return e;
+        if (!(e = erase_slot(s, i, blank))) { if (blank) continue; return ST_OK; }
+        if (s->suspect) return e;
         s->miss[i] = 1;                          // noted at once: after the next start, too, all others go first
         s->stale = true;
         break;
@@ -1229,9 +1245,10 @@ st_err_t st_scrub_step(store_t *s)
     if (s->stale || s->wipe) return write_index(s);
     for (int i = 0; i < s->slots; i++) {         // nothing else is left but those that could not be erased before: a few more tries, one with each start
         if (!to_erase(s, i)) continue;
-        if (!erase_slot(s, i, is_blank(s, i))) break;
-        if (++s->miss[i] >= ST_MISSES) set_state(s, i, SL_QUARANTINE);
-        return write_index(s);                   // counted at once, or a frame that has time for only one step would go on for ever
+        e = erase_slot(s, i, false);
+        if (s->suspect) return e;
+        if (e && ++s->miss[i] >= ST_MISSES) set_state(s, i, SL_QUARANTINE);
+        return write_index(s);                   // at once, or a frame that has time for only one step would go on for ever
     }
     return ST_OK;
 }
@@ -1242,12 +1259,13 @@ st_err_t st_checkpoint(store_t *s)
     return e || (!s->stale && st_settled(s)) ? e : write_index(s);
 }
 
-// The next slot to write to, going round: it must be free by the index AND look free. *slot = -1: none
+// The next slot to write to, going round: it must be free by the index AND look free
 static st_err_t find_room(store_t *s, int *slot)
 {
     for (int k = 1; k <= s->slots; k++) {
         int i = (s->last_slot + k + s->slots) % s->slots;
-        if (to_erase(s, i)) erase_slot(s, i, is_blank(s, i));
+        if (to_erase(s, i)) erase_slot(s, i, false);
+        if (s->suspect) return ST_ERR_FLASH;
         if (!unused(s, i)) continue;
         slot_hdr_t h;
         st_err_t e = read_hdr(s, i, &h);
@@ -1256,19 +1274,17 @@ static st_err_t find_room(store_t *s, int *slot)
         *slot = i;
         return ST_OK;
     }
-    *slot = -1;
-    return ST_OK;
+    return ST_ERR_FULL;
 }
 
 static st_err_t write_slot(store_t *s, int slot, const slot_hdr_t *h, const uint8_t *frame)
 {
     uint32_t base = slot_off(slot);
     slot_hdr_t back;
-    if (!is_blank(s, slot)) {
-        st_err_t e = erase_slot(s, slot, false);
-        if (e) return e;
-        set_state(s, slot, SL_DIRTY);            // as recorded
-    }
+    bool blank;
+    st_err_t e = ask_blank(s, slot, &blank);
+    if (!e && !blank && !(e = erase_slot(s, slot, false))) set_state(s, slot, SL_DIRTY);           // as recorded
+    if (e) return e;
     // Cells whose programming was cut off may be read as 1 today and as 0 later. This word is firm before the first of them: so the place cannot look blank any more
     static const uint32_t begun;
     if (s->f.write(s->f.ctx, base + ST_SLOT_BYTES - sizeof begun, &begun, sizeof begun)) return ST_ERR_FLASH;
@@ -1280,7 +1296,7 @@ static st_err_t write_slot(store_t *s, int slot, const slot_hdr_t *h, const uint
 
 st_err_t st_add(store_t *s, const st_meta_t *meta, const uint8_t *frame, uint32_t *id_out)
 {
-    st_err_t e = change(s), last = ST_ERR_FULL;
+    st_err_t e = st_settle(s), last = ST_ERR_FULL;             // the list first: making room cannot be undone
     if (e) return e;
     slot_hdr_t h = { .magic = SLOT_MAGIC, .len = ST_FRAME_BYTES,
                      .data_crc = crc32_update(0, frame, ST_FRAME_BYTES), .taken = meta->taken, .added = meta->added,
@@ -1291,10 +1307,9 @@ st_err_t st_add(store_t *s, const st_meta_t *meta, const uint8_t *frame, uint32_
         s->mark[s->alloc_slot] &= (uint8_t)~M_DOUBT;
         no_alloc(s);
     }
-    for (int tries = 0; tries < 3; tries++) {    // on a bad slot, try the next free one
+    for (int tries = 0; tries < 3 && !s->suspect; tries++) {       // on a bad slot, try the next free one
         int slot;
-        if ((e = find_room(s, &slot))) return e;
-        if (slot < 0) break;
+        if ((e = find_room(s, &slot))) { if (!tries) last = e; break; }
         h.id = s->next_id++;
         h.seq = s->next_seq++;
         h.hdr_crc = crc32_update(0, &h, offsetof(slot_hdr_t, hdr_crc));
@@ -1308,7 +1323,7 @@ st_err_t st_add(store_t *s, const st_meta_t *meta, const uint8_t *frame, uint32_
         if (last) {
             // Its remains go away before the next attempt. If that fails too, the record keeps the slot for later.
             if (s->state[slot] == SL_BLANK) set_state(s, slot, SL_DIRTY);
-            erase_slot(s, slot, false);
+            if (!s->suspect) erase_slot(s, slot, false);
             s->stale = true;
             continue;
         }
@@ -1320,6 +1335,7 @@ st_err_t st_add(store_t *s, const st_meta_t *meta, const uint8_t *frame, uint32_
         if (id_out) *id_out = h.id;
         return ST_OK;
     }
+    if (s->suspect) return ST_ERR_FLASH;
     if (s->stale && last != ST_ERR_FULL && (e = write_index(s))) return e;
     return last;
 }

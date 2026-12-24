@@ -1195,6 +1195,42 @@ static void firm_header(int runs, bool refuses)
     assert(!lost);
 }
 
+// ---- the flash does not answer for a moment ----
+// Everything looks blank then, and what is to be erased is not. One photo, or all of them, are deleted meanwhile, and the frame goes on as main.c does
+static void part_moment(void)
+{
+    static const int LONG[] = { 1, 8, 9, 30, 66, 200 };
+    long runs = 0, left = 0, out = 0;
+    st_flash_t known = FL;
+    known.used = true;                                        // otherwise a flash without any trace of a list would be a new one
+    from_the_start();
+    for (uint32_t i = 1; i <= 5; i++) { uint32_t id = put(&s, i); if (i != 2) in_list(&L, id, i); }
+    keep();
+    for (int all = 0; all < 2; all++) for (unsigned k = 0; k < sizeof LONG / sizeof LONG[0]; k++) for (long at = k % 3, end = at + 1; at < end; at += 3) {
+        back();
+        assert(!st_mount(&t, &known));
+        reads = 0;
+        sim_gone = at; sim_gone_for = LONG[k];
+        int wanted = all ? 0 : 4;
+        for (int i = 0; t.suspect || !t.ready || t.count != wanted || st_has_work(&t); i++) {
+            assert(i < 1000 && "it never ends");
+            if (t.suspect || !t.ready) st_mount(&t, &known);
+            else if (t.count != wanted) { if (all) st_clear(&t); else st_delete(&t, 2); }
+            else st_scrub_step(&t);
+        }
+        end = reads;
+        sim_gone = -1;
+        for (int i = 0; i < ST_MISSES; i++) { assert(!st_mount(&t, &known)); work_off(&t); }                     // what could not be erased gets another try with each start
+        assert(all ? !t.count : is_list(&t, &L));
+        left += !only_these(&t) || t.to_scrub || t.damaged;
+        out += t.bad != 0;
+        runs++;
+    }
+    printf("  the flash does not answer for %d to %d readings while photos are deleted, %ld times: %ld times the remains of one stay in a place that counts as blank. %ld times a pair of the index was left out\n",
+           LONG[0], LONG[sizeof LONG / sizeof LONG[0] - 1], runs, left, out);
+    assert(runs > 2000 && !left);
+}
+
 // ---- "is this photo stored already?" ----
 static uint32_t crc_of(uint32_t seed) { return crc32_update(0, frame(seed), ST_FRAME_BYTES); }
 static void ask(store_t *x, uint32_t seed, uint32_t id, st_err_t want)
@@ -1441,6 +1477,7 @@ int main(int c, char **v)
     if (!*p || !strcmp(p, "doubt")) part_doubt();
     if (!*p || !strcmp(p, "begun")) part_begun();
     if (!*p || !strcmp(p, "firm")) { firm_header(300, false); firm_header(100, true); }
+    if (!*p || !strcmp(p, "moment")) part_moment();
     if (!*p || !strcmp(p, "asked")) part_asked();
     if (!*p || !strcmp(p, "visible")) part_visible();
     if (!strcmp(p, "life")) part_life((unsigned)from, to);
