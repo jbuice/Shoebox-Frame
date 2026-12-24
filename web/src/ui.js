@@ -119,10 +119,11 @@ const jobs = (() => {
 const queue = []; let sending = false, loading = 0, drawing = 0;
 // Which side is up when the frame stands on its short side? Only somebody who sees it can know that. So it counts for the frame for which it was chosen, and for any other one it is a guess, which the photos there may
 // contradict. usual: what was chosen last in this browser, for whatever frame, 0: nothing. picked: the frame for which somebody has chosen on this page while it was connected.
-// wish: chosen while none was connected, 0: nothing. It may have been meant for another frame than the one that comes next. So it only counts for a frame whose photos do not say something else; if they do, nothing is noted or marked, and before sending it asks.
+// wish: chosen while none was connected, 0: nothing. It may have been meant for another frame than the one that comes next. So it only counts for a frame if nothing else was chosen for that one, and its photos do not say something else.
+// Until then nothing is noted or marked, and before sending it asks.
 const SIDES = { 1: 'right', 3: 'left' }, sides = byFrame('sides'); let usual = SIDES[store.get('side')] ? +store.get('side') : 0, picked = '', wish = 0, side = usual || 1;
 /** What somebody has chosen in this browser for the frame that is used now, 0: nobody has. */
-const own = () => { const n = !wish && sides.get(frame.mac); return SIDES[n] ? n : 0; };
+const own = () => (wish ? 0 : noted()), noted = () => { const n = sides.get(frame.mac); return SIDES[n] ? n : 0; };
 function choose(n) { store.set('side', usual = n); if (frame.client) sides.set(picked = frame.mac, n); else picked = ''; wish = frame.client ? 0 : n; turnTo(n); }
 /** For which side the upright photos in a frame's list were made: the newest one, most of them, and do they all agree? */
 const sidesOn = list => { const l = list.filter(p => p.turns & 1).sort((a, b) => b.id - a.id).map(p => p.turns), n = l.filter(t => t === l[0]).length; return { newest: l[0], most: 2 * n < l.length ? 4 - l[0] : l[0], agree: n > 0 && n === l.length }; };
@@ -237,11 +238,12 @@ async function sendAll(c, list) {
     for (const t of tickets.of(mac)) try { const id = await c.arrived(t); if (id) came.add(id); tickets.drop(mac, t); } catch (e) { if (!(e instanceof FrameRefused) || e.status !== S.STORE) throw e; }
     const i = await sure(c); if (!takes(i)) throw QUIT;
     // A picture that is on the frame already is not stored again, whoever has sent it and whenever that was.
-    const now = await c.list(), { newest, most, agree } = sidesOn(now), set = wish || own() || usual, mixed = !own() && !agree;
+    const now = await c.list(), { newest, most, agree } = sidesOn(now), set = wish || own() || usual, before = wish && noted() !== wish && noted();
     // Made for the wrong side they would hang there upside down, and here nobody would see that. Who has chosen just now is not asked again.
-    if (newest && picked !== mac && list.some(x => x.p.turns & 1)) {
-      if (mixed || (set && set !== newest)) {
-        const up = n => `${SIDES[n]} side`, first = mixed ? most : newest, says = mixed ? `Some upright photos on ${name} were made for a frame with its right side up, and some for one with its left side up.` : `The newest upright photo on ${name} was made for a frame with its ${up(newest)} up. On this computer, the ${up(set)} is chosen.`;
+    if ((newest || before) && picked !== mac && list.some(x => x.p.turns & 1)) {
+      const mixed = newest && !own() && !agree, against = newest && set && set !== newest; if (mixed || against || before) {
+        const up = n => `${SIDES[n]} side`, first = mixed ? most : against ? newest : before, says = mixed ? `Some upright photos on ${name} were made for a frame with its right side up, and some for one with its left side up.`
+          : against ? `The newest upright photo on ${name} was made for a frame with its ${up(newest)} up. On this computer, the ${up(set)} is chosen.` : `On this computer, the ${up(before)} was chosen for ${name}, and after that the ${up(wish)} while no frame was connected.`;
         const yes = await askFor(() => frame.client === c && c, 'Which side of the frame is up?', `${says} Which side is up when this frame stands on its short side?`, `The ${up(first)}`, `The ${up(4 - first)}`);
         still(); if (yes === null) throw QUIT; choose(yes ? first : 4 - first);
       } else turnTo(newest);
@@ -393,7 +395,9 @@ async function changed(c, what, act, { now = 'The page shows how it is now.', se
     if (frame.client === c) doubt(); if (self) { tellSelf(asked); return false; } console.warn(asked); const done = `The frame has confirmed ${what}.`;
     notice(done, false, offline(asked) ? { link: plain(asked), of: mac, then: `${done} The page shows how it is now.`, what } : { what }); return false;
   }
-  const why = error.why ?? (error instanceof NoAnswer ? 'It did not answer for a moment.' : !(error instanceof FrameRefused) ? '' : { [S.FLASH]: 'It had a problem with its memory.', [S.STATE]: 'It was busy: please try again in a few seconds.', [S.STORE]: '', [S.SAFE_MODE]: '' }[error.status] ?? `It says: ${error.message}.`), then = [not, why, now].filter(Boolean).join(' ');
+  const why = error.why ?? (error instanceof NoAnswer ? 'It did not answer for a moment.' : !(error instanceof FrameRefused) ? '' : { [S.FLASH]: 'It had a problem with its memory.', [S.STATE]: 'It was busy: please try again in a few seconds.', [S.STORE]: '', [S.SAFE_MODE]: '' }[error.status] ?? `It says: ${error.message}.`);
+  // Where its settings lie one place may have stopped working. Then the frame keeps the ones it has, and takes no others until it has slept and woken up four times, which is about three hours
+  const again = error.status === S.FLASH && 'If this happens again, unplug the frame, leave it alone until tomorrow, and try once more.', then = [not, why, now, again].filter(Boolean).join(' ');
   if (asked) notice(not, true, { link: plain(asked), of: mac, then, what }); else notice(then, true, { what }); return false;
 }
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. The same one: whether what was sent is still there, only it can say. */
@@ -429,7 +433,7 @@ async function attach(port, { quiet = false, expect = reserved } = {}) {
   };
   connecting = (async () => { try { return await talk(); } catch (e) { if (!(e instanceof NoAnswer)) throw e; if (quiet && !waiting.all().length) throw new Error(SILENT); await wake(port); await sleep(3500); return await talk(); } })();
   showStatus();
-  try { return await connecting; } catch (e) { console.warn(e); failure = e; if (!quiet) notice('', false, { link: plain(e), of: e.waits }); return false; } finally { connecting = null; showStatus(); showNotice(); refresh(); }
+  try { return await connecting; } catch (e) { console.warn(e); failure = e; if (!quiet) notice('', false, { link: plain(e), of: e.waits }); return false; } finally { connecting = null; showStatus(); showNotice(); refresh(); if (frame.client) arrived?.(); }
 }
 const SILENT = `The frame does not answer. Unplug it, plug it in again and press its button once. If Shoebox was never installed on it, or its installation was not finished, open ${INSTALLER}`;
 /** A frame that does not answer may be waiting in its loader. That is only asked, nothing is reset for it. If an update from here has left it there, it is told to start. */
@@ -446,12 +450,17 @@ async function drop() { await off()?.close(); }
 function letGo() { if (frame.client && !sending && !flashing) drop(); }
 let failure = null;       // why the last attempt to connect did not work
 let clicks = 0;           // that want a frame. Before the list is opened the page may try for some seconds by itself; if there was another click meanwhile, only the last one opens it
-/** Ask for the frame in the browser's own list. Must follow a click. */
+let arrived = null;       // a frame has been connected by itself: nobody has to choose one in the open window any more
+/** Ask for the frame in the browser's own list. Must follow a click. -> the port; true: a frame was connected by itself meanwhile; null: given up. While the browser's list is open somebody is choosing there: the window stays, and what is chosen counts. */
 async function choosePort(more = '') {
   const d = $('#help'); if (d.open) return null; $('#help-more').textContent = more; d.returnValue = '';
   return new Promise((res, rej) => {
-    let port; d.onclose = () => res(port || null); $('#help-cancel').onclick = () => d.close();
-    $('#help-go').onclick = async () => { try { port = await serial.requestPort({ filters: USB_FILTER }); d.close(); } catch (e) { if (e.name === 'NotFoundError') $('#help-more').textContent = 'Nothing chosen. If the list was empty, press the button on the frame once and try again. Some USB cables only charge: try another one.'; else { d.close(); rej(e); } } };
+    let port = null, open = true, lists = 0; const close = p => { if (open) { open = false; port = p; d.close(); } }; d.onclose = () => { open = false; arrived = null; res(port); }; $('#help-cancel').onclick = () => close(null); arrived = () => { if (!lists) close(true); };
+    $('#help-go').onclick = async () => {
+      lists++; try { close(await serial.requestPort({ filters: USB_FILTER })); } catch (e) {
+        lists--; if (!open) return; if (e.name !== 'NotFoundError') { rej(e); close(null); } else if (frame.client) close(true); else $('#help-more').textContent = 'Nothing chosen. If the list was empty, press the button on the frame once and try again. Some USB cables only charge: try another one.';
+      }
+    };
     d.showModal();
   });
 }
@@ -460,7 +469,8 @@ async function connect() {
   if (!serial) { notice('Please open this page in Chrome or Edge to connect the frame.', true); return false; }
   const n = ++clicks; if (connecting && await connecting.catch(() => false)) return true;
   const ports = await serial.getPorts(); if (ports.length === 1 && await attach(ports[0], { quiet: true })) return true;
-  if (n !== clicks) return false; const port = await choosePort(); return port ? attach(port) : false;
+  if (n !== clicks) return false; const port = await choosePort(); if (!port) return false; if (connecting) await connecting.catch(() => {});
+  if (port === true || frame.link?.port === port) return !!frame.client; await drop(); return attach(port);      // another one may have been connected by itself while somebody was choosing this one
 }
 $('#connect').onclick = guard(connect);
 // By itself only a page that somebody looks at: behind another one it may be the installer that works with the frame.
@@ -484,7 +494,7 @@ async function read(mine) {
   if (!shown && !marks.length && !wish && (own() || $('#tab-settings').hidden)) return;
   if (!box.querySelector('.item')) say('Reading the photos from the frame…');
   try {
-    const list = await c.list(); if (old()) return; const { newest, agree } = sidesOn(list); if (wish) { if (!newest || (agree && newest === wish)) { sides.set(frame.mac, wish); wish = 0; } } else if (agree && !own() && !sending) turnTo(newest);
+    const list = await c.list(); if (old()) return; const { newest, agree } = sidesOn(list); if (wish) { if ([0, wish].includes(noted()) && (!newest || (agree && newest === wish))) { sides.set(frame.mac, wish); wish = 0; } } else if (agree && !own() && !sending) turnTo(newest);
     if (shown) {
       photos = list;
       // An empty list is one thing, an empty memory another: only the frame can say that.

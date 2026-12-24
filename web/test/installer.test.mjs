@@ -130,7 +130,7 @@ test('Shoebox once more without the copy: one that works is not written over bec
     const x = await on(f, B, { running: null }), odd = slip(x, f, k, kind); await refused(f, () => told(() => x.repair(quiet)), /./).catch(e => { throw new Error(`${odd.hit}: ${e.message}`); }); asked = Math.max(asked, odd.asked); } }
   t.diagnostic(`${n} questions`); assert.ok(n > 40);
 });
-for (const [what, damage] of Object.entries({ 'the original has written over a part of it': f => program('', '', 9 * S, 77).copy(f.b, LIST), 'going back was cut off in its first sectors': f => f.b.fill(0xFF, LIST, LIST + 5 * S), 'nothing is wrong with it': () => {} })) test(`the list of photos of a Shoebox from before, and ${what}: whatever puts Shoebox on the frame anew, cut at any moment, it begins with a new list, and keeps itself`, async t => {
+for (const [what, damage] of Object.entries({ 'the original has written over a part of it': f => program('', '', 9 * S, 77).copy(f.b, LIST), 'going back was cut off in its first sectors': f => f.b.fill(0xFF, LIST, LIST + 5 * S), 'going back was cut off in its last sector, which has two wrong bits in its first word': f => { f.b.fill(0xFF, LIST, LIST + 15 * S); f.b[LIST + 15 * S] |= 1; f.b[LIST + 15 * S + 2] |= 2; }, 'nothing is wrong with it': () => {} })) test(`the list of photos of a Shoebox from before, and ${what}: whatever puts Shoebox on the frame anew, cut at any moment, it begins with a new list, and keeps itself`, async t => {
   const image = constant(stockImage()), lost = async () => { const f = await ours(image); writeList(f.b, 17); damage(f); return f; }, broken = f => half(f, 1).fill(0xA5, 9000, 9100), again = f => told(async () => (await on(f, B)).repair(quiet, { dead: true })), anew = f => install(f, B, image), seen = [];
   for (const [from, change, job] of [['silent', f => whole(f, 1, BAD.files.app), again], ['going-back', broken, anew], ['going-back', broken, again], ['gave-up', f => { whole(f, 1, BAD.files.app); rec(f, 1, record(2, 3)); for (let i = 0; i < 3; i++) settingsRecord(1, 1).copy(f.b, CFG + i * S); }, anew]]) {
     const f = await lost(); change(f); let s = await (await quick(f, B)).situation(); assert.equal(s.state, from);
@@ -219,7 +219,7 @@ test('R1 going back never writes the loader or the table, and asks for the recei
 });
 test('B1 going back and the rescue only with the right copy', async () => {
   const image = constant(stockImage()), f = await ours(image), d = await ours(image, { updated: true }); LOST['nothing that works is left'](d);
-  for (const [g, job] of [[f, back], [d, rescue]]) for (const [img, kind, how] of [[stockImage({ mac: '02:00:00:00:00:02' }), 'other-frame'], [image.subarray(0, 1 << 20), 'damaged'], [flip(image, 5000), 'damaged'], [flip(image, 0x8020), 'damaged'], [flip(flip(image, SLOTS[0] + 9000), SLOTS[1] + 9000), 'damaged'], [flip(image, SLOTS[0] + 9000), 'other-copy'], [flip(image, 0xF00100), 'other-copy'], [flip(image, 0x9000 + 0x2200), 'other-copy'], [flip(image, 0xF00100), 'other-copy', { vouched: true }]])
+  for (const [g, job] of [[f, back], [d, rescue]]) for (const [img, kind, how] of [[stockImage({ mac: '02:00:00:00:00:02' }), 'other-frame'], [image.subarray(0, 1 << 20), 'damaged'], [flip(image, 5000), 'damaged'], [flip(image, 0x8020), 'damaged'], [flip(flip(image, SLOTS[0] + 9000), SLOTS[1] + 9000), 'damaged'], [stockImage({ mac: null }), 'other-copy'], [stockImage({ mac: null }), 'other-copy', { vouched: true }]])
     assert.equal((await refused(g, () => job(g, img, how), 'copy')).kind, kind);
   await refused(f, () => update(f, B, flip(image, 0xF00100)), 'copy');
 });
@@ -293,6 +293,21 @@ test('one MiB reads as blank as long as the copy is made: the comparison before 
   const copy = Buffer.from(await x.backup(quiet)); assert.ok(!copy.equals(image)); Object.assign(x, { sum, read }); assert.equal((await refused(flash, () => told(() => x.install(copy, quiet)), 'copy')).kind, 'damaged');       // its loader is not there: such a copy is none
   const y = await on(flash), late = { sum: y.sum, read: y.read }, FAR = 0xF00000; y.sum = async (o, n) => (o === FAR ? createHash('md5').update(Buffer.alloc(n, 0xFF)).digest('hex') : late.sum(o, n)); const other = Buffer.from(await y.backup(quiet)); assert.ok(!other.equals(image)); Object.assign(y, late);
   const e = await refused(flash, () => told(() => y.install(other, quiet)), 'copy', /not as it was when this copy was made/); assert.deepEqual([e.kind, e.first], ['changed', 'backup']);
+});
+/** For a while the chip does not answer at all: whatever is asked reads as blank, and whatever it is told to erase or to write is lost, all without any error. Every question and every sector counts as one moment. -> how many there were */
+function gap(x, flash, from, many) {
+  const { sum, read } = x, seen = { moments: 0, lost: 0 }, off = () => { const n = seen.moments++; return n >= from && n < from + many; }, none = n => new Uint8Array(n).fill(0xFF);
+  x.sum = async (o, n) => (off() ? createHash('md5').update(none(n)).digest('hex') : sum(o, n)); x.read = async (o, n, p) => (off() ? none(n) : read(o, n, p));
+  x.loader.writeFlash = async ({ fileArray: [{ data, address }] }) => { flash.steps.push(['write', address]); for (const erase of [true, false]) for (let i = 0; i < data.length; i += S) { if (off()) { seen.lost++; continue; } for (let k = i; k < Math.min(data.length, i + S); k++) flash.b[address + k] = erase ? 0xFF : flash.b[address + k] & data[k]; } }; return seen;
+}
+for (const what of ['going back after an installation', 'taking a damaged note away', 'Shoebox once more']) test(`the chip does not answer for a while at the end of ${what}: what was to be erased is still there, and reads as blank. It is never said to be done`, async t => {
+  const [prepare, job, , complete] = WAYS[what], before = await prepare(), seen = { done: 0, stopped: 0 }, begin = async (from, many) => { const f = new SimFlash(before.b), x = await on(f, brings(what), { running: says(before) }); return { f, x, odd: gap(x, f, from, many) }; };
+  if (what === 'Shoebox once more') { writeList(before.b, 17); before.b.fill(0xFF, LIST, LIST + 5 * S); } const all = await begin(Infinity, 0); await does(what, all.x); const from = what === 'Shoebox once more' ? 0 : Math.max(0, all.odd.moments - 16);
+  for (const many of [2, 3, 4, 5, 6, 8, 11, 16, 24, 40]) for (let k = from; k < Math.min(all.odd.moments, from + 100); k++) {
+    const { f, x, odd } = await begin(k, many); let e = null; try { await does(what, x); } catch (x) { e = x; } if (!odd.lost) continue; seen[e ? 'stopped' : 'done']++; if (e) { assert.ok(e instanceof Stop && e.code !== 'internal', e.stack); continue; }
+    run(f); try { complete(f); } catch (e) { assert.fail(`${many} moments from ${k} of ${all.odd.moments} on: it says that it is done. ${e.message}`); }
+  }
+  t.diagnostic(JSON.stringify(seen)); assert.ok(seen.stopped > 10);
 });
 const FALSE = +process.env.FALSE || (LONG ? 1000 : 100);
 for (const [what, [prepare, job, names, complete]] of Object.entries(WAYS)) test(`false readings for a while, during ${what}: a program that works can always start, and a second try completes`, async t => {
@@ -427,6 +442,16 @@ test('the progress of every job never goes back, and only the end is 100 %', asy
     assert.ok(seen.length > 3 && seen.at(-1)[0] === 1 && seen.at(-1)[1] === 'check', what); if (/^saving|^going|^the rescue/.test(what)) assert.ok(seen.filter(s => s[1] === 'check').length > 15, what + ': the last comparison takes a while, and it can be seen'); t.diagnostic(`${what}: ${[...new Set(seen.map(s => s[1]))]}`);
   }
 });
+test('installing takes minutes on a frame: the bar never stands still for long, and it goes on as the time does', async t => {
+  // As it was measured: a sum of 1 MiB takes 3.8 s, reading 20 kB/s, erasing and writing 60 kB/s. The original program has 1.4 MB
+  const image = constant(stockImage({ size: 1400000 })), broken = await (async () => { const f = await ours(image); whole(f, 1, BAD.files.app); return f; })();
+  for (const [what, f, go] of [['install', new SimFlash(image), (x, p) => x.install(image, p)], ['repair', broken, (x, p) => x.repair(p, { dead: true })]]) {
+    const x = await on(f, B, { running: null }), { sum, read } = x, { writeFlash } = x.loader, seen = [[0, 0]]; let now = 0; x.anew = async () => { now += 3; }; x.sum = async (o, n) => { now += n / 275e3; return sum(o, n); };
+    x.read = async (o, n, p) => { for (let k = 0; k < n; k += S) { now += Math.min(S, n - k) / 20e3; p?.(Math.min(1, (k + S) / n)); } return read(o, n); }; x.loader.writeFlash = async o => { now += o.fileArray[0].data.length / 60e3; return writeFlash(o); };
+    await told(() => go(x, p => { if (p > seen.at(-1)[1]) seen.push([now, p]); else assert.equal(p, seen.at(-1)[1], `${what}: it goes back`); })); const still = Math.max(...seen.map(([at], i) => at - (seen[i - 1]?.[0] ?? 0))), off = Math.max(...seen.map(([at, p]) => Math.abs(p - at / now)));
+    t.diagnostic(`${what}: ${now.toFixed(0)} s, never longer than ${still.toFixed(1)} s without a step, at most ${(100 * off).toFixed(0)} % beside the time`); assert.ok(now > 60 && still < 20 && off < 0.2, `${what}: it stands still for ${still.toFixed(0)} s, and is ${(100 * off).toFixed(0)} % beside the time`);
+  }
+});
 for (const [what, [prepare, job]] of Object.entries(WAYS)) test(`S1 the power fails at any moment of ${what}, and once more later: what situation() recommends leads to a frame that works, to our newest version, and back to the original`, async t => {
   const before = await prepare(), seen = {}, turn = some(3); let k = 0;
   const n = await everyCutOf(before, job, async (f, when) => { for (const goal of [undefined, 'newest', 'original']) { if (!LONG && k++ % 3) continue; const x = new SimFlash(f.b); try {
@@ -450,6 +475,37 @@ test('the memory does not answer for a while when it is looked at: nothing that 
     }
   }
   t.diagnostic(JSON.stringify(seen)); assert.ok(seen.unclear > 50);
+});
+// ---------- a copy from before the last installation ----------
+/** Copies of the same frame, older than PRISTINE, which the note names. The original has changed its settings and pictures since; or it was another version, and ran from this half. */
+const ELDER = { 'the same original, other settings and pictures': () => { const b = Buffer.from(PRISTINE); b[0x9000 + 0x3000] = 1; program('', '', 9000, 55).copy(b, 0x500000); return b; }, ...Object.fromEntries([0, 1].map(k => [`an older original, in half ${k}`, () => { const b = stockImage({ active: k, other: false }); b.fill(0xFF, SLOTS[k], SLOTS[k] + SLOT_SIZE); program('PicPak', 'V9.8.0', 27000, 41).copy(b, SLOTS[k]); return b; }])) };
+const BASES = { 'after one installation': [back, () => ours(PRISTINE)], 'after an update': [back, () => ours(PRISTINE, { updated: true })], 'nothing starts any more': [rescue, async () => { const f = await ours(PRISTINE, { updated: true }); LOST['nothing that works is left'](f); return f; }], 'both halves are damaged': [rescue, async () => { const f = await ours(PRISTINE, { updated: true }); LOST['no program is complete'](f); return f; }] };
+test('B1 the note names the copy that was saved last. An older one of this very frame will do for going back and for the rescue, if a person agrees, and for nothing else', async () => {
+  const named = copyName({ mac: MAC, sha256: createHash('sha256').update(PRISTINE).digest('hex') }), nameless = stockImage({ mac: null });
+  for (const make of Object.values(ELDER)) for (const [what, [job, lay]] of Object.entries(BASES)) {
+    const old = constant(make()), sum = createHash('sha256').update(old).digest('hex'), f = await lay(), ask = how => (async () => (await on(f)).belongs(old, how));
+    for (const no of [() => job(f, old), ask({ back: true })]) assert.equal((await refused(f, no, 'vouch', new RegExp(`complete copy of this very frame, but not the one that was saved last.* names ${named}\\. Choose that one if you have it.*will do for going back`))).named, named, what);
+    // an update makes the copy the only original there is, and an installation begins from what is on the frame: there it stays with the one that the note names
+    for (const no of [ask(), ask({ vouched: true }), async () => (await on(f, A, { running: null })).matches(old), ...what === 'after one installation' ? [() => update(f, C, old)] : []]) assert.equal((await refused(f, no, 'copy', /not the copy that was saved/)).kind, 'other-copy', what);
+    for (const how of [{}, { vouched: true }]) { assert.equal((await refused(f, () => job(f, nameless, how), 'copy', /not the copy that was saved/)).kind, 'other-copy'); assert.equal((await refused(f, () => job(f, stockImage({ mac: '02:00:00:00:00:02' }), how), 'copy')).kind, 'other-frame'); assert.equal((await refused(f, () => job(f, flip(old, 5000), how), 'copy')).kind, 'damaged'); }
+    const loader = Buffer.from(old); program('', '', 16000, 8).copy(loader); await refused(f, () => job(f, loader, { vouched: true }), 'loader');
+    assert.equal((await (await on(f)).belongs(old, { back: true, vouched: true })).sha256, sum); f.steps = []; await job(f, old, { vouched: true }); assert.ok(f.b.equals(old), `${what}: not byte for byte the older copy`); assert.ok(!f.steps.some(s => s[1] < 0x9000));
+    const c = Buffer.from(await (await on(f)).backup(quiet)); await install(f, B, c); stays(f, [OURS + '1.4.2'], 'and everything begins anew'); assert.equal(readReceipt(f.b.subarray(RECEIPT, RECEIPT + S)).sha256, sum);
+  }
+  // without a note it is as before: that question has no `named`
+  const f = await ours(PRISTINE, { updated: true }); f.b.fill(0xFF, RECEIPT, RECEIPT + S); assert.equal((await refused(f, () => back(f, PRISTINE), 'vouch', /which copy belongs/)).named, undefined);
+});
+for (const [older, make] of Object.entries(ELDER)) for (const [what, [job, lay]] of Object.entries(BASES)) test(`B1 a way back with an older copy (${older}; ${what}), cut at any moment: the same copy finishes it, and so does the one that the note names`, async t => {
+  const old = constant(make()), base = await lay(), may = ['PicPakV9.8.0', ORIGINAL, OURS + '1.4.1', OURS + '1.4.2'], turn = some(3), did = { all: 0, named: 0, rest: 0 }; program('', '', 30000, 9).copy(base.b, 0x400000);
+  await everyCutOf(base, f => job(f, old, { vouched: true }), async (f, when) => {
+    if (!turn() && !/0x4[c-f]000/.test(when)) return; did.all++;
+    const left = job === back ? stays(f, may, when) : run(f), noted = !!readReceipt(f.b.subarray(RECEIPT, RECEIPT + S)), g = new SimFlash(f.b); assert.ok(f.b.subarray(0, 0x9000).equals(old.subarray(0, 0x9000)), when);
+    // it is asked about once more, as long as the note names the other one
+    if (noted) await refused(f, () => job(f, old), 'vouch', /not the one that was saved last/); await job(f, old, { vouched: true }); assert.ok(f.b.equals(old), `${when}: not byte for byte the older copy`);
+    // the named one has been found after all. Only at the very end, when all of the older one is back and nothing is left but the note and a rest of our settings, nobody can tell this from an original that has updated itself
+    const e = await job(g, PRISTINE, noted ? {} : { vouched: true }).then(() => null, e => e); if (!e) { assert.ok(g.b.equals(PRISTINE), `${when}: not byte for byte the named copy`); did.named++; return; }
+    const rest = Buffer.from(old); g.b.copy(rest, CFG, CFG, RECEIPT + S); assert.ok(e.code === 'not-now' && job === back && !settingsOf(g.b) && g.b.equals(rest), `${when}, then the named one: ${e.message} ${left && name(left)}`); did.rest++;
+  }); t.diagnostic(JSON.stringify(did)); assert.ok(did.named > 50 && did.rest < 30);
 });
 test('every state has its name, and everything that is offered with it is possible', async () => {
   const image = PRISTINE, lay = async (base, change = () => {}) => { const f = await base; f.steps = []; change(f); return f; }, plainFrame = () => new SimFlash(image), at = o => async (job, base) => { const f = new SimFlash(base.b); f.left = o; await assert.rejects(job(f), Cut); f.left = Infinity; f.steps = []; return f; };
@@ -500,9 +556,9 @@ for (const [what, change] of Object.entries(DOUBTS)) test(`S1 the reviews' cases
 test('M1 the rescue: what it asks for, and what it accepts', async () => {
   const image = constant(stockImage()), { f: base, at } = await onTrial(image); state(base, at, 2);                                    // the version that crashes counts as confirmed
   await refused(base, async () => (await on(base)).rescue(image, quiet), 'silent', /does not start any more/); await refused(base, async () => (await on(base)).rescue(image, quiet, { dead: 'yes' }), 'silent');
-  // the note is lost or damaged: the person answers for the copy. A complete note that names another one still counts, whatever the person says
+  // the note is lost or damaged: the person answers for the copy. A complete note that names another frame, or that nobody here understands, still counts, whatever the person says
   for (const note of [Buffer.alloc(S, 0xFF), Buffer.alloc(S, 0x33)]) { const f = new SimFlash(base.b); note.copy(f.b, RECEIPT); await refused(f, () => rescue(f, image), 'vouch', /Go on only if you are sure/); assert.ifError(await judge(f, () => rescue(f, image, { vouched: true }), [OURS + '1.4.1', ORIGINAL], { dead: true })); assert.ok(f.b.equals(image)); }
-  for (const other of [{ mac: MAC, sha256: 'ab'.repeat(32) }, { mac: '02:00:00:00:00:02', sha256: 'ab'.repeat(32) }, { something: 'new' }]) { const f = new SimFlash(base.b); Buffer.from(makeReceipt(other)).copy(f.b, RECEIPT); for (const vouched of [false, true]) await refused(f, () => rescue(f, image, { vouched }), 'copy', /not the copy that was saved/); }
+  for (const other of [{ mac: '02:00:00:00:00:02', sha256: 'ab'.repeat(32) }, { something: 'new' }]) { const f = new SimFlash(base.b); Buffer.from(makeReceipt(other)).copy(f.b, RECEIPT); for (const vouched of [false, true]) await refused(f, () => rescue(f, image, { vouched }), 'copy', /not the copy that was saved/); }
   const f = new SimFlash(base.b); program('', '', 16000, 8).copy(f.b); await refused(f, () => rescue(f, image, { vouched: true }), 'loader');
   // the frame says that it works after all: then it is an ordinary way back, and what works is not touched before the original is there
   const g = await ours(image, { updated: true }); assert.ifError(await judge(g, () => rescue(g, image), [OURS + '1.4.2', ORIGINAL])); assert.ok(g.b.equals(image));
@@ -537,10 +593,10 @@ test('S1 the one moment that no installer can protect: the loader, or a new vers
 const note = f => f.b.subarray(RECEIPT, RECEIPT + S), hint = async f => { const s = await (await on(f)).situation(); return { what: s.receipt ? 'complete' : s.receiptDamaged ? 'torn' : 'none', s }; };
 /** The original software goes on: it proves itself if it has to, changes its settings and stores a photo. */
 const lives = (f, n = 1) => { const p = run(f); assert.equal(p?.project, 'PicPak'); f.b.fill(n, 0x9000 + 0x3000, 0x9000 + 0x3040); program('', '', 9000, 60 + n).copy(f.b, 0x700000); f.steps = []; };
-/** What the page offers from there on: remove the rest of a note, save a new copy, install, and one day go back, byte for byte to that new copy. */
+/** What the page offers from there on: remove the rest of a note, save a new copy, install, and one day go back, byte for byte to that new copy. The old one is asked about: the note names the new one. */
 async function anew(f, old) {
   if ((await hint(f)).what === 'torn') { const x = await on(f); assert.deepEqual((await x.situation()).actions, ['clearReceipt']); await x.clearReceipt(); assert.ok(!x.receiptDamaged); assert.ok(f.steps.length && f.steps.every(s => s[1] === RECEIPT), 'more than the note was written'); }
-  const x = await on(f); assert.equal((await x.situation()).state, 'original'); const copy = Buffer.from(await x.backup(quiet)); assert.ok(copy.equals(f.b)); await x.install(copy, quiet); stays(f, [OURS + '1.4.1'], 'installed'); await refused(f, () => back(f, old), 'copy', /not the copy that was saved/); await back(f, copy); assert.ok(f.b.equals(copy)); stays(f, [ORIGINAL], 'back');
+  const x = await on(f); assert.equal((await x.situation()).state, 'original'); const copy = Buffer.from(await x.backup(quiet)); assert.ok(copy.equals(f.b)); await x.install(copy, quiet); stays(f, [OURS + '1.4.1'], 'installed'); await refused(f, () => update(f, B, old), 'copy', /not the copy that was saved/); assert.equal((await refused(f, () => back(f, old), 'vouch', /not the one that was saved last/)).named, copyName({ mac: MAC, sha256: createHash('sha256').update(copy).digest('hex') })); await back(f, copy); assert.ok(f.b.equals(copy)); stays(f, [ORIGINAL], 'back');
 }
 /** Cut `job` at its step n (counted from the end if negative) with everything that this can leave: f(frame, what). */
 async function remainsOf(before, job, n, f) {

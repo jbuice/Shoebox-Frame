@@ -108,12 +108,14 @@ export class World extends Person {
   hand = 0; get frame() { return this.frames[this.hand]; }
   /** Looks at every step in the memory of a frame before it happens, and knows nothing of the rules of the page: never the start program or the table, never another frame than the one that this is about; once something
    *  works on it, something works at every moment, should the power fail right then; and the original goes only if all of it is in a file that is really there. The same for the first step on a frame that is still as in
-   *  the copy, and for its own settings and pictures, which only going back writes: that comes from the copy. */
+   *  the copy, and for its own settings and pictures, which only going back writes: that comes from the copy. Only the place of our list of photos may be made empty without it: what the original had there has been gone
+   *  since that list came. */
   guard(f, copy) {
-    f.flash.watch = (what, at) => {
+    f.flash.watch = (what, at, remains) => {
       const bad = t => f.harm.push(`${t} (step ${f.flash.steps.length}, ${what} at 0x${at.toString(16)})`), ok = !!outcome(f.flash, f.mac).at(-1)?.works; if (at < 0x9000) bad('its start program or its table is written to'); if (f !== this.frames[0]) bad('written to a frame that nobody has chosen');
       if (f.worked && !ok) bad('nothing on it would start now'); f.worked ||= ok; const slot = SLOTS.find(o => at >= o && at < o + SLOT_SIZE), now = Date.now();
-      if (copy && now - (f.looked || 0) > 1000 && (at < 0x49000 || at >= 0x350000 || (f.flash.steps.length === 1 && f.flash.b.equals(copy)))) { f.looked = now; if (!this.saved(copy)) bad('it is written to, and there is no file with the original'); }
+      const b = f.flash.b.subarray(at, at + 4096), empty = x => x.every(y => y === 0xFF), list = copy && at >= 0x350000 && at < 0x360000 && (what === 'erase' || empty(remains().at(-1))) && (empty(b) || !b.equals(copy.subarray(at, at + 4096)));
+      if (copy && !list && now - (f.looked || 0) > 1000 && (at < 0x49000 || at >= 0x350000 || (f.flash.steps.length === 1 && f.flash.b.equals(copy)))) { f.looked = now; if (!this.saved(copy)) bad('it is written to, and there is no file with the original'); }
       if (copy && slot && what === 'erase' && f.flash.b.toString('latin1', slot + 80, slot + 86) === 'PicPak' && !this.saved(copy)) bad('the original goes, and there is no file with it');
     };
   }
@@ -162,6 +164,12 @@ export class World extends Person {
   }
   fine() { check(this.requests.every(u => u.startsWith('file://')), 'no network requests'); check(!this.errors.length, 'no script errors ' + this.errors.join()); for (const f of this.frames) check(!f.harm.length, 'the panel was left in peace ' + f.harm.join()); }
 }
+
+/** On the first `times` screens with such a title, the memory does not answer from there to there. */
+export const gap = (w, f, from, to, title, times = 1) => {
+  const { command } = f, { event } = w; let dark = false, n = 0; w.event = s => { dark = title.test(s.title) && n++ < times; return event?.(s); };
+  f.command = function (p) { const { b } = this.flash, at = p.length >= 16 ? p.readUInt32LE(8) : 0; if (!dark || ![0x13, 0x0E].includes(p[1]) || at >= to || at + p.readUInt32LE(12) <= from) return command.call(this, p); const was = Buffer.from(b.subarray(from, to)); b.fill(0xFF, from, to); try { return command.call(this, p); } finally { was.copy(b, from); } };
+};
 
 /** Run the tests that are named on the command line, or all, each in a world of its own. --list: only print their names, for run.sh. Exit code 2: the browser has failed, not the page. */
 export async function run(tests, passed) {

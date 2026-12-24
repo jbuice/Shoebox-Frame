@@ -91,6 +91,12 @@ const TESTS = {
       await t.tab('photos'); await t.page.click('#clear-queue'); await picture(t, true, 1); await t.page.click('#send'); const q = await asked(t); check(/^Which side .*made for a frame with its right side up\. On this computer, the left side is chosen/.test(q) && x.app.photos.length === n, `before an upright photo is sent: ${q}`); if (!/^Which/.test(q)) continue;
       await t.page.click(`#ask button:text-is("${answer}")`); await t.wait(() => document.querySelector('#queue .state.ok')); await t.quiet(300); const s = answer === 'The left side' ? 3 : 1; check(turns(x) === left && (await noted(t))[mac] === s && (mac === A || (await noted(t))[A] === 1), `${answer}: ${turns(x)}, noted ${JSON.stringify(await noted(t))}`); m = await heads(t, n + 1); check(m === (s === 3 ? '10' : '000'), `marked now: ${m}`); await t.browser.close();
     }
+    // No upright photo is there that could say anything, but another side was chosen for this very frame
+    for (const [answer, n] of [['The right side', 1], ['The left side', 3]]) {
+      f = frameOf(A); t = await on([f]); await t.connect(); await t.tab('settings'); await t.page.click('[name=side][value="1"]'); await t.quiet(300); await out(t, 0); await side(t, 3); await on1(t, 0, A); check((await noted(t))[A] === 1, `the right side was chosen for this frame, then the left one without a frame, and it comes again: noted is ${JSON.stringify(await noted(t))}`);
+      await picture(t, true); await t.page.click('#send'); const q = await asked(t); check(/^Which side of the frame is up\? On this computer, the right side was chosen for .*, and after that the left side while no frame was connected\. Which side is up/.test(q) && !f.app.photos.length, `before an upright photo is sent: ${q}`);
+      await t.page.click(`#ask button:text-is("${answer}")`); await t.wait(() => document.querySelector('#queue .state.ok')); await t.quiet(300); check(turns(f) === `${n}` && (await noted(t))[A] === n, `${answer}: ${turns(f)}, noted ${JSON.stringify(await noted(t))}`); await t.browser.close();
+    }
   },
   async 'photos that were added before any frame was connected are made for the one that is connected then'(on) {
     // two frames of one house, one standing on each side, and both sides were chosen in this browser: the cards are made for the one that was chosen last

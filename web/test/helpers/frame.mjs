@@ -108,15 +108,22 @@ export class FakeApp {
 
 const SET = 0x60008090, TIME = 0x60008094, FEED = 0x600080A4, LOCK = 0x600080A8;
 /** The watchdog of the chip that runs on its slow clock (RWDT): a lock, the time in ticks that the chip multiplies as its fuses say, and what its first stage does (rtc_cntl_reg.h and rwdt_ll.h of ESP-IDF for the C3). A reset over
- *  USB does not touch it. speed: so much faster than a real one does it run. clock: which slow clock there is; delay: what the fuses say. takes(at, value): what a register makes of what is written to it. */
+ *  USB does not touch it. speed: so much faster than a real one does it run. clock: which slow clock there is; delay: what the fuses say. takes(at, value): what a register makes of what is written to it.
+ *  Its time goes by itself, until a test takes it into its hands: still(). From then on it only goes on in pass(ms). So a job takes no time for it, however busy the computer is that these tests run on. */
 class Watchdog {
   speed = 1; clock = 0; delay = 0; takes = (at, value) => value; fed = -Infinity;
   constructor(bites) { this.bites = bites; this.reset(); }
   reset() { this.set = 0x13214; this.time = 200000; this.key = 0x50D83AA1; this.count(); }
   /** After so many seconds without food it restarts the system and the RTC part; 0: it does not. */
   get seconds() { return this.set >>> 31 && (this.set >>> 28 & 7) === 4 ? this.time * 2 ** (1 + this.delay) / [136000, 32768, 68359][this.clock] : 0; }
-  count() { clearTimeout(this.timer); if (this.seconds) { this.timer = setTimeout(() => { this.reset(); this.bites(); }, Math.max(0, this.fed + this.seconds * 1000 / this.speed - Date.now())); this.timer.unref?.(); } }
-  feed() { this.fed = Date.now(); this.count(); }
+  get now() { return this.own ?? Date.now(); }
+  still() { this.own = this.now; this.count(); }
+  async pass(ms) { const step = this.own ? 5 : ms; for (let t = 0; t < ms; t += step) { await new Promise(r => setTimeout(r, step)); if (this.own) { this.own += step; if (this.left <= 0) this.bite(); } } }
+  /** So many ms until it bites, if nobody feeds it. */
+  get left() { return this.seconds ? this.fed + this.seconds * 1000 / this.speed - this.now : Infinity; }
+  bite() { this.reset(); this.bites(); }
+  count() { clearTimeout(this.timer); if (this.seconds && !this.own) { this.timer = setTimeout(() => this.bite(), Math.max(0, this.left)); this.timer.unref?.(); } }
+  feed() { this.fed = this.now; this.count(); }
   /** What a program does that knows it: version 1.4. */
   arm(seconds) { this.time = seconds * [136000, 32768, 68359][this.clock] / 2 ** (1 + this.delay); this.set = 0xC007E800; this.feed(); }
   write(at, value) {
@@ -195,7 +202,8 @@ export class SimFrame {
   get touched() { return !!this.written?.length; }
 }
 
-/** A Web Serial port for Node.js with a simulated frame at it. unplug(), plug(frame): the cable. pace(frame): ms to wait after bytes from the computer, for tests that need time to pass. */
+/** A Web Serial port for Node.js with a simulated frame at it. unplug(), plug(frame): the cable. pace(frame): ms to wait after bytes from the computer, for tests that need time to pass.
+ *  silent: nothing comes back for what was written last, and nothing will. */
 export class SimPort extends EventTarget {
   constructor(frame) { super(); this.frame = frame; this.readable = this.writable = null; }
   getInfo() { return { usbVendorId: 0x303A, usbProductId: 0x1001 }; }
@@ -203,7 +211,7 @@ export class SimPort extends EventTarget {
     if (!this.frame) throw new DOMException('Failed to open serial port.', 'NetworkError'); if (this.readable) throw new DOMException('The port is already open.', 'InvalidStateError');
     this.readable = new ReadableStream({ start: c => { this.ctl = c; } }); const mine = this.writable = new WritableStream({ write: async b => {
       const f = this.frame; if (!f || this.writable !== mine) throw new DOMException('The device has been lost.', 'NetworkError'); const out = f.handle(b), { boots } = f, ms = (this.pace?.(f) ?? 0) + (!f.loader && f.app?.wait || 0);
-      if (ms) await new Promise(r => setTimeout(r, ms)); if (out.length && boots === f.boots && this.writable === mine) this.ctl.enqueue(Uint8Array.from(out)); } });
+      this.silent = !out.length; if (ms) await f.dog.pass(ms); if (out.length && boots === f.boots && this.writable === mine) this.ctl.enqueue(Uint8Array.from(out)); } });
   }
   async close() { this.readable = this.writable = null; }
   async setSignals(s) { if (!this.frame) throw new DOMException('gone', 'NetworkError'); if (!this.writable) throw new DOMException('The port is closed.', 'InvalidStateError'); this.frame.signals({ dtr: s.dataTerminalReady, rts: s.requestToSend }); }

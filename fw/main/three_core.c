@@ -120,6 +120,7 @@ static uint32_t highest(const three_t *t, uint32_t g) { for (int s = 0; s < 3; s
 static bool is_witness(const three_t *t, int s) { return t->witness && s == t->old->witness; }
 // The places that do not hold this record, or an older one of it, and could (a bit for each)
 static unsigned odd(const three_t *t) { unsigned m = 0; for (int s = 0; s < 3; s++) m |= (unsigned)(!related(&t->copy[s], &t->now) && !(is_witness(t, s) && needed(t, s))) << s; return m; }
+int three_odd(const three_t *t) { const unsigned m = odd(t); return m & (m - 1) ? 0 : m == 4 ? 3 : (int)m; }
 static int holding(const three_t *t, const three_copy_t *r) { int n = 0; for (int s = 0; s < 3; s++) n += equal(&t->copy[s], r); return n; }
 
 bool three_safe(const three_t *t, bool tried)
@@ -137,11 +138,7 @@ bool three_safe(const three_t *t, bool tried)
     return true;
 }
 
-bool three_right(const three_t *t)
-{
-    for (int s = 0; s < 3; s++) if (!related(&t->copy[s], &t->now)) return false;
-    return holding(t, &t->now) > 1;
-}
+bool three_right(const three_t *t) { return t->now.gen && holding(t, &t->now) == 3; }
 
 bool three_read(three_t *t)
 {
@@ -229,8 +226,10 @@ static int spare(const three_t *t, unsigned but, bool regardless)
     return best;
 }
 
-// Writes the record into one sector after the other, except `tried` (a bit for each), until two hold it and the third one is good, too. true: at least two hold it.
-// regardless: if there is no other way also over copies that are needed, the older one first, as long as two places are left for the new one
+// Writes the record into one sector after the other, except `tried` (a bit for each), until all three hold it. true: at least two do. (Not only two of them: then the third one would have an
+// older record, and if one of the two did not answer some day, nobody could say whether it has that older one as well)
+// regardless: if there is no other way also over copies that are needed, the older one first, as long as two places are left for the new one. Once such a copy is erased, there is nothing to
+// lose by trying again
 static bool spread(three_t *t, const three_copy_t *r, unsigned tried, bool regardless)
 {
     for (;;) {
@@ -239,9 +238,9 @@ static bool spread(three_t *t, const three_copy_t *r, unsigned tried, bool regar
         for (int s = 0; s < 3; s++) { if (equal(&t->copy[s], r)) but |= 1u << s; places += equal(&t->copy[s], r) || !(tried >> s & 1); }
         int s = spare(t, but, false);
         if (s < 0 && regardless && n < 2 && places > 1 && (!t->now.gen || takes(t, tried))) s = spare(t, but, true);
-        if (s < 0 || (n > 1 && related(&t->copy[s], r))) return n > 1;
+        if (s < 0) return n > 1;
         tried |= 1u << s;
-        put(t, s, r, 2);
+        put(t, s, r, needed(t, s) ? 8 : 2);
     }
 }
 

@@ -13,7 +13,10 @@ bundled; it stops if a component has no notice, and `check` fails if the file is
   They may be used under the MPL.
 - `fw/main/font8x8.h`: public domain (Daniel Hepper, after Marcel Sondaar / IBM).
 - ESP-IDF v5.5.7, Copyright (c) Espressif Systems: Apache License 2.0. It contains FreeRTOS (MIT, Copyright (c) Amazon.com,
-  Inc.), newlib (BSD style licences) and TLSF (BSD, Copyright (c) 2006-2016 Matthew Conte).
+  Inc.), newlib (BSD style licences), TLSF (BSD, Copyright (c) 2006-2016 Matthew Conte) and Mbed TLS (SHA-256 only, Copyright
+  The Mbed TLS Contributors, Apache License 2.0).
+- libgcc, the runtime library of the compiler, Copyright (C) Free Software Foundation, Inc.: GNU General Public License 3 with the
+  GCC Runtime Library Exception 3.1, which leaves the licence of the program to us.
 
 ## Web pages
 In both pages:

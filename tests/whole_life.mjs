@@ -170,10 +170,11 @@ async function installer(want, version = OURS, risk = 0) {
     assert.ok(tries < 40, `no end in sight: ${want}`); let f, s, act = '-'; const cut = chance(risk);
     try {
       f = await enter(Installer, version); s = await f.situation({ tried: life.silent }); const done = want === 'original' ? s.state === 'original' : s.state === 'shoebox' && s.running.version === version; if (done) { await f.finish(); await sleep(3000); return s; }
-      const fits = s.actions.filter(a => (want === 'shoebox' && s.state === 'shoebox' ? a === 'update' : want === 'original' ? /^(restore|rescue|clearReceipt)$/.test(a) : true)); act = s.state === 'original' ? 'backup' : fits.length > 1 && chance(0.3) ? one(fits) : fits[0]; assert.ok(act, `${s.state}: nothing can be done (${s.actions})`);
+      const fits = s.actions.filter(a => (want === 'shoebox' && s.state === 'shoebox' ? a === 'update' : want === 'original' ? /^(restore|rescue|clearReceipt)$/.test(a) : !life.lost || !/^(install|restore|rescue)$/.test(a))); act = s.state === 'original' ? 'backup' : fits.length > 1 && chance(0.3) ? one(fits) : fits[0]; assert.ok(act, `${s.state}: nothing can be done (${s.actions})`);
       const image = life.copy; let made; if (cut) trouble();
       if (act === 'backup') { made = await f.backup(); assert.ok(Buffer.from(made).equals(frame.flash.b), 'the copy is not what is on the frame'); life.copy = made; made = await f.install(made, undefined, { loader: true }); act = 'backup, install'; }
       else if (act === 'install') made = await f.install(image, undefined, { loader: true }); else if (act === 'update') made = await f.update(undefined, image, { loader: true });
+      else if (act === 'repair') made = await f.repair(undefined, { dead: !!life.silent, loader: true });
       else if (act === 'restore') await f.restore(image); else if (act === 'rescue') await f.rescue(image, undefined, { dead: true }); else if (act === 'clearReceipt') await f.clearReceipt(); else assert.equal(act, 'start');
       calm(); await f.finish(); say(`${s.state}: ${act}`); check();
       if (made && risk && chance(risk)) { const ms = soon(); await frame.later(ms, one([5, 5, 6])); say(`... and ${ms} ms after the start the ${frame.who} software is cut off`); }
@@ -187,7 +188,7 @@ async function installer(want, version = OURS, risk = 0) {
   }
 }
 /** A new program is on the frame, so what does it know? After a first installation nothing. */
-function fresh(how, act) { if (how !== 'back' && how !== 'silent' && /install/.test(act)) forget(); }
+function fresh(how, act) { if (how !== 'back' && how !== 'silent' && /install|repair/.test(act)) forget(); }
 function forget() { life.photos = []; life.settings = [FIRST]; }
 /** Whatever happened: the loader and the table are untouched, and something that works has started. */
 function check() {
@@ -203,6 +204,11 @@ async function update(version, risk = 0) {
 /** Weeks on a shelf, without a cable. */
 async function shelf(days, risk = 0) {
   await frame.cable(false); for (let d = 0; d < days; d++) { if (chance(risk)) await frame.later(below(3600000), 5); if (chance(0.3)) await frame.press(); await sleep(86400000 / 2); await sleep(86400000 / 2); if (frame.who !== 'shoebox') break; } say(`${days} days on battery`); await frame.cable(true);
+}
+/** A bit of our program is wrong, and the original starts. If the copy is lost as well, ours can only be written once more beside it. The list of photos from before is still in the memory then. */
+async function broken(lost, version = OURS, risk = 0) {
+  await frame._stop(); frame.flash.b[SLOTS[1 - SLOTS.findIndex(o => validProgram(frame.flash.b.subarray(o, o + 0x180000))?.project !== 'picpak_family')] + 0x9000] ^= 1; await frame.start('power'); assert.equal(frame.who, 'original', 'after that the original has to start');
+  say(`Shoebox is damaged${lost ? ', and the copy is lost' : ''}`); count(lost ? 'damaged, the copy is lost' : 'damaged'); life.lost = lost; await installer('shoebox', version, risk); life.lost = false;
 }
 async function begin(image = stockImage({ size: 40000 })) { frame = new Frame(image); life.start = Buffer.from(frame.flash.b.subarray(0, 0x9000)); life.next = 1; life.copy = null; forget(); await frame.start('power'); }
 
@@ -240,6 +246,7 @@ async function plain() {
   await begin(); assert.equal(frame.who, 'original'); say('the original software starts'); const first = Buffer.from(frame.flash.b);
   await installer('shoebox'); assert.equal(frame.who, 'shoebox'); await page(async (c, i) => { assert.deepEqual([i.fw, i.photos, i.other, i.partition], [OURS, 0, 'original', 'ota_1']); for (let k = 0; k < 4; k++) await DO.send(c); await DO.settings(c); say('4 photos and the settings are on the frame'); });
   await page(async (c, i) => { assert.equal(i.photos, 4); await DO.remove(c); await DO.order(c); }); await shelf(5); await page(async (c, i) => { assert.equal(i.photos, 3); assert.ok(life.photos.some(p => p.id === i.shown), 'one of the photos is on the screen'); say('the photos have changed by themselves'); });
+  await broken(true); await page(async (c, i) => { assert.deepEqual([i.fw, i.photos, i.other], [OURS, 0, 'original']); for (let k = 0; k < 3; k++) await DO.send(c); await DO.settings(c); say('Shoebox is there again without the copy, and it takes photos'); });
   let e = await update(NEXT).catch(e => e); assert.equal(e.code, 'other-half', 'the photo page must not replace the original'); say('the photo page leaves the update to the installer: ' + e.message); assert.equal(frame.who, 'shoebox', 'the frame has started again');
   await sleep(5000); await installer('shoebox', NEXT); await page(async (c, i) => { assert.deepEqual([i.fw, i.photos, i.other], [NEXT, 3, 'shoebox']); await DO.send(c); say(`version ${NEXT} has the photos and the settings`); });
   assert.equal(await update(DEAD), 'back'); await page(async (c, i) => { assert.deepEqual([i.fw, i.photos], [NEXT, 4]); say('a version that does not work: the one before is back, with everything'); });
@@ -253,12 +260,13 @@ async function byChance(seed) {
   dice = Math.imul(seed, 2654435761); if (OLD_BOARD && chance(0.4)) { await begin13(chance(0.4)); say('begins with 1.3.0'); count('begins with 1.3.0'); } else await begin(); const risk = one([0.2, 0.4, 0.6]);
   for (let k = 0; k < 9; k++) {
     if (frame.who === 'original') { original(); await frame.start('power'); assert.equal(frame.who, 'original'); await installer('shoebox', one([OURS, OURS, NEXT]), risk); continue; }
-    const what = one(['page', 'page', 'page', 'shelf', 'update', 'update', 'installer', 'restore']);
+    const what = one(['page', 'page', 'page', 'shelf', 'update', 'update', 'installer', 'restore', ...(SLOTS.some(o => validProgram(frame.flash.b.subarray(o, o + 0x180000))?.project === 'PicPak') ? ['broken'] : [])]);
     if (what === 'page') {
       const cut = chance(risk) ? below(one([300, 3000, 30000])) : 0; const did = []; try { await page(async c => { if (cut) await frame.later(cut, one([5, 5, 6])); for (let n = 1 + below(7); n--;) { const d = one(['send', 'send', 'send', 'remove', 'settings', 'order', 'show', 'wait', ...(chance(0.1) ? ['clear'] : [])]); did.push(d); await DO[d](c); } }); } catch (e) { if (!cut || !gone(e)) throw e; did.push('CUT OFF'); count('the page cut off'); }
       say('on the photo page: ' + did.join(', ')); await frame.later(0, 0); await sleep(3000);
     } else if (what === 'shelf') await shelf(1 + below(6), risk);
     else if (what === 'update') { let v = one([OURS, NEXT, DEAD]), r; try { r = await update(v, risk); } catch (e) { if (e.code !== 'other-half') throw e; await sleep(3000); r = 'not here'; if (v !== DEAD) await installer('shoebox', v, risk); } if (r === 'ok') assert.notEqual(v, DEAD); if (!risk && r !== 'not here') assert.equal(r, v === DEAD ? 'back' : 'ok'); await sleep(3000); }
+    else if (what === 'broken') await broken(chance(0.6), one([OURS, NEXT]), risk);
     else if (what === 'installer') await installer('shoebox', one([OURS, NEXT]), risk); else await installer('original', OURS, risk);
     if (frame.who === 'shoebox') await page(async () => {});
   }

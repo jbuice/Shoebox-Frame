@@ -44,6 +44,8 @@ In this order: the pages contain `fw/prebuilt/`, refuse a program that does not 
 tests/all.sh [FOLDER [PATTERN]]           everything, or the parts whose name fits the pattern, each with a log in FOLDER. --list: the names
 
 fw/test/run.sh                            the parts of the firmware that need no hardware, with address and undefined-behaviour checks; then the whole firmware on the simulated board
+fw/test/run_store.sh                      a part of it: the photo list, places, rounds. run_store.sh lives FROM TO: more random lives of these alone (test_invariants.c)
+fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 38 ways, and a test has to fail for each of them
 fw/test/settings.sh                       the last part of it: settings, trial and confirmation
 fw/test/board/build.sh PROGRAM            the simulated board as a program: PROGRAM tells all stories, PROGRAM NAME one of them. STORY=test_promises.c: another file with stories
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0 or 1.3.0, and lives of 1.3.0, in which it has to find something
@@ -116,7 +118,7 @@ $PY tests/device.py [PART ...]                     the tests of the program on t
 $PY tests/left_alone.py                            a frame in its loader stays there while it is held, and starts by itself when it is left alone
 $PY tests/interrupted.py updates COPY.bin          updates that are cut off, one of them to a program that crashes
 $PY tests/interrupted.py original COPY.bin         the same with going back and with the first installation
-$PY tests/owner.py save FOLDER                     the owner's photos and settings: save, empty, tidy, restore, forget
+$PY tests/owner.py save FOLDER                     the owner's photos and settings: save, empty, usable, tidy, restore, forget
 node web/test/browser/device.mjs photos            the photo page with the frame; "update" as well
 node web/test/browser/install_device.mjs           the installer page with the frame, and a person who does what is on the screen: read, update, again, back, first
 node tools/ppflash.mjs info                        the flash, with the code of the installer page: also install, update, restore-stock, rescue, compare, backup. Its help says more
@@ -199,7 +201,7 @@ What is easy to break:
 and timer are corrected. After that it was wrong by 0.05 to 0.24 % in our measurements (`tests/device.py drift`), which is one to four minutes a day. Why it is not less is not known.
 
 **Wear.** A change of the list erases 2 of its 16 sectors, a picture change makes two such changes (`test_round wear` counts them). For a change every hour over ten years that makes 21,900 erasures for each of these sectors, without uploads, deletions, other changes
-and sectors that are out of use. A change of the settings erases two of their three sectors, never one of them twice. These are calculations. How much the chip of a frame endures nobody has measured.
+and sectors that are out of use. A change of the settings erases each of their three sectors once (`test_settings wear`). These are calculations. How much the chip of a frame endures nobody has measured.
 
 **No WiFi or Bluetooth code is linked.** `fw/check_no_radio.py` reads the linker's map and the symbols in the ELF file itself. It passes only if exactly the libraries in `libraries.txt` are linked (a list reviewed by hand; a new one stops the build), and no symbol or
 reference has a radio or network name. The program for the frame is compared with the ELF file byte by byte, and the map has to be complete: it ends with the name `zzzz_end_of_the_map`, which `main.c` defines for this purpose only, because the linker sorts the names.

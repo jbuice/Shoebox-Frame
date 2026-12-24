@@ -7,7 +7,7 @@ Clients: `web/src/protocol.js` and `approach.js` (both pages), `tools/picpak.py`
 (framing) and `fw/main/commands.c`.
 
 **Times** in this document are what the program is written to do ("every 15 minutes"), or what was measured on one frame ("about 19 s"). None of them is a guarantee: a frame that is busy, restarts, has a low
-battery or a slow memory needs longer. **Stored, saved, recorded** mean: written to the flash, the list of photos twice, the settings into two of their three places, and read back from there. Nothing less is answered with status 0.
+battery or a slow memory needs longer. **Stored, saved, recorded** mean: written to the flash, the list of photos twice, the settings into at least two of their three places, and read back from there. Nothing less is answered with status 0.
 
 ## Framing
 ```
@@ -26,7 +26,7 @@ after an error, a short English text follows.
 | 4 | frame is full: no place is free, and none is left that could be erased | | 9 | other protocol version |
 | | | | 10 | "cannot say": the photo memory cannot be read, its list is lost, or it is not certain yet what the next start will find there (nothing is listed and nothing changed then); or UPLOAD_END cannot tell whether a photo is there |
 
-**After status 6 look before you go on** (LIST, INFO). It says "not confirmed", and never "nothing has changed": the list of photos is written twice, the settings into two of their three places, and what was written before the
+**After status 6 look before you go on** (LIST, INFO). It says "not confirmed", and never "nothing has changed": the list of photos is written twice, the settings three times, and what was written before the
 failure may count at the next start. The frame itself reads the settings again then, and INFO shows what is in force: the old ones, the new ones, or that they are not known. The same goes for a command without an answer. After every other error
 nothing has changed; only UPLOAD_END with status 10 says that it cannot tell.
 
@@ -127,7 +127,7 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
   come first, also when that first refresh has failed or was cut off.
 - REORDER begins the round anew, in that order, also with `shuffle`; the next round is mixed again. If the first photo of the new list is the one shown last, this counts as its turn, and the second one comes next: not showing a photo
   twice in a row goes first. Which photo comes first is what INFO says in `pending` as soon as somebody asks for the next one.
-- The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of a refresh and its record (that takes about a second), that photo is drawn once more. If the
+- The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of a refresh and its record (that takes about a second, or up to a quarter of an hour if the photo memory does not take the record at first), that photo is drawn once more. If the
   record fails for another reason, the drawing is remembered in memory that outlives sleep and restarts, and written down before anything else is changed.
 - **A photo whose picture cannot be read** keeps its turn. That is: when it was to be drawn, it was read four times, and its checksum was right in none of them. The others of the round go first, and **the round stays open for it**, however long that
   takes. When it is the only one left, the picture on the screen stays, and `pending` or `blocked` names the photo. It is tried again: with a computer after 1, 5, then every 15 minutes; on battery with the next change or press, or when the timer for
@@ -151,6 +151,8 @@ The clock runs on in deep sleep, by an oscillator inside the chip. On one frame 
 
 The settings are stored in flash and survive restarts, empty batteries and updates. There are three copies, and two that agree are needed. With fewer the settings are **not known**: `settings_ok` is `false`, INFO leaves them out, none
 of them can be changed one by one, nothing is planned anew by them (a change that was planned stays planned), and the frame goes on looking. Only SETTINGS_RESET makes new ones, with the usual values.
+If one of the three places does not answer or takes nothing, that may pass, and the two others are all there is. So a change is answered with status 6 then, and the settings stay as they were, until the frame has slept and woken up four times
+and it is still the same place. From then on two places are enough. A restart begins that count anew.
 
 ### INFO
 | Field | Meaning |

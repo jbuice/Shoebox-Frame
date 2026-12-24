@@ -78,7 +78,7 @@ STOCK=${STOCK:-$($PY tools/ttycheck.py copy)}
 for f in "$STOCK" fw/build-bench/picpak_family.bin fw/build-bad/picpak_family.bin fw/prebuilt/picpak_family.bin web/picpak.html web/install.html; do [ -f "$f" ] || { echo "missing: $f"; exit 1; }; done
 $PY tools/ttycheck.py || { echo "Plug it in and press its button once."; exit 1; }
 if [ "$FIRST" = give-back ]; then
-  $PY tests/interrupted.py ours "$STOCK" && node tools/ppflash.mjs update "$STOCK" && $PY tests/owner.py restore "$OWNER" || exit 1
+  $PY tests/interrupted.py ours "$STOCK" && $PY tests/owner.py usable "$OWNER" && node tools/ppflash.mjs update "$STOCK" && $PY tests/owner.py restore "$OWNER" || exit 1
   echo "The frame can be used. To test again later: another folder for the photos (OWNER=...), and from step 1."; exit 0
 fi
 # After a step that failed: our software has to run, and the photos of that test must not be in the way of the next one

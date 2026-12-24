@@ -425,13 +425,23 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <div class="other"><button data-say="no">No, choose another file…</button></div>
 </section>
 
+<section id="older-copy" class="screen" hidden>
+  <h2>This is an older copy of your frame</h2>
+  <p>It is complete, and it is from this very frame. But before Shoebox came on the frame the last time, a newer copy was saved. It is called <span class="file" data-fill="file"></span></p>
+  <p><b>Do you still have that file? Then choose it.</b> Look on your USB stick and in your cloud folder, too.</p>
+  <p>Is it gone? Then this older copy works, too: your frame will be as it was on the day when this one was made.</p>
+  <p class="notice bad" data-fill="doubt"></p>
+  <div class="go"><button data-say="no" class="primary big">Choose the newer file…</button></div>
+  <div class="other"><button data-say="go">It is gone: use this older copy</button></div>
+</section>
+
 <!-- the questions before something is changed -->
 <section id="sure" class="screen" hidden>
   <h2>Install Shoebox now?</h2>
   <ul>
     <li>The pictures that the frame shows now go away, and its phone app no longer works with it.</li>
     <li>The original software stays on the frame for now, as a reserve. <span data-fill="reserve"></span></li>
-    <li>It takes about one minute. Leave the frame plugged in until this page says that it is done.</li>
+    <li>It takes two to three minutes. Leave the frame plugged in until this page says that it is done.</li>
   </ul>
   <div class="go"><button data-say="go" class="primary big">Install Shoebox</button></div>
 </section>
