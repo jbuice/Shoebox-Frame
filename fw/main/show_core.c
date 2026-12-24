@@ -49,6 +49,7 @@ void show_settle(show_t *w)
     const st_glass_t *g = &s->glass;
     if (!s->ready || w->running) return;
     if (w->orders != s->orders) w->steps = 1;    // a new order: whatever has been asked for before, it begins with its first photo
+    if (w->waits && !st_blocked(s)) { w->waits = 0; w->not_before = w->now; }               // photos have been sent, deleted or sorted, and now one can come: the pause was for those that cannot be read
     if (w->rq == RQ_PHOTO && !here(w, w->id)) w->rq = RQ_NONE;
     if (w->rq == RQ_AGAIN && (g->draw == DRAW_IDLE || !repeat(w))) w->rq = RQ_NONE;
     if (w->rq == RQ_WELCOME && s->count) w->rq = RQ_NONE;
