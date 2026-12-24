@@ -22,6 +22,7 @@ static RTC_DATA_ATTR bool s_tidied;                     // ... and that has been
 static unsigned s_mended;                               // the sectors in which the last reading has put a wrong bit right, one bit for each
 static bool s_sick;                                     // the one in force is among them
 static RTC_DATA_ATTR bool s_renewed;                    // ... and has been written anew, or that did not work: not again before the next restart
+static RTC_DATA_ATTR unsigned s_failed;                 // so many savings in a row have not worked, see cfg_set
 static bool s_expected;                                 // something has been written here before, see settings_expect
 
 void settings_expect(bool something) { s_expected = something; }
@@ -513,12 +514,16 @@ static bool put(const char *key, const void *value, size_t len, bool reset)
     }
     free(img);
     free(page);
+    s_failed = ok ? 0 : s_failed + 1;
     return ok;
 }
 
 bool cfg_set(const char *key, const void *buf, size_t len)
 {
     if (!s_allowed || !s_loaded) return false;          // a refusal, not a failure
+    // Each try may cost some erasures, and the frame itself has something to note every few seconds or at every wake-up, until it has worked. So when three savings in a row
+    // have failed, only the owner's orders are still tried, until one of them works again or the chip restarts.
+    if (s_failed > 2 && strcmp(key, KEYS[0])) return false;
     const bool ok = put(key, buf, len, false);
     if (!ok) ESP_LOGE("cfg", "%s not saved", key);
     else if (!strcmp(key, KEYS[0])) memcpy(&s_saved, buf, sizeof s_saved);

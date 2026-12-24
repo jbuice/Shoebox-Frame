@@ -86,7 +86,7 @@ static void power_up(void)                        // forgets everything that is 
 #ifdef FIX2
     s_open = s_save_failed = false;
 #else
-    s_part = NULL; s_allowed = s_remains = s_sick = s_renewed = s_tidied = false; settings_expect(list); memset(&s_saved, 0, sizeof s_saved);
+    s_part = NULL; s_allowed = s_remains = s_sick = s_renewed = s_tidied = false; s_failed = 0; settings_expect(list); memset(&s_saved, 0, sizeof s_saved);
     s_ram = 0; s_why = BOOT_NORMAL; s_trial = (trial_t){ 0 }; s_early = s_leave = s_stored = false;
 #endif
     s_loaded = s_used = false;
@@ -784,6 +784,25 @@ static void worn(void)
         broken = -1;
     }
     printf("  a cell that stays 0 for good costs %ld erasures at the first of %d wake-ups, and at most %ld in %d restarts\n", most[0], STARTS, most[1], STARTS);
+    // Nothing can be saved any more, both other sectors have such a cell. The frame has its own name to note, and every five seconds that there are photos now
+    for (int restarts = 0; restarts < 2; restarts++) {
+        first_frame(); settings_init(); settings_allow(true); g_settings = MINE; assert(settings_save());
+        for (broken = 0; !in_use(cfg + broken * 4096);) broken++;
+        others = true; spot = (size_t)rand() % 32768; for (int s = 0; s < 3; s++) if (s != broken) cfg[s * 4096 + spot / 8] &= (uint8_t)~(1 << spot % 8);
+        memset(erased, 0, sizeof erased); long all = 0;
+        for (int i = 0; i < STARTS; i++) {
+            const bool renewed = s_renewed, tidied = s_tidied; const unsigned failed = s_failed;
+            power_up(); if (i && !restarts) { s_renewed = renewed; s_tidied = tidied; s_failed = failed; }
+            settings_init(); guard_boot(); for (int k = 0; k < 12; k++) settings_mark_store_used();
+            assert(settings_ok() && mine() && !settings_store_used());
+        }
+        for (int s = 0; s < 4; s++) all += erased[s];
+        if (all > 30 * (restarts ? STARTS : 1)) { printf("  WORN OUT (nothing can be saved): %ld erasures in %d %s\n", all, STARTS, restarts ? "restarts" : "wake-ups"); assert(!"the frame does not try for ever"); }
+        printf("  ... and if nothing can be saved: %ld in %d %s, while the frame has something to note every five seconds\n", all, STARTS, restarts ? "restarts" : "wake-ups");
+        // The owner may try as often as he likes, and as soon as it works all the rest is noted as well
+        g_settings.daily_min = 1; for (int i = 0; i < 5; i++) assert(!settings_save() && settings_ok());
+        broken = -1; others = false; assert(settings_save()); settings_mark_store_used(); assert(settings_store_used());
+    }
 #endif
 }
 

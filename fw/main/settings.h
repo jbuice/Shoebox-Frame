@@ -26,7 +26,8 @@ typedef enum { CFG_OK, CFG_ABSENT, CFG_FAIL } cfg_t;
 cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len);     // changes nothing. buf is touched only by CFG_OK; longer than cap = CFG_FAIL
 // true = written, and the next start will find it, together with all other values. false = refused (before settings_allow, or while the saved settings cannot
 // be used), or it failed: then all values are as they were. Only when the flash stops answering in the middle it is open whether the new value counts; then
-// settings_loaded() is false too, until settings_retry has read what is there.
+// settings_loaded() is false too, until settings_retry has read what is there. After three failures in a row it is refused, too, except for the owner's settings:
+// until one of those has been saved, or until the next restart (a wake-up from deep sleep is none).
 // The keys that can be written are listed in settings.c. Each change erases one sector; writing what is already there costs nothing.
 bool cfg_set(const char *key, const void *buf, size_t len);
 

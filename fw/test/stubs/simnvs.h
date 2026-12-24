@@ -26,8 +26,9 @@ static long cut = -1; static bool dead;           // the power fails in the midd
 static bool unsteady; static uint8_t weak[sizeof cfg];      // what was being written or erased then can read differently each time, until it is written or erased again
 static bool at_once, hanging;                     // a writing is cut off within its first byte, not in the middle; what is unsteady stays so until it is erased
 static int broken = -1; static size_t spot;      // this sector fails for good, in one of these ways; the two stuck bits are at `spot` (counted in bits)
+static bool others;                               // not this one: all the others, at the same place in each of them
 static enum { NO_READING, READS_ZEROS, READS_ONES, READS_RUBBISH, NO_WRITING, WRITES_NOTHING, NO_ERASING, ERASES_NOTHING, STAYS_0, STAYS_1, BREAKDOWNS } breakdown;
-static bool breaks(size_t o, int how) { return broken >= 0 && (int)(o / 4096) == broken && (int)breakdown == how; }
+static bool breaks(size_t o, int how) { return broken >= 0 && ((int)(o / 4096) == broken) != others && (int)breakdown == how; }
 static uint8_t did[1 << 15];                      // what each access was, see scope
 static int proofs;                                // how often a complete value named "proof" was in the flash when its sector was erased
 static long erased[sizeof cfg / 4096];            // how often each sector has been erased
@@ -99,7 +100,7 @@ esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t o, size_t n
         if (f == DIES || f == FAILS || breaks(s, NO_ERASING)) return -1;
         if (breaks(s, ERASES_NOTHING)) continue;
         if (f == FINE) { proofs += has_proof(cfg + s); erased[s / 4096]++; memset(cfg + s, 0xFF, 4096); memset(weak + s, 0, 4096); }
-        if (breaks(s, STAYS_0)) cfg[spot / 8] &= (uint8_t)~(1 << spot % 8);
+        if (breaks(s, STAYS_0)) cfg[s + spot / 8 % 4096] &= (uint8_t)~(1 << spot % 8);
     }
     return 0;
 }
