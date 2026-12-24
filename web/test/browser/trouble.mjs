@@ -64,8 +64,8 @@ const TESTS = {
   },
   async 'S9 "Please try again" ends when that has worked'(on) {
     const a = frameOf(A, {}, 3), t = await on([a]); await t.connect(); await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 3); await t.quiet();
-    for (const [what, says, act] of [['"Show next photo"', /has not confirmed that it shows the next photo\. It did not answer for a moment\./, () => t.page.click('#show-next')], ['another order', /has not confirmed the new order\. It did not answer for a moment\./, () => t.page.click('#gallery .item:first-child button[title=Later]')], ['the page "On the frame"', /for a moment\. Please try again\.$/, async () => { await t.tab('photos'); await t.tab('frame'); }]]) {
-      a.app.lose = () => true; await act(); await t.message(/does not answer/, 40000); a.app.lose = () => false; let n = await t.message(says, 9000); check(says.test(n) && !/Unplug/.test(n), `${what}, and the frame does not answer for a while: ${n}`);
+    for (const [what, says, act] of [['"Show next photo"', /has not confirmed that it shows the next photo\. It did not answer for a moment\./, () => t.page.click('#show-next')], ['another order', /has not confirmed the new order\. It did not answer for a moment\./, () => t.page.click('#gallery .item:first-child button[title=Later]')], ['the page "On the frame", which asks again by itself', null, async () => { await t.tab('photos'); await t.tab('frame'); }]]) {
+      a.app.lose = () => true; await act(); await t.message(/does not answer/, 40000); a.app.lose = () => false; let n = says ? await t.message(says, 9000) : (await t.wait(() => document.querySelector('#notice').hidden, null, 9000), await t.notice()); check(says ? says.test(n) && !/Unplug/.test(n) : !n, `${what}, and the frame does not answer for a while: ${n || 'no message'}`);
       await t.quiet(); await act(); await t.quiet(); n = await t.notice(); check(!n, 'tried again, and it has worked: ' + (n || 'no message'));
     }
   },
