@@ -76,7 +76,7 @@ async function work(title, about, minutes, job) {
   working = true; show('work', { title, about }); const bar = $('#bar'), t0 = Date.now(); let lock, last = '';
   const awake = async () => { if (!document.hidden) try { lock = await navigator.wakeLock?.request('screen'); } catch { /* then not */ } }; awake(); document.addEventListener('visibilitychange', awake);
   const progress = (p, what) => {
-    bar.value = p; document.title = `${Math.floor(100 * p)} % · ${title}`; const t = p >= 1 || what === 'check' ? 'Checking everything once more…' : remaining(t0, p, minutes); if (t !== last) $('#left').textContent = last = t;
+    bar.value = p; document.title = `${Math.floor(100 * p)} % · ${title}`; const t = p >= 1 ? 'Checking everything once more…' : (what === 'check' ? 'Checking everything once more. ' : '') + remaining(t0, p, minutes); if (t !== last) $('#left').textContent = last = t;
   };
   $('#left').textContent = ''; if (minutes) progress(0); else bar.removeAttribute('value');
   try { return await job(progress); } finally { working = false; document.removeEventListener('visibilitychange', awake); lock?.release().catch(() => {}); }
@@ -154,7 +154,7 @@ async function same(f, { image, sum }) {
 async function makeCopy() {
   if (!task.copy) {
     if (!task.read) { await ask('why'); task.read = true; }
-    const image = await onFrame('Reading the frame…', 'Everything that is on it goes into the copy.', 3, async p => { const b = await frame.backup(p); await frame.belongs(b); return b; });
+    const image = await onFrame('Reading the frame…', 'Everything that is on it goes into the copy. In the end this page compares all of it with the frame once more.', 4, async p => { const b = await frame.backup(p); await frame.belongs(b); return b; });
     task.copy = { image, sum: await sha256(image), files: [], done: false, read: 'Everything on the frame has been read.', fails: 0 };
   }
   await keep();

@@ -285,6 +285,16 @@ T['a frame that could not be told to start'] = async open => {
 T['closing the page while the frame waits: the browser asks first'] = async open => {
   const w = await open([fresh()]); await w.follow('why', { other: { why: () => {} } }); w.stays = true; await w.page.close({ runBeforeUnload: true }); await sleep(600); check(w.dialogs === 1 && !w.page.isClosed(), 'asked'); w.stays = false; await w.click('Stop here, and let'); await w.follow('bye'); await w.page.close({ runBeforeUnload: true }); await sleep(600); check(w.dialogs === 1, 'not when there is nothing to lose'); w.closed = true;
 };
+T['the bar only ever goes on, and the page says when it compares'] = async open => {
+  const copy = stockImage(), seen = async (w, end, other) => {
+    await w.page.evaluate(() => { window.__all = []; const bar = document.querySelector('#bar'), left = document.querySelector('#left'); new MutationObserver(() => __all.push([document.querySelector('#work h2').textContent, bar.value, left.textContent])).observe(document.querySelector('#work'), { subtree: true, childList: true, attributes: true, attributeFilter: ['value'] }); });
+    await w.follow(end, { other }); const all = await w.page.evaluate(() => __all), jobs = new Map(); for (const [title, p, t] of all) jobs.set(title, [...(jobs.get(title) || []), [p, t]]);
+    for (const [title, l] of jobs) check(l.every(([p], i) => !i || p >= l[i - 1][0]), `${title}: ${l.length} steps, and the bar never goes back`);
+    return [...jobs].filter(([, l]) => l.some(([p, t]) => p < 1 && /^Checking everything once more\. ./.test(t))).map(([title]) => title).join(' ');
+  };
+  const w = await open([fresh()], { copy }); await w.follow('why', { other: { why: () => {} } }); check(/^Reading the frame/.test(await seen(w, 'ready')), 'said while the copy is compared with the frame');
+  const v = await open([withShoebox(copy, { fw: '1.3.0' })], mine(copy)); await v.follow('older', { other: OWNER }); check(/Bringing the original/.test(await seen(v, 'restored', { older: 'Bring the original' })), 'and while the frame is compared with the copy');
+};
 T['with the keyboard only'] = async open => {
   const w = await open([fresh()]); w.keys = true; await w.follow('ready'); check(w.runs().startsWith('shoebox'), 'every button can be reached and pressed');
 };

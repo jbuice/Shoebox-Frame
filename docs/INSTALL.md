@@ -62,7 +62,7 @@ your eyes. Wait until nothing moves any more, and click "The picture stands stil
 
 **5. "Your frame has its original software".** That is how it should be. Click "Go on".
 
-**6. "First, a copy of the original software".** Click "Read the frame". It takes about 3 minutes. Nothing on the frame is changed by it.
+**6. "First, a copy of the original software".** Click "Read the frame". It takes about 4 minutes. Nothing on the frame is changed by it.
 
 **7. "Save the copy on this computer".** Click "Save the copy…", choose a folder that you will find again, and click *Save*. Does the computer ask whether to replace a file? Then click *No*, and choose
 another folder: it may be the copy of another frame. The page then opens the file again and compares all of it with what it has read. Only then does the copy count.
