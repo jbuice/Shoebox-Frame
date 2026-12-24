@@ -33,7 +33,7 @@ export class Person {
   constructor() { for (const d of ['Documents', 'Downloads', 'Stick']) mkdirSync(join(this.dir, d)); }
   /** The browser's windows for one tab. plain: a browser without a window for saving. */
   async sits(page) {
-    this.page = page; await page.exposeFunction('__list', () => this.lists()); await page.exposeFunction('__where', name => (this.disk.forbidden ? 'forbidden' : this.saves(name))); await page.exposeFunction('__disk', (...a) => this.stores(...a)); await page.exposeFunction('__taken', what => !!(what ? this.mute : this.taken));
+    this.page = page; await page.exposeFunction('__list', () => this.lists()); await page.exposeFunction('__where', name => this.chooses(name)); await page.exposeFunction('__disk', (...a) => this.stores(...a)); await page.exposeFunction('__taken', what => !!(what ? this.mute : this.taken));
     await page.addInitScript(windows); if (this.plain) await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
     page.on('filechooser', c => this.opens(c)); page.on('download', d => d.saveAs(join(this.dir, 'Downloads', d.suggestedFilename())).catch(() => {})); page.on('dialog', d => { this.dialogs++; (this.stays ? d.dismiss() : d.accept()).catch(() => {}); });
   }
@@ -50,10 +50,12 @@ export class Person {
     if (what === 'save') { const b = gunzipSync(Buffer.from(data, 'base64')); if (disk.bad) b[b.length >> 1] ^= 1; writeFileSync(path, disk.short ? b.subarray(0, b.length >> 1) : b); return null; }
     if (disk.pulled || !existsSync(path)) return ['A requested file or directory could not be found at the time an operation was processed.', 'NotFoundError']; return gzipSync(readFileSync(path), { level: 1 }).toString('base64');
   }
-  /** The window for saving. The first copy goes to the documents, the second one to the stick. */
+  /** As in Chrome: a file that is chosen as the place for saving is there from this moment on, and empty, whatever was in it before. The page hears of it only after that. */
+  async chooses(name) { const path = this.disk.forbidden ? 'forbidden' : await this.saves(name); if (path && path !== 'forbidden') writeFileSync(path, ''); return path; }
+  /** The window for saving. The first copy goes to the documents, the second one to the stick. -> null: closed without a choice; 'forbidden': no file can be made there */
   async saves(name) { this.path.push('(where to save)'); return join(this.dir, (await this.see())?.id === 'second' ? 'Stick' : 'Documents', name); }
   /** The copy with the name that the page has said, wherever it is. */
-  finds(text) { const [name] = text.match(/picpak-original-[0-9A-F]{12}(-[0-9a-f]{16}\.bin)?/) || []; return name && this.files().find(f => basename(f).startsWith(name)); }
+  finds(text) { const [name] = text.match(/picpak-original-[0-9A-F]{12}(-[0-9a-f]{16})?/) || []; return name && this.files().find(f => basename(f).startsWith(name)); }
   async opens(chooser) { this.path.push('(which file)'); const f = this.picks.length ? this.picks.shift() : this.finds((await this.see()).text); if (f) await chooser.setFiles(f).catch(() => {}); }
   /** The next file that is chosen cannot be read, for example because it is only in the cloud. */
   unreadable() { return this.page.evaluate(() => { const { arrayBuffer } = Blob.prototype; Blob.prototype.arrayBuffer = async function () { Blob.prototype.arrayBuffer = arrayBuffer; throw new DOMException('The requested file could not be read.', 'NotReadableError'); }; }); }

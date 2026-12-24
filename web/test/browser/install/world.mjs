@@ -56,6 +56,8 @@ export class Unit extends SimFrame {
 export const fresh = (mac = A, more) => new Unit(mac, stockImage({ mac, ...more }));
 /** The same after the first moment of an installation: the note names this copy, and nothing else has been changed. */
 export function begun(copy, mac = A) { const u = new Unit(mac, copy); receipt(mac, copy).copy(u.flash.b, RECEIPT); u.boot(); return u; }
+/** Nothing starts on it any more. */
+export function dead(copy) { const u = begun(copy); for (const o of SLOTS) u.flash.b.fill(0xFF, o, o + 0x1000); u.boot(); return u; }
 /** A frame with Shoebox, installed after this copy was made. image: with everything of the original that this one has. both: see ourImage(); 'dead' = two versions that do not work */
 export function withShoebox(copy, { mac = A, photos = 3, image, both, ...more } = {}) {
   const { flash: { b }, app } = installed(mac, copy, both === 'dead' ? 0 : photos, { both: !!both, ...more }); if (image) for (const [o, n] of [[0, 0x49000], ...(both ? [] : [[SLOTS[0], SLOT_SIZE]])]) image.copy(b, o, o, o + n); if (both === 'dead') { b.fill(0xFF, SLOTS[0], SLOTS[0] + SLOT_SIZE); program('picpak_family', '1.3.0 dead', 38000, 5).copy(b, SLOTS[0]); }
@@ -99,11 +101,13 @@ export class World extends Person {
   /** hand: the one that the person takes for the right frame */
   hand = 0; get frame() { return this.frames[this.hand]; }
   /** Looks at every step in the memory of a frame before it happens, and knows nothing of the rules of the page: never the start program or the table, never another frame than the one that this is about; once something
-   *  works on it, something works at every moment, should the power fail right then; and the original goes only if all of it is in a file that is really there. */
+   *  works on it, something works at every moment, should the power fail right then; and the original goes only if all of it is in a file that is really there. The same for the first step on a frame that is still as in
+   *  the copy, and for its own settings and pictures, which only going back writes: that comes from the copy. */
   guard(f, copy) {
     f.flash.watch = (what, at) => {
       const bad = t => f.harm.push(`${t} (step ${f.flash.steps.length}, ${what} at 0x${at.toString(16)})`), ok = !!outcome(f.flash, f.mac).at(-1)?.works; if (at < 0x9000) bad('its start program or its table is written to'); if (f !== this.frames[0]) bad('written to a frame that nobody has chosen');
-      if (f.worked && !ok) bad('nothing on it would start now'); f.worked ||= ok; const slot = SLOTS.find(o => at >= o && at < o + SLOT_SIZE);
+      if (f.worked && !ok) bad('nothing on it would start now'); f.worked ||= ok; const slot = SLOTS.find(o => at >= o && at < o + SLOT_SIZE), now = Date.now();
+      if (copy && now - (f.looked || 0) > 1000 && (at < 0x49000 || at >= 0x350000 || (f.flash.steps.length === 1 && f.flash.b.equals(copy)))) { f.looked = now; if (!this.saved(copy)) bad('it is written to, and there is no file with the original'); }
       if (copy && slot && what === 'erase' && f.flash.b.toString('latin1', slot + 80, slot + 86) === 'PicPak' && !this.saved(copy)) bad('the original goes, and there is no file with it');
     };
   }
