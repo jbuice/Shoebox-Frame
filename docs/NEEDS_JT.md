@@ -4,7 +4,7 @@ This page is for version 1.4.0 (fix round 4, 2026-12-24). Please write the answe
 **Items 1 and 2 matter most:** one decision before the project becomes public, and one test without the cable that nobody here can do.
 
 ## 0. The test frame
-**Thank you for the button press: the frame is back (2026-12-24, 19:34 UTC), and nothing more is needed now.** It is being tested with version 1.4.0. Please leave it plugged in, and do not press its button, until this line says that it is free. That will be around midnight (UTC).
+**Thank you for the button press: the frame is back (2026-12-24, 19:34 UTC), and nothing more is needed now.** It is being tested with version 1.4.0. Please leave it plugged in, and do not press its button, until this line says that it is free. That will be around 01:00 UTC.
 Your seven photos, their order, your settings and the time zone are saved in `owner-photos-fix4`, compared byte for byte, and come back at the end. Item 1 can be answered at any time; everything else is for afterwards.
 1. Please look at it: are your photos there, in your order, and your settings?
 2. If so, the copies of your photos on this computer are no longer needed. In the project folder:
