@@ -130,7 +130,7 @@ test('Shoebox once more without the copy: one that works is not written over bec
     const x = await on(f, B, { running: null }), odd = slip(x, f, k, kind); await refused(f, () => told(() => x.repair(quiet)), /./).catch(e => { throw new Error(`${odd.hit}: ${e.message}`); }); asked = Math.max(asked, odd.asked); } }
   t.diagnostic(`${n} questions`); assert.ok(n > 40);
 });
-for (const [what, damage] of Object.entries({ 'the original has written over a part of it': f => program('', '', 9 * S, 77).copy(f.b, LIST), 'going back was cut off in its first sectors': f => f.b.fill(0xFF, LIST, LIST + 5 * S), 'nothing is wrong with it': () => {} })) test(`the list of photos of a Shoebox from before, and ${what}: whatever puts Shoebox on the frame anew, cut at any moment, it begins with a new list, and keeps itself`, async t => {
+for (const [what, damage] of Object.entries({ 'the original has written over a part of it': f => program('', '', 9 * S, 77).copy(f.b, LIST), 'going back was cut off in its first sectors': f => f.b.fill(0xFF, LIST, LIST + 5 * S), 'going back was cut off in its last sector, which has two wrong bits in its first word': f => { f.b.fill(0xFF, LIST, LIST + 15 * S); f.b[LIST + 15 * S] |= 1; f.b[LIST + 15 * S + 2] |= 2; }, 'nothing is wrong with it': () => {} })) test(`the list of photos of a Shoebox from before, and ${what}: whatever puts Shoebox on the frame anew, cut at any moment, it begins with a new list, and keeps itself`, async t => {
   const image = constant(stockImage()), lost = async () => { const f = await ours(image); writeList(f.b, 17); damage(f); return f; }, broken = f => half(f, 1).fill(0xA5, 9000, 9100), again = f => told(async () => (await on(f, B)).repair(quiet, { dead: true })), anew = f => install(f, B, image), seen = [];
   for (const [from, change, job] of [['silent', f => whole(f, 1, BAD.files.app), again], ['going-back', broken, anew], ['going-back', broken, again], ['gave-up', f => { whole(f, 1, BAD.files.app); rec(f, 1, record(2, 3)); for (let i = 0; i < 3; i++) settingsRecord(1, 1).copy(f.b, CFG + i * S); }, anew]]) {
     const f = await lost(); change(f); let s = await (await quick(f, B)).situation(); assert.equal(s.state, from);
@@ -294,6 +294,21 @@ test('one MiB reads as blank as long as the copy is made: the comparison before 
   const y = await on(flash), late = { sum: y.sum, read: y.read }, FAR = 0xF00000; y.sum = async (o, n) => (o === FAR ? createHash('md5').update(Buffer.alloc(n, 0xFF)).digest('hex') : late.sum(o, n)); const other = Buffer.from(await y.backup(quiet)); assert.ok(!other.equals(image)); Object.assign(y, late);
   const e = await refused(flash, () => told(() => y.install(other, quiet)), 'copy', /not as it was when this copy was made/); assert.deepEqual([e.kind, e.first], ['changed', 'backup']);
 });
+/** For a while the chip does not answer at all: whatever is asked reads as blank, and whatever it is told to erase or to write is lost, all without any error. Every question and every sector counts as one moment. -> how many there were */
+function gap(x, flash, from, many) {
+  const { sum, read } = x, seen = { moments: 0, lost: 0 }, off = () => { const n = seen.moments++; return n >= from && n < from + many; }, none = n => new Uint8Array(n).fill(0xFF);
+  x.sum = async (o, n) => (off() ? createHash('md5').update(none(n)).digest('hex') : sum(o, n)); x.read = async (o, n, p) => (off() ? none(n) : read(o, n, p));
+  x.loader.writeFlash = async ({ fileArray: [{ data, address }] }) => { flash.steps.push(['write', address]); for (const erase of [true, false]) for (let i = 0; i < data.length; i += S) { if (off()) { seen.lost++; continue; } for (let k = i; k < Math.min(data.length, i + S); k++) flash.b[address + k] = erase ? 0xFF : flash.b[address + k] & data[k]; } }; return seen;
+}
+for (const what of ['going back after an installation', 'taking a damaged note away', 'Shoebox once more']) test(`the chip does not answer for a while at the end of ${what}: what was to be erased is still there, and reads as blank. It is never said to be done`, async t => {
+  const [prepare, job, , complete] = WAYS[what], before = await prepare(), seen = { done: 0, stopped: 0 }, begin = async (from, many) => { const f = new SimFlash(before.b), x = await on(f, brings(what), { running: says(before) }); return { f, x, odd: gap(x, f, from, many) }; };
+  if (what === 'Shoebox once more') { writeList(before.b, 17); before.b.fill(0xFF, LIST, LIST + 5 * S); } const all = await begin(Infinity, 0); await does(what, all.x); const from = what === 'Shoebox once more' ? 0 : Math.max(0, all.odd.moments - 16);
+  for (const many of [2, 3, 4, 5, 6, 8, 11, 16, 24, 40]) for (let k = from; k < Math.min(all.odd.moments, from + 100); k++) {
+    const { f, x, odd } = await begin(k, many); let e = null; try { await does(what, x); } catch (x) { e = x; } if (!odd.lost) continue; seen[e ? 'stopped' : 'done']++; if (e) { assert.ok(e instanceof Stop && e.code !== 'internal', e.stack); continue; }
+    run(f); try { complete(f); } catch (e) { assert.fail(`${many} moments from ${k} of ${all.odd.moments} on: it says that it is done. ${e.message}`); }
+  }
+  t.diagnostic(JSON.stringify(seen)); assert.ok(seen.stopped > 10);
+});
 const FALSE = +process.env.FALSE || (LONG ? 1000 : 100);
 for (const [what, [prepare, job, names, complete]] of Object.entries(WAYS)) test(`false readings for a while, during ${what}: a program that works can always start, and a second try completes`, async t => {
   const before = await prepare(), evidence = says(before), P = brings(what), reads = [], seen = { done: 0, stopped: 0 }, go = x => does(what, x);
@@ -425,6 +440,16 @@ test('the progress of every job never goes back, and only the end is 100 %', asy
   for (const [what, [prepare]] of Object.entries({ 'saving the original software': [() => new SimFlash(PRISTINE)], ...WAYS })) {
     if (what.startsWith('taking')) continue; const f = await prepare(), x = await on(f, brings(what)), seen = []; await does(what, x, (p, how) => { const [last] = seen.at(-1) ?? [0]; assert.ok(p >= last && p <= 1 && last < 1 + (p === 1), `${what}: from ${last} to ${p} (${how})`); seen.push([p, how]); });
     assert.ok(seen.length > 3 && seen.at(-1)[0] === 1 && seen.at(-1)[1] === 'check', what); if (/^saving|^going|^the rescue/.test(what)) assert.ok(seen.filter(s => s[1] === 'check').length > 15, what + ': the last comparison takes a while, and it can be seen'); t.diagnostic(`${what}: ${[...new Set(seen.map(s => s[1]))]}`);
+  }
+});
+test('installing takes minutes on a frame: the bar never stands still for long, and it goes on as the time does', async t => {
+  // As it was measured: a sum of 1 MiB takes 3.8 s, reading 20 kB/s, erasing and writing 60 kB/s. The original program has 1.4 MB
+  const image = constant(stockImage({ size: 1400000 })), broken = await (async () => { const f = await ours(image); whole(f, 1, BAD.files.app); return f; })();
+  for (const [what, f, go] of [['install', new SimFlash(image), (x, p) => x.install(image, p)], ['repair', broken, (x, p) => x.repair(p, { dead: true })]]) {
+    const x = await on(f, B, { running: null }), { sum, read } = x, { writeFlash } = x.loader, seen = [[0, 0]]; let now = 0; x.anew = async () => { now += 3; }; x.sum = async (o, n) => { now += n / 275e3; return sum(o, n); };
+    x.read = async (o, n, p) => { for (let k = 0; k < n; k += S) { now += Math.min(S, n - k) / 20e3; p?.(Math.min(1, (k + S) / n)); } return read(o, n); }; x.loader.writeFlash = async o => { now += o.fileArray[0].data.length / 60e3; return writeFlash(o); };
+    await told(() => go(x, p => { if (p > seen.at(-1)[1]) seen.push([now, p]); else assert.equal(p, seen.at(-1)[1], `${what}: it goes back`); })); const still = Math.max(...seen.map(([at], i) => at - (seen[i - 1]?.[0] ?? 0))), off = Math.max(...seen.map(([at, p]) => Math.abs(p - at / now)));
+    t.diagnostic(`${what}: ${now.toFixed(0)} s, never longer than ${still.toFixed(1)} s without a step, at most ${(100 * off).toFixed(0)} % beside the time`); assert.ok(now > 60 && still < 20 && off < 0.2, `${what}: it stands still for ${still.toFixed(0)} s, and is ${(100 * off).toFixed(0)} % beside the time`);
   }
 });
 for (const [what, [prepare, job]] of Object.entries(WAYS)) test(`S1 the power fails at any moment of ${what}, and once more later: what situation() recommends leads to a frame that works, to our newest version, and back to the original`, async t => {
