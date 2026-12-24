@@ -59,6 +59,17 @@ test('the photo page contains nothing of the installer, and the installer nothin
 
 test('nothing big has got into the pages', () => { for (const [k, most] of [[0, 1700], [1, 1000]]) { const kb = Buffer.byteLength(both[k]) / 1024; assert.ok(kb < most, `${NAMES[k]} has ${kb.toFixed(0)} KB`); } });
 
+test('the time that is left: a job that takes 4 minutes never says more than 6, and one that really is slow says so from the middle on', () => {
+  const remaining = new Function(readFileSync(ROOT + 'web/src/install.js', 'utf8').match(/^const remaining = .*$/m)[0] + ' return remaining;')();
+  // A real frame went back to its original software: after so many seconds so much was done
+  const real = [[44, 0.03], [55, 0.035], [65, 0.083], [76, 0.17], [83, 0.32], [199, 0.88], [226, 1]], done = t => { const i = real.findIndex(([s]) => s >= t), [[a, x], [b, y]] = [real[i - 1] || real[0], real[i]]; return b > a ? x + (y - x) * (t - a) / (b - a) : y; };
+  const says = slow => { const all = []; let last; for (let t = 44; t < 226; t++) all.push([t * slow, done(t), last = remaining(t * slow, done(t), 240, last)]); return all; };
+  const minutes = says(1).map(([, , left]) => Math.round(left / 60)); assert.ok(Math.max(...minutes) <= 6, `up to ${Math.max(...minutes)} minutes`); assert.deepEqual(real.slice(0, 6).map(([t]) => minutes[t - 44]), [5, 5, 5, 4, 3, 0]);
+  for (const [t, p, left] of says(5)) if (p >= 0.5) assert.ok(Math.abs(left - (5 * 226 - t)) < 90, `with a cable that is five times slower, after ${t} s: ${left} s, and it is ${5 * 226 - t}`);
+  // Faster than usual, and then it stands still for a moment: what was said does not go up to more than that asks for
+  const quick = remaining(20, 0.3, 240); assert.ok(quick <= 100 && remaining(30, 0.3, 240, quick) <= quick, 'one minute stays one minute');
+});
+
 // ---- docs/INSTALL.md. The steps in it are compared with what a person sees, in this order, in browser/install.mjs ----
 const src = f => readFileSync(ROOT + 'web/src/' + f, 'utf8'), flat = s => s.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(), bare = s => s.replace(/[.,:]$/, '');
 /** Everything that a page can say, in whole pieces: titles, buttons, sentences. */

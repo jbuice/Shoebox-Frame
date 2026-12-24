@@ -11,7 +11,7 @@ const ALL = ['welcome', 'held', 'pick', 'looking', 'original', 'why', 'work', 's
   'check', 'second-self', 'no-copy', 'vouch', 'unknown-start', 'starts', 'gave-up', 'twice', 'no-start', 'dead', 'torn', 'no-note', 'newer', 'unwell', 'unknown', 'nothing'];
 const TROUBLE = { 'in-use': /Another window/, 'wrong-frame': /another frame/, 'not-a-frame': /not a PICPAK/, 'safe-mode': /stopped several/, back: /went back to the Shoebox/, cable: /connection to the frame/, write: /not written correctly/, mute: /does not answer/, old: /too old/, backup: /changed since/, useless: /cannot make a good copy/, unclear: /fit together/,
   trial: /still checking/, busy: /frame is busy/, note: /note on the frame is damaged/, silent: /cannot go on/, 'not-now': /has updated itself/, restore: /original software on the frame has changed/ };
-const names = [...ALL, ...Object.keys(TROUBLE).map(k => 'trouble-' + k), 'replaced'], wanted = more.length ? more : names, file = n => `install_${String(names.indexOf(n) + 1).padStart(2, '0')}_${n.replace(/-/g, '_')}.png`; let count = 0, failed = 0;
+const names = [...ALL, ...Object.keys(TROUBLE).map(k => 'trouble-' + k), 'replaced', 'unclear', 'without'], wanted = more.length ? more : names, file = n => `install_${String(names.indexOf(n) + 1).padStart(2, '0')}_${n.replace(/-/g, '_')}.png`; let count = 0, failed = 0;
 /** The same picture with 256 colours, as a PNG again: a third of the size. Rare shades at the edges of letters become the nearest one of the frequent shades. */
 function small(png) {
   let w, h, n, o = 8; const parts = []; while (o < png.length) { const len = png.readUInt32BE(o), d = png.subarray(o + 8, o + 8 + len), t = png.toString('latin1', o + 4, o + 8); if (t === 'IHDR') [w, h, n] = [d.readUInt32BE(0), d.readUInt32BE(4), d[9] === 6 ? 4 : 3]; if (t === 'IDAT') parts.push(d); o += 12 + len; }
@@ -77,7 +77,8 @@ await way(says(S({ fw: '1.3.0', both: true }), { worn: 0x52000 }), 'trouble', { 
 await way(S({ fw: '1.1.0' }), 'trouble', { ...mine, other: OWNER });
 await way(fresh(), 'trouble', { before: async w => { await w.follow('sure'); w.frame.flash.b[0x3A0000] = 0; w.frame.pull(); w.frame.plug({ button: true }); } });
 { const f = fresh(); f.flash.b.writeUInt32LE(1, 0x4A018); f.flash.b.writeUInt32LE(1, 0x49018); await way(f, 'trouble'); }
-await way(says(S(), { says: { build: '0123456ab' } }), 'trouble', { ...mine, other: OWNER });
+await way(says(S(), { says: { build: '0123456ab' } }), 'unclear', { ...mine, other: OWNER });
+await way(S({ image: copy, fw: '1.4.0 dead', photos: 0 }), 'without', { copy, other: OWNER, fast: 8 });
 await way(S({ fw: '1.3.0', both: true }), 'trouble', { ...mine, other: OWNER, fast: 6, before: async w => { await w.follow('older', { other: OWNER }); w.frame.says = { update: 'trial' }; } });
 await way(says(S(), { slow: 1e8 }), 'trouble', { ...mine, other: OWNER, fast: 12 });
 await way(edited(S({ fw: '1.3.0' }), 0x4F000 + 30), 'trouble', { ...mine, other: OWNER });
