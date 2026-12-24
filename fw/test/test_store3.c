@@ -1192,6 +1192,61 @@ static void part_left(void)
     }
 }
 
+// ---- whose fault it is ----
+// For some starts the whole memory of the pictures takes nothing, or cannot be read. That says nothing about the single places: none is given up, the frame does not call itself full, and as soon
+// as it works again everything can be used, and nothing is left of what was deleted. (One place that is worn out is another matter: see part_left)
+static void part_blame(void)
+{
+    static const struct { const char *what; uint8_t kind; int in; } HOW_BAD[] = {
+        { "every erasing and writing is refused", BAD_REFUSED, 1 }, { "nothing is erased or written, and nobody is told", BAD_SILENT, 1 }, { "reading reports errors", BAD_ERROR, 1 },
+        { "it reads as zeros", BAD_ZERO, 1 }, { "every reading has wrong bits", BAD_NOISE, 1 }, { "every second erasing or writing is refused", BAD_REFUSED, 2 }, { "every tenth reading has a wrong bit", BAD_BIT, 10 } };
+    for (unsigned h = 0; h < sizeof HOW_BAD / sizeof HOW_BAD[0]; h++) {
+        long given_up = 0, tried = 0;
+        for (int how = 0; how < 4; how++) for (int starts = 1; starts <= 8; starts++) {
+            srand((unsigned)(how * 8 + starts));
+            from_the_start();
+            for (uint32_t i = 1; i <= 4; i++) { st_meta_t m = meta(i); uint32_t id; assert(!st_add(&s, &m, frame(i), &id)); if (how == 3 || (how != 1 && i != 2)) in_list(&L, id, i); }
+            sim_bad.kind = HOW_BAD[h].kind; sim_bad.in = HOW_BAD[h].in; sim_bad.times = 0; sim_bad.set = 0; sim_bad.from = ST_INDEX_BYTES; sim_bad.to = SIZE;
+            if (how == 1) assert(!st_clear(&s)); else if (how != 3) st_delete(&s, 2);        // one photo is deleted; or all; or one, and there is only time for one step at each start; or none
+            for (int n = 0; n < starts; n++) {
+                assert(!st_mount(&s, &FL));
+                long calls = erase_calls;
+                for (int k = 0; st_has_work(&s) && (how != 2 || !k); k++) { assert(k < 80 && "it never ends"); assert(!st_scrub_step(&s)); }
+                if (HOW_BAD[h].in == 1 && h != 1) assert(erase_calls <= calls + 3 * 8 + 40);          // not one place after the other: that would take minutes. (1: those that are blank already look erased)
+                const int free = s.slots - s.count;
+                if (HOW_BAD[h].in == 1) assert(!s.to_scrub || st_free(&s) == free);
+                if (how != 2 && s.count < SLOTS && HOW_BAD[h].in == 1) { st_meta_t m = meta(9); st_err_t e = st_add(&s, &m, frame(9), NULL); assert(e && e != ST_ERR_FULL && e != ST_ERR_UNSURE); tried++; }
+            }
+            sim_bad.kind = BAD_NOT;
+            for (int n = 0; n < (how == 2 ? 40 : 1); n++) { assert(!st_mount(&s, &FL)); for (int k = 0; st_has_work(&s) && (how != 2 || !k); k++) assert(!st_scrub_step(&s)); }
+            for (int i = 0; i < SLOTS; i++) given_up += s.state[i] == SL_QUARANTINE;
+            if (HOW_BAD[h].in > 1) continue;
+            assert(!s.to_scrub && !st_has_work(&s) && !s.damaged && st_free(&s) == s.slots - s.count && "a place is given up that is all right");
+            assert(is_list(&s, &L) && only_these(&s));
+        }
+        printf("  %s, at one to eight starts: %ld photos refused meanwhile, never as if the frame were full. %ld places given up\n", HOW_BAD[h].what, tried, given_up);
+        assert(!given_up);
+    }
+    // More than two sectors of one place are broken for good. Nobody can tell that from a flash that does not work just now, so it is tried again with each start, three times at most. All others
+    // can be used, and nothing is left of the photo where it can be erased
+    for (int broken = 3; broken <= 8; broken++) {
+        from_the_start();
+        for (uint32_t i = 1; i <= 4; i++) { st_meta_t m = meta(i); uint32_t id; assert(!st_add(&s, &m, frame(i), &id)); if (i != 2) in_list(&L, id, i); }
+        const int slot = find(2);
+        for (int i = 0; i < broken; i++) sim_worn[16 + 8 * slot + i] = WORN_ERASE;
+        assert(st_delete(&s, 2) == ST_ERR_FLASH && !traces(2));
+        for (int n = 0; n < 6; n++) {
+            assert(!st_mount(&s, &FL));
+            long calls = erase_calls;
+            for (int k = 0; st_has_work(&s); k++) { assert(k < 10 && "it never ends"); assert(!st_scrub_step(&s)); }
+            assert(s.state[slot] == SL_DIRTY && erase_calls <= calls + 3 * (8 + 2));
+        }
+        for (uint32_t i = 5; s.count < SLOTS - 1; i++) { st_meta_t m = meta(i); uint32_t id; assert(!st_add(&s, &m, frame(i), &id)); in_list(&L, id, i); }
+        assert(is_list(&s, &L) && s.to_scrub == 1);
+    }
+    puts("  three to eight sectors of one place broken for good: tried again with each start, three times at most. All other places can be used");
+}
+
 // ---- short waking periods ----
 // Many deleted photos, and each time there is only time for one step, without anything written down before sleeping
 static void part_short(void)
@@ -1217,12 +1272,12 @@ static void part_short(void)
             budget = -1; dead = false;
         }
         assert((s.state[5] == SL_QUARANTINE) == (how == 2));                           // that one cannot be erased. A few more tries, one with each start, and it is left alone for good
-        uint32_t most = 0;
-        for (int i = 16; i < SIZE / ST_SECTOR; i++) if (erases[i] > most) most = erases[i];
+        uint32_t most = 0, there = 0;
+        for (int i = 16; i < SIZE / ST_SECTOR; i++) { uint32_t *x = how == 2 && (i - 16) / 8 == 5 ? &there : &most; if (erases[i] > *x) *x = erases[i]; }
         for (int i = 0; i < SLOTS; i++) assert(slot_blank(i) || (how == 2 && i == 5));
         static const char *HOW[] = { "one step each", "one step each, and a record before sleeping", "one of them cannot be erased", "every second one ended by a power cut" };
         printf("  %d photos deleted, %s: erased after %d waking periods, each sector %u times at most\n", SLOTS, HOW[how], periods, most);
-        assert(most <= (how < 2 ? 1 : how == 2 ? 1 + ST_MISSES : 20));                   // each one that is erased is written down at once
+        assert(most <= (how < 3 ? 1 : 20) && there <= 4 * ST_MISSES);                    // each one that is erased is written down at once. (there: some more tries show that it is this place, and not the flash)
         (void)cut;
     }
 }
@@ -1665,7 +1720,7 @@ int main(int c, char **v)
     static const part_t P[] = {
         STEPPED(damage, part_damage, STEPS, STEPS), STEPPED(cuts, part_cuts, STEPS, 7), STEPPED(weak, part_weak, STEPS, 7), STEPPED(over, part_over, STEPS, STEPS),
         PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(cornered, part_cornered), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
-        PART(left, part_left), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
+        PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
         PART(asked, part_asked), PART(visible, part_visible), STEPPED(life, part_life, 0, 0) };
     return sim_parts(c, v, P, sizeof P / sizeof *P);
 }

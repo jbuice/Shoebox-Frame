@@ -44,7 +44,7 @@ while read -r what name parts; do
   case "$what $name" in "flash to-bench") program= ;; "device page"*) program=-release ;; "device drift") ;; device*) go "board-$name" $SIM python3 tests/simulated.py $program $parts ;; esac
 done < <(grep -E '^  (flash|device) ' tests/frame_back.sh)
 for v in 4a006b4:1.2.0 cb4f887:1.3.0; do go "owner-from-${v#*:}" $SIM python3 tests/test_owner.py "${v%:*}"; page "migration-from-${v#*:}" $SIM bash tests/migration.sh "${v%:*}"; done
-for p in updates original_0 original_1; do go "interrupted-$p" $SIM python3 tests/test_interrupted.py $p; done
+for p in updates original_0 original_1 left_alone; do go "interrupted-$p" $SIM python3 tests/test_interrupted.py $p; done
 go interrupted-broken     $SIM  python3 tests/test_interrupted.py broken_updates_5:before broken_updates_9:after broken_original_3:before broken_original_8:after      # four of all commands that can fail
 page page-photos          $SIM  env PY=$BOARD node web/test/browser/device.mjs photos
 page page-update          $SIM  node web/test/browser/device.mjs rehearsal

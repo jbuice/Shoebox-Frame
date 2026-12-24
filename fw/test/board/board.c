@@ -744,13 +744,13 @@ static void one_start(void)
     W->last.on = false;
     if (slept && W->stub) W->stub();
     srand((unsigned)(W->now / 1000) + 7);
+    start_t *s = &W->start[W->starts]; memset(s, 0, sizeof *s);
+    s->at = W->boot; s->reason = (uint8_t)W->reason; s->by_button = slept && !(W->causes & BIT(ESP_SLEEP_WAKEUP_TIMER));      // before the loader: it may not get further than that
     loading = true; pass(W->now + (slept ? 30000 : 300000));        // loader and system start
 #ifdef BOARD_LOADER
     if (!loader()) end_of_start(END_OTHER);
 #endif
     loading = false;
-    start_t *s = &W->start[W->starts]; memset(s, 0, sizeof *s);
-    s->at = W->boot; s->reason = (uint8_t)W->reason; s->by_button = slept && !(W->causes & BIT(ESP_SLEEP_WAKEUP_TIMER));
     if (W->verbose) printf("%12.3f  ** start %d, reason %d%s\n", W->now / 1e6, W->starts, W->reason, slept ? s->by_button ? " (button)" : " (timer)" : "");
     W->boot = W->now;                               // the program's own clock begins here
     s->at = W->boot;

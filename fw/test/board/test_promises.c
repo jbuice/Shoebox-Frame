@@ -448,9 +448,10 @@ static void looks(int part)
 // Whenever the panel starts the supply breaks down, so far that the memory for deep sleep is lost. The number of crashes could only be in the settings, and just then they cannot be read, or take nothing
 static void uncounted(int part)
 {
-    computer = NULL; begin(3, "interval=3600"); W->dip = 2; W->dip_from = ALONE; W->dip_to = 2 * DAY; world_lie(ALONE + 60 * SEC, 2 * DAY, CFG_OFFSET, CFG_SIZE, part ? LIE_DEAD : LIE_BLANK);
+    computer = NULL; begin(3, "interval=3600"); W->dip = 2; W->dip_from = ALONE; W->dip_to = 2 * DAY;
+    if (part < 2) world_lie(ALONE + 60 * SEC, 2 * DAY, CFG_OFFSET, CFG_SIZE, part ? LIE_DEAD : LIE_BLANK); else world_lie(DAY + 500000, 2 * DAY, CFG_OFFSET + 0x1000, 0x1000, LIE_DEAD);      // 2: the press has just made it 3 crashes in a row, and now nobody can raise that
     W->most = 5900; press(DAY, 200000); press(2 * DAY + HOUR, 200000); run(4 * DAY); sound(); const sum_t a = sum(ALONE, DAY), b = sum(DAY, 2 * DAY);
-    report(part ? "brown-outs, and the settings take nothing" : "brown-outs, and the settings look erased", a);
+    report((const char *[]){ "brown-outs, and the settings look erased", "brown-outs, and the settings take nothing", "brown-outs, and one place of the settings answers nothing" }[part], a);
     EXPECT(a.starts < 250 && b.starts < 250 && a.awake < 300 && b.awake < 300, "%d and %d starts a day, awake for %.0f and %.0f s", a.starts, b.starts, a.awake, b.awake);
     EXPECT(pictures(3 * DAY, 4 * DAY) >= 23, "%d pictures on the second day after it", pictures(3 * DAY, 4 * DAY)); rounds_complete(3 * DAY, 3);
 }
@@ -551,5 +552,5 @@ static void unrecorded(int part)
 static const story_t STORY[] = {
     FAILS(deleted, 4, "but it was deleted"), TOLD(first, 3), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
     FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"), FAILS(just_ended, 9, "came again before all others"),
-    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 2, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), FAILS(hold, 36, "does not know LOADER") };
+    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 3, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

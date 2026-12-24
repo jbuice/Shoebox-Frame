@@ -73,9 +73,11 @@ test('every title, button and message that INSTALL.md names is in the page, word
   for (const part of guide.split(/\n(?=\s*(?:- |\d+\. |\||\*\*\d)|\n)/)) for (const q of quoted(part)) { n++; assert.ok(is(ours, q) || (/photo page/i.test(part) && is(photos, q)), `"${q}" is not on the page`); }
   assert.ok(n > 80, `only ${n} names found`); assert.ok(!is(ours, 'Find my') && !is(ours, 'Find the frame') && !is(ours, 'This page cannot find …'), 'a wrong name is noticed');
 });
-test('INSTALL.md knows every trouble that the page can show, and its links lead somewhere', () => {
+test('INSTALL.md knows every trouble that the page can show and every screen on which somebody has to choose, and its links lead somewhere', () => {
   const named = new Set(quoted(guide)), list = src('install.js').match(/const TROUBLE = \{([^]*?)\n\};/)[1], titles = [...list.matchAll(/^\s+'?[\w-]+'?: \['([^']+)'/gm)].map(m => m[1]); assert.ok(titles.length >= 18, `${titles.length} troubles`);
   assert.deepEqual(titles.filter(t => !named.has(t)), []);
+  const choose = [...src('install.html').matchAll(/<section id="[^"]+"[^>]*>\s*<h2>([^<]+)<\/h2>([^]*?)<\/section>/g)].filter(([, , body]) => body.match(/data-say=/g)?.length > 1).map(([, t]) => bare(flat(t))); assert.ok(choose.length >= 20, `${choose.length} screens`);
+  assert.deepEqual(choose.filter(t => !named.has(t)), []);
   const anchors = new Set([...guide.matchAll(/^#+ (.*)$/gm)].map(m => m[1].toLowerCase().replace(/[^\w -]/g, '').replace(/ /g, '-')));
   for (const [, to] of guide.matchAll(/\]\(([^)]+)\)/g)) if (to.startsWith('#')) assert.ok(anchors.has(to.slice(1)), to); else if (!to.includes('releases/latest')) assert.ok(existsSync(ROOT + 'docs/' + to), to);
 });

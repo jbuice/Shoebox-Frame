@@ -77,8 +77,8 @@ export class SimFlash {
 /** A Flasher or Installer working on simulated flash, without the serial line: as if open() had just found the frame. running: what the frame said before. */
 export async function flasherOn(Class, flash, pkg, { mac = MAC, running = null } = {}) {
   const f = new Class({ readable: true, writable: true }, pkg); Object.assign(f, { mac, seen: mac, waiting: true, layout: true, running }); f.readMac = async () => f.now || mac;
-  f.sum = async (o, n) => md5(flash.b.subarray(o, o + n)).toString('hex'); f.read = async (o, n) => new Uint8Array(flash.b.subarray(o, o + n));
-  f.loader = { writeFlash: async ({ fileArray, reportProgress }) => { for (const { data, address } of fileArray) flash.write(address, data); reportProgress?.(0, 1, 1); } };
+  f.anew = async () => {}; f.sum = async (o, n) => md5(flash.b.subarray(o, o + n)).toString('hex'); f.read = async (o, n, progress) => { progress?.(0.5); progress?.(1); return new Uint8Array(flash.b.subarray(o, o + n)); };
+  f.loader = { writeFlash: async ({ fileArray, reportProgress }) => { reportProgress?.(0, 1, 2); for (const { data, address } of fileArray) flash.write(address, data); reportProgress?.(0, 2, 2); } };
   return f;
 }
 

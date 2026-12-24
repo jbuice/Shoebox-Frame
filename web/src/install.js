@@ -23,13 +23,11 @@ let working = false;      // something is being read or written: not the moment 
 /** What the person has decided, until it is done or given up. way: the screen that says how to connect the frame. again: the same for a frame that was there before, { title, what, safe }. mac: the frame.
  *  job: a method of installer.js. want: what has to run now that all of it is written ('original', or { slot, build }), until the frame has said so. copy: { image, sum, files, done }, read from this
  *  frame or chosen by the person. sure, read, loader, vouched, still: what the person has said yes to. nothing: the person has come because the frame does nothing; tried: and has seen so after this page
- *  has started it. gift: a frame for somebody else. changed: something was written to the frame. wrong: why the last file was not the right one. times: how often has which trouble been there? stop: only
- *  let it start */
+ *  has started it. gift: a frame for somebody else. changed: something was written to the frame. wrong: why the last file was not the right one. times: how often has which trouble been there? told: false = the frame
+ *  could not be told to start */
 let task = null;
-const KEY = 'picpak.install.waiting';
-/** A frame that waits in its loader empties its battery, and goes on waiting when this page is closed. So the addresses of those that do are remembered for the next visit. */
-const left = { get: () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } }, set: m => { try { m ? localStorage.setItem(KEY, m) : localStorage.removeItem(KEY); } catch { /* private window */ } } };
-const waits = (mac, on) => { if (mac) left.set([...left.get().split(' ').filter(m => m && m !== mac), ...(on ? [mac] : [])].join(' ')); };
+/** The computer has slept since the frame was taken in hand: the timers of this page stood still. A frame that hears nothing from here for 12 minutes starts by itself, so what fails then is no fault of the cable. */
+let slept = false, beat = Date.now(); setInterval(() => { const now = Date.now(); slept ||= now - beat > 90000; beat = now; }, 1000);
 /** How the names of the files with the copy begin. sum: which copy; the frame may not say it. */
 const begins = sum => (sum ? copyName({ mac: task.mac, sha256: sum }).replace('.bin', '') : 'picpak-original-' + task.mac.replace(/:/g, ''));
 
@@ -78,7 +76,7 @@ async function work(title, about, minutes, job) {
   working = true; show('work', { title, about }); const bar = $('#bar'), t0 = Date.now(); let lock, last = '';
   const awake = async () => { if (!document.hidden) try { lock = await navigator.wakeLock?.request('screen'); } catch { /* then not */ } }; awake(); document.addEventListener('visibilitychange', awake);
   const progress = (p, what) => {
-    bar.value = p; document.title = `${Math.floor(100 * p)} % · ${title}`; const t = p >= 1 || what === 'check' ? 'Checking everything once more…' : remaining(t0, p, minutes); if (t !== last) $('#left').textContent = last = t;
+    bar.value = p; document.title = `${Math.floor(100 * p)} % · ${title}`; const t = p >= 1 ? 'Checking everything once more…' : (what === 'check' ? 'Checking everything once more. ' : '') + remaining(t0, p, minutes); if (t !== last) $('#left').textContent = last = t;
   };
   $('#left').textContent = ''; if (minutes) progress(0); else bar.removeAttribute('value');
   try { return await job(progress); } finally { working = false; document.removeEventListener('visibilitychange', awake); lock?.release().catch(() => {}); }
@@ -91,9 +89,10 @@ addEventListener('beforeunload', e => { if (working || (frame && !frame.gone) ||
 // ---------- the way to the frame ----------
 /** The frame that is plugged in, if this page may use it already. */
 async function only() { for (;;) { const p = await ports(); if (p.length < 2) return p[0] || null; await ask('two'); } }
+const ALONE = 'The frame stops waiting by itself, in a quarter of an hour at the latest.';
 /** Say how to connect the frame. -> its port, from the browser's own list or because the page knows it and it has just appeared; null: none was chosen */
 async function reach(way) {
-  const port = await ask(way, way === 'again' ? task.again : {}, { port: true }); if (port !== 'find') return port; show('pick');
+  const port = await ask(way, way === 'again' ? { ...task.again, stop: task.told === false ? 'Do you want to stop here? Then just close this page. ' + ALONE : '' } : {}, { port: true }); if (port !== 'find') return port; show('pick');
   try { return await serial.requestPort({ filters: USB_FILTER }); } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
 }
 /** Take the frame at this port in hand: it waits in its loader already, or Shoebox answers and lets itself be held, or a person has said that the picture on it stands still.
@@ -102,9 +101,8 @@ async function take(port, still) {
   show('looking'); $('#drawing').textContent = '';
   const open = async how => {
     for (let k = 0; ; k++) {
-      const f = new Installer(port, pkg, note); f.met = mac => waits(mac, true);
+      const f = new Installer(port, pkg, note);
       try { await f.open({ expect: task.mac || undefined, ...how }); return f; } catch (e) {
-        if (!e.waiting) waits(f.seen, false);
         if (e.code !== 'in-use' || k === 4) throw e; await sleep(600);      // right after the plugging Windows is not always ready
       }
     }
@@ -114,7 +112,7 @@ async function take(port, still) {
   try { return await open({}); } catch (e) { if (mute(e).code !== 'silent') throw e; }
   const link = new SerialLink(port, () => {}); let running;
   try {
-    const client = await link.open().catch(() => { throw new NoAnswer(); }), said = await client.hello().catch(e => { throw mute(e); }); waits(said.mac, false);
+    const client = await link.open().catch(() => { throw new NoAnswer(); }), said = await client.hello().catch(e => { throw mute(e); });
     if (task.mac && said.mac !== task.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.'); if (said.safe_mode && !task.tried) throw new Stop('safe-mode', 'The frame says that it has crashed several times.');
     running = await hold(client, { busy: () => { $('#drawing').textContent = 'The frame is drawing a picture or tidying up. This page waits until it has finished.'; } }).catch(e => { throw e.code === 'refused' ? mute(e) : e; });
   } finally { await link.close(); }
@@ -131,8 +129,8 @@ async function connect() {
     way = held ? 'once' : 'hold'; still = held; held = !held;
   }
 }
-/** Let the frame start again. -> was it told to? If not, it goes on waiting in its loader, and this page has to come back to it. */
-async function letGo() { const f = frame; frame = here = null; const told = await f.finish(); if (told) waits(f.mac, false); return told; }
+/** Let the frame start again. -> was it told to? If not, the watchdog of the chip does it, but only after 12 minutes. */
+async function letGo() { const f = frame; frame = here = null; return task.told = await f.finish(); }
 /** Let it start, and listen to what it says: after everything that was written, only that counts. -> its last INFO if all is well, else undefined: the next visit finds out more */
 async function listen(title, about) {
   if (!await letGo()) throw GONE();
@@ -156,7 +154,7 @@ async function same(f, { image, sum }) {
 async function makeCopy() {
   if (!task.copy) {
     if (!task.read) { await ask('why'); task.read = true; }
-    const image = await onFrame('Reading the frame…', 'Everything that is on it goes into the copy.', 3, async p => { const b = await frame.backup(p); await frame.belongs(b); return b; });
+    const image = await onFrame('Reading the frame…', 'Everything that is on it goes into the copy. In the end this page compares all of it with the frame once more.', 4, async p => { const b = await frame.backup(p); await frame.belongs(b); return b; });
     task.copy = { image, sum: await sha256(image), files: [], done: false, read: 'Everything on the frame has been read.', fails: 0 };
   }
   await keep();
@@ -197,6 +195,7 @@ async function saveAs(c, name) {
     for (const f of c.files) if (await f.isSameEntry?.(to)) mine = f; c.files = c.files.filter(f => f !== mine);
     if (!mine && await replaced(to.name, c)) return '';
     try { ok = await work('Saving the copy…', 'Then this page opens it again, and compares all of it.', 0, async () => { const w = await to.createWritable(); await w.write(c.image); await w.close(); return same(to, c); }); } catch (e) { note(e.message); }
+    if (!ok) await to.remove?.().catch(() => {});      // an empty file with this name would only be taken for the copy later
   }
   if (ok) { c.files.push(to); c.fails = 0; return mine ? 'That is the file that you had already. This page has saved the copy in it once more, and it is complete. But the second one has to go to another place.' : ''; }
   return (mine ? 'That was the file that you had already, and now it is not complete any more. ' : '') + 'The copy could not be saved there. Perhaps there is not enough room, or the USB stick came out or is protected against writing. '
@@ -207,7 +206,7 @@ async function download(c, name, fill) {
   const get = () => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([c.image])), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; get();
   for (let bad = ''; ;) {
     const file = await ask('check', { ...fill, file: name, note: bad }, { alone: true }); if (file === 'save') { get(); continue; } if (file === 'place') { c.fails = 0; return ''; }
-    if (await same(file, c)) { if (!await replaced(file.name, c)) { c.files.push(file); c.where = 'your folder Downloads'; } return ''; } bad = 'That file is not the copy, or not all of it is there. Please choose the one with the name below, or save it again.';
+    if (await same(file, c)) { if (!await replaced(file.name, c)) { c.files.push(file); c.where = 'your folder Downloads'; } return ''; } bad = 'That file is not the copy, or not all of it is there. Perhaps there is another one with the same name. Please go to your folder Downloads, and choose the one there, or save it again.';
   }
 }
 
@@ -219,8 +218,8 @@ const WHY = {
   gift: ['The original software is still on the frame as a reserve, and this step goes over it. After that it is only in your copy. So this page checks first that your copy is good.', LAST, STAYS],
   restore: ['The original software comes from the copy that you saved before Shoebox came on the frame.', '', 'Your frame goes on working as it is.'],
 };
-/** Going back without the copy: is the original software really nowhere else? */
-const nowhere = () => (here.other === 'original' || ['original', 'begun', 'gave-up', 'damaged-note'].includes(here.state) ? 'The original software itself is still on your frame. But this page puts everything back as it was before Shoebox, and that is only in your copy.'
+/** Going back without the copy: is the original software really nowhere else? Where Shoebox can be installed, it is what starts. */
+const nowhere = () => (here.other === 'original' || here.state === 'damaged-note' || here.actions.includes('install') ? 'The original software itself is still on your frame. But this page puts everything back as it was before Shoebox, and that is only in your copy.'
   : 'The original software is only in your copy. Nobody else has it, not even we.');
 WHY.rescue = WHY.restore;
 /** Nothing on the frame says any more which copy belongs to it. Then the person has to, and not every copy says from which frame it is. */
@@ -274,7 +273,7 @@ async function finished(info) {
   const fine = info.store !== 'error' && info.settings_ok !== false, photos = !info.photos ? 'everything is in order' : info.photos === 1 ? 'its photo is there' : `its ${info.photos} photos are there`;
   const good = `The frame has said so itself: Shoebox ${info.fw} is running${fine ? `, and ${photos}` : ''}.`, bad = fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.';
   if (job === 'install') { await ask('installed', { good, bad, greets: fine ? 'Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.' : '' }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
-  await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'install' ? 'Your frame is ready' : 'Shoebox is up to date', good: good + (gift ? ' Later updates need only the photo page.' : ''), bad, copy: gift ? 'Your copy belongs to this frame,' : 'Keep your copy',
+  await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'install' ? 'Your frame is ready' : 'The update is done', good: good + (gift ? ' Later updates need only the photo page.' : ''), bad, copy: gift ? 'Your copy belongs to this frame,' : 'Keep your copy',
     keep: gift ? `and now the original software is nowhere else. So give it to the new owner, or keep it for them. Its name begins with ${file}. But it is private: the pictures that were on the frame before Shoebox are in it, and the password of your Wi-Fi if the frame knew it.`
       : `of the original software in two safe places.${file ? ` Its name begins with ${file}` : ''}` });
 }
@@ -296,8 +295,7 @@ async function choose() {
 const nth = code => (task.times[code] = (task.times[code] || 0) + 1);
 /** Connect the frame, ask it where it stands, and do what the person wants of what is possible. Whatever goes wrong ends this with an error, and the next visit goes on from there. */
 async function visit() {
-  if (!frame) { step(0, task.job || (task.way === 'held' && !task.nothing ? 'install' : '')); frame = await connect(); Object.assign(task, { mac: frame.mac, again: null }); }
-  if (task.stop) throw new Leave();
+  if (!frame) { step(0, task.job || (task.way === 'held' && !task.nothing ? 'install' : '')); frame = await connect(); slept = false; Object.assign(task, { mac: frame.mac, again: null, told: true }); }
   if (!here) { if ($('#looking').hidden) show('looking'); here = await frame.situation({ tried: task.tried || task.nothing }); note(`found: ${here.state}, other half: ${here.other}, possible: ${here.actions.join(' ')}`); }
   const { state, running } = here, { want } = task; if (state === 'shoebox') task.tried = task.nothing = false;
   if (want) {      // it was written before, and only the word of the frame was missing
@@ -336,18 +334,17 @@ const TROUBLE = {
   'safe-mode': ['Shoebox has stopped several times', 'The frame says that its program has crashed again and again. Now it does only the most necessary things.', 'Unplug the frame, and wait half a minute. Press its button once, and wait until its picture stands still. Then plug it in again and press the button once more.', LOOK, DAMAGED],
   unclear: ['Something about this frame does not fit together', 'What it says about its program is not the same as what is in its memory.', 'Unplug the frame, plug it in again, press its button once, and wait a minute. Then look again.', LOOK, DAMAGED],
   write: ['Something was not written correctly', 'This page reads everything again that it writes, and this time it was not the same.', 'Try again. If it happens several times, the memory of the frame may be worn out: then stop, and ask for help.'],
-  waits: ['The frame is still waiting', 'This page could not tell it to start, because it is not connected. As long as it waits, its battery runs down.', 'Plug it in once more. Then this page lets it start.', 'Go on'],
 };
 TROUBLE.safe = TROUBLE['safe-mode'];
 /** out: a button with another way out. often: trying it has not helped, so now that is the recommended one. -> has the way out been chosen? */
 async function trouble(e, out = '', often = false) {
   const [title, what, next, button = 'Try again', then] = TROUBLE[e.code] || ['That did not work', '', '']; note(`trouble: ${title}`);
-  return often === (await ask('trouble', { title, what: what || e.why || e.message, safe: e.code === 'waits' ? '' : safe(e.code), next: next || e.what || 'Try again. If it happens once more, ask for help where you got this page, and send the text below with your question.', then: often ? then : '',
+  return often === (await ask('trouble', { title, what: what || e.why || e.message, safe: safe(e.code), next: next || e.what || 'Try again. If it happens once more, ask for help where you got this page, and send the text below with your question.', then: often ? then : '',
     button: often ? out : button, more: often ? button : out, log: notes.join('\n') }) === 'go');
 }
 /** After whatever has ended a visit. The next one begins where the frame is then. */
 async function recover(e) {
-  if (e instanceof Leave) return leave(e); let { code } = e; const was = here?.state; here = null; note(`${code || e.name}: ${e.message}${e.cause ? ` (${e.cause.message})` : ''}`); task.changed ||= !!e.changed;
+  if (e instanceof Leave) return leave(e); let { code } = e; if (code === 'cable' && slept) code = 'gone'; const was = here?.state; here = null; note(`${code || e.name}: ${e.message}${e.cause ? ` (${e.cause.message})` : ''}`); task.changed ||= !!e.changed;
   const odd = ODD.includes(code), rests = ['silent', 'not-now'].includes(code);
   if (frame && (odd || frame.gone || !frame.waiting || ['gone', 'trial', 'back'].includes(code))) await letGo();      // what comes next needs a frame that has started, or one that is plugged in again
   if (code === 'gone') { task.again = { title: 'The frame was unplugged', what: 'Or perhaps the computer went to sleep. Please plug the frame in again.', safe: safe() }; return; }
@@ -363,10 +360,10 @@ async function recover(e) {
 }
 /** The person wants to stop. The frame is told to start, and what is said in the end depends on what has been done to it. */
 async function leave({ quietly }) {
-  if (frame && !await letGo()) { Object.assign(task, { stop: true, again: { title: 'Plug the frame in once more', what: 'Then this page lets it start.' } }); return trouble(new Stop('waits', '')); }
+  if (frame) await letGo(); const goes = task.told === false ? `This page cannot reach your frame any more. ${ALONE} Before that its button does nothing.` : 'This page lets your frame go now.';
   // Nothing is said here about how the frame works: perhaps it is one that does not
   const about = task.changed && (task.want ? LEFT[task.want === 'original' ? 'goneBack' : 'unheard'] : LEFT[task.job]); step(-1, '');
-  if (!quietly) await ask('bye', about ? { title: 'Not finished yet', about } : { title: task.changed ? 'That is all' : 'Nothing was changed', about: `This page lets your frame go now.${task.changed ? '' : ' It is as it was before.'}` });
+  if (!quietly) await ask('bye', { title: about ? 'Not finished yet' : task.changed ? 'That is all' : 'Nothing was changed', goes, about: about || (task.changed ? '' : 'It is as it was before.') });
   task = null;
 }
 const LEFT = {
@@ -379,12 +376,8 @@ LEFT.rescue = LEFT.restore;
 
 async function main() {
   for (;;) {
-    task = { times: {} }; step(-1, '');
-    if (left.get() && await ask('waits').catch(() => '')) task.again = { title: 'Plug the frame in', what: '' };
-    else {
-      left.set(''); task.way = await ask('welcome');
-      if (task.way === 'nothing') { if (!await ask('nothing').catch(() => '')) continue; Object.assign(task, { way: 'held', nothing: true }); }
-    }
+    task = { times: {} }; step(-1, ''); task.way = await ask('welcome');
+    if (task.way === 'nothing') { if (!await ask('nothing').catch(() => '')) continue; Object.assign(task, { way: 'held', nothing: true }); }
     for (let e; task;) try { if (e) { const last = e; e = null; await recover(last); } else await visit(); } catch (x) { e = x; }
   }
 }

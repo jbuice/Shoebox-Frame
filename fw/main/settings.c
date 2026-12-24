@@ -9,6 +9,7 @@
 #include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_partition.h"
+#include "esp_random.h"
 
 #define USUAL { .interval_s = DAILY_S, .shuffle = 0, .battery_mark = 1, .name = "", .daily_min = 8 * 60 }
 typedef struct {                                        // the record. The installer writes the same bytes: DESIGN.md, section 3
@@ -16,15 +17,16 @@ typedef struct {                                        // the record. The insta
     uint8_t photos;                                     // photos_t, never PHOTOS_UNKNOWN
     uint8_t crashes, zero[2];
     char app[20];                                       // the program that has counted them, up to 16 characters of its SHA-256
-    uint8_t later[16];
+    uint32_t begins, times;                             // the mark, see THREE_MARK: the checksum of the note that it began with; and which time the owner has started over
+    uint8_t later[8];
 } record_t;
-_Static_assert(sizeof(record_t) == THREE_LEN && offsetof(record_t, photos) == 104 && offsetof(record_t, app) == 108, "DESIGN.md, section 3");
+_Static_assert(sizeof(record_t) == THREE_LEN && offsetof(record_t, photos) == 104 && offsetof(record_t, app) == 108 && offsetof(record_t, begins) == THREE_MARK, "DESIGN.md, section 3");
 _Static_assert(CFG_SIZE == 3 * THREE_SECTOR, "one sector for each copy");
 
 settings_t g_settings;
 static record_t R;                                      // what is in force, all zeros while !s_loaded
 static bool s_loaded, s_allowed, s_proving;
-static bool s_noted;                                    // the installer's note is there, and these are the settings that it speaks of
+static bool s_noted;                                    // the installer's note is there
 static uint32_t s_least;                                // the version before had this generation already, 0 = not known
 static RTC_DATA_ATTR bool s_tried;                      // three times in a row the copies could not be put right. From then on it goes without: see three_safe
 
@@ -54,8 +56,8 @@ bool settings_usable(const settings_t *s)
     return interval_ok(s->interval_s) && s->shuffle <= 1 && s->battery_mark <= 1 && s->daily_min < 24 * 60 && local_time_ok(&s->local) && !memcmp(name, s->name, sizeof name);
 }
 
-// Can the record that was read be the one in force? Not if it makes no sense. And until this version is confirmed only together with the note, and if it is as new as that says: what an
-// earlier trial has left behind may be two good copies as well, but they are older than what the version before has saved since. (Later the three copies speak for themselves.)
+// Can the record that was read be the one in force? Not if it makes no sense. And until this version is confirmed only together with the note, and if it is as new as that says. (Later the
+// three copies speak for themselves.)
 static bool sensible(void)
 {
     record_t r;
@@ -64,26 +66,29 @@ static bool sensible(void)
 }
 
 // What has been read last is in force from now on, whatever was meant to be. If something else could be found after the next start, then nobody can say what is in force. A version on
-// trial cannot do anything about that, so then it goes back. But as long as it lives by the note alone, the note and the witness are enough.
+// trial cannot do anything about that, so then it goes back. But the installer's note is enough for it: the witness is there, or the version before had this very generation in force. It has
+// tried to put right what is not.
 static void adopt(void)
 {
-    s_loaded = sensible() && (three_safe(&s_three, s_tried) || (s_three.witness && !s_allowed));
+    s_loaded = sensible() && (three_safe(&s_three, s_tried || (!s_allowed && s_three.now.gen == s_least)) || (s_three.witness && !s_allowed));
     if (s_loaded) memcpy(&R, s_three.now.content, sizeof R); else memset(&R, 0, sizeof R);
     g_settings = R.settings;
 }
 
-// As long as nothing can be said without it, it is tried in every waking period. Only what is no good copy, or an old one, is ever written over for that: see spare in three_core.c
+// As long as nothing can be said without it, it is tried in every waking period. Only what is no good copy, or an old one, is written over for that. Copies that are needed are written over
+// (regardless) if otherwise nobody would ever know the settings, the third time in a row; and after some waking periods, so that the next version finds two copies and not the witness
 static void settle(void)
 {
-    if (!s_allowed || !sensible()) return;
-    if (!three_right(&s_three)) {
+    if (!s_allowed) return;
+    while (sensible() && !three_right(&s_three)) {
         if (three_safe(&s_three, s_tried) ? !due(s_repair, s_repairs) : s_repairs > 2) return;
-        const bool ok = three_put_right(&s_three);
+        const bool ok = three_put_right(&s_three, s_repair > 4 || (s_repairs == 2 && !three_safe(&s_three, true)));
         ESP_LOGW("cfg", "copies of the settings %s", ok ? "put right" : "could not be put right");
-        if (!ok) { if (++s_repairs > 2) s_tried = true; if (!s_repair) s_repair = 1; return; }
+        if (ok) break;
+        if (++s_repairs > 2) s_tried = true;
+        if (!s_repair) s_repair = 1;
     }
-    s_repair = 0;
-    s_tried = false;
+    if (three_right(&s_three)) { s_repair = 0; s_tried = false; }
 }
 
 static void load(void)
@@ -94,14 +99,17 @@ static void load(void)
     s_least = n ? n->settings_gen : 0;
     s_three.old = NULL;
     if (n && n->witness != NOTE_NOWHERE) {
-        // A version with another format has written these. Until something is saved here they are only in the note. It had a list of photos; its crashes are not ours
-        record_t r = { .settings = n->settings, .photos = PHOTOS_IN_USE };
-        old = (three_old_t){ .spare = n->spare, .witness = n->witness, .crc = n->witness_crc, .above = n->records };       // (the list of photos only gets newer from one trial to the next)
+        // A version with another format has written these. Until they are saved here they are only in the note. It had a list of photos; its crashes are not ours. The mark is that of the
+        // note: what earlier trials have left has another one, for they had other notes. If the very same note comes twice it does no harm: a trial leaves nothing but a first copy, and that
+        // says what the note says
+        record_t r = { .settings = n->settings, .photos = PHOTOS_IN_USE, .begins = n->sum };
+        old = (three_old_t){ .spare = n->spare, .witness = n->witness, .crc = n->witness_crc };
         memcpy(old.content, &r, sizeof r);
         s_three.old = &old;
     }
+    s_three.trial = !s_allowed;
     three_read(&s_three);
-    s_noted = n && (!s_three.old || s_three.witness);
+    s_noted = n;
     settle();
     adopt();
 }
@@ -136,25 +144,28 @@ uint8_t settings_crashes(const char *app) { return strncmp(R.app, app, sizeof R.
 
 static bool unchanged(const three_copy_t *before) { return before->gen == s_three.now.gen && !memcmp(before->content, s_three.now.content, THREE_LEN); }
 
-// After a saving. If it has failed, everything is read again and put right, so that the frame can say at once what is in force now. for_owner: he is there, so even what was in vain
-// before is tried once more
+// After a saving. If it has failed, or if a place has taken nothing that did before, everything is read again and put right, so that the frame can say at once what is in force now.
+// for_owner: he is there, so even what was in vain before is tried once more
 static bool saved(bool ok, bool for_owner)
 {
+    const three_copy_t new = s_three.now;
     if (ok) adopt();
-    if (ok && s_loaded) { s_note = 0; return true; }
-    if (for_owner) s_repair = 0;
-    s_tried = false;
-    s_repairs = 0;
-    find();
-    ESP_LOGE("cfg", "not saved");
-    return false;
+    if (!ok || !s_loaded) {
+        if (for_owner) s_repair = 0;
+        s_tried = false;
+        s_repairs = 0;
+        find();
+    }
+    ok = ok && s_loaded && unchanged(&new);
+    if (ok) s_note = 0; else ESP_LOGE("cfg", "not saved");
+    return ok;
 }
 static bool save(const record_t *r, bool for_owner)
 {
     const three_copy_t before = s_three.now;
     if (!s_loaded || !s_allowed || !settings_usable(&r->settings)) { adopt(); return false; }
     three_read(&s_three);                               // nothing is written next to something that is not what it was taken for
-    return saved(unchanged(&before) && three_save(&s_three, (const uint8_t *)r), for_owner);
+    return saved(unchanged(&before) && three_save(&s_three, (const uint8_t *)r, for_owner), for_owner);
 }
 
 bool settings_save(void)
@@ -164,15 +175,19 @@ bool settings_save(void)
     return save(&r, true);
 }
 
+static bool s_wanted;
+void settings_photos_wanted(void) { s_wanted = true; }
 bool settings_photos_begun(void)
 {
     static uint8_t tries;                               // main.c asks every few seconds
+    const bool wanted = s_wanted;
     record_t r = R;
     if (settings_photos() != PHOTOS_NONE_YET) return settings_photos() == PHOTOS_IN_USE;
-    if (tries > 2) return false;
-    tries++;
+    if (tries > 2 && !wanted) return false;
+    if (tries < 3) tries++;
+    s_wanted = false;
     r.photos = PHOTOS_IN_USE;
-    return save(&r, true);
+    return save(&r, wanted);
 }
 
 bool settings_note_crashes(const char *app, uint8_t n)
@@ -194,10 +209,13 @@ bool settings_reset(void)
     record_t r = R;
     r.settings = (settings_t)USUAL;
     if (s_loaded) return save(&r, true);
-    if (!s_allowed) return false;
+    if (!s_allowed || !s_part) return false;
+    const note_t *n = note_get();
     r.photos = PHOTOS_IN_USE;                           // nobody knows any more, so there may have been a list
+    r.begins = !n ? THREE_ANY : n->witness != NOTE_NOWHERE ? n->sum : 0;
+    r.times = esp_random();
     three_read(&s_three);
-    return saved(three_start_over(&s_three, (const uint8_t *)&r, s_least), true);
+    return saved(three_start_over(&s_three, (const uint8_t *)&r), true);
 }
 
 bool settings_prove(void)
