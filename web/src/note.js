@@ -50,11 +50,9 @@ export function settingsIn(area) {
 const inUse = s => [0xFFFFFFFE, 0xFFFFFFFC, 0xFFFFFFF8].includes(u32(s, 0)) && crc32(s.subarray(4, 28), 0xFFFFFFFF) === u32(s, 28);
 /** Has our software been at work on this frame? Positively: a record of ours that speaks of photos, or settings of an older version. The first settings alone come from an installer. */
 export const lived = area => sectors(area).some(s => copyIn(s)?.used || inUse(s));
-/** The new version does not read the settings of 1.2 and 1.3; it gets them with the note. But it needs a sector that the version before can do without (spare), and one that shows that
- *  nothing has been saved since (witness): the one that was written last. -> { spare, witness, sum: CRC-32 of the witness }, or null: there are none.
- *  version: 1002 = 1.2.x. ESP-IDF itself takes a sector that is not in use for a free one. 1.3 is less strict about what may still count, so there the sector has to say that it is free. */
-export function oldSettings(area, version) {
-  const all = sectors(area).map((s, i) => ({ i, s, free: isBlank(s) || u32(s, 0) === PAST, used: inUse(s), seq: u32(s, 4) }));
-  const witness = all.filter(x => x.used).sort((a, b) => b.seq - a.seq)[0], spare = all.find(x => x.free) || (version < 1003 && all.find(x => !x.used));
+/** The new version does not read the settings of 1.2 and 1.3; it gets them with the note. But it needs a sector that the version before can do without (spare): a blank one, or one that says itself that it does not count
+ *  any more. And one that shows that nothing has been saved since (witness): the one that was written last. -> { spare, witness, sum: CRC-32 of the witness }, or null: there are none. */
+export function oldSettings(area) {
+  const all = sectors(area).map((s, i) => ({ i, s, free: isBlank(s) || u32(s, 0) === PAST, used: inUse(s), seq: u32(s, 4) })), witness = all.filter(x => x.used).sort((a, b) => b.seq - a.seq)[0], spare = all.find(x => x.free);
   return witness && spare ? { spare: spare.i, witness: witness.i, sum: crc32(witness.s) } : null;
 }

@@ -2,9 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32 as zcrc } from 'node:zlib';
-import { crc32, buildFrame, FrameParser, FrameClient, FrameRefused, NoAnswer, BadAnswer, MAX_PAYLOAD, clipText, localTime } from '../src/protocol.js';
-import { otaRecord, otaRecords, parseTable, layoutOf, verifyCopy, imageInfo, nvsValue, makeReceipt, readReceipt, NEW, VALID } from '../src/stock.js';
-import { stockImage, record, STOCK_TABLE, nvs, program, MAC } from './helpers/sim.mjs';
+import { crc32, buildFrame, FrameParser, FrameClient, FrameRefused, NoAnswer, BadAnswer, Stop, MAX_PAYLOAD, clipText, localTime } from '../src/protocol.js';
+import { otaRecord, otaRecords, parseTable, knownLayout, imageInfo, NEW, VALID } from '../src/stock.js';
+import { verifyCopy, nvsValue, makeReceipt, readReceipt } from '../src/installer.js';
+import { stockImage, record, STOCK_TABLE, nvs, program, MAC, SLOTS } from './helpers/sim.mjs';
 import { infoOf } from './helpers/frame.mjs';
 import { md5 } from '../src/md5.js';
 import { createHash, randomBytes } from 'node:crypto';
@@ -38,25 +39,26 @@ test('parser: any split, log text in between, damaged frames', () => {
 
 // a small imitation of the frame, behaving like version `fw`; `lose(q, when)` decides whether a request ("in") or its answer ("out") gets lost, `twist`
 // changes answers, `say` what it says about itself. A stored photo that is `headless` has lost its notes: the list shows it without them.
-function fake({ lose = () => false, twist = (q, p) => p, fw = '1.3.0', say = {} } = {}) {
-  const up = {}, store = new Map(), log = [], v13 = !/^1\.[012]\./.test(fw), legacy = /^1\.0\./.test(fw); let id = 0;
+function fake({ lose = () => false, twist = (q, p) => p, fw = '1.4.0', say = {} } = {}) {
+  const up = {}, store = new Map(), log = [], v13 = !/^1\.[012]\./.test(fw); let id = 0;
   const u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24], u16 = n => [n & 255, n >> 8];
   const c = new FrameClient(async f => {
     const [q] = new FrameParser().feed(f), p = q.payload, v = new DataView(p.buffer); log.push(q.type); if (lose(q, 'in')) return;
     const answer = (...b) => { if (!lose(q, 'out')) setTimeout(() => c.receive(buildFrame(q.type | 0x80, q.seq, twist(q, Uint8Array.from(b))))); }, ok = (...b) => answer(0, ...b), no = (s, t) => answer(s, ...new TextEncoder().encode(t));
     if (q.type === 1) ok(...new TextEncoder().encode(JSON.stringify({ ...infoOf(fw, MAC), ...say })));
-    else if (q.type === 0x10) { const n = 19 + p[18]; up.open = { buf: new Uint8Array(v.getUint32(0, true)), crc: v.getUint32(4, true), added: v.getUint32(12, true), title: new TextDecoder().decode(p.subarray(19, n)), tx: p.length > n ? v.getUint16(n, true) : 0 }; ok(); }
+    else if (q.type === 0x10) { const n = 19 + p[18]; up.open = { buf: new Uint8Array(v.getUint32(0, true)), crc: v.getUint32(4, true), added: v.getUint32(12, true), turns: p[16], title: new TextDecoder().decode(p.subarray(19, n)), tx: p.length > n ? v.getUint16(n, true) : 0 }; ok(); }
     else if (q.type === 0x11) { const o = v.getUint32(0, true); up.open.buf.set(p.subarray(4), o); ok(...u32(o + p.length - 4)); }
     else if (q.type === 0x12) {
       const same = x => x?.tx === v.getUint16(0, true) && x.crc === v.getUint32(2, true) && x.added === v.getUint32(6, true);
-      if (p.length && !legacy) { for (const [i, x] of store) if (!x.headless && same(x)) return ok(...u32(i), ...u32(x.crc)); if (v13 && !same(up.open) && [...store.values()].some(x => x.headless)) return no(10, 'cannot say: a photo cannot be read'); }
+      if (p.length) { for (const [i, x] of store) if (!x.headless && same(x)) return ok(...u32(i), ...u32(x.crc)); if (v13 && !same(up.open) && [...store.values()].some(x => x.headless)) return no(10, 'cannot say: a photo cannot be read'); }
       if (!up.open) return no(7, 'no upload running'); store.set(++id, up.open); up.open = null; ok(...u32(id), ...u32(store.get(id).crc));
     }
     else if (q.type === 0x13) { up.open = null; ok(); }
-    else if (q.type === 0x20) { const s = v.getUint16(0, true), l = [...store].slice(s, s + 2); ok(...u16(store.size), ...u16(s), l.length, ...l.flatMap(([i, x]) => [...u32(i), ...u32(x.headless ? 0 : x.crc), 0, 0, 0, 0, ...u32(x.headless ? 0 : x.added), 0, 0, 1, 65])); }
+    else if (q.type === 0x20) { const s = v.getUint16(0, true), l = [...store].slice(s, s + 2); ok(...u16(store.size), ...u16(s), l.length, ...l.flatMap(([i, x]) => [...u32(i), ...u32(x.headless ? 0 : x.crc), 0, 0, 0, 0, ...u32(x.headless ? 0 : x.added), x.headless ? 0 : x.turns ?? 0, 0, 1, 65])); }
     else if (q.type === 0x21) ok(...store.get(v.getUint32(0, true)).buf.subarray(v.getUint32(4, true), v.getUint32(4, true) + v.getUint16(8, true)));
     else if (q.type === 0x30) store.delete(v.getUint32(0, true)) ? ok() : no(3, 'no such photo');
     else if (q.type === 0x51) { up.time = p; ok(...u32(-5 >>> 0)); }
+    else if (q.type === 0x61 && fw !== '1.3.0') { up.held = [...p]; ok(); }
     else no(2, 'unknown command');
   });
   const wait = c._request.bind(c); c._request = (t, p, ms) => wait(t, p, Math.min(ms, 40));      // do not wait for seconds in a test
@@ -78,8 +80,6 @@ test('M2 every photo arrives exactly once, whatever gets lost', async () => {
     const f = randomBytes(30000);
     if (times === 2 && type !== 0x12) await assert.rejects(c.upload(f), NoAnswer); else { const id = await c.upload(f); assert.equal(store.size, 1, `${lost} ${type}`); assert.deepEqual(Buffer.from(store.get(id).buf), f); }
   }
-  // version 1.0 cannot tell a repeated end from a new one, so there the end is sent only once
-  const old = fake({ fw: '1.0.0', lose: (q, w) => w === 'out' && q.type === 0x12 }); await old.c.info(); await assert.rejects(old.c.upload(randomBytes(30000)), NoAnswer); assert.equal(old.log.filter(t => t === 0x12).length, 1);
 });
 test('R6 all answers lost: nobody knows, and the next attempt asks before it sends', async () => {
   // the review's case: three answers lost, then "Send" again
@@ -106,34 +106,39 @@ test('R6 information with a senseless field is refused, a list that never settle
   let total = 3; const { c, log } = fake({ twist: (q, p) => { if (q.type === 0x20) { p[1] = ++total; } return p; } }); await c.info(); for (let i = 0; i < 3; i++) await c.upload(randomBytes(30000)); await assert.rejects(c.list(), /keeps changing/); assert.ok(log.filter(t => t === 0x20).length < 20);
 });
 test('S9 what a frame has to say follows from the version it reports, never from what it leaves out', async () => {
-  const base = ['mac', 'fw', 'build', 'partition', 'width', 'height', 'frame_bytes', 'battery_mv', 'battery_pct', 'battery_low', 'battery_locked', 'slots', 'photos', 'free', 'shown', 'pending', 'busy', 'name', 'interval', 'daily_at', 'shuffle', 'battery_mark', 'next_change_s', 'safe_mode'],
-    v11 = [...base, 'store', 'erasing', 'settings_ok', 'update', 'replacing'], v12 = [...v11, 'damaged'], v13 = [...v12, 'lost', 'foreign', 'unreadable', 'stuck', 'sleep'];
-  // the review's case
+  const settings = ['name', 'interval', 'daily_at', 'shuffle', 'battery_mark', 'zone'], v12 = ['mac', 'fw', 'build', 'partition', 'width', 'height', 'frame_bytes', 'battery_mv', 'battery_pct', 'battery_low', 'battery_locked', 'slots', 'photos', 'free', 'shown', 'pending', 'busy', 'next_change_s', 'safe_mode', 'store', 'erasing',
+    'settings_ok', 'update', 'replacing', 'damaged', 'records', ...settings], v13 = [...v12, 'lost', 'foreign', 'unreadable', 'stuck', 'sleep'], v14 = [...v13, 'held', 'other', 'blocked', 'settings_gen'];
+  // the third review's case
   await assert.rejects(fake({ fw: '1.2.0', say: { store: undefined, update: undefined } }).c.info(), BadAnswer, 'version 1.2.0 without its fields "store" and "update" was taken for an old one, without protection against double storing');
-  for (const [fw, fields, modern] of [['1.0.0', base, false], ['1.0.7', base, false], ['1.1.0', v11, true], ['1.2.0', v12, true], ['1.2.0-bench2', v12, true], ['1.3.0', v13, true], ['1.3.0-bench1', v13, true], ['1.4.2', v13, true], ['2.0.0', v13, true], ['1.10.0', v13, true]]) {
-    const { c } = fake({ fw }); await c.info(); assert.equal(c.modern, modern, fw);
+  for (const [fw, fields, version] of [['1.2.0', v12, 1002], ['1.2.0-bench2', v12, 1002], ['1.3.0', v13, 1003], ['1.3.0-bench1', v13, 1003], ['1.4.0', v14, 1004], ['1.4.2', v14, 1004], ['2.0.0', v14, 2000], ['1.10.0', v14, 1010]]) {
+    const { c } = fake({ fw }); await c.info(); assert.equal(c.version, version, fw);
     for (const k of fields) { const g = fake({ fw, say: { [k]: undefined } }).c; await assert.rejects(g.info(), BadAnswer, `${fw} without ${k} was believed`); }
+    // the frame does not know its settings: from 1.4 on it leaves them out, and one that says something about them all the same contradicts itself. Before that it always has the usual ones to say
+    const none = Object.fromEntries(settings.map(k => [k, undefined])), unknown = { settings_ok: false, ...(version > 1003 && { ...none, settings_gen: 0 }) }; assert.equal((await fake({ fw, say: unknown }).c.info()).settings_ok, false);
+    for (const k of settings) await assert.rejects(fake({ fw, say: { ...unknown, [k]: version > 1003 ? infoOf(fw, MAC)[k] : undefined } }).c.info(), BadAnswer, `${fw}: ${k}, although it does not know its settings`);
   }
   await assert.rejects(fake({ say: { sleep: {} } }).c.info(), BadAnswer);
+  for (const fw of ['1.0.0', '1.0.7', '1.1.0']) await assert.rejects(fake({ fw, say: { store: undefined, zone: undefined } }).c.info(), e => e instanceof Stop && e.code === 'old' && /too old for this page.*installer page/.test(e.message), fw);
   for (const fw of ['0.9.0', '1.2', '1.2.0 ', 'v1.2.0', '1.2.x', '', '1.2.0-<b>', 12, null]) await assert.rejects(fake({ say: { fw } }).c.info(), BadAnswer, `version ${fw}`);
 });
 test('S9 numbers that cannot be true, or not together, are refused', async () => {
-  const good = [{}, { interval: 0, next_change_s: -1 }, { photos: 404, free: 0 }, { photos: 3, free: 390, damaged: 11 }, { battery_mv: -1, battery_pct: -1 }, { battery_mv: 3300, battery_pct: 2, battery_low: true }, { store: 'error', lost: true, photos: 0, slots: 0, free: 0 }, { foreign: 404 }, { photos: 9, free: 395, unreadable: 2, stuck: 7, erasing: 404 }, { shown: 0xFFFFFFFE, pending: 0xFFFFFFFC }, { crashes: 3 }, { panel: { ever: false, ok: false, count: 0 } }];
+  const good = [{}, { interval: 0, next_change_s: -1 }, { photos: 404, free: 0 }, { photos: 3, free: 390, damaged: 11 }, { battery_mv: -1, battery_pct: -1 }, { battery_mv: 3300, battery_pct: 2, battery_low: true }, { store: 'error', lost: true, photos: 0, slots: 0, free: 0 }, { foreign: 404 }, { photos: 9, free: 395, unreadable: 2, stuck: 7, erasing: 404 }, { shown: 0xFFFFFFFE, pending: 0xFFFFFFFB }, { held: 60, other: 'original', blocked: 9 }, { store: 'new' }, { zone: [330] }, { zone: [60, 1774746000, 120, 1792890000, 60] }, { crashes: 3 }, { panel: { ever: false, ok: false, count: 0 } }];
   for (const say of good) await fake({ say }).c.info();
   const bad = [{ interval: 17 }, { interval: 3601 }, { interval: '3600' }, { photos: 404, free: 404 }, { photos: 1, free: 404 }, { slots: 0 }, { erasing: 405 }, { foreign: 405 }, { unreadable: 405 }, { damaged: 405 }, { foreign: -1 }, { stuck: -1 }, { stuck: 1.5 }, { lost: true }, { lost: 1 }, { battery_mv: -1 }, { battery_pct: -1 },
-    { battery_mv: -1, battery_pct: -1, battery_low: true }, { battery_pct: 101 }, { crashes: -1 }, { crashes: 'no' }, { panel: 'ok' }, { panel: { ever: true } }, { panel: { ever: 1, ok: 1 } }, { shown: 0xFFFFFFFF }, { pending: 0xFFFFFFFF }, { shown: -1 }, { width: 800 }, { frame_bytes: 60000 }, { sleep: { arm_fails: -1 } }, { sleep: null }, { update: 'maybe' }];
+    { battery_mv: -1, battery_pct: -1, battery_low: true }, { battery_pct: 101 }, { crashes: -1 }, { crashes: 'no' }, { panel: 'ok' }, { panel: { ever: true } }, { panel: { ever: 1, ok: 1 } }, { shown: 0xFFFFFFFF }, { pending: 0xFFFFFFFF }, { shown: -1 }, { width: 800 }, { frame_bytes: 60000 }, { sleep: { arm_fails: -1 } }, { sleep: null }, { update: 'maybe' }, { held: 61 }, { held: -1 }, { other: 'something' }, { blocked: -1 }, { settings_gen: -1 }, { store: 'new', photos: 1, free: 390 }, { fw: '1.3.0', store: 'new' }, { records: -1 },
+    { zone: [] }, { zone: [60, 1774746000] }, { zone: [901] }, { zone: [60, 0, 120] }, { zone: [60, 1792890000, 120, 1774746000, 60] }, { zone: '60' }];
   for (const say of bad) await assert.rejects(fake({ say }).c.info(), BadAnswer, `${JSON.stringify(say)} was believed`);
   await assert.rejects(fake({ say: { product: 'something' } }).c.info(), /not one of our frames/); await assert.rejects(fake({ say: { proto: 2, store: undefined } }).c.info(), /does not match this page/);
 });
 test('S9 within one connection a frame stays the same frame with the same software', async () => {
   for (const other of [{ mac: '02:00:00:00:00:09' }, { build: 'fedcba9876' }, { fw: '1.2.0' }, { partition: 'ota_1' }, { product: 'x' }, { fw: '1.0.0', store: undefined, update: undefined }]) {
-    const { c, say } = fake(); await c.info(); Object.assign(say, other); await assert.rejects(c.info(), BadAnswer, `${JSON.stringify(other)} was believed`); assert.ok(c.modern, 'the protection against double storing stays on');
+    const { c, say } = fake(); await c.info(); Object.assign(say, other); await assert.rejects(c.info(), BadAnswer, `${JSON.stringify(other)} was believed`); assert.equal(c.version, 1004);
   }
-  const { c, say } = fake(); await c.info(); Object.assign(say, { photos: 7, free: 397, battery_mv: 3600, name: 'Anna', store: 'error', settings_ok: false }); assert.equal((await c.info()).name, 'Anna', 'everything else may change');
+  const { c, say } = fake(); await c.info(); Object.assign(say, { photos: 7, free: 397, battery_mv: 3600, name: 'Anna', store: 'error' }); assert.equal((await c.info()).name, 'Anna', 'everything else may change');
 });
 test('S8 when the frame cannot say whether an upload has arrived, the page keeps asking and stores nothing twice', async () => {
-  for (const fw of ['1.3.0', '1.2.0', '1.1.0']) {
-    // stored, every answer lost, and then the notes of that photo cannot be read for a while: 1.3 says so (if that was before its last eight uploads), the older ones say "no such upload"
+  for (const fw of ['1.4.0', '1.3.0', '1.2.0']) {
+    // stored, every answer lost, and then the notes of that photo cannot be read for a while: 1.3 and newer say so (if that was before their last eight uploads), the older ones say "no such upload"
     let mute = true; const { c, store, log } = fake({ fw, lose: (q, w) => mute && w === 'out' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info();
     await assert.rejects(c.upload(f, { ticket }), NoAnswer); assert.ok(ticket.sent && store.size === 1); mute = false; store.get(1).headless = true; log.length = 0;
     await assert.rejects(c.arrived(ticket), e => e.status === 10, `${fw}: taken for "not stored"`); await assert.rejects(c.upload(f, { ticket }), e => e.status === 10); assert.ok(ticket.sent, 'still open'); assert.ok(!log.includes(0x10), 'nothing is sent');
@@ -141,22 +146,21 @@ test('S8 when the frame cannot say whether an upload has arrived, the page keeps
   }
 });
 test('S8 asking for an upload never stores it; a photo without notes is in the way of nothing but a clear answer', async () => {
-  for (const fw of ['1.3.0', '1.2.0', '1.1.0']) for (const broken of [false, true]) {
+  for (const fw of ['1.4.0', '1.3.0', '1.2.0']) for (const broken of [false, true]) {
     let deaf = false; const { c, store, up } = fake({ fw, lose: (q, w) => deaf && w === 'in' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info(); await c.upload(randomBytes(30000)); if (broken) store.get(1).headless = true;
     assert.equal(await c.upload(randomBytes(30000)), 2, 'other photos can be sent'); deaf = true; await assert.rejects(c.upload(f, { ticket }), NoAnswer); deaf = false; assert.ok(ticket.sent && up.open, 'the whole photo is in the working memory of the frame, only the end never came');
     if (broken) { await assert.rejects(c.arrived(ticket), e => e.status === 10); await c.remove(1); }        // it could be that one, until it was deleted
     const n = store.size; assert.equal(await c.arrived(ticket), 0, 'surely not there'); assert.equal(store.size, n, `${fw}: the question has stored it`); assert.equal(await c.upload(f, { ticket }), 3); assert.equal(store.size, n + 1);
   }
 });
-test('S8 a frame that does not know how to drop an upload is asked all the same; any other refusal of that counts', async () => {
-  let refuse = 8, mute = true; const f = randomBytes(30000), { c, store, log } = fake({ lose: (q, w) => mute && w === 'out' && q.type === 0x12, twist: (q, p) => (q.type === 0x13 ? Uint8Array.of(refuse, 65) : q.type === 0x32 ? Uint8Array.of(0) : p) }), ticket = c.ticket();
-  await c.info(); await assert.rejects(c.upload(f, { ticket }), NoAnswer); mute = false; log.length = 0;
-  await assert.rejects(c.arrived(ticket), e => e.status === 8); await assert.rejects(c.clear(), e => e.status === 8); assert.ok(ticket.sent, 'still open'); assert.deepEqual(log, [0x13, 0x13], 'nothing else is done');
-  refuse = 2; log.length = 0; assert.equal(await c.arrived(ticket), 1); await c.clear(); assert.deepEqual(log, [0x13, 0x12, 0x13, 0x32]); assert.equal(store.size, 1);
+test('S8 the question whether an upload has arrived begins with dropping what is unfinished. If that is refused nothing else is done', async () => {
+  let refuse = 8, mute = true; const f = randomBytes(30000), { c, store, log } = fake({ lose: (q, w) => mute && w === 'out' && q.type === 0x12, twist: (q, p) => (q.type === 0x13 && refuse ? Uint8Array.of(refuse, 65) : q.type === 0x32 ? Uint8Array.of(0) : p) }), ticket = c.ticket();
+  refuse = 0; await c.info(); await assert.rejects(c.upload(f, { ticket }), NoAnswer); mute = false; for (refuse of [8, 2]) { log.length = 0; await assert.rejects(c.arrived(ticket), e => e.status === refuse); await assert.rejects(c.clear(), e => e.status === refuse); assert.ok(ticket.sent, 'still open'); assert.deepEqual(log, [0x13, 0x13], 'nothing else is done'); }
+  refuse = 0; log.length = 0; assert.equal(await c.arrived(ticket), 1); await c.clear(); assert.deepEqual(log, [0x13, 0x12, 0x13, 0x32]); assert.equal(store.size, 1);
 });
 test('S8 "no such upload" proves nothing while the photo memory does not work', async () => {
   // the photo is stored, every answer got lost; then the frame knows of no upload, and its list is empty: it cannot read any of that just now
-  for (const fw of ['1.3.0', '1.2.0', '1.1.0']) for (const ill of [{ store: 'error' }, { safe_mode: true }]) {
+  for (const fw of ['1.4.0', '1.3.0', '1.2.0']) for (const ill of [{ store: 'error' }, { safe_mode: true }]) {
     let mute = true, sick = false; const u16 = n => [n & 255, n >> 8], { c, store, log, say } = fake({ fw, lose: (q, w) => mute && w === 'out' && q.type === 0x12, twist: (q, p) => (sick && q.type === 0x12 ? Uint8Array.of(7, 65) : sick && q.type === 0x20 ? Uint8Array.of(0, ...u16(0), 0, 0, 0) : p) });
     const f = randomBytes(30000), ticket = c.ticket(); await c.info(); await assert.rejects(c.upload(f, { ticket }), NoAnswer); assert.ok(ticket.sent && store.size === 1); mute = false; sick = true; Object.assign(say, ill); log.length = 0;
     await assert.rejects(c.arrived(ticket), e => e.status === 10, `${fw} ${JSON.stringify(ill)}: taken for "not stored"`); await assert.rejects(c.upload(f, { ticket }), e => e.status === 10); assert.ok(ticket.sent, 'still open'); assert.ok(!log.includes(0x10), 'nothing is sent');
@@ -165,13 +169,23 @@ test('S8 "no such upload" proves nothing while the photo memory does not work', 
   // "arrived damaged" and "full" at the end of an upload are looked up in the list, too
   for (const status of [5, 4]) { let once = true; const { c, store } = fake({ twist: (q, p) => (once && q.type === 0x12 && !(once = false) ? Uint8Array.of(status, 65) : p) }), ticket = c.ticket(); await c.info(); assert.equal(await c.upload(randomBytes(30000), { ticket }), 1, 'it was stored all the same'); assert.equal(store.size, 1); }
 });
-test('S8 version 1.0 cannot be asked for an upload, but its list tells', async () => {
-  let mute = true; const { c, store, log, say } = fake({ fw: '1.0.0', lose: (q, w) => mute && w === 'out' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info(); await assert.rejects(c.upload(f, { ticket }), NoAnswer); assert.ok(ticket.sent); mute = false; log.length = 0;
-  assert.equal(await c.arrived(ticket), 1, 'it is there'); assert.equal(await c.upload(f, { ticket }), 1); assert.equal(store.size, 1); assert.ok(!log.includes(0x10));
+test('S8 the list tells what became of an upload whose number the frame does not know any more', async () => {
+  let mute = true; const { c, store } = fake({ lose: (q, w) => mute && w === 'out' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info(); await assert.rejects(c.upload(f, { ticket, turns: 1 }), NoAnswer); assert.equal(store.size, 1);
   // the same picture sent once more on purpose, in the same second, is another upload
-  mute = true; const again = c.ticket(); assert.ok(again.added > ticket.added); await assert.rejects(c.upload(f, { ticket: again }), NoAnswer); mute = false; assert.equal(store.size, 2); assert.equal(await c.arrived(again), 2); store.delete(2); again.sent = true; assert.equal(await c.arrived(again), 0, 'surely not there');
-  // sent to version 1.0 and asked after the frame got new software: that one does not know the number either
-  const g = fake(); g.store.set(5, { crc: ticket.crc, added: ticket.added, tx: 0 }); await g.c.info(); ticket.sent = true; assert.equal(await g.c.arrived(ticket), 5); assert.deepEqual(say, {});
+  const again = c.ticket(); assert.ok(again.added > ticket.added); await assert.rejects(c.upload(f, { ticket: again }), NoAnswer); mute = false; assert.equal(store.size, 2); assert.equal(await c.arrived(again), 2); store.delete(2); again.sent = true; assert.equal(await c.arrived(again), 0, 'surely not there');
+  // sent to an older version, and asked after the frame got a new one: that does not know the number
+  const g = fake(), old = { crc: ticket.crc, added: ticket.added, tx: 0, turns: 1 }; g.store.set(5, old); await g.c.info(); assert.equal(await g.c.arrived({ ...ticket, sent: true }), 5);
+  // Q9: the same dots, but another side is up: that is not this photo. An older page has not kept which side was up; then the rest has to do
+  old.turns = 0; assert.equal(await g.c.arrived({ ...ticket, sent: true }), 0); assert.equal(await g.c.arrived({ ...ticket, turns: undefined, sent: true }), 5);
+});
+test('Q9 a number in doubt belongs to one picture and one way up, and nothing else is ever sent or reported with it', async () => {
+  let mute = true; const { c, store, log } = fake({ lose: (q, w) => mute && w === 'out' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info(); await assert.rejects(c.upload(f, { ticket, turns: 0 }), NoAnswer); mute = false; log.length = 0;
+  await assert.rejects(c.upload(f, { ticket, turns: 1 }), /still open/); assert.deepEqual(log, []); assert.ok(ticket.sent); assert.equal(await c.upload(f, { turns: 1 }), 2); assert.deepEqual([...store.values()].map(x => x.turns), [0, 1]); assert.equal(await c.upload(f, { ticket, turns: 0 }), 1);
+});
+test('Q4 the frame is asked to hold still', async () => {
+  const { c, up } = fake(); await c.info(); const wait = c._request; let ms; c._request = (t, p, m) => { ms = m; return wait(t, p, m); }; await c.loader(30); assert.deepEqual(up.held, [30]); assert.ok(ms >= 10000, 'it may have to write something down first'); await c.loader(0); assert.deepEqual(up.held, [0]);
+  const old = fake({ fw: '1.3.0' }).c; await old.info(); await assert.rejects(old.loader(30), e => e instanceof FrameRefused && e.status === 2); await assert.rejects(fake({ lose: q => q.type === 0x61 }).c.loader(30), NoAnswer);
+  const busy = fake({ twist: (q, p) => (q.type === 0x61 ? Uint8Array.of(7, ...new TextEncoder().encode('picture change in progress')) : p) }).c; await assert.rejects(busy.loader(30), e => e.code === 'refused' && e.status === 7);
 });
 test('M2 a deletion whose answer got lost counts as done, a wrong id does not', async () => {
   let n = 0; const { c, store } = fake({ lose: (q, w) => w === 'out' && q.type === 0x30 && n++ < 1 }); await c.info(); const id = await c.upload(randomBytes(30000)); await c.remove(id); assert.equal(store.size, 0); await assert.rejects(c.remove(id), /no such photo/);
@@ -203,7 +217,6 @@ test('time zone and next daylight saving change', async () => {
   assert.deepEqual(localTime(now, zone('America/New_York')), { utc: now / 1000, offset: -300, changes: ['2027-03-14T07:00:00Z', '2027-11-07T06:00:00Z', '2028-03-12T07:00:00Z', '2028-11-05T06:00:00Z', '2029-03-11T07:00:00Z', '2029-11-04T06:00:00Z', '2030-03-10T07:00:00Z', '2030-11-03T06:00:00Z'].map((t, i) => ({ at: Date.parse(t) / 1000, offset: i & 1 ? -300 : -240 })) });
   assert.deepEqual(localTime(now, zone('Asia/Kolkata')), { utc: now / 1000, offset: 330, changes: [] });
   const { c, up } = fake(); await c.info(); assert.equal(await c.setTime(now), -5); assert.ok(up.time.length >= 12 && up.time.length % 6 === 0);
-  const old = fake({ fw: '1.0.0' }); await old.c.info(); await old.c.setTime(now); assert.equal(old.up.time.length, 12);
 });
 
 test('update records: the bytes the original software itself wrote, and the rules of the loader', () => {
@@ -216,10 +229,10 @@ test('update records: the bytes the original software itself wrote, and the rule
   assert.deepEqual(Buffer.from(otaRecord(77, NEW).subarray(0, 32)), record(77, 0));
 });
 
-test('partition table: only the two known ones, intact', () => {
-  const t = new Uint8Array(STOCK_TABLE); assert.equal(layoutOf(t), 'stock'); assert.equal(parseTable(t).length, 6);
-  for (let i = 0; i < 0xC0 + 64; i++) { const b = t.slice(); b[i] ^= 4; assert.equal(layoutOf(b), null, 'byte ' + i); }
-  assert.equal(layoutOf(new Uint8Array(0xC00).fill(0xFF)), null); assert.equal(layoutOf(t.subarray(0, 0xC0)), null);
+test('partition table: only the known one, intact', () => {
+  const t = new Uint8Array(STOCK_TABLE); assert.equal(knownLayout(t), true); assert.equal(parseTable(t).length, 6);
+  for (let i = 0; i < 0xC0 + 64; i++) { const b = t.slice(); b[i] ^= 4; assert.equal(knownLayout(b), false, 'byte ' + i); }
+  assert.equal(knownLayout(new Uint8Array(0xC00).fill(0xFF)), false); assert.equal(knownLayout(t.subarray(0, 0xC0)), false);
 });
 
 test('programs are checked like the chip does it', async () => {
@@ -228,16 +241,18 @@ test('programs are checked like the chip does it', async () => {
 });
 
 test('B1 a saved copy: complete, startable, and of this very frame', async () => {
-  const img = stockImage(), ok = await verifyCopy(img, MAC); assert.equal(ok.mac, MAC); assert.equal(ok.version, 'V9.9.0'); assert.equal(ok.sha256, createHash('sha256').update(img).digest('hex'));
-  await assert.rejects(verifyCopy(img, '02:00:00:00:00:09'), /another frame/); await assert.rejects(verifyCopy(img.subarray(1), MAC), /wrong size/); await assert.rejects(verifyCopy(new Uint8Array(0x1000000).fill(0xFF), MAC), /start program/);
-  const twist = async (o, n, re) => { const b = Buffer.from(img); b.fill(0, o, o + n); await assert.rejects(verifyCopy(b, MAC), re); };
-  await twist(200, 1, /start program/); await twist(0x8000, 3, /layout/); await twist(0x9000 + 96, 60, /which frame/); await twist(0x49000, 0x2000, /which program/); await twist(0x50000 + 30000, 50, /missing or damaged/);
-  // the address must be in its proper place: the same six bytes anywhere else prove nothing
-  const b = Buffer.from(img); nvs('02:00:00:00:00:09').copy(b, 0x9000); Buffer.from(MAC.replace(/:/g, ''), 'hex').copy(b, 0x30000); await assert.rejects(verifyCopy(b, MAC), /another frame/);
-  const ours = Buffer.from(img); program('picpak_family', '1', 60000, 3).copy(ours, 0x50000); await assert.rejects(verifyCopy(ours, MAC), /after our software/);
+  const img = stockImage(), ok = await verifyCopy(img, MAC); assert.deepEqual(ok, { mac: MAC, sha256: createHash('sha256').update(img).digest('hex'), slot: 0, size: ok.size, version: 'V9.9.0' }); const no = async (b, kind, re, mac = MAC) => assert.rejects(verifyCopy(b, mac), e => e.code === 'copy' && e.kind === kind && re.test(e.message));
+  await no(img, 'other-frame', /another frame/, '02:00:00:00:00:09'); await no(img.subarray(1), 'damaged', /wrong size/); await no(new Uint8Array(0x1000000).fill(0xFF), 'damaged', /start program/);
+  const twist = (...spots) => { const b = Buffer.from(img); for (const [o, n] of spots) b.fill(0, o, o + n); return b; };
+  await no(twist([200, 1]), 'damaged', /start program/); await no(twist([0x8000, 3]), 'damaged', /layout/); await no(twist([0x9000, 0x40000]), 'damaged', /settings are damaged/); await no(twist([SLOTS[0] + 30000, 50], [SLOTS[1] + 30000, 50]), 'damaged', /missing or damaged/);
+  // its loader goes on to the other half if one is damaged, and so does this. What a start record says about the program is no reason to refuse a frame that works, except "in the middle of an update"
+  assert.deepEqual([(await verifyCopy(twist([SLOTS[0] + 30000, 50]), MAC)).slot, (await verifyCopy(twist([0x49000, 0x2000]), MAC)).slot], [1, 0]); for (const [state, fine] of [[0, false], [1, false], [2, true], [3, true], [4, true], [5, true], [0xFFFFFFFF, true]]) { const b = Buffer.from(img); b.writeUInt32LE(state, 0x49000 + 24); fine ? await verifyCopy(b, MAC) : await no(b, 'damaged', /in the middle of an update/); }
+  // the address must be in its proper place: the same six bytes anywhere else prove nothing. If it is not there at all, the copy just does not say whose it is
+  const b = Buffer.from(img); nvs('02:00:00:00:00:09').copy(b, 0x9000); Buffer.from(MAC.replace(/:/g, ''), 'hex').copy(b, 0x30000); await no(b, 'other-frame', /another frame/); assert.equal((await verifyCopy(stockImage({ mac: null }), MAC)).mac, null); assert.equal((await verifyCopy(twist([0x9000 + 96, 60]), MAC)).mac, null);
+  for (const half of [0, 1]) { const ours = Buffer.from(img); program('picpak_family', '1', 60000, 3).copy(ours, SLOTS[half]); await no(ours, 'damaged', /when Shoebox was on the frame already/); } const begun = Buffer.from(img); begun[0x4F000] = 0x50; await no(begun, 'damaged', /installation had begun/);
   assert.equal(nvsValue(nvs(MAC), 'phy', 'nothing'), null); assert.equal(nvsValue(nvs(MAC), 'other', 'cal_mac'), null);
 });
 test('the receipt on the frame', () => {
-  const r = { mac: MAC, sha256: 'ab'.repeat(32), size: 1 << 24 }, s = makeReceipt(r); assert.deepEqual(readReceipt(s), r);
+  const r = { mac: MAC, sha256: 'ab'.repeat(32), size: 1 << 24 }, s = makeReceipt(r); assert.deepEqual(readReceipt(s), r); assert.deepEqual(readReceipt(makeReceipt({ something: 'newer than this page' })), {}, 'complete, but not understood: no copy fits it');
   for (const i of [0, 4, 8, 13, 60]) { const b = s.slice(); b[i] ^= 1; assert.equal(readReceipt(b), null); } assert.equal(readReceipt(new Uint8Array(4096).fill(0xFF)), null); assert.equal(readReceipt(new Uint8Array(4096)), null);
 });

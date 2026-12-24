@@ -20,7 +20,7 @@ import { ESPError } from 'esptool-js/lib/types/error.js';
 import { md5 } from './md5.js';
 import { HOLDS, Stop } from './protocol.js';
 import { NOTE, isNote, makeNote, oldSettings, settingsIn } from './note.js';
-import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, OTADATA, CFG, CFG_SIZE, SLOTS, SLOT_SIZE, OUR_PROJECT, STOCK_PROJECT, NEW, VALID, LAST, blank, isBlank, knownLayout, imageInfo, nameOf, otaRecord, otaRecords, chosen } from './stock.js';
+import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, OTADATA, CFG, CFG_SIZE, SLOTS, SLOT_SIZE, OUR_PROJECT, STOCK_PROJECT, NEW, PENDING, VALID, LAST, blank, isBlank, knownLayout, imageInfo, nameOf, otaRecord, otaRecords, otaSectors, chosen } from './stock.js';
 
 const M = 1 << 20, sleep = ms => new Promise(r => setTimeout(r, ms));
 const failed = () => new Stop('write', 'The check after writing failed.', 'Please try again.');
@@ -174,14 +174,14 @@ export class Flasher {
     return s;
   }
 
-  /** Every write goes through here. */
+  /** Every write goes through here. What is there already is not written again, but the frame has to be the right one for that too. */
   async write(offset, data, progress = () => {}) {
     if (offset % SECTOR || !data.length || offset + data.length > FLASH_LIMIT || !this.zones.some(([o, n]) => offset >= o && offset + data.length <= o + n)) throw new Error('Internal safety check: write refused.');
     SLOTS.forEach((o, slot) => { if (offset < o + SLOT_SIZE && offset + data.length > o) this.whole[slot] = null; });
     for (let o = 0; o < data.length; o += M) {
-      const part = data.subarray(o, o + M), want = md5(part), at = offset + o;
-      if (await this.sum(at, part.length) !== want) {
-        const mac = await this.readMac(); if (!this.mac || mac !== this.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.', 'Unplug it, and connect the right one.');
+      const part = data.subarray(o, o + M), want = md5(part), at = offset + o, there = await this.sum(at, part.length) === want, mac = await this.readMac();
+      if (!this.mac || mac !== this.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.', 'Unplug it, and connect the right one.');
+      if (!there) {
         this.changed = true;
         await this.loader.writeFlash({ fileArray: [{ data: part, address: at }], flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false,
           compress: true, reportProgress: (_, done, total) => progress((o + part.length * done / total) / data.length) });
@@ -207,18 +207,21 @@ export class Flasher {
     if (isNote(await this.read(SLOTS[slot] + NOTE, SECTOR), this.mac) && !await this.program(slot)) return 'shoebox'; return isBlank(head) ? 'empty' : 'unknown';
   }
   records() { return this.read(OTADATA, 2 * SECTOR); }
-  /** What the loader does if the frame starts now: it goes by the highest record, and passes over a half without a complete program. -> that half, and its record if there is one that it can use;
-   *  undefined: nothing can start. */
+  /** What the loader does if the frame starts now: it goes by the highest record that is not on trial (that one has had its turn), and passes over a half without a complete program. -> that half, and its record
+   *  if there is one that it can use; undefined: nothing can start. */
   async starts() {
     const area = await this.records(), first = chosen(area)?.slot ?? 0;
-    for (const slot of [first, 1 - first]) if (await this.program(slot)) return { slot, ...otaRecords(area).find(r => r.slot === slot) };
+    for (const slot of [first, 1 - first]) if (await this.program(slot)) return { slot, ...otaRecords(area).find(r => r.slot === slot && r.state !== PENDING) };
   }
+  /** The record by which the loader starts this half, if it is in order: it calls the program valid, higher numbers are left, and it is the only one that names this half (a program of ours goes by the first of two, the
+   *  loader by the higher one). -> the record, or undefined */
+  async orderly(slot) { const now = await this.starts(); if (now?.slot === slot && now.state === VALID && now.seq < LAST && otaSectors(await this.records())[1 - now.sector].slot !== slot) return now; }
   /** The program that has just spoken, and the record by which the loader starts it. All has to agree: what the program has said while it was held, what is in its half, and what the loader will do
    *  if the power fails from now on. -> that record */
   async proven() {
     const r = this.running; if (!r || r.safe || !r.confirmed || r.mac !== this.mac) throw new Stop('silent', 'Nobody can say whether the program on this frame works: it has not said so itself.', WAIT);
-    const p = await this.program(r.slot), now = await this.starts();
-    if (p?.project !== OUR_PROJECT || p.build !== r.build || now?.slot !== r.slot || now.state !== VALID || now.seq >= LAST) throw new Stop('unclear', 'What the frame says about its program and what is in its memory do not agree.', `${WAIT} If that changes nothing, ${PAGE}.`);
+    const p = await this.program(r.slot), now = await this.orderly(r.slot);
+    if (p?.project !== OUR_PROJECT || p.build !== r.build || !now) throw new Stop('unclear', 'What the frame says about its program and what is in its memory do not agree.', `${WAIT} If that changes nothing, ${PAGE}.`);
     return now;
   }
 
@@ -228,19 +231,16 @@ export class Flasher {
   allow(now, ...more) { this.zones = [[SLOTS[1 - now.slot], SLOT_SIZE], [OTADATA + (1 - now.sector) * SECTOR, SECTOR], ...more]; }
   /** Read both start records back: by its own rules the loader now has to go by the one that is meant. -> that one */
   async chooses(want) { const now = chosen(await this.records()); if (!now || Object.keys(want).some(k => now[k] !== want[k])) throw failed(); return now; }
-  /** Let the loader go by a new record for this half. The one in use stays until the new one is complete. One that was cut off can look right and have any state. So this is only done while nothing can
-   *  start in the half that it names, or while nothing can start in the other one. */
-  async point(now, slot, state) {
-    const sector = 1 - now.sector, seq = now.seq + (slot === now.slot ? 2 : 1); if (seq >= LAST + 16) throw new Error('Internal safety check: no number left.');
-    await this.write(OTADATA + sector * SECTOR, otaRecord(seq, state)); return this.chooses({ sector, seq, state, slot });
-  }
+  /** Let the loader go by a new record, for the half that is not the proven one. The record in use stays until the new one is complete. One that was cut off can look right and have any state. So this is only
+   *  done while nothing can start in the half that it names. */
+  async point(now, state) { const sector = 1 - now.sector, seq = now.seq + 1; await this.write(OTADATA + sector * SECTOR, otaRecord(seq, state)); return this.chooses({ sector, seq, state, slot: 1 - now.slot }); }
   /** A program into the half that is not the proven one. The note comes first: from then on it says that an installer has given this half up, wherever the power fails. Then the first sector goes, and it
    *  comes last: in between that half has nothing that can start, so the loader passes over it, whatever the record says. Only that last write lets the program in, and then its note and its record
    *  are complete. state: NEW = something for the loader to try once. -> the new record */
   async load(now, app, state, progress, note) {
     const slot = 1 - now.slot, at = SLOTS[slot]; if (note) await this.write(at + NOTE, note);
     await this.write(at, blank(SECTOR)); await this.write(at + SECTOR, app.subarray(SECTOR), progress);
-    const next = await this.point(now, slot, state); await this.write(at, app.subarray(0, SECTOR));
+    const next = await this.point(now, state); await this.write(at, app.subarray(0, SECTOR));
     if (await this.sum(at, app.length) !== md5(app) || (note && await this.sum(at + NOTE, SECTOR) !== md5(note))) throw failed(); return this.chooses(next);
   }
   /** The program that this page brings along: complete, and ours. */
@@ -250,8 +250,8 @@ export class Flasher {
   }
   /** What the note of the new version has to say: what the present one has said last. The new version keeps itself only if it finds everything at least as new (DESIGN, section 4). */
   async carry(r) {
-    const area = await this.read(CFG, CFG_SIZE), more = r.release < HOLDS ? oldSettings(area, r.release) : settingsIn(area)?.gen === r.settings_gen && { gen: r.settings_gen };
-    if (!more) throw new Stop('settings', 'The settings on the frame cannot be taken over as they are now.', 'Let the frame start, wait a minute, save its settings once on the photo page, then try again.');
+    const area = await this.read(CFG, CFG_SIZE), more = r.release < HOLDS ? oldSettings(area) : settingsIn(area)?.gen === r.settings_gen && { gen: r.settings_gen };
+    if (!more) throw new Stop('settings', 'The settings on the frame cannot be taken over as they are now.', `Let the frame start, wait a minute, save its settings once on the photo page, then try again. If that changes nothing, ${PAGE}; after that the newest version can be installed.`);
     return { kind: 2, mac: this.mac, records: r.records, photos: r.photos, erasing: r.erasing, settings: r.settings, ...more };
   }
   /** May the program in this half be given up for a new one? */

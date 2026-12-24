@@ -105,10 +105,10 @@ export function start(flash) {
   return null;
 }
 /** What somebody sees in the end: a program that does not work starts again and again until the loader gives it up, if it ever does.
- *  -> the programs in the order in which they start; the last one stays. The flash is left as it is. */
+ *  -> the programs in the order in which they start; the last one stays. gave, safe: see goesOn. The flash is left as it is. */
 export function outcome(flash, mac = MAC) {
   const f = flash.b, was = Buffer.from(f.subarray(0x49000, 0x4B000)), list = [];
-  try { for (let i = 0; i < 4 && !list.at(-1)?.works; i++) { const p = start(flash); if (!p) break; if (onTrial(f, p) && !keeps(f, p, mac)) { p.works = false; give_up(f, p); } list.push(p); } } finally { was.copy(f, 0x49000); }
+  try { for (let i = 0; i < 6 && !list.at(-1)?.works; i++) { const p = start(flash); if (!p) break; list.push(p); goesOn(flash, p, mac); } } finally { was.copy(f, 0x49000); }
   return list;
 }
 
@@ -147,6 +147,11 @@ export function oldSettingsOf(f, version = '1.3.0') {
 /** The generation of the list of photos: 0 = there is none. Its magic is the real one (PPI4), the rest is shorthand. */
 export const listOf = f => { for (let o = LIST; o < LIST + 16 * S; o += S) if (f.toString('latin1', o, o + 3) === 'PPI' && f.readUInt32LE(o + 8) === (~f.readUInt32LE(o + 4) >>> 0)) return f.readUInt32LE(o + 4); return 0; };
 export function writeList(f, records) { f.fill(0xFF, LIST, LIST + 16 * S); for (const o of [0, S]) { f.write('PPI4', LIST + o); f.writeUInt32LE(records >>> 0, LIST + o + 4); f.writeUInt32LE(~records >>> 0, LIST + o + 8); } }
+/** Gives the program in this half a note for this frame, as an installer has written it when that version came: from there on it has had this list and these settings, in the present format. */
+export function writeNote(f, slot, { mac = MAC, kind = 2, records = 1, gen = 1, settings = USUAL } = {}) {
+  const b = Buffer.alloc(S, 0xFF); b.fill(0, 0, 160); b.writeUInt32LE(0x31555050, 0); b.writeUInt16LE(160, 4); b.writeUInt16LE(kind, 6); macBytes(mac).copy(b, 8); b.write(buildOf(f, slot), 16); b.writeUInt32LE(kind === 2 ? records : 0, 32); b[44] = b[45] = 255; b.writeUInt32LE(gen, 52);
+  packed(settings).copy(b, 56); b.writeUInt32LE(crc32(b.subarray(0, 160)), 160); b.copy(f, SLOTS[slot] + NOTE);
+}
 /** The note of the program in this half, for this frame and this program, or null. */
 export function noteOf(f, slot, mac = MAC) {
   const b = f.subarray(SLOTS[slot] + NOTE, SLOTS[slot] + NOTE + 164), u = o => b.readUInt32LE(o);
@@ -154,7 +159,10 @@ export function noteOf(f, slot, mac = MAC) {
   const n = { kind: b.readUInt16LE(6), records: u(32), photos: u(36), erasing: u(40), spare: b[44], witness: b[45], sum: u(48), gen: u(52), settings: unpacked(b.subarray(56, 160)) }, present = n.spare === 255 && n.witness === 255;
   return (present ? [1, 2].includes(n.kind) && n.gen : n.kind === 2 && n.spare < 3 && n.witness < 3 && n.spare !== n.witness && !n.gen) ? n : null;
 }
-const ours = p => p.project === 'picpak_family', onTrial = (f, p) => ours(p) && [0, 1].map(s => look(f, s)).some(r => r.slot === p.slot && r.sum && [0, 1].includes(r.state));
+/** The record in which the running program reads its own state: the first one that names its half (esp_ota_get_state_partition). */
+const own = (f, slot) => [0, 1].map(s => look(f, s)).find(r => r.slot === slot && r.sum && r.seq !== 0xFFFFFFFF), ours = p => p.project === 'picpak_family';
+/** Is it on trial? NEW, PENDING, and from 1.3 on also a state that nobody writes, in the record by which it was started (fw/main/guard.c). */
+const onTrial = (f, p) => { const r = ours(p) && own(f, p.slot); return !!r && (r.state < 2 || (r.state > 4 && release(p.version) > 1002 && active(f)?.slot === p.slot)); };
 /** A version on trial: does it keep itself? Older ones ask nothing of the installer. 1.4 needs its note, and everything at least as new as that says. */
 export function keeps(f, p, mac = MAC) {
   if (p.version.includes(DEAD)) return false; if (release(p.version) < 1004) return true; const n = noteOf(f, p.slot, mac), now = settingsOf(f); if (!n) return false;
@@ -163,14 +171,18 @@ export function keeps(f, p, mac = MAC) {
 }
 /** Nothing has been saved since the update from an older format: the sector with the old values is still what the note says. */
 const witnessed = (f, n) => n.witness !== 255 && crc32(sector(f, n.witness)) === n.sum && !sector(f, n.witness).every(v => v === 0xFF) && sector(f, n.witness).readUInt32LE(0) !== 0x54534150;
-const give_up = (f, p) => { const r = [0, 1].map(s => look(f, s)).find(r => r.slot === p.slot && r.sum); if (r) mark(f, r.s, 3); };
-/** The frame starts, and runs until something stays: like outcome(), but for good. What a program of ours does as soon as it is confirmed is done: its settings in its own format, its first list. -> the program, or null */
+/** It goes back (esp_ota_mark_app_invalid_rollback_and_reboot): the record in use is INVALID then, if the other one names a complete program. If not, the loader decides at the next start. */
+function give_up(flash) { const f = flash.b, r = active(f), o = r && look(f, 1 - r.s); if (o && o.sum && !o.bad && (flash.known?.get(SLOTS[o.slot]) ?? validProgram(f.subarray(SLOTS[o.slot], SLOTS[o.slot] + SLOT_SIZE)))) mark(f, r.s, 3); }
+/** What becomes of a program that was just started (guard.c)? One of ours that is sound works as soon as its record calls it valid, and it reads that back. On trial it gives up if it does not find what it needs, or
+ *  the record does not take it (gave). And without a record that can ever say it, it cannot know that it may stay: it restarts itself until it is in its safe mode, and there it only talks (safe). */
+function goesOn(flash, p, mac) {
+  const f = flash.b; if (!ours(p) || !p.works) return; const trial = onTrial(f, p); if (trial && keeps(f, p, mac)) p.confirm(); if (own(f, p.slot)?.state === 2) return; p.works = false; if (trial) { p.gave = true; give_up(flash); } else p.safe = true;
+}
+/** The frame starts, and runs until something stays: like outcome(), but for good. What a program of ours does as soon as it is confirmed is done: its settings in its own format, its first list. -> the program that works, or the one that is in its safe mode; or null */
 export function run(flash, mac = MAC) {
   const f = flash.b;
   for (let i = 0; i < 5; i++) {
-    const p = start(flash); if (!p) return null; if (!ours(p)) return p.works ? p : null; if (p.version.includes(DEAD)) continue;
-    const trial = onTrial(f, p); if (trial && !keeps(f, p, mac)) { give_up(f, p); continue; }
-    const n = trial && noteOf(f, p.slot, mac); p.confirm();
+    const p = start(flash); if (!p) return null; const trial = onTrial(f, p), n = trial && noteOf(f, p.slot, mac); goesOn(flash, p, mac); if (p.safe) return p; if (!p.works) { if (ours(p)) continue; return null; } if (!ours(p)) return p;
     if (release(p.version) >= 1004 && trial) {
       const now = witnessed(f, n) ? { gen: 1, photos: 2, settings: n.settings } : settingsOf(f); if (now.photos === 1) { writeList(f, 1); now.photos = 2; now.gen++; }
       for (let i = 0; i < 3; i++) settingsRecord(now.gen, now.photos, now.settings).copy(f, CFG + i * S);
@@ -181,8 +193,7 @@ export function run(flash, mac = MAC) {
 }
 /** What the program that stays says about itself over USB, as hold() (approach.js) hands it on; undefined: nothing. Does not start anything. */
 export function says(flash, mac = MAC) {
-  const f = flash.b, p = outcome(flash, mac).at(-1); if (!p?.works || !ours(p)) return undefined; const v = release(p.version), now = v >= 1004 ? settingsOf(f) : oldSettingsOf(f, p.version), records = listOf(f), o = SLOTS[1 - p.slot], name = f[o] === 0xE9 ? f.toString('latin1', o + 80, o + 112).replace(/\0[^]*$/, '') : '';
-  const mine = [0, 1].map(s => look(f, s)).find(r => r.slot === p.slot && r.sum);      // esp_ota_get_state_partition
-  return { mac, slot: p.slot, build: buildOf(f, p.slot), version: p.version, release: v, confirmed: mine?.state === 2, safe: false, records, photos: 0, erasing: 0, settings: now?.settings ?? null, settings_gen: now?.gen ?? 0, store: records ? 'ok' : 'error', lost: !records,
+  const f = flash.b, p = outcome(flash, mac).at(-1); if (!p || !ours(p) || !(p.works || p.safe)) return undefined; const v = release(p.version), now = v >= 1004 ? settingsOf(f) : oldSettingsOf(f, p.version), records = listOf(f), o = SLOTS[1 - p.slot], name = f[o] === 0xE9 ? f.toString('latin1', o + 80, o + 112).replace(/\0[^]*$/, '') : '';
+  return { mac, slot: p.slot, build: buildOf(f, p.slot), version: p.version, release: v, confirmed: own(f, p.slot)?.state === 2, safe: !!p.safe, records, photos: 0, erasing: 0, settings: now?.settings ?? null, settings_gen: now?.gen ?? 0, store: records ? 'ok' : 'error', lost: !records,
     other: { picpak_family: 'shoebox', PicPak: 'original' }[name] || (f.subarray(o, o + S).every(x => x === 0xFF) ? 'none' : 'unknown'), info: { fw: p.version }, until: Infinity };
 }
