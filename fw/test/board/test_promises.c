@@ -314,7 +314,7 @@ static void stands_still(int part)
 }
 
 // All ways to be awake on battery: what ends each of them, the longest waking period, and how long it was awake in 24 hours. The time at a computer does not count
-enum { PLAIN, PICTURE, PRESS, QUICK3, LONG_PRESS, INFO_PAGE, HELD, LOOKS, CHILD, CONTACT, EMPTY, UNMEASURED, BUSY, DRIVER, DEAD_PANEL, NO_RECORD, NO_LIST, NO_SETTINGS, NO_PHOTO, NO_PHOTOS, ERASING, CUTS, DIPS, TRIAL, UNDECIDED,
+enum { PLAIN, PICTURE, PRESS, QUICK3, LONG_PRESS, INFO_PAGE, HELD, LOOKS, CHILD, CONTACT, EMPTY, UNMEASURED, BUSY, DRIVER, DEAD_PANEL, NO_RECORD, NO_LIST, NO_SETTINGS, NO_PHOTO, NO_PHOTOS, ERASING, CUTS, DIPS, TRIAL, UNDECIDED, UNKNOWN,
     AT_CHARGER, AT_HUB, HUB_PRESS, GOES, GOES_DRAWING, GOES_PHOTO, GOES_BUSY, CRASHES, CRASHES_HUB, SAFE_HUB, NO_TIMER, NO_BUTTON, NEITHER, NEITHER_LIGHT, HANGS, HANGS_ALL, NO_CLOCK, WAYS };
 static const struct { const char *what, *ends; double most, a_day; } WAY[WAYS] = {
     [PLAIN] = { "nothing to do, nobody there", "does not wake up", 0, 0 }, [LOOKS] = { "... and a look at it every hour", "main loop, at once", 0.5, 5 }, [PICTURE] = { "a planned picture, every hour", "the end of the drawing", 25, 600 },
@@ -325,7 +325,7 @@ static const struct { const char *what, *ends; double most, a_day; } WAY[WAYS] =
     [NO_RECORD] = { "the end of a drawing cannot be written down", "12 s", 40, 600 }, [NO_LIST] = { "the list of photos cannot be read", "main loop, at once", 2, 60 }, [NO_SETTINGS] = { "the settings cannot be read", "main loop, at once", 25, 100 },
     [NO_PHOTO] = { "one of three photos cannot be read", "main loop, at once", 25, 150 }, [NO_PHOTOS] = { "no photo can be read", "main loop, at once", 25, 100 }, [ERASING] = { "404 photos are to be erased", "20 s, again after 15 min", 22, 500 },
     [CUTS] = { "the battery falls out every hour", "the end of the drawing", 25, 100 }, [DIPS] = { "the battery is too weak for the panel", "crashes; 15 min, 1 h, 6 h", 5, 100 }, [TRIAL] = { "a new version, all is well", "half a second, then as usual", 25, 600 },
-    [UNDECIDED] = { "a new version that cannot decide", "10 s, then it goes back", 11, 11 }, [AT_CHARGER] = { "at a charger, every hour a picture", "as without a cable", 25, 600 }, [AT_HUB] = { "at a hub, every hour a picture", "4 s, then as without a cable", 30, 700 },
+    [UNDECIDED] = { "a new version that cannot decide", "10 s, then it goes back", 11, 11 }, [UNKNOWN] = { "the loader's record cannot be read, a press every hour", "10 s; from the fourth time on safe mode", 11, 300 }, [AT_CHARGER] = { "at a charger, every hour a picture", "as without a cable", 25, 600 }, [AT_HUB] = { "at a hub, every hour a picture", "4 s, then as without a cable", 30, 700 },
     [HUB_PRESS] = { "at a hub, a press every hour", "4 s, then as without a cable", 30, 700 }, [GOES] = { "the computer goes", "main loop, at once", 0.5, 600 }, [GOES_DRAWING] = { "the computer goes in the middle of a drawing", "the end of the drawing", 25, 600 },
     [GOES_PHOTO] = { "it goes, and the photo that is due cannot be read", "one try", 5, 150 }, [GOES_BUSY] = { "it goes, and the panel stays busy", "76 s, one more try", 170, 1000 }, [CRASHES] = { "it crashes 1 s after every start", "eight crashes, then the button", 2, 60 },
     [CRASHES_HUB] = { "... at a hub", "sixteen crashes, then the button", 2, 60 }, [SAFE_HUB] = { "safe mode, at a hub", "4 s, then the button", 6, 60 }, [NO_TIMER] = { "the timer cannot be set", "the button alone", 25, 60 }, [NO_BUTTON] = { "the button cannot be set", "the timer alone", 25, 600 },
@@ -334,12 +334,12 @@ static const struct { const char *what, *ends; double most, a_day; } WAY[WAYS] =
 static void clear_and_out(void) { if (W->step >= 1000) return; load(); W->step = 1000; EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16), "not deleted"); W->cable[0].to = W->now + 500000; }
 static void paths(int way)
 {
-    static const bool ROTATES[WAYS] = { [PICTURE] = 1, [EMPTY] = 1, [BUSY] = 1, [DRIVER] = 1, [DEAD_PANEL] = 1, [NO_RECORD] = 1, [NO_LIST] = 1, [NO_SETTINGS] = 1, [NO_PHOTO] = 1, [NO_PHOTOS] = 1, [CUTS] = 1, [DIPS] = 1, [TRIAL] = 1, [UNDECIDED] = 1, [AT_CHARGER] = 1,
+    static const bool ROTATES[WAYS] = { [PICTURE] = 1, [EMPTY] = 1, [BUSY] = 1, [DRIVER] = 1, [DEAD_PANEL] = 1, [NO_RECORD] = 1, [NO_LIST] = 1, [NO_SETTINGS] = 1, [NO_PHOTO] = 1, [NO_PHOTOS] = 1, [CUTS] = 1, [DIPS] = 1, [TRIAL] = 1, [UNDECIDED] = 1, [UNKNOWN] = 1, [AT_CHARGER] = 1,
         [AT_HUB] = 1, [GOES] = 1, [GOES_DRAWING] = 1, [GOES_PHOTO] = 1, [GOES_BUSY] = 1, [CRASHES] = 1, [CRASHES_HUB] = 1, [NO_TIMER] = 1, [NO_BUTTON] = 1, [NEITHER] = 1, [NEITHER_LIGHT] = 1, [NO_CLOCK] = 1 };
     const uint64_t t = ALONE + 60 * SEC, to = t + DAY; const bool goes = way == GOES || way == GOES_DRAWING || way == GOES_PHOTO || way == GOES_BUSY; computer = NULL;
     begin(way == ERASING ? 404 : 3, ROTATES[way] ? "interval=3600" : "interval=0"); if (way == ERASING) computer = clear_and_out; if (!goes) { run(t); sound(); }
     const uint64_t held = way == LONG_PRESS ? 2 * SEC : way == INFO_PAGE ? 6 * SEC : way == HELD || way == LOOKS ? DAY : 200000, every = way == CHILD ? 21 * SEC : way == CONTACT ? 100000 : HOUR;
-    if (way == PRESS || way == QUICK3 || way == LONG_PRESS || way == INFO_PAGE || way == HELD || way == LOOKS || way == CHILD || way == CONTACT || way == EMPTY || way == UNMEASURED || way == HUB_PRESS || way == HANGS || way == HANGS_ALL)
+    if (way == PRESS || way == QUICK3 || way == LONG_PRESS || way == INFO_PAGE || way == HELD || way == LOOKS || way == CHILD || way == CONTACT || way == EMPTY || way == UNMEASURED || way == HUB_PRESS || way == HANGS || way == HANGS_ALL || way == UNKNOWN)
         for (uint64_t at = t + 600 * SEC; at < (way == CHILD ? t + DAY / 2 : to) && W->presses < 16000; at += every) {
             if (way == LONG_PRESS) press(at - 300 * SEC, 200000);
             for (int i = 0; i < (way == QUICK3 ? 3 : 1); i++) press(at + (uint64_t)i * 300000, way == CONTACT ? 50000 : held);
@@ -360,6 +360,7 @@ static void paths(int way)
     case CUTS: for (int i = 0; i < 24; i++) { W->strike[W->strikes].at = t + (uint64_t)i * HOUR + 1000 * SEC; W->strike[W->strikes++].end = END_CUT; } break;
     case DIPS: W->dip = 1; W->dip_from = t; W->dip_to = to; break;
     case TRIAL: on_trial(); break;
+    case UNKNOWN: W->no_records = true; break;
     case UNDECIDED: on_trial(); world_lie(t, to, CFG_OFFSET, CFG_SIZE, LIE_ERROR); break;
     case CRASHES: case CRASHES_HUB: W->crash_after = SEC; W->crash_from = t; W->crash_to = to; W->busy_from = t; W->busy_to = to; break;
     case SAFE_HUB: W->crash_after = 300000; W->crash_from = t; W->crash_to = t + 602400000; break;
