@@ -650,6 +650,28 @@ static void part_new(void)
         e = st_mount(&t, &known);
         assert(kind == D_CRC || kind == D_BACK ? !e : e == ST_ERR_LOST);
     }
+    // A sector that does not take its record of the first list is written over with zeros, in pieces, and not every piece may take them. Whatever is left there, one or two of them are not a list
+    // that has been in use. One such list, whole or damaged, in any other sector is: then nothing may be begun (life 9772 of the observer)
+    static uint8_t used[ST_SECTOR];
+    long pieces = 0;
+    from_the_start();
+    keep();                                                   // the first one is in all sectors
+    put(&s, 1);
+    memcpy(used, mem + s.index_sector * ST_SECTOR, ST_SECTOR);
+    for (int n = 0; n < 1000; n++, pieces++) {
+        int got = 1 + rand() % 10, was_in_use = rand() % got;  // it has got so far
+        back();
+        memset(mem + got * ST_SECTOR, 0xFF, (size_t)(16 - got) * ST_SECTOR);
+        for (int k = 0; k <= n % 2; k++) { int at = rand() % got; for (int i = 0; i < 16; i++) if (rand() & 64) memset(mem + at * ST_SECTOR + i * 256, 0, 256); }
+        memcpy(snap2, mem, SIZE);
+        if (st_mount(&t, &known) != ST_ERR_NEW) printf("%d sectors have got the first list, some pieces are zeros: a new frame says that its list is lost\n", got);
+        assert(st_mount(&t, &known) == ST_ERR_NEW && st_mount(&t, &FL) == ST_ERR_LOST);
+        memcpy(mem + was_in_use * ST_SECTOR, used, ST_SECTOR);
+        if (n % 3) damage(was_in_use, n % 3 == 1 ? D_MIDDLE : D_FRONT);
+        assert(st_mount(&t, &known) == ST_ERR_LOST && st_begin(&t, &known) == ST_ERR_LOST);
+        memcpy(mem, snap2, SIZE);
+        assert(!st_begin(&t, &known) && st_settled(&t) && !t.count && st_foreign(&t) == SLOTS && !st_mount(&t, &FL) && !t.count);
+    }
     // If the flash does not answer properly nothing is certain
     from_the_start();
     memset(mem, 0xFF, SIZE);
@@ -659,7 +681,7 @@ static void part_new(void)
     for (int i = 0; i < 3; i++) sim_fault[i] = (sim_fault_t){ .at = (uint32_t)i * 3 * ST_SECTOR, .n = 200, .times = -1 };
     assert(st_mount(&t, &known) == ST_ERR_FLASH && st_mount(&t, &FL) == ST_ERR_FLASH);
     heal();
-    printf("  never a list before, and that is known: %ld power cuts while the first one is written: it is begun again, or complete (%ld times). %ld remains of older lists, whole and damaged: lost, never new\n", cut, complete, traces_of);
+    printf("  never a list before, and that is known: %ld power cuts while the first one is written: it is begun again, or complete (%ld times). %ld remains of older lists, whole and damaged: lost, never new; %ld remains of a first list with zeros over any part of it: new\n", cut, complete, traces_of, pieces);
     assert(cut > 1000 && complete > 20);
 }
 
