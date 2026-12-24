@@ -38,10 +38,13 @@ static RTC_DATA_ATTR bool s_await_release, s_was_stuck;       // the button was 
 static RTC_DATA_ATTR bool s_rest;                             // it was AFTER_REST
 static RTC_DATA_ATTR bool s_in_order;                         // set as the very last thing before a deep sleep; no other kind of restart leaves it set
 // The clock goes on over a crash, so what belongs to it has to as well. fix_us: sum of all corrections, see clock_core.h
-#define SLEEP_MAGIC 0x534C5032u
+#define SLEEP_MAGIC 0x534C5033u
 // fails: sleeps in a row for which the button, or the timer, could not be switched on. alarm: how the last start ended, if that was in last_resort
 enum { NO_ALARM, ALARM, ALARM_STUCK, ALARM_PRESSED };        // the watchdog was the alarm clock; the same with a button that is held for good; the button has ended it
-static RTC_NOINIT_ATTR struct { uint32_t magic, fails[2], alarm; uint64_t seen_us; int64_t fix_us; uint32_t check; } K;
+// set_us: when the watchdog below was set for limit_ms the last time, by the clock of the chip; day_us: how far the time of day was ahead of that clock then
+static RTC_NOINIT_ATTR struct { uint32_t magic, fails[2], alarm; uint64_t seen_us; int64_t fix_us; uint64_t set_us; int64_t day_us; uint32_t limit_ms, check; } K;
+static bool s_known;                                         // K has been looked at after this start
+static uint32_t s_limit_ms;
 static bool s_slept_in_order;
 static uint32_t s_light_ms;
 static uint8_t s_draws;
@@ -90,7 +93,19 @@ static uint32_t arm_fails(void) { return K.fails[0] > K.fails[1] ? K.fails[0] : 
 //                short one of its own, but leaves one that is on already as it is
 //   deep sleep   deep_sleep_start (sleep_modes.c) does nothing about it. It would go on and restart the sleeping chip, so it is switched off before
 //   crash        the panic handler (panic.c, esp_panic_handler_enable_rtc_wdt) and esp_restart (system_internal.c, esp_restart_noos) set it anew for their own few seconds
-// It resets the RTC part of the chip as well (like the loader's): in deep sleep the rest has no power, and a reset of that alone would reach nobody.
+// It resets the RTC part of the chip as well (like the loader's): in deep sleep the rest has no power, and a reset of that alone would reach nobody. Measured on the test unit: it does
+// end a deep sleep, the next start says ESP_RST_WDT, and the memory for deep sleep is kept. But the clock of the chip begins anew at 0, and with it the time of day. So whenever it is
+// set, both clocks are written down: if it comes to that, exactly this time has passed since (sleep_init).
+static int64_t day_us(void) { struct timeval t; gettimeofday(&t, NULL); return t.tv_sec * 1000000LL + t.tv_usec; }
+static void set_day(int64_t us) { settimeofday(&(struct timeval){ .tv_sec = us / 1000000, .tv_usec = us % 1000000 }, NULL); }
+static void limit_set(void)
+{
+    if (!s_known) return;                        // what the last start has left there is still needed
+    K.set_us = esp_rtc_get_time_us();
+    K.day_us = day_us() - (int64_t)K.set_us;
+    K.limit_ms = s_limit_ms;
+    KEPT_SEAL(K, SLEEP_MAGIC);
+}
 void sleep_watch(uint32_t ms)
 {
     wdt_hal_context_t w = RWDT_HAL_CONTEXT_DEFAULT();
@@ -102,6 +117,8 @@ void sleep_watch(uint32_t ms)
         wdt_hal_enable(&w);
     } else wdt_hal_disable(&w);
     wdt_hal_write_protect_enable(&w);
+    s_limit_ms = ms;
+    limit_set();
 }
 void sleep_watch_again(void)
 {
@@ -109,6 +126,7 @@ void sleep_watch_again(void)
     wdt_hal_write_protect_disable(&w);
     wdt_hal_feed(&w);
     wdt_hal_write_protect_enable(&w);
+    limit_set();
 }
 
 #define ALARM_MS 60000
@@ -122,10 +140,12 @@ void sleep_init(void)
     s_why = WAKE_RESET;
     // last_resort: no fault, but the alarm clock. With the timer it has in common that there may be nothing to do yet, and a finger on the button is a press
     if (K.alarm == ALARM_PRESSED && r == ESP_RST_SW) s_why = WAKE_BUTTON;
-    else if (K.alarm && r == ESP_RST_WDT) {
-        s_why = K.alarm == ALARM && input_look() ? WAKE_BUTTON : WAKE_TIMER;
-        if (now < K.seen_us) K.fix_us += (int64_t)(K.seen_us - now) + ALARM_MS * 1000ll;      // the clock has begun anew with it
-    } else if (now < K.seen_us) K.fix_us = 0;             // so it does with some other resets
+    else if (K.alarm && r == ESP_RST_WDT) s_why = K.alarm == ALARM && input_look() ? WAKE_BUTTON : WAKE_TIMER;
+    if (r == ESP_RST_WDT && K.limit_ms && now < K.set_us + K.limit_ms * 500ull) {      // its clock has begun anew (half: far enough from both cases)
+        const int64_t gone = (int64_t)(K.set_us + K.limit_ms * 1000ull);
+        K.fix_us += gone;
+        set_day((int64_t)now + gone + K.day_us);
+    } else if (now < K.seen_us) K.fix_us = 0;             // it does with some other resets, too, and then nobody knows for how long the chip has been away
     K.alarm = NO_ALARM;
     if (r == ESP_RST_DEEPSLEEP) {
         // A release after a button that was merely pressed at the moment of falling asleep counts as that press.
@@ -137,13 +157,11 @@ void sleep_init(void)
         int64_t fix = slept_fix_us(s_woke_ticks - s_slept_ticks, s_info.cal_sleep, s_info.cal_cold);
         s_info.fix_ms = (int32_t)(fix / 1000);
         K.fix_us += fix;
-        struct timeval t;
-        gettimeofday(&t, NULL);
-        int64_t us = t.tv_sec * 1000000LL + t.tv_usec + fix;
-        settimeofday(&(struct timeval){ .tv_sec = us / 1000000, .tv_usec = us % 1000000 }, NULL);
+        set_day(day_us() + fix);
     }
     K.seen_us = now;
-    KEPT_SEAL(K, SLEEP_MAGIC);
+    s_known = true;
+    limit_set();                                          // app_main has set it a moment ago
     s_info.arm_fails = arm_fails();
 }
 
@@ -217,9 +235,7 @@ static void __attribute__((noreturn)) last_resort(bool stuck)
 {
     bool first = K.fails[0] == 2 || K.fails[1] == 2;
     K.alarm = stuck ? ALARM_STUCK : ALARM;
-    K.seen_us = esp_rtc_get_time_us();
-    KEPT_SEAL(K, SLEEP_MAGIC);
-    sleep_watch(ALARM_MS);
+    sleep_watch(ALARM_MS);                       // seals K as well
     for (int i = 0; first && !stuck && i < 3; i++) {
         vTaskDelay(pdMS_TO_TICKS(50));
         if (gpio_get_level(PIN_BUTTON) == 0 || gpio_wakeup_enable(PIN_BUTTON, GPIO_INTR_LOW_LEVEL) || esp_sleep_enable_gpio_wakeup() || !light()) continue;

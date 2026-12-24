@@ -96,6 +96,8 @@ static inline void on_trial(void)
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order. old: what version 1.3.0 does wrong in this story, some words of the
 // REASON it gives. With -old only these stories are told, by a program made of its sources, and each of them has to fail there for this reason: otherwise it proves nothing
 typedef struct { const char *name; void (*run)(int); int parts; const char *old; } story_t;
+#define TOLD(name, parts) { #name, name, parts, NULL }
+#define FAILS(name, parts, old) { #name, name, parts, old }
 static inline int tell(int n, char **v, const story_t *s, int stories)
 {
     enum { MOST = 600 };

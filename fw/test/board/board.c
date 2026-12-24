@@ -764,7 +764,8 @@ static void power_on(void)
 static void limit_reached(void)        // the whole chip is reset, but nothing has lost its power
 {
     W->reason = ESP_RST_WDT; W->causes = 0;
-    if (W->forgets) { for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); W->power = W->now; W->clock = 0; }
+    if (W->limit_takes < 2) { W->power = W->now; W->clock = 0; }
+    if (W->limit_takes == 1) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
 }
 
 static uint64_t enough;

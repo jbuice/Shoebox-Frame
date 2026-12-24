@@ -50,7 +50,7 @@ static bool s_started;           // the store's records about the screen have be
 static bool s_wanted;            // a person or a command wants something drawn: that is done once, also when nothing is drawn by itself any more
 static uint32_t s_over_ms;       // when the last drawing had ended
 static uint32_t s_held_ms, s_calm_ms;    // until then the frame is held for the loader; until then nothing new begins. 0 = no
-#define PLAN_MAGIC 0x504C4E34u
+#define PLAN_MAGIC 0x504C4E35u
 static RTC_NOINIT_ATTR struct { uint32_t magic; plan_t plan; uint32_t check; } K;
 static plan_t P;                 // the same, in use
 
@@ -63,6 +63,7 @@ static void plan_keep(void)
     uint64_t now = sleep_now_us();
     P.allow_ms = host_now() ? ALLOW_MOST_MS : allow_after_waking(P.allow_ms, now - P.seen_us);
     P.seen_us = now;
+    if (s_show.st) P.missed = s_show.missed;
     K.plan = P;
     KEPT_SEAL(K, PLAN_MAGIC);
 }
@@ -387,7 +388,8 @@ void app_main(void)
     sleep_init();
     guard_early();
     bool planned = plan_recall();
-    if (guard_count() >= GUARD_DEAD && (guard_count() >= GUARD_DEAD_USB || !sleep_computer_likely())) sleep_for_button();
+    // It does not work at all. A computer might repair it, so with one it gets more tries; but not if there was no word from it for as long as the last watchdog waits
+    if (guard_count() >= GUARD_DEAD && (guard_count() >= GUARD_DEAD_USB || esp_reset_reason() == ESP_RST_WDT || !sleep_computer_likely())) sleep_for_button();
     s_wake = sleep_wake_reason();
     bench_boot(&s_wake);
     sleep_simulate(s_wake);
@@ -414,6 +416,7 @@ void app_main(void)
 #endif
     ESP_LOGI(TAG, "PICPAK family firmware %s, start by %s", esp_app_get_description()->version, app_wake_name());
     show_init(&s_show, &g_store);
+    s_show.missed = P.missed;
     if (s_safe) safe_mode();
 
     store_init();
@@ -525,7 +528,7 @@ void app_main(void)
         bool over = awake_over(&a), by_itself = !P.enough && !show_gave_up(&s_show), calm = ahead(s_calm_ms);
         bool may_draw = ready && !over && !calm && !s_show.running && (s_wanted || by_itself) && (host || s_show.failures < SHOW_TRIES);
         if (may_draw) show_settle(&s_show);
-        const bool may_try = show_time(&s_show, up_ms());          // false: a pause, after something that went wrong
+        const bool may_try = show_time(&s_show, up_ms(), sleep_now_us());        // false: a pause, after something that went wrong
         if (may_draw && may_try && s_show.rq != RQ_NONE && !presses && !undecided) draw_wanted(host, &by_button);
         else if (ready && host && !calm && !s_show.running && st_has_work(&g_store) && !bench_scrub_waits()) st_scrub_step(&g_store);
 

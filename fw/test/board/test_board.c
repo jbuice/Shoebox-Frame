@@ -800,7 +800,8 @@ static void update(int part)
 }
 
 static const story_t STORY[] = {
-    { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "dip", dip, 3 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 32 },
-    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "days", days, 7 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "joins", joins, 7 }, { "dead", dead, 3 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
-    { "lost", lost, 1 }, { "bit", bit, 8 }, { "stuckbit", stuckbit, 2 }, { "undecided", undecided, 2 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "late", late, 5 }, { "doubt", doubt, 24 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
+    TOLD(rotation, 2), TOLD(hang, 3), TOLD(timer, 2), TOLD(nowake, 3), TOLD(defaults, 2), TOLD(crash, 15), TOLD(dip, 3), TOLD(unreadable, 3), TOLD(erase, 2),
+    TOLD(worn, 32), TOLD(impatient, 4), TOLD(lowbatt, 1), TOLD(fidget, 6), TOLD(chatter, 3), TOLD(unseen, 2), TOLD(daily, 14), TOLD(days, 7), TOLD(misread, 4),
+    TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 2),
+    TOLD(undecided, 2), TOLD(update, 2), TOLD(ticket, 1), TOLD(late, 5), TOLD(doubt, 24), TOLD(sensor, 1), TOLD(calm, 1), TOLD(months, 2), TOLD(opening, 2) };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

@@ -110,6 +110,7 @@ typedef struct {
     uint64_t seen_us;            // the clock (sleep_now_us) when this was written
     uint64_t due_us;             // next automatic change, 0 = off
     uint64_t wake_us;            // for this moment the timer was set, 0 = for none
+    uint64_t missed;             // see show_t: when photos that cannot be read were last counted. It has no other meaning here, and needs no care
     int64_t made_us;             // the last planned change, 0 = none since the plan was new. Before the beginning of the clock if that has begun anew meanwhile
     uint32_t deferred;           // picture changes left out in a row because of the battery
     int32_t allow_ms;            // what is left of the allowance
