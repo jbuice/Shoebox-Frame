@@ -115,7 +115,7 @@ $PY tests/device.py [PART ...]                     the tests of the program on t
 $PY tests/left_alone.py                            a frame in its loader stays there while it is held, and starts by itself when it is left alone
 $PY tests/interrupted.py updates COPY.bin          updates that are cut off, one of them to a program that crashes
 $PY tests/interrupted.py original COPY.bin         the same with going back and with the first installation
-$PY tests/owner.py save FOLDER                     the owner's photos and settings: save, empty, tidy, restore, forget
+$PY tests/owner.py save FOLDER                     the owner's photos and settings: save, empty, usable, tidy, restore, forget
 node web/test/browser/device.mjs photos            the photo page with the frame; "update" as well
 node web/test/browser/install_device.mjs           the installer page with the frame, and a person who does what is on the screen: read, update, again, back, first
 node tools/ppflash.mjs info                        the flash, with the code of the installer page: also install, update, restore-stock, rescue, compare, backup. Its help says more
