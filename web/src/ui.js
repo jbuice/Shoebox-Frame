@@ -354,7 +354,7 @@ const who = (i = frame.info) => (i ? `${i.name ? `"${i.name}"` : 'the frame'} ($
 function learn(c, i) {
   if (!c || frame.client !== c) throw new Gone(); const sick = x => [x?.unreadable, x?.damaged, x?.blocked, x?.store].join(), was = frame.info; frame.info = i; frame.sure = true;
   if (sick(was) !== sick(i)) for (const x of pictures.values()) x.from = null;      // what could be read before is no proof any more
-  if (knows(i)) names.set(i.mac, i.name); showStatus(); answers(c); showNotice(); decide(i); return i;
+  if (knows(i)) names.set(i.mac, i.name); showStatus(); answers(c); if (outdated) { outdated = false; notice([said?.text, 'The settings of the frame have changed since you typed yours, which were not saved. The page shows what the frame has now.'].filter(Boolean).join(' '), true); } showNotice(); decide(i); return i;
 }
 /** Something was tried on the frame, and nobody knows whether it has happened: until its next answer nothing of what it said before is shown. */
 function doubt() { frame.sure = false; showStatus(); refresh(); }
@@ -480,7 +480,8 @@ async function read(mine) {
   const c = frame.client, me = ++run, box = $('#gallery'), old = () => me !== run || frame.client !== c, say = t => { photos = []; box.replaceChildren(para(t)); }; shows = c && frame.sure ? seen(frame.info) : '';
   if (!c) return say('Connect the frame to see its photos.'); if (!frame.sure) return say('Reading the photos from the frame…');      // that comes with its next answer
   if (!works(frame.info)) { for (const p of queue) if (marked(p)) setState(p, 'unknown'); return say(frame.info.lost ? 'The list of photos on the frame is damaged or cannot be read now.' : frame.info.store === 'new' ? 'The frame is getting ready for its first photos.' : 'The photos on the frame cannot be read at the moment.'); }
-  const shown = !$('#tab-frame').hidden, marks = (mine || !sending) && queue.filter(marked); if (!shown && !marks.length && (own() || $('#tab-settings').hidden)) return;
+  const shown = !$('#tab-frame').hidden, marks = (mine || !sending) && queue.filter(marked); if (!marks && queue.some(marked)) shows = null;      // they belong to "Send" now, and are looked at after it, whatever becomes of it
+  if (!shown && !marks.length && (own() || $('#tab-settings').hidden)) return;
   if (!box.querySelector('.item')) say('Reading the photos from the frame…');
   try {
     const list = await c.list(); if (old()) return; const { newest, agree } = sidesOn(list); if (agree && !own() && !sending) turnTo(newest);
@@ -551,12 +552,18 @@ $('#clear').onclick = guard(async () => {
 const form = $('#settings'), field = form.elements, KEPT = ['name', 'interval', 'daily_at', 'shuffle', 'battery_mark']; let filled = '';
 /** The settings as the connected frame has said them last. null: nobody knows them. It cannot read them, or has not confirmed a change and said nothing since, or there is no frame. */
 const settingsNow = () => (frame.client && frame.sure && knows(frame.info) ? Object.fromEntries(KEPT.map(k => [k, frame.info[k]])) : null);
-/** The form shows what the frame has, and nothing where nobody knows that. What somebody is typing stays as long as the frame says the same as before; after "Save" (`filled` is empty then) it goes, whatever has become of it. */
+/** What somebody has typed for a frame and not saved, while its settings are not known: address -> { on: the settings that it had then, typed }. outdated: it could not be used any more. */
+const drafts = new Map(); let outdated = false;
+const inForm = () => ({ name: field.name.value, interval: field.interval.value, daily_at: field.daily_at.value, shuffle: field.shuffle.checked, battery_mark: field.battery_mark.checked });
+function intoForm(v) { for (const k of ['name', 'interval', 'daily_at']) field[k].value = v[k]; for (const k of ['shuffle', 'battery_mark']) field[k].checked = v[k]; }
+/** The form shows what the frame has, and nothing where nobody knows that. What somebody is typing stays as long as the frame says the same as before, and comes back with it if the frame was gone meanwhile; after "Save" (`filled` is empty then) it goes, whatever has become of it. */
 function fillSettings() {
   const s = settingsNow(), now = JSON.stringify(s), safe = frame.info?.safe_mode; form.querySelectorAll('input,button').forEach(x => { x.disabled = !s || safe || flashing; }); $('#settings-broken').hidden = !(frame.client && frame.sure && !safe && !knows(frame.info));
   if (now !== filled) {
+    if (filled && filled !== 'null' && differs(wanted(), JSON.parse(filled))) drafts.set(frame.mac, { on: filled, typed: inForm() });
     filled = now; field.name.value = s?.name ?? ''; field.name.placeholder = s ? NAMES : ''; field.interval.forEach(r => { r.checked = !!s && +r.value === s.interval; }); field.daily_at.value = s ? `${String(Math.floor(s.daily_at / 60)).padStart(2, '0')}:${String(s.daily_at % 60).padStart(2, '0')}` : '';
     for (const k of ['shuffle', 'battery_mark']) { field[k].checked = !!s?.[k]; field[k].indeterminate = !s; }
+    const d = s && drafts.get(frame.mac); if (d) { drafts.delete(frame.mac); if (d.on === now) intoForm(d.typed); else outdated = true; }
   }
   typed();
 }
