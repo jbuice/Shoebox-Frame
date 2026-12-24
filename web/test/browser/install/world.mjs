@@ -136,7 +136,7 @@ export class World extends Person {
     if (/Unplug the frame, plug it in again, press its button once|Unplug it\. Plug it in again with another/.test(t)) { f.pull(); f.plug(); f.press(); await sleep(200); return true; }
     if (/keep it pressed/.test(t)) { await still(); if (f.cable) f.pull(); await sleep(200); f.pressed = Date.now(); f.plug({ button: true }); await sleep(300); return true; }
     if (/Plug the frame into this computer/.test(t)) { if (!f.cable) f.plug(); await sleep(100); if (!f.there) f.press(); await sleep(300); return true; }
-    if (/^Plug|plug the frame in again|Plug it in/i.test(t) && !f.cable && !['second', 'second-self'].includes(id)) { f.plug(); return true; }
+    if (/^Plug|plug the frame in again|Plug it in/i.test(t) && !f.cable && !['second', 'second-self', 'need-copy'].includes(id)) { f.plug(); return true; }
     if (/press (the round|its|the) button/i.test(t) && !f.there && !f.loader) { if (!f.cable) f.plug(); f.press(); return true; } return false;
   }
   /** What has to be true of every screen: at most one recommended step, and exactly one where the person has to decide. And what it says about the frame. */
