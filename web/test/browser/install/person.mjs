@@ -27,7 +27,8 @@ const look = () => {
 };
 
 export class Person {
-  path = []; disk = {}; picks = []; dialogs = 0; dir = mkdtempSync(join(os.tmpdir(), 'picpak-person-')); page = null;
+  /** path: the screens that were seen, by their names in the page. words: their titles, and the buttons that were clicked, as they are called on the screen */
+  path = []; words = []; disk = {}; picks = []; dialogs = 0; dir = mkdtempSync(join(os.tmpdir(), 'picpak-person-')); page = null;
   constructor() { for (const d of ['Documents', 'Downloads', 'Stick']) mkdirSync(join(this.dir, d)); }
   /** The browser's windows for one tab. plain: a browser without a window for saving. */
   async sits(page) {
@@ -69,6 +70,7 @@ export class Person {
   /** Were these screens there in this order? There may be others between them. */
   order(ids) { let i = 0; for (const p of this.path) if (p === ids[i]) i++; return i === ids.length; }
   async click(label) {
+    this.words.push(label);
     if (this.keys) for (let i = 0; i < 30; i++) { await this.page.keyboard.press('Tab'); if ((await this.page.evaluate(() => { const e = document.activeElement; return e.matches('.screen *, #leash *') ? e.textContent : ''; })).includes(label)) return this.page.keyboard.press('Enter'); }
     await this.page.locator('.screen:not([hidden]) button:visible, .screen:not([hidden]) a.button:visible, #leash:not([hidden]) button').filter({ hasText: label }).first().click({ timeout: 5000 });
   }
@@ -78,7 +80,7 @@ export class Person {
    *  event(s): something happens as soon as a new screen is seen. -> true: then nothing else is done on it */
   async does(other = {}, there = () => false) {
     const s = await this.see(); if (!s) { await sleep(100); return null; } const now = [s.title, s.text, s.buttons.map(b => b.text)].join('|');
-    if (now !== this.last) { this.last = now; this.since = Date.now(); this.acted = false; this.path.push(s.id); if (process.env.VERBOSE) log('     sees', s.id, '-', s.title); await this.checks(s); if (await this.event?.(s)) return s; }
+    if (now !== this.last) { this.last = now; this.since = Date.now(); this.acted = false; this.path.push(s.id); this.words.push(s.title); if (process.env.VERBOSE) log('     sees', s.id, '-', s.title); await this.checks(s); if (await this.event?.(s)) return s; }
     if (there(s)) return s;
     if (['looking', 'work', 'pick'].includes(s.id)) { await sleep(80); return s; }
     if (this.acted && Date.now() - this.since < (this.fast ? 1500 : 3000)) { await sleep(80); return s; } this.acted = true; this.since = Date.now();
@@ -86,10 +88,10 @@ export class Person {
     if (await this.hands(s)) return s; if (s.id === 'need-copy' && !this.picks.length && !this.finds(s.text)) { await this.tries('I cannot find'); return s; }
     const go = s.buttons.find(b => b.first) || s.buttons.find(b => /Find my frame/.test(b.text)); if (go) await this.tries(go.text); return s;
   }
-  /** Follow the page until one of these screens is there, and stop before anything is done on it. fresh: the one that is there now does not count. till(): something else has ended it, then null.
+  /** Follow the page until one of these screens is there, and stop before anything is done on it. fresh: the one that is there now does not count, only when it comes again. till(): something else has ended it, then null.
    *  only: the screens on which something may be done on the way. Any other one, or none for so long (ms), ends it with what is on the screen, and nothing is clicked any more */
   async follow(ids, { other, until = () => true, fresh = false, till = () => false, only, ms = 90000 } = {}) {
-    const end = Date.now() + ms, want = [ids].flat(), was = fresh && this.last, there = s => want.includes(s.id) && until(s) && (!fresh || this.last !== was), shows = s => (s ? `"${s.title}" ${s.text}` : 'nothing');
+    const end = Date.now() + ms, want = [ids].flat(), was = this.last; let moved = !fresh; const there = s => { moved ||= this.last !== was; return moved && want.includes(s.id) && until(s); }, shows = s => (s ? `"${s.title}" ${s.text}` : 'nothing');
     const strange = s => only && !want.includes(s.id) && ![...only, 'looking', 'work', 'pick'].includes(s.id);
     for (;;) {
       if (till()) return null; const s = await this.does(other, x => there(x) || strange(x)); if (s && there(s)) return s; if (s && strange(s)) throw new Error(`another screen than expected (${s.id}): ${shows(s)}`);
