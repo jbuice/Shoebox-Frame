@@ -37,7 +37,10 @@ Then the copy of one frame cannot take the place of another one by accident. Whe
 **It is private.** The pictures that were on the frame are in it, and the password of your Wi-Fi if the frame knew it. Do not send it to anybody, and do not put it on the internet.
 
 **Where to keep it.** In two places that do not break together: on this computer, and on a USB stick or another computer. Leave its name as it is,
-because later the page asks for the file by its name. Only the copy from before the first installation counts. A later one is of no use.
+because later the page asks for the file by its name.
+
+**Only the copy whose name the page shows counts.** Usually there is just one. But if you go back to the original software and put Shoebox on the frame again some day, the page makes a new copy, and from then on
+only the new one counts. So do not tidy up: keep every file whose name begins with `picpak-original`.
 
 ## Step by step
 
@@ -132,7 +135,7 @@ You need the copy that you saved before Shoebox came on the frame. **All photos 
 6. "The original software is back": the page has compared the whole memory of the frame with your copy. Unplug the frame, and press its button once. After some
    seconds the picture changes. Only you can see that, because the original software does not talk to the page.
 
-Keep the copy. You need it again if Shoebox ever comes on the frame once more.
+Keep the copy all the same: should the original software ever stop working, the page can repair it with this file. And if you put Shoebox on the frame once more some day, the page makes a new copy first. Then keep both.
 
 **You cannot find the copy?** Type `picpak-original` into the search box of Windows, and look on your USB sticks and in your cloud folder. If it is lost for good, there is no way
 back to the original software. The frame goes on working with the Shoebox that it has.
@@ -176,7 +179,7 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "This file is not there any more, or not complete" | Right before the page changes anything on the frame, it opens your copy once more. Something has happened to the file since it was saved. Save it once more: the page still has all of it. |
 | "This page cannot make a good copy of this frame" | Perhaps the original software is just updating itself. Let the frame start, leave it alone for some minutes, then try again. If it stays like this, Shoebox cannot be installed on this frame. |
 | "The frame has changed since the copy was made" | The original software has written something in the meantime. The page reads the frame once more, and you save the new copy. |
-| "This is not the right file" | The page says why, and how the right file is called. The copy of another frame does not help, and neither does a later one. |
+| "This is not the right file" | The page says why, and how the right file is called. Only that one counts, not the copy of another frame, and not another copy of the same frame either. |
 | "This page cannot open …" | The file is only in your cloud. Open the cloud folder first, and let the file be downloaded. |
 | "Without your copy this page changes nothing" | You have said that you cannot find the file. The frame stays as it is. Look for the file, and come back. |
 
