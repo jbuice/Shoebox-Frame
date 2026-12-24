@@ -11,14 +11,13 @@
 #endif
 
 #define SLOT_MAGIC   0x31485050u  // "PPH1"
-#define INDEX1_MAGIC 0x31495050u  // "PPI1", written by version 1.0
-#define INDEX2_MAGIC 0x32495050u  // "PPI2", written by version 1.1
 #define INDEX3_MAGIC 0x33495050u  // "PPI3", written by version 1.2
 #define INDEX_MAGIC  0x34495050u  // "PPI4"
 #define NO_SLOT      0xFFFFu
 #define UNWRITTEN    0xFFFFFFFFu
 #define PAIRS        (ST_INDEX_SECTORS / 2)
-#define JUMP         1000000u     // more ids, and more records, than a frame can have used in its life
+#define JUMP         1000000u     // more ids, and more records, than a frame can use in its life
+#define ID_MOST      (0x80000000u - 2 * JUMP)          // the ids of a new list begin at this one at the latest
 
 #define F_SHUFFLE 1u
 #define F_DUE     2u
@@ -26,10 +25,7 @@
 
 #define M_BAD    1u               // LIVE, but the header cannot be read
 #define M_TRIED  2u               // erasing failed since the last mount
-#define M_DOUBT  4u               // the upload that was begun: it may be complete
-#define M_ODD    8u               // BLANK or FOREIGN, but it does not look like that
-#define M_MISSED 16u              // the picture could not be read in this search ...
-#define M_NOTED  32u              // ... and that has been counted
+#define M_MISSED 4u               // the picture could not be read in this search
 
 typedef struct {
     uint32_t magic, id, seq, len, data_crc, taken, added;
@@ -40,24 +36,11 @@ typedef struct {
     uint32_t live;        // erased state = live, 0 = deleted
 } slot_hdr_t;
 
-typedef struct {
-    uint32_t magic, seq, next_id, count;
-    uint32_t ids[ST_MAX_SLOTS];
-    uint32_t crc;         // over everything above
-} index1_rec_t;
-typedef struct {
-    uint32_t magic, seq, next_id, count;
-    uint32_t next_seq;
-    uint32_t floor_id;    // photos with smaller ids were deleted all at once
-    uint16_t cursor, flags;
-    uint32_t ids[ST_MAX_SLOTS];
-    uint32_t crc;         // over everything above
-} index2_rec_t;
 typedef struct { uint32_t shown, photo, flight; uint8_t draw, how, replace, cut_off; } old_glass_t;
 typedef struct {
     uint32_t magic, seq, next_id, next_seq;
     uint16_t count, seen, cursor, flags;
-    uint32_t alloc_id;
+    uint32_t alloc_id;                              // an upload that was cut off: nobody was told that it is stored, so it is not
     uint16_t alloc_slot, hist_len;
     old_glass_t glass;
     uint16_t hist[ST_HISTORY];
@@ -75,7 +58,8 @@ typedef struct {
     uint16_t count, seen, cursor, hist_len, alloc_slot;
     uint8_t flags, bad, from, wipe;
     uint16_t failed;                                // sectors, see s_failed
-    st_upload_t alloc, done[ST_JOURNAL];
+    st_upload_t alloc;                              // this and alloc_slot: only version 1.3, see alloc_id above
+    st_upload_t done[ST_JOURNAL];
     st_glass_t glass;
     uint16_t hist[ST_HISTORY];
     uint32_t id[ST_MAX_SLOTS];                      // per slot
@@ -84,19 +68,18 @@ typedef struct {
     stamp_t back;
     uint32_t crc;         // over everything above
 } index_rec_t;
-typedef union { index_rec_t v4; index3_rec_t v3; index2_rec_t v2; index1_rec_t v1; uint32_t head[2]; } any_index_t;
+typedef union { index_rec_t v4; index3_rec_t v3; uint32_t head[2]; } any_index_t;
 
 _Static_assert(sizeof(slot_hdr_t) == 104, "on-flash format");
 _Static_assert(sizeof(old_glass_t) == 16 && sizeof(st_glass_t) == 36 && sizeof(st_upload_t) == 16, "on-flash format");
 _Static_assert(sizeof(index_rec_t) == 4044 && sizeof(index_rec_t) == offsetof(index_rec_t, crc) + 4, "on-flash format");
 _Static_assert(sizeof(any_index_t) <= ST_SECTOR, "index must fit one sector");
-_Static_assert(offsetof(index_rec_t, front) == 4, "all formats have their number at the same place");
+_Static_assert(offsetof(index_rec_t, front) == 4 && offsetof(index3_rec_t, seq) == 4, "both formats have their number at the same place");
 _Static_assert(ST_FRAME_BYTES <= ST_HDR_OFF, "frame must end before the header");
 _Static_assert(ST_MISSES < 16, "four bits");
 
-static const struct { uint32_t magic, crc_at; } FORMAT[] = {       // by version
-    { INDEX1_MAGIC, offsetof(index1_rec_t, crc) }, { INDEX2_MAGIC, offsetof(index2_rec_t, crc) },
-    { INDEX3_MAGIC, offsetof(index3_rec_t, crc) }, { INDEX_MAGIC, offsetof(index_rec_t, crc) } };
+enum { V3, V4 };                                 // the formats: of version 1.2, and the present one
+static const struct { uint32_t magic, crc_at; } FORMAT[] = { { INDEX3_MAGIC, offsetof(index3_rec_t, crc) }, { INDEX_MAGIC, offsetof(index_rec_t, crc) } };
 
 // Too big for a task stack; the store is used from one task at a time
 static any_index_t s_rec;
@@ -134,23 +117,12 @@ static bool hdr_whole(const slot_hdr_t *h)
     return h->magic == SLOT_MAGIC && h->id && h->len == ST_FRAME_BYTES && h->hdr_crc == crc32_update(0, h, offsetof(slot_hdr_t, hdr_crc));
 }
 static bool hdr_valid(const slot_hdr_t *h) { return h->live == UNWRITTEN && hdr_whole(h); }
-static bool hdr_cut_off(const slot_hdr_t *h) { return crc_fits(h->hdr_crc, crc32_update(0, h, offsetof(slot_hdr_t, hdr_crc))) == CUT_OFF; }
 static bool hdr_blank(const slot_hdr_t *h)
 {
     const uint8_t *p = (const uint8_t *)h;
     for (unsigned i = 0; i < sizeof *h; i++) if (p[i] != 0xFF) return false;
     return true;
 }
-// Damaged, but it looks as if it had been one of our headers
-static bool hdr_resembles(const slot_hdr_t *h)
-{
-    slot_hdr_t fixed = *h;
-    fixed.magic = SLOT_MAGIC;
-    fixed.len = ST_FRAME_BYTES;
-    return (bits(h->magic ^ SLOT_MAGIC) <= 3) + (bits(h->len ^ ST_FRAME_BYTES) <= 3) + (h->live == UNWRITTEN || !h->live)
-         + 2 * (h->hdr_crc == crc32_update(0, &fixed, offsetof(slot_hdr_t, hdr_crc))) >= 2 && !hdr_blank(h);
-}
-
 // A valid header proves itself by its CRC. Anything else is read again until it looks the same twice, which sorts out passing
 // disturbances. Lasting ones remain: that is why an invalid header never means that a slot is free. An error: there is no reading it.
 static st_err_t read_hdr(store_t *s, int slot, slot_hdr_t *h)
@@ -218,26 +190,26 @@ static st_err_t usable(const store_t *s) { return s->ready && !s->suspect ? ST_O
 
 // What the last look at the ring has found, sector by sector
 static struct {
-    uint8_t version[ST_INDEX_SECTORS];           // of the valid record, 0 = none
-    uint32_t number[ST_INDEX_SECTORS];           // its number
+    int8_t format[ST_INDEX_SECTORS];             // V3 or V4: it holds a valid record of that, with this number. NONE, HANGS, ERROR: it does not
+    uint32_t number[ST_INDEX_SECTORS];
     uint16_t error;                              // sectors that cannot be read at all
     uint16_t hangs;                              // sectors that read differently each time
     bool unsteady;                               // another one has done so, too, but not every time
-    bool trace;                                  // a damaged record that had been complete: the store has been in use
+    bool trace;                                  // there is something of a list, and more than the beginning of a first one
 } R;
-enum { HANGS = -1, ERROR = -2 };
+enum { NONE = -1, HANGS = -2, ERROR = -3 };
 
 static uint32_t word(uint32_t at) { uint32_t x; memcpy(&x, (const uint8_t *)&s_rec + at, sizeof x); return x; }
 
-// s_rec, taken as a record of version v + 1: is it right, cut off, or damaged? The chip programs up to 64 bytes at once, all their bits side by side. In the last
-// such piece there is the CRC, and before it nothing that is not known: zeros in the old formats (no frame has that many slots), the generation once more in the
+// s_rec, taken as a record of format v: is it right, cut off, or damaged? The chip programs up to 64 bytes at once, all their bits side by side. In the last
+// such piece there is the CRC, and before it nothing that is not known: zeros in the old format (no frame has that many slots), the generation once more in the
 // present one. So damage there does no harm. And if bits are missing there, and in the CRC as well, the writing was cut off just then. FITS: s_rec is put right
 static bool s_exact;                             // ... and there was nothing to put right
 static fit_t record_fits(int v)
 {
     uint32_t at = FORMAT[v].crc_at, from = at / 64 * 64, magic = s_rec.head[0], stored = word(at), right;
     uint8_t *tail = (uint8_t *)&s_rec + from, was[64], want[64] = { 0 };
-    if (v == 3) memcpy(want, &s_rec.v4.front, sizeof(stamp_t));
+    if (v == V4) memcpy(want, &s_rec.v4.front, sizeof(stamp_t));
     memcpy(was, tail, at - from);
     memcpy(tail, want, at - from);
     s_rec.head[0] = FORMAT[v].magic;
@@ -245,58 +217,86 @@ static fit_t record_fits(int v)
     fit_t f = crc_fits(stored, right);
     s_exact = stored == right && !memcmp(was, want, at - from);
     if (f == FITS) return f;
-    if ((v == 3 || memcmp(was, want, at - from)) && (stored & right) == right) f = CUT_OFF;       // programming only clears bits
+    if ((v == V4 || memcmp(was, want, at - from)) && (stored & right) == right) f = CUT_OFF;       // programming only clears bits
     memcpy(tail, was, at - from);
     s_rec.head[0] = magic;
     return f;
 }
 
-// Reads index sector i into s_rec. 1 to 4 = version of the valid record, 0 = there is none, HANGS = there is none, and s_rec holds one of many readings: that is
-// what an erase leaves behind that was cut off, cells between 0 and 1. ERROR = the sector cannot be read
-static int read_index(store_t *s, int i)
+static int read_once(const store_t *s, int i)    // sector i into s_rec: the format of the valid record, NONE or ERROR
+{
+    if (s->f.read(s->f.ctx, (uint32_t)i * ST_SECTOR, &s_rec, sizeof s_rec)) return ERROR;
+    for (int v = V3; v <= V4; v++) if (s_rec.head[0] == FORMAT[v].magic && record_fits(v) == FITS) return v;
+    return NONE;
+}
+// The same, but sure. NONE = there is no valid record, HANGS = there is none, and s_rec holds one of many readings: that is what an erase leaves behind that was cut
+// off, cells between 0 and 1. ERROR = the sector cannot be read
+static int read_index(const store_t *s, int i)
 {
     uint32_t before = 0;
     bool again = false;
     for (int t = 0; t < 6; t++) {                // like read_hdr: valid, or twice the same
-        if (s->f.read(s->f.ctx, (uint32_t)i * ST_SECTOR, &s_rec, sizeof s_rec)) { again = false; continue; }
-        for (int v = 0; v < 4; v++) if (s_rec.head[0] == FORMAT[v].magic && record_fits(v) == FITS && (v > 1 || s_rec.v1.count <= ST_MAX_SLOTS)) { R.unsteady |= t > 0; return v + 1; }
+        int v = read_once(s, i);
+        if (v == ERROR) { again = false; continue; }
+        if (v >= 0) { R.unsteady |= t > 0; return v; }
         uint32_t c = crc32_update(0, &s_rec, sizeof s_rec);
-        if (again && c == before) { R.unsteady |= t > 1; return 0; }
+        if (again && c == before) { R.unsteady |= t > 1; return NONE; }
         before = c;
         again = true;
     }
     return again ? HANGS : ERROR;
 }
+// Does reading work just now? Of this sector it is known that it holds a right record: it has to show it, three times in a row
+static bool reading_works(const store_t *s)
+{
+    for (int t = 0; t < 3 && s->good >= 0; t++) if (read_once(s, s->good) < 0) return false;
+    return true;
+}
 // One sector that hangs is damaged. Two can be so as well: where an older version was cut off, and where the change from it was. All others can be read at once then.
 // If not, or if there are more of them, the flash does not work properly just now
 static bool disturbed(void) { return bits(R.hangs) > (R.unsteady ? 1 : 2); }
 
-// s_rec holds something invalid. Was it a complete record of ours that got damaged? 0 = no, or its version. Bits of the first word may be wrong as well, and one
-// of them makes another version of it: so first the question whether everything else is right.
+// s_rec holds something invalid. Was it a complete record of ours that got damaged? NONE = no, or its format. Bits of the first word may be wrong as well, and one
+// of them makes another format of it: so first the question whether everything else is right.
 static int was_complete(void)
 {
     uint32_t magic = s_rec.head[0];
-    int v = 0;
-    for (int k = 0; k < 4; k++) {
-        if (bits(magic ^ FORMAT[k].magic) < bits(magic ^ FORMAT[v].magic)) v = k;
-        if (record_fits(k) == FITS) return k + 1;
-    }
-    return bits(magic ^ FORMAT[v].magic) > 2 || record_fits(v) == CUT_OFF ? 0 : v + 1;
+    int v = bits(magic ^ FORMAT[V3].magic) < bits(magic ^ FORMAT[V4].magic) ? V3 : V4;
+    for (int k = V3; k <= V4; k++) if (record_fits(k) == FITS) return k;
+    return bits(magic ^ FORMAT[v].magic) > 2 || record_fits(v) == CUT_OFF ? NONE : v;
+}
+
+// Is what s_rec holds (v: see read_index) more than the beginning of a first list? That is an empty one, on its way into all pairs, with not a single slot ever used; or one
+// that was cut off in the middle of the writing; or one that the next beginning was just erasing: that only sets bits, and leaves FOREIGN as it is. Whatever begins like a list of an
+// older version, versions 1.0 and 1.1 included ("PPI1", "PPI2"), is something else. Only a new list goes into all pairs without knowing any number of before (see new_list). That is enough,
+// whatever else is there: a sector that has not taken it gets written over with zeros, and may not take all of them either
+static bool has_been_used(const store_t *s, int v)
+{
+    const index_rec_t *r = &s_rec.v4;
+    uint32_t old = s_rec.head[0] - 0x31495050u;  // the last letter of the word is the digit. (One of another kind there: a "4" that has not been written to its end)
+    if (!old || old == 1u << 24 || old == 2u << 24) return true;
+    if (v < 0) v = was_complete();
+    if (v != V4) return v == V3;
+    if ((r->flags & F_FILL) && r->base == UINT32_MAX) return false;
+    bool used = !(r->flags & F_FILL);
+    for (int i = 0; i < s->slots; i++) used |= (r->state[i] & SL_FOREIGN) != SL_FOREIGN;
+    return used;
 }
 
 static void look_at(store_t *s, int i)
 {
     int v = read_index(s, i);
     const index_rec_t *r = &s_rec.v4;
+    uint16_t bit = (uint16_t)(1u << i);
     s->gen[i] = 0;
-    s->sick |= (uint16_t)(1u << i);
-    if (v == ERROR) { R.error |= (uint16_t)(1u << i); return; }
-    if (v == HANGS) R.hangs |= (uint16_t)(1u << i);
-    if (v == 4) { s->gen[i] = s_rec.head[1]; if (s_exact) s->sick &= (uint16_t)~(1u << i); }
-    if (v > 0) { R.version[i] = (uint8_t)v; R.number[i] = s_rec.head[1]; return; }
-    if (r->front.seq == ~r->front.inverse) s->gen[i] = r->front.seq;
-    else if (r->back.seq == ~r->back.inverse) s->gen[i] = r->back.seq;
-    if (was_complete()) R.trace = true;
+    s->sick |= bit;
+    R.format[i] = (int8_t)v;
+    if (v == ERROR) { R.error |= bit; return; }
+    if (v == HANGS) R.hangs |= bit;
+    if (v >= 0) R.number[i] = s_rec.head[1];
+    if (v == V4 && s_exact) s->sick &= (uint16_t)~bit;
+    if (v != V3) s->gen[i] = v == V4 || r->front.seq == ~r->front.inverse ? r->front.seq : r->back.seq == ~r->back.inverse ? r->back.seq : 0;
+    if (has_been_used(s, v)) R.trace = true;
 }
 
 // ---- writing the index ----
@@ -309,6 +309,9 @@ static RTC_DATA_ATTR uint16_t s_failed;
 static RTC_DATA_ATTR uint16_t s_cured;
 // Sectors out of use that have been erased and written over as well as they let it happen. If one still shows its old list after that it is dead, and left in peace
 static RTC_DATA_ATTR uint16_t s_dropped;
+// The highest number a record has been given since the power came, whether it got in or not. No number is used twice: a record that nobody could read back may be seen one day
+static RTC_DATA_ATTR uint32_t s_number;
+static uint16_t s_orders;                        // see store_t.orders
 
 static int good_pairs(const store_t *s) { return PAIRS - bits(s->bad); }
 static int next_pair(const store_t *s, int p) { do p = (p + 1) % PAIRS; while (s->bad >> p & 1); return p; }
@@ -326,13 +329,12 @@ static void make_record(const store_t *s, uint32_t seq, int from, int p)
     r->seen = s->seen;
     r->cursor = s->last_slot < 0 ? NO_SLOT : (uint16_t)s->last_slot;
     r->hist_len = s->hist_len;
-    r->alloc_slot = s->alloc_slot < 0 ? NO_SLOT : (uint16_t)s->alloc_slot;
+    r->alloc_slot = NO_SLOT;
     r->flags = (uint8_t)((s->shuffle ? F_SHUFFLE : 0) | (s->due ? F_DUE : 0) | (s->fill ? F_FILL : 0));
     r->bad = s->bad;
     r->from = (uint8_t)from;
     r->wipe = s->fill || !s->wipe ? 0 : (uint8_t)(s->wipe - 1);
     r->failed = s_failed & (uint16_t)~(3u << 2 * p);               // where this can be read, it has been taken
-    r->alloc = s->alloc;
     memcpy(r->done, s->done, sizeof r->done);
     r->glass = s->glass;
     memcpy(r->hist, s->hist, sizeof r->hist);
@@ -349,38 +351,76 @@ static void overwrite(store_t *s, uint32_t at, uint32_t len)       // with zeros
     for (uint32_t o = 0; o < len; o += sizeof zero) s->f.write(s->f.ctx, at + o, zero, sizeof zero);
 }
 
-// s_rec into one sector, and read back. A disturbed reading does not make the sector a bad one. A record that reads wrong is a flash error like any other, never
-// ST_ERR_VERIFY: that says "nothing has changed", and the other sector may have taken this record. It is spoilt at once: read right again one day, it would count
-static st_err_t put_record(store_t *s, int sector)
+static bool holds_record(const store_t *s, int sector)             // the one in s_rec. What has been read right once is there
 {
     const uint8_t *want = (const uint8_t *)&s_rec.v4;
-    uint32_t off = (uint32_t)sector * ST_SECTOR, n;
     uint8_t buf[256];
+    for (uint32_t o = 0, n; o < sizeof s_rec.v4; o += n) {
+        int t = 0;
+        n = sizeof s_rec.v4 - o < sizeof buf ? sizeof s_rec.v4 - o : sizeof buf;
+        while (s->f.read(s->f.ctx, (uint32_t)sector * ST_SECTOR + o, buf, n) || memcmp(buf, want + o, n)) if (++t == 4) return false;
+    }
+    return true;
+}
+
+// The next generation into one sector, and read back. A weak battery can make any call fail, so that it is tried three times before the sector is to blame. And it is to blame only
+// if reading works: ST_ERR_UNSURE = it does not, and nobody knows whether the record is there. That is no more than a power cut at this moment would leave behind.
+// A sector that is to blame is spoilt at once: read right again one day, its record would count
+static st_err_t put_record(store_t *s, int sector, uint32_t seq, int from)
+{
+    uint32_t off = (uint32_t)sector * ST_SECTOR;
     uint16_t bit = (uint16_t)(1u << sector), wrong = s->wrong & bit;
     s->gen[sector] = 0;
     s->sick |= bit;
     s->wrong &= (uint16_t)~bit;
     s_cured &= (uint16_t)~bit;
-    if (s->f.erase(s->f.ctx, off, ST_SECTOR)) return ST_ERR_FLASH;
-    bool written = !s->f.write(s->f.ctx, off, want, sizeof s_rec.v4), same = false;
-    for (int t = 0; t < 3 && written && !same; t++) {
-        same = true;
-        for (uint32_t o = 0; o < sizeof s_rec.v4 && same; o += n) {
-            n = sizeof s_rec.v4 - o < sizeof buf ? sizeof s_rec.v4 - o : sizeof buf;
-            same = !s->f.read(s->f.ctx, off + o, buf, n) && !memcmp(buf, want + o, n);
+    if (s->good == sector) s->good ^= 1;         // the one that is worth more goes last, so the other one is right, too
+    for (int t = 0; t < 3; t++) {
+        make_record(s, seq, from, sector / 2);
+        if (!s->f.erase(s->f.ctx, off, ST_SECTOR) && !s->f.write(s->f.ctx, off, &s_rec.v4, sizeof s_rec.v4) && holds_record(s, sector)) {
+            s->index_sector = s->good = sector;                    // from here on it is the newest one
+            s->index_seq = s->gen[sector] = seq;
+            s->sick &= (uint16_t)~bit;
+            s_failed &= (uint16_t)~bit;
+            s_dropped &= (uint16_t)~bit;
+            s_cured |= wrong;
+            return ST_OK;
         }
+        if (!reading_works(s)) return ST_ERR_UNSURE;
     }
-    if (!same) { overwrite(s, off, ST_SECTOR); return ST_ERR_FLASH; }
-    s->gen[sector] = s_rec.v4.front.seq;
-    s->sick &= (uint16_t)~bit;
-    s_failed &= (uint16_t)~bit;
-    s_dropped &= (uint16_t)~bit;
-    s_cured |= wrong;
-    return ST_OK;
+    overwrite(s, off, ST_SECTOR);
+    return ST_ERR_FLASH;
 }
 
-// What a sector is good for before it is written over: 2 = a valid older record, 1 = one that is damaged, but surely an older one
-static int worth(const store_t *s, int sector) { return !(s->sick >> sector & 1) ? 2 : s->gen[sector] && s->gen[sector] <= s->index_seq; }
+// Does this sector show that it holds a generation of the present format, and none after g? What it holds may be damaged otherwise
+static bool older(const store_t *s, int sector, uint32_t g) { return s->gen[sector] && s->gen[sector] <= g; }
+// What it is good for before it is written over: 2 = a valid older record, 1 = one that is damaged, but surely an older one
+static int worth(const store_t *s, int sector)
+{
+    if (s->base && R.format[sector] == V3) return 2;
+    return !older(s, sector, s->index_seq) ? 0 : s->sick >> sector & 1 ? 1 : 2;
+}
+
+// How many pairs in use, beside the ones in `but`, do not show that they hold nothing newer than g? This decides whether an old list can be taken for the newest one. When a pair is left out,
+// all others get a newer record, and at least two of them always remain. So if everything newer cannot be seen just now, at least two pairs are silent. And as long as reading works no more than
+// one ever is, whatever has failed: see write_index. Where the first filling after version 1.2 has not been yet there are that version's records, and nothing at all where it had not been either.
+// But blank places prove something only as long as none of those records is missing
+static int silent_pairs(const store_t *s, uint32_t g, uint8_t but)
+{
+    int silent = 0, unwritten = 0;
+    for (int p = 0; p < PAIRS; p++) {
+        int i = 2 * p;
+        if ((s->bad | but) >> p & 1 || older(s, i, g) || older(s, i + 1, g)) continue;
+        if (s->base && (R.format[i] == V3 || R.format[i + 1] == V3)) continue;
+        if (s->base && (uint32_t)i >= s->base) unwritten++; else silent++;
+    }
+    return silent ? silent + unwritten : 0;
+}
+static bool others_speak(store_t *s, int pair)   // now, all of them
+{
+    for (int i = 0; i < ST_INDEX_SECTORS; i++) if (i / 2 != pair) look_at(s, i);
+    return !silent_pairs(s, s->index_seq, (uint8_t)(1u << pair));
+}
 
 // The list in a pair that is out of use must never be taken for the newest one. If it cannot be erased, writing may still spoil it.
 static void drop_relics(store_t *s)
@@ -401,47 +441,48 @@ static void leave_out(store_t *s, int pair)
     s->fill = true;
 }
 
-static void make_firm(store_t *s);               // the header of an upload that was cut off: see decide_upload
-
-// What memory says becomes the next generation: in both sectors of the next pair, or, to fill the ring, in those of all pairs. The sector that is worth less goes
-// first, so that the other one shows that nothing newer has been here until the new record is complete. Both are looked at just before: weeks may have passed
-// since the last look. If neither of them shows it any more, and the next start will ask for it, the list is lost unless the new record gets in; and they may only be
-// hard to read for a while. So they are left as they are, and that pair is out of use.
+// What memory says becomes the next generation: in both sectors of the next pair, or, to fill the ring, in those of all pairs. Both are looked at just before, for weeks may have passed since
+// the last look. The sector that is worth less goes first. So the other one shows that nothing newer has been here until the new record is complete, and whatever fails or is cut off, no pair
+// becomes silent by our own doing. If neither of them shows anything, the one that would may only be hard to read just now. Then all other pairs have to speak, or it is not the time to write.
+// And if the next start will ask this very pair, it is the last one to be written: with the new record in another one nobody asks it any more
 static st_err_t write_index(store_t *s)
 {
-    if (s->adopted) make_firm(s);
-    int p = next_pair(s, s->index_sector < 0 ? PAIRS - 1 : s->index_sector / 2), from = p, done = 0;
-    uint32_t seq = s->index_seq + 1;
+    int p = next_pair(s, s->index_sector < 0 ? PAIRS - 1 : s->index_sector / 2), from = p;
+    uint32_t seq = (s_number > s->index_seq ? s_number : s->index_seq) + 1;
     bool asked = s->asked;
     for (int left = s->fill ? good_pairs(s) : 1; left;) {
         look_at(s, 2 * p);
         look_at(s, 2 * p + 1);
         int a = worth(s, 2 * p), b = worth(s, 2 * p + 1), x = 2 * p + (b < a);
-        bool silent = asked && !a && !b && good_pairs(s) > 2;
-        if (silent && !sees_index(s)) return broken(s, ST_ERR_FLASH);              // not the sectors' fault
-        asked = false;
-        if (!silent) {
-            make_record(s, seq, from, p);
-            st_err_t e = put_record(s, x);
-            if (!e) e = put_record(s, x ^= 1);
-            if (!e) { done = p; p = next_pair(s, p); left--; continue; }
-            if (!flash_works(s)) return broken(s, e);              // not the sector's fault
-            if (!(s_failed >> x & 1) || good_pairs(s) <= 2) { s_failed |= (uint16_t)(1u << x); return broken(s, e); }
+        if (!a && !b && s->base != UINT32_MAX) {                   // (in a first list there is nothing to show)
+            if (!others_speak(s, p)) return broken(s, ST_ERR_FLASH);
+            if (asked) {
+                asked = false;
+                s->fill = true;
+                from = p = next_pair(s, p);
+                left = good_pairs(s);
+                continue;
+            }
         }
-        // Or for the second time: this sector takes no records any more, and its pair is left out from now on. It may hold this generation once, so the next one
-        // begins, and goes into all the others.
+        asked = false;
+        s_number = seq;
+        st_err_t e = put_record(s, x, seq, from);
+        if (!e) e = put_record(s, x ^= 1, seq, from);
+        if (!e) { p = next_pair(s, p); left--; continue; }
+        if (e == ST_ERR_UNSURE) return broken(s, ST_ERR_FLASH);
+        if (!(s_failed >> x & 1) || good_pairs(s) <= 2) { s_failed |= (uint16_t)(1u << x); return broken(s, e); }
+        // For the second time: this sector takes no records any more, and its pair is left out from now on. It may hold this generation once, so the next one begins, and goes into
+        // all the others.
         leave_out(s, p);
+        asked = true;
         from = p = next_pair(s, p);
         left = good_pairs(s);
         seq++;
     }
-    s->index_sector = 2 * done;
-    s->index_seq = seq;
     s->wipe = s_rec.v4.wipe;
-    s->erased = 0;
     s->base = 0;
     s->asked = true;
-    s->fill = s->renew = s->stale = s->first = false;
+    s->fill = s->renew = s->stale = false;
     if (s->relic) drop_relics(s);
     return ST_OK;
 }
@@ -454,27 +495,27 @@ static void look_at_ring(store_t *s)
     for (int i = 0; i < ST_INDEX_SECTORS; i++) look_at(s, i);
 }
 
-// The sector with the highest number: of the present format, or of the older ones, -1 = none. What a pair out of use still holds of those does not count.
-static int newest(const store_t *s, bool present)
+// The sector with the highest number in this format, -1 = none. What a pair out of use still holds of the old one does not count
+static int newest(const store_t *s, int format)
 {
     int best = -1;
     for (int i = 0; i < ST_INDEX_SECTORS; i++)
-        if (R.version[i] && (R.version[i] == 4) == present && (present || !(s->bad >> i / 2 & 1)) && (best < 0 || R.number[i] > R.number[best])) best = i;
+        if (R.format[i] == format && (format == V4 || !(s->bad >> i / 2 & 1)) && (best < 0 || R.number[i] > R.number[best])) best = i;
     return best;
 }
 // The record that was found there, into s_rec. One that hangs may need some more tries
 static bool fetch(store_t *s, int i)
 {
-    for (int t = 0; t < 10; t++) if (read_index(s, i) == R.version[i] && s_rec.head[1] == R.number[i]) return true;
+    for (int t = 0; t < 10; t++) if (read_index(s, i) == R.format[i] && s_rec.head[1] == R.number[i]) return true;
     return false;
 }
 // The newest one and its record. If that is not valid any more, it does not count, and proves nothing
-static int fetch_newest(store_t *s, bool present)
+static int fetch_newest(store_t *s, int format)
 {
     for (;;) {
-        int i = newest(s, present);
+        int i = newest(s, format);
         if (i < 0 || fetch(s, i)) return i;
-        R.version[i] = 0;
+        R.format[i] = HANGS;
         R.number[i] = s->gen[i] = 0;
         R.hangs |= (uint16_t)(1u << i);
         s->sick |= (uint16_t)(1u << i);
@@ -483,11 +524,12 @@ static int fetch_newest(store_t *s, bool present)
 
 static bool holds(const store_t *s, int pair, uint32_t from, uint32_t to)          // does it prove to have held one of these generations last?
 {
-    for (int i = 2 * pair; i < 2 * pair + 2; i++) if (s->gen[i] && s->gen[i] >= from && s->gen[i] <= to) return true;
+    for (int i = 2 * pair; i < 2 * pair + 2; i++) if (s->gen[i] >= from && older(s, i, to)) return true;
     return false;
 }
 
-// s_rec holds the newest valid record. Was there ever a newer one? It would have been written over the oldest one.
+// s_rec holds the newest valid record. Was there ever a newer one? It would have been written over the oldest one. Unless that pair was not taking records any more, and was left out from
+// then on: the records that say so are newer, too, and may be the ones that cannot be seen now, while the pairs that are out of use still show the old ones. Then more than one is silent
 static st_err_t ring_in_order(store_t *s, int best)
 {
     const index_rec_t *r = &s_rec.v4;
@@ -496,6 +538,7 @@ static st_err_t ring_in_order(store_t *s, int best)
     bool ok, filled = r->flags & F_FILL;
     uint8_t reached = 0xFF;                      // pairs that a filling has got to before it was cut off
     if (good_pairs(s) < 2 || r->from >= PAIRS || (s->bad >> r->from & 1)) return ST_ERR_LOST;
+    s->base = filled ? r->base : 0;
     if (filled) {                                // all pairs hold this one, or are going to: the first of them is the next to be written over
         oldest = r->from;
         ok = holds(s, oldest, g, g);
@@ -505,44 +548,50 @@ static st_err_t ring_in_order(store_t *s, int best)
         oldest = next_pair(s, p);
         ok = holds(s, oldest, 1, g - 1);
     }
+    if (!ok || silent_pairs(s, g, 0) > 1) return ST_ERR_LOST;
     s->asked = next_pair(s, p) == oldest;
-    if (!ok) return (R.error >> 2 * oldest & 3) || disturbed() ? ST_ERR_FLASH : ST_ERR_LOST;
     s_failed |= r->failed;
     s->index_sector = 2 * p + (s->sick >> 2 * p & 1);
+    s->good = best;
     // Every sector has to prove what it holds: the newest record itself in its own pair, and after a filling in all of them; elsewhere that it is an older one. One that
     // does not may be cut off, damaged, or unable to take records: the next one meant for it will show that. Until then it could be the record of a change that has failed,
     // and count as soon as it can be read again; or be missed as a proof when the ring has come round to it. So all of them are written anew, before anything else.
     for (int i = 0; i < ST_INDEX_SECTORS; i++) {
         if (s->bad >> i / 2 & 1) continue;
-        if (filled || i / 2 == p ? !(s->sick >> i & 1) && s->gen[i] == g : s->gen[i] && s->gen[i] < g) continue;
+        const bool newest = !(s->sick >> i & 1) && s->gen[i] == g;
+        if (newest) s_failed &= (uint16_t)~(1u << i);                  // whatever the record says: it was written before this one got there
+        if (filled || i / 2 == p ? newest : older(s, i, g - 1)) continue;
         if (!filled && i / 2 == oldest) s->renew = true; else s->fill = true;              // the next record goes there anyway
         if (!(reached >> i / 2 & 1)) continue;
         s_failed |= (uint16_t)(1u << i);
         s->wrong |= (uint16_t)(1u << i);
         if ((s_cured >> i & 1) && good_pairs(s) > PAIRS / 2) leave_out(s, i / 2);          // the others may be needed for sectors that take no records at all
     }
-    s->base = filled && s->fill ? r->base : 0;
+    if (!s->fill) s->base = 0;
     return ST_OK;
 }
 
-// The same question for versions 1.0 to 1.2. They wrote each record only once, one sector after the other. Another one after the newest valid one shows by its
-// last word that it was complete, and by its number that it is not the one from the round before. One of the present format is only the beginning of the change
-// to it, or the rest of an earlier one: nothing that the older version would have written. ST_ERR_UNSURE: it is valid after all, and has been noted
+// The same question for version 1.2, and for sector `best` with its newest valid record. It wrote each one only once, one sector after the other, and never left one out, beginning with
+// number 1 in the first sector. So nothing in the flash can show that this is the newest one: if the one after it reads as blank it is gone without a trace. Somebody else
+// has to know how new it must be. And if the change to the present format has been completed since, a sector that takes no records may still show this one: then more than one pair is silent.
+// If the next sector holds another one after all, it shows by its last word that it was complete, and by its number that it is not the one from the round before.
+// ST_ERR_UNSURE: it is valid, and has been noted
 static st_err_t old_ring_in_order(store_t *s, int best)
 {
     int next = (best + 1) % ST_INDEX_SECTORS;
-    uint32_t n = R.number[best];
-    if (R.version[next]) return ST_OK;
+    uint32_t n = s->base = R.number[best];
+    if (!s->f.at_least || n < s->f.at_least || silent_pairs(s, 0, 0) > 1) return ST_ERR_LOST;
+    if (R.format[next] >= 0) return ST_OK;
     for (int t = 0; t < 8; t++) {                // one that hangs may show only now and then what it is
         int v = read_index(s, next);
-        if (v > 0) { R.version[next] = (uint8_t)v; R.number[next] = s_rec.head[1]; return ST_ERR_UNSURE; }
+        if (v >= 0) { R.format[next] = (int8_t)v; R.number[next] = s_rec.head[1]; return ST_ERR_UNSURE; }
         if (v == ERROR || disturbed()) return ST_ERR_FLASH;
-        if (!(v = was_complete()) || v == 4) return ST_OK;
+        if (was_complete() != V3) return ST_OK;
         uint32_t number = s_rec.head[1];
         s_rec.head[1] = n + 1 - ST_INDEX_SECTORS;
-        if (record_fits(v - 1) == FITS) return ST_OK;              // the old one, only its number is damaged
+        if (record_fits(V3) == FITS) return ST_OK;                 // the old one, only its number is damaged
         s_rec.head[1] = n + 1;
-        if (number != n + 1 && record_fits(v - 1) != FITS) return ST_OK;
+        if (number != n + 1 && record_fits(V3) != FITS) return ST_OK;
     }
     return ST_ERR_LOST;
 }
@@ -557,7 +606,6 @@ static uint32_t rnd(store_t *s, uint32_t n)      // 0 .. n-1
     return x % n;
 }
 
-static bool aside(const store_t *s, int slot) { return s->miss[slot] >= ST_MISSES; }
 static bool missed(const store_t *s, int slot) { return s->mark[slot] & M_MISSED; }
 static bool visible(const store_t *s, uint32_t id) { const st_glass_t *g = &s->glass; return g->shown == id && !g->replace && g->draw == DRAW_IDLE; }
 
@@ -575,36 +623,29 @@ static void round_move(store_t *s, int from, int to)
     s->round[to] = x;
 }
 
-// The photo shown last must not come next, unless there is no other one.
-static void round_front(store_t *s)
-{
-    int i = s->seen, last = s->count - 1;
-    while (i < last && (aside(s, s->round[i]) || missed(s, s->round[i]))) i++;
-    if (i >= last || s->id[s->round[i]] != s->glass.photo) return;
-    if (s->shuffle) {
-        int k = i + 1 + (int)rnd(s, (uint32_t)(last - i));
-        uint16_t first = s->round[i];
-        s->round[i] = s->round[k];
-        s->round[k] = first;
-    } else round_move(s, i, last);               // in order: the round starts one photo later and ends with this one
-}
-
 static void mix(store_t *s, uint16_t *r, int n)
 {
     for (int i = n - 1; i > 0; i--) { int k = (int)rnd(s, (uint32_t)i + 1); uint16_t t = r[i]; r[i] = r[k]; r[k] = t; }
 }
 
-// A new round is only a proposal until its first photo has been shown. If that drawing does not succeed, or photos are added meanwhile, the old round goes on. Those of the
-// old one that have been given up get another try before the next proposal
+// A new round is only a proposal until its first photo has been shown. If that drawing does not succeed, or photos are added meanwhile, the old round goes on. The photo shown last
+// does not come first, unless there is no other one
 static void round_new(store_t *s)
 {
+    int last = s->count - 1;
     memcpy(s->was, s->round, s->count * sizeof s->round[0]);
     s->was_seen = s->seen;
     s->anew = SHOWN_ANY;
     memcpy(s->round, s->order, s->count * sizeof s->order[0]);
     s->seen = 0;
     if (s->shuffle) mix(s, s->round, s->count);
-    round_front(s);
+    if (last < 1 || s->id[s->round[0]] != s->glass.photo) return;
+    if (s->shuffle) {
+        int k = 1 + (int)rnd(s, (uint32_t)last);
+        uint16_t first = s->round[0];
+        s->round[0] = s->round[k];
+        s->round[k] = first;
+    } else round_move(s, 0, last);               // in order: the round starts one photo later and ends with this one
 }
 
 static void round_old(store_t *s)
@@ -632,10 +673,7 @@ static void append(store_t *s, int slot)         // a new photo: last in the vie
 {
     s->order[s->count] = s->round[s->count] = (uint16_t)slot;
     s->count++;
-    int last = s->count - 1;
-    if (s->shuffle) round_move(s, last, s->seen + (int)rnd(s, (uint32_t)(s->count - s->seen)));
-    else if (last > s->seen && s->glass.photo && s->id[s->round[last - 1]] == s->glass.photo) round_move(s, last, last - 1);   // before the one that is on the screen now
-    round_front(s);
+    if (s->shuffle) round_move(s, s->count - 1, s->seen + (int)rnd(s, (uint32_t)(s->count - s->seen)));
 }
 
 static void hist_drop(store_t *s, int at)
@@ -668,42 +706,37 @@ static void leave(store_t *s, int slot)          // out of order, round and hist
     if (may_be_visible(&s->glass, s->id[slot])) s->glass.replace = 1;
     s->id[slot] = 0;
     if (!s->count) s->due = false;               // nothing left to wait for
-    round_front(s);
 }
 
-// The place in the round of the n-th photo that may come next, -1 = none. When there is none left in line, those that have been set aside get their try. The one
-// shown last comes only if there is no other one, and not while it is on the screen. all: also those that have been missed in this search
+// May this one be drawn next, if its turn has come? Not while it is on the screen, and a new round does not begin with the photo shown last if there is another one, not even if none of
+// the others can be read
+static bool may_come(const store_t *s, uint32_t id, bool begins)
+{
+    return !visible(s, id) && !(begins && s->count > 1 && id == s->glass.photo);
+}
+
+// The place in the round of the n-th photo that may come next, -1 = none. all: also those that have been missed in this search
 static int in_line(const store_t *s, int n, bool all)
 {
-    int k = 0, set_aside = -1, last = -1;
-    for (int i = s->seen; i < s->count; i++) {
-        int slot = s->round[i];
-        if (!all && missed(s, slot)) continue;
-        if (s->id[slot] == s->glass.photo) { if (!visible(s, s->id[slot])) last = i; }
-        else if (!aside(s, slot)) s_tmp[k++] = (uint16_t)i;
-        else if (set_aside < 0) set_aside = i;
-    }
-    return k ? s_tmp[(n - 1) % k] : set_aside >= 0 ? set_aside : last;
+    int k = 0;
+    for (int i = s->seen; i < s->count; i++)
+        if ((all || !missed(s, s->round[i])) && may_come(s, s->id[s->round[i]], s->anew)) s_tmp[k++] = (uint16_t)i;
+    return k ? s_tmp[(n - 1) % k] : -1;
 }
 
 void st_search(store_t *s)
 {
     round_old(s);
-    for (int i = 0; i < s->slots; i++) s->mark[i] &= (uint8_t)~(M_MISSED | M_NOTED);
+    for (int i = 0; i < s->slots; i++) s->mark[i] &= (uint8_t)~M_MISSED;
 }
 
 bool st_waits(const store_t *s)
 {
-    for (int i = s->seen; i < s->count; i++) if (missed(s, s->round[i]) && !aside(s, s->round[i])) return true;
+    for (int i = s->seen; i < s->count; i++) if (missed(s, s->round[i])) return true;
     return false;
 }
 
-bool st_open(const store_t *s)
-{
-    const uint16_t *r = s->anew ? s->was : s->round;
-    for (int i = s->anew ? s->was_seen : s->seen; i < s->count; i++) if (!aside(s, r[i])) return true;
-    return false;
-}
+bool st_open(const store_t *s) { return (s->anew ? s->was_seen : s->seen) < s->count; }
 
 uint32_t st_next(store_t *s, int n)
 {
@@ -718,13 +751,6 @@ uint32_t st_next(store_t *s, int n)
         if (s->anew || st_waits(s)) return 0;
         round_new(s);
     }
-}
-
-uint32_t st_return(const store_t *s)
-{
-    const uint16_t *r = s->anew ? s->was : s->round;
-    for (int i = !s->ready ? -1 : (s->anew ? s->was_seen : s->seen) - 1; i >= 0; i--) if (!missed(s, r[i])) return s->id[r[i]];
-    return 0;
 }
 
 uint32_t st_peek(const store_t *s, int n)
@@ -749,33 +775,45 @@ void st_overdue(store_t *s, bool due)
     s->due = due;
 }
 
-bool st_count_misses(store_t *s, uint32_t *at, uint32_t now_ms)
+bool st_count_misses(store_t *s, bool again)
 {
     bool any = false;
     for (int i = 0; i < s->slots; i++) {
-        if (!missed(s, i) || aside(s, i)) continue;
-        if (!(s->mark[i] & M_NOTED)) {
-            if (at[i] && now_ms - at[i] < ST_MISS_MS) continue;
-            s->miss[i]++;
-            s->mark[i] |= M_NOTED;
-            any = s->stale = true;
-        }
-        at[i] = now_ms ? now_ms : UINT32_MAX;
+        if (!missed(s, i) || (s->miss[i] && !again) || s->miss[i] >= ST_MISSES) continue;
+        s->miss[i]++;
+        any = s->stale = true;
     }
     return any;
 }
 
+int st_occasions(const store_t *s, uint32_t id) { int slot = find_slot(s, id); return slot < 0 ? 0 : s->miss[slot]; }
+
 int st_unreadable(const store_t *s)
 {
     int n = 0;
-    for (int i = 0; i < s->slots; i++) n += s->state[i] == SL_LIVE && aside(s, i);
+    for (int i = 0; i < s->slots; i++) n += s->state[i] == SL_LIVE && s->miss[i];
     return n;
+}
+
+uint32_t st_blocked(const store_t *s)
+{
+    bool begins = !st_open(s);                   // then it is the next round that cannot begin
+    const uint16_t *r = begins ? s->order : s->anew ? s->was : s->round;
+    uint32_t first = 0;
+    for (int i = begins ? 0 : s->anew ? s->was_seen : s->seen; i < s->count; i++) {
+        uint32_t id = s->id[r[i]];
+        if (!may_come(s, id, begins)) continue;
+        if (!s->miss[r[i]] && !missed(s, r[i])) return 0;          // this one can come
+        if (!first) first = id;
+    }
+    return first;
 }
 
 uint32_t st_back(const store_t *s)
 {
     if (!s->ready || !s->count) return 0;
     int here = find_slot(s, s->glass.photo), i = s->hist_len - 1;
+    if (here >= 0 && s->glass.shown == SHOWN_NOTICE) return s->glass.photo;              // it was there just before
     while (i >= 0 && s->hist[i] != here) i--;
     if (here >= 0 && i > 0) return s->id[s->hist[i - 1]];
     if (here < 0) return s->hist_len ? s->id[s->hist[s->hist_len - 1]] : 0;   // it has been deleted
@@ -795,7 +833,6 @@ st_err_t st_set_shuffle(store_t *s, bool on)
         int at = round_place(s, s->order[i]);
         if (at >= s->seen + k) round_move(s, at, s->seen + k++);
     }
-    round_front(s);
     return write_index(s);
 }
 
@@ -810,9 +847,10 @@ st_err_t st_draw_begin(store_t *s, uint32_t id, st_how_t how)
     if (slot >= 0) s->miss[slot] = 0;            // its picture has just been read
     g->flight = id;
     g->how = (uint8_t)how;
-    if (how == HOW_INSTEAD) s->due = true;
+    if (id == SHOWN_NOTICE) s->due = true;       // the photo that this page is about
     if (g->draw != DRAW_RUNNING && g->stuck < 255) g->stuck++;     // until it has ended: see st_glass_t. RUNNING: this record was written before, but with an error, so nothing was drawn
     g->draw = DRAW_RUNNING;
+    g->no++;
     comes_up(g, id);
     return write_index(s);
 }
@@ -836,17 +874,16 @@ st_err_t st_draw_end(store_t *s, bool ok)
     if (g->how == HOW_FIRST) { round_new(s); s->anew = 0; }        // now the new round has begun, also if somebody has deleted this photo while it was being drawn
     if (slot >= 0) {
         round_saw(s, slot);
-        if ((g->how == HOW_SHOW || g->how == HOW_FIRST) && !(s->hist_len && s->hist[s->hist_len - 1] == slot)) {
+        if (g->how != HOW_BACK && !(s->hist_len && s->hist[s->hist_len - 1] == slot)) {
             if (s->hist_len == ST_HISTORY) hist_drop(s, 0);
             s->hist[s->hist_len++] = (uint16_t)slot;
         }
     }
     if (st_is_photo(g->flight)) g->photo = g->flight;
+    if (g->flight != SHOWN_NOTICE) s->due = false;
     g->flight = 0;
     g->draw = DRAW_IDLE;
     g->cut_off = g->stuck = 0;                   // only a complete drawing proves that battery and panel can do it
-    if (g->how != HOW_INSTEAD) s->due = false;
-    round_front(s);
     return write_index(s);
 }
 
@@ -904,12 +941,6 @@ static bool load_list(store_t *s, const list_t *r)
     return true;
 }
 
-static void set_alloc(store_t *s, uint16_t slot, st_upload_t u)
-{
-    s->alloc_slot = slot < s->slots && s->state[slot] == SL_DIRTY && u.id ? slot : -1;
-    if (s->alloc_slot >= 0) s->alloc = u;
-}
-
 static bool load(store_t *s)
 {
     const index_rec_t *r = &s_rec.v4;
@@ -920,7 +951,6 @@ static bool load(store_t *s)
     s->due = r->flags & F_DUE;
     s->wipe = r->wipe;
     memcpy(s->done, r->done, sizeof s->done);
-    set_alloc(s, r->alloc_slot, r->alloc);
     return true;
 }
 
@@ -936,164 +966,21 @@ static bool load_v3(store_t *s)
     if (g->draw != DRAW_IDLE) g->n_maybe = ST_MAYBE + 1;           // it did not note which ones may be visible after a drawing that did not succeed
     else comes_up(g, g->shown);
     s->shuffle = r->flags & F_SHUFFLE;
-    set_alloc(s, r->alloc_slot, (st_upload_t){ .id = r->alloc_id });
     return true;
 }
 
-static void remember(store_t *s, st_upload_t u)
-{
-    memmove(&s->done[1], &s->done[0], sizeof s->done - sizeof s->done[0]);
-    s->done[0] = u;
-}
-
-static void no_alloc(store_t *s)
-{
-    if (s->alloc_slot >= 0) s->miss[s->alloc_slot] = 0;
-    s->alloc_slot = -1;
-    s->alloc = (st_upload_t){ 0 };
-}
-
-// The power failed while this upload was being stored. If it is complete, only the record about it is missing. The header is written last, and its CRC last in it.
-// h = NULL: the header cannot be read
-static void decide_upload(store_t *s, const slot_hdr_t *h)
-{
-    int i = s->alloc_slot;
-    bool ours = h && hdr_valid(h) && h->id == s->alloc.id;
-    if (ours && picture_ok(s, i, h->data_crc)) {
-        set_state(s, i, SL_LIVE);
-        s->id[i] = h->id;
-        remember(s, (st_upload_t){ .id = h->id, .crc = h->data_crc, .added = h->added, .tx = h->tx });
-        append(s, i);
-        s->adopted = h->id;
-        no_alloc(s);
-    } else if ((h && !ours && (hdr_cut_off(h) || !hdr_resembles(h))) || ++s->miss[i] >= ST_MISSES) no_alloc(s);      // it was not, or nobody will ever know
-    else { s->mark[i] |= M_DOUBT; s->stale = true; return; }
-    s->renew = true;                             // decided, and the next start has to find the same
-}
-
-// The power may have failed while the last cells of that header were being programmed: then it can be read today, and another day it cannot. Programming the same once more
-// makes them firm. If that does not work the upload has failed: nobody has been told anything else, because the record comes first
-static void make_firm(store_t *s)
-{
-    int slot = find_slot(s, s->adopted);
-    slot_hdr_t h;
-    s->adopted = 0;
-    if (slot < 0) return;                        // deleted before any record had it
-    if (!read_hdr(s, slot, &h) && hdr_valid(&h) && !s->f.write(s->f.ctx, slot_off(slot) + ST_HDR_OFF, &h, offsetof(slot_hdr_t, live))
-        && !read_hdr(s, slot, &h) && hdr_valid(&h)) return;
-    leave(s, slot);
-    set_state(s, slot, SL_DIRTY);
-}
-
-static st_err_t check_slots(store_t *s)          // does every slot hold what the index says?
+// Do the slots hold what the list says? Whatever they hold, the list stays as it is
+static st_err_t check_slots(store_t *s)
 {
     for (int i = 0; i < s->slots; i++) {
         slot_hdr_t h;
+        if (s->state[i] != SL_LIVE && s->state[i] != SL_BLANK) continue;
         bool can = read_hdr(s, i, &h) == ST_OK;
         if (!can && !flash_works(s)) return ST_ERR_FLASH;
-        switch (s->state[i]) {
-        case SL_LIVE:
-            if (can && hdr_valid(&h) && h.id == s->id[i]) break;
-            if (can && hdr_whole(&h) && !h.live && h.id == s->id[i]) {        // marked as deleted: only the record about it is missing
-                leave(s, i);
-                set_state(s, i, SL_DIRTY);
-                s->renew = true;
-            } else set_bad(s, i);                                  // stays in the list and keeps its slot
-            break;
-        case SL_DIRTY:                                             // was deleted, or is an upload that failed: erased whatever it holds
-            if (i == s->alloc_slot) decide_upload(s, can ? &h : NULL);
-            break;
-        case SL_BLANK: case SL_FOREIGN:
-            if (!can || (s->state[i] == SL_BLANK ? !hdr_blank(&h) : hdr_resembles(&h))) s->mark[i] |= M_ODD;
-            break;
-        default: break;
-        }
+        if (s->state[i] == SL_LIVE) { if (!can || !hdr_valid(&h) || h.id != s->id[i]) set_bad(s, i); }        // stays in the list and keeps its slot
+        else if (!can || !hdr_blank(&h)) { set_state(s, i, SL_DIRTY); s->stale = true; }                       // it was not erased for good
     }
     return ST_OK;
-}
-
-// A frame with an index of version 1.0 or 1.1, or with none. s_rec holds the old index (version 0 = none: version 1.0 wrote its first one only with the first
-// deletion or a new order). These versions did not say what is in which slot, so the headers have to tell it. They did not list a photo before the next change after its
-// upload, either: a header that cannot be read may always be that of a photo.
-static st_err_t first_use(store_t *s, int version)
-{
-    enum { KNOWN, EMPTY, STRANGE, PERHAPS };     // what the header says: a photo or a deleted one; it is blank; something else; it is damaged, or cannot be read, and may be a photo's
-    static uint32_t seq[ST_MAX_SLOTS];
-    static uint8_t found[ST_MAX_SLOTS], header[ST_MAX_SLOTS], placed[ST_MAX_SLOTS];
-    uint32_t n = version == 2 ? s_rec.v2.count : version ? s_rec.v1.count : 0, floor_id = version == 2 ? s_rec.v2.floor_id : 0;
-    const uint32_t *ids = version == 2 ? s_rec.v2.ids : s_rec.v1.ids;
-    bool scrub_all = version == 2 && (s_rec.v2.flags & 1);
-    memset(found, 0, sizeof found);
-    memset(placed, 0, sizeof placed);
-    if (version) s->next_id = s_rec.v2.next_id;  // at the same place in both
-    if (version == 2) { s->next_seq = s_rec.v2.next_seq; if (s_rec.v2.cursor < s->slots) s->last_slot = s_rec.v2.cursor; }
-    if (!s->next_id) s->next_id = 1;
-    if (!s->next_seq) s->next_seq = 1;
-    for (int i = 0; i < s->slots; i++) {
-        slot_hdr_t h;
-        bool can = read_hdr(s, i, &h) == ST_OK, whole = can && hdr_whole(&h), listed = false;
-        if (!can && !flash_works(s)) return ST_ERR_FLASH;
-        // A damaged header, but its id is in the list and its mark says that it was not deleted
-        bool damaged = can && !whole && hdr_resembles(&h) && bits(~h.live) <= 3;
-        for (uint32_t k = 0; k < n && (whole || damaged); k++) if (ids[k] == h.id) { listed = true; found[k] = 1; }
-        if (whole && h.id >= s->next_id) s->next_id = h.id + 1;
-        header[i] = whole ? KNOWN : !can || damaged ? PERHAPS : hdr_blank(&h) ? EMPTY : STRANGE;
-        int twin = whole || damaged ? find_slot(s, h.id) : -1;
-        if (whole && h.id < floor_id) set_state(s, i, SL_DIRTY);
-        else if (can && (hdr_valid(&h) || (damaged && listed && h.id >= floor_id))) {
-            if (twin >= 0) {                     // version 1.0 could store an upload twice when its first try looked wrong. The one that is right stays
-                bool better = whole && ((s->mark[twin] & M_BAD) || !picture_ok(s, twin, h.data_crc));
-                int other = better ? twin : i;
-                if (better) s->id[twin] = 0;
-                set_state(s, other, SL_QUARANTINE);
-                if (!better) continue;
-            }
-            set_state(s, i, SL_LIVE);
-            s->id[i] = h.id;
-            seq[i] = h.seq;
-            if (damaged) set_bad(s, i);
-            else if (h.seq >= s->next_seq) { s->next_seq = h.seq + 1; s->last_slot = i; }
-        } else if (whole) set_state(s, i, SL_DIRTY);
-        else set_state(s, i, !can || hdr_resembles(&h) ? SL_QUARANTINE : SL_FOREIGN);
-    }
-    // Is a photo listed, but nowhere to be found? If it is only one, and there is only one place where it could be, it stays in the list as damaged: perhaps the next start can
-    // read it again. Otherwise nobody knows which of these places holds it, so none of them is erased or written to, not even if everything else is to be erased
-    int missing = 0, places = 0, at = 0;
-    uint32_t id = 0;
-    for (uint32_t k = 0; k < n; k++) if (ids[k] && ids[k] >= floor_id && !found[k]) { missing++; id = ids[k]; }
-    for (int i = 0; i < s->slots; i++) if (header[i] == PERHAPS && s->state[i] == SL_QUARANTINE) { places++; at = i; }
-    if (missing == 1 && places == 1) { set_state(s, at, SL_LIVE); s->id[at] = id; set_bad(s, at); missing = 0; }
-    for (int i = 0; i < s->slots; i++) {
-        if (header[i] != EMPTY && header[i] != STRANGE) continue;
-        if (scrub_all && !missing) set_state(s, i, SL_DIRTY);
-        else if (header[i] == STRANGE && missing) set_state(s, i, SL_QUARANTINE);
-    }
-    for (uint32_t k = 0; k < n; k++) {
-        int slot = find_slot(s, ids[k]);
-        if (slot >= 0 && !placed[slot]) { placed[slot] = 1; s->order[s->count++] = (uint16_t)slot; }
-    }
-    for (;;) {   // the rest, oldest upload first
-        int pick = -1;
-        for (int i = 0; i < s->slots; i++) if (s->id[i] && !placed[i] && (pick < 0 || seq[i] < seq[pick])) pick = i;
-        if (pick < 0) break;
-        placed[pick] = 1;
-        s->order[s->count++] = (uint16_t)pick;
-    }
-    memcpy(s->round, s->order, s->count * sizeof s->order[0]);
-    s->first = true;
-    return ST_OK;
-}
-
-void st_import(store_t *s, uint32_t shown, uint32_t photo)
-{
-    if (!s->ready || !s->first) return;
-    st_glass_t *g = &s->glass;
-    int pos = st_index_of(s, photo);
-    g->shown = shown;
-    g->photo = photo;
-    if (shown) comes_up(g, shown); else g->n_maybe = ST_MAYBE + 1;
-    g->replace = st_is_photo(shown) && st_index_of(s, shown) < 0;
-    s->seen = (uint16_t)(pos + 1);               // it goes on where it was
 }
 
 static st_err_t begin(store_t *s, const st_flash_t *f)             // nothing known yet
@@ -1102,7 +989,8 @@ static st_err_t begin(store_t *s, const st_flash_t *f)             // nothing kn
     memset(s, 0, sizeof *s);
     s->f = copy;
     s->next_id = s->next_seq = 1;
-    s->index_sector = s->last_slot = s->alloc_slot = -1;
+    s->orders = s_orders;
+    s->index_sector = s->last_slot = s->good = -1;
     if (s->f.size < ST_INDEX_BYTES + ST_SLOT_BYTES) return ST_ERR_ARG;
     uint32_t n = (s->f.size - ST_INDEX_BYTES) / ST_SLOT_BYTES;
     s->slots = (uint16_t)(n > ST_MAX_SLOTS ? ST_MAX_SLOTS : n);
@@ -1111,45 +999,52 @@ static st_err_t begin(store_t *s, const st_flash_t *f)             // nothing kn
 
 static st_err_t finish(store_t *s, st_err_t e)   // nothing half known may be used
 {
-    if (e) { memset(s, 0, sizeof *s); s->index_sector = s->last_slot = s->alloc_slot = -1; }
+    if (e) { memset(s, 0, sizeof *s); s->index_sector = s->last_slot = s->good = -1; }
     s->ready = !e;
     return e;
 }
 
-static st_err_t mount(store_t *s)
+// The list that proves to be the newest one. ST_ERR_LOST: there is none
+static st_err_t find_list(store_t *s)
 {
-    st_err_t e;
-    look_at_ring(s);
-    int best = fetch_newest(s, true), old;
+    int best = fetch_newest(s, V4), old;
     if (best >= 0) {
         const index_rec_t *r = &s_rec.v4;
         s->index_seq = R.number[best];
         s->bad = r->bad;
-        old = newest(s, false);
-        for (int i = 0; i < ST_INDEX_SECTORS; i++) if ((s->bad >> i / 2 & 1) && R.version[i] && !(s_dropped >> i & 1)) s->relic |= (uint16_t)(1u << i);
-        // Records of older versions beside it: the filling has not got there yet. Or else an older version has been at work since, and its record counts.
+        old = newest(s, V3);
+        for (int i = 0; i < ST_INDEX_SECTORS; i++) if ((s->bad >> i / 2 & 1) && R.format[i] >= 0 && !(s_dropped >> i & 1)) s->relic |= (uint16_t)(1u << i);
+        // Records of version 1.2 beside it: the filling has not got there yet. Or else that version has been at work since, and only its record can count.
         if (old < 0 || ((r->flags & F_FILL) && R.number[old] <= r->base)) {
-            if ((e = ring_in_order(s, best))) return e;
-            return load(s) ? check_slots(s) : ST_ERR_LOST;
+            st_err_t e = s->index_seq < s->f.at_least ? ST_ERR_LOST : ring_in_order(s, best);
+            return e ? e : load(s) ? check_slots(s) : ST_ERR_LOST;
         }
     }
     s->fill = s->stale = true;
+    st_err_t e;
     int tries = 0;
     do {
-        if ((old = fetch_newest(s, false)) < 0) {
-            if (R.error || disturbed()) return ST_ERR_FLASH;
-            return s->f.used || R.trace ? ST_ERR_LOST : first_use(s, 0);
-        }
+        if ((old = fetch_newest(s, V3)) < 0) return ST_ERR_LOST;
         e = old_ring_in_order(s, old);
     } while (e == ST_ERR_UNSURE && ++tries < 4);
-    if (e || !fetch(s, old)) return e && e != ST_ERR_UNSURE ? e : ST_ERR_FLASH;
+    if (e || !fetch(s, old)) return e == ST_ERR_LOST ? e : ST_ERR_FLASH;
     // The pair of the next sector is the last one to be written over: as long as there is no new record, that sector has to be able to say what it was
     s->index_sector = (old + 1) % ST_INDEX_SECTORS;
-    s->base = R.number[old];
+    s->good = old;
     if (s->base > s->index_seq) s->index_seq = s->base;
-    int version = R.version[old];
-    if (version < 3) return first_use(s, version);
     return load_v3(s) ? check_slots(s) : ST_ERR_LOST;
+}
+
+// What it means that no list proves itself is decided here and nowhere else. It never means that there is none: that has to be known already
+static st_err_t mount(store_t *s)
+{
+    look_at_ring(s);
+    st_err_t e = find_list(s);
+    // After a power failure nobody knows how many records have been tried since the newest one. If any of them could still be there, the next number is far above
+    if (!e && s_number < s->index_seq) s_number = s->index_seq + (st_settled(s) ? 0 : 1000);
+    if (e != ST_ERR_LOST) return e;
+    if (R.error || disturbed()) return ST_ERR_FLASH;
+    return s->f.none_yet && !R.trace ? ST_ERR_NEW : ST_ERR_LOST;
 }
 
 st_err_t st_mount(store_t *s, const st_flash_t *f)
@@ -1158,42 +1053,69 @@ st_err_t st_mount(store_t *s, const st_flash_t *f)
     return finish(s, e ? e : mount(s));
 }
 
-st_err_t st_start_over(store_t *s, const st_flash_t *f)
+// Where the ids of a new list begin: at a random place, and away from every id that is still known, below it and above it, by more than a frame can use. s->id: those in the slots,
+// next: those in the records
+static uint32_t first_id(store_t *s, const uint32_t *next)
 {
+    uint32_t id = 1 + rnd(s, ID_MOST);
+    for (int i = 0; i < ST_INDEX_SECTORS + s->slots;) {
+        uint32_t known = i < ST_INDEX_SECTORS ? next[i] : s->id[i - ST_INDEX_SECTORS];
+        if (!known || (id > known ? id - known : known - id) >= JUMP) { i++; continue; }
+        id = known + JUMP > ID_MOST ? 1 : known + JUMP;
+        i = 0;                                   // and now all of them are asked again
+    }
+    return id;
+}
+
+// An empty list in all pairs, and then the store is mounted with it. What cannot be read just now may be seen again one day: so its number is far above all others as well
+static st_err_t new_list(store_t *s, const st_flash_t *f, slot_state_t slots)
+{
+    uint32_t next[ST_INDEX_SECTORS] = { 0 }, seq;
+    st_flash_t copy = *f;
     st_err_t e = begin(s, f);
     if (e) return finish(s, e);
     look_at_ring(s);
-    int last = newest(s, true);
-    if (last < 0) last = newest(s, false);
+    int last = newest(s, V4);
+    if (last < 0) last = newest(s, V3);
+    s->index_sector = last;
+    s->index_seq = s->f.at_least;
     for (int i = 0; i < ST_INDEX_SECTORS; i++) {
         if (R.number[i] > s->index_seq) s->index_seq = R.number[i];
         if (s->gen[i] > s->index_seq) s->index_seq = s->gen[i];
-        int v = R.version[i] ? read_index(s, i) : 0;
-        uint32_t next = v == 4 ? s_rec.v4.next_id : v > 0 ? s_rec.v1.next_id : 0;           // at the same place in the older ones
-        if (next > s->next_id) s->next_id = next;
+        if (R.format[i] >= 0) { int v = read_index(s, i); next[i] = v == V4 ? s_rec.v4.next_id : v == V3 ? s_rec.v3.next_id : 0; }
         s->gen[i] = 0;
+        // Cells between 0 and 1, from a beginning that was cut off. Away with them first: with some more of them the flash would seem not to work, at every start, and nothing could begin any more
+        if (R.hangs >> i & 1) s->f.erase(s->f.ctx, (uint32_t)i * ST_SECTOR, ST_SECTOR);
     }
     s->sick = (uint16_t)~0u;
     for (int i = 0; i < s->slots; i++) {
         slot_hdr_t h;
-        if (read_hdr(s, i, &h) == ST_OK && hdr_whole(&h) && h.id >= s->next_id) s->next_id = h.id + 1;
-        set_state(s, i, SL_DIRTY);
+        s->id[i] = read_hdr(s, i, &h) == ST_OK && hdr_whole(&h) ? h.id : 0;
     }
-    s->next_id += JUMP;
+    s->next_id = first_id(s, next);
+    memset(s->id, 0, sizeof s->id);
+    for (int i = 0; i < s->slots; i++) set_state(s, i, slots);
     s->index_seq += JUMP;
-    s->index_sector = last;
     s->base = UINT32_MAX;                        // while filling, no older record counts, whatever its number
     s->fill = true;
-    s->glass.replace = 1;                        // whatever is on the screen, it does not belong there any more
-    s->glass.n_maybe = ST_MAYBE + 1;
+    if (slots == SL_DIRTY) { s->glass.replace = 1; s->glass.n_maybe = ST_MAYBE + 1; }       // whatever is on the screen, it does not belong there any more
     s->ready = true;
     if ((e = write_index(s))) { s->suspect = false; e = write_index(s); }          // a sector that fails twice is left out
-    return finish(s, e);
+    seq = s->index_seq;
+    if (!e) e = st_mount(s, &copy);
+    return finish(s, !e && s->index_seq != seq ? ST_ERR_FLASH : e);
 }
 
-// ---- changes ----
+st_err_t st_begin(store_t *s, const st_flash_t *f)
+{
+    st_flash_t copy = *f;
+    st_err_t e = st_mount(s, &copy);             // what has been seen before need not be true any more
+    return e == ST_ERR_NEW ? new_list(s, &copy, SL_FOREIGN) : e;
+}
 
-static void now_blank(store_t *s, int slot) { set_state(s, slot, SL_BLANK); s->erased++; s->stale = true; }
+st_err_t st_start_over(store_t *s, const st_flash_t *f) { return new_list(s, f, SL_DIRTY); }
+
+// ---- changes ----
 
 // Is all of this place blank? The index is looked at before and after each sector. If it cannot be seen, nothing is known about this place, and it is not its fault: the
 // store has to be mounted again
@@ -1207,43 +1129,43 @@ static st_err_t ask_blank(store_t *s, int slot, bool *blank)
     return broken(s, ST_ERR_FLASH);
 }
 
-// Only ever called for DIRTY slots, and when the list is settled. The address cannot leave the slot. BLANK afterwards means: read back as blank, and firmly so. A sector
-// whose erasing was cut off may look blank and lose that again. So the last sector, with the header, holds something until all others are done: a slot that looks blank
-// altogether (blank: ask_blank has just said so) has been erased but for the last moment of the last sector, and only that is done again. A sector that cannot be erased
-// does not save the others, and what it holds is written over: programming may still work. At once, for it may look blank all the same.
-static st_err_t erase_slot(store_t *s, int slot, bool blank)
+// Only ever called for DIRTY slots, and when the list is settled. The address cannot leave the slot. BLANK afterwards means: erased just now, all of it, and read back as blank. That
+// it looked blank before says nothing: the reading may be false, or the erasing was cut off and the cells may lose that again. A sector that cannot be erased does not save the
+// others, and what it holds is written over: programming may still work. At once, for it may look blank all the same.
+static st_err_t erase_slot(store_t *s, int slot)
 {
     static const uint32_t zero;
     uint32_t from = slot_off(slot), refused = 0;
+    bool blank;
     if (s->state[slot] != SL_DIRTY || s->id[slot]) return ST_ERR_ARG;
-    if (!blank) s->f.write(s->f.ctx, from + ST_HDR_OFF + offsetof(slot_hdr_t, live), &zero, sizeof zero);
-    for (uint32_t o = blank ? ST_SLOT_BYTES - ST_SECTOR : 0; o < ST_SLOT_BYTES; o += ST_SECTOR) {
+    s->f.write(s->f.ctx, from + ST_HDR_OFF + offsetof(slot_hdr_t, live), &zero, sizeof zero);
+    for (uint32_t o = 0; o < ST_SLOT_BYTES; o += ST_SECTOR) {
         if (!s->f.erase(s->f.ctx, from + o, ST_SECTOR)) continue;
         refused |= 1u << o / ST_SECTOR;
         overwrite(s, from + o, ST_SECTOR);
     }
     st_err_t e = ask_blank(s, slot, &blank);
     if (e) return e;
-    if (blank && !refused) { now_blank(s, slot); return ST_OK; }
+    if (blank && !refused) { set_state(s, slot, SL_BLANK); s->stale = true; return ST_OK; }
     for (uint32_t o = 0; o < ST_SLOT_BYTES; o += ST_SECTOR) if (!(refused >> o / ST_SECTOR & 1) && !blank_at(s, from + o, ST_SECTOR)) overwrite(s, from + o, ST_SECTOR);
     s->mark[slot] |= M_TRIED;
     return refused ? ST_ERR_FLASH : ST_ERR_VERIFY;
 }
 
-static bool to_erase(const store_t *s, int slot) { return s->state[slot] == SL_DIRTY && !(s->mark[slot] & (M_TRIED | M_DOUBT)); }
-static bool unused(const store_t *s, int slot) { return (s->state[slot] == SL_BLANK || s->state[slot] == SL_FOREIGN) && !(s->mark[slot] & M_ODD); }
+static bool to_erase(const store_t *s, int slot) { return s->state[slot] == SL_DIRTY && !(s->mark[slot] & M_TRIED); }
+static bool unused(const store_t *s, int slot) { return s->state[slot] == SL_BLANK || s->state[slot] == SL_FOREIGN; }
 
 int st_free(const store_t *s)
 {
     int n = 0;
-    for (int i = 0; i < s->slots; i++) n += unused(s, i) || (s->state[i] == SL_DIRTY && !(s->mark[i] & M_TRIED));
+    for (int i = 0; i < s->slots; i++) n += unused(s, i) || to_erase(s, i);
     return n;
 }
 
 int st_foreign(const store_t *s)
 {
     int n = 0;
-    for (int i = 0; i < s->slots; i++) n += s->state[i] == SL_FOREIGN || s->state[i] == SL_QUARANTINE || (s->mark[i] & M_ODD);
+    for (int i = 0; i < s->slots; i++) n += s->state[i] == SL_FOREIGN || s->state[i] == SL_QUARANTINE;
     return n;
 }
 
@@ -1268,20 +1190,17 @@ st_err_t st_scrub_step(store_t *s)
     if (e) return e;
     if (!st_settled(s)) return write_index(s);   // first of all the list itself: what follows cannot be undone
     if (s->relic) { drop_relics(s); return ST_OK; }
-    for (int i = 0; i < s->slots && s->erased < ST_NOTE; i++) {
-        bool blank;                              // erased before, and there was no time to write that down
+    for (int i = 0; i < s->slots; i++) {
         if (!to_erase(s, i) || s->miss[i]) continue;
-        if ((e = ask_blank(s, i, &blank))) return e;
-        if (!(e = erase_slot(s, i, blank))) { if (blank) continue; return ST_OK; }
-        if (s->suspect) return e;
-        s->miss[i] = 1;                          // noted at once: after the next start, too, all others go first
-        s->stale = true;
+        if (erase_slot(s, i)) s->miss[i] = 1;    // after the next start, too, all others go first
+        if (s->suspect) return ST_ERR_FLASH;
+        s->stale = true;                         // written down at once: how far it got cannot be seen from the flash
         break;
     }
     if (s->stale || s->wipe) return write_index(s);
     for (int i = 0; i < s->slots; i++) {         // nothing else is left but those that could not be erased before: a few more tries, one with each start
         if (!to_erase(s, i)) continue;
-        e = erase_slot(s, i, false);
+        e = erase_slot(s, i);
         if (s->suspect) return e;
         if (e && ++s->miss[i] >= ST_MISSES) set_state(s, i, SL_QUARANTINE);
         return write_index(s);                   // at once, or a frame that has time for only one step would go on for ever
@@ -1295,22 +1214,16 @@ st_err_t st_checkpoint(store_t *s)
     return e || (!s->stale && st_settled(s)) ? e : write_index(s);
 }
 
-// The next slot to write to, going round: it must be free by the index AND look free. Each place that cannot be erased takes seconds: after three of them no others are
-// tried, and if there is nothing else, that is a flash error. Whether the frame is full is not known then
+// The next slot to write to, going round. What a free one holds does not matter, it gets erased before: that it is free is for the list to say. Each place that cannot be erased takes
+// seconds: after three of them no others are tried, and if there is nothing else, that is a flash error. Whether the frame is full is not known then
 static st_err_t find_room(store_t *s, int *slot)
 {
     int refused = 0;
     for (int k = 1; k <= s->slots; k++) {
         int i = (s->last_slot + k + s->slots) % s->slots;
-        if (to_erase(s, i) && refused < 3 && erase_slot(s, i, false)) refused++;
+        if (to_erase(s, i) && refused < 3 && erase_slot(s, i)) refused++;
         if (s->suspect) return ST_ERR_FLASH;
-        if (!unused(s, i)) continue;
-        slot_hdr_t h;
-        st_err_t e = read_hdr(s, i, &h);
-        if (e && !flash_works(s)) return broken(s, e);
-        if (e || (s->state[i] == SL_BLANK ? !hdr_blank(&h) : hdr_resembles(&h))) { s->mark[i] |= M_ODD; continue; }
-        *slot = i;
-        return ST_OK;
+        if (unused(s, i)) { *slot = i; return ST_OK; }
     }
     return refused < 3 ? ST_ERR_FULL : ST_ERR_FLASH;
 }
@@ -1321,7 +1234,7 @@ static st_err_t write_slot(store_t *s, int slot, const slot_hdr_t *h, const uint
     slot_hdr_t back;
     bool blank;
     st_err_t e = ask_blank(s, slot, &blank);
-    if (!e && !blank && !(e = erase_slot(s, slot, false))) set_state(s, slot, SL_DIRTY);           // as recorded
+    if (!e && !blank && !(e = erase_slot(s, slot))) set_state(s, slot, SL_DIRTY);        // as recorded
     if (e) return e;
     // Cells whose programming was cut off may be read as 1 today and as 0 later. This word is firm before the first of them: so the place cannot look blank any more
     static const uint32_t begun;
@@ -1341,35 +1254,28 @@ st_err_t st_add(store_t *s, const st_meta_t *meta, const uint8_t *frame, uint32_
                      .orientation = meta->orientation & 3, .flags = meta->flags, .tx = meta->tx };
     for (int i = 0; i < ST_TITLE_MAX - 1 && meta->title[i]; i++) h.title[i] = meta->title[i];
     s->begun = 0;
-    if (s->alloc_slot >= 0) {                    // one that may be complete: nobody was told so, and its sender is here again
-        s->mark[s->alloc_slot] &= (uint8_t)~M_DOUBT;
-        no_alloc(s);
-    }
     for (int tries = 0; tries < 3 && !s->suspect; tries++) {       // on a bad slot, try the next free one
         int slot;
         if ((e = find_room(s, &slot))) { if (!tries) last = e; break; }
         h.id = s->next_id++;
         h.seq = s->next_seq++;
         h.hdr_crc = crc32_update(0, &h, offsetof(slot_hdr_t, hdr_crc));
-        st_upload_t u = { .id = h.id, .crc = h.data_crc, .added = h.added, .tx = h.tx };
         set_state(s, slot, SL_DIRTY);
-        s->alloc_slot = s->last_slot = slot;
-        s->alloc = u;
+        s->last_slot = slot;
         if ((e = write_index(s))) return e;      // from here on the slot is known to need erasing, and the id is used up
-        last = write_slot(s, slot, &h, frame);
-        no_alloc(s);                             // decided: an attempt that failed is never taken for a photo later
-        if (last) {
+        if ((last = write_slot(s, slot, &h, frame))) {
             // Its remains go away before the next attempt. If that fails too, the record keeps the slot for later.
             if (s->state[slot] == SL_BLANK) set_state(s, slot, SL_DIRTY);
-            if (!s->suspect) erase_slot(s, slot, false);
+            if (!s->suspect) erase_slot(s, slot);
             s->stale = true;
             continue;
         }
         set_state(s, slot, SL_LIVE);
         s->id[slot] = h.id;
-        remember(s, u);
+        memmove(&s->done[1], &s->done[0], sizeof s->done - sizeof s->done[0]);
+        s->done[0] = (st_upload_t){ .id = h.id, .crc = h.data_crc, .added = h.added, .tx = h.tx };
         append(s, slot);
-        if ((e = write_index(s))) return e;      // the photo is complete: mounting again finds it by the record before
+        if ((e = write_index(s))) return e;      // whether it is stored is for the next start to say: st_find_upload
         if (id_out) *id_out = h.id;
         return ST_OK;
     }
@@ -1384,9 +1290,6 @@ uint32_t st_find_upload(store_t *s, uint16_t tx, uint32_t crc, uint32_t added, s
 {
     *err = tx ? st_settle(s) : usable(s);        // whatever the answer is, it has to hold
     if (!tx || *err) return 0;
-    const st_upload_t *a = &s->alloc;            // was cut off, and at this start it could not be read whether it is complete. Version 1.2 did not note what it was
-    if (s->alloc_slot >= 0 && (s->mark[s->alloc_slot] & M_DOUBT) && (!s->begun || a->id >= s->begun)
-        && (!a->tx || (a->tx == tx && a->crc == crc && a->added == added))) *err = ST_ERR_UNSURE;
     for (int k = 0; k < ST_JOURNAL; k++) {
         const st_upload_t *u = &s->done[k];
         if (u->tx == tx && u->crc == crc && u->added == added && find_slot(s, u->id) >= 0) { *err = ST_OK; return u->id; }
@@ -1446,7 +1349,7 @@ st_err_t st_delete(store_t *s, uint32_t id)
     leave(s, slot);
     set_state(s, slot, SL_DIRTY);
     if ((e = write_index(s))) return e;          // decided. From here on the photo is gone, whatever happens to the rest
-    return erase_slot(s, slot, false) ? ST_ERR_FLASH : ST_OK;       // it begins with a second, independent sign of it in the header
+    return erase_slot(s, slot) ? ST_ERR_FLASH : ST_OK;
 }
 
 st_err_t st_reorder(store_t *s, const uint32_t *ids, uint32_t n)
@@ -1465,10 +1368,10 @@ st_err_t st_reorder(store_t *s, const uint32_t *ids, uint32_t n)
     }
     for (int i = 0; i < s->count; i++) if (!placed[s->order[i]]) s_tmp[k++] = s->order[i];
     memcpy(s->order, s_tmp, k * sizeof s_tmp[0]);
-    if (!s->shuffle) {
-        memcpy(s->round, s->order, k * sizeof s->order[0]);
-        s->seen = s->count > 1 && s->id[s->order[0]] == s->glass.photo;
-    }
+    memcpy(s->round, s->order, k * sizeof s->order[0]);
+    s->orders = ++s_orders;
+    s->seen = k && s->glass.shown == s->id[s->order[0]];           // also while another one is being drawn over it
+    if (s->glass.draw != DRAW_IDLE) s->glass.how = HOW_ONCE;       // a photo of the round before. If it is completed that was its turn, but it does not come before the new order again
     return write_index(s);
 }
 
@@ -1478,13 +1381,12 @@ st_err_t st_clear(store_t *s)
     if (e) return e;
     if (s->glass.n_maybe) s->glass.replace = 1;
     for (int i = 0; i < s->slots; i++) {
-        if (s->state[i] != SL_BLANK || (s->mark[i] & M_ODD)) set_state(s, i, SL_DIRTY);
+        if (s->state[i] != SL_BLANK) set_state(s, i, SL_DIRTY);
         s->id[i] = 0;
     }
     s->count = s->seen = s->hist_len = 0;
     s->due = false;
     memset(s->done, 0, sizeof s->done);
-    no_alloc(s);
     s->wipe = (uint8_t)good_pairs(s);            // this record included
     return write_index(s);                       // all or nothing: this one record empties the frame
 }

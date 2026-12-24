@@ -1,139 +1,151 @@
 # Going back to the original software
 
-Every frame needs the copy (16 MiB, `picpak-original-<address>.bin`, a second one `picpak-original-<address>-<checksum>.bin`, or `stock_backup_1.bin`
-for the test unit) that was saved from **that** frame. Page and command line use the same code. It accepts a copy only if it has the right length, the
-original partition table, both checksums of the original program are right, the frame's address stands in the serial number
-record of its settings, and nothing of our software is in it. Then the question is whether it is *the* copy of this frame:
-- **Before the first installation** all 16 MiB of the frame must be the same as the copy, byte for byte. Then its checksum is written on the frame, as a
-  note (the "receipt"). A complete note is never replaced and never removed, except as the very last step of going back.
-- **Afterwards**, for repeating an interrupted installation and for going back, only the copy with exactly the checksum in the note is accepted.
-- Loader and partition table are never written. If those on the frame are not the ones in the copy, going back is refused.
+The steps for everybody are in [INSTALL.md](INSTALL.md#going-back-to-the-original-software): open the installer page `install.html`, connect the frame, click "Bring the original software back…",
+choose the copy. This file is for whoever helps: which copy is accepted, what the installer decides and why, in which order it writes, what its refusals mean, and how the same is done from the command line.
 
-**Never run `esptool erase-flash`** on these frames. A full chip erase fails half way and leaves the frame half wiped.
-Do not write a copy with plain `esptool` either: it knows nothing about addresses, copies and interruptions. (An earlier edition
-of this page suggested it.)
+**Never run `esptool erase-flash`** on these frames. A full chip erase fails half way and leaves the frame half wiped. Do not write a copy with plain `esptool` either: it knows nothing about
+addresses, copies and interruptions.
 
-## With the page
-"Software" → "Go back to the original software" → choose the copy. The page names the frame and asks. All photos on it are lost.
+## The copy
+Every frame needs the copy (16 MiB, `picpak-original-<address>-<checksum>.bin`) that was saved from **that** frame before the first installation. Page and command line use the same code
+(`web/src/installer.js`). It takes a file for such a copy only if
+- it has the right length, a complete start program and the original partition table,
+- the original program in it is complete, both checksums are right, and it was not in the middle of an update of its own,
+- the settings in it are not damaged, and the address that they name is the one of this frame (the original writes its address down only once its radio has been on, so the copy of a new frame may name none),
+- nothing of our software is in it.
 
-## Test unit AA:BB:CC:DD:EE:FF, command line
-```
-cd ~/workspace/projects/picpak
-node tools/ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin
-node tools/ppflash.mjs compare backups/AABBCCDDEEFF/stock_backup_1.bin        is every byte the same? (1 minute)
-```
-`ppflash.mjs` opens only this one unit and has no command that writes to an arbitrary place.
+Then the question is whether it is *the* copy of this frame:
+- **Before the first installation** all 16 MiB of the frame must be the same as the copy, byte for byte. Then its checksum is written on the frame, as a note (the "receipt" of the source text, at 0x4F000).
+  A complete note is never replaced and never removed, except as the very last step of going back.
+- **Afterwards** only the copy with exactly the checksum in the note is accepted: to finish an installation, for the update that goes over the original program, and for going back.
+- **If the note cannot be read any more**, a copy still counts for going back if it names this frame, and the frame has the original program byte for byte where the copy has it. (If it names no frame: only if
+  the whole memory is the same.) Otherwise the page asks "Is this the copy from before Shoebox?", and a person has to answer for it.
+- Loader and partition table are never written. If those on the frame are not the ones in the copy, the installer refuses.
 
-## If it is interrupted
-Whenever the installer is cut off, there is a program on the frame that has proved that it works, and that one starts.
+## What counts as proven
+At every moment of every job a program that is *proven to work* can start, or the job can be begun again from the loader in the chip, which nothing can change (`DESIGN.md`, sections 1 and 7). Proven is
+- a program of ours that has just said so itself, over USB and while it was held for the installer: this frame, this half of the memory, this build, confirmed, not in safe mode. The start records and
+  what is in that half have to agree with it. Or
+- the original program, byte for byte as in the checked copy. It ran before the installation, and the copy was made from it.
 
-| When | What the frame does | What to do |
+A start record proves nothing, whatever it says: its state has no checksum. That a program looks complete proves nothing either.
+
+So the installer always asks the frame first. One that says nothing (the original software cannot, a program that does not work does not) is only taken into its loader after a person has said that the picture on it
+stands still: its panel must not be interrupted while it draws. In the loader the panel is held in its reset.
+
+## What the installer finds, and what it offers
+`node tools/ppflash.mjs info` prints it as `situation`. The installer page notes it as `found: …` under "For somebody who helps you".
+
+| Situation | What is on the frame | What is possible, the recommended first |
 |---|---|---|
-| Installing over the original software | it starts its original software | "Check the frame" and install again with the same copy |
-| Update | it starts the version it had, photos stay | connect it and update again |
-| Going back, until the original program is complete | it still starts our software, but photos may be gone | go back again with the same copy |
-| Going back, after that | it starts the original software, or waits for the computer | go back again with the same copy |
+| `original` | nobody has touched it | save a copy, install |
+| `shoebox` | our program has just said that it works | update, go back. No update while it cannot read its settings or its list of photos |
+| `begun` | an installation was cut off, the original is still there and starts | go on with the same copy, or go back |
+| `gave-up` | ours was there, did not prove itself, and the original runs again | go back, or install once more |
+| `going-back` | going back was cut off | go on with it, with the same copy |
+| `silent` | ours would start, but it has not said that it works | let it start and ask it. If somebody has seen that it does nothing: the rescue |
+| `dead` | there is no complete program any more | the rescue |
+| `damaged-note` | the original starts, and there is a note that cannot be read | remove it, if nothing else of ours is there; otherwise go back with the copy |
+| `unknown` | another program, or another division of the memory | go back, if the original is still in the other half. Otherwise nothing |
 
-A program is written into the half that is not running. Its first piece (4 KiB) is erased first and written last, after the start record that names this
-half. Without that piece nothing can start there, whatever a power cut has left of the record. After every start record both are read back, and the
-page works out which program the frame's loader will take now. Only then does it go on.
+## In which order it writes
+**A program** goes into the half that does not run: its note (the last sector of that half; `DESIGN.md`, section 4), then its first sector is erased, then everything behind that is written, then the start record that names this half,
+and last its first sector. Without that one nothing can start there, whatever a power cut has left of the record. After every start record both are read back, and the installer works out by the loader's own rules which
+program will start now. Only then does it go on.
 
-Going back is done in this order: photo area, settings of the original software, the original program into the half that is not running, then into its own
-half if that is another one, our settings, start records, the other half, a comparison of everything, and last the note. If it is interrupted, the note is
-still there and the same copy is accepted again.
+**Installing:** all 16 MiB are compared with the copy; then the note with its checksum, our settings (three times, and with them that there is no list of photos yet) and our program are written. The loader gives it one try. If it does not confirm
+itself within ten seconds, or crashes, the original starts again by itself, still in the other half.
 
-"Written" is not the same as "works". The page says that an installation or update has succeeded only after the frame has said so itself. The command line
-tool ends earlier: it says what is written and selected, and `python3 tools/picpak.py info` or `ppflash.mjs bootlog` shows what became of it.
+**The first update** goes over the original program. From then on the owner's file is the only one there is. So the installer page checks it once more before that, and the photo page does not do this update at all.
 
-**One moment is not in our hands.** At the first start of a new version the frame's own loader rewrites the start record of that version, to note the one try, and
-soon after that the new version rewrites it once more to confirm itself. Each takes some hundredths of a second. If the frame loses all power exactly then (with a
-charged battery, pulling the cable does not do that), the version before starts again in most cases. But the record can also be left complete with a senseless state. Then the
-loader starts the new version every time, as if it had been tried already. From 1.3 on our software notices that and behaves as on trial: if it works it confirms itself and the record is in
-order again; if it does not, or crashes, it goes back to the version before. Only a version that crashes before it can do anything at all would start again and again. The version before it is
-untouched then, and the supervised rescue below helps. This was tried in the simulation, never seen on a frame.
+**Going back:** the start record of the program that stays; the photo area; settings and calibration of the original; the original program into the half that does not run, then into its own half if that is
+another one; the start records and the other half as in the copy; a comparison of everything; our settings; and last the note. As long as the note is there, the same copy is accepted again.
 
-### The note itself was cut off
-The note is the first thing that an installation writes and the last thing that going back removes. If the power fails in just that moment, the rest of a note
-is left. It names no copy. The original software starts, changes its own settings and photos, and then no copy fits any more. The page says so and offers to
-**remove the damaged note**; then save a new copy and install (`ppflash.mjs clear-receipt` does the same). Only a damaged note is removed, and only
-if the original software is the one that starts and there is no trace of ours on the frame: no program, no piece of one, no settings. Otherwise the frame was not at one of
-these two moments, a new copy would not be a copy of the original state, and the page refuses. That is a case for the supervised rescue below.
-
-## If the frame does not react to the computer at all
-The chip's own loader is in ROM and cannot be damaged. Unplug USB, hold the button, plug USB in while holding, and let go after
-two seconds. The frame then waits for the installer: "Check the frame" on the Software page, then choose the copy. It stays
-awake in this state, so do not leave it like that on battery.
-
-## When the page refuses
-Before anything is erased, one function decides which program on the frame is proven to work. If there is a doubt it writes nothing at all, and the frame goes on
-as before. A program that merely looks complete is no proof. What the page says, and what helps:
-
-| It says | It means | What you can do |
+| When it is cut off | What the frame does | What to do |
 |---|---|---|
-| An update has not finished yet | a new version is being tried | let the frame start, wait a minute, try again. A version that fails is dropped at the next start |
-| ... does not say clearly which of its programs works: **unknown state**, **both start records are lost**, **never tried** | the loader's records do not tell the whole story | the same. If that changes nothing: supervised rescue. If an installation had been begun: go back with your copy, then install |
-| ... **one of its two start records is damaged**, or they **were lost once** | the running program can still speak for itself | connect the frame and click "Update now", which writes a new record. Then everything is possible again |
-| ... **name the same one**, **have the same number**, **numbers are used up**, **no start record says ...**, **the one that it should start is damaged** | the records contradict each other. Our installer never leaves that behind | supervised rescue |
-| What the frame says about its program and what is in its memory do not agree | another program is running than the records say, or the answer is an old one | connect the frame again and repeat. If that changes nothing: supervised rescue |
-| This is not the copy that was saved ... | the note on the frame names another one | choose the other copy. A new one does not count. If the right one is lost for good, the frame goes on with the software it has, and ours can still be updated; but there is no way back any more, and an installation that was only begun cannot be finished |
-| The copy is not the same as the memory of the frame now | the original software has changed something since | save a new copy, then install |
-| The software on the frame is not where the copy has it | the original software has updated itself after an installation was begun | go back with this copy, then install |
-| This frame has its original software already ... | there is no complete note, and it runs the original software anyway | nothing. To go back to an older state of the original software: supervised rescue |
-| The note on the frame that names its copy is missing | our software runs, but nobody can say which copy belongs to it | supervised rescue |
-| The note on the frame cannot be removed | something of ours is on the frame, so this is not the first or last moment | supervised rescue |
-| The start program of this frame is not the one in the copy | loader or partition table are not the original ones. Our version 1.0 replaced both | see below, version 1.0 |
+| Installing | it starts its original software | go on with the same copy |
+| Update | it starts the version it had, or the new one if all of it is there. The photos stay | update again, if it still has the old one |
+| Going back, until the original program is complete | it still starts our software, but its photos are gone | go on with the same copy |
+| Going back, after that | it starts the original software | go on with the same copy |
+| The rescue | perhaps nothing | the same again, with the same copy |
 
-If the original program is still in one half byte for byte, going back needs no record at all: it is accepted with every state of the records.
+"Written" is not the same as "works". The page says that an installation or an update has succeeded only after the frame has said so itself. The command line tool ends earlier: it says what is written and
+selected, and `python3 tools/picpak.py info` or `ppflash.mjs bootlog` shows what has become of it. After going back only a person can see whether the original software works: it does not talk to a computer.
 
-*Version 1.0* replaced the loader and the partition table. No such frame exists besides the test unit, and that one has its original loader and table again.
-Version 1.1.0 (commit `1aba9fd`) still has the code that goes back from there.
+**One moment is not in our hands.** At the first start of a new version the frame's own loader rewrites its start record, to note the one try, and soon after that the new version rewrites it once more to
+confirm itself. Each takes some hundredths of a second. If the frame loses all power exactly then (with a charged battery, pulling the cable does not do that), the version before starts again in most cases. But the record can also be left
+complete with a senseless state. Then the loader starts the new version every time, as if it had been tried already. Our software notices that and behaves as on trial: if it works it confirms itself and
+the record is in order again; if it does not, or crashes, it goes back. Only a version that crashes before it can do anything at all would start again and again, and then the rescue helps. This was tried in the
+simulation, never seen on a frame.
 
-A frame that its maker has never updated has only one start record, made by its loader. That is accepted for a first installation. None of ours was like that:
-seen in the simulation only.
+**The note itself was cut off.** It is the first thing that an installation writes and the last thing that going back removes. If the power fails in just that moment, a part of a note is left, and it names no copy. The original
+software starts, changes its own settings and photos, and then no copy fits any more. The page offers "Remove the note" (`ppflash.mjs clear-receipt`); then a new copy can be saved. Only a damaged note is
+removed, and only if there is nothing else of ours on the frame: no program, no piece of one, no settings. Otherwise a new copy would not be a copy of the original state.
 
-## Supervised rescue
-For a frame where the page refuses and nothing in the table helps. Not for a family member alone: somebody has to look at the frame, decide which program works, and
-answer for that. The tool cannot know it, that is why the page refuses. It needs the saved copy, the command line, and the address of the frame as `ALLOWED_MAC` in
-`tools/ttycheck.py`: the tool opens no other one.
+## When it refuses
+INSTALL.md says what everybody can try; this is what is behind it. The code is in the notes of the page ("For somebody who helps you") and in the output of `ppflash.mjs`.
+
+| Code | It means | What helps |
+|---|---|---|
+| `silent` | nothing on the frame is proven: our program has not said that it works, and the original is not there as in the copy | let the frame start, wait a minute, press its button. If it works, leave it as it is. If it does nothing: the rescue |
+| `unclear` | another program is running than the records or the memory say, or the frame has restarted in between | connect it again and repeat. If that changes nothing, go back with the copy |
+| `trial` | the last update is still being checked | wait a minute. A version that fails is given up by itself |
+| `safe-mode` | our program has crashed four times in a row | unplug, wait, press the button, plug in. If it comes back, go back with the copy |
+| `store`, `settings` | the frame does not know its list of photos, or its settings, at the moment. An update has to hand them over and does not begin without them | the photo page says what helps. Going back is possible all the same |
+| `copy` | the file is not a complete copy, belongs to another frame, is not the one that the note names, or the frame has changed since | the message says which. A new copy does not take the place of the first one. If the right one is lost for good there is no way back, and the frame goes on with the software it has |
+| `note` | there is no note that can be read, so nothing names the copy, and with this update the original would be gone from the frame | go back with the copy first, then install |
+| `vouch` | nothing on the frame shows that this copy belongs to it | only somebody who knows where the file comes from can go on |
+| `loader` | the start program on the frame is not the one in the copy; or, before an installation, nobody has tried yet whether this one brings the original back by itself | the first is never replaced here. In the second case stopping is the safe choice |
+| `not-now` | the original software runs, in another version than in the copy: it has updated itself | nothing has to be taken back |
+| `write`, `cable` | what was read back is not what was written, or something got lost on the way | another cable, another socket, then the same again |
+| `old` | our version 1.0 or 1.1 is on it | go back with the copy, then install. No frame is known that still has one of them |
+
+## The rescue
+For a frame on which nothing is proven: it does not start any more, or what starts does nothing, also if that is the original. The installer page offers it behind "Repair it", after somebody has charged the frame, pressed its button and seen
+that it does nothing. From the command line it is `rescue COPY.bin --dead`.
+- It writes the whole original back, as in going back. What may still work is kept as long as possible: a program of ours that has said anything at all. If none has, the original goes first where no complete program is, and if
+  both halves have one, over the one that the loader starts: just that one has been seen not to work.
+- It can be repeated until it is through. A frame that does not start cannot lose anything by it.
+- What it does not relax: the copy has to be complete and startable, it must not name another frame, loader and table on the frame have to be the ones in the copy, and if there is a complete note, it has to name this copy.
+  But on such a frame the note may be gone as well. Then somebody has to answer for the copy: it must be the one from before the first installation.
+
+**If the computer does not see the frame at all:** the loader in the chip is in ROM and cannot be damaged. Unplug USB, hold the button, plug USB in while holding, count to three and let go. The frame then waits for the
+installer. It stays awake in this state, so do not leave it like that on battery. If that does not help, try another cable, another socket and another computer. After that it is not a matter of software.
+
+## From the command line
+`ppflash.mjs` opens only the one frame that the file `test-frame.local` names (`DEVELOPER.md`, section *The test frame*), and it has no command that writes or erases an arbitrary place.
 ```
-node tools/ppflash.mjs info --stay                      what the start records and the note say; the frame stays in its loader
-node tools/ppflash.mjs backup before-rescue.bin --stay  everything as it is now, so that nothing gets lost whatever is decided
-node tools/ppflash.mjs bootlog 5                        what really starts: "Loaded app from partition at offset 0x50000" is half 0, 0x1d0000 is half 1
-node tools/ppflash.mjs run                              let it run, and look at it
-```
-1. A program works if you have seen it work: the frame shows a picture after a press of its button, or it answers `python3 tools/picpak.py info`. Starting is not
-   enough. If the log shows the same half again and again with `rst:` in between, that program crashes.
-2. `node tools/ppflash.mjs rescue COPY.bin 1` goes back to the original software and keeps the program in half 1 until the original is complete in the other half
-   (0 for half 0). If no program works, say `none`: then nothing is kept, and until the original is written nothing works that did not work before.
-3. If it is interrupted, give the same command again, with the same number. Once the original program is complete it is recognised and kept, whatever the number says.
-4. `node tools/ppflash.mjs compare COPY.bin` compares all 16 MiB. After that the frame is like on its first day, and ours can be installed as usual.
+node tools/ppflash.mjs info                       what is on it, and what is possible
+node tools/ppflash.mjs restore-stock COPY.bin     going back
+node tools/ppflash.mjs compare COPY.bin           is every byte the same? (1 minute)
 
-What the rescue does not relax: the copy has to be complete, startable and from this very frame, the frame's loader has to be the one in the copy, and if there is a complete
-note, it has to name this copy. Only if the note is missing or damaged do you answer for the copy as well: it must be the one from before the first installation.
+node tools/ppflash.mjs backup before.bin --stay   before a rescue: everything as it is now, so that nothing gets lost whatever is decided; the frame stays in its loader
+node tools/ppflash.mjs bootlog 5                  what really starts: "Loaded app from partition at offset 0x50000" is half 0, 0x1d0000 is half 1. The same again and again with "rst:" in between: it crashes
+node tools/ppflash.mjs run                        let it run, and look at it
+node tools/ppflash.mjs rescue COPY.bin --dead     nothing on it works, and somebody has seen that
+```
+The tool asks the program on the frame first. If that says nothing, it does nothing until you have looked: with `--still` you say that the picture on the frame stands still. `--vouched` and `--untried-loader` are the answers to `vouch` and `loader`.
 
 ## An older version of our software
-The page never installs an older version, and none is installed by itself: a new version that fails its trial has not written anything to the photo memory or the settings yet, so the version before it
-finds everything as it was. If somebody installs an older one all the same (command line, an older page), this happens to the photos. Tried with both programs on the same simulated flash:
+The installer never installs an older version than its own, and none comes by itself: a new version that fails its trial has not changed anything of the photos and settings, so the one before it finds everything as it was. But the photo
+pages of 1.2 and 1.3 do not notice that a frame has a newer version than they have, and offer theirs as an update. If somebody clicks on that in such an old `picpak.html`, this happens to the photos and settings (tried with both
+programs on the same simulated flash):
 
-| From → to | What happens to the photos |
+| From → to | What happens |
 |---|---|
-| 1.3 → 1.2 | 1.2 does not know the list of 1.3 and looks for the photos by their own headers. All are there, in the order in which they were sent, and a new round begins. **But photos that were deleted and not erased yet are there again** (after "Delete all", unplugged at once). And if there is no photo left at all, 1.2 says that the photo memory cannot be read, and nothing helps there except 1.3 |
-| 1.3 → 1.2 → 1.3 | 1.3 goes on with what 1.2 has left behind, also in the last case |
-| 1.2 → 1.1 | 1.1 finds all photos and can add new ones, but their order may be lost |
-| 1.2 → 1.1 → 1.2 | **mixes up the list.** 1.2 takes its own old list for the newest one: photos deleted under 1.1 are listed as damaged, and one with a number used twice can be missing. Nothing is overwritten. Seen on the test frame too (`evidence/fix2/device-120-110-120.txt`). The way out is "Delete all" and sending them again. No frame except the test unit ever had 1.1 |
+| 1.4 → 1.3 | 1.3 does not know the settings of 1.4, so it does not confirm itself, and after ten seconds 1.4 is back. Photos and settings are as before |
+| 1.4 → 1.2 | 1.2 stays. All photos are there, in the order in which they were sent, and a new round begins. The settings are the usual ones. **Photos that were deleted and not erased yet are there again** (after "Delete all", unplugged at once) |
+| 1.4 → 1.2 → 1.4 | 1.4 goes on with the list and the settings of 1.2 |
 
-So before somebody goes back to 1.2: delete what has to go, and leave the frame plugged in until the page no longer mentions deleted photos.
+Whatever was in the other half before is gone then. If that was the original program, it is only in the owner's copy from then on.
 
 ## What our installation changes
 | Area | First installation | Update |
 |---|---|---|
 | 0x0 loader, 0x8000 partition table | **never** | **never** |
 | 0x9000–0x48FFF original settings, serial number; 0x4B000 calibration | **never** | **never** |
-| 0x49000 start records: which half starts | one of two, the other stays | one of two, the other stays |
-| 0x4C000–0x4EFFF our settings (unused by the original software) | cleared | untouched |
-| 0x4F000 note (receipt): checksum and address of the copy | written | untouched |
-| 0x50000 and 0x1D0000 program | only the half that is not running; the original program stays in the other | only the half that is not running |
-| 0x350000–0xFFFFFF photos | taken over photo by photo by the new software | untouched |
-
-The first *update* after an installation therefore replaces the original program in the other half. From then on the saved copy is the
-only way back. The original software keeps its photos in the same area as ours, so they are lost once ours is used.
+| 0x49000–0x4AFFF start records: which half starts | one of two, the other stays | one of two, the other stays |
+| 0x4C000–0x4EFFF our settings (unused by the original software) | written: the usual values, and that there is no list of photos yet | untouched by the installer |
+| 0x4F000 note: checksum and address of the copy | written | untouched |
+| 0x50000 and 0x1D0000 programs, each with a note of its own at the end of its half | only the half that is not running; the original program stays in the other | only the half that is not running |
+| 0x350000–0xFFFFFF photos | untouched by the installer. The original software keeps its photos in the same area, so they are lost as soon as ours is used | untouched |

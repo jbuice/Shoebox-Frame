@@ -24,7 +24,8 @@ def pretend():
     time.time, time.sleep = lambda: _began + now / 1e6, pause
     sys.modules["serial"] = types.SimpleNamespace(Serial=Serial, SerialException=OSError)
     import ttycheck
-    ttycheck.find = lambda mac=None: "simulated" if ask("p")[0] else None
+    ttycheck.ALLOWED_MAC = ttycheck.MADE_UP; ttycheck.allowed = lambda: ttycheck.MADE_UP      # the address of the simulated frame (fw/test/board/board.c); no real one can have it
+    ttycheck.find = lambda: "simulated" if ask("p")[0] else None
     ttycheck.verify = ttycheck.hold = lambda *a: None
 
 now = 0                                                  # its time in microseconds

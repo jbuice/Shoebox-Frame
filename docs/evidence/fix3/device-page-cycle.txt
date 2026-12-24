@@ -5,16 +5,16 @@
    2.4 ok   a copy with one changed bit in the program is refused: This file is not a complete copy of a frame's original software (the original program is missing or damaged).
    9.4 ok   a copy with one changed bit in the photo area is refused by the receipt: This is not the copy that was saved before our software was installed on this frame. Please choose that one. Nothing was changed.
   12.9 ok   afterwards the frame is connected again, without a click: Frame · battery 93 % · 0 photos
-  13.0 question: Everything on the frame AA:BB:CC:DD:EE:FF will be replaced by its copy, and all photos on it will be gone. This takes several minutes.
- 192.8 ok   original software written back in 3.0 min (restart suppressed by the test): The frame AA:BB:CC:DD:EE:FF has its original software again, checked byte for byte.
- 193.7 Frame AA:BB:CC:DD:EE:FF: original software.
+  13.0 question: Everything on the frame 90:64:9B:xx:xx:xx will be replaced by its copy, and all photos on it will be gone. This takes several minutes.
+ 192.8 ok   original software written back in 3.0 min (restart suppressed by the test): The frame 90:64:9B:xx:xx:xx has its original software again, checked byte for byte.
+ 193.7 Frame 90:64:9B:xx:xx:xx: original software.
  193.7 ok   no installation without a copy
  195.7 ok   a copy with another address (made from this one) is refused: This file is not a complete copy of a frame's original software (it does not say which frame it is from).
- 330.2 ok   copy picpak-original-AABBCCDDEEFF-1d7ce7183e6ad035.bin saved in 2.2 min, identical to the original backup, byte for byte
+ 330.2 ok   copy picpak-original-90649Bxxxxxx-1d7ce7183e6ad035.bin saved in 2.2 min, identical to the original backup, byte for byte
  330.2 ok   a download alone does not count
  335.7 ok   the downloaded file, chosen again: This is the right copy, complete and undamaged. Keep it in two different places, tick the box, and you can install the new software.
  335.7 ok   installation only after the tick for the second copy
- 335.8 question: This is about the frame AA:BB:CC:DD:EE:FF. Photos that are on it now will be gone. Its original software stays as a fallback until the new one has started properly. It takes about a minute.
+ 335.8 question: This is about the frame 90:64:9B:xx:xx:xx. Photos that are on it now will be gone. Its original software stays as a fallback until the new one has started properly. It takes about a minute.
  353.6 ok   installed, running and confirmed after 0.3 min: Installed. The frame now draws its welcome page, which takes about 20 seconds. Frame · battery 92 % · 0 photos
  353.6 ok   no network requests
  353.6 ok   no script errors 

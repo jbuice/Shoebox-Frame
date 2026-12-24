@@ -5,26 +5,32 @@ its address again in every answer to INFO).
 
   device.py [PART ...]       without a part: all that fit the program on the frame, except the long ones
 
-  any program     release storage schedule panel offscreen
-  bench program   failures doubts gate miss arming wake cable lowbatt stuck crash sleep      (tools/ppflash.mjs update --app fw/build-bench/picpak_family.bin)
-  long            rounds (6 min)   erased (5 min, reads the flash)   keep, page (1 min each, need Playwright)   drift (15 min)   full (4 min)
-  long, bench     hangs (7 min)   endless (11 min)   damaged (2 min)   shortwakes (4 min, reads the flash)
+  any program     release storage schedule panel offscreen loader
+  bench program   failures doubts gate miss arming gone limit wake cable lowbatt stuck crash sleep      (tools/ppflash.mjs update --app fw/build-bench/picpak_family.bin)
+  long            rounds (8 min)   erased (5 min, reads the flash)   page (1 min, needs Playwright)   drift (15 min)   full (4 min)
+  long, bench     keep (1 min, needs Playwright, brings the release program)   hangs (7 min)   endless (11 min)   damaged (4 min)   shortwakes (4 min, reads the flash)   notice (5 min)   resort (6 min)   twelve (13 min)
 
-miss, rounds, full, damaged and shortwakes need a frame without photos: tests/owner.py takes the owner's away before and puts them back afterwards.
+miss, notice, rounds, full, damaged and shortwakes need a frame without photos: tests/owner.py takes the owner's away before and puts them back afterwards.
 
 Every part puts back what it changed, also when it fails: its own photos are deleted; order, settings and the time zone with its clock
 changes are restored; then all of it, and every byte of the photos that were there, is compared with the state before.
 PICPAK_ALSO=FILE: another program that may be on the frame, for example of an earlier version. "Delete everything" is tested only on a frame without photos."""
-import hashlib, json, os, random, struct, subprocess, sys, tempfile, time, zlib
+import collections, hashlib, json, os, random, struct, subprocess, sys, tempfile, time, zlib
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import picpak, pp_session, ttycheck
 
 T0 = time.time()
 TOKEN = b"PICPAK-TEST"
-WELCOME = 4294967293
+NOTICE = 4294967291                                      # INFO, shown: the page that says that the next photo cannot be read
 SETTINGS = ("interval", "daily_at", "shuffle", "battery_mark", "name")
 RESET, BUTTON, TIMER = 0, 1, 2                           # kinds of simulated starts
+FOR_GOOD = 0xFFFFFFFF
+# One waking period as on battery (T_HISTORY in fw/main/bench.c). why: also "gone", the computer went in the middle of it, and it is measured from then on; ms awake; refreshes begun;
+# end: how it ended; reset: why the chip had started, "last" is the watchdog that runs on its own clock; wants: seconds until the frame itself wanted to wake up, None = not at all
+Waking = collections.namedtuple("Waking", "why ms draws end reset wants")
+WHY, END = ("reset", "button", "timer", "release", "gone"), ("cut off", "asleep", "asleep, but not in order")
+STARTS = {1: "power", 3: "software", 4: "crash", 5: "watchdog", 6: "watchdog", 7: "last", 8: "sleep", 9: "brownout", 11: "usb"}
 
 
 class Failed(Exception):
@@ -62,11 +68,17 @@ def pattern(kind):
     return b"".join(reversed(rows))
 
 
+def told(h):
+    """waking periods in words, for the log"""
+    return "; ".join("%s after %s: %.2f s, %d refresh%s, %s%s" % (x.why, x.reset, x.ms / 1000, x.draws, "" if x.draws == 1 else "es", x.end, "" if x.end != "asleep" else
+                     ", wants to wake up in %d s" % x.wants if x.wants is not None else ", no wake-up planned") for x in h)
+
 class Frame:
     """One part of the tests: remembers photos, order and settings and puts them back at the end."""
     def __enter__(self):
         self.p = pp_session.connect()
-        self.again(); i = self.p.wait_idle()
+        self.again(); i = self.p.wait_idle(); t = time.time()
+        while i["erasing"] and time.time() - t < 400: time.sleep(1); i = self.p.info()          # that would go on in the next waking periods as on battery, and they are measured
         check(i["mac"] == ttycheck.ALLOWED_MAC, "MAC is the test unit")
         check(i["store"] == "ok" and i["settings_ok"] and i["update"] == "confirmed", "photo memory and settings in order, version confirmed")
         self.before, self.set, self.mine = self.p.list(), {k: i[k] for k in SETTINGS}, []
@@ -105,19 +117,30 @@ class Frame:
         self.p = pp_session.connect()
         return self.p.info()
 
-    def series(self, kind, comeback, more, takes, waits=False):
-        """1 + more starts as on battery, whatever causes them (timer, crash), takes = seconds for all of them: [(reason, ms awake, refreshes begun, slept in order)];
-        waits: a photo that cannot be read is waiting, so only the end of a drawing is waited for"""
-        while waits and self.p.info()["busy"]: time.sleep(0.25)
-        if not waits: self.p.wait_idle()
-        self.p.test(27)
-        self.p.test(10, kind, comeback, 0, more); self.p.close(); time.sleep(takes); t = time.time()
+    def series(self, kind, comeback, more, takes, before=()):
+        """1 + more starts as on battery, whatever causes them (timer, crash), takes = seconds for all of them: [Waking]. before: a test command to be given just before"""
+        self.p.wait_idle(); self.p.test(27)
+        if before: self.p.test(*before)
+        self.p.test(10, kind, comeback, 0, more); return self.history(more + 1, takes)
+
+    def goes(self, ms, comeback=8, takes=2):
+        """the computer goes in so many ms, whatever the frame is doing then: the rest of this waking period"""
+        self.p.test(27); self.p.test(13, ms, comeback); return self.history(1, ms / 1000 + takes + comeback)[0]
+
+    def history(self, n, takes):
+        self.p.close(); time.sleep(takes); t, h = time.time(), []
         while True:
-            self.again(60); h = self.p.test(27)
-            if len(h) > more or time.time() - t > 300: break
+            self.again(200); h += self.p.test(27)          # it is told only once
+            if len(h) >= n or time.time() - t > 300: break
             self.p.close(); time.sleep(5)           # still in the middle of it: a look at INFO does not disturb a simulated period
-        check(len(h) == more + 1, "%d waking periods as on battery: %s" % (more + 1, h))
-        return [(("reset", "button", "timer", "release")[a], b, c, bool(d)) for a, b, c, d in h]
+        h = [Waking(WHY[a], b, c, END[d], STARTS.get(e, e), None if w < 0 else w) for a, b, c, d, e, w in h]
+        check(len(h) == n, "%d waking period%s as on battery: %s" % (n, "" if n == 1 else "s", told(h)))
+        return h
+
+    def usb_reset(self):
+        """hard reset by the lines of the USB port, whatever it is doing"""
+        self.p.s.dtr = False; self.p.s.rts = True; time.sleep(0.1); self.p.s.rts = False; time.sleep(1.5)
+        return self.again()
 
     def run(self, kind, comeback=5, hold=0, takes=3):
         """one waking period as on battery, takes = seconds it should need at most; returns INFO and the frame's log after the
@@ -138,11 +161,15 @@ class Frame:
             for k in range(6):                       # it may be in the middle of a simulated waking period, or of a drawing that will never end
                 try:
                     if self.again().get("bench"):
-                        for off in ((5, 0, 0), (14, 0), (16, 1, 0), (17, 0, 0), (19, 0), (20, 0), (21, 0, 0), (22, 0), (23, 0, 0), (26, 0, 0, 0), (28, 0)): self.p.test(*off)
+                        for off in ((5, 0, 0), (14, 0), (16, 1, 0), (17, 0, 0), (19, 0), (20, 0), (21, 0, 0), (22, 0), (23, 0, 0), (26, 0, 0, 0), (28, 0), (29, 0, 0), (30, 0, 0), (31, 0, 0), (32, 0)): self.p.test(*off)
                     time.sleep(k * 5); self.p.wait_idle(); break
                 except (OSError, TimeoutError): time.sleep(15)
             if self.p.info()["safe_mode"]: self.p.reboot(); time.sleep(1.5); self.again()
             self.p.wait_idle()
+            i, t = self.p.info(), time.time()
+            while not i["settings_ok"] and time.time() - t < 15: time.sleep(0.5); i = self.p.info()
+            if not i["settings_ok"]: log("the settings are gone: new ones"); self.p.reset_settings()
+            if i.get("lost") and not self.before: log("the list of photos is gone: a new one"); self.p.clear()
             here = {x["id"] for x in self.p.list()}
             for n in self.mine:
                 if n in here: self.p.delete(n)
@@ -184,11 +211,11 @@ def release():
     with Frame() as f:
         i = f.info()
         check("bench" not in i, "not a bench program")
-        for what in range(1, 29):
+        for what in range(1, 33):
             try: f.request(0x7E, TOKEN + bytes([what]) + struct.pack("<I", 1)); check(False, "test command %d accepted" % what)
             except picpak.FrameError as e:
                 if e.status != 2: check(False, "test command %d: %s" % (what, e))
-        check(f.info()["uptime_s"] >= i["uptime_s"], "all 28 test commands with the right token: unknown command, and the frame runs on")
+        check(f.info()["uptime_s"] >= i["uptime_s"], "all 32 test commands with the right token: unknown command, and the frame runs on")
 
 
 def storage():
@@ -287,10 +314,28 @@ def offscreen():
         # the worst moment: deleted while it is being drawn, and a reset before anything else can be drawn
         f.show(c); time.sleep(2); f.delete(c); i = f.info()
         check(i["busy"] and i["replacing"], "photo deleted while it is being drawn: INFO says that a deleted photo is on the screen")
-        f.p.s.dtr = False; f.p.s.rts = True; time.sleep(0.1); f.p.s.rts = False
-        time.sleep(1.5); i = f.again()
+        i = f.usb_reset()
         check(i["reset"] == "usb" and i["uptime_s"] < 5, "hard reset at that moment")
         i = f.wait_idle(); check(i["shown"] == b and i["panel"]["count"] == 1 and i["panel"]["ok"] and not i["replacing"], "after the start the frame replaces it by itself (one refresh since the reset)")
+
+
+def loader():
+    """LOADER: a frame that draws is not reset, and one that is held for the loader begins nothing new (Q4)"""
+    with Frame() as f:
+        a, b, c = (f.add(pattern(k), "loader " + k) for k in ("bars", "check", "bars")); f.show(a); f.wait_idle(); want = f.list()
+        f.show(b); time.sleep(2); check(f.info()["busy"], "a picture is being drawn")
+        refuses(f, 7, 0x61, bytes([20]), "holding it for the loader meanwhile")
+        t = time.time(); f.hold(20); i = f.info()
+        check(i["shown"] == b and i["panel"]["ok"] and not i["busy"] and 18 <= i["held"] <= 20, "held %.0f s later: the drawing has been finished and written down before" % (time.time() - t))
+        for typ, payload, what in ((0x10, struct.pack("<IIIIBBB", 30000, 0, 0, 0, 0, 0, 0), "an upload"), (0x30, struct.pack("<I", a), "deleting a photo"), (0x31, struct.pack("<II", b, a), "a new order"),
+                                   (0x32, b"ERASE-ALL-PHOTOS", "deleting everything"), (0x40, struct.pack("<BI", 0, c), "another photo"), (0x50, b"interval=3600", "a setting"),
+                                   (0x51, struct.pack("<IhIh", int(time.time()), 60, 0, 60), "the time"), (0x52, b"RESET-SETTINGS", "resetting the settings"), (0x60, b"\0", "a restart")): refuses(f, 7, typ, payload, what)
+        check(f.list() == want and f.read(b) == pattern("check"), "photos can still be listed and read")
+        f.hold(4); t = time.time(); time.sleep(5); i = f.info(); check(i["held"] == 0 and i["shown"] == b and not i["busy"], "4 s, and it is over by itself: nothing has been drawn")
+        f.show(c); i = f.wait_idle(); check(i["shown"] == c, "and everything works again")
+        f.hold(60); f.hold(0); f.show(a); i = f.wait_idle(); check(i["shown"] == a and i["held"] == 0, "let go before its time")
+        f.hold(30); i = f.usb_reset(); check(i["reset"] == "usb" and i["held"] == 0 and i["shown"] == a, "a reset ends it, too")
+        i = f.wait_idle(); check(i["panel"]["count"] == 0 and f.list() == want, "nothing had to be drawn again")
 
 
 CHOICES = (0, 3600, 7200, 14400, 21600, 86400)          # off, 1, 2, 4, 6 hours, daily
@@ -406,8 +451,20 @@ def doubts():
                 if now not in (was, turned) or i["store"] != "ok" or not whole(): check(False, "cut at access %d, %d us: %s" % (n, us, now))
                 cuts += i["uptime_s"] < 8; new += now == turned
         check(cuts == 12, "12 restarts while the list of photos was written: afterwards the old order (%d times) or the new one (%d), every photo whole" % (12 - new, new))
+        # the same with the settings: six accesses, the oldest copy first
+        cuts = new = 0; old = {k: f.info()[k] for k in SETTINGS}
+        for n in range(1, 7):
+            for us in (30, 2000):
+                was = f.info()["interval"]; then = 7200 if was != 7200 else 14400; f.wait_idle(); f.test(14, 0, n, us)
+                try: f.settings(interval=then)
+                except (OSError, TimeoutError): pass
+                time.sleep(1.2); i = f.again(); f.test(14, 0); f.wait_idle(); cuts += i["uptime_s"] < 8
+                if not i["settings_ok"] or i["interval"] not in (was, then) or {**old, "interval": 0} != {k: k != "interval" and i[k] for k in SETTINGS}: check(False, "cut at access %d, %d us: %s" % (n, us, i))
+                new += i["interval"] == then
+        check(cuts == 12, "12 restarts while the settings were saved: afterwards the old ones (%d times) or the new ones (%d), never others and never none" % (12 - new, new))
         for k in range(8): f.reorder([x["id"] for x in f.list()][::-1])      # every sector takes a whole list again: right after a cut, one failure more would put its pair out of use for good
-        f.test(17, 1, 0); refuses(f, 6, 0x31, struct.pack("<%dI" % len(ids), *ids[::-1] if [x["id"] for x in f.list()] == ids else ids), "a new order that could not be written")
+        turned = [x["id"] for x in f.list()][::-1]; f.test(17, 1, 0); f.reorder(turned); check([x["id"] for x in f.list()] == turned and f.info()["store"] == "ok", "one write of the list fails: tried again at once, the new order is there")
+        f.test(17, 1, 0, 3); refuses(f, 6, 0x31, struct.pack("<%dI" % len(ids), *turned[::-1]), "a new order that could not be written, three times in a row")
         t = time.time()
         while f.info()["store"] != "ok" and time.time() - t < 20: time.sleep(0.3)
         check(f.info()["store"] == "ok" and whole(), "the memory is looked at again by itself, everything is there")
@@ -424,8 +481,8 @@ def doubts():
 
         f.wait_idle(); old = {k: f.info()[k] for k in SETTINGS}
         f.test(18, 9000, 0, 0); time.sleep(1.5); i = f.again()
-        check(not i["settings_ok"], "settings cannot be read for 9 s after the start: the frame says so")
-        refuses(f, 6, 0x50, b"interval=7200", "changing settings nobody could read")
+        check(not i["settings_ok"] and not any(k in i for k in SETTINGS + ("zone",)), "settings cannot be read for 9 s after the start: the frame says so, and no values")
+        refuses(f, 7, 0x50, b"interval=7200", "changing settings that nobody knows"); refuses(f, 6, 0x51, struct.pack("<IhIh", int(time.time()), 60, 0, 60), "another time zone")
         t = time.time()
         while not f.info()["settings_ok"] and time.time() - t < 30: time.sleep(0.3)
         check({k: f.info()[k] for k in SETTINGS} == old, "read again by itself: the owner's settings, not the usual ones")
@@ -571,24 +628,25 @@ def gate():
 
 
 def miss():
-    """the last photo of a round cannot be read for a moment: the round waits for it, at the computer and on battery (A3, S4)"""
+    """a photo that cannot be read for a moment: the round waits for it, at the computer and on battery, and no other one is drawn in its place (A3, S4, Q2)"""
     with Frame() as f:
         check(not f.before, "frame is empty")
-        f.settings(shuffle=0, interval=3600); a, b, c = (f.add(pattern(k), "miss " + k) for k in ("bars", "check", "bars"))
+        f.settings(shuffle=0, interval=3600); a, b, c = (f.add(pattern(k), "miss " + k) for k in ("bars", "check", "bars")); drawn = []
         def until(n, most):
-            t = time.time(); i = f.info()
-            while i["shown"] != n and time.time() - t < most: time.sleep(0.3); i = f.info()
-            return f.wait_idle()["shown"] == n
-        for n in (a, b): f.step(1); check(until(n, 60), "photo %d of 3" % (1 + (n == b)))
-        f.test(23, 2, 2); f.step(1); check(until(c, 60) and f.info()["round"] == [3, 3], "two bad reads of the third one, the reviewer's case: it is drawn all the same")
-        for n in (a, b): f.step(1); check(until(n, 60), "next round")
-        f.test(23, 2, 4); f.step(1); time.sleep(2); i = f.info()                  # it tries four times in a row
-        check(i["shown"] == b and i["pending"] == c and i["round"] == [2, 3], "four bad reads: nothing else is drawn in its place, and it is still to come")
-        check(until(c, 120) and f.info()["round"] == [3, 3], "it is drawn by itself when it can be read")
-        for n in (a, b): f.step(1); check(until(n, 60), "next round")
-        f.test(23, 2, 4); i, l = f.run(TIMER, 5, takes=4)
-        check(l[0]["why"] == "timer" and l[0]["draws"] == 0, "the same on battery: nothing drawn, asleep after %.1f s" % (l[0]["awake"] / 1000))
-        check(until(c, 120) and f.info()["round"] == [3, 3], "drawn in the next waking period, before any other photo came again")
+            """drawn: everything that is on the screen meanwhile"""
+            t = time.time(); i = f.info(); drawn.clear()
+            while i["shown"] != n and time.time() - t < most:
+                time.sleep(0.3); i = f.info()
+                if i["shown"] and (not drawn or drawn[-1] != i["shown"]): drawn.append(i["shown"])
+            return i["shown"] == n and f.wait_idle()["shown"] == n
+        def two():
+            for n in (a, b): f.step(1); check(until(n, 60), "photo %d of 3" % (1 + (n == b)))
+        two(); f.test(23, 2, 2); f.step(1); check(until(c, 60) and c in drawn and NOTICE not in drawn and f.info()["round"] == [3, 3], "two bad reads of the third one: it is drawn all the same")
+        two(); f.test(23, 2, 4); f.step(1)                                       # it tries four times in a row
+        check(until(c, 120) and a not in drawn and f.info()["round"] == [3, 3], "four bad reads, and somebody has asked for it: a page says so, then it is drawn by itself: %s" % ["page" if n == NOTICE else "abc"[(a, b, c).index(n)] for n in drawn])
+        two(); f.test(23, 2, 4); i, l = f.run(TIMER, 5, takes=4)
+        check(l[0]["why"] == "timer" and l[0]["draws"] == 0, "the same on battery, by the timer: nothing drawn, asleep after %.1f s" % (l[0]["awake"] / 1000))
+        check(until(c, 120) and a not in drawn and f.info()["round"] == [3, 3], "drawn in the next waking period, before any other photo came again")
 
 
 def arming():
@@ -597,11 +655,36 @@ def arming():
         for k in ("bars", "check"): f.add(pattern(k), "arming " + k)
         f.wait_idle()
         # each sleep tries twice; what is asleep without its timer is brought back by one that only the bench program has
-        for what, timer, button, crashes in (("the timer, once", 2, 0, 1), ("the timer, for good", 60, 0, 1), ("the button, once", 0, 2, 1), ("the button, for good", 0, 60, 1), ("both, for good", 60, 60, 4)):
-            f.test(21, timer, button); h = f.series(TIMER, 8, crashes, takes=30); f.test(21, 0, 0)
-            check([x[3] for x in h] == [False] * crashes + [True] and sum(x[2] for x in h) == 1 and h[-1][1] < (1500 if crashes == 1 else 12000),
-                  "cannot be switched on: %s: %d restart%s, then asleep%s: %s" % (what, crashes, "s" * (crashes > 1), " in safe mode" * (crashes > 1), h))
+        for what, timer, button in (("the timer, once", 2, 0), ("the timer, for good", 60, 0), ("the button, once", 0, 2), ("the button, for good", 0, 60)):
+            h = f.series(TIMER, 8, 1, 30, before=(21, timer, button)); f.test(21, 0, 0)
+            check([x.end for x in h] == ["cut off", "asleep"] and sum(x.draws for x in h) == 1 and h[1].reset == "crash" and h[1].ms < 1500, "cannot be switched on: %s: one restart, then asleep: %s" % (what, told(h)))
             i = f.restart(); check(i["crashes"] == 0 and not i["safe_mode"], "back to normal"); f.wait_idle()
+
+
+def gone():
+    """the computer goes in the middle of something. What can be done now is done, once; every pause that was meant for a computer is over, and what is left waits for the timer (Q8)"""
+    with Frame() as f:
+        a, b = (f.add(pattern(k), "gone " + k) for k in ("bars", "check")); f.settings(interval=14400, shuffle=0); f.show(a); f.wait_idle(); f.set_time()
+        x = f.goes(1000); check(x.end == "asleep" and x.draws == 0 and x.ms < 4500 and 14000 < x.wants <= 14400, "nothing to do: " + told([x])); f.wait_idle()
+        n = next(x for x in (a, b) if x != f.info()["shown"]); f.show(n); time.sleep(1); check(f.info()["busy"], "a picture is being drawn"); x = f.goes(2000); i = f.info()
+        check(x.end == "asleep" and x.draws == 0 and 5000 < x.ms < 35000 and i["shown"] == n, "it goes now: the drawing is finished first: " + told([x])); f.wait_idle()
+        # drawings fail: at a computer the next tries come after 5 s, then 30 s. (After the third failure in a row nothing is drawn by itself any more: see hangs)
+        n = next(x for x in (a, b) if x != f.info()["shown"]); f.test(16, 1, 2); t = time.time(); tries = f.info()["panel"]["count"]; f.show(n)
+        while f.info()["panel"]["count"] == tries and time.time() - t < 60: time.sleep(0.2)
+        time.sleep(1); i = f.info(); check(not i["busy"] and i["pending"] == n and not i["panel"]["ok"], "the panel has reported an error, the next try is still to come")
+        x = f.goes(1000, takes=20); check(x.end == "asleep" and x.draws <= 1 and x.ms < 40000 and x.wants in range(840, 3601), "one more try at most, then the timer: " + told([x]))
+        i = f.wait_idle(700); check(i["shown"] and i["panel"]["ok"], "drawn in the next waking period, when the panel works again")
+
+
+def limit():
+    """a waking period that does not end: the watchdog that runs on its own clock ends it. Here after 30 s, see twelve (P-A)"""
+    with Frame() as f:
+        for k in ("bars", "check"): f.add(pattern(k), "limit " + k)
+        f.wait_idle(); f.test(29, 30000, 0)
+        for how, what in ((1, "the program goes on and on"), (2, "the program stands still, and the other watchdogs with it")):
+            h = f.series(TIMER, 6, 1, 45, before=(30, how, 1)); i = f.info()
+            check(h[0].end == "cut off" and 27000 < h[0].ms < 33500 and h[1].reset == "last" and h[1].end == "asleep" and h[1].ms < 1500 and h[1].draws == 0, "%s: %s" % (what, told(h)))
+            check(i["crashes"] == 0 and not i["safe_mode"], "then everything is in order"); f.set_time(); f.wait_idle()
 
 
 # ---- long ones ----
@@ -610,8 +693,8 @@ def hangs():
     """a panel that hangs at every drawing: after the third one nothing is drawn by itself any more, until a drawing succeeds (S3)"""
     with Frame() as f:
         a, b = f.add(pattern("bars"), "hang 1"), f.add(pattern("check"), "hang 2"); f.show(a); f.wait_idle(); f.settings(interval=3600)
-        f.test(20, 99); h = f.series(TIMER, 5, 6, takes=3 * 85 + 6 * 6)
-        log(h); check([x[2] for x in h] == [1, 0, 1, 0, 1, 0, 0] and all(x[1] < 80000 for x in h), "three drawings that the watch had to end, never two in one waking period, then none any more")
+        h = f.series(TIMER, 5, 6, 3 * 85 + 6 * 6, before=(20, 99))
+        check([x.draws for x in h] == [1, 0, 1, 0, 1, 0, 0] and all(x.ms < 80000 for x in h), "three drawings that the watch had to end, never two in one waking period, then none any more")
         i = f.info(); check(i["stuck"] == 3 and not i["busy"] and i["pending"] == 0, "it says that the panel has not answered three times, and nothing is waiting to be drawn")
         time.sleep(20); i = f.info(); check(not i["busy"] and not i["safe_mode"] and i["store"] == "ok", "with a computer it does not try by itself either, and answers everything")
         f.test(20, 0); f.show(b); i = f.wait_idle(); check(i["shown"] == b and i["stuck"] == 0, "a command draws once; that works again, and the count is over")
@@ -621,20 +704,69 @@ def endless():
     """somebody presses the button again and again: after ten minutes the frame sleeps all the same (A2)"""
     with Frame() as f:
         for k in ("bars", "check", "bars"): f.add(pattern(k), "endless " + k)
-        f.wait_idle(); f.test(26, 1700, 300, 3600); h = f.series(BUTTON, 5, 0, takes=690)
-        check(h[0][3] and h[0][2] > 9 and 590000 < h[0][1] < 680000, "asleep after %.0f s, %d refreshes meanwhile" % (h[0][1] / 1000, h[0][2]))
+        x, = f.series(BUTTON, 5, 0, 690, before=(26, 1700, 300, 3600))
+        check(x.end == "asleep" and x.draws > 9 and 590000 < x.ms < 700000, "asleep after %.0f s, %d refreshes meanwhile" % (x.ms / 1000, x.draws))
+
+
+def twelve():
+    """as limit, but with the twelve minutes that it is in the release (P-A)"""
+    with Frame() as f:
+        f.add(pattern("bars"), "twelve"); h = f.series(TIMER, 6, 1, 740, before=(30, 1, 1))
+        check(h[0].end == "cut off" and 670000 < h[0].ms < 770000 and h[1].reset == "last" and h[1].end == "asleep" and h[1].ms < 1500, "ended after %.0f s, then asleep" % (h[0].ms / 1000))
+
+
+def resort():
+    """neither timer nor button can be switched on for the wake-up: one restart, then deep sleep all the same, with the watchdog as the alarm clock. Here every 5 s instead of every minute.
+    What was planned comes, and holding the button is the way out"""
+    with Frame() as f:
+        for k in ("bars", "check", "bars"): f.add(pattern(k), "resort " + k)
+        f.show(f.mine[0]); f.wait_idle(); f.settings(shuffle=0)
+        def dark(comeback, more, takes, finger=0):
+            f.test(21, 99, 99); f.test(29, 0, 5000); f.test(31, finger, 7000 if finger else 0); h = f.series(TIMER, comeback, more, takes); f.test(21, 0, 0); f.test(29, 0, 0)
+            check(h[0].end == "cut off" and h[0].draws == 1 and h[1].reset == "crash" and h[1].draws == 0 and h[2].reset == "last", "one restart, and a light sleep that the watchdog ends: " + told(h[:2]))
+            return h[2:]
+        h = dark(13, 7, 80); quiet = [x for x in h if not x.draws]
+        check(all(x.reset == "last" and x.end == "asleep, but not in order" for x in h) and len(quiet) > 3 and all(x.ms < 200 for x in quiet), "from then on deep sleep, the watchdog wakes it, and it sleeps again within moments: " + told(quiet))
+        check(len(quiet) < len(h) and h[0].draws == 0, "every 13 s a picture change is planned: it comes with the next look at the clock, %d of them" % (len(h) - len(quiet)))
+        i = f.restart(); check(i["crashes"] == 0 and not i["safe_mode"], "back to normal"); f.wait_idle()
+        h = dark(40, 5, 80, finger=5); held = [x for x in h if x.why == "button"]
+        check(len(held) == 1 and held[0].draws == 1 and held[0].ms > 7000, "a finger that holds the button is noticed when the watchdog wakes it next: the next picture: " + told(h))
+        f.restart(); f.wait_idle(); h = f.series(TIMER, 13, 1, 60, before=(21, 99, 0)); f.test(21, 0, 0)
+        check(h[1].end == "asleep", "with the timer alone broken the button is enough: " + told(h))
+
+
+def notice():
+    """a photo that can never be read again: the round stays open for it, by the timer, by the button, for days. A page says so, once. Deleting it, or a new order, is the end of that (Q2)"""
+    with Frame() as f:
+        check(not f.before, "frame is empty")
+        f.settings(shuffle=0, interval=3600); a, b, c = (f.add(pattern(k), "notice " + k) for k in ("bars", "check", "bars")); f.show(a); f.wait_idle(); f.step(1); f.wait_idle()
+        f.test(32, 900); h = f.series(TIMER, 6, 5, 6 * 9 + 25, before=(23, 2, FOR_GOOD)); i = f.wait_idle()      # each sleep counts as 15 minutes more
+        check([x.draws for x in h] == [0, 0, 1, 0, 0, 0] and all(x.end == "asleep" and x.ms < 3000 for x in h if not x.draws), "six times in a row by the timer: nothing, nothing, the page, nothing: " + told(h))
+        check(i["shown"] == NOTICE and i["blocked"] == c and i["unreadable"] == 1 and i["round"] == [2, 3], "the frame says which photo it is; the round is still open")
+        n = i["panel"]["count"]; h = f.series(BUTTON, 6, 0, 8); f.step(1); time.sleep(5); i = f.wait_idle()
+        check(h[0].draws == 0 and i["shown"] == NOTICE and i["blocked"] == c, "asked for by the button and by the page: no other photo instead, and the page is there already")
+        f.test(32, 0); f.set_time(); f.test(23, 0, 0); f.step(1); time.sleep(1); i = f.wait_idle(); check(i["shown"] == c and i["round"] == [3, 3] and not i["blocked"], "it can be read again: now it is drawn")
+        f.step(1); time.sleep(1); f.wait_idle(); f.test(23, 1, FOR_GOOD); f.step(1); time.sleep(1); i = f.wait_idle(); check(i["shown"] == c and i["round"] == [2, 3] and i["blocked"] == b, "photo 2 cannot be read, but photo 3 is still to come: that one first, and photo 2 keeps the round open")
+        f.step(1); time.sleep(5); i = f.wait_idle(); check(i["shown"] == NOTICE and i["blocked"] == b, "asked for the next one: the page, not photo 1 again")
+        refuses(f, 6, 0x30, struct.pack("<I", b), "deleted, but its place cannot be read either, so the frame cannot say that it is blank: that is"); f.mine.remove(b); t = time.time()
+        while not f.info()["busy"] and time.time() - t < 10: time.sleep(0.2)
+        check(f.info()["busy"], "a drawing begins at once (%.1f s), without the pause that was for the photo" % (time.time() - t))
+        i = f.wait_idle(120); check(b not in [x["id"] for x in f.list()] and i["shown"] == a and not i["blocked"] and i["round"] == [1, 2], "it is off the list all the same: the round is over, the next one begins")
+        f.test(23, 0, 0); f.restart(); t = time.time()
+        while f.info()["erasing"] and time.time() - t < 60: time.sleep(1)
+        check(not f.info()["erasing"], "its place is erased as soon as that works again")
 
 
 def damaged():
-    """real wrong bits in the flash chip: in one copy of the list of photos, in a header, in a picture, in the settings, and last in both copies of the list (S2, S4, S5, S8)"""
+    """real damage in the flash chip, wrong bits and blank sectors: in the lists of photos, a header, a picture, the settings (S2, S4, S5, S8, Q1, Q5)"""
     with Frame() as f:
         check(not f.before, "frame is empty")
         f.settings(shuffle=0, interval=3600, name="Damaged"); d = [pattern(k) for k in ("bars", "check", "bars", "check")]
         ids = [f.add(x, "damaged %d" % k, tx=k + 1, added=1000 + k) for k, x in enumerate(d)]; f.wait_idle(); want = f.list()
         again = lambda k: struct.unpack("<II", f.request(0x12, struct.pack("<HII", k + 1, zlib.crc32(d[k]), 1000 + k)))[0]       # an upload whose answer got lost, asked for once more
-        for which in (1, 2):
+        for which, what in ((1, "a wrong bit in the first copy"), (2, "a wrong bit in the second copy"), (6, "the first copy blank"), (7, "the second copy blank")):
             f.test(24, which, 0); time.sleep(1.5); i = f.again()
-            check(i["store"] == "ok" and not i["lost"] and f.list() == want and all(f.read(n) == x for n, x in zip(ids, d)), "a wrong bit in copy %d of the list: all photos there" % which); f.wait_idle()
+            check(i["store"] == "ok" and not i["lost"] and f.list() == want and all(f.read(n) == x for n, x in zip(ids, d)), "list of photos, %s: all photos there" % what); f.wait_idle()
 
         f.test(24, 5, 1); f.restart(); f.wait_idle(); l = f.list()
         check([x["id"] for x in l] == ids and l[1]["title"] == "" and l[0] == want[0] and f.info()["damaged"] == 1, "a wrong bit in the header of photo 2: it stays in the list, without its title")
@@ -645,23 +777,31 @@ def damaged():
         for x in more + [ids[1]]: f.delete(x); f.mine.remove(x)
         i = f.info(); check([x["id"] for x in f.list()] == [ids[0], ids[2], ids[3]] and not i["damaged"], "it can be deleted like any other")
 
-        t = time.time(); f.show(ids[0]); f.wait_idle(); f.step(1); f.wait_idle(); f.test(24, 4, 2); f.step(1); time.sleep(3); i = f.info()
-        check(zlib.crc32(f.read(ids[3])) != zlib.crc32(d[3]) and i["shown"] == ids[2] and i["round"] == [2, 3], "a wrong bit in the picture of the last photo of the round: it is not drawn, and no other one instead")
-        h = f.series(TIMER, 5, 4, takes=5 * 8 + 40, waits=True); i = f.wait_idle()
-        check([x[2] for x in h].count(1) >= 1 and i["unreadable"] == 1 and i["shown"] in (ids[0], ids[2]) and len(f.list()) == 3, "after three attempts it is set aside, the round goes on without it, and it stays in the list: %s" % h)
+        f.show(ids[0]); f.wait_idle(); f.step(1); f.wait_idle(); f.test(24, 4, 2); f.step(1); time.sleep(3); i = f.wait_idle(120)
+        check(zlib.crc32(f.read(ids[3])) != zlib.crc32(d[3]) and i["shown"] == NOTICE and i["blocked"] == ids[3] and i["round"] == [2, 3], "a wrong bit in the picture of the last photo of the round: it is not drawn, no other one instead, and a page says so")
+        f.delete(ids[3]); f.mine.remove(ids[3]); i = f.wait_idle(120); check(i["shown"] == ids[0] and not i["blocked"] and i["round"] == [1, 2], "deleted: the next round begins")
 
-        was = {k: f.info()[k] for k in SETTINGS}; same = lambda i: i["settings_ok"] and {k: i[k] for k in SETTINGS} == was
-        f.test(25, 1); time.sleep(1.5); check(same(f.again()), "a wrong bit in the settings: all of them are still right"); f.wait_idle(); f.restart(); check(same(f.info()), "after another restart, too"); f.wait_idle()
-        f.test(25, 2); time.sleep(1.5); i = f.again(); check(not i["settings_ok"] and i["store"] == "ok", "two wrong bits: the frame says that it cannot read them")
-        refuses(f, 6, 0x50, b"interval=7200", "changing settings that nobody can read"); time.sleep(6); check(not f.info()["settings_ok"], "they are not replaced by the usual ones by themselves")
-        f.reset_settings(); i = f.info(); check(i["settings_ok"] and i["name"] == "" and i["photos"] == 3, "\"Reset the settings\" makes new ones, the photos stay")
+        old = {k: f.info()[k] for k in SETTINGS}; same = lambda i: i["settings_ok"] and {k: i[k] for k in SETTINGS} == old
+        for copy in range(3):
+            for bits in (1, 2, 17, 0):
+                f.wait_idle(); f.test(25, copy, bits); time.sleep(1.5); i = f.again()
+                if not same(i): check(False, "copy %d, %d wrong bits (0: blank): %s" % (copy + 1, bits, i))
+        check(True, "one of the three copies of the settings damaged, by 1, 2 or 17 wrong bits, or blank: they are the same as before"); f.restart(); check(same(f.info()), "after another restart, too")
+        for how, bits in (("wrong bits in", 3), ("nothing in", 0)):
+            f.wait_idle(); f.test(25, 0, bits, 1); f.test(25, 1, bits); time.sleep(1.5); i = f.again()
+            check(not i["settings_ok"] and not any(k in i for k in SETTINGS) and i["store"] == "ok", "%s two of them: the frame says that it does not know its settings" % how)
+            refuses(f, 7, 0x50, b"interval=7200", "changing settings that nobody knows"); time.sleep(8); check(not f.info()["settings_ok"], "they are not replaced by the usual ones, nor by the copy that is left")
+            f.reset_settings(); i = f.info(); check(i["settings_ok"] and i["name"] == "" and i["photos"] == 2, "\"Reset the settings\" makes new ones, the photos stay"); f.settings(**old)
 
-        f.wait_idle(); f.test(24, 3, 0); time.sleep(1.5); i = f.again()
-        check(i["store"] == "error" and i["lost"], "wrong bits in both copies of the list: the frame says that the list is lost, and does not go back to an older one")
-        refuses(f, 10, 0x20, b"\0\0", "the list"); refuses(f, 10, 0x10, struct.pack("<IIIIBBB", 30000, 0, 0, 0, 0, 0, 0), "a new photo")
-        f.restart(); check(f.info()["lost"], "the same after a restart")
-        f.clear(); f.mine.clear(); i = f.info(); check(i["store"] == "ok" and not i["lost"] and i["photos"] == 0 and i["erasing"], "\"Delete all\" begins a new list; %d places left to erase" % i["erasing"])
-        n = f.add(d[0], "after it"); check(n > max(more) and f.read(n) == d[0], "photos can be sent again, and no number is used twice"); f.wait_idle()
+        # last: both copies of the newest list, with wrong bits, and then blank, right after something has been deleted
+        for what, which in (("wrong bits in", 3), ("nothing in", 8)):
+            here = [x["id"] for x in f.list()]; gone = f.add(os.urandom(30000), "deleted"); f.wait_idle(); f.delete(gone); f.mine.remove(gone); f.wait_idle()
+            f.test(24, which, 0); time.sleep(1.5); i = f.again()
+            check(i["store"] == "error" and i["lost"], "%s both copies of the list: the frame says that it is lost, and does not go back to an older one, with the photo in it that was deleted" % what)
+            refuses(f, 10, 0x20, b"\0\0", "the list"); refuses(f, 10, 0x10, struct.pack("<IIIIBBB", 30000, 0, 0, 0, 0, 0, 0), "a new photo")
+            f.restart(); check(f.info()["lost"], "the same after a restart")
+            f.clear(); f.mine.clear(); i = f.info(); check(i["store"] == "ok" and not i["lost"] and i["photos"] == 0 and i["erasing"], "\"Delete all\" begins a new list; %d places left to erase" % i["erasing"])
+            n = f.add(d[0], "after it"); check(n not in here + more + ids and f.read(n) == d[0], "photos can be sent again, and no number is used twice"); f.wait_idle()
 
 
 def shortwakes():
@@ -675,8 +815,8 @@ def shortwakes():
         for k, m in enumerate(marks): d = bytearray(os.urandom(30000)); d[20000:20064] = m; f.add(bytes(d), "short %d" % k)
         f.wait_idle(); f.test(22, 700); f.clear(); f.mine.clear(); i = f.wait_idle()
         check(i["photos"] == 0 and i["erasing"] == 12, "deleted; for this test the computer's presence does not help: %d places left to erase" % i["erasing"])
-        h = f.series(TIMER, 5, 5, takes=6 * 8); i = f.info()
-        check(i["erasing"] == 0 and all(x[1] < 3000 for x in h), "all erased in %d waking periods of %s ms" % (len(h), "/".join(str(x[1]) for x in h)))
+        h = f.series(TIMER, 5, 5, 6 * 8); i = f.info()
+        check(i["erasing"] == 0 and all(x.ms < 3000 for x in h), "all erased in %d waking periods of %s ms" % (len(h), "/".join(str(x.ms) for x in h)))
         f.test(22, 0); f.restart(); f.wait_idle()
         with tempfile.TemporaryDirectory(prefix="picpak-", dir="/dev/shm" if os.access("/dev/shm", os.W_OK) else None) as private:
             f.ppflash("read", "0x350000", "0xcb0000", os.path.join(private, "area"))
@@ -721,10 +861,10 @@ def rounds():
         def cut():
             """hard reset 6 s after the refresh has begun; the photo comes back by itself"""
             f.step(1); time.sleep(6); i = f.info(); n = i["pending"]; check(i["busy"] and n in name, "reset while photo %s is being drawn" % name.get(n))
-            f.p.s.dtr = False; f.p.s.rts = True; time.sleep(0.1); f.p.s.rts = False; time.sleep(1.5); f.again(); watch("again after the reset")
+            f.usb_reset(); watch("again after the reset")
             check(last == n, "after the start it is drawn again, no other one instead")
         def restart(): f.restart(); usb()
-        f.settings(shuffle=0, interval=3600)              # whatever the owner has chosen: first in order, where a new order begins a new round, then mixed, where it does not
+        f.settings(shuffle=0, interval=3600)              # whatever the owner has chosen: first in order, then mixed. A new order begins a new round, in both cases
         for k in range(4): new(k)
         time.sleep(0.5); i = f.info()
         if i["shown"] in name or i["pending"]: watch("first")
@@ -737,7 +877,13 @@ def rounds():
         if order[0] == last: seen.add(last)                                       # it is on the screen already: that was its turn
         f.settings(shuffle=1, interval=3600); story.append("mixed:")
         for how in (skip, cut, timer, finger, restart): how()
-        while not {x["id"] for x in f.list()} <= seen: usb()
+        order = [x["id"] for x in f.list()]; order = order[2:] + order[:2]; f.reorder(order); seen.clear(); story.append("| new order while mixed")
+        if order[0] == last: seen.add(last)
+        for n in order[len(seen):]:
+            usb()
+            if last != n: check(False, "%s should have come: %s" % (name[n], " ".join(story)))
+        check(seen == set(order), "a new order while mixed: the round began anew, in that order")
+        for k in range(len(order)): usb()
         check(full >= 2, "%d pictures over %d turns of the round, none twice in a round: %s" % (sum("(" in s for s in story), full, " ".join(story)))
         i = f.info(); log("changes of the list of photos so far (each writes two of its sectors in turn):", i["records"])
 
@@ -792,14 +938,14 @@ def full():
 
 
 def keep():
-    """photos and settings survive an update through the page (needs Playwright, see docs/DEVELOPER.md)"""
+    """photos and settings survive an update through the photo page (needs Playwright, see docs/DEVELOPER.md). It offers one only if the frame has another build: the bench program"""
     with Frame() as f:
         old = f.info()
         d = {f.add(x, "keep %d" % k): x for k, x in enumerate([os.urandom(30000) for _ in range(5)])}
         new = dict(interval=14400, daily_at=615, shuffle=1, battery_mark=0, name="Keep me")
         f.settings(**new); order = [x["id"] for x in f.list()][::-1]; f.reorder(order); f.wait_idle(); f.p.close()
         r = subprocess.run(["node", os.path.join(ROOT, "web/test/browser/device.mjs"), "update"], capture_output=True, text=True)
-        print(r.stdout, end=""); check(r.returncode == 0, "update through the page")
+        print(r.stdout, end=""); check(r.returncode == 0, "update through the photo page")
         i = f.again()
         check(i["partition"] != old["partition"], "build %s in %s before, now build %s in %s" % (old["build"], old["partition"], i["build"], i["partition"]))
         check([x["id"] for x in f.list()] == order and all(f.read(k) == x for k, x in d.items()), "all photos and their order are unchanged, byte for byte")
@@ -826,9 +972,8 @@ def tick(p):
 def drift():
     """how well does the clock keep time in deep sleep? Two sleeps of five minutes, the first one with the frame warm from work.
 
-    The chip measures its slow oscillator once after every wake-up. That one measurement scatters by 0.05 % (standard deviation,
-    docs/evidence/fix1/device-drift-oscillator.txt), and after a long time awake the frame first cools down. The first sleep may
-    therefore be off by more; one was, by 0.7 s (device-drift-first-try-failed.txt)."""
+    The chip measures its slow oscillator once after every wake-up. That one measurement scatters by 0.05 % (standard deviation
+    of 30 wake-ups), and after a long time awake the frame first cools down. The first sleep may therefore be off by more; one was, by 0.7 s."""
     with Frame() as f:
         check(f.info()["photos"] == 0, "no photos on the frame, so nothing is drawn")
         f.set_time(); a = tick(f); time.sleep(20); b = tick(f)
@@ -849,7 +994,8 @@ def drift():
             if warm: check(z["wakes"] - w == 2, "timer fired early after a restart, slept on until the planned time")
 
 
-ANY, BENCH, LONG = (storage, schedule, panel, offscreen), (failures, doubts, gate, miss, arming, wake, cable, lowbatt, stuck, crash, sleep), (rounds, erased, full, keep, page, drift, hangs, endless, damaged, shortwakes)
+ANY, BENCH = (storage, schedule, panel, offscreen, loader), (failures, doubts, gate, miss, arming, gone, limit, wake, cable, lowbatt, stuck, crash, sleep)
+LONG = (rounds, erased, full, keep, page, drift, hangs, endless, damaged, shortwakes, notice, resort, twelve)
 def main():
     parts = {g.__name__: g for g in (release,) + ANY + BENCH + LONG}
     if any(x not in parts for x in sys.argv[1:]): sys.exit(__doc__)

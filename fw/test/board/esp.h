@@ -115,6 +115,7 @@ esp_err_t esp_ota_mark_app_valid_cancel_rollback(void);
 esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void);
 esp_err_t esp_flash_read(esp_flash_t *chip, void *buf, uint32_t at, uint32_t n);
 esp_err_t esp_flash_write(esp_flash_t *chip, const void *buf, uint32_t at, uint32_t n);
+esp_err_t esp_flash_erase_region(esp_flash_t *chip, uint32_t at, uint32_t n);
 // ---- pins ----
 typedef int gpio_num_t;
 typedef enum { GPIO_MODE_DISABLE, GPIO_MODE_INPUT, GPIO_MODE_OUTPUT, GPIO_MODE_INPUT_OUTPUT } gpio_mode_t;
@@ -208,6 +209,7 @@ void esp_rom_delay_us(uint32_t us);
 uint64_t rtc_time_get(void);
 uint64_t rtc_cntl_ll_get_rtc_time(void);
 uint64_t rtc_time_slowclk_to_us(uint64_t ticks, uint32_t cal);
+uint64_t rtc_time_us_to_slowclk(uint64_t us, uint32_t cal);
 #define RTC_CAL_RTC_MUX 0
 uint32_t rtc_clk_cal(int src, uint32_t cycles);
 uint32_t esp_clk_slowclk_cal_get(void);
@@ -223,3 +225,19 @@ esp_err_t esp_light_sleep_start(void);
 void esp_deep_sleep_start(void) __attribute__((noreturn));
 void esp_default_wake_deep_sleep(void);
 void esp_set_deep_sleep_wake_stub(void (*f)(void));
+// ---- the watchdog that runs on the slow clock ----
+typedef enum { WDT_MWDT0, WDT_MWDT1, WDT_RWDT } wdt_inst_t;
+typedef enum { WDT_STAGE0, WDT_STAGE1, WDT_STAGE2, WDT_STAGE3 } wdt_stage_t;
+typedef enum { WDT_STAGE_ACTION_OFF, WDT_STAGE_ACTION_INT, WDT_STAGE_ACTION_RESET_CPU, WDT_STAGE_ACTION_RESET_SYSTEM, WDT_STAGE_ACTION_RESET_RTC } wdt_stage_action_t;
+typedef struct { int on_chip; } rwdt_dev_t;
+extern rwdt_dev_t RWDT_ON_CHIP;
+typedef struct { wdt_inst_t inst; rwdt_dev_t *rwdt_dev; } wdt_hal_context_t;
+#define RWDT_HAL_CONTEXT_DEFAULT() { .inst = WDT_RWDT, .rwdt_dev = &RWDT_ON_CHIP }
+void wdt_hal_init(wdt_hal_context_t *w, wdt_inst_t inst, uint32_t prescaler, bool interrupt);
+void wdt_hal_config_stage(wdt_hal_context_t *w, wdt_stage_t stage, uint32_t ticks, wdt_stage_action_t what);
+void wdt_hal_write_protect_disable(wdt_hal_context_t *w);
+void wdt_hal_write_protect_enable(wdt_hal_context_t *w);
+void wdt_hal_enable(wdt_hal_context_t *w);
+void wdt_hal_disable(wdt_hal_context_t *w);
+void wdt_hal_feed(wdt_hal_context_t *w);
+void rwdt_ll_set_pause_in_sleep_en(rwdt_dev_t *hw, bool on);

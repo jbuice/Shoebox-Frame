@@ -1,7 +1,7 @@
 # 2026-12-23T08:30Z commit 7a92d2f: state of the test unit at the end of fix round 2
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
 {
- "mac": "AA:BB:CC:DD:EE:FF",
+ "mac": "90:64:9B:xx:xx:xx",
  "kind": "ours",
  "layout": "stock",
  "records": [
@@ -19,8 +19,8 @@ MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
   }
  ],
  "receipt": {
-  "mac": "AA:BB:CC:DD:EE:FF",
-  "sha256": "1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2",
+  "mac": "90:64:9B:xx:xx:xx",
+  "sha256": "1d7ce718...",
   "size": 16777216,
   "original": "V1.1.21",
   "installed": "1.2.0",
@@ -34,7 +34,7 @@ info done, 0.6 s
  "proto": 1,
  "fw": "1.2.0",
  "build": "e48b8290e",
- "mac": "AA:BB:CC:DD:EE:FF",
+ "mac": "90:64:9B:xx:xx:xx",
  "width": 400,
  "height": 300,
  "frame_bytes": 30000,
@@ -107,11 +107,11 @@ info done, 0.6 s
 }
 # program and backups
 1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c  fw/prebuilt/picpak_family.bin
-1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2  backups/AABBCCDDEEFF/stock_backup_1.bin
-1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2  backups/AABBCCDDEEFF/stock_backup_2.bin
+1d7ce718...  backups/90649Bxxxxxx/stock_backup_1.bin
+1d7ce718...  backups/90649Bxxxxxx/stock_backup_2.bin
 total 36468
--rw-rw-r-- 1 jbuice jbuice      908 Dec 22 22:18 progress.log
--rw-rw-r-- 1 jbuice jbuice  3774934 Dec 22 22:18 read.log
--r--r--r-- 1 jbuice jbuice      170 Dec 22 22:18 SHA256SUMS
--r--r--r-- 1 jbuice jbuice 16777216 Dec 22 22:11 stock_backup_1.bin
--r--r--r-- 1 jbuice jbuice 16777216 Dec 22 22:18 stock_backup_2.bin
+-rw-rw-r-- 1 user user      908 Dec 22 22:18 progress.log
+-rw-rw-r-- 1 user user  3774934 Dec 22 22:18 read.log
+-r--r--r-- 1 user user      170 Dec 22 22:18 SHA256SUMS
+-r--r--r-- 1 user user 16777216 Dec 22 22:11 stock_backup_1.bin
+-r--r--r-- 1 user user 16777216 Dec 22 22:18 stock_backup_2.bin

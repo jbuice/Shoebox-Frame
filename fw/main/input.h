@@ -8,8 +8,8 @@
 
 typedef enum { BTN_NONE = 0, BTN_SHORT, BTN_LONG, BTN_VERY_LONG } button_event_t;
 
-// false = out of memory. Measures the battery if the button is up. was_stuck: as input_button_stuck said before the sleep
-bool input_init(bool woke_by_button, bool was_stuck);
+// false = out of memory. Measures the battery if the button is up. was_stuck: as input_button_stuck said before the sleep. for_a_minute: see BTN_MINUTE_MS
+bool input_init(bool woke_by_button, bool was_stuck, bool for_a_minute);
 int input_battery_now(void);                 // a fresh measurement, -1 = not possible (button down, or it failed three times)
 button_event_t input_get(TickType_t wait);
 bool input_button_down(void);                // false also when it is stuck
