@@ -56,6 +56,10 @@ settings and time zone back and compare all of it, every byte of the photos incl
 from the photo area is kept in a folder that only this account can read, in memory if the computer has `/dev/shm` and on the disk if not, and is removed at the end, also after a failure. (Not if
 the test program is killed: then look for `picpak-*` there.) `ppflash.mjs ... --cut ADDRESS:PART` resets the frame in the middle of a write, on purpose.
 
+**To repeat the update from 1.2.0** (step 3 of `frame_back.sh`) the frame has to run 1.2.0 again. `ppflash.mjs update --app` does not bring it there: 1.2.0 cannot read the photo list of 1.3.0, so it does not prove itself, and
+the frame goes back to 1.3.0 by itself, as it should. With an **empty** frame, and `git show 4a006b4:fw/prebuilt/picpak_family.bin > 1.2.0.bin`:
+`ppflash.mjs restore-stock backups/.../stock_backup_1.bin --stay`, then `ppflash.mjs install backups/.../stock_backup_1.bin --app 1.2.0.bin`.
+
 Build the firmware before the page: the page contains `fw/prebuilt/` and refuses files that do not match the manifest.
 
 **Pinned:** ESP-IDF v5.5.7 by commit and its compiler esp-14.4.0_20261030 (`fw/build.sh` checks both); Rust 1.100.1

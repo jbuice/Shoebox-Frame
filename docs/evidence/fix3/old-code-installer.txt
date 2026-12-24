@@ -1,0 +1,32 @@
+commit cb4f887, 2026-12-24 04:30 UTC, no hardware
+$ bash tests/on_old_code.sh installer
+== installer
+B3 first installation, cut at any moment \(original in half 0
+   old code fails: power lost: erase at 0x50000: PicPakV9.9.1 starts
+   new code passes
+B3 first installation, cut at any moment \(original in half 1
+   old code fails: power lost: erase at 0x1d0000: picpak_family1 starts
+   new code passes
+B3 first installation, cut at any moment: something
+   old code fails: power lost: erase at 0x8000: nothing starts any more
+   new code passes
+B3 update that brings another loader
+   old code fails: power lost: erase at 0x0: nothing starts any more
+   new code passes
+B3 a version that does not prove itself
+   old code fails: failed first installation + actual - expected + 'picpak_family' - 'PicPak
+   new code passes
+B3 going back, cut at any moment: after an update
+   old code fails: power lost: erase at 0x100000: loader or partition table touched
+   new code passes
+B1 going back only with the right copy
+   old code fails: Missing expected rejection.
+   new code passes
+B1 no installation without a fitting copy
+   old code fails: Missing expected rejection.
+   new code passes
+B2 another frame on the same connection
+   old code fails: Missing expected rejection.
+   new code passes
+AS EXPECTED: the tests catch the old code
+exit code 0

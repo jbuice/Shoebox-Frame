@@ -1,0 +1,11 @@
+commit cb4f887, 2026-12-24 04:37 UTC, no hardware
+$ broken
+command 5 of updates failed before its work: the step was repeated, and the owner got everything back
+INTERRUPTED WRITES ON A SIMULATED CHIP, no hardware: PASSED (broken_updates_5:before)
+command 9 of updates failed after its work: the step was repeated, and the owner got everything back
+INTERRUPTED WRITES ON A SIMULATED CHIP, no hardware: PASSED (broken_updates_9:after)
+command 3 of original failed before its work: the step was repeated, and the owner got everything back
+INTERRUPTED WRITES ON A SIMULATED CHIP, no hardware: PASSED (broken_original_3:before)
+command 8 of original failed after its work: the step was repeated, and the owner got everything back
+INTERRUPTED WRITES ON A SIMULATED CHIP, no hardware: PASSED (broken_original_8:after)
+exit code 0

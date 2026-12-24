@@ -1,0 +1,17 @@
+commit cb4f887, 2026-12-24 04:30 UTC, no hardware
+$ bash tests/on_old_code.sh firmware
+== firmware
+B4 a failed read while mounting must not make photos look free
+   old code fails: Assertion `s.count == 0 && s.slots == 0' failed.
+   new code passes
+B4 a disturbed read (wrong data, no error) while mounting
+   old code fails: Assertion `s.count == 5 && st_id_at(&s, 0) == id[3]' failed.
+   new code passes
+B4 a flash error during normal work
+   old code fails: Assertion `left == 0 || left == 5' failed.
+   new code passes
+M6 deleting erases the picture
+   old code fails: Assertion `!traces(2) && traces(1) && traces(3)' failed.
+   new code passes
+AS EXPECTED: the tests catch the old code
+exit code 0

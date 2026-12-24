@@ -1,7 +1,7 @@
 # Report
 
-State of 2026-12-24, after fix round 3. Firmware 1.3.0, build `@@BUILD@@`, program SHA-256 `@@APPSHA@@`.
-Page `web/picpak.html`, SHA-256 `@@PAGESHA@@`. What became of each finding of the third review: `FIX3_REPORT.md`; of the
+State of 2026-12-24, after fix round 3. Firmware 1.3.0, build `2fb687f68`, program SHA-256 `15de023385a25196e2c8f0cee20c8bc7ba56dd173dc32771c4ed7b6d215a6ed2`.
+Page `web/picpak.html`, SHA-256 `32928d9f1bcd914d648942a71d47f34472fd01005e57fc9b058bb7d4373a193d`. What became of each finding of the third review: `FIX3_REPORT.md`; of the
 second: `FIX2_REPORT.md`; of the first: `FIX1_REPORT.md`.
 
 > **What has run where.** The test frame, AA:BB:CC:DD:EE:FF, was away on 2026-12-23 from 13:26 to 19:44 UTC. Most of version 1.3.0 was written and tested without it: the whole program on a simulated board, its parts on simulated memory, the
@@ -21,16 +21,16 @@ The page in Chrome on Windows was tried by the owner, with version 1.2.0: "The p
 ## What was tested for version 1.3.0, without a frame
 | What | How | Result | Evidence |
 |---|---|---|---|
-| **The whole program** on a simulated board: its own `main.c`, panel driver, photo memory, settings, guard, clock and sleep code, with a simulated chip, flash, panel, battery, button and computer | @@STORIES@@ stories of hours to days each, with hangs, crashes at any moment, an empty battery, cables, wrong bits and people who go on pressing | awake time, drawings, order of the photos and what is left in the flash are as described here | `board-stories.txt` |
+| **The whole program** on a simulated board: its own `main.c`, panel driver, photo memory, settings, guard, clock and sleep code, with a simulated chip, flash, panel, battery, button and computer | 37 stories of hours to days each, with hangs, crashes at any moment, an empty battery, cables, wrong bits and people who go on pressing | awake time, drawings, order of the photos and what is left in the flash are as described here | `board-stories.txt` |
 | The same with **random lives** | @@LIVES@@ random sequences of everything above, several faults at once; an observer of its own checks the rules after every step (no photo twice in a round, none left out, nothing deleted that comes back, no waking period beyond its limit) | no rule broken | `board-chance.txt` |
 | **The tests for the real frame**, all that `tests/frame_back.sh` will run, tried without it | the parts of `tests/device.py` and the page's photo test on the simulated board; everything that writes programs (read, update, round trip, first installation and update cut off) on a simulated chip with the loader's rules; your photos and settings saved from 1.2.0, taken away and put back on 1.3.0 | passed; times and currents of a simulation mean nothing | `simulated-device-*.txt`, `page-on-board-1.txt`, `page-on-chip.txt`, `interrupted-on-chip-*.txt`, `owner-on-board.txt` |
 | **The page with the real program**: page in Chromium, firmware on the simulated board | a frame without any trouble, asked all the time; sending, showing, deleting, settings; the list damaged, settings damaged, a picture damaged, the cable pulled at several moments; a flash chip that is as slow as data sheets allow at most | what the page says is what is in the flash, and it never reports a problem that is none | `page-on-board-*.txt` |
 | **Update 1.2.0 → 1.3.0 → restart** on the simulated board | the memory that 1.2.0 leaves behind, in the middle of a round and of erasing | photos, order, settings and round go on; the erasing is finished | `migration.txt` |
 | **Photo memory** | every step of adding, deleting, reordering, clearing and drawing with a power cut before, in and after it; one copy or both of the newest list destroyed; places that lie or fail for a while or for good; worn sectors; both together. Afterwards a search of the raw memory for bytes of deleted photos | `test_store3`, `test_faults`, `test_store` | `host-tests.txt` |
-| **Rounds** | @@ROUNDS@@ | no repeat and none left out, except a photo whose power went between the end of its drawing and its record | `host-tests.txt` |
-| **Settings and the trial of a new version** | @@SETTINGS@@ | never confirmed with wrong settings, never replaced without a command | `host-tests.txt` |
+| **Rounds** | 10 random lives with 19,013 drawings in 2,617 rounds, 7,863 uploads, 6,325 deletions and 1,796 new orders (13,368 of these changes while a photo was being drawn), 5,660 starts, 3,070 power cuts, 929 failures of the panel, 707 crashes, 1,160 reading faults and 1,124 damaged copies of the list; and each special case by itself | no repeat and none left out, except where the power went between the end of a drawing and its record, and where nothing that was due could be read ("Known limits") | `host-tests.txt` |
+| **Settings and the trial of a new version** | on frames with 14 different pasts: a fault at every single access during a trial (276,819 trials), the power cut at 70,955 moments, one wrong bit 68,424 times for a while and 110,125 times for good; and 210,000 savings in 1,050 random histories in which 1.2 and 1.3 write in turn, 25,958 of them cut off | never confirmed with wrong settings, never replaced without a command, nothing lost | `host-tests.txt` |
 | **Installer** | cut off at every small write and at sampled moments of long ones, with all kinds of damaged start records and notes, on a simulated flash with a simplified loader, page and command line. That loader was compared with ESP-IDF's own functions on 106,276 states of the start records | always the program that has been proven to work, or nothing changed | `page-unit-tests.txt` |
-| **Page** | @@PAGEUNIT@@ unit tests; browser tests with simulated frames: installer, frames that change places, lose requests, are slow, damaged or full, 60 photos of 12 megapixels | no success is reported while the frame has a problem; no connection to the internet was tried | `page-unit-tests.txt`, `page-browser-tests.txt` |
+| **Page** | 219 unit tests; 85 browser tests with simulated frames: installer, frames that change places, lose requests, are slow, damaged or full, 60 photos of 12 megapixels, random jobs on two frames | no success is reported while the frame has a problem; no connection to the internet was tried | `page-unit-tests.txt`, `page-browser-tests.txt` |
 | **The reviewer's own probes** | the same scripts as in the review, on 1.2.0 and on this version | @@PROBES@@ | `reviewer-probes.txt` |
 | **The new tests on old programs** | every test for a finding, run on 1.2.0 | they fail there | `old-code-*.txt` |
 
@@ -38,7 +38,7 @@ The simulated board runs the real source code, but the chip around it is a model
 inside operations as the simulation knows them.
 
 ## What was tested on the real frame
-With version 1.3.0, on 2026-12-24, all of it on the one test frame. In the last column the names of the logs `device-*.txt`; (bench) = the same source built with fault injection, build `@@BENCH@@`, which is never part of the page.
+With version 1.3.0, on 2026-12-24, all of it on the one test frame. In the last column the names of the logs `device-*.txt`; (bench) = the same source built with fault injection, build `f04c7196d`, which is never part of the page.
 
 | What | Result | Log |
 |---|---|---|
@@ -194,7 +194,7 @@ The plan therefore says for which day it is. A correction of up to six hours, fo
 frame awake, for days if need be, the plan follows the time every minute (story `days`). If the clock was lost and a computer brings the time back, a day that has had its change does not get another one.
 
 ## Privacy
-No WiFi or Bluetooth code is linked: exactly the @@LIBS@@ libraries of a reviewed list are in the program, by its checksum (`fw/libraries.txt`,
+No WiFi or Bluetooth code is linked: exactly the 30 libraries of a reviewed list are in the program, by its checksum (`fw/libraries.txt`,
 `fw/prebuilt/link-audit.json`), and the check refuses an incomplete program file, map or table. The original software, which stays on the frame until the first update, is not covered by this. The page's own
 rules forbid every connection, and the browser tests saw none (the blocked requests in the log are deliberate probes).
 

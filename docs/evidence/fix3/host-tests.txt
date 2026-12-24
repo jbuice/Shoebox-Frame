@@ -1,0 +1,846 @@
+commit cb4f887, 2026-12-24 04:39 UTC, no hardware
+$ bash fw/test/run.sh
+  wear after 240 times upload, empty, restart: slots 20..20 erases
+  wear after 600 uploads: slots 49..52 erases, index 225..226
+store ok
+  1964 power cuts survived
+  2378 power cuts survived
+  the review's probes (1,2,1 - 1,3,1 twice - reorder) and the rules for button, page and info page
+  94 times one of four photos could not be read (every place, both orders, one to three presses, with a restart): it keeps its turn, and nothing comes twice before it
+  unreadable on three separate occasions (1, 5, 15 minutes between the tries): set aside, one try in every round, and back in line as soon as it can be read
+  no photo can be read, or the one that is due gets deleted: the screen stays, nothing is searched for ever
+  a drawing was cut off, and none of those left can be read (one or two of them, both orders, with restarts, presses, another power cut), 72 times: the one of before comes back without a turn, then those
+  a deleted photo, and none of those left can be read (one or two of them, both orders, with restarts, presses, another power cut), 72 times: the one of before comes back without a turn, then those
+  the info page, and the timer, and none of those left can be read (one or two of them, both orders, with restarts, presses, another power cut), 72 times: the one of before comes back without a turn, then those
+  3732 power cuts survived
+  seed 1: 2020 drawings in 281 rounds, 115 by name or again; 847 uploads, 680 deletions, 168 reorders (1466 of these changes while a photo was being drawn), 585 starts, 313 power cuts (6 between the end of a drawing and its record), 125 panel failures, 94 crashes, 143 times at rest because of them; 141 reading faults: 50 pauses, 53 times a round ended without a photo that was given up, 4 times the photo of before came back, 0 times the info page; 94 times one copy of the list damaged, 4 index sectors worn out, 4 times no record could be written
+  1964 power cuts survived
+  seed 2: 1975 drawings in 246 rounds, 92 by name or again; 776 uploads, 612 deletions, 214 reorders (1319 of these changes while a photo was being drawn), 597 starts, 325 power cuts (9 between the end of a drawing and its record), 90 panel failures, 60 crashes, 61 times at rest because of them; 113 reading faults: 55 pauses, 66 times a round ended without a photo that was given up, 3 times the photo of before came back, 6 times the info page; 125 times one copy of the list damaged, 3 index sectors worn out, 2 times no record could be written
+  240 times the first drawing of a new round did not succeed (both orders; panel, power, crash, restart): photos that are added then come first
+  seed 3: 2133 drawings in 284 rounds, 115 by name or again; 880 uploads, 710 deletions, 229 reorders (1597 of these changes while a photo was being drawn), 601 starts, 318 power cuts (11 between the end of a drawing and its record), 113 panel failures, 75 crashes, 87 times at rest because of them; 122 reading faults: 55 pauses, 45 times a round ended without a photo that was given up, 4 times the photo of before came back, 1 times the info page; 98 times one copy of the list damaged, 4 index sectors worn out, 4 times no record could be written
+  48 times the first photo of a new round was deleted while it was being drawn, and others were added: that round has begun, and each one comes once
+  a deleted photo on the screen, a failing panel and a failing record: remembered over restarts until a drawing has succeeded
+  wear: 1600 picture changes erased each of the 16 index sectors 400..400 times and the photos 0 times.
+  One change every hour for 10 years: 21900 erasures per sector (the chip is rated for 100,000)
+  12 photos, all but one or two unreadable: 2 calls at most for one search, each with at most 24 readings of a picture; the last one is found, and none is lost
+rounds ok
+  seed 5: 1839 drawings in 253 rounds, 89 by name or again; 762 uploads, 622 deletions, 154 reorders (1298 of these changes while a photo was being drawn), 604 starts, 319 power cuts (4 between the end of a drawing and its record), 118 panel failures, 90 crashes, 193 times at rest because of them; 104 reading faults: 105 pauses, 57 times a round ended without a photo that was given up, 1 times the photo of before came back, 6 times the info page; 108 times one copy of the list damaged, 2 index sectors worn out, 1 times no record could be written
+  seed 6: 1818 drawings in 255 rounds, 104 by name or again; 760 uploads, 616 deletions, 183 reorders (1252 of these changes while a photo was being drawn), 530 starts, 294 power cuts (5 between the end of a drawing and its record), 59 panel failures, 48 crashes, 30 times at rest because of them; 114 reading faults: 112 pauses, 22 times a round ended without a photo that was given up, 1 times the photo of before came back, 10 times the info page; 104 times one copy of the list damaged, 1 index sectors worn out, 1 times no record could be written
+  seed 7: 1635 drawings in 230 rounds, 88 by name or again; 687 uploads, 562 deletions, 121 reorders (1098 of these changes while a photo was being drawn), 530 starts, 284 power cuts (7 between the end of a drawing and its record), 69 panel failures, 71 crashes, 58 times at rest because of them; 124 reading faults: 96 pauses, 32 times a round ended without a photo that was given up, 1 times the photo of before came back, 12 times the info page; 111 times one copy of the list damaged, 4 index sectors worn out, 4 times no record could be written
+  seed 4: 1911 drawings in 273 rounds, 101 by name or again; 750 uploads, 614 deletions, 182 reorders (1304 of these changes while a photo was being drawn), 564 starts, 293 power cuts (11 between the end of a drawing and its record), 104 panel failures, 82 crashes, 70 times at rest because of them; 119 reading faults: 98 pauses, 80 times a round ended without a photo that was given up, 2 times the photo of before came back, 2 times the info page; 115 times one copy of the list damaged, 3 index sectors worn out, 3 times no record could be written
+  seed 108: 1900 drawings in 260 rounds, 80 by name or again; 769 uploads, 633 deletions, 163 reorders (1281 of these changes while a photo was being drawn), 550 starts, 302 power cuts (11 between the end of a drawing and its record), 92 panel failures, 70 crashes, 59 times at rest because of them; 103 reading faults: 85 pauses, 54 times a round ended without a photo that was given up, 1 times the photo of before came back, 6 times the info page; 122 times one copy of the list damaged, 4 index sectors worn out, 4 times no record could be written
+  seed 8: 1964 drawings in 290 rounds, 96 by name or again; 824 uploads, 636 deletions, 213 reorders (1384 of these changes while a photo was being drawn), 556 starts, 309 power cuts (9 between the end of a drawing and its record), 86 panel failures, 66 crashes, 53 times at rest because of them; 111 reading faults: 84 pauses, 68 times a round ended without a photo that was given up, 4 times the photo of before came back, 6 times the info page; 118 times one copy of the list damaged, 4 index sectors worn out, 4 times no record could be written
+  seed 192: 1818 drawings in 245 rounds, 90 by name or again; 808 uploads, 640 deletions, 169 reorders (1369 of these changes while a photo was being drawn), 543 starts, 313 power cuts (12 between the end of a drawing and its record), 73 panel failures, 51 crashes, 45 times at rest because of them; 109 reading faults: 115 pauses, 28 times a round ended without a photo that was given up, 3 times the photo of before came back, 9 times the info page; 129 times one copy of the list damaged, 3 index sectors worn out, 3 times no record could be written
+  404 photos, all but one or two unreadable: 68 calls at most for one search, each with at most 24 readings of a picture; the last one is found, and none is lost
+rounds ok
+  steps 7 to 13: 763 power cuts, each time done or not done, never lost; 9156 times a damaged sector on top: the same, or noticed as lost (819)
+store, third review ok
+  steps 14 to 20: 746 power cuts, each time done or not done, never lost; 8952 times a damaged sector on top: the same, or noticed as lost (818)
+store, third review ok
+  steps 21 to 27: 1202 power cuts, each time done or not done, never lost; 14424 times a damaged sector on top: the same, or noticed as lost (485)
+store, third review ok
+  steps 0 to 6: 1319 power cuts, each time done or not done, never lost; 15828 times a damaged sector on top: the same, or noticed as lost (951)
+store, third review ok
+  steps 35 to 41: 845 power cuts, each time done or not done, never lost; 10140 times a damaged sector on top: the same, or noticed as lost (406)
+store, third review ok
+  steps 42 to 48: 466 power cuts, each time done or not done, never lost; 5592 times a damaged sector on top: the same, or noticed as lost (406)
+store, third review ok
+  steps 28 to 34: 1401 power cuts, each time done or not done, never lost; 16812 times a damaged sector on top: the same, or noticed as lost (993)
+store, third review ok
+  steps 7 to 13: 16258 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+store, third review ok
+  steps 14 to 20: 16136 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+store, third review ok
+  steps 0 to 6: 18016 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+store, third review ok
+  steps 21 to 27: 21000 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+store, third review ok
+  steps 35 to 41: 15338 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+store, third review ok
+  steps 42 to 48: 14072 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+store, third review ok
+  version 1.0: list, round and screen are taken over; 5949 single wrong bits in the newest record noticed; 1027 power cuts during the change, 5477 times with a damaged sector; 3808 records or erasings that the old version did not finish: no loss, but 0 times, when only the last word was not finished; 4200 power cuts in the new version on top of that: nothing lost, and it opens
+store, third review ok
+  steps 28 to 34: 24656 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+store, third review ok
+  steps 0 to 48: 1176 times one copy damaged: nothing changes. 7056 times both: 4800 times noticed as lost, never an older list. 8575 times both copies of an old record: no false alarm
+store, third review ok
+  the first start after version 1.0 or 1.1, and the header of one photo cannot be read or is wrong, 48 times: 0 times it is not in the list afterwards. 180 times two at once, or it looks blank or all 0. 0 of all these photos were erased, and 0 times something was left of a deleted one
+store, third review ok
+  delete everything, in order: 281 power cuts: not begun or empty for good, everything gets erased, no number is used again
+  delete everything, lost: 281 power cuts: not begun or empty for good, everything gets erased, no number is used again
+  no index: the photos of version 1.0 are listed by their headers, a deleted one is erased. If there has been an index: lost, with photos or without
+store, third review ok
+  delete everything, version 1.0: 281 power cuts: not begun or empty for good, everything gets erased, no number is used again
+  each of the 16 index sectors once, one that cannot be erased, awake all the time or asleep after every step: 2 errors at most, then its pair is out of use and everything goes on
+  delete everything, version 1.1: 281 power cuts: not begun or empty for good, everything gets erased, no number is used again
+  each of the 16 index sectors once, one that is not erased and does not say so, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  version 1.1: list, round and screen are taken over; 5991 single wrong bits in the newest record noticed; 1027 power cuts during the change, 5477 times with a damaged sector; 3808 records or erasings that the old version did not finish: no loss, but 0 times, when only the last word was not finished; 4200 power cuts in the new version on top of that: nothing lost, and it opens
+store, third review ok
+  12 photos deleted, one step each: erased after 19 waking periods, each sector 9 times at most
+  12 photos deleted, one step each, and a record before sleeping: erased after 12 waking periods, each sector 1 times at most
+  12 photos deleted, one of them cannot be erased: erased after 20 waking periods, each sector 7 times at most
+  12 photos deleted, every second one ended by a power cut: erased after 36 waking periods, each sector 17 times at most
+store, third review ok
+  each of the 16 index sectors once, one that cannot be written, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  delete everything, version 1.2: 281 power cuts: not begun or empty for good, everything gets erased, no number is used again
+  each of the 16 index sectors once, one that has a byte that stays 0, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  delete everything, lost, version 1.2: 281 power cuts: not begun or empty for good, everything gets erased, no number is used again
+  version 1.2: list, round and screen are taken over; 12795 single wrong bits in the newest record noticed; 1027 power cuts during the change, 5477 times with a damaged sector; 4031 records or erasings that the old version did not finish: no loss, but 1 times, when only the last word was not finished; 4200 power cuts in the new version on top of that: nothing lost, and it opens
+store, third review ok
+  a sector that fails now and then, and takes a record in between: one error each time, and its pair stays in use
+  delete everything, headers only: 281 power cuts: not begun or empty for good, everything gets erased, no number is used again
+store, third review ok
+  59 times two to eight of them: the same. All of them: no change is possible, and nothing is lost
+  300 uploads whose header was only just complete, "stored" said the frame: 0 of these photos could not be read any more later
+  100 times it could not be programmed once more: "not stored", and so it stayed
+store, third review ok
+  200 uploads were cut off, and 103 times it looked blank there, with cells that are not firm: 0 times a photo that was put there later was lost
+  200 times the erasing of a place that had failed before was cut off, and 123 times it looked blank there, with cells that are not firm: 0 times a photo that was put there later was lost
+  6671 power cuts while a pair is taken out of use: done or not done, never lost
+store, third review ok
+  12 places are to be erased, 12 of them refuse, 0 others are free: the first upload tries to erase 3 and says -1, the second one 3 and -1
+  12 places are to be erased, 4 of them refuse, 0 others are free: the first upload tries to erase 3 and says -1, the second one 2 and 0
+  11 places are to be erased, 11 of them refuse, 1 other is free: the first upload tries to erase 3 and says 0, the second one 3 and -1
+  2 places are to be erased, 2 of them refuse, 0 others are free: the first upload tries to erase 2 and says -2, the second one 0 and -2
+store, third review ok
+  is it stored already? 1872 questions with one unreadable header: always right, or "cannot say" (24 times for a photo that is not there)
+store, third review ok
+  the erasing of one sector reports an error, but it looks blank, and then the power is cut off, 4008 times: 17 times the whole place looked blank, and 0 times it counted as blank in the end with cells that are not firm
+store, third review ok
+  each index sector dead once, its old list stays in it: 100 starts erase 0 times at most, and 1 times after a power failure
+store, third review ok
+  the power fails during an upload, then its place is read wrong at one to four starts: 408 complete photos were taken as soon as they could be read, 3300 that were not complete got erased, 340 were given up at the third start, 739 when their sender came again, 1313 were in the list already, 233 of them only since the frame had said so. 1420 times the frame said that it cannot say, 768 times the place is not used any more, because it was still read wrong at the third start. 30 headers were unfinished in a way that only the third start could decide
+store, third review ok
+  each index sector with a cell that loses its charge after 1 to 6 starts: 100 starts erase 32 sectors at most, 0 of all these in the second half; 64 of 64 times its pair was left out. 198 times such a loss that does not come again at once: no pair is left out
+  such a cell in every pair: 4 pairs are left out. Then a sector of another one takes no records any more: 1 errors, 5 pairs are left out, and 20 changes later the list is whole
+store, third review ok
+  16800 times looked whether a deleted photo may still be on the e-paper: 6003 times yes, and the store says so each time, over restarts too; never without a reason (267 times it had lost count of more than four)
+store, third review ok
+  792 changes whose record could not be read back in one place, 768 of them reported as failed: afterwards the list says what it had said then (0 times the change had been made all the same)
+store, third review ok
+  one sector of a deleted photo cannot be erased: 24 times, nothing of the photo is left, and its place is left alone in the end
+  one sector of a deleted photo is not erased and does not say so: 24 times, nothing of the photo is left, and its place is left alone in the end
+  one sector of a deleted photo cannot be written: 24 times, nothing of the photo is left, and its place is left alone in the end
+  one sector of a deleted photo has a byte that stays 0: 24 times, nothing of the photo is left, and its place is left alone in the end
+store, third review ok
+  neither sector of the next pair can be read for a while, a change, then both can: 1728 times, 1116 of them after a change that did not get in there. The list is whole; 1558 times the pair was left out
+store, third review ok
+  seed 1: 8000 changes, 509 power cuts, 179 errors, 472 times one copy of the list damaged, 11 index sectors worn out, 1596 starts, 11 times the list lost: what was done is done, and nothing else
+store, third review ok
+  the flash does not answer for 1 to 200 readings while photos are deleted, 5448 times: 0 times the remains of one stay in a place that counts as blank. 3 times a pair of the index was left out
+store, third review ok
+  seed 2: 8000 changes, 538 power cuts, 182 errors, 511 times one copy of the list damaged, 8 index sectors worn out, 1650 starts, 6 times the list lost: what was done is done, and nothing else
+store, third review ok
+  one sector of a pair damaged or cut off, a start, then the other one: 4082 times, and the ring has come round to them. Nobody has noticed
+store, third review ok
+  seed 3: 8000 changes, 511 power cuts, 199 errors, 522 times one copy of the list damaged, 11 index sectors worn out, 1560 starts, 8 times the list lost: what was done is done, and nothing else
+store, third review ok
+rules ok
+proto ok
+  seed 4: 8000 changes, 505 power cuts, 188 errors, 532 times one copy of the list damaged, 10 index sectors worn out, 1599 starts, 14 times the list lost: what was done is done, and nothing else
+store, third review ok
+clock ok
+awake: every waking period and every row of retries has an end
+daily: 135198 changes, the clock put right 44802 times (782 times over the moment of a change): one for each day, none twice
+radio check ok: 71 cases
+zone: put back and compared, with and without clock changes; a lost one is noticed, an unknown one is said to be unknown
+owner: saved, emptied, restored after an interruption, forgotten; nothing is deleted that is not safe elsewhere, and a save that was broken off is no copy
+device scripts: all tests passed
+  36 reads of the start-up scan failed one at a time: 0 mounts refused, no photo lost
+  36 reads of the start-up scan disturbed one at a time: 0 mounts refused, no photo lost
+  804 runs with one failing flash access each: nothing lost, nothing half cleared
+  a deleted photo leaves no bytes behind, its neighbours are untouched
+  491 uploads with one failed reading, deleted, restarted: no copy left behind
+  erasing cut off at any sector, header damaged in three ways: erased to the last byte after the restart, or not deleted at all
+  170 headers with a bit that is always read wrong, frame full: nothing erased, nothing overwritten
+  deleting that fails at any step: ids are never used twice
+store faults ok
+the clock was lost, and a computer tells the time: 73920 times this day had had its change, 74075 times it was still to come, 48875 times the chosen time had gone by
+schedule ok
+lock: picpak.py and bridge.py keep each other out; closing and dying both free the port
+foreign: refused by the system while the port is in use
+verified: the open port is looked at, and closed at once if it is the wrong one
+silent: no answer, port closed again
+port ok
+  worst day   170 s awake without a computer;  13: 8 photos of 13, 7 visits, 15 blows                               56 starts,  45 refreshes,  0 crashes; per day    109 s awake,  1.52 mAh; longest  38.4 s
+  worst day   150 s awake without a computer;  7: 5 photos of 14, 8 visits, 10 blows                                57 starts,  46 refreshes,  1 crashes; per day    231 s awake,  2.43 mAh; longest 104.4 s
+  worst day    94 s awake without a computer;  1: 2 photos of 11, 12 visits, 3 blows                                51 starts,  17 refreshes,  0 crashes; per day    313 s awake,  3.06 mAh; longest  46.3 s
+  worst day   282 s awake without a computer;  19: 12 photos of 15, 8 visits, 23 blows                             194 starts, 191 refreshes,  1 crashes; per day    391 s awake,  2.73 mAh; longest  38.4 s
+  worst day   243 s awake without a computer;  14: 6 photos of 11, 8 visits, 23 blows                               68 starts,  47 refreshes,  2 crashes; per day    248 s awake,  2.47 mAh; longest  37.9 s
+  worst day   280 s awake without a computer;  8: 5 photos of 18, 6 visits, 3 blows                                152 starts, 115 refreshes,  0 crashes; per day    218 s awake,  1.90 mAh; longest  38.4 s
+  worst day   224 s awake without a computer;  2: 14 photos of 20, 8 visits, 9 blows                                46 starts,  51 refreshes,  2 crashes; per day    198 s awake,  2.12 mAh; longest 104.4 s
+  worst day   486 s awake without a computer;  20: 6 photos of 12, 8 visits, 19 blows                              214 starts, 174 refreshes,  5 crashes; per day    295 s awake,  2.16 mAh; longest  76.8 s
+  worst day   485 s awake without a computer;  15: 9 photos of 18, 10 visits, 6 blows                               82 starts,  81 refreshes,  1 crashes; per day    290 s awake,  2.63 mAh; longest  38.6 s
+  worst day   177 s awake without a computer;  9: 5 photos of 10, 5 visits, 13 blows                                80 starts,  86 refreshes,  0 crashes; per day    236 s awake,  2.17 mAh; longest 103.2 s
+  worst day   148 s awake without a computer;  3: 13 photos of 16, 9 visits, 20 blows                               68 starts,  58 refreshes,  1 crashes; per day    266 s awake,  2.53 mAh; longest  37.9 s
+  worst day   522 s awake without a computer;  21: 0 photos of 4, 4 visits, 1 blows                                297 starts, 173 refreshes,  1 crashes; per day    243 s awake,  1.77 mAh; longest  37.7 s
+  worst day   223 s awake without a computer;  16: 11 photos of 14, 8 visits, 1 blows                               74 starts,  59 refreshes,  3 crashes; per day    266 s awake,  2.60 mAh; longest  38.2 s
+  worst day   154 s awake without a computer;  22: 8 photos of 14, 5 visits, 3 blows                                29 starts,  33 refreshes,  0 crashes; per day    109 s awake,  1.51 mAh; longest 103.3 s
+  worst day    76 s awake without a computer;  10: 9 photos of 13, 9 visits, 0 blows                               121 starts,  23 refreshes,  1 crashes; per day    410 s awake,  3.75 mAh; longest  37.9 s
+  worst day   158 s awake without a computer;  4: 10 photos of 14, 8 visits, 8 blows                                85 starts,  65 refreshes,  0 crashes; per day    258 s awake,  2.43 mAh; longest  41.2 s
+  worst day   133 s awake without a computer;  5: 3 photos of 8, 4 visits, 0 blows                                  71 starts,  51 refreshes,  0 crashes; per day     91 s awake,  1.34 mAh; longest  38.3 s
+  worst day   485 s awake without a computer;  17: 7 photos of 12, 6 visits, 7 blows                               179 starts, 171 refreshes,  6 crashes; per day    404 s awake,  2.92 mAh; longest 102.6 s
+  worst day   263 s awake without a computer;  23: 2 photos of 19, 17 visits, 16 blows                              94 starts,  82 refreshes,  0 crashes; per day    283 s awake,  2.59 mAh; longest  37.9 s
+  worst day    89 s awake without a computer;  11: 0 photos of 13, 8 visits, 12 blows                              198 starts,  22 refreshes,  4 crashes; per day    249 s awake,  2.63 mAh; longest  37.8 s
+  worst day   281 s awake without a computer;  18: 5 photos of 10, 11 visits, 20 blows                             104 starts,  41 refreshes,  3 crashes; per day    154 s awake,  1.83 mAh; longest 103.3 s
+chance: 0 failures in 6 lives of a frame
+  worst day    96 s awake without a computer;  24: 3 photos of 10, 7 visits, 3 blows                                31 starts,  35 refreshes,  0 crashes; per day    190 s awake,  2.15 mAh; longest  38.6 s
+chance: 0 failures in 6 lives of a frame
+  worst day   137 s awake without a computer;  6: 1 photos of 21, 20 visits, 19 blows                              166 starts,  27 refreshes, 12 crashes; per day    324 s awake,  3.09 mAh; longest 102.6 s
+chance: 0 failures in 6 lives of a frame
+  worst day   374 s awake without a computer;  12: 10 photos of 18, 9 visits, 8 blows                              126 starts,  94 refreshes,  0 crashes; per day    161 s awake,  1.64 mAh; longest  38.9 s
+chance: 0 failures in 6 lives of a frame
+rotation
+  a new picture every hour, nothing goes wrong                        119 starts, 119 refreshes,  0 crashes; per day    443 s awake,  2.30 mAh; longest  18.6 s
+  rotation off                                                          0 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+hang
+  the panel driver never comes back: first day                          7 starts,   0 refreshes,  4 crashes; per day    246 s awake,  2.65 mAh; longest  76.2 s
+  ... the nine days after                                               0 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+  the panel stays busy for good: after the first day                    0 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+  the panel stays busy, and the timer cannot be switched on either      2 starts,   3 refreshes,  1 crashes; per day     77 s awake,  1.66 mAh; longest 102.5 s
+timer
+  the timer cannot be armed for five hours, a press                     2 starts,   1 refreshes,  0 crashes; per day     80 s awake,  1.70 mAh; longest  19.3 s
+  ... another press an hour after that, until the next day             19 starts,  19 refreshes,  0 crashes; per day    472 s awake,  2.39 mAh; longest  19.3 s
+  the timer cannot be armed once                                       24 starts,  23 refreshes,  1 crashes; per day    446 s awake,  2.44 mAh; longest  18.7 s
+nowake
+  nothing can be armed for three days, two presses                      8 starts,   2 refreshes,  5 crashes; per day  87602 s awake, 10.79 mAh; longest 89981.1 s
+  ... the second day after that                                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  the button cannot be switched on for the wake-up for three days     120 starts, 119 refreshes,  0 crashes; per day    443 s awake,  2.30 mAh; longest  18.7 s
+  ... and the battery falls out every five hours                      144 starts, 119 refreshes, 12 crashes; per day    407 s awake,  2.19 mAh; longest  18.7 s
+defaults
+  settings unreadable for twelve hours, a new picture every two hours   28 starts,  28 refreshes,  0 crashes; per day    223 s awake,  1.63 mAh; longest  19.3 s
+  settings unreadable for twelve hours, rotation off                    1 starts,   1 refreshes,  0 crashes; per day      8 s awake,  0.97 mAh; longest  19.3 s
+crash
+  a crash 1 s after every start                                         6 starts,   3 refreshes,  3 crashes; per day      2 s awake,  0.95 mAh; longest   1.0 s
+  a crash 19 s after every start                                        6 starts,   3 refreshes,  3 crashes; per day     29 s awake,  1.02 mAh; longest  19.0 s
+  a crash 21 s after every start                                        6 starts,   3 refreshes,  3 crashes; per day     32 s awake,  1.03 mAh; longest  21.0 s
+  a crash 50 s after every start                                        6 starts,   3 refreshes,  3 crashes; per day     76 s awake,  1.19 mAh; longest  50.0 s
+  a crash 77 s after every start                                        3 starts,   3 refreshes,  1 crashes; per day     64 s awake,  1.15 mAh; longest  77.0 s
+  a crash 119 s after every start                                       2 starts,   3 refreshes,  0 crashes; per day     77 s awake,  1.20 mAh; longest 102.6 s
+  a crash 200 s after every start                                       2 starts,   3 refreshes,  0 crashes; per day     77 s awake,  1.20 mAh; longest 102.6 s
+  a crash 0.012 s after every start                                     9 starts,   0 refreshes,  8 crashes; per day      0 s awake,  0.94 mAh; longest   0.3 s
+  a crash 0.03 s after every start                                      9 starts,   0 refreshes,  8 crashes; per day      0 s awake,  0.94 mAh; longest   0.3 s
+  a crash 0.07 s after every start                                      9 starts,   0 refreshes,  8 crashes; per day      0 s awake,  0.94 mAh; longest   0.4 s
+  a crash 0.15 s after every start                                      5 starts,   0 refreshes,  4 crashes; per day      0 s awake,  0.94 mAh; longest   0.5 s
+  a crash 0.07 s after every start, on a dead cable                    17 starts,   0 refreshes, 16 crashes; per day      1 s awake,  0.94 mAh; longest   0.4 s
+  a crash 1 s after every start, on a dead cable                       17 starts,   0 refreshes, 16 crashes; per day      8 s awake,  1.00 mAh; longest   1.3 s
+  a crash 21 s after every start, on a dead cable                       6 starts,   3 refreshes,  3 crashes; per day     38 s awake,  1.10 mAh; longest  21.0 s
+  a crash 119 s after every start, on a dead cable                      2 starts,   3 refreshes,  0 crashes; per day     81 s awake,  1.23 mAh; longest 106.6 s
+dip
+  a brown-out whenever the panel is started: first day                  8 starts,   0 refreshes,  5 crashes; per day      2 s awake,  0.95 mAh; longest   0.5 s
+  ... a press, the second day                                           2 starts,   0 refreshes,  1 crashes; per day      1 s awake,  0.95 mAh; longest   0.9 s
+  ... charged, a press, the second day after it                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  a brown-out that also clears the memory whenever the panel is started: first da   10 starts,   0 refreshes,  9 crashes; per day      1 s awake,  0.95 mAh; longest   0.5 s
+  ... a press, the second day                                           7 starts,   0 refreshes,  6 crashes; per day      1 s awake,  0.95 mAh; longest   0.9 s
+  ... charged, a press, the second day after it                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  a crash whenever the panel is started: first day                      7 starts,   0 refreshes,  4 crashes; per day      1 s awake,  0.95 mAh; longest   0.5 s
+  ... a press, the second day                                           2 starts,   0 refreshes,  1 crashes; per day      1 s awake,  0.95 mAh; longest   0.9 s
+  ... charged, a press, the second day after it                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+unreadable
+  one of three photos cannot be read for less than an hour             48 starts,  46 refreshes,  0 crashes; per day    429 s awake,  2.26 mAh; longest  18.6 s
+  one of three photos cannot be read for four hours                    48 starts,  46 refreshes,  0 crashes; per day    429 s awake,  2.26 mAh; longest  18.6 s
+  one of three photos cannot be read any more                          48 starts,  46 refreshes,  0 crashes; per day    429 s awake,  2.26 mAh; longest  18.6 s
+erase
+  150 photos deleted, cable out at once (interval=3600)                99 starts,   1 refreshes,  0 crashes; per day     14 s awake,  1.15 mAh; longest  20.3 s
+  150 photos deleted, cable out at once (interval=0)                    4 starts,   1 refreshes,  0 crashes; per day     12 s awake,  1.14 mAh; longest  20.3 s
+worn
+  each of the 16 index sectors worn out, so that it stays blank, when everything is deleted, and the cable pulled at once: all of it is erased
+  each of the 16 index sectors worn out, so that it cannot even be erased, when everything is deleted, and the cable pulled at once: all of it is erased
+impatient
+  one press, and 1 more while the picture is being drawn: the next photo, never a page
+  one press, and 2 more while the picture is being drawn: the next photo, never a page
+  one press, and 3 more while the picture is being drawn: the next photo, never a page
+  one press, and 4 more while the picture is being drawn: the next photo, never a page
+lowbatt
+  battery at 3.3 V for two days, 19 presses                            66 starts,   0 refreshes,  0 crashes; per day     15 s awake,  1.04 mAh; longest   1.4 s
+  ... charged again, second day                                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+fidget
+  a press every 0.7 s for 47 min                                      371 starts,   1 refreshes,  0 crashes; per day  57490 s awake, 397.96 mAh; longest 600.0 s
+     1863 s awake in this time, 1 refreshes
+  a press every 3 s for 180 min                                      2832 starts, 125 refreshes,  0 crashes; per day  19052 s awake, 75.00 mAh; longest 614.5 s
+     2381 s awake in this time, 125 refreshes
+  a press of 2 s every 5 s for 180 min                               2488 starts,  18 refreshes,  0 crashes; per day  19092 s awake, 129.60 mAh; longest  40.6 s
+     2386 s awake in this time, 18 refreshes
+  a press of 6 s every 8 s for 180 min                               2101 starts, 103 refreshes,  0 crashes; per day  19457 s awake, 146.87 mAh; longest 600.6 s
+     2432 s awake in this time, 103 refreshes
+  a press of 12 s every 14 s for 180 min                             1485 starts,  30 refreshes,  0 crashes; per day  19312 s awake, 134.19 mAh; longest  19.2 s
+     2416 s awake in this time, 30 refreshes
+  a press every 21 s for 180 min                                      904 starts, 126 refreshes,  0 crashes; per day  19477 s awake, 63.66 mAh; longest  19.3 s
+     2438 s awake in this time, 126 refreshes
+chatter
+  nothing is left of the allowance, and the contact closes for 50 ms every 100 ms: 478 starts in 1300 s; the chip runs for 8.7% of the time, that would be 53 mAh a day
+  nothing is left of the allowance, and the contact closes for 100 ms every 1000 ms: 447 starts in 1300 s; the chip runs for 7.4% of the time, that would be 31 mAh a day
+  nothing is left of the allowance, and the contact closes for 5100 ms every 5200 ms: 467 starts in 1300 s; the chip runs for 8.5% of the time, that would be 65 mAh a day
+unseen
+  a release nobody notices, rotation off                                1 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+  a release nobody notices, a new picture every hour                   20 starts,  20 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+daily
+  daily at 08:00, slow clock  +500 ppm, clock wrong by     +0 s until 00:00 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock  -500 ppm, clock wrong by     +0 s until 00:00 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock +5000 ppm, clock wrong by     +0 s until 07:58 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock -5000 ppm, clock wrong by     +0 s until 07:58 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   +300 s until 07:55 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   +300 s until 07:58 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   +300 s until 08:01 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   -300 s until 07:58 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   -300 s until 08:01 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   -300 s until 08:05 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock  +500 ppm, clock wrong by  +5000 s until 07:00 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock  +500 ppm, clock wrong by  -5000 s until 08:53 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by +20000 s until 04:00 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by -20000 s until 12:00 on day 3: one picture on each of 12 days
+days
+  daily at 08:00; charged at 07:00, a computer comes two days later at 07:30: one picture a day
+  daily at 08:00; charged at 07:00, a computer comes two days later at 06:30: one picture a day
+  daily at 08:00; charged at 07:00, a computer comes at 07:30: one picture a day
+  daily at 20:00; a computer comes at 19:30, the settings cannot be read before 21:00: one picture a day
+  daily at 20:00; charged at 07:00, a computer comes the next day at 19:30, and the settings cannot be read before 19:31: one picture a day
+  daily at 08:00; five days at a computer, the clock of the plan is fast: one picture a day
+  daily at 08:00; five days at a computer, the clock of the plan is slow: one picture a day
+misread
+  a crash, and one of four bits of the loader's record is read wrong once after it: the confirmed version stays
+cables
+  at a charger                                                         99 starts,  99 refreshes,  0 crashes; per day    466 s awake,  2.37 mAh; longest  19.3 s
+  at a hub or computer that never talks                                99 starts,  99 refreshes,  0 crashes; per day    565 s awake,  3.06 mAh; longest  23.1 s
+joins
+  the cable comes while a picture is drawn, changed by the timer, a short press: 1 picture, the computer has its answer 1.2 s after the press
+  the cable comes while a picture is drawn, changed by a press, a short press: 1 picture, the computer has its answer 1.2 s after the press
+  the cable comes while a picture is drawn, changed by the timer, a long press: 1 picture, the computer has its answer 1.2 s after the press
+  the cable comes while a picture is drawn, the computer slept, and wakes up: 1 picture, the computer has its answer 1.2 s after the press
+  the cable comes while a picture is drawn, a hub, where nobody answers: 2 pictures
+  the cable comes while a picture is drawn, no cable at all: 2 pictures
+  a long press wakes the frame at the cable of a computer that is switched off: the photo before
+dead
+  the panel is dead, a press at 49 moments of the last five seconds awake: with the cable it connects, without it the next try comes no later for it
+  the panel does not answer at one start, rotation off: the next one sends it to sleep
+  the panel is dead, and a contact closes every 2.6 s for three hours 3200 starts,   0 refreshes,  0 crashes; per day  19397 s awake, 135.64 mAh; longest  28.6 s
+trial
+  nothing                                confirmed
+  the settings cannot be read            goes back to the version before
+  one photo cannot be read               confirmed
+  the panel stays busy                   confirmed
+  the panel driver hangs                 confirmed
+  no timer                               confirmed
+  no button                              confirmed
+  neither timer nor button               confirmed
+  it crashes after 0.3 s                 goes back to the version before
+  it crashes after 3 s                   confirmed
+  it crashes after 30 s                  confirmed
+  battery low                            confirmed
+  the battery falls out after 0.4 s      goes back to the version before
+torn
+  its record has the state 0xffffffff, nothing else is wrong            confirmed after 1 start
+  its record has the state 0xffffffff, the settings cannot be read      goes back after 1 start
+  its record has the state 0xffffffff, it crashes after 0.4 s           goes back after 2 starts
+  its record has the state 0xffffffff, it crashes after 20 ms           goes back after 2 starts
+  its record has the state 0x5, nothing else is wrong            confirmed after 1 start
+  its record has the state 0x5, the settings cannot be read      goes back after 1 start
+  its record has the state 0x5, it crashes after 0.4 s           goes back after 2 starts
+  its record has the state 0x5, it crashes after 20 ms           goes back after 2 starts
+  its record has the state 0x401, nothing else is wrong            confirmed after 1 start
+  its record has the state 0x401, the settings cannot be read      goes back after 1 start
+  its record has the state 0x401, it crashes after 0.4 s           goes back after 2 starts
+  its record has the state 0x401, it crashes after 20 ms           goes back after 2 starts
+  its record has the state 0x7fff0002, nothing else is wrong            confirmed after 1 start
+  its record has the state 0x7fff0002, the settings cannot be read      goes back after 1 start
+  its record has the state 0x7fff0002, it crashes after 0.4 s           goes back after 2 starts
+  its record has the state 0x7fff0002, it crashes after 20 ms           goes back after 2 starts
+refused
+  136 commands to a version that is not confirmed: nothing was changed
+  136 commands to a version that is not confirmed: nothing was changed
+blind
+  the settings look erased; in use, for twelve hours             said so, nothing changed, and they are back afterwards
+  the settings look erased; a new version on trial               goes back to the version before
+  the settings look erased; a first installation, repeated       stays, with the usual settings
+lost
+  all copies (2) of the newest list damaged: noticed, no old list used, and Delete all makes a new frame of it
+bit
+  225 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 75 confirmed, 0 went back)
+  225 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 75 confirmed, 0 went back)
+  222 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 74 confirmed, 0 went back)
+  222 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 74 confirmed, 0 went back)
+  222 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 74 confirmed, 0 went back)
+  222 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 74 confirmed, 0 went back)
+  223 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 74 confirmed, 0 went back)
+  225 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 75 confirmed, 0 went back)
+stuckbit
+  a cell of the settings stays 0, in the sector in force: 3 erasures in a week at a new picture every hour
+  a cell of the settings stays 0, in a blank sector: 0 erasures in a week at a new picture every hour
+undecided
+  the power fails at 88 moments while new settings are being put into force: the new ones 57 times, the old ones 31 times, and that holds
+  the power fails at 88 moments while new settings are being put into force: the new ones 57 times, the old ones 31 times, and that holds
+update
+  before the update: 5 pictures so far, 8 slots of the photo memory are not blank
+  after it: photos, order, settings and the round go on as before
+  before the update: 5 pictures so far, 81 slots of the photo memory are not blank
+  after it: what was deleted before has been erased, the two new photos are there
+ticket
+  asked for photos while headers cannot be read: found, "cannot say" or "no", and only the truth; new ones are taken; nothing is stored twice
+late
+  a deletion that does not get into the list at once, and "Delete all" while a photo is being sent: what the frame says then holds, also on another day
+doubt
+  the power fails at 24 moments while a photo is being stored, then its header is read wrong: "yes", "cannot say", or "no", and that holds. It is never there twice
+sensor
+  the motion sensor takes no orders for five hours                     23 starts,  23 refreshes,  0 crashes; per day    431 s awake,  2.26 mAh; longest  18.6 s
+calm
+  asked how it is all the time, 1030 times while it was drawing: nothing to complain about
+months
+  a new picture every day, for 60 days at a computer: 60 pictures
+  somebody asks for the next photo now and then, for 60 days at a computer: 7 pictures
+opening
+  the first picture of a new round fails, then five photos are added (in order): they come first, then a round of all
+  the first picture of a new round fails, then five photos are added (random order): they come first, then a round of all
+board: all stories passed
+health ok
+  health that comes and goes never confirms, whichever of the four things it is; half a second without a break does
+health ok
+  loader record unreadable, odd or torn, confirming fails, photo memory broken: never taken for confirmed
+health ok
+  settings that make no sense are neither corrected nor written over nor confirmed, until the owner resets them
+health ok
+  a new frame and one without saved settings start with the usual ones; lost or unreadable settings are never taken for "never saved"
+health ok
+  without having been read the settings are neither used nor written; a reset is possible
+health ok
+  before the version is confirmed neither saving nor resetting nor counting changes a byte
+health ok
+  a cell that stays 0 for good costs 3 erasures at the first of 50 wake-ups, and at most 150 in 50 restarts
+  ... and if nothing can be saved: 24 in 50 wake-ups, while the frame has something to note every five seconds
+  ... and if nothing can be saved: 1200 in 50 restarts, while the frame has something to note every five seconds
+  settings of versions 1.0, 1.1, 1.2 and of today are accepted; those of any other length are not, until the owner resets them
+health ok
+  an unreadable program identity does not reset the crash count
+health ok
+  1000 changes erase 1000 sectors, none of them more than 500 times; saving what is already there erases nothing
+health ok
+  one wrong reading, 2448 times: 2448 confirmed, always with the owner's settings
+health ok
+  a saving that fails or is silently lost is noticed (2175 done, 1322 refused, 1136 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  4674 times one bit was wrong (2138 trials confirmed, 2145 savings done, 62 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  a sector that cannot be read                        12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  a sector that looks erased                          12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  the library was cut off at 2766 moments: all values were found and taken over (64 times the new one of a small value; 3 times version 1.2 had lost the settings itself)
+health ok
+  a sector that reads as rubbish, new each time      180 trials,    60 confirmed;   1440 starts in use,   480 times unreadable, and said so;   480 savings, 0 not sure
+  a sector that cannot be written                     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,   120 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   156 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1237 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  a sector with old settings that takes nothing any more, new ones cut off at 1924 moments: settled at the first start, with at most 4 erasures; then 0 in 49 wake-ups, 49 in 49 restarts
+health ok
+  a saving that fails or is silently lost is noticed (1975 done, 1350 refused, 1318 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  the library was cut off at 2166 moments: all values were found and taken over (60 times the new one of a small value; 2 times version 1.2 had lost the settings itself)
+health ok
+  a sector that cannot be read                        16 trials,    12 confirmed;    128 starts in use,    32 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that reads as zeros                        16 trials,    12 confirmed;    128 starts in use,    32 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that looks erased                          16 trials,    12 confirmed;    128 starts in use,    32 times unreadable, and said so;    96 savings, 0 not sure
+  4356 times one bit was wrong (2110 trials confirmed, 2109 savings done, 62 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  the power failed at 4710 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  a sector that reads as rubbish, new each time      240 trials,   180 confirmed;   1920 starts in use,   480 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that cannot be written                     16 trials,    16 confirmed;    128 starts in use,     0 times unreadable, and said so;   128 savings, 0 not sure
+  a sector that takes nothing and does not say so     16 trials,    16 confirmed;    128 starts in use,     0 times unreadable, and said so;   128 savings, 0 not sure
+  a sector that cannot be erased                      16 trials,    16 confirmed;    128 starts in use,     0 times unreadable, and said so;   128 savings, 0 not sure
+  a sector that is not erased and does not say so     16 trials,    16 confirmed;    128 starts in use,     0 times unreadable, and said so;   128 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    16 trials,    16 confirmed;    128 starts in use,     0 times unreadable, and said so;   128 savings, 0 not sure
+  a sector that has a bit that stays 0               240 trials,   240 confirmed;   1920 starts in use,     0 times unreadable, and said so;  1920 savings, 0 not sure
+  2172 times one bit was wrong (1012 trials confirmed, 1021 savings done, 62 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  a sector that has a bit that stays 1               240 trials,   240 confirmed;   1920 starts in use,     0 times unreadable, and said so;  1920 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  a saving that fails or is silently lost is noticed (1569 done, 1336 refused, 1304 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  a sector that cannot be read                        24 trials,    16 confirmed;    192 starts in use,    64 times unreadable, and said so;   128 savings, 0 not sure
+  a sector that reads as zeros                        24 trials,    16 confirmed;    192 starts in use,    64 times unreadable, and said so;   128 savings, 0 not sure
+  a sector that looks erased                          24 trials,    16 confirmed;    192 starts in use,    64 times unreadable, and said so;   128 savings, 0 not sure
+  the library was cut off at 2124 moments: all values were found and taken over (60 times the new one of a small value; 2 times version 1.2 had lost the settings itself)
+health ok
+  a sector that reads as rubbish, new each time      360 trials,   240 confirmed;   2880 starts in use,   960 times unreadable, and said so;  1920 savings, 0 not sure
+  a sector that cannot be written                     24 trials,    24 confirmed;    192 starts in use,     0 times unreadable, and said so;   192 savings, 0 not sure
+  a sector that takes nothing and does not say so     24 trials,    24 confirmed;    192 starts in use,     0 times unreadable, and said so;   192 savings, 0 not sure
+  a sector that cannot be erased                      24 trials,    24 confirmed;    192 starts in use,     0 times unreadable, and said so;   192 savings, 0 not sure
+  the power failed at 3600 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  a sector that is not erased and does not say so     24 trials,    24 confirmed;    192 starts in use,     0 times unreadable, and said so;   192 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    24 trials,    24 confirmed;    192 starts in use,     0 times unreadable, and said so;   192 savings, 0 not sure
+  one bit of our sector is wrong for good, 542 times: all values right, and the sector written anew; two of them, 914 times: never a wrong value, 59 times the settings unreadable, and said so
+health ok
+  a sector that has a bit that stays 0               360 trials,   360 confirmed;   2880 starts in use,     0 times unreadable, and said so;  2880 savings, 0 not sure
+  the power failed at 5000 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  a sector that has a bit that stays 1               360 trials,   360 confirmed;   2880 starts in use,     0 times unreadable, and said so;  2880 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  2070 times one bit was wrong (1035 trials confirmed, 1035 savings done, 0 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  never used                    a fault at each of 408 accesses during a trial, 7822 in all: 5666 confirmed, 2156 went back or restarted; settings never lost, never wrong ones confirmed (2004 times the storage of a new frame took nothing any more: unreadable, and said so)
+health ok
+  a saving that fails or is silently lost is noticed (1571 done, 1334 refused, 1302 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  the library was cut off at 816 moments: all values were found and taken over (32 times the new one of a small value; 1 times version 1.2 had lost the settings itself)
+health ok
+  a sector that cannot be read                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that looks erased                          12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  new                           a fault at each of 843 accesses during a trial, 16964 in all: 14192 confirmed, 2772 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  a sector that reads as rubbish, new each time      180 trials,   120 confirmed;   1440 starts in use,   480 times unreadable, and said so;   960 savings, 0 not sure
+  a sector that cannot be written                     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  one bit of our sector is wrong for good, 7551 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  2172 times one bit was wrong (1012 trials confirmed, 1021 savings done, 62 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  saved by version 1.2          a fault at each of 959 accesses during a trial, 19400 in all: 16627 confirmed, 2773 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  the power failed at 3600 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  a saving that fails or is silently lost is noticed (1569 done, 1336 refused, 1304 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  a sector that cannot be read                        24 trials,    12 confirmed;    192 starts in use,    64 times unreadable, and said so;   128 savings, 0 not sure
+  a sector that reads as zeros                        24 trials,    12 confirmed;    192 starts in use,    64 times unreadable, and said so;   128 savings, 0 not sure
+  the library was cut off at 1010 moments: all values were found and taken over (44 times the new one of a small value; 1 times version 1.2 had lost the settings itself)
+health ok
+  a sector that looks erased                          24 trials,    12 confirmed;    192 starts in use,    64 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that reads as rubbish, new each time      360 trials,   180 confirmed;   2880 starts in use,   960 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that cannot be written                     24 trials,    20 confirmed;    192 starts in use,     0 times unreadable, and said so;   160 savings, 0 not sure
+  a sector that takes nothing and does not say so     24 trials,    20 confirmed;    192 starts in use,     0 times unreadable, and said so;   160 savings, 0 not sure
+  a sector that cannot be erased                      24 trials,    20 confirmed;    192 starts in use,     0 times unreadable, and said so;   192 savings, 0 not sure
+  a sector that is not erased and does not say so     24 trials,    20 confirmed;    192 starts in use,     0 times unreadable, and said so;   192 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    24 trials,    20 confirmed;    192 starts in use,     0 times unreadable, and said so;   160 savings, 0 not sure
+  a sector that has a bit that stays 0               360 trials,   300 confirmed;   2880 starts in use,     0 times unreadable, and said so;  2880 savings, 0 not sure
+  one bit of our sector is wrong for good, 7934 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  a sector that has a bit that stays 1               360 trials,   339 confirmed;   2880 starts in use,     0 times unreadable, and said so;  2638 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  saved by version 1.0          a fault at each of 882 accesses during a trial, 17771 in all: 15384 confirmed, 2387 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  1992 times one bit was wrong (966 trials confirmed, 967 savings done, 26 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  the power failed at 3600 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  a saving that fails or is silently lost is noticed (1569 done, 1336 refused, 1304 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  a sector that cannot be read                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that looks erased                          12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  the library was cut off at 890 moments: all values were found and taken over (44 times the new one of a small value; 1 times version 1.2 had lost the settings itself)
+health ok
+  a sector that reads as rubbish, new each time      180 trials,   120 confirmed;   1440 starts in use,   480 times unreadable, and said so;   960 savings, 0 not sure
+  a sector that cannot be written                     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  one bit of our sector is wrong for good, 8010 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  3696 times one bit was wrong (1781 trials confirmed, 1786 savings done, 56 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  often changed                 a fault at each of 1099 accesses during a trial, 22305 in all: 19528 confirmed, 2777 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  a saving that fails or is silently lost is noticed (1569 done, 1336 refused, 1304 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  the power failed at 3605 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  a sector that cannot be read                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that looks erased                          12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  the library was cut off at 1010 moments: all values were found and taken over (44 times the new one of a small value; 1 times version 1.2 had lost the settings itself)
+health ok
+  a sector that reads as rubbish, new each time      180 trials,   120 confirmed;   1440 starts in use,   480 times unreadable, and said so;   960 savings, 0 not sure
+  a sector that cannot be written                     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  one bit of our sector is wrong for good, 7934 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  the power failed at 4300 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  in two sectors                a fault at each of 1041 accesses during a trial, 21070 in all: 18269 confirmed, 2801 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  5286 times one bit was wrong (2443 trials confirmed, 2457 savings done, 58 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  a saving that fails or is silently lost is noticed (1937 done, 1602 refused, 1416 of them not sure), and the old settings stay; unreadable ones are never written over (15 times it stopped between two old sectors)
+health ok
+  a sector that cannot be read                        12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  a sector that looks erased                          12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  the library was cut off at 870 moments: all values were found and taken over (44 times the new one of a small value; 1 times version 1.2 had lost the settings itself)
+health ok
+  a sector that reads as rubbish, new each time      180 trials,    60 confirmed;   1440 starts in use,   480 times unreadable, and said so;   480 savings, 0 not sure
+  a sector that cannot be written                     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,   120 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   161 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1263 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  one bit of our sector is wrong for good, 7934 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  a sector change later         a fault at each of 1041 accesses during a trial, 21070 in all: 18265 confirmed, 2805 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  7002 times one bit was wrong (3293 trials confirmed, 3301 savings done, 64 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  a saving that fails or is silently lost is noticed (1937 done, 1602 refused, 1416 of them not sure), and the old settings stay; unreadable ones are never written over (15 times it stopped between two old sectors)
+health ok
+  the library was cut off at 872 moments: all values were found and taken over (44 times the new one of a small value; 0 times version 1.2 had lost the settings itself)
+health ok
+  a sector that cannot be read                        12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  the power failed at 4740 moments of trials, savings and resets: afterwards the old settings or the new ones (19 times between two old sectors)
+health ok
+  a sector that looks erased                          12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  a sector that reads as rubbish, new each time      180 trials,    60 confirmed;   1440 starts in use,   480 times unreadable, and said so;   480 savings, 0 not sure
+  a sector that cannot be written                     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,   120 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   161 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1263 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  one bit of our sector is wrong for good, 7934 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  7086 times one bit was wrong (3336 trials confirmed, 3348 savings done, 64 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  a saving cut off              a fault at each of 1095 accesses during a trial, 22186 in all: 19388 confirmed, 2798 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  the power failed at 4740 moments of trials, savings and resets: afterwards the old settings or the new ones (19 times between two old sectors)
+health ok
+  the library was cut off at 962 moments: all values were found and taken over (42 times the new one of a small value; 0 times version 1.2 had lost the settings itself)
+health ok
+  a sector that cannot be read                        12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  a sector that looks erased                          12 trials,     4 confirmed;     96 starts in use,    32 times unreadable, and said so;    32 savings, 0 not sure
+  a saving that fails or is silently lost is noticed (1937 done, 1602 refused, 1416 of them not sure), and the old settings stay; unreadable ones are never written over (15 times it stopped between two old sectors)
+health ok
+  a sector that reads as rubbish, new each time      180 trials,    60 confirmed;   1440 starts in use,   480 times unreadable, and said so;   480 savings, 0 not sure
+  a sector that cannot be written                     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,     8 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,   120 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   161 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1263 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  a sector change cut off       a fault at each of 834 accesses during a trial, 15336 in all: 0 confirmed, 15336 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  one bit of our sector is wrong for good, 7934 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  8226 times one bit was wrong (0 trials confirmed, 3045 savings done, 56 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  a saving that fails or is silently lost is noticed (2224 done, 1388 refused, 1325 of them not sure), and the old settings stay; unreadable ones are never written over (15 times it stopped between two old sectors)
+health ok
+  the library was cut off at 1100 moments: all values were found and taken over (42 times the new one of a small value; 0 times version 1.2 had lost the settings itself)
+health ok
+  a sector that cannot be read                        12 trials,     0 confirmed;     96 starts in use,     0 times unreadable, and said so;    32 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     0 confirmed;     96 starts in use,     0 times unreadable, and said so;    32 savings, 0 not sure
+  a sector that looks erased                          12 trials,     0 confirmed;     96 starts in use,     0 times unreadable, and said so;     0 savings, 0 not sure
+  the power failed at 4740 moments of trials, savings and resets: afterwards the old settings or the new ones (19 times between two old sectors)
+health ok
+  a sector that reads as rubbish, new each time      180 trials,     0 confirmed;   1440 starts in use,     0 times unreadable, and said so;   480 savings, 0 not sure
+  a sector that cannot be written                     12 trials,     0 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,     0 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,     0 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,     0 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,     0 confirmed;     96 starts in use,     0 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,     0 confirmed;   1440 starts in use,     0 times unreadable, and said so;   960 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,     0 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1280 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  the power failed at 3055 moments of trials, savings and resets: afterwards the old settings or the new ones (9 times between two old sectors)
+health ok
+  2076 times one bit was wrong (1038 trials confirmed, 1038 savings done, 0 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  one bit of our sector is wrong for good, 7934 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  a saving that fails or is silently lost is noticed (1569 done, 1336 refused, 1304 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  the library was cut off at 950 moments: all values were found and taken over (44 times the new one of a small value; 1 times version 1.2 had lost the settings itself)
+health ok
+  a sector that cannot be read                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that looks erased                          12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that reads as rubbish, new each time      180 trials,   120 confirmed;   1440 starts in use,   480 times unreadable, and said so;   960 savings, 0 not sure
+  a sector that cannot be written                     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  taken over from 1.2           a fault at each of 1059 accesses during a trial, 21465 in all: 18692 confirmed, 2773 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  a sector that has a bit that stays 0               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  one bit of our sector is wrong for good, 7934 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  2508 times one bit was wrong (1183 trials confirmed, 1189 savings done, 62 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  the power failed at 4300 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  a saving that fails or is silently lost is noticed (1569 done, 1336 refused, 1304 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  the library was cut off at 1072 moments: all values were found and taken over (44 times the new one of a small value; 1 times version 1.2 had lost the settings itself)
+health ok
+  a sector that cannot be read                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that looks erased                          12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  one bit of our sector is wrong for good, 7934 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  a sector that reads as rubbish, new each time      180 trials,   120 confirmed;   1440 starts in use,   480 times unreadable, and said so;   960 savings, 0 not sure
+  a sector that cannot be written                     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  back to 1.2 for a while       a fault at each of 1135 accesses during a trial, 23061 in all: 20287 confirmed, 2774 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  the power failed at 4300 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  2406 times one bit was wrong (1203 trials confirmed, 1203 savings done, 0 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  a saving that fails or is silently lost is noticed (1569 done, 1336 refused, 1304 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  the library was cut off at 880 moments: all values were found and taken over (44 times the new one of a small value; 1 times version 1.2 had lost the settings itself)
+health ok
+  a sector that cannot be read                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that looks erased                          12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a saving of ours cut off      a fault at each of 975 accesses during a trial, 19710 in all: 16972 confirmed, 2738 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  a sector that reads as rubbish, new each time      180 trials,   120 confirmed;   1440 starts in use,   480 times unreadable, and said so;   960 savings, 0 not sure
+  a sector that cannot be written                     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  one bit of our sector is wrong for good, 7952 times: all values right, and the sector written anew; two of them, 7950 times: never a wrong value, 448 times the settings unreadable, and said so
+health ok
+  the power failed at 4090 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  9012 times one bit was wrong (4315 trials confirmed, 4314 savings done, 60 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  a saving that fails or is silently lost is noticed (2991 done, 1602 refused, 1416 of them not sure), and the old settings stay; unreadable ones are never written over (30 times it stopped between two old sectors)
+health ok
+  the library was cut off at 870 moments: all values were found and taken over (41 times the new one of a small value; 0 times version 1.2 had lost the settings itself)
+health ok
+  a sector that cannot be read                        16 trials,     8 confirmed;    128 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that reads as zeros                        16 trials,     8 confirmed;    128 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that looks erased                          16 trials,     8 confirmed;    128 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  with the table of version 1.0 a fault at each of 1157 accesses during a trial, 23489 in all: 20241 confirmed, 3248 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  a sector that reads as rubbish, new each time      240 trials,   120 confirmed;   1920 starts in use,   480 times unreadable, and said so;   960 savings, 0 not sure
+  a sector that cannot be written                     16 trials,    12 confirmed;    128 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and does not say so     16 trials,    12 confirmed;    128 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that cannot be erased                      16 trials,    12 confirmed;    128 starts in use,     0 times unreadable, and said so;   128 savings, 0 not sure
+  a sector that is not erased and does not say so     16 trials,    12 confirmed;    128 starts in use,     0 times unreadable, and said so;   128 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    16 trials,    12 confirmed;    128 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that has a bit that stays 0               240 trials,   180 confirmed;   1920 starts in use,     0 times unreadable, and said so;  1920 savings, 0 not sure
+  a sector that has a bit that stays 1               240 trials,   217 confirmed;   1920 starts in use,     0 times unreadable, and said so;  1703 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  never saved with 1.2          a fault at each of 729 accesses during a trial, 14558 in all: 12171 confirmed, 2387 went back or restarted; settings never lost, never wrong ones confirmed
+health ok
+  one bit of our sector is wrong for good, 7934 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  1908 times one bit was wrong (903 trials confirmed, 903 savings done, 44 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  a saving that fails or is silently lost is noticed (1571 done, 1334 refused, 1302 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  the library was cut off at 616 moments: all values were found and taken over (32 times the new one of a small value; 0 times version 1.2 had lost the settings itself)
+health ok
+  a sector that cannot be read                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that looks erased                          12 trials,     8 confirmed;     96 starts in use,    32 times unreadable, and said so;    64 savings, 0 not sure
+  a sector that reads as rubbish, new each time      180 trials,   120 confirmed;   1440 starts in use,   480 times unreadable, and said so;   960 savings, 0 not sure
+  a sector that cannot be written                     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  one bit of our sector is wrong for good, 7524 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  the power failed at 3605 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  the power failed at 5880 moments of trials, savings and resets: afterwards the old settings or the new ones (51 times between two old sectors)
+health ok
+  1782 times one bit was wrong (891 trials confirmed, 891 savings done, 0 times the settings were unreadable, and said so): never wrong settings called right, nothing lost, saving works afterwards
+health ok
+  never used                    a fault at each of 540 accesses during a trial, 10612 in all: 8043 confirmed, 2569 went back or restarted; settings never lost, never wrong ones confirmed (1602 times the storage of a new frame took nothing any more: unreadable, and said so)
+health ok
+  the library was cut off at 364 moments: all values were found and taken over (8 times the new one of a small value; 0 times version 1.2 had lost the settings itself)
+health ok
+  a sector that cannot be read                        12 trials,     0 confirmed;     96 starts in use,    96 times unreadable, and said so;     0 savings, 0 not sure
+  a sector that reads as zeros                        12 trials,     0 confirmed;     96 starts in use,    96 times unreadable, and said so;     0 savings, 0 not sure
+  a sector that looks erased                          12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a saving that fails or is silently lost is noticed (1016 done, 1156 refused, 1137 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+health ok
+  a sector that reads as rubbish, new each time      180 trials,     0 confirmed;   1440 starts in use,  1408 times unreadable, and said so;     0 savings, 32 not sure
+  a sector that cannot be written                     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that cannot be erased                      12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that is not erased and does not say so     12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that takes nothing and cannot be erased    12 trials,    12 confirmed;     96 starts in use,     0 times unreadable, and said so;    96 savings, 0 not sure
+  a sector that has a bit that stays 0               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  a sector that has a bit that stays 1               180 trials,   180 confirmed;   1440 starts in use,     0 times unreadable, and said so;  1440 savings, 0 not sure
+  one sector fails for good: the owner's settings are in force, or the frame says that it cannot read them
+health ok
+  one bit of our sector is wrong for good, 7140 times: all values right, and the sector written anew; two of them, 7968 times: never a wrong value, 487 times the settings unreadable, and said so
+health ok
+  the power failed at 3090 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+health ok
+  70000 savings in 350 random histories, 8583 of them cut off: every value is the last one that was saved (the library got stuck 0 times; 0 times between two old sectors)
+health ok
+  70000 savings in 350 random histories, 8743 of them cut off: every value is the last one that was saved (the library got stuck 0 times; 0 times between two old sectors)
+health ok
+  70000 savings in 350 random histories, 8632 of them cut off: every value is the last one that was saved (the library got stuck 0 times; 0 times between two old sectors)
+health ok
+ALL TESTS OF THE SETTINGS PASSED
+ALL HOST TESTS PASSED
+exit code 0

@@ -1,0 +1,23 @@
+commit cb4f887, 2026-12-24 04:31 UTC, no hardware
+$ bash tests/on_old_code.sh page2
+== page2
+R6 the last free place
+   old code fails: it said: There is room for 0 more photos on the frame, and you want to send 1. Delete some photos on the frame, or remove some here.
+   new code passes
+R7 photos dropped
+   old code fails: never more than one file read (20) or decoded (20) at a time
+   new code passes
+R8 after an update, another
+   old code fails: it said: The new version did not work on this frame, so it went back to its previous software. The photos are still there.
+   new code passes
+R8 after an update the frame runs from
+   old code fails: page.waitForFunction: Timeout 45000ms exceeded.
+   new code passes
+R8 after an update the frame is
+   old code fails: page.waitForFunction: Timeout 45000ms exceeded.
+   new code passes
+R8 after an update the check
+   old code fails: page.waitForFunction: Timeout 45000ms exceeded.
+   new code passes
+AS EXPECTED: the tests catch the old code
+exit code 0

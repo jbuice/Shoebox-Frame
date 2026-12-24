@@ -1,0 +1,22 @@
+commit cb4f887, 2026-12-24 04:38 UTC, no hardware
+$ node web/test/browser/board.mjs picture cable erase
+   0.0 == picture
+  10.7 ok   photo 2 is marked, only that one: This photo is damaged. Delete it and send it again.
+  10.9 ok   it can be deleted
+  13.0 ok   all three sent again: 1 photo sent and checked. 2 photos were on the frame already. The frame needs about 20 seconds to draw the new photo.
+  13.0 ok   no script errors 
+  13.0 ok   no network requests
+  13.0 == cable
+  21.7 cable out 150 ms after the click: No clear answer yet. Click "Send" again: if it has arrived, it is not stored twice. | Ready to send | Ready to send -> TEST SOFTWARE · Frame · battery 82 % · 1 photo
+  24.8 cable out 400 ms after the click: ✓ Sent to the frame | No clear answer yet. Click "Send" again: if it has arrived, it is not stored twice. | Ready to send -> TEST SOFTWARE · Frame · battery 82 % · 2 photos
+  28.2 cable out 700 ms after the click: ✓ Sent to the frame | ✓ Sent to the frame | ✓ Sent to the frame -> TEST SOFTWARE · Frame · battery 82 % · 3 photos
+  28.4 ok   three photos on the frame, none twice: The frame was disconnected. To connect again, plug it in and press its button once.
+  28.4 ok   no script errors 
+  28.4 ok   no network requests
+  28.4 == erase
+  43.6 ok   everything is erased in the end: There are no photos on the frame, and no picture is left in its memory.
+  43.6 meanwhile: The frame was disconnected. To connect again, plug it in and press its button once.
+  43.6 ok   no script errors 
+  43.6 ok   no network requests
+PAGE AND FIRMWARE ON THE SIMULATED BOARD: PASSED (picture cable erase)
+exit code 0

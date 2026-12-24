@@ -1,0 +1,7 @@
+commit cbae68b, 2026-12-24 04:18 UTC, no hardware. The program of this build is the one that commit cb4f887 has in fw/prebuilt and in the page; nothing else in fw changed between the two.
+$ bash fw/build.sh compare
+15de023385a25196e2c8f0cee20c8bc7ba56dd173dc32771c4ed7b6d215a6ed2  one/build/picpak_family.bin
+15de023385a25196e2c8f0cee20c8bc7ba56dd173dc32771c4ed7b6d215a6ed2  two/build/picpak_family.bin
+15de023385a25196e2c8f0cee20c8bc7ba56dd173dc32771c4ed7b6d215a6ed2  prebuilt/picpak_family.bin
+two independent clean builds are identical to prebuilt/
+exit code 0

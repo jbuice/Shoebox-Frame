@@ -1,0 +1,349 @@
+commit cb4f887, 2026-12-24 04:35 UTC, no hardware
+$ bash web/test/run.sh
+✔ the page is the same, byte for byte, wherever it is built (1410.370698ms)
+✔ every message and button that USER_GUIDE.md quotes is in the page (5.44416ms)
+✔ every message and button that RESTORE.md quotes is in the page (0.982443ms)
+✔ a message that the page does not have is noticed (0.395457ms)
+✔ the simulated loader does what the original one does, for all kinds of start records (6412.210552ms)
+✔ S9 a healthy frame of any version has nothing to complain about (2.005795ms)
+✔ S9 every problem that a frame can report is told, and together with the others (1.29878ms)
+✔ S7 nothing is called erased before the frame says that nothing is left (0.356465ms)
+✔ S7 "Delete all": the question says what will be erased, and only a frame that says so is empty (0.598429ms)
+✔ R7 S9 one piece of work at a time, in order; the photo that somebody looks at comes next; one that fails stops nobody (21.848022ms)
+✔ S9 room for photos: what is in the list, what comes in, and the work on it count together, before it is begun (1.211878ms)
+✔ S8 an upload without an answer is remembered until the frame has said what became of it (1.695859ms)
+✔ S8 a browser that keeps nothing: the open page remembers, and warns before it is closed (1.321153ms)
+✔ HEIC equals the libheif result, rotation property included (110.525278ms)
+✔ damaged HEIC files give an error, not a crash (171.011124ms)
+✔ M7 the size is known before anything is decoded, and too big is refused (3.618771ms)
+✔ M7 damaged files: bounded work, never an unexpected error (357.345217ms)
+✔ M7 a wrong size in the header does not reach the page, and the decoder can never take more than 1 GiB (27.224641ms)
+✔ M7 slow jobs: ready first, one at a time, stopped when they hang, then a new worker (187.208797ms)
+✔ R7 WebP: the two places that give the size must agree (1.425393ms)
+✔ date taken (0.536314ms)
+✔ faces: same place as the reference run of the network (898.986706ms)
+✔ crop: always inside the picture, right shape (1.698291ms)
+✔ N1 without faces the crop is in the middle (0.49686ms)
+✔ automatic crop keeps faces in view (0.480408ms)
+✔ face boxes turn with the picture (0.311531ms)
+✔ frame format: 2 bits per pixel, left pixel in the top bits, bottom row first (17.689982ms)
+✔ turned pictures land where a turned frame shows them (248.127772ms)
+✔ pure ink colours stay pure with every method (155.046209ms)
+✔ average brightness is kept for greys (89.461821ms)
+✔ impossible colours (blue, green) do not leave streaks (43.562964ms)
+✔ no line of another colour along the edges (48.139994ms)
+✔ sliders (1.11769ms)
+✔ the preview is drawn from the packed bytes (35.851461ms)
+  ✔ from the original software to ours and back, with a note that was cut off (24479.291544ms)
+  ✔ updates that are cut off, and one that does not work (21550.486304ms)
+  ✔ going back that is cut off, when ours is where the original belongs (30648.607102ms)
+  ✔ a first installation that does not work: one try, then the original software by itself (7053.240828ms)
+  ✔ nobody can say which program works: refused, and the supervised rescue (9559.301251ms)
+  ✔ another frame at the port (2451.826735ms)
+✔ ppflash.mjs on a simulated frame (34063.242537ms)
+✔ CRC32 and MD5 agree with other implementations (16.888729ms)
+✔ frames equal those of the Python client (44.776459ms)
+✔ parser: any split, log text in between, damaged frames (11.971645ms)
+✔ upload, read back, refusal, lost connection (267.552328ms)
+✔ M2 every photo arrives exactly once, whatever gets lost (968.712501ms)
+✔ R6 all answers lost: nobody knows, and the next attempt asks before it sends (319.068206ms)
+✔ R6 the position in an upload has to be exact, and "done" has to be empty (65.075835ms)
+✔ R6 information with a senseless field is refused, a list that never settles ends (96.319939ms)
+✔ S9 what a frame has to say follows from the version it reports, never from what it leaves out (618.239183ms)
+✔ S9 numbers that cannot be true, or not together, are refused (72.941152ms)
+✔ S9 within one connection a frame stays the same frame with the same software (24.762891ms)
+✔ S8 when the frame cannot say whether an upload has arrived, the page keeps asking and stores nothing twice (479.307741ms)
+✔ S8 asking for an upload never stores it; a photo without notes is in the way of nothing but a clear answer (1308.338832ms)
+✔ S8 a frame that does not know how to drop an upload is asked all the same; any other refusal of that counts (152.149948ms)
+✔ S8 "no such upload" proves nothing while the photo memory does not work (1042.254348ms)
+✔ S8 version 1.0 cannot be asked for an upload, but its list tells (121.986702ms)
+✔ M2 a deletion whose answer got lost counts as done, a wrong id does not (61.756031ms)
+✔ M2 answers that cannot be right are refused (1039.614479ms)
+✔ M2 half an answer does not swallow the next one (41.149575ms)
+✔ text is cut at whole characters (0.233998ms)
+✔ time zone and next daylight saving change (561.063711ms)
+✔ update records: the bytes the original software itself wrote, and the rules of the loader (26.876788ms)
+✔ partition table: only the two known ones, intact (68.011702ms)
+✔ programs are checked like the chip does it (19.371199ms)
+✔ B1 a saved copy: complete, startable, and of this very frame (350.08322ms)
+✔ the receipt on the frame (0.789673ms)
+✔ B3 first installation, cut at any moment (original in half 0) (1792.638512ms)
+ℹ 54 moments
+✔ B1 going back only with the right copy (357.948811ms)
+✔ S1 first installation, programs cut off, first record PENDING and any second one (4060.470675ms)
+ℹ 0 pairs done, 344 refused without a single write, 0 moments
+✔ S1 first installation, begun before, programs cut off, first record damaged and any second one (2190.850224ms)
+ℹ 6 pairs done, 338 refused without a single write, 300 moments
+✔ S1 update, programs cut off, first record 5 and any second one (1596.024312ms)
+ℹ 6 pairs done, 682 refused without a single write, 300 moments
+✔ S1 going back after an update, first record ABORTED and any second one (838.802348ms)
+ℹ 6 pairs done, 81 refused without a single write, 2118 moments
+✔ S1 going back after an installation, first record VALID and any second one (2696.654984ms)
+ℹ 87 pairs done, 0 refused without a single write, 16713 moments
+✔ S1 going back, begun before, first record NEW and any second one (2537.701926ms)
+ℹ 87 pairs done, 0 refused without a single write, 26343 moments
+✔ S1 the review's cases, state 5: refused before the first erase, also for going back (174.53946ms)
+✔ S6 the rest of a note, cut while going back takes it away as its very last step (4913.686337ms)
+✔ B3 first installation, cut at any moment (original in half 1) (1881.219044ms)
+ℹ 54 moments
+✔ B1 no installation without a fitting copy (147.834791ms)
+✔ S1 first installation, programs cut off, first record VALID and any second one (8162.036458ms)
+ℹ 34 pairs done, 310 refused without a single write, 1930 moments
+✔ S1 first installation, begun before, programs cut off, first record NEW and any second one (1163.319254ms)
+ℹ 4 pairs done, 340 refused without a single write, 112 moments
+✔ S1 update, programs cut off, first record blank and any second one (1099.421309ms)
+ℹ 8 pairs done, 520 refused without a single write, 344 moments
+✔ S1 going back after an update, first record all ones and any second one (342.043085ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 going back after an installation, first record INVALID and any second one (2631.388744ms)
+ℹ 87 pairs done, 0 refused without a single write, 17029 moments
+✔ S1 going back, begun before, first record PENDING and any second one (2650.745437ms)
+ℹ 87 pairs done, 0 refused without a single write, 26343 moments
+✔ S1 the review's cases, state all ones: refused before the first erase, also for going back (122.691825ms)
+✔ S6 the note is only taken away where nothing else can have been begun, and never a complete one (301.420871ms)
+✔ B3 update, cut at any moment (first update) (1526.139854ms)
+ℹ 46 moments
+✔ B2 another frame on the same connection is never written to (303.834691ms)
+✔ S1 first installation, programs cut off, first record INVALID and any second one (5490.826687ms)
+ℹ 6 pairs done, 338 refused without a single write, 348 moments
+✔ S1 first installation, begun before, programs cut off, first record PENDING and any second one (1156.769176ms)
+ℹ 4 pairs done, 340 refused without a single write, 200 moments
+✔ S1 update, programs cut off, first record damaged and any second one (1376.073226ms)
+ℹ 10 pairs done, 678 refused without a single write, 500 moments
+✔ S1 going back after an update, programs cut off, first record 5 and any second one (1179.766859ms)
+ℹ 6 pairs done, 338 refused without a single write, 2168 moments
+✔ S1 going back after an installation, first record ABORTED and any second one (2796.381371ms)
+ℹ 87 pairs done, 0 refused without a single write, 17029 moments
+✔ S1 going back, begun before, first record VALID and any second one (2461.369164ms)
+ℹ 87 pairs done, 0 refused without a single write, 25715 moments
+✔ S1 the review's cases, state 77: refused before the first erase, also for going back (188.910776ms)
+✔ S1 the power fails at any moment of a first installation: what the page says leads to our newest version, and also back to the original (5927.189346ms)
+ℹ 78 moments
+✔ B3 update, cut at any moment (second update) (1138.989366ms)
+ℹ 46 moments
+✔ S1 first installation, first record 5 and any second one (881.998008ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 first installation, programs cut off, first record ABORTED and any second one (6177.144631ms)
+ℹ 6 pairs done, 338 refused without a single write, 348 moments
+✔ S1 first installation, begun before, programs cut off, first record VALID and any second one (1535.604159ms)
+ℹ 24 pairs done, 320 refused without a single write, 1142 moments
+✔ S1 update, programs cut off, first record NEW and any second one (1536.149533ms)
+ℹ 6 pairs done, 682 refused without a single write, 212 moments
+✔ S1 going back after an update, programs cut off, first record blank and any second one (1314.375474ms)
+ℹ 8 pairs done, 256 refused without a single write, 2904 moments
+✔ S1 going back after an installation, first record all ones and any second one (2160.576325ms)
+ℹ 87 pairs done, 0 refused without a single write, 17295 moments
+✔ S1 going back, begun before, first record INVALID and any second one (2633.493668ms)
+ℹ 87 pairs done, 0 refused without a single write, 26285 moments
+✔ S1 the review's cases, not started yet: refused before the first erase, also for going back (160.936906ms)
+✔ S1 the power fails at any moment of an update: what the page says leads to our newest version, and also back to the original (3856.186577ms)
+ℹ 70 moments
+✔ B3 first installation, cut at any moment: something always starts (1299.950334ms)
+✔ S1 first installation, first record blank and any second one (2158.748218ms)
+ℹ 6 pairs done, 59 refused without a single write, 330 moments
+✔ S1 first installation, programs cut off, first record all ones and any second one (4445.347598ms)
+ℹ 0 pairs done, 344 refused without a single write, 0 moments
+✔ S1 first installation, begun before, programs cut off, first record INVALID and any second one (1284.425691ms)
+ℹ 4 pairs done, 340 refused without a single write, 200 moments
+✔ S1 update, programs cut off, first record PENDING and any second one (2068.182119ms)
+ℹ 6 pairs done, 682 refused without a single write, 300 moments
+✔ S1 going back after an update, programs cut off, first record damaged and any second one (1193.87922ms)
+ℹ 10 pairs done, 334 refused without a single write, 3544 moments
+✔ S1 going back after an installation, programs cut off, first record 5 and any second one (2677.656727ms)
+ℹ 88 pairs done, 256 refused without a single write, 17054 moments
+✔ S1 going back, begun before, first record ABORTED and any second one (3132.732511ms)
+ℹ 87 pairs done, 0 refused without a single write, 26285 moments
+✔ S1 the review's cases, both records missing: refused before the first erase, also for going back (277.179015ms)
+✔ S1 the power fails at any moment of going back after an installation: what the page says leads to our newest version, and also back to the original (12414.592017ms)
+ℹ 152 moments
+✔ B3 update that brings another loader, cut at any moment: something always starts (1061.025489ms)
+✔ S1 first installation, first record damaged and any second one (1520.34288ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 first installation, begun before, first record 5 and any second one (855.894192ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 first installation, begun before, programs cut off, first record ABORTED and any second one (1569.393985ms)
+ℹ 4 pairs done, 340 refused without a single write, 200 moments
+✔ S1 update, programs cut off, first record VALID and any second one (1714.315791ms)
+ℹ 64 pairs done, 624 refused without a single write, 3114 moments
+✔ S1 going back after an update, programs cut off, first record NEW and any second one (1214.164637ms)
+ℹ 6 pairs done, 338 refused without a single write, 2168 moments
+✔ S1 going back after an installation, programs cut off, first record blank and any second one (2338.562118ms)
+ℹ 68 pairs done, 196 refused without a single write, 12614 moments
+✔ S1 going back, begun before, first record all ones and any second one (3169.971925ms)
+ℹ 87 pairs done, 0 refused without a single write, 26343 moments
+✔ S1 the review's cases, both records damaged: refused before the first erase, also for going back (174.129321ms)
+✔ S1 the power fails at any moment of going back after an update: what the page says leads to our newest version, and also back to the original (26842.561318ms)
+ℹ 254 moments
+✔ B3 a version that does not prove itself gives way to the one before (338.281548ms)
+✔ S1 first installation, first record NEW and any second one (1335.098267ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 first installation, begun before, first record blank and any second one (381.556352ms)
+ℹ 4 pairs done, 61 refused without a single write, 188 moments
+✔ S1 first installation, begun before, programs cut off, first record all ones and any second one (1190.522347ms)
+ℹ 4 pairs done, 340 refused without a single write, 200 moments
+✔ S1 update, programs cut off, first record INVALID and any second one (1542.26615ms)
+ℹ 6 pairs done, 682 refused without a single write, 300 moments
+✔ S1 going back after an update, programs cut off, first record PENDING and any second one (1291.617879ms)
+ℹ 6 pairs done, 338 refused without a single write, 2168 moments
+✔ S1 going back after an installation, programs cut off, first record damaged and any second one (3474.738685ms)
+ℹ 90 pairs done, 254 refused without a single write, 17446 moments
+✔ S1 going back, begun before, programs cut off, first record 5 and any second one (3524.784673ms)
+ℹ 90 pairs done, 254 refused without a single write, 27102 moments
+✔ S1 the review's cases, only the one of the trial is left: refused before the first erase, also for going back (210.726887ms)
+✔ S1 S6 lives 0 to 9 with bad luck: always something that has proved itself, and never a dead end (5034.08471ms)
+✔ B3 R2 no update while the last version is still on trial (326.383464ms)
+✔ S1 first installation, first record PENDING and any second one (1061.311644ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 first installation, begun before, first record damaged and any second one (538.384578ms)
+ℹ 5 pairs done, 82 refused without a single write, 270 moments
+✔ S1 update, first record 5 and any second one (453.531021ms)
+ℹ 0 pairs done, 174 refused without a single write, 0 moments
+✔ S1 update, programs cut off, first record ABORTED and any second one (1604.763613ms)
+ℹ 6 pairs done, 682 refused without a single write, 300 moments
+✔ S1 going back after an update, programs cut off, first record VALID and any second one (2716.948624ms)
+ℹ 60 pairs done, 284 refused without a single write, 19548 moments
+✔ S1 going back after an installation, programs cut off, first record NEW and any second one (2727.42047ms)
+ℹ 88 pairs done, 256 refused without a single write, 17054 moments
+✔ S1 going back, begun before, programs cut off, first record blank and any second one (2307.377996ms)
+ℹ 72 pairs done, 192 refused without a single write, 21362 moments
+✔ S1 the review's cases, the same half named twice: refused before the first erase, also for going back (164.65958ms)
+✔ S1 S6 lives 10 to 19 with bad luck: always something that has proved itself, and never a dead end (6571.816869ms)
+✔ R2 records that leave a doubt: nothing is erased (644.866911ms)
+✔ S1 first installation, first record VALID and any second one (3497.676075ms)
+ℹ 23 pairs done, 64 refused without a single write, 1391 moments
+✔ S1 first installation, begun before, first record NEW and any second one (405.411058ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 update, first record blank and any second one (380.926675ms)
+ℹ 6 pairs done, 124 refused without a single write, 282 moments
+✔ S1 update, programs cut off, first record all ones and any second one (1086.397001ms)
+ℹ 6 pairs done, 682 refused without a single write, 300 moments
+✔ S1 going back after an update, programs cut off, first record INVALID and any second one (1023.390381ms)
+ℹ 6 pairs done, 338 refused without a single write, 2168 moments
+✔ S1 going back after an installation, programs cut off, first record PENDING and any second one (2329.272259ms)
+ℹ 88 pairs done, 256 refused without a single write, 17054 moments
+✔ S1 going back, begun before, programs cut off, first record damaged and any second one (2557.376426ms)
+ℹ 92 pairs done, 252 refused without a single write, 27790 moments
+✔ S1 the review's cases, equal numbers, confirmed and given up: refused before the first erase, also for going back (145.8947ms)
+✔ S1 S6 lives 20 to 29 with bad luck: always something that has proved itself, and never a dead end (6777.400235ms)
+✔ R1 the saved copy must be the same as all 16 MiB of the frame, and the receipt stays (1441.028295ms)
+✔ S1 first installation, first record INVALID and any second one (1083.266144ms)
+ℹ 6 pairs done, 81 refused without a single write, 372 moments
+✔ S1 first installation, begun before, first record PENDING and any second one (387.927384ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 update, first record damaged and any second one (366.053575ms)
+ℹ 8 pairs done, 166 refused without a single write, 432 moments
+✔ S1 going back after an update, first record 5 and any second one (341.90264ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 going back after an update, programs cut off, first record ABORTED and any second one (1026.697641ms)
+ℹ 6 pairs done, 338 refused without a single write, 2168 moments
+✔ S1 going back after an installation, programs cut off, first record VALID and any second one (2764.843722ms)
+ℹ 122 pairs done, 222 refused without a single write, 24140 moments
+✔ S1 going back, begun before, programs cut off, first record NEW and any second one (2953.278569ms)
+ℹ 90 pairs done, 254 refused without a single write, 27102 moments
+✔ S1 the review's cases, numbers used up: refused before the first erase, also for going back (185.896787ms)
+✔ S1 S6 lives 30 to 39 with bad luck: always something that has proved itself, and never a dead end (5454.468613ms)
+✔ R1 the pristine original is accepted afterwards, a changed copy never got in (351.3732ms)
+✔ S1 first installation, first record ABORTED and any second one (1288.56968ms)
+ℹ 6 pairs done, 81 refused without a single write, 372 moments
+✔ S1 first installation, begun before, first record VALID and any second one (411.600365ms)
+ℹ 11 pairs done, 76 refused without a single write, 580 moments
+✔ S1 update, first record NEW and any second one (390.131242ms)
+ℹ 0 pairs done, 174 refused without a single write, 0 moments
+✔ S1 going back after an update, first record blank and any second one (647.001955ms)
+ℹ 6 pairs done, 59 refused without a single write, 2076 moments
+✔ S1 going back after an update, programs cut off, first record all ones and any second one (1617.814396ms)
+ℹ 6 pairs done, 338 refused without a single write, 2168 moments
+✔ S1 going back after an installation, programs cut off, first record INVALID and any second one (2403.109755ms)
+ℹ 88 pairs done, 256 refused without a single write, 17054 moments
+✔ S1 going back, begun before, programs cut off, first record PENDING and any second one (3266.898749ms)
+ℹ 90 pairs done, 254 refused without a single write, 27102 moments
+✔ S1 the way out of every doubt: wait for the end of the trial, or a supervised rescue (687.66998ms)
+✔ S1 S6 lives 40 to 49 with bad luck: always something that has proved itself, and never a dead end (7664.392161ms)
+✔ R1 going back never writes the loader or the table, and asks for the receipt (1063.381656ms)
+✔ S1 first installation, first record all ones and any second one (661.448434ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 first installation, begun before, first record INVALID and any second one (557.899892ms)
+ℹ 4 pairs done, 83 refused without a single write, 216 moments
+✔ S1 update, first record PENDING and any second one (405.808ms)
+ℹ 0 pairs done, 174 refused without a single write, 0 moments
+✔ S1 going back after an update, first record damaged and any second one (267.463682ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 going back after an installation, first record 5 and any second one (1953.841181ms)
+ℹ 87 pairs done, 0 refused without a single write, 17295 moments
+✔ S1 going back after an installation, programs cut off, first record ABORTED and any second one (3699.709259ms)
+ℹ 88 pairs done, 256 refused without a single write, 17054 moments
+✔ S1 going back, begun before, programs cut off, first record VALID and any second one (4273.067152ms)
+ℹ 110 pairs done, 234 refused without a single write, 33344 moments
+✔ S1 supervised rescue: what it asks for, and what it accepts (1328.261357ms)
+✔ S1 S6 lives 50 to 59 with bad luck: always something that has proved itself, and never a dead end (7894.218107ms)
+✔ B3 going back, cut at any moment: after one installation (5273.033737ms)
+ℹ 142 moments
+✔ S1 first installation, programs cut off, first record 5 and any second one (4334.695888ms)
+ℹ 0 pairs done, 344 refused without a single write, 0 moments
+✔ S1 first installation, begun before, first record ABORTED and any second one (458.650134ms)
+ℹ 4 pairs done, 83 refused without a single write, 216 moments
+✔ S1 update, first record VALID and any second one (802.142739ms)
+ℹ 31 pairs done, 143 refused without a single write, 1639 moments
+✔ S1 going back after an update, first record NEW and any second one (351.713627ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 going back after an installation, first record blank and any second one (2171.651373ms)
+ℹ 65 pairs done, 0 refused without a single write, 12264 moments
+✔ S1 going back after an installation, programs cut off, first record all ones and any second one (2608.635491ms)
+ℹ 88 pairs done, 256 refused without a single write, 17054 moments
+✔ S1 going back, begun before, programs cut off, first record INVALID and any second one (3527.917704ms)
+ℹ 90 pairs done, 254 refused without a single write, 27102 moments
+✔ S1 a start record was lost while ours works: going back says what helps, an update writes a new one, and then everything is possible again (289.202375ms)
+✔ S1 S6 lives 60 to 69 with bad luck: always something that has proved itself, and never a dead end (6562.301702ms)
+✔ B3 going back, cut at any moment: after an update (10709.927835ms)
+ℹ 196 moments
+✔ S1 first installation, programs cut off, first record blank and any second one (3912.813885ms)
+ℹ 8 pairs done, 256 refused without a single write, 408 moments
+✔ S1 first installation, begun before, first record all ones and any second one (400.056523ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 update, first record INVALID and any second one (420.317353ms)
+ℹ 6 pairs done, 168 refused without a single write, 324 moments
+✔ S1 going back after an update, first record PENDING and any second one (316.544937ms)
+ℹ 0 pairs done, 87 refused without a single write, 0 moments
+✔ S1 going back after an installation, first record damaged and any second one (2485.673917ms)
+ℹ 87 pairs done, 0 refused without a single write, 17295 moments
+✔ S1 going back, begun before, first record 5 and any second one (2418.385028ms)
+ℹ 87 pairs done, 0 refused without a single write, 26343 moments
+✔ S1 going back, begun before, programs cut off, first record ABORTED and any second one (2439.731986ms)
+ℹ 90 pairs done, 254 refused without a single write, 27102 moments
+✔ S9 "The new software was tried on it and did not work" is only said where that is so (3149.129404ms)
+✔ S1 S6 lives 70 to 79 with bad luck: always something that has proved itself, and never a dead end (5258.997759ms)
+✔ B3 going back, cut at any moment: original ran from the second half (6689.181981ms)
+ℹ 142 moments
+✔ S1 first installation, programs cut off, first record damaged and any second one (4353.389446ms)
+ℹ 10 pairs done, 334 refused without a single write, 580 moments
+✔ S1 first installation, begun before, programs cut off, first record 5 and any second one (893.049387ms)
+ℹ 4 pairs done, 340 refused without a single write, 200 moments
+✔ S1 update, first record ABORTED and any second one (336.164867ms)
+ℹ 6 pairs done, 168 refused without a single write, 324 moments
+✔ S1 going back after an update, first record VALID and any second one (691.916394ms)
+ℹ 20 pairs done, 67 refused without a single write, 6280 moments
+✔ S1 going back after an installation, first record NEW and any second one (1802.343876ms)
+ℹ 87 pairs done, 0 refused without a single write, 17295 moments
+✔ S1 going back, begun before, first record blank and any second one (1637.873445ms)
+ℹ 65 pairs done, 0 refused without a single write, 19232 moments
+✔ S1 going back, begun before, programs cut off, first record all ones and any second one (2215.863684ms)
+ℹ 90 pairs done, 254 refused without a single write, 27102 moments
+✔ S1 the one moment that no installer can protect: the loader, or a new version, is cut off while it rewrites the record of the trial (1501.780565ms)
+✔ B3 going back, cut at any moment: only one original program (7023.969309ms)
+ℹ 189 moments
+✔ S1 first installation, programs cut off, first record NEW and any second one (1297.461155ms)
+ℹ 0 pairs done, 344 refused without a single write, 0 moments
+✔ S1 first installation, begun before, programs cut off, first record blank and any second one (515.335306ms)
+ℹ 6 pairs done, 258 refused without a single write, 258 moments
+✔ S1 update, first record all ones and any second one (254.320025ms)
+ℹ 0 pairs done, 174 refused without a single write, 0 moments
+✔ S1 going back after an update, first record INVALID and any second one (373.295551ms)
+ℹ 6 pairs done, 81 refused without a single write, 2118 moments
+✔ S1 going back after an installation, first record PENDING and any second one (1400.042276ms)
+ℹ 87 pairs done, 0 refused without a single write, 17295 moments
+✔ S1 going back, begun before, first record damaged and any second one (1379.511765ms)
+ℹ 87 pairs done, 0 refused without a single write, 26343 moments
+✔ S1 the review's cases, the trial has not ended: refused before the first erase, also for going back (77.613542ms)
+✔ S6 the rest of a note, cut before, while and after an installation writes it: the original software goes on, and everything is possible again (1191.076172ms)
+ALL PAGE UNIT TESTS PASSED
+exit code 0

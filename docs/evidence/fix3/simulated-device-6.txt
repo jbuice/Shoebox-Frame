@@ -1,0 +1,24 @@
+commit cb4f887, 2026-12-24 04:36 UTC, no hardware
+$ python3 tests/simulated.py endless shortwakes
+SIMULATED BOARD, no hardware
+  20.6 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 04:36 UTC
+  20.6 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0, build 0123456789abcdef, runs from ota_0, BENCH PROGRAM
+  20.6 that is /tmp/picpak-g_4_31a4/program.bin, SHA-256 18eb61df7e68d14cf9efa94c2e9f925ec9bd816548092dc7805386ebf894281a
+  20.6 == endless
+  20.6 ok   MAC is the test unit
+  20.6 ok   photo memory and settings in order, version confirmed
+ 711.5 ok   1 waking periods as on battery: [[1, 617783, 33, 1]]
+ 711.5 ok   asleep after 618 s, 33 refreshes meanwhile
+ 731.5 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 731.5 == shortwakes
+ 731.5 ok   MAC is the test unit
+ 731.5 ok   photo memory and settings in order, version confirmed
+ 731.5 ok   frame is empty
+ 754.4 ok   the whole photo area is blank, after 23 s
+ 758.1 ok   deleted; for this test the computer's presence does not help: 12 places left to erase
+ 806.1 ok   6 waking periods as on battery: [[2, 1058, 0, 1], [2, 1058, 0, 1], [2, 1058, 0, 1], [2, 1058, 0, 1], [2, 370, 0, 1], [2, 78, 0, 1]]
+ 806.1 ok   all erased in 6 waking periods of 1058/1058/1058/1058/370/78 ms
+ 808.9 ok   none of the twelve pictures is left in the 12.7 MB of the photo area
+ 808.9 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: endless shortwakes
+exit code 0

@@ -1,0 +1,97 @@
+commit cb4f887, 2026-12-24 04:36 UTC, no hardware
+$ python3 tests/simulated.py gate miss arming hangs damaged
+SIMULATED BOARD, no hardware
+  20.6 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 04:36 UTC
+  20.6 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0, build 0123456789abcdef, runs from ota_0, BENCH PROGRAM
+  20.6 that is /tmp/picpak-m16lkpof/program.bin, SHA-256 18eb61df7e68d14cf9efa94c2e9f925ec9bd816548092dc7805386ebf894281a
+  20.6 == gate
+  20.6 ok   MAC is the test unit
+  20.6 ok   photo memory and settings in order, version confirmed
+  41.5 ok   for 8 s the frame cannot find out whether its version is on trial
+  41.5 ok   resetting the settings refused (wrong state: still starting, try again in a few seconds)
+  41.5 ok   another setting refused (wrong state: still starting, try again in a few seconds)
+  41.5 ok   another time zone refused (wrong state: still starting, try again in a few seconds)
+  41.5 ok   an upload refused (wrong state: still starting, try again in a few seconds)
+  41.5 ok   deleting a photo refused (wrong state: still starting, try again in a few seconds)
+  41.5 ok   a new order refused (wrong state: still starting, try again in a few seconds)
+  41.5 ok   deleting everything refused (wrong state: still starting, try again in a few seconds)
+  41.5 ok   the next photo refused (wrong state: still starting, try again in a few seconds)
+  41.5 ok   all of that before it knew, and nothing was written or drawn
+  48.4 ok   confirmed when the records could be read: photos and settings as before
+  49.8 ok   and after a restart
+  87.4 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+  87.4 == miss
+  87.4 ok   MAC is the test unit
+  87.4 ok   photo memory and settings in order, version confirmed
+  87.4 ok   frame is empty
+ 107.0 ok   photo 1 of 3
+ 125.5 ok   photo 2 of 3
+ 144.0 ok   two bad reads of the third one, the reviewer's case: it is drawn all the same
+ 162.6 ok   next round
+ 181.1 ok   next round
+ 183.1 ok   four bad reads: nothing else is drawn in its place, and it is still to come
+ 259.7 ok   it is drawn by itself when it can be read
+ 278.2 ok   next round
+ 296.8 ok   next round
+ 306.8 ok   the same on battery: nothing drawn, asleep after 0.2 s
+ 322.7 ok   drawn in the next waking period, before any other photo came again
+ 342.7 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 342.7 == arming
+ 342.7 ok   MAC is the test unit
+ 342.7 ok   photo memory and settings in order, version confirmed
+ 373.3 ok   2 waking periods as on battery: [[2, 18591, 1, 0], [0, 137, 0, 1]]
+ 373.3 ok   cannot be switched on: the timer, once: 1 restart, then asleep: [('timer', 18591, 1, False), ('reset', 137, 0, True)]
+ 392.3 ok   back to normal
+ 422.3 ok   2 waking periods as on battery: [[2, 18591, 1, 0], [0, 137, 0, 1]]
+ 422.3 ok   cannot be switched on: the timer, for good: 1 restart, then asleep: [('timer', 18591, 1, False), ('reset', 137, 0, True)]
+ 441.2 ok   back to normal
+ 471.2 ok   2 waking periods as on battery: [[2, 18591, 1, 0], [0, 137, 0, 1]]
+ 471.2 ok   cannot be switched on: the button, once: 1 restart, then asleep: [('timer', 18591, 1, False), ('reset', 137, 0, True)]
+ 490.2 ok   back to normal
+ 520.2 ok   2 waking periods as on battery: [[2, 18591, 1, 0], [0, 137, 0, 1]]
+ 520.2 ok   cannot be switched on: the button, for good: 1 restart, then asleep: [('timer', 18591, 1, False), ('reset', 137, 0, True)]
+ 539.2 ok   back to normal
+ 570.0 ok   5 waking periods as on battery: [[2, 18591, 1, 0], [0, 100, 0, 0], [0, 100, 0, 0], [0, 100, 0, 0], [0, 8127, 0, 1]]
+ 570.0 ok   cannot be switched on: both, for good: 4 restarts, then asleep in safe mode: [('timer', 18591, 1, False), ('reset', 100, 0, False), ('reset', 100, 0, False), ('reset', 100, 0, False), ('reset', 8127, 0, True)]
+ 589.9 ok   back to normal
+ 627.5 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 627.5 == hangs
+ 627.5 ok   MAC is the test unit
+ 627.5 ok   photo memory and settings in order, version confirmed
+ 937.8 ok   7 waking periods as on battery: [[2, 76150, 1, 0], [0, 230, 0, 1], [2, 76200, 1, 0], [0, 230, 0, 1], [2, 76200, 1, 0], [0, 230, 0, 1], [2, 136, 0, 1]]
+ 937.8 [('timer', 76150, 1, False), ('reset', 230, 0, True), ('timer', 76200, 1, False), ('reset', 230, 0, True), ('timer', 76200, 1, False), ('reset', 230, 0, True), ('timer', 136, 0, True)]
+ 937.8 ok   three drawings that the watch had to end, never two in one waking period, then none any more
+ 937.8 ok   it says that the panel has not answered three times, and nothing is waiting to be drawn
+ 957.8 ok   with a computer it does not try by itself either, and answers everything
+ 976.5 ok   a command draws once; that works again, and the count is over
+ 995.9 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 995.9 == damaged
+ 995.9 ok   MAC is the test unit
+ 995.9 ok   photo memory and settings in order, version confirmed
+ 995.9 ok   frame is empty
+ 999.4 ok   a wrong bit in copy 1 of the list: all photos there
+1001.6 ok   a wrong bit in copy 2 of the list: all photos there
+1003.0 ok   a wrong bit in the header of photo 2: it stays in the list, without its title
+1003.0 ok   photos sent a moment ago are still found and not stored twice, the damaged one too
+1005.4 ok   new photos can be sent
+1005.4 ok   eight uploads later, is photo 2 there? Neither yes nor no: the question refused (photo memory: cannot say: a photo cannot be read)
+1005.4 ok   eight uploads later, is photo 2 there? Neither yes nor no: sending it again refused (photo memory: cannot say: a photo cannot be read)
+1009.7 ok   it can be deleted like any other
+1050.1 ok   a wrong bit in the picture of the last photo of the round: it is not drawn, and no other one instead
+1151.9 ok   5 waking periods as on battery: [[2, 204, 0, 1], [2, 18606, 1, 1], [2, 18594, 1, 1], [2, 18606, 1, 1], [2, 18594, 1, 1]]
+1170.3 ok   after three attempts it is set aside, the round goes on without it, and it stays in the list: [('timer', 204, 0, True), ('timer', 18606, 1, True), ('timer', 18594, 1, True), ('timer', 18606, 1, True), ('timer', 18594, 1, True)]
+1171.9 ok   a wrong bit in the settings: all of them are still right
+1173.3 ok   after another restart, too
+1174.8 ok   two wrong bits: the frame says that it cannot read them
+1174.8 ok   changing settings that nobody can read refused (flash error: settings could not be saved)
+1180.8 ok   they are not replaced by the usual ones by themselves
+1180.8 ok   "Reset the settings" makes new ones, the photos stay
+1182.3 ok   wrong bits in both copies of the list: the frame says that the list is lost, and does not go back to an older one
+1182.3 ok   the list refused (photo memory: photo memory cannot be read)
+1182.3 ok   a new photo refused (photo memory: photo memory cannot be read)
+1183.7 ok   the same after a restart
+1184.6 ok   "Delete all" begins a new list; 404 places left to erase
+1185.2 ok   photos can be sent again, and no number is used twice
+1213.8 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: gate miss arming hangs damaged
+exit code 0

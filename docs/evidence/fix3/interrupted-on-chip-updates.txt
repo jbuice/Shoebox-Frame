@@ -1,0 +1,83 @@
+commit cb4f887, 2026-12-24 04:37 UTC, no hardware
+$ python3 tests/test_interrupted.py updates
+   0.1 $ ppflash.mjs install ../../../../../../../../tmp/picpak-_hb0olir/original.bin
+          written, checked and selected: 1.3.0 2fb687f68 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or boo
+   1.7 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 04:37 UTC
+   1.7 frame AA:BB:CC:DD:EE:FF, firmware 1.2.0, build 2fb687f68, runs from ota_1
+   1.7 that is fw/prebuilt/picpak_family.bin, SHA-256 15de023385a25196e2c8f0cee20c8bc7ba56dd173dc32771c4ed7b6d215a6ed2
+   1.9 ok   our software 2fb687f68 runs from ota_1
+   2.2 ok   before: build 2fb687f68 runs from ota_1, 5 photos byte for byte, order, settings and time zone as before
+   2.2 $ ppflash.mjs update --app ../../../../../../../../tmp/picpak-_hb0olir/bad.bin
+          running now: {"slot":1,"build":"2fb687f68","confirmed":true,"version":"1.3.0"}
+          written, checked and selected: dead 1 0157cfd93 in half 0. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bo
+   3.5 ok   after an update to a program that crashes at once: build 2fb687f68 runs from ota_1, 5 photos byte for byte, order, settings and time zone as before
+   3.5 $ ppflash.mjs info --stay
+   4.0 $ ppflash.mjs run
+   4.7 ok   after a look: build 2fb687f68 runs from ota_1, 5 photos byte for byte, order, settings and time zone as before
+   4.7 $ ppflash.mjs update --cut 0x50000:erase
+          running now: {"slot":1,"build":"2fb687f68","confirmed":true,"version":"1.3.0"}
+            RESET while 0x50000 is written (erase), 0.4 s
+          rst:0x1 (POWERON)
+          I (52) boot: Loaded app from partition at offset 0x1d0000
+          I (90) app_init: Project name:     picpak_family
+          I (95) app_init: App version:      1.3.0
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1,"kind":"record","seq":4,"state":2,"slot":1}]}
+   8.1 ok   cut at 0x50000:erase; something started, USB and loader reachable
+   8.1 $ ppflash.mjs run
+   8.8 ok   after the cut: build 2fb687f68 runs from ota_1, 5 photos byte for byte, order, settings and time zone as before
+   8.8 $ ppflash.mjs update --cut 0x50000:0.5
+          running now: {"slot":1,"build":"2fb687f68","confirmed":true,"version":"1.3.0"}
+            RESET while 0x50000 is written (0.5), 0.8 s
+          rst:0x1 (POWERON)
+          I (52) boot: Loaded app from partition at offset 0x1d0000
+          I (90) app_init: Project name:     picpak_family
+          I (95) app_init: App version:      1.3.0
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1,"kind":"record","seq":4,"state":2,"slot":1}]}
+  12.6 ok   cut at 0x50000:0.5; something started, USB and loader reachable
+  12.6 $ ppflash.mjs run
+  13.4 ok   after the cut: build 2fb687f68 runs from ota_1, 5 photos byte for byte, order, settings and time zone as before
+  13.4 $ ppflash.mjs update --cut 0x50000:0.9
+          running now: {"slot":1,"build":"2fb687f68","confirmed":true,"version":"1.3.0"}
+            RESET while 0x50000 is written (0.9), 0.8 s
+          rst:0x1 (POWERON)
+          I (52) boot: Loaded app from partition at offset 0x1d0000
+          I (90) app_init: Project name:     picpak_family
+          I (95) app_init: App version:      1.3.0
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1,"kind":"record","seq":4,"state":2,"slot":1}]}
+  17.1 ok   cut at 0x50000:0.9; something started, USB and loader reachable
+  17.1 $ ppflash.mjs run
+  17.9 ok   after the cut: build 2fb687f68 runs from ota_1, 5 photos byte for byte, order, settings and time zone as before
+  17.9 $ ppflash.mjs update --cut 0x49000:erase
+          running now: {"slot":1,"build":"2fb687f68","confirmed":true,"version":"1.3.0"}
+            RESET while 0x49000 is written (erase), 0.8 s
+          rst:0x1 (POWERON)
+          I (52) boot: Loaded app from partition at offset 0x1d0000
+          I (90) app_init: Project name:     picpak_family
+          I (95) app_init: App version:      1.3.0
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1,"kind":"record","seq":4,"state":2,"slot":1}]}
+  21.6 ok   cut at 0x49000:erase; something started, USB and loader reachable
+  21.6 $ ppflash.mjs run
+  22.4 ok   after the cut: build 2fb687f68 runs from ota_1, 5 photos byte for byte, order, settings and time zone as before
+  22.4 $ ppflash.mjs update --cut 0x50000:start
+          running now: {"slot":1,"build":"2fb687f68","confirmed":true,"version":"1.3.0"}
+            RESET while 0x50000 is written (start), 0.5 s
+          rst:0x1 (POWERON)
+          I (52) boot: Loaded app from partition at offset 0x1d0000
+          I (90) app_init: Project name:     picpak_family
+          I (95) app_init: App version:      1.3.0
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":0,"kind":"record","seq":5,"state":2,"slot":0},{"sector":1,"kind":"record","seq":4,"state":2
+  25.8 ok   cut at 0x50000:start; something started, USB and loader reachable
+  25.8 $ ppflash.mjs run
+  26.6 ok   after the cut: build 2fb687f68 runs from ota_1, 5 photos byte for byte, order, settings and time zone as before
+  26.6 $ ppflash.mjs update --app ../../../../../../../../tmp/picpak-_hb0olir/bad.bin
+          running now: {"slot":1,"build":"2fb687f68","confirmed":true,"version":"1.3.0"}
+          written, checked and selected: dead 1 0157cfd93 in half 0. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bo
+  28.1 ok   after an update to a program that crashes at once: build 2fb687f68 runs from ota_1, 5 photos byte for byte, order, settings and time zone as before
+  28.1 $ ppflash.mjs update
+          running now: {"slot":1,"build":"2fb687f68","confirmed":true,"version":"1.3.0"}
+          written, checked and selected: 1.3.0 2fb687f68 in half 0. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or boo
+  29.5 ok   after a complete update: build 2fb687f68 runs from ota_0, 5 photos byte for byte, order, settings and time zone as before
+  29.7 ok   own photos and settings removed again
+INTERRUPTED WRITES: PASSED (updates)
+INTERRUPTED WRITES ON A SIMULATED CHIP, no hardware: PASSED (updates)
+exit code 0

@@ -1,0 +1,50 @@
+commit cb4f887, 2026-12-24 04:35 UTC, no hardware
+$ bash tests/on_old_code.sh store3
+== store3
+S2 everything deleted, then the newest record damaged
+   old code fails: all photos deleted, 0 steps of erasing, one record damaged: 3 deleted photos are in the list again, 0 of them damaged
+   new code passes
+S2 everything deleted and partly erased, then the newest record damaged
+   old code fails: all photos deleted, 1 steps of erasing, one record damaged: 3 deleted photos are in the list again, 1 of them damaged
+   new code passes
+S2 one photo deleted, then the newest record damaged
+   old code fails: photo 1 deleted, then one record damaged: it is in the list again (3 photos, 1 of them damaged)
+   new code passes
+S2 a photo stored, its record damaged and its header read wrong once
+   old code fails: a photo was stored, one record is damaged and its header is read wrong at the next start: the picture has been erased
+   new code passes
+S2 the whole index gone, although there was one
+   old code fails: all photos deleted, then the whole index is gone: 3 photos are in the list, taken from what is left in the flash
+   new code passes
+S2 a photo drawn, then the newest record damaged
+   old code fails: photo 2 is on the screen, one record is damaged: the frame does not know it any more and draws photo 2 by itself
+   new code passes
+S4 A3 the last photo is read wrong, in order, by the timer
+   old code fails: 1, 2, then photo 3 is read wrong 2 times: 1 comes again before it
+   new code passes
+S4 A3 the last photo is read wrong, in order, by the button
+   old code fails: 1, 2, then photo 3 is read wrong 2 times: 1 comes again before it
+   new code passes
+S4 A3 the last photo is read wrong, mixed, by the timer
+   old code fails: 2, 1, then photo 3 is read wrong 2 times: 2 comes again before it
+   new code passes
+S4 A3 the last photo is read wrong, mixed, by the button
+   old code fails: 2, 1, then photo 3 is read wrong 2 times: 2 comes again before it
+   new code passes
+S4 two quick presses, and one photo cannot be read
+   old code fails: two quick presses while photo 3 cannot be read: nothing happens, although photo 2 can
+   new code passes
+S7 404 photos erased in short waking periods
+   old code fails: 404 photos deleted, eight steps of erasing in each waking period: still 8 places erased after period 2, the first one 2 times
+   new code passes
+S7 a drawing fails, then the photo of before is deleted
+   old code fails: photo 1 drawn, the drawing of photo 2 fails, photo 1 deleted: nobody is warned that it may still be on the screen
+   new code passes
+S8 is this photo stored already? Its header is read wrong
+   old code fails: a photo is stored, but byte 0 of its header is read wrong: the answer is that it is surely not there, and it will be stored twice
+   new code passes
+S3 every drawing ends with a crash
+   old code fails: a crash in the middle of a drawing, start, the same drawing again, a crash: 20 times, and it goes on by itself
+   new code passes
+AS EXPECTED: the tests catch the old code
+exit code 0

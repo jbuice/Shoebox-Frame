@@ -1,0 +1,32 @@
+commit cb4f887, 2026-12-24 04:31 UTC, no hardware
+$ bash tests/on_old_code.sh tests2
+== tests2
+R2 records that leave a doubt
+   old code fails: Missing expected rejection.
+   new code passes
+B3 R2 no update while
+   old code fails: Missing expected rejection.
+   new code passes
+R1 the saved copy must be the same
+   old code fails: Missing expected rejection.
+   new code passes
+R1 the pristine original is accepted
+   old code fails: Missing expected rejection.
+   new code passes
+R1 going back never writes the loader
+   old code fails: Missing expected rejection.
+   new code passes
+R6 all answers lost
+   old code fails: c.ticket is not a function
+   new code passes
+R6 the position in an upload
+   old code fails: Missing expected rejection (BadAnswer).
+   new code passes
+R6 information with a senseless field
+   old code fails: Missing expected rejection (BadAnswer): photos -1
+   new code passes
+R7 WebP
+   old code fails: Expected values to be strictly equal: + actual - expected + { + exif: -1, + h: 1, + type: 'webp', + w: 1 + } - null
+   new code passes
+AS EXPECTED: the tests catch the old code
+exit code 0
