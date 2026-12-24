@@ -1,0 +1,162 @@
+# The findings of the first three reviews, and what their tests have to say on the code of that time. Used by tests/on_old_code.sh, together with the tests of version 1.3.0 (cb4f887).
+# test | words (extended regular expression). "-" instead of words: that test cannot show the finding on the old code, and why. It is named, and not counted.
+== firmware
+B4 a failed read while mounting must not make photos look free | Assertion .s\.count == 0 && s\.slots == 0
+B4 a disturbed read (wrong data, no error) while mounting | Assertion .s\.count == 5 && st_id_at
+B4 a flash error during normal work | Assertion .left == 0 \|\| left == 5
+M6 deleting erases the picture | Assertion .!traces\(2\)
+== installer
+B3 first installation, cut at any moment \(original in half 0 | power lost: erase at 0x50000: PicPakV9\.9\.1 starts
+B3 first installation, cut at any moment \(original in half 1 | power lost: erase at 0x1d0000: picpak_family1 starts
+B3 first installation, cut at any moment: something | power lost: .*nothing starts any more
+B3 update that brings another loader | power lost: .*nothing starts any more
+B3 a version that does not prove itself | failed first installation.*picpak_family
+B3 going back, cut at any moment: after an update | loader or partition table touched
+B1 going back only with the right copy | Missing expected rejection
+B1 no installation without a fitting copy | Missing expected rejection
+B2 another frame on the same connection | Missing expected rejection
+== page
+B1 the save dialog fails | no file was saved, so nothing can be installed: The copy .* was saved and checked
+B1 the browser blocks the download | a download that nobody has checked does not count: The copy .* was saved and checked
+B1 a file that only looks like a copy | blank with the right first bytes: This is the right copy
+B2 unplugged while the question is open | nothing was written to the other frame
+B2 delete all, while | the other frame keeps its photos \(0\)
+B2 not an ESP32-C3 | nothing written, no register touched \([1-9]
+B2 what is remembered | for the second frame the photo is not marked as sent
+B2 an unknown frame | nothing was changed on it, not even its clock \([1-9]
+== firmware2
+R0 A3 shuffled: every photo before any again | mixed: 1, 2, 1
+R0 A3 two quick presses, then next | 2 was never shown
+R0 A3 a photo chosen by hand, then next | 2 was never shown
+R0 A3 a new order starts from its beginning | new order 3, 1, 2: 2 comes next
+R3 what cannot be read is never taken for free, also when it cannot be read for long | Assertion .s\.count == SLOTS
+R4 a deleted photo's second copy | Assertion .!st_mount\(&s, &FL\) && !traces\(1\)
+R4 power cut while the last sector of a deleted photo is erased | Assertion .!st_mount\(&s, &FL\) && slot_blank\(0\)
+R4 the number of a deleted photo is not given to another one | Assertion .*x > id\[0\]
+R5 no confirmation with unread settings or an unknown state | Assertion .!confirmed && state != ESP_OTA_IMG_VALID
+== tests2
+R2 records that leave a doubt | Missing expected rejection
+B3 R2 no update while | Missing expected rejection
+R1 the saved copy must be the same | Missing expected rejection
+R1 the pristine original is accepted | Missing expected rejection
+R1 going back never writes the loader | Missing expected rejection
+R6 all answers lost | - the test calls a function that 1.1 does not have (c.ticket is not a function). The next one shows R6
+R6 the position in an upload | Missing expected rejection \(BadAnswer\)
+R6 information with a senseless field | Missing expected rejection \(BadAnswer\): photos -1
+R7 WebP | Expected values to be strictly equal.*webp
+== page2
+R6 the last free place | it said: There is room for 0 more photos
+R7 photos dropped | never more than one file read \([2-9][0-9]*\)
+R8 after an update, another | it said: The new version did not work on this frame, so it went back
+R8 after an update the frame runs from | - the page of 1.1 never says how the update ended, and the test waits for that until its time is over. The one before shows R8
+R8 after an update the frame is | - the same
+R8 after an update the check | - the same
+== store3
+S2 everything deleted, then the newest record damaged | 3 deleted photos are in the list again
+S2 everything deleted and partly erased, then the newest record damaged | 3 deleted photos are in the list again
+S2 one photo deleted, then the newest record damaged | photo 1 deleted, then one record damaged: it is in the list again
+S2 a photo stored, its record damaged and its header read wrong once | the picture has been erased
+S2 the whole index gone, although there was one | 3 photos are in the list, taken from what is left in the flash
+S2 a photo drawn, then the newest record damaged | draws photo 2 by itself
+S4 A3 the last photo is read wrong, in order, by the timer | 1 comes again before it
+S4 A3 the last photo is read wrong, in order, by the button | 1 comes again before it
+S4 A3 the last photo is read wrong, mixed, by the timer | 2 comes again before it
+S4 A3 the last photo is read wrong, mixed, by the button | 2 comes again before it
+S4 two quick presses, and one photo cannot be read | nothing happens, although photo 2 can
+S7 404 photos erased in short waking periods | still 8 places erased after period 2
+S7 a drawing fails, then the photo of before is deleted | nobody is warned that it may still be on the screen
+S8 is this photo stored already? Its header is read wrong | it will be stored twice
+S3 every drawing ends with a crash | a crash: 20 times, and it goes on by itself
+== settings3
+S5 one reading during a trial is wrong, and nobody says so | WRONG: .*confirmed with interval 86400 instead of 7200
+S5 the start of a version that is not confirmed | CHANGED by the start
+S5 saved settings that make no sense | ACCEPTED: s\.interval_s = 0x15181
+S5 version 1.2 has read one bit wrong, once | the interval is 86400 instead of 7200
+S5 the power fails while version 1.2 saves something | WRONG \(.*cut off at access [0-9]+\): loaded 1, interval 86400
+S5 one sector of the settings storage fails for good | WRONG \(.*: interval 86400, daily_min 480 instead of 7200, 555
+S5 commands to a version that is not confirmed: reset, settings, time | SETTINGS_RESET to a version on trial was answered with 0
+== board3
+S3 the panel hangs at every drawing | it starts again and again
+S3 a crash at any time after every start | deep sleep while the panel's high voltage is on
+S3 the timer cannot be switched on | it starts again and again
+S3 neither the timer nor the button can be switched on | it starts again and again
+S5 the settings cannot be read for half a day | pictures while they were unreadable
+S5 the settings of a used frame look erased | settings were changed that could not be read
+S4 A3 a photo that cannot be read for hours is not used up | came again before all 3 had been shown
+S5 commands to a version that is not confirmed | SETTINGS_RESET was answered with 6, not refused
+S5 half a second of health before a version stays | it starts again and again
+S1 S5 the power failed while the record of the trial was written | never proves itself, although it works
+S5 one wrong bit in the settings storage | the owner's settings are gone
+S7 deleted photos are erased in short waking periods | after four days [0-9]+ slots are not blank
+S2 the newest list of photos is damaged, all copies of it | the loss was not noticed
+S7 one sector of the photo index is worn out | after two days [0-9]+ slots are not blank
+S2 S9 is this photo stored already? A header that cannot be read never counts as no | not known any more
+S2 S8 a deletion that did not get into the list, and one while a photo is being sent: what the frame says holds | status 5, and 4 photos in the list
+S8 the power fails while a photo is being stored: what the frame says about it holds | LIST says 10
+A2 presses while the frame sleeps lightly | a page nobody asked for
+A2 the button is pressed all the time | awake for [0-9]+ s
+A2 the motion sensor does not take the order to stop | deep sleep with the motion sensor running
+two months at a computer without a break | 0 pictures on day 26
+A3 the first picture of a new round fails, then photos are added | photo 1 came again, but only 0 of the 5 new ones had been shown
+== installer3
+S1 the review's cases, the trial has not ended | picpak_familydead3 starts and crashes for ever
+S1 the review's cases, state 5 | picpak_familydead3 starts and crashes for ever
+S1 the review's cases, state all ones | picpak_familydead3 starts and crashes for ever
+S1 the review's cases, both records missing | picpak_familydead3 starts and crashes for ever
+S1 the review's cases, the same half named twice | accepted, [0-9]+ steps
+S1 the review's cases, equal numbers | PicPakV9\.9\.1 runs, not picpak_family1 or PicPakV9\.9\.0
+S1 the review's cases, numbers used up | PicPakV9\.9\.1 runs, not picpak_family1 or PicPakV9\.9\.0
+S1 update, first record VALID and any | dead 0 starts and crashes for ever
+S1 update, programs cut off, first record VALID and any | dead 0 starts and crashes for ever
+S1 going back after an update, first record 5 and any | dead 1 starts and crashes for ever
+S1 going back after an installation, first record PENDING and any | dead 1 starts and crashes for ever
+S1 going back, begun before, first record blank and any | dead old original starts and crashes for ever
+S1 first installation, begun before, first record VALID and any | dead3 starts and crashes for ever
+S1 the power fails at any moment of a first installation | a dead end: This copy was made after our software had been on the frame
+S1 the power fails at any moment of an update | no end in sight: An update has not finished yet
+S1 S6 lives 10 to 19 | a dead end: This copy was made after our software had been on the frame
+S6 the rest of a note, cut before, while and after | This copy was made after our software had been on the frame
+S6 the rest of a note, cut while going back | This copy was made after our software had been on the frame
+== page3
+S9 what a frame has to say follows from the version | taken for an old one, without protection against double storing
+S9 numbers that cannot be true | was believed
+S9 within one connection | was believed
+S8 when the frame cannot say | taken for .not stored
+S8 .no such upload. proves nothing | taken for .not stored
+S9 after an update the frame cannot read its photos | nor a promise about photos: Updated
+S9 after an update something else is wrong | nor a promise about photos: Updated
+S9 whatever is done, a problem of the frame is told with it | its settings cannot be read, sent: 1 photo sent and checked
+S9 a problem that begins while photos are sent or deleted | the photo memory fails right after the last photo: 2 photos sent and checked
+S9 what was said about the connection ends with the next one | the frame is connected: The frame was disconnected
+S9 the frame does not answer for a while, then it does again | it answers again, on the same connection: The frame does not answer
+S8 a change that ends with a flash error may have happened: the page shows what is on the frame | the order that the frame has now: photo 1,photo 2,photo 3
+S9 how an update ended is told when the frame comes back late | plugged in again, with the new version: Everything was written, but the frame .* has not been seen again yet
+S9 how an update ended is told when its check took long | the check has ended: The frame .* has not finished checking
+S9 two frames are updated, and how the first one ended is told when it is back | nothing is said
+S9 "Please try again" ends when that has worked | and the frame does not answer for a while: The frame does not answer
+S9 the list is cleared while a slow frame is asked | what is stored on the frame \(1\) is what is marked as sent in the list \(0\)
+S9 two quick clicks on "Send" | begun once \([2-9]
+S9 a frame whose information cannot be right is not used | that says nothing about its photo memory: it is used
+S9 a photo counts before there is room for it | what is kept stays below the limit
+S8 nobody has heard that a photo arrived | once on the frame \(2\)
+S8 the notes of the photo cannot be read when the frame is asked | not sent a second time \(2\)
+S8 a photo without notes is on the frame: it could be any one | the first one gets no second copy
+S8 what is marked as sent is on the frame, whatever was done with it | it has its original software again, which has none of them\. Marked as sent: tree,house
+S8 a photo that is on the frame, but cannot be read there now | it is not stored beside the damaged one \(2\)
+S8 the photo memory does not work when the frame is asked | when it works again: once on the frame
+S7 Delete all when the list is empty, but the memory is not | Delete all is offered, for the old data
+S7 Delete all when the list of photos is lost | the only way out is offered
+S7 what was deleted stays on the screen until the next drawing | the question: .* will be deleted from the frame
+S6 the damaged note of an installation that was cut off | a new copy can be made and is accepted
+S9 a frame that could not be told to start | the page does not say that it has started: .*The frame has started again
+S8 S9 random clicks, four lives | twice on a frame|is stored, but not in the list any more|is sent, but the list is sending|is on the frame \([0-9]+\), once, and marked as sent
+== tools3
+S10 two programs on the port of the test unit | bridge\.py got the port while picpak\.py had it
+S10 a program that knows nothing of the others | a foreign program opened the port meanwhile
+S10 the wrong device is closed again at once | the refused port stayed open
+S10 a frame that does not answer | a try without an answer left the port open
+S10 a time zone without clock changes is put back | zone \[330\] became \[0\]
+S11 208 bytes instead of the program for the frame | accepted: only the first 208 bytes
+S11 the last byte of the program for the frame is missing | accepted: the last byte of the program
+S11 the last line of the linker's list is missing | accepted: the last lines of the map lost: 1
+S11 another program than the one that was checked | accepted: one other byte
