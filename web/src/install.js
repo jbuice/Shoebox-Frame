@@ -33,7 +33,7 @@ const begins = sum => (sum ? copyName({ mac: task.mac, sha256: sum }).replace('.
 
 // ---------- screens ----------
 let waiting = null;       // the screen that waits for a click: { yes, no, port, alone }
-const GONE = () => new Stop('gone', 'The frame was unplugged.'), JOBS = ['install', 'update', 'restore', 'rescue', 'clearReceipt', 'start'];
+const GONE = () => new Stop('gone', 'The frame was unplugged.'), JOBS = ['install', 'update', 'restore', 'rescue', 'repair', 'clearReceipt', 'start'];
 /** Is this job possible on the frame? The rescue takes the place of going back. */
 const can = job => !here || (here.actions.includes(job) && !(job === 'restore' && here.actions.includes('rescue')));
 /** Put one screen on the page. fill: the texts for its gaps; what gets no text is not there, and neither is a button for a job that is not possible. */
@@ -60,7 +60,7 @@ serial?.addEventListener('connect', e => { if (waiting?.port && ours(e.target)) 
 setInterval(async () => { const w = waiting; if (w?.port !== true) return; const [p] = await ports(); if (p && waiting === w) settle('yes', p); }, 1000);      // it may have come just before the screen did
 serial?.addEventListener('disconnect', e => { if (frame?.port !== e.target) return; frame.gone = true; $('#leash').hidden = true; if (!waiting?.alone) settle('no', GONE()); });
 
-const STEPS = { install: ['Connect', 'Copy', 'Install', 'Done'], update: ['Connect', 'Update', 'Done'], restore: ['Connect', 'Your copy', 'Go back', 'Done'] };
+const STEPS = { repair: ['Connect', 'Install', 'Done'], install: ['Connect', 'Copy', 'Install', 'Done'], update: ['Connect', 'Update', 'Done'], restore: ['Connect', 'Your copy', 'Go back', 'Done'] };
 function step(n, job = task?.job) {
   $('#steps').replaceChildren(...(STEPS[job === 'rescue' ? 'restore' : job] || []).map((t, i) => { const li = document.createElement('li'); li.textContent = t; if (i < n) li.className = 'done'; if (i === n) li.setAttribute('aria-current', 'step'); return li; }));
 }
@@ -225,12 +225,13 @@ WHY.rescue = WHY.restore;
 /** Nothing on the frame says any more which copy belongs to it. Then the person has to, and not every copy says from which frame it is. */
 const vouch = async image => await ask('vouch', { whose: (await verifyCopy(image)).mac ? 'The file is a complete copy of the original software of this very frame. Usually a note on the frame says that it is the right one, but this note is damaged.'
   : 'The file is a complete copy of the original software of a frame, but it does not say of which one. Usually a note on the frame says that it is the right copy, but this note is damaged. So only you can know whether it is from this frame. If you have made copies of several frames and are not sure, do not use it: with the copy of another frame this one may never work properly again.' }) === 'go';
-/** The person's own copy, from where it was saved, and checked: all of it is there, it is from this frame, and it is the one that the frame itself names. */
+/** The person's own copy, from where it was saved, and checked: all of it is there, it is from this frame, and it is the one that the frame itself names. -> false: it cannot be found, and the person has chosen what is possible
+ *  without it. That is only offered for a frame that does nothing any more: on one that works, Shoebox needs a way back */
 async function findCopy() {
   const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = begins(here.receipt?.sha256), broken = task.job === 'rescue' || ['going-back', 'unknown'].includes(here.state);
   while (!task.copy) {
     let f = await ask('need-copy', { title: task.wrong ? 'This is not the right file' : 'Show this page your copy of the original software', why: task.wrong || why, file });
-    if (f === 'lost') f = await ask('no-copy', { why: hopeless || nowhere(), safe: broken ? '' : safe, start: begins() }); if (f === 'done') throw new Leave();
+    if (f === 'lost') f = await ask(task.job === 'rescue' && can('repair') ? 'without' : 'no-copy', { why: hopeless || nowhere(), safe: broken ? '' : safe, start: begins() }); if (f === 'done') throw new Leave(); if (f === 'repair') return false;
     task.wrong = ''; if (f.size !== FLASH_LIMIT) { task.wrong = `“${f.name}” is not a copy of a frame, or a part of it is missing: it has the wrong size.`; continue; }
     let image; try { image = new Uint8Array(await f.arrayBuffer()); } catch (e) { note(e.message); task.wrong = `This page cannot open “${f.name}”. If it is in your cloud folder, open that folder first and let the file be downloaded. Then choose it again.`; continue; }
     const check = p => (task.job === 'install' ? frame.matches(image, p) : frame.belongs(image, { vouched: task.vouched }));
@@ -238,6 +239,7 @@ async function findCopy() {
     if (!facts) { if (!await vouch(image)) { task.wrong = 'Then please choose the other file.'; continue; } task.vouched = true; facts = await onFrame('Checking your copy…', 'Is all of it there, and is it from this frame?', 0, check); }
     task.copy = { image, sum: facts.sha256, files: [f], done: true, fails: 0 };
   }
+  return true;
 }
 
 // ---------- the jobs ----------
@@ -258,11 +260,17 @@ const DO = {
     const info = await listen('The new Shoebox starts…', FIRST); if (info) await finished(info);
   },
   async restore() {
-    step(1); await findCopy(); step(2); await sure('sure-back'); const read = await keep(), dead = task.job === 'rescue'; if (frame.gone) throw GONE();
+    step(1); if (!await findCopy()) return DO.repair(); step(2); await sure('sure-back'); const read = await keep(), dead = task.job === 'rescue'; if (frame.gone) throw GONE();
     await onFrame('Bringing the original software back…', 'Everything is written and compared, so this takes its time.' + read, 4, p => (dead ? frame.rescue(task.copy.image, p, { vouched: task.vouched, dead }) : frame.restore(task.copy.image, p, { vouched: task.vouched })));
     task.want = 'original'; if (!await letGo()) throw GONE(); await finished(null);
   },
   rescue: () => DO.restore(),
+  /** Shoebox once more into its own half. The original software in the other one is not touched, so this needs no copy. */
+  async repair() {
+    task.job = 'repair'; step(1); await knownStart(); const again = e => { throw e.code === 'not-now' ? new Stop('unclear', '') : e; };      // it has answered after all
+    task.want = await onFrame('Installing Shoebox…', 'This page writes Shoebox once more. The original software is not touched.', 1, p => frame.repair(p, { dead: true, loader: task.loader }).catch(again));
+    const info = await listen('Shoebox starts for the first time…', FIRST); if (info) await finished(info);
+  },
   async clearReceipt() { await onFrame('Removing the note…', 'That takes a few seconds.', 0, () => frame.clearReceipt()); task.job = ''; here = null; },
   /** Shoebox is there and would start, but it has not said that it works. So it is started, and asked. A frame that has not said anything is not listened to for a minute: perhaps it cannot talk. */
   async start() {
@@ -276,9 +284,9 @@ async function finished(info) {
   const fine = info.store !== 'error' && info.settings_ok !== false, photos = !info.photos ? 'everything is in order' : info.photos === 1 ? 'its photo is there' : `its ${info.photos} photos are there`;
   const good = `The frame has said so itself: Shoebox ${info.fw} is running${fine ? `, and ${photos}` : ''}.`, bad = fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.';
   if (job === 'install') { await ask('installed', { good, bad, greets: fine ? 'Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.' : '' }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
-  await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'install' ? 'Your frame is ready' : 'The update is done', good: good + (gift ? ' Later updates need only the photo page.' : ''), bad, copy: gift ? 'Your copy belongs to this frame,' : 'Keep your copy',
+  await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'update' ? 'The update is done' : 'Your frame is ready', good: good + (gift ? ' Later updates need only the photo page.' : ''), bad, copy: gift ? 'Your copy belongs to this frame,' : job === 'repair' ? 'Go on looking for your copy' : 'Keep your copy',
     keep: gift ? `and now the original software is nowhere else. So give it to the new owner, or keep it for them. Its name begins with ${file}. But it is private: the pictures that were on the frame before Shoebox are in it, and the password of your Wi-Fi if the frame knew it.`
-      : `of the original software in two safe places.${file ? ` Its name begins with ${file}` : ''}` });
+      : job === 'repair' ? `of the original software. Only with it can everything become again as it was. Its name begins with ${begins()}` : `of the original software in two safe places.${file ? ` Its name begins with ${file}` : ''}` });
 }
 
 /** Is version a newer than b? */
@@ -318,7 +326,7 @@ async function visit() {
 /** Is anything lost? This is only said where the order in which installer.js writes makes it true. */
 const SAFE = { install: 'Nothing is lost: the original software is still on the frame.', update: 'Nothing is lost: the Shoebox that was on the frame is still there, and so are your photos.',
   restore: 'Nothing is lost for good: everything is in your copy. But the frame may not work until this is finished.' };
-SAFE.rescue = SAFE.restore; const ODD = ['safe', 'safe-mode', 'unclear', 'other-half'], safe = code => (!task.changed ? 'Nothing was changed on your frame just now.' : ODD.includes(code) || code === 'trial' ? '' : task.want && code !== 'back' ? 'Everything is written already. Now the frame only has to start.' : SAFE[task.job] || '');
+SAFE.rescue = SAFE.restore; SAFE.repair = SAFE.install; const ODD = ['safe', 'safe-mode', 'unclear', 'other-half'], safe = code => (!task.changed ? 'Nothing was changed on your frame just now.' : ODD.includes(code) || code === 'trial' ? '' : task.want && code !== 'back' ? 'Everything is written already. Now the frame only has to start.' : SAFE[task.job] || '');
 const LOOK = 'Look again', DAMAGED = 'If you have done this, and the frame still says the same, something in its memory is damaged. Then bring the original software back with your copy. After that you can put Shoebox on the frame anew.',
   IF = 'If the frame works, leave it as it is. If it does nothing any more, even after a press of its button, this page can bring the original software back from your copy.';
 /** code: [what has happened, why, what helps, the button, what helps if that did not]. Where nothing is said here, installer.js or approach.js has said it. */
@@ -343,6 +351,7 @@ const TROUBLE = {
   store: ['The frame cannot read its photos just now', '', ''],      // what else there is to say, the library says
   settings: ['The frame cannot read its settings just now', '', ''],
   loader: ['The start program of this frame does not fit', '', ''],
+  'no-repair': ['Without your copy nothing can be done for this frame', '', ''],
   internal: ['That did not work', '', ''],
   write: ['Something was not written correctly', 'This page reads everything again that it writes, and this time it was not the same.', 'Try again. If it happens several times, the memory of the frame may be worn out: then stop, and ask for help.'],
 };
@@ -383,7 +392,7 @@ const LEFT = {
   restore: 'The original software is not complete yet, and the frame may not work until it is. Open this page again soon, with your copy at hand: it goes on where it stopped.',
   goneBack: 'All of the original software is written. Now the frame only has to start: unplug it, and press its button once.',
   unheard: 'Everything is written, but the frame has not told this page yet that all is well. Leave it plugged in for a minute, and press its button once. Then open the photo page, or this page again, to see how it is.' };
-LEFT.rescue = LEFT.restore;
+LEFT.rescue = LEFT.restore; LEFT.repair = LEFT.install;
 
 async function main() {
   for (;;) {
