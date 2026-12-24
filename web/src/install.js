@@ -241,14 +241,14 @@ async function findCopy() {
 }
 
 // ---------- the jobs ----------
-const sure = async id => { if (!task.sure) { await ask(id); task.sure = true; } };
+const sure = async (id, fill) => { if (!task.sure) { await ask(id, fill); task.sure = true; } };
 /** Nobody knows how this frame behaves if a new version does not start. */
 const knownStart = async () => { if (!here.loader.known && !task.loader) { if (await ask('unknown-start') !== 'go') throw new Leave(); task.loader = true; } };
 const FIRST = 'The frame checks itself, and then it reports to this page. That takes up to a minute.';
 const DO = {
   async install() {
     step(1); if (here.state === 'original') await makeCopy(); else await findCopy();
-    step(2); await knownStart(); await sure('sure'); const read = await keep(); if (frame.gone) throw GONE();
+    step(2); await knownStart(); await sure('sure', { reserve: here.loader.known ? 'If Shoebox does not start properly, the frame goes back to it by itself.' : 'If Shoebox does not start properly, perhaps the frame does not go back to it by itself. Then this page brings it back, with your copy.' }); const read = await keep(); if (frame.gone) throw GONE();
     task.want = await onFrame('Installing Shoebox…', 'First this page compares the frame with your copy, then it writes Shoebox.' + read, 1, p => frame.install(task.copy.image, p, { loader: task.loader }));
     const info = await listen('Shoebox starts for the first time…', FIRST); if (info) await finished(info);
   },
@@ -270,10 +270,10 @@ const DO = {
 /** The frame is as it was meant to be. info: what it says about itself; null: the original software, which says nothing */
 async function finished(info) {
   const { job, mac, copy, gift } = task, file = copy && begins(copy.sum); step(9); if (!info) { await ask('restored'); await ask('bye', { title: 'That is all', about: 'Thank you for trying Shoebox.' }); }
-  if (job === 'install') { await ask('installed', { has: info.fw }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
   const fine = info.store !== 'error' && info.settings_ok !== false, photos = !info.photos ? 'everything is in order' : info.photos === 1 ? 'its photo is there' : `its ${info.photos} photos are there`;
-  await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'install' ? 'Your frame is ready' : 'Shoebox is up to date', good: `The frame has said so itself: Shoebox ${info.fw} is running${fine ? `, and ${photos}` : ''}.${gift ? ' Later updates need only the photo page.' : ''}`,
-    bad: fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.', copy: gift ? 'Your copy belongs to this frame,' : 'Keep your copy',
+  const good = `The frame has said so itself: Shoebox ${info.fw} is running${fine ? `, and ${photos}` : ''}.`, bad = fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.';
+  if (job === 'install') { await ask('installed', { good, bad, greets: fine ? 'Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.' : '' }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
+  await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'install' ? 'Your frame is ready' : 'Shoebox is up to date', good: good + (gift ? ' Later updates need only the photo page.' : ''), bad, copy: gift ? 'Your copy belongs to this frame,' : 'Keep your copy',
     keep: gift ? `and now the original software is nowhere else. So give it to the new owner, or keep it for them. Its name begins with ${file}. But it is private: the pictures that were on the frame before Shoebox are in it, and the password of your Wi-Fi if the frame knew it.`
       : `of the original software in two safe places.${file ? ` Its name begins with ${file}` : ''}` });
 }

@@ -210,6 +210,9 @@ T['what the frame says after its start is what counts'] = async open => {
   const copy = stockImage();
   for (const [says, re] of [[{ update: 'trial' }, /still checking itself/], [{ safe_mode: true }, /stopped several times/], [{ build: '0123456ab' }, /went back/]]) { const f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { ...mine(copy), fast: 6 }); await w.follow('older', { other: OWNER }); f.says = says; has(await w.follow('trouble'), re, JSON.stringify(says)); check(!w.path.includes('ready'), 'it is not called a success'); }
 };
+T['a frame that cannot read its photo memory right after the installation'] = async open => {
+  const f = fresh(), w = await open([f], { copy: stockImage() }); f.after = a => { a.info.store = 'error'; }; for (const id of ['installed', 'ready']) { const s = await w.follow(id); has(s, /Shoebox 1\.4\.0 is running\. .*But it cannot read its photos.*photo page says what helps/, id); check(!/in order|shows a greeting/.test(s.text), 'and nobody says that everything is in order'); }
+};
 T['a frame that has trouble with its photos after the update'] = async open => { const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { copy }); await w.follow('older', { other: OWNER }); f.after = a => { a.info.store = 'error'; }; const s = await w.follow('ready'); has(s, /cannot read its photos.*photo page says what helps/, 'said'); check(!/photos are there/.test(s.text), 'and nothing else'); };
 T['the note on the frame is damaged'] = async open => {
   const copy = stockImage(), torn = begun(copy); torn.flash.b.fill(0xFF, 0x4F000 + 60, 0x50000); let w = await open([torn], mine(copy)); await w.follow('torn'); await w.follow('original'); check(torn.flash.b.equals(copy), 'half a note, and nothing else: it is removed'); await w.follow('ready');
@@ -220,7 +223,8 @@ T['a copy that nothing speaks for: the person decides'] = async open => {
   const named = stockImage(), g = withShoebox(named, { both: true }); g.flash.b[0x4F000 + 30] ^= 1; const v = await open([g], mine(named)); has(await v.follow('vouch', { other: { ...OWNER, newest: 'Bring the original' } }), /of this very frame/, 'one that names this frame'); v.picks.push(v.finds(nameOf(A, named))); await v.follow('need-copy', { other: { vouch: 'No, choose another' } }); check(!g.touched, 'no: another file is asked for');
 };
 T['a start program that nobody knows: stopping is recommended'] = async open => {
-  const copy = stockImage(), w = await open([fresh()], { copy, fw: { strange: true } }), s = await w.follow('unknown-start'); has(s, /not met before.*Stop here.*recommended/, 'asked'); await w.follow('bye'); check(!w.frame.touched && w.runs() === 'original', 'stopped: nothing was written'); await w.reopens(); await w.follow('ready', { other: { 'unknown-start': 'Go on all the same' } }); check(w.runs().startsWith('shoebox'), 'or gone on');
+  const copy = stockImage(), w = await open([fresh()], { copy, fw: { strange: true } }), s = await w.follow('unknown-start'); has(s, /not met before.*Stop here.*recommended/, 'asked'); await w.follow('bye'); check(!w.frame.touched && w.runs() === 'original', 'stopped: nothing was written'); await w.reopens();
+  const t = await w.follow('sure', { other: { 'unknown-start': 'Go on all the same' } }); has(t, /perhaps the frame does not go back to it by itself/, 'and the next screen promises no more'); await w.follow('ready'); check(w.runs().startsWith('shoebox'), 'or gone on');
 };
 
 // ---- what does not get better by trying again ----

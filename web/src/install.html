@@ -412,7 +412,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2>Install Shoebox now?</h2>
   <ul>
     <li>The pictures that the frame shows now go away, and its phone app no longer works with it.</li>
-    <li>The original software stays on the frame for now, as a reserve. If Shoebox does not start properly, the frame goes back to it by itself.</li>
+    <li>The original software stays on the frame for now, as a reserve. <span data-fill="reserve"></span></li>
     <li>It takes about one minute. Leave the frame plugged in until this page says that it is done.</li>
   </ul>
   <div class="go"><button data-say="go" class="primary big">Install Shoebox</button></div>
@@ -448,8 +448,9 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <!-- the end -->
 <section id="installed" class="screen" hidden>
   <h2>Shoebox is on your frame</h2>
-  <p class="good">The frame has just said so itself: Shoebox <b data-fill="has"></b> is running, and everything is in order.</p>
-  <p>Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.</p>
+  <p class="good" data-fill="good"></p>
+  <p class="notice bad" data-fill="bad"></p>
+  <p data-fill="greets"></p>
   <div class="go"><button data-say="go" class="primary big">Go on</button></div>
 </section>
 
