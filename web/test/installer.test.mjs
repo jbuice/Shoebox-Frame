@@ -593,10 +593,10 @@ test('S1 the one moment that no installer can protect: the loader, or a new vers
 const note = f => f.b.subarray(RECEIPT, RECEIPT + S), hint = async f => { const s = await (await on(f)).situation(); return { what: s.receipt ? 'complete' : s.receiptDamaged ? 'torn' : 'none', s }; };
 /** The original software goes on: it proves itself if it has to, changes its settings and stores a photo. */
 const lives = (f, n = 1) => { const p = run(f); assert.equal(p?.project, 'PicPak'); f.b.fill(n, 0x9000 + 0x3000, 0x9000 + 0x3040); program('', '', 9000, 60 + n).copy(f.b, 0x700000); f.steps = []; };
-/** What the page offers from there on: remove the rest of a note, save a new copy, install, and one day go back, byte for byte to that new copy. */
+/** What the page offers from there on: remove the rest of a note, save a new copy, install, and one day go back, byte for byte to that new copy. The old one is asked about: the note names the new one. */
 async function anew(f, old) {
   if ((await hint(f)).what === 'torn') { const x = await on(f); assert.deepEqual((await x.situation()).actions, ['clearReceipt']); await x.clearReceipt(); assert.ok(!x.receiptDamaged); assert.ok(f.steps.length && f.steps.every(s => s[1] === RECEIPT), 'more than the note was written'); }
-  const x = await on(f); assert.equal((await x.situation()).state, 'original'); const copy = Buffer.from(await x.backup(quiet)); assert.ok(copy.equals(f.b)); await x.install(copy, quiet); stays(f, [OURS + '1.4.1'], 'installed'); await refused(f, () => back(f, old), 'copy', /not the copy that was saved/); await back(f, copy); assert.ok(f.b.equals(copy)); stays(f, [ORIGINAL], 'back');
+  const x = await on(f); assert.equal((await x.situation()).state, 'original'); const copy = Buffer.from(await x.backup(quiet)); assert.ok(copy.equals(f.b)); await x.install(copy, quiet); stays(f, [OURS + '1.4.1'], 'installed'); await refused(f, () => update(f, B, old), 'copy', /not the copy that was saved/); assert.equal((await refused(f, () => back(f, old), 'vouch', /not the one that was saved last/)).named, copyName({ mac: MAC, sha256: createHash('sha256').update(copy).digest('hex') })); await back(f, copy); assert.ok(f.b.equals(copy)); stays(f, [ORIGINAL], 'back');
 }
 /** Cut `job` at its step n (counted from the end if negative) with everything that this can leave: f(frame, what). */
 async function remainsOf(before, job, n, f) {
