@@ -25,13 +25,14 @@ _Static_assert(sizeof(settings_t) == 104 && offsetof(settings_t, local) == 40, "
 // automatic change, no random order, no mark, no name), so that a mistake is harmless; they are not the owner's, and not usual ones either.
 extern settings_t g_settings;
 
-void settings_init(void);                                   // before all that follows. Reads only
+void settings_init(void);                                   // before all that follows. Says only where they are. Without it nothing is read, and nobody knows the settings
+// What this version may do with them. guard_boot says that, and only then they are read for the first time: true = it is confirmed. false = it is on trial, or nobody knows: then it
+// cannot change them, whatever command arrives or whatever mistake it has. guard.c switches it on when this version is confirmed later. Then, or when the settings can be read if that
+// comes later, the three copies are put right if a power cut or some damage has left them different: once after a restart, not at every wake-up from deep sleep. And before anything is
+// said about the settings, or what is said now would not be sure to hold.
+void settings_allow(bool on);
 bool settings_loaded(void);
 void settings_retry(void);                                  // reads them again: call now and then while !settings_loaded()
-// Writing. Off after the start: a version on trial cannot change the settings, whatever command arrives or whatever mistake it has. guard.c switches it on when this version is
-// confirmed. Then, or when the settings can be read if that comes later, the three copies are put right if a power cut or some damage has left them different: once after a restart,
-// not at every wake-up from deep sleep. And before anything is said about the settings, or what is said now would not be sure to hold.
-void settings_allow(bool on);
 
 // Changes g_settings. false = unknown key or bad value
 bool settings_set(const char *key, const char *value);

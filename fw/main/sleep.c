@@ -43,7 +43,7 @@ static RTC_DATA_ATTR bool s_in_order;                         // set as the very
 enum { NO_ALARM, ALARM, ALARM_STUCK, ALARM_PRESSED };        // the watchdog was the alarm clock; the same with a button that is held for good; the button has ended it
 // set_us: when the watchdog below was set for limit_ms the last time, by the clock of the chip; day_us: how far the time of day was ahead of that clock then
 static RTC_NOINIT_ATTR struct { uint32_t magic, fails[2], alarm; uint64_t seen_us; int64_t fix_us; uint64_t set_us; int64_t day_us; uint32_t limit_ms, check; } K;
-static bool s_known;                                         // K has been looked at after this start
+static bool s_known, s_last_resort;                          // K has been looked at after this start; the last one ended in last_resort
 static uint32_t s_limit_ms;
 static bool s_slept_in_order;
 static uint32_t s_light_ms;
@@ -139,8 +139,8 @@ void sleep_init(void)
     s_in_order = false;
     s_why = WAKE_RESET;
     // last_resort: no fault, but the alarm clock. With the timer it has in common that there may be nothing to do yet, and a finger on the button is a press
-    if (K.alarm == ALARM_PRESSED && r == ESP_RST_SW) s_why = WAKE_BUTTON;
-    else if (K.alarm && r == ESP_RST_WDT) s_why = K.alarm == ALARM && input_look() ? WAKE_BUTTON : WAKE_TIMER;
+    if ((s_last_resort = K.alarm == ALARM_PRESSED && r == ESP_RST_SW)) s_why = WAKE_BUTTON;
+    else if ((s_last_resort = K.alarm && r == ESP_RST_WDT)) s_why = K.alarm == ALARM && input_look() ? WAKE_BUTTON : WAKE_TIMER;
     if (r == ESP_RST_WDT && K.limit_ms && now < K.set_us + K.limit_ms * 500ull) {      // its clock has begun anew (half: far enough from both cases)
         const int64_t gone = (int64_t)(K.set_us + K.limit_ms * 1000ull);
         K.fix_us += gone;
@@ -166,6 +166,7 @@ void sleep_init(void)
 }
 
 wake_t sleep_wake_reason(void) { return s_why; }
+bool sleep_was_last_resort(void) { return s_last_resort; }
 bool sleep_in_order(void) { return s_slept_in_order; }
 void sleep_simulate(wake_t why) { s_why = why; }
 sleep_info_t *sleep_info(void) { return &s_info; }

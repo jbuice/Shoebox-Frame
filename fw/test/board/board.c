@@ -193,7 +193,12 @@ esp_err_t esp_timer_stop(esp_timer_handle_t t) { if (!t->at) return ESP_ERR_INVA
 bool esp_timer_is_active(esp_timer_handle_t t) { return t->at != 0; }
 esp_err_t esp_task_wdt_add(TaskHandle_t t) { (void)t; wdt_fed = W->now; wdt_on = true; return ESP_OK; }
 esp_err_t esp_task_wdt_delete(TaskHandle_t t) { (void)t; wdt_on = false; return ESP_OK; }
-esp_err_t esp_task_wdt_reset(void) { wdt_fed = W->now; return ESP_OK; }
+esp_err_t esp_task_wdt_reset(void)
+{
+    static int n; wdt_fed = W->now;
+    if (W->now >= W->stuck_from && W->now < W->stuck_to && ++n > 20) { if (W->stuck_dog) wdt_on = false; wait_for(NULL, NEVER); }        // (the main loop calls this every time, the way to sleep once or twice)
+    return ESP_OK;
+}
 
 // ---- system ----
 
@@ -275,13 +280,14 @@ static int fl_between(uint32_t at, uint32_t n, const uint8_t *data)       // som
 static bool fl_worn(uint32_t at) { return W->worn && at / 4096 == W->worn && W->now >= W->worn_from; }
 
 void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what) { W->lie[W->lies++] = (lie_t){ .from = from, .to = to, .at = at, .n = n, .what = what }; }
-static esp_err_t fl_lie(uint32_t at, uint8_t *b, uint32_t n)
+static esp_err_t fl_lie(uint32_t at, uint8_t *b, uint32_t n)      // b NULL: writing, erasing
 {
     for (lie_t *l = W->lie; l < W->lie + W->lies; l++) {
         if (l->until_photos && at >= PHOTOS_OFFSET + 0x10000) l->to = 0;
-        if (W->now < l->from || W->now >= l->to || at >= l->at + l->n || at + n <= l->at) continue;
+        if (W->now < l->from || W->now >= l->to || at >= l->at + l->n || at + n <= l->at || (!b && l->what != LIE_DEAD)) continue;
+        if (l->after) { l->after--; continue; }
         if (l->times && !--l->times) l->to = 0;
-        if (l->what == LIE_ERROR) return ESP_FAIL;
+        if (l->what >= LIE_ERROR) return ESP_FAIL;
         for (uint32_t i = l->at > at ? l->at : at; i < at + n && i < l->at + l->n; i++) b[i - at] = l->what == LIE_BLANK ? 0xFF : b[i - at] ^ (uint8_t)(noise() & noise() & noise());
     }
     return ESP_OK;
@@ -321,6 +327,7 @@ static void fl_command(uint64_t us)
 static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
+    if (fl_lie(at, NULL, n)) return ESP_FAIL;
     if (fl_worn(at)) { fl_command(fl_time(600, 3000)); return ESP_OK; }
     for (uint32_t o = at, end; o < at + n; o = end) {              // 256 bytes at a time, and which 64 of them are being programmed when the power fails is left to chance
         end = o - o % 256 + 256; if (end > at + n) end = at + n;
@@ -341,6 +348,7 @@ static esp_err_t fl_erase(uint32_t at, uint32_t n)
     if (at % 4096 || n % 4096) return ESP_ERR_INVALID_ARG;
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
     for (uint32_t s = at; s < at + n; s += 4096) {
+        if (fl_lie(s, NULL, 4096)) return ESP_FAIL;
         W->wear[s / 4096]++; W->erased++;
         if (fl_worn(s) && !W->worn_erases) { fl_command(fl_time(35000, 400000)); continue; }
         uint32_t far = noise(), first = noise() % 4 ? 0 : 1 + noise() % 1024;                   // some chips begin with programming all cells to 0
@@ -407,27 +415,32 @@ esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { W->ota = ESP_OTA_
 esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_desc_t *d) { memset(d, 0, sizeof *d); esp_err_t e = fl_read(p->address + NAME_AT, (uint8_t *)d->project_name, sizeof d->project_name); return e ? e : d->project_name[0] == (char)0xFF ? ESP_ERR_NOT_FOUND : ESP_OK; }
 void world_other(const char *project) { uint8_t *p = W->flash + HALF(!W->half) + NAME_AT; memset(p, project ? 0 : 0xFF, 32); if (project) strcpy((char *)p, project); }
 
-// ---- the installer: docs/DESIGN.md, sections 3 and 4. Written down here once more: what the firmware's own code writes it can read in any case ----
+// ---- the installer: docs/DESIGN.md, sections 3 and 4, with the formats as ../formats.h has written them down once more ----
 
-const slip_t FIRST_TIME = { .kind = 1, .spare = 255, .witness = 255, .gen = 1, .settings = { 0x80, 0x51, 0x01, 0x00, 0, 1, [38] = 480 & 0xFF, 480 >> 8 } };     // once a day, in order, with the mark
-void install_note(const slip_t *n)
+static void leave_note(fmt_note_t *n)
 {
-    uint8_t *p = W->flash + HALF(W->half) + NOTE_AT; char build[17] = "";
-    memset(p, 0xFF, 4096); memset(p, 0, 160);
-    wr32(p, 0x31555050); wr16(p + 4, 160); wr16(p + 6, (uint16_t)n->kind); memcpy(p + 8, MADE_UP_MAC, 6);
-    esp_app_get_elf_sha256(build, sizeof build); memcpy(p + 16, build, 16);
-    wr32(p + 32, n->records); wr32(p + 36, n->photos); wr32(p + 40, n->erasing); p[44] = (uint8_t)n->spare; p[45] = (uint8_t)n->witness;
-    if (n->witness < 3) wr32(p + 48, crc32_update(0, W->flash + CFG_OFFSET + 4096 * n->witness, 4096));
-    wr32(p + 52, n->gen); memcpy(p + 56, n->settings, 104); wr32(p + 160, crc32_update(0, p, 160));
+    char build[17] = ""; esp_app_get_elf_sha256(build, sizeof build);
+    n->build = build; memcpy(n->mac, MADE_UP_MAC, 6); format_note(W->flash + HALF(W->half) + NOTE_AT, n);
 }
-void install_settings(const uint8_t settings[104], int photos, uint32_t gen)
+void install_first(void)
 {
+    const fmt_record_t r = { .generation = 1, .photos = 1, .settings = FMT_USUAL };
+    for (int k = 0; k < 3; k++) format_settings(W->flash + CFG_OFFSET + 4096 * k, &r);
+    leave_note(&(fmt_note_t){ .kind = 1, .spare = 255, .witness = 255, .settings_gen = 1, .settings = FMT_USUAL });
+}
+bool install_update(uint32_t records, uint32_t photos, uint32_t erasing, const uint8_t *settings)
+{
+    fmt_note_t n = { .kind = 2, .spare = 255, .witness = 255, .records = records, .photos = photos, .erasing = erasing }; uint8_t *note = W->flash + HALF(W->half) + NOTE_AT; uint32_t last = 0;
     for (int k = 0; k < 3; k++) {
-        uint8_t *p = W->flash + CFG_OFFSET + 4096 * k;
-        memset(p, 0xFF, 4096); memset(p, 0, 160);
-        wr32(p, 0x54534150); wr32(p + 4, 0x31535050); wr32(p + 8, gen); wr16(p + 12, 144); memcpy(p + 16, settings, 104); p[16 + 104] = (uint8_t)photos;
-        wr32(p + 160, crc32_update(0, p, 160));
+        const uint8_t *p = W->flash + CFG_OFFSET + 4096 * k; const uint32_t state = rd32(p);
+        if (state == 0x54534150 && rd32(p + 4) == 0x31535050) { if (rd32(p + 8) > n.settings_gen) { n.settings_gen = rd32(p + 8); if (!settings) last = (uint32_t)k; } }      // the present format
+        else if (state == UINT32_MAX || state == 0x54534150) { if (n.spare == 255) n.spare = k; }                                                     // not used by the version before
+        else if ((state == 0xFFFFFFFE || state == 0xFFFFFFFC || state == 0xFFFFFFF8) && crc32_update(UINT32_MAX, p + 4, 24) == rd32(p + 28) && (n.witness == 255 || rd32(p + 4) >= last)) { n.witness = k; last = rd32(p + 4); }       // ESP-IDF's
     }
+    if (n.settings_gen) n.spare = n.witness = 255; else if (n.spare == 255 || n.witness == 255 || !settings) return false;
+    else n.witness_crc = crc32_update(0, W->flash + CFG_OFFSET + 4096 * n.witness, 4096);
+    leave_note(&n); memcpy(note + 56, settings ? settings : W->flash + CFG_OFFSET + 4096 * last + 16, 104); wr32(note + 160, crc32_update(0, note, 160));
+    return true;
 }
 
 // ---- the panel, at its pins and its bus ----
@@ -670,7 +683,7 @@ esp_err_t esp_light_sleep_start(void)
     uint64_t t = timer_us ? W->now + timer_us : NEVER;
     if (light_wake[PIN_EPD_BUSY] == 2 && !(panel_dead() || W->panel.asleep || W->panel.hung || !W->panel.reset)) { uint64_t r = W->panel.busy > W->now ? W->panel.busy : W->now; if (r < t) t = r; }
     if (light_wake[PIN_BUTTON]) { uint64_t r = button_next(W->now, light_wake[PIN_BUTTON] - 1); if (r < t) t = r; }
-    if (t == NEVER) { if (!light_wake[PIN_BUTTON]) wrong("light sleep without an end"); t = W->until; }
+    if (t == NEVER) { if (!light_wake[PIN_BUTTON]) wrong("light sleep, and nothing ends it"); t = W->until; }
     W->causes = timer_us && t == W->now + timer_us ? BIT(ESP_SLEEP_WAKEUP_TIMER) : BIT(ESP_SLEEP_WAKEUP_GPIO);
     uint64_t d = t - W->now;
     wdt_fed += d; idle_at += d;                      // the watchdog and the tasks stand still, the last watchdog only if it was told to
@@ -741,7 +754,7 @@ void world_new(void)
     W->flash[HALF(0)] = 0xE9; world_other("picpak_family");
     for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
     W->noise = 2463534242u; W->most = 1000; W->mv = 4000; W->ota = ESP_OTA_IMG_VALID; W->reason = ESP_RST_POWERON; W->panel.reset = W->sensing = true; W->panel.screen = UINT32_MAX;
-    if (V14) { install_note(&FIRST_TIME); install_settings(FIRST_TIME.settings, 1, FIRST_TIME.gen); }
+    if (V14) install_first();
     computer = NULL;
 }
 

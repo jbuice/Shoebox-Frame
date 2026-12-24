@@ -79,8 +79,9 @@ bool guard_boot(void)
 {
     if (!s_early) guard_early();
     s_early = false;
+    // In here the settings are read for the first time. So up to the end of it a crash is their doing: see guard_settings
+    if (guard_version() == VERSION_CONFIRMED) guard_adopt(); else settings_allow(false);
     keep(0);
-    if (guard_version() == VERSION_CONFIRMED) guard_adopt();
     bool safe = s_count >= GUARD_LIMIT;
     if (s_count) ESP_LOGW("guard", "%u crash(es) in a row%s", s_count, safe ? ": SAFE MODE" : "");
     return safe;

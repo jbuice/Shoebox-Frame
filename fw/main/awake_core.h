@@ -40,19 +40,19 @@ static inline awake_why_t awake_why(const awake_t *a)
 // Each press alone is limited, but nobody knows who presses: a child, or the bag that the frame has been put into. So the time awake on battery is taken from an
 // allowance of half an hour, enough for ninety pictures in a row. It grows again while the frame sleeps, one minute in twelve. When it is used up nothing new
 // is begun, and a press only makes the light flash; some minutes later it brings a picture again. A picture that has begun is always finished: what it takes too
-// much is a debt, below 0, and has to grow back as well. A start for any other reason, like a planned change, always gets the time for one picture. At a computer
-// nothing is counted.
+// much is a debt, below 0, and has to grow back as well. So does the time until the last watchdog has ended a start that hangs. A start by the timer always gets the time
+// for one picture. At a computer nothing is counted.
 #define ALLOW_MOST_MS  1800000
-#define ALLOW_LEAST_MS (-120000)
+#define ALLOW_LEAST_MS (-AWAKE_END_MS)
 #define ALLOW_NEED_MS  30000
 #define ALLOW_GROWS    12
 #define ALLOW_START_MS 45        // each start: 30 ms until our program begins (measured), and the way into the sleep
-static inline int32_t allow_after_sleep(int32_t ms, uint64_t slept_us, bool by_button)
+static inline int32_t allow_after_sleep(int32_t ms, uint64_t slept_us, bool by_timer)
 {
     int64_t now = ms - ALLOW_START_MS + (int64_t)(slept_us / 1000 / ALLOW_GROWS);
     if (now > ALLOW_MOST_MS) now = ALLOW_MOST_MS;
     if (now < ALLOW_LEAST_MS) now = ALLOW_LEAST_MS;
-    return !by_button && now < ALLOW_NEED_MS ? ALLOW_NEED_MS : (int32_t)now;
+    return by_timer && now < ALLOW_NEED_MS ? ALLOW_NEED_MS : (int32_t)now;
 }
 static inline int32_t allow_after_waking(int32_t ms, uint64_t awake_us)
 {
@@ -62,7 +62,7 @@ static inline int32_t allow_after_waking(int32_t ms, uint64_t awake_us)
 // ---- coming back ----
 // Besides the planned picture changes only these reasons set the timer. "Later and later" is show_retry_s: 15 minutes, 1 hour, 6 hours, then once a day,
 // counted in waking periods in a row that ended without success.
-//   the settings or the list of photos cannot be read, or cannot be begun   later and later
+//   the settings or the list of photos cannot be read, or cannot be begun   after 15 minutes, then every hour: a look takes a tenth of a second, and without it nothing goes on
 //   the screen is unfinished, or no photo that is due can be read           later and later
 //   the panel did not end a drawing                                         after 15 minutes, then after 1 hour, then never: from the third time on only
 //                                                                           the button or a command draws (show_gave_up)
@@ -70,6 +70,7 @@ static inline int32_t allow_after_waking(int32_t ms, uint64_t awake_us)
 //   deleted photos are left to be erased                                    after 15 minutes as long as there is progress, otherwise later and later
 // As long as a drawing has not succeeded the planned changes wait for this alarm as well: a panel that does not work is not driven at every one of them.
 #define ERASE_AGAIN_S 900
+#define READ_AGAIN_S  3600
 typedef struct {
     bool unread;                 // settings, list of photos
     bool screen;                 // it is not as it should be, or a photo is overdue
@@ -92,6 +93,7 @@ static inline comeback_t come_back(const unfinished_t *u)
         if (screen && u->stuck > n + 1) n = u->stuck - 1u;
         if (screen && u->cut_off > n + 1) n = u->cut_off - 1u;
         c.retry_s = show_retry_s(n);
+        if (u->unread && c.retry_s > READ_AGAIN_S) c.retry_s = READ_AGAIN_S;
         c.tries = (uint8_t)(n < 255 ? n + 1 : 255);
     }
     if (u->erase && u->progress && (!c.retry_s || c.retry_s > ERASE_AGAIN_S)) c.retry_s = ERASE_AGAIN_S;

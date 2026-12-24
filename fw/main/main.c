@@ -76,11 +76,12 @@ static bool plan_recall(void)
     bool ok = r != ESP_RST_POWERON && r != ESP_RST_BROWNOUT && KEPT_OK(K, PLAN_MAGIC);
     if (ok) {
         P = K.plan;
-        if (w != WAKE_RESET) { P.enough = false; slept = now > P.seen_us ? now - P.seen_us : 0; }
+        const uint64_t since = now > P.seen_us ? now - P.seen_us : 0;
+        if (w != WAKE_RESET) { P.enough = false; slept = since; } else P.allow_ms = allow_after_waking(P.allow_ms, since);      // it was awake until the reset, maybe for the last watchdog's twelve minutes
         ok = plan_check(&P, now);
     }
     if (!ok) P = (plan_t){ .seen_us = now, .allow_ms = ALLOW_MOST_MS, .every = PLAN_OPEN };
-    P.allow_ms = allow_after_sleep(P.allow_ms, slept, w == WAKE_BUTTON || w == WAKE_RELEASE);
+    P.allow_ms = allow_after_sleep(P.allow_ms, slept, w == WAKE_TIMER);
     return ok;
 }
 
@@ -140,7 +141,7 @@ void app_plan(bool clock)
     else if (P.every == PLAN_OPEN || (clock && P.every == DAILY_S)) plan(PLAN_CLOCK);       // the change that was made last still counts
 }
 
-uint32_t app_held(void) { return ahead(s_held_ms) ? (s_held_ms - up_ms() + 999) / 1000 : 0; }
+uint32_t app_held(void) { return ahead(s_held_ms) ? (s_held_ms - up_ms() + 998) / 1000 : 0; }      // (998: the "| 1" below)
 bool app_hold(uint32_t s)
 {
     s_held_ms = s_calm_ms = 0;
@@ -420,7 +421,7 @@ void app_main(void)
     if (s_safe) safe_mode();
 
     store_init();
-    health.tasks = display_init() & input_init(s_wake == WAKE_BUTTON, P.stuck);
+    health.tasks = display_init() & input_init(s_wake == WAKE_BUTTON, P.stuck, sleep_was_last_resort());
     if (!health.tasks || !health.usb) {          // cannot work at all: back to the previous version, or count it as a crash
         guard_give_up(health);
     }

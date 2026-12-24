@@ -9,7 +9,7 @@
 
 void guard_early(void);       // right after the start, before anything that could crash or hang: counts it
 bool guard_settings(void);    // before settings_init. false = that is where the crashes come from: safe mode has to do without the settings
-bool guard_boot(void);        // after settings_init; true = stay in safe mode
+bool guard_boot(void);        // after settings_init; the settings are read in it, see settings_allow. true = stay in safe mode
 void guard_adopt(void);       // once this version is confirmed (if it was already, guard_boot has done it): its name and count go into the storage
 version_t guard_version(void);                               // looks once more as long as it is not CONFIRMED
 // To be called again and again until it says true: this version is confirmed, now or earlier. Until then it is on trial, and a reset returns to the

@@ -2,6 +2,7 @@
 // The simulated world around the firmware: battery, button, cable, computer, panel, flash, time. See board.c.
 #pragma once
 #include "esp.h"
+#include "../formats.h"
 
 enum { NOTHING, COMPUTER, HUB, CHARGER };                             // at the other end of the cable; HUB: a hub or computer that never talks to the frame
 enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, END_GO_BACK, END_STORY, END_DIP, END_LIMIT, END_OTHER };     // DIP: the supply has broken down for a moment
@@ -19,11 +20,12 @@ typedef struct {                       // one waking period: from a start to the
 // A completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame. page: the colour of the bar at its top tells which one
 enum { PAGE_INFO, PAGE_BLANK, PAGE_NOTICE, PAGE_WELCOME };
 typedef struct { uint64_t at; uint32_t photo; bool host; uint8_t page; } picture_t;
-// What the flash says is not what it holds: only blank cells, something else each time, or an error
-enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR };
+// What the flash says is not what it holds: only blank cells, something else each time, or an error. LIE_DEAD: nothing can be written or erased there either
+enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR, LIE_DEAD };
 typedef struct {
     uint64_t from, to; uint32_t at, n; int what;       // in this time, for this part of the flash
-    int times;                         // ... but only so many times, if it is not 0
+    int after;                         // ... but not the first so many times
+    int times;                         // ... and only so many times, if it is not 0
     bool until_photos;                 // ... and only until the first photo is read
 } lie_t;
 
@@ -43,6 +45,8 @@ typedef struct {
     uint64_t refuse_from, refuse_to;   // in this time the chip refuses to go to light sleep ...
     uint64_t numb_from, numb_to;       // ... and in this time no pin can be armed for it
     uint64_t frozen_from, frozen_to;   // in this time the clock that the program asks stands still: none of its own time limits ever comes
+    uint64_t stuck_from, stuck_to;     // in this time the main program stops in the middle of its work and never goes on
+    bool stuck_dog;                    // ... and nor does the watchdog that ESP-IDF has for that
     int limit_takes;                   // what the last watchdog takes with it when it resets the chip. 0: the slow clock, which begins anew, but not the memory for deep sleep
                                        // (measured on the test unit); 1: both; 2: neither
     uint64_t crash_after, crash_from, crash_to;      // every start in this time crashes so many microseconds after the program has begun
@@ -107,11 +111,10 @@ extern world_t *W;
 #define DAY (24 * HOUR)
 void world_other(const char *project); // the name of the program in the other half: at first it is ours. NULL = there is nothing
 void world_new(void);                  // a frame with our software, confirmed, nothing stored, full battery; it starts at time 0. From 1.4 on with what the installer leaves there
-// The installer (docs/DESIGN.md, sections 3 and 4): its note for the program that runs, and the first settings, three copies
-typedef struct { int kind, spare, witness; uint32_t records, photos, erasing, gen; uint8_t settings[104]; } slip_t;
-extern const slip_t FIRST_TIME;        // for a first installation
-void install_note(const slip_t *n);
-void install_settings(const uint8_t settings[104], int photos, uint32_t gen);         // photos: 1 = there never was a list of photos, 2 = there is one
+// What the installer leaves on the frame besides the program (docs/DESIGN.md, sections 3 and 4). For a first installation: the first settings, and its note. For an update: only its note, with what the version
+// before has said last. settings: 104 bytes, or NULL = as they are on the frame, which then has to have the present format. false: the installer would have refused, the frame's settings are not in order
+void install_first(void);
+bool install_update(uint32_t records, uint32_t photos, uint32_t erasing, const uint8_t *settings);
 void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what);
 void power_on(void);                   // the battery is put in: nothing is left but the flash and what is on the screen
 void run(uint64_t until);              // may be continued only if the frame sleeps then: what a running program knows is lost at the end

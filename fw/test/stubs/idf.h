@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Just enough of ESP-IDF to compile the real settings.c, guard.c, store.c and commands.c on the computer. The tests supply the functions; the
-// settings partition and its storage library are in simnvs.h.
+// Just enough of ESP-IDF to compile settings.c, note.c and guard.c on the computer, also those of the versions before. The tests supply the functions: ../simcfg.h, and for version 1.2
+// the storage library of ESP-IDF itself (../nvs_lib.sh).
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -13,13 +13,14 @@ typedef int esp_err_t;
 #define ESP_ERR_INVALID_RESPONSE 0x108
 #define ESP_ERR_NVS_NOT_FOUND 0x1102
 #define ESP_ERR_NVS_INVALID_LENGTH 0x110c
-#define RTC_DATA_ATTR
-#define RTC_NOINIT_ATTR
-#define ESP_LOGE(tag, ...) do { if (0) printf(__VA_ARGS__); } while (0)
-#define ESP_LOGW ESP_LOGE
-#define ESP_LOGI ESP_LOGE
+#define RTC_DATA_ATTR   __attribute__((section("rtc_data")))
+#define RTC_NOINIT_ATTR __attribute__((section("rtc_noinit")))
+extern long sim_errors;                           // lines that the firmware has written as errors
+#define ESP_LOGE(tag, ...) do { sim_errors++; if (0) printf(__VA_ARGS__); } while (0)
+#define ESP_LOGW(tag, ...) do { if (0) printf(__VA_ARGS__); } while (0)
+#define ESP_LOGI ESP_LOGW
 static inline const char *esp_err_to_name(esp_err_t e) { (void)e; return "error"; }
-// ---- partitions: the same structure as in ESP-IDF, whose own library also uses it (nvs.sh) ----
+// ---- partitions: the same structure as in ESP-IDF, whose own library also uses it (back.sh compares the two) ----
 typedef struct { void *flash_chip; int type, subtype; uint32_t address, size, erase_size; char label[17]; bool encrypted, readonly; } esp_partition_t;
 enum { ESP_PARTITION_TYPE_DATA = 1, ESP_PARTITION_TYPE_ANY = 0xFF, ESP_PARTITION_SUBTYPE_DATA_NVS = 2, ESP_PARTITION_SUBTYPE_ANY = 0xFF };
 const esp_partition_t *esp_partition_find_first(int type, int sub, const char *label);
