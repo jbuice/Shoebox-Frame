@@ -100,6 +100,13 @@ const TESTS = {
       await t.ctl.plug(0); await connected(t); const n = await message(t, /frame lists/, 8000); check(/lists 3 photos, but it was 10 before/.test(n) && await isBad(t), `the cable came out when the first one started. Meanwhile another one with 3 photos was ${what}: ${n || 'nothing is said'}`); await t.browser.close();
     }
   },
+  async 'S9 "Please try again" ends when that has worked'(on) {
+    const a = frameOf(A, {}, 3), t = await on([a]); await t.connect(); await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 3); await t.quiet();
+    for (const [what, act] of [['"Show next photo"', () => t.page.click('#show-next')], ['another order', () => t.page.click('#gallery .item:first-child button[title=Later]')], ['the page "On the frame"', async () => { await t.tab('photos'); await t.tab('frame'); }]]) {
+      a.app.lose = () => true; await act(); await message(t, /does not answer/, 40000); a.app.lose = () => false; let n = await message(t, /try again/, 9000); check(/for a moment\. Please try again\.$/.test(n), `${what}, and the frame does not answer for a while: ${n}`);
+      await t.quiet(); await act(); await t.quiet(); n = await t.notice(); check(!/try again/.test(n), 'tried again, and it has worked: ' + (n || 'no message'));
+    }
+  },
   async 'S9 the list is cleared while a slow frame is asked'(on) {
     const a = frameOf(A), t = await on([a]); await t.connect();
     for (const [what, sel] of [['"Clear list"', '#clear-queue'], ['"Remove"', '#queue .item .row button:last-child']]) {

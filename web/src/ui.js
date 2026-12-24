@@ -23,7 +23,7 @@ const data = id => Uint8Array.from(atob($('#' + id).textContent.trim()), c => c.
 // One line on top of the page, and this is the only place that writes it. It has three parts: what the page wants to say, what is wrong with the connection, and
 // what the connected frame complains about. The last part always comes from the frame's last answer. So nothing is called sent, saved, updated or deleted without
 // it, whoever says so, and a complaint that comes later is added while the message still stands. The part about the connection ends with the next one that works.
-let said = null, closed = [], fade, written;       // said: { text, bad, link, of, old } or null; closed: complaints that were read and closed
+let said = null, closed = [], fade, written;       // said: { text, bad, link, of, old, again } or null; closed: complaints that were read and closed
 const complaints = () => (frame.client ? troubles(frame.info) : []);
 /** link: about the connection; only one with the frame `of` ends it, if that is given */
 function notice(text, bad = false, link = '', of = null) {
@@ -31,7 +31,9 @@ function notice(text, bad = false, link = '', of = null) {
 }
 function connected() { if (!said?.link || (said.of && said.of !== frame.mac)) return; if (said.text) notice(said.text, said.bad); else { said = null; showNotice(); } }
 /** On the same connection, too: when the frame answers again, nobody has to unplug it any more. But what it did not answer to may not have happened. */
-function answers(c) { if (said?.link && said.client === c) notice([said.text, 'The frame did not answer for a moment. Please try again.'].filter(Boolean).join(' '), true); }
+function answers(c) { if (said?.link && said.client === c) { notice([said.text, 'The frame did not answer for a moment. Please try again.'].filter(Boolean).join(' '), true); said.again = true; } }
+/** Something that somebody has clicked has worked: it has been tried again. */
+function worked() { if (said?.again) { said = null; showNotice(); } }
 function hush() { said = null; closed = complaints(); showNotice(); }
 function showNotice() {
   const n = $('#notice'), now = complaints(); closed = closed.filter(t => now.includes(t)); if (said?.old && !now.length) said = null; n.hidden = !said && now.every(t => closed.includes(t));
@@ -288,7 +290,7 @@ function showStatus() {
   showSoftware(); updateSendbar();
 }
 const live = () => { if (!frame.client) throw new Gone(); return frame.client; };
-async function updateInfo() { if (!frame.client) return; await sure(frame.client); refreshGallery(); }
+async function updateInfo() { if (!frame.client) return; await sure(frame.client); worked(); refreshGallery(); }
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. */
 function meet(mac) { if (frame.mac && frame.mac !== mac) { photos = []; unsent(); } frame.mac = mac; }
 /** Nothing of the list is known to be on the frame. Before anything is sent the frame is asked. */
@@ -353,7 +355,7 @@ setInterval(async () => {
 }, 5000);
 
 // ---------- photos on the frame ----------
-let galleryRun = 0;
+let galleryRun = 0, unread = false;      // unread: the last time it did not work
 async function refreshGallery() {
   const box = $('#gallery'), run = ++galleryRun, say = t => box.replaceChildren(el('p', { className: 'hint', textContent: t })); if ($('#tab-frame').hidden) return;
   if (!frame.client) { say('Connect the frame to see its photos.'); return; }
@@ -368,7 +370,8 @@ async function refreshGallery() {
       const have = await pictureOf(c, p); if (old()) return;
       if (have) paint(p.canvas, have, p.turns); else { const s = p.card.querySelector('.state'); s.className = 'state bad'; s.textContent = 'This photo is damaged. Delete it and send it again.'; p.card.querySelector('.row button').disabled = true; }
     }
-  } catch (e) { if (run === galleryRun && frame.client) tell(e); }
+    if (unread) { unread = false; worked(); }
+  } catch (e) { if (run === galleryRun && frame.client) { unread = true; tell(e); } }
 }
 /** The picture of a photo on the frame, or null if it is damaged there: also the second time it did not come out as it was stored. One that was sent from here, or
  *  read before, is good enough to look at, unless the frame says that it cannot read some. `now`: it must have been there on this connection, and a damaged one is tried again. */
