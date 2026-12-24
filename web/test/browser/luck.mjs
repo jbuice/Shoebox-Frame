@@ -227,6 +227,7 @@ async function live(w, seed) {
     sides: { add: 4, send: 9, side: 4, 'side alone': 5, 'choose slowly': 3, look: 4, yes: 3, no: 1, 'cable out': 2, 'another computer': 2, delete: 1, turn: 0.5 } };
   const always = { 'cable out': 1, restart: 0.7, button: 0.7, 'cannot read': 0.5, 'memory fails': 0.5, 'settings unknown': 0.4, 'another computer': 1, 'open again': 0.4, side: 0.4, connect: 1, choose: 2, 'choose slowly': 0.5, cancel: 0.3, close: 0.4, nothing: 1.5 }, bag = [often[kind], rnd(3) ? {} : often[one(Object.keys(often))], always].flatMap(o => Object.entries(o).flatMap(([k, n]) => Array(Math.round(n * 10)).fill(k)));
   if (['photos', 'sides'].includes(kind) || !rnd(3)) await DO.add(); if (rnd(4)) await poll();
+  if (kind === 'sides' && rnd(2)) { tells(`side alone: ${await DO['side alone']()}`); await rest(); }      // before anything is sent: then no photo on the frame says which side is up
   for (let k = 6 + rnd(9); k--;) {
     tick(); const what = one(bag); if (AT[what] && rnd(5)) trouble(what); tells(`${what}: ${await DO[what]()}`); await sleep(rnd(3) ? rnd(60) : rnd(350));
     if (!rnd(kind === 'sides' ? 3 : 8)) { await rest(); await poll(); await rest(); await compare('in between'); }
