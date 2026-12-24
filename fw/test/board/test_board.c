@@ -61,14 +61,22 @@ static void ask_now_and_then(void)
         pause_us(40 * SEC); EXPECT(W->pics == before + 1, "day %d: somebody asks for the next photo, and nothing happens", DAYS[i]);
     }
 }
-static void changes_daily(void) { if (W->step >= 1000) return; load(); wait_idle(); W->step = 1000; W->slow = 250; }
+static int asked_loader;             // before that the frame has been held for the loader, for 30 seconds: 1 = that has run out by itself; 2 = it could not be held just then, and nobody has asked again
+static void changes_daily(void)
+{
+    if (W->step >= 1000) return;
+    load(); wait_idle(); const uint8_t next[5] = { 1 }, held[1] = { 30 };
+    if (asked_loader == 2) { EXPECT(!ask(0x40, next, 5), "no next photo"); pause_us(3 * SEC); }
+    if (asked_loader) { const int s = ask(0x61, held, 1); EXPECT(s == (asked_loader == 2 ? 7 : 0) || s == 2, "LOADER is answered with %d", s); pause_us(60 * SEC); }
+    W->step = 1000; W->slow = 250;
+}
 static void months(int part)
 {
-    world_new(); W->verbose = verbose; photos = 3; snprintf(settings, sizeof settings, part ? "interval=0" : "interval=86400");
-    W->slow_from = HOUR; W->slow_to = 70 * DAY; W->slow = 1; press(30 * SEC, 200000); plug(20 * SEC, 70 * DAY, COMPUTER); computer = part ? ask_now_and_then : changes_daily;
+    world_new(); W->verbose = verbose; photos = 3; snprintf(settings, sizeof settings, part == 1 ? "interval=0" : "interval=86400");
+    W->slow_from = HOUR; W->slow_to = 70 * DAY; W->slow = 1; press(30 * SEC, 200000); plug(20 * SEC, 70 * DAY, COMPUTER); asked_loader = part > 1 ? part - 1 : 0; computer = part == 1 ? ask_now_and_then : changes_daily;
     run(61 * DAY); sound(); EXPECT(W->starts <= 2, "%d starts, although it should have been awake all the time", W->starts); rounds_complete(ALONE, 3);
-    if (!part) for (int day = 1; day < 60; day++) EXPECT(pictures(day * DAY, (day + 1) * DAY) == 1, "%d pictures on day %d", pictures(day * DAY, (day + 1) * DAY), day + 1);
-    SAID("  %s, for 60 days at a computer: %d pictures\n", part ? "somebody asks for the next photo now and then" : "a new picture every day", pictures(0, W->now));
+    if (part != 1) for (int day = 1; day < 60; day++) EXPECT(pictures(day * DAY, (day + 1) * DAY) == 1, "%d pictures on day %d", pictures(day * DAY, (day + 1) * DAY), day + 1);
+    SAID("  %s, for 60 days at a computer: %d pictures\n", (const char *[]){ "a new picture every day", "somebody asks for the next photo now and then", "a new picture every day, and once it was held for the loader", "a new picture every day, and once it could not be held for the loader" }[part], pictures(0, W->now));
 }
 // The motion sensor runs and does not take the order to stop, for five hours. It gets it again with every start
 static void sensor(int part)
@@ -807,5 +815,5 @@ static const story_t STORY[] = {
     TOLD(rotation, 2), TOLD(hang, 3), TOLD(timer, 2), TOLD(deaf, 2), TOLD(unknown, 2), TOLD(crash, 15), TOLD(dip, 3), TOLD(erase, 4),
     TOLD(worn, 32), TOLD(impatient, 4), TOLD(lowbatt, 3), TOLD(fidget, 6), TOLD(chatter, 3), TOLD(unseen, 2), TOLD(daily, 14), TOLD(days, 7), TOLD(misread, 4),
     TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 6),
-    TOLD(undecided, 2), TOLD(update, 4), TOLD(ticket, 1), TOLD(late, 5), TOLD(doubt, 24), TOLD(sensor, 1), TOLD(calm, 1), TOLD(months, 2), TOLD(opening, 2) };
+    TOLD(undecided, 2), TOLD(update, 4), TOLD(ticket, 1), TOLD(late, 5), TOLD(doubt, 24), TOLD(sensor, 1), TOLD(calm, 1), TOLD(months, 4), TOLD(opening, 2) };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

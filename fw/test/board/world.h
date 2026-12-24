@@ -17,9 +17,10 @@ typedef struct {                       // one waking period: from a start to the
     uint8_t reason, end, draws;        // esp_reset_reason_t, END_*, refreshes begun
     bool button, by_button, host;      // armed the button; woke up by it; a computer was there
 } start_t;
-// A completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame. page: the colour of the bar at its top tells which one
+// A completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame. page: the colour of the bar at its top tells which one. wrong: so many of its bytes are not as
+// the computer has sent them
 enum { PAGE_INFO, PAGE_BLANK, PAGE_NOTICE, PAGE_WELCOME };
-typedef struct { uint64_t at; uint32_t photo; bool host; uint8_t page; } picture_t;
+typedef struct { uint64_t at; uint32_t photo; bool host; uint8_t page; uint16_t wrong; } picture_t;
 // What the flash says is not what it holds: only blank cells, something else each time, or an error. LIE_DEAD: nothing can be written or erased there either
 enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR, LIE_DEAD };
 typedef struct {
@@ -35,8 +36,10 @@ typedef struct {
     struct { uint64_t from, to; int kind; } cable[64];
     struct { uint64_t from, to; } press[16384];
     int cables, presses;
+    uint64_t contact_from, contact_to; uint32_t contact_every, contact_for;       // in this time the button is down, too, for so long at the beginning of every so many microseconds: a bad contact
     int mv;                            // battery; 0 = cannot be measured
     uint64_t busy_from, busy_to;       // a refresh begun in this time never ends: the panel stays busy
+    uint64_t cold_from, cold_to;       // a refresh begun in this time takes 47 s, longer than any driver waits, but then it is over
     uint64_t hang_from, hang_to;       // in this time the SPI driver never comes back from a short transfer to the panel
     uint64_t dead_from, dead_to;       // in this time the panel is dead, or its cable is loose: it says that it is busy, whatever it is told, also after a reset
     uint64_t arm_from, arm_to;         // in this time the timer cannot be armed ...
@@ -95,7 +98,7 @@ typedef struct {
     uint64_t light, panel_on, alone, awake_with_host;
     uint32_t erased, draws;
     bool host;
-    start_t start[6000]; int starts, most;     // more starts than `most` are an error: 1000, unless the story says otherwise
+    start_t start[40000]; int starts, most;    // more starts than `most` are an error: 1000, unless the story says otherwise
     picture_t pic[3000]; int pics;
     bool sleeping;                     // now
     uint32_t wear[0x1000000 / 0x1000];
@@ -137,6 +140,7 @@ extern uint8_t answer[4300]; extern int answer_len;
 int ask(uint8_t type, const void *payload, int len);
 void pause_us(uint64_t us);
 bool connected(void);
+uint32_t picture(uint32_t number, uint8_t *to);     // the 30000 bytes of this photo; its checksum
 int upload(uint32_t number);           // photo with this number in its first bytes, title "photo <number>"; the status
 int upload_begin(uint32_t number), upload_data(uint32_t number);
 int upload_end(uint32_t number);       // only the end of it, once more: 0 = it is on the frame

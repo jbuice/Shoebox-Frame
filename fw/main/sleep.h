@@ -39,6 +39,7 @@ void sleep_watch_again(void);
 void sleep_init(void);                               // once, at the start
 wake_t sleep_wake_reason(void);
 bool sleep_was_last_resort(void);                    // it was no wake-up, but the end of the last resort: see sleep_enter
+bool sleep_was_deaf(void);                           // the button could not be switched on for that sleep: whoever has pressed it since has not been heard
 bool sleep_in_order(void);                           // woken up from a sleep that was entered in order, see sleep_enter
 void sleep_simulate(wake_t why);                     // bench only
 bool sleep_computer_likely(void);                    // at the start: is there a reason to wait for a computer?

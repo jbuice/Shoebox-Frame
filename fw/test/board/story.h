@@ -29,17 +29,22 @@ static inline void settings_told(uint8_t to[104])    // ... the settings as it h
     s.zone = (int)strtol(z + 8, &z, 10); for (int i = 0; i < 8 && *z == ','; i++) { s.change[i].at = (uint32_t)strtoul(z + 1, &z, 10); s.change[i].zone = (int)strtol(z + 1, &z, 10); }
     memset(to, 0, 104); fmt_settings(to, &s);
 }
-// The frame gives its photos numbers of its own, and nobody knows where they begin. So: LIST, whole. -> how many; -1: the frame says that it cannot tell
-static inline int list(uint32_t id[], int number[])
+// The frame gives its photos numbers of its own, and nobody knows where they begin. So: LIST, whole. -> how many; if there is no list: the status, or -1 for no answer, as -2, -3 ... = -2 - status
+static inline int list_if(uint32_t id[], int number[])
 {
     int k = 0;
     for (int all = 1; k < all;) {
         uint8_t from[2]; wr16(from, (uint16_t)k); const int s = ask(0x20, from, 2);
-        if (s == 10) return -1;
-        EXPECT(!s && answer_len >= 5, "LIST is answered with %d", s); all = rd16(answer); EXPECT(!all || answer[4], "LIST ends after %d of %d photos", k, all);
+        if (s) return -2 - s;
+        EXPECT(answer_len >= 5, "LIST is answered with %d bytes", answer_len); all = rd16(answer); EXPECT(!all || answer[4], "LIST ends after %d of %d photos", k, all);
         for (int i = 0, o = 5; i < answer[4]; i++, k++, o += 19 + answer[o + 18]) { id[k] = rd32(answer + o); number[k] = (int)rd32(answer + o + 12); }
     }
     return k;
+}
+static inline int list(uint32_t id[], int number[])  // ... -1: the frame says that it cannot tell. No other answer will do
+{
+    const int n = list_if(id, number); EXPECT(n >= 0 || n == -12, "LIST is answered with %d", -2 - n);
+    return n < 0 ? -1 : n;
 }
 static inline uint32_t id_of(int number) { static uint32_t id[404]; static int no[404]; for (int n = list(id, no), i = 0; i < n; i++) if (no[i] == number) return id[i]; return 0; }      // 0 = it is not in the list
 static inline int delete_photo(int number) { uint8_t id[4]; wr32(id, id_of(number)); return ask(0x30, id, 4); }
