@@ -84,13 +84,13 @@ static void erased(const char *world)     // no cell in there is between 0 and 1
 #endif
 int main(int n, char **v)
 {
-    const char *world = getenv("WORLD"), *start = getenv("START"); FILE *f = world ? fopen(world, "rb") : NULL;
+    const char *world = getenv("WORLD"); FILE *f = world ? fopen(world, "rb") : NULL;
     world_new();
     if (f) {
         if (fread(W, sizeof *W, 1, f) != 1) { fprintf(stderr, "%s is not a frame\n", world); return 1; }
         fclose(f); W->stub = NULL; Q->open = false; W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; W->strikes = 0;
 #ifdef BOARD_LOADER
-        W->ota = ESP_OTA_IMG_VALID; if (!start || strcmp(start, "chosen")) W->chosen = false; if (start && !strcmp(start, "power")) power_on();      // the state is in the flash
+        const char *start = getenv("START"); W->ota = ESP_OTA_IMG_VALID; if (!start || strcmp(start, "chosen")) W->chosen = false; if (start && !strcmp(start, "power")) power_on();      // the state is in the flash
         erased(world);
 #endif
     }
