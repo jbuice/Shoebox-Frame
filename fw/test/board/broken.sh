@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Does the judge of the random lives (test_chance.c) notice it when a promise is broken? Each time one line of the firmware is spoilt, in a copy, and then he has to find something in one of
+# Does the judge of the random lives (test_chance.c) notice it when a promise is broken? Each time one line of the firmware is spoilt, in a copy, and then it has to find something in one of
 # these lives, and say it with these words. Where the lives come upon it only by luck, so that any change of the timing may hide it, a story has to notice it instead (test_board.c,
 # test_promises.c). A line that is not there any more is a failure, too: then this file is out of date.
 #   broken.sh [NAME ...]
@@ -8,7 +8,7 @@ cd "$(dirname "$0")" || exit 1
 . ../limits.sh
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; ONLY=" $* "; bad=0; names=()
 
-# WHERE: "FROM TO", the lives, one after the other until he says it. Or "PROGRAM STORY"
+# WHERE: "FROM TO", the lives, one after the other until it says so. Or "PROGRAM STORY"
 try() {
   local d=$1 words=$2 program=test_chance l; shift 2; [[ $1 == [0-9]* ]] || { program=$1; shift; set -- "$1" ""; }
   STORY=$program.c bash build.sh "$d/judge" "$d/fw/main" -Wno-error -w > "$d/other" 2>&1 || return
@@ -18,7 +18,7 @@ try() {
     cat "$d/said" >> "$d/other"
   done
 }
-# NAME | FILE | WHERE | what he has to say | then the line as it is, and the spoilt one
+# NAME | FILE | WHERE | what it has to say | then the line as it is, and the spoilt one
 spoilt() {
   local name=$1 file=$2 where=$3 words=$4 old=$5 new=$6
   [ "$ONLY" = "  " ] || [[ $ONLY == *" $name "* ]] || return
@@ -65,6 +65,6 @@ spoilt hour-forgotten sleep.c "test_promises put_in" "the panel stands by for" \
 jobs_done
 for name in "${names[@]}"; do
   if [ -s "$T/$name/where" ]; then printf '%-20s %s: %s\n' "$name" "$(sed 's/^[0-9]/life &/' "$T/$name/where")" "$(head -1 "$T/$name/found" | sed 's/^REASON //; s/   \[.*//' | cut -c1-170)"
-  else echo "FAILED: the judge does not notice $name. He says: $(head -1 "$T/$name/other" | cut -c1-170)"; bad=1; fi
+  else echo "FAILED: the judge does not notice $name. It says: $(head -1 "$T/$name/other" | cut -c1-170)"; bad=1; fi
 done
 [ $bad = 0 ] && echo "the judge notices all of them"; exit $bad

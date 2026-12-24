@@ -1,18 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# The programs that the reviewer has written, once more: on version 1.3.0, which he looked at in his fourth review, and on this one, with both results side by side.
-#   tests/reviewer_probes4.sh [NAME...]      --list: all names, and which files of his belong to each
-#   PROBES=FOLDER, PROBES3=FOLDER            where he has left those of the fourth review and of the third one, if not in review_fix3/out and review_r3/out
-# They are no part of the project and not in git. Nothing is written into his folders: they are copied. On 1.3.0 they run as he left them, with his own changes to the simulated chip, and have
-# to show again what he found. Here they have to come to their end without showing it. Where an interface has changed, change() does so in the copy; every one of its lines says why. Where
+# The programs that the reviewer has written, once more: on version 1.3.0, which was looked at in the fourth review, and on this one, with both results side by side.
+#   tests/reviewer_probes4.sh [NAME...]      --list: all names, and which of the reviewer's files belong to each
+#   PROBES=FOLDER, PROBES3=FOLDER            where those of the fourth review and of the third one are, if not in review_fix3/out and review_r3/out
+# They are no part of the project and not in git. Nothing is written into the reviewer's folders: they are copied. On 1.3.0 they run as they were left, with the reviewer's own changes to the simulated chip, and have
+# to show again what the review found. Here they have to come to their end without showing it. Where an interface has changed, change() does so in the copy; every one of its lines says why. Where
 # nothing is left that one of them could talk to, in_place() names the tests of this version that take its place, and runs them.
-# Everything else is a failure: another exit code than expected, also of a single program among many, and a file of his that nobody has put into this table.
+# Everything else is a failure: another exit code than expected, also of a single program among many, and a file of the reviewer's that nobody has put into this table.
 TABLE='
 hold       | hold.c                                                                            | the computer goes while a photo cannot be read (Q8)
-unplug     | unplug.c                                                                          | the computer goes earlier, or while the panel hangs: he had nothing to say against that
+unplug     | unplug.c                                                                          | the computer goes earlier, or while the panel hangs: the review had nothing to say against that
 idle       | idle.c                                                                            | how long it is awake after the computer has gone (Q8)
 rapid      | rapid.c                                                                           | a photo comes again before all others, after three quick presses (Q2)
-extended   | extended.c                                                                        | 404 photos deleted, and quick presses in one wake: he had nothing to say against that
+extended   | extended.c                                                                        | 404 photos deleted, and quick presses in one wake: the review had nothing to say against that
 low        | verify/low.c                                                                      | 3.3 V, a day with 0, 24 and 48 presses: the documents promised less than that (15 s a day)
 readback   | verify/readback.c verify/chip.c verify/build-model.sh                             | deleted photos are back when the list reads as blank (Q1); a frame that cannot arm its wake-ups is awake for good (Q8)
 bits       | verify/cfg-info.c verify/cfgchip.c verify/build-cfg.sh                            | two wrong bits: other settings than the ones of the owner, and the frame says that they are in order (Q5)
@@ -26,7 +26,7 @@ store      | storex.c                                                           
 orders     | verify/orders.c                                                                   | a new order while the photos are mixed does not begin with its first one (Q10)
 turns      | turns.mjs                                                                         | the same picture sent upright is called sent, and is not on the frame (Q9)
 drawcheck  | drawcheck.mjs                                                                     | the page resets a frame that draws (Q4)
-battery    | (none: our tools/battery_estimate.py, which he ran)                               | what the limits of the program come to was called the most that can happen
+battery    | (none: our tools/battery_estimate.py, which was run)                              | what the limits of the program come to was called the most that can happen
 rotation   | probe.c                                                                           | third review: rounds, unreadable photos, damaged lists
 more       | more.c                                                                            | third review: the same, continued
 batch      | batch.c batch.h                                                                   | third review: a full frame, "previous" six times
@@ -48,27 +48,27 @@ change() {   # FILE of the copy that runs on this version, SED command, why
 }
 into() { local f=$1; shift; "$@" > "$f.log" 2>&1; echo $? > "$f.rc"; }
 pair() { local how=$1; shift; job into "$T/then/$name" "$how" then "$@"; job into "$T/now/$name" "$how" now "$@"; jobs_done; }      # the same in both folders
-# A program for the simulated board. On 1.3.0 with his chip, if it needs one: the script of his that builds it
+# A program for the simulated board. On 1.3.0 with the reviewer's chip, if it needs one: the reviewer's script that builds it
 built() { if [ "$1" = now ]; then STORY="$T/now/$2" bash fw/test/board/build.sh "$T/now/$name"; elif [ "$3" ]; then TMPDIR="$T/then/tmp" STORY="$T/then/$2" bash "$T/then/verify/$3" "$T/then/$name"; else STORY="$T/then/$2" bash "$T/then/work/fw/test/board/build.sh" "$T/then/$name"; fi; }
 on_board() { built "$@" && (cd "$T/$1" && timeout 900 "./$name" $ARGS); }
-story() { pair on_board "$@"; }              # FILE [his script]
+story() { pair on_board "$@"; }              # FILE [the reviewer's script]
 # One that works on the photo store and the rounds alone
 core() { (cd "$T/$1" && limited gcc -std=gnu11 -O1 -g -w -fsanitize=undefined -fno-sanitize-recover=all -I. "$2" work/fw/main/{store_core,show_core,proto_core}.c -o "$name.bin" && timeout 300 "./$name.bin"); }
 script() { (cd "$T/$1" && timeout 400 node "$2"); }
-# The third review. On 1.3.0 his programs run as its own script ran them, all twelve at once; what it says about each of them is judged here one by one
+# The third review. On 1.3.0 its programs run as its own script ran them, all twelve at once; what it says about each of them is judged here one by one
 third() {    # now: the command
   [ -f "$T/then/replay" ] || bash "$T/then/work/tests/reviewer_probes.sh" "$PROBES3" > "$T/then/replay" 2>&1
   sed -n "/^=== $name\$/,/^=== /{/^=== /d;/^exit code /!p}" "$T/then/replay" > "$T/then/$name.log"; sed -n "/^=== $name\$/,/^=== /s/^exit code //p" "$T/then/replay" > "$T/then/$name.rc"
   into "$T/now/$name" "$@"
 }
-in_place() { echo "NOT HIS PROGRAM: $1. In its place:"; shift; local c; for c; do echo "\$ $c"; (eval "$c") || return 1; done; }
+in_place() { echo "NOT THE REVIEWER'S PROGRAM: $1. In its place:"; shift; local c; for c; do echo "\$ $c"; (eval "$c") || return 1; done; }
 board() { [ -x "$T/now/board" ] || bash fw/test/board/build.sh "$T/now/board" || return 1; "$T/now/board" "$@"; }
 review4() {  # parts of fw/test/test_review4.c, with the settings and the guard of this version
   [ -x "$T/now/review4" ] || (cd fw/test && . ./parts.sh && parts "$T/now/review4.o" ../main "" -O1 && limited gcc -std=gnu11 -O1 -g -Wall -Istubs test_review4.c "$T/now/review4.o" ../main/proto_core.c -o "$T/now/review4") || return 1
   local p; for p; do timeout 300 "$T/now/review4" "$p" || return 1; done
 }
 
-# What he found: words that show it on 1.3.0, each in a line of its own. Then words of one of the last lines on this version; the exit code on 1.3.0 if not 0
+# What the review found: words that show it on 1.3.0, each in a line of its own. Then words of one of the last lines on this version; the exit code on 1.3.0 if not 0
 shows() {
   local a="$T/then/$name" b="$T/now/$name" w l
   echo; echo "== $name: $(sed -n "s/^$name *|[^|]*| *//p" <<< "$TABLE")"
@@ -78,12 +78,12 @@ shows() {
   if [ "$(cat "$b.rc")" != 0 ]; then echo "-> FAILED: on this version it ended with exit code $(cat "$b.rc")"; bad=1
   elif ! tail -n 3 "$b.log" | grep -aqE -- "$2"; then echo "-> FAILED: on this version it did not come to its end (/$2/)"; bad=1; else echo "-> on this version it has come to its end"; fi
   [ -z "$1" ] || while IFS= read -r w; do
-    if ! l=$(grep -aEm1 -- "$w" "$a.log"); then echo "-> FAILED: on 1.3.0 it does not show what he found (/$w/)"; bad=1; continue; fi; echo "-> 1.3.0 shows it: $(cut -c1-200 <<< "$l")"
+    if ! l=$(grep -aEm1 -- "$w" "$a.log"); then echo "-> FAILED: on 1.3.0 it does not show what the review found (/$w/)"; bad=1; continue; fi; echo "-> 1.3.0 shows it: $(cut -c1-200 <<< "$l")"
     if l=$(grep -aEm1 -- "$w" "$b.log"); then echo "-> FAILED: this version shows it, too: $(cut -c1-200 <<< "$l")"; bad=1; else echo "   this version does not"; fi
   done <<< "$1"
 }
 
-# ---- the simulated board: his programs as they are ----
+# ---- the simulated board: the reviewer's programs as they are ----
 hold() { story hold.c; shows 'alone=(5[0-9]|[1-9][0-9]{2,})\.[0-9]+ light=0\.000' '^start '; }
 unplug() { story unplug.c; shows "" '^start '; }
 idle() { story idle.c; shows 'after unplug: ([3-9][0-9]|[1-9][0-9]{2,})\.' '^completed photos'; }
@@ -91,11 +91,11 @@ rapid() { story rapid.c; shows ' 1@735\.[0-9]+ 2@774' '^presses 3 s apart, read 
 extended() { story extended.c; shows "" '^three quick separate wakes, read outage of 4 s'; }
 low() { story verify/low.c; shows "" '48 button presses'; }
 
-# ---- the simulated board: with his own chip on 1.3.0 ----
+# ---- the simulated board: with the reviewer's own chip on 1.3.0 ----
 lists() {     # what both forms of it need
   change "$1" 's/W->step=101;hard_reset_now\(\);/W->step=101;hide();hard_reset_now();/; s/^static void load_then_reset/static void hide(void){for(int k=0;k<2;k++)if(W->own[0]>>k\&1){world_lie(W->now,UINT64_MAX,k?CFG_OFFSET:PHOTOS_OFFSET,k?CFG_SIZE:0x10000,LIE_BLANK);W->lie[W->lies-1].until_photos=true;}}\n&/' \
     "what looks blank until the first photo is read (the list, the settings, both) was a change to the chip of 1.3.0. The board can do that itself now"
-  change "$1" 's/ hidden cfg\/index reads %d\/%d;//; s/W->own\[1\],W->own\[2\],//' "his chip counted those readings; the board does not"
+  change "$1" 's/ hidden cfg\/index reads %d\/%d;//; s/W->own\[1\],W->own\[2\],//' "the reviewer's chip counted those readings; the board does not"
   change "$1" 's/W->own\[0\]=k;W->arm_from/if(k)W->refuse_from=500*SEC,W->refuse_to=2*DAY;W->arm_from/' "the refused light sleep was a change to the chip, too"
 }
 readback() {
@@ -109,7 +109,7 @@ light_sleep_failure=1: .* awake=[0-9]{4}\.[0-9]+ light=0\.000' '^both deep wakes
 }
 trials() {    # what both forms of it need
   change "$1" 's/W->step=101;hard_reset_now\(\);/W->step=101;return;/; s/ run\(125\*SEC\);/run(100*SEC);on_trial();for(int c=0;c<2;c++)if(k>>c\&1)W->flash[CFG_OFFSET+4096*c+8*c]^=1;run(225*SEC);/' \
-    "his chip began the trial at this reset, and changed two bits of the entry in ESP-IDF's format, which is gone. Now the installer leaves its note, as in every update, and the bits are in two of the three copies"
+    "the reviewer's chip began the trial at this reset, and changed two bits of the entry in ESP-IDF's format, which is gone. Now the installer leaves its note, as in every update, and the bits are in two of the three copies"
   change "$1" 's/EXPECT\(W->step==103,"end"\);/printf("mode %d: trial state %d\\n",k,W->ota);/' "a version on trial that does not know the settings is not kept: then there is no second start of it"
 }
 bits() {
@@ -121,9 +121,9 @@ board-settings() { trials verify/board-settings.c; story verify/board-settings.c
 moved() {     # FILE, what it shows on 1.3.0, its exit code there
   change "$1" 's/^static void load_then_reset/static owners_t told;static void keep(const char*how){char n[300];snprintf(n,sizeof n,"%s.told",getenv("WORLD"));FILE*f=fopen(n,how);EXPECT(f\&\&(*how==119?fwrite(\&told,sizeof told,1,f):fread(\&told,sizeof told,1,f))==1\&\&!fclose(f),"note");}\n&/; s/W->step=101; FILE/about(\&told);keep("wb");&/; s/ run\(120\*SEC\);/keep("rb");EXPECT(install_update(g,(uint32_t)told.photos,told.erasing,told.settings),"the installer refuses");&/' \
     "the installer asks the version before (here 1.2.0) for its settings and photos and leaves the answer in its note; without one no version is kept"
-  change "$1" 's/if\(k==2\)/if(k==1){world_lie(0,UINT64_MAX,PHOTOS_OFFSET+(uint32_t)best*4096,4096,LIE_BLANK);W->lie[W->lies-1].until_photos=true;}&/' "the newest list that reads as blank was a change to his chip"
-  change "$1" 's/ hidden cfg\/index reads %d\/%d;//; s/W->own\[1\],W->own\[2\],//' "his chip counted those readings; the board does not"
-  # First the frame with 1.2.0 on which everything is deleted, then the update. Both by the same program, as he did it, made of the sources of the two versions
+  change "$1" 's/if\(k==2\)/if(k==1){world_lie(0,UINT64_MAX,PHOTOS_OFFSET+(uint32_t)best*4096,4096,LIE_BLANK);W->lie[W->lies-1].until_photos=true;}&/' "the newest list that reads as blank was a change to the reviewer's chip"
+  change "$1" 's/ hidden cfg\/index reads %d\/%d;//; s/W->own\[1\],W->own\[2\],//' "the reviewer's chip counted those readings; the board does not"
+  # First the frame with 1.2.0 on which everything is deleted, then the update. Both by the same program, as in the review, made of the sources of the two versions
   first() { local d="$T/$2"; if [ "$2" = then ]; then TMPDIR="$d/tmp" STORY="$d/$1" bash "$d/verify/build-mig.sh" "$d/first" "$d/verify/prev/fw/main"; else STORY="$d/$1" bash fw/test/board/build.sh "$d/first" "$d/verify/prev/fw/main"; fi && WORLD="$d/old.flash" timeout 300 "$d/first"; }
   job into "$T/then/first" first "$1" then; job into "$T/now/first" first "$1" now; jobs_done
   ARGS=1 WORLD=old.flash story "$1" build-mig.sh; for d in "$T"/{then,now}; do cat "$d/first.log" "$d/$name.log" > "$d/both" && mv "$d/both" "$d/$name.log"; done; shows "$2" '^trial state' $3
@@ -155,7 +155,7 @@ store() {
   change storex.c 's/used\.used=true;//' "nobody can tell the store any more that there was a list: it never infers that there was none"
   change storex.c 's/count=%u first=%d; ",t\.count,t\.first\)/count=%u; ",t.count)/' "a field of the store that is gone"
   change storex.c 's/assert\(!st_mount\(&t,&FL\)\);sim_gone=-1;/int e=st_mount(\&t,\&FL);sim_gone=-1;if(e){printf("all index reads FF: error %d both times, listed: %u\\n",e,t.count);return;}/; s/(assert\(!st_mount\(&t,&used\)\);)(printf\("newest sector blank)/int e=st_mount(\&t,\&used);used.at_least=0;if(e){printf("newest sector blank: error %d, listed: %u\\n",e,t.count);return;}\2/; s/assert\(!st_mount\(&t,&used\)\);check\(&t,5,5\);/int e=st_mount(\&t,\&used);if(e){printf("list of version 1.1: error %d, listed: %u, slot5_blank=%d\\n",e,t.count,slot_blank(4));return;}&/' \
-    "he demands that a list is found. Where there is none now, the program says so and goes on"
+    "it demands that a list is found. Where there is none now, the program says so and goes on"
   change storex.c 's/(static void oldclear\(void\)\{)/\1used.at_least=20;/' "the installer tells which number the newest list of the version before has; without that no list of 1.2.0 counts"
   pair core storex.c
   shows 'used=0 count=2 .* remounted count=2 both byte-exact
@@ -181,7 +181,7 @@ static void work(int none)
     while (show_settle(&w), show_time(&w, 1, 1000) && show_pick(&w, buf, &id, &how) == PICK_DRAW) { assert(show_begin(&w, id, how, 1, false)); show_ended(&w, true); assert(show_record(&w, 1, false)); panel = id; }
 }
 E
-  change verify/orders.c 's/^#include .*test_round\.c"/#include "round.h"/' "he took fresh() and work() from the test of the rounds, which is another one now. These two do the same: photos 1 to n on a new frame; draw what is due"
+  change verify/orders.c 's/^#include .*test_round\.c"/#include "round.h"/' "it took fresh() and work() from the test of the rounds, which is another one now. These two do the same: photos 1 to n on a new frame; draw what is due"
   pair core verify/orders.c; shows 'remount: list first=4 seen=2 next=3' '^remount: list first=4 seen=0 next=4$'
 }
 turns() { pair script turns.mjs; shows '"lost":true,"stored":\[\[1,0,[0-9]+\]\],"cards":\[\{"name":"bottom","ok":true' '^Observed same physical pixels'; }
@@ -197,7 +197,7 @@ battery() {
     local tool=tools/battery_estimate.py which='$p' f; [ "$1" = now ] || { tool=$T/then/work/$tool; which=1p; }
     f=$(ls docs/evidence/fix*/device-battery.txt | sort | sed -n "$which"); python3 "$tool" "$f" "${f/battery/release}"
   }
-  pair run; shows '^What the limits allow at most when something goes wrong' 'light sleep until the button is pressed'
+  pair run; shows '^What the limits allow at most when something goes wrong' '^. neither timer nor button can wake it: deep sleep'
 }
 
 # ---- the third review ----
@@ -221,7 +221,7 @@ installer() {
   change installer-probe.mjs "s/\.install\(f\);start\(sim\)\.confirm\(\)/.install(f,undefined,{loader:true});run(sim)/; s/^import \{S,/import {run,S,/" "the start program of the simulated frame is a made-up one, and a person has to agree to that"
   change installer-probe.mjs "s/flasherOn\(mod,base,pkg\('B'\)\)/flasherOn(mod,base,pkg('B'),{running:known})/; s/flasherOn\(mod,f,pkg\('C'\)\)/flasherOn(mod,f,pkg('C'),{running:known})/g; s/update\(undefined,known\)/update(undefined,image,{loader:true})/g" "what the frame has said is given to open(); replacing the original needs the owner's copy"
   change installer-probe.mjs "s/const u=(await flasherOn[^;]*);await assert\.rejects\(([^;]*)\);console\.log\('update',state,'refused steps',f\.steps\.length\);/const g=new SimFlash(f.b),u=\1;let how='accepted';try{await \2}catch(e){how='refused'}console.log('update',state,how+', A still valid?',validProgram(g.b.subarray(good,good+SLOT_SIZE))?.version||'no','steps',g.steps.length);/; s/(const g=[^;]*)flasherOn\(mod,f,/\1flasherOn(mod,g,/" \
-    "he demands that every update is refused. One that has begun, and of which the frame says that the version before runs, may be begun again: that one has to stay whole"
+    "it demands that every update is refused. One that has begun, and of which the frame says that the version before runs, may be begun again: that one has to stay whole"
   third script now installer-probe.mjs; shows "" '^sequence limit rejected'; grep -q "update .* A still valid? no" "$T/now/installer.log" && { echo "-> FAILED: the only good version was touched"; bad=1; }
 }
 receipt() {
@@ -231,20 +231,20 @@ receipt() {
   third script now receipt-probe.mjs; shows "" '^restore original accepted$'
 }
 upload() {
-  change upload-probe.mjs "s/^const INFO = \{/& width: 400, height: 300, frame_bytes: 30000, slots: 404, damaged: 0,/; s/, partition: 'ota_0' \};/, partition: 'ota_0', records: 1, crashes: 0, round: [0, 0], zone: [0], deferred: 0 };/" "his stand-in for the frame leaves out some things that a real one with 1.2.0 says, and the page does not trust a frame that does"
+  change upload-probe.mjs "s/^const INFO = \{/& width: 400, height: 300, frame_bytes: 30000, slots: 404, damaged: 0,/; s/, partition: 'ota_0' \};/, partition: 'ota_0', records: 1, crashes: 0, round: [0, 0], zone: [0], deferred: 0 };/" "its stand-in for the frame leaves out some things that a real one with 1.2.0 says, and the page does not trust a frame that does"
   change upload-probe.mjs "s/^    else if \(q\.type === 0x51\) /    else if (q.type === 0x13) { up.open = null; ok(); }\n&/" "... and it does not know the command that drops an upload"
   third script now upload-probe.mjs; shows "" "^rejected \{ fw: '1.2.0', store: undefined"
 }
 media() { third script now media-probe.mjs; shows "" '^retained 1 rejected'; }
 queue-race() {
-  change queue-race.mjs "s/await p\.click\('#clear-queue',\{timeout:120\}\)/await p.evaluate(()=>document.querySelector('#clear-queue').click())/" "the button is switched off while a photo is on its way. His program waited in vain until it can be clicked, and ended there; now it clicks all the same and goes on to look at the list"
+  change queue-race.mjs "s/await p\.click\('#clear-queue',\{timeout:120\}\)/await p.evaluate(()=>document.querySelector('#clear-queue').click())/" "the button is switched off while a photo is on its way. This program waited in vain until it can be clicked, and ended there; now it clicks all the same and goes on to look at the list"
   third script now queue-race.mjs; shows "" '^cards after 1 stored 1 1 photo sent' 1
   grep -q '^clear button enabled while waiting? false' "$T/now/queue-race.log" || { echo "-> FAILED: the button can be clicked"; bad=1; }
 }
 postcheck() { third in_place "the button \"Check the frame\" and the installation are gone from the photo page" "node web/test/browser/update.mjs 'S9 after an update something is not as it was'"; shows "" 'passed|PASSED'; }
 zone() { third env TZ=America/Chicago bash -c "cd '$T/now' && python3 zone-probe.py"; shows "" '1800000000, 390'; }
 health() { third in_place "it includes the test of the settings of 1.3.0, whose format is gone" "board hang crash bit trial refused"; shows "" 'all stories passed'; }
-audit() {   # it needs the release build in fw/build. On 1.3.0 there is none, and one more build for that is not worth it: his log has it (complete PASS)
+audit() {   # it needs the release build in fw/build. On 1.3.0 there is none, and one more build for that is not worth it: the reviewer's log has it (complete PASS)
   if [ -f fw/build/picpak_family.map ]; then change audit-probe.py "s/assert json\.loads\(Path\('audit\.json'\)\.read_text\(\)\)\['libraries'\]==ref\['libraries'\]/print('libraries that 1.2.0 did not have:',sorted(set(ref['libraries'])-set(json.loads(Path('audit.json').read_text())['libraries'])) or 'none')/" "it demanded the list of libraries of 1.2.0"
     third bash -c "cd '$T/now' && python3 audit-probe.py"; shows "" '^bench command handler in ELF\? False' 1
   else third in_place "there is no release build in fw/build (fw/build.sh makes one)" "python3 -I fw/test/test_radio_check.py"; shows "" '.' 1; fi
@@ -258,12 +258,12 @@ PROBES=$(cd "${PROBES:-review_fix3/out}" 2> /dev/null && pwd) && PROBES3=$(cd "$
   { echo "The reviewer's programs are not here (PROBES=FOLDER and PROBES3=FOLDER say where they are). NOT RUN"; exit 2; }
 git cat-file -e "$R3^{commit}" 2> /dev/null || { echo "This copy of the project has no history, so version 1.3.0 is not here. NOT RUN"; exit 2; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-# Two folders like his: his programs, and beside them "work", the project. His scripts and programs find everything from there
+# Two folders like the reviewer's: the programs, and beside them "work", the project. The scripts and programs find everything from there
 for t in then now; do mkdir -p "$T/$t/verify" "$T/$t/tmp" && cp "$PROBES"/*.c "$PROBES"/*.mjs "$PROBES"/*.sh "$T/$t/" && cp "$PROBES"/verify/*.c "$PROBES"/verify/*.sh "$T/$t/verify/" && cp -r "$PROBES/verify/prev" "$T/$t/verify/" || exit 1; done
 cp "$PROBES3"/*.{c,h,mjs,py} "$PROBES3/audit.json" "$T/now/" || exit 1
 mkdir "$T/then/work" && git archive $R3 | tar -x -C "$T/then/work" && ln -s "$HERE/web/node_modules" "$T/then/work/web/node_modules" && ln -s then/work "$T/code" && ln -s then "$T/out" && ln -s "$HERE" "$T/now/work" || exit 1
 mkdir -p fw/build-host && ln -s "$HERE/fw/build-host" "$T/then/work/fw/build-host" || exit 1
-for f in "$PROBES"/*.{c,mjs,sh} "$PROBES"/verify/*.{c,sh} "$PROBES3"/*.{c,h,mjs,py}; do grep -qF " $(basename "$f") " <<< "${TABLE//verify\//}" || { echo "FAILED: his program $f belongs to no name in the table"; bad=1; }; done
+for f in "$PROBES"/*.{c,mjs,sh} "$PROBES"/verify/*.{c,sh} "$PROBES3"/*.{c,h,mjs,py}; do grep -qF " $(basename "$f") " <<< "${TABLE//verify\//}" || { echo "FAILED: the reviewer's program $f belongs to no name in the table"; bad=1; }; done
 
 for name in ${*:-$NAMES}; do "$name"; done
 echo; [ $bad = 0 ] && echo "AS EXPECTED: 1.3.0 shows each of the findings, this version none of them" || echo "NOT AS EXPECTED"
