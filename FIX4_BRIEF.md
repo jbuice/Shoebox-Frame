@@ -1,0 +1,55 @@
+# Fix round 4: close every finding of the fourth review (J.T.: "Fix them")
+
+The reviewer (gpt-6.3-astra) reviewed firmware 1.3.0: NO-GO. Read ALL of review_fix3/out/ASTRA_REVIEW.md and every
+probe/simulation log and script in review_fix3/out/ (runs/, simulations/, V/ logs, replay, hold.c, unplug.c, etc.).
+Earlier rounds: docs/FIX1_REPORT.md, FIX2_REPORT.md, FIX3_REPORT.md. BRIEF.md (amendments 1-3) and all hardware-safety
+rules apply in full: only MAC AA:BB:CC:DD:EE:FF, never a full-chip erase, backups/ read-only and never replaced.
+The owner's photos and settings on the test frame: save them first, put them back at the end (as in round 3).
+
+## Speed: use subagents, as in round 3
+One subagent per independent area with clear file ownership; only you touch the serial port / test frame, one test
+at a time. Cap memory for host tests (ulimit -v, ASAN_OPTIONS) - a runaway test was OOM-killed twice in round 3.
+
+## The findings (reviewer's numbering) - all of them
+- Q1 BLOCKER: a false blank at mount can turn deletion into a fresh import (deleted photos come back).
+- Q2 BLOCKER under amendment 3: three rapid wakes with a read problem exhaust an unseen picture (1,2,1,2 before 3).
+- Q3 High: VALID is not independent proof of successful execution (recovery gate).
+- Q4 High: "Check frame" can reset into the installer while the panel is refreshing.
+- Q5 High: two damaged metadata bits silently substitute default settings.
+- Q6 High: incomplete health streak and settings proof.
+- Q7 Medium: a failed settings acknowledgment is not a rollback.
+- Q8 High under amendment 2: unplug inherits a USB delay (4 min awake after unplugging); final fallback can poll
+  indefinitely. Every awake path on battery needs a hard bound.
+- Q9 Medium: a lost receipt can mark a different orientation sent.
+- Q10 Medium, amendment 3 even without faults: shuffle ignores a reorder for the current round.
+- Q11: the lower-confidence legacy edge and ID scope.
+- Every prior finding the review marks PARTLY or OPEN (S1, S2, S4, S5, S9, R0, R2, R4, R5, R6, R9): close it.
+
+## Owner decision (J.T., 2026-12-24): move factory restore OUT of the family page
+"Yes, move it." The family page (web/picpak.html) keeps only what family members need: add/crop/send photos, the
+gallery, settings, and safe firmware UPDATES of our own software. **Going back to the original (factory) software
+moves to a separate owner-only page** (e.g. web/owner.html, built from the same sources), and so does the FIRST
+install onto a stock frame with its backup step: J.T. installs all six frames himself before giving them away. The
+family page must have no path at all that writes the factory image or erases the stock copy; it should say "ask J.T."
+if a frame is not running our software. Keep all the safety gates in the owner page. Update docs (USER_GUIDE for
+family, an OWNER_GUIDE for J.T.), tests and the README screenshots list. This should remove whole classes of
+findings (S1, R1, R2, Q3) from the family page; say which in the report.
+
+## Close the CLASS, not the instance
+Four rounds have each found new storage and recovery cases. Before patching, step back: write down the invariants
+the store must hold (a deleted photo can never return; an unseen photo can never be skipped or repeated; a damaged
+read is never taken as "empty" or "default"), and check whether the current design can guarantee them. If a simpler
+design guarantees them by construction (for example: refuse to act on any metadata that is not positively
+verified, treat "unknown" as its own state everywhere, never infer emptiness from a failed read), you may
+restructure, with migration from 1.2/1.3 kept and tested. Say in the report which you chose and why.
+
+## Do
+1. Every finding above: verify against the code, fix it or reject it with evidence. Nothing silently skipped.
+2. Re-run the reviewer's own simulations and probes from review_fix3/out/ against the new code and add each one as a
+   regression test that fails on 1.3.0 and passes now. Then write NEW simulations for the invariants above, with
+   randomised fault timing (thousands of runs), not just the reviewer's cases.
+3. Hardware tests on the unit as before, including unplugged awake time after each wake type. If the frame needs a
+   button press, write it in docs/NEEDS_JT.md (a watcher relays it) and keep working on everything else.
+4. docs/FIX4_REPORT.md first section: one line per finding - FIXED / REJECTED (why) - change - regression test -
+   evidence. Update REPORT.md (claims = evidence only), PROGRESS.md, NEEDS_JT.md. Small git commits. Bump firmware
+   to 1.4.0. Do not restyle the page (a design round comes later). Reply with a 6-line summary when done.
