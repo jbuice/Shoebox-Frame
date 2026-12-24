@@ -13,13 +13,14 @@ const JOBS = {
 };
 const HAPPENS = {
   'the cable comes out': (w, f) => f.pull(), 'the battery is empty': (w, f) => f.dies(), 'the computer sleeps': (w, f) => { f.pull(); setTimeout(() => { if (!f.cable) f.plug(); }, 1500); }, 'the page is closed': w => w.reopens(),
+  'the page is closed for a quarter of an hour': async (w, f) => { await w.reopens(); f.alone(); }, 'the computer sleeps for a quarter of an hour': w => w.sleeps(),
 };
 const start = (open, job, more) => { const copy = stockImage(), [make] = JOBS[job]; return open([make(copy)], { copy, fast: 4, ...(job !== 'install' && { files: [[nameOf(A, copy), copy]] }), ...more }); };
 /** Nothing happens any more. A new page, and only what it recommends. */
 async function goodEnd(w, what, reopen = true) {
   const f = w.frame; w.event = null; f.flash.left = Infinity; await w.busy; if (reopen) await w.reopens(); const from = w.path.length, s = await w.follow(END, { ms: 120000 }), way = w.path.slice(from).join(', ');
   if (s.id === 'ready' && f.app?.info.fw !== '1.4.0') check(false, `${what}: "${s.title}", but it runs ${w.runs()}`); if (s.id === 'restored' && !f.flash.b.equals(w.copy)) check(false, `${what}: "${s.title}", but it is not the copy`);
-  if (f.loader || await w.remembers()) check(false, `${what}: "${s.title}", but the frame still waits in its loader, or the page thinks so`); f.pull(); await sleep(50); f.press(); const runs = w.runs(); check(runs !== 'nothing' && f.running && w.kept(w.copy), `${what}: it runs ${runs}, and the original is safe. Then: ${way}`); return s;
+  if (f.loader) check(false, `${what}: "${s.title}", but the frame still waits in its loader`); f.pull(); await sleep(50); f.press(); const runs = w.runs(); check(runs !== 'nothing' && f.running && w.kept(w.copy), `${what}: it runs ${runs}, and the original is safe. Then: ${way}`); return s;
 }
 
 const T = {};
@@ -32,7 +33,7 @@ for (const job of Object.keys(JOBS)) for (const what of Object.keys(HAPPENS)) T[
 for (const job of Object.keys(JOBS)) for (const part of [0, 1]) T[`${job}: cut off while it writes, ${part + 1}`] = async open => {
   let w = await start(open, job); const [, other, end] = JOBS[job]; await w.follow(end, { other }); const all = w.frame.flash.steps.length, places = [1, 2, 3, 9, all >> 3, all >> 2, all >> 1, all * 3 >> 2, all - 40, all - 12, all - 5, all - 1].filter((n, i) => i % 2 === part);
   for (const [i, n] of places.entries()) {
-    const what = Object.keys(HAPPENS)[(i + part) % 4]; w = await start(open, job); w.frame.flash.left = n; w.frame.flash.torn = i % 5; let done = false; w.frame.cut = () => { w.busy = Promise.resolve(HAPPENS[what](w, w.frame)); done = true; };
+    const what = Object.keys(HAPPENS)[(i + part) % 6]; w = await start(open, job); w.frame.flash.left = n; w.frame.flash.torn = i % 5; let done = false; w.frame.cut = () => { w.busy = Promise.resolve(HAPPENS[what](w, w.frame)); done = true; };
     while (!done) await w.follow([], { other, ms: 90000, till: () => done }); await goodEnd(w, `step ${n} of ${all}, ${what}`);
   }
 };

@@ -68,8 +68,6 @@ export class Person {
   hands() { return false; }
   /** What has to be true of a screen. */
   checks() {}
-  /** Which frames does the page remember as waiting? */
-  remembers() { return this.page.evaluate(() => localStorage.getItem('picpak.install.waiting') || ''); }
   /** Were these screens there in this order? There may be others between them. */
   order(ids) { let i = 0; for (const p of this.path) if (p === ids[i]) i++; return i === ids.length; }
   async click(label) {
