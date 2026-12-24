@@ -24,6 +24,7 @@ for line in sys.stdin:
             if not path: raise OSError("Failed to open serial port: " + ("the test frame is not connected" if ttycheck.allowed() else ttycheck.NONE))
             if port: s, port = port, None; s.close()        # the device went away and nobody has closed it
             port = s = ttycheck.open_port(path, 0.02); threading.Thread(target=reader, args=(s,), daemon=True).start()
+            r["mac"] = ttycheck.allowed()               # whose port that is: open_port has compared it. Whoever talks to the chip compares this with what the chip says
         elif m["op"] == "write": port.write(base64.b64decode(m["data"]))
         elif m["op"] == "hold": hold = m["on"]          # test only: ignore the reset lines, so that the factory software never starts and sleeps
         elif m["op"] == "signals" and not hold:

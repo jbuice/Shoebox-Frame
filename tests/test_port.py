@@ -25,7 +25,7 @@ class Bridge:
         self.p.stdin.write(json.dumps(dict(id=1, op=op, **k)) + "\n"); self.p.stdin.flush()
         while True:
             r = json.loads(self.p.stdout.readline())
-            if r.get("id"): return r.get("error")
+            if r.get("id"): self.mac = r.get("mac"); return r.get("error")
     def end(self): self.p.kill(); self.p.wait(); self.p.stdin.close(); self.p.stdout.close()
 
 def busy(f):
@@ -67,8 +67,9 @@ def verified():
     try: keep = picpak.Picpak(PORT); assert False, "opened although the check refused it"
     except OSError as e: held = e                        # holding the exception keeps everything alive that __init__ had
     REFUSE = False; assert free(), "the refused port stayed open: %s" % held
-    b = Bridge(refuse=True); assert "REFUSED" in b.ask("open"); assert free(), "bridge.py kept a refused port"; b.end()
-    print("verified: the open port is looked at, and closed at once if it is the wrong one")
+    b = Bridge(refuse=True); assert "REFUSED" in b.ask("open") and not b.mac; assert free(), "bridge.py kept a refused port"; b.end()
+    b = Bridge(); assert b.ask("open") is None and b.mac == "a frame", "bridge.py does not say whose port it has opened: %s" % b.mac; b.ask("close"); b.end()
+    print("verified: the open port is looked at, and closed at once if it is the wrong one; bridge.py says whose it is")
 
 def silent():
     """a frame that does not answer: every try closes the port again"""
