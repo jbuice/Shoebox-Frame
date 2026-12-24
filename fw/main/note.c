@@ -34,7 +34,7 @@ const note_t *note_get(void)
         const uint32_t sum = crc32_update(0, b, SUM), all = crc32_update(sum, b + SUM, 4);
         if (ok && rd32(b) == MAGIC && rd16(b + 4) == SUM && rd32(b + SUM) == sum) {
             n = (note_t){ .kind = rd16(b + 6), .records = rd32(b + 32), .photos = rd32(b + 36), .erasing = rd32(b + 40), .spare = b[44], .witness = b[45],
-                          .witness_crc = rd32(b + 48), .settings_gen = rd32(b + 52) };
+                          .witness_crc = rd32(b + 48), .settings_gen = rd32(b + 52), .sum = sum };
             memcpy(&n.settings, b + 56, sizeof n.settings);
             return ours(b, &n) ? &n : NULL;
         }

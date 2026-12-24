@@ -64,8 +64,8 @@ const TESTS = {
   },
   async 'S9 "Please try again" ends when that has worked'(on) {
     const a = frameOf(A, {}, 3), t = await on([a]); await t.connect(); await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 3); await t.quiet();
-    for (const [what, says, act] of [['"Show next photo"', /has not confirmed that it shows the next photo\. It did not answer for a moment\./, () => t.page.click('#show-next')], ['another order', /has not confirmed the new order\. It did not answer for a moment\./, () => t.page.click('#gallery .item:first-child button[title=Later]')], ['the page "On the frame"', /for a moment\. Please try again\.$/, async () => { await t.tab('photos'); await t.tab('frame'); }]]) {
-      a.app.lose = () => true; await act(); await t.message(/does not answer/, 40000); a.app.lose = () => false; let n = await t.message(says, 9000); check(says.test(n) && !/Unplug/.test(n), `${what}, and the frame does not answer for a while: ${n}`);
+    for (const [what, says, act] of [['"Show next photo"', /has not confirmed that it shows the next photo\. It did not answer for a moment\./, () => t.page.click('#show-next')], ['another order', /has not confirmed the new order\. It did not answer for a moment\./, () => t.page.click('#gallery .item:first-child button[title=Later]')], ['the page "On the frame", which asks again by itself', null, async () => { await t.tab('photos'); await t.tab('frame'); }]]) {
+      a.app.lose = () => true; await act(); await t.message(/does not answer/, 40000); a.app.lose = () => false; let n = says ? await t.message(says, 9000) : (await t.wait(() => document.querySelector('#notice').hidden, null, 9000), await t.notice()); check(says ? says.test(n) && !/Unplug/.test(n) : !n, `${what}, and the frame does not answer for a while: ${n || 'no message'}`);
       await t.quiet(); await act(); await t.quiet(); n = await t.notice(); check(!n, 'tried again, and it has worked: ' + (n || 'no message'));
     }
   },
@@ -91,6 +91,17 @@ const TESTS = {
       check(!b.app.photos.length && !count(b, BEGIN) && !(await t.cards()).some(c => c.ok), `${what}: nothing goes to the frame that is there now, nothing is marked as sent: ` + await t.notice()); check(await t.notice() === 'Nothing was sent.' && await t.isBad(), 'and that is said'); await t.ctl.unplug(1); a.app.slow = () => 0; await t.ctl.plug(0); await t.wait(() => /Frame/.test(document.querySelector('#status-text').textContent)); await t.close();
     }
     await t.page.click('#send'); await t.page.waitForSelector('#queue .item:last-child .state.ok'); check(a.app.photos.length === 2, 'and the first one gets them afterwards, each once');
+  },
+  async 'whatever was to be sent and is not on the frame is counted, with the reason'(on) {
+    let k = 0; const at = (f, type, n, act) => { k = 0; f.app.then = q => { if (q.type === type && ++k === n) act(); }; };
+    for (const [what, says, left, act] of [
+      ['the cable comes out in the middle', /^1 photo sent and checked\. 2 photos were not sent\. .*disconnected/, 1, (t, f) => at(f, BEGIN, 2, () => t.ctl.unplug(0))], ['it comes out at the first one', /^Nothing was sent\. .*disconnected/, 0, (t, f) => at(f, BEGIN, 1, () => t.ctl.unplug(0))],
+      ['the answer to the second one is lost with it', /^1 photo sent and checked\. 1 photo was not sent\. For 1 photo there is no clear answer yet\. .*not stored twice\. .*disconnected/, 2, (t, f) => { k = 0; f.app.lose = (q, when) => when === 'out' && q.type === END && ++k === 2 && (t.ctl.unplug(0), true); }],
+      ['the frame becomes full', /^1 photo sent and checked\. 2 photos were not sent\. The frame is full\./, 1, (t, f) => at(f, END, 1, () => { f.app.room = 0; })], ['there is not enough room', /^There is room for 1 more photo on the frame, and you want to send 3\./, 0, (t, f) => { f.app.room = 1; }],
+      ['the first one is there already', /^1 photo was on the frame already\. 2 photos were not sent\. .*disconnected/, 1, async (t, f) => { await t.page.click('#clear-queue'); await t.add('one'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); await t.quiet(300); await t.page.click('#clear-queue'); await t.add('one', 'two', 'three'); at(f, BEGIN, 1, () => t.ctl.unplug(0)); }]]) {
+      const f = frameOf(A, { name: 'Anna' }), t = await on([f]); await t.connect(); await t.add('one', 'two', 'three'); await t.page.uncheck('#show-new'); await act(t, f); await t.close(); await t.page.click('#send');
+      const n = await t.message(says, 9000); check(says.test(n) && await t.isBad() && f.app.photos.length === left, `${what}: ${n} On the frame: ${f.app.photos.length}`); await t.browser.close();
+    }
   },
   async 'what was said about one frame goes when another one is connected'(on) {
     const cable = (t, f, type) => { let on = false; f.app.then = q => { if (on) { f.app.then = () => {}; t.ctl.unplug(0); } else on = q.type === type; }; };      // with the next command after that one

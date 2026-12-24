@@ -89,7 +89,7 @@ addEventListener('beforeunload', e => { if (working || (frame && !frame.gone) ||
 // ---------- the way to the frame ----------
 /** The frame that is plugged in, if this page may use it already. */
 async function only() { for (;;) { const p = await ports(); if (p.length < 2) return p[0] || null; await ask('two'); } }
-const ALONE = 'The frame stops waiting by itself, in a quarter of an hour at the latest. Before that its button does nothing.';
+const ALONE = 'The frame stops waiting by itself, in a quarter of an hour at the latest.';
 /** Say how to connect the frame. -> its port, from the browser's own list or because the page knows it and it has just appeared; null: none was chosen */
 async function reach(way) {
   const port = await ask(way, way === 'again' ? { ...task.again, stop: task.told === false ? 'Do you want to stop here? Then just close this page. ' + ALONE : '' } : {}, { port: true }); if (port !== 'find') return port; show('pick');
@@ -360,7 +360,7 @@ async function recover(e) {
 }
 /** The person wants to stop. The frame is told to start, and what is said in the end depends on what has been done to it. */
 async function leave({ quietly }) {
-  if (frame) await letGo(); const goes = task.told === false ? 'This page cannot reach your frame any more. ' + ALONE : 'This page lets your frame go now.';
+  if (frame) await letGo(); const goes = task.told === false ? `This page cannot reach your frame any more. ${ALONE} Before that its button does nothing.` : 'This page lets your frame go now.';
   // Nothing is said here about how the frame works: perhaps it is one that does not
   const about = task.changed && (task.want ? LEFT[task.want === 'original' ? 'goneBack' : 'unheard'] : LEFT[task.job]); step(-1, '');
   if (!quietly) await ask('bye', { title: about ? 'Not finished yet' : task.changed ? 'That is all' : 'Nothing was changed', goes, about: about || (task.changed ? '' : 'It is as it was before.') });

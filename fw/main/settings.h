@@ -38,6 +38,8 @@ void settings_retry(void);                                  // reads them again:
 bool settings_set(const char *key, const char *value);
 // true: g_settings are saved; two copies have been read back. Anything else is false. That does not mean that nothing has changed: nobody can know that after a failure. So everything has
 // been read again, and g_settings holds what is in force from now on, the old values or the new ones; or settings_loaded() is false.
+// Also for a frame on which one of the three sectors takes nothing any more. Then the two others are written one after the other, and if the power fails just there, nobody knows the
+// settings, and the owner chooses them again. (Only what he asks for is worth that: the count of crashes is not saved then)
 bool settings_save(void);
 // The usual settings, saved. Only on the owner's request, and only after settings_allow: the one way to go on when nobody knows the settings any more. Answers like settings_save
 bool settings_reset(void);
@@ -49,6 +51,7 @@ uint32_t settings_generation(void);                         // goes up with ever
 typedef enum { PHOTOS_UNKNOWN, PHOTOS_NONE_YET, PHOTOS_IN_USE } photos_t;
 photos_t settings_photos(void);
 bool settings_photos_begun(void);                           // NONE YET -> IN USE. true: it is saved, or was already. Only then may a photo be taken. Not tried more than 3 times in a waking period
+void settings_photos_wanted(void);                          // somebody wants to send a photo. So it is tried once more, in the way in which the owner's settings are saved
 
 // For guard.c: the crashes in a row, and the program that has counted them. Only while settings_loaded(). Another program's crashes are not ours: 0
 uint8_t settings_crashes(const char *app);

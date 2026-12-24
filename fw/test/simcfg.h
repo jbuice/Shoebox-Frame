@@ -25,6 +25,8 @@ static long cut; static int cut_how;               // the power fails in the mid
 static long changes, cut_change;                   // the same, but only what writes or erases is counted
 static struct { int s, bit; } weak[16]; static int weaks;          // cells between 0 and 1, until their sector is erased. All of them say the same in one access:
 static int mood; static long turn;                 // 0: 0. 1: 1. 2, 3: now this, now that. 4: 0 before the access number `turn`, 1 from then on. 5: the other way round
+static struct { int place, yes, shows; long turn; } dead;          // one sector that is broken for good, counted from 1: it takes nothing any more, and says no, or yes. It shows what it holds; or 1: it does
+                                                   // not answer; 2: it looks blank; 3: now this, now that; 4: what it holds before the access `turn`, then blank; 5: the other way round
 static struct { uint8_t what, where; uint16_t at; } did[2048];     // what each access was
 #define WAYS 7
 #define CUTS 4
@@ -51,7 +53,8 @@ static int sim_read(int s, uint32_t at, uint8_t *to, uint32_t n)
     assert(at + n <= 4096);
     memset(to, 0xA5, n);                           // whoever uses it without having got anything will be found out
     if (f >= 0 && f < CUTS) power_off();
-    if (f == CUTS || f == CUTS + 6) return f == CUTS ? -1 : 0;
+    const bool is_dead = s == dead.place - 1;
+    if (f == CUTS || f == CUTS + 6 || (is_dead && dead.shows == 1)) return f == CUTS + 6 ? 0 : -1;
     memcpy(to, chip[s] + at, n);
     const bool one = mood == 0 ? false : mood == 1 ? true : mood == 2 ? calls & 1 : mood == 3 ? calls >> 1 & 1 : (calls >= turn) == (mood == 4);
     for (int i = 0; i < weaks; i++) {
@@ -59,6 +62,7 @@ static int sim_read(int s, uint32_t at, uint8_t *to, uint32_t n)
         const uint8_t b = (uint8_t)(1 << weak[i].bit % 8);
         if (weak[i].s == s && o >= at && o < at + n) to[o - at] = one ? to[o - at] | b : to[o - at] & (uint8_t)~b;
     }
+    if (is_dead && (dead.shows == 2 || (dead.shows == 3 && calls & 1) || (dead.shows > 3 && (calls >= dead.turn) == (dead.shows == 4)))) memset(to, 0xFF, n);
     if (f == CUTS + 1 || f == CUTS + 2) memset(to, f == CUTS + 1 ? 0xFF : 0, n);
     if (f == CUTS + 3) to[0] ^= 1;
     if (f == CUTS + 4) to[n / 2] ^= 0x10;
@@ -71,6 +75,7 @@ static int sim_write(int s, uint32_t at, const uint8_t *b, uint32_t n)
 {
     const int f = fate(WRITES, s, at), how = f - CUTS;
     assert(s != NOTE && at + n <= 4096);
+    if (s == dead.place - 1) { if (f >= 0 && f < CUTS) power_off(); return dead.yes ? 0 : -1; }
     int first = -1, last = -1;                     // of the cells that this changes
     for (uint32_t i = 0; (f == 2 || how == 4 || how == 6) && i < 8 * n; i++) if (chip[s][at + i / 8] >> i % 8 & 1 && !(b[i / 8] >> i % 8 & 1)) { last = (int)(8 * at + i); if (first < 0) first = last; }
     const uint32_t m = f == 0 || how == 0 || how == 1 ? 0 : f == 1 || how == 3 ? n / 2 : how == 5 ? n - (n + 3) / 4 : n;
@@ -86,6 +91,7 @@ static int sim_erase(int s)
 {
     const int f = fate(ERASES, s, 0), how = f - CUTS;
     assert(s != NOTE);
+    if (s == dead.place - 1) { wear[s]++; if (f >= 0 && f < CUTS) power_off(); return dead.yes ? 0 : -1; }
     int cell = -1;                                 // one that is 0 now: near the end of a record, or anywhere
     for (int i = 0; (f == 1 || how == 4 || how == 6) && i < 4096 * 8 && cell < 0; i++) { const int o = (i + 162 * 8) % (4096 * 8); if (!(chip[s][o / 8] >> o % 8 & 1)) cell = o; }
     wear[s]++;
@@ -158,7 +164,8 @@ esp_err_t esp_ota_mark_app_valid_cancel_rollback(void)
     if (f >= 0 && f < CUTS) power_off();
     return f == CUTS || f == CUTS + 2 ? -1 : 0;
 }
-esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { end = WENT_BACK; longjmp(out, 1); }
+static bool nothing_before;                        // there is no version to go back to
+esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { if (nothing_before) return -1; end = WENT_BACK; longjmp(out, 1); }
 void sim_abort(void) __attribute__((noreturn));
 void sim_abort(void) { end = RESTARTED; longjmp(out, 1); }                          // abort() of the firmware
 static esp_app_desc_t about = { "1.4.0", "picpak_family" }, about_other = { "1.3.0", "picpak_family" };
@@ -169,7 +176,8 @@ esp_err_t esp_efuse_mac_get_default(uint8_t *m) { memcpy(m, mac, 6); return 0; }
 esp_reset_reason_t esp_reset_reason(void) { return why; }
 wake_t sleep_wake_reason(void) { return woken; }
 int64_t esp_timer_get_time(void) { return now_us; }
-uint32_t esp_random(void) { return (uint32_t)rand() * 2654435761u; }
+static int stuck; static uint32_t stuck_at;        // the source of random numbers gives the same one each time
+uint32_t esp_random(void) { return stuck ? stuck_at : (uint32_t)rand() * 2654435761u; }
 
 // ---- what the firmware keeps in memory ----
 extern char __start_fw_ram[], __stop_fw_ram[], __start_rtc_data[], __stop_rtc_data[], __start_rtc_noinit[], __stop_rtc_noinit[];

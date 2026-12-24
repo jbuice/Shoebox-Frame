@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Logs of tests that say what was run, with which program and pages, on what, and how it ended; and the list of all of them.
 
-  evidence.py run FRAME LOG COMMAND ...   runs the command and writes the log. FRAME: none, simulated or real. Exits as the command does.
+  evidence.py run FRAME LOG COMMAND ...   runs the command and writes the log. FRAME: none, simulated or real. Exits as the command does; with 2 if that has ended well,
+                                          but has said NOT RUN or NOT TESTED: what leaves something out has not passed.
                                           SHOW=1: also on the screen. LIMIT=seconds: a test that hangs is ended, and has failed (default: 3 hours)
   evidence.py list [FOLDER]               writes MANIFEST.json and MANIFEST.md for the logs in the folder (docs/evidence/fix4)
   evidence.py check [FOLDER]              compares the folder with its list, and changes nothing
@@ -51,9 +52,11 @@ def run(frame, log, cmd):
         try: p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         except OSError as e: p, code, why = None, 127, "could not be started: " + e.strerror
         if p:
-            last = [""]
+            last = [""]; left_out = []
             def copy():
-                for line in iter(p.stdout.readline, b""): last[0] = text(line.decode("utf-8", "replace").replace("\r\n", "\n")); write(last[0])
+                for line in iter(p.stdout.readline, b""):
+                    last[0] = text(line.decode("utf-8", "replace").replace("\r\n", "\n")); write(last[0])
+                    if re.search(r"\bNOT (RUN|TESTED)\b", last[0]): left_out.append(1)
             reader = threading.Thread(target=copy, daemon=True); reader.start()
             def stop(n, _): raise InterruptedError(signal.Signals(n).name)
             for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(s, stop)
@@ -69,6 +72,7 @@ def run(frame, log, cmd):
             except ProcessLookupError: pass
             reader.join(3)
             if last[0] and not last[0].endswith("\n"): write("\n")
+            if code == 0 and left_out: code, why = 2, "something was not tested"
         if code < 0: code, why = 128 - code, "ended by signal %s" % signal.Signals(-code).name
         with lock:
             tail = "\n".join([END, "ended: " + now(), "seconds: %d" % (time.time() - t), "exit code: %d" % code, "result: " + ("passed" if code == 0 else "FAILED" + (", " + why if why else "")),

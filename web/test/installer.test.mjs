@@ -13,7 +13,7 @@ registerHooks({ load: (url, ctx, next) => url.endsWith('/src/md5.js') ? { format
   export const md5 = b => { const kept = globalThis.CONSTANT.get(b.buffer), k = b.byteOffset + ' ' + b.length; if (!kept) return sum(b); if (!kept.has(k)) kept.set(k, sum(b)); return kept.get(k); };` } : next(url, ctx) });
 globalThis.CONSTANT = new WeakMap(); let models = []; const constant = image => { globalThis.CONSTANT.set(image.buffer, new Map()); models = [image, ...models.slice(-1)]; return image; }, digest = crypto.subtle.digest.bind(crypto.subtle);      // the latest one, and PRISTINE
 crypto.subtle.digest = (how, b) => { const kept = b.length === 1 << 24 && globalThis.CONSTANT.get(b.buffer); return kept ? kept.sha ??= digest(how, b) : digest(how, b); };
-const { md5 } = await import('../src/md5.js'), { Stop } = await import('../src/protocol.js'), { Flasher } = await import('../src/flasher.js'), { Installer, KNOWN_LOADERS, copyName, makeReceipt, readReceipt } = await import('../src/installer.js');
+const { md5 } = await import('../src/md5.js'), { Stop } = await import('../src/protocol.js'), { Flasher } = await import('../src/flasher.js'), { Installer, KNOWN_LOADERS, copyName, makeReceipt, readReceipt } = await import('../src/installer.js'), { makeNote } = await import('../src/note.js');
 // SHARD=2/6 runs every sixth test, starting with the second (test/run.sh runs all parts at the same time). LONG=1: also what usually is left out, see some()
 const [part, parts] = (process.env.SHARD || '0/1').split('/').map(Number), LONG = !!process.env.LONG; let count = 0;
 const test = (name, f) => { if (count++ % parts === part) nodetest(name, f); };
@@ -111,6 +111,27 @@ for (const [what, change] of Object.entries(LOST)) for (const opts of [{}, { act
   assert.equal((await refused(before, () => back(before, image), 'silent')).why, 'Nobody can say whether the program on this frame works: it has not said so itself.'); await refused(before, async () => (await on(before)).rescue(image, quiet), 'silent'); await refused(before, () => page(before, C), 'silent');
   let came = 0; const n = await cutEverywhere(before, f => rescue(f, image), (f, when) => { assert.ok(!one || healthy(f), when + ': no program that works is left'); const p = run(f); if (p) { assert.ok((p.works || p.safe) && [orig, OURS + '1.4.1', OURS + '1.4.2'].includes(name(p)), `${when}: ${name(p)}`); came += p.project === OURS; } }, (f, when) => assert.ok(f.b.equals(image), `${when}: not byte for byte the copy`));
   t.diagnostic(`${n} moments, after ${came} of them an older version ran again`); assert.equal(came > 0, one);
+});
+for (const active of [0, 1]) test(`Shoebox does not start any more, and the copy is lost: it is written once more, cut at any moment, and the original beside it is not touched (in half ${active})`, async t => {
+  const image = constant(stockImage({ active })), orig = 'PicPakV9.9.' + active, mine = 1 - active, its = image.subarray(SLOTS[active], SLOTS[active] + SLOT_SIZE), again = (f, p = B, how = { dead: true }) => told(async () => (await on(f, p)).repair(quiet, how)); let n = 0;
+  const sick = { 'it crashes': f => whole(f, mine, BAD.files.app), 'its program is damaged': f => half(f, mine).fill(0xA5, 9000, 9100), 'its beginning is missing, and only its note says whose half it is': f => { half(f, mine).fill(0xFF, 0, S); Buffer.from(makeNote({ kind: 1, mac: MAC, build: buildIn(B), gen: 1 })).copy(f.b, SLOTS[mine] + NOTE); }, 'it crashes, and the note that names the copy is damaged': f => { whole(f, mine, BAD.files.app); f.b[RECEIPT + 40] ^= 1; } };
+  for (const [what, change] of Object.entries(sick)) {
+    const before = await ours(image); program('', '', 30000, 9).copy(before.b, 0x400000); change(before); const was = Buffer.from(half(before, mine)), note = Buffer.from(before.b.subarray(RECEIPT, RECEIPT + S)); assert.ok(name(outcome(before).at(-1)) === orig || !outcome(before).at(-1).works, what);
+    n += await cutEverywhere(before, async f => { if (name(outcome(f).at(-1)) !== OURS + '1.4.2') await again(f); }, async (f, when, last) => {
+      assert.ok(half(f, active).equals(its) && f.b.subarray(RECEIPT, RECEIPT + S).equals(note), `${what}, ${when}: the original or the note was touched`); const p = run(f); if (last && p?.project === OURS) return; const now = half(f, mine); assert.ok(name(p) === orig || now.subarray(0, NOTE).equals(was.subarray(0, NOTE)), `${what}, ${when}: ${name(p)} starts`);       // or nothing has happened yet, but for the note
+      if (n % 9 === 0) { let s = await (await quick(f, B)).situation(); if (s.state === 'silent') s = await (await quick(f, B)).situation({ tried: true }); assert.ok(s.actions.includes('repair'), `${what}, ${when}: ${s.state} offers ${s.actions}, and nothing that needs no copy`); } n++;
+    }, f => { stays(f, [OURS + '1.4.2'], what); assert.deepEqual(settingsOf(f.b), { gen: 2, photos: 2, settings: USUAL }); assert.ok(half(f, active).equals(its)); });
+  }
+  // a new version that does not work either: the original runs, and all of it is possible once more. And when the copy turns up again it is accepted, and everything goes back
+  const f = await ours(image); sick['it crashes'](f); await again(f, BAD); stays(f, [orig], 'the new one crashes, too'); await again(f, B, {}); stays(f, [OURS + '1.4.2'], 'and then it works'); await back(f, image); assert.ok(f.b.equals(image)); t.diagnostic(`${n} moments`);
+});
+test('Shoebox once more without the copy: only where it cannot lose anything', async () => {
+  const image = constant(stockImage()), again = (f, how, running) => async () => (await on(f, B, { running })).repair(quiet, how), dead = { dead: true }, make = async (change, how) => { const f = await ours(image, how); change(f); return f; }, crash = f => whole(f, 1, BAD.files.app);
+  await refused(new SimFlash(image), again(new SimFlash(image), dead), 'no-repair', /does not have both.*With your copy/); const works = await ours(image); await refused(works, again(works, dead), 'not-now', /use the update/);
+  const silent = await make(crash); for (const how of [undefined, {}, { dead: 'yes' }]) await refused(silent, again(silent, how), 'silent', /does not start any more/);        // the loader still starts it, and nobody has seen that it does nothing
+  for (const [what, change, how] of [['after an update the original is gone', f => { whole(f, 0, BAD.files.app); whole(f, 1, BAD.files.app); }, { updated: true }], ['the original is damaged', f => { crash(f); half(f, 0).fill(0, 9000, 9001); }], ['nobody has given the other half up', f => { half(f, 1).fill(0xFF); }], ['another program is there', f => whole(f, 1, program('something', '7', 9000, 3))]]) { const f = await make(change, how); await refused(f, again(f, dead), 'no-repair', undefined, what); }
+  const strange = await make(crash); program('', '', 15000, 77).copy(strange.b.fill(0xFF, 0, 0x8000)); await refused(strange, again(strange, dead), 'loader', /nobody has tried/); await again(strange, { dead: true, loader: true })(); stays(strange, [OURS + '1.4.2'], 'agreed');
+  const safe = await make(crash), e = { ...says(works), safe: true }; assert.ok(await again(safe, dead, e)());      // in its safe mode it answers, and does not work
 });
 test('B3 a version that does not prove itself gives way to the one before, also one of ours that is sound but finds no complete note', async () => {
   const image = constant(stockImage()), first = new SimFlash(image); await install(first, BAD, image); assert.equal(name(start(first)), OURS + BAD.manifest.version); stays(first, [ORIGINAL], 'failed first installation');
@@ -226,7 +247,7 @@ for (const [what, [prepare, , , complete]] of Object.entries(WAYS)) test(`B2 ano
 });
 /** What a job brings along, and how it is called on an Installer that is there already. */
 const brings = what => (what.includes('photo page') || what.includes('1.3') ? C : what.startsWith('an update') ? B : A), does = (what, x, progress = quiet) => told(() => (what.startsWith('a first') ? x.install(PRISTINE, progress) : what.startsWith('an update') ? x.update(progress, PRISTINE)
-  : what === 'the rescue' ? x.rescue(PRISTINE, progress, { dead: true }) : what.startsWith('taking') ? x.clearReceipt() : what.startsWith('saving') ? x.backup(progress) : x.restore(PRISTINE, progress)));
+  : what === 'the rescue' ? x.rescue(PRISTINE, progress, { dead: true }) : what === 'Shoebox once more' ? x.repair(progress, { dead: true }) : what.startsWith('taking') ? x.clearReceipt() : what.startsWith('saving') ? x.backup(progress) : x.restore(PRISTINE, progress)));
 /** One spot of the memory reads wrong for a while, but both ways the same: in what the chip sends, and in the sum that it calculates. (If only one of them is wrong the reading is repeated: approach.test.mjs) */
 function moody(x, flash, d, reads) {
   const from = d(reads.length), [o, n] = reads[from], at = o + d(Math.min(n, d(3) ? 200 : n)), size = [1, 4, S][d(3)], kind = d(4), bit = 1 << d(8), many = [1, 2, 6, Infinity][d(4)], { sum, read } = x; let k = 0, hits = 0;
@@ -242,13 +263,13 @@ function slip(x, flash, k, kind, many = 1) {
   x.sum = async (o, n) => { const b = wrong(o, n); return b ? createHash('md5').update(b).digest('hex') : sum(o, n); }; x.read = async (o, n) => { const b = wrong(o, n); return b ? new Uint8Array(b) : read(o, n); }; return seen;
 }
 const ODD = ['blank', 'bit'];
-test('a wrong answer of the memory while the copy is made: it never gets into the copy, and the next try has a right one', async t => {
-  const image = constant(stockImage()), flash = new SimFlash(image), seen = { first: 0, second: 0 };
-  for (const kind of ODD) for (let k = 0, all = 1; k < all; k++) {
-    const x = await on(flash), odd = slip(x, flash, k, kind); let copy = null, tries = 0; while (!copy && tries++ < 3) try { copy = Buffer.from(await x.backup(quiet)); } catch (e) { assert.ok(e instanceof Stop && e.code === 'cable' && !e.changed, e.stack); }
-    assert.ok(copy, `${odd.hit}: three tries, and no copy`); assert.ok(copy.equals(image), `${odd.hit}: the copy is not what is on the frame`); assert.ok(tries < 3, odd.hit); if (odd.hit) seen[tries === 1 ? 'first' : 'second']++; if (tries === 1) all = Math.max(all, odd.asked);
+test('wrong answers of the memory while the copy is made: they never get into the copy. One that reads as blank is noticed and read again, and otherwise the next try has a right copy', async t => {
+  const image = constant(stockImage()), flash = new SimFlash(image), seen = { 'at once': 0, 'with the next try': 0 };
+  for (const many of LONG ? [1, 2, 3, 4, 7] : [1, 3]) for (const kind of ODD) for (let k = 0, all = 1; k < all; k++) {
+    const x = await on(flash), odd = slip(x, flash, k, kind, many); let copy = null, tries = 0; while (!copy && tries++ < 3) try { copy = Buffer.from(await x.backup(quiet)); } catch (e) { assert.ok(e instanceof Stop && e.code === 'cable' && !e.changed, e.stack); }
+    const say = `${many} in a row, ${odd.hit}: `; assert.ok(copy, say + 'three tries, and no copy'); assert.ok(copy.equals(image), say + 'the copy is not what is on the frame'); assert.ok(tries < (many === 1 && kind === 'blank' ? 2 : 3), say + tries + ' tries'); if (odd.hit) seen[tries === 1 ? 'at once' : 'with the next try']++; if (tries === 1) all = Math.max(all, odd.asked);
   }
-  t.diagnostic(JSON.stringify(seen)); assert.ok(seen.second > 5);
+  t.diagnostic(JSON.stringify(seen)); assert.ok(seen['with the next try'] > 5);
 });
 test('one MiB reads as blank as long as the copy is made: the comparison before the installation finds it, and nothing is written', async () => {
   const image = constant(stockImage()), AT = SLOTS[0] & -0x100000, flash = new SimFlash(image), x = await on(flash), { sum, read } = x, gone = (o, n) => o < AT + 0x100000 && o + n > AT; x.sum = async (o, n) => (gone(o, n) ? createHash('md5').update(Buffer.alloc(n, 0xFF)).digest('hex') : sum(o, n)); x.read = async (o, n) => (gone(o, n) ? new Uint8Array(n).fill(0xFF) : read(o, n));
@@ -353,13 +374,15 @@ function saves(f, values = {}) {
 /** The power will fail somewhere in the next job, now and then. */
 const badLuck = (f, d) => { f.watch = (kind, o, remains) => { if (d(TELLS.includes(o) ? 5 : 300)) return; f.left = 0; f.torn = d(remains().length); }; };
 /** Somebody who has kept every copy, and only does what situation() offers: always the first thing, or whatever leads to `goal`, until the frame works as it should. Between two steps the frame starts. luck: the power fails in the first job. -> what he has seen.
+ *  When it is still 'unclear' after a start, the frame works and nothing has to be done; whoever wants something else takes the way that comes last.
  *  Only one end is not the goal: the original has replaced itself twice since an installation was begun, so it is not in any copy, and it cannot say that it works. Then it stays. */
 async function follow(f, copies, goal, { p = LATEST, luck = null, open = quick } = {}) {
   const did = []; let tried = false;
   for (let i = 0; i < 12; i++) {
     run(f); const x = await open(f, p), s = await x.situation({ tried }), up = outcome(f).at(-1); did.push(s.state); tried = false; if (up?.project === OURS && up.works && vouched(f)) assert.ok(s.running, 'it has said that it works: ' + s.state);
     if (goal === 'newest' ? x.running?.build === buildIn(p) : goal === 'original' ? s.state === 'original' : up?.works && (s.state === 'original' || (s.state === 'shoebox' && s.actions[0] === 'start'))) return did;
-    const act = WANT[goal]?.find(a => s.actions.includes(a)) ?? s.actions[0], copy = copies.find(c => c.sha === s.receipt?.sha256) ?? copies.at(-1); did.push(act); assert.ok(act, 'a dead end: ' + did.join(', ')); f.steps = []; if (luck && i === 0) badLuck(f, luck);
+    const still = s.state === 'unclear' && did.filter(d => d === 'unclear').length > 1; if (still && !goal && up?.works) return did;
+    const act = WANT[goal]?.find(a => s.actions.includes(a)) ?? (still ? s.actions.at(-1) : s.actions[0]), copy = copies.find(c => c.sha === s.receipt?.sha256) ?? copies.at(-1); did.push(act); assert.ok(act, 'a dead end: ' + did.join(', ')); f.steps = []; if (luck && i === 0) badLuck(f, luck);
     try {
       if (act === 'start') { tried = true; if (s.refused?.code === 'settings') saves(f); } else if (act === 'backup') { const c = keptCopy(await x.backup(quiet)); await x.belongs(c.image); copies.push(c); await x.install(c.image, quiet); } else if (act === 'install') await x.install(copy.image, quiet); else if (act === 'update') await x.update(quiet, copy.image);
       else if (act === 'restore') await x.restore(copy.image, quiet); else if (act === 'rescue') await x.rescue(copy.image, quiet, { dead: true }); else if (act === 'clearReceipt') await x.clearReceipt(); else assert.fail('unknown: ' + act);
@@ -368,6 +391,7 @@ async function follow(f, copies, goal, { p = LATEST, luck = null, open = quick }
   assert.fail('no end in sight: ' + did.join(', '));
 }
 WAYS['the rescue'] = [async () => { const f = await ours(PRISTINE, { updated: true }); LOST['the start record names a version that never worked'](f); return f; }, f => rescue(f, PRISTINE), null, asWas];
+WAYS['Shoebox once more'] = [async () => { const f = await ours(PRISTINE); whole(f, 1, BAD.files.app); return f; }, async f => { if (name(outcome(f).at(-1)) !== OURS + '1.4.1') await told(async () => (await on(f)).repair(quiet, { dead: true })); }, null, f => now('1.4.1', f)];
 WAYS['taking a damaged note away'] = [async () => { const f = new SimFlash(PRISTINE); receipt(MAC, PRISTINE).copy(f.b, RECEIPT, 0, 50); return f; }, async f => (await on(f)).clearReceipt().catch(e => { throw real(e); }), null, asWas];
 for (const [what, [prepare, job, names, complete]] of Object.entries(WAYS)) test(`one wrong answer of the memory, at any question of ${what}: when it says that it is done, it is done, and otherwise the next try does it`, async t => {
   // Of a new version nobody but the frame can say that it stays: if a wrong bit got into its note it gives itself up, and the one before runs on
@@ -394,18 +418,35 @@ for (const [what, [prepare, job]] of Object.entries(WAYS)) test(`S1 the power fa
 });
 /** Every action that situation() names has to be possible at once, not only the first one. */
 async function allWork(f, s, open = quick) {
-  for (const act of s.actions.filter(a => a !== 'start')) { const x = new SimFlash(f.b), i = await open(x, LATEST); await i[act](...{ backup: [quiet], install: [PRISTINE, quiet], update: [quiet, PRISTINE], restore: [PRISTINE, quiet], rescue: [PRISTINE, quiet, { dead: true, vouched: !s.receipt }], clearReceipt: [] }[act]).catch(e => { throw new Error(`${s.state} offers ${act}: ${e.message}`); }); if (!['backup', 'clearReceipt'].includes(act)) assert.ok(outcome(x).at(-1).works); }
+  for (const act of s.actions.filter(a => a !== 'start')) { const x = new SimFlash(f.b), i = await open(x, LATEST); await i[act](...{ backup: [quiet], install: [PRISTINE, quiet], update: [quiet, PRISTINE], restore: [PRISTINE, quiet], rescue: [PRISTINE, quiet, { dead: true, vouched: !s.receipt }], repair: [quiet, { dead: true }], clearReceipt: [] }[act]).catch(e => { throw new Error(`${s.state} offers ${act}: ${e.message}`); }); if (!['backup', 'clearReceipt'].includes(act)) assert.ok(outcome(x).at(-1).works); }
 }
+test('the memory does not answer for a while when it is looked at: nothing that takes anything away is recommended because of that, and never after a frame has said that it works', async t => {
+  const image = PRISTINE, up = async (how, v) => { const f = v ? older(image, v, how) : await ours(image, how); program('', '', 30000, 9).copy(f.b, 0x400000); return f; }, half1 = async share => { const f = await ours(image), all = new SimFlash(f.b); await back(all, image); f.left = Math.floor(all.steps.length * share); await assert.rejects(back(f, image), Cut); f.left = Infinity; run(f); return f; };
+  const frames = { 'installed': await up(), 'updated': await up({ updated: true }), 'from 1.3': await up({ both: true }, '1.3.0'), 'untouched': new SimFlash(image), 'begun': await (async () => { const f = new SimFlash(image); f.left = 30; await assert.rejects(install(f, A, image), Cut); f.left = Infinity; return f; })(), 'going back was begun, and Shoebox still runs': await half1(0.2), 'going back was begun, and the original runs': await half1(0.97),
+    'a version that did not work': await (async () => { const f = new SimFlash(image); await install(f, BAD, image); run(f); return f; })(), 'silent': await (async () => { const f = await ours(image, { updated: true }); LOST['nothing that works is left'](f); return f; })(), 'dead': await (async () => { const f = await ours(image); half(f, 0).fill(0xFF); half(f, 1).fill(0xFF, 0, S); return f; })() }, seen = {};
+  for (const [what, f] of Object.entries(frames)) for (const tried of [false, true]) {
+    const evidence = says(f) ?? null, begin = async (k, many) => { const x = await on(f, LATEST, { running: evidence }); return { x, odd: slip(x, f, k, 'blank', many) }; }, right = await begin(-1, 0), facts = await right.x.situation({ tried }), { state, actions } = facts, works = state === 'shoebox'; assert.equal(works, !!evidence && !evidence.lost, what); assert.equal(state === 'going-back', what.startsWith('going back'), what);
+    for (const many of [1, 2, 3, 5, 8, 13, 21]) for (let k = 0; k < right.odd.asked; k++) {
+      const { x, odd } = await begin(k, many), s = await x.situation({ tried }), say = `${what}${tried ? ', seen to do nothing' : ''}, ${many} in a row, ${odd.hit}: ${s.state} instead of ${state}, `; if (!odd.hit) continue; seen[s.state === state ? 'right' : s.state] = (seen[s.state === state ? 'right' : s.state] || 0) + 1;
+      if (many < 3 || s.state === 'shoebox') assert.ok(s.loader.known, say + 'and nobody knows its start program');
+      if (works) { assert.ok(['shoebox', 'unclear'].includes(s.state) && ['start', 'update'].includes(s.actions[0]) && s.running, say + s.actions); if (many < 3 && s.state === state) assert.deepEqual([s.actions, s.other, s.refused, s.photoPage], [actions, facts.other, null, facts.photoPage], say); } else if (s.state === state) assert.deepEqual(s.actions, actions, say); else { assert.equal(s.state, 'unclear', say); assert.equal(s.actions[0], 'start', say); assert.ok(!s.fixable); }
+    }
+  }
+  t.diagnostic(JSON.stringify(seen)); assert.ok(seen.unclear > 50);
+});
 test('every state has its name, and everything that is offered with it is possible', async () => {
   const image = PRISTINE, lay = async (base, change = () => {}) => { const f = await base; f.steps = []; change(f); return f; }, plainFrame = () => new SimFlash(image), at = o => async (job, base) => { const f = new SimFlash(base.b); f.left = o; await assert.rejects(job(f), Cut); f.left = Infinity; f.steps = []; return f; };
   const failedOne = async () => { const f = new SimFlash(image); await install(f, BAD, image); run(f); return f; }, dead = async () => { const f = await ours(image, { updated: true }); LOST['nothing that works is left'](f); return f; };
   const cases = [
-    ['original', ['backup', 'install'], plainFrame()], ['begun', ['install', 'restore'], await at(30)(f => install(f, A, image), plainFrame())], ['gave-up', ['restore', 'install'], await failedOne()], ['shoebox', ['update', 'restore'], await ours(image)], ['shoebox', ['start', 'update', 'restore'], await (async () => { const f = await ours(image, { updated: true }); await page(f, LATEST); run(f); return f; })()],
+    ['original', ['backup', 'install'], plainFrame()], ['begun', ['install', 'restore', 'repair'], await at(30)(f => install(f, A, image), plainFrame())], ['gave-up', ['restore', 'install', 'repair'], await failedOne()], ['shoebox', ['update', 'restore'], await ours(image)], ['shoebox', ['start', 'update', 'restore'], await (async () => { const f = await ours(image, { updated: true }); await page(f, LATEST); run(f); return f; })()],
     ['silent', ['start', 'rescue'], await dead()], ['silent', ['rescue'], await dead(), { tried: true }], ['dead', ['rescue'], await lay(ours(image), f => { half(f, 0).fill(0xFF); half(f, 1).fill(0xFF, 0, S); })], ['damaged-note', ['clearReceipt'], await lay(plainFrame(), f => f.b.fill(0x33, RECEIPT, RECEIPT + 40))],
-    ['damaged-note', ['restore'], await lay(failedOne(), f => f.b.fill(0x33, RECEIPT, RECEIPT + 40))], ['unknown', [], await lay(plainFrame(), f => { half(f, 0).fill(0xFF, 0, S); half(f, 1).fill(0xFF, 0, S); program('something', '7', 9000, 3).copy(f.b, SLOTS[0]); })],
+    ['silent', ['start', 'rescue'], await lay(ours(image), f => whole(f, 1, BAD.files.app))], ['silent', ['rescue', 'repair'], await lay(ours(image), f => whole(f, 1, BAD.files.app)), { tried: true }], ['going-back', ['restore', 'install', 'repair'], await lay(ours(image), f => half(f, 1).fill(0xA5, 9000, 9100))],
+    ['damaged-note', ['restore', 'repair'], await lay(failedOne(), f => f.b.fill(0x33, RECEIPT, RECEIPT + 40))], ['unknown', [], await lay(plainFrame(), f => { half(f, 0).fill(0xFF, 0, S); half(f, 1).fill(0xFF, 0, S); program('something', '7', 9000, 3).copy(f.b, SLOTS[0]); })],
   ];
+  // it says that it works, and its start records are not in order, for good: both name its half
+  const twice = f => { const { slot } = says(f), at = [0, 1].find(s => look(f.b, s).slot === slot); rec(f, 1 - at, record(look(f.b, at).seq + 2, 2)); }; for (const updated of [false, true]) cases.push(['unclear', updated ? ['start'] : ['start', 'restore'], await lay(ours(image, { updated }), twice)], ['unclear', ['start', 'rescue'], await lay(ours(image, { updated }), twice), { tried: true }]);
   // somebody has seen that the frame does nothing: then the rescue is offered too, last, whatever is on the frame, and it leads out. Only not where nothing is understood, or a program of ours has just said that it works
-  for (const [state, actions, f, how] of [...cases]) if (!how && !actions.includes('start') && state !== 'shoebox') cases.push([state, [...actions.filter(a => a !== 'rescue'), 'rescue'], f, { tried: true }]);
+  for (const [state, actions, f, how] of [...cases]) if (!how && !actions.includes('start') && state !== 'shoebox') cases.push([state, [...actions.filter(a => !['rescue', 'repair'].includes(a)), 'rescue', ...actions.filter(a => a === 'repair')], f, { tried: true }]);
   for (const [state, actions, f, how] of cases) { f.steps = []; const s = await (await quick(f, LATEST)).situation(how); assert.deepEqual([s.state, s.actions], [state, actions], state); assert.equal(f.steps.length, 0); assert.equal(s.mac, MAC); await allWork(f, s); }
   // going back was begun: our list of photos goes first, and as long as ours runs it can say that
   const up = await ours(image, { updated: true }); program('', '', 30000, 9).copy(up.b, 0x400000); const steps = new SimFlash(up.b); await back(steps, image); const seen = new Set();

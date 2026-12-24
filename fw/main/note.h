@@ -12,6 +12,7 @@ typedef struct {
     uint32_t witness_crc, settings_gen;          // the generation of the settings if they have the present format, else 0
     uint8_t spare, witness;                      // sectors of the settings, 0 to 2: one that the version before does not need, and one that holds its values. Or both NOTE_NOWHERE
     settings_t settings;                         // as the version before has told them
+    uint32_t sum;                                // the checksum of all this, which also stands for this note: two that differ in anything have different ones
 } note_t;
 
 // The note of the running program, on this frame, read from the flash each time. NULL: there is none that proves itself, or it cannot be read just now.
