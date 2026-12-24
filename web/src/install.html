@@ -272,9 +272,14 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="starts" class="screen" hidden>
   <h2>Please look at the frame: does it do anything?</h2>
-  <p>This page has just started your frame, but the frame does not say anything. Press the round button on it once, and wait for ten seconds.</p>
-  <div class="go"><button data-say="yes" class="primary big">Yes, its picture changes</button></div>
-  <div class="other"><button data-say="no">No, nothing happens at all</button></div>
+  <p>This page has just started your frame, but the frame does not say anything to it. Perhaps it works all the same. Its button shows that:</p>
+  <ol>
+    <li><b>Press the round button three times,</b> and wait two seconds after each press.</li>
+    <li><b>Look at the small light</b> on the frame. If the frame works, the light flashes very briefly each time.</li>
+    <li><b>Look at the picture,</b> too: perhaps it begins to change. Without photos on the frame it stays as it is.</li>
+  </ol>
+  <div class="go"><button data-say="yes" class="primary big">Yes, the light flashes or the picture changes</button></div>
+  <div class="other"><button data-say="no">No, nothing at all</button></div>
 </section>
 
 <section id="no-start" class="screen" hidden>
@@ -311,7 +316,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p>This page reads everything that is on the frame, and puts it into one file. Please remember four things about this file:</p>
   <ul>
     <li><b>It is the only way back.</b> Without it nobody can ever bring the original software back to this frame, not even we.</li>
-    <li><b>It belongs to this one frame.</b> If you have several frames, each of them needs its own file.</li>
+    <li><b>It belongs to this one frame.</b> If you have several frames, each of them needs its own file, in a folder of its own.</li>
     <li><b>It is private.</b> It holds what was on the frame: its pictures, its settings, and the password of your Wi-Fi if the frame knew it.</li>
     <li><b>It belongs in two places:</b> on this computer, and on a USB stick or another computer. The next steps help you with that.</li>
   </ul>
@@ -365,6 +370,15 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   </ol>
   <div class="go"><button data-say="done" class="primary big">I have done that</button></div>
   <div class="other"><button data-say="place" data-fill="place"></button></div>
+</section>
+
+<section id="replaced" class="screen" hidden>
+  <h2 data-fill="title"></h2>
+  <p>You have just replaced this file: <span class="file" data-fill="file"></span></p>
+  <p>What was in it before is gone now, and this page cannot bring it back.</p>
+  <p data-fill="what"></p>
+  <p><b>So this file does not count.</b> Please choose another place for the copy of the frame that is plugged in now, and leave the name of the file as this page proposes it.</p>
+  <div class="go"><button data-say="go" class="primary big">Go on</button></div>
 </section>
 
 <section id="need-copy" class="screen" hidden>
