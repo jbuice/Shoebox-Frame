@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-// The parts of the page that need no browser: what it says about a frame, uploads without an answer, the waiting line, room for photos.
+// The parts of the page that need no browser: what it says about a frame, uploads without an answer, the waiting line, room for photos. And its guide, docs/USER_GUIDE.md.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { troubles, leftover, ghost, low, works, settled, knows, takes, clean, everything, INSTALLER, LOST, SAFE, UNREADABLE, CHECKING } from '../src/health.js';
 import { Line } from '../src/jobs.js';
 import { checkRoom, NoRoom, ROOM } from '../src/photo.js';
@@ -73,4 +74,31 @@ test('S8 a browser that keeps nothing: the open page remembers, and warns before
   for (const storage of [() => { throw new Error('SecurityError'); }, () => { const s = shelf(); return { ...s, length: 0, setItem() { throw new Error('QuotaExceededError'); }, getItem: () => null }; }, () => ({ length: 0, setItem() {}, getItem: () => null, removeItem() {} })]) {
     const a = new Tickets(storage), t = { tx: 7, crc: 8, added: 9, turns: 1 }; assert.ok(!a.loose); a.keep(MAC, t); assert.deepEqual(a.of(MAC), [{ ...t, sent: true }]); assert.ok(a.loose); a.drop(MAC, t); assert.deepEqual(a.of(MAC), []); assert.ok(!a.loose);
   }
+});
+
+// ---- docs/USER_GUIDE.md. Somebody looks for a message in it word by word, and for a button by its name. So what stands in quotation marks there is on the page, and it is the whole name or
+// sentence: where the guide leaves something out, or the page puts something in, there is "…" (or "3 photos"). What is slanted is on the screen of the frame, or belongs to the browser ----
+const ROOT = new URL('../../', import.meta.url), read = f => readFileSync(new URL(f, ROOT), 'utf8'), flat = s => s.replace(/\s+/g, ' ').trim(), bare = s => s.replace(/[.,:;]$/, '');
+const GUIDE = flat(read('docs/USER_GUIDE.md').replace(/```[^]*?```|`[^`\n]*`/g, ' ')), quoted = [...new Set([...GUIDE.matchAll(/"([^"]+)"/g)].map(m => bare(m[1])))], SLANTED = /(?<!\*)\*([^*]+)\*(?!\*)/g;
+/** Everything that this page can say, and nothing of the installer page: names of buttons, sentences. What it puts in itself is "…". */
+const PIECES = (() => {
+  const all = new Set(), add = t => { t = flat(t.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&')); for (const x of [t, ...t.split(/(?<=[.?!:])\s+/)]) all.add(bare(x)); }, html = read('web/src/index.html');
+  for (const tag of ['button', 'h2', 'p', 'b', 'li', 'label', 'legend', 'span', 'strong', 'small', 'summary']) for (const [, t] of html.matchAll(new RegExp(`<${tag}\\b[^>]*>([^]*?)</${tag}>`, 'g'))) add(t);
+  for (const f of ['ui', 'health', 'photo', 'jobs', 'link', 'tickets', 'protocol', 'approach', 'flasher']) for (const [, x, y] of read(`web/src/${f}.js`).matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) add((x ?? y).replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, '…'));
+  return [...all];
+})();
+const put = s => s.replace(/\b\d+ photos?\b/g, '…'), like = q => new RegExp('^' + q.split('…').map(x => put(x.trim()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'), says = q => PIECES.some(x => like(q).test(x));
+test('the guide: every message and every button that it names is on this page, whole and word for word', () => {
+  assert.deepEqual(quoted.filter(q => !says(q)), []); assert.ok(quoted.length > 40, `only ${quoted.length} names found`);
+  for (const q of ['Send', 'Delete', 'Show now', 'Delete 3 photos', 'Check the frame', 'The frame does not reply', 'The settings of the frame cannot be read']) assert.equal(says(q), ['Delete', 'Show now'].includes(q), `"${q}"`);
+});
+test('the guide: what is slanted is on the screen of the frame, or it is a name in the browser', () => {
+  const screen = flat([...read('fw/main/main.c').matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map(m => m[1]).join(' ')), names = [...GUIDE.matchAll(SLANTED)].map(m => bare(m[1]));
+  assert.deepEqual(names.filter(n => !screen.includes(n)).sort(), ['Connect', 'Open with → Chrome', 'Slanted']); assert.ok(names.length > 5);
+});
+test('the guide knows every message after which the owner has to decide something, and its links and pictures are there', () => {
+  const first = m => bare(m.split(/(?<=\.)\s/)[0]), all = [LOST, UNREADABLE, SAFE, CHECKING, ...FW.flatMap(fw => [{ settings_ok: false }, { blocked: 7, unreadable: 1 }, { unreadable: 1 }, { stuck: 3 }].flatMap(x => troubles({ ...infoOf(fw, MAC), ...x })))].map(first);
+  assert.deepEqual([...new Set(all)].filter(m => !quoted.some(q => like(q).test(put(m)))), []);
+  const anchors = f => [...read(f).matchAll(/^#+ (.*)$/gm)].map(m => m[1].toLowerCase().replace(/[^\w -]/g, '').replace(/ /g, '-')), links = [...GUIDE.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1].split('#')); assert.ok(links.length > 10);
+  for (const [file, at] of links) { assert.ok(!file || existsSync(new URL('docs/' + file, ROOT)), file); if (at) assert.ok(anchors('docs/' + (file || 'USER_GUIDE.md')).includes(at), `${file}#${at}`); }
 });
