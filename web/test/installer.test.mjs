@@ -225,8 +225,8 @@ for (const [what, [prepare, , , complete]] of Object.entries(WAYS)) test(`B2 ano
   const all = await go(-1); let noticed = 0; for (let k = 0; k < all; k++) noticed += (await go(k)) ?? 0; assert.ok(other.b.equals(was)); assert.ok(noticed); t.diagnostic(`${n} moments, ${noticed} times by its address`);
 });
 /** What a job brings along, and how it is called on an Installer that is there already. */
-const brings = what => (what.includes('photo page') || what.includes('1.3') ? C : what.startsWith('an update') ? B : A), does = (what, x) => told(() => (what.startsWith('a first') ? x.install(PRISTINE, quiet) : what.startsWith('an update') ? x.update(quiet, PRISTINE)
-  : what === 'the rescue' ? x.rescue(PRISTINE, quiet, { dead: true }) : what.startsWith('taking') ? x.clearReceipt() : x.restore(PRISTINE, quiet)));
+const brings = what => (what.includes('photo page') || what.includes('1.3') ? C : what.startsWith('an update') ? B : A), does = (what, x, progress = quiet) => told(() => (what.startsWith('a first') ? x.install(PRISTINE, progress) : what.startsWith('an update') ? x.update(progress, PRISTINE)
+  : what === 'the rescue' ? x.rescue(PRISTINE, progress, { dead: true }) : what.startsWith('taking') ? x.clearReceipt() : what.startsWith('saving') ? x.backup(progress) : x.restore(PRISTINE, progress)));
 /** One spot of the memory reads wrong for a while, but both ways the same: in what the chip sends, and in the sum that it calculates. (If only one of them is wrong the reading is repeated: approach.test.mjs) */
 function moody(x, flash, d, reads) {
   const from = d(reads.length), [o, n] = reads[from], at = o + d(Math.min(n, d(3) ? 200 : n)), size = [1, 4, S][d(3)], kind = d(4), bit = 1 << d(8), many = [1, 2, 6, Infinity][d(4)], { sum, read } = x; let k = 0, hits = 0;
@@ -379,6 +379,12 @@ for (const [what, [prepare, job, names, complete]] of Object.entries(WAYS)) test
     if (!good) { await job(f).catch(e => { throw new Error(`${odd.hit}, and then the second try: ${e.message}`); }); run(f); complete(f); }
   }
   t.diagnostic(`${right.odd.asked} questions: ${JSON.stringify(seen)}`); assert.ok(seen.done > 5);
+});
+test('the progress of every job never goes back, and only the end is 100 %', async t => {
+  for (const [what, [prepare]] of Object.entries({ 'saving the original software': [() => new SimFlash(PRISTINE)], ...WAYS })) {
+    if (what.startsWith('taking')) continue; const f = await prepare(), x = await on(f, brings(what)), seen = []; await does(what, x, (p, how) => { const [last] = seen.at(-1) ?? [0]; assert.ok(p >= last && p <= 1 && last < 1 + (p === 1), `${what}: from ${last} to ${p} (${how})`); seen.push([p, how]); });
+    assert.ok(seen.length > 3 && seen.at(-1)[0] === 1 && seen.at(-1)[1] === 'check', what); if (/^saving|^going|^the rescue/.test(what)) assert.ok(seen.filter(s => s[1] === 'check').length > 15, what + ': the last comparison takes a while, and it can be seen'); t.diagnostic(`${what}: ${[...new Set(seen.map(s => s[1]))]}`);
+  }
 });
 for (const [what, [prepare, job]] of Object.entries(WAYS)) test(`S1 the power fails at any moment of ${what}, and once more later: what situation() recommends leads to a frame that works, to our newest version, and back to the original`, async t => {
   const before = await prepare(), seen = {}, turn = some(3); let k = 0;
