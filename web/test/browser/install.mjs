@@ -61,7 +61,7 @@ T['nothing starts any more: the repair'] = async open => {
   const copy = stockImage(), f = begun(copy); for (const o of [0x50000, 0x1D0000]) f.flash.b.fill(0xFF, o, o + 0x1000); f.boot(); const w = await open([f], mine(copy)); const s = await w.follow('dead'); has(s, /can be repaired/, 'what the person reads'); await w.follow('restored'); back(f, copy); await w.follow('bye');
 };
 T['Shoebox does not start any more, and the person says so'] = async open => {
-  const copy = stockImage(), f = withShoebox(copy, { fw: '1.4.0 dead', both: 'dead' }), w = await open([f], mine(copy)); await w.follow('restored', { other: OWNER }); check(w.path.includes('starts') || w.path.includes('dead'), w.path.join(', ')); back(f, copy);
+  const copy = stockImage(), f = withShoebox(copy, { fw: '1.4.0 dead', both: 'dead' }), w = await open([f], { ...mine(copy), fast: 6 }); await w.follow('restored', { other: OWNER }); check(w.order(['starts', 'no-start', 'need-copy', 'sure-back', 'restored']), w.path.join(', ')); back(f, copy);
 };
 
 // ---- the way to the frame ----
@@ -77,7 +77,7 @@ T['two frames are plugged in'] = async open => {
   const copy = stockImage(), a = withShoebox(copy), b = withShoebox(stockImage({ mac: B }), { mac: B }), w = await open([a, b], mine(copy)); w.granted.push(0, 1); await w.reopens(); a.plug(); a.press(); b.plug(); b.press(); const s = await w.follow('two', { other: OWNER }); has(s, /cannot tell which one/, 'asked'); check(!b.loader && !a.loader, 'both are left alone'); await w.follow('newest'); check(!b.cable, 'one is left');
 };
 T['another frame is plugged in instead'] = async open => {
-  const a = fresh(), b = fresh(B), w = await open([a, b]); w.granted.push(0, 1); await w.reopens(); await w.follow('second'); a.pull(); b.plug({ button: true }); const n = b.flash.steps.length; await w.does(); const s = await w.follow('trouble'); has(s, /This is another frame.*Unplug this one/, 'noticed'); check(b.flash.steps.length === n, 'nothing was written to it');
+  const a = fresh(), b = fresh(B), w = await open([a, b]); w.granted.push(0, 1); await w.reopens(); await w.follow('second'); a.pull(); w.hand = 1; const n = b.flash.steps.length, s = await w.follow('trouble'); has(s, /This is another frame.*Unplug this one/, 'noticed'); w.hand = 0; check(b.flash.steps.length === n, 'nothing was written to it');
   await sleep(300); check(!b.loader, 'and it starts again'); await w.follow('ready'); check(b.flash.b.equals(stockImage({ mac: B })) || b.flash.steps.length === n, 'the right one was installed'); check(w.runs().startsWith('shoebox'), 'to the end');
 };
 T['another program uses the frame'] = async open => {
@@ -86,12 +86,12 @@ T['another program uses the frame'] = async open => {
 T['something else than a PICPAK frame'] = async open => {
   const f = new Unit('02:00:00:00:00:09', stockImage(), { chip: 's3' }), w = await open([f]), s = await w.follow('trouble'); has(s, /This is not a PICPAK frame/, 'said'); check(!f.touched && f.regWrites === 0, 'nothing written, no register touched'); check(!f.loader, 'it was started again');
 };
-T['a browser that cannot do it'] = async open => { const w = await open([fresh()], { deaf: true }), s = await w.see(); check(s.id === 'browser' && !s.buttons.length, s.title); has(s, /Chrome.*Edge.*phone/, 'what to do'); };
+T['a browser that cannot do it'] = async open => { const w = await open([], { deaf: true }), s = await w.see(); check(s.id === 'browser' && !s.buttons.length, s.title); has(s, /Chrome.*Edge.*phone/, 'what to do'); };
 T['a frame that draws is not disturbed'] = async open => {
   const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], mine(copy)); f.slow = 4000; await w.follow('older', { other: OWNER }); const s = await w.follow('ready'); has(s, /up to date/, 'every time it waited until the picture stood still, see the last line');
 };
 T['a very old Shoebox'] = async open => {
-  const copy = stockImage(), f = withShoebox(copy, { fw: '1.1.0' }), w = await open([f], mine(copy)); const s = await w.follow(['trouble', 'older'], { other: OWNER }); if (s.id === 'trouble') { has(s, /too old/, 'said'); await w.follow('restored'); back(f, copy); } else { await w.follow('ready'); check(w.runs().startsWith('shoebox'), 'updated'); }
+  const copy = stockImage(), f = withShoebox(copy, { fw: '1.1.0' }), w = await open([f], mine(copy)); has(await w.follow('trouble', { other: OWNER }), /too old.*original software has to come back/, 'said'); await w.follow('restored'); back(f, copy);
 };
 T['Shoebox has crashed several times: help first, then back to the original'] = async open => {
   const copy = stockImage(), f = withShoebox(copy), w = await open([f], mine(copy)); f.says = { safe_mode: true }; let s = await w.follow('trouble', { other: OWNER }); has(s, /stopped several times.*Unplug the frame, and wait half a minute.*Look again/, 'help'); check(!s.buttons.some(b => /original/.test(b.text)), 'going back is not offered yet');
@@ -118,7 +118,7 @@ T['a copy that cannot be found: refused, and why'] = async open => {
   }
 };
 T['the frame has changed since the copy was made'] = async open => {
-  const w = await open([fresh()]); await w.follow('sure'); w.frame.flash.b[0x3A0000] = 0; w.frame.pull(); w.frame.plug({ button: true }); const s = await w.follow('trouble'); has(s, /The frame has changed since the copy was made.*reads the frame once more/, 'noticed'); check(!w.frame.touched, 'before anything was written'); await w.follow('ready'); check(w.saved(w.now), 'installed with a copy that is right');
+  const w = await open([fresh()]); await w.follow('sure'); w.frame.flash.b[0x3A0000] = 0; const now = Buffer.from(w.frame.flash.b); w.frame.pull(); w.frame.plug({ button: true }); const s = await w.follow('trouble'); has(s, /The frame has changed since the copy was made.*reads the frame once more/, 'noticed'); check(!w.frame.touched, 'before anything was written'); await w.follow('ready'); check(w.saved(now) && w.runs().startsWith('shoebox'), 'installed, and the new copy is right');
 };
 
 // ---- after the start ----
@@ -127,12 +127,12 @@ T['the new Shoebox does not work: back to the original by itself, and no endless
   await w.reopens(); await w.follow('restored', { other: { 'gave-up': 'Undo everything' } }); back(w.frame, copy);
 };
 T['the new version does not work: the Shoebox from before runs on'] = async open => {
-  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { copy, fast: 6, fw: { fw: '1.4.0 dead' } }); let s = await w.follow('trouble', { other: OWNER }); has(s, /went back to the Shoebox that it had.*still works, and your photos are there.*Try once more/, 'the first time');
+  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { ...mine(copy), fast: 6, fw: { fw: '1.4.0 dead' } }); let s = await w.follow('trouble', { other: OWNER }); has(s, /went back to the Shoebox that it had.*Shoebox that was on the frame is still there, and so are your photos.*Try once more/, 'the first time');
   s = await w.follow('trouble', { fresh: true }); has(s, /not the first time/, 'the second time'); check(/Leave the frame/.test(s.buttons.find(b => b.first).text), 'now leaving it is recommended'); await w.follow('bye'); check(f.app?.info.fw === '1.3.0' && f.app.photos.length === 3, 'it runs the version from before, with its photos');
 };
 T['what the frame says after its start is what counts'] = async open => {
   const copy = stockImage();
-  for (const [says, re] of [[{ update: 'trial' }, /still checking itself/], [{ safe_mode: true }, /stopped several times/], [{ build: '0123456ab' }, /went back/]]) { const f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { copy, fast: 6 }); await w.follow('older', { other: OWNER }); f.says = says; has(await w.follow('trouble'), re, JSON.stringify(says)); check(!w.path.includes('ready'), 'it is not called a success'); }
+  for (const [says, re] of [[{ update: 'trial' }, /still checking itself/], [{ safe_mode: true }, /stopped several times/], [{ build: '0123456ab' }, /went back/]]) { const f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { ...mine(copy), fast: 6 }); await w.follow('older', { other: OWNER }); f.says = says; has(await w.follow('trouble'), re, JSON.stringify(says)); check(!w.path.includes('ready'), 'it is not called a success'); }
 };
 T['a frame that has trouble with its photos after the update'] = async open => { const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { copy }); await w.follow('older', { other: OWNER }); f.after = a => { a.info.store = 'error'; }; const s = await w.follow('ready'); has(s, /cannot read its photos.*photo page says what helps/, 'said'); check(!/photos are there/.test(s.text), 'and nothing else'); };
 T['the note on the frame is damaged'] = async open => {
