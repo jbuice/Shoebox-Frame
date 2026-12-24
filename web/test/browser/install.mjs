@@ -31,7 +31,7 @@ T['a frame whose radio has never been on: copy, install, and back'] = async open
   await w.follow('restored', { other: { ...OWNER, newest: 'Bring the original' } }); check(!w.path.includes('trouble') && !w.path.includes('vouch'), 'and the note on the frame names it: ' + w.path.join(', ')); back(w.frame, copy);
 };
 T['update: one button, and no copy is needed when both halves hold Shoebox'] = async open => {
-  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { copy }); let s = await w.follow('older', { other: OWNER }); has(s, /1\.3\.0.*1\.4\.0/, 'which versions'); s = await w.follow('ready'); has(s, /up to date.*1\.4\.0 is running, and its 3 photos are there/, 'done');
+  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { copy }); let s = await w.follow('older', { other: OWNER }); has(s, /1\.3\.0.*1\.4\.0/, 'which versions'); s = await w.follow('ready'); has(s, /update is done.*1\.4\.0 is running, and its 3 photos are there/, 'done');
   check(!w.path.some(p => /copy|which file/.test(p)), 'no file was asked for'); check(f.app.photos.length === 3 && f.app.info.fw === '1.4.0', 'the photos are there');
 };
 T['update over the original: only with the right copy'] = async open => {
@@ -129,7 +129,7 @@ T['something else than a PICPAK frame'] = async open => {
 };
 T['a browser that cannot do it'] = async open => { const w = await open([], { deaf: true }), s = await w.see(); check(s.id === 'browser' && !s.buttons.length, s.title); has(s, /Chrome.*Edge.*phone/, 'what to do'); };
 T['a frame that draws is not disturbed'] = async open => {
-  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], mine(copy)); f.slow = 4000; await w.follow('older', { other: OWNER }); const s = await w.follow('ready'); has(s, /up to date/, 'every time it waited until the picture stood still, see the last line');
+  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], mine(copy)); f.slow = 4000; await w.follow('older', { other: OWNER }); const s = await w.follow('ready'); has(s, /update is done/, 'every time it waited until the picture stood still, see the last line');
 };
 T['a very old Shoebox'] = async open => {
   const copy = stockImage(), f = withShoebox(copy, { fw: '1.1.0' }), w = await open([f], mine(copy)); has(await w.follow('trouble', { other: OWNER }), /too old.*original software has to come back/, 'said'); await w.follow('restored'); back(f, copy);
@@ -200,12 +200,20 @@ for (const [what, [make, other, last, end]] of Object.entries(WRITES)) T[`${what
   w.event = s => { if (!gone && last.test(s.title)) { gone = true; w.files().forEach((p, i) => (i ? rmSync(p) : writeFileSync(p, ''))); } }; has(await w.follow('save', { other, until: () => gone }), /not there any more, or not complete.*save the copy once more: this page still has all of it/, 'noticed'); same(w, 0);
   await w.follow(end, { other }); check(whole(w, copy) > 0 && steps(w) > 0, `saved again, and only then written: ${w.path.join(', ')}`);
 };
+T['back, used for a while, and installed once more: from then on only the new copy counts, and nothing on the way says something else'] = async open => {
+  const f = fresh(), old = Buffer.from(f.flash.b), w = await open([f], { fast: 4 }), BACK = { ...OWNER, newest: 'Bring the original' }; await w.follow('ready'); await w.reopens(); let s = await w.follow('restored', { other: BACK }); check(f.flash.b.equals(old), 'back');
+  has(s, /keep the copy all the same.*this page can repair it with this file/, 'what the copy is still good for'); check(!/need it again/.test(s.text), 'not for another installation'); await w.follow('bye'); f.pull(); f.press(); for (const [at, n] of [[0x700000, 0x40], [0x12000, 0x10]]) f.flash.b.fill(0x5A, at, at + n);      // it writes a picture and a setting of its own
+  const now = Buffer.from(f.flash.b), all = w.files(), from = w.path.length; await w.reopens(); await w.follow('ready'); check(!w.path.slice(from).includes('need-copy') && w.files().length === 2 * all.length, 'a new copy is made, and nobody asks for the old one');
+  await w.reopens(); w.picks.push(all[0]); s = await w.follow('need-copy', { other: { ...BACK, 'need-copy': 'Choose my copy' }, until: s => /not the right file/.test(s.title) }); check(s.text.includes(basename(nameOf(A, now), '.bin')), 'with the old one the page says how the new one is called'); await w.follow('restored', { other: BACK }); back(f, now);
+};
 T['a copy that cannot be found: refused, and why'] = async open => {
   const copy = stockImage();
   for (const [what, f, other, re] of [['undoing what was begun', begun(copy), { begun: 'Bring everything back' }, /still on your frame.*only in your copy.*goes on working as it is/], ['a begun installation', begun(copy), {}, /no way back.*goes on working with its original software/], ['an update over the original', withShoebox(copy, { fw: '1.3.0' }), OWNER, /last one that there is.*gone for good.*goes on working as it is/], ['going back', withShoebox(copy), { ...OWNER, newest: 'Bring the original' }, /still on your frame.*goes on working as it is/],
     ['going back after an update', withShoebox(copy, { both: true }), { ...OWNER, newest: 'Bring the original' }, /only in your copy.*Nobody else has it, not even we.*goes on working as it is/]]) {
     const w = await open([f], { copy }); has(await w.follow('no-copy', { other }), re, what); await w.follow('bye'); check(!f.touched && w.runs() !== 'nothing', 'nothing was written, and it works on: ' + w.runs());
   }
+  const f = withShoebox(copy), w = await open([f], { ...mine(copy), fast: 4 }); f.flash.left = 700; let cut = false; f.cut = () => { cut = true; for (const p of w.files()) rmSync(p); w.busy = w.reopens(); }; await w.follow([], { other: { ...OWNER, newest: 'Bring the original' }, till: () => cut, ms: 60000 }); await w.busy;
+  await w.follow('going-back'); check(w.runs() === 'original', 'going back was cut off when the original software was there again'); has(await w.follow('no-copy'), /itself is still on your frame.*only in your copy/, 'then it is not only in the copy');
 };
 T['a frame that does not work, and the copy is lost: nothing is promised that is not so'] = async open => {
   const copy = stockImage(); for (const [what, f, other] of [['nothing starts', dead(copy), {}], ['two versions of Shoebox that do not work', withShoebox(copy, { fw: '1.4.0 dead', both: 'dead' }), OWNER]]) {

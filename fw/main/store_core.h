@@ -35,7 +35,8 @@
 //   LIVE         a photo. If its header cannot be read it is listed as damaged and its slot stays untouched
 //   DIRTY        has to be erased: recorded BEFORE the first byte of an upload is programmed and before a deletion starts,
 //                and kept until the slot has been erased and read back as blank
-//   QUARANTINE   could not be erased at ST_MISSES starts. Never written or listed; only "delete everything" ends it
+//   QUARANTINE   could not be erased at ST_MISSES starts, and that was its own fault: the rest of it could be erased at the same time. Never written or listed; only "delete everything"
+//                ends it. If the flash as a whole takes nothing for a while no slot is given up: it is tried again with the next start
 //
 // Upload: record "slot DIRTY, id used up" -> picture, read back -> header, read back -> record "LIVE". Whatever ends it before the last record: it has not been
 //   stored, its slot is erased, and its sender is told so. Ids are never used twice.
@@ -127,6 +128,7 @@ typedef struct {
     uint16_t slots, count;
     uint16_t to_scrub;                    // slots that still have to be erased
     uint16_t damaged;                     // photos whose header cannot be read + slots in quarantine
+    uint16_t refused;                     // so many slots in a row could not be erased since the start, through no fault of their own
     uint32_t next_id, next_seq, index_seq;
     int index_sector;                     // a sector holding the newest record, -1 = none; its pair is index_sector / 2
     int good;                             // a sector whose record has been read right: shows whether reading works. -1 = none
