@@ -2,7 +2,7 @@
 #include "store.h"
 #include "bench.h"
 #include "board.h"
-#include "settings.h"
+#include "note.h"
 #include "esp_log.h"
 #include "esp_partition.h"
 #include "esp_random.h"
@@ -13,7 +13,8 @@
 
 store_t g_store;
 static int64_t s_tried = -60000000;
-static bool s_again, s_lost, s_allowed;
+static bool s_again, s_allowed;
+static st_err_t s_last = ST_ERR_CLOSED;         // what the last look has shown
 
 // Everything the store does ends up here, and none of it can leave the photo area.
 static bool inside(uint32_t o, uint32_t n) { return o <= PHOTOS_SIZE && n <= PHOTOS_SIZE - o; }
@@ -26,39 +27,32 @@ static bool photo_area(st_flash_t *f)
     const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, "storage");   // original table
     if (!p) p = esp_partition_find_first(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, "photos");                   // version 1.0
     if (!p || p->address != PHOTOS_OFFSET || p->size < PHOTOS_SIZE) { ESP_LOGE("store", "no photo partition"); return false; }
-    *f = (st_flash_t){ .read = rd, .write = wr, .erase = er, .ctx = (void *)p, .size = PHOTOS_SIZE, .used = settings_store_used(), .random = esp_random };
+    const note_t *n = note_get();
+    *f = (st_flash_t){ .read = rd, .write = wr, .erase = er, .ctx = (void *)p, .size = PHOTOS_SIZE,
+                       .none_yet = settings_photos() == PHOTOS_NONE_YET, .at_least = n ? n->records : 0, .random = esp_random };
     return true;
 }
 
-bool store_has_list(void)
+static st_err_t seen(st_err_t e)
 {
-    st_flash_t f;
-    uint32_t first;
-    bool has = false;
-    if (!photo_area(&f)) return false;
-    for (uint32_t i = 0; i < ST_INDEX_SECTORS && !has; i++) has = !rd(f.ctx, i * ST_SECTOR, &first, sizeof first) && st_is_list(first);
-    return has;
+    s_last = e;
+    s_tried = esp_timer_get_time();
+    if (e == ST_ERR_NEW) ESP_LOGI("store", "no list of photos yet");
+    else if (e) ESP_LOGE("store", "the photo list cannot be read (%d): nothing will be changed", e);
+    else ESP_LOGI("store", "%u photos, %u slots, %u to erase", g_store.count, g_store.slots, g_store.to_scrub);
+    return e;
 }
 
 st_err_t store_init(void)
 {
     st_flash_t f;
-    if (!photo_area(&f)) return ST_ERR_ARG;
     st_err_t e = ST_ERR_FLASH;
     for (int i = 0; i < 3 && e; i++) {
         if (i) vTaskDelay(pdMS_TO_TICKS(20));
+        if (!photo_area(&f)) return seen(ST_ERR_ARG);
         e = st_mount(&g_store, &f);
     }
-    s_tried = esp_timer_get_time();
-    s_lost = e == ST_ERR_LOST;
-    if (!e && g_store.first) {
-        uint32_t shown, photo;
-        settings_old_screen(&shown, &photo);
-        st_import(&g_store, shown, photo);
-    }
-    if (e) ESP_LOGE("store", "photo memory cannot be read (%d): nothing will be changed", e);
-    else ESP_LOGI("store", "%u photos, %u slots, %u to erase", g_store.count, g_store.slots, g_store.to_scrub);
-    return e;
+    return seen(e);
 }
 
 void store_recover(void)
@@ -69,6 +63,8 @@ void store_recover(void)
 }
 
 bool store_works(void) { return g_store.ready && !g_store.suspect; }
+bool store_is_new(void) { return !store_works() && s_last == ST_ERR_NEW && settings_photos() == PHOTOS_NONE_YET; }
+bool store_lost(void) { return !store_works() && s_last == ST_ERR_LOST && settings_photos() != PHOTOS_UNKNOWN; }
 
 bool store_settle(void)
 {
@@ -81,17 +77,16 @@ bool store_settle(void)
     }
     return store_works();
 }
-bool store_lost(void) { return s_lost; }
 void store_allow(bool on) { s_allowed = on; }
 
-st_err_t store_start_over(void)
+static st_err_t anew(st_err_t (*how)(store_t *, const st_flash_t *))
 {
     st_flash_t f;
     if (!s_allowed) return ST_ERR_CLOSED;
     if (!photo_area(&f)) return ST_ERR_ARG;
-    st_err_t e = st_start_over(&g_store, &f);
-    s_tried = esp_timer_get_time();
-    if (e) ESP_LOGE("store", "deleting everything has failed (%d)", e);
-    else s_lost = false;                         // otherwise it stays as it was, and the owner can try again
-    return e;
+    esp_task_wdt_reset();                        // 16 sectors to erase, or 32 if one of them does not take its record
+    return seen(how(&g_store, &f));              // if that has failed it can be tried again
 }
+
+st_err_t store_begin(void) { return anew(st_begin); }
+st_err_t store_start_over(void) { return anew(st_start_over); }
