@@ -71,14 +71,6 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <div class="other"><button data-say="over">It works again</button></div>
 </section>
 
-<section id="waits" class="screen" hidden>
-  <h2>Go on where it stopped?</h2>
-  <p>The last time, this page was closed while a frame was waiting for it. Perhaps that frame is waiting still, and that empties its battery.</p>
-  <p><b>Plug the frame into this computer,</b> or leave it plugged in. This page asks the frame how far it got, and goes on from there.</p>
-  <div class="go"><button data-say="go" class="primary big">Go on where it stopped</button></div>
-  <div class="other"><button data-say="over">Begin from the start</button></div>
-</section>
-
 <section id="browser" class="screen" hidden>
   <h2>Please open this page in Chrome or Edge</h2>
   <p>This browser cannot talk to a frame. Nothing is wrong with your frame, and nothing has happened to it.</p>
@@ -123,6 +115,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <progress aria-label="Waiting for the frame"></progress>
   <p><b>Nothing happens after ten seconds?</b> Then press the round button on the frame once.</p>
   <div class="other">Still nothing? <button data-say="find">Find my frame</button></div>
+  <p class="hint" data-fill="stop"></p>
 </section>
 
 <section id="pick" class="screen" hidden>
@@ -492,6 +485,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="bye" class="screen" hidden>
   <h2 data-fill="title"></h2>
+  <p data-fill="goes"></p>
   <p data-fill="about"></p>
   <p>You can unplug the frame and close this page.</p>
   <div class="other"><button data-say="over">Begin again, or connect another frame</button></div>

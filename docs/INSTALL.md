@@ -99,11 +99,12 @@ computer switched on, with its lid open. It never takes longer than a few minute
 The reason: the memory of the frame has two halves for software. The page always writes into the half that is not in use, and the frame changes over only when
 all of it is there and checked. What talks to this page when nothing else starts is built into the chip, and cannot be changed or broken.
 
-The page says "The frame was unplugged" and goes on by itself as soon as it sees the frame again. Have you closed the window in the meantime? Open `install.html` again. It
-asks "Go on where it stopped?", or you begin at the first screen: the page finds out from the frame itself how far it got.
+The page says "The frame was unplugged" and goes on by itself as soon as it sees the frame again. Have you closed the window in the meantime? Open `install.html` again and
+begin at the first screen: the page finds out from the frame itself how far it got.
 
-**The battery.** While the frame waits for the page it does not sleep, also when it is unplugged. If you want to stop in the middle, click "Stop here, and let the
-frame start again" first. If the window is closed already, open `install.html` once more and do it then.
+**Stopping in the middle.** While the frame waits for the page it does not sleep, and that costs battery. So click "Stop here, and let the frame start again" if you want to stop. Is the window closed
+already, or the frame unplugged? Then you need not do anything: it stops waiting by itself, in a quarter of an hour at the latest. Before that its button does nothing. Only a frame that you have connected with
+its button held down, and that the page has never found, waits for longer. Let the page find it, and then click "Stop here, and let the frame start again".
 
 ## Updating Shoebox
 
@@ -190,7 +191,6 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "The frame does not answer" | Take another cable, or another USB socket of this computer, and close the photo page. Then let the page look again. Nothing is taken off the frame before that. |
 | "The new Shoebox is still checking itself" | Leave the frame plugged in, wait a minute, then look again. |
 | "Shoebox has stopped several times" | Unplug the frame, wait half a minute, press its button once, plug it in again, and press the button once more. If that does not help, the page brings the original software back from your copy. |
-| "The frame is still waiting" | The page could not tell it to start. Plug it in once more, otherwise its battery runs down. |
 
 **Seldom**
 
@@ -238,6 +238,6 @@ reason, and this page cannot help.
 ## Privacy
 
 The page works on your computer only. A rule inside the file forbids your browser to load anything for it or to send anything. Nothing leaves your computer: not your pictures, not the copy, and nobody counts who uses the page.
-The browser remembers one thing for it: the number of a frame that still waits for the page, until that frame has started again.
+It remembers nothing either.
 
 Shoebox is not made by PICPAK, and has nothing to do with that company. It is free, and comes without any warranty. The licences are at the bottom of the page.
