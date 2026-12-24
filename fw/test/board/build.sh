@@ -14,7 +14,7 @@ done
 touch "$T/inc/sdkconfig.h"
 C="-I$IDF/esp_common/include -I$IDF/esp_partition/include -I$IDF/nvs_flash/include"; I="-I$T/inc -I. $C"
 S="-O2 -g -fsanitize=undefined -fno-sanitize-recover=all"
-bench=; for o in "$@"; do case $o in -DPICPAK_BENCH*) bench=1 ;; esac; done
+bench=; for o in "$@"; do case $o in -DPICPAK_BENCH*) bench=1 ;; -DBOARD_LOADER=*) python3 -I loader.py "$IDF" > "$T/inc/idf.inc" || exit 1 ;; esac; done
 for f in "$MAIN"/*.c; do
   n=$(basename "$f" .c); [ "$n" = bench ] && [ -z "$bench" ] && continue
   as=; [ "$n" = proto_core ] && as=-Dcrc32_update=crc32_shipped                               # ../fast_crc.c takes its place
