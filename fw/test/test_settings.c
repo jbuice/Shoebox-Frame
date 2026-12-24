@@ -915,7 +915,7 @@ typedef struct {
     struct { int s, bit; } weak[4];
     uint32_t gen;                                  // the generation that the frame has said last
     uint8_t weaks, hurt, least, chosen;            // of the choices 0, 1, 2 of the owner: what the frame has said last, and what he has asked for last
-    uint8_t untold, none[3];                       // the entry of the older version was still there, as it was, when a start began, and since then the frame has not said anything
+    uint8_t untold, none[3];                       // the entry of the older version was still there, as it was, and no two copies of this one, when a start began, and since then the frame has not said anything
 } day_t;
 enum { DAYS = 300000, S4S = 30000 };
 static struct { day_t is; int from, depth; char how[sizeof at_what]; } *D;
@@ -937,7 +937,7 @@ static void not_older(void)
     for (int i = 0; i <= now.chosen; i++) { const view_t v = number(20 + i); if (!memcmp(&v.s, &g_settings, sizeof v.s)) n = i; }
     if (n < 0) broken("\"%s\" is in force, and nobody has chosen that since the confirmation", g_settings.name);
     if (n < now.least) broken("choice %d was in force already, and now it is choice %d", now.least, n);
-    // As long as the old entry is there as it was, nothing has been saved since, and the values are those of the note. Then the generations may begin anew
+    // As long as the old entry is there as it was, and not two copies of this version, nothing has been saved since, and the values are those of the note. Then the generations may begin anew
     if (now.untold && n) broken("choice %d is in force, and the entry of the older version was still there", n);
     if (!now.untold && settings_generation() < now.gen) broken("generation %u was in force already, and now it is %u", now.gen, settings_generation());
     now.untold = false;
@@ -968,6 +968,15 @@ static void next_day(int depth)
     snprintf(D[days].how, sizeof D->how, "%s", at_what);
     day_at[h] = ++days;
 }
+static bool two_of_ours(void)                      // are there two copies with the same mark, or could there be, if weak cells say so? (The sector of the old entry may be the one that takes nothing any more)
+{
+    static uint8_t raw[4096];
+    uint8_t mark[3][8];
+    bool is[3] = { false };
+    for (int s = 0; s < 3; s++) for (int c = 0; c < reading(s, raw, c); c++) if (good(raw)) { is[s] = true; memcpy(mark[s], raw + 144, 8); }
+    for (int s = 0; s < 3; s++) if (is[s] && is[(s + 1) % 3] && !memcmp(mark[s], mark[(s + 1) % 3], 8)) return true;
+    return false;
+}
 static void this_day(void)                         // what is there as it was
 {
     now = D[today].is;
@@ -975,7 +984,7 @@ static void this_day(void)                         // what is there as it was
     weaks = now.weaks;
     for (int i = 0; i < weaks; i++) { weak[i].s = now.weak[i].s; weak[i].bit = now.weak[i].bit; }
     calm();
-    now.untold |= from_older && untouched(W);
+    now.untold |= from_older && untouched(W) && !two_of_ours();
     floors++;
 }
 static void first_days(void)                       // a start of the confirmed version; the owner chooses something, and something else
