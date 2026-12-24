@@ -115,6 +115,7 @@ esp_err_t esp_ota_mark_app_valid_cancel_rollback(void);
 esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void);
 esp_err_t esp_flash_read(esp_flash_t *chip, void *buf, uint32_t at, uint32_t n);
 esp_err_t esp_flash_write(esp_flash_t *chip, const void *buf, uint32_t at, uint32_t n);
+esp_err_t esp_flash_erase_region(esp_flash_t *chip, uint32_t at, uint32_t n);
 // ---- pins ----
 typedef int gpio_num_t;
 typedef enum { GPIO_MODE_DISABLE, GPIO_MODE_INPUT, GPIO_MODE_OUTPUT, GPIO_MODE_INPUT_OUTPUT } gpio_mode_t;

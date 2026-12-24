@@ -385,6 +385,7 @@ esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t o, size_t n
 uint32_t esp_partition_get_main_flash_sector_size(void) { return 4096; }
 esp_err_t esp_flash_read(esp_flash_t *chip, void *b, uint32_t at, uint32_t n) { (void)chip; return fl_read(at, b, n); }
 esp_err_t esp_flash_write(esp_flash_t *chip, const void *b, uint32_t at, uint32_t n) { (void)chip; return fl_write(at, b, n); }
+esp_err_t esp_flash_erase_region(esp_flash_t *chip, uint32_t at, uint32_t n) { (void)chip; return fl_erase(at, n); }
 uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *b, uint32_t n) { return crc32_update(crc, b, n); }
 
 // ---- the two programs and the loader's records, in the simplest form ----
