@@ -38,9 +38,11 @@ export function nvs(mac) {
   entry(1, 4, 0x42, 2, 0, 'cal_mac', Buffer.concat([Buffer.from([6, 0, 0xFF, 0xFF]), u32(idfcrc(m))])); m.copy(page, 64 + 64);
   return Buffer.concat([page, Buffer.alloc(0x3F000, 0xFF)]);
 }
+/** Its start program, as it fills the area before the table. */
+export const LOADER = Buffer.alloc(0x8000, 0xFF); program('', '', 16000, 7).copy(LOADER);
 /** 16 MiB of made-up original software. `active`: which half it runs from. `other`: is there one in the other half too, or its version. mac: null = it has never written down whose it is. */
 export function stockImage({ mac = MAC, active = 0, other = true, size = 60000 } = {}) {
-  const f = Buffer.alloc(LIMIT, 0xFF); program('', '', 16000, 7).copy(f); STOCK_TABLE.copy(f, 0x8000); nvs(mac).copy(f, 0x9000);
+  const f = Buffer.alloc(LIMIT, 0xFF); LOADER.copy(f); STOCK_TABLE.copy(f, 0x8000); nvs(mac).copy(f, 0x9000);
   const seq = 3 - active; record(seq, 2).copy(f, 0x49000 + ((seq + 1) % 2) * S); if (other) record(seq - 1, 2).copy(f, 0x49000 + (seq % 2) * S);
   program('PicPak', 'V9.9.' + active, size, 11).copy(f, SLOTS[active]); if (other) program('PicPak', other === true ? 'V9.9.' + (1 - active) : other, size - 10000, 12).copy(f, SLOTS[1 - active]);
   program('', '', 9000, 5).copy(f, 0x350000); program('', '', 9000, 6).copy(f, 0xF00000);      // some photos

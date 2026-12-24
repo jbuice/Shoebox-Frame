@@ -183,7 +183,7 @@ export class SimPort extends EventTarget {
       if (ms) await new Promise(r => setTimeout(r, ms)); if (out.length && boots === f.boots && this.writable === mine) this.ctl.enqueue(Uint8Array.from(out)); } });
   }
   async close() { this.readable = this.writable = null; }
-  async setSignals(s) { if (!this.frame) throw new DOMException('gone', 'NetworkError'); this.frame.signals({ dtr: s.dataTerminalReady, rts: s.requestToSend }); }
+  async setSignals(s) { if (!this.frame) throw new DOMException('gone', 'NetworkError'); if (!this.writable) throw new DOMException('The port is closed.', 'InvalidStateError'); this.frame.signals({ dtr: s.dataTerminalReady, rts: s.requestToSend }); }
   unplug() { const c = this.ctl; this.frame = null; this.readable = this.writable = null; try { c.error(new DOMException('The device has been lost.', 'NetworkError')); } catch { /* closed */ } }
   plug(frame) { this.frame = frame; }
 }
@@ -212,7 +212,7 @@ export async function plugIn(page, frames, { granted = [], present = frames.map(
       async open() { if (!here.has(i)) throw new DOMException('Failed to open serial port.', 'NetworkError'); if (p.readable) throw new DOMException('The port is already open.', 'InvalidStateError'); p.readable = new ReadableStream({ start(c) { ctl[i] = c; } });
         const mine = p.writable = new WritableStream({ write: b => { if (p.writable !== mine) throw new DOMException('The device has been lost.', 'NetworkError'); return __tx(i, enc(b)); } }); },      // what still waits when the cable is pulled is lost
       async close() { if (p.readable?.locked || p.writable?.locked) throw new TypeError('Cannot close a locked port'); p.readable = p.writable = null; },
-      async setSignals(s) { window.__signals = true; if (!here.has(i)) throw new DOMException('gone', 'NetworkError'); await __sig(i, { dtr: s.dataTerminalReady, rts: s.requestToSend }); } }); return p; });
+      async setSignals(s) { window.__signals = true; if (!here.has(i)) throw new DOMException('gone', 'NetworkError'); if (!p.writable) throw new DOMException('The port is closed.', 'InvalidStateError'); await __sig(i, { dtr: s.dataTerminalReady, rts: s.requestToSend }); } }); return p; });
     window.__rx = (i, s) => { try { ctl[i].enqueue(dec(s)); } catch { /* closed */ } }; window.__pick = 0;
     window.__unplug = i => { here.delete(i); const p = ports[i], c = ctl[i]; if (p.readable) { p.readable = p.writable = null; try { c.error(new DOMException('The device has been lost.', 'NetworkError')); } catch { /* closed */ } } const e = new Event('disconnect'); Object.defineProperty(e, 'target', { value: p }); serial.dispatchEvent(e); };
     window.__plug = i => { here.add(i); if (ok.has(i)) { const e = new Event('connect'); Object.defineProperty(e, 'target', { value: ports[i] }); serial.dispatchEvent(e); } };
