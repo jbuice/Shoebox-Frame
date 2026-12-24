@@ -550,7 +550,7 @@ $('#sw-update').onclick = guard(async () => {
   const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }; let f = null, error = null, told = true;
   hush(); run++; clicks++; flashing = true; atWork = mac; $('#sw-update').disabled = true; box.hidden = false; bar.value = 0; step('Waiting until the frame has nothing to do…'); showStatus();
   try {
-    await changing; const running = await hold(c, { busy: () => step('The frame is still drawing. Please wait a moment…') }); try { mayUpdate(running); } catch (e) { await release(c); throw e; } await drop();
+    await changing; const running = await hold(c, { busy: () => step('The frame is still drawing. Please wait a moment…') }); try { mayUpdate(running); } catch (e) { await release(c); throw e; } u.was = running.info; await drop();      // the last thing it has said: what was clicked before the update is in it
     f = new Flasher(port, pkg, t => console.debug(t)); f.met = m => waiting.set(m, true);         // at once: the cable may come out any moment from now on
     step('Looking at the frame…'); await f.open({ expect: mac, running }).catch(e => { told = !e.waiting; throw e; });
     try { step('Writing the new version…'); u.want = await f.update(p => { bar.value = p; }); u.whole = true; } finally { told = await f.finish().catch(() => false) !== false; }

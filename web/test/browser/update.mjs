@@ -99,6 +99,10 @@ const TESTS = {
       f.flash.b.set(image); f.says = f.after = undefined; await t.ctl.unplug(0); f.app = null; f.boot(); f.app.photos = photos.slice(0, 3); await t.ctl.plug(0); await t.connected(20000); await t.close();      // everything as before
     }
   },
+  async 'S9 what somebody has deleted right before the update is no loss'(on) {
+    const f = shoebox(), t = await on([f], FAST); await t.connect(); await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 3); await t.quiet(300); await t.page.click('#gallery .danger'); await t.page.waitForSelector('#ask[open]'); f.app.slow = q => (q.type === INFO ? 60 : 0);
+    await t.page.evaluate(() => { for (const s of ['#ask [value=yes]', 'nav [data-tab=software]', '#sw-update']) document.querySelector(s).click(); }); const n = await t.message(/lists \d/, 60000); check(f.app.photos.length === 2 && n === 'Updated. The frame lists 2 photos, as before.' && !await t.isBad(), 'the update waits for it, and then: ' + n);
+  },
   async 'S9 how an update ended is told when the frame comes back late'(on) {
     for (const [what, says, tells, bad] of [['with the new version', undefined, /^Updated\. The frame lists 3 photos, as before\.$/, false], ['with the old one', { build: '0123456ab' }, /went back to the one it had before/, true]]) {
       const f = shoebox(), t = await on([f], { ...FAST, granted: [0] }); await t.connect(); f.says = says; f.after = () => { f.after = null; setTimeout(() => t.ctl.unplug(0), 20); }; await go(t); let n = await t.message(/not been seen again/, 60000); check(/not certain/.test(n) && await t.isBad() && !await t.left(), 'the cable came out when the frame started: ' + n);
