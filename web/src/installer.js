@@ -76,9 +76,6 @@ export function readReceipt(s) {
 const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split(/[.+-]/, 3).map(Number)), k = x.findIndex((n, i) => n !== y[i]); return k >= 0 && x[k] > y[k]; };
 
 export class Installer extends Flasher {
-  sums = new Map();
-  async write(...a) { this.sums.clear(); return super.write(...a); }
-
   // ---- what is on the frame. Reads only ----
 
   /** The receipt. A complete one must never be taken for the rest of one, so it gets three chances to prove itself. */
@@ -114,23 +111,17 @@ export class Installer extends Flasher {
   /** Is there anything left of a list of our photos? Going back overwrites it first. */
   async listed() { const b = await this.read(PHOTOS, 16 * SECTOR); for (let o = 0; o < b.length; o += SECTOR) if (str(b.subarray(o, o + 3)) === 'PPI') return true; return false; }
 
-  /** The chip's own MD5 sum of each MiB. While the frame stays in the loader only this program changes the memory, so they are kept. */
-  async mib(o) { if (!this.sums.has(o)) this.sums.set(o, await this.sum(o, M)); return this.sums.get(o); }
-  /** All 16 MiB, checked 1 MiB at a time. The caller saves them, and reads the file back. */
+  /** All 16 MiB. A memory chip that does not answer for a moment reads as blank, without any error, and the sum of the chip is wrong in the same way. This copy is the only one that the owner will ever have: so in the end everything
+   *  is compared once more, minutes after it was read. The caller saves it, and reads the file back. */
   backup(progress = () => {}) { return this._job(async () => {
-    const out = new Uint8Array(FLASH_LIMIT), empty = md5(blank(M));
-    for (let o = 0; o < FLASH_LIMIT; o += M) {
-      const want = await this.mib(o); if (want === empty) { out.fill(0xFF, o, o + M); progress((o + M) / FLASH_LIMIT, 'read'); continue; }
-      const part = await this.read(o, M, p => progress((o + p * M) / FLASH_LIMIT, 'read')); if (md5(part) !== want) throw new Stop('cable', 'The memory of the frame did not read the same twice.', 'Please start again.'); out.set(part, o);
-    }
-    return out;
+    const out = blank(FLASH_LIMIT), empty = md5(blank(M));
+    for (let o = 0; o < FLASH_LIMIT; o += M) { if (await this.sum(o, M) !== empty) out.set(await this.read(o, M, p => progress((o + p * M) / FLASH_LIMIT, 'read')), o); progress((o + M) / FLASH_LIMIT, 'read'); }
+    if (!await this.equals(out, [], progress)) throw new Stop('cable', 'The memory of the frame did not read the same twice.', 'Please start again.'); return out;
   }); }
-  /** Is everything on the frame as in the image, except in the sectors named? */
+  /** Is everything on the frame as in the image, except in the sectors named? The chip calculates all of it anew each time, no sum is ever kept. */
   async equals(image, except = [], progress = () => {}) {
     for (let o = 0; o < FLASH_LIMIT; o += M) {
-      const cuts = except.filter(e => e >= o && e < o + M); let from = o;
-      if (!cuts.length) { if (await this.mib(o) !== md5(image.subarray(o, o + M))) return false; }
-      else for (const c of [...cuts, o + M]) { if (c > from && await this.sum(from, c - from) !== md5(image.subarray(from, c))) return false; from = c + SECTOR; }
+      let from = o; for (const c of [...except.filter(e => e >= o && e < o + M), o + M]) { if (c > from && await this.sum(from, c - from) !== md5(image.subarray(from, c))) return false; from = c + SECTOR; }
       progress((o + M) / FLASH_LIMIT, 'compare');
     }
     return true;
