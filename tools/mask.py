@@ -5,9 +5,10 @@
   mask.py FILE ...     changes these files and says what it has changed
   COMMAND | mask.py    the same, line by line: every log of a test goes through it before it is written
 
-  the address of a real frame, however it is spelled     90:64:9B:xx:xx:xx: what is left names only the maker. Made-up addresses (02:...) stay
+  the address of a real frame, with : or - or nothing    90:64:9B:xx:xx:xx: what is left names only the maker. Made-up addresses (02:...) stay
   the checksum of somebody's copy of the original        its first 8 digits
-  the name that the owner has given the frame            (its name)
+  the name that the owner has given the frame            (its name): in the page's line about it, and in what the frame has answered (JSON, or as Python and Node.js print it)
+  the titles of photos there                             (a title)
   home folders, and account names in lists of files      ~, user
 
 Times, voltages and counts stay. They are what the logs are there for, and they say nothing about anybody. tools/privacy_check.py looks for what this has missed."""
@@ -19,6 +20,7 @@ ADDRESS = re.compile(r"(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}(?:([:-])[0-9A-Fa-f]{2})(
 FOLDER = re.compile(r"((?:picpak-original-|backups/))([0-9A-Fa-f]{12})(?![0-9A-Fa-f])")
 COPY = re.compile(r"(?:\"sha256\": \"|\bbackup )([0-9a-f]{64})\b|\b([0-9a-f]{64})(?=  \S*stock_backup)")
 NAME = re.compile(r"(status: (?:TEST SOFTWARE · )?)(?!Frame ·|Keep me ·|Test |TEST )[^·]+(?= · battery)")
+ANSWER = re.compile(r"""((?<![\w.$-])["']?(name|title)["']?\s*:\s*)(?!["']\w*Error\b)(?:"(?:[^"\\\n]|\\.)+(?:"|$)|'(?:[^'\\\n]|\\.)+(?:'|$))""", re.M)          # also one that is cut off at the end of the line
 LIST = re.compile(r"^([-dl][-rwxsStT]{9}[.+]? +\d+ )\w+ \w+(?= )", re.M)
 HOME = re.compile(r"/(?:home|Users)/[A-Za-z0-9._-]+")
 digits = lambda a: re.sub(r"[^0-9A-Fa-f]", "", a)
@@ -39,7 +41,7 @@ class Mask:
                 for n in range(len(whole), maker + len(sep), -1):
                     text = re.sub(r"(?<![0-9A-Fa-f])%s(?![0-9A-Fa-f])" % re.escape(whole[:n]), lambda m: m[0][:maker] + re.sub("[0-9A-Fa-f]", "x", m[0][maker:]), text, flags=re.I)
         for c in self.copies: text = text.replace(c, c[:8] + "...")
-        return HOME.sub("~", LIST.sub(r"\1user user", NAME.sub(r"\1(its name)", text)))
+        return HOME.sub("~", LIST.sub(r"\1user user", ANSWER.sub(lambda m: m[1] + ('"(its name)"' if m[2] == "name" else '"(a title)"'), NAME.sub(r"\1(its name)", text))))
 
 if __name__ == "__main__":
     mask, files = Mask(), sys.argv[1:]
