@@ -6,7 +6,7 @@ simulated board (`fw/test/board`), or the installer on a simulated chip (`web/te
 
 `measured/` has something else: what the design depends on and no data sheet says clearly enough, measured once on the test frame ([measured/README.md](measured/README.md)). Those logs belong to no version.
 
-The working repository of the project also has the logs of the older versions: `fix3/` (1.3.0), `fix2/` (1.2.0), `fix1/` (1.1.0), and 1.0.0 directly in this folder. In a public copy they are left out: nobody should use those versions.
+The working repository of the project also has the logs of the older versions: `fix3/` (1.3.0), `fix2/` (1.2.0), `fix1/` (1.1.0), and 1.0.0 directly in this folder. And in `fix4/` it has four folders with what is no evidence for the version that counts: runs that failed or were stopped, and why (`first-run/`, `stopped-runs/`), rehearsals on the test frame (`rehearsal/`), and searches with other random numbers (`searches/`). In a public copy all of them are left out: nobody should use those versions.
 
 ## What has been taken out of the logs
 Nothing of a real frame belongs in a public project. On 2026-12-24 `tools/mask.py` replaced in 110 of the older logs and in five documents:
