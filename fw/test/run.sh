@@ -14,7 +14,7 @@ gcc $CF test_store.c ../main/store_core.c $P -o $O/cuts || exit 1
 for op in 0 1 2 3; do job $O/cuts $op; done
 gcc $CF test_round.c ../main/show_core.c ../main/store_core.c $P -o $O/round || exit 1
 job $O/round
-for seed in 1 2 3 4 5 6 7 8; do job $O/round $seed 4000; done
+for seed in 1 2 3 4 5 6 7 8 108 192; do job $O/round $seed 4000; done
 gcc $CF -DSLOTS=404 test_round.c ../main/show_core.c ../main/store_core.c $P -o $O/round404 || exit 1
 job $O/round404 many
 gcc $CF test_store3.c ../main/store_core.c $P -o $O/store3 || exit 1

@@ -353,7 +353,7 @@ static void random_life(unsigned seed, long events)
         alive();
         if (rand() % 6 == 0) budget = -1;
         assert(s.count == n_present && (unsigned)stuck == show_stuck(&s.glass));
-        if (n_present && rand() % 3 == 0 && !w.running && !panel_dead && stuck < SHOW_STUCK_MAX && n_readable() == n_present) { now += 700000; work(0); assert(panel != 0 && (!st_is_photo(panel) || in(present, n_present, panel))); }
+        if (n_present && rand() % 3 == 0 && !w.running && !panel_dead && stuck < SHOW_STUCK_MAX && n_readable() == n_present) { now += 700000; away = false; work(0); assert(panel != 0 && (!st_is_photo(panel) || in(present, n_present, panel))); }
     }
     heal();
     printf("  seed %u: %ld drawings in %ld rounds, %ld by name or again; %ld uploads, %ld deletions, %ld reorders (%ld of these changes while a photo was being drawn), %ld starts, %ld power cuts (%ld between the end of a drawing and its record), "
