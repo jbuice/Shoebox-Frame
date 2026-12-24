@@ -6,7 +6,8 @@
 // "PAST": versions 1.2 and 1.3 take a sector that begins with it for one that no longer counts. "PPS1"
 enum { PAST = 0x54534150, MAGIC = 0x31535050, HEAD = 16, RECORD = HEAD + THREE_LEN + 4 };
 #define LOOKS 5                       // readings at most, until one proves itself or two in a row say the same
-#define FAR   1000000u                // starting over: above every generation that may come to light again
+#define FAR   1000000u                // starting over: so far above every generation that anything tells of
+#define BEYOND 0xC0000000u            // ... and beyond what that ever comes to, if nothing tells of any
 #define OLD   3                       // stands for the record in the note, where 0 to 2 are the copies
 static const three_copy_t NONE;
 
@@ -22,13 +23,11 @@ static int look(const three_t *t, int s, three_copy_t *c, uint32_t *sum)
     if (t->f.read(s, 0, b, sizeof b)) return -1;
     const uint32_t end = HEAD + rd16(b + 12);                // the checksum comes there
     *sum = crc32_update(0, b, sizeof b);
-    if (rd32(b) != PAST || rd32(b + 4) != MAGIC) {
-        // A cell says 0 where a copy has a 1. (And the first word shows that the flash does say something)
-        if ((rd32(b) & PAST) == PAST && (rd32(b + 4) & MAGIC) != MAGIC) c->gen = THREE_NEVER;
-        return 0;
-    }
+    // All cells say 0 where the second word of a copy has a 1: it has been put aside, see devalue. (And the first word shows that the flash does say something)
+    if ((rd32(b) & PAST) == PAST && !(rd32(b + 4) & MAGIC)) c->gen = THREE_NEVER;
+    if (rd32(b) != PAST || rd32(b + 4) != MAGIC || !rd32(b + 8)) return 0;
     c->gen = rd32(b + 8);
-    if (!c->gen || end < HEAD + THREE_LEN || end > THREE_SECTOR - 4) return 0;
+    if (end < HEAD + THREE_LEN || end > THREE_SECTOR - 4) return 0;
     memcpy(c->content, b + HEAD, THREE_LEN);
     uint32_t crc = crc32_update(0, b, HEAD + THREE_LEN);
     for (uint32_t at = HEAD + THREE_LEN, n; at < end; at += n) {                 // what a later version has appended
@@ -100,7 +99,7 @@ static bool same(const three_t *t, int a, int b) { return a >= 0 && b >= 0 && eq
 static bool needed(const three_t *t, int s) { return !same(t, in_force(t, -1), in_force(t, s)); }
 
 // Two copies of it, or one and the witness, or one and a sector that can never bring anything else to light: then every two good copies that there may ever be tell of this record. And
-// there must be nothing that may be a newer one and only cannot be read just now
+// there must be no sector that may hold a newer one, and only cannot be read just now
 bool three_safe(const three_t *t, bool tried)
 {
     int holding = 0;
@@ -108,8 +107,9 @@ bool three_safe(const three_t *t, bool tried)
     for (int s = 0; s < 3; s++) {
         holding += equal(&t->copy[s], &t->now);
         if (t->copy[s].gen) continue;
-        if (t->claims[s] > t->now.gen && t->claims[s] != THREE_MAYBE) return false;
-        never |= t->claims[s] == THREE_NEVER || (tried && t->claims[s] == THREE_MAYBE);
+        const uint32_t c = tried && t->claims[s] == THREE_MAYBE ? THREE_NEVER : t->claims[s];
+        if (c > t->now.gen) return false;
+        never |= c == THREE_NEVER;
     }
     return t->now.gen && holding + (t->witness || never) > 1;
 }
@@ -151,15 +151,21 @@ static bool blank(const three_t *t, int s)
 }
 static bool reads_back(const three_t *t, int s, const three_copy_t *r) { three_copy_t c; uint32_t sum; return look(t, s, &c, &sum) > 0 && equal(&c, r); }
 
-// Makes a sector hold this copy. If that does not work, what is there is made worthless for good: half a copy, or one that cannot be read now, must not count one day.
-// The first word goes first and alone: from then on an older version sees a sector that no longer counts, wherever the power fails.
-// A sector that does not even answer is left alone: nobody could say afterwards what has become of it.
+// What is there must never count again, whatever it is: a copy that is only half there, or cannot be read now, or the witness. The first word goes first and alone: from then on an older
+// version sees a sector that no longer counts, wherever the power fails. And behind it there are zeros, where a copy has ones
+static void devalue(three_t *t, int s)
+{
+    uint8_t b[RECORD] = { 0 };
+    wr32(b, PAST);
+    t->f.write(s, 0, b, 4);
+    t->f.write(s, 4, b + 4, sizeof b - 4);
+    read_sector(t, s);                                       // if it takes nothing at all, the old copy is still there, and still counts
+}
+// Makes a sector hold this copy. Also one that does not answer just now: it is not needed, and it may hold a newer copy that nobody has been told of
 static bool put(three_t *t, int s, const three_copy_t *r, int tries)
 {
-    uint8_t b[RECORD];
+    uint8_t b[RECORD] = { 0 };
     bool ok = false;
-    if (t->f.read(s, 0, b, sizeof b) && t->f.read(s, 0, b, sizeof b)) return false;
-    memset(b, 0, sizeof b);
     wr32(b, PAST);
     wr32(b + 4, MAGIC);
     wr32(b + 8, r->gen);
@@ -168,12 +174,7 @@ static bool put(three_t *t, int s, const three_copy_t *r, int tries)
     wr32(b + HEAD + THREE_LEN, crc32_update(0, b, HEAD + THREE_LEN));
     while (!ok && tries--)
         ok = !t->f.erase(s) && blank(t, s) && !t->f.write(s, 0, b, 4) && !t->f.write(s, 4, b + 4, sizeof b - 4) && reads_back(t, s, r) && reads_back(t, s, r);
-    if (!ok) {
-        memset(b + 4, 0, sizeof b - 4);
-        t->f.write(s, 0, b, 4);
-        t->f.write(s, 4, b + 4, sizeof b - 4);
-        read_sector(t, s);                                   // if it takes nothing at all, the old copy is still there, and still counts
-    } else t->copy[s] = *r;
+    if (ok) t->copy[s] = *r; else devalue(t, s);
     if (t->witness && s == t->old->witness) t->witness = !ok && witness_there(t);
     return ok;
 }
@@ -187,10 +188,10 @@ static int spare(const three_t *t, unsigned but, const three_copy_t *r, bool reg
     return best;
 }
 
-// Writes the record into one sector after the other, until two hold it and the third one is good, too. true: at least two hold it
-static bool spread(three_t *t, const three_copy_t *r, bool regardless)
+// Writes the record into one sector after the other, except `tried` (a bit for each), until two hold it and the third one is good, too. true: at least two hold it
+static bool spread(three_t *t, const three_copy_t *r, unsigned tried, bool regardless)
 {
-    for (unsigned tried = 0;;) {
+    for (;;) {
         int holding = 0;
         for (int s = 0; s < 3; s++) holding += equal(&t->copy[s], r);
         const int s = spare(t, tried, r, regardless);
@@ -203,7 +204,7 @@ static bool spread(three_t *t, const three_copy_t *r, bool regardless)
 bool three_put_right(three_t *t)
 {
     const three_copy_t r = t->now;
-    if (r.gen) spread(t, &r, false);
+    if (r.gen) spread(t, &r, 0, false);
     three_read(t);
     return three_right(t);
 }
@@ -213,7 +214,7 @@ bool three_save(three_t *t, const uint8_t content[THREE_LEN])
     if (t->witness) three_put_right(t);                      // that goes over the witness. If it is still there afterwards, it would speak against what is saved now
     three_copy_t r = t->now;
     if (memcmp(r.content, content, THREE_LEN)) { memcpy(r.content, content, THREE_LEN); r.gen++; }
-    const bool ok = t->now.gen && r.gen && !t->witness && spread(t, &r, false);
+    const bool ok = t->now.gen && r.gen && !t->witness && spread(t, &r, 0, false);
     three_read(t);
     return ok && equal(&t->now, &r);
 }
@@ -230,14 +231,26 @@ bool three_prove(three_t *t)
 bool three_start_over(three_t *t, const uint8_t content[THREE_LEN], uint32_t above)
 {
     three_copy_t r = { .gen = above };
-    uint8_t b[4], c[4];
-    for (int s = 0; s < 3; s++) if (t->copy[s].gen > r.gen) r.gen = t->copy[s].gen;
-    r.gen += r.gen < UINT32_MAX - FAR ? FAR : 1;
+    uint8_t b[RECORD], c[4];
+    unsigned dumb = 0;
+    bool mute = false, tells = false;
     memcpy(r.content, content, THREE_LEN);
-    // The place of the witness goes first, as with every saving. If that takes nothing at all, the values of the note might come back one day
+    // Two have to answer now, or all this would only destroy what may come back
+    for (int s = 0; s < 3; s++) if (t->f.read(s, 0, b, sizeof b) && t->f.read(s, 0, b, sizeof b)) dumb |= 1u << s;
+    if (dumb & (dumb - 1)) return false;
+    // What is no good copy goes away for good, before anything new is there. Else it might come to light one day, and nobody knows how high its generation is
+    for (int s = 0; s < 3; s++) if (!(dumb >> s & 1) && !t->copy[s].gen && t->claims[s] != THREE_NEVER) { t->f.erase(s); devalue(t, s); }
+    for (int s = 0; s < 3; s++) {
+        const uint32_t g = t->copy[s].gen ? t->copy[s].gen : t->claims[s];
+        tells |= t->copy[s].gen != 0;
+        if (g == THREE_MAYBE) mute = true; else if (g > r.gen) r.gen = g;
+    }
+    if (mute && !tells && r.gen < BEYOND) r.gen = BEYOND;
+    r.gen += r.gen < UINT32_MAX - FAR ? FAR : 1;
+    // The same with the witness, as with every saving. If its place takes nothing at all, the values of the note might come back
     const int w = t->old ? t->old->witness : 0;
-    const bool gone = !t->old || put(t, w, &r, 2) || (!t->f.read(w, 0, b, 4) && !t->f.read(w, 0, c, 4) && rd32(b) == PAST && rd32(c) == PAST);
-    const bool ok = r.gen && gone && spread(t, &r, true);
+    const bool gone = !t->old || t->copy[w].gen || t->claims[w] != THREE_MAYBE || (!t->f.read(w, 0, b, 4) && !t->f.read(w, 0, c, 4) && rd32(b) == PAST && rd32(c) == PAST);
+    const bool ok = r.gen && gone && spread(t, &r, dumb, true);
     three_read(t);
     return ok && equal(&t->now, &r);
 }
