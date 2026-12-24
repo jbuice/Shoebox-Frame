@@ -28,8 +28,8 @@ extern settings_t g_settings;
 void settings_init(void);                                   // before all that follows. Says only where they are. Without it nothing is read, and nobody knows the settings
 // What this version may do with them. guard_boot says that, and only then they are read for the first time: true = it is confirmed. false = it is on trial, or nobody knows: then it
 // cannot change them, whatever command arrives or whatever mistake it has. guard.c switches it on when this version is confirmed later. Then, or when the settings can be read if that
-// comes later, the three copies are put right if a power cut or some damage has left them different: once after a restart, not at every wake-up from deep sleep. And before anything is
-// said about the settings, or what is said now would not be sure to hold.
+// comes later, the three copies are put right if a power cut or some damage has left them different: before anything is said about the settings, or what is said now would not be sure to
+// hold. If that does not work it is tried again after more and more wake-ups from deep sleep.
 void settings_allow(bool on);
 bool settings_loaded(void);
 void settings_retry(void);                                  // reads them again: call now and then while !settings_loaded()
@@ -48,7 +48,7 @@ uint32_t settings_generation(void);                         // goes up with ever
 // Has a list of photos ever been begun on this frame? "No" is something that the installer has written down, never a conclusion from not finding one.
 typedef enum { PHOTOS_UNKNOWN, PHOTOS_NONE_YET, PHOTOS_IN_USE } photos_t;
 photos_t settings_photos(void);
-bool settings_photos_begun(void);                           // NONE YET -> IN USE. true: it is saved, or was already. Only then may a photo be taken
+bool settings_photos_begun(void);                           // NONE YET -> IN USE. true: it is saved, or was already. Only then may a photo be taken. Not tried more than 3 times in a waking period
 
 // For guard.c: the crashes in a row, and the program that has counted them. Only while settings_loaded(). Another program's crashes are not ours: 0
 uint8_t settings_crashes(const char *app);

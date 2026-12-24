@@ -97,7 +97,6 @@ static void set_count(uint8_t n)
     if (s_stored) store_count();
 }
 void guard_clear(void) { set_count(0); }
-void guard_retry(void) { set_count(guard_decide(s_count, BOOT_POWER_ON).count); }
 
 void guard_drawing(bool on) { keep(on ? AT_DRAWING : 0); }
 
