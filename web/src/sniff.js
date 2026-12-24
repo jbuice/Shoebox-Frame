@@ -71,7 +71,8 @@ export function sniff(b) {
 export function checkPicture(b) {
   const p = sniff(b); if (!p) throw new Error('This file is not a photo that can be opened here (JPEG, PNG, WebP or HEIC).');
   if (!p.w || !p.h) throw new Error('This photo is damaged.');
-  const max = p.type === 'heic' ? LIMITS.heicPixels : LIMITS.pixels;
-  if (p.w > LIMITS.side || p.h > LIMITS.side || p.w * p.h > max) throw new Error(`This photo is too big (${p.w} × ${p.h}, ${(p.w * p.h / 1e6).toFixed(0)} megapixels). Up to ${max / 1e6} megapixels are possible; please make it smaller first.`);
+  // The numbers say why: which of the two limits it is, and a photo just above one is not called as big as the limit.
+  const max = p.type === 'heic' ? LIMITS.heicPixels : LIMITS.pixels, long = Math.max(p.w, p.h) > LIMITS.side, why = long ? ['', `${LIMITS.side} pixels on each side`] : [`, ${Math.ceil(p.w * p.h / 1e5) / 10} megapixels`, `${max / 1e6} megapixels`];
+  if (long || p.w * p.h > max) throw new Error(`This photo is too big (${p.w} × ${p.h}${why[0]}). Up to ${why[1]} are possible; please make it smaller first.`);
   return p;
 }
