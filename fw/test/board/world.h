@@ -19,11 +19,12 @@ typedef struct {                       // one waking period: from a start to the
 // A completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame. page: the colour of the bar at its top tells which one
 enum { PAGE_INFO, PAGE_BLANK, PAGE_NOTICE, PAGE_WELCOME };
 typedef struct { uint64_t at; uint32_t photo; bool host; uint8_t page; } picture_t;
-// What the flash says is not what it holds: only blank cells, something else each time, or an error
-enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR };
+// What the flash says is not what it holds: only blank cells, something else each time, or an error. LIE_DEAD: nothing can be written or erased there either
+enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR, LIE_DEAD };
 typedef struct {
     uint64_t from, to; uint32_t at, n; int what;       // in this time, for this part of the flash
-    int times;                         // ... but only so many times, if it is not 0
+    int after;                         // ... but not the first so many times
+    int times;                         // ... and only so many times, if it is not 0
     bool until_photos;                 // ... and only until the first photo is read
 } lie_t;
 

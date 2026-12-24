@@ -62,7 +62,7 @@ static inline int32_t allow_after_waking(int32_t ms, uint64_t awake_us)
 // ---- coming back ----
 // Besides the planned picture changes only these reasons set the timer. "Later and later" is show_retry_s: 15 minutes, 1 hour, 6 hours, then once a day,
 // counted in waking periods in a row that ended without success.
-//   the settings or the list of photos cannot be read, or cannot be begun   later and later
+//   the settings or the list of photos cannot be read, or cannot be begun   after 15 minutes, then every hour: a look takes a tenth of a second, and without it nothing goes on
 //   the screen is unfinished, or no photo that is due can be read           later and later
 //   the panel did not end a drawing                                         after 15 minutes, then after 1 hour, then never: from the third time on only
 //                                                                           the button or a command draws (show_gave_up)
@@ -70,6 +70,7 @@ static inline int32_t allow_after_waking(int32_t ms, uint64_t awake_us)
 //   deleted photos are left to be erased                                    after 15 minutes as long as there is progress, otherwise later and later
 // As long as a drawing has not succeeded the planned changes wait for this alarm as well: a panel that does not work is not driven at every one of them.
 #define ERASE_AGAIN_S 900
+#define READ_AGAIN_S  3600
 typedef struct {
     bool unread;                 // settings, list of photos
     bool screen;                 // it is not as it should be, or a photo is overdue
@@ -92,6 +93,7 @@ static inline comeback_t come_back(const unfinished_t *u)
         if (screen && u->stuck > n + 1) n = u->stuck - 1u;
         if (screen && u->cut_off > n + 1) n = u->cut_off - 1u;
         c.retry_s = show_retry_s(n);
+        if (u->unread && c.retry_s > READ_AGAIN_S) c.retry_s = READ_AGAIN_S;
         c.tries = (uint8_t)(n < 255 ? n + 1 : 255);
     }
     if (u->erase && u->progress && (!c.retry_s || c.retry_s > ERASE_AGAIN_S)) c.retry_s = ERASE_AGAIN_S;

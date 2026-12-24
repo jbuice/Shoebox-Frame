@@ -276,13 +276,14 @@ static int fl_between(uint32_t at, uint32_t n, const uint8_t *data)       // som
 static bool fl_worn(uint32_t at) { return W->worn && at / 4096 == W->worn && W->now >= W->worn_from; }
 
 void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what) { W->lie[W->lies++] = (lie_t){ .from = from, .to = to, .at = at, .n = n, .what = what }; }
-static esp_err_t fl_lie(uint32_t at, uint8_t *b, uint32_t n)
+static esp_err_t fl_lie(uint32_t at, uint8_t *b, uint32_t n)      // b NULL: writing, erasing
 {
     for (lie_t *l = W->lie; l < W->lie + W->lies; l++) {
         if (l->until_photos && at >= PHOTOS_OFFSET + 0x10000) l->to = 0;
-        if (W->now < l->from || W->now >= l->to || at >= l->at + l->n || at + n <= l->at) continue;
+        if (W->now < l->from || W->now >= l->to || at >= l->at + l->n || at + n <= l->at || (!b && l->what != LIE_DEAD)) continue;
+        if (l->after) { l->after--; continue; }
         if (l->times && !--l->times) l->to = 0;
-        if (l->what == LIE_ERROR) return ESP_FAIL;
+        if (l->what >= LIE_ERROR) return ESP_FAIL;
         for (uint32_t i = l->at > at ? l->at : at; i < at + n && i < l->at + l->n; i++) b[i - at] = l->what == LIE_BLANK ? 0xFF : b[i - at] ^ (uint8_t)(noise() & noise() & noise());
     }
     return ESP_OK;
@@ -321,6 +322,7 @@ static void fl_command(uint64_t us)
 static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
+    if (fl_lie(at, NULL, n)) return ESP_FAIL;
     if (fl_worn(at)) { fl_command(fl_time(600, 3000)); return ESP_OK; }
     for (uint32_t o = at, end; o < at + n; o = end) {              // 256 bytes at a time, and which 64 of them are being programmed when the power fails is left to chance
         end = o - o % 256 + 256; if (end > at + n) end = at + n;
@@ -341,6 +343,7 @@ static esp_err_t fl_erase(uint32_t at, uint32_t n)
     if (at % 4096 || n % 4096) return ESP_ERR_INVALID_ARG;
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
     for (uint32_t s = at; s < at + n; s += 4096) {
+        if (fl_lie(s, NULL, 4096)) return ESP_FAIL;
         W->wear[s / 4096]++; W->erased++;
         if (fl_worn(s) && !W->worn_erases) { fl_command(fl_time(35000, 400000)); continue; }
         uint32_t far = noise(), first = noise() % 4 ? 0 : 1 + noise() % 1024;                   // some chips begin with programming all cells to 0
@@ -669,7 +672,7 @@ esp_err_t esp_light_sleep_start(void)
     uint64_t t = timer_us ? W->now + timer_us : NEVER;
     if (light_wake[PIN_EPD_BUSY] == 2 && !(panel_dead() || W->panel.asleep || W->panel.hung || !W->panel.reset)) { uint64_t r = W->panel.busy > W->now ? W->panel.busy : W->now; if (r < t) t = r; }
     if (light_wake[PIN_BUTTON]) { uint64_t r = button_next(W->now, light_wake[PIN_BUTTON] - 1); if (r < t) t = r; }
-    if (t == NEVER) { if (!light_wake[PIN_BUTTON]) wrong("light sleep without an end"); t = W->until; }
+    if (t == NEVER) { if (!light_wake[PIN_BUTTON]) wrong("light sleep, and nothing ends it"); t = W->until; }
     W->causes = timer_us && t == W->now + timer_us ? BIT(ESP_SLEEP_WAKEUP_TIMER) : BIT(ESP_SLEEP_WAKEUP_GPIO);
     uint64_t d = t - W->now;
     wdt_fed += d; idle_at += d;                      // the watchdog and the tasks stand still, the last watchdog only if it was told to

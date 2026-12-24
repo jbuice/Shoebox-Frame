@@ -394,7 +394,6 @@ static void unseen(int part)
 // moment of the change or shortly after it. `wrong`: so many seconds the frame's clock is ahead, until a computer comes on day 3, so many seconds after midnight
 static struct { int ppm, wrong; uint32_t comes; } const CLOCKS[] = { { 500, 0, 0 }, { -500, 0, 0 }, { 5000, 0, 28700 }, { -5000, 0, 28700 }, { 0, 300, 28520 }, { 0, 300, 28700 }, { 0, 300, 28860 }, { 0, -300, 28700 },
     { 0, -300, 28860 }, { 0, -300, 29150 }, { 500, 5000, 25200 }, { 500, -5000, 32000 }, { 0, 20000, 14400 }, { 0, -20000, 43200 } };
-enum { MIDNIGHT = 1798761600 };                  // 2027-01-01, UTC: the time 0 of the story
 static void sets_the_clock(void)
 {
     int k = W->own[0], wrong = CLOCKS[k].wrong; uint8_t c[12] = { 0 };
@@ -415,7 +414,6 @@ static void daily(int k)
 }
 // More for "daily": the battery was empty and is charged without a computer, so the time is unknown until one comes; the settings cannot be read when it comes; the frame stays at a computer
 // for days, where the clock of the plan and the one that shows the time run apart. One change for each day from the first visit on, and from the day after it on at the chosen time
-#define AT(d, h, m) ((d) * DAY + (h) * HOUR + (m) * 60 * SEC)
 static struct { const char *what; int at; uint64_t charged, comes, stays, unread_from, unread_to; int ppm; } const DAYS[] = {
     { "charged at 07:00, a computer comes two days later at 07:30", 8, AT(1, 7, 0), AT(3, 7, 30), 60 * SEC, 0, 0, 0 },
     { "charged at 07:00, a computer comes two days later at 06:30", 8, AT(1, 7, 0), AT(3, 6, 30), 60 * SEC, 0, 0, 0 },
@@ -424,11 +422,6 @@ static struct { const char *what; int at; uint64_t charged, comes, stays, unread
     { "charged at 07:00, a computer comes the next day at 19:30, and the settings cannot be read before 19:31", 20, AT(1, 7, 0), AT(2, 19, 30), 120 * SEC, AT(2, 19, 0), AT(2, 19, 31), 0 },
     { "five days at a computer, the clock of the plan is fast", 8, 0, AT(1, 9, 0), 5 * DAY, 0, 0, 5800 },
     { "five days at a computer, the clock of the plan is slow", 8, 0, AT(1, 9, 0), 5 * DAY, 0, 0, -5800 } };
-static void tells_the_time(void)      // the clock can be set in any case. The zone cannot be saved while nobody knows the settings: then the answer is 6
-{
-    uint8_t c[12] = { 0 }; wr32(c, (uint32_t)(MIDNIGHT + W->now / SEC)); const bool unread = W->now >= W->cfg_from && W->now < W->cfg_to; const int s = ask(0x51, c, 12);
-    EXPECT(s == (unread ? 6 : 0) || (unread && !s && shows("\"settings_ok\":true")), "TIME is answered with %d", s); if (W->now < ALONE) load();
-}
 static void days(int k)
 {
     const uint64_t comes = DAYS[k].comes, leaves = comes + DAYS[k].stays; const int first = (int)(comes / DAY);

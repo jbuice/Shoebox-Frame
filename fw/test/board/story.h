@@ -42,6 +42,13 @@ static inline void load(void)                        // photos 1..n and the sett
     for (; W->step < photos; W->step++) EXPECT(upload((uint32_t)W->step + 1) == 0, "photo %d was not taken", W->step + 1);
     if (W->step == photos) { EXPECT(!ask(0x50, settings, (int)strlen(settings)), "settings were not taken"); W->step++; }
 }
+enum { MIDNIGHT = 1798761600 };                      // 2027-01-01, UTC: the time 0 of the story, for those in which the frame knows the time
+#define AT(d, h, m) ((d) * DAY + (h) * HOUR + (m) * 60 * SEC)
+static inline void tells_the_time(void)              // the clock can be set in any case. The zone cannot be saved while nobody knows the settings: then the answer is 6
+{
+    uint8_t c[12] = { 0 }; wr32(c, (uint32_t)(MIDNIGHT + W->now / SEC)); const bool unread = W->now >= W->cfg_from && W->now < W->cfg_to; const int s = ask(0x51, c, 12);
+    EXPECT(s == (unread ? 6 : 0) || (unread && !s && shows("\"settings_ok\":true")), "TIME is answered with %d", s); if (W->now < 600 * SEC) load();
+}
 static inline void begin(int n, const char *set)     // a frame with n photos; from minute 10 on it is on its own
 {
     world_new(); W->verbose = verbose; photos = n; snprintf(settings, sizeof settings, "%s", set);
@@ -138,10 +145,10 @@ static inline int tell(int n, char **v, const story_t *s, int stories)
         if (!old) { for (size_t l; (l = fread(b, 1, sizeof b, J[k].out));) fwrite(b, 1, l, stdout); }
         else if (J[k].status) {
             while ((why = fgets(b, sizeof b, J[k].out)) && strncmp(b, "REASON ", 7)) { }
-            if (why && strstr(b, s[J[k].story].old)) { if (!right++) snprintf(reason, sizeof reason, "%.390s", b + 7); } else { other++; printf("  part fails for another reason: %s", why ? b : "it says none\n"); }
+            if (why && strstr(b, s[J[k].story].old)) { if (!right++) snprintf(reason, sizeof reason, "%.390s", b + 7); } else { other++; if (verbose) printf("  part %d fails for another reason: %s", k, why ? b : "it says none\n"); }
         }
         if (!old && J[k].status) { bad = 1; printf("  FAILED: %s\n", name); }
-        if (old && (k + 1 == count || J[k + 1].story != J[k].story)) { if (right && !other) printf("  fails as it should: %s", reason); else { bad = 1; printf("  FAILED: that is not what this story is for\n"); } }
+        if (old && (k + 1 == count || J[k + 1].story != J[k].story)) { if (right) printf("  fails as it should, %d parts of it (%d for other reasons): %s", right, other, reason); else { bad = 1; printf("  FAILED: that is not what this story is for\n"); } }
     }
     printf(bad ? "BOARD: FAILED\n" : old ? "board: the old version fails in all these stories, for the right reasons\n" : "board: all stories passed\n");
     return bad;

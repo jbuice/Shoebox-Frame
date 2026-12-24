@@ -38,6 +38,7 @@ static inline bool power_may_refresh(int mv, bool usb_host, uint8_t cut_off, boo
 #define BTN_LONG_MS      1500   // light blinks once: release for the previous picture
 #define BTN_VERY_LONG_MS 5000   // light stays on:    release for the info screen
 #define BTN_STUCK_MS     10000  // light goes off:    ignored until it is released
+#define BTN_MINUTE_MS    75000  // the same if it was held until the last resort (sleep.c) had a look at it, which it has once a minute. Then the light is on until the release, and that means "next"
 
 // How long may the frame stay awake for a computer? evidence = the USB data lines are held low, as only a computer or a hub
 // does. Without evidence there is nothing to wait for.
