@@ -476,7 +476,16 @@ static void all_is_well(void)
             send_one(); ask_again(); if (there(O->sent, W->now, W->now)) { n++; continue; }
             RULE(worn && !failed++, "it takes no photo, although nothing goes wrong any more");
         }
-        const set_t hourly = { { 3600 } }; const int s = ask(0x50, "interval=3600", 13); RULE(!s, "it takes no settings, although nothing goes wrong any more: %d", s); settings_become(YES, 1, &hourly); look_at_info(); W->step = 1; return;
+        const set_t hourly = { { 3600 } }; const int s = ask(0x50, "interval=3600", 13); RULE(!s, "it takes no settings, although nothing goes wrong any more: %d", s); settings_become(YES, 1, &hourly); look_at_info();
+        // The panel did not end three drawings in a row, for instance because the last watchdog came each time. From then on the frame draws only when it is asked to, and the page says that (web/src/health.js).
+        // Mostly one of the presses in the quiet time has done it already, but none of them counts if the frame has been awake for too long before. So now somebody clicks what the page tells him to
+        if (number("stuck") >= 3) {
+            const int was = W->pics; uint8_t b[5] = { 1 }; ask_for(W->now, W->now + SEC, NEXT, 0); const int a = ask(0x40, b, 5); mark(W->now, "next %d", a); RULE(!a, "the frame draws only when it is asked to, and then the answer is %d", a);
+            for (int i = 0; i < 100 && W->pics == was; i++) pause_us(SEC / 2);
+            RULE(W->pics > was && PHOTO(W->pics - 1), "the frame draws only when it is asked to, and 50 seconds after that there is no photo"); wait_idle(); look_at_info();
+            RULE(!number("stuck"), "a photo has come, and the frame still draws only when it is asked to: %ld", number("stuck"));
+        }
+        W->step = 1; return;
     }
     for (int i = 0; i < n; i++) { const int s = upload_end((uint32_t)no[i]); RULE(!s, "photo %d is not on the frame as it was sent: %d", no[i], s); }
     int k = 0; while (k < n - 1 && W->panel.screen == PHOTO_MARK + (uint32_t)no[k]) k++;
