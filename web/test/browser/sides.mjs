@@ -2,12 +2,13 @@
 // Upright photos, and which side of the frame is up: sides.mjs [name...]
 import { check } from './common.mjs';
 import { A, B, frameOf, picture, run } from './frames.mjs';
+import { crc32 } from 'node:zlib';
 const BEGIN = 0x10, END = 0x12, DELETE = 0x30, REORDER = 0x31, count = (f, type) => f.app.log.filter(x => x === type).length, txt = s => [...new TextEncoder().encode(s)];
 const turns = f => f.app.photos.map(p => p.turns).join(), titles = f => f.app.photos.map(p => new TextDecoder().decode(Uint8Array.from(p.title))).join();
 const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; !await f() && Date.now() < end;) await new Promise(r => setTimeout(r, 100)); return f(); };
 /** The dots of a picture as the screen shows them, one after the other. */
 const dots = frame => [...frame].flatMap(b => [b >> 6 & 3, b >> 4 & 3, b >> 2 & 3, b & 3]).join('');
-const chosen = t => t.page.$eval('[name=side]:checked', e => e.value), side = async (t, n) => { await t.tab('settings'); await t.page.check(`[name=side][value="${n}"]`); await t.tab('photos'); };
+const chosen = t => t.page.$eval('[name=side]:checked', e => e.value), kept = (t, mac = A) => t.page.evaluate(m => localStorage.getItem('picpak.side') && `${localStorage.getItem('picpak.side')},${JSON.parse(localStorage.getItem('picpak.sides') || '{}')[m] ?? 'nothing'}`, mac), side = async (t, n) => { await t.tab('settings'); await t.page.check(`[name=side][value="${n}"]`); await t.tab('photos'); };
 const sent = async (t, n) => { await t.page.click('#send'); await t.wait(n => document.querySelectorAll('#queue .state.ok').length === n, n); await t.quiet(300); };
 const asked = async t => { await t.page.waitForSelector('#ask[open]', { timeout: 8000 }).catch(() => {}); return await t.page.isVisible('#ask') ? `${await t.text('#ask h2')} ${await t.text('#ask p')}` : `(nothing is asked. ${await t.notice()})`; };
 /** The gallery: 1 for every photo of which it says that it stands on its head. */
@@ -46,19 +47,43 @@ const TESTS = {
   },
   async 'nobody has chosen a side in this browser: the photos on the frame say which one is up'(on) {
     for (const first of ['photos', 'settings', 'frame']) {
-      const [f, g] = [A, B].map(m => frameOf(m)), t = await on([f, g], { granted: [0, 1], present: [0] }); for (const n of [1, 3, 0]) f.app.addPhoto(7, { turns: n }); g.app.addPhoto(7, { turns: 1 });
-      await t.connect(); await t.tab(first); await t.quiet(300); if (first === 'settings') check(await chosen(t) === '3', `the Settings page shows the side of the newest upright photo on the frame: ${await chosen(t)}`); if (first === 'frame') check(await heads(t, 3) === '100', 'and an older one that was made for the other side is marked');
-      await picture(t, true); await sent(t, 1); check(turns(f) === '1,3,0,3', `first on "${first}", then an upright photo is sent: ${turns(f)}`);
-      await t.ctl.unplug(0); await t.ctl.plug(1); await t.connect(1); await t.wait(() => !document.querySelector('#send').disabled); await sent(t, 1); check(turns(g) === '1,1', `and the same one to another frame, where the other side is up: ${turns(g)}`); check(!await t.page.evaluate(() => localStorage.getItem('picpak.side')), 'nothing of that is kept as if somebody had chosen it'); await t.browser.close();
+      const [f, g] = [A, B].map(m => frameOf(m)), t = await on([f, g], { granted: [0, 1], present: [0] }); for (const n of [3, 3, 0]) f.app.addPhoto(7, { turns: n }); g.app.addPhoto(7, { turns: 1 });
+      await t.connect(); await t.tab(first); await t.quiet(300); if (first === 'settings') check(await chosen(t) === '3', `the Settings page shows the side of the upright photos on the frame: ${await chosen(t)}`); if (first === 'frame') check(await heads(t, 3) === '000', 'none of them is called wrong');
+      await picture(t, true); await sent(t, 1); check(turns(f) === '3,3,0,3', `first on "${first}", then an upright photo is sent: ${turns(f)}`);
+      await t.ctl.unplug(0); await t.ctl.plug(1); await t.connect(1); await t.wait(() => !document.querySelector('#send').disabled); await sent(t, 1); check(turns(g) === '1,1', `and the same one to another frame, where the other side is up: ${turns(g)}`); check(!await kept(t), 'nothing of that is kept as if somebody had chosen it'); await t.browser.close();
     }
   },
+  async 'two computers of one family: the second one does not call right photos wrong'(on) {
+    const f = frameOf(A), one = await on([f]); await one.connect(); await side(one, 3); await picture(one, true); await picture(one, true, 1); await sent(one, 2); check(turns(f) === '3,3' && await heads(one, 2) === '00', `on the first one the left side was chosen: ${turns(f)}`); await one.browser.close();
+    const t = await on([f]); await t.connect(); const marks = await heads(t, 2); check(marks === '00', `on the second one nobody has chosen a side: ${marks}`); await picture(t, true); await picture(t, true, 1); await t.page.click('#send'); await t.quiet(300); const q = await t.page.isVisible('#ask') ? await asked(t) : ''; if (q) await t.yes(); await t.quiet(300);
+    check(!q && turns(f) === '3,3' && /^2 photos were on the frame already\./.test(await t.notice()), `the same photos are sent from there: ${q}${await t.notice()} On the frame: ${turns(f)}`);
+  },
+  async 'upright photos of both kinds, and nobody has chosen: nothing is marked, and before sending it asks'(on) {
+    for (const [what, answer, left, marks] of [['the right side', 'The right side', '1,0,1', '000'], ['the left side', 'The left side', '3,0', '00']]) {
+      const f = frameOf(A), t = await on([f]); await t.connect(); await picture(t, true); await sent(t, 1); const [p] = f.app.photos; f.app.photos.push({ ...p, id: ++f.app.id, turns: 0 }, { ...p, id: ++f.app.id, turns: 3, data: Uint8Array.from(p.data).fill(5), crc: 1 }); await t.page.evaluate(() => localStorage.clear()); await t.page.reload(); await t.page.waitForSelector('body[data-ready]'); await t.connect();
+      if (what === 'the left side') f.app.photos.pop(), f.app.photos.unshift({ ...p, id: ++f.app.id, turns: 3, data: Uint8Array.from([...p.data].reverse().map(b => (b & 3) << 6 | (b & 12) << 2 | (b & 48) >> 2 | b >> 6)) }), f.app.photos[0].crc = crc32(f.app.photos[0].data);
+      const n = f.app.photos.length, m = await heads(t, n); check(!/1/.test(m), `made for these sides: ${turns(f)}. Nothing is marked: ${m}`); await picture(t, true); await t.page.click('#send'); const q = await asked(t); check(/^Which side of the frame is up\? Some upright photos on .* right side up, and some for one with its left side up\./.test(q), q); check(await t.text('#ask [value=yes]') === 'The left side', 'the newest one says left');
+      await t.page.click(`#ask button:text-is("${answer}")`); await t.quiet(300); check(true, `${answer}: ${turns(f)}`); await t.browser.close();
+    }
+  },
+  async 'a side that was chosen for one frame says nothing about the photos on another one'(on) {
+    const [f, g] = [A, B].map(m => frameOf(m)), t = await on([f, g], { granted: [0, 1], present: [0] }); g.app.addPhoto(7, { turns: 1 }); g.app.addPhoto(8, { turns: 1 }); await t.connect(); await side(t, 3); await picture(t, true); await sent(t, 1); check(turns(f) === '3' && await kept(t) === '3,3', 'the left side is chosen for the first one');
+    await t.ctl.unplug(0); await t.ctl.plug(1); await t.connect(1); const m = await heads(t, 2); check(m === '00', `the other one has photos for the right side, and none is marked: ${m}`); await t.tab('settings'); await t.quiet(300); check(await chosen(t) === '1', 'its Settings page shows that side');
+    await t.tab('photos'); await t.page.click('#send'); const q = await asked(t); check(/made for a frame with its right side up\. On this computer, the left side is chosen/.test(q), `before sending it asks: ${q}`); await t.page.click('#ask [value=yes]'); await t.wait(() => document.querySelector('#queue .state.ok')); await t.quiet(300); check(turns(g) === '1,1,1' && await kept(t, B) === '1,1' && await kept(t) === '1,3', `on the other frame: ${turns(g)}. Each has its own side now`);
+    await t.ctl.unplug(1); await t.ctl.plug(0); await t.wait(m => document.querySelector('#frame-id').textContent.includes(m), A); await picture(t, true, 1); await sent(t, 2); check(turns(f) === '3,3', `and the first one still has its own, without a question: ${turns(f)}`);
+  },
+  async 'several identical old copies are all replaced, and a full frame names the ones to delete'(on) {
+    const f = frameOf(A), t = await on([f]); await t.connect(); await picture(t, true); await t.add('tree'); await sent(t, 2); f.app.photos.push({ ...f.app.photos[0], id: ++f.app.id }); await side(t, 3); f.app.room = 3; await t.page.click('#send'); let n = await t.message(/There is room/);
+    check(/^There is room for 0 more photos .*Upright photos that stand on their heads are marked there\./.test(n) && turns(f) === '1,0,1', `no room for the new one: ${n}`); check(await heads(t, 3) === '101', 'and there they are'); await t.tab('photos'); f.app.room = 9; await t.page.click('#send'); const q = await asked(t); check(/One of these photos is on .* the other way up, in 2 copies\..* all old copies of it are deleted/.test(q), q);
+    await t.yes(); n = await t.message(/deleted/); await t.quiet(300); check(/^1 photo sent and checked\. The 2 old ones are deleted\./.test(n) && turns(f) === '3,0', `${n} On the frame: ${turns(f)}`); check(await heads(t, 2) === '00', 'nothing is marked any more');
+  },
   async 'the side that is chosen here is not that of the photos on the frame: it says so before anything is sent'(on) {
-    for (const [what, answer, left, marks, kept] of [['the side of the photos there', '[value=yes]', '3,3,0,3,3', '00000', '3'], ['the one that was chosen here', '[value=no]', '3,3,0,1,1', '11000', '1'], ['no answer', null, '3,3,0', '110', '1']]) {
+    for (const [what, answer, left, marks, keeps] of [['the side of the photos there', '[value=yes]', '3,3,0,3,3', '00000', '3,3'], ['the one that was chosen here', '[value=no]', '3,3,0,1,1', '11000', '1,1'], ['no answer', null, '3,3,0', '000', '1,nothing']]) {
       const f = frameOf(A), t = await on([f]); for (const n of [3, 3]) f.app.addPhoto(7, { turns: n }); await t.page.evaluate(() => localStorage.setItem('picpak.side', '1')); await t.page.reload(); await t.page.waitForSelector('body[data-ready]'); await t.connect();
       await t.add('tree'); await sent(t, 1); check(turns(f) === '3,3,0', 'a wide photo is sent without a question'); await picture(t, true); await t.page.click('#send'); const q = await asked(t);
       check(/^Which side .*made for a frame with its left side up\. On this computer, the right side is chosen/.test(q) && turns(f) === '3,3,0', `${what}: ${q} On the frame: ${turns(f)}`); check(await t.text('#ask [value=yes]') === 'The left side' && await t.text('#ask [value=no]') === 'The right side', 'with both choices');
       if (answer) { await t.page.click('#ask ' + answer); await t.wait(() => document.querySelectorAll('#queue .state.ok').length === 2); await t.quiet(300); await picture(t, true, 1); await sent(t, 3); check(true, 'the next one is sent without a question'); } else { await t.page.keyboard.press('Escape'); const n = await t.message(/Nothing/); check(/Nothing was sent/.test(n), n); }
-      check(turns(f) === left, `on the frame: ${turns(f)}`); const m = await heads(t, left.split(',').length); check(m === marks, `marked there: ${m}`); await t.tab('settings'); check(await chosen(t) === kept && await t.page.evaluate(() => localStorage.getItem('picpak.side')) === kept, `chosen on the Settings page: ${await chosen(t)}`); await t.browser.close();
+      check(turns(f) === left, `on the frame: ${turns(f)}`); const m = await heads(t, left.split(',').length); check(m === marks, `marked there: ${m}`); check(await kept(t) === keeps, `kept as chosen in this browser, and for this frame: ${await kept(t)}`); if (answer) { await t.tab('settings'); check(await chosen(t) === keeps[0], `on the Settings page: ${await chosen(t)}`); } await t.browser.close();
     }
   },
 };
