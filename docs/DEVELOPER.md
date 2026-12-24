@@ -58,9 +58,10 @@ node tests/served.mjs                     both pages from a web server, as on Gi
 
 tests/whole_life.sh [FROM-TO]             one flash image goes through everything: installed by the library of the pages, run by the real firmware with the real loader's functions, updated, taken back
 tests/migration.sh [COMMIT]               an update from an older version in the middle of a round, both programs on the simulated board
-tests/simulated.py [-release] [PART ...]  tests/device.py, the tests for the real frame, on the simulated board
+tests/simulated.py [-release] [PART ...]  tests/device.py on the simulated board: all of its parts. A real frame gets two of them
 tests/test_owner.py [COMMIT]              tests/owner.py on the simulated board: somebody's photos saved from an older version, taken away and put back
 tests/test_interrupted.py [PART]          tests/interrupted.py and tests/left_alone.py on the simulated chip; broken_updates_N and broken_original_N let the N-th command to the frame fail
+tests/erases.py [PART ...]                how many sectors of the flash each part of tests/device.py erases, counted by the simulated board
 PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the photo page in Chromium with the whole firmware
 node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, settings, picture, cable, erase
 
@@ -111,27 +112,31 @@ every program refuses to open a port, and nothing else can name a frame, no opti
 
 All programs open the port through `open_port` in `tools/ttycheck.py`, those in Node.js by way of `tools/bridge.py`. It locks the port, so that a second program is refused, and looks at the open port itself, not at its name. If that is not the test frame, or
 anything else goes wrong, it is closed again before one byte is sent (`tests/test_port.py`).
+
+**It is somebody's present, so it gets one short check for each version and nothing else:** one update, a few photos, one change of the picture, and everything of the owner's compared. Whatever wears a frame, breaks something on purpose, cuts writes off or repeats
+itself is for the simulated board and the simulated chip. The programs refuse it on a real frame before they open its port (`only_simulated` in `tools/ttycheck.py`; `tests/test_device.py present` checks that). [evidence/device-erases.md](evidence/device-erases.md)
+counts what the frame has had to bear so far. Whoever runs anything on it adds a row there.
 ```
-tests/frame_back.sh                                all of it in the right order, with a log for each step. It begins with a frame that has 1.3.0 and the owner's photos, saves them, and puts them back at the end.
+tests/frame_back.sh                                the short check, with a log for each step. It saves the owner's photos and settings first, leaves them on the frame, and compares them after the update and at the end.
                                                    NUMBER: go on with that step. give-back: only give the owner everything back. --list. OWNER, STOCK, OUT: the folder for the photos, the copy, the logs
-$PY tests/device.py [PART ...]                     the tests of the program on the frame; without a part all that fit it, except the long ones. Its help lists them
-$PY tests/left_alone.py                            a frame in its loader stays there while it is held, and starts by itself when it is left alone
-$PY tests/interrupted.py updates COPY.bin          updates that are cut off, one of them to a program that crashes
-$PY tests/interrupted.py original COPY.bin         the same with going back and with the first installation
+$PY tests/device.py page rotation                  three photos through the photo page, which are deleted again; one change of the picture, the next one that the frame has planned if it comes within ten minutes
 $PY tests/owner.py save FOLDER                     the owner's photos and settings: save, empty, usable, tidy, restore, forget
+$PY tests/interrupted.py ours COPY.bin             our software runs again, whatever has been left on the frame
 node web/test/browser/device.mjs photos            the photo page with the frame; "update" as well
-node web/test/browser/install_device.mjs           the installer page with the frame, and a person who does what is on the screen: read, update, again, back, first
+node web/test/browser/install_device.mjs           the installer page with the frame, and a person who does what is on the screen: read, update
 node tools/ppflash.mjs info                        the flash, with the code of the installer page: also install, update, restore-stock, rescue, compare, backup. Its help says more
 $PY tools/picpak.py info                           the commands of the protocol, one by one
 tools/catch.sh                                     waits for the frame and holds it in its loader: for the original software, which switches USB off after some seconds
 ```
-- **Destructive ones ask for it by name.** What replaces the whole memory (`interrupted.py original`, `install_device.mjs back` and `first`) wants `--erase-everything-on-the-frame` and a frame without photos. `device.py full`, `rounds` and some more run
-  only on an empty frame. All others put photos, order, settings and time zone back and compare all of it with the state before, also when they fail.
+- **Sleeping and waking up** needs a person, because the release program does not sleep while a computer is connected: `RELEASE.md`, step 6. Everything else about it is tested on the simulated board.
+- Every part of `device.py` puts photos, order, settings and time zone back and compares all of it with the state before, also when it fails. `rotation` changes nothing that would have to be put back.
+- **Destructive ones ask for it by name,** also on the simulated chip: what replaces the whole memory (`interrupted.py original`, `install_device.mjs back` and `first`) wants `--erase-everything-on-the-frame` and a frame without photos. `device.py full`, `rounds` and
+  some more run only on an empty frame.
 - What they read from the photo area is kept in a folder that only this account can read, and removed at the end, also after a failure. (Not if the test program is killed: then look for `picpak-*` in `/dev/shm` or the folder for temporary files.)
-- `ppflash.mjs ... --cut ADDRESS:PART` resets the frame in the middle of a write, on purpose.
+- `ppflash.mjs ... --cut ADDRESS:PART` resets the simulated chip in the middle of a write, on purpose. A real frame is refused.
 - **An older version on the frame again,** to repeat the update from it: 1.3.0 does not stay on a frame that 1.4 has used (`RESTORE.md`). So first the original software (`ppflash.mjs restore-stock COPY.bin --stay`), then the *old* tools install the old version:
-  `git archive v1.3.0` into a folder of its own, a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Done like this on the test frame between the rehearsals of version 1.4.0.)
-- `fw/build-bench/` and `fw/build-bad/` are only for the test frame. A bench program says `bench: true` in INFO, and the pages show that.
+  `git archive v1.3.0` into a folder of its own, a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Done like this on the test frame between the rehearsals of version 1.4.0. It writes the whole memory, so it is nothing for a frame that is to be spared.)
+- `fw/build-bench/` and `fw/build-bad/` are only for tests, and not for a real frame any more. A bench program says `bench: true` in INFO, and the pages show that.
 
 **Measured, not tested:** what the design depends on and no data sheet says clearly enough was measured on this frame, once, with the programs in `tests/measure/`: `panel_in_loader.mjs` (the panel while the chip is in its loader), `loader_watchdog.mjs` (the
 watchdog of the chip there) and `sleep_watchdog.py` (the same while it sleeps). They write nothing to the flash. The logs, and what depends on each: [evidence/measured](evidence/measured/README.md).

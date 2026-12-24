@@ -53,7 +53,7 @@ From: **M** = measured on the simulated board with the same test (`tests/erases.
 |  | **Round 4** | 919 (318) | 15 (15) | 10,124 (678) | 25,292 (105) | 113 (82) | 6,916 (59) | 501 |  |
 |  | **Since the first day** | 1,243 (468) | 44 (44) | 22,484 (1,506) | 58,082 (246) | 399 (302) | 24,697 (190) | 1,166 |  |
 
-The regions are the ones above. Not in this table: radio data and the original's settings, 18 in round 4 and 122 in all.
+The logs of rounds 1 to 3 and the folders `rehearsal`, `first-run` and `stopped-runs` in `fix4` are in the working repository of the project only. The regions are the ones above. Not in this table: radio data and the original's settings, 18 in round 4 and 122 in all.
 
 ## Where the numbers come from
 

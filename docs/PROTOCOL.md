@@ -147,7 +147,7 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
 | `battery_mark` | 0, 1 |
 | `name` | up to 31 bytes UTF-8 |
 
-The clock runs on in deep sleep, by an oscillator inside the chip. On one frame it was wrong by 0.05 to 0.24 % then, which is one to four minutes a day; TIME puts it right.
+The clock runs on in deep sleep, by an oscillator inside the chip. On one frame it was wrong by 0.05 to 0.24 % then, which is one to three and a half minutes a day; TIME puts it right.
 
 The settings are stored in flash and survive restarts, empty batteries and updates. There are three copies, and two that agree are needed. With fewer the settings are **not known**: `settings_ok` is `false`, INFO leaves them out, none
 of them can be changed one by one, nothing is planned anew by them (a change that was planned stays planned), and the frame goes on looking. Only SETTINGS_RESET makes new ones, with the usual values.

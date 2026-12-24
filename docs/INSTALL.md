@@ -280,8 +280,8 @@ reason, and this page cannot help.
 
 - **With simulated frames:** all of the page, from the first screen to the last, by a simulated person who only does what is on the screen. That includes nearly every line of the tables above. The cable was pulled out, the battery taken
   away and the window closed at every screen, in the middle of the writing, and at random moments. Each time a newly opened page had to lead to a frame that works, and the original software had to be on the frame or in the file.
-- **On a real frame** (one, its original software was V1.1.21), with this page and version 1.4.0: the update from 1.3.0 with seven photos on the frame (half a minute; photos, order and settings were the same afterwards), going back to the
-  original software (four and a half minutes), and a first installation from the original software with a new copy (about seven minutes). A program clicked there, not a person.
+- **On a real frame** (one, its original software was V1.1.21), with this page: the update from 1.3.0 to this version, with seven photos on the frame (half a minute; photos, order and settings were the same afterwards). With an earlier build of 1.4.0, on the
+  same day: going back to the original software (four and a half minutes), and a first installation from the original software with a new copy (about seven minutes). With the final build these two ran with simulated frames only. A program clicked there, not a person.
 - **Not yet:** this page by hand on Windows; step 3 with the button held down, on a frame that has its original software; any other frame, and any other version of the original software.
 
 ## Privacy
