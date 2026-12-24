@@ -12,10 +12,12 @@
 // Where he cannot know what the frame knows (the power fails in the moment in which a picture is complete) he follows both ways, until one of them is impossible.
 // usage: chance [-v] [-only KINDS] FROM TO       the lives with these numbers. KINDS: the letters of what may go wrong (see trouble), "-" = nothing
 //
-// Two lives are known to fail with version 1.4.0, both because of a known limit, and no photo is lost in either:
+// Three lives are known to fail with version 1.4.0, and no photo is lost in any of them. The first two because of a known limit, the third one because of the judge:
 //   600   The program crashes in the first moment after a long sleep, before its main loop has begun. Then the whole sleep counts as time awake, and for up to two and a half hours the button only flashes.
 //   666   One of the three places of the settings is in trouble for eleven hours. Before the frame wakes up again and can put it right, a bit of a second place changes for good. Now nobody knows the settings,
 //         and the frame says so (docs/DESIGN.md, section 10: two of three are damaged at the same time). at_risk allows that only while something is being saved.
+//   20229 For hours neither timer nor button can be armed, and the chip of this life loses its sleep memory whenever its last watchdog comes. So the frame tries every minute whether light sleep works, until its
+//         allowance is used up: 9051 s in a day, 8798 of them light sleep. The judge allows 9000. The real chip keeps that memory (docs/evidence/measured/watchdog-in-sleep.txt), and then it tries that once.
 #include "story.h"
 #include <stdarg.h>
 
