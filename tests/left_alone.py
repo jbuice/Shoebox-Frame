@@ -10,7 +10,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "tools")); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pp_session
 from device import check
-SAME = ("fw", "build", "photos", "records", "store", "settings_ok", "settings_gen", "interval", "shuffle", "daily_at", "name", "update", "shown")
+SAME = ("fw", "build", "photos", "records", "store", "settings_ok", "interval", "shuffle", "daily_at", "name", "update", "shown")
 
 def info():
     p = pp_session.connect(20)
@@ -32,6 +32,8 @@ def main(held=100, limit=40):
     check(0.75 * limit < after - now["uptime_s"] < 1.4 * limit, "after %.0f s (the watchdog runs on a clock of the chip that is not exact)" % (after - now["uptime_s"]))
     check(now["reset"] == "watchdog", "and it knows why: reset %s, crashes in a row %s" % (now["reset"], now["crashes"]))
     other = {k: (before.get(k), now.get(k)) for k in SAME if before.get(k) != now.get(k)}; check(not other, "everything is as it was: %d photos, the settings" % now["photos"] if not other else "not as before: %s" % other)
+    # The watchdog has ended something, and that counts as a crash. The count is in the same record as the settings (DESIGN.md, sections 3 and 8), so that has been written once more, and not more often
+    check(now["settings_gen"] - before["settings_gen"] == (now["crashes"] != before["crashes"]), "the record with the settings and the count of crashes: number %d, before that %d" % (now["settings_gen"], before["settings_gen"]))
     p = pp_session.connect(20); p.set_time(zone=before["zone"]); p.close()
     print("LEFT ALONE: PASSED")
 

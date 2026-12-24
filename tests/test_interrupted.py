@@ -50,7 +50,7 @@ class Left(Frame):
             end = os.path.getmtime(held) - dog["ago"] / 1000 + dog["seconds"] if dog["seconds"] and dog["ago"] is not None else float("inf")          # never, if nobody has set it
             if time.time() < end: time.sleep(0.05); raise TimeoutError("it is in its loader")
             os.unlink(held); self.bitten = end
-        i = super().info(timeout); return dict(i, uptime_s=time.time() - self.bitten, reset="watchdog", crashes=1) if self.bitten else i
+        i = dict(super().info(timeout), crashes=0, settings_gen=1); return dict(i, uptime_s=time.time() - self.bitten, reset="watchdog", crashes=1, settings_gen=2) if self.bitten else i
 
 @contextlib.contextmanager
 def world(kind=Frame):
