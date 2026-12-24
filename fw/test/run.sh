@@ -14,8 +14,11 @@ job run $O/clock test_clock.c
 job python3 -I test_radio_check.py
 job python3 ../../tests/test_device.py          # the scripts for the real frame, with a frame in memory
 job python3 ../../tests/test_port.py            # its port: one program at a time, and only the right device
-# All stories, and the first random lives (board-chance.txt has ten times as many)
-board() { bash board/build.sh $O/board && $O/board; }
+# The whole firmware on the simulated board: all stories (what goes wrong; what docs/DESIGN.md promises), and the first random lives (tests/lives.sh has ten times as many)
+stories() { STORY=$1.c bash board/build.sh $O/$1 && $O/$1; }
 lives() { pids=(); STORY=test_chance.c bash board/build.sh $O/chance && for i in 0 1 2 3; do job $O/chance $((i * 6 + 1)) $((i * 6 + 6)); done && jobs_done; }
-if bash nvs_lib.sh > $O/nvs 2>&1; then job board; job lives; else cat $O/nvs; echo "THE WHOLE FIRMWARE WAS NOT TESTED"; fi
-jobs_done && bash run_store.sh && bash settings.sh && echo "ALL HOST TESTS PASSED"
+bash nvs_lib.sh > $O/nvs 2>&1; nvs=$?
+case $nvs in 0) job stories test_board; job stories test_promises; job lives ;; 2) ;; *) cat $O/nvs; exit 1 ;; esac
+jobs_done && bash run_store.sh && bash settings.sh || exit 1
+[ $nvs = 0 ] && echo "ALL HOST TESTS PASSED" && exit
+cat $O/nvs; echo "THE WHOLE FIRMWARE WAS NOT TESTED. All other host tests passed"; exit 2
