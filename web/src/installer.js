@@ -85,7 +85,7 @@ export class Installer extends Flasher {
   /** Where does the frame stand, and what is safe now? -> { state, actions: the names of the methods that are safe, the recommended one first, and 'start' = finish(); and facts, see the end }
    *  tried: a person has seen that the frame was started, and it still says nothing. Every state that a job can leave when it is cut off anywhere has actions that lead to a frame that works. */
   situation({ tried = false } = {}) { return this._job(async () => {
-    const sum = await sha256(await this.read(0, TABLE)), facts = { mac: this.mac, loader: { known: KNOWN_LOADERS.has(sum), sha256: sum }, receipt: null, receiptDamaged: false, fixable: false, running: null, newest: false, other: null, photoPage: false }, is = (state, actions, more) => ({ state, actions, ...facts, ...more });
+    const sum = await sha256(await this.read(0, TABLE)), facts = { mac: this.mac, loader: { known: KNOWN_LOADERS.has(sum), sha256: sum }, receipt: null, receiptDamaged: false, fixable: false, running: null, refused: null, newest: false, other: null, photoPage: false }, is = (state, actions, more) => ({ state, actions, ...facts, ...more });
     if (!this.layout) return is('unknown', []);
     await this.paper(); const { receipt, receiptDamaged } = this, area = await this.records(), cfg = await this.read(CFG, CFG_SIZE), half = [await this.holds(0), await this.holds(1)]; Object.assign(facts, { receipt, receiptDamaged });
     let now; if (this.running) try { now = await this.proven(); } catch (e) { if (!['silent', 'unclear'].includes(e.code)) throw e; }
@@ -94,8 +94,8 @@ export class Installer extends Flasher {
     if (slot === undefined) return is('dead', ['rescue']);
     const other = facts.other = half[1 - slot], given = otaSectors(area).some(r => r.kind === 'record' && r.slot !== slot && [PENDING, INVALID, ABORTED].includes(r.state));
     if (now) {
-      const r = facts.running = this.running, { build, version } = await this.fresh(), newest = facts.newest = r.build === build || newer(r.version, version); let ready = true; try { mayUpdate(r); await this.carry(r); } catch (e) { if (!e.code) throw e; ready = false; }
-      facts.photoPage = ready && other === 'shoebox';
+      const r = facts.running = this.running, { build, version } = await this.fresh(), newest = facts.newest = r.build === build || newer(r.version, version); try { mayUpdate(r); await this.carry(r); } catch (e) { if (!['store', 'settings'].includes(e.code)) throw e; facts.refused = { code: e.code, why: e.why, what: e.what }; }
+      const ready = !facts.refused; facts.photoPage = ready && other === 'shoebox';
       if (receipt && r.lost && !await this.listed()) return is('going-back', ['restore', 'start']);
       return is('shoebox', ready ? newest ? ['start', 'update', 'restore'] : ['update', 'restore'] : ['start', 'restore']);
     }
@@ -142,6 +142,14 @@ export class Installer extends Flasher {
   /** A start program that nobody has tried yet: the person has to know before anything is written. */
   async tried(agreed) { const s = await sha256(await this.read(0, TABLE)); if (!agreed && !KNOWN_LOADERS.has(s)) throw new Stop('loader', 'This frame has a start program that nobody has tried with Shoebox yet. Should Shoebox not work on it, the original software may not come back by itself; you would have to bring it back with your copy.', 'Go on only if you are ready for that.', { sha256: s }); }
 
+  /** Is this the copy of the original software of this very frame? Replacing the original with an update, going back and the rescue begin with this, and the page can ask it before a person decides. -> { mac, sha256, version }
+   *  vouched: a person says so, although no receipt does any more, and the original on the frame is another one. */
+  belongs(image, { vouched = false } = {}) { return this._job(() => this._belongs(image, vouched)); }
+  async _belongs(image, vouched) {
+    const copy = await verifyCopy(image, this.mac); await this.sameStart(image); await this.paper(); if (this.receipt) this.names(copy);
+    else if (!vouched && !await this.same(image, copy)(copy.slot, SLOT_SIZE)) throw new Stop('vouch', 'No note on the frame says any more which copy belongs to it, and its original software is not the same as in this one.', 'Go on only if you are sure that this copy was made from this very frame before Shoebox was installed on it.');
+    return copy;
+  }
   /** Is this the copy with which Shoebox may be installed now? Either every single byte is as on the frame, or an installation was begun before and its receipt names exactly this copy. -> { mac, sha256, version } */
   matches(image, progress = () => {}) { return this._job(() => this._matches(image, progress)); }
   async _matches(image, progress) {
@@ -174,26 +182,21 @@ export class Installer extends Flasher {
   update(progress = () => {}, image, { loader = false } = {}) { return this._job(async () => { await this.tried(loader); return this._update(progress, image); }); }
   async spare(slot, image) {
     if (!image || await this.holds(slot) === 'shoebox') return super.spare(slot);
-    const copy = await verifyCopy(image, this.mac); await this.paper(); if (!this.receipt) throw new Stop('note', 'The note on the frame that names your copy is damaged or missing, so nobody can say whether this is the right one.', 'Go back to the original software first, then install Shoebox again.');
-    this.names(copy); await this.sameStart(image);
+    await this._belongs(image); if (!this.receipt) throw new Stop('note', 'The note on the frame that names your copy is damaged or missing.', 'Go back to the original software first, then install Shoebox again.');
   }
 
   // ---- going back ----
 
   /** Everything back to the saved copy, byte for byte. A program that is proven starts at every moment: ours, if it has just said that it works, or the original, wherever it is on the frame byte for byte.
-   *  vouched: a person says that this is the copy of this frame, although no receipt says so any more, and the original on the frame is another one. */
+   *  vouched: see belongs() */
   restore(image, progress = () => {}, { vouched = false } = {}) { return this._job(() => this._back(image, progress, vouched, false)); }
   /** The same for a frame on which nothing is proven: it does not start any more, or what starts says nothing. dead: a person has seen that. It cannot lose anything by it, and it can be repeated until it is
    *  through: the loader in the chip cannot be changed. What may still work stays as long as possible. */
   rescue(image, progress = () => {}, { dead = false, vouched = false } = {}) { return this._job(() => { if (dead !== true) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT); return this._back(image, progress, vouched, true); }); }
 
   async _back(image, progress, vouched, dead) {
-    const copy = await verifyCopy(image, this.mac), home = copy.slot, same = this.same(image, copy), part = (o, n) => image.subarray(o, o + n), app = part(SLOTS[home], SLOT_SIZE); await this.sameStart(image); await this.paper();
-    const there = await same(home) ? home : await same(1 - home) ? 1 - home : undefined; if (this.receipt) this.names(copy);
-    else if (!vouched) {
-      const s = await this.situation(); if (s.state === 'original' && !await this.equals(image)) throw new Stop('not-now', 'This frame has its original software already, and it has changed since this copy was made.', 'Nothing has to be taken back.');
-      if (!await same(home, SLOT_SIZE)) throw new Stop('vouch', 'No note on the frame says any more which copy belongs to it, and its original software is not the same as in this one.', 'Go on only if you are sure that this copy was made from this very frame before Shoebox was installed on it.');
-    }
+    const copy = await this._belongs(image, vouched), home = copy.slot, same = this.same(image, copy), part = (o, n) => image.subarray(o, o + n), app = part(SLOTS[home], SLOT_SIZE), there = await same(home) ? home : await same(1 - home) ? 1 - home : undefined;
+    if (!vouched && (await this.situation()).state === 'original' && !await this.equals(image)) throw new Stop('not-now', 'This frame has its original software already, and it has changed since this copy was made.', 'Nothing has to be taken back.');
     let now, alive; if (this.running) try { now = await this.proven(); } catch (e) { if (there === undefined && !dead) throw e; }
     if (!now && there === undefined) { if (!dead) throw new Stop('silent', 'Nobody can say whether the program on this frame works: it has not said so itself.', WAIT); alive = (await this.starts())?.slot; }
     const rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]], total = FLASH_LIMIT - NVS + SLOT_SIZE; let done = 0;
