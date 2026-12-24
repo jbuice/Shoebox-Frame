@@ -219,7 +219,7 @@ test('R1 going back never writes the loader or the table, and asks for the recei
 });
 test('B1 going back and the rescue only with the right copy', async () => {
   const image = constant(stockImage()), f = await ours(image), d = await ours(image, { updated: true }); LOST['nothing that works is left'](d);
-  for (const [g, job] of [[f, back], [d, rescue]]) for (const [img, kind, how] of [[stockImage({ mac: '02:00:00:00:00:02' }), 'other-frame'], [image.subarray(0, 1 << 20), 'damaged'], [flip(image, 5000), 'damaged'], [flip(image, 0x8020), 'damaged'], [flip(flip(image, SLOTS[0] + 9000), SLOTS[1] + 9000), 'damaged'], [flip(image, SLOTS[0] + 9000), 'other-copy'], [flip(image, 0xF00100), 'other-copy'], [flip(image, 0x9000 + 0x2200), 'other-copy'], [flip(image, 0xF00100), 'other-copy', { vouched: true }]])
+  for (const [g, job] of [[f, back], [d, rescue]]) for (const [img, kind, how] of [[stockImage({ mac: '02:00:00:00:00:02' }), 'other-frame'], [image.subarray(0, 1 << 20), 'damaged'], [flip(image, 5000), 'damaged'], [flip(image, 0x8020), 'damaged'], [flip(flip(image, SLOTS[0] + 9000), SLOTS[1] + 9000), 'damaged'], [stockImage({ mac: null }), 'other-copy'], [stockImage({ mac: null }), 'other-copy', { vouched: true }]])
     assert.equal((await refused(g, () => job(g, img, how), 'copy')).kind, kind);
   await refused(f, () => update(f, B, flip(image, 0xF00100)), 'copy');
 });
@@ -476,6 +476,37 @@ test('the memory does not answer for a while when it is looked at: nothing that 
   }
   t.diagnostic(JSON.stringify(seen)); assert.ok(seen.unclear > 50);
 });
+// ---------- a copy from before the last installation ----------
+/** Copies of the same frame, older than PRISTINE, which the note names. The original has changed its settings and pictures since; or it was another version, and ran from this half. */
+const ELDER = { 'the same original, other settings and pictures': () => { const b = Buffer.from(PRISTINE); b[0x9000 + 0x3000] = 1; program('', '', 9000, 55).copy(b, 0x500000); return b; }, ...Object.fromEntries([0, 1].map(k => [`an older original, in half ${k}`, () => { const b = stockImage({ active: k, other: false }); b.fill(0xFF, SLOTS[k], SLOTS[k] + SLOT_SIZE); program('PicPak', 'V9.8.0', 27000, 41).copy(b, SLOTS[k]); return b; }])) };
+const BASES = { 'after one installation': [back, () => ours(PRISTINE)], 'after an update': [back, () => ours(PRISTINE, { updated: true })], 'nothing starts any more': [rescue, async () => { const f = await ours(PRISTINE, { updated: true }); LOST['nothing that works is left'](f); return f; }], 'both halves are damaged': [rescue, async () => { const f = await ours(PRISTINE, { updated: true }); LOST['no program is complete'](f); return f; }] };
+test('B1 the note names the copy that was saved last. An older one of this very frame will do for going back and for the rescue, if a person agrees, and for nothing else', async () => {
+  const named = copyName({ mac: MAC, sha256: createHash('sha256').update(PRISTINE).digest('hex') }), nameless = stockImage({ mac: null });
+  for (const make of Object.values(ELDER)) for (const [what, [job, lay]] of Object.entries(BASES)) {
+    const old = constant(make()), sum = createHash('sha256').update(old).digest('hex'), f = await lay(), ask = how => (async () => (await on(f)).belongs(old, how));
+    for (const no of [() => job(f, old), ask({ back: true })]) assert.equal((await refused(f, no, 'vouch', new RegExp(`complete copy of this very frame, but not the one that was saved last.* names ${named}\\. Choose that one if you have it.*will do for going back`))).named, named, what);
+    // an update makes the copy the only original there is, and an installation begins from what is on the frame: there it stays with the one that the note names
+    for (const no of [ask(), ask({ vouched: true }), async () => (await on(f, A, { running: null })).matches(old), ...what === 'after one installation' ? [() => update(f, C, old)] : []]) assert.equal((await refused(f, no, 'copy', /not the copy that was saved/)).kind, 'other-copy', what);
+    for (const how of [{}, { vouched: true }]) { assert.equal((await refused(f, () => job(f, nameless, how), 'copy', /not the copy that was saved/)).kind, 'other-copy'); assert.equal((await refused(f, () => job(f, stockImage({ mac: '02:00:00:00:00:02' }), how), 'copy')).kind, 'other-frame'); assert.equal((await refused(f, () => job(f, flip(old, 5000), how), 'copy')).kind, 'damaged'); }
+    const loader = Buffer.from(old); program('', '', 16000, 8).copy(loader); await refused(f, () => job(f, loader, { vouched: true }), 'loader');
+    assert.equal((await (await on(f)).belongs(old, { back: true, vouched: true })).sha256, sum); f.steps = []; await job(f, old, { vouched: true }); assert.ok(f.b.equals(old), `${what}: not byte for byte the older copy`); assert.ok(!f.steps.some(s => s[1] < 0x9000));
+    const c = Buffer.from(await (await on(f)).backup(quiet)); await install(f, B, c); stays(f, [OURS + '1.4.2'], 'and everything begins anew'); assert.equal(readReceipt(f.b.subarray(RECEIPT, RECEIPT + S)).sha256, sum);
+  }
+  // without a note it is as before: that question has no `named`
+  const f = await ours(PRISTINE, { updated: true }); f.b.fill(0xFF, RECEIPT, RECEIPT + S); assert.equal((await refused(f, () => back(f, PRISTINE), 'vouch', /which copy belongs/)).named, undefined);
+});
+for (const [older, make] of Object.entries(ELDER)) for (const [what, [job, lay]] of Object.entries(BASES)) test(`B1 a way back with an older copy (${older}; ${what}), cut at any moment: the same copy finishes it, and so does the one that the note names`, async t => {
+  const old = constant(make()), base = await lay(), may = ['PicPakV9.8.0', ORIGINAL, OURS + '1.4.1', OURS + '1.4.2'], turn = some(3), did = { all: 0, named: 0, rest: 0 }; program('', '', 30000, 9).copy(base.b, 0x400000);
+  await everyCutOf(base, f => job(f, old, { vouched: true }), async (f, when) => {
+    if (!turn() && !/0x4[c-f]000/.test(when)) return; did.all++;
+    const left = job === back ? stays(f, may, when) : run(f), noted = !!readReceipt(f.b.subarray(RECEIPT, RECEIPT + S)), g = new SimFlash(f.b); assert.ok(f.b.subarray(0, 0x9000).equals(old.subarray(0, 0x9000)), when);
+    // it is asked about once more, as long as the note names the other one
+    if (noted) await refused(f, () => job(f, old), 'vouch', /not the one that was saved last/); await job(f, old, { vouched: true }); assert.ok(f.b.equals(old), `${when}: not byte for byte the older copy`);
+    // the named one has been found after all. Only at the very end, when all of the older one is back and nothing is left but the note and a rest of our settings, nobody can tell this from an original that has updated itself
+    const e = await job(g, PRISTINE, noted ? {} : { vouched: true }).then(() => null, e => e); if (!e) { assert.ok(g.b.equals(PRISTINE), `${when}: not byte for byte the named copy`); did.named++; return; }
+    const rest = Buffer.from(old); g.b.copy(rest, CFG, CFG, RECEIPT + S); assert.ok(e.code === 'not-now' && job === back && !settingsOf(g.b) && g.b.equals(rest), `${when}, then the named one: ${e.message} ${left && name(left)}`); did.rest++;
+  }); t.diagnostic(JSON.stringify(did)); assert.ok(did.named > 50 && did.rest < 30);
+});
 test('every state has its name, and everything that is offered with it is possible', async () => {
   const image = PRISTINE, lay = async (base, change = () => {}) => { const f = await base; f.steps = []; change(f); return f; }, plainFrame = () => new SimFlash(image), at = o => async (job, base) => { const f = new SimFlash(base.b); f.left = o; await assert.rejects(job(f), Cut); f.left = Infinity; f.steps = []; return f; };
   const failedOne = async () => { const f = new SimFlash(image); await install(f, BAD, image); run(f); return f; }, dead = async () => { const f = await ours(image, { updated: true }); LOST['nothing that works is left'](f); return f; };
@@ -525,9 +556,9 @@ for (const [what, change] of Object.entries(DOUBTS)) test(`S1 the reviews' cases
 test('M1 the rescue: what it asks for, and what it accepts', async () => {
   const image = constant(stockImage()), { f: base, at } = await onTrial(image); state(base, at, 2);                                    // the version that crashes counts as confirmed
   await refused(base, async () => (await on(base)).rescue(image, quiet), 'silent', /does not start any more/); await refused(base, async () => (await on(base)).rescue(image, quiet, { dead: 'yes' }), 'silent');
-  // the note is lost or damaged: the person answers for the copy. A complete note that names another one still counts, whatever the person says
+  // the note is lost or damaged: the person answers for the copy. A complete note that names another frame, or that nobody here understands, still counts, whatever the person says
   for (const note of [Buffer.alloc(S, 0xFF), Buffer.alloc(S, 0x33)]) { const f = new SimFlash(base.b); note.copy(f.b, RECEIPT); await refused(f, () => rescue(f, image), 'vouch', /Go on only if you are sure/); assert.ifError(await judge(f, () => rescue(f, image, { vouched: true }), [OURS + '1.4.1', ORIGINAL], { dead: true })); assert.ok(f.b.equals(image)); }
-  for (const other of [{ mac: MAC, sha256: 'ab'.repeat(32) }, { mac: '02:00:00:00:00:02', sha256: 'ab'.repeat(32) }, { something: 'new' }]) { const f = new SimFlash(base.b); Buffer.from(makeReceipt(other)).copy(f.b, RECEIPT); for (const vouched of [false, true]) await refused(f, () => rescue(f, image, { vouched }), 'copy', /not the copy that was saved/); }
+  for (const other of [{ mac: '02:00:00:00:00:02', sha256: 'ab'.repeat(32) }, { something: 'new' }]) { const f = new SimFlash(base.b); Buffer.from(makeReceipt(other)).copy(f.b, RECEIPT); for (const vouched of [false, true]) await refused(f, () => rescue(f, image, { vouched }), 'copy', /not the copy that was saved/); }
   const f = new SimFlash(base.b); program('', '', 16000, 8).copy(f.b); await refused(f, () => rescue(f, image, { vouched: true }), 'loader');
   // the frame says that it works after all: then it is an ordinary way back, and what works is not touched before the original is there
   const g = await ours(image, { updated: true }); assert.ifError(await judge(g, () => rescue(g, image), [OURS + '1.4.2', ORIGINAL])); assert.ok(g.b.equals(image));

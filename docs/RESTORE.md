@@ -19,7 +19,10 @@ Page and command line use the same code (`web/src/installer.js`). It takes a fil
 Then the question is whether it is *the* copy of this frame:
 - **Before an installation** all 16 MiB of the frame must be the same as the copy, byte for byte. Then its checksum is written on the frame, as a note (the "receipt" of the source text, at 0x4F000).
   A complete note is never replaced and never removed, except as the very last step of going back.
-- **Afterwards** only the copy with exactly the checksum in the note is accepted: to finish an installation, for the update that goes over the original program, and for going back.
+- **Afterwards** only the copy with exactly the checksum in the note is accepted to finish an installation, and for the update that goes over the original program.
+- **For going back and for the rescue** that is the one to take, too. If the file is lost, an older complete copy of this very frame will do, for example the one from before an earlier installation. It has to name this frame itself: one that
+  names none is refused as long as the note names another one. The installer says which file the note names, and asks before it goes on (`vouch`). Then the frame is as on the day when that copy was made, and the note is gone.
+  Nothing checks every byte of such an older file: its start program, partition table, original program and settings have checksums, its pictures have none.
 - **If the note cannot be read any more**, a copy still counts for going back if it names this frame, and the frame has the original program byte for byte where the copy has it. (If it names no frame: only if
   the whole memory is the same.) Otherwise the page asks "Is this the copy from before Shoebox?", and a person has to answer for it.
 - Loader and partition table are never written. If those on the frame are not the ones in the copy, the installer refuses.
@@ -103,9 +106,9 @@ INSTALL.md says what everybody can try; this is what is behind it. The code is i
 | `back` | the new version did not confirm itself in time, and the frame runs the one from before again | the same update once more, with the cable left in. If that ends in the same way, stay with the version that works |
 | `safe-mode`, `safe` | our program has crashed four times in a row | unplug, wait, press the button, plug in. If it comes back, go back with the copy |
 | `store`, `settings` | the frame does not know its list of photos, or its settings, at the moment. An update has to hand them over and does not begin without them | the photo page says what helps. Going back is possible all the same |
-| `copy` | the file is not a complete copy, belongs to another frame, is not the one that the note names, or the frame has changed since | the message says which, and names the file that it has to be. Only the copy from right before the last installation counts; one that is made later has Shoebox in it and is none. If the right one is lost for good there is no way back, and the frame goes on with the software it has |
+| `copy` | the file is not a complete copy, belongs to another frame, is not the one that the note names, or the frame has changed since | the message says which, and names the file that it has to be: the copy from right before the last installation. One that is made later has Shoebox in it and is none. For going back an older one of this frame will do too, see `vouch`. If all of them are lost there is no way back, and the frame goes on with the software it has |
 | `note` | there is no note that can be read, so nothing names the copy, and with this update the original would be gone from the frame | go back with the copy first, then install |
-| `vouch` | nothing on the frame shows that this copy belongs to it | only somebody who knows where the file comes from can go on |
+| `vouch` | nothing on the frame shows that this copy belongs to it. Or it is a copy of this frame, but the note names another one, which was saved later | only somebody who knows where the file comes from can go on. In the second case: better the one that the note names, and if that is lost, this one will do for going back |
 | `loader` | the start program on the frame is not the one in the copy; or, before an installation, nobody has tried yet whether this one brings the original back by itself | the first is never replaced here. In the second case stopping is the safe choice |
 | `not-now` | the original software runs, in another version than in the copy: it has updated itself | nothing has to be taken back |
 | `other-half` | the photo page may only write over a Shoebox, and in the half that is not running there is something else, mostly the original program | the installer page (`ppflash.mjs update COPY.bin`): it checks the copy first |
