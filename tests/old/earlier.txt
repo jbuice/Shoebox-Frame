@@ -123,7 +123,7 @@ S9 numbers that cannot be true | was believed
 S9 within one connection | was believed
 S8 when the frame cannot say | taken for .not stored
 S8 .no such upload. proves nothing | taken for .not stored
-S9 after an update the frame cannot read its photos | nor a promise about photos: Updated
+S9 after an update the frame cannot read its photos | nor a promise about photos: Updated|the problem is told, and marked as one
 S9 after an update something else is wrong | nor a promise about photos: Updated
 S9 whatever is done, a problem of the frame is told with it | its settings cannot be read, sent: 1 photo sent and checked
 S9 a problem that begins while photos are sent or deleted | the photo memory fails right after the last photo: 2 photos sent and checked
