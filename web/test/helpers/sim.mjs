@@ -89,18 +89,19 @@ const mark = (f, s, state) => { const r = Buffer.from(f.subarray(0x49000 + s * S
 const active = f => { const [a, b] = [0, 1].map(s => look(f, s)), ok = r => !r.bad && r.sum; return ok(a) && ok(b) ? (Math.max(a.seq, b.seq) === a.seq ? a : b) : ok(a) ? a : ok(b) ? b : null; };
 /** Versions with this in their name are sound images that do not work: they crash at once and never say that they are all right. */
 export const DEAD = 'dead';
+const sound = (flash, o, n) => { const k = flash.known; if (k?.has(o)) return k.get(o); const p = validProgram(flash.b.subarray(o, o + n)); k?.set(o, p); return p; };
 /** One start of the chip, step by step like ESP-IDF's loader with rollback (bootloader_utility.c, bootloader_common_loader.c). Returns the
  *  program that was started, or null: nothing there. confirm(): what a program that works does (esp_ota_mark_app_valid_cancel_rollback).
  *  flash.known: a Map for a test that looks thousands of times and knows itself which programs have not changed since. */
 export function start(flash) {
-  const f = flash.b, sound = (o, n) => { const k = flash.known; if (k?.has(o)) return k.get(o); const p = validProgram(f.subarray(o, o + n)); k?.set(o, p); return p; }; if (!sound(0, 0x8000)) return null;
+  const f = flash.b; if (!sound(flash, 0, 0x8000)) return null;
   const t = f.subarray(0x8000, 0x8C00); let i = 0; while (i < 96 && t[32 * i] === 0xAA) i++; if (!i || t[32 * i] !== 0xEB || !md5(t.subarray(0, 32 * i)).equals(t.subarray(32 * i + 16, 32 * i + 32))) return null;
   for (const s of [0, 1]) if (look(f, s).state === 1) mark(f, s, 4);         // did not prove itself last time
   const both = [look(f, 0), look(f, 1)]; let first = 0, lost = false;
   if (both.every(r => r.bad)) lost = both.every(r => r.seq === 0xFFFFFFFF || !r.sum);
   else { const r = active(f); if (r) { first = r.slot; if (r.state === 0) mark(f, r.s, 1); } }
   for (const slot of [first, 1 - first]) {
-    const p = sound(SLOTS[slot], SLOT_SIZE); if (!p) continue;
+    const p = sound(flash, SLOTS[slot], SLOT_SIZE); if (!p) continue;
     if (lost) store(f, 0, record(slot + 1, 2));                              // the loader's own record: it vouches for whatever has just started
     return { ...p, slot, works: !p.version.includes(DEAD), confirm: () => { const r = active(f); if (r && r.state !== 2) mark(f, r.s, 2); } };
   }
@@ -174,7 +175,7 @@ export function keeps(f, p, mac = MAC) {
 /** Nothing has been saved since the update from an older format: the sector with the old values is still what the note says. */
 const witnessed = (f, n) => n.witness !== 255 && crc32(sector(f, n.witness)) === n.sum && !sector(f, n.witness).every(v => v === 0xFF) && sector(f, n.witness).readUInt32LE(0) !== 0x54534150;
 /** It goes back (esp_ota_mark_app_invalid_rollback_and_reboot): the record in use is INVALID then, if the other one names a complete program. If not, the loader decides at the next start. */
-function give_up(flash) { const f = flash.b, r = active(f), o = r && look(f, 1 - r.s); if (o && o.sum && !o.bad && (flash.known?.get(SLOTS[o.slot]) ?? validProgram(f.subarray(SLOTS[o.slot], SLOTS[o.slot] + SLOT_SIZE)))) mark(f, r.s, 3); }
+export function give_up(flash) { const f = flash.b, r = active(f), o = r && look(f, 1 - r.s); if (o && o.sum && !o.bad && sound(flash, SLOTS[o.slot], SLOT_SIZE)) mark(f, r.s, 3); }
 /** What becomes of a program that was just started (guard.c)? One of ours that is sound works as soon as its record calls it valid, and it reads that back. On trial it gives up if it does not find what it needs, or
  *  the record does not take it (gave). And without a record that can ever say it, it cannot know that it may stay: it restarts itself until it is in its safe mode, and there it only talks (safe). */
 function goesOn(flash, p, mac) {

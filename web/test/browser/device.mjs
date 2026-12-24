@@ -3,12 +3,17 @@ const HELP = `The photo page in a real browser, connected to the real test unit 
   device.mjs photos       sends three photos, reads them back, changes settings; puts everything back
   device.mjs update       writes the program contained in the page. The frame has to have another one, or an older version
 What the installer page does with the real frame: install_device.mjs
-Without a frame: PY=tests/simulated_bridge.py device.mjs photos       against the whole firmware on the simulated board
-                 tests/simulated_cycle.sh                             update, against a simulated chip with its loader`;
-import { readFileSync } from 'node:fs';
+Without a frame:
+  PY=tests/simulated_bridge.py device.mjs photos       against the whole firmware on the simulated board
+  device.mjs rehearsal    update, against a simulated chip with its loader that has version 1.3.0`;
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { openPage, realSerial, photosOnTheWire, fixture, at, check, log } from './common.mjs';
 const part = process.argv[2]; let bridge;
+if (part === 'rehearsal') await rehearsal();
 if (!['photos', 'update'].includes(part)) { console.log(HELP); process.exit(2); }
 process.umask(0o077);                                    // copies and pictures of the page show what is on the frame: only this user may read them
 const SIMULATED = !!process.env.PY?.includes('simulated'); if (SIMULATED) log('SIMULATED FRAME, no hardware');
@@ -51,3 +56,11 @@ try {
   check(requests.every(u => u.startsWith('file://')), 'no network requests'); check(!errors.length, 'no script errors ' + errors.join());
   console.log(`PAGE WITH ${SIMULATED ? 'A SIMULATED FRAME, no hardware' : 'REAL FRAME'}: PASSED (${part})`);
 } catch (e) { log('notice:', await text('#notice span').catch(() => '')); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT }).catch(() => {}); throw e; } finally { await browser.close(); bridge?.stop(); }
+
+/** The page as it is built, with the program that it really brings, and the frame of the installer's rehearsal. Afterwards the simulation says what would start */
+async function rehearsal() {
+  const { A, outcomeOf, stockImage, withShoebox } = await import('./install/world.mjs'), dir = mkdtempSync(os.tmpdir() + '/picpak-rehearsal-'), flash = dir + '/flash'; process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(flash, withShoebox(stockImage({ mac: A }), { fw: '1.3.0', both: true }).flash.b); const { version } = JSON.parse(readFileSync(process.env.PAGE || at('../../picpak.html'), 'utf8').match(/id="fw-manifest">([^<]*)/)[1]);
+  const { status } = spawnSync(process.execPath, [fileURLToPath(import.meta.url), 'update'], { env: { ...process.env, PY: at('install/simulated_bridge.mjs'), SIM_FLASH: flash, SIM_PHOTOS: '3' }, stdio: 'inherit' }), runs = outcomeOf(readFileSync(flash));
+  check(status === 0 && runs === 'shoebox ' + version, `the simulated frame starts ${runs}, the page brings ${version}`); console.log('REHEARSAL PASSED, no hardware'); process.exit(0);
+}
