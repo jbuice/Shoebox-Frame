@@ -167,6 +167,7 @@ if __name__ == "__main__":
     for f, lines in files.items():
         name = re.sub(r"%s{2}([:-]?%s{2}){5}" % (HEX, HEX), "(an address)", f)
         for x in lines[:5] + [": and %d more" % (len(lines) - 5)] * (len(lines) > 5): print(name + x)
-    print("privacy: %d files, %d of them with something that does not belong there. Not looked at: %s" % (len(c.files) - len(c.skipped), len(files), ", ".join(c.skipped) or "none"))
+    print("privacy: %d files, %d of them with something that does not belong there. Not looked at: %s" % (len(c.files) - len(c.skipped), len(files),
+          "%d documents of the owner, the lines with ! in tools/not_public.txt" % len(c.skipped) if c.skipped else "none"))          # not by name: this goes into a log that is published, and they are not
     print("privacy: the address in test-frame.local was%s looked for, and %d names of files in the owner's folders" % ("" if c.unit else " not (no such file here)", len(c.owned)))
     sys.exit(1 if files else 0)
