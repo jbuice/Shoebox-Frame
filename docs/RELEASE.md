@@ -19,12 +19,10 @@ Two lists say what becomes of each file: the one in the script names what may be
 - a document points to a file that is not in the copy.
 
 **The first time:** on github.com New repository → a name → Public → without README, .gitignore and licence → Create. Take a new one, never one that the working repository was pushed to: GitHub shows old commits to everybody who has their number,
-also after a forced push. Then, in the copy:
-```
-git remote add origin git@github.com:ACCOUNT/REPOSITORY.git
-git push -u origin main
-```
-**Every push to it comes from such a copy,** never from the working repository: with a branch or a tag of that goes its history.
+also after a forced push. What goes into it comes with the first release (section 3).
+
+**Every push to it comes from such a copy,** never from the working repository: with a branch or a tag of that goes its history. So each command below that sends something names the folder of the copy (`git -C`). Leave that in: if the copy was refused, there is
+no such folder, and the command does nothing, wherever you are.
 
 The commit is by "Shoebox <shoebox@localhost>", which is nobody. If it shall have your name: `GIT_AUTHOR_NAME="..." GIT_AUTHOR_EMAIL="..." tools/public_copy.sh ~/shoebox` (GitHub gives everybody an address for this that
 says nothing: Settings → Emails).
@@ -49,14 +47,15 @@ In the working repository. Each step has passed only if it says so itself.
 `dist/` then holds `install.html`, `picpak.html`, `SHA256SUMS` and `RELEASE_NOTES.md`. The script checks 1, 3, 4, 8 and 9 again and stops if one of them is not so.
 
 ## 3. Publishing it
-First the files, as one commit on top of what is public already.
+First the files, as one commit on top of what is public already. (The very first time, when the repository on GitHub is still empty: without the lines with `fetch`, `reset` and `commit`.)
 ```
-tools/public_copy.sh ~/shoebox-1.4.0 && cd ~/shoebox-1.4.0
-git remote add origin git@github.com:ACCOUNT/REPOSITORY.git
-git fetch origin main && git reset --soft origin/main                           # not if the repository on GitHub is still empty
-git -c user.name="Shoebox" -c user.email="shoebox@localhost" commit -m "Shoebox 1.4.0"      # the same
-git -c user.name="Shoebox" -c user.email="shoebox@localhost" tag -a v1.4.0 -m "Shoebox 1.4.0"
-git push origin HEAD:main v1.4.0
+tools/public_copy.sh ~/shoebox-1.4.0
+git -C ~/shoebox-1.4.0 remote add origin git@github.com:ACCOUNT/REPOSITORY.git
+git -C ~/shoebox-1.4.0 fetch origin main
+git -C ~/shoebox-1.4.0 reset --soft origin/main
+git -C ~/shoebox-1.4.0 -c user.name="Shoebox" -c user.email="shoebox@localhost" commit -m "Shoebox 1.4.0"
+git -C ~/shoebox-1.4.0 -c user.name="Shoebox" -c user.email="shoebox@localhost" tag -a v1.4.0 -m "Shoebox 1.4.0"
+git -C ~/shoebox-1.4.0 push --atomic origin HEAD:main v1.4.0
 ```
 Then the release, with the files from `dist/` in the working repository. On github.com: Releases → Draft a new release → the tag `v1.4.0` → title "Shoebox 1.4.0" → the text of `RELEASE_NOTES.md` → attach
 **`install.html`, `picpak.html` and `SHA256SUMS`** → "Set as a pre-release" as long as the note in the README is there, else "Set as the latest release" → Publish. The same with GitHub's own program:
@@ -69,7 +68,7 @@ gh release create v1.4.0 dist/install.html dist/picpak.html dist/SHA256SUMS --re
 Then nobody has to download a file: the pages open from an address. They are the same two files.
 
 - **Which folder:** Settings → Pages → Source "Deploy from a branch" → branch `release`, folder `/ (root)` → Save; tick "Enforce HTTPS" (browsers let a page speak to a USB device only with https). The branch `release` moves with each
-  release and never in between, so nobody gets half-finished work: `git push origin v1.4.0^{commit}:refs/heads/release`. The empty file `.nojekyll` tells GitHub to hand out the files as they are.
+  release and never in between, so nobody gets half-finished work: `git -C ~/shoebox-1.4.0 push origin v1.4.0^{commit}:refs/heads/release`. The empty file `.nojekyll` tells GitHub to hand out the files as they are.
 - **What the address looks like:** `https://ACCOUNT.github.io/REPOSITORY/web/install.html`, and `picpak.html` beside it. Write the first one under "About" → Website, at the top right of the project's page: README.md sends people there.
 - **The pages still make no requests:** what forbids it (the Content Security Policy) is written in the files themselves. `tests/all.sh` opens both from a web server and counts: one request, for the page itself. To see it on the real
   address: F12 → Network → reload → exactly one line. GitHub sees that somebody has opened the page, as every web server does; photos and copies of a frame stay on the computer.
@@ -77,5 +76,5 @@ Then nobody has to download a file: the pages open from an address. They are the
 ## 5. Afterwards
 - In a private window: open README.md on GitHub and follow its links; download both files, and compare: `sha256sum -c SHA256SUMS`.
 - With Pages, after some ten minutes: `curl -s https://ACCOUNT.github.io/REPOSITORY/web/install.html | sha256sum` is the first line of `SHA256SUMS`.
-- If something is wrong with a release: mark it as a pre-release at once (then "latest" points to the one before), set the branch `release` back to the version before (`git push --force origin vNUMBER^{commit}:refs/heads/release`), and make a new one with
+- If something is wrong with a release: mark it as a pre-release at once (then "latest" points to the one before), set the branch `release` back to the version before (`git -C ~/shoebox-1.4.0 push --force origin vNUMBER^{commit}:refs/heads/release`), and make a new one with
   a new number. A file that was released is never replaced.
