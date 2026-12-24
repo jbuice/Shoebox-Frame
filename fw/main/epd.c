@@ -47,7 +47,11 @@ void epd_start(void)
 {
     esp_reset_reason_t r = esp_reset_reason();
     if (!KEPT_OK(K, PANEL_MAGIC)) memset(&K, 0, sizeof K);
-    if (epd_asleep() && (r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT || r == ESP_RST_UNKNOWN)) K.state = PANEL_AWAKE;      // it had no supply either, for a moment
+    const bool supply = r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT || r == ESP_RST_UNKNOWN;          // it had none either, for a moment
+    // Or the frame has been in the loader of the chip: there the page holds the panel in its reset, and that wakes it up. What ends such a visit is the page or the watchdog that it has set.
+    // (Not where that is the alarm clock: then each minute would begin with the panel)
+    const bool loader = r == ESP_RST_USB || (r == ESP_RST_WDT && !sleep_was_last_resort());
+    if (epd_asleep() && (supply || loader)) K.state = PANEL_AWAKE;
     if (K.state == PANEL_RESTING && r != ESP_RST_USB) K.mute = 1;
     if (epd_asleep()) return;                    // a reset would only wake it up
     note(PANEL_AWAKE);

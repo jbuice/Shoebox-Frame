@@ -29,11 +29,13 @@ void app_main(void);
 static void wrong(const char *what) { if (!*W->error) snprintf(W->error, sizeof W->error, "%s (%.1f s after the beginning, %.3f s after the start)", what, W->now / 1e6, (W->now - W->boot) / 1e6); }
 static void end_of_start(int end) __attribute__((noreturn));
 static void panel_until(uint64_t t);
+static void panel_reset(int level);
 static int64_t ahead(void) { return (int64_t)(W->now - W->boot) * W->ppm / 1000000; }      // the slow clock of the crystal, in this start
 static uint64_t light_from;              // in light sleep since then, 0 = not
 static void end_of_start(int end)
 {
     panel_until(W->now);
+    if (end == END_RESET && W->visit) { panel_reset(0); panel_reset(1); }
     int64_t a = ahead(); W->power -= (uint64_t)a; if (end == END_SLEEP || end == END_RESTART) W->clock -= a;      // it stays ahead. Then ESP-IDF puts the system clock right, after a crash it cannot
     memcpy(W->rtc_data, __start_rtc_data, (size_t)(__stop_rtc_data - __start_rtc_data));
     memcpy(W->rtc_noinit, __start_rtc_noinit, (size_t)(__stop_rtc_noinit - __start_rtc_noinit));
@@ -547,7 +549,7 @@ esp_err_t gpio_reset_pin(int pin) { is_out[pin] = false; return ESP_OK; }
 esp_err_t gpio_set_direction(int pin, gpio_mode_t m) { is_out[pin] = m >= GPIO_MODE_OUTPUT; return ESP_OK; }
 esp_err_t gpio_set_level(int pin, uint32_t level)
 {
-    if (pin == PIN_EPD_RST && level && is_out[pin] && !W->panel.reset && W->now >= W->dip_from && W->now < W->dip_to) { burn(3000); end_of_start(W->dip == 3 ? END_CRASH : END_DIP); }
+    if (pin == PIN_EPD_RST && level && is_out[pin] && !W->panel.reset && W->now >= W->dip_from && W->now < W->dip_to) { burn(3000); W->dips = W->dips > 9 ? W->dips / 10 : W->dip; end_of_start(W->dips % 10 == 4 ? END_CUT : W->dips % 10 == 3 ? END_CRASH : END_DIP); }
     out[pin] = level != 0; if (pin == PIN_EPD_DC) W->panel.dc = level; if (pin == PIN_EPD_RST && is_out[pin]) panel_reset((int)level);
     return ESP_OK;
 }
@@ -832,11 +834,11 @@ void run(uint64_t until)
         case END_RESTART: W->reason = ESP_RST_SW; break;
         case END_WATCHDOG: W->reason = ESP_RST_TASK_WDT; break;
         case END_LIMIT: limit_reached(); break;
-        case END_RESET: W->reason = ESP_RST_USB; break;
+        case END_RESET: W->reason = ESP_RST_USB; W->now += W->visit; if (W->visit && W->left) limit_reached(); break;
         case END_OTHER: return;
         case END_GO_BACK: W->now = until; return;             // the version before is back: not this story's any more
         case END_CUT: power_on(); break;
-        case END_DIP: W->reason = ESP_RST_BROWNOUT; if (W->dip == 2) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); break;
+        case END_DIP: W->reason = ESP_RST_BROWNOUT; if (W->dips % 10 == 2) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); break;
         default: W->reason = ESP_RST_PANIC;
         }
     }

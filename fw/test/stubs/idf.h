@@ -50,7 +50,7 @@ const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *
 esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_desc_t *d);
 int esp_app_get_elf_sha256(char *dst, size_t size);
 uint32_t esp_random(void);
-typedef enum { ESP_RST_POWERON = 1, ESP_RST_SW = 3, ESP_RST_PANIC, ESP_RST_INT_WDT, ESP_RST_TASK_WDT, ESP_RST_WDT, ESP_RST_DEEPSLEEP, ESP_RST_BROWNOUT, ESP_RST_USB = 11, ESP_RST_CPU_LOCKUP = 15 } esp_reset_reason_t;
+typedef enum { ESP_RST_UNKNOWN, ESP_RST_POWERON, ESP_RST_SW = 3, ESP_RST_PANIC, ESP_RST_INT_WDT, ESP_RST_TASK_WDT, ESP_RST_WDT, ESP_RST_DEEPSLEEP, ESP_RST_BROWNOUT, ESP_RST_USB = 11, ESP_RST_CPU_LOCKUP = 15 } esp_reset_reason_t;
 esp_reset_reason_t esp_reset_reason(void);
 void esp_restart(void) __attribute__((noreturn));
 uint32_t esp_get_minimum_free_heap_size(void);

@@ -352,7 +352,7 @@ static void go_to_sleep(bool over)
     }
     esp_task_wdt_reset();
     if (!guard_remembers()) epd_leave_alone(true);
-    epd_rest();                                  // before anything is counted: if this restarts the chip, the retry is still the same one
+    if (epd_rest()) guard_rested();              // before anything is counted: if this restarts the chip, the retry is still the same one
     if (!over && !input_idle()) return;          // a panel that does not answer has taken two seconds for that
     const st_glass_t *g = &g_store.glass;
     unfinished_t u = { .unread = settings_photos() != PHOTOS_IN_USE || !store_works(), .screen = show_wants(&s_show) || P.planned, .failed = g->draw != DRAW_IDLE,
@@ -404,8 +404,8 @@ void app_main(void)
 {
     sleep_watch(bench_limit(AWAKE_END_MS));      // first of all: whatever happens from here on, this waking period has an end
     esp_task_wdt_add(NULL);                      // ... and nothing keeps the chip busy for more than 15 seconds without ending this start
-    epd_start();
     sleep_init();
+    epd_start();
     guard_early();
     bool planned = plan_recall();
     // It does not work at all. A computer might repair it, so with one it gets more tries; but not if there was no word from it for as long as the last watchdog waits

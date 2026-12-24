@@ -145,11 +145,14 @@ static void crash(int part)
 // The battery is so weak that the supply breaks down whenever the panel is let out of its reset, and every way to sleep leads through that. Then it is charged
 static void dip(int part)
 {
-    static const char *const WHAT[] = { "a brown-out", "a brown-out that also clears the memory", "a crash" };
-    begin(3, "interval=3600"); W->dip = part + 1; W->dip_from = ALONE + 1800 * SEC; W->dip_to = 2 * DAY; press(DAY, 200000); press(2 * DAY + HOUR, 200000); run(4 * DAY); sound();
-    sum_t a = sum(ALONE, DAY), b = sum(DAY, 2 * DAY), c = sum(3 * DAY, 4 * DAY); char t[80]; snprintf(t, sizeof t, "%s whenever the panel is started: first day", WHAT[part]);
+    static const struct { int dip; const char *what; } P[] = { { 1, "a brown-out" }, { 2, "a brown-out, the memory is lost" }, { 3, "a crash" }, { 4, "no supply at all: a power-on" }, { 42, "2 and 4 in turn" }, { 41, "1 and 4 in turn" }, { 34, "4 and 3 in turn" },
+        { 4211, "1, 1, 2 and 4 in turn" }, { 4, "4, no automatic change" }, { 41, "1 and 4, no automatic change" } };
+    const bool off = part > 7;
+    begin(3, off ? "interval=0" : "interval=3600"); W->dip = P[part].dip; W->dip_from = ALONE + 1800 * SEC; W->dip_to = 2 * DAY; if (off) W->cut_at = ALONE + HOUR; press(DAY, 200000); press(2 * DAY + HOUR, 200000); run(4 * DAY); sound();
+    sum_t a = sum(ALONE, DAY), b = sum(DAY, 2 * DAY), c = sum(3 * DAY, 4 * DAY); char t[80]; snprintf(t, sizeof t, "the panel starts: %s; the first day", P[part].what);
     report(t, a); report("... a press, the second day", b); report("... charged, a press, the second day after it", c);
     EXPECT(a.starts < 30 && b.starts < 30 && a.awake < 300 && b.awake < 300, "%d and %d starts, awake for %.0f and %.0f s", a.starts, b.starts, a.awake, b.awake);
+    if (off) { EXPECT(pictures(2 * DAY, 4 * DAY) == 1, "%d pictures after a press", pictures(2 * DAY, 4 * DAY)); return; }
     EXPECT(pictures(3 * DAY, 4 * DAY) >= 23, "%d pictures on the second day after it", pictures(3 * DAY, 4 * DAY)); rounds_complete(3 * DAY, 3);
 }
 // The settings cannot be read for twelve hours. The change that was planned before stays planned, and nobody plans another one: there are no usual settings that would count instead. The button works all the
@@ -813,7 +816,7 @@ static void update(int part)
 }
 
 static const story_t STORY[] = {
-    TOLD(rotation, 2), TOLD(hang, 3), TOLD(timer, 2), TOLD(deaf, 2), TOLD(unknown, 2), TOLD(crash, 15), TOLD(dip, 3), TOLD(erase, 4),
+    TOLD(rotation, 2), TOLD(hang, 3), TOLD(timer, 2), TOLD(deaf, 2), TOLD(unknown, 2), TOLD(crash, 15), TOLD(dip, 10), TOLD(erase, 4),
     TOLD(worn, 32), TOLD(impatient, 4), TOLD(lowbatt, 3), TOLD(fidget, 6), TOLD(chatter, 3), TOLD(unseen, 2), TOLD(daily, 14), TOLD(days, 7), TOLD(misread, 4),
     TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 6),
     TOLD(undecided, 2), TOLD(update, 4), TOLD(ticket, 1), TOLD(late, 5), TOLD(doubt, 24), TOLD(sensor, 1), TOLD(calm, 1), TOLD(months, 4), TOLD(opening, 2) };
