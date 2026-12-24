@@ -8,7 +8,7 @@ addresses, copies and interruptions.
 
 ## The copy
 Every frame needs the copy (16 MiB, `picpak-original-<address>-<checksum>.bin`) that was saved from **that** frame right before Shoebox came onto it the last time. Usually there is just one. But whoever goes back and installs again some
-day gets a new copy, because the original software has changed its own memory in the meantime, and from then on only the new one counts. The page saves each copy twice: the second file has the same content, and `-second` at the end of its name.
+day gets a new copy, because the original software has changed its own memory in the meantime, and from then on the new one counts. Keep the older one all the same: if the new one is lost it will do for going back (see below). The page saves each copy twice: the second file has the same content, and `-second` at the end of its name.
 
 Page and command line use the same code (`web/src/installer.js`). It takes a file for such a copy only if
 - it has the right length, a complete start program and the original partition table,
