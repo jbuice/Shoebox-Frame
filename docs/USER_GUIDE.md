@@ -41,6 +41,8 @@ Click a photo in the list.
 - **"Wide"** or **"Upright"**: how the frame will stand. **"↻ Turn"** turns the photo.
 - **"Whole photo"** shows everything, with a border in the colour you choose. **"Fill the frame"** goes back to the crop.
 - The sliders make it brighter, stronger or more colourful. Photos with bright light and clear colours look best.
+- A photo that is on the frame already does not change there. If you send it again with another crop or other colours, the frame has both: delete the old
+  one on the page "On the frame".
 
 ## The button
 

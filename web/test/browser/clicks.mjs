@@ -63,6 +63,10 @@ const TESTS = {
     const f = frameOf(A), t = await on([f]); f.app.room = 1; await t.connect(); await t.add('one'); f.app.lose = (q, when) => when === 'out' && q.type === END; await t.page.click('#send'); await t.page.waitForSelector('#queue .state.bad', { timeout: 60000 }); check(f.app.photos.length === 1, 'stored, but every answer was lost: ' + await t.text('#queue .state'));
     f.app.lose = () => false; await t.page.waitForSelector('#send:not([disabled])'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok', { timeout: 20000 }).catch(() => {}); check(f.app.photos.length === 1 && await t.page.isVisible('#queue .state.ok'), `sent again by hand on the full frame: once on the frame (${f.app.photos.length}), and the page knows it: ` + await t.notice());
   },
+  async 'a folder that is dropped onto the page is no photo, and the card says so in our words'(on) {
+    const t = await on([]), c = await t.page.context().newCDPSession(t.page), data = { items: [], files: [import.meta.dirname], dragOperationsMask: 1 }; for (const type of ['dragEnter', 'dragOver', 'drop']) await c.send('Input.dispatchDragEvent', { type, x: 640, y: 300, data });
+    await t.page.waitForSelector('#queue .state.bad'); const [{ text }] = await t.cards(); check(/^This cannot be read\. If it is a folder, open it and add the photos in it\./.test(text), text);
+  },
   async 'R7 photos dropped twenty times at once are opened one after another'(on) {
     const t = await on([]); const r = await t.page.evaluate(async () => {
       let now = 0, peak = 0, big = 0; const real = window.createImageBitmap; window.createImageBitmap = async (...a) => { const file = a[0] instanceof Blob && a[1]; if (!file) return real(...a); big++; peak = Math.max(peak, ++now); try { const b = await real(...a); await new Promise(r => setTimeout(r, 20)); return b; } finally { now--; } };
