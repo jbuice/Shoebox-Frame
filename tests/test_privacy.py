@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """tools/privacy_check.py finds each thing that must not be in the project, when it is put into a small project of its own; it lets pass what is made up; it never
 repeats what it has found. And tools/mask.py takes all of that out of a log. Everything that looks real here is made by chance while the test runs: nothing of this file could be found by the check itself."""
-import base64, os, random, re, shutil, struct, subprocess, sys, tempfile
+import base64, os, random, re, shutil, socket, struct, subprocess, sys, tempfile
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools")
 rnd = random.Random(); seed = rnd.randrange(1 << 30); rnd.seed(seed)
 tmp = tempfile.mkdtemp(prefix="picpak-privacy-"); n = 0
@@ -49,6 +49,7 @@ OFFENDERS = {                                                                   
     "a frame's address, cut off": ("docs/log.txt", "opened %s" % ":".join(frame[:4]), "address of a frame"),
     "an e-mail address": ("docs/a.md", "ask %s\n" % person, "e-mail address"),
     "a home folder": ("docs/log.txt", "wrote %s\n" % home, "home folder"),
+    "a home folder in another name": ("docs/log.txt", "kept in /tmp/work/-ho" + "me-somebody%d-projects/x\n" % seed, "home folder"),
     "a home folder of Windows": ("docs/log.txt", "wrote C:\\Us" + "ers\\somebody%d\\x\n" % seed, "home folder"),
     "the name of a frame": ("docs/log.txt", "status" + ": %s · battery 71 %%\n" % name, "name of a frame"),
     "its name in an answer": ("docs/log.txt", '{"zone":[60],"na' + 'me":"%s","interval":3600}\n' % name, "name of a frame"),
@@ -94,12 +95,16 @@ try:
         for s in secrets: assert s.lower() not in out.lower(), "%s: the check repeats it\n%s" % (what, out)
     print("%d things that must not be there: each is found, none is repeated" % len(OFFENDERS))
 
-    log = [w for w in OFFENDERS if re.match("an address$|an address with -|a frame's address in one|a home folder$|the name of|its name|a title", w)]; assert len(log) == 11, log       # what mask.py promises
+    log = [w for w in OFFENDERS if re.match("an address$|an address with -|a frame's address in one|a home folder($| in)|the name of|its name|a title", w)]; assert len(log) == 12, log       # what mask.py promises
     for what in log:
         r = subprocess.run([sys.executable, TOOLS + "/mask.py"], input="frame %s\n" % ":".join(frame) + OFFENDERS[what][1], capture_output=True, text=True); assert r.returncode == 0, r.stderr
         code, out = check(project({"docs/log.txt": r.stdout})); assert code == 0, "%s: still there after mask.py: %s\n%s" % (what, r.stdout, out)
         for s in secrets: assert s.lower() not in r.stdout.lower(), what
-    print("%d of them can get into a log: mask.py takes each of them out" % len(log))
+    here = {"LOGNAME": "somebody%d" % seed}; text = "%s@x:~$ ls\nfor %s on %s, someone\n" % (here["LOGNAME"], here["LOGNAME"].upper(), socket.gethostname())
+    code, out = check(project({"docs/log.txt": text}), env=here); assert code == 1 and "docs/log.txt:1: the name of this account" in out and "docs/log.txt:2: the name of this account" in out, out
+    r = subprocess.run([sys.executable, TOOLS + "/mask.py"], input=text, capture_output=True, text=True, env={**os.environ, **here}); assert r.stdout.startswith("user@x:~$ ls\nfor user on ") and r.stdout.endswith(", someone\n"), r.stderr
+    code, out = check(project({"docs/log.txt": r.stdout}), env=here); assert code == 0, "the names of this account and this computer are still there after mask.py\n" + out
+    print("%d of them can get into a log, and the names of the account and the computer: mask.py takes each of them out" % len(log))
 
     bad = OFFENDERS["an address"][1]; listed = tmp + "/listed/tools"; os.makedirs(listed); shutil.copy(TOOLS + "/privacy_check.py", listed)
     d = project({f: bad for f in ("SECRET.md", "OWN9_NOTES.md", "docs/NEEDS.md")}); code, out = check(d, tool=listed + "/privacy_check.py"); assert code == 1 and "3 of them" in out, "without a list there are no exceptions: " + out
