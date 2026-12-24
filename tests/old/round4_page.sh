@@ -5,7 +5,7 @@ page4() {
   local f n words i=0 list=()
   one() { into "$T/$1.a" env PAGE="$T/r3/web/picpak.html" timeout 240 node "web/test/browser/$2.mjs" "$3"; into "$T/$1.b" timeout 240 node "web/test/browser/$2.mjs" "$3"; }
   while IFS='|' read -r f n words; do i=$((i + 1)); list+=("$n|$words"); job one p$i "$f" "$n"; done <<'E'
-update|Q4 a frame that draws, or does not say that it has finished, is not reset|FAIL .*its answers get lost: it is not reset while it draws \(reset 1 times\)
+update|Q4 a frame that draws, or does not say that it has finished, is not reset|FAIL .*, (its answers get lost|it says nothing at all|it goes on drawing): it is not reset while it draws \(reset 1 times\)
 update|Q4 a drawing that begins right after an idle answer|FAIL .*its button is pressed after answer 1: it is not reset while it draws
 update|Q4 an answer that comes late is an old one|FAIL .*answer 1 takes 1.4 s, and its button is pressed meanwhile: it is not reset while it draws
 doubt|Q9 nobody has heard that a photo arrived, then the same picture is sent upright|FAIL the first answer got lost: the upright one is called "✓ Sent to the frame"\. On the frame, by the side that is up: 0
