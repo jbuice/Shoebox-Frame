@@ -1,0 +1,96 @@
+   0.0 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 04:55 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0-bench1, build f04c7196d, runs from ota_1, BENCH PROGRAM
+   0.0 that is fw/build-bench/picpak_family.bin, SHA-256 51260fd9e0e80be843931e9ef79afcd127aaa04e861df07dc7b3098fdc995656
+   0.0 == failures
+   0.7 ok   MAC is the test unit
+   0.7 ok   photo memory and settings in order, version confirmed
+   9.0 ok   one failed read while mounting (number 1, 2, 17, 18, 19, 200): tried again, all photos there
+  10.5 {'store': 'error', 'photos': 0, 'pending': 0, 'shown': 0, 'busy': False}
+  10.5 ok   every read fails for 9 s: the frame says that the photo memory cannot be read
+  10.5 ok   list (no empty list instead) refused (photo memory: photo memory cannot be read)
+  10.5 ok   upload refused (photo memory: photo memory cannot be read)
+  10.5 ok   delete refused (photo memory: photo memory cannot be read)
+  10.5 ok   reorder refused (photo memory: photo memory cannot be read)
+  10.5 ok   next refused (photo memory: photo memory cannot be read)
+  19.5 ok   it came back by itself after 9 s
+  19.7 ok   all photos, their order and their data are unchanged
+  19.7 ok   settings that cannot be stored (no false "Saved") refused (flash error: settings could not be saved)
+  19.7 ok   the old settings stay in force, and nobody is told to give them up
+  19.8 ok   works again
+  21.3 panel in sleep: {'reacts_awake': True, 'reacts_asleep': False}
+  21.3 ok   the panel obeys a command when awake and ignores the same command in its sleep
+  21.3 spare pins: {"gpio0": {"pull_up": 1, "pull_down": 0, "adc_raw": 360}, "gpio1": {"pull_up": 1, "pull_down": 0, "adc_raw": 492}, "gpio5": {"pull_up": 0, "pull_down": 0, "adc_raw": -1}, "usb_line_held": true}
+  40.8 ok   short press while connected: next photo
+  78.4 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+  78.4 == doubts
+  78.5 ok   MAC is the test unit
+  78.5 ok   photo memory and settings in order, version confirmed
+ 116.7 ok   the panel reports a failed refresh: what is on the screen counts as unknown, and the photo is still to be drawn
+ 140.3 ok   drawn at the next try, 42 s later
+ 200.3 ok   the panel never answers: after 60 s the frame still answers and does not call the photo shown
+ 217.3 ok   it switched the panel off and started again 77 s after the request
+ 235.5 ok   then the photo was drawn
+ 288.2 ok   12 restarts while the list of photos was written: afterwards the old order (5 times) or the new one (7), every photo whole
+ 288.8 ok   a new order that could not be written refused (flash error: flash error)
+ 289.0 ok   the memory is looked at again by itself, everything is there
+ 294.8 ok   restart in the middle of erasing a deleted photo
+ 294.9 ok   it went on erasing by itself; the photo stays deleted, the others are whole
+ 296.5 ok   settings cannot be read for 9 s after the start: the frame says so
+ 296.5 ok   changing settings nobody could read refused (flash error: settings could not be saved)
+ 305.3 ok   read again by itself: the owner's settings, not the usual ones
+ 306.8 ok   the state of this version cannot be found out: it is not called confirmed
+ 306.8 ok   deleting a photo meanwhile refused (wrong state: still starting, try again in a few seconds)
+ 310.6 ok   confirmed when the records could be read
+ 348.2 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 348.2 == gate
+ 348.2 ok   MAC is the test unit
+ 348.2 ok   photo memory and settings in order, version confirmed
+ 369.2 ok   for 8 s the frame cannot find out whether its version is on trial
+ 369.2 ok   resetting the settings refused (wrong state: still starting, try again in a few seconds)
+ 369.2 ok   another setting refused (wrong state: still starting, try again in a few seconds)
+ 369.2 ok   another time zone refused (wrong state: still starting, try again in a few seconds)
+ 369.2 ok   an upload refused (wrong state: still starting, try again in a few seconds)
+ 369.2 ok   deleting a photo refused (wrong state: still starting, try again in a few seconds)
+ 369.2 ok   a new order refused (wrong state: still starting, try again in a few seconds)
+ 369.2 ok   deleting everything refused (wrong state: still starting, try again in a few seconds)
+ 369.2 ok   the next photo refused (wrong state: still starting, try again in a few seconds)
+ 369.2 ok   all of that before it knew, and nothing was written or drawn
+ 375.9 ok   confirmed when the records could be read: photos and settings as before
+ 377.2 ok   and after a restart
+ 415.0 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 415.0 == miss
+ 415.0 ok   MAC is the test unit
+ 415.0 ok   photo memory and settings in order, version confirmed
+ 415.0 ok   frame is empty
+ 434.5 ok   photo 1 of 3
+ 453.3 ok   photo 2 of 3
+ 472.2 ok   two bad reads of the third one, the reviewer's case: it is drawn all the same
+ 491.1 ok   next round
+ 509.9 ok   next round
+ 511.9 ok   four bad reads: nothing else is drawn in its place, and it is still to come
+ 588.5 ok   it is drawn by itself when it can be read
+ 607.2 ok   next round
+ 626.0 ok   next round
+ 636.1 ok   the same on battery: nothing drawn, asleep after 0.2 s
+ 651.3 ok   drawn in the next waking period, before any other photo came again
+ 671.0 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 671.0 == arming
+ 671.0 ok   MAC is the test unit
+ 671.0 ok   photo memory and settings in order, version confirmed
+ 701.5 ok   2 waking periods as on battery: [[2, 18744, 1, 0], [0, 182, 0, 1]]
+ 701.5 ok   cannot be switched on: the timer, once: 1 restart, then asleep: [('timer', 18744, 1, False), ('reset', 182, 0, True)]
+ 719.9 ok   back to normal
+ 750.0 ok   2 waking periods as on battery: [[2, 18697, 1, 0], [0, 182, 0, 1]]
+ 750.0 ok   cannot be switched on: the timer, for good: 1 restart, then asleep: [('timer', 18697, 1, False), ('reset', 182, 0, True)]
+ 768.4 ok   back to normal
+ 798.4 ok   2 waking periods as on battery: [[2, 18746, 1, 0], [0, 180, 0, 1]]
+ 798.4 ok   cannot be switched on: the button, once: 1 restart, then asleep: [('timer', 18746, 1, False), ('reset', 180, 0, True)]
+ 816.8 ok   back to normal
+ 846.8 ok   2 waking periods as on battery: [[2, 18699, 1, 0], [0, 182, 0, 1]]
+ 846.8 ok   cannot be switched on: the button, for good: 1 restart, then asleep: [('timer', 18699, 1, False), ('reset', 182, 0, True)]
+ 865.2 ok   back to normal
+ 895.2 ok   5 waking periods as on battery: [[2, 18704, 1, 0], [0, 153, 0, 0], [0, 153, 0, 0], [0, 153, 0, 0], [0, 8149, 0, 1]]
+ 895.2 ok   cannot be switched on: both, for good: 4 restarts, then asleep in safe mode: [('timer', 18704, 1, False), ('reset', 153, 0, False), ('reset', 153, 0, False), ('reset', 153, 0, False), ('reset', 8149, 0, True)]
+ 914.4 ok   back to normal
+ 933.9 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: failures doubts gate miss arming

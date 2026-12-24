@@ -1,0 +1,93 @@
+   0.0 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 04:38 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0, build 2fb687f68, runs from ota_0
+   0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 15de023385a25196e2c8f0cee20c8bc7ba56dd173dc32771c4ed7b6d215a6ed2
+   0.0 == release
+   0.0 ok   MAC is the test unit
+   0.0 ok   photo memory and settings in order, version confirmed
+   0.0 ok   not a bench program
+   0.0 ok   all 28 test commands with the right token: unknown command, and the frame runs on
+   0.1 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+   0.1 == storage
+   0.1 ok   MAC is the test unit
+   0.1 ok   photo memory and settings in order, version confirmed
+   0.6 ok   delete everything without the token refused (bad request: confirmation missing)
+   0.9 ok   delete everything empties the frame (0.3 s)
+  26.9 12 uploads in 26.0 s
+  27.6 ok   all read back byte for byte
+  27.6 ok   list: title, date, orientation, CRC
+  27.6 ok   reorder
+  27.9 ok   END repeated three times: the same photo each time
+  28.0 ok   the whole upload repeated: still stored only once
+  28.0 ok   wrong size refused (bad request: bad upload header)
+  28.0 ok   bad orientation refused (bad request: bad upload header)
+  28.0 ok   title length beyond the packet refused (bad request: bad upload header)
+  28.0 ok   gap in the upload refused (bad request: block out of place)
+  28.0 ok   commit of a half upload refused (wrong state: upload incomplete)
+  28.0 ok   write past the end refused (bad request: block out of place)
+  28.0 ok   upload with a wrong CRC refused (data check failed: picture arrived damaged)
+  28.0 ok   read of a missing photo refused (not found: no such photo)
+  28.0 ok   read past the end refused (bad request: bad argument)
+  28.0 ok   unknown command refused (unknown command: unknown command)
+  28.0 ok   test command without the token refused (unknown command: unknown command)
+  29.2 ok   still answers after garbage
+  29.3 ok   all five settings stored
+  30.6 ok   settings survive a restart
+  31.2 ok   photos and order survive a restart, all 13 byte for byte
+  31.2 ok   END repeated after a restart: still the same photo
+  35.6 ok   delete; the other photos untouched
+  35.6 info {'heap': 213160, 'bad_frames': 0, 'crashes': 0, 'erasing': 0}
+  36.1 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+  36.1 == schedule
+  36.1 ok   MAC is the test unit
+  36.1 ok   photo memory and settings in order, version confirmed
+  36.1 ok   interval '7' refused (bad request: unknown setting or value)
+  36.1 ok   interval '300' refused (bad request: unknown setting or value)
+  36.1 ok   interval '1800' refused (bad request: unknown setting or value)
+  36.1 ok   interval '10800' refused (bad request: unknown setting or value)
+  36.1 ok   interval '43200' refused (bad request: unknown setting or value)
+  36.1 ok   interval '172800' refused (bad request: unknown setting or value)
+  36.1 ok   interval '-3600' refused (bad request: unknown setting or value)
+  36.1 ok   interval '3600x' refused (bad request: unknown setting or value)
+  36.1 ok   interval '' refused (bad request: unknown setting or value)
+  36.1 ok   daily_at '1440' refused (bad request: unknown setting or value)
+  36.1 ok   daily_at '-1' refused (bad request: unknown setting or value)
+  36.1 ok   daily_at '8:00' refused (bad request: unknown setting or value)
+  37.4 ok   interval 0 stored and kept over a restart
+  38.7 ok   interval 3600 stored and kept over a restart
+  40.0 ok   interval 7200 stored and kept over a restart
+  41.2 ok   interval 14400 stored and kept over a restart
+  42.5 ok   interval 21600 stored and kept over a restart
+  43.8 ok   interval 86400 stored and kept over a restart
+  43.8 ok   time in 1970 refused (bad request: bad time)
+  43.8 ok   impossible time zone refused (bad request: bad time)
+  43.8 ok   nine clock changes refused (bad request: bad time)
+  43.9 ok   daily at 08:00, told it is 07:58:20: next change in 99 s
+  43.9 ok   daily at 07:57: tomorrow (86319 s)
+  44.0 ok   daylight saving change in between is taken into account (82719 s)
+  44.1 ok   the same with four changes stored: the right one counts (82719 s)
+  45.3 ok   clock changes and plan survive a restart (82718 s)
+  45.3 clock was off by 1909131 s (set to the real time again)
+  64.4 ok   choosing a photo does not move the plan (3599 -> 3581)
+  83.3 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+  83.3 == panel
+  83.3 ok   MAC is the test unit
+  83.3 ok   photo memory and settings in order, version confirmed
+  84.9 ok   refresh running, USB still answers
+  85.2 ok   upload during a refresh (0.27 s)
+  85.4 ok   restart during a refresh refused (wrong state: picture change in progress)
+ 102.6 {'ever': True, 'ok': True, 'count': 3, 'power_on_ms': 109, 'refresh_ms': 17888, 'total_ms': 18464, 'rev': '000000'} {'panel': True, 'imu': True, 'imu_id': 106, 'wake': True}
+ 102.6 ok   bars shown
+ 102.6 ok   panel confirmed that it switched its power off
+ 102.6 ok   motion sensor (id 0x6a) read back as switched off
+ 103.1 ok   same photo is not drawn again
+ 121.9 ok   next
+ 141.3 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 141.3 == offscreen
+ 141.4 ok   MAC is the test unit
+ 141.4 ok   photo memory and settings in order, version confirmed
+ 180.0 ok   photo deleted while shown: the next one is drawn in its place
+ 182.3 ok   photo deleted while it is being drawn: INFO says that a deleted photo is on the screen
+ 183.9 ok   hard reset at that moment
+ 201.4 ok   after the start the frame replaces it by itself (one refresh since the reset)
+ 220.5 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: release storage schedule panel offscreen

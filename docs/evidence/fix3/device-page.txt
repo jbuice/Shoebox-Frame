@@ -1,0 +1,25 @@
+   0.0 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 04:42 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0, build 2fb687f68, runs from ota_0
+   0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 15de023385a25196e2c8f0cee20c8bc7ba56dd173dc32771c4ed7b6d215a6ed2
+   0.0 == page
+   0.0 ok   MAC is the test unit
+   0.0 ok   photo memory and settings in order, version confirmed
+   0.0 page SHA-256 32928d9f1bcd914d648942a71d47f34472fd01005e57fc9b058bb7d4373a193d 2026-12-24T04:42:25.657Z
+   0.4 status: Frame · battery 90 % · 0 photos
+   3.9 ok   three photos sent: 
+   4.2 status: Frame · battery 90 % · 3 photos
+   5.8 ok   photo 1 read back from the frame is the preview, all 120000 pixels
+   5.9 ok   photo 2 read back from the frame is the preview, all 120000 pixels
+   5.9 ok   photo 3 read back from the frame is the preview, all 120000 pixels
+   5.9 ok   the 3 × 30,000 packed bytes read from the flash are the bytes that were sent
+   5.9 ok   the first new photo is on its way to the screen
+   6.1 ok   order changed
+  30.2 ok   settings saved: Next change: Thursday 06:43 AM.
+  30.4 ok   daily at 18:30 by the clock of this computer: Next change: Thursday 06:30 PM.
+  32.4 ok   deleted again
+  32.4 ok   no network requests
+  32.4 ok   no script errors 
+PAGE WITH REAL FRAME: PASSED (photos)
+  32.8 ok   photos through the page
+  51.3 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: page

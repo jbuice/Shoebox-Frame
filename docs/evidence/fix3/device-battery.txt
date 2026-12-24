@@ -1,0 +1,75 @@
+   0.0 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 05:10 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0-bench1, build f04c7196d, runs from ota_1, BENCH PROGRAM
+   0.0 that is fw/build-bench/picpak_family.bin, SHA-256 51260fd9e0e80be843931e9ef79afcd127aaa04e861df07dc7b3098fdc995656
+   0.0 == wake
+   0.0 ok   MAC is the test unit
+   0.0 ok   photo memory and settings in order, version confirmed
+  29.1 ok   timer, picture changes: 1 refreshes, start 33 ms, awake 18743 ms, of it 17881 ms in light sleep, processor 895 ms
+  72.9 ok   button, next picture: 1 refreshes, start 33 ms, awake 19322 ms, of it 17882 ms in light sleep, processor 1473 ms
+  98.3 ok   reset, nothing to draw: 0 refreshes, start 0 ms, awake 121 ms, of it 0 ms in light sleep, processor 121 ms
+ 122.5 ok   timer, battery too low to draw: 0 refreshes, start 33 ms, awake 131 ms, of it 0 ms in light sleep, processor 164 ms
+ 147.7 ok   button, battery too low to draw: 0 refreshes, start 33 ms, awake 1291 ms, of it 0 ms in light sleep, processor 1324 ms
+ 195.0 ok   button held for 2 s, previous picture: 1 refreshes, start 33 ms, awake 20692 ms, of it 17887 ms in light sleep, processor 2838 ms
+ 210.7 ok   panel and motion sensor off, both wake-up sources accepted by the chip
+ 210.7 | start by | start ms | awake ms | light sleep ms | processor ms | refreshes |
+ 210.7 | timer, picture changes | 33 | 18743 | 17881 | 895 | 1 |
+ 210.7 | button, next picture | 33 | 19322 | 17882 | 1473 | 1 |
+ 210.7 | reset, nothing to draw | 0 | 121 | 0 | 121 | 0 |
+ 210.7 | timer, battery too low to draw | 33 | 131 | 0 | 164 | 0 |
+ 210.7 | button, battery too low to draw | 33 | 1291 | 0 | 1324 | 0 |
+ 210.7 | button held for 2 s, previous picture | 33 | 20692 | 17887 | 2838 | 1 |
+ 210.7 {'lines': 0, 'lines_driven': 2, 'check_us': 135, 'boot_ms': 33}
+ 210.7 ok   computer recognised on the data lines, and the look at them can tell the difference
+ 230.7 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 230.7 == cable
+ 230.7 ok   MAC is the test unit
+ 230.7 ok   photo memory and settings in order, version confirmed
+ 242.2 ok   the frame answers 9.9 s after the start, 0.9 s after the second press, while the picture is still being drawn
+ 255.9 ok   one picture has been drawn, not two
+ 293.5 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 293.5 == lowbatt
+ 293.5 ok   MAC is the test unit
+ 293.5 ok   photo memory and settings in order, version confirmed
+ 305.3 ok   3.20 V, timer: not drawn (awake 131 ms)
+ 331.4 ok   3.20 V, button held while starting (no measurement possible before its release): not drawn (awake 1967 ms)
+ 357.6 ok   measurement always fails, button: not drawn (awake 1869 ms)
+ 384.5 ok   measurement always fails, timer: not drawn (awake 710 ms)
+ 429.3 ok   measurement fails twice, then 4.00 V, timer: drawn (awake 18775 ms)
+ 474.4 ok   4.00 V, button held while the timer starts the frame: drawn (awake 20397 ms)
+ 488.6 ok   it waited for the release before measuring
+ 500.0 ok   low battery reported
+ 538.0 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 538.0 == stuck
+ 538.0 ok   MAC is the test unit
+ 538.0 ok   photo memory and settings in order, version confirmed
+ 590.2 [{'why': 'release', 'boot': 33, 'awake': 9, 'light': 0, 'draws': 0}, {'why': 'button', 'boot': 33, 'awake': 9917, 'light': 0, 'draws': 0}, {'why': 'timer', 'boot': 33, 'awake': 87559, 'light': 0, 'draws': 4}]
+ 590.2 ok   gave up after 9.9 s and slept, no picture drawn
+ 590.2 ok   the timer still woke it, 33 s after the start
+ 626.5 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 626.5 == crash
+ 626.5 ok   MAC is the test unit
+ 626.5 ok   photo memory and settings in order, version confirmed
+ 628.0 ok   crash 1 -> safe mode False
+ 629.5 ok   crash 2 -> safe mode False
+ 631.0 ok   crash 3 -> safe mode False
+ 632.6 ok   crash 4 -> safe mode True
+ 632.6 ok   photo commands in safe mode refused (safe mode: safe mode: only info and reboot)
+ 632.6 ok   in safe mode it still says that its version is confirmed, so the page can repair it with an update
+ 634.1 ok   restart command leaves safe mode
+ 650.6 ok   a hang is ended by the watchdog
+ 651.9 ok   any other kind of restart refused (bad request: bad reboot request)
+ 653.7 ok   ppflash info
+ 653.7 MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+ 653.7 ok   into the loader and back by USB signals only, as the page does
+ 653.8 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 653.8 == sleep
+ 653.8 ok   MAC is the test unit
+ 653.8 ok   photo memory and settings in order, version confirmed
+ 673.2 ok   asleep: USB device gone after 0.0 s
+ 718.5 ok   stays asleep although a computer is connected, until the timer (45 s) wakes it after 45.4 s
+ 736.9 {'lines': 0, 'lines_driven': 2, 'check_us': 135, 'boot_ms': 33, 'wakes': 1, 'arm_fails': 0, 'cal_sleep': 3599237, 'cal_cold': 3585216, 'fix_ms': -175, 'log': [['reset', 0, 20522, 0, 1]]}
+ 736.9 ok   timer changes the picture
+ 736.9 clock after sleep off by -1 s
+ 736.9 ok   clock kept through deep sleep
+ 756.4 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: wake cable lowbatt stuck crash sleep
