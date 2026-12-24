@@ -31,7 +31,7 @@ def tested():
 
 def run(frame, log, cmd):
     if frame not in ("none", "simulated", "real") or not cmd: sys.exit(__doc__)
-    clean = mask.Mask(); changed = [l.split(" ", 1)[1].strip() for l in git("status", "--porcelain", "--", "fw", "web", "tools", "tests").split("\n") if l]
+    clean = mask.Mask(); changed = [re.sub(r"^\s*\S+\s+", "", l) for l in git("status", "--porcelain", "--", "fw", "web", "tools", "tests").split("\n") if l]
     text = lambda s: clean(s.replace(ROOT + "/", "").replace(ROOT, "."))
     head = {"log": os.path.basename(log), "command": " ".join(map(shlex.quote, cmd)), "frame": frame, "commit": git("rev-parse", "--short=12", "HEAD") or "none",
             "not committed": ", ".join(changed) or "nothing", **tested()}
