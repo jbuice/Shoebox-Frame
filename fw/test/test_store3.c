@@ -583,41 +583,54 @@ static void part_none(void)
     puts("  no index: the photos of version 1.0 are listed by their headers, a deleted one is erased. If there has been an index: lost, with photos or without");
 }
 
-// The first start after version 1.0 or 1.1: only the headers say what is where, and just then those of one or two listed photos cannot be read, or are read wrong. The
-// photos must not be erased for that, nor written over, and a single one stays in the list. "Delete everything" of version 1.1 may still have been at work: then the remains
-// of what was deleted have to go nevertheless
+// The first start after version 1.0 or 1.1: only the headers say what is where, and just then those of one or two photos cannot be read, are read wrong, or look blank. The
+// photos must not be erased for that, nor written over, and a single one stays in the list if its header still shows that something is there. The last photo was stored after
+// the last change: no list knows it. "Delete everything" of version 1.1 may still have been at work: then the remains of what was deleted have to go nevertheless
 static void part_missing(void)
 {
     static const sim_fault_t WRONG[] = { { .at = 0, .n = 104, .error = true }, { .at = 0, .n = 104 }, { .at = 5, .n = 1, .bits = 1 }, { .at = 4, .n = 1, .bits = 1 } };      // (the last two are in the number)
-    enum { KINDS = sizeof WRONG / sizeof WRONG[0] };
-    long one = 0, two = 0, dropped = 0, erased = 0, remains = 0;
+    enum { BLANK = sizeof WRONG / sizeof WRONG[0], ZEROS, KINDS };
+    long one = 0, more = 0, dropped = 0, erased = 0, remains = 0;
     for (int version = 1; version <= 2; version++) for (int all = 0; all < version; all++) {
         old_frame(version, 20, true);
-        if (all) { old_record(2, 20, &L); o2.flags = 1; o2.crc = crc32_update(0, &o2, sizeof o2 - 4); memcpy(mem + 19 % 16 * ST_SECTOR, &o2, sizeof o2); }
+        list_t known = L;
+        known.n--;
+        old_write(version, 20, &known);
+        if (all) { o2.flags = 1; o2.crc = crc32_update(0, &o2, sizeof o2 - 4); memcpy(mem + 19 % 16 * ST_SECTOR, &o2, sizeof o2); }
         for (uint32_t i = 6; i < 8; i++) memcpy(mem + ST_INDEX_BYTES + i * ST_SLOT_BYTES, frame(70 + i), ST_FRAME_BYTES);         // one has no header, that of the other makes no sense
         for (int i = 0; i < 104; i++) mem[ST_INDEX_BYTES + 7 * ST_SLOT_BYTES + ST_HDR_OFF + i] = (uint8_t)rand();
         keep();
-        for (int a = 0; a < L.n; a++) for (int b = a; b < L.n; b++) for (int k = 0; k < KINDS; k++) {
+        // Not covered: the last one looks blank, so nothing at all says that it is there; or another one does while the last one cannot be read, and is taken for that other one
+        for (int a = 0; a < L.n; a++) for (int b = a; b < L.n; b++) for (int k = 0; k < (b == known.n ? BLANK : KINDS); k++) {
             int photo[2] = { a, b };
+            uint8_t was[2][104], *blank[2] = { NULL, NULL };
             back();
             for (int j = 0; j < 1 + (a != b); j++) {
-                sim_fault[j] = WRONG[(k + j * (1 + a)) % KINDS];
-                sim_fault[j].at += ST_INDEX_BYTES + (L.id[photo[j]] - 1) * ST_SLOT_BYTES + ST_HDR_OFF;
+                int kind = (k + j * (1 + a)) % (b == known.n ? BLANK : KINDS);
+                uint32_t at = ST_INDEX_BYTES + (L.id[photo[j]] - 1) * ST_SLOT_BYTES + ST_HDR_OFF;
+                if (kind == BLANK) memcpy(was[j], blank[j] = mem + at, 104);
+                if (kind >= BLANK) { memset(mem + at, kind == BLANK ? 0xFF : 0, 104); continue; }
+                sim_fault[j] = WRONG[kind];
+                sim_fault[j].at += at;
                 sim_fault[j].times = -1;
             }
             assert(!st_mount(&t, &FL));
             work_off(&t);
             memset(sim_fault, 0, sizeof sim_fault);
+            for (int j = 0; j < 2; j++) if (blank[j]) memcpy(blank[j], was[j], 104);
             assert(!st_mount(&t, &FL));
             work_off(&t);
-            while (t.count < 7) put(&t, 300 + t.next_id);     // and there is room for more
+            if (a == b && k < BLANK) {
+                remains += all && (traces(76) || traces(77));
+                one += a < known.n;
+                for (int i = 0; i < L.n && a < known.n; i++) if (st_index_of(&t, L.id[i]) != i) { dropped++; break; }
+            } else more++;
+            while (st_free(&t)) put(&t, 300 + t.next_id);     // the others are there for new photos
             for (int i = 0; i < L.n; i++) erased += !slot_holds((int)L.id[i] - 1, L.seed[i]);
-            for (int i = 0; i < L.n && a == b; i++) if (st_index_of(&t, L.id[i]) != i) { dropped++; break; }
-            if (a == b) { one++; remains += all && (traces(76) || traces(77)); } else two++;
         }
     }
-    printf("  the first start after version 1.0 or 1.1, and the header of one photo cannot be read or is wrong, %ld times: %ld times it is not in the list afterwards. %ld times two at once. "
-           "%ld of all these photos were erased, and %ld times something was left of a deleted one\n", one, dropped, two, erased, remains);
+    printf("  the first start after version 1.0 or 1.1, and the header of one photo cannot be read or is wrong, %ld times: %ld times it is not in the list afterwards. "
+           "%ld times two at once, or it looks blank or all 0. %ld of all these photos were erased, and %ld times something was left of a deleted one\n", one, dropped, more, erased, remains);
     assert(!dropped && !erased && !remains);
 }
 
@@ -879,6 +892,21 @@ static void part_drift(void)
         from_the_start();
         for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
         for (int i = 0; i < 12; i++, cured++) { damage(x, D_MIDDLE); starts(3); for (int k = 0; k < 9; k++) assert(!st_set_shuffle(&s, !s.shuffle)); }
+        assert(!s.bad);
+    }
+    for (int x = 0; x < 6; x++, cured++) {                    // nor has a pair lost anything that a filling had not got to when the power failed
+        from_the_start();
+        for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+        damage((s.index_sector + 4) % 16, D_ZERO);
+        assert(!st_mount(&s, &FL) && s.fill);
+        int first = (s.index_sector / 2 + 1) % 8;
+        budget = 3 * 4096;
+        assert(st_settle(&s) && dead);
+        budget = -1; dead = false;
+        forget();
+        starts(1);
+        damage(2 * ((first + 2 + x) % 8), D_ZERO);
+        starts(1);
         assert(!s.bad);
     }
     printf("  each index sector with a cell that loses its charge after 1 to 6 starts: 100 starts erase %ld sectors at most, %ld of all these in the second half; %d of 64 times its pair was left out. "
@@ -1320,10 +1348,11 @@ static void firm_header(int runs, bool refuses)
         sim_hang = true; sim_hangs(base + from, base + to, mem + base + from); sim_hang = false;
         asleep();
         assert(!st_mount(&t, &FL));
-        if (refuses) bad_write = 0;
+        if (refuses && i / 2 % 2) bad_write = 0;              // it reports an error, or the flash does not answer just then, and says so to nobody
+        else if (refuses) { sim_gone = reads + 1; sim_gone_for = 2; }
         st_err_t e;
         uint32_t got = st_find_upload(&t, 4, crc32_update(0, frame(4), ST_FRAME_BYTES), 5, &e);
-        bad_write = -1;
+        bad_write = sim_gone = -1;
         assert(!e && got == (refuses ? 0 : id));
         if (got) in_list(&L, id, 4);
         awake();
@@ -1346,7 +1375,7 @@ static void firm_header(int runs, bool refuses)
 // Everything looks blank then, and what is to be erased is not. One photo, or all of them, are deleted meanwhile, and the frame goes on as main.c does
 static void part_moment(void)
 {
-    static const int LONG[] = { 1, 8, 9, 30, 66, 200 };
+    static const int LONG[] = { 1, 5, 6, 7, 8, 9, 30, 66, 200 };
     long runs = 0, left = 0, out = 0;
     st_flash_t known = FL;
     known.used = true;                                        // otherwise a flash without any trace of a list would be a new one
@@ -1374,9 +1403,10 @@ static void part_moment(void)
         out += t.bad != 0;
         runs++;
     }
+    // (A pair is still left out if the flash is away for just the readings that ask it, and back when the index is looked at after them. That costs one of eight, no photo)
     printf("  the flash does not answer for %d to %d readings while photos are deleted, %ld times: %ld times the remains of one stay in a place that counts as blank. %ld times a pair of the index was left out\n",
            LONG[0], LONG[sizeof LONG / sizeof LONG[0] - 1], runs, left, out);
-    assert(runs > 2000 && !left);
+    assert(runs > 2000 && !left && out <= 3);
 }
 
 // ---- places that refuse to be erased ----
