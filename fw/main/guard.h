@@ -21,7 +21,8 @@ void guard_give_up(health_t h) __attribute__((noreturn));    // this version can
 void guard_drawing(bool on);  // a picture change is running, begun and not yet recorded as ended: see BOOT_DRAWING
 void guard_healthy(void);     // the firmware has proven itself, see guard_proven: clears the crash count
 void guard_clear(void);       // leave safe mode at the next boot
+void guard_rested(void);      // the panel has been let out of its reset and has gone to sleep, and the supply has stood that
 uint8_t guard_count(void);
 // false = this may be the thousandth crash in a row: the supply has broken down so far that RTC memory has forgotten the count, and the storage cannot be read, or does not take it.
-// Then the frame sleeps before it does by itself what may have been the reason. After that RTC memory counts again
+// Or the supply was gone altogether, and in the start before this one, too. Then the frame sleeps before it does by itself what may have been the reason. After that RTC memory counts again
 bool guard_remembers(void);
