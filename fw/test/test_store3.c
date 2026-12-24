@@ -1176,6 +1176,43 @@ static void part_begun(void)
     assert(blank[0] > 50 && blank[1] > 50 && !lost[0] && !lost[1]);
 }
 
+// The erasing of one sector reports an error. It looks blank all the same, but its cells are not firm. Then the power fails, at any point until this step of the work is done
+static void blank_but_refused(void)
+{
+    long cut = 0, blank = 0, left = 0;
+    from_the_start();
+    for (uint32_t i = 1; i <= 3; i++) put(&s, i);
+    assert(!st_clear(&s));
+    keep();
+    for (int x = 16; x < 24; x++) for (int i = -1; i < n_points; i++) {                              // each sector of the place that is erased first
+        back();
+        memset(mem + x * ST_SECTOR, 0xFF, ST_SECTOR);
+        sim_hang = true;
+        sim_hangs((uint32_t)x * ST_SECTOR, (uint32_t)(x + 1) * ST_SECTOR, NULL);
+        asleep();
+        sim_worn[x] = WORN_ERASE;
+        assert(!st_mount(&t, &FL));
+        sim_spent = sim_marks = 0;
+        sim_erased = 100;
+        budget = i < 0 ? -1 : points[i];
+        st_scrub_step(&t);
+        if (i < 0) n_points = cut_points(points, 8000);
+        cut += dead;
+        budget = sim_erased = -1; dead = sim_hang = false;
+        sim_worn[x] = 0;
+        asleep();
+        blank += slot_blank(0);
+        for (int k = 0; k < ST_MISSES; k++) { assert(!st_mount(&t, &FL)); work_off(&t); }
+        assert(!t.to_scrub && t.state[0] == SL_BLANK);
+        bool firm = true;
+        for (int k = 0; k < 8; k++) firm &= !sim_fault[k].hang;
+        left += !firm;
+    }
+    printf("  the erasing of one sector reports an error, but it looks blank, and then the power is cut off, %ld times: %ld times the whole place looked blank, "
+           "and %ld times it counted as blank in the end with cells that are not firm\n", cut, blank, left);
+    assert(cut > 1000 && blank > 10 && !left);
+}
+
 // The power fails at the very end of an upload: at the next start its header can be read, and the frame says that the photo is stored. But some cells of it are not firm.
 // refuses: they cannot be programmed once more. Then it was not stored, and never will have been
 static void firm_header(int runs, bool refuses)
@@ -1534,7 +1571,7 @@ int main(int c, char **v)
     if (!*p || !strcmp(p, "left")) part_left();
     if (!*p || !strcmp(p, "short")) part_short();
     if (!*p || !strcmp(p, "doubt")) part_doubt();
-    if (!*p || !strcmp(p, "begun")) part_begun();
+    if (!*p || !strcmp(p, "begun")) { part_begun(); blank_but_refused(); }
     if (!*p || !strcmp(p, "firm")) { firm_header(300, false); firm_header(100, true); }
     if (!*p || !strcmp(p, "moment")) part_moment();
     if (!*p || !strcmp(p, "refuse")) part_refuse();

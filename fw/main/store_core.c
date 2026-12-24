@@ -1182,18 +1182,22 @@ static st_err_t ask_blank(store_t *s, int slot, bool *blank)
 // Only ever called for DIRTY slots, and when the list is settled. The address cannot leave the slot. BLANK afterwards means: read back as blank, and firmly so. A sector
 // whose erasing was cut off may look blank and lose that again. So the last sector, with the header, holds something until all others are done: a slot that looks blank
 // altogether (blank: ask_blank has just said so) has been erased but for the last moment of the last sector, and only that is done again. A sector that cannot be erased
-// does not save the others, and what it holds is written over: programming may still work.
+// does not save the others, and what it holds is written over: programming may still work. At once, for it may look blank all the same.
 static st_err_t erase_slot(store_t *s, int slot, bool blank)
 {
     static const uint32_t zero;
     uint32_t from = slot_off(slot), refused = 0;
     if (s->state[slot] != SL_DIRTY || s->id[slot]) return ST_ERR_ARG;
     if (!blank) s->f.write(s->f.ctx, from + ST_HDR_OFF + offsetof(slot_hdr_t, live), &zero, sizeof zero);
-    for (uint32_t o = blank ? ST_SLOT_BYTES - ST_SECTOR : 0; o < ST_SLOT_BYTES; o += ST_SECTOR) if (s->f.erase(s->f.ctx, from + o, ST_SECTOR)) refused |= 1u << o / ST_SECTOR;
+    for (uint32_t o = blank ? ST_SLOT_BYTES - ST_SECTOR : 0; o < ST_SLOT_BYTES; o += ST_SECTOR) {
+        if (!s->f.erase(s->f.ctx, from + o, ST_SECTOR)) continue;
+        refused |= 1u << o / ST_SECTOR;
+        overwrite(s, from + o, ST_SECTOR);
+    }
     st_err_t e = ask_blank(s, slot, &blank);
     if (e) return e;
     if (blank && !refused) { now_blank(s, slot); return ST_OK; }
-    for (uint32_t o = 0; o < ST_SLOT_BYTES; o += ST_SECTOR) if ((refused >> o / ST_SECTOR & 1) || !blank_at(s, from + o, ST_SECTOR)) overwrite(s, from + o, ST_SECTOR);
+    for (uint32_t o = 0; o < ST_SLOT_BYTES; o += ST_SECTOR) if (!(refused >> o / ST_SECTOR & 1) && !blank_at(s, from + o, ST_SECTOR)) overwrite(s, from + o, ST_SECTOR);
     s->mark[slot] |= M_TRIED;
     return refused ? ST_ERR_FLASH : ST_ERR_VERIFY;
 }

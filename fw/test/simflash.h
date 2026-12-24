@@ -30,7 +30,7 @@ static bool sim_hang;
 static inline void sim_hangs(uint32_t from, uint32_t to, const uint8_t *data)      // some of the cells in this area, sometimes only one. data: what was being written, NULL = erasing
 {
     for (unsigned k = 0; sim_hang && k < sizeof sim_fault / sizeof sim_fault[0]; k++) {
-        if (sim_fault[k].times) continue;
+        if (sim_fault[k].times || sim_fault[k].hang) continue;
         uint32_t n = rand() % 3 ? 1 + (uint32_t)rand() % (to - from) : 1, at = from + (uint32_t)rand() % (to - from - n + 1);
         sim_fault[k] = (sim_fault_t){ .at = at, .n = n, .times = -1, .hang = true };
         for (uint32_t i = 0; i < n; i++) sim_fault[k].weak[i] = (uint8_t)((n == 1 ? 1 << rand() % 8 : rand()) & (data ? ~data[at - from + i] : 0xFF));
