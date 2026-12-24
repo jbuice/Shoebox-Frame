@@ -53,11 +53,13 @@ bool three_read(three_t *t);          // reads everything anew and changes nothi
 // May the record in force be told? Yes, if whatever is lost or comes to light later, it stays, or nobody knows it, and no other one takes its place. tried: it could not be put right.
 // Then one doubt no longer counts: that a sector might have a good copy although it looks like nothing. It is broken for good
 bool three_safe(const three_t *t, bool tried);
-bool three_right(const three_t *t);   // nothing has to be put right: two copies of the record in force, and the third one is good and has the same mark
+bool three_right(const three_t *t);   // nothing has to be put right: all three hold the record in force
+int three_odd(const three_t *t);      // the one place, counted from 1, that has neither the record in force nor an older one of the same origin. 0 = there is none, or more than one
 
 // All of these read everything again at the end: whatever has happened, `now` is what a restart would find.
 // regardless: one place takes nothing any more, and only two are left. Then these are written over one after the other, although both are needed. If the power fails while one of them is
-// blank, nobody knows the record. That is for what the owner has asked for, for he can choose again; and to put right what would otherwise stay unknown for ever.
+// blank, nobody knows the record. That is for what the owner has asked for, for he can choose again; and to put right what would otherwise stay unknown for ever. And never before the trouble has
+// lasted for long: three_odd() says where it is
 bool three_put_right(three_t *t, bool regardless);     // writes the odd copies anew; after an older format also the first ones. true: now it is right
 bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool regardless);        // with the mark as it was. true: two copies have been read back. false: `now` may be the old record,
                                                                                        // the new one, or none. regardless is for a place that was known to be bad before

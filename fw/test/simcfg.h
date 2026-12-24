@@ -21,6 +21,7 @@ long sim_errors;                                   // see stubs/idf.h
 enum { READS = 1, WRITES = 2, ERASES = 4, LOADER = 8 };          // LOADER: the loader's record
 static long calls;                                 // accesses so far
 static struct { long from, to; int what, how, where; } wrong, wrong2;       // these accesses, of these kinds, in these sectors (a bit for each), go wrong in this way. to = 0: none
+static int fails_one_in;                           // what writes or erases goes wrong at random, one time in so many, in any way that leaves nothing in between
 static long cut; static int cut_how;               // the power fails in the middle of this access, counted from 1; 0 = never
 static long changes, cut_change;                   // the same, but only what writes or erases is counted
 static struct { int s, bit; } weak[16]; static int weaks;          // cells between 0 and 1, until their sector is erased. All of them say the same in one access:
@@ -41,6 +42,7 @@ static int fate(int what, int s, uint32_t at)      // -1: nothing special. CUTS 
     calls++;
     if (what & (WRITES | ERASES)) changes++;
     if (calls == cut || (cut_change && changes == cut_change)) return cut_how;
+    if (fails_one_in && what & (WRITES | ERASES) && !(rand() % fails_one_in)) return CUTS + rand() % 3;
     if (calls >= wrong2.from && calls <= wrong2.to && wrong2.what & what && wrong2.where >> s & 1) return CUTS + wrong2.how;
     return calls >= wrong.from && calls <= wrong.to && wrong.what & what && wrong.where >> s & 1 ? CUTS + wrong.how : -1;
 }
