@@ -784,6 +784,35 @@ static void part_worn(void)
     printf("  %ld power cuts while a pair is taken out of use: done or not done, never lost\n", cut);
 }
 
+// ---- index sectors that keep what they hold, or lose it ----
+// The frame starts again and again, as often as it wakes up in weeks, and has nothing to do. What does it erase meanwhile?
+static long starts(int n)
+{
+    long e = erase_calls;
+    for (int i = 0; i < n; i++) { assert(!st_mount(&s, &FL) && is_list(&s, &L)); finish_work(&s); }
+    return erase_calls - e;
+}
+// An index sector can neither be erased nor written any more, and the old list in it stays. Its pair is taken out of use
+static void part_dead(void)
+{
+    long most = 0, again = 0;
+    for (int x = 0; x < 16; x++) {
+        from_the_start();
+        for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+        for (int i = 0; i < 8; i++) assert(!st_set_shuffle(&s, !s.shuffle));
+        sim_worn[x] = WORN_DEAD;
+        for (int i = 0; i < 20; i++) if (st_set_shuffle(&s, !s.shuffle)) assert(!st_mount(&s, &FL));
+        assert(s.bad == 1 << x / 2);
+        long n = starts(100);
+        if (n > most) most = n;
+        forget();                                             // only a power failure gives it one more try
+        n = starts(100);
+        if (n > again) again = n;
+    }
+    printf("  each index sector dead once, its old list stays in it: 100 starts erase %ld times at most, and %ld times after a power failure\n", most, again);
+    assert(!most && again <= 2);
+}
+
 // ---- one thing after the other ----
 // One sector of any pair is damaged as a whole. The frame starts, and has time for its work. Later the other sector of that pair goes, too. When the ring has come round to
 // it, some changes later, the frame must not believe that the newest list is lost
@@ -1498,6 +1527,7 @@ int main(int c, char **v)
     if (!*p || !strcmp(p, "none")) part_none();
     if (!*p || !strcmp(p, "over")) part_over(from, to);
     if (!*p || !strcmp(p, "worn")) part_worn();
+    if (!*p || !strcmp(p, "dead")) part_dead();
     if (!*p || !strcmp(p, "aged")) part_aged();
     if (!*p || !strcmp(p, "late")) part_late();
     if (!*p || !strcmp(p, "proof")) part_proof();

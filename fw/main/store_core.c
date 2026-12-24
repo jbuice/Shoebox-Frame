@@ -302,6 +302,8 @@ static void look_at(store_t *s, int i)
 // Sectors that did not take the last record that was meant for them. Outlives mounting again and deep sleep: on battery the frame often sleeps right after a failure, and
 // would begin with the same worn-out sector again and again. After a power failure it begins anew. One bit too many costs a pair at most, and two always remain.
 static RTC_DATA_ATTR uint16_t s_failed;
+// Sectors out of use that have been erased and written over as well as they let it happen. If one still shows its old list after that it is dead, and left in peace
+static RTC_DATA_ATTR uint16_t s_dropped;
 
 static int good_pairs(const store_t *s) { return PAIRS - bits(s->bad); }
 static int next_pair(const store_t *s, int p) { do p = (p + 1) % PAIRS; while (s->bad >> p & 1); return p; }
@@ -364,6 +366,7 @@ static st_err_t put_record(store_t *s, int sector)
     s->gen[sector] = s_rec.v4.front.seq;
     s->sick &= (uint16_t)~(1u << sector);
     s_failed &= (uint16_t)~(1u << sector);
+    s_dropped &= (uint16_t)~(1u << sector);
     return ST_OK;
 }
 
@@ -378,6 +381,7 @@ static void drop_relics(store_t *s)
         s->f.erase(s->f.ctx, (uint32_t)i * ST_SECTOR, ST_SECTOR);
         overwrite(s, (uint32_t)i * ST_SECTOR, 256);
     }
+    s_dropped |= s->relic;
     s->relic = 0;
 }
 
@@ -1094,7 +1098,7 @@ static st_err_t mount(store_t *s)
         s->index_seq = R.number[best];
         s->bad = r->bad;
         old = newest(s, false);
-        for (int i = 0; i < ST_INDEX_SECTORS; i++) if ((s->bad >> i / 2 & 1) && R.version[i]) s->relic |= (uint16_t)(1u << i);
+        for (int i = 0; i < ST_INDEX_SECTORS; i++) if ((s->bad >> i / 2 & 1) && R.version[i] && !(s_dropped >> i & 1)) s->relic |= (uint16_t)(1u << i);
         // Records of older versions beside it: the filling has not got there yet. Or else an older version has been at work since, and its record counts.
         if (old < 0 || ((r->flags & F_FILL) && R.number[old] <= r->base)) {
             if ((e = ring_in_order(s, best))) return e;
