@@ -67,3 +67,9 @@ that were on the frame then, so keep them private.
 
 ## OWNER NOTE (relayed by Avery, 2026-12-23T13:16 UTC)
 J.T. has UNPLUGGED the test frame and taken it on the road to try the page (v1.2.0) on Windows. It is away until he is back (likely this evening). Do host work, simulations and subagent work now; queue the hardware tests and run them when /dev/ttyACM0 with MAC AA:BB:CC:DD:EE:FF reappears. Expect his photos and settings on it when it comes back: back them up first and put them back after tests. Do not wait idle on it.
+
+## OWNER NOTE 2026-12-23T19:44Z: FRAME IS BACK
+J.T. plugged the test frame back in at 19:44 UTC. /dev/ttyACM0, serial AA:BB:CC:DD:EE:FF (the test unit, verified). Still on 1.2.0, his photos and settings from the road trip may be on it: back them up first (owner.py), restore them after testing. Run the queued hardware tests now. Same safety rules (BRIEF.md).
+
+## J.T. ANSWER 2026-12-23T19:46Z: Windows page test
+J.T. used web/picpak.html v1.2.0 on Windows Chrome on the road: "The page worked well. There were no issues with it from a usability standpoint, but I think it could be made prettier." Windows page check: PASSED (owner). Visual redesign + Shoebox rename planned as a separate round after fix3 GO; do NOT restyle in fix3.
