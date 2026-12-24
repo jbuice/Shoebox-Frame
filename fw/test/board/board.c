@@ -62,19 +62,33 @@ static uint64_t wdt_fed, idle_at;
 static int cable_now(void) { for (int i = 0; i < W->cables; i++) if (W->now >= W->cable[i].from && W->now < W->cable[i].to) return W->cable[i].kind; return NOTHING; }
 static uint64_t light_until;
 bool connected(void) { return cable_now() == COMPUTER && W->now - W->boot > 900000 && W->now > light_until + 900000; }
+static uint64_t contact_next(uint64_t t, int level)    // like button_next, but only the bad contact
+{
+    if (!W->contact_every || t >= W->contact_to) return level ? t : NEVER;
+    if (t < W->contact_from) return level ? t : W->contact_from;
+    const uint64_t in = (t - W->contact_from) % W->contact_every; const bool down = in < W->contact_for;
+    if (level) return down ? t + W->contact_for - in : t;
+    return down ? t : t + W->contact_every - in < W->contact_to ? t + W->contact_every - in : NEVER;
+}
 static int button_at(uint64_t t)      // 1 = down
 {
+    if (contact_next(t, 0) == t) return 1;
     int lo = 0, hi = W->presses;       // sorted by time
     while (lo < hi) { int m = (lo + hi) / 2; if (W->press[m].to <= t) lo = m + 1; else hi = m; }
     return lo < W->presses && t >= W->press[lo].from;
 }
-static uint64_t button_next(uint64_t t, int level)     // when will the button be up (1) or down (0) next? The pin is low while it is pressed
+static uint64_t press_next(uint64_t t, int level)
 {
     for (int i = 0; i < W->presses; i++) {
         if (W->press[i].to <= t) continue;
         if (level) { if (t < W->press[i].from) return t; t = W->press[i].to; } else return W->press[i].from > t ? W->press[i].from : t;
     }
     return level ? t : NEVER;
+}
+static uint64_t button_next(uint64_t t, int level)     // when will the button be up (1) or down (0) next? The pin is low while it is pressed
+{
+    if (!level) { const uint64_t a = press_next(t, 0), b = contact_next(t, 0); return a < b ? a : b; }
+    for (uint64_t u;; t = u) if ((u = contact_next(press_next(t, 1), 1)) == t) return t;
 }
 
 static bool loading;                   // the chip's own loader is running, nothing of ours
@@ -454,7 +468,9 @@ static void panel_until(uint64_t t)    // a refresh is over when its time has pa
     since = t;
     if (!W->panel.done || t < W->panel.done) return;
     W->panel.screen = W->panel.data; memcpy(W->panel.image, W->panel.sent, sizeof W->panel.image);
-    if (W->pics < 3000) W->pic[W->pics++] = (picture_t){ .at = W->panel.done, .photo = W->panel.data, .host = connected(), .page = W->panel.image[299 * 100] >> 6 };     // the bottom row comes first
+    int wrong = 0; static uint8_t sent[30000];
+    if ((W->panel.data & 0xFF000000u) == PHOTO_MARK) { picture(W->panel.data - PHOTO_MARK, sent); for (int i = 0; i < 30000; i++) wrong += sent[i] != W->panel.image[i]; }
+    if (W->pics < 3000) W->pic[W->pics++] = (picture_t){ .at = W->panel.done, .photo = W->panel.data, .host = connected(), .page = W->panel.image[299 * 100] >> 6, .wrong = (uint16_t)wrong };     // the bottom row comes first
     if (W->verbose) printf("%12.3f  == on the screen: %u\n", W->panel.done / 1e6, W->panel.data);
     W->panel.done = 0;
 }
@@ -470,7 +486,7 @@ static void panel_reset(int level)
 static void panel_bytes(const uint8_t *b, uint32_t n)
 {
     panel_until(W->now);
-    if (!W->panel.reset || W->panel.asleep || panel_dead()) return;
+    if (panel_busy()) return;                    // the controller takes nothing before it is ready again. What follows a command (its parameters) is not looked at here
     if (W->panel.dc) { if (W->panel.cmd == 0x10) { if (!W->panel.got) memcpy(&W->panel.data, b, 4); if (W->panel.got + n <= sizeof W->panel.sent) memcpy(W->panel.sent + W->panel.got, b, n); W->panel.got += n; } return; }
     W->panel.cmd = b[0]; W->panel.got = 0;
     switch (b[0]) {
@@ -479,7 +495,7 @@ static void panel_bytes(const uint8_t *b, uint32_t n)
         W->draws++;
         if (!W->panel.powered) { wrong("refresh without power"); break; }
         if (W->now >= W->busy_from && W->now < W->busy_to) W->panel.hung = true;
-        else W->panel.busy = W->panel.done = W->now + 17880000;
+        else W->panel.busy = W->panel.done = W->now + (W->now >= W->cold_from && W->now < W->cold_to ? 47000000 : 17880000);
         break;
     case 0x02: W->panel.powered = false; W->panel.busy = W->now + 40000; break;
     case 0x07: break;
@@ -628,7 +644,7 @@ int ask(uint8_t type, const void *payload, int len)
     for (uint64_t end = W->now + 12 * SEC; answer_status < 0 && W->now < end && connected();) wait_for(answer, W->now + 100000 < end ? W->now + 100000 : end);
     return answer_status;
 }
-static uint32_t picture(uint32_t number, uint8_t *p)         // the checksum
+uint32_t picture(uint32_t number, uint8_t *p)
 {
     uint32_t x = number;
     for (int i = 0; i < 30000; i++) { x = x * 1664525u + 1013904223u; p[i] = (uint8_t)(x >> 24); }

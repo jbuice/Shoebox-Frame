@@ -3,7 +3,7 @@
 import { check } from './common.mjs';
 import { A, B, frameOf, run } from './frames.mjs';
 import { SimFrame, ourImage } from '../helpers/frame.mjs';
-const BEGIN = 0x10, END = 0x12, CLEAR = 0x32, INFO = 1, count = (f, type) => f.app.log.filter(x => x === type).length;
+const BEGIN = 0x10, END = 0x12, CLEAR = 0x32, SETTINGS = 0x50, INFO = 1, count = (f, type) => f.app.log.filter(x => x === type).length;
 /** Everything that the page says about the frame: the message on top, and what stands on the page "On the frame". */
 const told = t => t.page.evaluate(() => ['#notice:not([hidden]) span', '#complaints', '#notes'].map(s => document.querySelector(s)?.textContent || '').join(' ').trim());
 const PROBLEMS = {
@@ -91,6 +91,19 @@ const TESTS = {
       check(!b.app.photos.length && !count(b, BEGIN) && !(await t.cards()).some(c => c.ok), `${what}: nothing goes to the frame that is there now, nothing is marked as sent: ` + await t.notice()); check(await t.notice() === 'Nothing was sent.' && await t.isBad(), 'and that is said'); await t.ctl.unplug(1); a.app.slow = () => 0; await t.ctl.plug(0); await t.wait(() => /Frame/.test(document.querySelector('#status-text').textContent)); await t.close();
     }
     await t.page.click('#send'); await t.page.waitForSelector('#queue .item:last-child .state.ok'); check(a.app.photos.length === 2, 'and the first one gets them afterwards, each once');
+  },
+  async 'what was said about one frame goes when another one is connected'(on) {
+    const cable = (t, f, type) => { let on = false; f.app.then = q => { if (on) { f.app.then = () => {}; t.ctl.unplug(0); } else on = q.type === type; }; };      // with the next command after that one
+    for (const [what, says, act] of [
+      ['a photo is sent', /^1 photo sent and checked/, async t => { await t.add('tree'); await t.page.click('#send'); }], ['a photo is sent, and right after that the cable comes out', /^1 photo sent and checked.*disconnected/, async (t, a) => { await t.add('tree'); await t.page.uncheck('#show-new'); cable(t, a, END); await t.page.click('#send'); }],
+      ['the settings are saved', /^Saved on the frame/, async t => { await t.tab('settings'); await t.page.fill('[name=name]', 'Kitchen'); await t.page.click('#settings [type=submit]'); }], ['the settings are not confirmed', /has not confirmed the new settings.*disconnected/, async (t, a) => { await t.tab('settings'); await t.page.fill('[name=name]', 'Kitchen'); a.app.lose = (q, when) => q.type === SETTINGS && when === 'out' && (t.ctl.unplug(0), true); await t.page.click('#settings [type=submit]'); }],
+      ['everything is deleted', /^All photos are (deleted|out of the list)/, async t => { await t.tab('frame'); await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); await t.yes(); }], ['the frame had a problem', /problem with its memory/, async (t, a) => { await t.add('tree'); a.app.twist = (q, x) => (q.type === END ? [6, 0x78] : x); await t.page.click('#send'); }]]) {
+      const a = frameOf(A, { name: 'Anna' }, 2), b = frameOf(B, { name: 'Ben' }, 1), t = await on([a, b], { granted: [0, 1], present: [0] }); await t.page.evaluate(m => localStorage.setItem('picpak.frames', m), [A, B].join()); await t.page.click('#connect'); await t.connected(); await t.quiet(300);
+      await act(t, a); const n = await t.message(says, 9000); check(says.test(n), `${what}: ${n}`); await t.ctl.unplug(0); await t.ctl.plug(1); await t.wait(() => /Ben/.test(document.querySelector('#status-text').textContent), null, 9000); const m = await t.notice();
+      check(!m, `then another frame is connected: ${m || 'no message'}`); await t.browser.close();
+    }
+    // what is about the list on this page, and about no frame, stays
+    const t = await on([frameOf(B, { name: 'Ben' }, 1)]); await t.page.setInputFiles('#files', Array.from({ length: 405 }, (_, k) => ({ name: `${k}.txt`, mimeType: 'text/plain', buffer: Buffer.from('no photo') }))); const n = await t.message(/no room/); await t.connect(); check(/^There was no room in this list for 1 photo\./.test(n) && await t.notice() === n, 'said before a frame was connected, and still there after that: ' + await t.notice());
   },
   async 'S9 a frame whose information cannot be right is not used'(on) {
     const a = frameOf(A), t = await on([a]), healthy = { ...a.app.info };

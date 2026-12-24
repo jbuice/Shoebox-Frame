@@ -6,7 +6,7 @@
 cd "$(dirname "$0")/.." || exit 1
 . fw/test/limits.sh; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; from=${1:-1-30}; to=${from#*-}; from=${from%-*}; bad=0; R3=cb4f887
 board() { STORY=serve.c bash fw/test/board/build.sh "$@" "-DBOARD_LOADER=\"loader.h\"" > "$1.log" 2>&1 || { cat "$1.log"; exit 1; }; }
-export VERSION=$(cat fw/version.txt) BOARD="$T/board" APP="$PWD/fw/prebuilt/picpak_family.bin"; board "$BOARD" ../../main; lives=(plain damage)
+export VERSION=$(cat fw/version.txt) NEW_BOARD="$T/board" APP="$PWD/fw/prebuilt/picpak_family.bin"; board "$NEW_BOARD" ../../main; lives=(plain damage)
 if git cat-file -e "$R3^{commit}" 2> /dev/null; then
   mkdir "$T/r3" && git archive $R3 fw/main fw/version.txt fw/prebuilt web/src | tar -x -C "$T/r3" && ln -s "$PWD/web/node_modules" "$T/r3/web/node_modules" || exit 1
   export OLD_BOARD="$T/board13" OLD_APP="$T/r3/fw/prebuilt/picpak_family.bin" OLD_SRC="$T/r3/web/src"; board "$OLD_BOARD" "$T/r3/fw/main"; lives+=(old)

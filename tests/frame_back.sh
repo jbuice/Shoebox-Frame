@@ -42,6 +42,7 @@ steps() {
   device page                page
   device rounds-release      rounds
   device erased              erased
+  step left-alone            $PY tests/left_alone.py        # in its loader, after a page has gone away
 
   # The bench program: faults, and waking periods as on battery
   flash  to-bench            --app fw/build-bench/picpak_family.bin

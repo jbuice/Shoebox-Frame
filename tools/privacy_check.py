@@ -134,7 +134,7 @@ class Check:
             if m[0].lower() not in self.authors and not re.search(r"(^|\.)(example(\.\w+)?|invalid|test|localhost)$", m[1].lower()): yield at(m), "an e-mail address"
         for m in HOME.finditer(t): yield at(m), "a home folder"
         for what, w in self.words:
-            for m in re.finditer(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(w), t): yield at(m), what
+            for m in re.finditer(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(w), t, re.I): yield at(m), what
         for m in STATUS.finditer(t): yield at(m), "the name of a frame"
         for m in SAID.finditer(t) if f.startswith("docs/") else (): yield at(m), "the name of a frame, or the title of a photo"
         for m in self.owned_re.finditer(t) if self.owned_re else (): yield at(m), "the name of a file in the owner's folders"

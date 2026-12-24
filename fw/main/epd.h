@@ -19,7 +19,8 @@ spi_host_device_t epd_spi_host(void);
 // Full cycle: reset, init, write 30,000 bytes, refresh, power off, panel deep sleep. About 20 s, never more than EPD_MAX_MS.
 // *low_power: light-sleep the CPU while the panel is busy (USB drops out meanwhile, so only on battery). May change meanwhile.
 #define EPD_MAX_MS 66000
-esp_err_t epd_show(const uint8_t *frame, const volatile bool *low_power, epd_stats_t *stats);
+// complete (may be NULL) is called as soon as the picture is on the screen, before the panel is switched off. ESP_OK says the same; whether the panel is off, too, is in stats and epd_asleep.
+esp_err_t epd_show(const uint8_t *frame, const volatile bool *low_power, void (*complete)(void), epd_stats_t *stats);
 void epd_emergency_off(void);                 // from any task: holds the panel in reset, which switches its high voltage off
 void epd_start(void);                         // first thing after the start: a panel that is not known to sleep is held in reset, whatever it was doing
 bool epd_rest(void);                          // before deep sleep: puts the panel to sleep if it is not, at most 8 s. false = it does not answer: only reset

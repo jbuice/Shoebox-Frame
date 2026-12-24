@@ -9,6 +9,8 @@
 # reviewer's programs and the history of the project are not in a public copy) says "NOT RUN", and that is no success either.
 # It needs what the documents name in docs/DEVELOPER.md: ESP-IDF, Node.js with the packages of web/, Playwright. The pages have to be built: node web/build.mjs.
 # PICPAK_JOBS: how many processors may be used, 12 at most. Each part keeps to the memory that fw/test/limits.sh allows.
+# Three parts run at a time. Those that open browsers take one of the three places, one after the other, and none of them has more than three browsers at once: these tests run by the real
+# clock, and a page that gets no processor looks like one that hangs.
 cd "$(dirname "$0")/.." || exit 1
 LIST=; [ "$1" != --list ] || LIST=1
 if [ ! $LIST ]; then
@@ -20,16 +22,19 @@ one() {   # name of the log, what it ran on, command
   local log=$1 on=$2 t=$SECONDS rc s; shift 2; python3 tools/evidence.py run "$on" "$OUT/$log.txt" "$@"; rc=$?
   case $rc in 0) s=passed ;; 2) s="NOT RUN" ;; *) s=FAILED ;; esac; echo "$s" > "$T/$log"; printf '%-34s %-8s %5d s\n' "$log.txt" "$s" $((SECONDS - t))
 }
-names=(); go() { if [ $LIST ]; then echo "$1.txt"; elif [[ $1 =~ $ONLY ]]; then names+=("$1"); job one "$@"; fi; }
+names=() pages=() others=()
+part() { local -n list=$1; shift; if [ $LIST ]; then echo "$1.txt"; elif [[ $1 =~ $ONLY ]]; then names+=("$1"); list+=("$(printf '%q ' one "$@")"); fi; }
+go() { part others "$@"; }; page() { part pages "$@"; }       # page: it opens browsers
+in_line() { local c; [ "$PICPAK_JOBS" -le 3 ] || PICPAK_JOBS=3; for c; do eval "$c"; done; }
 SIM=simulated BOARD=tests/simulated_bridge.py
 
 # The long ones first, so that nothing is left to wait for at the end
-go page-browser           $SIM  bash web/test/browser/run.sh
+page page-browser         $SIM  bash web/test/browser/run.sh
 go firmware-lives         $SIM  bash tests/lives.sh
 go observer               $SIM  bash fw/test/board/observer.sh
 go whole-life             $SIM  bash tests/whole_life.sh
-go reviewer-probes        $SIM  bash tests/reviewer_probes4.sh
-for part in $(bash tests/on_old_code.sh --list); do go "old-code-$part" $SIM bash tests/on_old_code.sh "$part"; done
+page reviewer-probes      $SIM  bash tests/reviewer_probes4.sh
+for p in $(bash tests/on_old_code.sh --list); do case $p in page*) how=page ;; *) how=go ;; esac; $how "old-code-$p" $SIM bash tests/on_old_code.sh "$p"; done
 go firmware-build         none  bash fw/build.sh compare
 go firmware-parts         $SIM  bash fw/test/run.sh
 go page-parts             $SIM  bash web/test/run.sh
@@ -38,22 +43,24 @@ program=-release
 while read -r what name parts; do
   case "$what $name" in "flash to-bench") program= ;; "device page"*) program=-release ;; "device drift") ;; device*) go "board-$name" $SIM python3 tests/simulated.py $program $parts ;; esac
 done < <(grep -E '^  (flash|device) ' tests/frame_back.sh)
-for v in 4a006b4:1.2.0 cb4f887:1.3.0; do go "owner-from-${v#*:}" $SIM python3 tests/test_owner.py "${v%:*}"; go "migration-from-${v#*:}" $SIM bash tests/migration.sh "${v%:*}"; done
-for p in updates original_0 original_1; do go "interrupted-$p" $SIM python3 tests/test_interrupted.py $p; done
+for v in 4a006b4:1.2.0 cb4f887:1.3.0; do go "owner-from-${v#*:}" $SIM python3 tests/test_owner.py "${v%:*}"; page "migration-from-${v#*:}" $SIM bash tests/migration.sh "${v%:*}"; done
+for p in updates original_0 original_1 left_alone; do go "interrupted-$p" $SIM python3 tests/test_interrupted.py $p; done
 go interrupted-broken     $SIM  python3 tests/test_interrupted.py broken_updates_5:before broken_updates_9:after broken_original_3:before broken_original_8:after      # four of all commands that can fail
-go page-photos            $SIM  env PY=$BOARD node web/test/browser/device.mjs photos
-go page-update            $SIM  node web/test/browser/device.mjs rehearsal
-go page-trouble-1         $SIM  node web/test/browser/board.mjs calm lost settings
-go page-trouble-2         $SIM  node web/test/browser/board.mjs picture cable erase
-go page-trouble-3         $SIM  env SLOWFLASH=1 node web/test/browser/board.mjs lost
-go page-served            none  node tests/served.mjs
+page page-photos          $SIM  env PY=$BOARD node web/test/browser/device.mjs photos
+page page-update          $SIM  node web/test/browser/device.mjs rehearsal
+page page-trouble-1       $SIM  node web/test/browser/board.mjs calm lost settings
+page page-trouble-2       $SIM  node web/test/browser/board.mjs picture cable erase
+page page-trouble-3       $SIM  env SLOWFLASH=1 node web/test/browser/board.mjs lost
+page page-served          none  node tests/served.mjs
 # The tools, and what belongs to a public project
-for t in port device evidence privacy release; do go "tools-$t" none python3 tests/test_$t.py; done
+for t in port device evidence privacy release docs; do go "tools-$t" none python3 tests/test_$t.py; done
 go tools-judge            none  bash tests/test_judge.sh
 go privacy                none  python3 tools/privacy_check.py
 go licences               none  python3 tools/make_notices.py check
 [ ! $LIST ] || exit 0
 
+[ ${#pages[@]} = 0 ] || job in_line "${pages[@]}"
+for c in "${others[@]}"; do job eval "$c"; done
 jobs_done; no=$(cd "$T" && grep -Lx passed "${names[@]}" | tr '\n' ' '); echo "logs: $OUT"
 [ ${#names[@]} -gt 0 ] || { echo "no part is called like that"; exit 1; }
 [ "$no" ] || { [ "$ONLY" = . ] && echo "EVERYTHING WITHOUT A FRAME PASSED (${#names[@]} logs)" || echo "these ${#names[@]} have passed, the others were not run"; exit 0; }

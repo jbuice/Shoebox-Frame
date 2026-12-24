@@ -15,6 +15,11 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const button = (text, onclick, props = {}) => el('button', { type: 'button', textContent: text, onclick, ...props });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const store = { get(k, d) { try { return localStorage.getItem('picpak.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('picpak.' + k, v); } catch { /* private window */ } } };
+/** Something that is kept for each frame, by its address. */
+const byFrame = key => {
+  let mem = {}; const all = () => { try { mem = { ...mem, ...JSON.parse(store.get(key, '{}')) }; } catch { /* nothing that can be read */ } return mem; };
+  return { get: m => all()[m], set(m, v) { if (all()[m] === v) return; mem[m] = v; store.set(key, JSON.stringify(Object.fromEntries(Object.entries(mem).slice(-50)))); } };
+};
 /** The frames that an update from here has left in their loader, as far as anybody knows. There they wait for a computer, and that empties their battery. */
 const waiting = { all: () => store.get('loader', '').split(' ').filter(Boolean), set(mac, on) { store.set('loader', [...waiting.all().filter(m => m !== mac), ...(on ? [mac] : [])].join(' ')); showNotice(); } };
 const data = id => Uint8Array.from(atob($('#' + id).textContent.trim()), c => c.charCodeAt(0));
@@ -28,15 +33,17 @@ const para = (text, className = 'hint') => write(el('p', { className }), text);
 // it, whoever says so, and a complaint that comes later is added while the message still stands. The part about the connection ends with the next one that works.
 let said = null, closed = [], fade, written;       // said: { text, bad, link, of, then, what, old, again } or null; closed: complaints that were read and closed
 const complaints = () => (frame.client ? troubles(frame.info) : []);
-/** link: about the connection; only the frame `of` ends it, if that is given. then: what to say instead as soon as it has answered. what: the change that this is about */
-function notice(text, bad = false, { link = '', of = null, then = '', what = '' } = {}) {
-  const it = said = { text, bad, link, of, then, what, client: frame.client }; written = null; clearTimeout(fade); if (!bad && !link) fade = setTimeout(() => { it.old = true; showNotice(); }, 8000); showNotice();
+/** link: about the connection; only the frame `of` ends it, if that is given. then: what to say instead as soon as it has answered. what: the change that this is about. page: it is about this page or its list, and about no frame */
+function notice(text, bad = false, { link = '', of = null, then = '', what = '', page = false } = {}) {
+  const it = said = { text, bad, link, of, then, what, page, client: frame.client }; written = null; clearTimeout(fade); if (!bad && !link) fade = setTimeout(() => { it.old = true; showNotice(); }, 8000); showNotice();
 }
 /** The frame has answered, on a new connection or again on the same one: nobody has to unplug it any more. But what it did not answer to may not have happened. */
 function answers(c) {
   if (!said?.link || (said.of && said.of !== frame.mac)) return; const { text, bad, then, what, client } = said;
   if (then) notice(then, true, { what }); else if (client === c) { notice([text, 'The frame did not answer for a moment. Please try again.'].filter(Boolean).join(' '), true); said.again = true; } else if (text) notice(text, bad); else { said = null; showNotice(); }
 }
+/** Another frame is connected now. Whatever "the frame" was in the message, it is not this one; only what names its own frame can stay. */
+function forget() { if (said && !said.page && !(said.of && said.text.includes(said.of))) said = null; }
 /** Something that somebody has clicked has worked: it has been tried again. */
 function worked() { if (said?.again) { said = null; showNotice(); } }
 function hush() { said = null; closed = complaints(); showNotice(); }
@@ -113,18 +120,21 @@ const jobs = (() => {
 
 // ---------- the list of photos to send ----------
 const queue = []; let sending = false, loading = 0, drawing = 0;
-// Which side is up when the frame stands on its short side? Only somebody who sees it can know that. chosen: what somebody has said in this browser, 0: nobody has. picked: and it was on this page, for the frame that is used now.
-const SIDES = { 1: 'right', 3: 'left' }; let chosen = SIDES[store.get('side')] ? +store.get('side') : 0, picked = false, side = chosen || 1;
-const choose = n => { store.set('side', chosen = n); picked = true; turnTo(n); };
-/** For which side the newest upright photo in this list of a frame was made; undefined: there is none. */
-const sideThere = list => list.reduce((a, p) => (p.turns & 1 && !(a?.id > p.id) ? p : a), null)?.turns;
+// Which side is up when the frame stands on its short side? Only somebody who sees it can know that. So it counts for the frame for which it was chosen, and for any other one it is a guess, which the photos there may
+// contradict. usual: what was chosen last in this browser, for whatever frame, 0: nothing. picked: the frame for which somebody has chosen on this page, 'next': the one that will be connected.
+const SIDES = { 1: 'right', 3: 'left' }, sides = byFrame('sides'); let usual = SIDES[store.get('side')] ? +store.get('side') : 0, picked = '', side = usual || 1;
+/** What somebody has chosen in this browser for the frame that is used now, 0: nobody has. */
+const own = () => { const n = sides.get(frame.mac); return SIDES[n] ? n : 0; };
+function choose(n) { store.set('side', usual = n); if (frame.mac) sides.set(frame.mac, n); picked = frame.mac || 'next'; turnTo(n); }
+/** For which side the upright photos in a frame's list were made: the newest one, and do they all agree? */
+const sidesOn = list => { const l = list.filter(p => p.turns & 1).sort((a, b) => b.id - a.id).map(p => p.turns); return { newest: l[0], agree: new Set(l).size === 1 }; };
 /** From now on this side is up. The upright photos in the list look the same as before, but for the frame they are other ones. */
 function turnTo(n) {
   side = n; $$('[name=side]').forEach(r => { r.checked = +r.value === side; });
   for (const p of queue) if (p.turns & 1 && p.turns !== side) { p.frame = turnOver(p.frame); p.crc = crc32(p.frame); p.turns = side; if (p.state !== 'broken') setState(p, 'ready'); }
 }
-/** This photo was made for the other side: with the setting as it is now, it stands on its head. */
-const onHead = p => !!(p.turns & 1) && p.turns !== side;
+/** This photo on the frame was made for the other side than the one that was chosen for this frame. As long as nobody has chosen, nobody knows. */
+const onHead = p => !!(p.turns & 1) && !!own() && p.turns !== own();
 function paint(canvas, frame, turns) {
   const [w, h] = uprightSize(turns); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   canvas.getContext('2d').putImageData(new ImageData(render(frame, turns), w, h), 0, 0);
@@ -156,7 +166,7 @@ function addCard(p) {
 // However many times files are chosen or dropped: one line for the whole page, nothing of a file is read before its turn, and never more cards than the
 // frame has places. Nothing is left out without a word: photos that find no room are counted in one message, and those that had a card keep it.
 let leftOut = 0;
-function leaveOut(n) { leftOut += n; notice(`There was no room in this list for ${plural(leftOut, 'photo')}. Send the photos that are ready, click "Clear list", then add the others again.`, true); }
+function leaveOut(n) { leftOut += n; notice(`There was no room in this list for ${plural(leftOut, 'photo')}. Send the photos that are ready, click "Clear list", then add the others again.`, true, { page: true }); }
 function addFiles(files) {
   openTab('photos'); if (!loading) leftOut = 0; const room = Math.max(0, ROOM.photos - $('#queue').children.length);
   for (const f of files.slice(0, room)) {
@@ -217,8 +227,9 @@ async function sendAll(c, list) {
   const stored = (x, id) => { if (frame.mac !== mac) return; x.id = id; there.push(x); frame.sentTo = name; setState(x.p, 'sent'); };      // only for the frame that has answered: another one may be connected by now
   /** The photo is on the frame, and the frame has confirmed that. Only now the old one may go: the same picture, made for the other side. */
   const replace = async x => {
-    const id = old.get(x); if (!swap || !id || !x.id || gone.has(id)) return; still(); pictures.delete(id);
-    try { await c.remove(id); gone.set(id, x.id); } catch (e) { if (!(e instanceof FrameRefused)) throw e; error = new Error('The frame has not confirmed that an old photo is deleted. Please look at the page "On the frame".'); }
+    for (const id of swap && x.id ? old.get(x) ?? [] : []) if (!gone.has(id)) {
+      still(); pictures.delete(id); try { await c.remove(id); gone.set(id, x.id); } catch (e) { if (!(e instanceof FrameRefused)) throw e; error = new Error('The frame has not confirmed that an old photo is deleted. Please look at the page "On the frame".'); }
+    }
   };
   const show = async id => { if (first) try { first = false; await c.show(id); drawn = true; } catch (e) { if (!(e instanceof FrameRefused)) throw e; error = new Error('The frame has not confirmed that it shows the new photo. Open "On the frame" and click "Show now".'); } };
   try {
@@ -227,23 +238,30 @@ async function sendAll(c, list) {
     for (const t of tickets.of(mac)) try { const id = await c.arrived(t); if (id) came.add(id); tickets.drop(mac, t); } catch (e) { if (!(e instanceof FrameRefused) || e.status !== S.STORE) throw e; }
     const i = await sure(c); if (!takes(i)) throw new Error('Nothing was sent.');
     // A picture that is on the frame already is not stored again, whoever has sent it and whenever that was.
-    const now = await c.list(), theirs = sideThere(now);
-    // Made for the wrong side they would hang there upside down, and here nobody would see that.
-    if (theirs && theirs !== side && !picked && list.some(x => x.turns & 1)) {
-      const [up, own] = [theirs, side].map(n => `${SIDES[n]} side`), yes = !chosen || await askFor(() => frame.client === c && c, 'Which side of the frame is up?', `The newest upright photo on ${name} was made for a frame with its ${up} up. On this computer, the ${own} is chosen. Which side is up when this frame stands on its short side?`, `The ${up}`, `The ${own}`);
-      still(); if (yes === null) throw new Error('Nothing was sent.'); if (chosen) choose(yes ? theirs : side); else turnTo(theirs); for (const x of list) Object.assign(x, { picture: x.p.frame, crc: x.p.crc, turns: x.p.turns });
+    const now = await c.list(), { newest, agree } = sidesOn(now), set = own() || usual, mixed = !own() && !agree;
+    // Made for the wrong side they would hang there upside down, and here nobody would see that. Who has chosen just now is not asked again.
+    if (newest && picked !== mac && list.some(x => x.turns & 1)) {
+      if (mixed || (set && set !== newest)) {
+        const up = n => `${SIDES[n]} side`, says = mixed ? `Some upright photos on ${name} were made for a frame with its right side up, and some for one with its left side up.` : `The newest upright photo on ${name} was made for a frame with its ${up(newest)} up. On this computer, the ${up(set)} is chosen.`;
+        const yes = await askFor(() => frame.client === c && c, 'Which side of the frame is up?', `${says} Which side is up when this frame stands on its short side?`, `The ${up(newest)}`, `The ${up(4 - newest)}`);
+        still(); if (yes === null) throw new Error('Nothing was sent.'); choose(yes ? newest : 4 - newest);
+      } else turnTo(newest);
+      for (const x of list) Object.assign(x, { picture: x.p.frame, crc: x.p.crc, turns: x.p.turns });
     }
     for (const x of list) {
       const y = await find(c, x, now); still(); if (y === undefined) { rest.push(x); continue; } if (!y) { setState(x.p, 'unknown'); continue; }
       stored(x, y.id); had++; renamed ||= y.title !== clipText(x.p.name, 63); if (came.delete(y.id)) await show(y.id);
     }
     had += now.filter(y => came.has(y.id)).length;            // those that are not in this list any more
-    const need = rest.filter((x, k) => !rest.slice(0, k).some(y => same(x, y))).length; if (need > i.free) throw new Error(`There is room for ${plural(i.free, 'more photo')} on the frame, and you want to send ${need}. Delete some photos on the frame, or remove some here.`);
+    const need = rest.filter((x, k) => !rest.slice(0, k).some(y => same(x, y))).length; if (need > i.free) throw new Error(`There is room for ${plural(i.free, 'more photo')} on the frame, and you want to send ${need}. Delete some photos on the frame, or remove some here.${now.some(onHead) ? ' Upright photos that stand on their heads are marked there.' : ''}`);
     // The same picture may be there for the other side: then there would be two that look the same here, and one of them stands on its head.
-    for (const x of [...there, ...rest]) if (x.turns & 1) { const picture = turnOver(x.picture), y = await find(c, { picture, crc: crc32(picture), turns: 4 - x.turns }, now); still(); if (y) old.set(x, y.id); }
+    for (const x of [...there, ...rest]) if (x.turns & 1) {
+      const picture = turnOver(x.picture), other = { picture, crc: crc32(picture), turns: 4 - x.turns }, ids = [];
+      for (let l = now, y; (y = await find(c, other, l)); l = l.filter(z => z !== y)) ids.push(y.id); still(); if (ids.length) old.set(x, ids);
+    }
     if (old.size) {
-      const n = new Set(old.values()).size, one = n === 1; swap = await askFor(() => frame.client === c && c, one ? 'Replace the old one?' : 'Replace the old ones?',
-        `${one ? 'One of these photos is' : `${n} of these photos are`} on ${name} already, but the other way up. If you replace ${one ? 'it, the' : 'them, each'} new one is stored first. Then the old one is deleted, and the new one takes its place in the order.`, 'Replace', 'Keep both');
+      const ids = [...old.values()], n = new Set(ids.map(l => l[0])).size, all = new Set(ids.flat()).size, one = n === 1; swap = await askFor(() => frame.client === c && c, one ? 'Replace the old one?' : 'Replace the old ones?',
+        `${one ? 'One of these photos is' : `${n} of these photos are`} on ${name} already, but the other way up${all > n ? `, in ${all} copies` : ''}. If you replace ${one ? 'it, the' : 'them, each'} new one is stored first. Then ${all > n ? 'all old copies of it are' : 'the old one is'} deleted, and the new one takes its place in the order.`, 'Replace', 'Keep both');
       still(); if (swap === null) throw new Error('Nothing was sent.'); for (const x of [...there]) await replace(x);
     }
     bar.value = 0; bar.hidden = !rest.length;
@@ -268,7 +286,7 @@ async function sendAll(c, list) {
   if (state(there, 'ready')) error ??= new Error('The frame does not list all of them. What is not marked as sent here has to be sent again.');
   const good = [ok && (complaints().length ? were(ok, 'sent.') : `${plural(ok, 'photo')} sent and checked.`), had && were(had, 'on the frame already.'), gone.size && (gone.size === 1 ? 'The old one is deleted.' : `The ${gone.size} old ones are deleted.`), renamed && 'The title there stays as it was: to change it, delete the photo on the frame and send it again.', drawn && ok + had && 'The frame needs about 20 seconds to draw the new photo.'].filter(Boolean);
   const link = error && offline(error) ? plain(error) : '', bad = [lost && were(lost, `stored, but the frame cannot say now whether ${lost === 1 ? 'it is' : 'they are'} still there.`), asks && UNSURE, error && !link && !(asks && unclear) && plain(error)].filter(Boolean);
-  if (!good.length && !bad.length && !unheard) bad.push('Nothing was sent.'); notice([...good, ...bad].join(' '), bad.length > 0, { link });
+  const nothing = !good.length && !bad.length && !unheard; if (nothing) bad.push('Nothing was sent.'); notice([...good, ...bad].join(' '), bad.length > 0, { link, page: nothing });
 }
 addEventListener('beforeunload', e => { if ((sending && frame.client) || flashing || tickets.loose) e.preventDefault(); });
 
@@ -281,7 +299,7 @@ $('#border').append(...BORDERS.map(([name, ink]) => { const b = button('', () =>
 function openEditor(p) {
   if (sending || !queue.includes(p)) return; const old = cur; cur = p; if (old && old !== p) putAway(old);
   $('#title').value = p.name; edited(false); if (!ed.open) ed.showModal();
-  line.run(async () => { if (cur === p) await thaw(p); if (cur !== p) freeze(p); }, true).then(() => { if (cur === p) edited(false); }, e => { console.warn(e); if (cur === p) ed.close(); notice(plain(e), true); });
+  line.run(async () => { if (cur === p) await thaw(p); if (cur !== p) freeze(p); }, true).then(() => { if (cur === p) edited(false); }, e => { console.warn(e); if (cur === p) ed.close(); notice(plain(e), true, { page: true }); });
 }
 /** The last change may still wait for the next screen refresh, or for the unpacked photo. */
 function putAway(p) { cancelAnimationFrame(raf); if (p.src && p.stale) redraw(p); freeze(p); if (p.stale) redrawAll([p]); }
@@ -327,8 +345,8 @@ const serial = navigator.serial; $('#unsupported').hidden = !!serial;
 /** Frames that somebody has connected here with a click. Only those are connected by themselves later. */
 const known = { all: () => store.get('frames', '').split(',').filter(Boolean), has: m => known.all().includes(m), add: m => { if (!known.has(m)) store.set('frames', [...known.all(), m].slice(-50).join()); } };
 /** The names the owner gave, so that a question can name a frame that is just starting or waiting in its loader. */
-const names = { all: () => { try { return JSON.parse(store.get('names', '{}')) || {}; } catch { return {}; } }, set: (m, n) => { const a = names.all(); if (a[m] !== n) { a[m] = n; store.set('names', JSON.stringify(Object.fromEntries(Object.entries(a).slice(-50)))); } } };
-const called = mac => { const n = names.all()[mac]; return typeof n === 'string' && n ? `"${n}" (${mac})` : mac; };
+const names = byFrame('names');
+const called = mac => { const n = names.get(mac); return typeof n === 'string' && n ? `"${n}" (${mac})` : mac; };
 const who = (i = frame.info) => (i ? `${i.name ? `"${i.name}"` : 'the frame'} (${i.mac})` : 'the frame');
 /** Whatever the frame says about itself comes in here, from any command, and nowhere else: the status, the form, the messages and what is offered follow from it. */
 function learn(c, i) {
@@ -374,8 +392,9 @@ async function changed(c, what, act, now = 'The page shows how it is now.') {
 }
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. The same one: whether what was sent is still there, only it can say. */
 function meet(mac) {
-  if (frame.mac !== mac) { if (frame.mac) picked = false; if (!chosen) turnTo(1); photos = []; pictures.clear(); frame.sentTo = ''; for (const p of queue) if (marked(p) || p.state === 'failed') setState(p, 'ready'); } else for (const p of queue) if (p.state === 'sent') setState(p, 'asked');
-  frame.mac = mac;
+  const other = frame.mac !== mac; frame.mac = mac; if (!other) { for (const p of queue) if (p.state === 'sent') setState(p, 'asked'); return; }
+  forget(); photos = []; pictures.clear(); frame.sentTo = ''; for (const p of queue) if (marked(p) || p.state === 'failed') setState(p, 'ready');
+  if (picked === 'next') choose(side); turnTo(own() || usual || 1);
 }
 /** Give the frame the time and the coming clock changes. It takes them when its software has proven itself and its settings are known; until then, and when no answer came, it is tried again now and then. */
 async function setClock(c) {
@@ -453,10 +472,10 @@ async function read(mine) {
   const c = frame.client, me = ++run, box = $('#gallery'), old = () => me !== run || frame.client !== c, say = t => { photos = []; box.replaceChildren(para(t)); }; shows = c && frame.sure ? seen(frame.info) : '';
   if (!c) return say('Connect the frame to see its photos.'); if (!frame.sure) return say('Reading the photos from the frame…');      // that comes with its next answer
   if (!works(frame.info)) { for (const p of queue) if (marked(p)) setState(p, 'unknown'); return say(frame.info.lost ? 'The list of photos on the frame is damaged or cannot be read now.' : frame.info.store === 'new' ? 'The frame is getting ready for its first photos.' : 'The photos on the frame cannot be read at the moment.'); }
-  const shown = !$('#tab-frame').hidden, marks = (mine || !sending) && queue.filter(marked); if (!shown && !marks.length && (chosen || $('#tab-settings').hidden)) return;
+  const shown = !$('#tab-frame').hidden, marks = (mine || !sending) && queue.filter(marked); if (!shown && !marks.length && (own() || $('#tab-settings').hidden)) return;
   if (!box.querySelector('.item')) say('Reading the photos from the frame…');
   try {
-    const list = await c.list(); if (old()) return; if (!chosen && !sending) turnTo(sideThere(list) ?? side);
+    const list = await c.list(); if (old()) return; const { newest, agree } = sidesOn(list); if (agree && !own() && !sending) turnTo(newest);
     if (shown) {
       photos = list;
       // An empty list is one thing, an empty memory another: only the frame can say that.
@@ -491,7 +510,7 @@ async function pictureOf(c, p, now = false) {
 function card(p, i) {
   const c = frame.client, on = frame.info.shown === p.id, busy = frame.info.pending === p.id, blocks = frame.info.blocked === p.id, name = p.title || 'Photo'; p.canvas = el('canvas', { width: 400, height: 300 });
   const text = blocks ? `Photo ${i + 1} of ${photos.length}. The frame cannot read it now, and waits with the next photo because of it. Delete it here. If you want to keep it, send it again after that.` : busy ? (frame.info.busy ? 'Being drawn now…' : 'Comes next…') : on ? 'On the screen now' : p.taken ? new Date(p.taken * 1000).toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' }) : '';
-  const e = el('div', { className: 'item' + (on ? ' showing' : ''), draggable: true }, el('div', { className: 'pic' }, p.canvas), el('div', { className: 'name', textContent: name, title: p.title }), el('div', { className: 'state' + (blocks ? ' bad' : on ? ' ok' : ''), textContent: text }), ...(onHead(p) ? [el('div', { className: 'state bad head', textContent: 'Stands on its head, if the setting for upright photos is right. Send it again to replace it.' })] : []),
+  const e = el('div', { className: 'item' + (on ? ' showing' : ''), draggable: true }, el('div', { className: 'pic' }, p.canvas), el('div', { className: 'name', textContent: name, title: p.title }), el('div', { className: 'state' + (blocks ? ' bad' : on ? ' ok' : ''), textContent: text }), ...(onHead(p) ? [el('div', { className: 'state bad head', textContent: 'Stands on its head, if the setting for upright photos is right. Send it again, or delete it here if the new one is there already.' })] : []),
     el('div', { className: 'row' }, button('Show now', guard(async () => { if (await change(c, 'that it shows this photo', () => c.show(p.id))) notice('The frame needs about 20 seconds to draw the photo.'); }), { disabled: on && !busy }),
       button('◀', () => move(p.id, -1), { disabled: i === 0, title: 'Earlier' }), button('▶', () => move(p.id, 1), { disabled: i === photos.length - 1, title: 'Later' }),
       button('Delete', guard(async () => {
@@ -552,7 +571,7 @@ $('#settings-reset').onclick = guard(async () => {
   if (!settingsNow()) throw new Error('The frame still cannot read its settings.'); notice('The settings were reset. Please enter your own now, and save them.');
 });
 $('#show-info').onclick = guard(async () => { const c = live(); if (await change(c, 'that it shows the info page', () => c.showInfo())) notice('The frame needs about 20 seconds to draw the page. Press its button to go back to the photos.'); });
-$$('[name=side]').forEach(r => { r.checked = +r.value === side; r.onchange = () => choose(+r.value); });
+$$('[name=side]').forEach(r => { r.checked = +r.value === side; r.onclick = () => choose(+r.value); });      // not onchange: a click on the one that is marked already confirms it
 
 // ---------- software ----------
 // An update, and nothing else. Installing, going back, and a frame that does not start any more are the business of the installer page, and none of the code for that is in this file.

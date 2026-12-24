@@ -123,31 +123,38 @@ export class Flasher {
   /** Holds the panel in its reset, by the pin (GPIO10, RST in fw/main/board.h), until the frame starts again. Whatever a program had begun to draw, nothing drives the picture any more.
    *  For a frame with the original software this is the only protection there is: that one cannot be asked. First the level, then the way to the pin, then the pin itself. */
   async _quiet() {
-    const l = this.loader, OUT = 0x60004004, OUT_CLEAR = 0x6000400C, ENABLE = 0x60004020, ENABLE_SET = 0x60004024, IN = 0x6000403C, MATRIX = 0x6000457C, MUX = 0x6000902C, pin = 1 << 10, reg = async a => await l.readReg(a) >>> 0; let held = false;
-    try {
+    const l = this.loader, OUT = 0x60004004, OUT_CLEAR = 0x6000400C, ENABLE = 0x60004020, ENABLE_SET = 0x60004024, IN = 0x6000403C, MATRIX = 0x6000457C, MUX = 0x6000902C, pin = 1 << 10, reg = async a => await l.readReg(a) >>> 0;
+    const held = await this._twice(async () => {
       const mux = (await reg(MUX) & ~(7 << 12) | 1 << 12 | 1 << 9) >>> 0;      // plain input and output, and the input switched on, to see what the pin really does
       await l.writeReg(OUT_CLEAR, pin); await l.writeReg(MATRIX, 128); await l.writeReg(MUX, mux); await l.writeReg(ENABLE_SET, pin);
-      held = await reg(MATRIX) === 128 && await reg(MUX) === mux && !!(await reg(ENABLE) & pin) && !(await reg(OUT) & pin) && !(await reg(IN) & pin);
-    } catch (e) { this.log(e.message); }
+      return await reg(MATRIX) === 128 && await reg(MUX) === mux && !!(await reg(ENABLE) & pin) && !(await reg(OUT) & pin) && !(await reg(IN) & pin);
+    });
     this.log(held ? 'The panel is held in its reset.' : 'The panel could not be held in its reset. Going on.');
   }
+
+  /** An answer can get lost, and then nobody knows whether the chip has done what it was told. So all of it is done once more. -> what came out, or undefined: it failed twice */
+  async _twice(run) { for (let i = 0; i < 2; i++) try { return await run(); } catch (e) { this.log(e.message); } }
 
   /** A reset over USB does not touch the watchdog of the chip (esptool: esp32c3.py, disable_watchdogs). One that the program had running, as version 1.4 does, would restart the frame in the middle of a job. So it is set anew,
    *  whatever was there before, and put to use: as long as this page holds the frame it is fed, with everything that is read, summed or written, and by a timer while the frame only waits for somebody. When the page is closed,
    *  the cable comes out or the computer goes to sleep, nobody feeds it any more, and after 12 minutes the frame starts by itself. Nothing else would ever end that stay, and the battery would pay for it. */
   async _leash() {
-    const reg = async a => await this.loader.readReg(a) >>> 0; let on = false;
-    try {
+    const reg = async a => await this.loader.readReg(a) >>> 0, on = await this._twice(async () => {
       // The time is counted in ticks of the slow clock that the program has chosen, and the chip doubles it, or more, as its fuses say
       const time = Math.floor(this.limit * ([136000, 32768, 68359][await reg(DOG.clock) >>> 30] ?? 136000) / 2 ** (1 + (await reg(DOG.fuses) >>> 16 & 3)));
-      await this._dog([DOG.set, 0], [DOG.time, time], [DOG.feed, FEED], [DOG.set, ON]); on = await reg(DOG.set) === ON && await reg(DOG.time) === time; if (!on) await this._dog([DOG.set, 0]);
-    } catch (e) { this.log(e.message); }
-    this.log(on ? `If nobody asks it anything for ${this.limit} seconds, the frame starts by itself.` : 'The watchdog of the chip could not be set. It is off. Going on.'); if (!on) return;
-    this.fed = Date.now(); this.timer = setInterval(() => { if (this.waiting && !this.asks && !this.feeding) this.feeding = this._feed().catch(e => this.log(e.message)).finally(() => { this.feeding = null; }); }, Math.min(this.pulse, this.limit * 250)); this.timer.unref?.();
+      await this._dog([DOG.set, 0], [DOG.time, time], [DOG.feed, FEED], [DOG.set, ON]); return await reg(DOG.set) === ON && await reg(DOG.time) === time;
+    });
+    this.log(on ? `If nobody asks it anything for ${this.limit} seconds, the frame starts by itself.` : await this._off() ? 'The watchdog of the chip could not be set. It is off. Going on.' : 'Nobody can say what the watchdog of the chip does. Going on.');
+    // Whatever has come out of this, it is fed as long as this page holds the frame. After an error it may run all the same, this one or the one of the program. Feeding one that is off does no harm
+    this.fed = on ? Date.now() : 0; this.pulse = Math.min(this.pulse, this.limit * 250);
+    this.timer = setInterval(() => { if (this.waiting && !this.asks && !this.feeding) this.feeding = this._feed().finally(() => { this.feeding = null; }); }, this.pulse); this.timer.unref?.();
   }
   /** Its registers have a lock of their own. */
   async _dog(...writes) { for (const [at, value] of [[DOG.lock, KEY], ...writes, [DOG.lock, 0]]) await this.loader.writeReg(at, value); }
-  async _feed() { await this._dog([DOG.feed, FEED]); this.fed = Date.now(); }
+  /** Switches it off. -> it says itself that it is off */
+  _off() { return this._twice(async () => { await this._dog([DOG.set, 0]); return !(await this.loader.readReg(DOG.set) >>> 31); }); }
+  /** Never stops a job. If it fails, the next question or the timer feeds. */
+  async _feed() { if (await this._twice(async () => { await this._dog([DOG.feed, FEED]); return true; })) this.fed = Date.now(); }
   /** Whatever asks the chip for something does it in here. So the timer never comes between a question and its answer. */
   async _ask(run) { this.asks++; try { await this.feeding; return await run(); } finally { this.asks--; } }
 
@@ -300,7 +307,7 @@ export class Flasher {
     if (this.waiting) try {
       if (this.mac) try { await this.loader.writeReg(0x600080F4, 0, 1); } catch { /* clears "always start the loader", normally not set */ }
       // The watchdog goes off last of all. ESP-IDF sets it anew in the loader and switches it off before a program begins (bootloader_config_wdt, init_disable_rtc_wdt), but both can be left out, and nobody knows how the original software was built
-      if (dog) try { await this._dog([DOG.set, 0]); } catch { /* then it does its work */ }
+      if (dog) await this._off();
       t.restarted = null; await t.setDTR(false); await t.setRTS(true); await sleep(100); await t.setRTS(false); await sleep(50); told = true; this.waiting = false;
     } catch { /* unplugged */ }
     try { await t.disconnect(); } catch { /* unplugged */ }
@@ -309,5 +316,5 @@ export class Flasher {
   /** The timer ends. -> was the watchdog set here? */
   async _unleash() { const was = !!this.timer; clearInterval(this.timer); this.timer = undefined; await this.feeding; return was; }
   /** Release the port, and nothing else: no line is touched. A frame that open({}) has found in its loader stays there. Somebody else's job may have left it so, and only that one knows what comes next. Its 12 minutes begin anew. */
-  async leave() { const t = this.transport; this.transport = this.running = null; if (await this._unleash() && this.waiting) try { await this._feed(); } catch { /* unplugged */ } try { await t?.disconnect(); } catch { /* unplugged */ } }
+  async leave() { const t = this.transport; this.transport = this.running = null; if (await this._unleash() && this.waiting) await this._feed(); try { await t?.disconnect(); } catch { /* unplugged */ } }
 }

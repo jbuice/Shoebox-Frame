@@ -57,7 +57,7 @@ tests/whole_life.sh [FROM-TO]             one flash image goes through everythin
 tests/migration.sh [COMMIT]               an update from an older version in the middle of a round, both programs on the simulated board
 tests/simulated.py [-release] [PART ...]  tests/device.py, the tests for the real frame, on the simulated board
 tests/test_owner.py [COMMIT]              tests/owner.py on the simulated board: somebody's photos saved from an older version, taken away and put back
-tests/test_interrupted.py [PART]          tests/interrupted.py on the simulated chip; broken_updates_N and broken_original_N let the N-th command to the frame fail
+tests/test_interrupted.py [PART]          tests/interrupted.py and tests/left_alone.py on the simulated chip; broken_updates_N and broken_original_N let the N-th command to the frame fail
 PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the photo page in Chromium with the whole firmware
 node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, settings, picture, cable, erase
 
@@ -112,6 +112,7 @@ anything else goes wrong, it is closed again before one byte is sent (`tests/tes
 tests/frame_back.sh                                all of it in the right order, with a log for each step. It begins with a frame that has 1.3.0 and the owner's photos, saves them, and puts them back at the end.
                                                    NUMBER: go on with that step. give-back: only give the owner everything back. --list. OWNER, STOCK, OUT: the folder for the photos, the copy, the logs
 $PY tests/device.py [PART ...]                     the tests of the program on the frame; without a part all that fit it, except the long ones. Its help lists them
+$PY tests/left_alone.py                            a frame in its loader stays there while it is held, and starts by itself when it is left alone
 $PY tests/interrupted.py updates COPY.bin          updates that are cut off, one of them to a program that crashes
 $PY tests/interrupted.py original COPY.bin         the same with going back and with the first installation
 $PY tests/owner.py save FOLDER                     the owner's photos and settings: save, empty, tidy, restore, forget
@@ -129,8 +130,8 @@ tools/catch.sh                                     waits for the frame and holds
   `git archive v1.3.0` into a folder of its own, a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Not tried on a frame.)
 - `fw/build-bench/` and `fw/build-bad/` are only for the test frame. A bench program says `bench: true` in INFO, and the pages show that.
 
-**Measured, not tested:** what the design depends on and no data sheet says clearly enough was measured on this frame, once, with the programs in `tests/measure/`: `panel_in_loader.mjs` (the panel while the chip is in its loader) and `sleep_watchdog.py` (the
-watchdog while it sleeps). They write nothing to the flash. The logs, and what depends on each: [evidence/measured](evidence/measured/README.md).
+**Measured, not tested:** what the design depends on and no data sheet says clearly enough was measured on this frame, once, with the programs in `tests/measure/`: `panel_in_loader.mjs` (the panel while the chip is in its loader), `loader_watchdog.mjs` (the
+watchdog of the chip there) and `sleep_watchdog.py` (the same while it sleeps). They write nothing to the flash. The logs, and what depends on each: [evidence/measured](evidence/measured/README.md).
 
 ## Hardware
 ESP32-C3 rev 0.4, 32 MB flash chip of which only the lower 16 MiB is usable (the upper half mirrors it), 400×300 BWRY panel. Pins are in `fw/main/board.h`. All of this was seen on one frame:

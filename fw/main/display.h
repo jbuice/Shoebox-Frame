@@ -17,6 +17,7 @@ typedef struct {
 bool display_init(void);                       // false = out of memory
 bool display_busy(void);
 uint8_t *display_buffer(void);                 // 30,000 bytes; fill it only while !display_busy()
-void display_start(bool low_power);            // refresh from the buffer. What it meant and what became of it is noted by show_core.c
+void display_start(uint16_t no, bool low_power);       // refresh from the buffer. What it meant and what became of it is noted by show_core.c; no: its number there (st_glass_t)
+bool display_complete(uint16_t no);            // the panel has finished this one, and no other has begun since. Known from that moment on, also after a crash or a reset
 void display_low_power(bool on);               // from now on: a computer has gone away, or come, in the middle of a refresh
 display_result_t display_result(void);         // valid once !display_busy()

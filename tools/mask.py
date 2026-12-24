@@ -9,10 +9,10 @@
   the checksum of somebody's copy of the original        its first 8 digits
   the name that the owner has given the frame            (its name): in the page's line about it, and in what the frame has answered (JSON, or as Python and Node.js print it)
   the titles of photos there                             (a title)
-  home folders, and account names in lists of files      ~, user
+  home folders; the names of this account and computer   ~, user, computer. In lists of files every account
 
 Times, voltages and counts stay. They are what the logs are there for, and they say nothing about anybody. tools/privacy_check.py looks for what this has missed."""
-import os, re, sys
+import getpass, os, re, socket, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ttycheck
 
@@ -22,8 +22,10 @@ COPY = re.compile(r"(?:\"sha256\": \"|\bbackup )([0-9a-f]{64})\b|\b([0-9a-f]{64}
 NAME = re.compile(r"(status: (?:TEST SOFTWARE · )?)(?!Frame ·|Keep me ·|Test |TEST )[^·]+(?= · battery)")
 ANSWER = re.compile(r"""((?<![\w.$-])["']?(name|title)["']?\s*:\s*)(?!["']\w*Error\b)(?:"(?:[^"\\\n]|\\.)+(?:"|$)|'(?:[^'\\\n]|\\.)+(?:'|$))""", re.M)          # also one that is cut off at the end of the line
 LIST = re.compile(r"^([-dl][-rwxsStT]{9}[.+]? +\d+ )\w+ \w+(?= )", re.M)
-HOME = re.compile(r"/(?:home|Users)/[A-Za-z0-9._-]+")
+HOME = re.compile(r"/(?:home|Users)/[A-Za-z0-9._-]+|-home-[A-Za-z0-9._]+")
 digits = lambda a: re.sub(r"[^0-9A-Fa-f]", "", a)
+HERE = [(what, re.compile(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(n), re.I)) for what, n in (("user", getpass.getuser()), ("computer", socket.gethostname().split(".")[0]))
+        if len(n) > 3 and n.lower() not in ("root", "user", "runner", "build", "localhost", "ubuntu", "debian")]          # a word that says nothing stays
 real = lambda a: not int(digits(a)[:2], 16) & 3 and set(digits(a)) not in ({"0"}, {"F"}, {"f"})          # as in ttycheck: bit 1 says "made up", bit 0 "a group"
 
 class Mask:
@@ -41,7 +43,9 @@ class Mask:
                 for n in range(len(whole), maker + len(sep), -1):
                     text = re.sub(r"(?<![0-9A-Fa-f])%s(?![0-9A-Fa-f])" % re.escape(whole[:n]), lambda m: m[0][:maker] + re.sub("[0-9A-Fa-f]", "x", m[0][maker:]), text, flags=re.I)
         for c in self.copies: text = text.replace(c, c[:8] + "...")
-        return HOME.sub("~", LIST.sub(r"\1user user", ANSWER.sub(lambda m: m[1] + ('"(its name)"' if m[2] == "name" else '"(a title)"'), NAME.sub(r"\1(its name)", text))))
+        text = HOME.sub("~", LIST.sub(r"\1user user", ANSWER.sub(lambda m: m[1] + ('"(its name)"' if m[2] == "name" else '"(a title)"'), NAME.sub(r"\1(its name)", text))))
+        for what, name in HERE: text = name.sub(what, text)
+        return text
 
 if __name__ == "__main__":
     mask, files = Mask(), sys.argv[1:]

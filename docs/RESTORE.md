@@ -110,7 +110,10 @@ that it does nothing. From the command line it is `rescue COPY.bin --dead`.
   But on such a frame the note may be gone as well. Then somebody has to answer for the copy: it must be the one from before the first installation.
 
 **If the computer does not see the frame at all:** the loader in the chip is in ROM and cannot be damaged. Unplug USB, hold the button, plug USB in while holding, count to three and let go. The frame then waits for the
-installer. It stays awake in this state, so do not leave it like that on battery. If that does not help, try another cable, another socket and another computer. After that it is not a matter of software.
+installer, awake, and nothing in it would end that by itself: so do not leave it like that on battery. If that does not help, try another cable, another socket and another computer. After that it is not a matter of software.
+
+**A frame that a page has left in its loader** (the page was closed, the cable came out, the computer went to sleep) starts by itself after 12 minutes: whatever takes a frame into its loader, a page or
+`ppflash.mjs`, sets the chip's own watchdog for that, and sets it back as long as it is there. The next connection takes the frame as it finds it, waiting or started.
 
 ## From the command line
 `ppflash.mjs` opens only the one frame that the file `test-frame.local` names (`DEVELOPER.md`, section *The test frame*), and it has no command that writes or erases an arbitrary place.
