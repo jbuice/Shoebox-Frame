@@ -2,6 +2,7 @@
 // The simulated world around the firmware: battery, button, cable, computer, panel, flash, time. See board.c.
 #pragma once
 #include "esp.h"
+#include "../formats.h"
 
 enum { NOTHING, COMPUTER, HUB, CHARGER };                             // at the other end of the cable; HUB: a hub or computer that never talks to the frame
 enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, END_GO_BACK, END_STORY, END_DIP, END_LIMIT };     // DIP: the supply has broken down for a moment
@@ -108,11 +109,10 @@ extern world_t *W;
 #define DAY (24 * HOUR)
 void world_other(const char *project); // the name of the program in the other half: at first it is ours. NULL = there is nothing
 void world_new(void);                  // a frame with our software, confirmed, nothing stored, full battery; it starts at time 0. From 1.4 on with what the installer leaves there
-// The installer (docs/DESIGN.md, sections 3 and 4): its note for the program that runs, and the first settings, three copies
-typedef struct { int kind, spare, witness; uint32_t records, photos, erasing, gen; uint8_t settings[104]; } slip_t;
-extern const slip_t FIRST_TIME;        // for a first installation
-void install_note(const slip_t *n);
-void install_settings(const uint8_t settings[104], int photos, uint32_t gen);         // photos: 1 = there never was a list of photos, 2 = there is one
+// What the installer leaves on the frame besides the program (docs/DESIGN.md, sections 3 and 4). For a first installation: the first settings, and its note. For an update: only its note, with what the version
+// before has said last. settings: 104 bytes, or NULL = as they are on the frame, which then has to have the present format. false: the installer would have refused, the frame's settings are not in order
+void install_first(void);
+bool install_update(uint32_t records, uint32_t photos, uint32_t erasing, const uint8_t *settings);
 void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what);
 void run(uint64_t until);              // may be continued only if the frame sleeps then: what a running program knows is lost at the end
 void run_until_asleep(uint64_t from, uint64_t until);      // until it sleeps at or after the first time; W->sleeping is false if it does not before the second

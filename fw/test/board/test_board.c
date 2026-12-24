@@ -605,7 +605,7 @@ static void blind(int part)
         run(to); sound(); EXPECT(W->step == 1000, "the frame did not answer"); EXPECT(!memcmp(before, W->flash + CFG_OFFSET, CFG_SIZE), "settings were changed that could not be read");
         W->step = 0; usual = 7200; and_look(to + 10 * HOUR); computer = look_at_settings; run(to + 11 * HOUR); sound(); looked();
     } else {
-        on_trial(); if (part == 2) { install_note(&FIRST_TIME); install_settings(FIRST_TIME.settings, 1, 1); }
+        on_trial(); if (part == 2) install_first();
         run_until_asleep(from + 60 * SEC, from + 2 * HOUR); sound();
         if (part == 1) EXPECT(W->ota == ESP_OTA_IMG_INVALID && crc_of_all() == was, "a version was kept that has never seen the owner's settings, or photos or settings were changed");
         else { EXPECT(W->ota == ESP_OTA_IMG_VALID, "the new version did not stay"); W->step = 0; usual = 86400; and_look(from + 3 * HOUR); computer = look_at_settings; run(from + 4 * HOUR); sound(); looked(); }
@@ -732,30 +732,43 @@ static void doubt(int part)
 
 // A new version takes over from the one before, in the middle of a round: the photos, their order, which of them have had their turn, what is on the screen, the settings, and
 // what is still to be erased. With WORLD=FILE in the environment the first half is run by an older program, which leaves the frame in FILE as it is then, and the second half
-// by this one (tests/migration.sh).
+// by this one, after the installer has left its note (tests/migration.sh). Parts 2 and 3 ("quick"): the update begins right after something was deleted, so that the newest list alone says so, and while the
+// new version is on trial something goes wrong
 enum { OWNERS = 9, CLEARED = 150 };
-typedef struct { long shown, photos; int len; uint8_t list[1200]; } owners_t;
-static void ask_list(void) { uint8_t zero[2] = { 0 }; EXPECT(!ask(0x20, zero, 2) && answer_len > 5 && answer_len < (int)sizeof ((owners_t *)0)->list, "no list of photos"); }
+typedef struct { long shown, photos; uint32_t records, erasing; uint8_t settings[104]; bool quick; int len; uint8_t list[1200]; } owners_t;
+static void ask_list(void) { uint8_t zero[2] = { 0 }; EXPECT(!ask(0x20, zero, 2) && answer_len >= 5 && answer_len < (int)sizeof ((owners_t *)0)->list, "no list of photos"); }
+static void about(owners_t *o) { EXPECT(shows("\"store\":\"ok\"") && shows("\"settings_ok\":true"), "no information"); o->shown = number("shown"); o->photos = number("photos"); o->erasing = (uint32_t)number("erasing"); settings_told(o->settings); }
+static void deletes_and_leaves(owners_t *o)          // and nothing comes after it, not even a question
+{
+    static uint8_t left[1200] = { 0 }; int len = 5; uint8_t id[4];
+    about(o); if (photos != CLEARED) {                // all but photo 3
+        ask_list(); memcpy(left, answer, 5); wr16(left, (uint16_t)(rd16(left) - 1)); left[4]--;
+        for (int i = 0, at = 5, n; i < answer[4]; i++, at += n) { n = 19 + answer[at + 18]; if (rd32(answer + at + 12) == 3) memcpy(id, answer + at, 4); else { memcpy(left + len, answer + at, (size_t)n); len += n; } }
+    }
+    o->photos = rd16(left); memcpy(o->list, left, sizeof left); o->len = len;
+    EXPECT(!(photos == CLEARED ? ask(0x32, "ERASE-ALL-PHOTOS", 16) : ask(0x30, id, 4)), "not deleted"); o->records = newest_list(); leave_now();
+}
 static void owners(void)              // the computer, right before the update and right after it
 {
     owners_t *o = (owners_t *)W->own;
     if (W->now < ALONE) { load(); return; }
     if (W->step < 1000) {
         wait_idle(); W->step = 1000;
+        if (o->quick) deletes_and_leaves(o);
         if (photos == CLEARED) EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16) && !upload(100) && !upload(101), "CLEAR or the two new photos failed");
         else { EXPECT(!delete_photo(3), "DELETE failed"); wait_idle(); while (connected() && !shows("\"replacing\":false")) pause_us(300000); }
-        EXPECT(shows("\"store\":\"ok\""), "no information"); o->shown = number("shown"); o->photos = number("photos");
-        ask_list(); o->len = answer_len; memcpy(o->list, answer, (size_t)answer_len);
+        about(o); o->records = (uint32_t)number("records"); ask_list(); o->len = answer_len; memcpy(o->list, answer, (size_t)answer_len);
         return;
     }
     if (W->step != 1500) return;
     for (int i = 0; i < 60 && !shows("\"update\":\"confirmed\""); i++) pause_us(250000);
-    EXPECT(shows("\"update\":\"confirmed\"") && shows("\"store\":\"ok\"") && shows("\"settings_ok\":true") && number("photos") == o->photos, "not in order after the update: %.900s", answer);
+    EXPECT(shows("\"update\":\"confirmed\"") && shows("\"store\":\"ok\"") && shows("\"settings_ok\":true"), "not in order after the update: %.900s", answer);
+    EXPECT(number("photos") == o->photos, "%ld photos after the update, there were %ld right before it: something that was deleted is back, or something is lost", number("photos"), o->photos);
     EXPECT(number("interval") == 3600 && number("daily_at") == 481 && number("shuffle") == 1 && number("battery_mark") == 0 && shows("\"name\":\"Oma\""), "other settings after the update: %.900s", answer);
-    EXPECT(number("shown") == o->shown || photos == CLEARED, "photo %ld was on the screen, now it should be %ld", o->shown, number("shown"));
+    EXPECT(o->quick || photos == CLEARED || number("shown") == o->shown, "photo %ld was on the screen, now it should be %ld", o->shown, number("shown"));
     ask_list(); EXPECT(answer_len == o->len && !memcmp(answer, o->list, (size_t)o->len), "another list of photos after the update");
-    static uint8_t pic[30000]; uint8_t *p = o->list + 5; int n = 0;
-    for (; p < o->list + o->len; p += 19 + p[18], n++) {
+    static uint8_t pic[30000]; uint8_t *p = o->list + 5; int n = o->quick ? (int)o->photos : 0;
+    for (; !o->quick && p < o->list + o->len; p += 19 + p[18], n++) {
         for (uint32_t at = 0; at < 30000; at += 4096) { uint8_t r[10]; uint16_t k = (uint16_t)(30000 - at < 4096 ? 30000 - at : 4096); memcpy(r, p, 4); wr32(r + 4, at); wr16(r + 8, k); EXPECT(!ask(0x21, r, 10) && answer_len == k, "photo %u cannot be read", (unsigned)rd32(p)); memcpy(pic + at, answer, k); }
         EXPECT(crc32_update(0, pic, sizeof pic) == rd32(p + 4), "photo %u is not the same", (unsigned)rd32(p));
         EXPECT(!upload_end(rd32(pic) & 0xFFFFFF), "the end of its upload is not recognised any more: photo %u", (unsigned)rd32(p));
@@ -764,33 +777,57 @@ static void owners(void)              // the computer, right before the update a
 }
 static void rounds_go_on(uint64_t gone_at, int gone)       // from the first photo on, also over the update: each once before any again; one is deleted meanwhile
 {
-    unsigned seen = 0, all = ((1u << OWNERS) - 1) << 1; int before = 0, complete = 0;
-    for (int i = 0; i < W->pics; i++) {
-        int k = PHOTO(i);
-        if (!k) continue;
-        if (W->pic[i].at > gone_at) all &= ~(1u << gone);
-        if ((seen & all) == all) { seen = 0; complete++; EXPECT(k != before, "photo %d twice in a row", k); }
-        EXPECT(all >> k & 1, "photo %d was deleted", k); EXPECT(!(seen >> k & 1), "photo %d came again before all had been shown (picture %d, %s the update)", k, i, W->pic[i].at > gone_at ? "after" : "before");
-        seen |= 1u << k; before = k;
+    round_t r = { .there = ALL(OWNERS) };
+    for (int i = 0; i < W->pics; i++) if (PHOTO(i)) { if (W->pic[i].at > gone_at) r.there &= ~(1ull << gone); turn(&r, PHOTO(i), false); }
+    EXPECT(r.complete > 10, "only %d complete rounds", r.complete);
+}
+// While the new version is on trial the newest list of photos, all lists or the settings read as blank, as noise or not at all, for some readings, for two seconds or for good; or one bit of the newest list
+// has changed; or the power fails. Then it either goes back, and the version before finds everything as it was, or it stays, and everything is there. (The storage of the settings proves itself in the sector
+// that the version before does not need: before 1.4 the one that the installer has named, from then on any one of three)
+static bool as_it_was(int slots, uint32_t was[4], bool now)
+{
+    const uint8_t spare = W->flash[0x50000 + W->half * 0x180000 + 0x17F000 + 44]; int other = 0; uint32_t c[4];
+    for (int k = 0; k < 4; k++) { c[k] = k < 3 ? crc32_update(0, W->flash + CFG_OFFSET + 4096 * k, 4096) : crc32_update(0, W->flash + PHOTOS_OFFSET, 0x10000 + (uint32_t)slots * 0x8000); other += k < 3 && k != spare && c[k] != was[k]; }
+    const bool same = c[3] == was[3] && other <= (spare == 255); if (now) memcpy(was, c, sizeof c);
+    return same;
+}
+static void disturbed_update(uint64_t until)
+{
+    static const char *const WHERE[] = { "the newest list", "all lists", "the settings" }, *const HOW[] = { "", "blank", "noise", "no answer" }, *const LONG[] = { "for the first 4 readings", "for the first 20 readings", "for two seconds", "for good" };
+    const int slots = photos == CLEARED ? 160 : 12; char what[120]; int n = 0, back = 0; uint32_t at = 0, number; while (!list_at((int)at, &number) || number != newest_list()) at++;
+    world_keep(slots); uint32_t was[4] = { 0 }; as_it_was(slots, was, true);
+    for (int k = 0; k < 36 + 24 + 60; k++, n++) {
+        world_back(); const uint64_t from = W->now; W->cable[W->cables - 1].to = from + 30 * SEC;
+        if (k < 36) {
+            const int where = k % 3, how = k / 3 % 3 + 1, how_long = k / 9; lie_t *l = &W->lie[W->lies]; snprintf(what, sizeof what, "%s: %s, %s", WHERE[where], HOW[how], LONG[how_long]);
+            world_lie(from, how_long == 2 ? from + 2 * SEC : until, where == 2 ? CFG_OFFSET : PHOTOS_OFFSET + (where ? 0 : at * 4096), where == 2 ? CFG_SIZE : where ? 0x10000 : 4096, how); if (how_long < 2) l->times = how_long ? 20 : 4;
+        } else if (k < 60) { const uint32_t bit = (uint32_t)(k - 36) * 37 % 512; W->flash[PHOTOS_OFFSET + at * 4096 + bit / 8] ^= (uint8_t)(1 << bit % 8); snprintf(what, sizeof what, "bit %u of the newest list", (unsigned)bit); }
+        else { W->cut_at = from + (uint64_t)(k - 60) * 25000 + 1000; snprintf(what, sizeof what, "the power fails after %d ms", (k - 60) * 25); }
+        run(from + 40 * SEC); sound();
+        if (W->ota == ESP_OTA_IMG_VALID) { if (W->step != 2000 && k >= 60) { W->cable[W->cables - 1].to = W->now + 60 * SEC; press(W->now + SEC, 200000); run(W->now + 70 * SEC); sound(); } EXPECT(W->step == 2000, "%s: it stays, but not everything is there (step %d)", what, W->step); }
+        if (verbose) SAID("  %s: %s\n", what, W->ota == ESP_OTA_IMG_VALID ? "it stays" : "it goes back");
+        if (W->ota != ESP_OTA_IMG_VALID) { back++; if (k >= 36 && k < 60) { const uint32_t bit = (uint32_t)(k - 36) * 37 % 512; W->flash[PHOTOS_OFFSET + at * 4096 + bit / 8] ^= (uint8_t)(1 << bit % 8); } EXPECT(as_it_was(slots, was, false), "%s: it goes back, but has changed what the version before needs", what); }
     }
-    EXPECT(complete > 10, "only %d complete rounds", complete);
+    SAID("  after it: something goes wrong in %d ways while it is on trial; it goes back %d times, and nothing has changed, and stays %d times, and everything is there\n", n, back, n - back);
 }
 static void update(int part)
 {
-    const uint64_t T = 4 * HOUR + 600 * SEC; const char *world = getenv("WORLD"); char name[300]; FILE *f = NULL;
+    const uint64_t T = 4 * HOUR + 600 * SEC; const char *world = getenv("WORLD"); char name[300]; FILE *f = NULL; const int half = part % 2;
     if (world) { snprintf(name, sizeof name, "%s.%d", world, part); f = fopen(name, "rb"); }
     if (f) {
         world_new(); EXPECT(fread(W, sizeof *W, 1, f) == 1, "%s is not a frame", name); fclose(f);
-        W->verbose = verbose; W->stub = NULL; photos = part ? CLEARED : OWNERS;
+        W->verbose = verbose; W->stub = NULL; photos = half ? CLEARED : OWNERS;
     } else {
-        begin(part ? CLEARED : OWNERS, "interval=3600\nshuffle=1\nname=Oma\ndaily_at=481\nbattery_mark=0"); press(ALONE + 1800 * SEC, 200000);
+        begin(half ? CLEARED : OWNERS, "interval=3600\nshuffle=1\nname=Oma\ndaily_at=481\nbattery_mark=0"); press(ALONE + 1800 * SEC, 200000); ((owners_t *)W->own)->quick = part > 1;
         plug(T, T + 200 * SEC, COMPUTER); press(T + 2 * SEC, 200000); computer = owners; run(T + 45 * SEC); sound();
         EXPECT(W->step == 1000, "the frame did not answer before the update");
         SAID("  before the update: %d pictures so far, %d slots of the photo memory are not blank\n", pictures(0, W->now), marks());
         if (world) { f = fopen(name, "wb"); EXPECT(f && fwrite(W, sizeof *W, 1, f) == 1 && !fclose(f), "cannot write %s", name); return; }
     }
-    EXPECT(!part || marks() > 10, "nothing is left to be erased: the story needs that");
+    EXPECT(!half || marks() > 10, "nothing is left to be erased: the story needs that");
+    const owners_t *o = (owners_t *)W->own; EXPECT(install_update(o->records, (uint32_t)o->photos, o->erasing, o->settings), "the installer would refuse this frame");
     W->step = 1500; W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; computer = owners;
+    if (part > 1) { disturbed_update(5 * DAY); return; }
     run(5 * DAY); sound(); EXPECT(W->ota == ESP_OTA_IMG_VALID && W->step == 2000, "the new version was not confirmed");
     if (part) { EXPECT(marks() == 2, "%d slots are not blank, for 2 photos", marks()); for (int i = 1, last = 0; i < W->pics; i++) if (W->pic[i].at > T + 300 * SEC && PHOTO(i)) { EXPECT((PHOTO(i) == 100 || PHOTO(i) == 101) && PHOTO(i) != last, "photo %d after photo %d", PHOTO(i), last); last = PHOTO(i); } } else rounds_go_on(T + 5 * SEC, 3);
     SAID("  after it: %s\n", part ? "what was deleted before has been erased, the two new photos are there" : "photos, order, settings and the round go on as before");
@@ -800,5 +837,5 @@ static const story_t STORY[] = {
     TOLD(rotation, 2), TOLD(hang, 3), TOLD(timer, 2), TOLD(nowake, 3), TOLD(defaults, 2), TOLD(crash, 15), TOLD(dip, 3), TOLD(unreadable, 3), TOLD(erase, 2),
     TOLD(worn, 32), TOLD(impatient, 4), TOLD(lowbatt, 1), TOLD(fidget, 6), TOLD(chatter, 3), TOLD(unseen, 2), TOLD(daily, 14), TOLD(days, 7), TOLD(misread, 4),
     TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 6),
-    TOLD(undecided, 2), TOLD(update, 2), TOLD(ticket, 1), TOLD(late, 5), TOLD(doubt, 24), TOLD(sensor, 1), TOLD(calm, 1), TOLD(months, 2), TOLD(opening, 2) };
+    TOLD(undecided, 2), TOLD(update, 4), TOLD(ticket, 1), TOLD(late, 5), TOLD(doubt, 24), TOLD(sensor, 1), TOLD(calm, 1), TOLD(months, 2), TOLD(opening, 2) };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

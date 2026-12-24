@@ -22,6 +22,13 @@ static inline long number(const char *key)          // from the last INFO
     const char *p = memmem(answer, (size_t)answer_len, k, (size_t)n);
     return p ? strtol(p + n, NULL, 10) : -999;
 }
+static inline void settings_told(uint8_t to[104])    // ... the settings as it has them, in the form in which the installer puts them into its note
+{
+    static char name[40]; fmt_settings_t s = { .interval = (uint32_t)number("interval"), .shuffle = (int)number("shuffle"), .battery_mark = (int)number("battery_mark"), .daily_at = (int)number("daily_at"), .name = name };
+    char *z = strstr((char *)answer, "\"zone\":["), *n = strstr((char *)answer, "\"name\":\""); EXPECT(z && n, "INFO has no settings"); sscanf(n + 8, "%39[^\"]", name);
+    s.zone = (int)strtol(z + 8, &z, 10); for (int i = 0; i < 8 && *z == ','; i++) { s.change[i].at = (uint32_t)strtoul(z + 1, &z, 10); s.change[i].zone = (int)strtol(z + 1, &z, 10); }
+    memset(to, 0, 104); fmt_settings(to, &s);
+}
 // The frame gives its photos numbers of its own, and nobody knows where they begin. So: LIST, whole. -> how many; -1: the frame says that it cannot tell
 static inline int list(uint32_t id[], int number[])
 {
@@ -103,13 +110,13 @@ static inline int pictures(uint64_t from, uint64_t to) { int n = 0; for (int i =
 static inline int pages(uint64_t from, uint64_t to, int page) { int n = 0; for (int i = 0; i < W->pics; i++) n += W->pic[i].at >= from && W->pic[i].at < to && !PHOTO(i) && W->pic[i].page == page; return n; }
 
 // ---- an update ----
-static inline uint32_t newest_list(void) { uint32_t best = 0; for (int i = 0; i < 16; i++) { const uint8_t *p = W->flash + PHOTOS_OFFSET + i * 4096; if (rd32(p) != UINT32_MAX && rd32(p + 4) != UINT32_MAX && rd32(p + 4) > best) best = rd32(p + 4); } return best; }
+// The number of the newest list of photos that is whole. Its checksum is behind 4040 bytes, in version 1.2 behind 3652
+static inline bool list_at(int i, uint32_t *number) { const uint8_t *p = W->flash + PHOTOS_OFFSET + i * 4096; *number = rd32(p + 4); return crc32_update(0, p, 4040) == rd32(p + 4040) || crc32_update(0, p, 3652) == rd32(p + 3652); }
+static inline uint32_t newest_list(void) { uint32_t best = 0, n; for (int i = 0; i < 16; i++) if (list_at(i, &n) && n > best) best = n; return best; }
 // The installer puts this version in the place of one that has settings of the same format, and starts it: from now on it is on trial. (From older ones: story "update")
 static inline void on_trial(void)
 {
-    slip_t n = { .kind = 2, .spare = 255, .witness = 255, .records = newest_list() };
-    for (int k = 0; k < 3; k++) { const uint8_t *p = W->flash + CFG_OFFSET + 4096 * k; if (rd32(p + 4) == 0x31535050 && rd32(p + 8) > n.gen) { n.gen = rd32(p + 8); memcpy(n.settings, p + 16, sizeof n.settings); } }
-    install_note(&n);
+    install_update(newest_list(), 0, 0, NULL);
     W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; W->last.on = false;
 }
 
