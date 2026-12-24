@@ -63,6 +63,7 @@ program will start now. Only then does it go on.
 
 **Installing:** all 16 MiB are compared with the copy; then the note with its checksum, our settings (three times, and with them that there is no list of photos yet) and our program are written. The loader gives it one try. If it does not confirm
 itself within ten seconds, or crashes, the original starts again by itself, still in the other half.
+When an installation is begun again, or Shoebox is written once more without the copy, what is left of a list of our photos is erased before the settings.
 
 **The first update** goes over the original program. From then on the owner's file is the only one there is. So the installer page checks it once more before that, and the photo page does not do this update at all.
 
@@ -177,4 +178,4 @@ Whatever was in the other half before is gone then. If that was the original pro
 | 0x4C000–0x4EFFF our settings (unused by the original software) | written: the usual values, and that there is no list of photos yet | untouched by the installer |
 | 0x4F000 note: checksum and address of the copy | written | untouched |
 | 0x50000 and 0x1D0000 programs, each with a note of its own at the end of its half | only the half that is not running; the original program stays in the other | only the half that is not running |
-| 0x350000–0xFFFFFF photos | untouched by the installer. The original software keeps its photos in the same area, so they are lost as soon as ours is used | untouched |
+| 0x350000–0xFFFFFF photos | untouched by the installer, unless a list of our photos from before is there: then its 64 KiB (0x350000–0x35FFFF) are erased. The original software keeps its photos in the same area, so they are lost as soon as ours is used | untouched |
