@@ -826,9 +826,8 @@ def tick(p):
 def drift():
     """how well does the clock keep time in deep sleep? Two sleeps of five minutes, the first one with the frame warm from work.
 
-    The chip measures its slow oscillator once after every wake-up. That one measurement scatters by 0.05 % (standard deviation,
-    docs/evidence/fix1/device-drift-oscillator.txt), and after a long time awake the frame first cools down. The first sleep may
-    therefore be off by more; one was, by 0.7 s (device-drift-first-try-failed.txt)."""
+    The chip measures its slow oscillator once after every wake-up. That one measurement scatters by 0.05 % (standard deviation
+    of 30 wake-ups), and after a long time awake the frame first cools down. The first sleep may therefore be off by more; one was, by 0.7 s."""
     with Frame() as f:
         check(f.info()["photos"] == 0, "no photos on the frame, so nothing is drawn")
         f.set_time(); a = tick(f); time.sleep(20); b = tick(f)

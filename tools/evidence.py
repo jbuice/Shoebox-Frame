@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Logs of tests that say what was run, with which program and pages, on what, and how it ended; and the list of all of them.
+
+  evidence.py run FRAME LOG COMMAND ...   runs the command and writes the log. FRAME: none, simulated or real. Exits as the command does.
+                                          SHOW=1: also on the screen. LIMIT=seconds: a test that hangs is ended, and has failed (default: 3 hours)
+  evidence.py list [FOLDER]               writes MANIFEST.json and MANIFEST.md for the logs in the folder (docs/evidence/fix4)
+  evidence.py check [FOLDER]              compares the folder with its list, and changes nothing
+
+Both of the last two fail, and say why, if a log is missing that tests/all.sh or tests/frame_back.sh writes, if one was changed after it was written, does not say how it
+ended, did not pass, was made with changes that nobody has committed, or belongs to another program or other pages than the ones that are in the project now.
+What goes into a log has been through tools/mask.py: nothing of a real frame, its owner or this computer."""
+import hashlib, json, os, re, shlex, signal, subprocess, sys, threading, time
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import mask
+
+FOLDER, BEGIN, END = "docs/evidence/fix4", "===== what is tested =====", "===== how it ended ====="
+LINE = "=" * len(BEGIN)
+now = lambda: time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
+def sha(f):
+    with open(os.path.join(ROOT, f), "rb") as h: return hashlib.sha256(h.read()).hexdigest()
+def git(*args): return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True).stdout.strip()
+
+def tested():
+    """-> the program and the pages that are in the project now, and the two programs for tests if they are built"""
+    with open(os.path.join(ROOT, "fw/prebuilt/manifest.json")) as h: m = json.load(h)
+    out = {"program": "%s, build %s, sha256 %s" % (m["version"], m["app"]["build"], sha("fw/prebuilt/" + m["app"]["file"]))}
+    out.update((os.path.basename(f), "sha256 " + sha(f)) for f in ("web/picpak.html", "web/install.html") if os.path.exists(os.path.join(ROOT, f)))
+    return out
+
+def run(frame, log, cmd):
+    if frame not in ("none", "simulated", "real") or not cmd: sys.exit(__doc__)
+    clean = mask.Mask(); changed = [l.split(" ", 1)[1].strip() for l in git("status", "--porcelain", "--", "fw", "web", "tools", "tests").split("\n") if l]
+    text = lambda s: clean(s.replace(ROOT + "/", "").replace(ROOT, "."))
+    head = {"log": os.path.basename(log), "command": " ".join(map(shlex.quote, cmd)), "frame": frame, "commit": git("rev-parse", "--short=12", "HEAD") or "none",
+            "not committed": ", ".join(changed) or "nothing", **tested()}
+    for name in ("bench", "bad"):
+        f = "fw/build-%s/picpak_family.bin" % name
+        if frame != "none" and os.path.exists(os.path.join(ROOT, f)): head[name + " program"] = "sha256 " + sha(f)
+    head["began"] = now(); t = time.time(); total = hashlib.sha256()
+    with open(log, "w", encoding="utf-8") as h:
+        lock = threading.Lock()
+        def write(s):
+            with lock:
+                if h.closed: return
+                h.write(s); h.flush(); total.update(s.encode())
+            if os.environ.get("SHOW"): sys.stdout.write(s); sys.stdout.flush()
+        write("\n".join([BEGIN] + ["%s: %s" % (k, text(v)) for k, v in head.items()] + [LINE, ""]))
+        why = None
+        try: p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        except OSError as e: p, code, why = None, 127, "could not be started: " + e.strerror
+        if p:
+            last = [""]
+            def copy():
+                for line in iter(p.stdout.readline, b""): last[0] = text(line.decode("utf-8", "replace").replace("\r\n", "\n")); write(last[0])
+            reader = threading.Thread(target=copy, daemon=True); reader.start()
+            def stop(n, _): raise InterruptedError(signal.Signals(n).name)
+            for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(s, stop)
+            try: code = p.wait(float(os.environ.get("LIMIT") or 10800))
+            except subprocess.TimeoutExpired: code, why = 124, "ended because it took too long"
+            except InterruptedError as e: code, why = 130, "ended from outside (%s)" % e
+            for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(s, signal.SIG_IGN)
+            if why:
+                try: os.killpg(p.pid, signal.SIGTERM); p.wait(10)
+                except (ProcessLookupError, subprocess.TimeoutExpired): pass
+            reader.join(3)
+            try: os.killpg(p.pid, signal.SIGKILL)               # whatever the command has left behind
+            except ProcessLookupError: pass
+            reader.join(3)
+            if last[0] and not last[0].endswith("\n"): write("\n")
+        if code < 0: code, why = 128 - code, "ended by signal %s" % signal.Signals(-code).name
+        with lock:
+            tail = "\n".join([END, "ended: " + now(), "seconds: %d" % (time.time() - t), "exit code: %d" % code, "result: " + ("passed" if code == 0 else "FAILED" + (", " + why if why else "")),
+                              "sha256 of the lines above this block: " + total.hexdigest(), LINE, ""])
+            h.write(tail); h.close()
+    if os.environ.get("SHOW"): print(tail, end="", flush=True)
+    return code
+
+def read(path):
+    """-> what the log says about itself, and what is wrong with it"""
+    with open(path, "rb") as h: raw = h.read()
+    t = raw.decode("utf-8", "replace"); wrong = []
+    a, b = t.find(BEGIN + "\n"), t.rfind("\n" + END + "\n")
+    fields = lambda s: dict(l.split(": ", 1) for l in s.split("\n") if ": " in l)
+    head = fields(t[:t.find("\n" + LINE + "\n")]) if a == 0 else {}
+    tail = fields(t[b:]) if b > 0 else {}
+    if not head: wrong.append("does not say what was run")
+    if not tail or not t.endswith("\n" + LINE + "\n"): wrong.append("does not say how it ended")
+    elif hashlib.sha256(t[:b + 1].encode()).hexdigest() != tail.get("sha256 of the lines above this block"): wrong.append("was changed after it was written")
+    if tail and (tail.get("exit code"), tail.get("result")) != ("0", "passed"): wrong.append("did not pass: " + tail.get("result", "?"))
+    if head and head.get("not committed") != "nothing": wrong.append("was made with changes that are not committed: " + head.get("not committed", "?"))
+    if head and head.get("log") != os.path.basename(path): wrong.append("is the log of something else: " + head.get("log", "?"))
+    if head: wrong += ["belongs to another %s than the one in the project" % ("page " + k if k.endswith("html") else k) for k, v in tested().items() if head.get(k) != v]
+    if head and git("cat-file", "-t", "HEAD") == "commit" and git("cat-file", "-t", head["commit"]) == "commit" and git("merge-base", head["commit"], "HEAD")[:12] != head["commit"][:12]:
+        wrong.append("was made with commit %s, which is not part of this version" % head["commit"])
+    tail.pop("sha256 of the lines above this block", None)
+    return {**head, **tail, "sha256": hashlib.sha256(raw).hexdigest()}, wrong
+
+def look(folder):
+    """-> the logs, and everything that is wrong"""
+    here = sorted(f for f in os.listdir(folder) if f.endswith(".txt")); logs, wrong = [], []
+    for f in here: entry, w = read(os.path.join(folder, f)); logs.append({"log": f, **entry}); wrong += ["%s %s" % (f, x) for x in w]
+    for script in ("tests/all.sh", "tests/frame_back.sh"):
+        r = subprocess.run(["bash", os.path.join(ROOT, script), "--list"], capture_output=True, text=True); names = r.stdout.split()
+        if r.returncode or not names: wrong.append("%s does not say which logs it writes" % script)
+        wrong += ["%s is missing (%s)" % (f, script) for f in names if f not in here]
+    return logs, wrong
+
+def readable(logs, wrong):
+    cell = lambda s: str(s).replace("|", "\\|"); short = lambda s: re.sub(r"sha256 ([0-9a-f]{8})[0-9a-f]+", r"\1", s)
+    real = sum(l.get("frame") == "real" for l in logs)
+    out = ["# The logs of this version", "", "Written by `tools/evidence.py`; `tools/evidence.py check` compares it with the logs. `MANIFEST.json` has the same with all checksums in full.", "",
+           "%d logs, %d of them from the real test frame. %s" % (len(logs), real, "Every one has passed." if not wrong else "**%d things are wrong:**" % len(wrong)), ""] + ["- " + w for w in wrong] + [""] * bool(wrong)
+    for k, v in tested().items(): out.append("- %s: %s" % (k, v))
+    out += ["", "| Log | Command | Frame | Result | Seconds | Began | Commit | SHA-256 of the log |", "|---|---|---|---|---|---|---|---|"]
+    out += ["| [%s](%s) | `%s` | %s | %s | %s | %s | %s | %s |" % (l["log"], l["log"], cell(l.get("command", "?")), l.get("frame", "?"), cell(l.get("result", "?")), l.get("seconds", "?"), l.get("began", "?").replace(" UTC", ""),
+            l.get("commit", "?")[:8], l["sha256"][:12]) for l in logs]
+    return "\n".join(out) + "\n"
+
+def main(args):
+    if args[:1] == ["run"] and len(args) > 3: return run(args[1], args[2], args[3:])
+    if args[:1] not in (["list"], ["check"]) or len(args) > 2: sys.exit(__doc__)
+    folder = args[1] if len(args) > 1 else os.path.join(ROOT, FOLDER)
+    if not os.path.isdir(folder): sys.exit("evidence: there is no folder " + folder)
+    logs, wrong = look(folder); js, md = os.path.join(folder, "MANIFEST.json"), os.path.join(folder, "MANIFEST.md")
+    as_json = json.dumps({"tested": tested(), "logs": logs}, indent=1, ensure_ascii=False) + "\n"
+    if args[0] == "list":
+        with open(js, "w", encoding="utf-8") as h: h.write(as_json)
+        with open(md, "w", encoding="utf-8") as h: h.write(readable(logs, wrong))
+    else:
+        try:
+            with open(js, encoding="utf-8") as h: listed = {l["log"]: l["sha256"] for l in json.load(h)["logs"]}
+        except (OSError, ValueError, KeyError): listed = {}; wrong.append("MANIFEST.json is missing or cannot be read: tools/evidence.py list")
+        found = {l["log"]: l["sha256"] for l in logs}
+        wrong += ["%s is in the list, but not in the folder" % f for f in listed if f not in found] + ["%s is not the one in the list" % f for f in found if listed and listed.get(f) != found[f]]
+    print("\n".join("evidence: " + w for w in wrong) + "\n" * bool(wrong) + "evidence: %d logs, %s" % (len(logs), "%d things are wrong" % len(wrong) if wrong else "all there, unchanged and passed"))
+    return 1 if wrong else 0
+
+if __name__ == "__main__": sys.exit(main(sys.argv[1:]))

@@ -10,7 +10,7 @@ tmp = tempfile.mkdtemp(prefix="picpak-privacy-"); n = 0
 def project(files, tool=None):
     """a checkout with these files. tool: what lies beside the check: the owner's own things"""
     global n; n += 1; d = "%s/%d" % (tmp, n)
-    base = {"README.md": "A frame says 02:00:00:00:00:01 and 90:64:9B:xx:xx:xx.\n", ".gitignore": "ignored/\n", "licenses/NOTICES.txt": "Some Author <author@somewhere.net>\n"}
+    base = {"README.md": "A frame says 02:00:00:00:00:01 and 90:64:9B:xx:xx:xx.\n", ".gitignore": "ignored/\n", "licenses/NOTICES.txt": "Some Author <%s>\n" % author}
     for f, b in {**base, **files}.items():
         os.makedirs(os.path.dirname("%s/%s" % (d, f)), exist_ok=True)
         with open("%s/%s" % (d, f), "wb") as h: h.write(b.encode() if isinstance(b, str) else b)
@@ -34,7 +34,7 @@ def jpeg(tags, more=b""):
 
 real = [rnd.randrange(0, 256, 4)] + [rnd.randrange(256) for _ in range(5)]; real[0] |= 4                     # as a maker gives it: neither made up nor a group
 P = ["%02X" % x for x in real]; frame = ["%02X" % x for x in (0x90, 0x64, 0x9B)] + P[3:]; blob = bytes(rnd.randrange(256) for _ in range(600))
-person = "some.body%d" % seed + "@" + "mail-house.com"; home = "/ho" + "me/somebody%d/x" % seed; name = "Grandma %d" % seed
+author = "author" + "@" + "somewhere.net"; person = "some.body%d" % seed + "@" + "mail-house.com"; home = "/ho" + "me/somebody%d/x" % seed; name = "Grandma %d" % seed
 half = struct.pack("<2sBBII16sI", b"\xaa\x50", 1, 2, 0x9000, 0x40000, b"nvs", 0)
 
 OFFENDERS = {                                                                                             # what, where, content, what the check says about it
@@ -50,7 +50,7 @@ OFFENDERS = {                                                                   
     "an e-mail address": ("docs/a.md", "ask %s\n" % person, "e-mail address"),
     "a home folder": ("docs/log.txt", "wrote %s\n" % home, "home folder"),
     "a home folder of Windows": ("docs/log.txt", "wrote C:\\Us" + "ers\\somebody%d\\x\n" % seed, "home folder"),
-    "the name of a frame": ("docs/log.txt", "status: %s · battery 71 %%\n" % name, "name of a frame"),
+    "the name of a frame": ("docs/log.txt", "status" + ": %s · battery 71 %%\n" % name, "name of a frame"),
     "a dump": ("docs/log.txt", "".join("%08x: %s\n" % (i * 16, " ".join(blob[i * 16 + k:i * 16 + k + 2].hex() for k in range(0, 16, 2))) for i in range(8)), "a dump"),
     "a dump without places": ("docs/log.txt", "\n".join(blob[i:i + 30].hex() for i in range(0, 600, 30)) + "\n", "a dump"),
     "coded data": ("docs/a.txt", base64.b64encode(blob).decode() + "\n", "coded data"),
@@ -74,8 +74,8 @@ OFFENDERS = {                                                                   
     "the file that names the frame": ("test-frame.local", "nothing", "the owner's"),
     "a photo of the owner": ("owner-photos/1.txt", "nothing", "the owner's"),
 }
-FINE = {"docs/a.md": "02:00:00:00:00:09, 00:00:5E:00:53:01, ff:ff:ff:ff:ff:ff, 2026-12-24 10:11:12, author@somewhere.net, you@example.org\nsha256 %s, build 1bf694715a9c\n" % (blob[:32].hex()),
-        "web/picpak.html": "<script>%s</script>Some Author <author@somewhere.net>" % base64.b64encode(blob).decode(), "docs/images/a.png": png((b"IDAT", blob)),
+FINE = {"docs/a.md": "02:00:00:00:00:09, 00:00:5E:00:53:01, ff:ff:ff:ff:ff:ff, 2026-12-24 10:11:12, %s, you@example.org, git@github.com:ACCOUNT/x.git\nsha256 %s, build 1bf694715a9c\n" % (author, blob[:32].hex()),
+        "web/picpak.html": "<script>%s</script>Some Author <%s>" % (base64.b64encode(blob).decode(), author), "docs/images/a.png": png((b"IDAT", blob)),
         "web/test/fixtures/a.jpg": jpeg({0x112: (3, 1, 6), 0x132: (2, 20, 0)}), "fw/prebuilt/picpak_family.bin": b"\xe9" + bytes(31) + b"\x32\x54\xcd\xab" + bytes(12) + b"1.4.0".ljust(32, b"\0") + b"picpak_family\0",
         "docs/log.txt": "status: Frame · battery 80 %\nstatus: (its name) · battery 80 %\nopened 90:64:9B:xx:xx:xx, picpak-original-90649Bxxxxxx.bin\n"}
 secrets = ["".join(P), ":".join(P), "-".join(P), "".join(frame), ":".join(frame), person, "somebody%d" % seed, name]

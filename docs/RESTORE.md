@@ -120,7 +120,7 @@ finds everything as it was. If somebody installs an older one all the same (comm
 | 1.3 → 1.2 | 1.2 does not know the list of 1.3 and looks for the photos by their own headers. All are there, in the order in which they were sent, and a new round begins. **But photos that were deleted and not erased yet are there again** (after "Delete all", unplugged at once). And if there is no photo left at all, 1.2 says that the photo memory cannot be read, and nothing helps there except 1.3 |
 | 1.3 → 1.2 → 1.3 | 1.3 goes on with what 1.2 has left behind, also in the last case |
 | 1.2 → 1.1 | 1.1 finds all photos and can add new ones, but their order may be lost |
-| 1.2 → 1.1 → 1.2 | **mixes up the list.** 1.2 takes its own old list for the newest one: photos deleted under 1.1 are listed as damaged, and one with a number used twice can be missing. Nothing is overwritten. Seen on the test frame too (`evidence/fix2/device-120-110-120.txt`). The way out is "Delete all" and sending them again. No frame except the test unit ever had 1.1 |
+| 1.2 → 1.1 → 1.2 | **mixes up the list.** 1.2 takes its own old list for the newest one: photos deleted under 1.1 are listed as damaged, and one with a number used twice can be missing. Nothing is overwritten. Seen on the test frame too. The way out is "Delete all" and sending them again. No frame except the test unit ever had 1.1 |
 
 So before somebody goes back to 1.2: delete what has to go, and leave the frame plugged in until the page no longer mentions deleted photos.
 

@@ -26,7 +26,7 @@ ADDRESS = [re.compile(p) for p in (
     r"(?<!%s)(%s{4}(?:\.%s{4}){2})(?!\.?%s)" % ((HEX,) * 4),                                                         # in three groups
     r"(?<!\\x..)((?:\\x%s{2}){6})(?!\\x)" % HEX, r"[\[({]\s*((?:0x%s{1,2}\s*,\s*){5}0x%s{1,2})\s*[\])}]" % (HEX, HEX),  # as bytes in a program
     r"(?i)(?:backups/|original-|\bmac\b\W{0,4}|serial\W{0,4}|address\W{0,4})(?-i:(%s{12}))(?!%s)" % (HEX, HEX))]    # without anything between, where one is expected
-EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})")
+EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])(?!git@)[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})")
 HOME = re.compile(r"(?:/home/|/Users/|[A-Z]:\\{1,2}Users\\{1,2}|-home-)[A-Za-z0-9]")
 STATUS = re.compile(r"status: (?:TEST SOFTWARE · )?(?!Frame ·|Keep me ·|Test |TEST |\(its name\))[^·\n]+ · battery")   # the page's line about a frame begins with its name
 DUMP = re.compile(r"(?m)(?:^[ \t]*(?:0x)?%s{4,8}:?[ \t]+(?:%s{2,8}[ \t|]+){4,}.*\n?){4}|(?:(?:0x|\\x)?%s{2}[ \t\r\n,:]{0,3}){256}" % ((HEX,) * 3))

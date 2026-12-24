@@ -3,7 +3,7 @@
 # The third reviewer's own probes, run on this code: tests/reviewer_probes.sh PROBES [TREE]
 #   PROBES   the folder in which the reviewer left them (review_r3/out); it is only read
 #   TREE     another state of the project. With version 1.2.0 (4a006b4) the output is that of the reviewer's logs, which shows that this script runs them properly
-# They report what they see and judge nothing: what each line means is in docs/FIX3_REPORT.md. The tests that judge are in fw/test, web/test and tests.
+# They report what they see and judge nothing: what each line means is in the review itself. The tests that judge are in fw/test, web/test and tests.
 cd "$(dirname "$0")/.." || exit 1
 . fw/test/limits.sh
 PROBES=$(cd "$1" && pwd) && TREE=$(cd "${2:-.}" && pwd) || exit 1

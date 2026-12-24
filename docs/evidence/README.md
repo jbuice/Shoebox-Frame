@@ -1,11 +1,13 @@
 # Evidence
 
-Logs of the tests. `fix4/` belongs to version 1.4, `fix3/` to 1.3.0, `fix2/` to 1.2.0, `fix1/` to 1.1.0, and the files directly in this folder to 1.0.0. `device-*.txt` come from the real test frame,
-everything else from a computer. `fix4/MANIFEST.md` lists the logs of 1.4: what was run, with which program and page, on what, how it ended, and the checksum of each log. `tools/evidence.py` writes and
-checks it.
+Logs of the tests. The folder `fix4/` belongs to version 1.4. [fix4/MANIFEST.md](fix4/MANIFEST.md) lists its logs: what was run, with which program and which pages, how it ended, and the checksum of each log.
+`tools/evidence.py` writes that list and checks it; every log begins and ends with the same block, so that it can speak for itself. "Frame: real" is the test frame, on the cable of a computer. "Frame: simulated" is the whole program on a
+simulated board (`fw/test/board`), or the installer on a simulated chip (`web/test/helpers/sim.mjs`). A log says only what is in it: a test on the simulated board is no test of the real frame.
+
+The working repository of the project also has the logs of the older versions: `fix3/` (1.3.0), `fix2/` (1.2.0), `fix1/` (1.1.0), and 1.0.0 directly in this folder. In a public copy they are left out: nobody should use those versions.
 
 ## What has been taken out of the logs
-The project is public, and nothing of a real frame belongs in it. On 2026-12-24 `tools/mask.py` replaced in 110 of the older logs and in five documents:
+Nothing of a real frame belongs in a public project. On 2026-12-24 `tools/mask.py` replaced in 110 of the older logs and in five documents:
 - the address of the test frame by `90:64:9B:xx:xx:xx` (what is left is the maker's part, the same for all frames), also in names of folders
 - the checksum of the owner's copy of the original software by its first eight digits
 - the name that the owner had given the frame, the name of his account and of his home folder

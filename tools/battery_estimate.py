@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Battery estimate for docs/REPORT.md: battery_estimate.py WAKE_LOG PANEL_LOG     (logs of `tests/device.py wake` and `tests/device.py panel`)
+"""How long the battery may last: battery_estimate.py WAKE_LOG PANEL_LOG     (logs of `tests/device.py wake` and `tests/device.py panel`)
 
 Only the times are measured, by the frame itself. Every current below is an assumption, so this is no measurement of the battery. Everything that goes
 into the result is printed with it: which logs, which numbers out of them, which assumptions, and which limits from the firmware's source."""
