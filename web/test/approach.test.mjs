@@ -153,6 +153,16 @@ all('no frame is restarted in the middle of a job, and none stays in its loader 
     const x = ours('1.3.0'), y = new Installer(x.port, B); y.limit = 2; x.f.dog.still(); await y.open({ still: true }); clearInterval(y.timer); await y.feeding; await x.f.dog.pass(2700); assert.deepEqual([x.f.loader, x.f.bitten], [false, 1]); x.f.app.holds = true; x.f.app.draw(7); const { lines } = x; deaf(y, x.port);
     const e = await no(() => y._job(() => y._ask(() => y.readMac())), 'gone', /asleep.*started by itself/); assert.equal(e.changed, false); assert.equal(await y.finish(), false, 'nobody has told it to start'); assert.equal(y.waiting, false); assert.equal(x.lines, lines, 'restarted while it draws'); assert.ok(x.f.app.info.busy && !x.port.readable);
   },
+  // The slow clock of the chip is not exact: on the real frame 40 s were 38. lost: from now on no answer arrives, or only none about this one register: then the frame does what it is told, and nobody knows
+  'the computer was asleep for 500, 600 or 700 s, and the clock of the chip is 7 % fast: only an answer says that the frame is in its loader still': async () => {
+    for (const [secs, lost] of [[300], [500], [600], [700], ...[500, 600].flatMap(s => [[s, isRegister], [s, p => isDog(p) && p.readUInt32LE(8) === 0x60008090]])]) {
+      const x = ours('1.3.0'), { f } = x, y = new Installer(x.port, B), sleeps = s => { f.dog.own += s * 1000; y.fed -= s * 1000; return f.dog.pass(5); }, what = `${secs} s${lost ? ', and answers are lost' : ''}`; f.dog.still(); f.dog.speed = 1.07; await y.open({ still: true }); const { boots } = f;
+      await sleeps(secs); const runs = secs > 673; assert.equal(f.loader, !runs, what); if (runs) { f.app.holds = true; f.app.draw(7); } if (lost) lossy(f, Array.from({ length: 1000 }, (_, i) => i), 'out', lost); const { lines } = x; deaf(y, x.port);
+      assert.equal(await y.finish(), !runs && !lost, what); assert.equal(y.waiting, false); if (!runs && !lost) { assert.deepEqual([f.loader, f.bitten, f.boots - boots], [false, 0, 1], what); continue; }
+      assert.equal(x.lines, lines, what + ': a line was touched'); if (runs) { assert.ok(f.app.info.busy, 'restarted while it draws'); continue; }
+      assert.ok(f.loader); await sleeps(673 - secs + 1); assert.deepEqual([f.loader, f.bitten], [false, 1], what + ': it stays in its loader for good');
+    }
+  },
   'only the clock of the computer was put forward: the frame says that it is still there, and is told to start': async () => {
     const x = ours('1.3.0'), y = new Installer(x.port, B); await y.open({ still: true }); y.fed -= 800000; const { boots } = x.f; assert.equal(await y.finish(), true); assert.deepEqual([x.f.loader, x.f.boots - boots], [false, 1]);
   },
