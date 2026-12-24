@@ -24,7 +24,7 @@ enum { NO_LIST = 1, NO_PICTURE = 2, NO_SETTINGS = 4, NO_PANEL = 8, STUCK = 16, O
 typedef struct { int v[6]; } set_t;                              // interval, shuffle, battery_mark, daily_at, time zone, name
 static const char *const KEY[] = { "interval", "shuffle", "battery_mark", "daily_at" };
 typedef struct {
-    uint32_t rnd, seed; char kinds[40]; bool told;
+    uint32_t rnd, seed; char kinds[40]; bool told, quiet;
     struct { uint32_t id; uint64_t sent, sure, doubt, last, gone; } p[MOST]; int sent;     // perhaps there from `sent` on, certainly from `sure` to `doubt`, certainly not from `gone` on. last: when it was last to be deleted
     struct { uint64_t from, to; uint8_t what, photo; } wish[1000]; int wishes;
     struct { uint64_t from, to; uint8_t n, in[MOST]; bool maybe, turn; } order[60]; int orders;       // turn: the first one was on the screen
@@ -143,18 +143,27 @@ static void settings_become(sure_t s, int which, const set_t *to)
 static void risk(uint64_t within)                                 // something happens while the next request is being answered
 {
     static const char KIND[] = "crxlis"; const char k = KIND[pick(6)]; const uint64_t at = W->now + span(0, within), to = at + (pick(2) ? span(1000, SEC) : span(SEC, 60 * SEC));
-    if (pick(8) || !strchr(O->kinds, k)) return;
+    if (pick(8) || !strchr(O->kinds, k) || O->quiet) return;
     if (k == 'i' || k == 's') flash_lies(k, at, to); else blow(k, at);
 }
+// A place for a photo that could not be erased at three starts is given up, until somebody deletes all (docs/DEVELOPER.md). If the whole picture memory takes nothing for an hour these are all empty ones, and the frame is full
+static long given_up(void) { return was_dark(0, W->now, NO_PICTURE) && !ask(1, NULL, 0) ? number("damaged") : 0; }
+static bool full(void) { return given_up() && !number("free"); }
 static void send_one(void)
 {
     const int n = O->sent + 1; if (n == MOST) return;
     O->sent = n; int s = upload_begin((uint32_t)n); if (!s) s = upload_data((uint32_t)n);
-    if (s) { done(s, true, "a photo"); return; }
+    if (s) { done(s, s != 4 || !full(), "a photo"); return; }
     risk(600000); if (!connected()) return;
-    const uint64_t t = W->now; O->p[n].sent = t; s = upload_end((uint32_t)n); const sure_t is = done(s, s != 5 || !was_dark(t, W->now, NO_PICTURE), "a photo");      // 5: it is not in the flash as it was sent
+    const uint64_t t = W->now; O->p[n].sent = t; s = upload_end((uint32_t)n); const uint32_t id = s ? 0 : rd32(answer); const sure_t is = done(s, s == 4 ? !full() : s != 5 || !was_dark(t, W->now, NO_PICTURE), "a photo");      // 5: it is not in the flash as it was sent
     mark(t, "+%d%s", n, is == YES ? "" : is == NO ? " refused" : " ?");
-    if (is == YES) { O->p[n].sure = W->now; O->p[n].id = rd32(answer); } else if (is == NO) O->p[n].sent = NEVER;
+    if (is == YES) { O->p[n].sure = W->now; O->p[n].id = id; } else if (is == NO) O->p[n].sent = NEVER;
+}
+static void delete_all(void)
+{
+    const uint64_t t = W->now; for (int c = 1; c <= O->sent; c++) if (perhaps(c, t)) { if (O->p[c].doubt > t) O->p[c].doubt = t; O->p[c].last = t; }
+    const int s = ask(0x32, "ERASE-ALL-PHOTOS", 16); const sure_t is = done(s, true, "delete all"); mark(t, "delete all %d", s);
+    for (int c = 1; c <= O->sent && is != PERHAPS; c++) if (O->p[c].last == t) { if (is == YES) O->p[c].gone = W->now; else O->p[c].doubt = O->p[c].last = NEVER; }
 }
 static void leave_a_while(void)                                   // often until about the end of the picture change that is going on
 {
@@ -189,11 +198,7 @@ static void act(void)
             const uint8_t which = what < 27 ? 0 : what == 27 ? 1 : what < 30 ? 2 : 3; memmove(b + 1, b, 4); b[0] = which;
             const int w = O->wishes; ask_for(t, t + 12 * SEC, (const int[]){ NAMED, NEXT, BACK, PAGE }[which], k); s = ask(0x40, b, 5); mark(t, "%s %d", (const char *[]){ "show", "next", "back", "info" }[which], which ? s : k);
             if (done(s, true, "SHOW") == NO) O->wishes--; else if (!s) O->wish[w].to = W->now;
-        } else if (!pick(3)) {                                    // delete all
-            for (int c = 1; c <= O->sent; c++) if (perhaps(c, t)) { if (O->p[c].doubt > t) O->p[c].doubt = t; O->p[c].last = t; }
-            s = ask(0x32, "ERASE-ALL-PHOTOS", 16); const sure_t is = done(s, true, "delete all"); mark(t, "delete all %d", s);
-            for (int c = 1; c <= O->sent && is != PERHAPS; c++) if (O->p[c].last == t) { if (is == YES) O->p[c].gone = W->now; else O->p[c].doubt = O->p[c].last = NEVER; }
-        }
+        } else if (!pick(3)) delete_all();
     } else if (what < 37) {                                       // settings: some of them. Or the time, with another time zone
         static const int EVERY[] = { 0, 3600, 3600, 3600, 7200, 14400, 86400 }, ZONE[] = { 0, 60, -300, 345 };
         const set_t to = { { EVERY[pick(7)], (int)pick(2), (int)pick(2), (int)pick(1440), ZONE[pick(4)], (int)pick(1000) } }; const int which = what < 36 ? 1 + (int)pick(15) + (pick(2) ? 32 : 0) : 16; char text[120]; int l = 0;
@@ -420,6 +425,7 @@ static void all_is_well(void)
     wait_idle(); look_at_info(); RULE(said("\"store\":\"ok\"") && said("\"settings_ok\":true") && said("\"safe_mode\":false") && said("\"lost\":false"), "nothing goes wrong any more, but not all is well: %.*s", answer_len, answer);
     int n = look_at_list(id, no); RULE(n >= 0, "no list, although nothing goes wrong any more");
     if (!W->step) {
+        if (full()) { delete_all(); n = 0; mark(W->now, "full"); }
         const set_t hourly = { { 3600 } }; for (; n < 3; n++) { if (O->sent == MOST - 1) return; const int s = O->sent; send_one(); RULE(there(s + 1, W->now, W->now), "it takes no photo, although nothing goes wrong any more"); }
         const int s = ask(0x50, "interval=3600", 13); RULE(!s, "it takes no settings, although nothing goes wrong any more: %d", s); settings_become(YES, 1, &hourly); look_at_info(); W->step = 1; return;
     }
@@ -428,10 +434,12 @@ static void all_is_well(void)
     uint8_t b[5] = { 0 }; wr32(b + 1, id[k]); ask_for(W->now, W->now + SEC, NAMED, no[k]); const int s = ask(0x40, b, 5); RULE(!s, "SHOW is answered with %d", s);
     for (int i = 0; i < 100 && W->panel.screen != PHOTO_MARK + (uint32_t)no[k]; i++) pause_us(SEC / 2);
     RULE(W->panel.screen == PHOTO_MARK + (uint32_t)no[k], "somebody wants to see photo %d, and 50 seconds later there is %x", no[k], (unsigned)W->panel.screen);
+    int left = 0, which = 0;
     for (int q = 1; q <= O->sent; q++) if (!there(q, W->now, W->now)) for (uint32_t slot = PHOTOS_OFFSET + 0x10000; slot < PHOTOS_OFFSET + 0x10000 + 404 * 0x8000; slot += 0x8000) {
         char title[20]; snprintf(title, sizeof title, "photo %d", q);
-        RULE(rd32(W->flash + slot) != PHOTO_MARK + (uint32_t)q && !memmem(W->flash + slot + 0x7800, 128, title, strlen(title) + 1), "photo %d is not on the frame any more, but still in its flash", q);
+        if (rd32(W->flash + slot) == PHOTO_MARK + (uint32_t)q || memmem(W->flash + slot + 0x7800, 128, title, strlen(title) + 1)) { left++; which = q; }
     }
+    RULE(left <= given_up(), "photo %d is not on the frame any more, but still in its flash", which);
     W->step = 2;
 }
 static void one(uint32_t seed, const char *kinds)
@@ -452,7 +460,7 @@ static void one(uint32_t seed, const char *kinds)
     // from now on nothing goes wrong any more. Somebody presses the button; and once more later, if the button could not be switched on for the last sleep
     W->strikes = W->lies = W->cables = 0; W->busy_to = W->hang_to = W->dead_to = W->arm_to = W->pin_to = W->refuse_to = W->numb_to = W->frozen_to = W->stuck_to = W->crash_to = W->low_to = W->dip_to = W->bad_to = 0; W->mv = 4000; if (W->chance_in < 3) W->chance_in = 0;
     for (int i = 0; i < O->darks; i++) if (O->dark[i].to > W->now) O->dark[i].to = W->now;
-    uint64_t t = W->now; mark(t, "QUIET"); finger(t + 60 * SEC, 200000); finger(t + 2 * HOUR, 200000); run_until_asleep(t + 3 * HOUR, t + 4 * HOUR); judge(); RULE(W->sleeping, "nothing goes wrong any more, and it does not sleep");
+    uint64_t t = W->now; O->quiet = true; mark(t, "QUIET"); finger(t + 60 * SEC, 200000); finger(t + 2 * HOUR, 200000); run_until_asleep(t + 3 * HOUR, t + 4 * HOUR); judge(); RULE(W->sleeping, "nothing goes wrong any more, and it does not sleep");
     W->step = 0; computer = all_is_well; t = W->now; plug(t + SEC, t + 120 * SEC, COMPUTER); finger(t + 5 * SEC, 200000); run_until_asleep(t + 200 * SEC, t + HOUR); judge(); RULE(W->step == 1 || O->sent == MOST - 1, "nothing goes wrong any more, and it does not answer");
     int n = 0, before = 1 << 30; t = W->now; for (int k = 1; k <= O->sent; k++) n += there(k, t, t);
     if (W->step == 1) {
