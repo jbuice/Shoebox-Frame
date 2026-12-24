@@ -1,13 +1,13 @@
-commit cb4f887, 2026-12-24 04:38 UTC, no hardware
+commit fcfa491, 2026-12-24 04:55 UTC, no hardware
 $ env SLOWFLASH=1 node web/test/browser/board.mjs lost
    0.0 == lost
-  31.4 ok   the page says: The list of photos on the frame is damaged. To be safe, the frame shows no other photo and changes nothing. Unplug it, plug it in again and press its button once. If this message stays, "Delete all" on the page "On the frame" starts over with an empty frame. The originals are on your computer: send them again after that.
-  31.4 ok   nothing can be sent meanwhile
-  31.4 ok   no photos are listed, "Delete all" is offered
-  31.5 ok   the question: Start over with an empty frame? The list of photos on the frame (AA:BB:CC:DD:EE:FF) is damaged and cannot be repaired here. Everything in its photo memory will be erased. Then you can send your photos again. This cannot be undone. The picture on the screen stays until the frame has drawn the next one.
-  39.7 ok   afterwards: All photos are out of the list of the frame. The frame is still erasing deleted photos from its memory (404 to go). Leave it plugged in: the page "On the frame" shows when that is done. A deleted photo is being replaced on the screen now. That takes about 20 seconds.
-  56.1 ok   the photos can be sent again: 3 photos sent and checked. The frame needs about 20 seconds to draw the new photo.
-  56.1 ok   no script errors 
-  56.1 ok   no network requests
+  31.5 ok   the page says: The list of photos on the frame is damaged. To be safe, the frame shows no other photo and changes nothing. Unplug it, plug it in again and press its button once. If this message stays, "Delete all" on the page "On the frame" starts over with an empty frame. The originals are on your computer: send them again after that.
+  31.5 ok   nothing can be sent meanwhile
+  31.6 ok   no photos are listed, "Delete all" is offered
+  31.6 ok   the question: Start over with an empty frame? The list of photos on the frame (AA:BB:CC:DD:EE:FF) is damaged and cannot be repaired here. Everything in its photo memory will be erased. Then you can send your photos again. This cannot be undone. The picture on the screen stays until the frame has drawn the next one.
+  39.8 ok   afterwards: All photos are out of the list of the frame. The frame is still erasing deleted photos from its memory (404 to go). Leave it plugged in: the page "On the frame" shows when that is done. A deleted photo is being replaced on the screen now. That takes about 20 seconds.
+  56.3 ok   the photos can be sent again: 3 photos sent and checked. The frame needs about 20 seconds to draw the new photo.
+  56.3 ok   no script errors 
+  56.3 ok   no network requests
 PAGE AND FIRMWARE ON THE SIMULATED BOARD: PASSED (lost)
 exit code 0
