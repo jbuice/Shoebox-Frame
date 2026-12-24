@@ -33,15 +33,17 @@ const para = (text, className = 'hint') => write(el('p', { className }), text);
 // it, whoever says so, and a complaint that comes later is added while the message still stands. The part about the connection ends with the next one that works.
 let said = null, closed = [], fade, written;       // said: { text, bad, link, of, then, what, old, again } or null; closed: complaints that were read and closed
 const complaints = () => (frame.client ? troubles(frame.info) : []);
-/** link: about the connection; only the frame `of` ends it, if that is given. then: what to say instead as soon as it has answered. what: the change that this is about */
-function notice(text, bad = false, { link = '', of = null, then = '', what = '' } = {}) {
-  const it = said = { text, bad, link, of, then, what, client: frame.client }; written = null; clearTimeout(fade); if (!bad && !link) fade = setTimeout(() => { it.old = true; showNotice(); }, 8000); showNotice();
+/** link: about the connection; only the frame `of` ends it, if that is given. then: what to say instead as soon as it has answered. what: the change that this is about. page: it is about this page or its list, and about no frame */
+function notice(text, bad = false, { link = '', of = null, then = '', what = '', page = false } = {}) {
+  const it = said = { text, bad, link, of, then, what, page, client: frame.client }; written = null; clearTimeout(fade); if (!bad && !link) fade = setTimeout(() => { it.old = true; showNotice(); }, 8000); showNotice();
 }
 /** The frame has answered, on a new connection or again on the same one: nobody has to unplug it any more. But what it did not answer to may not have happened. */
 function answers(c) {
   if (!said?.link || (said.of && said.of !== frame.mac)) return; const { text, bad, then, what, client } = said;
   if (then) notice(then, true, { what }); else if (client === c) { notice([text, 'The frame did not answer for a moment. Please try again.'].filter(Boolean).join(' '), true); said.again = true; } else if (text) notice(text, bad); else { said = null; showNotice(); }
 }
+/** Another frame is connected now. Whatever "the frame" was in the message, it is not this one; only what names its own frame can stay. */
+function forget() { if (said && !said.page && !(said.of && said.text.includes(said.of))) said = null; }
 /** Something that somebody has clicked has worked: it has been tried again. */
 function worked() { if (said?.again) { said = null; showNotice(); } }
 function hush() { said = null; closed = complaints(); showNotice(); }
@@ -164,7 +166,7 @@ function addCard(p) {
 // However many times files are chosen or dropped: one line for the whole page, nothing of a file is read before its turn, and never more cards than the
 // frame has places. Nothing is left out without a word: photos that find no room are counted in one message, and those that had a card keep it.
 let leftOut = 0;
-function leaveOut(n) { leftOut += n; notice(`There was no room in this list for ${plural(leftOut, 'photo')}. Send the photos that are ready, click "Clear list", then add the others again.`, true); }
+function leaveOut(n) { leftOut += n; notice(`There was no room in this list for ${plural(leftOut, 'photo')}. Send the photos that are ready, click "Clear list", then add the others again.`, true, { page: true }); }
 function addFiles(files) {
   openTab('photos'); if (!loading) leftOut = 0; const room = Math.max(0, ROOM.photos - $('#queue').children.length);
   for (const f of files.slice(0, room)) {
@@ -284,7 +286,7 @@ async function sendAll(c, list) {
   if (state(there, 'ready')) error ??= new Error('The frame does not list all of them. What is not marked as sent here has to be sent again.');
   const good = [ok && (complaints().length ? were(ok, 'sent.') : `${plural(ok, 'photo')} sent and checked.`), had && were(had, 'on the frame already.'), gone.size && (gone.size === 1 ? 'The old one is deleted.' : `The ${gone.size} old ones are deleted.`), renamed && 'The title there stays as it was: to change it, delete the photo on the frame and send it again.', drawn && ok + had && 'The frame needs about 20 seconds to draw the new photo.'].filter(Boolean);
   const link = error && offline(error) ? plain(error) : '', bad = [lost && were(lost, `stored, but the frame cannot say now whether ${lost === 1 ? 'it is' : 'they are'} still there.`), asks && UNSURE, error && !link && !(asks && unclear) && plain(error)].filter(Boolean);
-  if (!good.length && !bad.length && !unheard) bad.push('Nothing was sent.'); notice([...good, ...bad].join(' '), bad.length > 0, { link });
+  const nothing = !good.length && !bad.length && !unheard; if (nothing) bad.push('Nothing was sent.'); notice([...good, ...bad].join(' '), bad.length > 0, { link, page: nothing });
 }
 addEventListener('beforeunload', e => { if ((sending && frame.client) || flashing || tickets.loose) e.preventDefault(); });
 
@@ -297,7 +299,7 @@ $('#border').append(...BORDERS.map(([name, ink]) => { const b = button('', () =>
 function openEditor(p) {
   if (sending || !queue.includes(p)) return; const old = cur; cur = p; if (old && old !== p) putAway(old);
   $('#title').value = p.name; edited(false); if (!ed.open) ed.showModal();
-  line.run(async () => { if (cur === p) await thaw(p); if (cur !== p) freeze(p); }, true).then(() => { if (cur === p) edited(false); }, e => { console.warn(e); if (cur === p) ed.close(); notice(plain(e), true); });
+  line.run(async () => { if (cur === p) await thaw(p); if (cur !== p) freeze(p); }, true).then(() => { if (cur === p) edited(false); }, e => { console.warn(e); if (cur === p) ed.close(); notice(plain(e), true, { page: true }); });
 }
 /** The last change may still wait for the next screen refresh, or for the unpacked photo. */
 function putAway(p) { cancelAnimationFrame(raf); if (p.src && p.stale) redraw(p); freeze(p); if (p.stale) redrawAll([p]); }
@@ -391,7 +393,7 @@ async function changed(c, what, act, now = 'The page shows how it is now.') {
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. The same one: whether what was sent is still there, only it can say. */
 function meet(mac) {
   const other = frame.mac !== mac; frame.mac = mac; if (!other) { for (const p of queue) if (p.state === 'sent') setState(p, 'asked'); return; }
-  photos = []; pictures.clear(); frame.sentTo = ''; for (const p of queue) if (marked(p) || p.state === 'failed') setState(p, 'ready');
+  forget(); photos = []; pictures.clear(); frame.sentTo = ''; for (const p of queue) if (marked(p) || p.state === 'failed') setState(p, 'ready');
   if (picked === 'next') choose(side); turnTo(own() || usual || 1);
 }
 /** Give the frame the time and the coming clock changes. It takes them when its software has proven itself and its settings are known; until then, and when no answer came, it is tried again now and then. */
