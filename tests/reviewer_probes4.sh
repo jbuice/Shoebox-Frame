@@ -17,7 +17,9 @@ low        | verify/low.c                                                       
 readback   | verify/readback.c verify/chip.c verify/build-model.sh                             | deleted photos are back when the list reads as blank (Q1); a frame that cannot arm its wake-ups is awake for good (Q8)
 bits       | verify/cfg-info.c verify/cfgchip.c verify/build-cfg.sh                            | two wrong bits: other settings than the ones of the owner, and the frame says that they are in order (Q5)
 migration  | verify/mig-read.c verify/migchip.c verify/build-mig.sh                            | everything was deleted under 1.2.0. After the update, with a list that reads as blank, the photos are back (Q1)
-drafts     | verify/combined.c verify/board-settings.c verify/migrate-clear.c                  | the first forms of the three before this line. They are not run: the finished ones do the same and more
+combined   | verify/combined.c                                                                 | the first form of readback: it does not read the photos that are back (Q1, Q8)
+board-settings | verify/board-settings.c                                                       | the first form of bits: it does not ask the frame before it reads the answer, so it has no time in it (-999) and shows nothing
+migrate-clear | verify/migrate-clear.c                                                         | the first form of migration: it ends at a check of its own that was wrong, after the photos have come back (Q1)
 proof      | proof.mjs                                                                         | a start record is taken for the proof that a program works, and the only good one is erased (Q3)
 settings   | cfgx.c cfgx-extra.c cfgx-clock.c cfgx-run.sh                                      | other settings than the ones of the owner, the proof of a new version, a saving that fails (Q5, Q6, Q7)
 store      | storex.c                                                                          | a list that is inferred, an older one that takes the place of the newest, a number given twice (Q1, Q11)
@@ -90,34 +92,45 @@ extended() { story extended.c; shows "" '^three quick separate wakes, read outag
 low() { story verify/low.c; shows "" '48 button presses'; }
 
 # ---- the simulated board: with his own chip on 1.3.0 ----
-readback() {
-  change verify/readback.c 's/W->step=101;hard_reset_now\(\);/W->step=101;hide();hard_reset_now();/; s/^static void load_then_reset/static void hide(void){for(int k=0;k<2;k++)if(W->own[0]>>k\&1){world_lie(W->now,UINT64_MAX,k?CFG_OFFSET:PHOTOS_OFFSET,k?CFG_SIZE:0x10000,LIE_BLANK);W->lie[W->lies-1].until_photos=true;}}\n&/' \
+lists() {     # what both forms of it need
+  change "$1" 's/W->step=101;hard_reset_now\(\);/W->step=101;hide();hard_reset_now();/; s/^static void load_then_reset/static void hide(void){for(int k=0;k<2;k++)if(W->own[0]>>k\&1){world_lie(W->now,UINT64_MAX,k?CFG_OFFSET:PHOTOS_OFFSET,k?CFG_SIZE:0x10000,LIE_BLANK);W->lie[W->lies-1].until_photos=true;}}\n&/' \
     "what looks blank until the first photo is read (the list, the settings, both) was a change to the chip of 1.3.0. The board can do that itself now"
-  change verify/readback.c 's/ hidden cfg\/index reads %d\/%d;//; s/W->own\[1\],W->own\[2\],//' "his chip counted those readings; the board does not"
-  change verify/readback.c 's/W->own\[0\]=k;W->arm_from/if(k)W->refuse_from=500*SEC,W->refuse_to=2*DAY;W->arm_from/' "the refused light sleep was a change to the chip, too"
-  story verify/readback.c build-model.sh; shows '^mode 3 .* listed=2;
+  change "$1" 's/ hidden cfg\/index reads %d\/%d;//; s/W->own\[1\],W->own\[2\],//' "his chip counted those readings; the board does not"
+  change "$1" 's/W->own\[0\]=k;W->arm_from/if(k)W->refuse_from=500*SEC,W->refuse_to=2*DAY;W->arm_from/' "the refused light sleep was a change to the chip, too"
+}
+readback() {
+  lists verify/readback.c; story verify/readback.c build-model.sh; shows '^mode 3 .* listed=2;
 READ: all 30000 bytes match uploaded photo
 light_sleep_failure=1: .* awake=[0-9]{4}\.[0-9]+ light=0\.000' '^both deep wakes out, light_sleep_failure=1'
 }
-bits() {
-  change verify/cfg-info.c 's/W->step=101;hard_reset_now\(\);/W->step=101;return;/; s/ run\(125\*SEC\);/run(100*SEC);on_trial();for(int c=0;c<2;c++)if(k>>c\&1)W->flash[CFG_OFFSET+4096*c+8*c]^=1;run(225*SEC);/' \
+combined() {
+  lists verify/combined.c; story verify/combined.c build-model.sh; shows '^mode 3 .* listed=2;
+light_sleep_failure=1: .* awake=[0-9]{4}\.[0-9]+ light=0\.000' '^both deep wakes out, light_sleep_failure=1'
+}
+trials() {    # what both forms of it need
+  change "$1" 's/W->step=101;hard_reset_now\(\);/W->step=101;return;/; s/ run\(125\*SEC\);/run(100*SEC);on_trial();for(int c=0;c<2;c++)if(k>>c\&1)W->flash[CFG_OFFSET+4096*c+8*c]^=1;run(225*SEC);/' \
     "his chip began the trial at this reset, and changed two bits of the entry in ESP-IDF's format, which is gone. Now the installer leaves its note, as in every update, and the bits are in two of the three copies"
+  change "$1" 's/EXPECT\(W->step==103,"end"\);/printf("mode %d: trial state %d\\n",k,W->ota);/' "a version on trial that does not know the settings is not kept: then there is no second start of it"
+}
+bits() {
+  trials verify/cfg-info.c
   change verify/cfg-info.c 's/EXPECT\(interval>0,"missing interval"\);//' "a frame that does not know its settings leaves them out, and says settings_ok false (printed: -999)"
-  change verify/cfg-info.c 's/EXPECT\(W->step==103,"end"\);/printf("mode %d: trial state %d\\n",k,W->ota);/' "a version on trial that does not know the settings is not kept: then there is no second start of it"
   story verify/cfg-info.c build-cfg.sh; shows 'interval=86400, settings_ok=1' '^mode 3: trial state|^mode 3 startup 2'
 }
-migration() {
-  change verify/mig-read.c 's/^static void load_then_reset/static owners_t told;static void keep(const char*how){char n[300];snprintf(n,sizeof n,"%s.told",getenv("WORLD"));FILE*f=fopen(n,how);EXPECT(f\&\&(*how==119?fwrite(\&told,sizeof told,1,f):fread(\&told,sizeof told,1,f))==1\&\&!fclose(f),"note");}\n&/; s/W->step=101; FILE/about(\&told);keep("wb");&/; s/ run\(120\*SEC\);/keep("rb");EXPECT(install_update(g,(uint32_t)told.photos,told.erasing,told.settings),"the installer refuses");&/' \
+board-settings() { trials verify/board-settings.c; story verify/board-settings.c build-cfg.sh; shows "" '^mode 3: trial state|^mode 3 startup 2'; }
+moved() {     # FILE, what it shows on 1.3.0, its exit code there
+  change "$1" 's/^static void load_then_reset/static owners_t told;static void keep(const char*how){char n[300];snprintf(n,sizeof n,"%s.told",getenv("WORLD"));FILE*f=fopen(n,how);EXPECT(f\&\&(*how==119?fwrite(\&told,sizeof told,1,f):fread(\&told,sizeof told,1,f))==1\&\&!fclose(f),"note");}\n&/; s/W->step=101; FILE/about(\&told);keep("wb");&/; s/ run\(120\*SEC\);/keep("rb");EXPECT(install_update(g,(uint32_t)told.photos,told.erasing,told.settings),"the installer refuses");&/' \
     "the installer asks the version before (here 1.2.0) for its settings and photos and leaves the answer in its note; without one no version is kept"
-  change verify/mig-read.c 's/if\(k==2\)/if(k==1){world_lie(0,UINT64_MAX,PHOTOS_OFFSET+(uint32_t)best*4096,4096,LIE_BLANK);W->lie[W->lies-1].until_photos=true;}&/' "the newest list that reads as blank was a change to his chip"
-  change verify/mig-read.c 's/ hidden cfg\/index reads %d\/%d;//; s/W->own\[1\],W->own\[2\],//' "his chip counted those readings; the board does not"
+  change "$1" 's/if\(k==2\)/if(k==1){world_lie(0,UINT64_MAX,PHOTOS_OFFSET+(uint32_t)best*4096,4096,LIE_BLANK);W->lie[W->lies-1].until_photos=true;}&/' "the newest list that reads as blank was a change to his chip"
+  change "$1" 's/ hidden cfg\/index reads %d\/%d;//; s/W->own\[1\],W->own\[2\],//' "his chip counted those readings; the board does not"
   # First the frame with 1.2.0 on which everything is deleted, then the update. Both by the same program, as he did it, made of the sources of the two versions
-  first() { local d="$T/$1"; if [ "$1" = then ]; then TMPDIR="$d/tmp" STORY="$d/verify/mig-read.c" bash "$d/verify/build-mig.sh" "$d/first" "$d/verify/prev/fw/main"; else STORY="$d/verify/mig-read.c" bash fw/test/board/build.sh "$d/first" "$d/verify/prev/fw/main"; fi && WORLD="$d/old.flash" timeout 300 "$d/first"; }
-  job into "$T/then/first" first then; job into "$T/now/first" first now; jobs_done
-  ARGS=1 WORLD=old.flash story verify/mig-read.c build-mig.sh; for d in "$T"/{then,now}; do cat "$d/first.log" "$d/migration.log" > "$d/both" && mv "$d/both" "$d/migration.log"; done; shows 'mode 1 .* listed=3;
-READ: ' '^trial state'
+  first() { local d="$T/$2"; if [ "$2" = then ]; then TMPDIR="$d/tmp" STORY="$d/$1" bash "$d/verify/build-mig.sh" "$d/first" "$d/verify/prev/fw/main"; else STORY="$d/$1" bash fw/test/board/build.sh "$d/first" "$d/verify/prev/fw/main"; fi && WORLD="$d/old.flash" timeout 300 "$d/first"; }
+  job into "$T/then/first" first "$1" then; job into "$T/now/first" first "$1" now; jobs_done
+  ARGS=1 WORLD=old.flash story "$1" build-mig.sh; for d in "$T"/{then,now}; do cat "$d/first.log" "$d/$name.log" > "$d/both" && mv "$d/both" "$d/$name.log"; done; shows "$2" '^trial state' $3
 }
-drafts() { echo; echo "== drafts: combined.c is the beginning of readback.c; board-settings.c is cfg-info.c, but does not ask for INFO before it reads it; migrate-clear.c is mig-read.c with a check of its own that was wrong. NOT RUN"; }
+migration() { moved verify/mig-read.c 'mode 1 .* listed=3;
+READ: '; }
+migrate-clear() { moved verify/migrate-clear.c 'mode 1 .* listed=3;' 1; }
 proof() {
   change proof.mjs "s/^import \* as mod from .*/import { Installer as mod } from '.\/work\/web\/src\/installer.js';/" "going back is not in the photo page's part of the library any more"
   change proof.mjs "s/otaSectors,confirmedSlot/otaSectors/" "it is imported, not used, and does not exist any more"
