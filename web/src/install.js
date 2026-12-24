@@ -264,8 +264,11 @@ const DO = {
   },
   rescue: () => DO.restore(),
   async clearReceipt() { await onFrame('Removing the note…', 'That takes a few seconds.', 0, () => frame.clearReceipt()); task.job = ''; here = null; },
-  /** Shoebox is there and would start, but it has not said that it works. So it is started, and asked. */
-  async start() { const info = await listen('Starting the frame…', 'Then this page asks it how it is.'); if (info && task.want) await finished(info); },
+  /** Shoebox is there and would start, but it has not said that it works. So it is started, and asked. A frame that has not said anything is not listened to for a minute: perhaps it cannot talk. */
+  async start() {
+    if (task.job === 'start') task.job = ''; if (here.state === 'unclear' && !here.running) { await letGo(); task.again = PRESS; return; }
+    const info = await listen('Starting the frame…', 'Then this page asks it how it is.'); if (info && task.want) await finished(info);
+  },
 };
 /** The frame is as it was meant to be. info: what it says about itself; null: the original software, which says nothing */
 async function finished(info) {
@@ -287,31 +290,35 @@ async function choose() {
   const wants = task.nothing ? 'rescue' : task.way === 'press-once' ? 'restore' : 'install', [first, second] = Object.keys(BOTH).filter(can).sort((a, b) => (b === wants) - (a === wants));
   const { state, receipt, running, refused, other, fixable } = here, has = running?.version, brings = manifest.version;
   const id = state === 'gave-up' && task.times.back > 1 ? 'twice' : state === 'shoebox' ? (refused ? 'unwell' : newer(has, brings) ? 'newer' : here.newest || has === brings ? 'newest' : 'older') : { 'damaged-note': fixable ? 'torn' : 'no-note', silent: 'no-start' }[state] || state;
-  let say = await ask(id, { has, brings, first: BOTH[first], second: BOTH[second], why: refused?.why, what: refused?.what, file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
-  if (say === 'done') throw new Leave(); say = { first, second }[say] || say;
+  let say = await ask(id, { has, brings, safe: safe(state), tried: can('restore') || can('rescue') ? '' : 'It does nothing any more: bring the original software back…', first: BOTH[first], second: BOTH[second], why: refused?.why, what: refused?.what, file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
+  if (say === 'done') throw new Leave(); if (say === 'tried') { Object.assign(task, { tried: true, sure: false }); here = null; return 'rescue'; } say = { first, second }[say] || say;
   Object.assign(task, { gift: id === 'newest' && say === 'update' && other !== 'shoebox', sure: say === 'install' ? !['original', 'begun'].includes(state) : state === 'dead' }); return say;
 }
 /** This trouble is there once more. -> how often since the first screen */
-const nth = code => (task.times[code] = (task.times[code] || 0) + 1);
+const PRESS = { title: 'Press the button on the frame once', what: 'Then this page looks at it again.' }, nth = code => (task.times[code] = (task.times[code] || 0) + 1);
 /** Connect the frame, ask it where it stands, and do what the person wants of what is possible. Whatever goes wrong ends this with an error, and the next visit goes on from there. */
 async function visit() {
   if (!frame) { step(0, task.job || (task.way === 'held' && !task.nothing ? 'install' : '')); frame = await connect(); slept = false; Object.assign(task, { mac: frame.mac, again: null, told: true }); }
   if (!here) { if ($('#looking').hidden) show('looking'); here = await frame.situation({ tried: task.tried || task.nothing }); note(`found: ${here.state}, other half: ${here.other}, possible: ${here.actions.join(' ')}`); }
   const { state, running } = here, { want } = task; if (state === 'shoebox') task.tried = task.nothing = false;
+  // In the middle of going back the frame is no longer what it has said before, and in the end all of the original is there. So this goes on: it writes only what is still missing, compares, and then the person hears that it is done
+  if (task.changed && task.copy && ['restore', 'rescue'].includes(task.job) && ['original', 'unclear'].includes(state)) { if (state === 'original') task.job = 'restore'; return DO.restore(); }
+  // What was read does not fit together. Going back would cost the photos of a frame that perhaps works, so the page looks again first, over another cable. Only after that there is a choice
+  if (state === 'unclear' && nth('unclear') < 2) throw new Stop('unclear', '');
   if (want) {      // it was written before, and only the word of the frame was missing
     const how = want === 'original' ? state === 'original' && 'ok' : running && became(running.info, want); if (how === 'ok') { const info = running?.info || null; if (!await letGo()) throw GONE(); return finished(info); }
     if (how) throw new Stop(how, ''); if (state !== 'silent') { Object.assign(task, { want: null, job: '', sure: false }); nth('back'); }
   }
   if (state === 'silent' && !task.tried) { if (frame.running) throw new Stop('unclear', 'What the frame says about its program and what is in its memory do not agree.'); return DO.start(); }
   if (!here.actions.includes(task.job)) task.job = await choose();
-  await DO[task.job]();
+  if (here) await DO[task.job]();      // otherwise the person has said more, and it is looked at again
 }
 
 // ---------- when something goes wrong ----------
 /** Is anything lost? This is only said where the order in which installer.js writes makes it true. */
 const SAFE = { install: 'Nothing is lost: the original software is still on the frame.', update: 'Nothing is lost: the Shoebox that was on the frame is still there, and so are your photos.',
   restore: 'Nothing is lost for good: everything is in your copy. But the frame may not work until this is finished.' };
-SAFE.rescue = SAFE.restore; const ODD = ['safe', 'safe-mode', 'unclear'], safe = code => (!task.changed ? 'Nothing was changed on your frame just now.' : ODD.includes(code) || code === 'trial' ? '' : task.want && code !== 'back' ? 'Everything is written already. Now the frame only has to start.' : SAFE[task.job] || '');
+SAFE.rescue = SAFE.restore; const ODD = ['safe', 'safe-mode', 'unclear', 'other-half'], safe = code => (!task.changed ? 'Nothing was changed on your frame just now.' : ODD.includes(code) || code === 'trial' ? '' : task.want && code !== 'back' ? 'Everything is written already. Now the frame only has to start.' : SAFE[task.job] || '');
 const LOOK = 'Look again', DAMAGED = 'If you have done this, and the frame still says the same, something in its memory is damaged. Then bring the original software back with your copy. After that you can put Shoebox on the frame anew.',
   IF = 'If the frame works, leave it as it is. If it does nothing any more, even after a press of its button, this page can bring the original software back from your copy.';
 /** code: [what has happened, why, what helps, the button, what helps if that did not]. Where nothing is said here, installer.js or approach.js has said it. */
@@ -319,7 +326,7 @@ const TROUBLE = {
   silent: ['This page cannot go on with this frame', 'Its software is neither the one from your copy, nor a Shoebox that says that it works. So this page cannot be sure of a way back, and changes nothing.', IF, 'Leave the frame as it is'],
   'not-now': ['The original software has updated itself', 'The frame has another version of it now than your copy. So nothing has to be brought back, and this page changes nothing.', IF, 'Leave the frame as it is'],
   'in-use': ['Another window or program is using the frame', 'Only one at a time can talk to it.', 'Close the photo page picpak.html, other windows with this page, and every other program that uses the frame. Then try again.'],
-  cable: ['The connection to the frame is not good', 'Something got lost between the computer and the frame. Mostly that is the cable.', 'Try again. If it happens once more, take another cable, or another USB socket of this computer.'],
+  cable: ['The connection to the frame is not good', 'Something got lost between the computer and the frame. Mostly that is the cable.', 'Try again. If it happens once more, unplug the frame, and plug it in again with another cable, or into another USB socket of this computer.'],
   mute: ['The frame does not answer', 'Perhaps it works all the same, and only the connection is missing.', 'Unplug it. Plug it in again with another USB cable, or into another USB socket of this computer, and press its button once. Is the photo page open? Then close it.', LOOK],
   busy: ['The frame is busy', '', 'Wait until its picture stands still, then try again. If that does not help, connect the frame on the photo page: it says what is wrong.'],
   old: ['This Shoebox is too old for an update', 'First the original software has to come back from your copy. After that you can put the new Shoebox on the frame.', 'The next screens show how.', 'Go on'],
@@ -332,13 +339,17 @@ const TROUBLE = {
   trial: ['The new Shoebox is still checking itself', 'It does that after its first start.', 'Leave the frame plugged in, wait a minute, then look again.', LOOK],
   back: ['The frame went back to the Shoebox that it had', 'The new version did not report in time that all is well. So the frame took the one that it had before, by itself.', 'Most often the frame was only unplugged too early. So try it once more, and leave it plugged in.', 'Try once more', 'This was not the first time, so the new version does not work on your frame as it is. Leave the frame with the Shoebox that it has. Perhaps a later version helps.'],
   'safe-mode': ['Shoebox has stopped several times', 'The frame says that its program has crashed again and again. Now it does only the most necessary things.', 'Unplug the frame, and wait half a minute. Press its button once, and wait until its picture stands still. Then plug it in again and press the button once more.', LOOK, DAMAGED],
-  unclear: ['Something about this frame does not fit together', 'What it says about its program is not the same as what is in its memory.', 'Unplug the frame, plug it in again, press its button once, and wait a minute. Then look again.', LOOK, DAMAGED],
+  unclear: ['Something about this frame does not fit together', 'What it says and what this page reads from its memory is not the same. Mostly that is the connection, and not the frame.', 'Unplug it. Plug it in again with another USB cable, or into another USB socket of this computer, press its button once, and wait a minute.', LOOK, DAMAGED],
+  store: ['The frame cannot read its photos just now', '', ''],      // what else there is to say, the library says
+  settings: ['The frame cannot read its settings just now', '', ''],
+  loader: ['The start program of this frame does not fit', '', ''],
+  internal: ['That did not work', '', ''],
   write: ['Something was not written correctly', 'This page reads everything again that it writes, and this time it was not the same.', 'Try again. If it happens several times, the memory of the frame may be worn out: then stop, and ask for help.'],
 };
-TROUBLE.safe = TROUBLE['safe-mode'];
+TROUBLE.safe = TROUBLE['safe-mode']; TROUBLE['other-half'] = TROUBLE.unclear;
 /** out: a button with another way out. often: trying it has not helped, so now that is the recommended one. -> has the way out been chosen? */
 async function trouble(e, out = '', often = false) {
-  const [title, what, next, button = 'Try again', then] = TROUBLE[e.code] || ['That did not work', '', '']; note(`trouble: ${title}`);
+  const [title, what, next, button = 'Try again', then] = TROUBLE[e.code] || TROUBLE.internal; note(`trouble: ${title}`);
   return often === (await ask('trouble', { title, what: what || e.why || e.message, safe: safe(e.code), next: next || e.what || 'Try again. If it happens once more, ask for help where you got this page, and send the text below with your question.', then: often ? then : '',
     button: often ? out : button, more: often ? button : out, log: notes.join('\n') }) === 'go');
 }
@@ -355,7 +366,7 @@ async function recover(e) {
   }
   // What does not get better by trying needs another way out. In the end that one is recommended, unless the frame may not work before this is finished
   const n = nth(odd ? 'odd' : code), [from, often] = rests ? [1, 9] : code === 'back' ? [1, 2] : [2, 3], broken = odd || rests, out = n < from ? '' : broken ? 'It does not work: bring the original software back…' : 'Leave the frame as it is';
-  const other = await trouble(e, out, n >= often && (broken || !(task.changed && SAFE[task.job] === SAFE.restore))); if (code === 'back') task.want = null; if (code === 'mute') task.again = { title: 'Press the button on the frame once', what: 'Then this page looks at it again.' };
+  const other = await trouble(e, out, n >= often && (broken || !(task.changed && SAFE[task.job] === SAFE.restore))); if (code === 'back') task.want = null; if (code === 'mute') task.again = PRESS;
   if (other ? !broken : rests) throw new Leave(); if (other || code === 'old') Object.assign(task, { tried: true, job: 'rescue', sure: false, want: null, way: 'hold', again: null }); if (['restore', 'note'].includes(code)) Object.assign(task, { job: 'restore', sure: false });
 }
 /** The person wants to stop. The frame is told to start, and what is said in the end depends on what has been done to it. */

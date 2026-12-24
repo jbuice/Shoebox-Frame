@@ -277,6 +277,15 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <div class="other"><button data-say="no">No, nothing at all</button></div>
 </section>
 
+<section id="unclear" class="screen" hidden>
+  <h2>This page is not sure how your frame is</h2>
+  <p>It has looked at the frame again, and what it reads from the memory still does not fit together. Mostly that is the connection, and not the frame.</p>
+  <p class="good" data-fill="safe"></p>
+  <p><b>If your frame works, leave it as it is,</b> and use it as always. If you want something from this page, try it with another USB cable, or on another computer.</p>
+  <div class="go"><button data-say="done" class="primary big">Leave the frame as it is</button></div>
+  <div class="other"><button data-say="start">Look again</button> <button data-say="restore">It does not work: bring the original software back…</button><button data-say="rescue">It does nothing any more: bring the original software back…</button><button data-say="tried" data-fill="tried"></button></div>
+</section>
+
 <section id="no-start" class="screen" hidden>
   <h2>Shoebox does not start on your frame</h2>
   <p>That can be repaired: this page brings the original software back from your copy. After that you can put Shoebox on the frame anew.</p>
@@ -300,7 +309,8 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="unknown" class="screen" hidden>
   <h2>This page does not know the software on this frame</h2>
-  <p>It is neither the original software nor Shoebox, or something about it does not fit together. Nothing was changed. If the frame works, it is best to leave it alone.</p>
+  <p>It is neither the original software nor Shoebox, or something about it does not fit together. If the frame works, it is best to leave it alone.</p>
+  <p class="good" data-fill="safe"></p>
   <div class="go"><button data-say="done" class="primary big">Leave the frame as it is</button></div>
   <div class="other"><button data-say="restore">It does not work: bring the original software back…</button><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
 </section>
@@ -349,7 +359,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
   <p>But computers break. So plug in a <b>USB stick</b>, and save the file there, too. Another computer in your home is fine as well, or a folder of your cloud (Google Drive, Dropbox, OneDrive), if it is not the one where the first copy is.</p>
   <p>Does the computer ask whether to replace a file? Then click <b>No</b>, and choose another place.</p>
-  <p class="hint">Does your computer have only one USB socket? Then you may unplug the frame for this. Plug it in again afterwards.</p>
+  <p class="hint">Does your computer have only one USB socket? Then you may unplug the frame for this. Plug it in again within ten minutes.</p>
   <div class="go"><button data-say="save" class="primary big">Save the second copy…</button></div>
   <div class="other"><button data-say="done">I have put it in a second place myself</button></div>
 </section>

@@ -73,6 +73,14 @@ test('every title, button and message that INSTALL.md names is in the page, word
   for (const part of guide.split(/\n(?=\s*(?:- |\d+\. |\||\*\*\d)|\n)/)) for (const q of quoted(part)) { n++; assert.ok(is(ours, q) || (/photo page/i.test(part) && is(photos, q)), `"${q}" is not on the page`); }
   assert.ok(n > 80, `only ${n} names found`); assert.ok(!is(ours, 'Find my') && !is(ours, 'Find the frame') && !is(ours, 'This page cannot find …'), 'a wrong name is noticed');
 });
+test('the installer page has a screen for every state, a button for every action and a text for every code of the library', () => {
+  const lib = ['flasher.js', 'installer.js', 'approach.js'].map(src).join('\n'), html = src('install.html'), js = src('install.js'), all = (re, t = lib) => new Set([...t.matchAll(re)].map(m => m[1])), lacks = (names, has) => [...names].filter(n => !has(n));
+  const states = new Set([...all(/\b(?:is|rest)\('([\w-]+)'/g), ...all(/\brest\('[\w-]+'[^:]*\) : rest\('([\w-]+)'/g), ...all(/\bstate: '([\w-]+)'/g)]), actions = all(/'(\w+)'/g, [...lib.matchAll(/(?:\b(?:is|rest)\('[\w-]+', |actions: )([^;]*?\])/g)].map(m => m[1]).join(' ')), codes = all(/new Stop\('([\w-]+)'/g);
+  assert.ok(states.size >= 10 && actions.size >= 7 && codes.size >= 18, `${[...states]} | ${[...actions]} | ${[...codes]}`);
+  // Screens with another name than their state, and the codes that recover() turns into something else than a text
+  const as = { shoebox: ['older', 'newest', 'newer', 'unwell'], 'damaged-note': ['torn', 'no-note'], silent: ['no-start'] }, own = [...all(/code === '([\w-]+)'/g, js)], texts = all(/^\s+'?([\w-]+)'?: \['/gm, js.match(/const TROUBLE = \{([^]*?)\n\};/)[1]); for (const [, n] of js.matchAll(/TROUBLE(?:\.|\[')([\w-]+)(?:'\])? = /g)) texts.add(n);
+  assert.deepEqual(lacks(states, s => (as[s] || [s]).every(id => html.includes(`<section id="${id}"`))), [], 'states without a screen'); assert.deepEqual(lacks(actions, a => html.includes(`data-say="${a}"`) || a === 'backup' || states.has(a)), [], 'actions without a button'); assert.deepEqual(lacks(codes, c => texts.has(c) || own.includes(c)), [], 'codes without a text');
+});
 test('INSTALL.md knows every trouble that the page can show and every screen on which somebody has to choose, and its links lead somewhere', () => {
   const named = new Set(quoted(guide)), list = src('install.js').match(/const TROUBLE = \{([^]*?)\n\};/)[1], titles = [...list.matchAll(/^\s+'?[\w-]+'?: \['([^']+)'/gm)].map(m => m[1]); assert.ok(titles.length >= 18, `${titles.length} troubles`);
   assert.deepEqual(titles.filter(t => !named.has(t)), []);

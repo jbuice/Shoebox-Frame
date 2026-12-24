@@ -272,6 +272,39 @@ T['begun, and then the original has updated itself twice'] = async open => {
 };
 
 // ---- other frames than expected ----
+/** So many times in a row, from this sum on, the memory chip does not answer: then everything reads as blank, without any error, and the sums are wrong in the same way. */
+const blackout = (f, from, many) => { const { command } = f; let n = 0; f.command = function (p) { const op = p[1]; if (op === 0x13) n++; if (![0x13, 0x0E].includes(op) || n < from || n >= from + many) return command.call(this, p); const { b } = this.flash, at = p.readUInt32LE(8), len = p.readUInt32LE(12), was = Buffer.from(b.subarray(at, at + len)); this.blank++; b.fill(0xFF, at, at + len); try { return command.call(this, p); } finally { was.copy(b, at); } }; f.blank = 0; };
+T['a frame that works, and its memory does not answer for a moment while the page looks at it'] = async open => {
+  const copy = stockImage(), seen = new Set(); for (const [from, many] of [[9, 3], [6, 8], [12, 14], [14, 14]]) {
+    const f = withShoebox(copy, { fw: '1.3.0', photos: 5 }), w = await open([f], { ...mine(copy), fast: 4 }); blackout(f, from, many); const s = await w.follow('ready', { other: OWNER }); has(s, /1\.4\.0 is running, and its 5 photos are there/, `${f.blank} answers were blank, from ${from} on: the update is done`); check(!w.path.includes('sure-back') && !w.path.includes('going-back'), w.path.join(', ')); for (const p of w.path) seen.add(p);
+  }
+  check(seen.has('trouble'), 'sometimes it had to look again');
+};
+T['what a frame says and what is in its memory does not fit together, and stays like that: nothing is taken off it, unless somebody says so twice'] = async open => {
+  const copy = stockImage(); for (const [other, end] of [[{}, 'bye'], [{ unclear: 'bring the original software back' }, 'sure-back']]) {
+    const f = withShoebox(copy, { fw: '1.3.0', photos: 5 }), w = await open([f], { ...mine(copy), fast: 4 }); f.after = a => { a.info.build = '0123456ab'; }; f.build = '0123456ab'; f.boot(); let s = await w.follow('trouble', { other: OWNER }); has(s, /does not fit together.*Mostly that is the connection.*another USB cable/, 'first over another cable'); check(!s.buttons.some(b => /original/.test(b.text)), 'going back is not offered yet');
+    s = await w.follow('unclear', { other: OWNER }); has(s, /If your frame works, leave it as it is/, 'the second time'); await w.follow('unclear', { fresh: true, other: { ...OWNER, unclear: 'Look again' } }); s = await w.follow(end, { other: { ...OWNER, ...other } }); check(!f.touched && f.app.photos.length === 5, `${s.title}: nothing was written, and its photos are there`); if (end === 'sure-back') has(s, /also its photos/, 'and asked before that');
+  }
+};
+T['the original software, never touched, and one answer about its memory is wrong: nobody is asked for the light of Shoebox, and nothing is taken off'] = async open => {
+  const copy = stockImage(); for (const [at, n] of [[0x4F000, 1], [0x4C000, 1]]) {      // a note, or settings of ours: seen once, and gone when the page looks again
+    const f = fresh(), w = await open([f], { copy, fast: 4 }), { command } = f; let left = n;
+    f.command = function (p) { const { b } = this.flash, op = p[1], hit = left > 0 && [0x13, 0x0E].includes(op) && p.readUInt32LE(8) <= at && at < p.readUInt32LE(8) + p.readUInt32LE(12) && p.readUInt32LE(12) < 0x100000; if (!hit) return command.call(this, p); if (op === 0x13) left--; const was = b[at + 40]; b[at + 40] ^= 0x5A; try { return command.call(this, p); } finally { b[at + 40] = was; } };
+    await w.follow('ready'); check(!w.path.includes('starts') && !w.path.includes('need-copy') && !w.path.includes('sure-back'), `${at.toString(16)}: ${w.path.join(', ')}`);
+  }
+};
+T['the very last comparison of going back fails once: the person hears in the end that the original software is back'] = async open => {
+  const copy = stockImage(); for (const [make, other] of [[() => withShoebox(copy), { ...OWNER, newest: 'Bring the original' }], [() => dead(copy), {}]]) {
+    const f = make(), w = await open([f], { ...mine(copy), fast: 4 }), { command } = f; let wrong = 0;
+    f.command = function (p) { const last = p[1] === 0x13 && p.readUInt32LE(8) === 0x4C000 && p.readUInt32LE(12) === 0x4000 && !wrong && this.flash.b.equals(copy); if (!last) return command.call(this, p); wrong++; const { b } = this.flash; b[0x4C000] ^= 1; try { return command.call(this, p); } finally { b[0x4C000] ^= 1; } };
+    has(await w.follow('trouble', { other }), /not written correctly/, 'one wrong answer'); const from = w.path.length, s = await w.follow(['restored', 'original', 'sure'], { other }); check(s.id === 'restored' && !w.path.slice(from).includes('trouble'), `then: ${w.path.slice(from).join(', ')}`); back(f, copy);
+  }
+};
+T['the other half of the memory does not answer when the update begins: nobody is sent to the page that is open already'] = async open => {
+  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { ...mine(copy), fast: 4 }), { command } = f; let dark = false, n = 0; w.event = s => { dark = /^Updating/.test(s.title) && !n++; };
+  f.command = function (p) { const { b } = this.flash, at = dark && [0x13, 0x0E].includes(p[1]) ? p.readUInt32LE(8) : 0; if (at < 0x50000 || at >= 0x1D0000) return command.call(this, p); const was = Buffer.from(b.subarray(0x50000, 0x1D0000)); b.fill(0xFF, 0x50000, 0x1D0000); try { return command.call(this, p); } finally { was.copy(b, 0x50000); } };
+  const s = await w.follow(['trouble', 'ready'], { other: OWNER }); check(!/use the installer page/.test(s.text), `${s.title} ${s.text}`.slice(0, 300)); await w.follow('ready', { other: OWNER }); check(f.app.photos.length === 3, 'and then it is done');
+};
 T['a frame with a newer Shoebox than the page has'] = async open => { const copy = stockImage(), f = withShoebox(copy, { fw: '1.5.0' }), w = await open([f], mine(copy)), s = await w.follow('newer', { other: OWNER }); has(s, /1\.5\.0.*only version 1\.4\.0/, 'said'); check(!s.buttons.some(b => /Install|Update/.test(b.text)), 'an older one is not offered'); await w.follow('bye'); check(!f.touched, 'untouched'); };
 T['a frame that cannot read its photos is not updated'] = async open => { const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }); f.after = a => { a.info.store = 'error'; }; const w = await open([f], mine(copy)), s = await w.follow('unwell', { other: OWNER }); has(s, /cannot be updated now.*cannot read its list of photos.*photo page.*says what helps/, 'said'); await w.follow('bye'); check(!f.touched, 'untouched'); };
 T['software that nobody knows'] = async open => { const b = stockImage(); for (const [i, o] of [0x50000, 0x1D0000].entries()) { b.fill(0xFF, o, o + 0x180000); program('SomethingElse', '7', 50000, 30 + i).copy(b, o); } const f = new Unit(A, b), w = await open([f]), s = await w.follow(['unknown', 'original']); if (s.id === 'original') has(await w.follow('trouble'), /cannot make a good copy/, 'no copy of it'); await w.follow('bye'); check(!f.touched, 'untouched: ' + w.path.join(', ')); };
