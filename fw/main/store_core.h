@@ -2,7 +2,7 @@
 // Photo storage on raw flash. No ESP-IDF calls: the host tests run it on a simulated flash with power cuts and errors.
 //
 // Partition layout:  16 index sectors (4 KiB each), then N slots of 32 KiB.
-//   Slot:  30,000 frame bytes at 0, header at 0x7800.
+//   Slot:  30,000 frame bytes at 0, header at 0x7800. The last word is made 0 before the first of these bytes: where an upload has begun it never looks blank.
 //   Index: the only authority on what a slot is for. One record holds everything that has to change together: the state of
 //          every slot, the viewing order, the round (which photos have been shown and which come next), what is on the
 //          screen, what is being drawn, the last uploads and the next id. Each change writes a whole new record, a new generation, twice:
@@ -22,6 +22,7 @@
 // The first record ever, and the first one after an older version, goes into all pairs before the change is reported as done: from then on the rule above holds.
 // A sector that has failed is remembered. If it does not take the next record that is meant for it either, its pair is out of use, and the others are filled anew.
 // The same if neither sector of the next pair can show any more that it is the older one: a record that fails there would take the last chance to see it later.
+// And if a sector loses two records in a row that it had taken: otherwise one cell that does not keep its charge would have all pairs written anew with every start.
 //
 // Nothing is ever taken for free space because it cannot be read or makes no sense. Slots are
 //   BLANK        found blank after erasing
@@ -130,6 +131,7 @@ typedef struct {
     int last_slot;
     int alloc_slot;                       // the upload that was begun and not decided yet, -1 = none ...
     st_upload_t alloc;                    // ... and what it will be
+    uint32_t adopted;                     // the id of such an upload that was found to be complete at this start; no record says so yet. 0 = none
     uint32_t id[ST_MAX_SLOTS];            // per slot, 0 = no photo
     uint8_t state[ST_MAX_SLOTS];          // slot_state_t
     uint8_t mark[ST_MAX_SLOTS];           // M_* in store_core.c, not stored
@@ -149,6 +151,7 @@ typedef struct {
     // the ring of index sectors
     uint32_t gen[ST_INDEX_SECTORS];       // the generation in each sector, 0 = none of the present format
     uint16_t sick;                        // sectors without a valid record of the present format. gen: what a damaged one can still prove
+    uint16_t wrong;                       // sectors that at this start did not hold what they should, and have not taken another record since
     uint16_t relic;                       // sectors of pairs out of use that may still hold an old list
     uint8_t bad;                          // pairs that take no records any more, one bit each
     uint8_t wipe;                         // after st_clear: so many pairs still hold older lists. They are overwritten by the next records

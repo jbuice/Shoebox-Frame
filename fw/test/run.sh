@@ -14,13 +14,13 @@ gcc $CF test_store.c ../main/store_core.c $P -o $O/cuts || exit 1
 for op in 0 1 2 3; do job $O/cuts $op; done
 gcc $CF test_round.c ../main/show_core.c ../main/store_core.c $P -o $O/round || exit 1
 job $O/round
-for seed in 1 2 3 4 5 6 7 8; do job $O/round $seed 4000; done
+for seed in 1 2 3 4 5 6 7 8 108 192; do job $O/round $seed 4000; done
 gcc $CF -DSLOTS=404 test_round.c ../main/show_core.c ../main/store_core.c $P -o $O/round404 || exit 1
 job $O/round404 many
 gcc $CF test_store3.c ../main/store_core.c $P -o $O/store3 || exit 1
 for part in cuts weak; do for from in 0 7 14 21 28 35 42; do job $O/store3 $part $from $((from < 42 ? from + 7 : 999)); done; done       # (steps of its plan)
 for i in 1 2 3; do job $O/store3 old $i; done
-for part in damage none over worn short doubt asked visible aged late proof left; do job $O/store3 $part; done
+for part in damage none missing over worn short doubt begun firm moment refuse asked visible dead drift aged late proof left; do job $O/store3 $part; done
 for seed in 1 2 3 4; do job $O/store3 life $seed 8000; done
 job run $O/faults test_faults.c ../main/store_core.c $P
 job run $O/proto test_proto.c ../main/proto_core.c
