@@ -193,10 +193,10 @@ function updateSendbar() {
 $('#clear-queue').onclick = () => { if (sending) return; queue.length = 0; $('#queue').replaceChildren(); updateSendbar(); };
 const tickets = new Tickets(() => localStorage);
 /** One click holds the list from here to the end, whatever the frame is asked before and after. Meanwhile nothing in it can be removed, changed or sent a
- *  second time, and no other job can get at the frame. What is sent is what was ready at the click. */
+ *  second time, and no other job can get at the frame. What is sent is what was ready at the click, made for the side of the frame that is connected then. */
 $('#send').onclick = guard(async () => {
   if (sending || ed.open) return; if (cur) ed.onclose(); if (loading || drawing) return;
-  const list = toSend().map(p => ({ p, picture: p.frame, crc: p.crc, turns: p.turns })); sending = true; showStatus();
+  const list = toSend().map(p => ({ p })); sending = true; showStatus();
   try { if (frame.client || await connect()) await sendAll(frame.client, list); } finally { sending = false; $('#send-progress').hidden = true; showStatus(); }
 });
 const sameBytes = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
@@ -212,9 +212,10 @@ async function find(c, x, there) {
   }
   return unknown ? null : undefined;
 }
+const QUIT = new Error('Nothing was sent.');
 async function sendAll(c, list) {
   const mac = frame.mac, name = who(), bar = $('#send-progress'), step = t => { $('#send-text').textContent = t; }, still = () => { if (!c || frame.client !== c) throw new Gone(); };
-  const came = new Set(), there = [], rest = [], sent = [], old = new Map(), gone = new Map(); let had = 0, renamed = false, unclear = false, unheard = false, first = $('#show-new').checked, drawn = false, swap = false, error = null; run++;      // the marks are ours until the end
+  const came = new Set(), there = [], rest = [], sent = [], old = new Map(), gone = new Map(); let had = 0, renamed = false, unclear = false, unheard = false, told = false, first = $('#show-new').checked, drawn = false, swap = false, error = null; run++;      // the marks are ours until the end
   const stored = (x, id) => { if (frame.mac !== mac) return; x.id = id; there.push(x); frame.sentTo = name; setState(x.p, 'sent'); };      // only for the frame that has answered: another one may be connected by now
   /** The photo is on the frame, and the frame has confirmed that. Only now the old one may go: the same picture, made for the other side. */
   const replace = async x => {
@@ -227,24 +228,25 @@ async function sendAll(c, list) {
     // First of all what was left open: it may have taken the last free place, and nobody has heard which number the frame has given to it.
     still(); step('Asking the frame…');
     for (const t of tickets.of(mac)) try { const id = await c.arrived(t); if (id) came.add(id); tickets.drop(mac, t); } catch (e) { if (!(e instanceof FrameRefused) || e.status !== S.STORE) throw e; }
-    const i = await sure(c); if (!takes(i)) throw new Error('Nothing was sent.');
+    const i = await sure(c); if (!takes(i)) throw QUIT;
     // A picture that is on the frame already is not stored again, whoever has sent it and whenever that was.
     const now = await c.list(), { newest, most, agree } = sidesOn(now), set = own() || usual, mixed = !own() && !agree;
     // Made for the wrong side they would hang there upside down, and here nobody would see that. Who has chosen just now is not asked again.
-    if (newest && picked !== mac && list.some(x => x.turns & 1)) {
+    if (newest && picked !== mac && list.some(x => x.p.turns & 1)) {
       if (mixed || (set && set !== newest)) {
         const up = n => `${SIDES[n]} side`, first = mixed ? most : newest, says = mixed ? `Some upright photos on ${name} were made for a frame with its right side up, and some for one with its left side up.` : `The newest upright photo on ${name} was made for a frame with its ${up(newest)} up. On this computer, the ${up(set)} is chosen.`;
         const yes = await askFor(() => frame.client === c && c, 'Which side of the frame is up?', `${says} Which side is up when this frame stands on its short side?`, `The ${up(first)}`, `The ${up(4 - first)}`);
-        still(); if (yes === null) throw new Error('Nothing was sent.'); choose(yes ? first : 4 - first);
+        still(); if (yes === null) throw QUIT; choose(yes ? first : 4 - first);
       } else turnTo(newest);
-      for (const x of list) Object.assign(x, { picture: x.p.frame, crc: x.p.crc, turns: x.p.turns });
     }
+    // Only now it is certain which way round each picture has to lie: the frame may have been connected after the click, and it may stand on another side than the one for which the cards were made.
+    for (const x of list) Object.assign(x, { picture: x.p.frame, crc: x.p.crc, turns: x.p.turns });
     for (const x of list) {
       const y = await find(c, x, now); still(); if (y === undefined) { rest.push(x); continue; } if (!y) { setState(x.p, 'unknown'); continue; }
       stored(x, y.id); had++; renamed ||= y.title !== clipText(x.p.name, 63); if (came.delete(y.id)) await show(y.id);
     }
     had += now.filter(y => came.has(y.id)).length;            // those that are not in this list any more
-    const need = rest.filter((x, k) => !rest.slice(0, k).some(y => same(x, y))).length; if (need > i.free) throw new Error(`There is room for ${plural(i.free, 'more photo')} on the frame, and you want to send ${need}. Delete some photos on the frame, or remove some here.${now.some(onHead) ? ' Upright photos that stand on their heads are marked there.' : ''}`);
+    const need = rest.filter((x, k) => !rest.slice(0, k).some(y => same(x, y))).length; told = need > i.free; if (told) throw new Error(`There is room for ${plural(i.free, 'more photo')} on the frame, and you want to send ${need}. Delete some photos on the frame, or remove some here.${now.some(onHead) ? ' Upright photos that stand on their heads are marked there.' : ''}`);
     // The same picture may be there for the other side: then there would be two that look the same here, and one of them stands on its head.
     for (const x of [...there, ...rest]) if (x.turns & 1) {
       const picture = turnOver(x.picture), other = { picture, crc: crc32(picture), turns: 4 - x.turns }, ids = [];
@@ -253,7 +255,7 @@ async function sendAll(c, list) {
     if (old.size) {
       const ids = [...old.values()], n = new Set(ids.map(l => l[0])).size, all = new Set(ids.flat()).size, one = n === 1; swap = await askFor(() => frame.client === c && c, one ? 'Replace the old one?' : 'Replace the old ones?',
         `${one ? 'One of these photos is' : `${n} of these photos are`} on ${name} already, but the other way up${all > n ? `, in ${all} copies` : ''}. If you replace ${one ? 'it, the' : 'them, each'} new one is stored first. Then ${all > n ? 'all old copies of it are' : 'the old one is'} deleted, and the new one takes its place in the order.`, 'Replace', 'Keep both');
-      still(); if (swap === null) throw new Error('Nothing was sent.'); for (const x of [...there]) await replace(x);
+      still(); if (swap === null) throw QUIT; for (const x of [...there]) await replace(x);
     }
     bar.value = 0; bar.hidden = !rest.length;
     for (const [k, x] of rest.entries()) {
@@ -275,9 +277,11 @@ async function sendAll(c, list) {
   if (c && frame.client === c) try { await look(c, true); } catch (e) { error ??= e; }
   const were = (n, what) => `${plural(n, 'photo')} ${n === 1 ? 'was' : 'were'} ${what}`, state = (l, what) => l.filter(x => x.p.state === what).length, ok = state(sent, 'sent'), lost = state(there, 'unknown'), asks = works(frame.info) && (unclear || state(list, 'unknown') > lost);
   if (state(there, 'ready')) error ??= new Error('The frame does not list all of them. What is not marked as sent here has to be sent again.');
+  // Nothing is left out without a word: what was to be sent, and is neither on the frame nor in doubt, is counted here, whatever has kept it back.
+  const left = told ? 0 : list.filter(x => !there.includes(x) && ['ready', 'failed'].includes(x.p.state)).length - (unheard ? 1 : 0), none = left === list.length || (error === QUIT && !left); if (left) error ??= new Error('They were changed meanwhile. Please click "Send" again.');
   const good = [ok && (complaints().length ? were(ok, 'sent.') : `${plural(ok, 'photo')} sent and checked.`), had && were(had, 'on the frame already.'), gone.size && (gone.size === 1 ? 'The old one is deleted.' : `The ${gone.size} old ones are deleted.`), renamed && 'The title there stays as it was: to change it, delete the photo on the frame and send it again.', drawn && ok + had && 'The frame needs about 20 seconds to draw the new photo.'].filter(Boolean);
-  const link = error && offline(error) ? plain(error) : '', bad = [lost && were(lost, `stored, but the frame cannot say now whether ${lost === 1 ? 'it is' : 'they are'} still there.`), asks && UNSURE, error && !link && !(asks && unclear) && plain(error)].filter(Boolean);
-  const nothing = !good.length && !bad.length && !unheard; if (nothing) bad.push('Nothing was sent.'); notice([...good, ...bad].join(' '), bad.length > 0, { link, page: nothing });
+  const link = error && offline(error) ? plain(error) : '', bad = [none ? QUIT.message : left && were(left, 'not sent.'), unheard && !asks && 'For 1 photo there is no clear answer yet. Click "Send" again: if it has arrived, it is not stored twice.', lost && were(lost, `stored, but the frame cannot say now whether ${lost === 1 ? 'it is' : 'they are'} still there.`), asks && UNSURE, error && error !== QUIT && !link && !(asks && unclear) && plain(error)].filter(Boolean);
+  notice([...good, ...bad].join(' '), bad.length > 0, { link, page: none && bad.length === 1 && !good.length });
 }
 addEventListener('beforeunload', e => { if ((sending && frame.client) || flashing || tickets.loose) e.preventDefault(); });
 
