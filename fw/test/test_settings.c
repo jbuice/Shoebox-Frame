@@ -70,6 +70,8 @@ static void content_of(uint8_t to[144], const view_t *v)
     to[105] = v->crashes;
     if (v->crashes) memcpy(to + 108, build, strlen(build));
 }
+static void marked(uint8_t c[144], uint32_t begins, uint32_t times) { fmt_put(c + 128, begins, 4); fmt_put(c + 132, times, 4); }      // where these settings come from
+static uint32_t word(const uint8_t *b) { uint32_t v; memcpy(&v, b, 4); return v; }
 static void copy_of(uint8_t sector[4096], uint32_t gen, const uint8_t content[144])
 {
     memset(sector, 0xFF, 4096);
@@ -82,6 +84,14 @@ static uint32_t good(const uint8_t *b)             // the generation of the copy
     uint32_t w[4], sum;
     memcpy(w, b, 16); memcpy(&sum, b + 160, 4);
     return w[0] == 0x54534150 && w[1] == 0x31535050 && w[3] == 144 && sum == crc32_update(0, b, 160) ? w[2] : 0;
+}
+static int sound(void)                             // so many sectors have a copy that reads the same each time, with the same mark
+{
+    bool all[3];
+    int most = 0;
+    for (int s = 0; s < 3; s++) { all[s] = good(chip[s]); for (int i = 0; i < weaks; i++) all[s] &= weak[i].s != s || weak[i].bit >= 164 * 8; }
+    for (int s = 0; s < 3; s++) { int n = 0; for (int o = 0; o < 3; o++) n += all[s] && all[o] && !memcmp(chip[s] + 144, chip[o] + 144, 8); if (n > most) most = n; }
+    return most;
 }
 static fmt_settings_t fmt_of(const settings_t *s)
 {
@@ -109,19 +119,26 @@ static const uint8_t *old_page(int which)          // a sector as the versions b
 // From a frame as the installer leaves it, and from one that has just taken over the settings of an older version: every operation, with everything that can go wrong at every single access,
 // or from one access on, or up to one; a power cut at every access; damage in between. Each result that is new is the start of the next round, until nothing new turns up. So what holds
 // here holds after any number of such things in a row. For that a state must not depend on names: the generations are counted from 1, with gaps of at most 2 (all that the program does
-// with them is to compare, and to add something; and to take care that they are above FAR_UP), and number 0 is always what the frame has said last.
+// with them is to compare, and to add something), number 0 is always what the frame has said last, and of the marks it only counts which ones are the same.
+// One sector may be broken for good, from any moment on: it takes nothing any more, and shows what it holds, or nothing, or now this, now that. That hides nothing and freezes nothing. One
+// doubt is left: if it holds something newer than what the frame has said (a saving that was cut off when the sector died), that may still come out of it, until something else is saved.
 enum { BLANK, GONE, BAD, GOOD, SHAKY, WITNESS, SHAKY_WITNESS };           // GONE: it says itself that it does not count. BAD: a copy with a generation, and damaged. SHAKY: one of its cells is
 static const char *KIND[] = { "blank", "gone", "bad", "good", "shaky", "witness", "shaky witness" };      // weak, so it can be read as good or as bad
-#define FAR_UP 0xC0000000u
-typedef struct { uint8_t kind[3], gen[3], far[3], id[3], old, note_id, asks, hurt, rtc[8]; } state_t;     // far: above FAR_UP. old: 0 = the note is for the present format, or 1 + 3 * witness + spare
-typedef struct { state_t k; int from; char how[110]; } node_t;               // hurt: damage from outside. 1: in one sector. 2: in two, then nothing has to be known any more
+enum { OWN_MARK, ANY_MARK, OTHER_MARK };                                  // the first number of a mark: of the note that is there; of none; of others
+typedef struct { uint8_t kind[3], gen[3], kin[3], id[3], old, note_id, asks, hurt, dead, rtc[8]; } state_t;       // kin: 4 * the first number of the mark + which one of the second numbers (0 =
+typedef struct { state_t k; int from; char how[110]; } node_t;            // 0). old: 0 = the note is for the present format, or 1 + 3 * witness + spare. dead: 1 + the sector that is broken for
+                                                                          // good. hurt: 1 = there may be only one good copy: damage from outside, or one place had none, and took none. 2: nothing
+                                                                          // has to be known any more
 enum { NONE, SAVE, OWN, RESET, UPDATE, OPS };                             // OWN: something of the frame itself. UPDATE: a new version proves the storage, and goes back, or stays
 static const char *OP[] = { "", "save", "count a crash", "reset", "update" };
-#define NODES 400000
+#define NODES 1000000
 static node_t *N;
 static int nodes, *table, at_node, at_op;
 static long runs, boot, total;                     // accesses until the operation begins, and until it is over
 static bool given_up;                              // the owner has asked for the usual settings because nobody knew them. From then on the old ones may be lost
+static bool risked;                                // not every place had a good copy, and something was wrong more than once
+static int died;                                   // the sector that is broken for good since this run, counted from 1
+static bool note_lost;                             // so is the note
 static struct { uint8_t what, where, same; } plan[2048];                  // what they were when nothing was wrong. same: one of many equal ones in a row
 static char what[72];
 static void path(void)
@@ -133,22 +150,52 @@ static void path(void)
     while (n--) {
         const state_t *k = &N[way[n]].k;
         printf("  %s ->", N[way[n]].how);
-        for (int s = 0; s < 3; s++) printf(" %s(%s%u,%u)", KIND[k->kind[s]], k->far[s] ? "far " : "", k->gen[s], k->id[s]);
-        printf(" old %u note %u asks %u hurt %u rtc %u %u\n", k->old, k->note_id, k->asks, k->hurt, k->rtc[0], k->rtc[4]);
+        for (int s = 0; s < 3; s++) printf(" %s%s(%u,%u,mark %u.%u)", k->dead == s + 1 ? "DEAD " : "", KIND[k->kind[s]], k->gen[s], k->id[s], k->kin[s] / 4, k->kin[s] % 4);
+        printf(" old %u note %u asks %u hurt %u, asleep: %u %u %u\n", k->old, k->note_id, k->asks, k->hurt, k->rtc[0], k->rtc[1], k->rtc[2]);
+    }
+}
+static int reading(int s, uint8_t raw[4096], int c)       // what a sector holds if its weak cells say c. Returns how many such ways there are
+{
+    int m = 0;
+    memcpy(raw, chip[s], 4096);
+    for (int i = 0; i < weaks; i++) if (weak[i].s == s && m < 4) {
+        const uint8_t b = (uint8_t)(1 << weak[i].bit % 8);
+        if (c >> m++ & 1) raw[weak[i].bit / 8] |= b; else raw[weak[i].bit / 8] &= (uint8_t)~b;
+    }
+    return 1 << m;
+}
+static uint32_t own_mark(bool old) { return old ? word(chip[NOTE] + 160) : 0; }       // the first number: the checksum of the note
+static void doubt(void)                              // what a dead sector may still bring to light after the frame has said something: only what is newer, and has the same mark
+{
+    static uint8_t raw[4096];
+    uint8_t mark[8] = { 0 };
+    fmt_put(mark, own_mark(N[at_node].k.old), 4);
+    for (int s = 0; s < 3; s++) if (s != dead.place - 1 && good(chip[s]) && good(chip[s]) == settings_generation() && !memcmp(chip[s] + 16, &told.s, sizeof told.s)) memcpy(mark, chip[s] + 144, 8);
+    for (int c = 0, n = 1; dead.place && c < n; c++) {
+        view_t v = { 0 };
+        n = reading(dead.place - 1, raw, c);
+        if (good(raw) <= settings_generation() || memcmp(raw + 144, mark, 8)) continue;
+        memcpy(&v.s, raw + 16, 104); v.photos = raw[120]; v.crashes = raw[121];
+        ask(&v);
     }
 }
 static void build_node(const state_t *k)             // the flash, the ledger, and the memory for deep sleep, as the key says
 {
     uint8_t c[144];
-    view_t v;
+    view_t v = number(k->note_id);
     weaks = 0;
+    memset(&dead, 0, sizeof dead); dead.place = k->dead;
     asks = k->asks;
     told = number(0);
     for (int i = 0; i < asks; i++) asked[i] = number(1 + i);
+    if (k->old) note_of(chip[NOTE], 2, (k->old - 1) % 3, (k->old - 1) / 3, crc32_update(0, old_page(0), 4096), 0, &v.s);
+    else note_of(chip[NOTE], 1, 255, 255, 0, 1, &v.s);
     for (int s = 0; s < 3; s++) {
+        const int first = k->kin[s] / 4, second = k->kin[s] % 4;
         v = number(k->id[s]);
         content_of(c, &v);
-        copy_of(chip[s], k->gen[s] + (k->far[s] ? FAR_UP : 0), c);
+        marked(c, first == OWN_MARK ? own_mark(k->old) : first == ANY_MARK ? UINT32_MAX : 0x0BAD0000u + (uint32_t)first, second ? 1000u + (uint32_t)second : 0);
+        copy_of(chip[s], k->gen[s], c);
         if (k->kind[s] == BLANK) memset(chip[s], 0xFF, 4096);
         if (k->kind[s] == GONE) memset(chip[s] + 4, 0, 160);
         if (k->kind[s] == BAD) chip[s][100] ^= 1;
@@ -156,9 +203,6 @@ static void build_node(const state_t *k)             // the flash, the ledger, a
         if (k->kind[s] >= WITNESS) memcpy(chip[s], old_page(0), 4096);
         if (k->kind[s] == SHAKY_WITNESS) for (int b = 8 * 500;; b++) if (!(chip[s][b / 8] >> b % 8 & 1)) { weaken(s, b); break; }
     }
-    v = number(k->note_id);
-    if (k->old) note_of(chip[NOTE], 2, (k->old - 1) % 3, (k->old - 1) / 3, crc32_update(0, old_page(0), 4096), 0, &v.s);
-    else note_of(chip[NOTE], 1, 255, 255, 0, 1, &v.s);
     assert(__stop_rtc_data - __start_rtc_data <= 8);
     memset(__start_rtc_data, 0, (size_t)(__stop_rtc_data - __start_rtc_data));
     memcpy(__start_rtc_data, k->rtc, (size_t)(__stop_rtc_data - __start_rtc_data));
@@ -174,34 +218,53 @@ static int add(const state_t *k, int from, const char *how)
     return nodes++;
 }
 static int number_of(uint8_t list[12][144], int *n, const uint8_t *c) { for (int i = 0; i < *n; i++) if (!memcmp(list[i], c, 144)) return i; assert(*n < 12); memcpy(list[*n], c, 144); return (*n)++; }
+static int which(uint32_t list[4], int *n, uint32_t v) { for (int i = 0; i < *n; i++) if (list[i] == v) return i; assert(*n < 4); list[*n] = v; return (*n)++; }
+static bool counting_one(const state_t *k, int s) { return k->kind[s] == GOOD && (!k->old || k->kin[s] / 4 < OTHER_MARK); }          // with another note only copies with its mark count
+// By the words of DESIGN.md: are the settings there without this sector (counted from 1, 0 = with all of them)? Two good copies with the same mark; or the entry of the older version, and a
+// first copy with the values of the note. so_many: of the first kind
+static bool there(const state_t *k, int without, int *so_many)
+{
+    int most = 0, top = 0;
+    bool first = false, entry = false, clash = false;
+    for (int s = 0; s < 3; s++) {
+        int n = 0;
+        if (s == without - 1) continue;
+        entry |= k->old && k->kind[s] == WITNESS;
+        if (!counting_one(k, s)) continue;
+        first |= k->old && !k->kin[s] && k->id[s] == k->note_id;
+        for (int o = 0; o < 3; o++) n += o != without - 1 && counting_one(k, o) && k->kin[o] == k->kin[s];
+        if (n > most || (n == most && k->gen[s] > k->gen[top])) { most = n; top = s; }
+    }
+    for (int s = 0; s < 3; s++) clash |= most && s != without - 1 && counting_one(k, s) && k->kin[s] == k->kin[top] && k->gen[s] == k->gen[top] && k->id[s] != k->id[top];
+    if (so_many) *so_many = most;
+    return most > 1 ? !clash : first && entry;
+}
 static void arrive(int from, bool slept)           // what is there now, as a state without names
 {
-    state_t k = { .old = N[from].k.old, .hurt = N[from].k.hurt };
+    state_t k = { .old = note_lost ? 0 : N[from].k.old, .hurt = N[from].k.hurt, .dead = died ? (uint8_t)died : N[from].k.dead };
     uint8_t list[12][144], raw[4096], note[144];
-    uint32_t gen[3], all[4] = { 0 };
-    int n = 0, sound = 0;
+    uint32_t gen[3], all[4] = { 0 }, others[4], times[4] = { 0 };
+    int n = 0, sound = 0, begun = 0, so_often = 1;
     content_of(raw, &told); number_of(list, &n, raw);
     uint8_t old_asked[4][144];
     assert(asks <= 4);
     for (int i = 0; i < asks; i++) content_of(old_asked[i], &asked[i]);
-    uint8_t held[3][144];
+    uint8_t held[3][144], mark[3][8];
     for (int s = 0; s < 3; s++) {
-        int mine[4], m = 0, as_good = 0, as_witness = 0;
-        for (int i = 0; i < weaks; i++) if (weak[i].s == s && m < 4) mine[m++] = weak[i].bit;
+        int ways = 1, as_good = 0, as_witness = 0;
         gen[s] = 0;
-        for (int c = 0; c < 1 << m; c++) {         // whatever its weak cells may say
-            memcpy(raw, chip[s], 4096);
-            for (int i = 0; i < m; i++) if (c >> i & 1) raw[mine[i] / 8] |= (uint8_t)(1 << mine[i] % 8); else raw[mine[i] / 8] &= (uint8_t)~(1 << mine[i] % 8);
-            if (good(raw)) { as_good++; gen[s] = good(raw); memcpy(held[s], raw + 16, 144); }
+        for (int c = 0; c < ways; c++) {           // whatever its weak cells may say
+            ways = reading(s, raw, c);
+            if (good(raw)) { as_good++; gen[s] = good(raw); memcpy(held[s], raw + 16, 144); memset(held[s] + 128, 0, 8); memcpy(mark[s], raw + 144, 8); }
             as_witness += k.old && !memcmp(raw, old_page(0), 4096);
         }
-        k.kind[s] = as_good ? as_good == 1 << m ? GOOD : SHAKY : as_witness ? as_witness == 1 << m ? WITNESS : SHAKY_WITNESS : BLANK;
-        sound += k.kind[s] == GOOD;
+        k.kind[s] = as_good ? as_good == ways ? GOOD : SHAKY : as_witness ? as_witness == ways ? WITNESS : SHAKY_WITNESS : BLANK;
         uint32_t w[3];
         memcpy(w, chip[s], sizeof w);
         if (k.kind[s] == BLANK && (w[0] & 0x54534150) == 0x54534150 && !(w[1] & 0x31535050)) k.kind[s] = GONE;
         if (k.kind[s] == BLANK && w[0] == 0x54534150 && w[1] == 0x31535050 && w[2] && w[2] != UINT32_MAX) { k.kind[s] = BAD; gen[s] = w[2]; }
-        k.far[s] = gen[s] >= FAR_UP;
+        const uint32_t one = word(mark[s]), two = word(mark[s] + 4);
+        if (k.kind[s] == GOOD || k.kind[s] == SHAKY) k.kin[s] = (uint8_t)(4 * (one == own_mark(k.old) ? OWN_MARK : one == UINT32_MAX ? ANY_MARK : OTHER_MARK + which(others, &begun, one)) + which(times, &so_often, two));
     }
     // what was asked for matters only as long as it is somewhere in the flash
     for (int i = 0; i < asks; i++) for (int s = 0; s < 3; s++) if (gen[s] && k.kind[s] != BAD && !memcmp(held[s], old_asked[i], 144) && memcmp(list[0], held[s], 144)) { number_of(list, &n, held[s]); break; }
@@ -211,11 +274,12 @@ static void arrive(int from, bool slept)           // what is there now, as a st
     for (int s = 0; s < 3; s++) {                  // the generations from 1, with gaps of at most 2
         uint32_t below = 0;
         for (int i = 0; i < 3; i++) if (gen[i] < gen[s] && gen[i] > below) below = gen[i];
-        if (!below && !k.old) below = gen[s] - 1;                          // (the first copies after an older version begin with 1, and there may be something else)
+        if (!below) below = gen[s] - 1;
         all[s] = !gen[s] ? 0 : gen[s] - below > 2 ? 2 : gen[s] - below;
     }
     for (int s = 0; s < 3; s++) { uint32_t g = all[s]; for (int i = 0; i < 3; i++) if (gen[i] && gen[i] < gen[s]) { bool twice = false; for (int j = 0; j < i; j++) twice |= gen[j] == gen[i]; if (!twice) g += all[i]; } k.gen[s] = (uint8_t)g; }
-    k.hurt = sound == 3 ? 0 : given_up ? 2 : k.hurt;
+    there(&k, 0, &sound);
+    k.hurt = sound == 3 ? 0 : given_up ? 2 : risked && !k.hurt ? 1 : k.hurt;
     char how[110];
     snprintf(how, sizeof how, "%s%s%s", OP[at_op], *OP[at_op] ? ": " : "", what);
     add(&k, from, how);
@@ -224,9 +288,18 @@ static void arrive(int from, bool slept)           // what is there now, as a st
     add(&k, from, how);
 }
 
+typedef struct { long cut, from, to, turn; int cut_how, what, how, where, mood, dies, yes, shows; } plan_t;       // what goes wrong this time. dies: this sector, counted from 1, takes nothing any
+                                                                                                    // more from the access `from` on. yes, shows, and turn: see `dead`
 static bool asleep(const state_t *k) { for (int i = 0; i < 8; i++) if (k->rtc[i]) return true; return false; }       // there is something in the memory for deep sleep
-static void do_op(int op)
+// Two sectors are in order, and nothing goes wrong but that the third one is dead. so_many: of them have to have a good copy (one can have the entry of the older version)
+static bool only_dead(const state_t *k, const plan_t *p, int so_many)
 {
+    int copies = 0;
+    return k->dead && there(k, k->dead, &copies) && copies >= so_many && !p->cut && !p->to && !p->mood && p->shows < 3;
+}
+static void do_op(int op, const state_t *k, const plan_t *p)
+{
+    const bool known = settings_loaded();
     view_t v = told;
     bool ok;
     switch (op) {
@@ -237,13 +310,13 @@ static void do_op(int op)
         ok = settings_save();
         break;
     case OWN:
-        if (!settings_loaded()) return;
+        if (!known) return;
         v.crashes = 1;
         ask(&v);
         ok = settings_note_crashes(build, 1);
         break;
     case RESET:
-        given_up = !settings_loaded();
+        given_up = !known;
         v = given_up ? usual(PHOTOS_IN_USE, 0) : usual(told.photos, told.crashes);
         ask(&v);
         ok = settings_reset();
@@ -251,16 +324,18 @@ static void do_op(int op)
     default: return;
     }
     answer(ok, &v);
+    if (!ok && op != OWN && only_dead(k, p, 1)) broken("one sector is dead, nothing else is wrong, and this is refused: %s", OP[op]);
 }
-typedef struct { long cut, from, to, turn; int cut_how, what, how, where, mood; } plan_t;       // what goes wrong this time
 static void go(int node, int op, const plan_t *p)
 {
     const state_t k = N[node].k;
     const start_t start = asleep(&k) ? WAKES : RESTARTS;
     uint8_t keep[4096];
     runs++;
-    at_node = node; at_op = op; given_up = false;
+    at_node = node; at_op = op; given_up = false; died = 0;
     build_node(&k);
+    risked = (p->to > p->from || k.dead) && sound() < 3;
+    dead.yes = p->yes; dead.shows = p->shows; dead.turn = p->turn;
     calm();
     forget(start);
     if (op == UPDATE) {                // the version before has to know its settings, and it tells them to the installer
@@ -285,6 +360,7 @@ static void go(int node, int op, const plan_t *p)
             boot = calls;
             const bool ok = settings_prove();
             if (ok && !settings_loaded()) broken("the storage is said to work, and the settings are not known");
+            if (!ok && only_dead(&k, p, 2)) broken("one sector is dead, nothing else is wrong, and every update goes back");
             tell();
             uint8_t new[4096];
             memcpy(new, chip[NOTE], 4096);
@@ -296,18 +372,18 @@ static void go(int node, int op, const plan_t *p)
             settings_allow(true);
             const bool known = tell();
             boot = calls;
+            risked |= (p->to > p->from || k.dead) && sound() < 3;
             if (!known && !p->cut && !p->to && !p->mood && op == NONE && start == RESTARTS) {        // nothing is wrong just now. Then the settings are there, unless two copies are lost
-                int sound = 0;
-                for (int s = 0; s < 3; s++) sound += k.kind[s] == GOOD || (k.kind[s] == SHAKY && !k.hurt);
-                if (!k.hurt || (k.hurt == 1 && sound > 1)) broken("the settings are not available");
+                if (k.dead ? only_dead(&k, p, 1) : !k.hurt || (k.hurt == 1 && there(&k, 0, NULL))) broken("the settings are not available");
             }
-            do_op(op);
+            do_op(op, &k, p);
         }
         total = calls;
         assert(total < 2048);
-        if (!p->cut && !p->to && !p->mood) for (long i = 0; i < total; i++) {
+        if (!p->cut && !p->to && !p->mood && p->shows < 2 && !p->yes) for (long i = 0; i < total; i++) {
             plan[i].what = did[i].what; plan[i].where = (uint8_t)(1 << did[i].where); plan[i].same = did[i].what == READS && did[i].at > 256 && did[i].at < 3840;
         }
+        if (p->dies) { died = p->dies; dead.place = died; dead.yes = p->how; }
         calls = 0; memset(&wrong, 0, sizeof wrong); cut = 0;
         if (op == UPDATE) memcpy(chip[NOTE], keep, 4096);                 // (what comes next runs with the old note again: it says less)
         arrive(node, true);
@@ -317,28 +393,67 @@ static void go(int node, int op, const plan_t *p)
     if (op == UPDATE) memcpy(chip[NOTE], keep, 4096);
     arrive(node, false);
 }
-static void hurt(int node)                         // something from outside damages one sector, or two
+static void hurt(int node)                         // something from outside damages one sector, or two; or a sector breaks for good, as it is
 {
     static const char *HOW[] = { "it looks blank", "its content is damaged", "its generation is damaged", "it can be read now and then" };
     const state_t k = N[node].k;
     uint8_t top = 0;
-    if (k.hurt > 1 || asleep(&k)) return;
+    if (asleep(&k)) return;
+    at_op = NONE; given_up = risked = false;
+    if (k.old && k.hurt < 2) {
+        build_node(&k);
+        snprintf(what, sizeof what, "the note is lost for good");
+        note_lost = true; N[node].k.hurt++;
+        arrive(node, false);
+        note_lost = false; N[node].k.hurt = k.hurt;
+    }
+    if (k.dead) return;
+    for (int s = 0; s < 3 && !getenv("ALIVE"); s++) {
+        build_node(&k);
+        died = s + 1;
+        snprintf(what, sizeof what, "sector %d takes nothing any more, for good", s);
+        arrive(node, false);
+    }
+    died = 0;
     for (int s = 0; s < 3; s++) if (k.gen[s] > top) top = k.gen[s];
-    for (int s = 0; s < 3; s++) for (int how = 0; how < 4; how++) {
+    for (int s = 0; k.hurt < 2 && s < 3; s++) for (int how = 0; how < 4; how++) {
         state_t d = k;
         const bool copy = k.kind[s] == GOOD;
         if ((!copy && k.kind[s] != WITNESS) || (!copy && (how == 1 || how == 2))) continue;
         d.kind[s] = (uint8_t[]){ BLANK, BAD, BAD, copy ? SHAKY : SHAKY_WITNESS }[how];
-        if (!how) d.gen[s] = d.far[s] = 0;
-        if (how == 2) { d.gen[s] = (uint8_t)(top + 2); for (int i = 0; i < 3; i++) d.far[s] |= k.far[i]; }
-        if (how < 3) d.id[s] = 0;
+        if (!how) d.gen[s] = 0;
+        if (how == 2) d.gen[s] = (uint8_t)(top + 2);
+        if (how < 3) d.id[s] = d.kin[s] = 0;
         d.hurt = k.hurt + 1;
         build_node(&d);
         snprintf(what, sizeof what, "sector %d: %s", s, HOW[how]);
         N[node].k.hurt = d.hurt;
-        at_op = NONE; given_up = false;
         arrive(node, false);
         N[node].k.hurt = k.hurt;
+    }
+}
+static void with_dead(int node, int op, bool shaky)          // what can happen next to a dead sector: the power fails; it shows something else, always or from some access on; the weak cells
+{
+    for (int shows = 0; shows < 4; shows++) for (int yes = 0; yes < 2; yes++) for (int m = 0; m < (shaky ? 3 : 1); m++) {
+        snprintf(what, sizeof what, "the dead one shows %d, says %d, mood %d", shows, yes, m);
+        go(node, op, &(plan_t){ .shows = shows, .yes = yes, .mood = m });
+    }
+    for (int how = 0; how < 2; how++) {
+        snprintf(what, sizeof what, "the note %s, next to the dead one", how ? "looks blank" : "does not answer");
+        go(node, op, &(plan_t){ .from = 1, .to = 1 << 30, .what = READS, .how = how, .where = 1 << NOTE });
+    }
+    for (int shows = 0; shows < 2; shows++) {
+        snprintf(what, sizeof what, "the dead one shows %d", shows);
+        go(node, op, &(plan_t){ .shows = shows });
+        const long last = total, first = op == NONE ? 1 : boot + 1;
+        for (int then = 4; !shows && then < 6; then++) for (long t = 1; t <= last + 1; t++) if (t > last || !plan[t - 1].same) {
+            snprintf(what, sizeof what, "the dead one changes (%d) at %ld", then, t);
+            go(node, op, &(plan_t){ .shows = then, .turn = t });
+        }
+        for (long c = first; op != OWN && c <= last; c++) for (int h = 0; !plan[c - 1].same && h < (plan[c - 1].what == READS ? 1 : CUTS); h++) {
+            snprintf(what, sizeof what, "power cut at %ld (%d), the dead one shows %d", c, h, shows);
+            go(node, op, &(plan_t){ .cut = c, .cut_how = h, .shows = shows });
+        }
     }
 }
 static void everything(int node, int op)
@@ -348,6 +463,7 @@ static void everything(int node, int op)
     bool shaky = false;
     for (int s = 0; s < 3; s++) shaky |= k.kind[s] == SHAKY || k.kind[s] == SHAKY_WITNESS;
     total = boot = 0;
+    if (k.dead) { with_dead(node, op, shaky); return; }
     snprintf(what, sizeof what, "nothing wrong");
     go(node, op, &(plan_t){ 0 });
     const long last = total, first = op == NONE ? 1 : boot + 1;
@@ -378,8 +494,12 @@ static void everything(int node, int op)
                 go(node, op, &(plan_t){ .from = k > 1 ? 1 : c, .to = k > 1 ? c : 1 << 30, .what = READS, .how = k & 1, .where = w, .mood = m });
             }
             for (int s = 0; c == 1 && s < 3; s++) for (int h = 0; h < 2; h++) {
-                snprintf(what, sizeof what, "sector %d takes nothing any more (%d), mood %d", s, h, m);
+                snprintf(what, sizeof what, "sector %d takes nothing (%d), mood %d", s, h, m);
                 go(node, op, &(plan_t){ .from = 1, .to = 1 << 30, .what = WRITES | ERASES, .how = h, .where = 1 << s, .mood = m });
+            }
+            for (int s = 0; !getenv("ALIVE") && s < 3; s++) for (int h = 0; h < 2; h++) if (kind != READS && where == 1 << s) {
+                snprintf(what, sizeof what, "sector %d dies at %ld (%d), mood %d", s, c, h, m);
+                go(node, op, &(plan_t){ .from = c, .to = 1 << 30, .what = WRITES | ERASES, .how = h, .where = 1 << s, .mood = m, .dies = s + 1 });
             }
         }
     }
@@ -388,8 +508,7 @@ static void search(void)
 {
     N = calloc(NODES + 1, sizeof *N); table = calloc(4 * NODES, sizeof *table);
     assert(N && table);
-    where = path;
-    records = 0;                                   // (the copies of earlier trials may have any generation)
+    where = path; still_to_come = doubt;
     state_t k = { .kind = { GOOD, GOOD, GOOD }, .gen = { 1, 1, 1 } };
     if (!getenv("OLD") || *getenv("OLD") == '0') add(&k, -1, "as the installer leaves it");
     if (!getenv("OLD") || *getenv("OLD") == '1') for (int w = 0; w < 3; w++) for (int s = 0; s < 3; s++) if (s != w) {
@@ -397,20 +516,23 @@ static void search(void)
         k.kind[w] = WITNESS; k.kind[s] = GOOD; k.gen[s] = 1;
         add(&k, -1, "taken over from an older version");
     }
-    // The same, and an earlier trial has left a copy with older settings, which nobody must ever see again
-    if (!getenv("OLD") || *getenv("OLD") == '2') for (int w = 0; w < 3; w++) for (int s = 0; s < 3; s++) if (s != w) {
+    // The same, and an earlier trial has left a copy with older settings, which nobody must ever see again. Its generation may be any
+    if (!getenv("OLD") || *getenv("OLD") == '2') for (int w = 0; w < 3; w++) for (int s = 0; s < 3; s++) for (int gens = 0; gens < 3; gens++) if (s != w) {
+        const int x = 3 - w - s;
         k = (state_t){ .old = (uint8_t)(1 + 3 * w + s) };
-        k.kind[w] = WITNESS; k.kind[s] = GOOD; k.gen[s] = 2; k.kind[3 - w - s] = GOOD; k.gen[3 - w - s] = 1; k.id[3 - w - s] = 1;
+        k.kind[w] = WITNESS; k.kind[s] = GOOD; k.gen[s] = gens == 1 ? 2 : 1; k.kind[x] = GOOD; k.gen[x] = gens == 2 ? 2 : 1; k.id[x] = 1; k.kin[x] = 4 * OTHER_MARK;
         add(&k, -1, "taken over from an older version, after an earlier trial");
     }
     const char *most = getenv("MOST");
+    int dead_ones = 0;
     for (int i = 0; i < nodes; i++) {
         if (most && i >= atoi(most)) break;
         for (int op = 0; op < OPS; op++) if (N[i].k.hurt < 2 || op == NONE || op == RESET) everything(i, op);
         hurt(i);
-        if (getenv("SHOW") && i % 50 == 0) printf("%d of %d states, %ld runs\n", i, nodes, runs), fflush(stdout);
+        dead_ones += N[i].k.dead != 0;
+        if (getenv("SHOW") && i % 50 == 0) printf("%d of %d states, %d with a dead sector, %ld runs\n", i, nodes, dead_ones, runs), fflush(stdout);
     }
-    printf("%d states, %ld runs\n", nodes, runs);
+    printf("%d states, %d of them with a dead sector, %ld runs\n", nodes, dead_ones, runs);
 }
 
 // ---- main.c in short ----
@@ -444,23 +566,26 @@ static bool start(start_t how)                     // true: it is confirmed. Oth
 // ---- trial: a new version takes over the settings of an older one ----
 static uint8_t before[4][4096];
 static int W, S, X;                                // the witness, the spare one, and the third one
-static void frame_of_old(int w, int s, int spare, int third)               // what is in these two. 0: a page of the old version. 1: nothing. 2, 3: a copy that an earlier trial has left
+// What is in these two. 0: a page of the old version. 1: nothing. 2 to 4: a copy that an earlier trial has left: with older settings, by a test build of 1.4 that knew no mark, or with the mark
+// of the note that was there then; or by a trial with the very same note
+static void frame_of_old(int w, int s, int spare, int third)
 {
     uint8_t c[144];
-    calm(); weaks = 0; memset(wear, 0, sizeof wear);
+    calm(); weaks = 0; memset(wear, 0, sizeof wear); memset(&dead, 0, sizeof dead);
     W = w; S = s; X = 3 - w - s;
-    for (int i = 0; i < 2; i++) {
-        const int at = i ? X : S, kind = i ? third : spare;
-        const view_t left = number(kind + 3);
-        content_of(c, &left);
-        if (kind > 1) copy_of(chip[at], (uint32_t)kind + 1, c);
-        else if (kind) memset(chip[at], 0xFF, 4096);
-        else memcpy(chip[at], old_page(1 + i), 4096);
-    }
     memcpy(chip[W], old_page(0), 4096);
     told = number(1);
     asks = 0;
     note_of(chip[NOTE], 2, S, W, crc32_update(0, chip[W], 4096), 0, &told.s);
+    for (int i = 0; i < 2; i++) {
+        const int at = i ? X : S, kind = i ? third : spare;
+        const view_t left = number(kind == 4 ? 1 : kind + 3);
+        content_of(c, &left);
+        marked(c, kind == 4 ? word(chip[NOTE] + 160) : kind == 3 ? 0x0BADCAFE : 0, 0);
+        if (kind > 1) copy_of(chip[at], (uint32_t)kind + 1, c);
+        else if (kind) memset(chip[at], 0xFF, 4096);
+        else memcpy(chip[at], old_page(1 + i), 4096);
+    }
     memcpy(before, chip, sizeof chip);
     record = ESP_OTA_IMG_PENDING_VERIFY; why = ESP_RST_SW; woken = WAKE_RESET; other_counts = false; health = all_good; step = 20;
 }
@@ -486,12 +611,6 @@ static void present(int photos, uint32_t gen)      // three copies as an install
 }
 static bool untouched(int s) { return !memcmp(chip[s], before[s], 4096); }
 static char at_what[140];
-static int sound(void)                             // so many sectors have a copy that reads the same each time
-{
-    int n = 0;
-    for (int s = 0; s < 3; s++) { bool all = good(chip[s]); for (int i = 0; i < weaks; i++) all &= weak[i].s != s || weak[i].bit >= 164 * 8; n += all; }
-    return n;
-}
 static void sectors(void)
 {
     for (int s = 0; s < 3; s++) { uint32_t w[3]; memcpy(w, chip[s], 12); printf("  sector %d: %08x %08x %u, %s\n", s, w[0], w[1], w[2], good(chip[s]) ? "good" : "no copy"); }
@@ -538,16 +657,18 @@ static bool goes_wrong(long c, int h)              // trouble number h at access
 }
 static const char *trouble_name(int h) { return h < CUTS ? "power cut at" : h < CUTS + WAYS ? "wrong at" : "wrong from"; }
 
-static void too_good(bool kept, long c, int h)     // what cannot erase or write has not proven itself. And one access that goes wrong is no reason to go back: there is time for another try
+// What cannot erase or write has not proven itself. And one access that goes wrong is no reason to go back: there is time for another try. missing: one place has no copy, and the two others are
+// needed. Then a place that cannot be erased is that one, as far as anybody can say, and only a storage that cannot write is found out
+static void too_good(bool kept, long c, int h, bool missing)
 {
-    if (kept && c == 1 && h >= CUTS + WAYS && LASTING[h - CUTS - WAYS].what & (WRITES | ERASES)) broken("nothing can be erased or written, and it is kept");
+    if (kept && c == 1 && h >= CUTS + WAYS && LASTING[h - CUTS - WAYS].what & (missing ? WRITES : WRITES | ERASES)) broken("nothing can be erased or written, and it is kept");
     if (!kept && h >= CUTS && h < CUTS + WAYS) broken("one access goes wrong, and it is not kept");
 }
 static void trial(void)
 {
     where = at_trial;
     long tried = 0;
-    for (int w = 0; w < 3; w++) for (int s = 0; s < 3; s++) for (int spare = 0; s != w && spare < 4; spare++) for (int third = 0; third < 4; third++) {
+    for (int w = 0; w < 3; w++) for (int s = 0; s < 3; s++) for (int spare = 0; s != w && spare < 5; spare++) for (int third = 0; third < 4; third++) {
         snprintf(at_what, sizeof at_what, "nothing goes wrong. In the spare one %d, in the third one %d", spare, third);
         frame_of_old(w, s, spare, third);
         if (!start(RESTARTS) || !settings_loaded() || !first_known || view().photos != PHOTOS_IN_USE) broken("the settings are not taken over");
@@ -559,29 +680,33 @@ static void trial(void)
             if (!goes_wrong(c, h)) continue;
             snprintf(at_what, sizeof at_what, "%s %ld (%d). In the spare one %d, in the third one %d", trouble_name(h), c, h, spare, third);
             const bool kept = start(RESTARTS);
-            too_good(kept, c, h);
+            too_good(kept, c, h, false);
             after_trial(kept);
             tried++;
         }
     }
-    // The same for an update from this format: three copies, or two and an old one, or two and something else
-    for (int s = 0; s < 3; s++) for (int kind = 0; kind < 4; kind++) if (s == 0 || kind) {
+    // The same for an update from this format: three copies, or two and an old one, or two and something else. Of any origin: from an installer or a test build of 1.4 (no mark), taken over from
+    // an older version with a note that nobody has any more, or after the owner has started over. That stays as it is
+    for (int s = 0; s < 3; s++) for (int kind = 0; kind < 4; kind++) for (int from = 0; from < 4; from++) if (s == 0 || kind) {
+        const uint32_t begins = from == 1 ? 0x12345678 : from == 3 ? UINT32_MAX : 0, times = from > 1 ? 77 : 0;
         long n = 1;
         for (long c = 0; c <= n; c++) for (int h = 0; h < (c ? TROUBLES : 1); h++) {
             uint8_t copy[144];
             present(PHOTOS_IN_USE, 5);
             const view_t v = number(9);
-            content_of(copy, &v);
+            content_of(copy, &told); marked(copy, begins, times);
+            for (int i = 0; i < 3; i++) copy_of(chip[i], 5, copy);
+            content_of(copy, &v); marked(copy, begins, times);
             if (kind == 1) copy_of(chip[s], 4, copy);
             if (kind == 2) memset(chip[s] + 4, 0, 160);
             if (kind == 3) memset(chip[s], 0xFF, 4096);
             frame_with(2, 255, 255, 5, 0);
             if (c && !goes_wrong(c, h)) continue;
-            snprintf(at_what, sizeof at_what, "%s %ld (%d), an update from the present format, sector %d is %s", c ? trouble_name(h) : "nothing goes wrong.", c, h, s, (const char *[]){ "good", "an old copy", "put aside", "blank" }[kind]);
+            snprintf(at_what, sizeof at_what, "%s %ld (%d), an update from the present format, sector %d is %s, mark %d", c ? trouble_name(h) : "nothing goes wrong.", c, h, s, (const char *[]){ "good", "an old copy", "put aside", "blank" }[kind], from);
             const bool kept = start(RESTARTS);
             if (!c) n = look_back();
-            if (!kept && !c && kind != 3) broken("it is not kept");
-            if (kind != 3) too_good(kept, c, h);
+            if (!kept && !c) broken("it is not kept");
+            too_good(kept, c, h, kind > 1);
             // whichever version it is now: the settings are there, and can be changed
             calm(); weaks = 0;
             if (!kept) record = ESP_OTA_IMG_VALID;
@@ -590,6 +715,7 @@ static void trial(void)
             ask(&w); g_settings = w.s;
             answer(settings_save(), &w);
             if (!same(&told, &w) || !start(RESTARTS)) broken("nothing can be saved afterwards");
+            for (int i = 0; i < 3; i++) if (word(chip[i] + 144) != begins || word(chip[i] + 148) != times) broken("the copies have another mark afterwards");
             tried++;
         }
     }
@@ -766,10 +892,15 @@ static void notes(void)
     for (int early = 0; early < 2; early++) {
         frame_of_old(1, 2, 0, 0);
         snprintf(at_what, sizeof at_what, "the note is lost %s", early ? "before the second copy is written" : "later");
-        if (early) { const view_t v = told; content_of(c, &v); copy_of(chip[S], 1, c); record = ESP_OTA_IMG_VALID; }
+        if (early) { const view_t v = told; content_of(c, &v); marked(c, word(chip[NOTE] + 160), 0); copy_of(chip[S], 1, c); record = ESP_OTA_IMG_VALID; }
         else if (!start(RESTARTS)) broken("it is not kept");
+        memcpy(before, chip, sizeof chip);
         memset(chip[NOTE], 0xFF, 4096);
         for (int i = 0; i < 3; i++) if (!start(i == 1 ? WAKES : RESTARTS) || settings_loaded() == early) broken(early ? "one copy is enough" : "the settings are gone with it");
+        // It was only unreadable for a while: then everything is as before
+        if (early && memcmp(before, chip, 3 * 4096)) broken("nobody knows the settings, and something is written");
+        memcpy(chip[NOTE], before[NOTE], 4096);
+        if (!start(RESTARTS) || !settings_loaded()) broken("the note is back, and the settings are not");
     }
 }
 
@@ -980,7 +1111,7 @@ static void lowest(void)
 }
 
 // ---- dead: one sector is broken for good, from any moment on and in any way. The settings stay, and nothing wears out by trying ----
-static void dead(void)
+static void dead_sector(void)
 {
     static const struct { int what, how; } WAY[] = { { WRITES | ERASES, 0 }, { WRITES | ERASES, 1 }, { ERASES, 0 }, { ERASES, 1 }, { ERASES, 3 }, { ERASES, 4 }, { ERASES, 5 }, { WRITES, 0 }, { WRITES, 1 }, { WRITES, 4 }, { WRITES, 5 },
                                                      { READS, 0 }, { READS, 1 }, { READS, 2 }, { READS, 4 }, { READS, 6 }, { 7, 0 }, { 7, 1 }, { WRITES, 6 }, { ERASES, 6 } };
@@ -991,6 +1122,7 @@ static void dead(void)
         record = ESP_OTA_IMG_VALID;
         snprintf(at_what, sizeof at_what, "sector %d breaks at %ld: %d (%d)", s, from, WAY[i].what, WAY[i].how);
         wrong.from = from; wrong.to = 1 << 30; wrong.what = WAY[i].what; wrong.how = WAY[i].how; wrong.where = 1 << s;
+        bool once = false;
         for (int n = 0; n < 12; n++) {             // it starts, and now and then the owner chooses something else
             const long worn = wear[s];
             if (!start(n % 3 == 1 ? WAKES : RESTARTS) || !settings_loaded()) broken("start %d: the settings are not known", n);
@@ -1000,7 +1132,8 @@ static void dead(void)
             ask(&v); g_settings = v.s;
             const bool ok = settings_save();
             answer(ok, &v);
-            if (ok) saved++; else refused++;
+            if (!ok && once) broken("start %d: a change is refused, for the second time", n);
+            if (ok) saved++; else { refused++; once = true; }          // (only when it turns out to be broken)
         }
         // and then it only wakes up, for years. Now and then it tries again, only in the broken sector: 3 times in the first waking period, then after 1, 2, 4, 8, 16, 32, 64, 96 ... more
         const int naps = from % 40 == 1 ? 1000 : 40;
@@ -1013,6 +1146,218 @@ static void dead(void)
         frames++;
     }
     printf("%ld frames, %ld savings done, %ld refused; 1000 wake-ups erase the broken sector at most %ld times, and no other one\n", frames, saved, refused, tries);
+}
+
+// ---- owner: one sector takes nothing any more, whatever is in it and whatever it shows. The owner does not notice it: what he chooses is saved, he can start over, and an update is kept ----
+static void must_save(const char *text, bool reset)          // the next choice, or the usual settings
+{
+    static int n;
+    const bool known = settings_loaded();
+    view_t v = known ? told : usual(PHOTOS_IN_USE, 0);
+    if (reset) v.s = usual(0, 0).s; else { v = told; v.s = number(500 + n++ % 400).s; }
+    if (!known && !reset) broken("%s: nobody knows the settings", text);
+    ask(&v); g_settings = v.s;
+    const bool ok = reset ? settings_reset() : settings_save();
+    answer(ok, &v);
+    if (!ok) broken("%s is refused", text);
+}
+static void owner(void)
+{
+    static const char *IN_IT[] = { "a good copy", "an older copy", "a newer copy with another mark", "nothing", "a sector that was put aside", "a page of an older version", "a damaged copy, older", "a damaged copy of the same generation",
+                                   "a damaged copy, newer", "a damaged copy, with a generation that nobody ever has", "a damaged one with the highest generation" };
+    static const uint32_t GEN[] = { 5, 4, 9, 9, 9, 9, 4, 5, 7, 0xFFFFFF07, 0xFFFFFFFE };
+    long frames = 0;
+    where = at_trial;
+    for (int s = 0; s < 3; s++) for (int in = 0; in < 11; in++) for (int shows = 0; shows < 4; shows++) for (int yes = 0; yes < 2; yes++) for (int known = 0; known < 2; known++) {
+        uint8_t c[144];
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0);
+        record = ESP_OTA_IMG_VALID;
+        snprintf(at_what, sizeof at_what, "sector %d takes nothing (%d), shows %d, and in it is %s%s", s, yes, shows, IN_IT[in], known ? "" : ". Another one is blank");
+        { const view_t v = in ? number(9) : told; content_of(c, &v); }
+        if (in == 2) marked(c, 0, 1234);
+        copy_of(chip[s], GEN[in], c);
+        if (in == 3) memset(chip[s], 0xFF, 4096);
+        if (in == 4) memset(chip[s] + 4, 0, 160);
+        if (in == 5) memcpy(chip[s], old_page(1), 4096);
+        if (in > 5) chip[s][99] ^= 4;
+        if (!known) memset(chip[(s + 1) % 3], 0xFF, 4096);
+        dead.place = s + 1; dead.shows = shows; dead.yes = yes;
+        for (int i = 0; i < 6; i++) {
+            if (!start(i ? RESTARTS : POWER_ON) || (settings_loaded() ? false : known || i)) broken("start %d: nobody knows the settings", i);
+            if (!settings_loaded()) must_save("starting over, when nobody knows the settings", true);
+            must_save("a change", false);
+            if (i % 2) { must_save("starting over", true); must_save("a change after that", false); }
+            if (i != 3) continue;
+            record = ESP_OTA_IMG_PENDING_VERIFY;
+            frame_with(2, 255, 255, settings_generation(), 0);
+            if (!start(RESTARTS)) broken("an update goes back");
+            must_save("a change after an update", false);
+        }
+        frames++;
+    }
+    dead.place = 0;
+    printf("%ld frames\n", frames);
+}
+
+// ---- later: what comes to light later does not undo what was said to be done, and what cannot be read just now is not destroyed for nothing ----
+static void later(void)
+{
+    static const int BIT[] = { 0, 9, 8 * 5 + 1, 8 * 2000, 8 * 4095 + 3 };
+    long frames = 0;
+    where = at_trial;
+    // An update of an older version is kept, and right then the power fails. The sector with the entry of the older version takes nothing any more, and one cell in it is read wrong. The owner
+    // starts over, or chooses something. Then the cell is read right again
+    for (int w = 0; w < 3; w++) for (int s = 0; s < 3; s++) for (int third = 0; s != w && third < 4; third++) for (int bit = 0; bit < 5; bit++) for (int early = 0; early < 2; early++) for (int yes = 0; yes < 2; yes++) {
+        frame_of_old(w, s, 0, third);
+        snprintf(at_what, sizeof at_what, "the older entry cannot be erased (%d), bit %d of it is read wrong; in the third one %d; the power fails %s", yes, BIT[bit], third, early ? "early" : "later");
+        long at = 0;
+        if (!start(RESTARTS)) broken("the update is not kept");
+        for (long i = 0; i < calls && i < 2048; i++) if (did[i].what == LOADER && did[i].at) at = i + 1;
+        frame_of_old(w, s, 0, third);
+        cut = at; cut_how = 3;
+        if (!at || start(RESTARTS) || record != ESP_OTA_IMG_VALID) broken("the power has not failed right after the update was kept");
+        calm();
+        dead.place = w + 1; dead.shows = 0; dead.yes = yes;
+        if (!early && (!start(POWER_ON) || !settings_loaded())) broken("the settings are not there");
+        const int right = chip[w][BIT[bit] / 8] >> BIT[bit] % 8 & 1;
+        weaken(w, BIT[bit]);
+        mood = !right;
+        if (!start(POWER_ON) || (!early && !settings_loaded())) broken("the settings are not there");
+        if (!settings_loaded() || bit % 2) must_save("starting over", true); else must_save("a change", false);
+        for (int i = 0; i < 4; i++) {              // now this, now that
+            mood = i % 2 ? !right : right;
+            if (!start(i ? RESTARTS : POWER_ON) || !settings_loaded()) broken("the settings are not there afterwards");
+        }
+        mood = right;
+        for (int lost = 0; lost < 3; lost++) {     // and one of the two others is lost: then nobody knows them, or it is the last ones that are found
+            uint8_t is[4096];
+            if (lost == w) continue;
+            memcpy(is, chip[lost], 4096); memset(chip[lost], 0xFF, 4096);
+            if (!start(POWER_ON)) broken("it ends");
+            memcpy(chip[lost], is, 4096);
+        }
+        frames++;
+    }
+    // Another sector does not answer for a while, and at that moment the owner starts over. That is done, or refused, and then everything is there again as soon as that sector answers. If it
+    // only looks blank nobody can know that there is something in it; but then the next try is the last one
+    for (int s = 0; s < 3; s++) for (int o = 1; o < 3; o++) for (int how = 0; how < 2; how++) for (int mark = 0; mark < 2; mark++) for (long until = 1; until < 400; until += until < 60 ? 1 : 20) {
+        const int silent = (s + o) % 3;
+        uint8_t c[144];
+        present(PHOTOS_IN_USE, 5);
+        content_of(c, &told); marked(c, mark ? 0x12345678 : 0, 0);
+        for (int i = 0; i < 3; i++) copy_of(chip[i], 5, c);
+        frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
+        snprintf(at_what, sizeof at_what, "sector %d is broken, and sector %d %s up to access %ld", s, silent, how ? "looks blank" : "does not answer", until);
+        memcpy(chip[s], old_page(0), 4096); chip[s][77] ^= 1;
+        dead.place = s + 1; dead.shows = 0; dead.yes = 0;
+        wrong.from = 1; wrong.to = until; wrong.what = READS; wrong.how = how; wrong.where = 1 << silent;
+        forget(POWER_ON); settings_init(); settings_allow(true);
+        if (!tell()) {
+            view_t v = usual(PHOTOS_IN_USE, 0);
+            ask(&v);
+            answer(settings_reset(), &v);
+        }
+        calm();
+        if (!start(POWER_ON) || (!settings_loaded() && !how)) broken("everything answers again, and nobody knows the settings");
+        if (!settings_loaded()) must_save("starting over once more", true);
+        must_save("a change", false);
+        if (!start(RESTARTS) || !settings_loaded()) broken("nobody knows the settings after that");
+        frames++;
+    }
+    // One sector has a copy and does not answer, and the owner has to start over, again and again, for the two others are lost each time. Then it answers
+    for (int s = 0; s < 3; s++) for (int times = 1; times < 5; times++) for (int gen = 1; gen < 12; gen++) for (int dies = 0; dies < 2; dies++) {
+        uint8_t c[144];
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
+        content_of(c, &told); copy_of(chip[s], (uint32_t)gen, c);
+        snprintf(at_what, sizeof at_what, "sector %d has generation %d and does not answer, while the owner starts over %d times. Then it answers", s, gen, times);
+        for (int i = 0; i < times; i++) {
+            calm();
+            dead.place = s + 1; dead.shows = 1; dead.yes = 0;
+            memset(chip[(s + 1) % 3], 0xFF, 4096); chip[(s + 2) % 3][140] ^= 1;
+            if (!start(POWER_ON) || settings_loaded()) broken("there is one copy at most, and the settings are known");
+            must_save("starting over", true);
+            if (i % 2) must_save("a change", false);
+        }
+        dead.shows = 0;
+        if (!dies) dead.place = 0;
+        for (int i = 0; i < 3; i++) {
+            if (!start(i ? RESTARTS : POWER_ON) || !settings_loaded()) broken("nobody knows the settings afterwards");
+            if (i == 1) { memset(chip[(s + 1) % 3], 0xFF, 4096); if (dies) { if (!start(POWER_ON)) broken("it ends"); break; } }
+        }
+        frames++;
+    }
+    dead.place = 0;
+    printf("%ld frames\n", frames);
+}
+
+// ---- again: the owner starts over again and again, and the source of random numbers gives the same one each time. The mark is a new one all the same ----
+static void again(void)
+{
+    static const uint32_t AT[] = { 0, 1, 99, UINT32_MAX - 1, UINT32_MAX };
+    where = at_trial;
+    for (size_t i = 0; i < sizeof AT / sizeof *AT; i++) for (int damage = 0; damage < 4; damage++) for (int note = 0; note < 3; note++) {
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0);
+        if (note == 1) memset(chip[NOTE], 0xFF, 4096);
+        if (note == 2) { frame_of_old(1, 2, 1, 3); note_of(chip[NOTE], 2, 2, 1, 5, 0, &told.s); }
+        record = ESP_OTA_IMG_VALID;
+        stuck = 1; stuck_at = AT[i];
+        for (int n = 0; n < 12; n++) {
+            uint8_t was[3][4096];
+            snprintf(at_what, sizeof at_what, "the random number is always %u; damage %d, note %d, number %d", AT[i], damage, note, n);
+            for (int s = 0; s < 3; s++) if (damage == 3 || s != (n + damage) % 3) chip[s][damage ? 40 : 162] ^= 0x10;            // (their marks can be read)
+            memcpy(was, chip, sizeof was);
+            if (!start(POWER_ON) || settings_loaded()) broken("there is one copy at most, and the settings are known");
+            must_save("starting over", true);
+            for (int s = 0; s < 3; s++) for (int o = 0; o < 3; o++) if (good(chip[s]) && !memcmp(chip[s] + 144, was[o] + 144, 8)) broken("a mark that was there before");
+            if (sound() < 3 || !word(chip[0] + 148)) broken("not three copies with a mark");
+            must_save("a change", false);
+        }
+    }
+    stuck = 0;
+}
+
+// ---- begun: the first photo is about to come, one sector is broken for good, and the power fails while that is written down. Nobody may ever think again that there has never been a photo ----
+static bool a_photo_comes(const view_t *v)         // true: the settings say now that there are photos
+{
+    if (setjmp(out)) return false;
+    settings_photos_wanted();
+    const bool done = settings_photos_begun();
+    answer(done, v);
+    return done;
+}
+static void begun(void)
+{
+    long frames = 0, lost = 0;
+    where = at_trial;
+    for (int s = 0; s < 3; s++) for (int shows = 0; shows < 3; shows++) for (int in = 0; in < 3; in++) for (long c = 0, n = 0; c <= n; c++) for (int h = 0; h < (c ? CUTS : 1); h++) {
+        present(PHOTOS_NONE_YET, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
+        if (in == 1) memset(chip[s], 0xFF, 4096);
+        if (in == 2) chip[s][120] ^= 3;
+        snprintf(at_what, sizeof at_what, "sector %d takes nothing, shows %d (%d), power cut at %ld (%d)", s, shows, in, c, h);
+        dead.place = s + 1; dead.shows = shows; dead.yes = 0;
+        if (!start(POWER_ON) || !settings_loaded()) broken("the settings are not known");
+        view_t v = told;
+        v.photos = PHOTOS_IN_USE;
+        const long from = calls;
+        if (c) { cut = from + c; cut_how = h; }
+        ask(&v);
+        const bool done = a_photo_comes(&v);
+        if (!c) { n = calls - from; if (!done) broken("nothing goes wrong, and it is refused"); }
+        else if (!done && end != POWER_CUT) broken("the power has not failed");
+        calm(); weaks = 0;
+        bool ever = done;
+        for (int i = 0; i < 3; i++) {
+            if (!start(i ? RESTARTS : POWER_ON)) broken("it ends");
+            if (ever && settings_photos() != PHOTOS_IN_USE) broken("nobody has ever sent a photo, it says now");
+            ever |= settings_photos() == PHOTOS_IN_USE;
+        }
+        if (!settings_loaded()) { lost++; must_save("starting over", true); if (settings_photos() != PHOTOS_IN_USE) broken("after starting over it says that nobody has ever sent a photo"); }
+        else if (!ever) { ask(&v); settings_photos_wanted(); if (!settings_photos_begun()) broken("the next time it is refused, too"); answer(true, &v); }
+        if (!start(RESTARTS) || settings_photos() != PHOTOS_IN_USE) broken("nobody has ever sent a photo, it says in the end");
+        frames++;
+    }
+    dead.place = 0;
+    printf("%ld frames, after %ld of the power cuts nobody knows the settings\n", frames, lost);
 }
 
 static char at_moment_text[160];
@@ -1073,34 +1418,35 @@ static void moment(void)
     }
     printf("%ld frames, after at most %ld more wake-ups everything is in order again\n", frames, longest);
 }
-// ---- table: what counts, by the words of DESIGN.md: two good copies are needed, the higher generation is in force, and the same generation with two contents is nothing. Every combination ----
+// ---- table: what counts, by the words of DESIGN.md: two good copies with the same mark are needed, the higher generation is in force, and the same generation with two contents is nothing.
+// Every combination ----
+static uint32_t MARKS[3][2];                       // three origins
 static void counting(void)
 {
-    static char text[100];
+    static char text[140];
     static uint8_t is[4][4096];
     where = at_nothing;
-    for (int bad = 0; bad < 4; bad++) for (int code = 0; code < 7 * 7 * 7; code++) {         // for each sector: nothing good, or generation 1 to 3 with one content or another
-        int gen[3], id[3], n = 0, top = 0;
+    MARKS[1][0] = 0x12345678; MARKS[2][1] = 99;
+    for (int bad = 0; bad < 4; bad++) for (int marks = 0; marks < 27; marks++) for (int code = 0; code < 7 * 7 * 7; code++) {       // for each sector: nothing good, or generation 1 to 3 with one
+        int gen[3], id[3], of[3], top = -1;                                                                                        // content or another
         uint8_t c[144];
         bool clash = false;
         present(PHOTOS_IN_USE, 1); frame_with(1, 255, 255, 1, 0);
-        for (int s = 0, k = code; s < 3; s++, k /= 7) {
-            gen[s] = (k % 7 + 1) / 2; id[s] = k % 7 % 2;
+        for (int s = 0, k = code, m = marks; s < 3; s++, k /= 7, m /= 3) {
+            gen[s] = (k % 7 + 1) / 2; id[s] = k % 7 % 2; of[s] = m % 3;
             const view_t v = number(10 * gen[s] + id[s]);
-            content_of(c, &v); copy_of(chip[s], gen[s] ? (uint32_t)gen[s] : 9, c);
+            content_of(c, &v); marked(c, MARKS[of[s]][0], MARKS[of[s]][1]); copy_of(chip[s], gen[s] ? (uint32_t)gen[s] : 9, c);
             if (!gen[s] && bad == 0) memset(chip[s], 0xFF, 4096);
             if (!gen[s] && bad == 1) memset(chip[s], 0, 4096);
             if (!gen[s] && bad == 2) chip[s][99] ^= 4;                         // looks like a newer one, and is damaged
             if (!gen[s] && bad == 3) memset(chip[s] + 4, 0, 160);
-            if (!gen[s]) continue;
-            n++;
-            if (!top || gen[s] > gen[top - 1]) top = s + 1;
         }
-        for (int s = 0; top && s < 3; s++) clash |= gen[s] == gen[top - 1] && id[s] != id[top - 1];
-        const bool should = n > 1 && !clash;
-        told = number(should ? 10 * gen[top - 1] + id[top - 1] : 0); asks = 0;
+        for (int s = 0; s < 3; s++) for (int o = 0; o < 3; o++) if (o != s && gen[s] && gen[o] && of[s] == of[o] && (top < 0 || gen[s] > gen[top])) top = s;
+        for (int s = 0; top >= 0 && s < 3; s++) clash |= of[s] == of[top] && gen[s] == gen[top] && id[s] != id[top];
+        const bool should = top >= 0 && !clash;
+        told = number(should ? 10 * gen[top] + id[top] : 0); asks = 0;
         memcpy(is, chip, sizeof is);
-        snprintf(text, sizeof text, "generations %d %d %d, contents %d %d %d", gen[0], gen[1], gen[2], id[0], id[1], id[2]);
+        snprintf(text, sizeof text, "generations %d %d %d, contents %d %d %d, marks %d %d %d", gen[0], gen[1], gen[2], id[0], id[1], id[2], of[0], of[1], of[2]);
         record = ESP_OTA_IMG_VALID; why = ESP_RST_POWERON;
         if (!start(POWER_ON)) broken("a confirmed version ends");
         if (settings_loaded() != should) broken("%s: %s", text, should ? "the settings are not known" : "something is in force");
@@ -1119,7 +1465,8 @@ static void counting(void)
         if (memcmp(is, chip, sizeof is)) broken("%s: nobody knows the settings, and something is written", text);
         v = usual(PHOTOS_IN_USE, 0); ask(&v);
         answer(settings_reset(), &v);
-        if (!same(&told, &v) || settings_generation() < 1000) broken("%s: a reset does not end it", text);
+        if (!same(&told, &v)) broken("%s: a reset does not end it", text);
+        for (int s = 0; s < 3; s++) for (int o = 0; o < 3; o++) if (word(is[o]) == 0x54534150 && !memcmp(is[o] + 144, chip[s] + 144, 8)) broken("%s: after a reset the copies have a mark that was there before", text);
         if (!start(POWER_ON) || !settings_loaded()) broken("%s: after a reset they are gone again", text);
     }
 }
@@ -1170,7 +1517,8 @@ static void values(void)
     }
 }
 
-// ---- wear: a change costs two erasures, never two of one sector; and what is there already is not written again ----
+// ---- wear: a change costs two erasures, never two of one sector; and what is there already is not written again. With a sector that is broken for good it goes on as long, also when there is no
+// place left for the question whether the others take something ----
 static void wears(void)
 {
     enum { N = 900 };
@@ -1186,6 +1534,16 @@ static void wears(void)
         if (!ok) broken("change %d is not saved", i);
     }
     for (int s = 0; s < 3; s++) if (wear[s] > N || wear[0] + wear[1] + wear[2] != 2 * N) broken("%d changes erase sector %d %ld times", N, s, wear[s]);
+    for (int s = 0; s < 3; s++) {
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
+        memset(chip[s], 0xFF, 4096);
+        for (int o = 0; o < 3; o++) if (o != s) memset(chip[o] + 3840, 0, 256);
+        dead.place = s + 1;
+        if (!start(RESTARTS) || !settings_loaded()) broken("one sector is broken, and nobody knows the settings");
+        for (int i = 0; i < 3000; i++) { view_t v = told; v.s = number(i).s; ask(&v); g_settings = v.s; const bool ok = settings_save(); answer(ok, &v); if (!ok) broken("one sector is broken, and change %d is refused", i); }
+        for (int o = 0; o < 3; o++) if (o != s && wear[o] > 3000) broken("3000 changes erase sector %d %ld times", o, wear[o]);
+        dead.place = 0;
+    }
 }
 
 // ---- without: when the crashes come from reading the settings, safe mode has to do without them. Then nothing is read, known or written ----
@@ -1239,6 +1597,12 @@ static void loader(void)
         }
         forget(RESTARTS); guard_early();
         if (guard_count() != GUARD_LIMIT) broken("%d starts that have not worked count as %d", GUARD_LIMIT, guard_count());
+        // Whatever is asked for meanwhile: nothing is changed
+        settings_init();
+        if (!guard_boot()) broken("no safe mode after %d such starts", GUARD_LIMIT);
+        g_settings = number(2).s;
+        settings_photos_wanted(); settings_photos_begun();
+        if (settings_save() || settings_reset() || settings_note_crashes(build, 1) || memcmp(before, chip, sizeof chip)) broken("nobody knows whether it is on trial, and something is saved");
         // A record that says no is believed. One that says something nobody ever writes was torn by a power cut: the version is still on trial, if it is the record that counts
         for (int i = 0; i < 4; i++) for (int other = 0; other < 2; other++) {
             frame_of_old(1, 2, 0, 0); record = ODD[i]; other_counts = other; health = works ? all_good : nothing_works;
@@ -1259,6 +1623,47 @@ static void loader(void)
         wrong.from = at; wrong.to = how ? at : 1 << 30; wrong.what = LOADER; wrong.how = how; wrong.where = 15;
         const bool kept = start(POWER_ON);         // (says no from then on; or says yes once, and has not done it)
         if (kept != how) broken(how ? "one try that has not worked ends the trial" : "it is kept, and that cannot be written down");
+        // The same, and there is no version to go back to: then it restarts, and that is counted
+        frame_of_old(1, 2, 0, 0);
+        wrong.from = at; wrong.to = 1 << 30; wrong.what = LOADER; wrong.how = 0; wrong.where = 15;
+        nothing_before = true;
+        const bool stays = start(POWER_ON);
+        nothing_before = false;
+        if (stays || end != RESTARTED || record == ESP_OTA_IMG_VALID) broken("it does not work, there is nothing to go back to, and it goes on");
+    }
+    // it can be read in time
+    for (long until = 1; until < 200; until += 7) {
+        frame_of_old(1, 2, 0, 0);
+        wrong.from = 1; wrong.to = until; wrong.what = LOADER; wrong.how = 0; wrong.where = 15;
+        if (!start(RESTARTS) || !settings_loaded()) broken("the record can be read again after %ld accesses, and it is not kept", until);
+    }
+}
+
+// ---- crashes: how often it has crashed in a row is counted in memory, and in the settings for when the power fails. What cannot be read is no reason to begin anew; another program is ----
+static void crashes(void)
+{
+    where = at_nothing;
+    for (int blind = 0; blind < 3; blind++) for (int other = 0; other < 2; other++) {        // blind: the settings cannot be read, or not the memory
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
+        still_to_come = NULL;
+        for (int i = 0; i < GUARD_LIMIT; i++) {
+            why = i ? ESP_RST_PANIC : ESP_RST_POWERON;
+            { view_t v = told; for (int n = 0; n <= GUARD_LIMIT; n++) { v.crashes = (uint8_t)n; ask(&v); } }
+            if (!start(i ? RESTARTS : POWER_ON) || guard_count() != i || settings_crashes(build) != i) broken("crash %d is counted as %d, and noted as %d", i, guard_count(), settings_crashes(build));
+        }
+        char was[17];
+        memcpy(was, build, sizeof was);
+        if (other) build[2] ^= 1;                  // another program
+        calm();
+        if (blind == 1) { wrong.from = 1; wrong.to = 1 << 30; wrong.what = READS; wrong.how = 0; wrong.where = 7; }
+        why = blind == 2 ? ESP_RST_POWERON : ESP_RST_PANIC;
+        forget(blind == 2 ? POWER_ON : RESTARTS);
+        guard_early();
+        settings_init();
+        const bool safe = guard_boot();
+        const int should = other ? 0 : blind == 2 ? GUARD_LIMIT - 1 : GUARD_LIMIT;
+        memcpy(build, was, sizeof was);
+        if (guard_count() != should || safe != (should == GUARD_LIMIT)) broken("%d crashes, %s%s: %d are counted", GUARD_LIMIT, other ? "by another program, " : "", (const char *[]){ "all can be read", "the settings cannot be read", "the power has failed" }[blind], guard_count());
     }
 }
 
@@ -1289,6 +1694,16 @@ static bool note_fits(bool old)                    // the note is as it was writ
     bool as_it_was = !memcmp(chip[NOTE], note, 4096) && (!old || (note[45] < 3 && !memcmp(chip[note[45]], page, 4096)));
     for (int i = 0; i < weaks; i++) as_it_was &= weak[i].s != NOTE && (!old || weak[i].s != note[45]);
     return as_it_was;
+}
+static bool enough(void)                           // for a confirmed version: two copies; or the witness, and a first copy with the values and the mark of the note
+{
+    bool first = false;
+    for (int s = 0; s < 3; s++) {
+        bool well = good(chip[s]) && !memcmp(chip[s] + 16, note + 56, 104) && chip[s][120] == PHOTOS_IN_USE && !chip[s][121] && word(chip[s] + 144) == word(note + 160) && !word(chip[s] + 148);
+        for (int i = 0; i < weaks; i++) well &= weak[i].s != s || weak[i].bit >= 164 * 8;
+        first |= well;
+    }
+    return sound() > 1 || (first && note_fits(true));
 }
 
 // What was there comes back after a look at what might be
@@ -1323,7 +1738,7 @@ static void peek(void)                             // what would the next start 
     world(false);
     if (lost > 1) spoil((int)roll(3));
     if (lost > 2) spoil((int)roll(3));
-    const bool must = sound() > 1 || note_fits(true);
+    const bool must = enough();
     calm(); mood = (int)roll(2);
     forget((start_t)roll(3));
     settings_init(); settings_allow(true);
@@ -1480,7 +1895,7 @@ static void quiet(void)                            // for weeks it only sleeps a
 {
     calm();
     for (; weaks; weaks--) set_bit(weak[weaks - 1].s, weak[weaks - 1].bit, (int)roll(2));
-    if (sound() < 2 && !note_fits(true)) return;
+    if (!enough()) return;
     happens("weeks go by");
     why = ESP_RST_DEEPSLEEP; woken = WAKE_TIMER;
     for (int i = 0; i < 33; i++) {
@@ -1514,7 +1929,7 @@ static void one_life(void)
         if (!roll(3)) calm();
         health = !confirmed && !roll(6) ? nothing_works : all_good;
         const bool easy = !cut && !wrong.to && health == all_good && mood != 2 && mood != 3 && turn > 40 ;
-        const bool must = easy && (confirmed ? sound() > 1 || note_fits(true) : note_fits(true) || (note_fits(false) && sound() == 3));
+        const bool must = easy && (confirmed ? enough() : note_fits(true) || (note_fits(false) && sound() == 3));
         // a power cut is followed by the start after it, a crash by that one; a new program begins after a reset
         const start_t how = end == POWER_CUT ? POWER_ON : !confirmed || end == RESTARTED ? RESTARTS : sleeper ? WAKES : (start_t)roll(3);
         why = how == POWER_ON ? ESP_RST_POWERON : how == WAKES ? ESP_RST_DEEPSLEEP : end == RESTARTED || (confirmed && guard_count() < 2 && !roll(4)) ? ESP_RST_PANIC : ESP_RST_SW;
@@ -1553,8 +1968,8 @@ static void life(void)
 
 int main(int argc, char **argv)
 {
-    static const struct { const char *name; void (*run)(void); } PART[] = { { "formats", formats }, { "bits", bits }, { "search", search }, { "trial", trial }, { "years", years }, { "notes", notes }, { "floor", lowest }, { "dead", dead },
-        { "table", counting }, { "values", values }, { "wear", wears }, { "without", without }, { "loader", loader }, { "moment", moment }, { "life", life } };
+    static const struct { const char *name; void (*run)(void); } PART[] = { { "formats", formats }, { "bits", bits }, { "search", search }, { "trial", trial }, { "years", years }, { "notes", notes }, { "floor", lowest }, { "dead", dead_sector },
+        { "table", counting }, { "values", values }, { "wear", wears }, { "without", without }, { "loader", loader }, { "crashes", crashes }, { "moment", moment }, { "owner", owner }, { "later", later }, { "again", again }, { "begun", begun }, { "life", life } };
     if (argc < 2) return 1;
     for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(argv[1], PART[i].name)) { forget(POWER_ON); PART[i].run(); printf("%s ok\n", argv[1]); return 0; }
     printf("no such part\n");
