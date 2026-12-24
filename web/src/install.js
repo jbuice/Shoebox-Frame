@@ -36,11 +36,12 @@ const begins = sum => (sum ? copyName({ mac: task.mac, sha256: sum }).replace('.
 // ---------- screens ----------
 let waiting = null;       // the screen that waits for a click: { yes, no, port, alone }
 const GONE = () => new Stop('gone', 'The frame was unplugged.'), JOBS = ['install', 'update', 'restore', 'rescue', 'clearReceipt', 'start'];
+/** Is this job possible on the frame? The rescue takes the place of going back. */
+const can = job => !here || (here.actions.includes(job) && !(job === 'restore' && here.actions.includes('rescue')));
 /** Put one screen on the page. fill: the texts for its gaps; what gets no text is not there, and neither is a button for a job that is not possible. */
 function show(id, fill = {}) {
   waiting = null; note('screen: ' + [id, fill.title].filter(Boolean).join(', ')); const s = $('#' + id);
   for (const e of s.querySelectorAll('[data-fill]')) { e.textContent = fill[e.dataset.fill] ?? ''; e.hidden = !e.textContent; }
-  const can = job => !here || (here.actions.includes(job) && !(job === 'restore' && here.actions.includes('rescue')));
   for (const b of s.querySelectorAll('[data-say]')) if (JOBS.includes(b.dataset.say)) b.hidden = !can(b.dataset.say);
   for (const x of $$('.screen')) x.hidden = x !== s; $('#leash').hidden = !frame || frame.gone || working;
   const h = s.querySelector('h2'); h.tabIndex = -1; h.focus(); scrollTo(0, 0); document.title = h.textContent;
@@ -280,12 +281,16 @@ async function finished(info) {
 
 /** Is version a newer than b? */
 const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number)), i = [0, 1, 2].find(i => x[i] !== y[i]); return i !== undefined && x[i] > y[i]; };
+/** The first moments of an installation and the last ones of going back leave the same on a frame. So both are offered, and what the person has come for is recommended. */
+const BOTH = { install: 'Put Shoebox on the frame', restore: 'Bring everything back as it was before Shoebox…', rescue: 'It does nothing any more: bring the original software back…' };
 /** What is on this frame, and what does the person want to do about it? -> a job */
 async function choose() {
+  const wants = task.nothing ? 'rescue' : task.way === 'press-once' ? 'restore' : 'install', [first, second] = Object.keys(BOTH).filter(can).sort((a, b) => (b === wants) - (a === wants));
   const { state, receipt, running, refused, other, fixable } = here, has = running?.version, brings = manifest.version;
   const id = state === 'gave-up' && task.times.back > 1 ? 'twice' : state === 'shoebox' ? (refused ? 'unwell' : newer(has, brings) ? 'newer' : here.newest || has === brings ? 'newest' : 'older') : { 'damaged-note': fixable ? 'torn' : 'no-note', silent: 'no-start' }[state] || state;
-  const say = await ask(id, { has, brings, why: refused?.why, what: refused?.what, file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
-  if (say === 'done') throw new Leave(); Object.assign(task, { gift: id === 'newest' && say === 'update' && other !== 'shoebox', sure: say === 'install' ? state !== 'original' : ['going-back', 'dead'].includes(state) }); return say;
+  let say = await ask(id, { has, brings, first: BOTH[first], second: BOTH[second], why: refused?.why, what: refused?.what, file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
+  if (say === 'done') throw new Leave(); say = { first, second }[say] || say;
+  Object.assign(task, { gift: id === 'newest' && say === 'update' && other !== 'shoebox', sure: say === 'install' ? !['original', 'begun'].includes(state) : state === 'dead' }); return say;
 }
 /** This trouble is there once more. -> how often since the first screen */
 const nth = code => (task.times[code] = (task.times[code] || 0) + 1);
