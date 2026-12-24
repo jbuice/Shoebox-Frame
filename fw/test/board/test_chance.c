@@ -255,6 +255,7 @@ static bool asked(const state_t *s, int what, int photo, uint64_t t)
 {
     for (int i = O->wishes - 1; i >= 0 && O->wish[i].from + 2 * DAY > s->prev; i--) {
         const uint64_t from = O->wish[i].from, to = O->wish[i].to; int w = O->wish[i].what; if (to < s->prev || from > t - REFRESH) continue;
+        if (w & FINGER && was_dark(from, to, STUCK)) w |= PRESS | BACK | PAGE;       // its clock stood still: it has measured something shorter
         if (w & FINGER) for (int k = W->starts - 1; k >= 0 && W->start[k].at > from + 330000; k--) if (W->start[k].at < to) w |= meant(to - W->start[k].at) | meant(to - W->start[k].at + 400000);     // it has seen only the rest
         if (w & what && (!(what & NAMED) || O->wish[i].photo == photo)) return true;
     }
