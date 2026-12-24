@@ -10,6 +10,14 @@ export const A = '02:00:00:00:00:01', B = '02:00:00:00:00:02', bin = (name, buff
 /** A frame with our software and so many photos; without flash, so its loader does not work. info: what it says about itself, see FakeApp. */
 export const frameOf = (mac, info, photos = 0) => { const app = new FakeApp(mac, info); for (let i = 1; i <= photos; i++) app.addPhoto(i); return new SimFrame(mac, null, { app }); };
 
+/** Choose one picture of 400 x 300 or 300 x 400. Hung as they are meant to, `wide` and `upright` show different things, but for the screen their bytes are the same ones (ASTRA, turns.mjs). k: another one of the same shape. */
+export const picture = async (t, tall, k = 0) => {
+  await t.tab('photos'); const n = await t.page.locator('#queue canvas').count(); await t.page.evaluate(async ([tall, k]) => {
+    const d = new DataTransfer(), c = document.createElement('canvas'); c.width = tall ? 300 : 400; c.height = tall ? 400 : 300; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; if (tall) g.fillRect(0, 300 - 40 * k, 300, 100); else g.fillRect(40 * k, 0, 100, 300);
+    d.items.add(new File([await new Promise(r => c.toBlob(r))], `${tall ? 'upright' : 'wide'}${k || ''}.png`, { lastModified: 1.7e12 })); const i = document.querySelector('#files'); i.files = d.files; i.dispatchEvent(new Event('change'));
+  }, [tall, k]); await t.wait(n => document.querySelectorAll('#queue canvas').length > n && !document.querySelector('#send').disabled, n);
+};
+
 /** Every time that the reset line of this frame is pulled: did it draw then (busy), or was it in its loader (loader)? Its program is not asked, and does not know of it. */
 export const resets = f => { const real = f.signals.bind(f), l = [], on = () => f.lines.rts && !f.lines.dtr; f.signals = s => { const was = on(), { loader } = f, busy = !loader && !!f.app?.info.busy; real(s); if (on() && !was) l.push({ at: Date.now(), loader, busy }); }; return l; };
 

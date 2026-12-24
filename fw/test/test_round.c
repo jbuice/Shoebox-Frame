@@ -2,7 +2,7 @@
 // Every photo is shown once before any photo is shown again (DESIGN, R-A to R-C). The real store and the real decision code (show_core.c), a
 // simulated panel, button, timer and computer, power cuts anywhere, crashes, and photos that cannot be read for a moment, for a while or for good. The check
 // does not look into the store: it only watches what gets read and drawn and keeps its own list of who has had a turn, and of who is next.
-// test_round SEED EVENTS | probes | damaged | kept | retry | wear | many (with -DSLOTS=404: as many photos as the frame can hold)
+// test_round [PART] | life SEED EVENTS. The part "many" is made for -DSLOTS=404, as many photos as the frame can hold
 #include "simflash.h"
 #include "../main/show_core.h"
 
@@ -462,11 +462,11 @@ static void sleeps(void)                         // like main.c: what is known i
     if (alive()) boot(CUT_RESTART);
 }
 
-static void random_life(unsigned seed, long events)
+static void random_life(int seed, int events)
 {
     static const st_cut_t WHY[] = { CUT_RESTART, CUT_RESTART, CUT_CRASH };
     long unplugged = 0;
-    srand(seed);
+    srand((unsigned)seed);
     memset(mem, 0xFF, SIZE);
     F = FL;
     assert(!sim_first(&s));
@@ -1124,14 +1124,8 @@ static void wear(void)
 
 int main(int c, char **v)
 {
-    setvbuf(stdout, NULL, _IOLBF, 0);            // so that what was printed before a failure can be seen
-    if (c == 3) { random_life((unsigned)atoi(v[1]), atol(v[2])); return 0; }
-    const char *p = c > 1 ? v[1] : "";
-    if (!*p || !strcmp(p, "probes")) { probes(); new_orders(); }
-    if (!*p || !strcmp(p, "damaged")) damaged();
-    if (!*p || !strcmp(p, "kept")) { kept(); pausing(); }
-    if (!*p || !strcmp(p, "retry")) retry();
-    if (!*p || !strcmp(p, "wear")) wear();
-    if (!*p || !strcmp(p, "many")) many();
-    puts("rounds ok");
+    static const part_t P[] = {
+        PART(probes, probes), PART(orders, new_orders), PART(damaged, damaged), PART(kept, kept), PART(pausing, pausing), PART(retry, retry), PART(wear, wear), PART(many, many),
+        STEPPED(life, random_life, 0, 0) };
+    return sim_parts(c, v, P, sizeof P / sizeof *P);
 }

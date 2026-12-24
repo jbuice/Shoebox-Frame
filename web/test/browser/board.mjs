@@ -38,21 +38,23 @@ const TESTS = {
   },
   /** S2: wrong bits in both copies of the list. The page says so, offers the only way out, and after it everything works again. */
   async lost(t) {
-    await t.connect(); await t.add(); await t.send(); await t.idle(); await t.bench(24, 3, 0); await t.gone(); await t.connect('damaged');
+    await t.connect(); await t.add(); await t.send(); await t.idle(); await t.bench(24, 3, 0); await t.gone(); await t.connect('list of photos cannot be read');
     await t.says('list of photos on the frame is damaged'); check(true, 'the page says: ' + await t.notice());
     await t.tab('photos'); check(await t.page.isDisabled('#send'), 'nothing can be sent meanwhile'); await t.tab('frame'); check(await t.items() === 0 && await t.page.isEnabled('#clear'), 'no photos are listed, "Delete all" is offered');
     await t.page.click('#clear'); check(true, 'the question: ' + await t.yes()); await t.status('0 photos'); await t.says('out of the list|no picture is left'); check(!/damaged|cannot be read/.test(await t.notice()), 'afterwards: ' + await t.notice());
     await t.send(); await t.status('3 photos'); check(true, 'the photos can be sent again: ' + await t.notice());
   },
-  /** S5: a saving that fails is no reason to give anything up. Wrong bits in the settings: they are not replaced without asking, the photos stay. */
+  /** S5, Q5, Q7: a saving that fails is no reason to give anything up, and the form then shows what is in force. Settings that nobody can read any more: none are shown, none are replaced without asking, and the photos stay. */
   async settings(t) {
-    await t.connect(); await t.add(); await t.send(); await t.idle(); await t.tab('settings'); await t.page.fill('[name=name]', 'Oma'); await t.page.click('#settings [type=submit]'); await t.says('Saved on the frame');
-    await t.bench(14, 1); await t.page.fill('[name=name]', 'Tante'); await t.page.click('#settings [type=submit]'); await t.says('could not save the settings'); await t.page.waitForTimeout(500);
-    check(await t.page.isEnabled('[name=name]') && await t.page.inputValue('[name=name]') === 'Tante' && !await t.page.isVisible('#settings-reset'), 'a saving that failed: the page says so, and nobody is asked to reset the settings'); await t.status('Oma.*3 photos');
-    await t.bench(14, 0); await t.page.click('#settings [type=submit]'); await t.says('Saved on the frame'); await t.status('Tante.*3 photos'); check(true, 'the next click saves them');
-    await t.bench(25, 2); await t.gone(); await t.connect(); await t.says('settings of the frame cannot be read'); check(true, 'the page says: ' + await t.notice());
-    await t.tab('settings'); check(await t.page.isDisabled('[name=name]') && await t.page.isVisible('#settings-reset'), 'no settings can be saved, "Reset" is offered'); await t.page.click('#settings-reset'); await t.yes();
-    await t.says('settings were reset'); check(!/problem|cannot/.test(await t.notice()), 'afterwards: ' + await t.notice()); await t.page.fill('[name=name]', 'Opa'); await t.page.click('#settings [type=submit]'); await t.says('Saved on the frame'); await t.status('Opa.*3 photos'); check(true, 'they can be saved again, the photos are still there');
+    const save = async name => { await t.page.fill('[name=name]', name); await t.page.click('#settings [type=submit]'); }, name = () => t.page.inputValue('[name=name]');
+    await t.connect(); await t.add(); await t.send(); await t.idle(); await t.tab('settings'); await save('Oma'); await t.says('Saved on the frame');
+    await t.bench(14, 1); await save('Tante'); await t.says('has not confirmed the new settings.*how it is now'); await t.status('Oma.*3 photos');
+    check(await name() === 'Oma' && await t.page.isEnabled('[name=name]') && !await t.page.isVisible('#settings-reset'), 'a saving that failed: the form shows what is in force, and nobody is asked to reset anything: ' + await t.notice());
+    await t.bench(14, 0); await save('Tante'); await t.says('Saved on the frame'); await t.status('Tante.*3 photos'); check(true, 'the next click saves them');
+    for (const copy of [0, 1, 2]) await t.bench(25, copy, 3, +(copy < 2)); await t.gone(); await t.connect(); await t.says('settings of the frame cannot be read'); check(true, 'the page says: ' + await t.notice()); await t.tab('settings');
+    check(await name() === '' && !await t.page.locator('[name=interval]:checked').count() && await t.page.isDisabled('[name=name]') && await t.page.isVisible('#settings-reset'), 'none are shown, none can be saved, "Reset" is offered'); await t.page.click('#settings-reset'); check(true, 'the question: ' + await t.yes());
+    await t.says('settings were reset'); check(!/problem|cannot/.test(await t.notice()) && await t.page.locator('[name=interval]:checked').getAttribute('value') === '86400', 'afterwards: ' + await t.notice());
+    await save('Opa'); await t.says('Saved on the frame'); await t.status('Opa.*3 photos'); check(true, 'they can be saved again, the photos are still there');
   },
   /** S4: a wrong bit in a picture. The page finds out which one it is; it can be deleted and sent again. */
   async picture(t) {

@@ -10,7 +10,7 @@ The working repository of the project also has the logs of the older versions: `
 Nothing of a real frame belongs in a public project. On 2026-12-24 `tools/mask.py` replaced in 110 of the older logs and in five documents:
 - the address of the test frame by `90:64:9B:xx:xx:xx` (what is left is the maker's part, the same for all frames), also in names of folders
 - the checksum of the owner's copy of the original software by its first eight digits
-- the name that the owner had given the frame, the name of his account and of his home folder
+- the name that the frame had been given, the name of an account and of a home folder
 
 Nothing else was changed: 275 lines, one for one, and no measured value. New logs go through the same program before they are written. `tools/privacy_check.py` fails if a file of the project still contains such a thing. The numbers that
 are left, for example how long the frame was awake or how full its battery was, are what the logs are for.

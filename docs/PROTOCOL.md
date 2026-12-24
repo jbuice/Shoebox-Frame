@@ -6,6 +6,9 @@ The frame's USB port is the ESP32-C3's built-in USB serial port (VID 303A, PID 1
 Clients: `web/src/protocol.js` and `approach.js` (both pages), `tools/picpak.py` (command line, test unit only). Frame side: `fw/main/proto_core.c`
 (framing) and `fw/main/commands.c`.
 
+**Times** in this document are what the program is written to do ("every 15 minutes"), or what was measured on one frame ("about 19 s"). None of them is a guarantee: a frame that is busy, restarts, has a low
+battery or a slow memory needs longer. **Stored, saved, recorded** mean: written to the flash, the list of photos twice, the settings into two of their three places, and read back from there. Nothing less is answered with status 0.
+
 ## Framing
 ```
 A5 5A | version u8 = 1 | type u8 | seq u16 | length u16 | payload (0..4200) | CRC32 u32
@@ -40,8 +43,8 @@ that block, and every field of INFO that is used must have a possible value (`we
 **Status 7** has these reasons:
 - a picture is being drawn, or its end is not recorded yet (REBOOT, SETTINGS_RESET, LOADER);
 - an upload is not complete, or UPLOAD_END names another one than UPLOAD_BEGIN did;
-- INFO does not say `update: "confirmed"`. Until a version has confirmed itself (half a second to a second after a normal start) it changes neither photos nor settings, because the previous version may be back in a moment. The same
-  holds while the loader's records about it cannot be read (`"unknown"`). One gate in `commands.c` stands before all commands: until then only INFO, LIST, READ, REBOOT, LOADER, and UPLOAD_END as a question, are answered; everything
+- INFO does not say `update: "confirmed"`. Until a version has confirmed itself it changes neither photos nor settings, because the previous version may be back in a moment. Normally that takes about a second after the start; if it
+  has not come to that after ten seconds, the previous version comes back. The same holds while the loader's records about it cannot be read (`"unknown"`). One gate in `commands.c` stands before all commands: until then only INFO, LIST, READ, REBOOT, LOADER, and UPLOAD_END as a question, are answered; everything
   else gets status 7, also commands that a later version adds;
 - the settings are not known (`settings_ok: false`): then none of them can be changed, and no photo is taken, because the settings are the witness that there is a list of photos;
 - the frame is held for the loader (see below): then only INFO, LIST, READ and LOADER are answered.
@@ -91,7 +94,7 @@ open questions in the browser, also after it has been closed. Before it sends, i
 
 **Deleting** first records in the index that the slot has to be erased, then marks its header and erases its 32 KiB, and reads them back.
 Only a slot that was found blank is free again. CLEAR writes one new, empty index and erases the slots afterwards. After a power cut the
-photo is either still there completely or gone from the list, and the erasing goes on at the next start, or by itself every quarter of an hour on battery;
+photo is either still there completely or gone from the list, and the erasing goes on at the next start, or by itself, a little every quarter of an hour, on battery;
 slots that are blank already are not erased again. INFO shows in `erasing` how many slots are left, also those of uploads that failed. After DELETE or CLEAR
 has been answered no photo comes back, not even if the newest list of photos gets damaged later (see `lost`); if CLEAR fails or the power is cut before the
 answer, either all photos are still there or none.
@@ -122,13 +125,15 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
   come first, also when that first refresh has failed or was cut off.
 - REORDER begins the round anew, in that order, also with `shuffle`; the next round is mixed again. If the first photo of the new list is the one shown last, this counts as its turn, and the second one comes next: not showing a photo
   twice in a row goes first. Which photo comes first is what INFO says in `pending` as soon as somebody asks for the next one.
-- The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of
-  a refresh and its record (well under a second), that photo is drawn once more.
-- A photo whose picture **cannot be read** keeps its turn: the others of the round go first, and **the round stays open for it**, however long that takes. When it is the only one left, the picture on the screen stays, `pending` names it, and
-  it is tried again: with a computer after 1, 5, then every 15 minutes, on battery with the next change or press, or when the timer for that ends (after 15 minutes, 1 hour, 6 hours, then once a day). It is never given up, and no photo that has had its turn
-  is drawn in its place. The round goes on when it can be read, when the owner has deleted it, or with a new order.
-- Meanwhile INFO names the photo that keeps the round open in `blocked`, and counts all that could not be read in `unreadable`. After three occasions (at least a quarter of an hour apart), or when somebody asks for the next photo, or when what is
-  on the screen has to go (a deleted photo, a failed refresh), the frame draws a page that says so (`shown` 4294967291): once, and not again while it is on the screen.
+- The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of a refresh and its record (that takes about a second), that photo is drawn once more. If the
+  record fails for another reason, the drawing is remembered in memory that outlives sleep and restarts, and written down before anything else is changed.
+- **A photo whose picture cannot be read** keeps its turn. That is: when it was to be drawn, it was read four times, and its checksum was right in none of them. The others of the round go first, and **the round stays open for it**, however long that
+  takes. When it is the only one left, the picture on the screen stays, and `pending` or `blocked` names the photo. It is tried again: with a computer after 1, 5, then every 15 minutes; on battery with the next change or press, or when the timer for
+  that ends (after 15 minutes, 1 hour, 6 hours, then once a day). There is no number of tries after which it is given up, and no photo that has had its turn is drawn in its place. The round goes on when it can be read, when the owner
+  has deleted it, or with a new order.
+- INFO names the photo that keeps the round open in `blocked`, and counts all that could not be read in `unreadable`. The owner gets told on the screen as well: the frame draws a page that says so (`shown` 4294967291), once, and not again while it is on
+  the screen. It does that when somebody asks for the next photo, when what is on the screen has to go (a deleted photo, a failed refresh), or by itself on the third *occasion*. The first miss of a photo is one, and after that a miss counts once
+  in 15 minutes at most, by the clock that runs on in deep sleep (it begins anew if the power was gone). So waking up, restarting or pressing the button many times does not make the number go up. It decides nothing but when this page comes.
 - If the panel does not end a refresh three times in a row (`stuck`), nothing is drawn by itself any more, only by the button or a command, until one succeeds.
 
 ### Settings
@@ -140,7 +145,9 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
 | `battery_mark` | 0, 1 |
 | `name` | up to 31 bytes UTF-8 |
 
-They are stored in flash and survive restarts, empty batteries and updates. There are three copies, and two that agree are needed. With fewer the settings are **not known**: `settings_ok` is `false`, INFO leaves them out, none
+The clock runs on in deep sleep, by an oscillator inside the chip. On one frame it was wrong by 0.05 to 0.24 % then, which is one to four minutes a day; TIME puts it right.
+
+The settings are stored in flash and survive restarts, empty batteries and updates. There are three copies, and two that agree are needed. With fewer the settings are **not known**: `settings_ok` is `false`, INFO leaves them out, none
 of them can be changed one by one, nothing is planned anew by them (a change that was planned stays planned), and the frame goes on looking. Only SETTINGS_RESET makes new ones, with the usual values.
 
 ### INFO
@@ -148,7 +155,7 @@ of them can be changed one by one, nothing is planned anew by them (a change tha
 |---|---|
 | `product`, `proto`, `fw`, `build`, `mac` | "picpak-family", the protocol version, the version, the start of the ELF checksum, the address |
 | `width`, `height`, `frame_bytes` | of a picture |
-| `battery_mv`, `battery_pct` | -1 = could not be measured |
+| `battery_mv`, `battery_pct` | the voltage, and what a usual curve for such cells makes of it: an estimate, nobody has measured this cell. -1 = could not be measured |
 | `battery_low`, `battery_locked`, `deferred` | the sign is drawn; no picture change now; picture changes in a row that were left out for that reason |
 | `photos`, `slots`, `free` | in the list; places; places for more photos |
 | `store` | "ok"; "new": a first list is about to be begun (see "A lost list"); "error": the photo memory cannot be read, or its list is lost |
@@ -170,8 +177,8 @@ of them can be changed one by one, nothing is planned anew by them (a change tha
 | `round` | [photos of this round that have been shown, photos] |
 | `stuck` | refreshes in a row that the panel did not end |
 | `next_change_s`, `time`, `uptime_s` | -1 = no change is planned |
-| `safe_mode`, `crashes`, `reset`, `wake`, `partition`, `heap`, `bad_frames` | `wake`: reset, button, timer |
-| `panel` | the last refresh: `ok`, `count`, times in ms; `ever` = there was one since the power came on; `rev` = what the panel says about its version |
+| `safe_mode`, `crashes`, `reset`, `wake`, `partition`, `heap`, `bad_frames` | `reset`: why the chip started last (power, software, crash, watchdog, sleep, brownout, usb, other); `wake`: what this waking period began with: reset, button, timer, or release (a button that was held down for good has come free, or the five seconds' rest after a bad contact are over) |
+| `panel` | the last refresh: `ok`; `power_on_ms`, `refresh_ms` and `total_ms` = how long it took; `count` = refreshes since the power came on, `ever` = there was one; `rev` = what the panel says about its version |
 | `off` | switched off for sleeping: `panel`, `imu` = motion sensor read back, `imu_id`, `wake` = the chip accepted both wake-up sources |
 | `sleep` | `lines` = USB data lines at the last wake-up (0 = a computer holds them low), `lines_driven` = the same with the chip's own pull-up on, `check_us`, `boot_ms`, `wakes`, `arm_fails` = sleeps in a row for which the button or the timer could not be switched on as a wake-up source; `cal_sleep`, `cal_cold`, `fix_ms` = clock correction (`fw/main/clock_core.h`); `log` = the last six waking periods, newest first, each `[started by, start ms, awake ms, of it light sleep ms, refreshes]` |
 

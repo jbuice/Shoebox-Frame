@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Photo store: normal use, power cuts and wear.
+// Photo store: normal use, power cuts and wear. test_store [PART]
 #include "simflash.h"
 
 static void basics(void)
@@ -114,10 +114,10 @@ static long to_border(int op, long cut)      // how far is it to the next border
     for (unsigned i = 0; i < sizeof at / sizeof at[0]; i++) if (labs(cut - at[i]) < best) best = labs(cut - at[i]);
     return best;
 }
-static void power_cuts(int first, int last)
+static void power_cuts(int first, int end)          // kinds of operation: 0 add, 1 delete, 2 reorder, 3 clear
 {
     int runs = 0;
-    for (int op = first; op <= last; op++) {
+    for (int op = first; op < end; op++) {
         long cut = 0;
         for (;; runs++) {
             if (cut_test(op, cut)) break;
@@ -193,11 +193,7 @@ static void repeated_upload(void)
 
 int main(int c, char **v)
 {
-    srand(1);
-    if (c > 1) { power_cuts(atoi(v[1]), atoi(v[1])); return 0; }      // one kind of operation: 0 add, 1 delete, 2 reorder, 3 clear
-    basics();
-    repeated_upload();
-    wear_restart();
-    wear();
-    puts("store ok");
+    static const part_t P[] = {
+        PART(basics, basics), PART(repeated, repeated_upload), PART(restart, wear_restart), PART(wear, wear), STEPPED(cuts, power_cuts, 4, 1) };
+    return sim_parts(c, v, P, sizeof P / sizeof *P);
 }
