@@ -66,11 +66,11 @@ T['Shoebox does not start any more, and the person says so'] = async open => {
 
 // ---- the way to the frame ----
 T['the list of frames is empty: cancelled, then with help'] = async open => {
-  const w = await open([fresh()]), lists = w.lists; let n = 0; w.lists = async function () { return n++ ? lists.call(this) : -1; }; w.hands = async () => false; const s = await w.follow('none'); has(s, /Press the button on the frame.*Take another cable.*another USB socket.*Charge/, 'four things to try');
-  delete w.hands; await w.follow('original'); check(w.path.includes('none'), 'and after a press of the button it is there: ' + w.path.join(', '));
+  const w = await open([fresh()]), lists = w.lists; let n = 0; w.lists = async function () { return n++ ? lists.call(this) : -1; }; w.moves = async () => false; const s = await w.follow('none'); has(s, /Press the button on the frame.*Take another cable.*another USB socket.*Charge/, 'four things to try');
+  delete w.moves; await w.follow('original'); check(w.path.includes('none'), 'and after a press of the button it is there: ' + w.path.join(', '));
 };
 T['the original software says nothing: the person looks at the picture first'] = async open => {
-  const f = fresh(), w = await open([f]), { hands } = w; w.hands = async s => (s.id === 'held' ? false : hands.call(w, s));      // the button is only pressed, not held down
+  const f = fresh(), w = await open([f]), { moves } = w; w.moves = async s => (s.id === 'held' ? false : moves.call(w, s));      // the button is only pressed, not held down
   const s = await w.follow('still'); has(s, /is its picture still changing\?.*Wait until nothing moves/, 'the question'); check(!f.loader, 'until then it is left alone'); await w.follow('original'); check(!f.drawing || f.loader, 'then the page takes it in hand: ' + w.path.join(', '));
 };
 T['two frames are plugged in'] = async open => {
