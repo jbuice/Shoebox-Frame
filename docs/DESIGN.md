@@ -189,10 +189,10 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
   something is saved can cost the settings. The frame says so, and invents nothing.
 - The frame takes that risk by itself only once for each dead sector, and only where the settings would stay unknown otherwise: the dead one had one of the two newest copies, and the third sector has an older one; or a damaged copy in it claims to be newer. And where they would be lost with the next update: one was dead
   already when 1.2 or 1.3 was updated (at the fourth wake-up after that, over the entry of the older version).
-- If a sector dies in the middle of a saving, and what it holds cannot be read, that saving may come to light later although it was said not to be done. That ends with the next saving.
+- If a sector dies in the middle of a saving, or says nothing for a moment right after it has taken its new copy, that saving may come to light later although it was said not to be done. That ends with the next saving.
 - An update of 1.2 or 1.3 goes back if the spare sector takes nothing.
-- If both copies of the newest photo list are damaged for good, the list is lost, and the photos have to be sent again.
-- If six of the eight pairs of the list are out of use, and then a sector of the last two wears out, the frame keeps its picture, takes no change any more, and mostly cannot list its photos. "Delete all" makes it work again.
+- If both copies of the newest photo list are damaged for good, or both sectors of the pair after it, which have to show that nothing newer was there, the list is lost, and the photos have to be sent again.
+- If six of the eight pairs of the list are out of use, and then a sector of the last two wears out, the frame keeps its picture, takes no change any more, and mostly cannot list its photos. "Delete all" makes it work again, though sometimes not at the first try.
 - If the only pairs of the list that are left in use break for good at the same time and keep what they hold, "delete all" is never reported as done.
 - A place for a photo with three or more sectors that are broken for good is never given up, because that looks like a memory that takes nothing just now. It is tried again at each start, and the page goes on saying that something is still to be erased.
 - A photo that can never be read again stops the automatic change until somebody deletes it. That follows from R-B. The notice on the screen says so.
