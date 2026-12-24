@@ -9,6 +9,7 @@
 #define AWAKE_QUIET_MS  240000   // after the last press, or the last computer, nothing keeps it awake for longer ...
 #define AWAKE_MOST_MS   600000   // ... and after the start, or the last computer, not even somebody who goes on pressing
 #define AWAKE_RECORD_MS 12000    // so long it tries to write down how a picture change ended
+#define AWAKE_END_MS    720000   // after the start, or the last computer: the end, whatever this program does or does not do. A watchdog sees to that (sleep_watch)
 typedef struct {
     uint32_t now, host, press;   // milliseconds since the start; the last computer, the last press: 0 = none so far
     bool here, expected;         // a computer is there; one is being waited for (host_wait in power_core.h, a few seconds)
@@ -16,7 +17,7 @@ typedef struct {
     bool drawing;                // the panel is at work. That is never interrupted, and ends by itself or by the watch in display.c
     bool recording;              // the end of it is not written down yet, for AWAKE_RECORD_MS at most
     bool button;                 // it is held down, or a press has not been acted upon
-    bool to_draw;                // a picture change is about to begin
+    bool to_draw;                // a picture change begins now. One that has to wait for something is no reason to stay awake: the timer brings it (come_back)
 } awake_t;
 typedef enum { SLEEP_NOW, AWAKE_COMPUTER, AWAKE_DRAWING, AWAKE_RECORDING, AWAKE_EXPECTED, AWAKE_BUTTON, AWAKE_TO_DRAW } awake_why_t;
 

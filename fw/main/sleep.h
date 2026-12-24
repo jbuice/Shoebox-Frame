@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 typedef enum { WAKE_RESET, WAKE_BUTTON, WAKE_TIMER, WAKE_RELEASE } wake_t;   // RELEASE: a stuck button came free, or the rest is over (AFTER_REST)
+                                                                              // TIMER and BUTTON also after the last resort of sleep_enter, where the watchdog was the alarm clock
 #define WAKE_NAMES { "reset", "button", "timer", "release" }
 
 typedef struct { uint8_t why, draws; uint16_t boot_ms; uint32_t awake_ms, light_ms; } wake_log_t;
@@ -31,7 +32,11 @@ typedef struct {
     uint32_t arm_fails;             // times in a row that this was not so; survives a crash
 } sleep_info_t;
 
-void sleep_init(void);                               // once, first thing after the start
+// The end of a waking period that nothing in this program can put off: after so many milliseconds the watchdog that has a clock of its own restarts the chip, also out of
+// light sleep, and that counts as a crash. 0 = never. sleep_watch_again: the same time from now on; only a computer that is there may do that. See awake_core.h
+void sleep_watch(uint32_t ms);
+void sleep_watch_again(void);
+void sleep_init(void);                               // once, at the start
 wake_t sleep_wake_reason(void);
 bool sleep_in_order(void);                           // woken up from a sleep that was entered in order, see sleep_enter
 void sleep_simulate(wake_t why);                     // bench only
@@ -49,8 +54,6 @@ typedef enum { ON_PRESS, ON_RELEASE, AFTER_REST } button_wakes_t;
 // due_us: when the timer is to wake the frame, 0 = the button alone. in_order: out of normal operation, which
 // proves that this start has come to its proper end (guard_core.h). The panel is put to sleep first if it is not.
 // If one of the two cannot be switched on, a restart may put that right: it gets one, which counts as a crash. If it still cannot then, the button alone has to
-// do without the timer, or the timer alone, within an hour, without the button. Returns only if neither can:
-// a frame that nothing could wake up is never put to sleep. Then sleep_until_pressed is the last resort: light sleep takes ten times as much, 0.4 mA, but it
-// has a way of its own to wake up by the button.
-void sleep_enter(uint64_t due_us, button_wakes_t button, bool in_order);
-void sleep_until_pressed(void);
+// do without the timer, or the timer alone, within an hour, without the button. If neither can, the last resort: three tries of light sleep, which has a way of its own to
+// wake up by the button, then deep sleep with the watchdog as the alarm clock. It restarts the chip every minute; who holds the button for so long gets the frame back.
+void sleep_enter(uint64_t due_us, button_wakes_t button, bool in_order) __attribute__((noreturn));
