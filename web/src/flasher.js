@@ -22,7 +22,7 @@ import { Transport } from 'esptool-js/lib/webserial.js';
 import { ESPError } from 'esptool-js/lib/types/error.js';
 import { md5 } from './md5.js';
 import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, NVS, NVS_SIZE, OTADATA, PHY, CFG, CFG_SIZE, RECEIPT, SLOTS, SLOT_SIZE, PHOTOS, OUR_PROJECT, STOCK_PROJECT,
-  NEW, PENDING, VALID, ABORTED, LAST, HELP, AGAIN, Unclear, blank, isBlank, layoutOf, imageInfo, nameOf, otaRecord, otaRecords, otaSectors, chosen, confirmedSlot, verifyCopy, makeReceipt, readReceipt } from './stock.js';
+  NEW, PENDING, VALID, INVALID, ABORTED, LAST, HELP, AGAIN, Unclear, blank, isBlank, layoutOf, imageInfo, nameOf, otaRecord, otaRecords, otaSectors, chosen, confirmedSlot, verifyCopy, makeReceipt, readReceipt } from './stock.js';
 
 const M = 1 << 20, sleep = ms => new Promise(r => setTimeout(r, ms));
 const failed = () => new Error('The check after writing failed. The frame still has a program that works. Please try again.');
@@ -107,7 +107,7 @@ export class Flasher {
     // and a program may really have been cut off. An original is not that if ours has been given up: it is only written while ours has a confirmed record.
     const alone = use && this.records.every(r => r === use || r.state === PENDING), name = a && (!b || a === b || (a === STOCK_PROJECT && alone) || await this.program(first)) ? a : b;
     this.kind = (this.layout && { [OUR_PROJECT]: 'ours', [STOCK_PROJECT]: 'stock' }[name]) || 'unknown';
-    this.gaveUp = this.kind === 'stock' && otaSectors(this.ota).some(r => r.kind === 'record' && r.state === ABORTED);      // the loader has tried ours once, and gone back
+    this.gaveUp = this.kind === 'stock' && [a, b].includes(OUR_PROJECT) && otaSectors(this.ota).some(r => r.kind === 'record' && [ABORTED, INVALID].includes(r.state));      // ours was started once, and the loader (ABORTED) or ours itself (INVALID) has given it up
     this.canClearReceipt = this.receiptDamaged && this.kind === 'stock' && this.layout === 'stock';      // worth trying; clearReceipt() looks at everything
     return this.kind;
   }

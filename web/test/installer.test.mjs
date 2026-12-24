@@ -298,6 +298,16 @@ test('S1 a start record was lost while ours works: going back says what helps, a
     assert.ifError(await judge(new SimFlash(f.b), x => update(x, BAD), ['picpak_family2'], what + ': ')); await update(f, C4); assert.equal(start(f).version, '4'); start(f); await update(f, C4); start(f).confirm(); assert.equal(says(f).confirmed, true); await back(f, image); assert.ok(f.b.equals(image), what);
   }
 });
+test('S9 "The new software was tried on it and did not work" is only said where that is so', async () => {
+  const image = constant(stockImage()), told = async (f, when) => { const x = await flasherOn(mod, f, A); assert.equal(x.kind, 'stock', when); return !!x.receipt && x.gaveUp; }, at = f => [0, 1].find(s => look(f.b, s).slot === 1);
+  for (const [n, who] of [[4, 'the loader'], [3, 'ours itself']]) { const f = new SimFlash(image); await install(await flasherOn(mod, f, A), image); start(f); state(f, at(f), n); assert.equal(await told(f, who), true, who + ' has given it up'); }
+  // the manufacturer's own update did not work once; then an installation is begun, and cut off
+  for (const n of [3, 4]) {
+    const own = new SimFlash(image); state(own, at(own), n); const f = new SimFlash(own.b); await install(await flasherOn(mod, f, A), own.b); let begun = 0;
+    for (const left of moments(f.steps)) { const x = new SimFlash(own.b); x.left = left; await assert.rejects(async () => install(await flasherOn(mod, x, A), own.b), Cut); x.left = Infinity; begun += !!(await flasherOn(mod, x, A)).receipt; assert.equal(await told(x, 'cut after ' + left), false, `ours was never started, cut after ${left} steps, state ${n}`); }
+    assert.ok(begun > 5, 'a note was there after ' + begun + ' cuts');
+  }
+});
 test('S1 the one moment that no installer can protect: the loader, or a new version, is cut off while it rewrites the record of the trial', async t => {
   const image = constant(stockImage()), seen = {};
   for (const [v, works] of [[C4, true], [BAD, false]]) for (const [who, from, to] of [['the loader notes the try', 0, 1], ...works ? [['the new version confirms itself', 1, 2]] : []]) {

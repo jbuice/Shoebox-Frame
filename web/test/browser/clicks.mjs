@@ -3,7 +3,7 @@
 import { check, log } from './common.mjs';
 import { A, B, bin, frameOf, run } from './frames.mjs';
 import { SimFrame, installed, ourImage, plugIn } from '../helpers/frame.mjs';
-import { start, stockImage } from '../helpers/sim.mjs';
+import { look, record, start, stockImage } from '../helpers/sim.mjs';
 const said = (t, re, ms = 60000) => t.wait(s => { const n = document.querySelector('#notice'); return !n.hidden && new RegExp(s).test(n.textContent); }, re.source, ms);
 const open = (t, id) => t.page.evaluate(id => document.querySelector(id).open, id);
 const question = t => t.page.evaluate(() => { const d = document.querySelector('#ask'); return d.open ? d.querySelector('h2').textContent : ''; });
@@ -158,6 +158,7 @@ const TESTS = {
     f.boot = () => { f.boots++; let p = start(f.flash); while (p?.project === 'picpak_family') p = start(f.flash); f.loader = false; f.running = p; f.app = null; };      // it crashes at once, and the loader goes back
     await page.click('#sw-install'); await page.waitForSelector('#ask[open]'); await t.yes(); await said(t, /not certain/, 90000); await t.close(); await t.look(); const n = await t.text('#sw-state'); check(/tried on it and did not work/.test(n), n);
     await page.setInputFiles('#sw-have', bin('copy.bin', image)); await said(t, /right copy/); check(await t.canInstall(), 'and it can be tried once more');
+    await page.click('#sw-leave'); await said(t, /has started again/); await t.close(); const b = f.flash.b; record(look(b, 1).seq, 3).copy(b, 0x4A000); f.boot(); await t.look(); check(await t.text('#sw-state') === n, 'the same when it has given itself up, instead of crashing: ' + await t.text('#sw-state'));
   },
 };
 await run(TESTS, 'CLICKS AT THE WRONG MOMENT, IN THE BROWSER: PASSED');
