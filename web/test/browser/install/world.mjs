@@ -41,7 +41,7 @@ export class Unit extends SimFrame {
   plug({ button = false } = {}) { this.cable = true; if (button) this.enters(); else if (this.dark) this.boot(); this.dark = false; this.show?.(); }
   enters() { clearTimeout(this.timer); this.loader = true; this.slip = []; this.regs = {}; this.until = 0; }
   /** What waits in its loader goes on waiting, on battery. Ours goes to sleep. */
-  pull() { this.cable = false; this.job = null; if (this.app && !this.loader) { clearTimeout(this.timer); this.awake = false; this.app.holds = false; this.app.finish(); } this.show?.(); }
+  pull() { this.pulled = true; this.cable = false; this.job = null; if (this.app && !this.loader) { clearTimeout(this.timer); this.awake = false; this.app.holds = false; this.app.finish(); } this.show?.(); }
   /** The battery is empty. As soon as it gets power again it starts. */
   dies() { this.pull(); clearTimeout(this.timer); this.dark = true; this.loader = this.awake = false; this.until = 0; this.show?.(); }
   /** noise: one answer of the loader in so many gets lost. worn: what is written there does not stay */
@@ -131,6 +131,8 @@ export class World extends Person {
   async checks(s) {
     const no = t => { throw new Error(`${s.id}: ${t}. "${s.title}. ${s.text.slice(0, 400)}"`); }, first = s.buttons.filter(b => b.first), alone = ['looking', 'work', 'pick', 'again', 'hold', 'once', 'bye', 'browser'], f = this.frame;
     if (first.length !== (alone.includes(s.id) ? 0 : 1)) no(`${first.length} recommended buttons (${first.map(b => b.text)})`); if (!s.focus) no('the heading does not have the focus'); if (/undefined|null|NaN|\[object/.test(s.title + s.text)) no('something is missing in its text'); if (!f) return;
+    // The page holds the frame: then there is a button that lets it go, on every screen where somebody can stop to think
+    if (f.loader && f.cable && !f.pulled && !s.leash && !['welcome', 'waits', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
     const steps = f.flash.steps.length, p = outcome(f.flash, f.mac).at(-1), whole = o => validProgram(f.flash.b.subarray(o, o + SLOT_SIZE)); if (['welcome', 'waits', 'gift'].includes(s.id)) { this.before = steps; this.had = p && { o: SLOTS[p.slot], sum: sha(f.flash.b.subarray(SLOTS[p.slot], SLOTS[p.slot] + SLOT_SIZE)) }; }
     if (/Nothing was changed/.test(s.title + s.text) && steps !== this.before) no(`${steps - this.before} steps were written`); if (/Nothing is lost/.test(s.text) && this.copy && !this.kept(this.copy)) no('the original is neither on the frame nor in a file');
     if (/went back to its original software|gone back to it again/.test(s.title + s.text) && !(p?.works && p.project === 'PicPak')) no('the original does not start'); if (new Set(s.buttons.map(b => b.text)).size < s.buttons.length) no('two buttons with the same name'); if (/original software is still on the frame/.test(s.text) && !SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is not');

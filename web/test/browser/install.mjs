@@ -17,6 +17,7 @@ T['install, from the first screen to the last'] = async open => {
   check(w.files().filter(f => f.endsWith(nameOf(A, copy))).length === 2, 'the copy is on the disk and on the stick'); check(w.runs().startsWith('shoebox') && w.frame.app?.info.update === 'confirmed', 'Shoebox runs and stays'); has(s, /Shoebox 1\.4\.0 is running/, 'the page says what the frame has said');
   check(w.frame.flash.b.subarray(0, 0x49000).equals(copy.subarray(0, 0x49000)), 'start program, table and settings of the original are untouched'); check(w.frame.flash.b.subarray(0x50000, 0x1D0000).equals(copy.subarray(0x50000, 0x1D0000)), 'and the original is still there, as the reserve');
   const { asked, locks } = await w.page.evaluate(() => ({ asked: window.__asked, locks: window.__locks })); check(asked >= 4 && locks === 0, `the computer was kept awake for each piece of work (${asked}), and not longer`);
+  await w.page.close({ runBeforeUnload: true }); await sleep(600); check(!w.dialogs && w.page.isClosed(), 'the page can be closed without a question');
   check(w.order(['welcome', 'held', '(list of ports)', 'looking', 'original', 'why', 'work', 'save', '(where to save)', 'work', 'second', '(where to save)', 'work', 'sure', 'work', 'installed', 'gift', 'ready']), 'one step after the other: ' + w.path.join(', '));
 };
 T['install in a browser that cannot ask for a place'] = async open => {
@@ -128,7 +129,7 @@ T['Shoebox has crashed several times, and the help helps'] = async open => {
 // ---- the copy ----
 T['saving: cancelled, no room, damaged, the stick comes out, the same file twice'] = async open => {
   const copy = stockImage(), w = await open([fresh()], { copy }), { disk } = w, wait = () => w.follow('save', { fresh: true }); await w.follow('save'); const saves = w.saves; let where = () => null; w.saves = function (n) { w.path.push('(where to save)'); return where(n); };
-  has(await wait(), /Nothing was saved.*click the button again/, 'cancelled'); where = saves.bind(w); for (const [k, what] of [['full', 'no room'], ['bad', 'one byte is damaged'], ['short', 'half of it is missing'], ['pulled', 'the stick comes out']]) { disk[k] = true; has(await wait(), /could not be saved there completely.*choose another place/, what); disk[k] = false; w.last += ' '; }
+  has(await wait(), /Nothing was saved.*click the button again/, 'cancelled'); where = saves.bind(w); for (const [k, what] of [['full', 'no room'], ['bad', 'one byte is damaged'], ['short', 'half of it is missing'], ['pulled', 'the stick comes out']]) { disk[k] = true; has(await wait(), /could not be saved there completely.*choose another place/, what); disk[k] = false; }
   await w.follow('second'); const [first] = w.files(); where = () => first; has(await w.follow('second', { fresh: true }), /already.*has to go to another place/, 'the same file again'); where = saves.bind(w); await w.follow('sure'); check(w.files().length === 2 && !w.frame.touched, 'two files, and nothing was written to the frame so far');
 };
 T['the browser may not save anywhere: then by the downloads'] = async open => { const w = await open([fresh()]); w.disk.forbidden = true; await w.follow('sure'); check(w.path.includes('check') && w.path.includes('second-self'), w.path.join(', ')); };

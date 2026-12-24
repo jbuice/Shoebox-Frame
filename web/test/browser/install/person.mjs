@@ -18,12 +18,13 @@ const windows = () => {
     async createWritable() { const all = []; return { write: async b => { all.push(b); fail(await __disk('room', path)); }, close: async () => fail(await __disk('save', path, enc(await through(new Blob(all), new CompressionStream('gzip'))))), abort: async () => {} }; },
     async getFile() { const s = await __disk('open', path); if (typeof s !== 'string') fail(s); return new File([await through(new Blob([dec(s)]), new DecompressionStream('gzip'))], path.split('/').pop()); } });
   window.showSaveFilePicker = async ({ suggestedName }) => { clicked('a file picker'); const path = await __where(suggestedName); if (path === 'forbidden') throw new DOMException('The request is not allowed.', 'NotAllowedError'); if (!path) throw new DOMException('The user aborted a request.', 'AbortError'); return file(path); };
+  window.__shown = 0; new MutationObserver(all => { if (all.some(m => m.target.matches('.screen'))) window.__shown++; }).observe(document, { subtree: true, attributeFilter: ['hidden'] });
   window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { window.__asked = (window.__asked || 0) + 1; window.__locks++; let on = true; return { release: async () => { if (on) window.__locks--; on = false; } }; } } });
 };
-/** What can be seen on the page now. */
+/** What can be seen on the page now. n: how often a screen was put up so far, for the same one can come twice. */
 const look = () => {
   const s = [...document.querySelectorAll('.screen')].find(x => !x.hidden), seen = e => e.checkVisibility(); if (!s) return null;
-  return { id: s.id, title: s.querySelector('h2').textContent, text: s.innerText.replace(/\s+/g, ' '), focus: document.activeElement === s.querySelector('h2'), buttons: [...s.querySelectorAll('button, a.button')].filter(seen).map(b => ({ text: b.textContent.trim(), first: b.classList.contains('primary') })), leash: seen(document.querySelector('#leash')) };
+  return { n: window.__shown, id: s.id, title: s.querySelector('h2').textContent, text: s.innerText.replace(/\s+/g, ' '), focus: document.activeElement === s.querySelector('h2'), buttons: [...s.querySelectorAll('button, a.button')].filter(seen).map(b => ({ text: b.textContent.trim(), first: b.classList.contains('primary') })), leash: seen(document.querySelector('#leash')) };
 };
 
 export class Person {
@@ -79,7 +80,7 @@ export class Person {
   /** Look at the screen, and do the one thing that it asks for. other: { screen: what to click instead of the recommended button, or a function }. there(s): this is the one to stop at. -> what was on the screen
    *  event(s): something happens as soon as a new screen is seen. -> true: then nothing else is done on it */
   async does(other = {}, there = () => false) {
-    const s = await this.see(); if (!s) { await sleep(100); return null; } const now = [s.title, s.text, s.buttons.map(b => b.text)].join('|');
+    const s = await this.see(); if (!s) { await sleep(100); return null; } const now = [s.n, s.title, s.text, s.buttons.map(b => b.text)].join('|');
     if (now !== this.last) { this.last = now; this.since = Date.now(); this.acted = false; this.path.push(s.id); this.words.push(s.title); if (process.env.VERBOSE) log('     sees', s.id, '-', s.title); await this.checks(s); if (await this.event?.(s)) return s; }
     if (there(s)) return s;
     if (['looking', 'work', 'pick'].includes(s.id)) { await sleep(80); return s; }
