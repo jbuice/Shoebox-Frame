@@ -18,22 +18,30 @@ typedef struct {
     store_t *st;
     request_t rq;
     int steps;               // RQ_NEXT: how far ahead
+    uint16_t orders;         // store_t.orders when that was asked for
     uint32_t id;             // RQ_PHOTO
     bool force, back;        // RQ_PHOTO: also if it is on the screen; returning from the info page
     bool asked;              // the request comes from the button or from a command, not from the timer or the frame itself
     bool looking;            // the search for the next photo goes on with the next call of show_pick
     bool running, over, ok;  // a drawing has begun; the panel has finished it; how
     uint32_t flight;         // its id
+    uint16_t no;             // and its number, see st_glass_t
     uint8_t failures;        // drawings, or records of them, that failed in a row since the start
     uint8_t waits;           // times in a row that no photo could be read, since the start
     uint32_t now;            // milliseconds since the start, as far as this program has been told
     uint32_t not_before;     // the next try. See show_time
     uint64_t clock;          // microseconds by the clock that goes on in deep sleep
-    uint64_t missed;         // ... when photos that cannot be read were last counted. The caller keeps it over deep sleep, and sets it after show_init. 0 = when that clock began
+    uint64_t missed;         // ... when photos that cannot be read were last counted. 0 = when that clock began
 } show_t;
 #define SHOW_OCCASION_US 900000000ull            // so far apart they are, at least
 
 void show_init(show_t *w, store_t *st);
+// What has to outlive deep sleep. The caller keeps it in memory that does, and gives it back after show_init; after a power failure all 0. If the panel has ended a drawing, and the
+// flash takes no record of that before the frame has to sleep, the store still says that it is running, and the photo would be drawn again before others have had their turn. So the
+// end is recorded after the next start. But only if the store speaks of the very same drawing, by its number
+typedef struct { uint64_t missed; uint32_t drawn; uint16_t no; bool ok; } show_keep_t;     // drawn: 0 = there is no such drawing
+void show_keep(const show_t *w, show_keep_t *k);
+void show_kept(show_t *w, const show_keep_t *k); // the store need not be mounted yet. show_record does the rest, as for any drawing that is over
 void show_settle(show_t *w);                     // after mounting and after changes of the photos: does the screen need something?
 void show_next(show_t *w, bool button);          // the button on the info page: back to the photo
 void show_back(show_t *w);

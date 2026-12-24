@@ -58,7 +58,6 @@
 #define ST_TITLE_MAX     64    // bytes including the terminating zero
 #define ST_HISTORY       16
 #define ST_JOURNAL       8     // uploads remembered in the index
-#define ST_NOTE          8     // the erasing of so many slots is written down at once
 #define ST_MISSES        3     // so many starts try to erase a slot; and so many occasions are counted on which a photo could not be read
 
 typedef enum { ST_OK = 0, ST_ERR_FLASH = -1, ST_ERR_FULL = -2, ST_ERR_NOT_FOUND = -3, ST_ERR_VERIFY = -4, ST_ERR_ARG = -5,
@@ -112,7 +111,7 @@ typedef struct {               // the screen; e-paper keeps its picture without 
     uint8_t stuck;             // drawings that the panel did not end (the watch in display.c, a crash), in a row. Counted when a drawing begins, so that not even
                                // one crash after the other is forgotten; taken back if it was the battery or a restart, 0 after a completed drawing
     uint8_t n_maybe;           // entries in maybe; ST_MAYBE + 1 = there were more, any photo may be visible
-    uint16_t pad;
+    uint16_t no;               // counts the drawings that have begun: tells this one from all others (show_keep_t)
     uint32_t maybe[ST_MAYBE];  // photos that may be visible, whole or in part. Exactly the one drawn last after a completed drawing
 } st_glass_t;
 typedef enum { CUT_CRASH = 0, CUT_POWER = 1, CUT_RESTART = 2 } st_cut_t;      // what ended a drawing: the watch or a crash, the battery, somebody restarted the frame
@@ -130,6 +129,7 @@ typedef struct {
     uint16_t damaged;                     // photos whose header cannot be read + slots in quarantine
     uint32_t next_id, next_seq, index_seq;
     int index_sector;                     // a sector holding the newest record, -1 = none; its pair is index_sector / 2
+    int good;                             // a sector whose record has been read right: shows whether reading works. -1 = none
     int last_slot;
     uint32_t id[ST_MAX_SLOTS];            // per slot, 0 = no photo
     uint8_t state[ST_MAX_SLOTS];          // slot_state_t
@@ -142,6 +142,7 @@ typedef struct {
     uint16_t was[ST_MAX_SLOTS], was_seen; // ... then this is the round that goes on if the proposal comes to nothing
     uint16_t hist[ST_HISTORY];            // slots shown last, newest at the end, for "previous"
     uint16_t hist_len;
+    uint16_t orders;                      // counts the new orders since the start, also one that may not have been recorded: what was asked for before was about another round
     st_glass_t glass;
     bool due;                             // a picture change is overdue because no photo of the round could be read
     st_upload_t done[ST_JOURNAL];         // the last completed uploads, newest first; id 0 = none
@@ -153,8 +154,7 @@ typedef struct {
     uint16_t relic;                       // sectors of pairs out of use that may still hold an old list
     uint8_t bad;                          // pairs that take no records any more, one bit each
     uint8_t wipe;                         // after st_clear: so many pairs still hold older lists. They are overwritten by the next records
-    uint8_t erased;                       // at ST_NOTE it is time to write down which slots have been erased
-    uint32_t base;                        // while filling: the newest record of version 1.2 that is known
+    uint32_t base;                        // while filling: the newest record of version 1.2 that is known. UINT32_MAX: this is the first filling of a new list
     bool asked;                           // the next start will ask the pair that is next whether it has held anything newer. Not in the middle of a filling
     bool fill;                            // the next record goes into all pairs. Nothing is certain before
     bool renew;                           // nor before the next record, wherever it goes: something else might count, or be found, at the next start
@@ -182,12 +182,12 @@ st_err_t st_read(store_t *s, uint32_t id, uint32_t off, void *buf, uint32_t len)
 st_err_t st_read_checked(store_t *s, uint32_t id, uint8_t *frame);   // whole frame, CRC checked
 st_err_t st_delete(store_t *s, uint32_t id);                         // ST_OK = gone from the list and erased
 // Put these ids first, in this order; photos not named keep their relative order after them. A new round begins, in just this order, also if rounds are mixed: the
-// one after it is mixed again. If its first photo is the one on the screen, that was its turn.
+// one after it is mixed again. If its first photo is the one on the screen, or was there until the drawing that is running, that was its turn.
 st_err_t st_reorder(store_t *s, const uint32_t *ids, uint32_t n);
 st_err_t st_clear(store_t *s);                                       // empty at once; the erasing is left to st_scrub_step
 int st_free(const store_t *s);                                       // room for so many more photos
-// Unfinished work, in small steps: at most one slot is erased per call, or a record written, or both, about half a second. How far it got is recorded with the first
-// slot after a start and then every ST_NOTE slots, so short waking periods get to the end, too: each one with a single step brings it nearer.
+// Unfinished work, in small steps: per call at most one slot is erased, and that written down, about half a second. So short waking periods get to the end, too: each one with a
+// single step brings it nearer.
 bool st_has_work(const store_t *s);
 st_err_t st_scrub_step(store_t *s);                                  // an error means that the store has to be mounted again, not that a slot cannot be erased
 st_err_t st_checkpoint(store_t *s);                                  // write down what has been done so far (before sleeping); nothing to write is ST_OK
