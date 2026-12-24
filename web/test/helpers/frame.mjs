@@ -118,7 +118,7 @@ export class SimFrame {
     this.boots++; this.loader = false; this.regs = {}; const was = this.app, f = this.flash.b, open = this.says?.update === 'trial';      // it has not decided yet, and its record says so
     const p = this.running = open ? start(this.flash) : run(this.flash, this.mac); if (p?.project !== 'picpak_family') { this.app = null; return; }            // the original does not talk
     const now = open ? { records: listOf(f), settings: USUAL, settings_gen: 1 } : says(this.flash, this.mac), v = release(p.version), app = this.app = new FakeApp(this.mac, { fw: v ? p.version.replace(/ .*/, '') : '1.3.0', build: this.build || buildOf(f, p.slot), partition: 'ota_' + p.slot,
-      records: now.records, ...(now.settings ? { ...now.settings, ...(v > 1003 && { settings_gen: now.settings_gen }) } : { settings_ok: false }), ...(now.lost && { store: 'error', lost: true }), ...this.says });
+      records: now.records, ...(now.settings ? { ...now.settings, ...(v > 1003 && { settings_gen: now.settings_gen }) } : { settings_ok: false }), ...(now.lost && { store: 'error', lost: true }), ...(now.safe && { safe_mode: true, update: 'unknown' }), ...this.says });
     app.other = () => says(this.flash, this.mac)?.other ?? 'unknown'; app.saved = () => this.keep(); if (was && !now.lost) Object.assign(app, { photos: was.photos, id: was.id, done: was.done }); this.after?.(app);
   }
   /** The settings of the program that runs, into the memory: as its version does it. */

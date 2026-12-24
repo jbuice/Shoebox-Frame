@@ -43,7 +43,7 @@ export async function imageInfo(b) {
 /** Whose program begins like this? '' if none does. */
 export const nameOf = b => b[0] === 0xE9 && view(b).getUint32(32, true) === 0xABCD5432 ? str(b.subarray(80, 112)) : '';
 
-export const NEW = 0, PENDING = 1, VALID = 2, INVALID = 3, ABORTED = 4, NO_STATE = 0xFFFFFFFF;      // the last: written by a program that has no trials
+export const NEW = 0, PENDING = 1, VALID = 2, INVALID = 3, ABORTED = 4;
 /** No start record gets a number from here on. The loader takes the highest one, and the very last means "empty" to it. */
 export const LAST = 0xFFFFFFE0;
 export function otaRecord(seq, state) {
