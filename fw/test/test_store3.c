@@ -914,6 +914,22 @@ static void part_dead(void)
     assert(!most && again <= 2);
 }
 
+// As the firmware does it: the list is settled first, and if that is not possible nobody is sure of it (store_settle, cmd_clear). true: it is reported as done
+static bool deletes_everything(void)
+{
+    for (int i = 0; i < 2; i++) { if (!s.ready || s.suspect) st_mount(&s, &FL); if (!s.ready || st_settled(&s)) break; st_settle(&s); }
+    return !(s.ready && !s.suspect ? st_clear(&s) : st_start_over(&s, &FL));
+}
+static void use_only(uint8_t pairs)              // the others are put out of use by failures that pass
+{
+    for (int p = 0; p < 8; p++) {
+        if (pairs >> p & 1) continue;
+        sim_worn[2 * p] = WORN_DEAD;
+        for (int i = 0; !(s.bad >> p & 1); i++) { assert(i < 40); if (st_set_shuffle(&s, !s.shuffle)) assert(!st_mount(&s, &FL)); }
+        sim_worn[2 * p] = 0;
+    }
+}
+
 // Six healthy pairs have been taken out of use by failures that have passed, and in one of the last two a sector wears out. Then nothing can be changed any more. The photos can be read as long as
 // nobody deletes them all, and that works, also if the sector keeps what it holds: the frame is as good as before, but for this one pair
 static void part_cornered(void)
@@ -922,11 +938,7 @@ static void part_cornered(void)
     for (int kind = WORN_ERASE; kind < WORN_KINDS; kind++) for (int x = 0; x < 16; x++) for (int asleep = 0; asleep < 2; asleep++) {
         from_the_start();
         for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
-        for (int p = (x / 2 + 1) % 8; out_of_use() < 6; p = (p + 1) % 8) {
-            sim_worn[2 * p] = WORN_DEAD;
-            for (int i = 0; !(s.bad >> p & 1); i++) { assert(i < 40); if (st_set_shuffle(&s, !s.shuffle)) assert(!st_mount(&s, &FL)); }
-            sim_worn[2 * p] = 0;
-        }
+        use_only((uint8_t)(1 << x / 2 | 1 << (x / 2 + 7) % 8));
         sim_worn[x] = (uint8_t)kind;
         for (int i = 0; i < 6; i++) if (st_set_shuffle(&s, !s.shuffle)) assert(!st_mount(&s, &FL));
         for (int i = 0; i < 20; i++) {
@@ -935,12 +947,7 @@ static void part_cornered(void)
             refused += st_set_shuffle(&s, !s.shuffle) != ST_OK;                    // (a byte that stays 0 may be right by chance)
         }
         int tries = 1;
-        for (st_err_t e = ST_ERR_FLASH;; tries++) {           // as the firmware does it: the list is settled first, and if that is not possible nobody is sure of it (store_settle, cmd_clear)
-            assert(tries < 4 && "nothing can be deleted for ever");
-            for (int i = 0; i < 2; i++) { if (!s.ready || s.suspect) st_mount(&s, &FL); if (!s.ready || st_settled(&s)) break; st_settle(&s); }
-            e = s.ready && !s.suspect ? st_clear(&s) : st_start_over(&s, &FL);
-            if (!e) break;
-        }
+        for (; !deletes_everything(); tries++) assert(tries < 3 && "nothing can be deleted for ever");
         if (tries > most) most = tries;
         assert(s.next_id > top + 1000);
         finish_work(&s);
@@ -954,6 +961,70 @@ static void part_cornered(void)
     }
     printf("  six pairs out of use and one of the last two worn out: %d changes refused, the photos stay; deleting them all works, at most at attempt %d, and then all healthy pairs are in use\n", refused, most);
     assert(refused > 5 * 16 * 2 * 19);
+}
+
+// Everything is deleted while the pairs that hold the list take nothing. Then a new list can begin in pairs that had been out of use, and the old one stays whole beside it. Once this has been
+// reported as done the old one must never count again, whichever sectors cannot be read one day. And when all of them work again it is done, at the second attempt at the latest. If only one pair
+// is broken for good and keeps the old list, it has to work as well: nobody can prove a list with one pair
+static long looks;
+static void never_again(void)
+{
+    static uint8_t ring[ST_INDEX_BYTES];
+    memcpy(ring, mem, sizeof ring);
+    assert(!st_mount(&t, &FL) && !t.count);
+    const uint8_t bad = t.bad;
+    for (int k = 0; k < 256 + 20; k++) {
+        const uint32_t some = (uint32_t)rand();
+        if (k < 256 && (k & ~bad)) continue;                  // all pairs in use, and any of the others; or just any sectors
+        for (int i = 0; i < ST_INDEX_SECTORS; i++) if (k < 256 ? (k | (uint8_t)~bad) >> i / 2 & 1 : some >> i & 1) memset(mem + i * ST_SECTOR, 0xFF, ST_SECTOR);
+        const st_err_t e = st_mount(&t, &FL);
+        assert((e == ST_ERR_LOST || (!e && !t.count)) && "the photos of before are back");
+        memcpy(mem, ring, sizeof ring);
+        looks++;
+    }
+}
+static void part_behind(void)
+{
+    static const uint8_t USED[] = { 0xD0, 0x0B, 0xA4, 0x90, 0x03, 0xFF };
+    long done = 0, refused = 0, never = 0, cases = 0;
+    for (unsigned u = 0; u < sizeof USED; u++) for (int turn = 0; turn < 4; turn++) {
+        from_the_start();
+        for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+        use_only(USED[u]);
+        for (int k = 0; k < 8 + turn && turn < 3; k++) assert(!st_set_shuffle(&s, !s.shuffle));              // the newest record is in another pair each time, or in all of them
+        assert(s.bad == (uint8_t)~USED[u] && L.n);
+        keep();
+        for (uint32_t set = 1; set < 1u << 16; set++) {
+            int spared = 0, other = 0, kinds = 0, pairs = 0;  // all pairs in use, or all but one, each in one of its sectors or in both. With eight of them the same in all
+            for (int p = 0; p < 8; p++) { const int two = set >> 2 * p & 3, in = USED[u] >> p & 1; other += !in && two; spared += in && !two; pairs += two != 0; if (two) kinds |= 1 << two; }
+            if (other || spared > 1 || (USED[u] == 0xFF && (kinds & (kinds - 1)))) continue;
+            for (int kind = 0; kind < 3; kind++) {
+                back();
+                heal();
+                forget();
+                assert(!st_mount(&s, &FL) && is_list(&s, &L));
+                sim_bad.from = 0; sim_bad.to = ST_INDEX_BYTES; sim_bad.in = 1; sim_bad.times = 0; sim_bad.set = set;
+                if (kind < 2) sim_bad.kind = kind ? BAD_SILENT : BAD_REFUSED;
+                else for (int i = 0; i < ST_INDEX_SECTORS; i++) if (set >> i & 1) sim_worn[i] = WORN_DEAD;                // for good
+                bool ok = false;
+                for (int n = 0; n < 3 && !ok; n++) { ok = deletes_everything(); if (!ok) refused++; }
+                cases++;
+                if (ok) { done++; never_again(); }
+                if (kind == 2) { assert((ok || pairs > 1) && "one pair is broken, and nothing can be deleted for ever"); never += !ok; continue; }
+                sim_bad.kind = BAD_NOT;
+                if (set % 2) forget();
+                assert((deletes_everything() || deletes_everything()) && !s.count);
+                never_again();
+                assert(!st_mount(&s, &FL));
+                work_off(&s);
+                assert(st_settled(&s) && !s.count && !s.to_scrub);
+                never_again();
+            }
+        }
+        sim_bad.set = 0;
+    }
+    printf("  the pairs that hold the list take nothing while everything is deleted, %ld times: reported as done %ld times, as failed %ld times (%ld times for good, with dead sectors). "
+           "Then %ld looks at it with some sectors hidden: never a photo of before\n", cases, done, refused, never, looks);
 }
 
 // A cell in an index sector loses its charge: what is written there can be read back, and some starts later one bit of it is wrong. Once in a while that can happen anywhere
@@ -1719,7 +1790,7 @@ int main(int c, char **v)
 {
     static const part_t P[] = {
         STEPPED(damage, part_damage, STEPS, STEPS), STEPPED(cuts, part_cuts, STEPS, 7), STEPPED(weak, part_weak, STEPS, 7), STEPPED(over, part_over, STEPS, STEPS),
-        PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(cornered, part_cornered), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
+        PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(cornered, part_cornered), PART(behind, part_behind), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
         PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
         PART(asked, part_asked), PART(visible, part_visible), STEPPED(life, part_life, 0, 0) };
     return sim_parts(c, v, P, sizeof P / sizeof *P);
