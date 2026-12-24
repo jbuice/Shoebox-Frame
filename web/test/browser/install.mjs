@@ -177,6 +177,12 @@ T['the only socket is needed for the stick: the frame is unplugged for the savin
   const v = await open([fresh()], { copy }); await v.follow('sure'); for (const f of v.files()) if (stick(f)) writeFileSync(f, ''); const s = await v.follow('second'); has(s, /not complete/, 'the second one is empty'); check(s.text.includes(two), 'it is named'); same(v, 0);
   await v.follow('ready'); check(whole(v, copy) === 2, 'and written anew before Shoebox is installed');
 };
+T['the computer asks whether to replace the copy of another frame: the screen behind that window has the answer'] = async open => {
+  const copy = stockImage({ mac: B }), one = stockImage(), w = await open([fresh(B)], { copy, files: [[nameOf(A, one), one]], fast: 4 }), { saves } = w, [his] = w.files(), at = [];
+  // Whoever has clicked on that file in the window is asked by Windows, and follows the page if it has said anything about it
+  w.saves = async name => { const { id, text } = await w.see(); at.push(id); return /ask whether to replace a file\? Then click No, and choose another/.test(text) ? saves.call(w, name) : his; };
+  await w.follow('sure'); check(at.join() === 'save,second' && readFileSync(his).equals(one) && whole(w, copy) === 2, 'at both places: that file is as it was, and this frame has its two copies');
+};
 T['the file with the copy of another frame is chosen as the place, and replaced'] = async open => {
   const one = stockImage(), two = stockImage({ mac: B }), old = Buffer.from(two); old[0x400000] ^= 1; const w = await open([fresh(B)], { files: [[nameOf(A, one), one], [nameOf(B, old), old]], fast: 4 }), { saves } = w; await w.follow('save'); const [his, earlier] = [nameOf(A, one), nameOf(B, old)].map(n => w.files().find(f => f.endsWith(n)));
   w.saves = async () => his; let s = await w.follow('replaced'); has(s, /copy of another frame.*You have just replaced this file: picpak-original-020000000001-.*gone now.*look for its second copy.*make a new copy.*does not count.*choose another place/, 'the other frame'); check(!readFileSync(his).length, 'and nothing of this frame is put under that name');

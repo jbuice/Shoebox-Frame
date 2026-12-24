@@ -64,8 +64,8 @@ your eyes. Wait until nothing moves any more, and click "The picture stands stil
 
 **6. "First, a copy of the original software".** Click "Read the frame". It takes about 3 minutes. Nothing on the frame is changed by it.
 
-**7. "Save the copy on this computer".** Click "Save the copy…", choose a folder that you will find again, and click *Save*. The page then opens
-the file again and compares all of it with what it has read. Only then does the copy count.
+**7. "Save the copy on this computer".** Click "Save the copy…", choose a folder that you will find again, and click *Save*. Does the computer ask whether to replace a file? Then click *No*, and choose
+another folder: it may be the copy of another frame. The page then opens the file again and compares all of it with what it has read. Only then does the copy count.
 
 **8. "Now a second copy, in another place".** Plug in the USB stick, click "Save the second copy…", and choose the stick. It gets a name of its own, with `-second` at the end.
 Another computer is fine as well, or a cloud folder. But be careful with OneDrive: on many computers the folder *Documents* is in OneDrive already, and then both are the same place.
