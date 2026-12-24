@@ -47,6 +47,8 @@ only the new one counts. So do not tidy up: keep every file whose name begins wi
 **1. Open `install.html`** with a double click. You see "Shoebox for your PICPAK frame". (Do you see "Please open this page in Chrome or Edge"? Then click on
 the file with the right mouse button, choose *Open with*, and then Chrome or Edge.)
 
+![Shoebox for your PICPAK frame](screenshots/install_01_welcome.png)
+
 **2. Click "Put Shoebox on my frame".**
 
 **3. "Connect your frame".** The frame sleeps nearly all the time. In this way it wakes up and waits for the page:
@@ -67,19 +69,27 @@ your eyes. Wait until nothing moves any more, and click "The picture stands stil
 
 **6. "First, a copy of the original software".** Click "Read the frame". It takes about 4 minutes. Nothing on the frame is changed by it.
 
+![First, a copy of the original software](screenshots/install_06_why.png)
+
 **7. "Save the copy on this computer".** Click "Save the copy…", choose a folder that you will find again, and click *Save*. Does the computer ask whether to replace a file? Then click *No*, and choose
 another folder: it may be the copy of another frame. The page then opens the file again and compares all of it with what it has read. Only then does the copy count.
+
+![Save the copy on this computer](screenshots/install_08_save.png)
 
 **8. "Now a second copy, in another place".** Plug in the USB stick, click "Save the second copy…", and choose the stick. It gets a name of its own, with `-second` at the end.
 Has your computer only one USB socket? Then you may unplug the frame for this. Plug it in again within ten minutes: after that it starts by itself, and the page has to read it once more.
 Another computer is fine as well, or a cloud folder. But be careful with OneDrive: on many computers the folder *Documents* is in OneDrive already, and then both are the same place.
 
+![Now a second copy, in another place](screenshots/install_09_second.png)
+
 **9. "Install Shoebox now?"** This is the last question. Up to here your frame is as it was. Click "Install Shoebox", and leave everything plugged in.
 It takes two to three minutes. Then the frame starts, checks itself, and reports to the page.
 
-![Do not unplug the frame](screenshots/install_07_work.png)
+![Install Shoebox now?](screenshots/install_10_sure.png)
 
 **10. "Shoebox is on your frame".** This is not a guess: the frame has said so itself. Its screen flickers for about 20 seconds, and then it shows a greeting. Click "Go on".
+
+![Shoebox is on your frame](screenshots/install_11_installed.png)
 
 **11. "Is this frame for someone else?"** If you keep it, click "Skip this, I keep the frame". If not, look [here](#if-you-are-giving-the-frame-to-someone-else).
 
@@ -90,6 +100,8 @@ It takes two to three minutes. Then the frame starts, checks itself, and reports
 
 While the page reads or writes, it shows a yellow field: "Do not unplug the frame." Then leave the cable where it is, the window open, and the
 computer switched on, with its lid open. It never takes longer than a few minutes, and the page says how long it will still take.
+
+![Do not unplug the frame](screenshots/install_07_work.png)
 
 **And if it happens all the same?** Somebody trips over the cable, the computer goes to sleep, the power fails. Your frame does not break by that, and nothing is lost:
 
@@ -134,6 +146,8 @@ You need the copy that you saved before Shoebox came on the frame. **All photos 
 3. "Your frame has the Shoebox that this page brings" (or the page tells you about a newer one): click "Bring the original software back…".
 4. "Show this page your copy of the original software": click "Choose my copy…". The page checks that it is complete, and that it is the one from this frame.
 5. "Bring the original software back now?" Click "Bring the original software back". It takes about 4 minutes.
+
+   ![Bring the original software back now?](screenshots/install_18_sure_back.png)
 6. "The original software is back": the page has compared the whole memory of the frame with your copy. Unplug the frame, and press its button once. After some
    seconds the picture changes. Only you can see that, because the original software does not talk to the page.
 
@@ -155,6 +169,8 @@ first update. Then the page asks "Put Shoebox on the frame once more, without yo
 ## When something goes wrong
 
 The page says what has happened, whether anything is lost, and what to do next. Nearly always it is enough to follow the big button. Here is the same to look it up.
+
+![The frame went back to the Shoebox that it had](screenshots/install_51_trouble_back.png)
 
 **The page does not find the frame**
 

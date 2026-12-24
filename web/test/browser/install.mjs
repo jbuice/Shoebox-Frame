@@ -5,7 +5,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { at, check, log } from './common.mjs';
 import { SLOTS, SLOT_SIZE } from '../helpers/sim.mjs';
-import { A, B, Unit, begun, dead, fresh, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
+import { A, B, Unit, begun, dead, fresh, gap, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 260)}`);
 /** Somebody who has the frame with Shoebox already, and what the first screens need for that */
@@ -309,14 +309,9 @@ T['the original software, never touched, and one answer about its memory is wron
 T['the very last comparison of going back fails once: the person hears in the end that the original software is back'] = async open => {
   const copy = stockImage(); for (const [make, other] of [[() => withShoebox(copy), { ...OWNER, newest: 'Bring the original' }], [() => dead(copy), {}]]) {
     const f = make(), w = await open([f], { ...mine(copy), fast: 4 }), { command } = f; let wrong = 0;
-    f.command = function (p) { const last = p[1] === 0x13 && p.readUInt32LE(8) === 0x4C000 && p.readUInt32LE(12) === 0x4000 && !wrong && this.flash.b.equals(copy); if (!last) return command.call(this, p); wrong++; const { b } = this.flash; b[0x4C000] ^= 1; try { return command.call(this, p); } finally { b[0x4C000] ^= 1; } };
+    f.command = function (p) { const at = p.length >= 16 ? p.readUInt32LE(8) : 0, last = p[1] === 0x13 && at <= 0x4C000 && at + p.readUInt32LE(12) > 0x4C000 && !wrong && this.flash.b.equals(copy); if (!last) return command.call(this, p); wrong++; const { b } = this.flash; b[0x4C000] ^= 1; try { return command.call(this, p); } finally { b[0x4C000] ^= 1; } };
     has(await w.follow('trouble', { other }), /not written correctly/, 'one wrong answer'); const from = w.path.length, s = await w.follow(['restored', 'original', 'sure'], { other }); check(s.id === 'restored' && !w.path.slice(from).includes('trouble'), `then: ${w.path.slice(from).join(', ')}`); back(f, copy);
   }
-};
-/** On the first `times` screens with such a title, the memory does not answer from there to there. */
-const gap = (w, f, from, to, title, times = 1) => {
-  const { command } = f; let dark = false, n = 0; w.event = s => { dark = title.test(s.title) && n++ < times; };
-  f.command = function (p) { const { b } = this.flash, at = p.length >= 16 ? p.readUInt32LE(8) : 0; if (!dark || ![0x13, 0x0E].includes(p[1]) || at >= to || at + p.readUInt32LE(12) <= from) return command.call(this, p); const was = Buffer.from(b.subarray(from, to)); b.fill(0xFF, from, to); try { return command.call(this, p); } finally { was.copy(b, from); } };
 };
 T['the note on the frame does not answer just when the update needs it: nobody is led into going back'] = async open => {
   const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', photos: 5 }), w = await open([f], { ...mine(copy), fast: 4 }); gap(w, f, 0x4F000, 0x50000, /^Updating/); has(await w.follow('trouble', { other: OWNER }), /does not fit together.*Mostly that is the connection/, 'the page has read this note a minute ago');

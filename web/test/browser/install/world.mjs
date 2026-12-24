@@ -165,6 +165,12 @@ export class World extends Person {
   fine() { check(this.requests.every(u => u.startsWith('file://')), 'no network requests'); check(!this.errors.length, 'no script errors ' + this.errors.join()); for (const f of this.frames) check(!f.harm.length, 'the panel was left in peace ' + f.harm.join()); }
 }
 
+/** On the first `times` screens with such a title, the memory does not answer from there to there. */
+export const gap = (w, f, from, to, title, times = 1) => {
+  const { command } = f, { event } = w; let dark = false, n = 0; w.event = s => { dark = title.test(s.title) && n++ < times; return event?.(s); };
+  f.command = function (p) { const { b } = this.flash, at = p.length >= 16 ? p.readUInt32LE(8) : 0; if (!dark || ![0x13, 0x0E].includes(p[1]) || at >= to || at + p.readUInt32LE(12) <= from) return command.call(this, p); const was = Buffer.from(b.subarray(from, to)); b.fill(0xFF, from, to); try { return command.call(this, p); } finally { was.copy(b, from); } };
+};
+
 /** Run the tests that are named on the command line, or all, each in a world of its own. --list: only print their names, for run.sh. Exit code 2: the browser has failed, not the page. */
 export async function run(tests, passed) {
   if (process.argv[2] === '--list') { console.log(Object.keys(tests).join('\n')); process.exit(0); }
