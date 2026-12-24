@@ -18,7 +18,7 @@ if (!['photos', 'update'].includes(part)) { console.log(HELP); process.exit(2); 
 process.umask(0o077);                                    // copies and pictures of the page show what is on the frame: only this user may read them
 const SIMULATED = !!process.env.PY?.includes('simulated'); if (SIMULATED) log('SIMULATED FRAME, no hardware');
 log('page SHA-256', createHash('sha256').update(readFileSync(process.env.PAGE || at('../../picpak.html'))).digest('hex'), new Date().toISOString());
-const { browser, page, requests, errors } = await openPage(async p => { bridge = await realSerial(p); });
+const { browser, page, requests, errors } = await openPage(async p => { bridge = await realSerial(p); }); await bridge.call('present');      // the simulated frame is compiled first, and that can take longer than a person would wait for the page
 const text = s => page.textContent(s), idle = () => page.waitForFunction(() => !document.querySelector('#gallery').textContent.includes('Being drawn'), null, { timeout: 60000 });
 const connect = async () => { await page.click('#connect'); await page.waitForSelector('#help[open]'); await page.click('#help-go'); await page.waitForFunction(() => /photo/.test(document.querySelector('#status-text').textContent), null, { timeout: 20000 }); log('status:', await text('#status-text')); };
 try {
@@ -28,7 +28,11 @@ try {
     await page.click('nav [data-tab=photos]'); await page.setInputFiles('#files', ['face.png', 'plain.heic', 'turned.jpg'].map(fixture)); await page.waitForFunction(() => document.querySelector('#send').textContent.includes('3 photos') && !document.querySelector('#send').disabled);
     const pic = sel => page.$eval(sel, c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let t = c.width + 'x' + c.height + ':'; for (let i = 0; i < d.length; i += 4) t += String.fromCharCode(d[i] + 256 * (d[i + 1] >> 4) + 4096 * (d[i + 2] >> 4)); return t; });
     const preview = []; for (let i = 1; i <= 3; i++) preview.push(await pic(`#queue .item:nth-child(${i}) canvas`));
-    await page.evaluate(() => { document.querySelector('#send').click(); }); await page.waitForFunction(() => document.querySelectorAll('.state.ok').length === 3, null, { timeout: 20000 }); check(true, 'three photos sent: ' + await text('#notice span'));
+    await page.evaluate(() => { document.querySelector('#send').click(); });
+    // One of the three is an upright one. If the owner has such photos for both sides of the frame, the page asks which side is up: here the first answer does, and only this browser remembers it
+    await page.waitForFunction(() => document.querySelector('#ask[open]') || document.querySelectorAll('.state.ok').length === 3, null, { timeout: 20000 });
+    if (await page.isVisible('#ask[open]')) { const q = await text('#ask h2'); check(q === 'Which side of the frame is up?', 'the page asks: ' + q); await page.click('#ask [value=yes]'); }
+    await page.waitForFunction(() => document.querySelectorAll('.state.ok').length === 3, null, { timeout: 20000 }); check(true, 'three photos sent: ' + await text('#notice span'));
     // a second page start has nothing in memory, so its thumbnails come from the frame's flash
     await page.evaluate(() => { window.__again = true; }); await page.reload(); await page.waitForSelector('body[data-ready]'); await connect(); await page.click('nav [data-tab=frame]');
     await page.waitForFunction(n => document.querySelectorAll('#gallery .item').length === n, before + 3); await page.waitForTimeout(1500);
