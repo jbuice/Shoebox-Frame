@@ -7,7 +7,7 @@ usage: test_interrupted.py [updates|original_0|original_1|broken_PART_N|left_alo
   broken_PART_N       the N-th command of the flash tool fails, before (N:before) or after (N:after) it has done its work: what tests/frame_back.sh advises has to help,
                       whatever state that leaves: the same step once more, and "give-back". PART = updates or original; N = all: one after the other
   left_alone          tests/left_alone.py: a frame that waits in its loader and that nobody asks anything any more"""
-import contextlib, io, json, os, subprocess, sys, tempfile, time, types
+import contextlib, io, json, os, re, subprocess, sys, tempfile, time, types
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, HERE)
 import test_device                                   # nothing that is connected here can be found any more
@@ -31,12 +31,14 @@ class Frame(test_device.Frame):
     def info(self, timeout=3):
         says = json.loads(node("console.log(JSON.stringify(sim.says({ b: readFileSync(a[0]) }) ?? null));", os.environ["SIM_FLASH"]))
         if not says or os.path.exists(os.environ["SIM_FLASH"] + ".held"): raise TimeoutError("our software does not run")
-        self.there(); return dict(super().info(), build=says["build"], partition="ota_%d" % says["slot"], update="confirmed" if says["confirmed"] else "trial", photos=len(self.ph))
+        self.there(); self.lost = says["lost"]; return dict(super().info(), build=says["build"], partition="ota_%d" % says["slot"], update="confirmed" if says["confirmed"] else "trial", photos=len(self.ph))
     def wait_idle(self, *a): return self.info()
     def list(self): self.there(); return super().list()
     def upload(self, b, *a, **k): n = super().upload(b, *a, **k); self.write(n, b); return n
     def delete(self, n): self.write(n, b"\xff" * 0x8000); super().delete(n)
-    def clear(self): [self.delete(x["id"]) for x in self.list()]; super().clear()
+    def clear(self):
+        if self.lost: node("const f = readFileSync(a[0]); sim.writeList(f, 1); writeFileSync(a[0], f);", os.environ["SIM_FLASH"]); self.ph = []
+        [self.delete(x[0]["id"]) for x in self.ph]; super().clear()
 
 class Left(Frame):
     """The same, and when nobody has asked the loader anything for the time that was set in its watchdog, our software starts and knows why"""
@@ -72,6 +74,11 @@ def rehearse(part):
         had = frame.list(), dict(frame.set)
         interrupted.main(["updates", stock]); assert (frame.list(), frame.set) == had, "something of the owner's has changed"
 
+def advice(begins):
+    """what tests/frame_back.sh does after a step that failed: the commands in its line that begins like this"""
+    with open(HERE + "/frame_back.sh") as f: line = next(l for l in f if l.strip().startswith(begins))
+    out = re.findall(r"(interrupted|owner|ppflash)\.(?:py|mjs) (\w+)", line); assert len(out) > 1, line; return out
+
 def broken(part, number, when):
     """as in tests/frame_back.sh: the owner's photos are saved, one command fails, then its advice is followed. False: there is no such command any more"""
     real, count = interrupted.tool, [0]
@@ -91,12 +98,13 @@ def broken(part, number, when):
         finally: interrupted.tool = real
         with open(os.environ["SIM_FLASH"], "rb") as f: flash = f.read()
         held, ph, was = os.path.exists(os.environ["SIM_FLASH"] + ".held"), list(frame.ph), dict(frame.set)
-        interrupted.main(step)                       # "Go on with: tests/frame_back.sh N"
+        go = lambda begins: [{"interrupted": lambda: interrupted.main([what, stock]), "owner": lambda: job(what), "ppflash": lambda: real(what, stock)}[who]() for who, what in advice(begins)]
+        go('[ "$FIRST" -lt 5 ]'); interrupted.main(step)                       # "Go on with: tests/frame_back.sh N"
         with open(os.environ["SIM_FLASH"], "wb") as f: f.write(flash)
         frame.ph, frame.set = ph, was
         if held: open(os.environ["SIM_FLASH"] + ".held", "w").close()
         elif os.path.exists(os.environ["SIM_FLASH"] + ".held"): os.unlink(os.environ["SIM_FLASH"] + ".held")
-        interrupted.main(["ours", stock]); real("update", stock); job("restore")             # "tests/frame_back.sh give-back"
+        go("$PY tests/interrupted.py ours")          # "tests/frame_back.sh give-back"
         assert [x[1] for x in frame.ph] == photos and frame.set == had, "the owner has not got everything back"
         return True
 
