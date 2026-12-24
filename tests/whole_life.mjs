@@ -6,7 +6,7 @@
 //   whole_life.mjs old          the same for a frame that has version 1.3.0, installed by the library of 1.3.0; and at the end both programs are damaged
 //   whole_life.mjs damage       would it be noticed? Each time something else is damaged on the way, and the life has to fail there
 //   whole_life.mjs FROM-TO      lives by chance, one for each number: the owner does something, and in the middle of it the battery is taken out, the cable comes off, or the frame is reset
-// BOARD, APP: the simulated board and the program for the frame. OLD_BOARD, OLD_APP, OLD_SRC: the same of 1.3.0. See whole_life.sh. LOG=1: everything that the frame says.
+// NEW_BOARD, APP: the simulated board and the program for the frame. OLD_BOARD, OLD_APP, OLD_SRC: the same of 1.3.0. See whole_life.sh. LOG=1: everything that the frame says.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -48,7 +48,7 @@ function renamed(app, version) {
   const end = (o + 16) & ~15; b[end - 1] = x; createHash('sha256').update(b.subarray(0, end)).digest().copy(b, end); return b;
 }
 const versionOf = b => validProgram(Buffer.concat([b, Buffer.alloc(96, 0xFF)]))?.version, pack = b => ({ manifest: { version: versionOf(b), app: { file: 'app' } }, files: { app: new Uint8Array(b) } }), before14 = v => /^1\.[0-3]\./.test(v);
-const { BOARD, APP, OLD_BOARD, OLD_APP, OLD_SRC } = process.env, app = readFileSync(APP), OURS = process.env.VERSION, NEXT = OURS.replace(/\d+$/, n => +n + 1), DEAD = NEXT + '-dead';
+const { NEW_BOARD: BOARD, APP, OLD_BOARD, OLD_APP, OLD_SRC } = process.env, app = readFileSync(APP), OURS = process.env.VERSION, NEXT = OURS.replace(/\d+$/, n => +n + 1), DEAD = NEXT + '-dead';
 const PROGRAM = Object.fromEntries([OURS, NEXT, DEAD].map(v => [v, v === versionOf(app) ? app : renamed(app, v)]));
 
 // ---- the frame ----

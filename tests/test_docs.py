@@ -38,6 +38,21 @@ for f in docs:
     for m in re.finditer(r"(?<![\w./*~<-])([\w-]+\.(?:c|h|js|mjs|py|sh|html|css|md|local|rs))\b(?![\w(])", text(f)):
         if m[1] not in names | OTHERS and not any(m[1] in MADE_ for MADE_ in MADE): wrong(f, m, "there is no " + m[1])
 
+# commands: what follows the name of a script, in small letters, has to be something that the script knows
+paths = {}
+for f in files:
+    if re.search(r"\.(py|sh|mjs)$", f): paths.setdefault(f, f); paths.setdefault(os.path.basename(f), f)
+commands = 0
+for f in docs:
+    for m in re.finditer(r"(?ms)^```.*?^```|`[^`\n]+`", text(f)):
+        for n, line in enumerate(m[0].strip("`").split("\n"), text(f)[:m.start()].count("\n") + 1):
+            c = re.match(r" *(?:(?:\w+=\S+|node|python3|bash|\$PY) )*([\w./-]+\.(?:py|sh|mjs))((?: [^\s]+)+)", line)
+            if not c or c[1] not in paths: continue
+            commands += 1; known = text(paths[c[1]])
+            for w in c[2].split():
+                if re.fullmatch(r"(--)?[a-z][a-z0-9-]*", w) and not re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(w), known): wrong(f, n, "%s does not know \"%s\"" % (c[1], w))
+assert commands > 40, commands
+
 # the protocol: numbers, answers and fields as the firmware has them, no more and no less
 P, code, head = "docs/PROTOCOL.md", text("fw/main/commands.c"), text("fw/main/commands.h"); table = lambda title: re.search(r"(?ms)^#+ %s$.*?(?=^#)" % re.escape(title), text(P))[0]
 have = {n: int(x, 16) for n, x in re.findall(r"\bCMD_(\w+) = (0x\w+)", head)}; bench = have.pop("BENCH"); said = {n: int(x, 16) for x, n in re.findall(r"(?m)^\| ([0-9A-F]{2}) \| ([A-Z_]+) \|", table("Commands"))}
@@ -64,4 +79,4 @@ for f in sorted(files):
        and not any(fnmatch.fnmatch(f, p) for p in re.findall(r"[\w/]+\*[\w.*]*", D)): bad.append("docs/DEVELOPER.md: says nothing about " + f)
 
 if bad: sys.exit("\n".join(bad) + "\n%d places" % len(bad))
-print("%d documents, %d pictures, %d commands, %d fields of INFO, %d settings\nPASS docs" % (len(docs), len(pictures), len(re.findall(r"\bCMD_\w+ =", head)), len(rows), len(have)))
+print("%d documents, %d pictures, %d calls of scripts, %d commands, %d fields of INFO, %d settings\nPASS docs" % (len(docs), len(pictures), commands, len(re.findall(r"\bCMD_\w+ =", head)), len(rows), len(have)))
