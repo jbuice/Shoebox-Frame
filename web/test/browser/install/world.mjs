@@ -11,7 +11,7 @@ import { at, check, log, openPage } from '../common.mjs';
 import { SimFrame, installed, plugIn, receipt } from '../../helpers/frame.mjs';
 import { Cut, SLOTS, SLOT_SIZE, buildOf, outcome, program, stockImage, validProgram } from '../../helpers/sim.mjs';
 export const A = '02:00:00:00:00:01', B = '02:00:00:00:00:02', sha = b => createHash('sha256').update(b).digest('hex'), nameOf = (mac, copy) => `picpak-original-${mac.replace(/:/g, '')}-${sha(copy).slice(0, 16)}.bin`;
-export { stockImage };
+export { program, stockImage };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** How long the original software draws after a press, and how long its socket works meanwhile. In reality 19 and some 5 seconds. */
@@ -21,7 +21,7 @@ export class Unit extends SimFrame {
   cable = false; awake = false; until = 0; pressed = 0; harm = []; pace = 1;
   constructor(mac, image, more) {
     super(mac, image, more); this.set = true; const { flash } = this, write = flash.write.bind(flash);
-    flash.write = (at, data) => { try { write(at, data); } catch (e) { if (e instanceof Cut) { flash.left = Infinity; this.cut?.(); } throw e; } };
+    flash.write = (at, data) => { try { write(at, data); if (at <= this.worn && at + data.length > this.worn) flash.b[this.worn] ^= 1; } catch (e) { if (e instanceof Cut) { flash.left = Infinity; this.cut?.(); } throw e; } };
   }
   boot() { super.boot(); if (this.set) this.wakes(); }
   /** The program that starts draws its picture. The original one switches its socket off soon, ours stays awake as long as there is a computer; where nothing starts the chip tries for ever. */
@@ -42,6 +42,8 @@ export class Unit extends SimFrame {
   pull() { this.cable = false; this.job = null; if (this.app && !this.loader) { clearTimeout(this.timer); this.awake = false; this.app.holds = false; this.app.finish(); } this.show?.(); }
   /** The battery is empty. As soon as it gets power again it starts. */
   dies() { this.pull(); clearTimeout(this.timer); this.dark = true; this.loader = this.awake = false; this.until = 0; this.show?.(); }
+  /** noise: one answer of the loader in so many gets lost. worn: what is written there does not stay */
+  handle(b) { const out = super.handle(b); return this.noise && this.loader && out.length > 20 && (this.answers = (this.answers || 0) + 1) % this.noise === 0 ? [] : out; }
   /** Never into the loader while the panel draws. Right after a press of the button there is no other way for the original software; then the panel has to be held in its reset. */
   signals(s) {
     const { loader, drawing } = this; super.signals(s); if (loader || !this.loader) return; clearTimeout(this.timer); const late = Date.now() - this.pressed;
@@ -92,10 +94,10 @@ const look = () => {
 export class World {
   /** frames: Units. fw: what the page brings along, see pageWith(). files: what is on the disk already. copy: the right copy, for the oracle. fast: the page's clock runs so many times faster where it waits */
   /** event(s): something happens as soon as the person sees this screen. -> true: then nothing else is done on it */
-  static async make(frames, { files = [], fw = {}, plain = false, deaf = false, fast = 0, copy } = {}) {
+  static async make(frames, { files = [], fw = {}, plain = false, deaf = false, fast = 0, copy, view } = {}) {
     const w = Object.assign(new World(), { frames, fw, plain, deaf, fast, copy, dir: mkdtempSync(join(os.tmpdir(), 'picpak-world-')), granted: [], path: [], disk: {}, picks: [], dialogs: 0, keep: [] }); for (const d of ['Documents', 'Downloads', 'Stick']) mkdirSync(join(w.dir, d));
     for (const [name, b] of files) w.puts(name, b); for (const f of frames) { if (fast) f.pace = 0.4; w.guard(f, f === frames[0] ? copy : null); if (!f.running) f.worked = false; }
-    process.env.PAGE = pageWith(fw); const o = await openPage(p => w.furnish(p)); Object.assign(w, o); delete process.env.PAGE; return w;
+    process.env.PAGE = pageWith(fw); const o = await openPage(p => w.furnish(p), view && { viewport: view }); Object.assign(w, o); delete process.env.PAGE; return w;
   }
   /** A file, already on the disk. */
   puts(name, b) { const f = join(this.dir, 'Documents', name); writeFileSync(f, b); return f; }

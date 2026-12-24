@@ -3,7 +3,7 @@
 // Where the cable, the power or the page goes in the middle of something: install_cuts.mjs
 import { rmSync } from 'node:fs';
 import { check, log } from './common.mjs';
-import { A, B, Unit, begun, fresh, nameOf, run, stockImage, withShoebox } from './install/world.mjs';
+import { A, B, Unit, begun, fresh, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 260)}`);
 /** Somebody who has the frame with Shoebox already, and what the first screens need for that */
@@ -146,6 +146,28 @@ T['a copy that nothing speaks for: the person decides'] = async open => {
 T['a start program that nobody knows: stopping is recommended'] = async open => {
   const copy = stockImage(), w = await open([fresh()], { copy, fw: { strange: true } }), s = await w.follow('unknown-start'); has(s, /not met before.*Stop here.*recommended/, 'asked'); await w.follow('bye'); check(!w.frame.touched && w.runs() === 'original', 'stopped: nothing was written'); await w.reopens(); await w.follow('ready', { other: { 'unknown-start': 'Go on all the same' } }); check(w.runs().startsWith('shoebox'), 'or gone on');
 };
+
+// ---- what does not get better by trying again ----
+/** Only the recommended button, until the page itself recommends to stop. -> how often it was tried */
+const stops = async (w, other, re, what) => { has(await w.follow('trouble', { other }), re, what); await w.follow('bye', { other }); const n = w.path.filter(p => p === 'trouble').length; check(n > 1 && n < 5, `then leaving it is recommended, after ${n} times`); check(w.runs() !== 'nothing' && !w.frame.loader, 'and the frame works: ' + w.runs()); };
+T['a cable that loses something: tried again, then it ends'] = async open => { const copy = stockImage(), f = begun(copy), w = await open([f], { ...mine(copy), fast: 4 }); await w.follow('begun'); f.noise = 3; await stops(w, {}, /connection to the frame is not good.*another cable/, 'a bad line'); };
+T['a cable that loses something now and then does no harm'] = async open => { const copy = stockImage(), f = begun(copy), w = await open([f], { ...mine(copy), fast: 4 }); await w.follow('begun'); f.noise = 151; await w.follow('ready', { ms: 200000 }); check(w.runs().startsWith('shoebox'), 'installed: ' + w.path.join(', ')); };
+T['memory that does not keep what is written'] = async open => {
+  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], mine(copy)); f.worn = 0x52000; await stops(w, OWNER, /not written correctly.*is still there, and so are your photos/, 'an update'); check(f.app.info.fw === '1.3.0', 'the one from before runs');
+};
+T['a frame that never ends its picture'] = async open => { const copy = stockImage(), f = withShoebox(copy), w = await open([f], { ...mine(copy), fast: 12 }); f.slow = 1e8; await w.follow('trouble', { other: OWNER }); has(await w.see(), /frame is busy.*photo page/, 'said'); await w.follow('bye', { other: OWNER }); check(!f.loader && !f.touched, 'and it is never taken into its loader'); };
+T['a copy that would be no good is not made'] = async open => { const f = fresh(); f.flash.b.writeUInt32LE(1, 0x49018 + (f.flash.b.readUInt32LE(0x4A000) > f.flash.b.readUInt32LE(0x49000) ? 0x1000 : 0)); const w = await open([f]); await stops(w, {}, /cannot make a good copy.*perhaps its original software is just updating itself/, 'the original is in the middle of its own update'); check(!w.files().length, 'and nothing was saved'); };
+T['what the frame says and what is in its memory do not agree'] = async open => { const copy = stockImage(), f = withShoebox(copy), w = await open([f], { ...mine(copy), fast: 4 }); f.says = { build: '0123456ab' }; has(await w.follow('trouble', { other: OWNER }), /does not fit together/, 'said'); await w.follow('restored', { other: OWNER }); back(f, copy); };
+T['begun, and then the original has updated itself twice'] = async open => {
+  const copy = stockImage(), f = begun(copy); f.flash.b.fill(0xFF, 0x50000, 0x350000); program('PicPak', 'V9.9.8', 61000, 21).copy(f.flash.b, 0x50000); program('PicPak', 'V9.9.9', 61000, 22).copy(f.flash.b, 0x1D0000); f.boot(); const w = await open([f], mine(copy)); let s = await w.follow('trouble'); has(s, /has changed/, 'nothing on it is as in the copy');
+  s = await w.follow('trouble', { fresh: true }); has(s, /cannot go on with this frame.*updated itself.*changes nothing.*Leave the frame as it is/, 'and the page says that it cannot help'); await w.follow('bye'); check(!f.touched && w.runs() === 'original', 'it works on as it is');
+};
+
+// ---- other frames than expected ----
+T['a frame with a newer Shoebox than the page has'] = async open => { const copy = stockImage(), f = withShoebox(copy, { fw: '1.5.0' }), w = await open([f], mine(copy)), s = await w.follow('newer', { other: OWNER }); has(s, /1\.5\.0.*only version 1\.4\.0/, 'said'); check(!s.buttons.some(b => /Install|Update/.test(b.text)), 'an older one is not offered'); await w.follow('bye'); check(!f.touched, 'untouched'); };
+T['a frame that cannot read its photos is not updated'] = async open => { const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }); f.after = a => { a.info.store = 'error'; }; const w = await open([f], mine(copy)), s = await w.follow('unwell', { other: OWNER }); has(s, /cannot be updated now.*cannot read its list of photos.*photo page.*says what helps/, 'said'); await w.follow('bye'); check(!f.touched, 'untouched'); };
+T['software that nobody knows'] = async open => { const b = stockImage(); for (const [i, o] of [0x50000, 0x1D0000].entries()) { b.fill(0xFF, o, o + 0x180000); program('SomethingElse', '7', 50000, 30 + i).copy(b, o); } const f = new Unit(A, b), w = await open([f]), s = await w.follow(['unknown', 'original']); if (s.id === 'original') has(await w.follow('trouble'), /cannot make a good copy/, 'no copy of it'); await w.follow('bye'); check(!f.touched, 'untouched: ' + w.path.join(', ')); };
+T['a damaged note next to more of Shoebox'] = async open => { const copy = stockImage(), f = begun(copy); f.flash.b[0x4F000 + 30] ^= 1; f.flash.b.fill(0x11, 0x4C000, 0x4C040); const w = await open([f], mine(copy)), s = await w.follow('no-note'); has(s, /note on this frame is damaged.*put everything back/, 'said'); await w.follow('restored'); back(f, copy); };
 
 // ---- the person stops, or closes the page ----
 T['stopping while the frame waits'] = async open => {
