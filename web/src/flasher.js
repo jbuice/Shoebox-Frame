@@ -206,12 +206,13 @@ export class Flasher {
     return s;
   }); }
 
-  /** Every write goes through here. What is there already is not written again, but the frame has to be the right one for that too. */
+  /** Every write goes through here. What is there already is not written again, but the frame has to be the right one for that too. That something is blank already is not believed: a chip that does not answer for a moment
+   *  reads like that, without any error. So it is erased, once more if need be. Only whole MiB are left out if they read as blank: they only occur when going back, and that compares everything at its end. */
   async write(offset, data, progress = () => {}) {
     if (offset % SECTOR || !data.length || offset + data.length > FLASH_LIMIT || !this.zones.some(([o, n]) => offset >= o && offset + data.length <= o + n)) throw new Error('Internal safety check: write refused.');
     SLOTS.forEach((o, slot) => { if (offset < o + SLOT_SIZE && offset + data.length > o) this.whole[slot] = null; });
     for (let o = 0; o < data.length; o += M) {
-      const part = data.subarray(o, o + M), want = md5(part), at = offset + o, there = await this.sum(at, part.length) === want, mac = await this._ask(() => this.readMac());
+      const part = data.subarray(o, o + M), want = md5(part), at = offset + o, there = (part.length === M || !isBlank(part)) && await this.sum(at, part.length) === want, mac = await this._ask(() => this.readMac());
       if (!this.mac || mac !== this.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.', 'Unplug it, and connect the right one.');
       if (!there) {
         this.changed = true;

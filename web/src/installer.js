@@ -195,7 +195,7 @@ export class Installer extends Flasher {
 
   async _back(image, progress, vouched, dead) {
     const untouched = !dead && (await this.situation()).state === 'original', copy = await this._belongs(image, vouched || untouched), home = copy.slot, same = this.same(image, copy), part = (o, n) => image.subarray(o, o + n), app = part(SLOTS[home], SLOT_SIZE), there = await same(home) ? home : await same(1 - home) ? 1 - home : undefined;
-    if (!vouched && untouched && !await this.equals(image)) throw new Stop('not-now', 'This frame has its original software already, and it has changed since this copy was made.', 'Nothing has to be taken back.');
+    if (untouched) { if (await this.equals(image)) return progress(1, 'check'); if (!vouched) throw new Stop('not-now', 'This frame has its original software already, and it has changed since this copy was made.', 'Nothing has to be taken back.'); }
     const r = this.running; let keep; if (r) try { keep = (await this.proven()).slot; } catch (e) { if (there === undefined && !dead) throw e; }
     if ((keep ??= there) === undefined) {
       const alive = (await this.starts())?.slot; if (!dead && this.whole[alive]?.project === STOCK_PROJECT) throw new Stop('not-now', 'This frame runs another version of its original software than the one in this copy: it has updated itself since.', `Nothing has to be taken back. If you want to install Shoebox again: ${ASK.toLowerCase()}`);
@@ -217,9 +217,9 @@ export class Installer extends Flasher {
       this.zones = [[SLOTS[1 - home], SLOT_SIZE], [OTADATA, 2 * SECTOR]]; await this.write(SLOTS[1 - home], blank(SECTOR)); await this.write(OTADATA, part(OTADATA, 2 * SECTOR));
     }
     this.zones = [[SLOTS[1 - home], SLOT_SIZE], [CFG, CFG_SIZE], [RECEIPT, SECTOR]]; await put(SLOTS[1 - home], part(SLOTS[1 - home], SLOT_SIZE));
-    if (!await this.equals(image, [CFG, CFG + SECTOR, CFG + 2 * SECTOR, RECEIPT])) throw new Stop('write', 'The final check failed.', 'Please go back to the original software once more.');
-    // Our settings and the receipt go last: until here they say what was begun, and with which copy
-    await put(CFG, part(CFG, CFG_SIZE)); await this.write(RECEIPT, part(RECEIPT, SECTOR)); this.running = null; progress(1, 'check');
+    const last = ok => { if (!ok) throw new Stop('write', 'The final check failed.', 'Please go back to the original software once more.'); }; last(await this.equals(image, [CFG, CFG + SECTOR, CFG + 2 * SECTOR, RECEIPT]));
+    // Our settings and the receipt go last: until here they say what was begun, and with which copy. Then they are compared like everything else
+    await put(CFG, part(CFG, CFG_SIZE)); await this.write(RECEIPT, part(RECEIPT, SECTOR)); last(await this.sum(CFG, SLOTS[0] - CFG) === md5(part(CFG, SLOTS[0] - CFG))); this.running = null; progress(1, 'check');
   }
   /** This half has the program that stays: the original, byte for byte; ours that has just spoken; or in a rescue what may still work. Make sure that the loader starts it, by a record that is in order.
    *  If that is not so: first nothing in the other half can start any more. From there on the loader goes to this half whatever the records say, or a cut leaves of them, and if that is still needed they are made new. -> the record */
@@ -234,6 +234,6 @@ export class Installer extends Flasher {
   clearReceipt() { return this._job(async () => {
     const s = await this.situation(); if (!s.fixable) throw new Stop('note', s.receipt ? 'The note on the frame is complete, and it names the copy that belongs to this frame.' : s.receiptDamaged ? 'There is more of Shoebox on this frame than a damaged note, so the note stays.' : 'There is no damaged note on this frame.',
       s.receiptDamaged ? `With your copy ${PAGE}.` : '');
-    this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, blank(SECTOR)); await this.paper();
+    this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, blank(SECTOR)); await this.paper(); if (this.receipt || this.receiptDamaged) throw failed();
   }); }
 }
