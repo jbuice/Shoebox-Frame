@@ -69,7 +69,7 @@ tests/test_*.py, tests/test_judge.sh      the tools and scripts themselves: whic
 - **On old code** a crash or the time limit shows nothing: `tests/old/judge.sh` wants the words of the finding, from `tests/old/earlier.txt` and `tests/old/round4_*.sh`. `tests/reason.py` takes them out of a report of Node.js.
 - **Random tests** print the seed of a life that failed, and the same seed gives the same life. What each of them allows and what it watches is at the top of its file.
 - `SLOWFLASH=1`: the simulated flash chip is as slow as the data sheets of such chips allow at most (0.4 s to erase a sector instead of 35 ms).
-- **Pictures:** `web/test/browser/install/shots.mjs FOLDER [NAME ...]` makes one of every screen of the installer page, `web/test/browser/shots.mjs FOLDER PHOTO ...` those of the photo page. In `docs/` are only the ones that a document shows.
+- **Pictures:** `web/test/browser/install/shots.mjs FOLDER [NAME ...]` makes one of every screen of the installer page, `web/test/browser/shots.mjs FOLDER PHOTO ...` those of the photo page for README.md and USER_GUIDE.md. In `docs/` are only the ones that a document shows.
 
 **Memory.** All scripts that start compilers, simulations or browsers share the limits in `fw/test/limits.sh`: so many at a time as `PICPAK_JOBS` says (8 at most if it says nothing), 3 GB of addresses each, and one build of the firmware at a time on the
 whole computer. On 2026-12-23 some eleven builds with 34 compilers each ran at once, wanted 14 GB, and the session was killed. Programs with the address sanitizer always *reserve* about 20 TB of addresses, which is not memory; they have the
