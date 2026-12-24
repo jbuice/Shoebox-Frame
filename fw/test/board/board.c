@@ -210,7 +210,6 @@ uint32_t esp_get_free_heap_size(void) { return 100000; }
 #define MADE_UP_MAC "\x02\x00\x00\x00\x00\x01"          // no real frame can have this address
 esp_err_t esp_efuse_mac_get_default(uint8_t *mac) { memcpy(mac, MADE_UP_MAC, 6); return ESP_OK; }
 uint32_t esp_random(void) { return (uint32_t)rand() << 16 ^ (uint32_t)rand(); }
-const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { FW_VERSION, "picpak_family" }; return &d; }
 const char *esp_err_to_name(esp_err_t e) { static char t[16]; snprintf(t, sizeof t, "error 0x%x", (unsigned)e); return t; }
 
 static vprintf_like_t log_to;
@@ -319,6 +318,7 @@ static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
 static uint64_t fl_from, fl_to;
 static void fl_command(uint64_t us)
 {
+    if (loading) { burn(us); return; }          // the loader has no tasks
     if (W->now >= fl_to + 1000) fl_from = W->now;
     else if (W->now >= fl_from + 20000) { vTaskDelay(1); fl_from = W->now; }
     work(us);
@@ -397,6 +397,7 @@ uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *b, uint32_t n) { return c
 #ifdef BOARD_LOADER
 #include BOARD_LOADER                  // a real one: tests/whole_life.sh
 #else
+const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { FW_VERSION, "picpak_family" }; return &d; }
 int esp_app_get_elf_sha256(char *dst, size_t size) { snprintf(dst, size, "%s", "0123456789abcdef"); return (int)strlen(dst); }
 static const esp_partition_t *half(int h)
 {
@@ -726,7 +727,11 @@ static void one_start(void)
     W->last.on = false;
     if (slept && W->stub) W->stub();
     srand((unsigned)(W->now / 1000) + 7);
-    loading = true; pass(W->now + (slept ? 30000 : 300000)); loading = false;        // loader and system start
+    loading = true; pass(W->now + (slept ? 30000 : 300000));        // loader and system start
+#ifdef BOARD_LOADER
+    if (!loader()) end_of_start(END_OTHER);
+#endif
+    loading = false;
     start_t *s = &W->start[W->starts]; memset(s, 0, sizeof *s);
     s->at = W->boot; s->reason = (uint8_t)W->reason; s->by_button = slept && !(W->causes & BIT(ESP_SLEEP_WAKEUP_TIMER));
     if (W->verbose) printf("%12.3f  ** start %d, reason %d%s\n", W->now / 1e6, W->starts, W->reason, slept ? s->by_button ? " (button)" : " (timer)" : "");
@@ -765,7 +770,7 @@ static void world_copy(world_t *to, const world_t *from)
 void world_keep(int slots) { if (!kept) kept = malloc(sizeof *kept); kept_slots = slots; world_copy(kept, W); }
 void world_back(void) { world_copy(W, kept); }
 
-static void power_on(void)
+void power_on(void)
 {
     for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
     W->power = W->now; W->clock = 0; W->reason = ESP_RST_POWERON;
@@ -810,6 +815,7 @@ void run(uint64_t until)
         case END_WATCHDOG: W->reason = ESP_RST_TASK_WDT; break;
         case END_LIMIT: limit_reached(); break;
         case END_RESET: W->reason = ESP_RST_USB; break;
+        case END_OTHER: return;
         case END_GO_BACK: W->now = until; return;             // the version before is back: not this story's any more
         case END_CUT: power_on(); break;
         case END_DIP: W->reason = ESP_RST_BROWNOUT; if (W->dip == 2) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); break;

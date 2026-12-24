@@ -5,9 +5,9 @@
 #include "../formats.h"
 
 enum { NOTHING, COMPUTER, HUB, CHARGER };                             // at the other end of the cable; HUB: a hub or computer that never talks to the frame
-enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, END_GO_BACK, END_STORY, END_DIP, END_LIMIT };     // DIP: the supply has broken down for a moment
-                                                                      // (brown-out). LIMIT: the watchdog that runs on the slow clock and needs nothing of the program
-#define END_NAMES { "?", "sleep", "restart", "crash", "watchdog", "power cut", "reset", "goes back", "end", "brown-out", "the last watchdog" }
+enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, END_GO_BACK, END_STORY, END_DIP, END_LIMIT, END_OTHER };     // DIP: the supply has broken down for a moment
+                                                                      // (brown-out). LIMIT: the watchdog that runs on the slow clock and needs nothing of the program. OTHER: loader.h
+#define END_NAMES { "?", "sleep", "restart", "crash", "watchdog", "power cut", "reset", "goes back", "end", "brown-out", "the last watchdog", "another program" }
 
 typedef struct {                       // one waking period: from a start to the end of it
     uint64_t at, awake, light, panel;  // when; microseconds awake, of it in light sleep, with the panel's high voltage on
@@ -81,8 +81,8 @@ typedef struct {
     int64_t clock;                     // system clock minus time since power on
     struct { bool on, stands, whole; uint32_t ticks; uint64_t at; } last;      // the last watchdog: stands: not while the chip sleeps; whole: it resets the part that never sleeps, too
     bool sensing;                      // the motion sensor is running, as the original software may have left it
-    int half;                          // the program runs from this half of the flash
-    bool real;                         // the loader's part is real: loader.h
+    int half;                          // the program runs from this half of the flash. -1: nothing starts (only with loader.h)
+    bool chosen;                       // loader.h: the loader has chosen a program that this one here cannot play. The next one goes on from there
     int ota;                           // state of the running version in the loader's records; PENDING_VERIFY = on trial: a second start is one too many
     bool no_records;                   // the loader's records cannot be read
     int step;                          // for the computer's part of a story: survives restarts of the frame
@@ -116,6 +116,7 @@ void world_new(void);                  // a frame with our software, confirmed, 
 void install_first(void);
 bool install_update(uint32_t records, uint32_t photos, uint32_t erasing, const uint8_t *settings);
 void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what);
+void power_on(void);                   // the battery is put in: nothing is left but the flash and what is on the screen
 void run(uint64_t until);              // may be continued only if the frame sleeps then: what a running program knows is lost at the end
 void run_until_asleep(uint64_t from, uint64_t until);      // until it sleeps at or after the first time; W->sleeping is false if it does not before the second
 void world_keep(int slots);            // remember this moment, with so many photo slots, ...
