@@ -29,16 +29,16 @@ export function table(rows) {
 }
 export const STOCK_TABLE = table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 6, 0x350000, 0x1CB0000]]);
 export function record(seq, state) { return Buffer.concat([u32(seq), Buffer.alloc(20, 0xFF), u32(state), u32(idfcrc(u32(seq)))]); }
-/** Settings area with the frame's own address under phy/cal_mac, like the original. */
+/** Settings area with the frame's own address under phy/cal_mac, like the original writes it when its radio is on for the first time. mac: null = it has never been. */
 export function nvs(mac) {
   const page = Buffer.alloc(S, 0xFF); u32(0xFFFFFFFE).copy(page); u32(0).copy(page, 4); page[8] = 0xFE; u32(idfcrc(page.subarray(4, 28))).copy(page, 28);
   const entry = (i, ns, type, span, chunk, key, data) => { const e = Buffer.alloc(32); e.set([ns, type, span, chunk]); e.write(key, 8); data.copy(e, 24); u32(idfcrc(Buffer.concat([e.subarray(0, 4), e.subarray(8)]))).copy(e, 4); e.copy(page, 64 + 32 * i); for (let k = i; k < i + span; k++) page[32 + (k >> 2)] &= ~(1 << 2 * (k & 3)); };
-  const m = Buffer.from(mac.replace(/:/g, ''), 'hex'), pad = Buffer.alloc(8, 0xFF);
+  const pad = Buffer.alloc(8, 0xFF); if (!mac) { pad[0] = 1; entry(0, 0, 1, 1, 0xFF, 'picpak', pad); return Buffer.concat([page, Buffer.alloc(0x3F000, 0xFF)]); } const m = Buffer.from(mac.replace(/:/g, ''), 'hex');
   pad[0] = 4; entry(0, 0, 1, 1, 0xFF, 'phy', pad);
   entry(1, 4, 0x42, 2, 0, 'cal_mac', Buffer.concat([Buffer.from([6, 0, 0xFF, 0xFF]), u32(idfcrc(m))])); m.copy(page, 64 + 64);
   return Buffer.concat([page, Buffer.alloc(0x3F000, 0xFF)]);
 }
-/** 16 MiB of made-up original software. `active`: which half it runs from. `other`: is there one in the other half too, or its version. */
+/** 16 MiB of made-up original software. `active`: which half it runs from. `other`: is there one in the other half too, or its version. mac: null = it has never written down whose it is. */
 export function stockImage({ mac = MAC, active = 0, other = true, size = 60000 } = {}) {
   const f = Buffer.alloc(LIMIT, 0xFF); program('', '', 16000, 7).copy(f); STOCK_TABLE.copy(f, 0x8000); nvs(mac).copy(f, 0x9000);
   const seq = 3 - active; record(seq, 2).copy(f, 0x49000 + ((seq + 1) % 2) * S); if (other) record(seq - 1, 2).copy(f, 0x49000 + (seq % 2) * S);
@@ -158,9 +158,11 @@ const ours = p => p.project === 'picpak_family', onTrial = (f, p) => ours(p) && 
 /** A version on trial: does it keep itself? Older ones ask nothing of the installer. 1.4 needs its note, and everything at least as new as that says. */
 export function keeps(f, p, mac = MAC) {
   if (p.version.includes(DEAD)) return false; if (release(p.version) < 1004) return true; const n = noteOf(f, p.slot, mac), now = settingsOf(f); if (!n) return false;
-  if (n.kind === 1) return now?.photos === 1 && now.gen >= n.gen;
-  return listOf(f) >= n.records && n.records > 0 && (n.witness === 255 ? now?.gen >= n.gen : crc32(sector(f, n.witness)) === n.sum && !sector(f, n.witness).every(v => v === 0xFF) && sector(f, n.witness).readUInt32LE(0) !== 0x54534150);
+  if (n.kind === 1) return now?.gen >= n.gen && (now.photos === 1 || listOf(f) > 0);
+  return listOf(f) >= n.records && n.records > 0 && (now?.gen >= n.gen || witnessed(f, n));
 }
+/** Nothing has been saved since the update from an older format: the sector with the old values is still what the note says. */
+const witnessed = (f, n) => n.witness !== 255 && crc32(sector(f, n.witness)) === n.sum && !sector(f, n.witness).every(v => v === 0xFF) && sector(f, n.witness).readUInt32LE(0) !== 0x54534150;
 const give_up = (f, p) => { const r = [0, 1].map(s => look(f, s)).find(r => r.slot === p.slot && r.sum); if (r) mark(f, r.s, 3); };
 /** The frame starts, and runs until something stays: like outcome(), but for good. What a program of ours does as soon as it is confirmed is done: its settings in its own format, its first list. -> the program, or null */
 export function run(flash, mac = MAC) {
@@ -170,7 +172,7 @@ export function run(flash, mac = MAC) {
     const trial = onTrial(f, p); if (trial && !keeps(f, p, mac)) { give_up(f, p); continue; }
     const n = trial && noteOf(f, p.slot, mac); p.confirm();
     if (release(p.version) >= 1004 && trial) {
-      const now = n.kind === 1 ? { gen: 1, photos: 1, settings: USUAL } : n.witness === 255 ? settingsOf(f) : { gen: 1, photos: 2, settings: n.settings }; if (now.photos === 1) { writeList(f, 1); now.photos = 2; now.gen++; }
+      const now = witnessed(f, n) ? { gen: 1, photos: 2, settings: n.settings } : settingsOf(f); if (now.photos === 1) { writeList(f, 1); now.photos = 2; now.gen++; }
       for (let i = 0; i < 3; i++) settingsRecord(now.gen, now.photos, now.settings).copy(f, CFG + i * S);
     } else if (trial && !listOf(f)) { writeList(f, 1); oldRecord(1, USUAL, p).copy(f, CFG); f.fill(0xFF, CFG + S, CFG + 3 * S); }
     return p;

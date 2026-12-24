@@ -25,14 +25,15 @@ export async function hold(client, { seconds = 30, ms = 100000, busy = () => {} 
     await wait(drawing);
   }
   if (!client.first.safe_mode) await client.drop();      // an upload whose end never came
-  for (let quiet = 0; ;) { const i = await client.info(); if (i.busy || i.pending) { quiet = 0; await wait(drawing); } else if (++quiet === 2) return evidence(i, client, Date.now() + 4000); }
+  // An answer that took long is an old one: somebody may have pressed the button of the frame since
+  for (let quiet = 0; ;) { const asked = Date.now(), i = await client.info(); if (i.busy || i.pending || Date.now() - asked > 500) { quiet = 0; await wait(drawing); } else if (++quiet === 2) return evidence(i, client, asked + 4000); }
 }
 /** Lets go of a frame that was held, and does not mind if that does not work: it ends by itself. */
 export async function release(client) { try { if (client.version >= HOLDS) await client.loader(0); } catch { /* it ends by itself */ } }
 
-/** What a frame says after an installation or an update. want: what these have returned. 'ok': the new program works and stays. 'trial': it has not decided yet. 'back': it did not prove itself, and the program from
+/** What a frame says after an installation or an update. want: what these have returned; without it any program of ours will do. 'ok': the new program works and stays. 'trial': it has not decided yet. 'back': it did not prove itself, and the program from
  *  before runs again. 'safe': it has crashed several times. */
-export const became = (i, want) => (i.safe_mode ? 'safe' : +i.partition.slice(-1) !== want.slot || i.build !== want.build ? 'back' : i.update === 'confirmed' ? 'ok' : 'trial');
+export const became = (i, want) => (i.safe_mode ? 'safe' : want && (+i.partition.slice(-1) !== want.slot || i.build !== want.build) ? 'back' : i.update === 'confirmed' ? 'ok' : 'trial');
 /** Waits for the frame after a job. ports: async () => the ports that may be opened. mac: the frame, any other one is let go. -> { how: see became(), or 'silent': it has said nothing; link, client, info }. Unless how is
  *  'silent' the connection is open, and belongs to the caller. */
 export async function comesBack(ports, { mac, want, ms = 60000 }) {
