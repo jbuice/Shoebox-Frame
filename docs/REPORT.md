@@ -252,4 +252,4 @@ project should not be given away with a frame: `NEEDS_JT.md`, item 8.
 
 ## Repository
 Commits were made as `avery <avery@local>`, the identity `chain.sh` uses. Your own `backup_stock.sh`, `backups/` and `ref/` are not tracked.
-Your two screen photos are: remove them before publishing the repository, since they show your room.
+Your two screen photos are, and they show your room. They are also in what was pushed to GitHub on 2026-12-23, up to `6ecf7a8`: `NEEDS_JT.md`, item 8. Page and program there are those of 1.2.0; nothing has been pushed since.

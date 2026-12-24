@@ -1,6 +1,7 @@
 # Things only J.T. can do or see
 
 Please write the answer under each item. None of it stops the work; items 1 to 4 and 6 need your eyes or your hands.
+**Please look at item 8 first:** two photos that show your room are in the repository on GitHub.
 
 ## 0. The test frame is back, tested, and yours again
 You plugged it in at 19:44 UTC on 2026-12-23. All tests of version 1.3.0 have run on it since (`REPORT.md`, "What was tested on the real frame"). Before them your photos and settings were saved, after them put back.
@@ -70,8 +71,11 @@ itself when a new program does not work. On this computer: `head -c 32768 COPY.b
 
 ## 8. What to give away, and what not
 - The family needs one file: **`web/picpak.html`** (and `docs/USER_GUIDE.md` or a print of it). It contains the program for the frame and all licences.
-- **Not** the project folder or its repository: `docs/jt_photo_*.jpg` show your room, `docs/evidence/` has the address and the running times of your test frame, `backups/`, `owner-photos-first/` and `owner-photos-raw/` contain
-  what was on it. Before publishing the repository anywhere, take these out, also from its history.
+- **Not** the project folder: `backups/`, `owner-photos-first/` and `owner-photos-raw/` contain what was on your frame. These three have never been in the repository.
+- **The repository is on GitHub already.** It was pushed there on 2026-12-23 (remote `github`, the last time at 16:17 UTC, up to commit `6ecf7a8`). In it are `docs/jt_photo_bars.jpg` and `docs/jt_photo_welcome.jpg`, which show
+  your room, and in `docs/evidence/` the address and the running times of your test frame. Whether other people can see it there I do not know: I have not looked. Please check that it is private. If it is public and you do not want
+  that, make it private first; then these files can be taken out, also from its history. What is there is the state of that moment: the page and the program of 1.2.0, and the first part of the work on 1.3.0. Nothing has
+  been pushed from this computer since.
 - `backups/` can be read by every user account of this computer that can open your home folder; at the moment that is none besides yours. If you want it to stay that way whatever happens to the
   home folder: `chmod 700 ~/workspace/projects/picpak/backups`. The files themselves stay as they are.
 
