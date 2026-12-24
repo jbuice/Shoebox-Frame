@@ -218,6 +218,41 @@ static void bit(int part)
     SAID("  %d single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: %d confirmed, %d went back)\n", places, kept_, back);
 }
 
+// The battery is taken out while the one bit is being written that puts new settings into force. From then on this cell may read differently each time (part 1: until something is written
+// there once more). The first start after it decides which settings count, and all others have to find the same: also when nothing is saved any more
+static void saves_and_looks(void)
+{
+    uint64_t *cut = (uint64_t *)W->own;
+    if (W->now < ALONE) { load(); return; }
+    if (!cut[1]) { cut[1] = W->now; if (cut[0]) W->cut_at = W->now + cut[0]; if (!ask(0x50, "name=New", 8)) W->step = 1002; }
+    for (int i = 0; i < 2; i++, pause_us(7 * SEC)) {
+        const int now = !shows("\"settings_ok\":true") ? 0 : shows("\"name\":\"New\"") ? 1002 : 1001;
+        if (now && W->step < 1000) W->step = now;
+        EXPECT(!now || W->step == now, "a saving was cut off %u us after the request, and later the settings change by themselves: \"%s\" is in force again", (unsigned)cut[0], now == 1002 ? "New" : "Old");
+    }
+}
+static void undecided(int part)
+{
+    begin(2, "interval=0\nname=Old"); computer = saves_and_looks; uint64_t *cut = (uint64_t *)W->own; int n = 0, taken = 0;
+    for (uint64_t t = HOUR; t < 7 * HOUR; t += HOUR) { plug(t, t + 40 * SEC, COMPUTER); press(t + 2 * SEC, 200000); }
+    run(HOUR - SEC); sound(); world_keep(4); run(HOUR + 60 * SEC); sound(); EXPECT(W->step == 1002 && W->decided > cut[1], "not saved"); const uint64_t from = W->decided - cut[1];
+    for (uint64_t at = from; at < from + 700; at += 8, n++) { world_back(); W->firm = part; W->noise += (uint32_t)at * 7919; cut[0] = at; run(7 * HOUR); sound(); EXPECT(W->step > 1000, "the frame did not answer"); taken += W->step == 1002; }
+    SAID("  the power fails at %d moments while new settings are being put into force: the new ones %d times, the old ones %d times, and that holds\n", n, taken, n - taken);
+}
+// One cell of the settings stays 0 for good: in the sector that is in force, or in one that is blank. Then this sector never gets blank any more. It must not be erased at every wake-up
+static void stuckbit(int part)
+{
+    begin(3, "interval=3600"); run(2 * HOUR); sound(); uint8_t *p = W->flash + CFG_OFFSET; long before = 0, after = 0;
+    while (part ? rd32(p) != UINT32_MAX : rd32(p) != 0xFFFFFFFE) p += 4096;
+    uint32_t i = 4000, bit = 0; if (!part) { while (p[i] == 0xFF || !p[i]) i--; while (!(p[i] >> bit & 1)) bit++; }       // one that is still 1, there is no way back
+    W->flip = (uint32_t)(p + i - W->flash) * 8 + bit; W->flip_at = W->now; W->flip_stays = true;
+    for (uint32_t o = CFG_OFFSET; o < CFG_OFFSET + CFG_SIZE; o += 4096) before += W->wear[o / 4096];
+    and_look(7 * DAY); run(7 * DAY + HOUR); sound(); looked();
+    for (uint32_t o = CFG_OFFSET; o < CFG_OFFSET + CFG_SIZE; o += 4096) after += W->wear[o / 4096];
+    SAID("  a cell of the settings stays 0, in %s: %ld erasures in a week at a new picture every hour\n", part ? "a blank sector" : "the sector in force", after - before);
+    EXPECT(after - before <= 6, "the settings are erased %ld times in a week, although nobody changes them", after - before);
+}
+
 // Somebody presses again while the first picture is still being drawn (the screen takes 18 s, so everybody does). What the button did during light sleep
 // must not be taken for one long press: that would bring up the info page, or go back.
 static void impatient(int part)
@@ -767,7 +802,7 @@ static void update(int part)
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "dip", dip, 3 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 32 },
     { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "days", days, 7 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "joins", joins, 7 }, { "dead", dead, 3 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
-    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "late", late, 5 }, { "doubt", doubt, 24 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
+    { "lost", lost, 1 }, { "bit", bit, 8 }, { "stuckbit", stuckbit, 2 }, { "undecided", undecided, 2 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "late", late, 5 }, { "doubt", doubt, 24 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
 #define MOST 250
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.
