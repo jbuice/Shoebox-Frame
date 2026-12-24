@@ -10,15 +10,22 @@ export const A = '02:00:00:00:00:01', B = '02:00:00:00:00:02', bin = (name, buff
 /** A frame with our software and so many photos; without flash, so its loader does not work. info: what it says about itself, see FakeApp. */
 export const frameOf = (mac, info, photos = 0) => { const app = new FakeApp(mac, info); for (let i = 1; i <= photos; i++) app.addPhoto(i); return new SimFrame(mac, null, { app }); };
 
+/** Every time that the reset line of this frame is pulled: did it draw then (busy), or was it in its loader (loader)? Its program is not asked, and does not know of it. */
+export const resets = f => { const real = f.signals.bind(f), l = [], on = () => f.lines.rts && !f.lines.dtr; f.signals = s => { const was = on(), { loader } = f, busy = !loader && !!f.app?.info.busy; real(s); if (on() && !was) l.push({ at: Date.now(), loader, busy }); }; return l; };
+
+/** The page's clock runs so many times as fast. What it waits for less than 100 ms is not made shorter. */
+export const fastClock = (page, k) => page.addInitScript(k => {
+  const later = setTimeout, every = setInterval, now = Date.now.bind(Date), t0 = now(), ms = n => (n > 100 ? Math.max(100, n / k) : n); window.setTimeout = (f, n, ...a) => later(f, ms(n), ...a); window.setInterval = (f, n, ...a) => every(f, ms(n), ...a); Date.now = () => t0 + (now() - t0) * k;
+}, k);
 /** The page brings along a small simulated program of this version, instead of the real one. */
 const bringing = version => html => {
   const app = program('picpak_family', version, 40000, 9), manifest = { name: 'simulated', version, chip: 'esp32c3', app: { file: 'picpak_family.bin', sha256: createHash('sha256').update(app).digest('hex'), size: app.length, build: app.subarray(176, 208).toString('hex').slice(0, 9) } };
   const put = (id, s) => { const re = new RegExp(`(id="${id}">)[^<]*`); check(re.test(html), 'the page has its data ' + id); html = html.replace(re, (_, a) => a + s); }; put('fw-manifest', JSON.stringify(manifest)); put('fw-app', app.toString('base64')); return html;
 };
-/** Open the page with these frames. granted: frames that the browser may use without asking. present: those that are plugged in. brings: the page has a program of this version. Whatever else is given goes to kit.init, before the page is there.
+/** Open the page with these frames. granted: frames that the browser may use without asking. present: those that are plugged in. brings: the page has a program of this version. fast: see fastClock. Whatever else is given goes to kit.init, before the page is there.
  *  kit: { file, init(page, more), helpers(t) }: which page, and what its own tests need beside what is here. */
-async function setup(frames, { granted, present, brings, ...more } = {}, kit = {}) {
-  let ctl; const o = await openPage(async p => { ctl = await plugIn(p, frames, { granted, present }); await kit.init?.(p, more); }, { file: kit.file, edit: brings && bringing(brings) });
+async function setup(frames, { granted, present, brings, fast, ...more } = {}, kit = {}) {
+  let ctl; const o = await openPage(async p => { ctl = await plugIn(p, frames, { granted, present }); if (fast) await fastClock(p, fast); await kit.init?.(p, more); }, { file: kit.file, edit: brings && bringing(brings) });
   /** The message on top, "" while there is none: what stands in a hidden bar is an old one. */
   const { page } = o, text = s => page.textContent(s), notice = async () => (await page.isVisible('#notice') ? text('#notice span') : ''), tab = name => page.click(`nav [data-tab=${name}]`);
   const wait = (f, a, t = 60000) => page.waitForFunction(f, a, { timeout: t }), busy = () => wait(() => document.querySelector('#sw-progress').hidden);
@@ -42,7 +49,7 @@ async function setup(frames, { granted, present, brings, ...more } = {}, kit = {
   /** The cards in the list: { name, ok (marked as sent), bad, text }. */
   const cards = () => page.$$eval('#queue .item', l => l.map(e => { const s = e.querySelector('.state'); return { name: e.querySelector('.name').textContent, ok: s?.classList.contains('ok') || false, bad: s?.classList.contains('bad') || false, text: s?.textContent ?? '' }; }));
   /** The message on top as soon as it fits, or else whatever is there after that time. */
-  const message = async (re, ms = 6000) => { await wait(s => { const n = document.querySelector('#notice'); return !n.hidden && new RegExp(s).test(n.textContent); }, re.source, ms).catch(() => {}); return notice(); };
+  const message = async (re, ms = 6000) => { await wait(([s, f]) => { const n = document.querySelector('#notice'); return !n.hidden && new RegExp(s, f).test(n.querySelector('span').textContent); }, [re.source, re.flags], ms).catch(() => {}); return notice(); };
   const isBad = () => page.$eval('#notice', n => !n.hidden && n.classList.contains('bad'));
   const t = { ...o, ctl, text, notice, left, wait, busy, choose, tab, yes, connected, connect, close, quiet, add, cards, message, isBad };
   return Object.assign(t, kit.helpers?.(t));
