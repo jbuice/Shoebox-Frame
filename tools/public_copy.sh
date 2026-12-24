@@ -10,11 +10,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 IN=(README.md LICENSE THIRD_PARTY.md .gitignore .nojekyll 'licenses/*.txt'
-    docs/{DESIGN,DEVELOPER,INSTALL,PROTOCOL,RELEASE,RESTORE,USER_GUIDE}.md 'docs/images/*.png' 'docs/screenshots/*.png' docs/evidence/README.md docs/evidence/fix4/{MANIFEST.json,MANIFEST.md,'*.txt'}
+    docs/{DESIGN,DEVELOPER,INSTALL,PROTOCOL,RELEASE,RESTORE,USER_GUIDE}.md 'docs/images/*.png' 'docs/screenshots/*.png' docs/evidence/README.md docs/evidence/fix4/{MANIFEST.json,MANIFEST.md,'*.txt'} docs/evidence/measured/{README.md,'*.txt'}
     fw/{build.sh,idf.sh,check_no_radio.py,CMakeLists.txt,libraries.txt,partitions.csv,sdkconfig.defaults,version.txt} fw/main/{'*.c','*.h',CMakeLists.txt}
     fw/prebuilt/{SHA256SUMS,manifest.json,link-audit.json,picpak_family.bin} 'fw/test/**/*.'{c,h,py,sh} fw/test/{formats,old_settings}.txt
     web/{build.mjs,picpak.html,install.html,package.json,package-lock.json} web/assets/{heic.wasm,yunet.bin} web/heic-wasm/{Cargo.toml,Cargo.lock,rust-toolchain.toml,build.sh,'src/*.rs'}
-    'web/src/*.'{js,html,css} 'web/test/**/*.'{mjs,c,py,sh} 'web/test/fixtures/*' 'web/tools/*.py' 'tests/**/*.'{py,sh,mjs} tests/old/earlier.txt 'tools/*.'{py,sh,mjs})
+    'web/src/*.'{js,html,css} 'web/test/**/*.'{mjs,c,py,sh} 'web/test/fixtures/*' 'web/tools/*.py' 'tests/**/*.'{py,sh,mjs} tests/old/earlier.txt
+    tests/measure/sleep_watchdog/{CMakeLists.txt,sdkconfig.defaults,main/CMakeLists.txt,main/probe.c} 'tools/*.'{py,sh,mjs})
 OUT=(); [ ! -f tools/not_public.txt ] || mapfile -t OUT < <(sed -n 's/^!//; /^[^#]/p' tools/not_public.txt)
 KNOWN=--known-frame; [ "${1:-}" != --no-test-frame ] || { KNOWN=; shift; }
 [ $# = 1 ] && [[ $1 != -* ]] || { sed -n '3,10s/^# \{0,1\}//p' "$0"; exit 1; }

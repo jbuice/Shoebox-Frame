@@ -129,6 +129,9 @@ tools/catch.sh                                     waits for the frame and holds
   `git archive v1.3.0` into a folder of its own, a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Not tried on a frame.)
 - `fw/build-bench/` and `fw/build-bad/` are only for the test frame. A bench program says `bench: true` in INFO, and the pages show that.
 
+**Measured, not tested:** what the design depends on and no data sheet says clearly enough was measured on this frame, once, with the programs in `tests/measure/`: `panel_in_loader.mjs` (the panel while the chip is in its loader) and `sleep_watchdog.py` (the
+watchdog while it sleeps). They write nothing to the flash. The logs, and what depends on each: [evidence/measured](evidence/measured/README.md).
+
 ## Hardware
 ESP32-C3 rev 0.4, 32 MB flash chip of which only the lower 16 MiB is usable (the upper half mirrors it), 400×300 BWRY panel. Pins are in `fw/main/board.h`. All of this was seen on one frame:
 - **No USB power detection.** Deep-sleep wake-up works only on GPIO0–5. GPIO2 is the button and battery divider, 3 and 4 the SPI bus, 5 the motion sensor. GPIO0 and GPIO1 were probed with USB connected: both simply follow the chip's own pull-up and

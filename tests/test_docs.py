@@ -7,7 +7,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__))); os.chdir(RO
 files = set(f for f in subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], check=True, capture_output=True, text=True).stdout.split("\n") if os.path.exists(f) and f)
 names = {os.path.basename(f) for f in files}; text = lambda f: open(f, encoding="utf-8").read()
 private = [l.strip().lstrip("!") for l in text("tools/not_public.txt").split("\n") if l and l[0] != "#"] if os.path.exists("tools/not_public.txt") else []
-docs = sorted(f for f in files if re.fullmatch(r"README\.md|docs/[^/]+\.md|docs/evidence/README\.md", f) and not any(fnmatch.fnmatch(f, p) for p in private))
+docs = sorted(f for f in files if re.fullmatch(r"README\.md|docs/[^/]+\.md|docs/evidence/(\w+/)?README\.md", f) and not any(fnmatch.fnmatch(f, p) for p in private))
 MADE = ("docs/evidence/fix4/MANIFEST.md", "docs/evidence/fix4/MANIFEST.json")                              # by tools/evidence.py, from the logs, when all tests have run
 def wrong(f, at, what): bad.append("%s:%s: %s" % (f, at if isinstance(at, int) else text(f)[:at.start()].count("\n") + 1, what))
 
@@ -60,7 +60,7 @@ if have != said or len(have) < 5: bad.append("%s: other settings than fw/main/se
 # DEVELOPER.md knows every part
 D = text("docs/DEVELOPER.md")
 for f in sorted(files):
-    if re.fullmatch(r"fw/main/\w+\.c|web/src/\w+\.(js|html|css)|(tests|tools)/[\w-]+\.(py|sh|mjs|txt)|fw/\w+\.(sh|py)|fw/test/board/\w+\.sh", f) and not re.search(r"(?<![\w-])%s" % re.escape(os.path.basename(f)), D) \
+    if re.fullmatch(r"fw/main/\w+\.c|web/src/\w+\.(js|html|css)|(tests|tests/measure|tools)/[\w-]+\.(py|sh|mjs|txt)|fw/\w+\.(sh|py)|fw/test/board/\w+\.sh", f) and not re.search(r"(?<![\w-])%s" % re.escape(os.path.basename(f)), D) \
        and not any(fnmatch.fnmatch(f, p) for p in re.findall(r"[\w/]+\*[\w.*]*", D)): bad.append("docs/DEVELOPER.md: says nothing about " + f)
 
 if bad: sys.exit("\n".join(bad) + "\n%d places" % len(bad))
