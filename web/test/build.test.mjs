@@ -5,7 +5,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -58,3 +58,24 @@ test('the photo page contains nothing of the installer, and the installer nothin
 });
 
 test('nothing big has got into the pages', () => { for (const [k, most] of [[0, 1700], [1, 1000]]) { const kb = Buffer.byteLength(both[k]) / 1024; assert.ok(kb < most, `${NAMES[k]} has ${kb.toFixed(0)} KB`); } });
+
+// ---- docs/INSTALL.md. The steps in it are compared with what a person sees, in this order, in browser/install.mjs ----
+const src = f => readFileSync(ROOT + 'web/src/' + f, 'utf8'), flat = s => s.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(), bare = s => s.replace(/[.,:]$/, '');
+/** Everything that a page can say, in whole pieces: titles, buttons, sentences. */
+const pieces = (html, ...js) => {
+  const all = new Set(), add = t => { for (const s of [t, ...t.split(/(?<=[.?!:])\s+/)]) all.add(bare(flat(s))); };
+  for (const tag of ['h2', 'button', 'a', 'b', 'p', 'li', 'summary', 'span']) for (const [, t] of src(html).matchAll(new RegExp(`<${tag}\\b[^>]*>([^]*?)</${tag}>`, 'g'))) add(t);
+  for (const f of js) for (const [, a, b] of src(f).matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) add(a ?? b); return all;
+};
+const guide = readFileSync(ROOT + 'docs/INSTALL.md', 'utf8'), quoted = t => [...t.replace(/```[^]*?```|`[^`\n]*`/g, ' ').replace(/\s+/g, ' ').matchAll(/"([^"]+)"/g)].map(m => bare(m[1]));
+test('every title, button and message that INSTALL.md names is in the page, word for word', () => {
+  const ours = pieces('install.html', 'install.js'), photos = pieces('index.html', 'ui.js', 'health.js'), is = (all, q) => all.has(q) || (q.endsWith(' …') && [...all].some(p => p.startsWith(q.slice(0, -1)))); let n = 0;
+  for (const part of guide.split(/\n(?=\s*(?:- |\d+\. |\||\*\*\d)|\n)/)) for (const q of quoted(part)) { n++; assert.ok(is(ours, q) || (/photo page/i.test(part) && is(photos, q)), `"${q}" is not on the page`); }
+  assert.ok(n > 80, `only ${n} names found`); assert.ok(!is(ours, 'Find my') && !is(ours, 'Find the frame') && !is(ours, 'This page cannot find …'), 'a wrong name is noticed');
+});
+test('INSTALL.md knows every trouble that the page can show, and its links lead somewhere', () => {
+  const named = new Set(quoted(guide)), list = src('install.js').match(/const TROUBLE = \{([^]*?)\n\};/)[1], titles = [...list.matchAll(/^\s+'?[\w-]+'?: \['([^']+)'/gm)].map(m => m[1]); assert.ok(titles.length >= 18, `${titles.length} troubles`);
+  assert.deepEqual(titles.filter(t => !named.has(t)), []);
+  const anchors = new Set([...guide.matchAll(/^#+ (.*)$/gm)].map(m => m[1].toLowerCase().replace(/[^\w -]/g, '').replace(/ /g, '-')));
+  for (const [, to] of guide.matchAll(/\]\(([^)]+)\)/g)) if (to.startsWith('#')) assert.ok(anchors.has(to.slice(1)), to); else if (!to.includes('releases/latest')) assert.ok(existsSync(ROOT + 'docs/' + to), to);
+});
