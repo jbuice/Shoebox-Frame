@@ -201,7 +201,7 @@ What is easy to break:
 and timer are corrected. After that it was wrong by 0.05 to 0.24 % in our measurements (`tests/device.py drift`), which is one to four minutes a day. Why it is not less is not known.
 
 **Wear.** A change of the list erases 2 of its 16 sectors, a picture change makes two such changes (`test_round wear` counts them). For a change every hour over ten years that makes 21,900 erasures for each of these sectors, without uploads, deletions, other changes
-and sectors that are out of use. A change of the settings erases two of their three sectors, never one of them twice. These are calculations. How much the chip of a frame endures nobody has measured.
+and sectors that are out of use. A change of the settings erases each of their three sectors once (`test_settings wear`). These are calculations. How much the chip of a frame endures nobody has measured.
 
 **No WiFi or Bluetooth code is linked.** `fw/check_no_radio.py` reads the linker's map and the symbols in the ELF file itself. It passes only if exactly the libraries in `libraries.txt` are linked (a list reviewed by hand; a new one stops the build), and no symbol or
 reference has a radio or network name. The program for the frame is compared with the ELF file byte by byte, and the map has to be complete: it ends with the name `zzzz_end_of_the_map`, which `main.c` defines for this purpose only, because the linker sorts the names.

@@ -7,7 +7,7 @@ Clients: `web/src/protocol.js` and `approach.js` (both pages), `tools/picpak.py`
 (framing) and `fw/main/commands.c`.
 
 **Times** in this document are what the program is written to do ("every 15 minutes"), or what was measured on one frame ("about 19 s"). None of them is a guarantee: a frame that is busy, restarts, has a low
-battery or a slow memory needs longer. **Stored, saved, recorded** mean: written to the flash, the list of photos twice, the settings into two of their three places, and read back from there. Nothing less is answered with status 0.
+battery or a slow memory needs longer. **Stored, saved, recorded** mean: written to the flash, the list of photos twice, the settings into at least two of their three places, and read back from there. Nothing less is answered with status 0.
 
 ## Framing
 ```
@@ -26,7 +26,7 @@ after an error, a short English text follows.
 | 4 | frame is full: no place is free, and none is left that could be erased | | 9 | other protocol version |
 | | | | 10 | "cannot say": the photo memory cannot be read, its list is lost, or it is not certain yet what the next start will find there (nothing is listed and nothing changed then); or UPLOAD_END cannot tell whether a photo is there |
 
-**After status 6 look before you go on** (LIST, INFO). It says "not confirmed", and never "nothing has changed": the list of photos is written twice, the settings into two of their three places, and what was written before the
+**After status 6 look before you go on** (LIST, INFO). It says "not confirmed", and never "nothing has changed": the list of photos is written twice, the settings three times, and what was written before the
 failure may count at the next start. The frame itself reads the settings again then, and INFO shows what is in force: the old ones, the new ones, or that they are not known. The same goes for a command without an answer. After every other error
 nothing has changed; only UPLOAD_END with status 10 says that it cannot tell.
 
@@ -151,6 +151,8 @@ The clock runs on in deep sleep, by an oscillator inside the chip. On one frame 
 
 The settings are stored in flash and survive restarts, empty batteries and updates. There are three copies, and two that agree are needed. With fewer the settings are **not known**: `settings_ok` is `false`, INFO leaves them out, none
 of them can be changed one by one, nothing is planned anew by them (a change that was planned stays planned), and the frame goes on looking. Only SETTINGS_RESET makes new ones, with the usual values.
+If one of the three places does not answer or takes nothing, that may pass, and the two others are all there is. So a change is answered with status 6 then, and the settings stay as they were, until the frame has slept and woken up four times
+and it is still the same place. From then on two places are enough. A restart begins that count anew.
 
 ### INFO
 | Field | Meaning |
