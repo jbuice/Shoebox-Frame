@@ -2,7 +2,7 @@
 // Third review, S2, S7, S8. No damage, no power cut, no worn sector, and no two of them together may bring a deleted photo back, erase one that is there, use an
 // id twice or go on erasing for ever. A plan of operations, and at each of its steps everything that can go wrong; the outcome is compared with what a store that
 // nothing happened to says, with a list of its own, and with the raw bytes. Fourth review, Q1: nor may a list be inferred from not finding one, or an older one take the
-// place of the newest. test_store3 PART [FROM TO] | life SEED EVENTS
+// place of the newest. test_store3 [PART [FROM TO]] | life SEED EVENTS
 #include "simflash.h"
 
 static store_t s, t, ref;
@@ -1530,10 +1530,10 @@ static void life_start(void)                                  // and what the li
     life_after = L;
     if (s.next_id > top + 1) top = s.next_id - 1;
 }
-static void part_life(unsigned seed, int events)
+static void part_life(int seed, int events)
 {
     from_the_start();
-    srand(seed);
+    srand((unsigned)seed);
     uint32_t spoiled = 0;                                     // the generation that has got only one good copy
     int worn_pairs = 0, worn_slots = 0;
     uint32_t first_number = 1;
@@ -1615,35 +1615,16 @@ static void part_life(unsigned seed, int events)
             N.losses++;
         }
     }
-    printf("  seed %u: %ld changes, %ld power cuts, %ld errors, %ld times one copy of the list damaged, %ld index sectors worn out, %ld starts, %ld times the list lost: what was done is done, and nothing else\n",
+    printf("  seed %d: %ld changes, %ld power cuts, %ld errors, %ld times one copy of the list damaged, %ld index sectors worn out, %ld starts, %ld times the list lost: what was done is done, and nothing else\n",
            seed, N.steps, N.cuts, N.errors, N.damages, N.worn, N.starts, N.losses);
 }
 
 int main(int c, char **v)
 {
-    setvbuf(stdout, NULL, _IOLBF, 0);
-    const char *p = c > 1 ? v[1] : "";
-    int from = c > 3 ? atoi(v[2]) : 0, to = c > 3 ? atoi(v[3]) : STEPS;
-    if (!*p || !strcmp(p, "damage")) part_damage(from, to);
-    if (!*p || !strcmp(p, "cuts")) part_cuts(from, to);
-    if (!*p || !strcmp(p, "weak")) part_weak(from, to);
-    if (!*p || !strcmp(p, "old")) part_old();
-    if (!*p || !strcmp(p, "new")) part_new();
-    if (!*p || !strcmp(p, "over")) part_over(from, to);
-    if (!*p || !strcmp(p, "worn")) part_worn();
-    if (!*p || !strcmp(p, "dead")) part_dead();
-    if (!*p || !strcmp(p, "drift")) part_drift();
-    if (!*p || !strcmp(p, "aged")) part_aged();
-    if (!*p || !strcmp(p, "late")) part_late();
-    if (!*p || !strcmp(p, "proof")) part_proof();
-    if (!*p || !strcmp(p, "left")) part_left();
-    if (!*p || !strcmp(p, "short")) part_short();
-    if (!*p || !strcmp(p, "doubt")) part_doubt();
-    if (!*p || !strcmp(p, "begun")) { part_begun(); blank_but_refused(); }
-    if (!*p || !strcmp(p, "moment")) part_moment();
-    if (!*p || !strcmp(p, "refuse")) part_refuse();
-    if (!*p || !strcmp(p, "asked")) part_asked();
-    if (!*p || !strcmp(p, "visible")) part_visible();
-    if (!strcmp(p, "life")) part_life((unsigned)from, to);
-    puts("store, third review ok");
+    static const part_t P[] = {
+        STEPPED(damage, part_damage, STEPS, STEPS), STEPPED(cuts, part_cuts, STEPS, 7), STEPPED(weak, part_weak, STEPS, 7), STEPPED(over, part_over, STEPS, STEPS),
+        PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
+        PART(left, part_left), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
+        PART(asked, part_asked), PART(visible, part_visible), STEPPED(life, part_life, 0, 0) };
+    return sim_parts(c, v, P, sizeof P / sizeof *P);
 }

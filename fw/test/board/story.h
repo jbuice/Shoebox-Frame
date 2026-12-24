@@ -132,6 +132,7 @@ static inline int tell(int n, char **v, const story_t *s, int stories)
     static struct { pid_t p; int story, status; FILE *out; } J[MOST];
     int bad = 0, first = 1, jobs = getenv("PICPAK_JOBS") ? atoi(getenv("PICPAK_JOBS")) : 4, running = 0, count = 0; bool old = false;
     for (; first < n && v[first][0] == '-'; first++) { verbose |= !strcmp(v[first], "-v"); old |= !strcmp(v[first], "-old"); }
+    for (int k = first, i; k < n; k++) { for (i = 0; i < stories && strcmp(v[k], s[i].name); i++) { } if (i == stories) { printf("no such story: %s\n", v[k]); return 2; } }
     for (int i = 0; i < stories; i++) {
         bool on = first == n;
         for (int k = first; k < n; k++) on |= !strcmp(v[k], s[i].name);
