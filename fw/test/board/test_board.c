@@ -379,6 +379,31 @@ static void daily(int k)
     for (int d = 0; d < 12; d++) EXPECT(days[d] == 1 || (abs(CLOCKS[k].wrong) > 10000 && d == 3), "%d pictures on day %d (slow clock %+d ppm, wrong by %d s until a computer comes at %u s on day 3)", days[d], d, CLOCKS[k].ppm, CLOCKS[k].wrong, (unsigned)CLOCKS[k].comes);
     SAID("  daily at 08:00, slow clock %+5d ppm, clock wrong by %+6d s until %02u:%02u on day 3: one picture on each of 12 days\n", CLOCKS[k].ppm, CLOCKS[k].wrong, (unsigned)CLOCKS[k].comes / 3600, (unsigned)CLOCKS[k].comes / 60 % 60);
 }
+// More for "daily": the battery was empty and is charged without a computer, so the time is unknown until one comes; the settings cannot be read when it comes; the frame stays at a computer
+// for days, where the clock of the plan and the one that shows the time run apart. One change for each day from the first visit on, and from the day after it on at the chosen time
+#define AT(d, h, m) ((d) * DAY + (h) * HOUR + (m) * 60 * SEC)
+static struct { const char *what; int at; uint64_t charged, comes, stays, unread_from, unread_to; int ppm; } const DAYS[] = {
+    { "charged at 07:00, a computer comes two days later at 07:30", 8, AT(1, 7, 0), AT(3, 7, 30), 60 * SEC, 0, 0, 0 },
+    { "charged at 07:00, a computer comes two days later at 06:30", 8, AT(1, 7, 0), AT(3, 6, 30), 60 * SEC, 0, 0, 0 },
+    { "charged at 07:00, a computer comes at 07:30", 8, AT(1, 7, 0), AT(1, 7, 30), 60 * SEC, 0, 0, 0 },
+    { "a computer comes at 19:30, the settings cannot be read before 21:00", 20, 0, AT(2, 19, 30), 60 * SEC, AT(2, 19, 0), AT(2, 21, 0), 0 },
+    { "charged at 07:00, a computer comes the next day at 19:30, and the settings cannot be read before 19:31", 20, AT(1, 7, 0), AT(2, 19, 30), 120 * SEC, AT(2, 19, 0), AT(2, 19, 31), 0 },
+    { "five days at a computer, the clock of the plan is fast", 8, 0, AT(1, 9, 0), 5 * DAY, 0, 0, 5800 },
+    { "five days at a computer, the clock of the plan is slow", 8, 0, AT(1, 9, 0), 5 * DAY, 0, 0, -5800 } };
+static void tells_the_time(void) { uint8_t c[12] = { 0 }; wr32(c, (uint32_t)(MIDNIGHT + W->now / SEC)); EXPECT(!ask(0x51, c, 12), "TIME refused"); if (W->now < ALONE) load(); }
+static void days(int k)
+{
+    const uint64_t comes = DAYS[k].comes, leaves = comes + DAYS[k].stays; const int first = (int)(comes / DAY);
+    begin(6, ""); snprintf(settings, sizeof settings, "interval=86400\ndaily_at=%d", DAYS[k].at * 60); computer = tells_the_time; plug(comes, leaves, COMPUTER); press(comes + 2 * SEC, 200000);
+    W->cut_at = DAYS[k].charged; W->cfg_from = DAYS[k].unread_from; W->cfg_to = DAYS[k].unread_to; W->ppm = DAYS[k].ppm; W->slow_from = comes + 120 * SEC; W->slow_to = leaves; W->slow = 50;
+    run(10 * DAY); sound();
+    for (int d = first; d < 10; d++) {
+        const uint64_t at = AT(d, DAYS[k].at, 0);
+        EXPECT(pictures(d * DAY, (d + 1) * DAY) == 1, "%s: %d pictures on day %d", DAYS[k].what, pictures(d * DAY, (d + 1) * DAY), d);
+        EXPECT(d == first || pictures(at, at + 40 * SEC) == 1, "%s: the picture of day %d does not come at %02d:00", DAYS[k].what, d, DAYS[k].at);
+    }
+    SAID("  daily at %02d:00; %s: one picture a day\n", DAYS[k].at, DAYS[k].what);
+}
 // A confirmed version crashes once, and right after that one bit of the loader's record reads wrong, also once. To go back is only right for a version on trial
 static void misread(int bit_)
 {
@@ -715,10 +740,10 @@ static void update(int part)
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "dip", dip, 3 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 32 },
-    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "joins", joins, 7 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
+    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "days", days, 7 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "joins", joins, 7 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
     { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "late", late, 5 }, { "doubt", doubt, 24 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
-#define MOST 200
+#define MOST 250
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.
 int main(int n, char **v)
 {

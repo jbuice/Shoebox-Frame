@@ -118,6 +118,8 @@ int32_t app_next_change_s(void)
 // or a restart does not move the next automatic change.
 void app_plan_change(plan_why_t why)
 {
+    // The settings cannot be read just now, and the plan was made with them: the usual ones that are in use meanwhile would only spoil it
+    if (why == PLAN_CLOCK && !settings_loaded() && !P.guessed) return;
     const uint64_t now = sleep_now_us();
     if (why != PLAN_CLOCK) P.made_us = why == PLAN_NEXT ? (int64_t)now : 0;
     P.guessed = !settings_loaded();
@@ -380,7 +382,7 @@ void app_main(void)
     bool may_wait = sleep_computer_likely(), seen = false, by_button = false, pressed = s_wake == WAKE_BUTTON;
     bool connect_press = s_wake == WAKE_BUTTON && may_wait;        // "plug in, press once" is meant for the computer
     uint32_t wait_from = 0, last_host = 0, press_ms = 0, looked = 0, last_press = 0;
-    uint32_t tried = up_ms(), marked = tried - 5001;
+    uint32_t tried = up_ms(), marked = tried - 5001, planned_at = tried;
     int presses = 0, not_held = may_wait ? 0 : 2;
 
     for (;;) {
@@ -420,6 +422,9 @@ void app_main(void)
             by_button = true;
         }
 
+        // "Daily", and a computer keeps the frame awake for hours or days: the clock of the plan and the one that shows the time do not run at the same speed. The plan
+        // follows the second one, every minute. (Not if it is for the day after tomorrow: next_change would have to find that out anew)
+        if (P.day && up_ms() - planned_at > 60000 && settings_loaded() && app_next_change_s() < DAILY_S) { planned_at = up_ms(); app_plan_change(PLAN_CLOCK); }
         if (P.due_us && sleep_now_us() >= P.due_us) { P.planned = true; app_plan_change(PLAN_NEXT); }
 
         // The records, and what may be done with them
@@ -427,7 +432,7 @@ void app_main(void)
         if (!settings_loaded() && up_ms() - tried > 5000) {
             tried = up_ms();
             settings_retry();
-            if (settings_loaded() && (P.guessed || !P.due_us != !g_settings.interval_s)) app_plan_change(PLAN_NEW);
+            if (settings_loaded()) app_plan_change(P.guessed || !P.due_us != !g_settings.interval_s ? PLAN_NEW : PLAN_CLOCK);     // CLOCK: a computer may have set it meanwhile
         }
         health.store = store_works();
         health.settings = settings_loaded();
