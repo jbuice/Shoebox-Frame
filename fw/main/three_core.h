@@ -40,7 +40,9 @@ typedef struct {
 } three_t;
 
 bool three_read(three_t *t);          // reads everything anew and changes nothing. true: there is a record in force
-bool three_safe(const three_t *t);    // the record in force may be told: whatever is lost or comes to light later, it stays, or nobody knows it. No other one takes its place
+// May the record in force be told? Yes, if whatever is lost or comes to light later, it stays, or nobody knows it, and no other one takes its place. tried: it could not be put right.
+// Then one doubt no longer counts: that a sector in which there is nothing like a copy might only seem so
+bool three_safe(const three_t *t, bool tried);
 bool three_right(const three_t *t);   // nothing has to be put right: two copies of the record in force, and the third one is good, too
 
 // All of these read everything again at the end: whatever has happened, `now` is what a restart would find.

@@ -432,7 +432,11 @@ static void frame_of_old(int w, int s, int spare, int third)               // wh
 }
 static bool untouched(int s) { return !memcmp(chip[s], before[s], 4096); }
 static char at_what[100];
-static void at_trial(void) { printf("  witness %d, spare %d: %s\n", W, S, at_what); }
+static void at_trial(void)
+{
+    printf("  witness %d, spare %d: %s\n", W, S, at_what);
+    for (int s = 0; s < 3; s++) { uint32_t w[4]; memcpy(w, chip[s], 16); printf("  sector %d: %08x %08x %u, %s\n", s, w[0], w[1], w[2], good(chip[s]) ? "good" : "no copy"); }
+}
 static void after_trial(bool kept)                 // whatever has happened: what is there now?
 {
     calm(); weaks = 0;
@@ -501,9 +505,219 @@ static void years(void)
     }
 }
 
+// ---- formats: the examples in formats.txt, the bytes of formats.h, and what the firmware reads and writes are the same ----
+static void at_nothing(void) { }
+static const char *keep_text(char to[64], const char *v) { snprintf(to, 64, "%s", v); return to; }
+static void example(bool note, fmt_note_t *n, fmt_record_t *r, const fmt_settings_t *s, const uint8_t want[164], const char *title)
+{
+    uint8_t sector[4096], c[144];
+    n->settings = r->settings = *s;
+    if (note) format_note(sector, n); else format_settings(sector, r);
+    if (memcmp(sector, want, 164)) broken("formats.h makes other bytes of: %s", title);
+    for (int i = 164; i < 4096; i++) if (sector[i] != 0xFF) broken("the rest of the sector is not blank: %s", title);
+    settings_t t = { .interval_s = s->interval, .shuffle = (uint8_t)s->shuffle, .battery_mark = (uint8_t)s->battery_mark, .daily_min = (uint16_t)s->daily_at,
+                     .local = { .offset_min = (int16_t)s->zone, .offset_after_min = (int16_t)s->change[0].zone, .change_at = s->change[0].at } };
+    for (int i = 0; i < 7; i++) t.local.more[i] = (tz_change_t){ .at = s->change[i + 1].at, .offset_min = (int16_t)s->change[i + 1].zone };
+    snprintf(t.name, sizeof t.name, "%s", s->name);
+    calm(); weaks = 0; forget(POWER_ON);
+    if (note) {
+        memcpy(mac, n->mac, 6); snprintf(build, sizeof build, "%s", n->build);
+        memcpy(chip[NOTE], sector, 4096);
+        const note_t *g = note_get();
+        if (!g || g->kind != n->kind || g->records != n->records || g->photos != n->photos || g->erasing != n->erasing || g->spare != n->spare || g->witness != n->witness ||
+            g->witness_crc != n->witness_crc || g->settings_gen != n->settings_gen || memcmp(&g->settings, &t, sizeof t)) broken("the firmware reads something else in: %s", title);
+        return;
+    }
+    // what the firmware reads there, and what it writes itself when it has to say the same: a sector that is worthless gets the same bytes
+    told = (view_t){ .s = t, .photos = (uint8_t)r->photos, .crashes = (uint8_t)r->crashes }; asks = 0;
+    note_of(chip[NOTE], 1, 255, 255, 0, 1, &t);
+    for (int i = 0; i < 3; i++) memcpy(chip[i], sector, 4096);
+    memset(chip[1], 0, 200);
+    settings_init(); settings_allow(true);
+    if (!tell() || settings_generation() != r->generation) broken("the firmware does not know what is in: %s", title);
+    if (memcmp(chip[1], sector, 4096)) broken("the firmware writes other bytes for: %s", title);
+    content_of(c, &told); copy_of(sector, r->generation, c);
+    if (memcmp(chip[1], sector, 4096)) broken("this test makes other bytes of: %s", title);
+}
+static void formats(void)
+{
+    FILE *f = fopen("formats.txt", "r");
+    char l[1024], name[64], text[2][64], title[200] = "";
+    fmt_settings_t s = { 0 }; fmt_note_t n = { 0 }; fmt_record_t r = { 0 };
+    uint8_t want[164];
+    int have = 0, seen = 0;
+    bool note = false;
+    where = at_nothing;
+    assert(f);
+    while (fgets(l, sizeof l, f)) {
+        l[strcspn(l, "\n")] = 0;
+        char *v = strchr(l, ' ');
+        if (v) *v++ = 0; else v = l + strlen(l);
+        const uint32_t u = (uint32_t)strtoul(v, NULL, 10);
+        if (!strcmp(l, "note") || !strcmp(l, "settings")) { note = l[0] == 'n'; have = 0; snprintf(title, sizeof title, "%s", v); memset(&s, 0, sizeof s); memset(&n, 0, sizeof n); memset(&r, 0, sizeof r); }
+#define KEY(k, set) if (!strcmp(l, #k)) { set; }
+        KEY(generation, r.generation = u) KEY(interval, s.interval = u) KEY(shuffle, s.shuffle = (int)u) KEY(battery_mark, s.battery_mark = (int)u) KEY(name, s.name = keep_text(name, v)) KEY(daily_at, s.daily_at = (int)u)
+        KEY(zone, char *e; s.zone = (int)strtol(v, &e, 10); for (int i = 0; *e; i++) { s.change[i].at = (uint32_t)strtoul(e, &e, 10); s.change[i].zone = (int)strtol(e, &e, 10); })
+        KEY(photos, r.photos = (int)u; n.photos = u) KEY(crashes, r.crashes = (int)u) KEY(app, r.app = keep_text(text[0], v)) KEY(kind, n.kind = (int)u) KEY(build, n.build = keep_text(text[1], v))
+        KEY(mac, for (int i = 0; i < 6; i++) n.mac[i] = (uint8_t)strtoul(v + 3 * i, NULL, 16)) KEY(records, n.records = u) KEY(erasing, n.erasing = u) KEY(spare, n.spare = (int)u)
+        KEY(witness, n.witness = (int)u) KEY(witness_crc, n.witness_crc = (uint32_t)strtoul(v, NULL, 16)) KEY(settings_gen, n.settings_gen = u)
+        if (strcmp(l, "bytes")) continue;
+        for (; *v; v += 2) { const char hex[3] = { v[0], v[1], 0 }; assert(have < 164); want[have++] = (uint8_t)strtoul(hex, NULL, 16); }
+        if (have == 164) { example(note, &n, &r, &s, want, title); seen++; }
+    }
+    fclose(f);
+    if (seen < 5) broken("only %d examples", seen);
+}
+
+// ---- bits: every pair of wrong bits in a copy, and in the note ----
+static void bits(void)
+{
+    uint8_t c[144], one[4096], note[4096];
+    const view_t v = number(3);
+    where = at_nothing;
+    content_of(c, &v);
+    copy_of(one, 5, c);
+    note_of(note, 1, 255, 255, 0, 1, &v.s);
+    for (int a = 0; a < 164 * 8; a++) for (int b = a; b < 164 * 8; b++) {          // a == b: a single one
+        uint8_t x[164];
+        memcpy(x, one, 164);
+        x[a / 8] ^= (uint8_t)(1 << a % 8);
+        if (b != a) x[b / 8] ^= (uint8_t)(1 << b % 8);
+        // This copy and another one of the same: it must not count, or somebody would take it for the newest one. Next to two good ones it changes nothing
+        const int step3 = (a * 31 + b) % 3;
+        for (int others = 1; others < 3; others++) {
+            calm(); weaks = 0;
+            if (others == 2 && (a * 7 + b) % 5) break;                             // (that takes longer: the odd one is written anew)
+            for (int s = 0; s < 3; s++) memcpy(chip[s], one, 4096);
+            memcpy(chip[step3], x, 164);
+            if (others == 1) memset(chip[(step3 + 1) % 3], 0xFF, 4096);
+            memcpy(chip[NOTE], note, 4096);
+            told = v; asks = 0;
+            forget(POWER_ON);
+            settings_init(); settings_allow(true);
+            if (tell() != (others == 2)) broken("bits %d and %d are wrong: %s", a, b, others == 2 ? "the settings are not known, with two good copies" : "the copy still counts");
+        }
+        // The same two bits in the note
+        memcpy(x, note, 164);
+        x[a / 8] ^= (uint8_t)(1 << a % 8);
+        if (b != a) x[b / 8] ^= (uint8_t)(1 << b % 8);
+        memcpy(chip[NOTE], x, 164);
+        if (note_get()) broken("bits %d and %d are wrong, and the note still counts", a, b);
+        memcpy(chip[NOTE], note, 164);
+    }
+    // All three copies have the same two wrong bits, at least one of them in what stands before the content: then nobody knows the settings
+    for (int a = 0; a < 16 * 8; a++) for (int b = a; b < 164 * 8; b++) {
+        calm(); weaks = 0; forget(POWER_ON);
+        for (int s = 0; s < 3; s++) { memcpy(chip[s], one, 4096); chip[s][a / 8] ^= (uint8_t)(1 << a % 8); if (b != a) chip[s][b / 8] ^= (uint8_t)(1 << b % 8); }
+        told = v; asks = 0;
+        settings_init(); settings_allow(true);
+        if (tell()) broken("bits %d and %d are wrong in all three copies, and something is in force", a, b);
+    }
+}
+
+// ---- note: a version on trial without its own note, or with one that does not fit, goes back and has touched nothing. Later the note is no longer needed ----
+static void frame_with(int kind, int spare, int witness, uint32_t gen, int other)       // other: 1 = the note of another frame, 2 = of another program, 3 = of one whose build begins like ours
+{
+    char ours[17];
+    uint8_t my_mac[6];
+    memcpy(ours, build, sizeof ours); memcpy(my_mac, mac, 6);
+    if (other == 1) mac[5] ^= 1;
+    if (other == 2) build[8] ^= 1;
+    if (other == 3) strcat(build, "e");
+    note_of(chip[NOTE], kind, spare, witness, witness < 3 ? crc32_update(0, chip[witness], 4096) : 0, gen, &told.s);
+    memcpy(build, ours, sizeof ours); memcpy(mac, my_mac, 6);
+    memcpy(before, chip, sizeof chip);
+}
+static void goes_back(const char *why_not)
+{
+    snprintf(at_what, sizeof at_what, "%s", why_not);
+    if (start(RESTARTS) || end != WENT_BACK) broken("it is kept");
+    if (memcmp(before, chip, sizeof chip)) broken("it has written something");
+}
+static void present(int photos, uint32_t gen)      // three copies as an installer or 1.4 has left them, and a new version on trial
+{
+    uint8_t c[144];
+    frame_of_old(1, 2, 0, 0);
+    told = number(1); told.photos = (uint8_t)photos;
+    content_of(c, &told);
+    for (int s = 0; s < 3; s++) copy_of(chip[s], gen, c);
+}
+static void notes(void)
+{
+    static const struct { int spare, witness; const char *text; } PLACES[] = {
+        { 1, 1, "the witness is the spare sector" }, { 3, 1, "no such spare sector" }, { 0, 3, "no such witness" }, { 255, 1, "no spare sector" }, { 0, 255, "no witness" } };
+    uint8_t c[144];
+    where = at_trial;
+    for (size_t i = 0; i < sizeof PLACES / sizeof *PLACES; i++) { frame_of_old(1, 2, 0, 0); frame_with(2, PLACES[i].spare, PLACES[i].witness, 0, 0); goes_back(PLACES[i].text); }
+    for (int other = 1; other < 4; other++) { frame_of_old(1, 2, 0, 0); frame_with(2, S, W, 0, other); goes_back("the note is for another frame or another program"); }
+    for (int kind = 0; kind < 4; kind++) if (kind != 2) { frame_of_old(1, 2, 0, 0); frame_with(kind, S, W, 0, 0); goes_back("an old format, and it is no update"); }
+    frame_of_old(1, 2, 0, 0); memset(chip[W], 0xFF, 4096); frame_with(2, S, W, 0, 0); goes_back("the witness is blank");
+    frame_of_old(1, 2, 0, 0); memcpy(chip[W], "PAST", 4); frame_with(2, S, W, 0, 0); goes_back("the witness did not count any more for the version before either");
+    frame_of_old(1, 2, 0, 0); { const view_t v = number(7); content_of(c, &v); copy_of(chip[W], 9, c); } frame_with(2, S, W, 0, 0); goes_back("the witness is a copy of ours");
+    frame_of_old(1, 2, 0, 0); chip[W][3000] ^= 1; memcpy(before, chip, sizeof chip); goes_back("the witness is not what the note says");
+    frame_of_old(1, 2, 0, 0); memset(chip[NOTE], 0xFF, 4096); memcpy(before, chip, sizeof chip); goes_back("there is no note");
+    frame_of_old(1, 2, 0, 0); told.s.interval_s = 5; frame_with(2, S, W, 0, 0); goes_back("nobody can have chosen that");
+    frame_of_old(1, 2, 0, 0); told.s.name[3] = 7; frame_with(2, S, W, 0, 0); goes_back("nobody can have chosen that name");
+    frame_of_old(1, 2, 0, 0); told.s.local.more[2].at = 5; frame_with(2, S, W, 0, 0); goes_back("clock changes that are not in order");
+    present(PHOTOS_IN_USE, 5); frame_with(2, 255, 255, 0, 0); goes_back("the note does not say which generation the settings have");
+    present(PHOTOS_IN_USE, 5); frame_with(2, 255, 255, 6, 0); goes_back("the version before had newer settings");
+    present(PHOTOS_IN_USE, 5); chip[1][20] ^= 1; memset(chip[2], 0xFF, 4096); frame_with(2, 255, 255, 5, 0); goes_back("only one copy is left");
+    // what fits is kept: a first installation, and an update, also when the settings are newer than the note
+    for (int i = 0; i < 3; i++) {
+        present(i ? PHOTOS_IN_USE : PHOTOS_NONE_YET, 5); frame_with(i ? 2 : 1, 255, 255, i == 2 ? 3 : 5, 0);
+        snprintf(at_what, sizeof at_what, "everything fits (%d)", i);
+        if (!start(RESTARTS) || !settings_loaded() || settings_generation() != 5) broken("it is not kept");
+        if (!i && (settings_photos() != PHOTOS_NONE_YET || !settings_photos_begun() || settings_photos() != PHOTOS_IN_USE)) broken("the beginning of the photo list is not noted");
+        if (!i) { told.photos = PHOTOS_IN_USE; if (!start(RESTARTS) || settings_photos() != PHOTOS_IN_USE || !settings_photos_begun()) broken("the photo list is forgotten"); }
+    }
+    // The note turns bad later. Once the copies are right nobody needs it. Before that there is one copy and the witness, and without the note they say nothing
+    for (int early = 0; early < 2; early++) {
+        frame_of_old(1, 2, 0, 0);
+        snprintf(at_what, sizeof at_what, "the note is lost %s", early ? "before the second copy is written" : "later");
+        if (early) { const view_t v = told; content_of(c, &v); copy_of(chip[S], 1, c); record = ESP_OTA_IMG_VALID; }
+        else if (!start(RESTARTS)) broken("it is not kept");
+        memset(chip[NOTE], 0xFF, 4096);
+        for (int i = 0; i < 3; i++) if (!start(i == 1 ? WAKES : RESTARTS) || settings_loaded() == early) broken(early ? "one copy is enough" : "the settings are gone with it");
+    }
+}
+
+// ---- dead: one sector is broken for good, from any moment on and in any way. The settings stay, and nothing wears out by trying ----
+static void dead(void)
+{
+    static const struct { int what, how; } WAY[] = { { WRITES | ERASES, 0 }, { WRITES | ERASES, 1 }, { ERASES, 0 }, { ERASES, 1 }, { ERASES, 3 }, { ERASES, 4 }, { ERASES, 5 }, { WRITES, 0 }, { WRITES, 1 }, { WRITES, 4 }, { WRITES, 5 },
+                                                     { READS, 0 }, { READS, 1 }, { READS, 2 }, { READS, 4 }, { READS, 6 }, { 7, 0 }, { 7, 1 }, { WRITES, 6 }, { ERASES, 6 } };
+    long frames = 0, saved = 0, refused = 0;
+    where = at_trial;
+    for (int s = 0; s < 3; s++) for (size_t i = 0; i < sizeof WAY / sizeof *WAY; i++) for (long from = 1, most = 1; from <= most; from++) {
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0);
+        record = ESP_OTA_IMG_VALID;
+        snprintf(at_what, sizeof at_what, "sector %d breaks at %ld: %d (%d)", s, from, WAY[i].what, WAY[i].how);
+        wrong.from = from; wrong.to = 1 << 30; wrong.what = WAY[i].what; wrong.how = WAY[i].how; wrong.where = 1 << s;
+        for (int n = 0; n < 12; n++) {             // it starts, and now and then the owner chooses something else
+            const long worn = wear[s];
+            if (!start(n % 3 == 1 ? WAKES : RESTARTS) || !settings_loaded()) broken("start %d: the settings are not known", n);
+            if (wear[s] - worn > 6) broken("start %d erases the broken sector %ld times", n, wear[s] - worn);
+            if (n % 4) continue;
+            view_t v = number(10 + n);
+            ask(&v); g_settings = v.s;
+            const bool ok = settings_save();
+            answer(ok, &v);
+            if (ok) saved++; else refused++;
+        }
+        long worn = 0;
+        for (int n = 0; n < 20; n++) {             // and then it only wakes up, for years
+            if (n == 1) worn = wear[0] + wear[1] + wear[2];
+            if (!start(WAKES) || !settings_loaded()) broken("wake-up %d: the settings are not known", n);
+        }
+        if (wear[0] + wear[1] + wear[2] != worn) broken("every wake-up costs erasures");
+        if (from == 1) most = 120;                 // the first start and the first saving
+        frames++;
+    }
+    printf("%ld frames, %ld savings done, %ld refused\n", frames, saved, refused);
+}
 int main(int argc, char **argv)
 {
-    static const struct { const char *name; void (*run)(void); } PART[] = { { "search", search }, { "trial", trial }, { "years", years } };
+    static const struct { const char *name; void (*run)(void); } PART[] = { { "formats", formats }, { "bits", bits }, { "search", search }, { "trial", trial }, { "years", years }, { "notes", notes }, { "dead", dead } };
     if (argc < 2) return 1;
     for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(argv[1], PART[i].name)) { forget(POWER_ON); PART[i].run(); printf("%s ok\n", argv[1]); return 0; }
     printf("no such part\n");
