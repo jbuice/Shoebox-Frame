@@ -32,7 +32,7 @@ const life = seed => async on => {
     Worker.prototype.postMessage = function (m, ...r) { if (m.type === 'faces') setTimeout(() => this.onmessage({ data: { id: m.id, ok: [] } })); else post.call(this, m, ...r); };
     window.__tx = (i, s) => {
       const b = atob(s), type = b.charCodeAt(3), list = [...document.querySelectorAll('#queue .item')], names = l => l.map(e => e.querySelector('.name').textContent);
-      if (type === 0x10) { const title = b.slice(8 + 19, 8 + 19 + b.charCodeAt(8 + 18)), now = names(list.filter(e => /^Sending/.test(e.querySelector('.state')?.textContent))).join(); if (now !== title) window.__wrong.push(`"${title}" is sent, but the list is sending "${now}"`); }
+      if (type === 0x10) { const title = b.slice(8 + 19, 8 + 19 + b.charCodeAt(8 + 18)), now = names(list.filter(e => /^Sending/.test(e.querySelector('.state')?.textContent ?? ''))).join(); if (now !== title) window.__wrong.push(`"${title}" is sent, but the list is sending "${now}"`); }
       if (type === 0x12) __list(i, names(list)); return tx(i, s);
     };
   });

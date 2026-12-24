@@ -188,7 +188,7 @@ const TESTS = {
   async 'S7 what was deleted stays on the screen until the next drawing'(on) {
     const a = frameOf(A, {}, 2), t = await on([a]); a.app.draw(1); a.app.holds = true; await t.connect(); await t.tab('frame'); await t.page.waitForSelector('#gallery .item.showing'); await t.page.click('#gallery .item.showing .danger'); await t.page.waitForSelector('#ask[open]'); check(/screen.* when the next picture is drawn/.test(await t.text('#ask p')), 'the question: ' + await t.text('#ask p'));
     await t.yes(); await t.wait(() => document.querySelectorAll('#gallery .item').length === 1); check(/being replaced on the screen/.test(await told(t)), 'after deleting it: ' + await told(t)); a.app.info.busy = false; a.app.info.stuck = 3;
-    await t.wait(() => /may still be on the screen/.test(document.querySelector('#notes')?.textContent), null, 8000); check(/Show next photo/.test(await told(t)) && await t.page.isEnabled('#show-next'), 'when the drawing failed: ' + await told(t));
+    await t.wait(() => /may still be on the screen/.test(document.querySelector('#notes')?.textContent ?? ''), null, 8000); check(/Show next photo/.test(await told(t)) && await t.page.isEnabled('#show-next'), 'when the drawing failed: ' + await told(t));
     a.app.holds = false; await t.page.click('#show-next'); await t.wait(() => !/deleted photo/.test(document.querySelector('#notes').textContent), null, 8000); check(true, 'gone after the next one');
   },
   async 'S6 the damaged note of an installation that was cut off'(on) {

@@ -20,7 +20,8 @@ async function setup(frames, { save = 'works', granted, present } = {}) {
       };
     }, save);
   });
-  const { page } = o, text = s => page.textContent(s), notice = () => text('#notice span'), tab = name => page.click(`nav [data-tab=${name}]`);
+  /** The message on top, "" while there is none: what stands in a hidden bar is an old one. */
+  const { page } = o, text = s => page.textContent(s), notice = async () => (await page.isVisible('#notice') ? text('#notice span') : ''), tab = name => page.click(`nav [data-tab=${name}]`);
   const wait = (f, a, t = 60000) => page.waitForFunction(f, a, { timeout: t }), busy = () => wait(() => document.querySelector('#sw-progress').hidden);
   /** The line about frames that still wait for the computer ("" on pages that have none). */
   const left = async () => (await page.isVisible('#left') ? text('#left span') : '');
@@ -46,7 +47,7 @@ async function setup(frames, { save = 'works', granted, present } = {}) {
     await wait(n => document.querySelectorAll('#queue canvas').length >= n && !document.querySelector('#send').disabled, n + names.length);
   };
   /** The cards in the list: { name, ok (marked as sent), text }. */
-  const cards = () => page.$$eval('#queue .item', l => l.map(e => ({ name: e.querySelector('.name').textContent, ok: e.querySelector('.state')?.classList.contains('ok') || false, text: e.querySelector('.state')?.textContent })));
+  const cards = () => page.$$eval('#queue .item', l => l.map(e => ({ name: e.querySelector('.name').textContent, ok: e.querySelector('.state')?.classList.contains('ok') || false, text: e.querySelector('.state')?.textContent ?? '' })));
   return { ...o, ctl, text, notice, left, wait, busy, choose, look, software, tab, canInstall, ready, two, yes, connect, close, quiet, add, cards };
 }
 
