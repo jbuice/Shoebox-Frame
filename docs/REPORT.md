@@ -24,7 +24,7 @@ The page in Chrome on Windows was tried by the owner, with version 1.2.0: "The p
 |---|---|---|---|
 | **The whole program** on a simulated board: its own `main.c`, panel driver, photo memory, settings, guard, clock and sleep code, with a simulated chip, flash, panel, battery, button and computer | 37 stories of hours to days each, with hangs, crashes at any moment, an empty battery, cables, wrong bits and people who go on pressing | awake time, drawings, order of the photos and what is left in the flash are as described here | `board-stories.txt` |
 | The same with **random lives** | 26,000 random sequences of everything above, several faults at once; an observer of its own checks the rules after every step (no photo twice in a round, none left out, nothing deleted that comes back, no waking period beyond its limit) | no rule broken | `board-chance.txt` (2,000 of them), `board-chance-more.txt` (the others, results only) |
-| **The tests for the real frame**, all that `tests/frame_back.sh` will run, tried without it | the parts of `tests/device.py` and the page's photo test on the simulated board; everything that writes programs (read, update, round trip, first installation and update cut off) on a simulated chip with the loader's rules; your photos and settings saved from 1.2.0, taken away and put back on 1.3.0 | passed; times and currents of a simulation mean nothing | `simulated-device-*.txt`, `page-on-board-1.txt`, `page-on-chip.txt`, `interrupted-on-chip-*.txt`, `owner-on-board.txt` |
+| **The tests for the real frame**, all that `tests/frame_back.sh` runs, tried without it first | the parts of `tests/device.py` and the page's photo test on the simulated board; everything that writes programs (read, update, round trip, first installation and update cut off) on a simulated chip with the loader's rules; your photos and settings saved from 1.2.0, taken away and put back on 1.3.0 | passed; times and currents of a simulation mean nothing | `simulated-device-*.txt`, `page-on-board-1.txt`, `page-on-chip.txt`, `interrupted-on-chip-*.txt`, `owner-on-board.txt` |
 | **The page with the real program**: page in Chromium, firmware on the simulated board | a frame without any trouble, asked all the time; sending, showing, deleting, settings; the list damaged, settings damaged, a picture damaged, the cable pulled at several moments; a flash chip that is as slow as data sheets allow at most | what the page says is what is in the flash, and it never reports a problem that is none | `page-on-board-*.txt` |
 | **Update 1.2.0 → 1.3.0 → restart** on the simulated board | the memory that 1.2.0 leaves behind, in the middle of a round and of erasing | photos, order, settings and round go on; the erasing is finished | `migration.txt` |
 | **Photo memory** | every step of adding, deleting, reordering, clearing and drawing with a power cut before, in and after it; one copy or both of the newest list destroyed; places that lie or fail for a while or for good; worn sectors; both together. Afterwards a search of the raw memory for bytes of deleted photos | `test_store3`, `test_faults`, `test_store` | `host-tests.txt` |
@@ -50,9 +50,9 @@ With version 1.3.0, on 2026-12-24, all of it on the one test frame. In the last 
 | **Real wrong bits in the flash chip (S2, S4, S5, S8)** | one bit in either copy of the list: all photos there. In a header: the photo stays listed, without its title; eight uploads later the frame says "cannot say" when asked for it, and refuses to store it again. In a picture: it is not drawn, and no other one instead; after three separate occasions it is set aside, the round goes on. One bit in the settings: all of them still right; two: they cannot be read, and nothing replaces them until the reset. Both copies of the list: lost, nothing listed, only "Delete all" helps, and no number is used twice | `damaged` (bench) |
 | **A version that cannot find out whether it is on trial (S5)** | eight commands refused, among them the reset of the settings and "Delete all"; nothing written or drawn; confirmed when the loader's records could be read | `faults` (bench) |
 | **A panel that hangs (S3)** | three drawings that never ended: the watch ended each one after 76 s, never two in one waking period. After that nothing is drawn by itself any more, the next waking period took 0.2 s, and the frame says that the panel has not answered three times. A command draws once; that worked again, and the count was over | `hangs` (bench) |
-| **Timer or button cannot be switched on (S3)** | one restart, then asleep with the one that works; with neither, four restarts, then safe mode and light sleep; everything normal again afterwards | `faults` (bench) |
-| **Awake without end (amendment 2)** | @@HWENDLESS@@ | `endless` (bench) |
-| **Erasing in short waking periods (S7)** | 12 deleted photos, and time for two or three of them in each waking period: erased in 6 periods of at most 1.1 s; nothing of their pictures left in the 12.7 MB of the photo area | `shortwakes` (bench) |
+| **Timer or button cannot be switched on (S3)** | one restart, then asleep with the one that works; with neither, four restarts, then asleep in safe mode (light sleep, because nothing could end a deep one); everything normal again afterwards | `faults` (bench) |
+| **Awake without end (amendment 2)** | with a simulated press every 1.7 s, which never ended, the frame went to sleep after 618 s, 33 pictures later | `endless` (bench) |
+| **Erasing in short waking periods (S7)** | 12 deleted photos, and time for two or three of them in each waking period: erased in 6 periods of at most 1.1 s; none of the marks that were in their pictures is left in the 12.7 MB of the photo area | `shortwakes` (bench) |
 | Deleted photo | 30 marks and the title found in the flash before, nothing after, in the whole photo area | `erased` |
 | Deleted photo on the screen | replaced; also after a hard reset in the middle of drawing it | `release` |
 | The cable comes while the picture changes on battery | the frame answers 0.9 s after the press, in the middle of drawing; one picture is drawn, not two | `battery` (bench) |
@@ -66,14 +66,14 @@ With version 1.3.0, on 2026-12-24, all of it on the one test frame. In the last 
 | Stuck button | gave up after 9.9 s, slept without drawing, and the timer still woke it | `battery` (bench) |
 | Deep sleep with a computer attached | USB gone at once, stayed asleep until its timer after 45.4 s, picture changed, clock within a second | `battery` (bench) |
 | Crash guard | four crashes → safe mode, USB answers; a hang is ended by the watchdog | `battery` (bench) |
-| Full frame | @@HWFULL@@ | `full` (bench) |
+| Full frame | 404 photos in 118 s, one more refused; all listed, read back and put in another order; a picture change as on battery needs 0.91 s of the processor (0.90 s with few photos); "Delete all" took 0.2 s, the erasing 118 s | `full` (bench) |
 | Clock in deep sleep | 300 s while cooling down: −373 ms; 300 s cold: −291 ms (0.10 %, 84 s a day); in the first run −147 and +179 ms. Awake: 3 to 13 s a day | `drift` (bench) |
 | Rotation setting | exactly Off, 1, 2, 4, 6 h, Daily, each over a restart; clock changes; showing a photo does not move the plan | `release` |
 | Panel, motion sensor | refresh 17.9 s; panel switched off and deaf in its sleep; sensor read back as off | `release`, `faults` (bench) |
 | Release has no test commands | 28 commands with the right token refused | `release` |
-| **Update cut off** | @@HWUPDATES@@ | `interrupted-updates` |
-| **First installation and going back, cut off** | @@HWORIGINAL@@ | `interrupted-original` |
-| **Round trip through the page** | @@HWCYCLE@@ | `page-cycle` |
+| **Update cut off** | a program that crashes at once was tried once, then the old one ran again; five writes cut off (while the other half is erased, at half and at nine tenths of the program, at the start record, at the first piece): each time the version that had worked before started, with all photos, their order, the settings and the time zone. Then a complete update | `interrupted-updates` |
+| **First installation and going back, cut off** | going back cut off three times (in the photo area, while the original program is written, when it is let in): our software still started; then finished, all 16 MiB the same as the copy. A first installation of a program that crashes at once: one try, then the original software by itself. A first installation cut off at five moments: the original software started each time. Then a complete one; the original program in the other half, loader and partition table are the bytes of the copy | `interrupted-original` |
+| **Round trip through the page** | original software written back in 3.0 min and compared; a new copy saved in 2.2 min, the same as the backup, byte for byte; installed and confirmed in 0.3 min. Four wrong copies refused | `page-cycle` |
 
 "Cut off" means a reset by the USB lines some milliseconds after a write was begun, or when the library reported a certain progress. It is not a measured phase of the flash chip, and not a loss of power. In the round trip a normal download was used, the
 refused "copy of another frame" was this copy with a changed address, and the test suppressed the restart after going back.
@@ -208,10 +208,9 @@ USB has no password: whoever has the frame and a cable can read its photos. The 
 project should not be given away with a frame: `NEEDS_JT.md`, item 8.
 
 ## Not tested
-- **Version 1.3.0 on a real frame**, see the top.
-- Chrome on **Windows**. Everything ran in Chromium on Linux, with a small bridge in place of the browser's own serial port.
+- Version 1.3.0 of the page in Chrome on **Windows**. The owner used 1.2.0 there, without trouble. All tests ran in Chromium on Linux, with a small bridge in place of the browser's own serial port.
 - Real button presses, and anything with the cable unplugged. The tests simulate the button inside the firmware.
-- A real photo on the screen, and upright photos (which side is up).
+- How real photos look on the screen, and upright photos (which side is up): nobody has reported that yet.
 - Any frame other than the test unit; another version of the original software. The installer refuses a partition table it does not know, and a frame whose start records
   are blank.
 - Sleep current, charge per picture change, a really empty battery.

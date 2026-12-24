@@ -1,0 +1,134 @@
+   0.0 ok   our software 2fb687f68 runs from ota_1
+   0.0 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 06:16 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0, build 2fb687f68, runs from ota_1
+   0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 15de023385a25196e2c8f0cee20c8bc7ba56dd173dc32771c4ed7b6d215a6ed2
+   0.1 backup 1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2
+   0.1 ok   our software 2fb687f68 runs from ota_1
+   0.1 ok   no photos on the frame that could be lost
+   6.7 $ ppflash.mjs update --app fw/build-bad/picpak_family.bin
+          running now: {"slot":1,"build":"2fb687f68","confirmed":true,"version":"1.3.0"}
+          written, checked and selected: 1.3.0-bench2 1ecf5d012 in half 0. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info,
+  22.4 ok   photos of this test in the photo area, a program that crashes at once in the other half; build 2fb687f68 runs from ota_1
+  22.4 ---- going back, cut off in the photo area, then while a program is written, then when that program is let in
+  22.4 $ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x400000:0.5
+            RESET while 0x400000 is written (0.5), 37.9 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (72) boot: Loaded app from partition at offset 0x1d0000
+          I (81) app_init: Project name:     picpak_family
+          I (81) app_init: App version:      1.3.0
+          I (81) app_init: ELF file SHA256:  2fb687f68...
+          W (106) guard: 3 crash(es) in a row
+          I (107) app: PICPAK family firmware 1.3.0, start by reset
+          E (328) store: photo memory cannot be read (-7): nothing will be changed
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1,"kind":"record","seq":8,"state":2,"slot":1}]}
+  62.6 ok   cut at 0x400000:0.5: our software still starts, USB and loader reachable
+  62.6 $ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x50000:0.5
+            RESET while 0x50000 is written (0.5), 91.1 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (72) boot: Loaded app from partition at offset 0x1d0000
+          I (81) app_init: Project name:     picpak_family
+          I (81) app_init: App version:      1.3.0
+          I (81) app_init: ELF file SHA256:  2fb687f68...
+          W (107) guard: 3 crash(es) in a row
+          I (108) app: PICPAK family firmware 1.3.0, start by reset
+          E (329) store: photo memory cannot be read (-7): nothing will be changed
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1,"kind":"record","seq":8,"state":2,"slot":1}]}
+ 156.0 ok   cut at 0x50000:0.5: our software still starts, USB and loader reachable
+ 156.0 $ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x50000:start
+            RESET while 0x50000 is written (start), 85.9 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (75) boot: Loaded app from partition at offset 0x1d0000
+          I (85) app_init: Project name:     picpak_family
+          I (85) app_init: App version:      1.3.0
+          I (85) app_init: ELF file SHA256:  2fb687f68...
+          W (110) guard: 3 crash(es) in a row
+          I (111) app: PICPAK family firmware 1.3.0, start by reset
+          E (332) store: photo memory cannot be read (-7): nothing will be changed
+          USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":0,"kind":"record","seq":9,"state":2,"slot":0},{"sector":1,"kind":"record","seq":8,"state":2
+ 244.2 ok   cut at 0x50000:start: our software still starts, USB and loader reachable
+ 244.2 ---- to the end
+ 244.2 $ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --stay
+          written and compared: the memory is the same as the copy, byte for byte
+ 402.4 $ ppflash.mjs compare backups/AABBCCDDEEFF/stock_backup_1.bin --stay
+          IDENTICAL, all 16 MiB 56.8 s
+ 459.3 ok   the whole memory is the backup
+ 459.3 ---- first installation of a program that crashes at once
+ 459.3 $ ppflash.mjs info --stay
+ 460.1 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --app fw/build-bad/picpak_family.bin --stay
+          written, checked and selected: 1.3.0-bench2 1ecf5d012 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info,
+ 528.4 $ ppflash.mjs bootlog 3
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (93) boot: Loaded app from partition at offset 0x1d0000
+          I (102) app_init: Project name:     picpak_family
+          I (102) app_init: App version:      1.3.0-bench2
+          I (102) app_init: ELF file SHA256:  1ecf5d012...
+          bench: a bad update, crashes before it is confirmed
+          abort() was called at PC 0x420072d5 on core 0
+          rst:0xc (RTC_SW_CPU_RST),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (297) boot: Loaded app from partition at offset 0x50000
+          I (361) app_init: Project name:     PicPak
+          I (362) app_init: App version:      V1.1.21
+          I (362) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"kind":"record","seq":3,"state":2,"slot":0}]}
+ 553.3 ok   one try, then the loader started the original software by itself
+ 553.3 ---- first installation cut off
+ 553.3 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:erase
+            RESET while 0x1d0000 is written (erase), 32.1 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (276) boot: Loaded app from partition at offset 0x50000
+          I (341) app_init: Project name:     PicPak
+          I (341) app_init: App version:      V1.1.21
+          I (341) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"kind":"record","seq":3,"state":2,"slot":0}]}
+ 587.7 ok   cut at 0x1d0000:erase: USB and loader reachable
+ 587.7 ok   the original software started
+ 587.7 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:0.5
+            RESET while 0x1d0000 is written (0.5), 15.0 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (268) boot: Loaded app from partition at offset 0x50000
+          I (332) app_init: Project name:     PicPak
+          I (332) app_init: App version:      V1.1.21
+          I (332) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"kind":"record","seq":3,"state":2,"slot":0}]}
+ 605.0 ok   cut at 0x1d0000:0.5: USB and loader reachable
+ 605.0 ok   the original software started
+ 605.0 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:0.9
+            RESET while 0x1d0000 is written (0.9), 16.4 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (268) boot: Loaded app from partition at offset 0x50000
+          I (332) app_init: Project name:     PicPak
+          I (332) app_init: App version:      V1.1.21
+          I (332) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"kind":"record","seq":3,"state":2,"slot":0}]}
+ 623.7 ok   cut at 0x1d0000:0.9: USB and loader reachable
+ 623.7 ok   the original software started
+ 623.7 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x4a000:erase
+            RESET while 0x4a000 is written (erase), 17.8 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (274) boot: Loaded app from partition at offset 0x50000
+          I (339) app_init: Project name:     PicPak
+          I (339) app_init: App version:      V1.1.21
+          I (339) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"kind":"record","seq":3,"state":2,"slot":0}]}
+ 643.8 ok   cut at 0x4a000:erase: USB and loader reachable
+ 643.8 ok   the original software started
+ 643.8 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:start
+            RESET while 0x1d0000 is written (start), 12.3 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (306) boot: Loaded app from partition at offset 0x50000
+          I (370) app_init: Project name:     PicPak
+          I (370) app_init: App version:      V1.1.21
+          I (370) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":1,"kind":"record","seq":4,"state":2,"slot":1},{"sector":0,"kind":"record","seq":3,"state":
+ 658.6 ok   cut at 0x1d0000:start: USB and loader reachable
+ 658.6 ok   the original software started
+ 658.6 ---- the real installation
+ 658.6 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin
+          written, checked and selected: 1.3.0 2fb687f68 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or boo
+ 704.8 ok   build 2fb687f68 runs from ota_1, confirmed
+ 704.8 $ ppflash.mjs read 0x50000 0x180000 ../../../picpak-10ut0tch/x50000
+ 731.9 ok   the original program in the other half: every byte as in the backup
+ 731.9 $ ppflash.mjs read 0x0 0x9000 ../../../picpak-10ut0tch/x0
+ 737.3 ok   loader and partition table: every byte as in the backup
+ 737.3 ok   the backup file is unchanged
+INTERRUPTED WRITES: PASSED (original)
