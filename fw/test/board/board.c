@@ -472,7 +472,7 @@ static void panel_reset(int level)
 static void panel_bytes(const uint8_t *b, uint32_t n)
 {
     panel_until(W->now);
-    if (!W->panel.reset || W->panel.asleep || panel_dead()) return;
+    if (panel_busy()) return;                    // the controller takes nothing before it is ready again. What follows a command (its parameters) is not looked at here
     if (W->panel.dc) { if (W->panel.cmd == 0x10) { if (!W->panel.got) memcpy(&W->panel.data, b, 4); if (W->panel.got + n <= sizeof W->panel.sent) memcpy(W->panel.sent + W->panel.got, b, n); W->panel.got += n; } return; }
     W->panel.cmd = b[0]; W->panel.got = 0;
     switch (b[0]) {
@@ -481,7 +481,7 @@ static void panel_bytes(const uint8_t *b, uint32_t n)
         W->draws++;
         if (!W->panel.powered) { wrong("refresh without power"); break; }
         if (W->now >= W->busy_from && W->now < W->busy_to) W->panel.hung = true;
-        else W->panel.busy = W->panel.done = W->now + 17880000;
+        else W->panel.busy = W->panel.done = W->now + (W->now >= W->cold_from && W->now < W->cold_to ? 47000000 : 17880000);
         break;
     case 0x02: W->panel.powered = false; W->panel.busy = W->now + 40000; break;
     case 0x07: break;

@@ -380,6 +380,15 @@ static void paths(int way)
     EXPECT(s.longest <= WAY[way].most && all <= WAY[way].a_day, "%s: %.1f s at a time, %.0f s a day, but the limits are %.1f s and %.0f s", WAY[way].what, s.longest, all, WAY[way].most, WAY[way].a_day);
 }
 
+// ---- The panel's high voltage is off whenever the frame sleeps, or the panel suffers ----
+// The simulated panel says so by itself. In the cold a drawing takes longer than the driver waits, and until it is over the panel takes no command, "off" neither
+static void cold(int part)
+{
+    computer = NULL; begin(3, "interval=3600"); W->cold_from = ALONE; W->cold_to = 10 * HOUR; if (part) for (int i = 0; i < 8; i++) press((uint64_t)(2 + i) * HOUR, 200000); press(11 * HOUR, 200000); run(DAY); sound();
+    report(part ? "a drawing takes 47 s, a press every hour" : "a drawing takes 47 s", sum(ALONE, 10 * HOUR));
+    EXPECT(pictures(11 * HOUR, DAY) >= 12, "%d pictures in the 13 hours after the cold", pictures(11 * HOUR, DAY));
+}
+
 // ---- F-D: the frame is never taken into its loader while the panel is drawing ----
 // LOADER: the frame says that it is ready, or that it is not. Once it is, nothing begins: whoever presses, whatever is due. At any moment the computer may now reset the chip into its loader
 static int loader(int seconds)
@@ -476,5 +485,5 @@ static void unrecorded(int part)
 static const story_t STORY[] = {
     FAILS(deleted, 4, "but it was deleted"), TOLD(first, 3), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
     FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"),
-    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(hold, 36, "does not know LOADER") };
+    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

@@ -38,6 +38,7 @@ typedef struct {
     int cables, presses;
     int mv;                            // battery; 0 = cannot be measured
     uint64_t busy_from, busy_to;       // a refresh begun in this time never ends: the panel stays busy
+    uint64_t cold_from, cold_to;       // a refresh begun in this time takes 47 s, longer than any driver waits, but then it is over
     uint64_t hang_from, hang_to;       // in this time the SPI driver never comes back from a short transfer to the panel
     uint64_t dead_from, dead_to;       // in this time the panel is dead, or its cable is loose: it says that it is busy, whatever it is told, also after a reset
     uint64_t arm_from, arm_to;         // in this time the timer cannot be armed ...

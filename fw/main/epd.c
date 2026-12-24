@@ -23,8 +23,8 @@
 
 static const char *TAG = "epd";
 // Time limits in milliseconds. Normal values on the test unit: reset, init and off below 100, power on about 100, refresh about 17,000.
-enum { T_SPI = 1000, T_RESET = 2000, T_INIT = 2000, T_ON = 5000, T_REFRESH = 45000, T_OFF = 5000, T_REST = 1000 };
-_Static_assert(T_SPI + T_RESET + T_INIT + T_ON + T_REFRESH + 2 * T_OFF + T_REST <= EPD_MAX_MS, "the sum of all steps");
+enum { T_SPI = 1000, T_RESET = 2000, T_INIT = 2000, T_ON = 5000, T_REFRESH = 45000, T_OFF = 4000, T_REST = 1000 };
+_Static_assert(T_SPI + 2 * T_RESET + T_INIT + T_ON + T_REFRESH + 2 * T_OFF + T_REST <= EPD_MAX_MS, "the sum of all steps");
 #define HOST SPI2_HOST
 static spi_device_handle_t s_dev;
 static const int KEEP[] = { PIN_EPD_SCLK, PIN_EPD_MOSI, PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST, PIN_EPD_BUSY, PIN_IMU_CS, PIN_LED };
@@ -172,10 +172,11 @@ static void hard_reset(uint8_t state)
     gpio_set_level(PIN_EPD_RST, 1); vTaskDelay(pdMS_TO_TICKS(20));
 }
 
-// High voltage off, then the controller's own deep sleep.
+// High voltage off, then the controller's own deep sleep. A panel that is still at work (a drawing takes longer in the cold) takes no commands: "off" would be lost,
+// and when it is ready at last that would look like the answer.
 static esp_err_t off_and_sleep(void)
 {
-    esp_err_t e = send(0x02, (const uint8_t[]){ 0x00 }, 1);
+    esp_err_t e = ready() ? send(0x02, (const uint8_t[]){ 0x00 }, 1) : ESP_ERR_INVALID_STATE;
     vTaskDelay(pdMS_TO_TICKS(2));
     if (!e) e = wait_ready("power off", T_OFF, NULL, NULL);
     esp_err_t d = send(0x07, (const uint8_t[]){ 0xA5 }, 1);
@@ -186,7 +187,11 @@ static esp_err_t off_and_sleep(void)
 static esp_err_t switch_off(void)
 {
     esp_err_t e = off_and_sleep();
-    if (e) { hard_reset(PANEL_AWAKE); e = off_and_sleep(); }
+    if (e) {
+        hard_reset(PANEL_AWAKE);
+        e = wait_ready("reset", T_RESET, NULL, NULL);
+        if (!e) e = off_and_sleep();
+    }
     if (e) epd_emergency_off();
     else { K.mute = 0; note(PANEL_ASLEEP); }
     return e;
