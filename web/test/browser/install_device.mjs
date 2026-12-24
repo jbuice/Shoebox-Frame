@@ -2,6 +2,7 @@
 const HELP = `The installer page in a real browser, connected to the real test frame (tools/bridge.py opens no other one), with a person who only does what is on the screen (install/person.mjs):
   install_device.mjs read               looks what is on the frame. Nothing is written, and the frame goes on; also one that waits in its loader because something was stopped before
   install_device.mjs update COPY.bin    an older Shoebox: to the version in the page
+That is all that a real frame gets, once for each version. The others are for the rehearsal below (until 2026-12-24 they ran on the real frame, too):
   install_device.mjs again COPY.bin     the same version once more, "for someone else": afterwards both halves hold Shoebox
   install_device.mjs back COPY.bin --erase-everything-on-the-frame
       back to the original software. Only without photos on the frame: they would be lost. The bridge ignores the restart at the end, because the original would switch USB off after some seconds, and only its
@@ -34,6 +35,7 @@ const OWNER = { welcome: 'Update it' }, WAY = ['welcome', 'press-once'], SHOEBOX
 };
 if (part === 'rehearsal') await rehearsal(); const job = PARTS[part];
 if (!job || (part !== 'read' && !file) || (['back', 'first'].includes(part) && ok !== ERASE)) { console.log(HELP); process.exit(2); }
+if (!process.env.PY?.includes('simulated') && !['read', 'update'].includes(part)) { console.log(`REFUSED: ${part} is for the simulated chip only, never for a real frame (docs/DEVELOPER.md, "The test frame")`); process.exit(2); }
 process.umask(0o077);                                    // what is saved here is everything that was on the frame: only this user may read it, and it goes at the end
 const print = console.log; console.log = (...a) => print(...a.map(s => String(s).replace(/picpak-original-[0-9A-F]{12}(-[0-9a-f]{16})?/g, 'picpak-original-(address and sum)').replace(/([0-9A-F]{2}:){5}[0-9A-F]{2}/gi, '(address)')));      // logs are kept, and shown to others
 

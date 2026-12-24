@@ -24,7 +24,7 @@ The program on the frame is asked first: it has to hold still, and to say whethe
   --untried-loader   go on although nobody has tried our software with the start program of this frame yet
   --wait SECONDS     bench: hold the frame for so long before the end, as a page does that waits for its person; then it has to be in its loader still
   --limit SECONDS    bench: how long a frame stays in its loader when nobody asks it anything (720); then it starts by itself
-  --cut ADDR:PART    bench: hard reset while ADDR is written; then prints the start-up log. PART = 0..1 of the data (of a program: without its first
+  --cut ADDR:PART    for the simulated chip only, a real frame is refused: hard reset while ADDR is written; then prints the start-up log. PART = 0..1 of the data (of a program: without its first
                      sector, which is written last), "erase" = in the first erase there, "start" = in that last write, which lets a program in
 "install" and "update" end when the program is written, checked and selected. That it works only the frame can say: tools/picpak.py info, or bootlog.
 After --cut and bootlog the frame is taken into its loader at once, whatever it does. There is no command that writes or erases an arbitrary area. Only the frame that
@@ -57,6 +57,7 @@ const listen = () => { let text = ''; port.tap = b => { text += b.toString('lati
  *  still. Then it is quick: the original software switches USB off a few seconds after its start, and only its button brings it back. */
 async function enter() {
   await port.open(); await port.close(); const expect = port.mac; if (!expect) throw new Error('REFUSED: the port does not say which frame this is.');
+  if (cut && !/^02:/.test(expect)) throw new Error('REFUSED: --cut is for the simulated chip only, never for a real frame (docs/DEVELOPER.md, "The test frame").');      // no maker gives an address that begins like this
   try { return await f.open({ expect }); } catch (e) { if (e.code !== 'silent') throw e; }
   const link = new SerialLink(port); let running = null;
   try {

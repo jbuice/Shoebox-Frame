@@ -72,6 +72,11 @@ test('ppflash.mjs on a simulated frame', { concurrency: 3 }, async t => {
     const other = stockImage({ mac: OTHER, size: 24000 }), f = frame('other', other, { SIM_MAC: OTHER }), copy = copyOf('other', other); for (const c of [['info'], ['install', copy, '--app', A], ['restore-stock', copy], ['rescue', copy, '--dead'], ['clear-receipt']]) await no(f, [...c, '--still'], new RegExp(`another frame \\(${OTHER}\\).*${MAC}`)); assert.ok(!f.waits);
     const g = frame('other-ours', ourImage(OTHER), { SIM_MAC: OTHER }); await no(g, ['update', copy, '--app', A], new RegExp(`REFUSED: ${OTHER} answered, not ${MAC}`)); assert.ok(!g.waits);
   });
+  part('a write is never cut off on a real frame', async () => {
+    const REAL = '00:00:5E:00:53:01', mine = stockImage({ mac: REAL, size: 24000 }), f = frame('real', mine, { SIM_MAC: REAL, SIM_PORT: REAL }), copy = copyOf('real', mine);      // set aside for examples (RFC 7042)
+    for (const c of [['install', copy, '--app', A], ['restore-stock', copy]]) await no(f, [...c, '--still', '--cut', '0x50000:0.5'], /REFUSED: --cut is for the simulated chip only, never for a real frame/); assert.ok(!f.waits, 'and it was not even taken into its loader');
+    ok(await f.run('install', copy, '--app', A, '--still')); assert.equal(runs(f.b), 'picpak_family 1.4.0 a');
+  });
   part('a copy that names no frame, because the original software had never had its radio on', async () => {
     const mine = stockImage({ mac: null, size: 24000 }), f = frame('nameless', mine), copy = copyOf('nameless', mine), b = Buffer.from(mine); b[0x351000] ^= 1; const wrong = copyOf('nameless-other', b); await no(f, ['install', wrong, '--app', A, '--still', '--stay'], /does not say itself which frame.*Save a new copy/);
     ok(await f.run('install', copy, '--app', A)); await no(f, ['restore-stock', wrong], /not the copy that was saved/); const paper = Buffer.from(f.b.subarray(RECEIPT, RECEIPT + S)); f.change(b => b.fill(0xFF, RECEIPT, RECEIPT + S)); await no(f, ['restore-stock', copy], /does not say itself which frame.*Here: --vouched/);

@@ -4,8 +4,8 @@
 (web/test/helpers/simport.mjs), the flash in a file, the photos in that flash. No port is opened. The original software and the program that crashes are made-up ones.
 usage: test_interrupted.py [updates|original_0|original_1|broken_PART_N|left_alone]
   original_N          when it begins, our software runs from half N
-  broken_PART_N       the N-th command of the flash tool fails, before (N:before) or after (N:after) it has done its work: what tests/frame_back.sh advises has to help,
-                      whatever state that leaves: the same step once more, and "give-back". PART = updates or original; N = all: one after the other
+  broken_PART_N       the N-th command of the flash tool fails, before (N:before) or after (N:after) it has done its work: whatever state that leaves, the same step has to be possible once more,
+                      and what tests/frame_back.sh does after a step that failed, and with "give-back", has to give the owner everything back. PART = updates or original; N = all: one after the other
   left_alone          tests/left_alone.py: a frame that waits in its loader and that nobody asks anything any more"""
 import contextlib, io, json, os, re, subprocess, sys, tempfile, time, types
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
@@ -80,7 +80,7 @@ def advice(begins):
     out = re.findall(r"(interrupted|owner|ppflash)\.(?:py|mjs) (\w+)", line); assert len(out) > 1, line; return out
 
 def broken(part, number, when):
-    """as in tests/frame_back.sh: the owner's photos are saved, one command fails, then its advice is followed. False: there is no such command any more"""
+    """the owner's photos are saved, one command fails, then somebody goes on. Each time from the same state. False: there is no such command any more"""
     real, count = interrupted.tool, [0]
     def tool(*a, **k):
         count[0] += 1
@@ -99,13 +99,13 @@ def broken(part, number, when):
         with open(os.environ["SIM_FLASH"], "rb") as f: flash = f.read()
         held, ph, was = os.path.exists(os.environ["SIM_FLASH"] + ".held"), list(frame.ph), dict(frame.set)
         go = lambda begins: [{"interrupted": lambda: interrupted.main([what, stock]), "owner": lambda: job(what), "ppflash": lambda: real(what, stock)}[who]() for who, what in advice(begins)]
-        go('[ "$FIRST" -lt 5 ]'); interrupted.main(step)                       # "Go on with: tests/frame_back.sh N"
-        with open(os.environ["SIM_FLASH"], "wb") as f: f.write(flash)
-        frame.ph, frame.set = ph, was
-        if held: open(os.environ["SIM_FLASH"] + ".held", "w").close()
-        elif os.path.exists(os.environ["SIM_FLASH"] + ".held"): os.unlink(os.environ["SIM_FLASH"] + ".held")
-        go("$PY tests/interrupted.py ours")          # "tests/frame_back.sh give-back"
-        assert [x[1] for x in frame.ph] == photos and frame.set == had, "the owner has not got everything back"
+        interrupted.main(["ours", stock]); job("tidy"); interrupted.main(step)                       # the same step once more
+        for begins in ('[ "$FIRST" -lt 4 ]', "$PY tests/interrupted.py ours"):                       # "Go on with: tests/frame_back.sh N", and "tests/frame_back.sh give-back"
+            with open(os.environ["SIM_FLASH"], "wb") as f: f.write(flash)
+            frame.ph, frame.set = list(ph), dict(was)
+            if held: open(os.environ["SIM_FLASH"] + ".held", "w").close()
+            elif os.path.exists(os.environ["SIM_FLASH"] + ".held"): os.unlink(os.environ["SIM_FLASH"] + ".held")
+            go(begins); assert [x[1] for x in frame.ph] == photos and frame.set == had, "the owner has not got everything back: %s" % begins
         return True
 
 def sweep(part, which):

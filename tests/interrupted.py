@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Writes on the real test unit that are cut off by a hard reset, or bring a program that crashes: does something always start, is USB
-reachable, is everything still there? Only the unit named in tools/ttycheck.py is ever opened.
+"""Writes that are cut off by a hard reset, or bring a program that crashes: does something always start, is USB reachable, is everything still there?
+For the simulated chip (tests/test_interrupted.py). A real frame gets only "ours" from here; until 2026-12-24 the others ran on it, too, and the texts below still tell of that.
 
   interrupted.py updates BACKUP.bin         an update cut off at six moments, one to a program that crashes, a complete one; needs our
                                             software on the frame, and fw/build-bad (fw/build.sh bench). Photos and settings stay.
@@ -128,6 +128,7 @@ def original(backup):
 
 def main(a):
     if not (len(a) == 2 and a[0] in ("updates", "ours")) and not (len(a) == 3 and a[0] == "original" and a[2] == "--erase-everything-on-the-frame"): sys.exit(__doc__)
+    if a[0] != "ours": ttycheck.only_simulated("interrupted.py " + a[0])
     backup = os.path.abspath(a[1]); (up(("run",)) if a[0] == "updates" else ours(backup))[0].close()
     if a[0] != "ours": stamp(); (updates if a[0] == "updates" else original)(backup); print("INTERRUPTED WRITES: PASSED (%s)" % a[0])
 

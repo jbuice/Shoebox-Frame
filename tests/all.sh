@@ -38,7 +38,7 @@ for p in $(bash tests/on_old_code.sh --list); do case $p in page*) how=page ;; *
 go firmware-build         none  bash fw/build.sh compare
 go firmware-parts         $SIM  bash fw/test/run.sh
 go page-parts             $SIM  bash web/test/run.sh
-# What tests/frame_back.sh does with the real frame, on the simulated board: the same parts, in the same order, with the same program. That board has no loader and no real clock
+# On the simulated board: what tests/frame_back.sh does with the real frame, and everything that a real frame does not get (board_only there), in that order. This board has no loader and no real clock
 program=-release
 while read -r what name parts; do
   case "$what $name" in "flash to-bench") program= ;; "device page"*) program=-release ;; "device drift") ;; device*) go "board-$name" $SIM python3 tests/simulated.py $program $parts ;; esac

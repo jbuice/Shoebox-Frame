@@ -33,6 +33,10 @@ def allowed():
 
 ALLOWED_MAC = allowed()             # what a frame has to say about itself in INFO. In a simulation: MADE_UP
 
+def only_simulated(what):
+    """What wears a frame, breaks something on purpose, cuts writes off or repeats itself is for the simulated board. The test frame is somebody's present: docs/DEVELOPER.md, "The test frame\""""
+    if ALLOWED_MAC != MADE_UP: sys.exit("REFUSED: %s is for the simulated board only, never for a real frame (docs/DEVELOPER.md, \"The test frame\")" % what)
+
 def serial_number(device):
     """of the USB device behind this port, if it is one of the chip's own ports"""
     d = os.path.realpath(device + "/device/..")

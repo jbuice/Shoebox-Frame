@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Tests on the real test unit (only the one named in tools/ttycheck.py; its USB serial number is checked on the open port and
-its address again in every answer to INFO).
+its address again in every answer to INFO), and many more on the simulated board.
 
-  device.py [PART ...]       without a part: all that fit the program on the frame, except the long ones
+  device.py [page] [rotation]      all that a real frame gets, once for each version: a few photos through the real page (1 min, needs Playwright), and one change of the picture
+                                   (1 min; if the frame has planned one for the next ten minutes, that one). It is somebody's present, so everything else is refused there
+
+  tests/simulated.py [-release] [PART ...]      the same program with the simulated board. Without a part: all that fit the program on it, except the long ones. (minutes: what they took on the real frame, until 2026-12-24)
 
   any program     release storage schedule panel offscreen loader
   bench program   failures doubts gate miss arming gone limit wake cable lowbatt stuck crash sleep      (tools/ppflash.mjs update --app fw/build-bench/picpak_family.bin)
-  long            rounds (8 min)   erased (5 min, reads the flash)   page (1 min, needs Playwright)   drift (15 min)   full (4 min)
+  long            rounds (8 min)   erased (5 min, reads the flash)   page   rotation   drift (15 min)   full (4 min)
   long, bench     keep (1 min, needs Playwright, brings the release program)   hangs (7 min)   endless (11 min)   damaged (4 min)   shortwakes (4 min, reads the flash)   notice (5 min)   resort (6 min)   twelve (13 min)
 
 miss, notice, rounds, full, damaged and shortwakes need a frame without photos: tests/owner.py takes the owner's away before and puts them back afterwards.
@@ -963,6 +966,35 @@ def page():
         check(r.returncode == 0, "photos through the page")
 
 
+def rotation():
+    """one change of the picture, as a frame does it every day, and nothing else is different afterwards. If the frame has planned one for the next ten minutes: that one, and nothing here writes anything.
+    Otherwise the next photo is asked for, as with its button. On the simulated board, where waiting costs nothing, first the one and then the other"""
+    simulated = ttycheck.ALLOWED_MAC == ttycheck.MADE_UP; p = pp_session.connect(); mine = []
+    try:
+        i = p.wait_idle(); check(i["mac"] == ttycheck.ALLOWED_MAC and i["store"] == "ok" and i["settings_ok"] and i["update"] == "confirmed", "the test unit; photo memory and settings in order, version confirmed")
+        if len(p.list()) < 2: mine = [p.upload(pattern(k), "rotation") for k in ("bars", "check")]; p.wait_idle(120)
+        for planned in (True, False) if simulated else (0 <= i["next_change_s"] <= 600,):
+            before, i, t = p.list(), p.wait_idle(120), time.time(); data = {x["id"]: p.read(x["id"]) for x in before}; same = {k: i[k] for k in SETTINGS + ("settings_gen", "zone", "crashes")}
+            log("%d of %d photos of this round have been shown%s" % (*i["round"], "; the frame itself will change the picture in %d s" % i["next_change_s"] if planned else ""))
+            due = time.time() + i["next_change_s"]
+            if not planned: p.step(1)
+            while time.time() - t < (i["next_change_s"] if planned else 0) + 90:
+                j = p.info()
+                if j["panel"]["count"] > i["panel"]["count"] and not j["busy"]: break
+                if j["busy"] and planned and due: check(abs(time.time() - due) < 5, "it has begun by itself, when it was due"); due = None
+                time.sleep(0.5)
+            here = [x["id"] for x in before]; n = j["shown"]
+            check(j["panel"]["count"] == i["panel"]["count"] + 1 and j["panel"]["ok"] and not j["pending"], "one refresh, in order, after %.1f s of drawing" % (j["panel"]["total_ms"] / 1000))
+            check(n in here and n != i["shown"], "another photo is on the screen")
+            check(j["round"] == ([i["round"][0] + 1, len(here)] if i["round"][0] < len(here) else [1, len(here)]), "it is photo %d of %d of its round%s" % (*j["round"], ": all had been shown, and a new round has begun" if i["round"][0] == len(here) else ""))
+            if i["interval"]: check(0 <= j["next_change_s"] <= i["interval"], "the next change comes in %d s" % j["next_change_s"])
+            check(p.list() == before and all(p.read(k) == d for k, d in data.items()) and {k: j[k] for k in same} == same, "all %d photos are there, in their order, every byte; settings and time zone as before, and nothing of them was written" % len(before))
+            log("changes of the list of photos: %d (each writes two of its sectors in turn)" % (j["records"] - i["records"]))
+    finally:
+        try: [p.delete(n) for n in mine]
+        finally: p.close()
+
+
 def tick(p):
     """computer time minus frame time, to a few milliseconds: watch the frame's seconds change"""
     last = p.info()["time"]
@@ -997,12 +1029,16 @@ def drift():
 
 
 ANY, BENCH = (storage, schedule, panel, offscreen, loader), (failures, doubts, gate, miss, arming, gone, limit, wake, cable, lowbatt, stuck, crash, sleep)
-LONG = (rounds, erased, full, keep, page, drift, hangs, endless, damaged, shortwakes, notice, resort, twelve)
+LONG = (rounds, erased, full, keep, page, rotation, drift, hangs, endless, damaged, shortwakes, notice, resort, twelve)
+SHORT = ("page", "rotation")                             # for a real frame. That everything else is refused is tested in tests/test_device.py
 def main():
-    parts = {g.__name__: g for g in (release,) + ANY + BENCH + LONG}
-    if any(x not in parts for x in sys.argv[1:]): sys.exit(__doc__)
+    parts, todo = {g.__name__: g for g in (release,) + ANY + BENCH + LONG}, sys.argv[1:]
+    if any(x not in parts for x in todo): sys.exit(__doc__)
+    if ttycheck.ALLOWED_MAC != ttycheck.MADE_UP:         # before the port is opened
+        todo = todo or list(SHORT); odd = [x for x in todo if x not in SHORT]
+        if odd: ttycheck.only_simulated("device.py " + " ".join(odd))
     bench = stamp().get("bench")
-    todo = sys.argv[1:] or [g.__name__ for g in (ANY + BENCH if bench else (release,) + ANY)]
+    todo = todo or [g.__name__ for g in (ANY + BENCH if bench else (release,) + ANY)]
     failed = []
     for part in todo:
         log("==", part)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """device.py and owner.py with a frame in memory: what belongs to the owner comes back. No port is opened.
-usage: test_device.py [zone|gone|owner|parts]        TESTS=FOLDER: other versions of the scripts (tests/on_old_code.sh)"""
-import contextlib, io, os, re, shutil, sys, tempfile, time, types, zlib
+usage: test_device.py [zone|gone|owner|parts|present]        TESTS=FOLDER: other versions of the scripts (tests/on_old_code.sh)"""
+import contextlib, io, os, re, shutil, subprocess, sys, tempfile, time, types, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools")); sys.path.insert(0, os.environ.get("TESTS", HERE))
 sys.modules.setdefault("serial", types.ModuleType("serial"))
@@ -113,11 +113,38 @@ def owner():
 
 def parts():
     """what tests/frame_back.sh names is there, and nothing of device.py is forgotten in it"""
-    with open(os.path.join(HERE, "frame_back.sh")) as f: named = {x for l in re.findall(r"^  device \S+ +(.+)$", f.read(), re.M) for x in l.split()}
-    there = {g.__name__ for g in (device.release,) + device.ANY + device.BENCH + device.LONG}; assert named == there, "only in one of the two: %s" % ", ".join(sorted(named ^ there))
-    print("parts: frame_back.sh runs all %d parts of device.py" % len(there))
+    with open(os.path.join(HERE, "frame_back.sh")) as f: text = f.read()
+    names = lambda t: {x for l in re.findall(r"^  device \S+ +(.+)$", t, re.M) for x in l.split()}
+    there = {g.__name__ for g in (device.release,) + device.ANY + device.BENCH + device.LONG}; assert names(text) == there, "only in one of the two: %s" % ", ".join(sorted(names(text) ^ there))
+    real = re.search(r"^steps\(\) \{$(.*?)^\}$", text, re.M | re.S)[1]; assert names(real) == set(device.SHORT), "the real frame gets %s" % sorted(names(real))
+    assert text.count("board_only") == 2 and not re.search(r"interrupted\.py (?!ours)|left_alone|--cut|bench|page-(again|back|first)|\$PAGE (?!update)", real), "what is for the simulated board only is called for the real frame"
+    print("parts: frame_back.sh names all %d parts of device.py, and only %s for the real frame" % (len(there), " and ".join(device.SHORT)))
+
+def present():
+    """the test frame is somebody's present. It gets the short check, and whatever wears it or breaks something is refused before a port is opened"""
+    import interrupted, left_alone
+    was, wanted = (ttycheck.ALLOWED_MAC, pp_session.connect, sys.argv), []
+    def connect(*a, **k): wanted.append(1); raise device.Failed("it would have opened the port")
+    def says(f, *a):
+        del wanted[:]
+        try: f(*a); return "it went on to the end"
+        except SystemExit as e: return "%s%s" % (e.code, ", but only after it had opened the port" if wanted else "")
+        except device.Failed as e: return str(e)
+    ttycheck.ALLOWED_MAC, pp_session.connect = "00:00:5E:00:53:01", connect          # set aside for examples (RFC 7042): it looks like a real one, and no device has it
+    try:
+        def main(*parts): sys.argv = ["device.py", *parts]; return says(device.main)
+        there, NO = {g.__name__ for g in (device.release,) + device.ANY + device.BENCH + device.LONG}, re.compile(r"REFUSED: .* is for the simulated board only, never for a real frame \(.*\)")
+        for x in sorted(there - set(device.SHORT)): assert NO.fullmatch(main(x)), "%s: %s" % (x, main(x))
+        assert NO.fullmatch(main("page", "full")) and all(main(*x) == "it would have opened the port" for x in ((), ("page",), ("rotation",), device.SHORT)), "the short check itself has to be possible"
+        for f, *a in ((interrupted.main, ["updates", "copy.bin"]), (interrupted.main, ["original", "copy.bin", "--erase-everything-on-the-frame"]), (left_alone.main,)): assert NO.fullmatch(says(f, *a)), says(f, *a)
+        assert says(interrupted.main, ["ours", "copy.bin"]) == "it would have opened the port", "a frame could not be helped any more"
+    finally: ttycheck.ALLOWED_MAC, pp_session.connect, sys.argv = was
+    page = os.path.join(HERE, "../web/test/browser/install_device.mjs"); env = dict(os.environ, PY="/bin/false")        # whatever it does, nothing can open a port
+    for x in ("again", "back", "first"):
+        r = subprocess.run(["node", page, x, "copy.bin", "--erase-everything-on-the-frame"], capture_output=True, text=True, env=env); assert r.returncode == 2 and "REFUSED: %s is for the simulated chip only" % x in r.stdout, r.stdout + r.stderr
+    print("present: a real frame gets %s; the %d other parts, writes that are cut off, the wait in the loader and the way back through the page are refused before a port is opened" % (" and ".join(device.SHORT), len(there) - len(device.SHORT)))
 
 if __name__ == "__main__":
-    jobs = {"zone": zone, "gone": gone, "owner": owner, "parts": parts}
+    jobs = {"zone": zone, "gone": gone, "owner": owner, "parts": parts, "present": present}
     for j in sys.argv[1:] or jobs: jobs[j]()
     print("device scripts: all tests passed")

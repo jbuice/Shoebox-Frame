@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // tools/ppflash.mjs without a frame: `SIM_FLASH=file node --import .../simport.mjs tools/ppflash.mjs ...` talks to a simulated one. Its memory is kept in the
 // file from one run to the next, and file.held says that it waits in its loader, how long its watchdog lets it, and for how long that has not been fed. The module that opens the real serial port is replaced by this one, so it cannot be reached.
-// SIM_MAC: the address of the frame at the port, if it is not the one that may be opened. SIM_BUSY: so many ms our program draws from now on. SIM_LOADER=new: nobody has tried our software with its start program.
+// SIM_MAC: the address of the frame at the port, if it is not the one that may be opened. SIM_PORT: the address of the one that may be opened, if it is to look like a real one. SIM_BUSY: so many ms our program draws from now on. SIM_LOADER=new: nobody has tried our software with its start program.
 import { registerHooks } from 'node:module';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -37,5 +37,5 @@ export class BridgePort extends SimPort {
     this.bridge = { call: async op => { if (op === 'cut') { f.cut(); this.tap?.(Buffer.from(f.log)); } }, stop() {} };
   }
   pace(f) { return f.loader && f.job && !f.job.parts.length ? 40 : 0; }      // erasing takes a moment
-  async open() { await super.open(); this.mac = MAC; }
+  async open() { await super.open(); this.mac = process.env.SIM_PORT || MAC; }
 }
