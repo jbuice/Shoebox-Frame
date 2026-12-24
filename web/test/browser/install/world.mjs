@@ -145,6 +145,8 @@ export class World extends Person {
     if (/Nothing was changed/.test(s.title + s.text) && steps !== this.before) no(`${steps - this.before} steps were written`); if (/Nothing is lost/.test(s.text) && this.copy && !this.kept(this.copy)) no('the original is neither on the frame nor in a file');
     if (/went back to its original software|gone back to it again/.test(s.title + s.text) && !(p?.works && p.project === 'PicPak')) no('the original does not start'); if (new Set(s.buttons.map(b => b.text)).size < s.buttons.length) no('two buttons with the same name'); if (/original software is still on the frame/.test(s.text) && !SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is not');
     if (/Shoebox that was on the frame is still there/.test(s.text) && (!this.had || sha(f.flash.b.subarray(this.had.o, this.had.o + SLOT_SIZE)) !== this.had.sum)) no('it is not'); if (/Everything is written already/.test(s.text) && !p?.works) no('it is not');
+    if (/it is what starts on the frame/.test(s.text) && !(p?.works && p.project === 'PicPak')) no('it is not');
+    if (/original software is only in your copy/.test(s.text) && SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is on the frame, too'); if (/original software itself is still on your frame/.test(s.text) && !SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is not');
     if (/goes on (with its original software|working as it is|as before)|frame goes on with the Shoebox/.test(s.text) && !p?.works) no('nothing starts'); if (/[Uu]nplug the frame and close this page/.test(s.text) && f.loader && f.cable) no('it still waits in its loader');
   }
   /** What starts on this frame, in the end? */

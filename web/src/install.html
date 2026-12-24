@@ -40,7 +40,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <!-- Every screen has one heading, one thing to do, and at most one coloured button: the recommended next step. data-say is what install.js gets when a button is clicked. Buttons that are called
      like a job of installer.js (install, update, restore, rescue, clearReceipt) are only shown if installer.js says that this job is possible on the frame; the rescue takes the place of restore, it does the
-     same for a frame that does nothing. data-fill: the gaps for its texts. -->
+     same for a frame that does nothing. data-fill: the gaps for its texts. first, second: jobs that install.js puts in the right order. -->
 <section id="welcome" class="screen" hidden>
   <h2>Shoebox for your PICPAK frame</h2>
   <p>Shoebox is free software for the PICPAK photo frame. With it you put your photos on the frame from a computer, over the cable: no phone, no app, no account, no internet.</p>
@@ -201,11 +201,12 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 </section>
 
 <section id="begun" class="screen" hidden>
-  <h2>Shoebox was begun on this frame, but not finished</h2>
-  <p class="good">Nothing is lost: the original software is still on the frame.</p>
-  <p>To go on, this page needs the copy that you saved before. The name of the file begins with <span class="file" data-fill="file"></span></p>
-  <div class="go"><button data-say="install" class="primary big">Go on where it stopped</button></div>
-  <div class="other"><button data-say="restore">Undo what was begun…</button><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
+  <h2>Something was not finished on this frame</h2>
+  <p class="good">Nothing is lost: the original software is complete, and it is what starts on the frame.</p>
+  <p>But there is still a note of this page on it. So Shoebox was just coming on this frame, or it was just being taken off, and then something came in between. This page cannot see which of the two it was. Choose what you want now.</p>
+  <p>For both it needs the copy that you saved before. The name of the file begins with <span class="file" data-fill="file"></span></p>
+  <div class="go"><button data-say="first" class="primary big" data-fill="first"></button></div>
+  <div class="other"><button data-say="second" data-fill="second"></button></div>
 </section>
 
 <section id="gave-up" class="screen" hidden>
@@ -412,7 +413,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2>Install Shoebox now?</h2>
   <ul>
     <li>The pictures that the frame shows now go away, and its phone app no longer works with it.</li>
-    <li>The original software stays on the frame for now, as a reserve. If Shoebox does not start properly, the frame goes back to it by itself.</li>
+    <li>The original software stays on the frame for now, as a reserve. <span data-fill="reserve"></span></li>
     <li>It takes about one minute. Leave the frame plugged in until this page says that it is done.</li>
   </ul>
   <div class="go"><button data-say="go" class="primary big">Install Shoebox</button></div>
@@ -448,8 +449,9 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <!-- the end -->
 <section id="installed" class="screen" hidden>
   <h2>Shoebox is on your frame</h2>
-  <p class="good">The frame has just said so itself: Shoebox <b data-fill="has"></b> is running, and everything is in order.</p>
-  <p>Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.</p>
+  <p class="good" data-fill="good"></p>
+  <p class="notice bad" data-fill="bad"></p>
+  <p data-fill="greets"></p>
   <div class="go"><button data-say="go" class="primary big">Go on</button></div>
 </section>
 

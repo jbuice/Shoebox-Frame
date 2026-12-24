@@ -36,11 +36,12 @@ const begins = sum => (sum ? copyName({ mac: task.mac, sha256: sum }).replace('.
 // ---------- screens ----------
 let waiting = null;       // the screen that waits for a click: { yes, no, port, alone }
 const GONE = () => new Stop('gone', 'The frame was unplugged.'), JOBS = ['install', 'update', 'restore', 'rescue', 'clearReceipt', 'start'];
+/** Is this job possible on the frame? The rescue takes the place of going back. */
+const can = job => !here || (here.actions.includes(job) && !(job === 'restore' && here.actions.includes('rescue')));
 /** Put one screen on the page. fill: the texts for its gaps; what gets no text is not there, and neither is a button for a job that is not possible. */
 function show(id, fill = {}) {
   waiting = null; note('screen: ' + [id, fill.title].filter(Boolean).join(', ')); const s = $('#' + id);
   for (const e of s.querySelectorAll('[data-fill]')) { e.textContent = fill[e.dataset.fill] ?? ''; e.hidden = !e.textContent; }
-  const can = job => !here || (here.actions.includes(job) && !(job === 'restore' && here.actions.includes('rescue')));
   for (const b of s.querySelectorAll('[data-say]')) if (JOBS.includes(b.dataset.say)) b.hidden = !can(b.dataset.say);
   for (const x of $$('.screen')) x.hidden = x !== s; $('#leash').hidden = !frame || frame.gone || working;
   const h = s.querySelector('h2'); h.tabIndex = -1; h.focus(); scrollTo(0, 0); document.title = h.textContent;
@@ -216,8 +217,11 @@ const WHY = {
   install: ['Shoebox may only come on the frame if you can go back. So this page checks first that your copy is good.', 'Without your copy there would be no way back, so this page does not go on with Shoebox.', 'Your frame goes on working with its original software.'],
   update: ['Your frame still has the original software as a reserve, and this step goes over it. So this page checks first that your copy is good.', LAST, STAYS],
   gift: ['The original software is still on the frame as a reserve, and this step goes over it. After that it is only in your copy. So this page checks first that your copy is good.', LAST, STAYS],
-  restore: ['The original software comes from the copy that you saved before Shoebox came on the frame.', 'The original software is only in your copy. Nobody else has it, not even we.', 'Your frame goes on working as it is.'],
+  restore: ['The original software comes from the copy that you saved before Shoebox came on the frame.', '', 'Your frame goes on working as it is.'],
 };
+/** Going back without the copy: is the original software really nowhere else? */
+const nowhere = () => (here.other === 'original' || ['original', 'begun', 'gave-up', 'damaged-note'].includes(here.state) ? 'The original software itself is still on your frame. But this page puts everything back as it was before Shoebox, and that is only in your copy.'
+  : 'The original software is only in your copy. Nobody else has it, not even we.');
 WHY.rescue = WHY.restore;
 /** Nothing on the frame says any more which copy belongs to it. Then the person has to, and not every copy says from which frame it is. */
 const vouch = async image => await ask('vouch', { whose: (await verifyCopy(image)).mac ? 'The file is a complete copy of the original software of this very frame. Usually a note on the frame says that it is the right one, but this note is damaged.'
@@ -227,7 +231,7 @@ async function findCopy() {
   const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = begins(here.receipt?.sha256), broken = task.job === 'rescue' || ['going-back', 'unknown'].includes(here.state);
   while (!task.copy) {
     let f = await ask('need-copy', { title: task.wrong ? 'This is not the right file' : 'Show this page your copy of the original software', why: task.wrong || why, file });
-    if (f === 'lost') f = await ask('no-copy', { why: hopeless, safe: broken ? '' : safe, start: begins() }); if (f === 'done') throw new Leave();
+    if (f === 'lost') f = await ask('no-copy', { why: hopeless || nowhere(), safe: broken ? '' : safe, start: begins() }); if (f === 'done') throw new Leave();
     task.wrong = ''; if (f.size !== FLASH_LIMIT) { task.wrong = `“${f.name}” is not a copy of a frame, or a part of it is missing: it has the wrong size.`; continue; }
     let image; try { image = new Uint8Array(await f.arrayBuffer()); } catch (e) { note(e.message); task.wrong = `This page cannot open “${f.name}”. If it is in your cloud folder, open that folder first and let the file be downloaded. Then choose it again.`; continue; }
     const check = p => (task.job === 'install' ? frame.matches(image, p) : frame.belongs(image, { vouched: task.vouched }));
@@ -238,14 +242,14 @@ async function findCopy() {
 }
 
 // ---------- the jobs ----------
-const sure = async id => { if (!task.sure) { await ask(id); task.sure = true; } };
+const sure = async (id, fill) => { if (!task.sure) { await ask(id, fill); task.sure = true; } };
 /** Nobody knows how this frame behaves if a new version does not start. */
 const knownStart = async () => { if (!here.loader.known && !task.loader) { if (await ask('unknown-start') !== 'go') throw new Leave(); task.loader = true; } };
 const FIRST = 'The frame checks itself, and then it reports to this page. That takes up to a minute.';
 const DO = {
   async install() {
     step(1); if (here.state === 'original') await makeCopy(); else await findCopy();
-    step(2); await knownStart(); await sure('sure'); const read = await keep(); if (frame.gone) throw GONE();
+    step(2); await knownStart(); await sure('sure', { reserve: here.loader.known ? 'If Shoebox does not start properly, the frame goes back to it by itself.' : 'If Shoebox does not start properly, perhaps the frame does not go back to it by itself. Then this page brings it back, with your copy.' }); const read = await keep(); if (frame.gone) throw GONE();
     task.want = await onFrame('Installing Shoebox…', 'First this page compares the frame with your copy, then it writes Shoebox.' + read, 1, p => frame.install(task.copy.image, p, { loader: task.loader }));
     const info = await listen('Shoebox starts for the first time…', FIRST); if (info) await finished(info);
   },
@@ -267,22 +271,26 @@ const DO = {
 /** The frame is as it was meant to be. info: what it says about itself; null: the original software, which says nothing */
 async function finished(info) {
   const { job, mac, copy, gift } = task, file = copy && begins(copy.sum); step(9); if (!info) { await ask('restored'); await ask('bye', { title: 'That is all', about: 'Thank you for trying Shoebox.' }); }
-  if (job === 'install') { await ask('installed', { has: info.fw }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
   const fine = info.store !== 'error' && info.settings_ok !== false, photos = !info.photos ? 'everything is in order' : info.photos === 1 ? 'its photo is there' : `its ${info.photos} photos are there`;
-  await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'install' ? 'Your frame is ready' : 'Shoebox is up to date', good: `The frame has said so itself: Shoebox ${info.fw} is running${fine ? `, and ${photos}` : ''}.${gift ? ' Later updates need only the photo page.' : ''}`,
-    bad: fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.', copy: gift ? 'Your copy belongs to this frame,' : 'Keep your copy',
+  const good = `The frame has said so itself: Shoebox ${info.fw} is running${fine ? `, and ${photos}` : ''}.`, bad = fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.';
+  if (job === 'install') { await ask('installed', { good, bad, greets: fine ? 'Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.' : '' }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
+  await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'install' ? 'Your frame is ready' : 'Shoebox is up to date', good: good + (gift ? ' Later updates need only the photo page.' : ''), bad, copy: gift ? 'Your copy belongs to this frame,' : 'Keep your copy',
     keep: gift ? `and now the original software is nowhere else. So give it to the new owner, or keep it for them. Its name begins with ${file}. But it is private: the pictures that were on the frame before Shoebox are in it, and the password of your Wi-Fi if the frame knew it.`
       : `of the original software in two safe places.${file ? ` Its name begins with ${file}` : ''}` });
 }
 
 /** Is version a newer than b? */
 const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number)), i = [0, 1, 2].find(i => x[i] !== y[i]); return i !== undefined && x[i] > y[i]; };
+/** The first moments of an installation and the last ones of going back leave the same on a frame. So both are offered, and what the person has come for is recommended. */
+const BOTH = { install: 'Put Shoebox on the frame', restore: 'Bring everything back as it was before Shoebox…', rescue: 'It does nothing any more: bring the original software back…' };
 /** What is on this frame, and what does the person want to do about it? -> a job */
 async function choose() {
+  const wants = task.nothing ? 'rescue' : task.way === 'press-once' ? 'restore' : 'install', [first, second] = Object.keys(BOTH).filter(can).sort((a, b) => (b === wants) - (a === wants));
   const { state, receipt, running, refused, other, fixable } = here, has = running?.version, brings = manifest.version;
   const id = state === 'gave-up' && task.times.back > 1 ? 'twice' : state === 'shoebox' ? (refused ? 'unwell' : newer(has, brings) ? 'newer' : here.newest || has === brings ? 'newest' : 'older') : { 'damaged-note': fixable ? 'torn' : 'no-note', silent: 'no-start' }[state] || state;
-  const say = await ask(id, { has, brings, why: refused?.why, what: refused?.what, file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
-  if (say === 'done') throw new Leave(); Object.assign(task, { gift: id === 'newest' && say === 'update' && other !== 'shoebox', sure: say === 'install' ? state !== 'original' : ['going-back', 'dead'].includes(state) }); return say;
+  let say = await ask(id, { has, brings, first: BOTH[first], second: BOTH[second], why: refused?.why, what: refused?.what, file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
+  if (say === 'done') throw new Leave(); say = { first, second }[say] || say;
+  Object.assign(task, { gift: id === 'newest' && say === 'update' && other !== 'shoebox', sure: say === 'install' ? !['original', 'begun'].includes(state) : state === 'dead' }); return say;
 }
 /** This trouble is there once more. -> how often since the first screen */
 const nth = code => (task.times[code] = (task.times[code] || 0) + 1);
@@ -356,13 +364,17 @@ async function recover(e) {
 /** The person wants to stop. The frame is told to start, and what is said in the end depends on what has been done to it. */
 async function leave({ quietly }) {
   if (frame && !await letGo()) { Object.assign(task, { stop: true, again: { title: 'Plug the frame in once more', what: 'Then this page lets it start.' } }); return trouble(new Stop('waits', '')); }
-  const about = task.changed && LEFT[task.job]; step(-1, ''); if (!quietly) await ask('bye', about ? { title: 'Not finished yet', about } : { title: task.changed ? 'That is all' : 'Nothing was changed', about: 'Your frame starts again now, and goes on as before.' });
+  // Nothing is said here about how the frame works: perhaps it is one that does not
+  const about = task.changed && (task.want ? LEFT[task.want === 'original' ? 'goneBack' : 'unheard'] : LEFT[task.job]); step(-1, '');
+  if (!quietly) await ask('bye', about ? { title: 'Not finished yet', about } : { title: task.changed ? 'That is all' : 'Nothing was changed', about: `This page lets your frame go now.${task.changed ? '' : ' It is as it was before.'}` });
   task = null;
 }
 const LEFT = {
   install: 'Shoebox is not on the frame yet. The frame goes on with its original software. Whenever you like, open this page again: it goes on where it stopped.',
   update: 'The new version is not on the frame yet. The frame goes on with the Shoebox that it had. Whenever you like, open this page again: it goes on where it stopped.',
-  restore: 'The original software is not complete yet, and the frame may not work until it is. Open this page again soon, with your copy at hand: it goes on where it stopped.' };
+  restore: 'The original software is not complete yet, and the frame may not work until it is. Open this page again soon, with your copy at hand: it goes on where it stopped.',
+  goneBack: 'All of the original software is written. Now the frame only has to start: unplug it, and press its button once.',
+  unheard: 'Everything is written, but the frame has not told this page yet that all is well. Leave it plugged in for a minute, and press its button once. Then open the photo page, or this page again, to see how it is.' };
 LEFT.rescue = LEFT.restore;
 
 async function main() {
