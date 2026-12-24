@@ -43,7 +43,7 @@ static RTC_DATA_ATTR bool s_in_order;                         // set as the very
 enum { NO_ALARM, ALARM, ALARM_STUCK, ALARM_PRESSED };        // the watchdog was the alarm clock; the same with a button that is held for good; the button has ended it
 // set_us: when the watchdog below was set for limit_ms the last time, by the clock of the chip; day_us: how far the time of day was ahead of that clock then
 static RTC_NOINIT_ATTR struct { uint32_t magic, fails[2], alarm; uint64_t seen_us; int64_t fix_us; uint64_t set_us; int64_t day_us; uint32_t limit_ms, check; } K;
-static bool s_known, s_last_resort;                          // K has been looked at after this start; the last one ended in last_resort
+static bool s_known, s_last_resort, s_deaf;                  // K has been looked at after this start; the last one ended in last_resort; see sleep_was_deaf
 static uint32_t s_limit_ms;
 static bool s_slept_in_order;
 static uint32_t s_light_ms;
@@ -147,6 +147,7 @@ void sleep_init(void)
         set_day((int64_t)now + gone + K.day_us);
     } else if (now < K.seen_us) K.fix_us = 0;             // it does with some other resets, too, and then nobody knows for how long the chip has been away
     K.alarm = NO_ALARM;
+    s_deaf = K.fails[0];
     if (r == ESP_RST_DEEPSLEEP) {
         // A release after a button that was merely pressed at the moment of falling asleep counts as that press.
         bool timer = esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER);
@@ -168,6 +169,7 @@ void sleep_init(void)
 
 wake_t sleep_wake_reason(void) { return s_why; }
 bool sleep_was_last_resort(void) { return s_last_resort; }
+bool sleep_was_deaf(void) { return s_deaf; }
 bool sleep_in_order(void) { return s_slept_in_order; }
 void sleep_simulate(wake_t why) { s_why = why; }
 sleep_info_t *sleep_info(void) { return &s_info; }

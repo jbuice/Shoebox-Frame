@@ -255,7 +255,7 @@ static esp_err_t run(const uint8_t *frame, const volatile bool *low_power, epd_s
     return wait_ready("refresh", T_REFRESH, low_power, &st->refresh_ms);
 }
 
-esp_err_t epd_show(const uint8_t *frame, const volatile bool *low_power, epd_stats_t *stats)
+esp_err_t epd_show(const uint8_t *frame, const volatile bool *low_power, void (*complete)(void), epd_stats_t *stats)
 {
     epd_stats_t st = { 0 };
     int64_t t0 = esp_timer_get_time();
@@ -263,15 +263,13 @@ esp_err_t epd_show(const uint8_t *frame, const volatile bool *low_power, epd_sta
     esp_err_t e = epd_bus_init();
     if (!e) {
         e = run(frame, low_power, &st);
-        // Always try to switch the panel's high voltage off, also after an error.
-        esp_err_t off = switch_off();
-        st.off = !off;
-        if (!e) e = off;
-    }
-    // A picture change takes many seconds. "Done" almost at once means the panel never ran it.
-    if (!e && st.refresh_ms < 1000) {
-        ESP_LOGE(TAG, "refresh finished after only %lu ms: panel not responding", (unsigned long)st.refresh_ms);
-        e = ESP_ERR_INVALID_RESPONSE;
+        // A picture change takes many seconds. "Done" almost at once means the panel never ran it.
+        if (!e && st.refresh_ms < 1000) {
+            ESP_LOGE(TAG, "refresh finished after only %lu ms: panel not responding", (unsigned long)st.refresh_ms);
+            e = ESP_ERR_INVALID_RESPONSE;
+        }
+        if (!e && complete) complete();
+        st.off = !switch_off();                  // always, also after an error. If it fails the picture is there all the same, and epd_rest tries it again
     }
     st.total_ms = (uint32_t)((esp_timer_get_time() - t0) / 1000);
     ESP_LOGI(TAG, "show: %s, %lu ms, rev %02x%02x%02x", esp_err_to_name(e), (unsigned long)st.total_ms,

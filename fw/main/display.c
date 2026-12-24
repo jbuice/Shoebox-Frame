@@ -2,6 +2,7 @@
 #include "display.h"
 #include "bench.h"
 #include "board.h"
+#include "kept_core.h"
 #include "sleep.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
@@ -18,6 +19,13 @@ static volatile bool s_low_power;
 static esp_timer_handle_t s_watch;
 static RTC_DATA_ATTR display_result_t s_res;   // kept over deep sleep, so that INFO can report battery refreshes
 
+// The picture is complete: what comes after that, to switch the panel off and to write it down, takes a tenth of a second or more, and a restart in it must not make the photo come again
+#define DONE_MAGIC 0x444F4E45u
+static RTC_NOINIT_ATTR struct { uint32_t magic, no, check; } K;
+static uint16_t s_no;
+static void complete(void) { K.no = s_no; KEPT_SEAL(K, DONE_MAGIC); }
+bool display_complete(uint16_t no) { return KEPT_OK(K, DONE_MAGIC) && K.no == no; }
+
 static void too_late(void *arg)
 {
     if (!s_busy) return;
@@ -33,7 +41,7 @@ static void task(void *arg)
         epd_stats_t st = { 0 };
         int fault = bench_panel();
         while (fault == 2) vTaskDelay(pdMS_TO_TICKS(1000));
-        bool ok = epd_show(s_buf, &s_low_power, &st) == ESP_OK && !fault;
+        bool ok = epd_show(s_buf, &s_low_power, fault ? NULL : complete, &st) == ESP_OK && !fault;
         esp_timer_stop(s_watch);
         sleep_add_draw();
         s_res = (display_result_t){ .ok = ok, .ever = true, .count = s_res.count + 1, .stats = st };
@@ -54,8 +62,10 @@ display_result_t display_result(void) { return s_res; }
 
 void display_low_power(bool on) { s_low_power = on; }
 
-void display_start(bool low_power)
+void display_start(uint16_t no, bool low_power)
 {
+    K.magic = 0;
+    s_no = no;
     s_low_power = low_power;
     s_busy = true;
     if (esp_timer_start_once(s_watch, DISPLAY_MAX_MS * 1000ull)) abort();      // never without the watch

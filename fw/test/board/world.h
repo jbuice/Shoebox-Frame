@@ -36,6 +36,7 @@ typedef struct {
     struct { uint64_t from, to; int kind; } cable[64];
     struct { uint64_t from, to; } press[16384];
     int cables, presses;
+    uint64_t contact_from, contact_to; uint32_t contact_every, contact_for;       // in this time the button is down, too, for so long at the beginning of every so many microseconds: a bad contact
     int mv;                            // battery; 0 = cannot be measured
     uint64_t busy_from, busy_to;       // a refresh begun in this time never ends: the panel stays busy
     uint64_t cold_from, cold_to;       // a refresh begun in this time takes 47 s, longer than any driver waits, but then it is over
@@ -97,7 +98,7 @@ typedef struct {
     uint64_t light, panel_on, alone, awake_with_host;
     uint32_t erased, draws;
     bool host;
-    start_t start[6000]; int starts, most;     // more starts than `most` are an error: 1000, unless the story says otherwise
+    start_t start[40000]; int starts, most;    // more starts than `most` are an error: 1000, unless the story says otherwise
     picture_t pic[3000]; int pics;
     bool sleeping;                     // now
     uint32_t wear[0x1000000 / 0x1000];

@@ -389,6 +389,61 @@ static void cold(int part)
     EXPECT(pictures(11 * HOUR, DAY) >= 12, "%d pictures in the 13 hours after the cold", pictures(11 * HOUR, DAY));
 }
 
+// The storage is fine, and the frame restarts just after the panel has finished: before it is switched off, before the end is written down, while it is being written. Only a power failure may
+// make the photo come once more. (Up to a third of a second before the end nobody can know it: the panel goes on by itself while the chip starts again)
+static void just_ended(int part)
+{
+    static const struct { const char *what; int end; } HOW[] = { { "the computer resets it", END_RESET }, { "it crashes", END_CRASH }, { "the last watchdog ends that start", END_LIMIT } }; const int where = part / 3;
+    if (where == 1) setenv("SLOWFLASH", "1", 1);
+    computer = NULL; begin(5, "interval=3600"); run(ALONE + HOUR + 1200 * SEC); if (where == 2) plug(W->wake_timer - 5 * SEC, 9 * DAY, COMPUTER); sound(); const int n = W->pics; world_keep(10);
+    run(W->now + HOUR); EXPECT(W->pics == n + 1, "no picture in this hour"); const uint64_t end = W->pic[n].at; int k = 0;
+    for (int ms = where == 2 ? 15 : 5; ms <= 1000; ms += ms < 200 ? 10 : 40, k++) {       // (at a computer the frame looks at the panel every 10 ms)
+        world_back(); if (where == 2) W->cable[W->cables - 1].to = end + 30 * SEC;
+        W->strikes = 1; W->strike[0].at = end + (uint64_t)ms * 1000; W->strike[0].end = HOW[part % 3].end; run(end + 6 * HOUR); sound();
+        EXPECT(strict(0, NEVER, ALL(5)) > 0, "not one complete round (%d ms)", ms);
+    }
+    SAID("  %s at %d moments of the first second after a picture is complete%s: no photo comes twice\n", HOW[part % 3].what, k, where == 1 ? ", with the slowest flash there is" : where ? ", at a computer" : "");
+}
+
+// ---- P-A: the button is pressed far too often, and the data line says that a computer may be there ----
+static uint64_t pressed;
+static void joined(void) { if (W->now < ALONE) load(); else if (W->step < 1000 && shows("\"store\"")) W->step = 1000 + (W->now > pressed ? (int)((W->now - pressed) / 1000) : 0); }       // how long the computer has waited for the first answer, in ms
+// Something closes the button's contact all day long, and the cable leads to a hub without power, or to a computer that is switched off. That looks like a computer, but it never answers
+static void contact(int k, bool hub)
+{
+    static const struct { uint32_t every, closed; } HOW[] = { { 350000, 50000 }, { 70000, 20000 }, { 1100000, 100000 }, { 10 * SEC, 200000 }, { 30 * SEC, 3 * SEC } };
+    computer = NULL; begin(8, "interval=0"); W->most = 39900; if (hub) plug(ALONE + 60 * SEC, 9 * DAY, HUB);
+    W->contact_from = HOUR; W->contact_to = HOUR + DAY; W->contact_every = HOW[k].every; W->contact_for = HOW[k].closed; press(HOUR + DAY + 6 * HOUR, 200000); run(HOUR + DAY + 7 * HOUR); sound();
+    const sum_t a = sum(HOUR, HOUR + DAY), b = sum(HOUR + DAY + 6 * HOUR, HOUR + DAY + 7 * HOUR); const double all = a.awake + a.starts * 0.03;        // 30 ms for the loader and the start of the system each time
+    SAID("  the contact closes every %5.2f s for %4.2f s, %-15s: %5d starts in 24 hours, awake for %5.0f s, %5.1f s at most at a time, %3.0f mAh\n", HOW[k].every / 1e6, HOW[k].closed / 1e6, hub ? "at a dead hub" : "without a cable", a.starts, all, a.longest, a.mah + a.starts * 0.03 * 25 / 3600);
+    EXPECT(all < 9000 && a.longest < 688, "awake for %.0f s in 24 hours, %.0f s at a time, and nobody is there", all, a.longest); EXPECT(b.draws == 1, "hours after that a press brings %d pictures", b.draws);
+}
+static void bad_contact(int k) { contact(k, false); }
+static void dead_hub(int k) { contact(k, true); }
+// Somebody has played with the button, until the allowance is used up or nearly so. Then he plugs the frame into the computer, and presses the button once
+static void plays(int part)
+{
+    static const uint64_t EVERY[] = { 1500000, 3 * SEC, 10 * SEC }; const uint64_t every = EVERY[part % 3]; int k = 0, longest = 0;
+    computer = NULL; begin(8, "interval=0"); W->most = 9000; if (part >= 3) plug(ALONE + 60 * SEC, 9 * DAY, HUB); run(HOUR); sound(); world_keep(9);       // (hub: the presses before have looked like the one that is meant for a computer, and one of them has had its answer not long ago)
+    for (int minutes = 20; minutes <= 90; minutes += 2, k++) {
+        world_back(); uint64_t t = HOUR; for (; t < HOUR + (uint64_t)minutes * 60 * SEC; t += every) press(t, 200000);
+        run_until_asleep(t + (uint64_t)(minutes % 7) * 30 * SEC, t + 900 * SEC); sound(); if (part >= 3) W->cable[W->cables - 1].to = W->now;
+        plug(W->now, W->now + HOUR, COMPUTER); pressed = W->now + 2 * SEC; for (int i = 0; i < (part < 3 ? 1 : 15); i++) press(pressed + (uint64_t)i * 10 * SEC, 200000);
+        W->step = 0; computer = joined; run(pressed + 150 * SEC); sound(); const int took = W->step < 1000 ? 999999 : W->step - 1000;
+        EXPECT(took < (part < 3 ? 8000 : 130000), "somebody has played with the frame for %d minutes, and afterwards %s does not connect it to the computer", minutes, part < 3 ? "the first press" : "a press every 10 s"); if (took > longest) longest = took;
+    }
+    SAID("  a press every %4.1f s for 20 to 90 minutes%s, %d times: afterwards %s connects the frame to a computer, within %.1f s\n", every / 1e6, part < 3 ? "" : " at a dead hub", k, part < 3 ? "the first press" : "a press", longest / 1e3);
+}
+// The button cannot be switched on for the wake-up any more, and the automatic change is off. Then the frame has a look once an hour: at the button, and whether a computer is there
+static void looks(int part)
+{
+    begin(3, "interval=0"); W->pin_from = ALONE - 100 * SEC; W->pin_to = 400 * DAY; run(DAY); sound(); const int n = pictures(0, W->now);
+    if (part) { press(W->wake_timer - 600 * SEC, 605 * SEC); run(DAY + 3 * HOUR); sound(); EXPECT(pictures(0, W->now) == n + 1, "the button is held until the light comes on, and that brings %d pictures", pictures(0, W->now) - n); }
+    else { plug(DAY + 60 * SEC, DAY + 2 * HOUR, COMPUTER); pressed = DAY + 60 * SEC; W->step = 0; computer = joined; run(DAY + 2 * HOUR); sound(); EXPECT(W->step >= 1000, "a computer is there for two hours, and the frame never answers"); }
+    const sum_t s = sum(ALONE + HOUR, DAY); EXPECT(s.awake < 10, "awake for %.0f s a day for that", s.awake);
+    SAID("  the button cannot be switched on, no automatic change: %s\n", part ? "whoever holds the button down until the light comes on gets the next photo" : "it answers a computer within an hour");
+}
+
 // ---- S-C, P-A: how often it has crashed is not known. That is not "never" ----
 // Whenever the panel starts the supply breaks down, so far that the memory for deep sleep is lost. The number of crashes could only be in the settings, and just then they cannot be read, or take nothing
 static void uncounted(int part)
@@ -495,6 +550,6 @@ static void unrecorded(int part)
 
 static const story_t STORY[] = {
     FAILS(deleted, 4, "but it was deleted"), TOLD(first, 3), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
-    FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"),
-    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 2, "again and again"), FAILS(hold, 36, "does not know LOADER") };
+    FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"), FAILS(just_ended, 9, "came again before all others"),
+    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 2, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

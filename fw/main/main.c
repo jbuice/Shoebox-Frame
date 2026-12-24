@@ -49,14 +49,14 @@ static bool s_confirmed;         // this version is not, or no longer, on trial
 static bool s_started;           // the store's records about the screen have been looked at after the start
 static bool s_wanted;            // a person or a command wants something drawn: that is done once, also when nothing is drawn by itself any more
 static uint32_t s_over_ms;       // when the last drawing had ended
-static uint32_t s_held_ms, s_calm_ms;    // until then the frame is held for the loader; until then nothing new begins. 0 = no
-#define PLAN_MAGIC 0x504C4E36u
+static int64_t s_held_us, s_calm_us;     // until then the frame is held for the loader; until then nothing new begins. In 64 bits: at a computer it runs for months, and what is over must not come again
+#define PLAN_MAGIC 0x504C4E37u
 static RTC_NOINIT_ATTR struct { uint32_t magic; plan_t plan; show_keep_t show; uint32_t check; } K;
 static plan_t P;                 // the plan in use
 
 static uint32_t up_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 static bool host_now(void) { return !bench_battery() && transport_host_present(); }
-static bool ahead(uint32_t t) { return t && (int32_t)(t - up_ms()) > 0; }
+static bool ahead(int64_t us) { return us > esp_timer_get_time(); }
 
 static void plan_keep(void)
 {
@@ -142,18 +142,18 @@ void app_plan(bool clock)
     else if (P.every == PLAN_OPEN || (clock && P.every == DAILY_S)) plan(PLAN_CLOCK);       // the change that was made last still counts
 }
 
-uint32_t app_held(void) { return ahead(s_held_ms) ? (s_held_ms - up_ms() + 998) / 1000 : 0; }      // (998: the "| 1" below)
+uint32_t app_held(void) { return ahead(s_held_us) ? (uint32_t)((s_held_us - esp_timer_get_time() + 999999) / 1000000) : 0; }
 bool app_hold(uint32_t s)
 {
-    s_held_ms = s_calm_ms = 0;
+    s_held_us = s_calm_us = 0;
     if (!s) return true;
-    s_calm_ms = (up_ms() + CALM_MS) | 1;
+    s_calm_us = esp_timer_get_time() + CALM_MS * 1000ll;
     // A record that cannot be written does not keep anybody from repairing the frame. A drawing does, always; and a version on trial has to decide first whether it stays
     if (display_busy() || (s_show.running && up_ms() - s_over_ms < AWAKE_RECORD_MS) || !(s_safe || s_confirmed)) return false;
     if (!s_safe && store_settle() && st_checkpoint(&g_store)) ESP_LOGE(TAG, "what has been erased cannot be written down");
     epd_rest();                                      // if the panel does not answer it is held in reset, that is off, too
-    s_calm_ms = 0;
-    s_held_ms = (up_ms() + s * 1000) | 1;
+    s_calm_us = 0;
+    s_held_us = esp_timer_get_time() + s * 1000000ll;
     return true;
 }
 
@@ -163,8 +163,16 @@ void app_step(int n) { if (n > 0) show_next(&s_show, true); else show_back(&s_sh
 void app_photos_changed(void) { show_settle(&s_show); }
 
 // The end of a picture change counts when it is written down
+// A drawing from before the start whose end nobody could write down any more. If the panel had finished it (display.c remembers that) it counts, or the photo would come once more
+static void recall_end(void)
+{
+    const st_glass_t *g = &g_store.glass;
+    if (!s_show.running && s_confirmed && store_works() && g->draw == DRAW_RUNNING && display_complete(g->no))
+        show_kept(&s_show, &(show_keep_t){ .missed = s_show.missed, .drawn = g->flight, .no = g->no, .ok = true });
+}
 void app_record(void)
 {
+    recall_end();
     if (!s_show.running || !s_confirmed || display_busy()) return;       // (one from before the start can be left, and a version on trial does not write)
     if (!s_show.over) show_ended(&s_show, display_result().ok);
     if (show_record(&s_show, up_ms(), host_now())) guard_drawing(false);
@@ -300,13 +308,14 @@ static void draw_wanted(bool host, bool *by_button)
     ESP_LOGI(TAG, "drawing %lu", (unsigned long)id);
     P.deferred = 0;
     P.planned = s_wanted = *by_button = false;   // from here on the photo memory's record brings it back if it does not succeed
-    display_start(!host);
+    display_start(g_store.glass.no, !host);
 }
 
 // Once after the start, as soon as this version may change anything: how did the last picture change end?
 static void look_back(void)
 {
     if (!s_confirmed || !store_works()) return;
+    recall_end();
     if (!s_show.running && g_store.glass.draw == DRAW_RUNNING) {
         st_cut_t why = CUT_CRASH;
         switch (esp_reset_reason()) {
@@ -406,10 +415,17 @@ void app_main(void)
     sleep_simulate(s_wake);
     // Nothing to do: a stuck button came free, the timer fired early (after the clock was put right, or to look at a stuck button), or the button
     // has been pressed far too often. Sleep on.
-    bool early = s_wake == WAKE_TIMER && (!bench_battery() || sleep_was_last_resort()) && (!P.wake_us || P.wake_us > sleep_now_us() + 500000);
-    bool too_much = s_wake == WAKE_BUTTON && P.allow_ms < ALLOW_NEED_MS && !sleep_computer_likely();
+    const bool likely = sleep_computer_likely();
+    bool early = s_wake == WAKE_TIMER && (!bench_battery() || sleep_was_last_resort()) && (!P.wake_us || P.wake_us > sleep_now_us() + 500000), looked = false;
     if (s_wake == WAKE_RELEASE || (early && P.stuck && !input_look())) P.stuck = false;
-    if (planned && (s_wake == WAKE_RELEASE || early || too_much)) {
+    // But if the button could not wake it, or is held down for good, nothing else ever tells it that somebody is there
+    if (early && sleep_was_deaf() && !P.stuck && input_look()) { s_wake = WAKE_BUTTON; looked = true; }
+    if (likely || looked) early = false;
+    // A computer that may be there is waited for all the same, now and then; also after a rest, in which nobody has heard the button
+    const bool spent = s_wake == WAKE_BUTTON && P.allow_ms < ALLOW_NEED_MS, chance = (spent || s_wake == WAKE_RELEASE) && likely && may_wait_for_it(sleep_now_us(), P.waited_us);
+    const bool too_much = spent && !chance;
+    if (chance) P.waited_us = sleep_now_us();
+    if (planned && ((s_wake == WAKE_RELEASE && !chance) || early || too_much)) {
         if (too_much) input_flash();
         epd_leave_alone(false);                  // the last waking period has tried to send it to sleep. If it does not answer that takes two seconds, and a bad contact comes here all the time
         plan_keep();
@@ -431,7 +447,7 @@ void app_main(void)
     if (s_safe) safe_mode();
 
     store_init();
-    health.tasks = display_init() & input_init(s_wake == WAKE_BUTTON, P.stuck, sleep_was_last_resort());
+    health.tasks = display_init() & input_init(s_wake == WAKE_BUTTON, P.stuck, looked || sleep_was_last_resort());
     if (!health.tasks || !health.usb) {          // cannot work at all: back to the previous version, or count it as a crash
         guard_give_up(health);
     }
@@ -448,9 +464,9 @@ void app_main(void)
 
     // On battery there is nothing to wait for: draw and sleep. Only while the data lines show that a computer is there does
     // the frame wait for it, a few seconds at most.
-    bool may_wait = sleep_computer_likely(), seen = false, there = false, by_button = false, pressed = s_wake == WAKE_BUTTON;
+    bool may_wait = likely, seen = false, there = false, by_button = false, pressed = s_wake == WAKE_BUTTON;
     bool connect_press = s_wake == WAKE_BUTTON && may_wait;        // "plug in, press once" is meant for the computer
-    uint32_t wait_from = 0, last_host = 0, press_ms = 0, looked = 0, last_press = 0;
+    uint32_t wait_from = 0, last_host = 0, press_ms = 0, line_ms = 0, last_press = 0;
     uint32_t tried = up_ms(), begun = tried - 5001, planned_at = tried;
     int presses = 0, not_held = may_wait ? 0 : 2;
 
@@ -459,12 +475,12 @@ void app_main(void)
         plan_keep();
         bool host = host_now();
         if (host) { last_host = up_ms(); seen = there = true; not_held = 0; P.enough = false; sleep_watch_again(); }
-        else if ((seen || may_wait) && up_ms() - looked >= 50) { looked = up_ms(); not_held = sleep_usb_line_held() ? 0 : not_held + 1; }
+        else if ((seen || may_wait) && up_ms() - line_ms >= 50) { line_ms = up_ms(); not_held = sleep_usb_line_held() ? 0 : not_held + 1; }
         bool waiting = !host && host_wait(not_held < 2, seen, up_ms() - wait_from, up_ms() - last_host);
         // Battery mode light-sleeps during a refresh, which takes USB down: so first wait whether a computer shows up.
         bool undecided = waiting && !seen;
         // The computer has gone. Whatever was put off because it was there is done now, once, or left to the timer
-        if (there && !host && !waiting) { there = false; s_held_ms = s_calm_ms = 0; show_unplugged(&s_show, up_ms()); }
+        if (there && !host && !waiting) { there = false; s_held_us = s_calm_us = 0; show_unplugged(&s_show, up_ms()); }
         // USB is read only while a computer is there or may be. Otherwise the loop runs on only for the reasons in awake_core.h.
         if (host || waiting) transport_poll(commands_handle, transport_send, pdMS_TO_TICKS(20));
         else vTaskDelay(pdMS_TO_TICKS(20));
@@ -531,8 +547,8 @@ void app_main(void)
             if (s_show.rq == RQ_NONE) P.planned = false;           // nothing to change
         }
         if (s_show.rq == RQ_NONE) s_wanted = false;
-        awake_t a = { .now = up_ms(), .host = last_host, .press = last_press, .here = host, .expected = waiting, .spent = P.allow_ms <= 0 };
-        bool over = awake_over(&a), by_itself = !P.enough && guard_remembers() && !show_gave_up(&s_show), calm = ahead(s_calm_ms);
+        awake_t a = { .now = up_ms(), .host = last_host, .press = last_press, .here = host, .expected = waiting, .spent = P.allow_ms <= 0 && !(chance && up_ms() < HOST_WAIT_MS) };
+        bool over = awake_over(&a), by_itself = !P.enough && guard_remembers() && !show_gave_up(&s_show), calm = ahead(s_calm_us);
         bool may_draw = ready && !over && !calm && !s_show.running && (s_wanted || by_itself) && (host || s_show.failures < SHOW_TRIES);
         if (may_draw) show_settle(&s_show);
         const bool may_try = show_time(&s_show, up_ms(), sleep_now_us());        // false: a pause, after something that went wrong

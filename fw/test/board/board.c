@@ -62,19 +62,33 @@ static uint64_t wdt_fed, idle_at;
 static int cable_now(void) { for (int i = 0; i < W->cables; i++) if (W->now >= W->cable[i].from && W->now < W->cable[i].to) return W->cable[i].kind; return NOTHING; }
 static uint64_t light_until;
 bool connected(void) { return cable_now() == COMPUTER && W->now - W->boot > 900000 && W->now > light_until + 900000; }
+static uint64_t contact_next(uint64_t t, int level)    // like button_next, but only the bad contact
+{
+    if (!W->contact_every || t >= W->contact_to) return level ? t : NEVER;
+    if (t < W->contact_from) return level ? t : W->contact_from;
+    const uint64_t in = (t - W->contact_from) % W->contact_every; const bool down = in < W->contact_for;
+    if (level) return down ? t + W->contact_for - in : t;
+    return down ? t : t + W->contact_every - in < W->contact_to ? t + W->contact_every - in : NEVER;
+}
 static int button_at(uint64_t t)      // 1 = down
 {
+    if (contact_next(t, 0) == t) return 1;
     int lo = 0, hi = W->presses;       // sorted by time
     while (lo < hi) { int m = (lo + hi) / 2; if (W->press[m].to <= t) lo = m + 1; else hi = m; }
     return lo < W->presses && t >= W->press[lo].from;
 }
-static uint64_t button_next(uint64_t t, int level)     // when will the button be up (1) or down (0) next? The pin is low while it is pressed
+static uint64_t press_next(uint64_t t, int level)
 {
     for (int i = 0; i < W->presses; i++) {
         if (W->press[i].to <= t) continue;
         if (level) { if (t < W->press[i].from) return t; t = W->press[i].to; } else return W->press[i].from > t ? W->press[i].from : t;
     }
     return level ? t : NEVER;
+}
+static uint64_t button_next(uint64_t t, int level)     // when will the button be up (1) or down (0) next? The pin is low while it is pressed
+{
+    if (!level) { const uint64_t a = press_next(t, 0), b = contact_next(t, 0); return a < b ? a : b; }
+    for (uint64_t u;; t = u) if ((u = contact_next(press_next(t, 1), 1)) == t) return t;
 }
 
 static bool loading;                   // the chip's own loader is running, nothing of ours

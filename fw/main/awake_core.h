@@ -24,8 +24,8 @@ typedef enum { SLEEP_NOW, AWAKE_COMPUTER, AWAKE_DRAWING, AWAKE_RECORDING, AWAKE_
 // The time is up: nothing new is begun, and what is not a drawing or its record does not count any more.
 static inline bool awake_over(const awake_t *a)
 {
-    uint32_t sign = a->press > a->host ? a->press : a->host;
-    return !a->here && (a->spent || a->now - a->host >= AWAKE_MOST_MS || a->now - sign >= AWAKE_QUIET_MS);
+    const uint32_t host = a->now - a->host, press = a->now - a->press;       // how long ago. The times themselves cannot be compared: at a computer they begin anew after 49 days
+    return !a->here && (a->spent || host >= AWAKE_MOST_MS || (press < host ? press : host) >= AWAKE_QUIET_MS);
 }
 static inline awake_why_t awake_why(const awake_t *a)
 {
@@ -58,6 +58,12 @@ static inline int32_t allow_after_waking(int32_t ms, uint64_t awake_us)
 {
     return awake_us / 1000 >= (uint64_t)(ms - ALLOW_LEAST_MS) ? ALLOW_LEAST_MS : ms - (int32_t)(awake_us / 1000);
 }
+
+// Somebody has played with the button until the allowance was used up, and then wants to connect the frame: it is plugged in and the button pressed once, and that has to do. The data lines
+// say that a computer may be there. But one that is switched off looks the same, and so does a hub without power, with a bad contact at the button. So the computer gets its seconds
+// (HOST_WAIT_MS) all the same, only not at every press. They are taken from the allowance like all others, and so seldom they come to less than what grows again.
+#define WAIT_AGAIN_US (120 * 1000000ull)
+static inline bool may_wait_for_it(uint64_t now_us, uint64_t waited_us) { return !waited_us || now_us < waited_us || now_us - waited_us >= WAIT_AGAIN_US; }
 
 // ---- coming back ----
 // Besides the planned picture changes only these reasons set the timer. "Later and later" is show_retry_s: 15 minutes, 1 hour, 6 hours, then once a day,
@@ -114,6 +120,7 @@ typedef struct {
     uint64_t wake_us;            // for this moment the timer was set, 0 = for none
     int64_t made_us;             // the last planned change, 0 = none since the plan was new. Before the beginning of the clock if that has begun anew meanwhile
     uint32_t deferred;           // picture changes left out in a row because of the battery
+    uint64_t waited_us;          // the last time that a computer got its seconds although the allowance was used up (may_wait_for_it), 0 = never
     int32_t allow_ms;            // what is left of the allowance
     uint16_t day;                // "daily": due_us is the change for this day, see next_change
     uint16_t daily_min;          // the settings that due_us was made with. If others are in force now, for whatever reason, it is planned anew
@@ -135,6 +142,7 @@ static inline bool plan_check(plan_t *p, uint64_t now_us)
         if (p->due_us) p->due_us = p->due_us > p->seen_us ? p->due_us - back : now_us;
         if (p->wake_us) p->wake_us = p->wake_us > p->seen_us ? p->wake_us - back : now_us;
         if (p->made_us) p->made_us -= (int64_t)back;
+        p->waited_us = 0;
     }
     p->seen_us = now_us;
     return p->due_us < now_us + PLAN_MAX_US && p->wake_us < now_us + PLAN_MAX_US && p->made_us <= (int64_t)now_us && p->allow_ms >= ALLOW_LEAST_MS && p->allow_ms <= ALLOW_MOST_MS;
