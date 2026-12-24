@@ -134,7 +134,7 @@ Most of these were found by the simulated board, above all by its random lives, 
 - The page kept messages that were no longer true: "was disconnected" on a frame that is connected, "does not answer. Unplug it" on one that answers again, "it is not certain that the new version works" after the frame had said
   how the update ended. They now go or change with the next answer.
 
-**Found by three extra reviews of this round's own code.** When the fixes were finished for the first time, three agents that had not written them were asked to break them: the photo store, starts and sleep, page and installer.
+**Found by a first extra check of this round's own code.** When the fixes were finished for the first time, three agents that had not written them were asked to break them: the photo store, starts and sleep, page and installer.
 Every fault was reproduced first. Those of the firmware and the page have a test that fails on the code before.
 - *Photo store* (stories `late`, `doubt`; `test_store3`)
   - A list record that could not be read back was reported as failed, but stayed where it was. If it could be read at a later start, what had been refused happened after all. Now it is overwritten, and every sector has to prove
@@ -166,6 +166,34 @@ Every fault was reproduced first. Those of the firmware and the page have a test
   connection. Now every press asks the data line again (story `joins`, device part `cable`).
 - *Rejected:* "the page says there is room for 0 more photos while deleted ones are still being erased". A frame, of every version, counts these places as free; only the stand-in frame of the page tests did not. That is corrected.
 
+**Found by the first run on the real frame** (all 23 steps of `tests/frame_back.sh`, on 2026-12-23): no fault of the new program.
+- One of 1.2.0 that had stayed: after a single saving that failed the frame said until its next restart that its settings cannot be read, and the page locked the form. A saving that fails leaves no mark now, and the next click saves.
+- Three expectations of the test scripts were out of date, and one step of the round trip proved nothing: it looked for a message while the message bar was hidden. It asks for the words of the refusal now.
+
+**Found by a second extra check**, after that run, again by three agents that were asked to break it, with random lives of their own and with faults that had not been simulated so far: cells that are programmed only half,
+a flash chip that does not answer for a moment, sectors that refuse, a clock that is lost, two frames that change places in the middle of a job. Each fault was reproduced first, and has a test that fails on the code before.
+- *Photo store* (`test_store3`: `begun`, `firm`, `moment`, `refuse`, `dead`, `drift`, `missing`)
+  - If the power failed during the very first bytes of a picture the place could still look blank, and a later photo on it could lose bits some day. The last word of a place is now made 0 before the first byte.
+  - The header of an upload could be cut off so that it is readable today, but not later. The frame said "stored", and later the photo could not be read (1.2.0 has this fault, too). It is programmed once more before a record says that the photo is there.
+  - While the flash chip does not answer for a moment, everything reads as blank and no error is reported: the remains of a deleted photo stayed in a place that counted as free. A place counts as blank only if the index could be seen before and after each sector.
+  - An upload tried all places that refuse to be erased, up to 404, and then said "full". Now three, and "flash error".
+  - One cell that does not keep its charge, in a frame that has nothing to change, had all pairs of the index written anew with every start, for years. The pair is left out. A dead sector out of use was erased again with every start.
+  - The first start after 1.0 or 1.1: a photo whose header could not be read at that moment was dropped from the list, and erased if "Delete all" had not ended yet.
+- *Starts, sleep and settings* (stories `days`, `dead`, `undecided`, `stuckbit`; `test_health` `cuts`, `worn`; `test_schedule` `reconnects`)
+  - A saving that was cut off in its deciding bit could be in force at one start and not at the next. The first start after it decides for good.
+  - A cell of the settings that stays 0 cost up to 72 erasures a day; a storage that takes nothing, some 78 at each wake-up.
+  - The name for "nothing in this sector counts any more" could be cut off so that 1.2.0, after going back to it, took the sector for one of its own, found every value twice and erased both.
+  - "Daily" when the clock had been lost: a day could have two pictures. When a computer came while the settings could not be read: none. After days at a computer: up to eight minutes early or late.
+  - A panel that does not answer took four seconds before each sleep, in which nobody looked at the button; and with a bad contact in the button as well the frame was awake for half of the time.
+- *Page and installer* (`clicks.mjs`, `trouble.mjs`, `installer.mjs`, `build.test.mjs`; `jobs.mjs`: random jobs on two frames)
+  - It could still take a frame into its loader in the middle of a drawing, if that had begun in the last five seconds.
+  - The line about a frame that waits in its loader: once closed it stayed closed when the same frame waited again; a message about one frame hid the line about another; it named frames that had started again; and it was missing when the cable came out
+    right after the reset.
+  - "Sent" stood at photos that were no longer on the frame, after going back or after a loss, and then "Send" left them out.
+  - Of two frames that were updated one after the other only the last one was told how that had ended, and compared with the wrong number of photos.
+  - "The new software was tried and did not work" was said when that was not so, and not said when it was.
+  - The page file had other bytes when it was built in another folder.
+
 ## 7. What is not shown
 - With hands: the real button (the tests press it inside the program), the cable pulled or plugged in by somebody, a frame that is only on its battery. Every current. Real loss of power: on the frame a cut was a reset of the chip.
 - On any frame but this one.
@@ -177,6 +205,7 @@ Every fault was reproduced first. Those of the firmware and the page have a test
 - Settings: one wrong bit is put right. If two bits of the same record are wrong, or its whole sector is lost, the frame says that its settings cannot be read, and keeps working with the usual ones; they have to be entered again.
 - An index sector that is worn out while the battery is taken out after every single try ("Known limits" in `REPORT.md`).
 - What 1.2.0 has lost before the update stays lost: values whose place its library had already erased.
+- Back from 1.3.0 to 1.2.0 by a trial that failed: if the power had failed both in the middle of a change of sectors by the library of 1.2.0 and in the middle of the first saving of 1.3.0, 1.2.0 can find no settings. 1.3.0 finds them.
 
 ## 8. The interrupted session
 The session of 14:24 UTC was not stopped by a runaway allocation. The program `health` used about 350 MB; the 21 TB in the kernel's message are addresses that the address sanitizer reserves and never uses, as it does in every

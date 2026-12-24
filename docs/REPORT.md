@@ -1,10 +1,10 @@
 # Report
 
-State of 2026-12-23, after fix round 3. Firmware 1.3.0, build `@@BUILD@@`, program SHA-256 `@@APPSHA@@`.
+State of 2026-12-24, after fix round 3. Firmware 1.3.0, build `@@BUILD@@`, program SHA-256 `@@APPSHA@@`.
 Page `web/picpak.html`, SHA-256 `@@PAGESHA@@`. What became of each finding of the third review: `FIX3_REPORT.md`; of the
 second: `FIX2_REPORT.md`; of the first: `FIX1_REPORT.md`.
 
-> **What has run where.** The test frame, AA:BB:CC:DD:EE:FF, was away from 13:26 to 19:44 UTC of this day. Version 1.3.0 was written and tested without it: the whole program on a simulated board, its parts on simulated memory, the
+> **What has run where.** The test frame, AA:BB:CC:DD:EE:FF, was away on 2026-12-23 from 13:26 to 19:44 UTC. Most of version 1.3.0 was written and tested without it: the whole program on a simulated board, its parts on simulated memory, the
 > page in a browser with simulated frames. Then every test for the real frame ran on it with exactly this program (`tests/frame_back.sh`). Each of the two has a table of its own below. No other frame has been touched.
 
 **How to read the evidence.** `evidence/fix3/` belongs to this version: `device-*.txt` come from the real frame, everything else from this computer. `evidence/fix2/` belongs to 1.2.0, `evidence/fix1/` to 1.1.0, and the files directly in `evidence/`
@@ -38,7 +38,7 @@ The simulated board runs the real source code, but the chip around it is a model
 inside operations as the simulation knows them.
 
 ## What was tested on the real frame
-With version 1.3.0, on 2026-12-23, all of it on the one test frame. In the last column the names of the logs `device-*.txt`; (bench) = the same source built with fault injection, build `@@BENCH@@`, which is never part of the page.
+With version 1.3.0, on 2026-12-24, all of it on the one test frame. In the last column the names of the logs `device-*.txt`; (bench) = the same source built with fault injection, build `@@BENCH@@`, which is never part of the page.
 
 | What | Result | Log |
 |---|---|---|
@@ -47,7 +47,7 @@ With version 1.3.0, on 2026-12-23, all of it on the one test frame. In the last 
 | **No repeats (A3)** | 16 picture changes by USB, button, timer and on battery, in order and mixed, with quick presses, one photo added, one deleted, a restart and a reset in the middle of drawing: no photo twice in a round, none left out | `rounds-release`, `rounds` (bench) |
 | **A photo that cannot be read (S4)** | two bad readings: drawn all the same. Four: nothing else is drawn in its place, it is still to come, and it is drawn when it can be read; the same on battery, asleep after 0.2 s | `faults` (bench) |
 | **Real wrong bits in the flash chip (S2, S4, S5, S8)** | @@HWDAMAGED@@ | `damaged` (bench) |
-| **A version that cannot find out whether it is on trial (S5)** | nine commands refused, among them the reset of the settings and "Delete all"; nothing written or drawn; confirmed when the loader's records could be read | `faults` (bench) |
+| **A version that cannot find out whether it is on trial (S5)** | eight commands refused, among them the reset of the settings and "Delete all"; nothing written or drawn; confirmed when the loader's records could be read | `faults` (bench) |
 | **A panel that hangs (S3)** | @@HWHANGS@@ | `hangs` (bench) |
 | **Timer or button cannot be switched on (S3)** | one restart, then asleep with the one that works; with neither, four restarts, then safe mode and light sleep; everything normal again afterwards | `faults` (bench) |
 | **Awake without end (amendment 2)** | @@HWENDLESS@@ | `endless` (bench) |
@@ -111,10 +111,12 @@ on a simulated board (`board-stories.txt`), not a measurement.
 | A drawing that failed | a second one after 1 s, then sleep. Again after 15 min, 1 h, 6 h, then daily; the planned changes wait for that too | `show_core.c`, `awake_core.h`; stories `hang`, `crash` |
 | **A panel that hangs** or a crash while drawing | counted in the photo memory *before* a drawing begins, so no restart forgets it. After 3 in a row nothing is drawn by itself any more, only once for a press or a command, until a drawing succeeds | `store_core.c`, `show_core.h` SHOW_STUCK_MAX; stories `hang`, `crash` |
 | The end of a drawing cannot be written down | 12 s of tries, then sleep | `awake_core.h` AWAKE_RECORD_MS |
+| A panel that does not answer when it is sent to sleep | 2 s, once in each start. Then it is only held in reset, and the button is looked at once more | `epd.c` epd_rest; story `dead`: with a bad contact in the button as well 39 min awake in 3 hours, the allowance |
 | **Button** | 0.5 s for more presses, then the drawing. Held for 10 s it counts as stuck and is ignored; its release only wakes the chip for a moment | `input.c`; measured 19.3 s for one press |
 | Somebody goes on pressing | 4 min after the last press, 10 min in one piece, whatever happens. And an **allowance**: 30 min of being awake, growing again by 1 min in 12 while asleep. Used up: a press only makes the light flash | `awake_core.h`; `test_awake.c`, story `fidget`: 31 to 41 min awake in 47 to 180 min of constant pressing. Every start and every picture is counted; what is too much is a debt that has to be slept off first |
 | **Erasing** what was deleted | 20 s per waking period and not with a low battery. Again every 15 min as long as it gets further, otherwise later and later. What is done is written down every 8 photos and before sleeping | `main.c` SCRUB_MS; story `erase` |
 | Settings or list of photos cannot be read | sleep at once; again after 15 min, 1 h, 6 h, then daily | story `defaults` |
+| Settings cannot be saved, or a cell of them stays as it is | no reason to be awake, and no reason to erase at every wake-up: after three failures the frame itself notes nothing any more until the next restart | `settings.c` cfg_set, settle; `test_health`, story `stuckbit` |
 | Battery too low, or not measurable | no drawing, sleep | story `lowbatt`: 15 s a day |
 | **Start** after a reset, a crash or an empty battery | the same limits; the chip's loader has a watchdog of 9 s. Measured 0.1 s if there is nothing to do | `device-battery.txt` |
 | **The motion sensor**, which the original software may have left running | not a reason to be awake, but it would use current all the time. It gets the order to switch off with every start until it has confirmed it once, and it cannot wake the chip | `imu.c`, `main.c`; story `sensor` |
@@ -188,7 +190,8 @@ worst observed error, extrapolated, is three and a half (`fix1/device-drift*.txt
 button press does not move the planned change; tested by choosing a photo from the computer.
 
 **"Once a day" means once for each day of the calendar.** The chip counts the time awake and asleep with two clocks that do not run alike, and every computer puts the time right, so 8:00 may come twice on a day or not at all.
-The plan therefore says for which day it is. A correction of up to six hours, forwards or back, and daylight saving time neither bring a second change nor leave one out (story `daily`, `test_schedule`).
+The plan therefore says for which day it is. A correction of up to six hours, forwards or back, and daylight saving time neither bring a second change nor leave one out (story `daily`, `test_schedule`). While a computer keeps the
+frame awake, for days if need be, the plan follows the time every minute (story `days`). If the clock was lost and a computer brings the time back, a day that has had its change does not get another one.
 
 ## Privacy
 No WiFi or Bluetooth code is linked: exactly the @@LIBS@@ libraries of a reviewed list are in the program, by its checksum (`fw/libraries.txt`,
@@ -221,15 +224,18 @@ project should not be given away with a frame: `NEEDS_JT.md`, item 8.
   and that is true. "Delete all" tries it again.
 - Every change of the list needs two sectors of the index. One that is worn out costs one or two failed changes, then its pair is left out and everything goes on, also when the frame sleeps in between. Not covered: it loses
   its power, down to the battery, after exactly one try each time. Then it does not learn from it, and no change succeeds as long as that goes on. No photo is lost by that.
+- A pair of index sectors that is left out stays out, also after "Delete all". Two of the eight pairs are enough to work with. A pair with a cell that does not keep its charge is left out only as long as more than four are in use.
 - If both copies of the newest list of photos are damaged, the photos cannot be used any more, although their pictures may be whole: the frame cannot tell them from deleted ones. "Delete all", then send them again.
 - An update from 1.2.0: that version wrote its list only once. If the power failed in the very last piece of that one record, the list can look as if a newer one had been lost, and the frame then asks for "Delete all".
   In a test that cuts off everything everywhere this was 1 of about 4,000 lists; when the chip writes in the pieces that it really uses (64 bytes) it was none of 50,000.
 - Settings: one wrong bit is put right by its checksum. If two bits of the same record are wrong, or the whole sector is lost, the frame says that its settings cannot be read, and goes on with the usual ones. Then they have to be entered again.
+- If the settings memory takes nothing three times in a row, the frame does not try to write notes of its own there any more until its next restart. What the owner changes is still tried every time.
 - A start that ends within the first 6 thousandths of a second or so cannot be counted, because it ends before our program can note anything. With a battery so empty that every start breaks down at once the chip therefore tries again and again, until it
   is charged. (A new version that crashes so early is given up by the loader after its first try.)
 - An upload whose answers all got lost is cleared up at the next "Send", also after the page was closed. If the browser keeps nothing (private window), the page compares the pictures instead; the same photo sent with
   another crop or other colours is another picture and is stored as one.
-- The clock is lost when the battery is empty. Until the next connection, "Daily" then means every 24 hours.
+- The clock is lost when the battery is empty. Until the next connection, "Daily" then means every 24 hours. If the computer brings the time back after the chosen hour, but before these 24 hours are over, that day has no change by itself. A drop of the voltage that restarts the frame takes the time and the plan with it, so the day on which that happens can have two changes by itself, or none.
+- "Plug in, press the button once": if the frame happens to wake for a planned change between the two, it is connected already, and the press also brings the next photo.
 - When the computer goes to sleep, so does the frame. Press its button to reconnect. On a phone charger it charges and sleeps.
 - After the first *update* of our software the original program is no longer on the frame; the saved copy is then the only way back.
 - An update that is cut off can also start the new version: the last write may have been complete.

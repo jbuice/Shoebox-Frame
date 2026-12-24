@@ -279,6 +279,7 @@ def panel():
 def offscreen():
     """a deleted photo leaves the screen, whatever happens in between"""
     with Frame() as f:
+        f.settings(shuffle=0)                                # b has to be the next one after a
         a, b, c = (f.add(pattern(k), "off " + k) for k in ("bars", "check", "bars"))
         f.show(a); n = f.wait_idle()["panel"]["count"]
         f.delete(a); i = f.wait_idle()
