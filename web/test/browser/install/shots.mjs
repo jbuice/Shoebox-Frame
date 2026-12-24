@@ -21,7 +21,7 @@ async function way(frames, end, { other, before, ...more } = {}) {
 }
 const blankHalves = f => { for (const o of [0x50000, 0x1D0000]) f.flash.b.fill(0xFF, o, o + 4096); f.boot(); return f; }, strange = () => { const b = stockImage(); for (const o of [0x50000, 0x1D0000]) { b.fill(0xFF, o, o + 0x180000); program('SomethingElse', '7', 50000, 30).copy(b, o); } b.fill(0x11, 0x4C000, 0x4C040); return new Unit(A, b); };
 const says = (f, more) => Object.assign(f, more), cut = w => { w.frame.flash.left = 20; w.frame.cut = () => w.reopens(); }, edited = (f, ...at) => { for (const o of at) f.flash.b[o] ^= 1; return f; }, updated = f => { for (const o of [0x50000, 0x1D0000]) { f.flash.b.fill(0xFF, o, o + 0x180000); program('PicPak', 'V9.9.9', 61000, 22).copy(f.flash.b, o); } f.boot(); return f; };
-const noButton = w => { const { hands } = w; w.hands = s => (s.id === 'held' ? false : hands.call(w, s)); }, emptyList = w => { const { lists } = w; let n = 0; w.lists = function () { return n++ ? lists.call(this) : -1; }; };
+const noButton = w => { const { moves } = w; w.moves = s => (s.id === 'held' ? false : moves.call(w, s)); }, emptyList = w => { const { lists } = w; let n = 0; w.lists = function () { return n++ ? lists.call(this) : -1; }; };
 const back = { ...OWNER, newest: 'Bring the original' }, two = async w => { w.granted.push(0, 1); await w.reopens(); }, S = (o = {}) => withShoebox(copy, o);
 
 await way(fresh(), 'ready', { copy });
