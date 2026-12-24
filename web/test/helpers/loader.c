@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The original functions of ESP-IDF that decide which program starts, on simulated start records: the loader's, and those with which a program looks at its
-// own record and confirms itself. They are not in this file: loader.test.mjs cuts them out of the sources into idf.inc. What they need of the chip is here.
+// own record, confirms itself, or gives itself up. They are not in this file: loader.test.mjs cuts them out of the sources into idf.inc. What they need of the chip is here.
 // Input, many times: two records of 32 bytes; 2 bytes: is there a sound program in half 0, in half 1?
-// Output for each: the half that starts, or NOTHING; the state that this program finds in its record; the records; the records after it has confirmed itself.
+// Output for each: the half that starts, or NOTHING; the state that this program finds in its record; the records; the records after it has confirmed itself; and after it has given itself up instead.
 #include <setjmp.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -25,6 +25,7 @@ typedef struct { uint32_t offset, size; } esp_partition_pos_t;
 typedef struct { esp_partition_pos_t ota_info, factory, test, ota[MAX_OTA_SLOTS]; uint32_t app_count; } bootloader_state_t;
 typedef struct { int half; } esp_image_metadata_t;
 typedef struct { uint8_t subtype; uint32_t erase_size; } esp_partition_t;
+enum { ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY = 0, ESP_IMAGE_VERIFY_SILENT };
 
 static const bootloader_state_t BS = { .ota_info = { AT, 2 * SPI_SEC_SIZE }, .ota = { { 0x50000, HALF }, { 0x1D0000, HALF } }, .app_count = 2 };
 static const esp_partition_t DATA = { 0, SPI_SEC_SIZE };
@@ -46,7 +47,12 @@ static void bootloader_reset(void) { finish(NOTHING); }
 static const esp_partition_t *read_otadata(esp_ota_select_entry_t *two) { memcpy(two, F, 32); memcpy(two + 1, F + SPI_SEC_SIZE, 32); return &DATA; }
 static int esp_ota_get_app_partition_count(void) { return (int)BS.app_count; }
 static bool is_ota_partition(const esp_partition_t *p) { return p->subtype >= ESP_PARTITION_SUBTYPE_APP_OTA_MIN; }
-static bool esp_ota_check_rollback_is_possible(void) { return true; }
+static const esp_partition_t *esp_partition_find_first(int type, int subtype, const char *label)       // there is no factory program on this frame
+{
+    static const esp_partition_t OTA[2] = { { ESP_PARTITION_SUBTYPE_APP_OTA_MIN, 0 }, { ESP_PARTITION_SUBTYPE_APP_OTA_MIN + 1, 0 } };
+    return subtype >= ESP_PARTITION_SUBTYPE_APP_OTA_MIN ? &OTA[subtype - ESP_PARTITION_SUBTYPE_APP_OTA_MIN] : NULL;
+}
+static esp_err_t image_validate(const esp_partition_t *p, int how) { return sound[p->subtype - ESP_PARTITION_SUBTYPE_APP_OTA_MIN] ? ESP_OK : ESP_FAIL; }
 static esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t at, size_t n) { return n == p->erase_size ? erase(at) : ESP_FAIL; }
 static esp_err_t esp_partition_write(const esp_partition_t *p, size_t at, const void *s, size_t n) { return n <= p->erase_size ? program(at, s, n) : ESP_FAIL; }
 #include "idf.inc"
@@ -66,7 +72,10 @@ int main(void)
         esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
         esp_err_t e = started == NOTHING ? ESP_FAIL : esp_ota_get_state_partition(&me, &st);
         putchar(started); putchar(e ? NO_RECORD : (uint8_t)st); records();
+        uint8_t was[sizeof F]; memcpy(was, F, sizeof F);
         if (started != NOTHING) esp_ota_mark_app_valid_cancel_rollback();
+        records(); memcpy(F, was, sizeof F);
+        if (started != NOTHING) esp_ota_mark_app_invalid_rollback();
         records();
     }
     return 0;

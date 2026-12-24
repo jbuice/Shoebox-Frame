@@ -1,5 +1,5 @@
 set(srcs "main.c" "epd.c" "guard.c" "battery.c" "input.c" "transport.c" "commands.c" "proto_core.c"
-         "store.c" "store_core.c" "show_core.c" "settings.c" "display.c" "draw.c" "sleep.c" "imu.c")
+         "store.c" "store_core.c" "show_core.c" "settings.c" "three_core.c" "note.c" "display.c" "draw.c" "sleep.c" "imu.c")
 # Fault injection for the bench: never part of a release (idf.py -DPICPAK_BENCH=1, see build.sh)
 if(PICPAK_BENCH)
     list(APPEND srcs "bench.c")

@@ -1,6 +1,6 @@
 commit cb4f887, 2026-12-24 04:36 UTC, no hardware
 $ tests/simulated_cycle.sh
-MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
   1 %  0.6 s
   100 %  1.9 s
 written, checked and selected: 1.3.0 2fb687f68 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)
@@ -11,7 +11,7 @@ TRACE 2089.000 readLoop exited
    0.0 page SHA-256 32928d9f1bcd914d648942a71d47f34472fd01005e57fc9b058bb7d4373a193d 2026-12-24T04:36:59.335Z
    0.6 status: Frame · battery 80 % · 0 photos
    0.7 The frame has the newest software (version 1.3.0).
-   5.5 ok   Frame AA:BB:CC:DD:EE:FF: our software is installed.
+   5.5 ok   Frame 90:64:9B:xx:xx:xx: our software is installed.
    5.5 ok   no network requests
    5.5 ok   no script errors 
 PAGE WITH A SIMULATED FRAME, no hardware: PASSED (read)
@@ -19,7 +19,7 @@ PAGE WITH A SIMULATED FRAME, no hardware: PASSED (read)
    0.0 page SHA-256 32928d9f1bcd914d648942a71d47f34472fd01005e57fc9b058bb7d4373a193d 2026-12-24T04:37:05.434Z
    0.5 status: Frame · battery 80 % · 0 photos
    0.6 The frame has the newest software (version 1.3.0).
-   5.4 ok   Frame AA:BB:CC:DD:EE:FF: our software is installed.
+   5.4 ok   Frame 90:64:9B:xx:xx:xx: our software is installed.
   11.0 ok   Updated. The frame lists 0 photos, as before. (6 s)
   11.0 ok   still 0 photos
   11.0 The frame has the newest software (version 1.3.0).
@@ -34,23 +34,23 @@ PAGE WITH A SIMULATED FRAME, no hardware: PASSED (update)
    3.1 ok   a copy with one changed bit in the program is refused: This file is not a complete copy of a frame's original software (the original program is missing or damaged).
    6.0 ok   a copy with one changed bit in the photo area is refused by the receipt: This is not the copy that was saved before our software was installed on this frame. Please choose that one. Nothing was changed.
    9.4 ok   afterwards the frame is connected again, without a click: Frame · battery 80 % · 0 photos
-   9.6 question: Everything on the frame AA:BB:CC:DD:EE:FF will be replaced by its copy, and all photos on it will be gone. This takes several minutes.
-  14.1 ok   original software written back in 0.1 min (restart suppressed by the test): The frame AA:BB:CC:DD:EE:FF has its original software again, checked byte for byte.
-  15.0 Frame AA:BB:CC:DD:EE:FF: original software.
+   9.6 question: Everything on the frame 90:64:9B:xx:xx:xx will be replaced by its copy, and all photos on it will be gone. This takes several minutes.
+  14.1 ok   original software written back in 0.1 min (restart suppressed by the test): The frame 90:64:9B:xx:xx:xx has its original software again, checked byte for byte.
+  15.0 Frame 90:64:9B:xx:xx:xx: original software.
   15.0 ok   no installation without a copy
   17.0 ok   a copy with another address (made from this one) is refused: This file is not a complete copy of a frame's original software (it does not say which frame it is from).
-  20.2 ok   copy picpak-original-AABBCCDDEEFF-d4637e6caa763c80.bin saved in 0.1 min, identical to the original backup, byte for byte
+  20.2 ok   copy picpak-original-90649Bxxxxxx-d4637e6caa763c80.bin saved in 0.1 min, identical to the original backup, byte for byte
   20.2 ok   a download alone does not count
   20.4 ok   the downloaded file, chosen again: This is the right copy, complete and undamaged. Keep it in two different places, tick the box, and you can install the new software.
   20.5 ok   installation only after the tick for the second copy
-  20.5 question: This is about the frame AA:BB:CC:DD:EE:FF. Photos that are on it now will be gone. Its original software stays as a fallback until the new one has started properly. It takes about a minute.
+  20.5 question: This is about the frame 90:64:9B:xx:xx:xx. Photos that are on it now will be gone. Its original software stays as a fallback until the new one has started properly. It takes about a minute.
   25.1 ok   installed, running and confirmed after 0.1 min: Installed. The frame now draws its welcome page, which takes about 20 seconds. Frame · battery 80 % · 0 photos
   25.1 ok   no network requests
   25.1 ok   no script errors 
 PAGE WITH A SIMULATED FRAME, no hardware: PASSED (cycle)
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
 {
- "mac": "AA:BB:CC:DD:EE:FF",
+ "mac": "90:64:9B:xx:xx:xx",
  "kind": "ours",
  "layout": "stock",
  "records": [
@@ -70,8 +70,8 @@ MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
   }
  ],
  "receipt": {
-  "mac": "AA:BB:CC:DD:EE:FF",
-  "sha256": "d4637e6caa763c801bd0d1d132745a8605abc498f9226f5681ee783819a1f933",
+  "mac": "90:64:9B:xx:xx:xx",
+  "sha256": "d4637e6c...",
   "size": 16777216,
   "original": "V9.9.0",
   "installed": "1.3.0",

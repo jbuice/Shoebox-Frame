@@ -22,10 +22,10 @@ const bringing = version => html => {
   const app = program('picpak_family', version, 40000, 9), manifest = { name: 'simulated', version, chip: 'esp32c3', app: { file: 'picpak_family.bin', sha256: createHash('sha256').update(app).digest('hex'), size: app.length, build: app.subarray(176, 208).toString('hex').slice(0, 9) } };
   const put = (id, s) => { const re = new RegExp(`(id="${id}">)[^<]*`); check(re.test(html), 'the page has its data ' + id); html = html.replace(re, (_, a) => a + s); }; put('fw-manifest', JSON.stringify(manifest)); put('fw-app', app.toString('base64')); return html;
 };
-/** Open the page with these frames. granted: frames that the browser may use without asking. present: those that are plugged in. brings: the page has a program of this version. fast: see fastClock. Whatever else is given goes to kit.init, before the page is there.
+/** Open the page with these frames. granted: frames that the browser may use without asking. present: those that are plugged in. brings: the page has a program of this version. fast: see fastClock. inside: see openPage. Whatever else is given goes to kit.init, before the page is there.
  *  kit: { file, init(page, more), helpers(t) }: which page, and what its own tests need beside what is here. */
-async function setup(frames, { granted, present, brings, fast, ...more } = {}, kit = {}) {
-  let ctl; const o = await openPage(async p => { ctl = await plugIn(p, frames, { granted, present }); if (fast) await fastClock(p, fast); await kit.init?.(p, more); }, { file: kit.file, edit: brings && bringing(brings) });
+async function setup(frames, { granted, present, brings, fast, inside, ...more } = {}, kit = {}) {
+  let ctl; const o = await openPage(async p => { ctl = await plugIn(p, frames, { granted, present }); if (fast) await fastClock(p, fast); await kit.init?.(p, more); }, { file: kit.file, edit: brings && bringing(brings), inside });
   /** The message on top, "" while there is none: what stands in a hidden bar is an old one. */
   const { page } = o, text = s => page.textContent(s), notice = async () => (await page.isVisible('#notice') ? text('#notice span') : ''), tab = name => page.click(`nav [data-tab=${name}]`);
   const wait = (f, a, t = 60000) => page.waitForFunction(f, a, { timeout: t }), busy = () => wait(() => document.querySelector('#sw-progress').hidden);

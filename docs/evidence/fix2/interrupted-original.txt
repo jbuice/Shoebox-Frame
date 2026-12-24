@@ -1,10 +1,10 @@
    0.0 commit 05549c4 with changes in docs/evidence/fix2/device-migration-110-120.txt, tests/device.py a80bd52fe276 2026-12-23 08:08 UTC
-   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.2.0, build e48b8290e, runs from ota_1
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.2.0, build e48b8290e, runs from ota_1
    0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c
-   0.1 backup 1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2
+   0.1 backup 1d7ce718...
    0.1 ok   no photos on the frame that could be lost; build e48b8290e from ota_1
    0.1 ---- going back, cut off in the photo area, then while a program is written
-   0.1 $ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x400000:0.5
+   0.1 $ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x400000:0.5
             RESET while 0x400000 is written (0.5), 35.6 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (71) boot: Loaded app from partition at offset 0x1d0000
@@ -15,7 +15,7 @@
           E (316) store: photo memory cannot be read (-7): nothing will be changed
           USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1,"seq":14,"state":2,"slot":1},{"sector":0,"seq":13,"state":2,"slot":0}]}
   37.9 ok   cut at 0x400000:0.5: our software still starts, USB and loader reachable
-  37.9 $ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x50000:0.5
+  37.9 $ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x50000:0.5
             RESET while 0x50000 is written (0.5), 83.1 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (71) boot: Loaded app from partition at offset 0x1d0000
@@ -27,13 +27,13 @@
           USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1,"seq":14,"state":2,"slot":1},{"sector":0,"seq":13,"state":2,"slot":0}]}
  123.3 ok   cut at 0x50000:0.5: our software still starts, USB and loader reachable
  123.3 ---- to the end
- 123.3 $ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --stay
- 281.7 $ ppflash.mjs compare backups/AABBCCDDEEFF/stock_backup_1.bin --stay
+ 123.3 $ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --stay
+ 281.7 $ ppflash.mjs compare backups/90649Bxxxxxx/stock_backup_1.bin --stay
           IDENTICAL, all 16 MiB 56.2 s
  338.0 ok   the whole memory is the backup
  338.0 ---- first installation of a program that crashes at once
  338.0 $ ppflash.mjs info --stay
- 338.7 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --app fw/build-bad/picpak_family.bin --stay
+ 338.7 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --app fw/build-bad/picpak_family.bin --stay
           written, has to run next: {"slot":1,"build":"75cc88592"}
  402.6 $ ppflash.mjs bootlog 3
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
@@ -51,7 +51,7 @@
           USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
  406.5 ok   one try, then the loader started the original software by itself
  406.5 ---- first installation cut off
- 406.5 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:erase
+ 406.5 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:erase
             RESET while 0x1d0000 is written (erase), 7.3 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (267) boot: Loaded app from partition at offset 0x50000
@@ -61,7 +61,7 @@
           USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
  416.1 ok   cut at 0x1d0000:erase: USB and loader reachable
  416.1 ok   the original software started
- 416.1 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:0.5
+ 416.1 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:0.5
             RESET while 0x1d0000 is written (0.5), 9.8 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (268) boot: Loaded app from partition at offset 0x50000
@@ -71,7 +71,7 @@
           USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
  428.2 ok   cut at 0x1d0000:0.5: USB and loader reachable
  428.2 ok   the original software started
- 428.2 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:0.9
+ 428.2 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:0.9
             RESET while 0x1d0000 is written (0.9), 11.4 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (267) boot: Loaded app from partition at offset 0x50000
@@ -81,7 +81,7 @@
           USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
  441.9 ok   cut at 0x1d0000:0.9: USB and loader reachable
  441.9 ok   the original software started
- 441.9 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x4a000:erase
+ 441.9 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x4a000:erase
             RESET while 0x4a000 is written (erase), 12.8 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (272) boot: Loaded app from partition at offset 0x50000
@@ -92,7 +92,7 @@
  457.1 ok   cut at 0x4a000:erase: USB and loader reachable
  457.1 ok   the original software started
  457.1 ---- the real installation
- 457.1 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin
+ 457.1 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin
           written, has to run next: {"slot":1,"build":"e48b8290e"}
  487.6 ok   build e48b8290e runs from ota_1, confirmed
  487.6 $ ppflash.mjs read 0x50000 0x180000 ../../../../../tmp/picpak-uvyhwqks/x50000

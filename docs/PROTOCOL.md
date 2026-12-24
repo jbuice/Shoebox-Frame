@@ -1,7 +1,9 @@
 # USB protocol, version 1
 
+As version 1.4.0 of Shoebox speaks it; what older versions do otherwise is said where it matters. The rules behind it, and why they hold, are in [DESIGN.md](DESIGN.md).
+
 The frame's USB port is the ESP32-C3's built-in USB serial port (VID 303A, PID 1001). The baud rate has no meaning.
-Clients: `web/src/protocol.js` (page), `tools/picpak.py` (command line, test unit only). Frame side: `fw/main/proto_core.c`
+Clients: `web/src/protocol.js` and `approach.js` (both pages), `tools/picpak.py` (command line, test unit only). Frame side: `fw/main/proto_core.c`
 (framing) and `fw/main/commands.c`.
 
 ## Framing
@@ -17,12 +19,13 @@ after an error, a short English text follows.
 | 0 | done | | 5 | the picture is not stored: it arrived damaged, or no place in the memory took it |
 | 1 | bad request | | 6 | flash error: the change may have happened or not. An upload gets it, too, when three places refuse to be erased and no other is free |
 | 2 | unknown command | | 7 | not possible right now |
-| 3 | no such photo | | 8 | safe mode: only INFO and REBOOT |
+| 3 | no such photo | | 8 | safe mode: only INFO, LOADER and REBOOT |
 | 4 | frame is full: no place is free or to be erased | | 9 | other protocol version |
 | | | | 10 | "cannot say": the photo memory cannot be read, its list is lost, or it is not certain yet what the next start will find there (nothing is listed and nothing changed then); or UPLOAD_END cannot tell whether a photo is there |
 
-**After status 6 look before you go on** (LIST, INFO): the list is written twice, and one of the two may have been taken. After every other error nothing has changed; only UPLOAD_END with status 10 says
-that it cannot tell.
+**After status 6 look before you go on** (LIST, INFO). It says "not confirmed", and never "nothing has changed": the list of photos is written twice, the settings into two of their three places, and what was written before the
+failure may count at the next start. The frame itself reads the settings again then, and INFO shows what is in force: the old ones, the new ones, or that they are not known. The same goes for a command without an answer. After every other error
+nothing has changed; only UPLOAD_END with status 10 says that it cannot tell.
 
 **What the frame says about its photos holds**, whatever happens after it. If a damaged place in the list could make the next start find something else, the frame first writes the list again, and answers UPLOAD_BEGIN, UPLOAD_END,
 LIST, READ and SHOW only when that has succeeded. Otherwise they get status 10. A version on trial must not write, so it can only answer 10 then; that ends when it has confirmed itself. Ask again after a while.
@@ -34,11 +37,14 @@ A client must check version, type, `seq`, the status byte and the exact length o
 an error, never a success. "Done" has nothing after the status byte, the position answered to a DATA block must be exactly the end of
 that block, and every field of INFO that is used must have a possible value (`web/src/protocol.js` does this for each command).
 
-**Status 7** has these reasons: a picture is being drawn, or its end is not recorded yet (REBOOT, SETTINGS_RESET); an upload is not
-complete, or UPLOAD_END names another one than UPLOAD_BEGIN did; or INFO does not say `update: "confirmed"`. Until a version has confirmed
-itself (half a second to a second after a normal start) it changes neither photos nor settings, because the previous version may be back in a
-moment. The same holds while the loader's records about it cannot be read (`"unknown"`). One gate in `commands.c` stands before all commands: until then
-only INFO, LIST, READ, REBOOT, and UPLOAD_END as a question, are answered; everything else gets status 7, also commands that a later version adds.
+**Status 7** has these reasons:
+- a picture is being drawn, or its end is not recorded yet (REBOOT, SETTINGS_RESET, LOADER);
+- an upload is not complete, or UPLOAD_END names another one than UPLOAD_BEGIN did;
+- INFO does not say `update: "confirmed"`. Until a version has confirmed itself (half a second to a second after a normal start) it changes neither photos nor settings, because the previous version may be back in a moment. The same
+  holds while the loader's records about it cannot be read (`"unknown"`). One gate in `commands.c` stands before all commands: until then only INFO, LIST, READ, REBOOT, LOADER, and UPLOAD_END as a question, are answered; everything
+  else gets status 7, also commands that a later version adds;
+- the settings are not known (`settings_ok: false`): then none of them can be changed, and no photo is taken, because the settings are the witness that there is a list of photos;
+- the frame is held for the loader (see below): then only INFO, LIST, READ and LOADER are answered.
 
 ## Commands
 | Type | Name | Request | Answer after the status byte |
@@ -50,17 +56,19 @@ only INFO, LIST, READ, REBOOT, and UPLOAD_END as a question, are answered; every
 | 13 | UPLOAD_ABORT | | |
 | 20 | LIST | start u16 | total u16, start u16, n u8, n × (id u32, crc u32, taken u32, added u32, orientation u8, flags u8, title length u8, title) |
 | 21 | READ | id u32, offset u32, length u16 (≤ 4096) | data |
-| 30 | DELETE | id u32 | (answered when the photo is erased) |
+| 30 | DELETE | id u32 | (answered when the photo is erased. Status 6: ask LIST. If the photo is not there any more it is deleted, but its place could not be erased yet: the frame goes on trying) |
 | 31 | REORDER | ids in the new order, u32 each; photos not named follow after them | |
 | 32 | CLEAR | the text `ERASE-ALL-PHOTOS` | (answered when the list is empty; erasing follows, see below) |
 | 40 | SHOW | what u8 (0 photo id, 1 next, 2 previous, 3 info page), id u32 | |
 | 50 | SETTINGS | lines `key=value` separated by `\n`; all or nothing | JSON like INFO |
-| 51 | TIME | UTC seconds u32, minutes east of UTC i16, then 1 to 8 times: UTC seconds of a daylight saving change u32 (0 = none), minutes east of UTC after it i16 | seconds the frame's clock was off, i32 |
-| 52 | SETTINGS_RESET | the text `RESET-SETTINGS` | JSON like INFO. Only needed when INFO says `settings_ok: false` |
+| 51 | TIME | UTC seconds u32, minutes east of UTC i16, then 1 to 8 times: UTC seconds of a daylight saving change u32 (0 = none), minutes east of UTC after it i16 | seconds the frame's clock was off, i32. Status 6: the clock is set, but the time zone could not be saved |
+| 52 | SETTINGS_RESET | the text `RESET-SETTINGS` | JSON like INFO. Only needed when INFO says `settings_ok: false`; until then nothing is made up in their place |
 | 60 | REBOOT | 0 u8 | |
+| 61 | LOADER | seconds u8: 1 to 60, or 0 = let go | (answered when the frame holds still). Not known before 1.4: status 2 |
 
 A photo appears in the list only after UPLOAD_END has succeeded. DATA blocks may be repeated but must not leave gaps. The number (`id`)
-of a photo is never given to another one, not even when its upload failed, the photo was deleted or the list was lost.
+of a photo is never given to another one, not even when its upload failed or the photo was deleted. A new list, the first one of a frame or the one after "delete all" for a lost one, begins with a random number far away from
+those that are known. So a client must not guess an id: it is what UPLOAD_END and LIST say.
 **Exactly once.** `tx` is a number chosen by the sender (1..65535). With `tx`, `crc` and `added`, UPLOAD_END may be repeated when its
 answer got lost: a photo that is already stored is found again, even after a restart, and never stored twice. A client repeats END, and what the
 answer means is this:
@@ -93,12 +101,12 @@ written. That ends when it is deleted, with CLEAR, or at a start at which the he
 Slots that should be blank and are not, hold what looks like the remains of a photo, or could not be erased with three starts, are left alone too: `foreign` counts them, and they are
 not `free`. CLEAR tries them again. An upload tries at most three places that refuse to be erased, and is answered with 6 if it finds no other one. When only the picture of a photo cannot be read, see "Rounds".
 
-**A lost list.** Every change of the list is written twice. If both copies of the newest one are damaged, an older list would bring back deleted photos. So
-the frame does not use it: INFO says `store: "error"` and `lost: true`, nothing is listed or changed, and only CLEAR helps. It erases everything and begins a
-new list, whose ids are higher than all that may have been used before. CLEAR does the same whenever the photo memory answers with status 10, for whatever reason; without `lost: true` that
-may be a passing fault, so ask the owner first. An upload that has begun is dropped by it.
+**A lost list.** Every change of the list is written twice. If both copies of the newest one are damaged, an older list would bring back deleted photos, and so would a list made from what is in the slots. So
+the frame does neither: INFO says `store: "error"` and `lost: true`, nothing is listed or changed, and only CLEAR helps. It erases everything and begins a new list. A list that is not there at all is lost as well: only the settings,
+which the installer writes together with the program, can say that there has never been one. Then INFO says `store: "new"`, for about a second after the version has confirmed itself, and the frame begins an empty list. CLEAR does the
+same as for a lost list whenever the photo memory answers with status 10, for whatever reason; without `lost: true` that may be a passing fault, so ask the owner first. An upload that has begun is dropped by it.
 
-SHOW answers at once; drawing takes about 19 s, during which all other commands work (INFO shows `busy`), except REBOOT.
+SHOW answers at once; drawing takes about 19 s, during which all other commands work (INFO shows `busy`), except REBOOT, SETTINGS_RESET and LOADER.
 
 ### Rounds: every photo once before any photo again
 Button, timer and SHOW use the same round, which is kept in the photo index together with the list. `next` shows a photo that has not been
@@ -112,17 +120,15 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
 - An uploaded photo joins the running round, a deleted one leaves it. Changing `shuffle` mixes or sorts only the photos still to come.
 - A new round has begun when its first photo **has been shown**, also if that one was deleted while it was being drawn. Until then `round` in INFO stays [n, n], and photos that are added belong to the old round and
   come first, also when that first refresh has failed or was cut off.
-- REORDER, in order: a new round begins with the first photo of the new list. If that is the one shown last, this counts as its turn, and
-  the second one comes next: not showing a photo twice in a row goes first. With `shuffle` REORDER changes only the list, and the round goes on.
+- REORDER begins the round anew, in that order, also with `shuffle`; the next round is mixed again. If the first photo of the new list is the one shown last, this counts as its turn, and the second one comes next: not showing a photo
+  twice in a row goes first. Which photo comes first is what INFO says in `pending` as soon as somebody asks for the next one.
 - The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of
   a refresh and its record (well under a second), that photo is drawn once more.
-- A photo whose picture **cannot be read** keeps its turn: the others of the round go first, and the round stays open for it, also when it is the only
-  one left. The screen stays as it is then, `pending` names the photo, and it is tried again: with a computer after 1, 5, then every 15 minutes, on battery at
-  the next change or after 15 minutes, 1 hour and 6 hours, whatever comes first. Only after three separate occasions (a quarter of an hour apart, or in different waking periods) it is
-  set aside: it stays in the list, INFO counts it in `unreadable`, and the round no longer waits for it. It still gets one try at the end of every round, and if it
-  can be read then, it is a photo like any other again.
-- If the screen **has to** change (a deleted photo is on it, the last refresh failed, or it shows the info page) and nothing that is due can be read, the
-  photo shown last that can be read comes back. That is not a turn, and what is due stays due. If no photo at all can be read, the info page comes.
+- A photo whose picture **cannot be read** keeps its turn: the others of the round go first, and **the round stays open for it**, however long that takes. When it is the only one left, the picture on the screen stays, `pending` names it, and
+  it is tried again: with a computer after 1, 5, then every 15 minutes, on battery with the next change or press, or when the timer for that ends (after 15 minutes, 1 hour, 6 hours, then once a day). It is never given up, and no photo that has had its turn
+  is drawn in its place. The round goes on when it can be read, when the owner has deleted it, or with a new order.
+- Meanwhile INFO names the photo that keeps the round open in `blocked`, and counts all that could not be read in `unreadable`. After three occasions (at least a quarter of an hour apart), or when somebody asks for the next photo, or when what is
+  on the screen has to go (a deleted photo, a failed refresh), the frame draws a page that says so (`shown` 4294967291): once, and not again while it is on the screen.
 - If the panel does not end a refresh three times in a row (`stuck`), nothing is drawn by itself any more, only by the button or a command, until one succeeds.
 
 ### Settings
@@ -134,29 +140,55 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
 | `battery_mark` | 0, 1 |
 | `name` | up to 31 bytes UTF-8 |
 
-They are stored in flash and survive restarts, empty batteries and updates.
+They are stored in flash and survive restarts, empty batteries and updates. There are three copies, and two that agree are needed. With fewer the settings are **not known**: `settings_ok` is `false`, INFO leaves them out, none
+of them can be changed one by one, nothing is planned anew by them (a change that was planned stays planned), and the frame goes on looking. Only SETTINGS_RESET makes new ones, with the usual values.
 
 ### INFO
-`product` ("picpak-family"), `proto`, `fw`, `build` (start of the ELF checksum), `mac`, `width`, `height`, `frame_bytes`,
-`battery_mv` (-1 = unknown), `battery_pct`, `battery_low`, `battery_locked`, `photos`, `slots`, `free`, `store` ("ok", "error"),
-`lost` (the list of photos is damaged beyond doubt: only CLEAR helps), `damaged`, `foreign` (slots with bytes that belong to no photo in the list, for example of
-the original software; CLEAR erases them), `unreadable` (photos set aside because their picture cannot be read), `stuck` (refreshes in a row that the panel did not
-end), `erasing` (slots still to be erased), `settings_ok` (`false`: the
-saved settings cannot be read, so the usual ones are in use. A saving that fails is answered with status 6 and leaves everything as it was; until version 1.2.0
-`settings_ok` stayed `false` after it, too), `update` ("confirmed",
-"trial", "unknown"), `shown` (what a completed refresh has put on the screen: photo id, 0 = not known for sure, 4294967294 = info page, 4294967293 =
-welcome page), `pending` (being drawn or still to be drawn; 0 = nothing, 4294967292 = the first photo of the next round), `busy` (being drawn, or its
-end not yet recorded), `replacing` (a deleted photo may still be visible; ends only with a completed refresh), `round` [photos of this round
-that have been shown, photos], `records` (the number of the newest list; every new one has a higher one, after CLEAR for a lost list 1,000,000 higher), `deferred` (picture changes left out because of the battery), `zone`
-[minutes east of UTC, then for each stored clock change UTC seconds, minutes], the settings, `next_change_s`
-(-1 = off), `time`, `uptime_s`, `safe_mode`, `crashes`, `reset`, `wake` (reset, button, timer), `partition`, `heap`,
-`bad_frames`, `panel` (last refresh: `ok`, `count`, times in ms; `ever` = there was one since the power came on, `rev` = what the panel says about its version), `off` (switched off for sleeping: `panel`, `imu` = motion sensor
-read back, `imu_id`, `wake` = the chip accepted both wake-up sources), `sleep`: `lines` = USB data lines at the last wake-up (0 = a
-computer holds them low), `lines_driven` = the same with the chip's own pull-up on, `check_us`, `boot_ms`, `wakes`, `arm_fails` = sleeps in a row for which the button or the timer could not be switched on as a wake-up source; `cal_sleep`,
-`cal_cold`, `fix_ms` = clock correction (`fw/main/clock_core.h`); `log` = the last six waking periods, newest first, each
-`[started by, start ms, awake ms, of it light sleep ms, refreshes]`.
+| Field | Meaning |
+|---|---|
+| `product`, `proto`, `fw`, `build`, `mac` | "picpak-family", the protocol version, the version, the start of the ELF checksum, the address |
+| `width`, `height`, `frame_bytes` | of a picture |
+| `battery_mv`, `battery_pct` | -1 = could not be measured |
+| `battery_low`, `battery_locked`, `deferred` | the sign is drawn; no picture change now; picture changes in a row that were left out for that reason |
+| `photos`, `slots`, `free` | in the list; places; places for more photos |
+| `store` | "ok"; "new": a first list is about to be begun (see "A lost list"); "error": the photo memory cannot be read, or its list is lost |
+| `lost` | the list of photos is damaged beyond doubt: only CLEAR helps |
+| `damaged` | photos whose header cannot be read |
+| `foreign` | slots with bytes that belong to no photo in the list, for example of the original software; CLEAR erases them |
+| `erasing` | slots still to be erased |
+| `unreadable`, `blocked` | photos whose picture could not be read when it was their turn; the one of them that keeps the round open, 0 = none. `blocked` is new in 1.4 |
+| `records` | the number of the newest list; every new one has a higher one, a list after CLEAR for a lost one a much higher one |
+| `settings_ok` | `false`: nobody knows the settings. Then the six fields of the next line are left out. Versions before 1.4 sent the usual values in their place |
+| `name`, `interval`, `shuffle`, `battery_mark`, `daily_at`, `zone` | the settings. `zone`: [minutes east of UTC, then for each stored clock change UTC seconds, minutes] |
+| `settings_gen` | the number of the settings in force, one more with every change; 0 = not known. New in 1.4 |
+| `update` | "confirmed", "trial", "unknown" |
+| `other` | what the other half of the flash holds, by the name in it: "shoebox", "original", "none", "unknown". New in 1.4 |
+| `held` | seconds for which the frame still holds still for the loader, 0 = it does not. New in 1.4 |
+| `shown` | what a completed refresh has put on the screen: a photo id; 0 = not known for sure; 4294967294 = info page; 4294967293 = welcome page; 4294967291 = the page that says that the next photo cannot be read |
+| `pending` | being drawn or still to be drawn, as in `shown`; 0 = nothing; 4294967292 = the first photo of the next round |
+| `busy`, `replacing` | being drawn, or its end not yet recorded; a deleted photo may still be visible (ends only with a completed refresh) |
+| `round` | [photos of this round that have been shown, photos] |
+| `stuck` | refreshes in a row that the panel did not end |
+| `next_change_s`, `time`, `uptime_s` | -1 = no change is planned |
+| `safe_mode`, `crashes`, `reset`, `wake`, `partition`, `heap`, `bad_frames` | `wake`: reset, button, timer |
+| `panel` | the last refresh: `ok`, `count`, times in ms; `ever` = there was one since the power came on; `rev` = what the panel says about its version |
+| `off` | switched off for sleeping: `panel`, `imu` = motion sensor read back, `imu_id`, `wake` = the chip accepted both wake-up sources |
+| `sleep` | `lines` = USB data lines at the last wake-up (0 = a computer holds them low), `lines_driven` = the same with the chip's own pull-up on, `check_us`, `boot_ms`, `wakes`, `arm_fails` = sleeps in a row for which the button or the timer could not be switched on as a wake-up source; `cal_sleep`, `cal_cold`, `fix_ms` = clock correction (`fw/main/clock_core.h`); `log` = the last six waking periods, newest first, each `[started by, start ms, awake ms, of it light sleep ms, refreshes]` |
 
-Bench programs (`fw/build.sh bench`) also say `bench: true` and know command 7E for fault injection (`fw/main/bench.c`). A release
+A client must take a field that is missing for "not known", and a value that it does not know for the worst.
+
+### Into the loader
+An update writes the flash with the help of the loader in the chip, and the USB signals that lead there reset the chip at any moment. So a program that wants to do that gets the frame to hold still first (`web/src/approach.js`):
+1. LOADER with 30. Status 7: a picture is being drawn, something is being stored, or the version is still on trial; ask again every half second or second. After each such answer the frame begins nothing new for ten seconds, so it comes to an
+   end. Status 0: the panel is off, everything is written down, and for that many seconds nothing begins: no drawing, no erasing, no change; the button and the timer wait. The answer can take some seconds, so allow twelve.
+2. INFO. With `held` above 0 it is the evidence that this program works, on this frame, from this half, in this build, and that it is confirmed. A state in the loader's records does not prove that: it has no checksum.
+3. The reset into the loader, at once, as long as `held` lasts. After the reset the address of the chip is read and compared.
+
+No answer, or not in time: stop, and touch nothing. LOADER with 0 lets go. The hold ends by itself after its time, or when the computer goes. Versions before 1.4 answer with status 2: there two INFO in a row with `busy` false and
+`pending` 0 have to do, each answered at once. A frame that says nothing at all may only be reset after a person has seen that the picture on it stands still.
+
+### Bench programs
+They (`fw/build.sh bench`) also say `bench: true` and know command 7E for fault injection (`fw/main/bench.c`). A release
 answers 7E like any unknown command; `fw/build.sh` and `tests/device.py release` check that.
 
 ## Picture format

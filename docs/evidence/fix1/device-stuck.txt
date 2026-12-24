@@ -1,5 +1,5 @@
    0.0 commit a238ea2 + changes, tests/device.py 08ea34d7ddae 2026-12-23 04:31 UTC
-   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.1.0-bench1, build a085082f1, runs from ota_0, BENCH PROGRAM
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.1.0-bench1, build a085082f1, runs from ota_0, BENCH PROGRAM
    0.0 that is fw/build-bench/picpak_family.bin, SHA-256 1503f741621ea4e127f138da4459dd4c72ea8ead63b257acfa093eaf8c446a61
    0.0 == stuck
    0.0 ok   MAC is the test unit

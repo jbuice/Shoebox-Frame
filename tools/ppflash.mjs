@@ -1,101 +1,104 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
-const HELP = `Flash access to the test unit, with the very same code as the page (web/src/flasher.js).
+const HELP = `Flash access to the test frame, with the very same code as the pages (web/src/installer.js and approach.js).
 
-  ppflash.mjs info                         what is on the frame; it starts again afterwards
-  ppflash.mjs read ADDR SIZE FILE          read flash (checked)
-  ppflash.mjs backup FILE                  copy of all 16 MiB
-  ppflash.mjs compare BACKUP.bin           is the flash identical to this copy?
-  ppflash.mjs install BACKUP.bin           first installation next to the original software
-  ppflash.mjs update                       new program into the unused half. The running software is asked first; without its answer,
-                                           or in the loader (--stay), nothing is written
-  ppflash.mjs restore-stock BACKUP.bin     everything back to the copy, byte for byte
-  ppflash.mjs clear-receipt                remove a damaged note (its writing was cut off), if nothing else of ours is on the frame
-  ppflash.mjs rescue BACKUP.bin 0|1|none   only for the supervised rescue (docs/RESTORE.md): restore-stock for a frame whose start records are of no use.
-                                           You have seen for yourself that the program in this half works, or that none does
-  ppflash.mjs bootlog [SECONDS]            restart, print the log (2 s), then hold the frame in the loader
-  ppflash.mjs run                          restart
+  ppflash.mjs info                       what is on the frame, and what can be done with it; it starts again afterwards
+  ppflash.mjs read ADDR SIZE FILE        read flash (checked)
+  ppflash.mjs backup FILE                copy of all 16 MiB
+  ppflash.mjs compare BACKUP.bin         is the flash identical to this copy?
+  ppflash.mjs install BACKUP.bin         first installation next to the original software
+  ppflash.mjs update [BACKUP.bin]        new program into the half that is not running. As long as the original software is in there the copy is needed: from then on it is the only one
+  ppflash.mjs restore-stock BACKUP.bin   everything back to the copy, byte for byte
+  ppflash.mjs rescue BACKUP.bin --dead   the same for a frame that does not start any more, or does nothing: you have seen that (docs/RESTORE.md)
+  ppflash.mjs clear-receipt              remove a damaged note (its writing was cut off), if nothing else of ours is on the frame
+  ppflash.mjs bootlog [SECONDS]          restart, print the log (2 s), then hold the frame in the loader
+  ppflash.mjs run                        restart
 
-  --app FILE   another program than fw/prebuilt/ (bench builds)       --stay   hold the frame in the loader at the end
-  --cut ADDR:PART   bench: hard reset while ADDR is written; then prints the start-up log. PART = 0..1 of the data (of a program: without its first
-                    sector, which is written last), "erase" = in the first erase there, "start" = in that last write, which lets a program in
+The program on the frame is asked first: it has to hold still, and to say whether it works. A frame that waits in its loader already is taken as it is.
+  --still            the frame says nothing (the original software, or a program that does not work), and you have seen that its picture stands still. Without this it is not restarted
+  --stay             hold the frame in the loader at the end
+  --app FILE         another program than fw/prebuilt/ (bench builds)
+  --vouched          nothing on the frame says any more which copy belongs to it, and you are sure that it is this one
+  --untried-loader   go on although nobody has tried our software with the start program of this frame yet
+  --cut ADDR:PART    bench: hard reset while ADDR is written; then prints the start-up log. PART = 0..1 of the data (of a program: without its first
+                     sector, which is written last), "erase" = in the first erase there, "start" = in that last write, which lets a program in
 "install" and "update" end when the program is written, checked and selected. That it works only the frame can say: tools/picpak.py info, or bootlog.
-There is no command that writes or erases an arbitrary area. Only the unit named in ttycheck.py is ever opened: its USB serial
-number is checked on the open port, and its address (MAC) is read from the chip before every write.`;
+After --cut and bootlog the frame is taken into its loader at once, whatever it does. There is no command that writes or erases an arbitrary area. Only the frame that
+test-frame.local names is ever opened (ttycheck.py): its USB serial number is checked on the open port, and its address (MAC) is read from the chip before every write.`;
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { BridgePort } from './serialport.mjs';
-import { Flasher } from '../web/src/flasher.js';
+import { Installer } from '../web/src/installer.js';
+import { hold } from '../web/src/approach.js';
 import { SerialLink } from '../web/src/link.js';
-import { imageInfo, FLASH_LIMIT, SECTOR, SLOTS } from '../web/src/stock.js';
+import { Stop } from '../web/src/protocol.js';
+import { imageInfo, otaSectors, FLASH_LIMIT, SECTOR, SLOTS } from '../web/src/stock.js';
 import { md5 } from '../web/src/md5.js';
 for (const s of [process.stdout, process.stderr]) s.on('error', () => {});      // whoever read the output has gone: finish properly all the same
-const at = f => fileURLToPath(new URL(f, import.meta.url)), ALLOWED = /ALLOWED_MAC = "([0-9A-F:]{17})"/.exec(readFileSync(at('ttycheck.py'), 'utf8'))[1];
-const a = process.argv.slice(2), flag = (n, value) => { const i = a.indexOf('--' + n); return i < 0 ? undefined : a.splice(i, value ? 2 : 1)[value ? 1 : 0]; };
-const appFile = flag('app', true), stay = flag('stay'), cut = flag('cut', true), [cmd, ...args] = a, say = (...x) => console.log(...x), sleep = ms => new Promise(r => setTimeout(r, ms));
-const COMMANDS = { info: 0, read: 3, backup: 1, compare: 1, install: 1, update: 0, 'restore-stock': 1, 'clear-receipt': 0, rescue: 2, bootlog: -1, run: 0 };
-if (!(cmd in COMMANDS) || (COMMANDS[cmd] >= 0 && args.length !== COMMANDS[cmd]) || (cmd === 'rescue' && !['0', '1', 'none'].includes(args[1]))) { say(HELP); process.exit(2); }
+const at = f => fileURLToPath(new URL(f, import.meta.url)), a = process.argv.slice(2), flag = (n, value) => { const i = a.indexOf('--' + n); return i < 0 ? undefined : a.splice(i, value ? 2 : 1)[value ? 1 : 0]; };
+const appFile = flag('app', true), cut = flag('cut', true), [stay, still, dead, vouched, loader] = ['stay', 'still', 'dead', 'vouched', 'untried-loader'].map(n => !!flag(n)), [cmd, ...args] = a, say = (...x) => console.log(...x), sleep = ms => new Promise(r => setTimeout(r, ms));
+const COMMANDS = { info: [0], read: [3], backup: [1], compare: [1], install: [1], update: [0, 1], 'restore-stock': [1], rescue: [1], 'clear-receipt': [0], bootlog: [0, 1], run: [0] };
+if (!COMMANDS[cmd]?.includes(args.length) || args.some(x => x.startsWith('--')) || dead !== (cmd === 'rescue')) { say(HELP); process.exit(2); }
 
 const manifest = JSON.parse(readFileSync(at('../fw/prebuilt/manifest.json'))), app = new Uint8Array(readFileSync(appFile || at('../fw/prebuilt/' + manifest.app.file)));
 if (!appFile && createHash('sha256').update(app).digest('hex') !== manifest.app.sha256) throw new Error('REFUSED: fw/prebuilt does not match its manifest');
 const padded = new Uint8Array(app.length + 4096).fill(0xFF); padded.set(app); const info = await imageInfo(padded);
 if (info?.project !== 'picpak_family') throw new Error('REFUSED: not a program of ours');
-const port = new BridgePort(), f = new Flasher(port, { manifest: { ...manifest, version: info.version }, files: { [manifest.app.file]: app } }, t => process.env.VERBOSE && say('  ', t.trim())), t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1) + ' s';
-let shown = 0; const progress = p => { if (p === 1 || Date.now() - shown > 10000) { shown = Date.now(); say(`  ${(100 * p).toFixed(0)} %  ${secs()}`); } };
-const state = () => ({ mac: f.mac, kind: f.kind, layout: f.layout, records: f.records, receipt: f.receipt, receiptDamaged: f.receiptDamaged });
+const port = new BridgePort(), f = new Installer(port, { manifest: { ...manifest, version: info.version }, files: { [manifest.app.file]: app } }, t => process.env.VERBOSE && say('  ', t.trim())), t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1) + ' s';
+let shown = 0; const now_and_then = text => { if (Date.now() - shown > 10000) { shown = Date.now(); say('  ' + text); } }, progress = p => { if (p === 1) shown = 0; now_and_then(`${(100 * p).toFixed(0)} %  ${secs()}`); }, copy = () => (args[0] ? new Uint8Array(readFileSync(args[0])) : undefined);
 
 const listen = () => { let text = ''; port.tap = b => { text += b.toString('latin1'); }; return () => { port.tap = null; say('---- start-up log\n' + text.replace(/[^\x20-\x7e\n]/g, '').replace(/\n+/g, '\n').trim() + '\n----'); }; };
-/** Take the frame into the loader and leave it there. Quickly: the original software switches USB off after a few seconds, and
- *  then only its button brings it back. */
-async function hold() {
-  for (let i = 0; ; i++) try { const g = new Flasher(port, f.pkg); await g.open(ALLOWED); say('USB and loader reachable:', JSON.stringify({ kind: g.kind, layout: g.layout, records: g.records })); await g.transport.disconnect(); return; } catch (e) { await port.close().catch(() => {}); if (i === 40) throw e; await sleep(100); }
+/** Into the loader, the way of the pages: it may wait there already. Otherwise the program on the frame has to hold still and say whether it works. If nothing answers at all, somebody has to have seen that the picture stands
+ *  still. Then it is quick: the original software switches USB off a few seconds after its start, and only its button brings it back. */
+async function enter() {
+  await port.open(); await port.close(); const expect = port.mac; if (!expect) throw new Error('REFUSED: the port does not say which frame this is.');
+  try { return await f.open({ expect }); } catch (e) { if (e.code !== 'silent') throw e; }
+  const link = new SerialLink(port); let running = null;
+  try { const c = await link.open(); if (await c.hello(still ? 700 : 3000).then(() => true, e => { if (e.code !== 'silent') throw e; })) running = await hold(c, { busy: () => now_and_then('waiting: the frame is busy') }); } finally { await link.close(); }
+  if (!running && !still) throw new Stop('silent', 'The frame says nothing.', 'If it has the original software, or a program that does not work: look whether its picture stands still, then the same command with --still.');
+  if (running && running.mac !== expect) throw new Error(`REFUSED: ${running.mac} answered, not ${expect}.`);
+  if (running && cmd !== 'info') say('running now:', JSON.stringify(brief(running))); return f.open(running ? { expect, running } : { expect, still });
 }
-/** What the running software says about itself, on the connection of the allowed unit. */
-async function identity() {
-  const link = new SerialLink(port, () => {}), c = await link.open();
-  try {
-    let i = await c.hello(8000).catch(e => { throw new Error(`${e.message} Its software has to say first that it works. If it waits in its loader: ppflash.mjs run. Nothing was changed.`); });
-    for (let k = 0; k < 15 && i.update === 'trial'; k++) { await sleep(1000); i = await c.info(); }
-    if (i.mac !== ALLOWED) throw new Error('REFUSED: ' + i.mac + ' answered, not ' + ALLOWED);
-    return { slot: Number(i.partition.slice(-1)), build: i.build, confirmed: i.update === 'confirmed', version: i.fw };
-  } finally { await link.close(); }
+const records = async g => otaSectors(await g.records()).map(r => ({ state: null, ...r })), brief = r => r && { slot: r.slot, build: r.build, confirmed: r.confirmed, safe: r.safe, version: r.version };
+/** For the bench: into the loader at once, whatever the frame does, and it stays there. */
+async function seize() {
+  for (const end = Date.now() + 10000; ; await sleep(100)) try { const g = new Installer(port, f.pkg); await g.open({ expect: port.mac, still: true }); say('USB and loader reachable:', JSON.stringify({ records: await records(g) })); return await g.leave(); } catch (e) { if (Date.now() > end || e.code === 'wrong-frame') throw e; }
 }
-let failed = 0;
+/** --cut: the next write that is meant is cut off by a hard reset. -> { hit(): has that happened, end(): prints the log of the start after it } */
+function scissors() {
+  const [where, part] = cut.split(':'), timed = part === 'erase' || part === 'start', write = f.loader.writeFlash.bind(f.loader), there = Number(where), rest = !timed && SLOTS.includes(there); let hit = false, end;
+  const meant = ({ address, data }) => (rest ? data.length > SECTOR && address === there + SECTOR : address === there && (part !== 'start' || (data.length === SECTOR && data[0] === 0xE9)));
+  f.loader.writeFlash = o => (!meant(o.fileArray[0]) || hit ? write(o) : new Promise((yes, no) => {
+    const now = async () => { if (hit) return; hit = true; say(`  RESET while 0x${there.toString(16)} is written (${part}), ${secs()}`); end = listen(); await port.bridge.call('cut'); no(new Error('cut')); };
+    if (timed) setTimeout(now, 25); write({ ...o, reportProgress: (i, done, total) => { o.reportProgress?.(i, done, total); if (!timed && total && done / total >= Number(part)) now(); } }).then(yes, e => hit || no(e));
+  }));
+  return { hit: () => hit, end: () => end() };
+}
+const JOBS = {
+  async info() {
+    const s = await f.situation(), { state, actions, running, ...facts } = s; say(JSON.stringify({ situation: { state, actions }, ...facts, running: brief(running), records: await records(f) }, null, 1));
+  },
+  async read() { writeFileSync(args[2], await f.read(Number(args[0]), Number(args[1]), progress), { flag: 'wx', mode: 0o600 }); },
+  async backup() { const b = await f.backup(progress); writeFileSync(args[0], b, { flag: 'wx', mode: 0o600 }); say('sha256', createHash('sha256').update(b).digest('hex'), secs()); },
+  async compare() { const b = copy(), diff = []; for (let o = 0; o < FLASH_LIMIT; o += 65536) if (await f.sum(o, 65536) !== md5(b.subarray(o, o + 65536))) diff.push('0x' + o.toString(16)); say(diff.length ? 'DIFFERENT in the 64 KiB blocks ' + diff.join(' ') : 'IDENTICAL, all 16 MiB', secs()); if (diff.length) failed = 1; },
+  install: async () => written(await f.install(copy(), progress, { loader })), update: async () => written(await f.update(progress, copy(), { loader })),
+  'restore-stock': async () => { await f.restore(copy(), progress, { vouched }); say('written and compared: the memory is the same as the copy, byte for byte'); },
+  rescue: async () => { await f.rescue(copy(), progress, { dead, vouched }); say('written and compared: the memory is the same as the copy, byte for byte'); },
+  'clear-receipt': async () => { await f.clearReceipt(); say('written: the damaged note is gone, nothing else was touched'); }, async run() {},
+}, written = next => say(`written, checked and selected: ${info.version} ${next.build} in half ${next.slot}. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)`);
+/** What the page asks its person, or does by itself, is said to this tool like this. */
+const HERE = { silent: 'ppflash.mjs run', 'other-half': 'update BACKUP.bin', loader: '--untried-loader', vouch: '--vouched' }; let failed = 0;
 try {
-  if (cmd === 'bootlog') { await port.open(); const end = listen(); await port.bridge.call('cut'); await sleep(Number(args[0] || 2) * 1000); end(); await port.close(); await hold(); }
+  await enter(); if (cmd !== 'info') say('MAC checked:', f.mac);
+  if (cmd === 'bootlog') { await f.leave(); await port.open(); const end = listen(); await port.bridge.call('cut'); await sleep(Number(args[0] || 2) * 1000); end(); await port.close(); await seize(); }
   else {
-    const running = cmd === 'update' ? await identity() : null; if (running) say('running now:', JSON.stringify(running));
-    await f.open(ALLOWED); say('MAC checked:', f.mac, '·', f.kind, '·', f.layout);
-    let hit = false, end;
-    if (cut) {
-      const [where, part] = cut.split(':'), timed = part === 'erase' || part === 'start', write = f.loader.writeFlash.bind(f.loader);
-      const there = Number(where), rest = !timed && SLOTS.includes(there), meant = ({ address, data }) => (rest ? data.length > SECTOR && (address === there || address === there + SECTOR) : address === there && (part !== 'start' || (data.length === SECTOR && data[0] === 0xE9)));
-      f.loader.writeFlash = o => {
-        if (!meant(o.fileArray[0]) || hit) return write(o);
-        return new Promise((yes, no) => {
-          const now = async () => { if (hit) return; hit = true; say(`  RESET while 0x${there.toString(16)} is written (${part}), ${secs()}`); end = listen(); await port.bridge.call('cut'); no(new Error('cut')); };
-          if (timed) setTimeout(now, 25);
-          write({ ...o, reportProgress: (i, done, total) => { o.reportProgress?.(i, done, total); if (!timed && total && done / total >= Number(part)) now(); } }).then(yes, e => hit || no(e));
-        });
-      };
+    const c = cut && scissors();
+    try { await JOBS[cmd](); if (cut) { say('the cut did not happen: nothing was written there'); failed = 1; } else if (cmd !== 'info') say(`${cmd}: finished, ${secs()}`); } catch (e) {
+      if (!c?.hit()) throw e;
+      await sleep(cmd === 'update' ? 2500 : 1500); c.end(); await f.leave(); await port.close().catch(() => {}); await seize(); port.bridge.stop(); process.exit(0);
     }
-    try {
-      if (cmd === 'info') say(JSON.stringify(state(), null, 1));
-      if (cmd === 'read') writeFileSync(args[2], await f.read(Number(args[0]), Number(args[1]), progress), { flag: 'wx', mode: 0o600 });
-      if (cmd === 'backup') { const b = await f.backup(progress); writeFileSync(args[0], b, { flag: 'wx', mode: 0o600 }); say('sha256', createHash('sha256').update(b).digest('hex'), secs()); }
-      if (cmd === 'compare') { const b = new Uint8Array(readFileSync(args[0])), diff = []; for (let o = 0; o < FLASH_LIMIT; o += 65536) if (await f.sum(o, 65536) !== md5(b.subarray(o, o + 65536))) diff.push('0x' + o.toString(16)); say(diff.length ? 'DIFFERENT in the 64 KiB blocks ' + diff.join(' ') : 'IDENTICAL, all 16 MiB', secs()); failed = diff.length ? 1 : 0; }
-      const next = cmd === 'install' ? await f.install(new Uint8Array(readFileSync(args[0])), progress) : cmd === 'update' ? await f.update(progress, running) : null;
-      if (next) say(`written, checked and selected: ${info.version} ${next.build} in half ${next.slot}. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)`);
-      if (cmd === 'restore-stock' || cmd === 'rescue') { await f.restore(new Uint8Array(readFileSync(args[0])), progress, cmd === 'rescue' ? { keep: args[1] === 'none' ? 'none' : Number(args[1]) } : {}); say('written and compared: the memory is the same as the copy, byte for byte'); }
-      if (cmd === 'clear-receipt') { await f.clearReceipt(); say('written: the damaged note is gone, nothing else was touched'); }
-      if (cut) { say('the cut did not happen: nothing was written there'); failed = 1; } else say(`${cmd}: finished, ${secs()}`);
-    } catch (e) {
-      if (!hit) throw e;
-      await sleep(cmd === 'update' ? 2500 : 1500); end(); await f.transport.disconnect().catch(() => {}); await port.close().catch(() => {});
-      await hold(); port.bridge.stop(); process.exit(0);
-    }
-    if (stay) await f.transport.disconnect(); else await f.finish();
+    if (stay) await f.leave(); else await f.finish();
   }
-} catch (e) { say('FAILED:', e.message); failed = 1; if (process.env.VERBOSE) console.error(e); if (f.transport) await (f.mac && !stay ? f.finish() : f.transport.disconnect()).catch(() => {}); }
+} catch (e) { say('FAILED:', e.message.replace(/[^.!?]$/, '$&.') + (f.mac && HERE[e.code] ? ` (Here: ${HERE[e.code]})` : ''), f.changed ? 'Something was written before that: do the same once more, or go back to the original software with your copy.' : 'Nothing was changed.'); failed = 1; if (process.env.VERBOSE) console.error(e); if (f.transport) await (stay ? f.leave() : f.finish()).catch(() => {}); }
 port.bridge.stop(); process.exit(failed);

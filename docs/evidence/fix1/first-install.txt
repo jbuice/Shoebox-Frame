@@ -1,7 +1,7 @@
-# 2026-12-23T05:34:55Z commit 615854c, test unit AA:BB:CC:DD:EE:FF, release 0530518dc1c512c3: first installation (start-up logs shortened)
+# 2026-12-23T05:34:55Z commit 615854c, test unit 90:64:9B:xx:xx:xx, release 0530518dc1c512c3: first installation (start-up logs shortened)
 ## 1. A program that crashes before it has proved itself: the original software comes back by itself
 $ ppflash.mjs install BACKUP --app fw/build-bad/picpak_family.bin --stay
-MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
 install done, 1.1.0-bench2 bac5b9636, 10.9 s
 exit 0
 $ ppflash.mjs bootlog 3.5
@@ -23,7 +23,7 @@ USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":
 exit 0
 ## 2. Cut off by a hard reset at five moments: the original software starts, USB and loader are reachable
 $ ppflash.mjs install BACKUP --cut 0x4f000:erase
-MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
   RESET while 0x4f000 is written (erase), 6.1 s
 rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
 invalid header: 0xffffff7f
@@ -39,7 +39,7 @@ I (337) app_init: ELF file SHA256:  26624528d...
 USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
 exit 0
 $ ppflash.mjs install BACKUP --cut 0x1d0000:erase
-MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
   RESET while 0x1d0000 is written (erase), 7.3 s
 rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
 I (267) boot: Loaded app from partition at offset 0x50000
@@ -49,7 +49,7 @@ I (332) app_init: ELF file SHA256:  26624528d...
 USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
 exit 0
 $ ppflash.mjs install BACKUP --cut 0x1d0000:0.1
-MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
   RESET while 0x1d0000 is written (0.1), 8.7 s
 rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
 I (268) boot: Loaded app from partition at offset 0x50000
@@ -59,7 +59,7 @@ I (332) app_init: ELF file SHA256:  26624528d...
 USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
 exit 0
 $ ppflash.mjs install BACKUP --cut 0x1d0000:0.9
-MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
   RESET while 0x1d0000 is written (0.9), 11.3 s
 rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
 I (268) boot: Loaded app from partition at offset 0x50000
@@ -69,7 +69,7 @@ I (333) app_init: ELF file SHA256:  26624528d...
 USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"seq":3,"state":2,"slot":0}]}
 exit 0
 $ ppflash.mjs install BACKUP --cut 0x4a000:erase
-MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
   RESET while 0x4a000 is written (erase), 12.5 s
 rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
 invalid header: 0xffffff7f
@@ -84,7 +84,7 @@ USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":
 exit 0
 ## 3. The real installation
 $ ppflash.mjs install BACKUP --stay
-MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
 install done, 1.1.0 820d6a5f9, 7.2 s
 exit 0
 $ ppflash.mjs bootlog 3
@@ -100,7 +100,7 @@ I (661) guard: update confirmed
 USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1,"seq":4,"state":2,"slot":1},{"sector":0,"seq":3,"state":2,"slot":0}]}
 exit 0
 $ ppflash.mjs info
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
 info done, 0.6 s
 exit 0
 build 820d6a5f9 in ota_1 update confirmed reset by usb store ok photos 0 interval 86400 name  crashes 0

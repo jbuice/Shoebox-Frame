@@ -8,7 +8,7 @@
 | `tools/` | test unit only, named in `ttycheck.py`: `picpak.py` (USB client), `ppflash.mjs` (flashing with the code of the page), `bridge.py` (its serial port); `make_notices.py` |
 | `fw/test/board/` | the whole firmware on a simulated board, see below |
 | `tests/` | `all.sh` (everything that needs no frame), `frame_back.sh` (everything that needs the test frame, in the right order; `N` goes on with step N, `give-back` only gives the owner everything back), `device.py` (the tests on the frame), `simulated.py` (the same tests on the simulated board), `interrupted.py` (writes cut off on the frame), `owner.py` (saves the owner's photos before the tests, puts them back, and takes away what a test that failed has left), `on_old_code.sh` (the tests for the findings of the three reviews must fail on the reviewed code; `old/` helps with that), `reviewer_probes.sh` (the third reviewer's own programs) |
-| `docs/` | this file, `PROTOCOL.md`, `RESTORE.md`, `USER_GUIDE.md`, `REPORT.md`, `evidence/` (test logs) |
+| `docs/` | this file; `DESIGN.md` (the rules that must always hold, the formats, and why it is built like this); `PROTOCOL.md` (USB); `INSTALL.md`, `USER_GUIDE.md`, `RESTORE.md` (for users); `RELEASE.md` (how a release is made); `evidence/` (logs of the tests) |
 
 ## Build and test
 ```
@@ -108,8 +108,8 @@ Pins are in `fw/main/board.h`. Facts worth knowing:
   chip: its loader reads "invalid header: 0xffffff7f" until the flash has finished, then starts.
 - The original software switches USB off a few seconds after its start and sleeps; only the button brings it back.
 - `erase-flash` must never be used; the stub loader corrupts large transfers. Everything here uses the ROM loader and checks MD5.
-- The original loader (ESP-IDF v5.5-1) supports rollback: a program whose record says NEW gets one try. That was seen on the test unit
-  (`evidence/fix1/first-install.txt`) and is what makes the first installation safe.
+- The original loader (ESP-IDF v5.5-1) supports rollback: a program whose record says NEW gets one try. That was seen on the test frame
+  and is what makes the first installation safe.
 - Never set `RTC_CNTL_FORCE_DOWNLOAD_BOOT`: it survives a reset, and with a battery connected the frame stays in the loader.
 
 ## Installation
@@ -172,8 +172,8 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   driver has a limit; they add up to 66 s at most (`epd.c`, checked by the compiler).
 - A panel that does not answer when it is sent to sleep gets two seconds for that, once in each start (`epd_rest`), and then the button is looked at once more. A start that has nothing to do, for a bad contact for example,
   does not ask it at all.
-- `awake_core.h`: everything that decides how long the frame stays awake and when it comes back, in one place, with a test that goes through all of it (`test_awake.c`). The table in `REPORT.md`
-  lists every way to be awake with its limit.
+- `awake_core.h`: everything that decides how long the frame stays awake and when it comes back, in one place, with a test that goes through all of it (`test_awake.c`). `DESIGN.md`, section 8,
+  has the limits.
 - The erasing of slots runs step by step (`st_scrub_step`): while a computer is connected, or 20 seconds per waking period on battery, which comes again every 15 minutes as long as it gets
   further. A slot that is blank already is only read, and what has been done is written down every 8 slots and before sleeping.
 - Wear: one change of the index erases 2 of its 16 sectors, a picture change makes two changes. `test_round wear` counts them. Settings: one erasure for each change, and two of the three sectors take turns (`test_health wear`).
@@ -185,7 +185,7 @@ layout, `web/src/flasher.js` does the work, for the page and for `tools/ppflash.
   that day has none.)
 - `clock_core.h`: in deep sleep the chip's internal slow oscillator keeps the time. ESP-IDF measures it before the sleep, with the chip still
   warm; asleep it runs faster, which put the clock ahead by 0.58 % (8 minutes a day). So it is measured again right after the
-  wake-up, and clock and timer are corrected. Remaining error: see REPORT.md. If the timer fired early, the frame sleeps on for the rest.
+  wake-up, and clock and timer are corrected. What remains is less than 0.15 %, two minutes a day (`tests/device.py drift`, on the test frame). If the timer fired early, the frame sleeps on for the rest.
 - `sleep.c`: deep sleep with exactly two wake-up sources, button and timer. At a wake-up the data lines are looked at once for 0.1 ms. If a source cannot be switched on: one restart, the
   first time in a row; after that it sleeps with the one that works, and with neither of them in light sleep until the button is pressed.
 - `power_core.h`: the frame waits for a computer only while the data lines show one (4 s after a start, 3 s after it was lost), also after a

@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: MIT
+// The world of settings.c, note.c and guard.c, simulated: the three sectors of the settings and the installer's note, on a flash chip where every single access can go wrong; the
+// loader's record; and who the frame and the program are. The firmware is linked, not included: the tests know it only by its headers. Everything that it keeps in memory is in one
+// section (settings.sh sees to that), so that a restart can make it forget all of it.
+#pragma once
+#include "idf.h"
+#include "../main/sleep.h"
+#include <assert.h>
+#include <setjmp.h>
+#include <stdlib.h>
+#include <string.h>
+uint32_t crc32_update(uint32_t crc, const void *data, size_t len);
+
+enum { NOTE = 3 };                                 // the sector of the note; 0 to 2 are the settings
+static uint8_t chip[4][4096];
+static long wear[4];                               // so many times somebody has tried to erase it
+
+long sim_errors;                                   // see stubs/idf.h
+
+// ---- what goes wrong ----
+enum { READS = 1, WRITES = 2, ERASES = 4, LOADER = 8 };          // LOADER: the loader's record
+static long calls;                                 // accesses so far
+static struct { long from, to; int what, how, where; } wrong;      // these accesses, of these kinds, in these sectors (a bit for each), go wrong in this way. to = 0: none
+static long cut; static int cut_how;               // the power fails in the middle of this access, counted from 1; 0 = never
+static struct { int s, bit; } weak[16]; static int weaks;          // cells between 0 and 1, until their sector is erased. All of them say the same in one access:
+static int mood; static long turn;                 // 0: 0. 1: 1. 2, 3: now this, now that. 4: 0 before the access number `turn`, 1 from then on. 5: the other way round
+static struct { uint8_t what, where; uint16_t at; } did[2048];     // what each access was
+#define WAYS 7
+#define CUTS 4
+static jmp_buf out;
+static enum { RUNS, RESTARTED, WENT_BACK, POWER_CUT } end;         // why a start is over
+static void calm(void) { calls = 0; memset(&wrong, 0, sizeof wrong); cut = 0; mood = 0; }
+
+static int fate(int what, int s, uint32_t at)      // -1: nothing special. CUTS or more are ways to go wrong, less than that is a power cut in this access
+{
+    if (calls < (long)(sizeof did / sizeof *did)) { did[calls].what = (uint8_t)what; did[calls].where = (uint8_t)s; did[calls].at = (uint16_t)at; }
+    calls++;
+    if (calls == cut) return cut_how;
+    return calls >= wrong.from && calls <= wrong.to && wrong.what & what && wrong.where >> s & 1 ? CUTS + wrong.how : -1;
+}
+static __attribute__((noreturn)) void power_off(void) { end = POWER_CUT; longjmp(out, 1); }
+static void set_bit(int s, int bit, int to) { if (to) chip[s][bit / 8] |= (uint8_t)(1 << bit % 8); else chip[s][bit / 8] &= (uint8_t)~(1 << bit % 8); }
+static void weaken(int s, int bit) { if (weaks == 16) memmove(weak, weak + 1, sizeof weak - sizeof *weak), weaks--; weak[weaks].s = s; weak[weaks++].bit = bit; }
+
+// Reading. 0: it says no. 1: all ones, as if it were blank, and says yes, as all of these: 2: all zeros. 3 to 5: one wrong bit, at the beginning, in the middle, at the end. 6: nothing arrives
+static int sim_read(int s, uint32_t at, uint8_t *to, uint32_t n)
+{
+    const int f = fate(READS, s, at);
+    assert(at + n <= 4096);
+    memset(to, 0xA5, n);                           // whoever uses it without having got anything will be found out
+    if (f >= 0 && f < CUTS) power_off();
+    if (f == CUTS || f == CUTS + 6) return f == CUTS ? -1 : 0;
+    memcpy(to, chip[s] + at, n);
+    const bool one = mood == 0 ? false : mood == 1 ? true : mood == 2 ? calls & 1 : mood == 3 ? calls >> 1 & 1 : (calls >= turn) == (mood == 4);
+    for (int i = 0; i < weaks; i++) {
+        const uint32_t o = (uint32_t)weak[i].bit / 8;
+        const uint8_t b = (uint8_t)(1 << weak[i].bit % 8);
+        if (weak[i].s == s && o >= at && o < at + n) to[o - at] = one ? to[o - at] | b : to[o - at] & (uint8_t)~b;
+    }
+    if (f == CUTS + 1 || f == CUTS + 2) memset(to, f == CUTS + 1 ? 0xFF : 0, n);
+    if (f == CUTS + 3) to[0] ^= 1;
+    if (f == CUTS + 4) to[n / 2] ^= 0x10;
+    if (f == CUTS + 5) to[n - 1] ^= 0x80;
+    return 0;
+}
+// Writing. 0: it says no. 1: nothing is written, and it says yes. 2: everything is written, and it says no. 3: half of it, no. 4: one cell does not take, yes. 5: the end is missing, yes.
+// 6: everything, yes, but the last cell stays weak. A power cut: nothing; half; everything, but the last cell is weak; everything
+static int sim_write(int s, uint32_t at, const uint8_t *b, uint32_t n)
+{
+    const int f = fate(WRITES, s, at), how = f - CUTS;
+    assert(s != NOTE && at + n <= 4096);
+    int first = -1, last = -1;                     // of the cells that this changes
+    for (uint32_t i = 0; f >= 0 && i < 8 * n; i++) if (chip[s][at + i / 8] >> i % 8 & 1 && !(b[i / 8] >> i % 8 & 1)) { last = (int)(8 * at + i); if (first < 0) first = last; }
+    const uint32_t m = f == 0 || how == 0 || how == 1 ? 0 : f == 1 || how == 3 ? n / 2 : how == 5 ? n - (n + 3) / 4 : n;
+    for (uint32_t i = 0; i < m; i++) chip[s][at + i] &= b[i];
+    if (how == 4 && first >= 0) set_bit(s, first, 1);
+    if ((f == 2 || how == 6) && last >= 0) weaken(s, last);
+    if (f >= 0 && f < CUTS) power_off();
+    return how == 0 || how == 2 || how == 3 ? -1 : 0;
+}
+// Erasing. 0: it says no. 1: nothing happens, yes. 2: done, no. 3: half of the cells, no. 4: one cell stays 0, yes. 5: the end of the sector stays, yes. 6: done, yes, but one cell is weak.
+// A power cut: nothing; one cell of what was there is weak; half of the cells; done
+static int sim_erase(int s)
+{
+    const int f = fate(ERASES, s, 0), how = f - CUTS;
+    assert(s != NOTE);
+    int cell = -1;                                 // one that is 0 now: near the end of a record, or anywhere
+    for (int i = 0; f >= 0 && i < 4096 * 8 && cell < 0; i++) { const int o = (i + 162 * 8) % (4096 * 8); if (!(chip[s][o / 8] >> o % 8 & 1)) cell = o; }
+    wear[s]++;
+    if (f == -1 || f == 3 || how == 2 || how == 4 || how == 6) {
+        memset(chip[s], 0xFF, 4096);
+        int k = 0;
+        for (int i = 0; i < weaks; i++) if (weak[i].s != s) weak[k++] = weak[i];
+        weaks = k;
+    }
+    if (f == 2 || how == 3) for (int i = 0; i < 4096; i++) chip[s][i] |= (uint8_t)(0x5A >> i % 3);
+    if (how == 5) memset(chip[s], 0xFF, 3000);
+    if (how == 4 && cell >= 0) set_bit(s, cell, 0);
+    if ((f == 1 || how == 6) && cell >= 0) weaken(s, cell);
+    if (f >= 0 && f < CUTS) power_off();
+    return how == 0 || how == 2 || how == 3 ? -1 : 0;
+}
+
+// ---- partitions ----
+static esp_partition_t P = { .type = ESP_PARTITION_TYPE_DATA, .subtype = ESP_PARTITION_SUBTYPE_DATA_NVS, .address = 0x4C000, .size = 0x3000, .erase_size = 4096, .label = "cfg" };
+static const esp_partition_t APP = { .address = 0x50000, .size = 0x180000, .label = "ota_0" }, OTHER = { .address = 0x1D0000, .size = 0x180000, .label = "ota_1" };
+static bool registered;                            // since this start
+esp_err_t esp_partition_read(const esp_partition_t *p, size_t o, void *b, size_t n)
+{
+    if (p == &APP && !o) { fate(0, 0, 0); memset(b, 0xE9, n); return 0; }          // version 1.3 looks there whether the flash answers at all
+    if (p == &APP) { assert(o >= 0x17F000); return sim_read(NOTE, (uint32_t)o - 0x17F000, b, (uint32_t)n); }
+    assert(p == &P && registered && o + n <= P.size);
+    return sim_read((int)(o / 4096), (uint32_t)o % 4096, b, (uint32_t)n);
+}
+esp_err_t esp_partition_write(const esp_partition_t *p, size_t o, const void *b, size_t n) { assert(p == &P && registered && o + n <= P.size); return sim_write((int)(o / 4096), (uint32_t)o % 4096, b, (uint32_t)n); }
+esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t o, size_t n)
+{
+    int e = 0;
+    assert(p == &P && registered && o % 4096 == 0 && n % 4096 == 0 && o + n <= P.size);
+    for (; n && !e; o += 4096, n -= 4096) e = sim_erase((int)(o / 4096));
+    return e;
+}
+esp_err_t esp_partition_register_external(void *c, size_t o, size_t s, const char *l, int t, int u, const esp_partition_t **p)
+{
+    (void)c; (void)t; (void)u;
+    assert(o == P.address && s == P.size && !strcmp(l, "cfg") && !registered);
+    registered = true;
+    if (p) *p = &P;
+    return 0;
+}
+const esp_partition_t *esp_partition_find_first(int type, int sub, const char *l) { (void)type; (void)sub; return registered && !strcmp(l, "cfg") ? &P : NULL; }
+const esp_partition_t *esp_ota_get_running_partition(void) { return &APP; }
+const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *from) { (void)from; return &OTHER; }
+
+// ---- the loader's record, the frame, the program, the time ----
+static esp_ota_img_states_t record;                // about the running version
+static bool other_counts;                          // the loader's newest record is not ours
+static uint8_t mac[6] = { 2, 0, 0, 0x12, 0x34, 0x56 };
+static char build[17] = "0a1b2c3d4";               // of the running program
+static esp_reset_reason_t why = ESP_RST_SW; static wake_t woken = WAKE_RESET;
+static int64_t now_us;
+const esp_partition_t *esp_ota_get_boot_partition(void) { return other_counts ? &OTHER : &APP; }
+esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st)
+{
+    const int f = fate(LOADER, 0, 0);
+    assert(p == &APP);
+    if (f >= 0 && f < CUTS) power_off();
+    *st = f == -1 ? record : (esp_ota_img_states_t)((int)record ^ 1 << (f - CUTS) % 3);
+    return f == CUTS ? -1 : 0;
+}
+esp_err_t esp_ota_mark_app_valid_cancel_rollback(void)
+{
+    const int f = fate(LOADER, 0, 1);
+    if (f == -1 || f == 3 || f == CUTS + 2) record = ESP_OTA_IMG_VALID;
+    if (f == 1 || f == 2) record = (esp_ota_img_states_t)0x0F0F;                    // half written: a state that nobody ever writes
+    if (f >= 0 && f < CUTS) power_off();
+    return f == CUTS || f == CUTS + 2 ? -1 : 0;
+}
+esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { end = WENT_BACK; longjmp(out, 1); }
+void sim_abort(void) __attribute__((noreturn));
+void sim_abort(void) { end = RESTARTED; longjmp(out, 1); }                          // abort() of the firmware
+static esp_app_desc_t about = { "1.4.0", "picpak_family" }, about_other = { "1.3.0", "picpak_family" };
+const esp_app_desc_t *esp_app_get_description(void) { return &about; }
+esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_desc_t *d) { assert(p == &OTHER); *d = about_other; return 0; }
+int esp_app_get_elf_sha256(char *d, size_t n) { const size_t l = strlen(build) < n ? strlen(build) : n - 1; memcpy(d, build, l); d[l] = 0; return (int)l + 1; }
+esp_err_t esp_efuse_mac_get_default(uint8_t *m) { memcpy(m, mac, 6); return 0; }
+esp_reset_reason_t esp_reset_reason(void) { return why; }
+wake_t sleep_wake_reason(void) { return woken; }
+int64_t esp_timer_get_time(void) { return now_us; }
+uint32_t esp_random(void) { return (uint32_t)rand() * 2654435761u; }
+
+// ---- what the firmware keeps in memory ----
+extern char __start_fw_ram[], __stop_fw_ram[], __start_rtc_data[], __stop_rtc_data[], __start_rtc_noinit[], __stop_rtc_noinit[];
+typedef enum { WAKES, RESTARTS, POWER_ON } start_t;          // from deep sleep: the memory for it survives; everything else: only RTC_NOINIT_ATTR; after a power cut: nothing
+__attribute__((no_sanitize("address"))) static void forget(start_t how)
+{
+    static char first[4096];
+    static bool known;
+    const size_t n = (size_t)(__stop_fw_ram - __start_fw_ram);
+    assert(n <= sizeof first);
+    if (!known) for (size_t i = 0; i < n; i++) first[i] = __start_fw_ram[i];
+    known = true;
+    for (size_t i = 0; i < n; i++) __start_fw_ram[i] = first[i];
+    for (char *p = __start_rtc_data; how != WAKES && p < __stop_rtc_data; p++) *p = 0;
+    for (char *p = __start_rtc_noinit; how == POWER_ON && p < __stop_rtc_noinit; p++) *p = (char)(0x5A + (p - __start_rtc_noinit) * 7);
+    registered = false;
+    end = RUNS;
+}
