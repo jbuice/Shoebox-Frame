@@ -5,7 +5,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { at, check, log } from './common.mjs';
 import { SLOTS, SLOT_SIZE } from '../helpers/sim.mjs';
-import { A, B, Unit, begun, dead, fresh, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
+import { A, B, Unit, begun, dead, fresh, gap, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 260)}`);
 /** Somebody who has the frame with Shoebox already, and what the first screens need for that */
@@ -258,6 +258,18 @@ T['a copy that nothing speaks for: the person decides'] = async open => {
   const copy = stockImage({ mac: null }), f = withShoebox(copy, { both: true, image: copy }); f.flash.b[0x4F000 + 30] ^= 1; const w = await open([f], mine(copy)), s = await w.follow('vouch', { other: { ...OWNER, newest: 'Bring the original' } }); has(s, /does not say of which one.*only you can know.*not sure, do not use it/, 'a nameless copy'); await w.follow('restored'); back(f, copy);
   const named = stockImage(), g = withShoebox(named, { both: true }); g.flash.b[0x4F000 + 30] ^= 1; const v = await open([g], mine(named)); has(await v.follow('vouch', { other: { ...OWNER, newest: 'Bring the original' } }), /of this very frame/, 'one that names this frame'); v.picks.push(v.finds(nameOf(A, named))); await v.follow('need-copy', { other: { vouch: 'No, choose another' } }); check(!g.touched, 'no: another file is asked for');
 };
+for (const [what, make, other] of [['a frame that works', copy => withShoebox(copy), { ...OWNER, newest: 'Bring the original' }], ['one on which nothing starts', copy => dead(copy), {}]]) T[`an older copy of ${what}: for going back it will do if the last one is gone, and the person is asked`] = async open => {
+  const copy = stockImage(), older = stockImage({ size: 50000 });      // the original had another version when the older one was made
+  let f = make(copy), w = await open([f], { copy: older, files: [[nameOf(A, older), older]] }); w.picks.push(w.finds(nameOf(A, older))); const s = await w.follow('older-copy', { other }); check(s.text.includes(nameOf(A, copy)) && /from this very frame.*a newer copy was saved.*Do you still have that file\? Then choose it.*as it was on the day/.test(s.text) && !f.touched, `${s.title}. ${s.text}`.slice(0, 500));
+  await w.follow('restored', { other: { ...other, 'older-copy': 'It is gone' } }); back(f, older); check(w.path.filter(p => p === 'older-copy').length === 1, 'asked once: ' + w.path.join(', '));
+  f = make(copy); w = await open([f], { copy, files: [[nameOf(A, older), older], [nameOf(A, copy), copy]] }); w.picks.push(w.finds(nameOf(A, older))); await w.follow('older-copy', { other }); await w.follow('restored', { other }); back(f, copy); check(w.order(['older-copy', 'need-copy', '(which file)', 'restored']), 'or the last one is there after all, and is taken');
+};
+T['an older copy of the same frame: the yes counts for this file only, and an update does not take it'] = async open => {
+  const copy = stockImage(), older = stockImage({ size: 50000 }), oldest = stockImage({ size: 40000 }), bad = Buffer.from(oldest), files = [[nameOf(A, older), older], [nameOf(A, oldest), bad]]; bad[0x351000] ^= 1; let f = withShoebox(copy), w = await open([f], { copy: older, files, fast: 4 });
+  w.picks.push(w.finds(nameOf(A, older))); check(!/Careful/.test((await w.follow('older-copy', { other: { ...OWNER, newest: 'Bring the original' } })).text), 'a good one'); await w.follow('trouble', { other: { 'older-copy': async () => { f.noise = 1; await w.click('It is gone'); } } }); f.noise = 0;      // nothing gets through any more while it is checked
+  w.picks.push(w.finds(nameOf(A, oldest))); has(await w.follow(['older-copy', 'sure-back']), /Careful.*not as its name says.*Perhaps a part of it is damaged/, 'another file, and one picture in it has changed: asked again. ' + w.path.join(', ')); check(!f.touched, 'untouched');
+  f = withShoebox(copy, { fw: '1.3.0' }); w = await open([f], { copy, files }); w.picks.push(w.finds(nameOf(A, older))); await w.follow('need-copy', { other: OWNER }); const s = await w.follow(['need-copy', 'older-copy'], { fresh: true, until: s => s.id === 'older-copy' || /not the right file/.test(s.title) }); has(s, /not the copy that was saved before Shoebox was installed.*picpak-original-020000000001/, 'an update'); check(s.id === 'need-copy' && !f.touched, 'untouched');
+};
 T['a start program that nobody knows: stopping is recommended'] = async open => {
   const copy = stockImage(), w = await open([fresh()], { copy, fw: { strange: true } }), s = await w.follow('unknown-start'); has(s, /not met before.*Stop here.*recommended/, 'asked'); await w.follow('bye'); check(!w.frame.touched && w.runs() === 'original', 'stopped: nothing was written'); await w.reopens();
   const t = await w.follow('sure', { other: { 'unknown-start': 'Go on all the same' } }); has(t, /perhaps the frame does not go back to it by itself/, 'and the next screen promises no more'); await w.follow('ready'); check(w.runs().startsWith('shoebox'), 'or gone on');
@@ -309,14 +321,9 @@ T['the original software, never touched, and one answer about its memory is wron
 T['the very last comparison of going back fails once: the person hears in the end that the original software is back'] = async open => {
   const copy = stockImage(); for (const [make, other] of [[() => withShoebox(copy), { ...OWNER, newest: 'Bring the original' }], [() => dead(copy), {}]]) {
     const f = make(), w = await open([f], { ...mine(copy), fast: 4 }), { command } = f; let wrong = 0;
-    f.command = function (p) { const last = p[1] === 0x13 && p.readUInt32LE(8) === 0x4C000 && p.readUInt32LE(12) === 0x4000 && !wrong && this.flash.b.equals(copy); if (!last) return command.call(this, p); wrong++; const { b } = this.flash; b[0x4C000] ^= 1; try { return command.call(this, p); } finally { b[0x4C000] ^= 1; } };
+    f.command = function (p) { const at = p.length >= 16 ? p.readUInt32LE(8) : 0, last = p[1] === 0x13 && at <= 0x4C000 && at + p.readUInt32LE(12) > 0x4C000 && !wrong && this.flash.b.equals(copy); if (!last) return command.call(this, p); wrong++; const { b } = this.flash; b[0x4C000] ^= 1; try { return command.call(this, p); } finally { b[0x4C000] ^= 1; } };
     has(await w.follow('trouble', { other }), /not written correctly/, 'one wrong answer'); const from = w.path.length, s = await w.follow(['restored', 'original', 'sure'], { other }); check(s.id === 'restored' && !w.path.slice(from).includes('trouble'), `then: ${w.path.slice(from).join(', ')}`); back(f, copy);
   }
-};
-/** On the first `times` screens with such a title, the memory does not answer from there to there. */
-const gap = (w, f, from, to, title, times = 1) => {
-  const { command } = f; let dark = false, n = 0; w.event = s => { dark = title.test(s.title) && n++ < times; };
-  f.command = function (p) { const { b } = this.flash, at = p.length >= 16 ? p.readUInt32LE(8) : 0; if (!dark || ![0x13, 0x0E].includes(p[1]) || at >= to || at + p.readUInt32LE(12) <= from) return command.call(this, p); const was = Buffer.from(b.subarray(from, to)); b.fill(0xFF, from, to); try { return command.call(this, p); } finally { was.copy(b, from); } };
 };
 T['the note on the frame does not answer just when the update needs it: nobody is led into going back'] = async open => {
   const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', photos: 5 }), w = await open([f], { ...mine(copy), fast: 4 }); gap(w, f, 0x4F000, 0x50000, /^Updating/); has(await w.follow('trouble', { other: OWNER }), /does not fit together.*Mostly that is the connection/, 'the page has read this note a minute ago');

@@ -137,18 +137,21 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
   (`SHOWN_NOTICE`): the next photo cannot be read, the others are safe, connect the frame and delete it or send it again. Once; not again while it is on the screen. A photo that was shown already is never drawn in its place.
 - INFO names the photo that keeps the round open (`blocked`), and the page shows it.
 - The record that a photo was shown is written after its drawing. Until it is there, the drawing is remembered in memory that outlives sleep, crashes and resets: its end from the moment on in which the panel says that the picture is complete, before the panel is switched off. It is written down before any command that changes
-  the list. Only when the power fails in that moment (about a second) the photo comes once more: nobody can know then that it was shown.
+  the list. Only when the power fails in that moment the photo comes once more: nobody can know then that it was shown. That is about a second, or up to a quarter of an hour if the photo memory did not take the record: it is tried for twelve seconds, then at the next wake-up.
 - A new order from the page begins the round anew in that order, mixed or not. If its first photo is the one on the screen, that was its turn.
 
 ## 7. Programs: what is proven
 - `running` evidence: INFO of the frame, taken while it is held for the loader (section 9): address, half, build, "confirmed", not in safe mode. Update and going back need it. It has to agree with the loader's records and with the program found in that half.
 - Or the original program, byte for byte as in the owner's checked copy, in one of the halves.
+- A way back that was begun also goes on where another version of the original starts than the one in the copy (it was begun with an older copy of the same frame): that one stays until the one of this copy can start.
 - Neither? Then nothing is written, and the installer says what helps. If nothing on the frame starts any more, the installer offers the **rescue** as a job of its own: write the whole original back from the owner's copy of this very frame, with loader and table compared before. That can be repeated until it is through: a frame that does not start cannot lose anything by it.
 - Without the copy Shoebox can only be written **once more into its own half**: the one that is ours by the description of its program or by its note, and only next to a complete original, which is not written to. If ours has just said that it works, this is refused; if the loader would still start it, a person has to have seen that the frame does nothing. If the power fails meanwhile, the original starts. It then finds what is left of our photos where its own were; nobody has tried that on a frame.
 - Whoever puts ours on a frame anew next to the original (an installation that is begun again, or the way without the copy) first erases what is left of a list of ours, if there is any (0x350000 to 0x360000): a whole one would bring its photos back, and with a part of one the store says
   LOST (section 5), and the new version would never keep itself. Where there is none, the photos of the original stay untouched until ours has proven itself.
 - The photo page can only update, and only a frame whose other half holds our own software. If the original is still there it says that the installer page does it. The code for everything else is not in that file.
 - The installer erases the original program on the frame (with the first update) only after it has checked the owner's copy again, against the receipt on the frame.
+- **Which copy counts.** Whatever gives up something that cannot be had again (the first update erases the original program) takes only the copy that the receipt names. Going back and the rescue put a whole state of this frame back, so another complete copy that names this very frame itself will do as well, but only after
+  a person has said that the named one is gone: it is the original software as it was on another day. A copy that names no frame, or another one, never takes the place of the one in the receipt.
 
 ## 8. Awake on battery
 One place decides (`awake_core.h`), and the watchdog of the chip that runs on its own clock (RWDT) enforces it. It is set with the start and at the loss of the computer, and runs on in light sleep. When it ends the waking period, that counts as a crash, and after eight of those the frame sleeps at once.
