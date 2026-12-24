@@ -65,7 +65,8 @@ Content: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 
 - **Saving.** The new generation is written into the sector that is needed least (a bad one first, else the oldest), read back, then into the next one. Only then it is reported as saved. So of any two good copies at least one is the newest that was ever reported: an older value can never be taken for it.
   A sector that is still needed is never erased: if there is no other one, saving is refused.
 - **After anything but success** the storage is read again, and what a restart would find is in force from now on, also in memory. The answer is "not saved", and the caller asks what is in force.
-- **Putting right.** As soon as this version may write: if the three copies are not (g, g, g) or (g, g, something older), the odd one is written anew, once per restart, before anything is said about the settings.
+- **Putting right.** As soon as this version may write: if the three copies are not (g, g, g) or (g, g, something older), the odd one is written anew, before anything is said about the settings. That includes a sector that does not answer just then: a newer copy
+  may be in it that nobody has been told of. If it does not work, it is tried three times in that waking period, then after 1, 2, 4, 8, 16, 32 and every further 32 waking periods: a sector that had a bad moment gets its copy back, and one that takes nothing any more does not cost the battery much.
 - **Blank is never "never saved".** A frame gets its first three copies from the installer, together with our program (section 5).
 
 ## 4. The note of the installer
@@ -116,6 +117,8 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
 - Misses are counted per occasion: occasions are 15 minutes apart, by the clock that runs through deep sleep. They decide nothing about the round. After the third one, or when somebody presses the button for the next photo, or when a deleted photo has to go from the screen, the frame draws a **notice** instead
   (`SHOWN_NOTICE`): the next photo cannot be read, the others are safe, connect the frame and delete it or send it again. Once; not again while it is on the screen. A photo that was shown already is never drawn in its place.
 - INFO names the photo that keeps the round open (`blocked`), and the page shows it.
+- The record that a photo was shown is written after its drawing. Until it is there, the drawing is remembered in memory that outlives sleep, crashes and resets, and it is written down before any command that changes the list. Only when the power fails in that moment (about a second) the photo comes once more: nobody can know
+  then that it was shown.
 - A new order from the page begins the round anew in that order, mixed or not. If its first photo is the one on the screen, that was its turn.
 
 ## 7. Programs: what is proven
