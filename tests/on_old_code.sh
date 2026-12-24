@@ -17,8 +17,8 @@ HERE=$PWD; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0; export GIT_DIR=$(git 
 into() { local f=$1; shift; "$@" > "$f.log" 2>&1; echo $? > "$f.rc"; }     # output and result of a command in files
 r3() { [ -d "$T/r3" ] || { mkdir "$T/r3" && git archive $R3 | tar -x -C "$T/r3" && ln -s "$HERE/web/node_modules" "$T/r3/web/node_modules" && ln -s "$HERE/fw/build-host" "$T/r3/fw/build-host"; } || exit 1; }
 
-earlier() {   # part: the script of 1.3.0 as it was, but with the judge from here
-  r3; mkdir -p fw/build-host; [ -e "$T/r3/tests/judged" ] || { grep -q '^expect() {' "$T/r3/tests/on_old_code.sh" && sed -i '/^expect() {/,/^}/c\. "$JUDGE"' "$T/r3/tests/on_old_code.sh" && touch "$T/r3/tests/judged"; } || exit 1
+earlier() {   # part: the script of 1.3.0 as it was, but with the judge from here, and three times as long for each test: on a busy computer 100 seconds were not always enough
+  r3; mkdir -p fw/build-host; [ -e "$T/r3/tests/judged" ] || { grep -q '^expect() {' "$T/r3/tests/on_old_code.sh" && sed -i -e '/^expect() {/,/^}/c\. "$JUDGE"' -e 's/ timeout 100 / timeout 300 /g; s/ timeout 110 / timeout 330 /g' "$T/r3/tests/on_old_code.sh" && touch "$T/r3/tests/judged"; } || exit 1
   sed -n "/^== $1\$/,/^== /{/^==/!p}" tests/old/earlier.txt > "$T/words"; : > "$T/judged"
   (cd "$T/r3" && WORDS="$T/words" JUDGE="$HERE/tests/old/judge.sh" JUDGED="$T/judged" NEW_IS="1.3.0   " bash tests/on_old_code.sh "$1") || bad=1
   # each finding of the table has to have been judged, and none that is not in it
