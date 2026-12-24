@@ -508,7 +508,7 @@ static void uncounted(int part)
     if (deaf) { W->pin_from = ALONE; W->pin_to = 2 * DAY; }              // the first time in a row the program restarts for that: a start that no failure of the supply has begun
     if (part < 2) world_lie(ALONE + 60 * SEC, 2 * DAY, CFG_OFFSET, CFG_SIZE, part ? LIE_DEAD : LIE_BLANK); else world_lie(DAY + 500000, 2 * DAY, CFG_OFFSET + 0x1000, 0x1000, LIE_DEAD);      // 2: the press has just made it 3 crashes in a row, and now nobody can raise that
     W->most = 5900; press(DAY, 200000); press(2 * DAY + HOUR, 200000); run(4 * DAY); sound(); const sum_t a = sum(ALONE, DAY), b = sum(DAY, 2 * DAY);
-    char t[90]; snprintf(t, sizeof t, "%s%s, %s", gone ? "power failures" : "brown-outs", deaf ? ", no button" : "", (const char *[]){ "the settings look erased", "the settings take nothing", "one place of them says nothing" }[part]); report(t, a);
+    char t[90]; snprintf(t, sizeof t, "%s%s, %s", gone ? "power failures" : "brown-outs", deaf ? ", no button" : "", (const char *[]){ "the settings look erased", "the settings take nothing", "one place of them says nothing" }[part]); report(t, part == 2 ? b : a);          // (with 2 the settings are fine on the first day)
     EXPECT(a.starts < 250 && b.starts < 250 && a.awake < 300 && b.awake < 300, "%d and %d starts a day, awake for %.0f and %.0f s", a.starts, b.starts, a.awake, b.awake);
     EXPECT(pictures(3 * DAY, 4 * DAY) >= 23, "%d pictures on the second day after it", pictures(3 * DAY, 4 * DAY)); rounds_complete(3 * DAY, 3);
 }
