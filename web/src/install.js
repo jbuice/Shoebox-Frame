@@ -54,7 +54,8 @@ document.addEventListener('click', e => {
   const say = e.target.closest?.('[data-say]')?.dataset.say; if (!say || !waiting) return;
   if (say === 'choose') { const f = $('#file'); f.value = ''; f.click(); } else if (say === 'over') settle('no', new Leave(true)); else settle('yes', say);      // a dialog that is closed without a file changes nothing: the screen still waits
 });
-$('#file').onchange = () => { const [f] = $('#file').files; if (f) settle('yes', f); };
+// The window for choosing stays open while the page goes on, for example because the frame came out for the stick with the copy. A file only answers a screen that asks for one.
+$('#file').onchange = () => { const [f] = $('#file').files; if (f && $('.screen:not([hidden]) [data-say=choose]')) settle('yes', f); };
 $('#stop').onclick = () => settle('no', new Leave());
 serial?.addEventListener('connect', e => { if (waiting?.port && ours(e.target)) settle('yes', e.target); });
 setInterval(async () => { const w = waiting; if (w?.port !== true) return; const [p] = await ports(); if (p && waiting === w) settle('yes', p); }, 1000);      // it may have come just before the screen did
@@ -125,7 +126,7 @@ async function connect() {
   for (;;) {
     const port = await only() || await reach(way); if (!port) { way = 'none'; still = false; continue; }
     try { return await take(port, still); } catch (e) { note(`${e.code}: ${e.message}`); if (e.code !== 'silent') throw e; }
-    await ask('still'); still = true; if (await only()) continue;
+    still = await ask('still') === 'go'; if (await only()) continue;
     way = held ? 'once' : 'hold'; still = held; held = !held;
   }
 }
@@ -248,7 +249,7 @@ async function findCopy() {
 }
 
 // ---------- the jobs ----------
-const sure = async (id, fill) => { if (!task.sure) { await ask(id, fill); task.sure = true; } };
+const sure = async (id, fill) => { while (!task.sure) task.sure = await ask(id, fill) === 'go'; };
 /** Nobody knows how this frame behaves if a new version does not start. */
 const knownStart = async () => { if (!here.loader.known && !task.loader) { if (await ask('unknown-start') !== 'go') throw new Leave(); task.loader = true; } };
 const FIRST = 'The frame checks itself, and then it reports to this page. That takes up to a minute.';

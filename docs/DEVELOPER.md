@@ -194,6 +194,7 @@ What is easy to break:
 - **Nothing keeps the frame awake on battery but what `awake_core.h` lists.** Work that has to wait goes to the timer (`come_back`). A new reason belongs there, and in `test_awake.c`.
 - **A drawing is recorded before it begins and when it has ended.** Three in a row that the panel did not end: nothing is drawn by itself any more. The count goes up before a drawing begins, so that a crash forgets nothing.
 - **On battery every refresh needs a voltage measured right now,** with the button released. Below 3.35 V no picture change until 3.45 V; after two refreshes that ended in a power failure, not below 3.70 V until one has succeeded.
+- **After a failure of the supply** only a picture change lets the panel out of its reset, for the panel may be what makes the supply fail, each time, and nothing would count that. If there is none, the next start out of a sleep sends it to its own sleep, within an hour (`epd_waits`); until then it stands by.
 - **When the picture changes** has a fixed rhythm: neither the button nor choosing a photo in the page moves the next automatic change. "Daily" uses the computer's time, which comes with every connection together with the next eight clock changes. The plan
   says for which day it is, so neither a clock that is put right nor daylight saving time brings two changes on one day, or none.
 

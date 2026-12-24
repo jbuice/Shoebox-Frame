@@ -19,13 +19,15 @@ const windows = () => {
     async createWritable() { const all = []; return { write: async b => { all.push(b); fail(await __disk('room', path)); }, close: async () => fail(await __disk('save', path, enc(await through(new Blob(all), new CompressionStream('gzip'))))), abort: async () => {} }; },
     async getFile() { const s = await __disk('open', path); if (typeof s !== 'string') fail(s); return new File([await through(new Blob([dec(s)]), new DecompressionStream('gzip'))], path.split('/').pop()); } });
   window.showSaveFilePicker = async ({ suggestedName }) => { clicked('a file picker'); const path = await __where(suggestedName); if (path === 'forbidden') throw new DOMException('The request is not allowed.', 'NotAllowedError'); if (!path) throw new DOMException('The user aborted a request.', 'AbortError'); return file(path); };
-  window.__shown = 0; new MutationObserver(all => { if (all.some(m => m.target.matches('.screen'))) window.__shown++; }).observe(document, { subtree: true, attributeFilter: ['hidden'] });
+  // Did the heading have the focus when this screen came up? A click moves it to the button, and can come before the first look: the button that was seen has gone, the click waits, and the same button comes back.
+  const head = () => document.querySelector('.screen:not([hidden]) h2'); window.__shown = 0; addEventListener('click', e => { if (e.isTrusted) window.__clicked = window.__shown; }, true);
+  new MutationObserver(all => { if (all.some(m => m.target.matches('.screen'))) { window.__shown++; window.__headed = document.activeElement === head(); } }).observe(document, { subtree: true, attributeFilter: ['hidden'] });
   window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { window.__asked = (window.__asked || 0) + 1; window.__locks++; let on = true; return { release: async () => { if (on) window.__locks--; on = false; } }; } } });
 };
 /** What can be seen on the page now. n: how often a screen was put up so far, for the same one can come twice. */
 const look = () => {
   const s = [...document.querySelectorAll('.screen')].find(x => !x.hidden), seen = e => e.checkVisibility(); if (!s) return null;
-  return { n: window.__shown, id: s.id, title: s.querySelector('h2').textContent, text: s.innerText.replace(/\s+/g, ' '), focus: document.activeElement === s.querySelector('h2'), buttons: [...s.querySelectorAll('button, a.button')].filter(seen).map(b => ({ text: b.textContent.trim(), first: b.classList.contains('primary') })), leash: seen(document.querySelector('#leash')) };
+  return { n: window.__shown, id: s.id, title: s.querySelector('h2').textContent, text: s.innerText.replace(/\s+/g, ' '), focus: window.__clicked && window.__clicked === window.__shown ? window.__headed : document.activeElement === s.querySelector('h2'), buttons: [...s.querySelectorAll('button, a.button')].filter(seen).map(b => ({ text: b.textContent.trim(), first: b.classList.contains('primary') })), leash: seen(document.querySelector('#leash')) };
 };
 
 export class Person {
