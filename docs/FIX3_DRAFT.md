@@ -62,7 +62,7 @@ original" is not claimed**; the measurement is described in `NEEDS_JT.md`, item 
 | Wear: 200 erasures of each index sector for 1600 changes | CHANGED | 400 now, for the second copy: 21,900 per sector in ten years with one change an hour (rated for 100,000). Counts erasures of the simulated flash, says nothing about real endurance |
 
 ## 4. The reviewer's own probes
-`tests/reviewer_probes.sh` runs copies of them; on 1.2.0 they print what stands in the reviewer's logs. In six places the copies are changed for 1.3.0, mostly where a probe demanded that something is drawn or
+`tests/reviewer_probes.sh` runs copies of them; on 1.2.0 they print what stands in the reviewer's logs. In eight places the copies are changed for 1.3.0, mostly where a probe demanded that something is drawn or
 kept that must not be drawn or kept any more; each change and its reason stand in the script. They only report. What they report (`reviewer-probes.txt`):
 
 | Probe | On 1.2.0 | On 1.3.0 |
@@ -78,7 +78,7 @@ kept that must not be drawn or kept any more; each change and its reason stand i
 | "post PANIC" (S3) | drawn again after every crash | after three crashes nothing is drawn by itself any more |
 | "watch abort boot" (S3) | the count of crashes ends at 0 each time | 1, 2, 3, 4: safe mode. (With the real order of calls the photo memory counts these, see story `hang`) |
 | "uncertain upload" (S8) | "surely not stored" for a photo that is there | found |
-| "silent read fault", "SETTINGS_RESET" (S5) | confirmed with 86,400 s instead of 7,200; the reset is done, its other values gone | no such line; the reset is refused, nothing has changed |
+| "silent read fault", "SETTINGS_RESET" (S5) | confirmed with 86,400 s instead of 7,200; the reset is done, its other values gone | no such line; the reset is refused, nothing has changed. (Status 6: the probe brings the command of 1.2.0 with it, which goes straight to the storage, and the storage refuses by itself. The command of 1.3.0 is refused before that, with 7) |
 | `installer-probe` (S1) | going back erases the proven program in four of five cases; contradictory, tied and used-up records are accepted | all refused, 0 steps |
 | `receipt-probe` (S6) | every way is refused without a way out | also 0 steps, but the first message names the way out: remove the damaged note |
 | `queue-race`, `media-probe`, `postcheck` (S9) | a photo removed from the list while the page waits is stored all the same; two clicks begin two uploads; two photos counted as 600 MB each are accepted; "photos cannot be read" stands next to "Updated. The photos are still on the frame."; "Delete all" is off when the list is empty | the list is locked from the click to the last answer, so the probe's click on "Clear list" waits in vain (exit code 1, that is right); two clicks begin one upload; the second photo is refused with a reason; "The new software runs on the frame … But there is a problem: …"; "Delete all" stays possible |

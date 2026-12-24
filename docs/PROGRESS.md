@@ -1,9 +1,9 @@
 # Progress
 
-State of 2026-12-23, after fix round 3 (`FIX3_BRIEF.md`). What became of each finding of the third review: `FIX3_REPORT.md`. Details and evidence: `REPORT.md`.
+State of 2026-12-24, after fix round 3 (`FIX3_BRIEF.md`). What became of each finding of the third review: `FIX3_REPORT.md`. Details and evidence: `REPORT.md`.
 
 **Version 1.3.0 is finished, and all its tests have run on the real frame** (AA:BB:CC:DD:EE:FF, back since 19:44 UTC; `REPORT.md`, "What was tested on the real frame"). The owner's photos and settings were saved before that and put
-back afterwards. The whole run can be repeated with `bash tests/frame_back.sh`, about two hours.
+back afterwards. The whole run can be repeated with `bash tests/frame_back.sh`; it takes a good two hours.
 
 ## Done
 1. **Version 1.0** (2026-12-22/23): firmware, page, installer, tests, guides. First review: NO-GO, 4 blockers.
@@ -27,7 +27,8 @@ back afterwards. The whole run can be repeated with `bash tests/frame_back.sh`, 
    - erasing always gets further, and what is left is said (S7); the page judges the health of a frame in one place, locks the list while it sends, and counts the memory a photo needs before it opens it (S9)
    - tools: time zone, lock of the port, radio check (S10, S11)
    - the **simulated board** (`fw/test/board`): the whole firmware on a simulated chip, for days, with random troubles. It found most of what stands in section 6 of the report
-   - three extra reviews of the finished fixes, by agents that had not written them: photo store, starts and sleep, page and installer. Everything they found is fixed (section 6)
+   - two extra checks of the finished fixes, each by three agents that had not written them and were asked to break them: photo store, starts and sleep with the settings, page and installer. The second one came after a first complete
+     run on the real frame, which had found no fault of the new program. What they found is fixed, with a test each, or stands under "Known limits" (section 6 of the report); after that everything ran again, on the computer and on the frame
    - every test on the real frame (`tests/frame_back.sh`): update from 1.2.0, faults, battery, rounds, erasing, a full frame, the clock, interrupted updates and installations, going back to the original software and forth
 
 ## Waiting for J.T. (NEEDS_JT.md)
