@@ -108,11 +108,6 @@ battery level and the photo on the screen right now.
 ### The installer page
 One step on each screen, in plain words, with one button that goes on.
 
-Sample photos: [dog](https://commons.wikimedia.org/wiki/File:Dog_in_Chacachacare.jpg),
-[Paris at Christmas](https://commons.wikimedia.org/wiki/File:Avenue_des_Champs-Elys%C3%A9es,_Paris_12_December_2020.jpg)
-and [beach](https://commons.wikimedia.org/wiki/File:Arambol_Beach_post_sunset.jpg) from Wikimedia Commons (CC0);
-astronaut Eileen Collins from the test fixtures (NASA, public domain; NASA does not endorse this project).
-
 ## Versions
 - `v1.4.0`: fix round 4 after the fourth independent review, and an installer page of its own.
   - A deleted photo cannot come back any more, settings are kept in three copies of which two must agree, and what

@@ -3,37 +3,30 @@
 For whoever maintains the project. `ACCOUNT` and `REPOSITORY` stand for the names on GitHub; they are written into no file of the project, so that a copy of it works under any name.
 No script here sends anything anywhere: every command that does is written out below, for you to type.
 
-## 1. Before the project becomes public: what about its history? (once)
-The files of today contain nothing of a real frame, of its owner or of the computer they were made on; `tools/privacy_check.py` sees to that. But git keeps every version of every file. In the history of the
-**working repository** (the one with some hundred commits) there are things that are nobody else's business: two photos taken at the owner's home, the address (serial number) of the test frame in about a hundred files, the owner's briefs
-and notes, and reports about versions that nobody should use any more. `git log --all --oneline -- 'docs/jt_photo_*'` lists the commits that brought the photos and took them out again; every commit between them still has them.
+## 1. The public copy
+What is published is a copy that `tools/public_copy.sh` makes of the **working repository**: the files of its last commit without the working notes, as one commit without any history, and later one more commit for each release. The
+working repository itself stays private. The tests against older versions (`tests/on_old_code.sh`) need its history; in a copy they say "NOT RUN".
 
-| | A. A clean copy in a new repository (recommended) | B. The working repository as it is |
-|---|---|---|
-| Others see | the files of today, as one commit; later one commit for each release | every version of every file since the first day, with all of that |
-| The working repository | stays private, with its whole history. The tests against older versions (`tests/on_old_code.sh`) need it | is the public one |
-| Can it be undone? | what is private stays private | no. What was public once is in other people's copies |
-
-**A repository on GitHub that the working repository was pushed to** has all of that already (see for yourself: `git ls-tree -r --name-only github/main | grep jt_photo`, if the remote is called `github`). As long as it is private, only you see
-it. For A do not make *that* one public, not even after new commits: GitHub shows old commits to everybody who has their number, also after a forced push. Make a new one, and keep the old one private or delete it. If it was public at some
-time, delete it (Settings → General → Danger Zone).
-
-Cleaning the history instead (`git filter-repo`) gives every commit a new number. Documents, logs and the tests against older versions name commits by number, and GitHub would still have the old ones. A does the same with less that can go wrong.
-
-**A, the commands:**
 ```
-tools/public_copy.sh ~/shoebox            # a new folder with one commit. It stops if the privacy check finds anything, or if a document points to a file that is left out
+tools/public_copy.sh ~/shoebox            # a new folder with one commit
 cd ~/shoebox && git show --stat | less    # which files; and open every picture in docs/ once: no program can see what a picture shows
 ```
-On github.com: New repository → a name → Public → without README, .gitignore and licence → Create. Then:
+It names the files that it has left out. And it stops, and leaves nothing behind, if
+- there are changes that nobody has committed;
+- `tools/privacy_check.py` finds anything in the copy, for which there are no exceptions here: the address of a real device, a flash image or a part of one, the name of a frame, a picture with the notes of a camera or one that nobody has put on the list, e-mail
+  addresses, home folders;
+- a document points to a file that is not in the copy.
+
+**The first time:** on github.com New repository → a name → Public → without README, .gitignore and licence → Create. Take a new one, never one that the working repository was pushed to: GitHub shows old commits to everybody who has their number,
+also after a forced push. Then, in the copy:
 ```
 git remote add origin git@github.com:ACCOUNT/REPOSITORY.git
 git push -u origin main
 ```
+**Every push to it comes from such a copy,** never from the working repository: with a branch or a tag of that goes its history.
+
 The commit is by "Shoebox <shoebox@localhost>", which is nobody. If it shall have your name: `GIT_AUTHOR_NAME="..." GIT_AUTHOR_EMAIL="..." tools/public_copy.sh ~/shoebox` (GitHub gives everybody an address for this that
 says nothing: Settings → Emails).
-
-**B, the commands:** `git push github master:main`, then on github.com: the repository → Settings → General → Danger Zone → Change visibility → Public.
 
 ## 2. Checklist for every release
 In the working repository. Each step has passed only if it says so itself.
@@ -55,7 +48,7 @@ In the working repository. Each step has passed only if it says so itself.
 `dist/` then holds `install.html`, `picpak.html`, `SHA256SUMS` and `RELEASE_NOTES.md`. The script checks 1, 3, 4, 8 and 9 again and stops if one of them is not so.
 
 ## 3. Publishing it
-With a clean copy (A): first the files, as one commit on top of what is public already.
+First the files, as one commit on top of what is public already.
 ```
 tools/public_copy.sh ~/shoebox-1.4.0 && cd ~/shoebox-1.4.0
 git remote add origin git@github.com:ACCOUNT/REPOSITORY.git

@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=(BRIEF.md 'FIX*_BRIEF.md' docs/NEEDS_JT.md                                                      # the owner's documents
-     docs/PROGRESS.md docs/REPORT.md 'docs/FIX*_REPORT.md' 'chain*' 'review*/**' 'docs/jt_photo*'       # notes of the work, reviews of versions that nobody should use any more
+     docs/PROGRESS.md docs/REPORT.md 'docs/FIX*_REPORT.md' 'chain*' 'review*/**'                        # notes of the work, reviews of versions that nobody should use any more
      'docs/evidence/*.txt' 'docs/evidence/fix[1-3]/**')                                               # and the logs of those versions
 [ $# = 1 ] && [[ $1 != -* ]] || { sed -n '3,8s/^# \{0,1\}//p' "$0"; exit 1; }
 stop() { echo "public copy: $*" >&2; exit 1; }

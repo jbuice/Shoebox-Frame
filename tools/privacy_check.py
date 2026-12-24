@@ -16,7 +16,7 @@ PICTURES = ["docs/images/*.png", "docs/screenshots/*.png", "web/test/fixtures/*"
 BINARY = ["fw/prebuilt/picpak_family.bin", "web/assets/heic.wasm", "web/assets/yunet.bin", "web/test/fixtures/face.rgba.z"]
 PAGES = ["web/picpak.html", "web/install.html"]                                        # built from the other files, with coded data in them
 AUTHORS = ["licenses/NOTICES.txt", "fw/main/font8x8.h"]                                # the addresses of authors that belong to their licences
-NEVER = ["test-frame.local", "backups/*", "owner-photos*", "review*", "chain*", "docs/jt_photo*", "*.log"]     # not in git, whatever is in them
+NEVER = ["test-frame.local", "backups/*", "owner-photos*", "review*", "chain*", "*.log"]     # not in git, whatever is in them
 
 MADE_UP = re.compile(r"020000.{6}|00005E0053..|01005E0000..|(00){6}|(FF){6}", re.I)     # of simulated frames (given by no maker), for documents (RFC 7042), of groups
 MAKER = "90649B"                    # the first half of a frame's address. Alone it names the maker; with one more digit it is somebody's frame

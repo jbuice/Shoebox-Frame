@@ -19,10 +19,11 @@ dist/
 # working copies of the assistants that write on this project
 .claude/
 
-# what belongs to the owner of the test frame: which one it is (tools/ttycheck.py), the photos on it (tests/owner.py), his room
+# what belongs to the owner of the test frame: which one it is (tools/ttycheck.py), the photos on it (tests/owner.py)
 test-frame.local
 owner-photos*/
-docs/jt_photo_*
+# photos: the pictures in the documents are made by programs, as PNG files (tools/privacy_check.py)
+docs/*.jpg
 review_*/
 chain_*.sh
 chain_*.status
