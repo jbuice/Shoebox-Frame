@@ -56,6 +56,7 @@ page page-served          none  node tests/served.mjs
 # The tools, and what belongs to a public project
 for t in port device evidence privacy release docs; do go "tools-$t" none python3 tests/test_$t.py; done
 go tools-judge            none  bash tests/test_judge.sh
+go tools-judge-lives      $SIM  bash fw/test/board/broken.sh
 go privacy                none  python3 tools/privacy_check.py
 go licences               none  python3 tools/make_notices.py check
 [ ! $LIST ] || exit 0
