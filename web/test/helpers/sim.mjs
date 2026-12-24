@@ -151,9 +151,9 @@ export function oldSettingsOf(f, version = '1.3.0') {
   const mine = all.filter(used).sort((a, b) => b.readUInt32LE(4) - a.readUInt32LE(4)); return mine.length && all.every(s => used(s) || free(s)) ? { gen: 0, photos: 2, settings: unpacked(mine[0].subarray(128, 232)) } : null;
 }
 /** The list of photos: eight pairs of sectors, here all with the same number. The magic is the real one (PPI4), the rest is shorthand. It proves itself as in fw/main/store_core.c: no more than one pair may be silent.
- *  -> its generation, 0 = there is none that does. traces(): there is something of one. If that does not prove itself it is LOST, whatever the settings say about it. */
+ *  -> its generation, 0 = there is none that does. traces(): there is something of one, also with one or two wrong bits in its magic. If that does not prove itself it is LOST, whatever the settings say about it. */
 const PAGES = Array.from({ length: 16 }, (_, i) => LIST + i * S), NIL = Buffer.alloc(2036), whole = (f, o) => f.toString('latin1', o, o + 4) === 'PPI4' && f.readUInt32LE(o + 8) === (~f.readUInt32LE(o + 4) >>> 0) && !f.compare(NIL, 0, 2036, o + 12, o + 2048);
-export const LIST_SIZE = 16 * S, traces = f => PAGES.some(o => f.toString('latin1', o, o + 3) === 'PPI');
+export const LIST_SIZE = 16 * S, traces = f => PAGES.some(o => f.toString('latin1', o, o + 3) === 'PPI' || ['PPI3', 'PPI4'].some(m => [0, 1, 2, 3].map(i => (m.charCodeAt(i) ^ f[o + i]).toString(2).replace(/0/g, '')).join('').length < 3));
 export const listOf = f => { const good = PAGES.filter(o => whole(f, o)); return new Set(good.map(o => (o - LIST) >> 13)).size > 6 ? f.readUInt32LE(good[0] + 4) : 0; };
 export function writeList(f, records) { f.fill(0xFF, LIST, LIST + LIST_SIZE); for (const o of PAGES) { f.fill(0, o, o + 2048); f.write('PPI4', o); f.writeUInt32LE(records >>> 0, o + 4); f.writeUInt32LE(~records >>> 0, o + 8); } }
 /** Gives the program in this half a note for this frame, as an installer has written it when that version came: from there on it has had this list and these settings, in the present format. */
