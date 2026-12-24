@@ -39,15 +39,22 @@ export class FrameParser {
   }
 }
 
-export class FrameRefused extends Error { constructor(status, text) { super(text); this.status = status; } }
-export class NoAnswer extends Error { constructor() { super('The frame does not answer.'); } }
-export class Gone extends Error { constructor() { super('The frame was disconnected. To connect again, plug it in and press its button once.'); } }
+/** What went wrong. The pages act on `code`, never on the words. */
+export class FrameRefused extends Error { code = 'refused'; constructor(status, text) { super(text); this.status = status; } }
+export class NoAnswer extends Error { code = 'silent'; constructor() { super('The frame does not answer.'); } }
+export class Gone extends Error { code = 'gone'; constructor() { super('The frame was disconnected. To connect again, plug it in and press its button once.'); } }
 /** An answer that arrived whole but makes no sense. Never acted upon. */
-export class BadAnswer extends Error { constructor(what) { super(`The frame sent an answer that cannot be right (${what}). Unplug it, plug it in again and press its button once. If this message stays, ask the person who gave you the frame.`); } }
+export class BadAnswer extends Error { code = 'bad-answer'; constructor(what) { super(`The frame sent an answer that cannot be right (${what}). Unplug it, plug it in again and press its button once. If this message stays, ask the person who gave you the frame.`); } }
+/** A job that was refused or cut off, in words for the owner of the frame: `why`, and `what` to do next. changed: has anything been written to the frame since
+ *  it was opened? waiting: is it still in its loader? (Only the installer's side, flasher.js, ever sets these two.) */
+export class Stop extends Error {
+  changed = false; waiting = false;
+  constructor(code, why, what = '', more = {}) { super([why, what].filter(Boolean).join(' ')); Object.assign(this, { code, why, what }, more); }
+}
 export const S = { UNKNOWN: 2, NOT_FOUND: 3, FULL: 4, CRC: 5, FLASH: 6, STATE: 7, SAFE_MODE: 8, VERSION: 9, STORE: 10 };
 
 const C = { INFO: 1, BEGIN: 0x10, DATA: 0x11, END: 0x12, ABORT: 0x13, LIST: 0x20, READ: 0x21, DELETE: 0x30, REORDER: 0x31, CLEAR: 0x32, SHOW: 0x40,
-  SETTINGS: 0x50, TIME: 0x51, RESET_SETTINGS: 0x52, REBOOT: 0x60 };
+  SETTINGS: 0x50, TIME: 0x51, RESET_SETTINGS: 0x52, REBOOT: 0x60, LOADER: 0x61 };
 const bytes = (...parts) => {   // [value, size] pairs, strings and byte arrays
   const list = parts.map(p => { if (p instanceof Uint8Array) return p; if (typeof p === 'string') return new TextEncoder().encode(p);
     const a = new Uint8Array(p[1]); for (let i = 0, v = p[0]; i < p[1]; i++) { a[i] = v % 256; v = Math.floor(v / 256); } return a; });
@@ -57,26 +64,32 @@ const bytes = (...parts) => {   // [value, size] pairs, strings and byte arrays
 export function clipText(s, n) { let t = [...s.replace(/[\u0000-\u001f"\\\u007f]/g, '')]; while (new TextEncoder().encode(t.join('')).length > n) t.pop(); return t.join(''); }
 const need = (r, n, what) => { if (r.length !== n) throw new BadAnswer(`${what}: ${r.length} instead of ${n} bytes`); return new DataView(r.buffer, r.byteOffset, r.byteLength); };
 
-// Every field that this page acts upon, what it has to be, and the version that brought it (1.2.x = 1002). Which of them have to be there follows from the
+// Every field that the pages act upon, what it has to be, and the version that brought it (1.2.x = 1002). Which of them have to be there follows from the
 // version the frame reports: one that leaves out a field of its own version is not an older frame, it is one that cannot be trusted. Versions newer than
 // this page have to send what the newest known one sends.
-const whole = (max, min = 0) => v => Number.isInteger(v) && v >= min && v <= max, one = (...list) => v => list.includes(v), text = re => v => typeof v === 'string' && re.test(v), flag = one(true, false), places = whole(1000), screen = whole(0xFFFFFFFE), number = whole(0xFFFFFFFB, 1);      // screen: what is on it, a photo by its number or a page
+const whole = (max, min = 0) => v => Number.isInteger(v) && v >= min && v <= max, one = (...list) => v => list.includes(v), text = re => v => typeof v === 'string' && re.test(v), flag = one(true, false), places = whole(1000), screen = whole(0xFFFFFFFE), number = whole(0xFFFFFFFA, 1), u32 = whole(0xFFFFFFFF);      // screen: what is on it, a photo by its number or a page; the pages have the highest numbers
+export const OLDEST = 1002, HOLDS = 1004;      // the first version that this page still knows, and the first that lets itself be held (LOADER)
 const FIELDS = [
-  [1000, { mac: text(/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/), build: text(/^[0-9a-f]{8,64}$/), partition: text(/^ota_[01]$/), width: one(400), height: one(300), frame_bytes: one(FRAME_BYTES), battery_mv: whole(6000, -1), battery_pct: whole(100, -1), battery_low: flag,
-    battery_locked: flag, slots: places, photos: places, free: places, shown: screen, pending: screen, busy: flag, name: v => typeof v === 'string' && v.length <= 64, interval: one(0, 3600, 7200, 14400, 21600, 86400), daily_at: whole(1439), shuffle: whole(1),
-    battery_mark: whole(1), next_change_s: whole(0x7FFFFFFF, -1), safe_mode: flag }],
-  [1001, { store: one('ok', 'error'), erasing: places, settings_ok: flag, update: one('confirmed', 'trial', 'unknown'), replacing: flag }],
-  [1002, { damaged: places }],
-  [1003, { lost: flag, foreign: places, unreadable: places, stuck: whole(0xFFFFFFFF), sleep: v => whole(0xFFFFFFFF)(v?.arm_fails) }]];
+  [1002, { mac: text(/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/), build: text(/^[0-9a-f]{8,64}$/), partition: text(/^ota_[01]$/), width: one(400), height: one(300), frame_bytes: one(FRAME_BYTES), battery_mv: whole(6000, -1), battery_pct: whole(100, -1), battery_low: flag,
+    battery_locked: flag, slots: places, photos: places, free: places, shown: screen, pending: screen, busy: flag, next_change_s: whole(0x7FFFFFFF, -1), safe_mode: flag, store: one('ok', 'error', 'new'), erasing: places, settings_ok: flag, update: one('confirmed', 'trial', 'unknown'),
+    replacing: flag, damaged: places, records: u32 }],
+  [1003, { lost: flag, foreign: places, unreadable: places, stuck: u32, sleep: v => u32(v?.arm_fails) }],
+  [1004, { held: whole(60), other: one('shoebox', 'original', 'none', 'unknown'), blocked: screen, settings_gen: u32 }]];
+/** The owner's settings. From 1.4 on a frame that does not know them (settings_ok: false) leaves them out: then nobody knows them, and nobody may fill in the usual ones. */
+const SETTINGS = { name: v => typeof v === 'string' && v.length <= 64, interval: one(0, 3600, 7200, 14400, 21600, 86400), daily_at: whole(1439), shuffle: whole(1), battery_mark: whole(1),
+  zone: v => Array.isArray(v) && v.length % 2 === 1 && v.length <= 17 && v.every((x, k) => (k % 2 ? u32(x) && x > (v[k - 2] && k > 1 ? v[k - 2] : 0) : whole(900, -900)(x))) };      // minutes east of UTC, then up to eight times: a clock change, minutes after it
 // Every version sends these too, but they are only told to the owner, nothing is decided by them: they may be missing, not wrong.
-const MORE = { crashes: whole(0xFFFFFFFF), panel: v => flag(v?.ever) && flag(v.ok) };
+const MORE = { crashes: u32, panel: v => flag(v?.ever) && flag(v.ok) };
 /** Throws unless everything is there, possible, and possible together. -> the version as a number */
 function checkInfo(i) {
   const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}([-+][\w.+-]{1,20})?$/.exec(i.fw), version = m ? m[1] * 1000 + +m[2] : 0, bad = what => { throw new BadAnswer('information, ' + what); };
-  if (version < 1000) bad('fw'); for (const [since, fields] of FIELDS) if (version >= since) for (const [k, ok] of Object.entries(fields)) if (!ok(i[k])) bad(k);
+  if (version < 1000) bad('fw');
+  if (version < OLDEST) throw new Stop('old', `This frame has version ${i.fw} of our software, which is too old for this page.`, 'With the installer page the frame gets its original software back, and after that the present version.');
+  for (const [since, fields] of FIELDS) if (version >= since) for (const [k, ok] of Object.entries(fields)) if (!ok(i[k])) bad(k);
+  for (const [k, ok] of Object.entries(SETTINGS)) if (version >= HOLDS && !i.settings_ok ? i[k] !== undefined : !ok(i[k])) bad(k);
   for (const [k, ok] of Object.entries(MORE)) if (i[k] !== undefined && !ok(i[k])) bad(k);
   if (i.photos + i.free > i.slots) bad('more photos than places'); for (const k of ['erasing', 'damaged', 'foreign', 'unreadable']) if (i[k] > i.slots) bad(k);
-  if (i.lost && i.store !== 'error') bad('lost'); if (i.battery_mv < 0 !== i.battery_pct < 0 || (i.battery_low && i.battery_mv < 0)) bad('battery');
+  if (i.lost && i.store !== 'error') bad('lost'); if (i.store === 'new' && (version < HOLDS || i.photos)) bad('store'); if (i.battery_mv < 0 !== i.battery_pct < 0 || (i.battery_low && i.battery_mv < 0)) bad('battery');
   return version;
 }
 
@@ -123,31 +136,32 @@ export class FrameClient {
     if (i.proto !== VERSION) throw new Error('The software on this frame does not match this page. Please use the newest version of this page.');
     this.version = checkInfo(i); this.first ??= i; return i;
   }
-  /** Version 1.0 knows neither a repeated end of an upload nor more than one clock change. */
-  get modern() { return this.version > 1000; }
   async info(timeout) { return this._json(await this.request(C.INFO, undefined, timeout)); }
   /** Try for `ms` milliseconds: the frame may just be starting. */
   async hello(ms = 5000) { const end = Date.now() + ms; for (;;) try { return await this.info(700); } catch (e) { if (!(e instanceof NoAnswer) || Date.now() > end) throw e; } }
   /** A request whose answer has nothing in it but "done". */
   async _do(type, payload, timeout) { need(await this.request(type, payload, timeout), 0, 'answer'); }
   /** The number of one upload. It belongs to one picture, one frame and one attempt of the user's, and has to be kept until it is known what
-   *  became of it: with it that upload is recognised again, after lost answers, a new connection or a restart. No two have the same time. */
-  ticket() { return { tx: 1 + Math.floor(Math.random() * 65535), added: lastAdded = Math.max(lastAdded + 1, Math.floor(Date.now() / 1000)), crc: 0, sent: false }; }
-  /** Drop an upload whose end never came: it is only in the frame's working memory. Every version of our software can do that; "unknown command" is no reason to stop. */
-  async _drop() { try { await this._do(C.ABORT); } catch (e) { if (!(e instanceof FrameRefused && e.status === S.UNKNOWN)) throw e; } }
+   *  became of it: with it that upload is recognised again, after lost answers, a new connection or a restart. No two have the same time. turns: which way up the picture is;
+   *  the same dots another way up are another photo. (undefined in a ticket that an older page has kept: then only the frame's list can tell.) */
+  ticket() { return { tx: 1 + Math.floor(Math.random() * 65535), added: lastAdded = Math.max(lastAdded + 1, Math.floor(Date.now() / 1000)), crc: 0, turns: undefined, sent: false }; }
+  /** Drop an upload whose end never came: it is only in the frame's working memory. */
+  async drop() { await this._do(C.ABORT); }
+  /** From 1.4 on: end what you are doing, and for so many seconds begin nothing; 0 = go on. Refused with S.STATE as long as a picture is being drawn. It may have to write something down first, so it gets more time. */
+  async loader(seconds) { await this._do(C.LOADER, bytes([seconds, 1]), 12000); }
   /** Has this upload arrived? -> the id of the photo, or 0: surely not stored. Throws if the frame cannot say; then the ticket stays open. This is only a question.
    *  To the frame it looks like the end of the upload, and if that never came, the photo may still be complete in its working memory. It would be stored
    *  now, though perhaps nobody wants it any more. So that is dropped first. */
   async arrived(t) {
     if (!t.sent) return 0;
-    if (this.modern && t.tx) try { await this._drop(); return await this._ended(t); } catch (e) { if (!absent(e)) throw e; }
+    try { await this.drop(); return await this._ended(t); } catch (e) { if (!absent(e)) throw e; }
     return this._listed(t);
   }
-  /** "No such upload" alone is no proof, from no version: 1.0 forgets the number, 1.1 and 1.2 pass over a photo whose notes cannot be read, and a
+  /** "No such upload" alone is no proof, from no version: 1.2 passes over a photo whose notes cannot be read, and a
    *  frame whose photo memory does not work knows of nothing. The whole list has to say the same, with no photo in it that could be the one, and
    *  after that the frame has to say that its photo memory works. */
   async _listed(t) {
-    const list = await this.list(), p = list.find(p => p.crc === t.crc && p.added === t.added); if (p) return p.id;
+    const list = await this.list(), p = list.find(p => p.crc === t.crc && p.added === t.added && (t.turns === undefined || p.turns === t.turns)); if (p) return p.id;
     const i = await this.info(), unsure = i.safe_mode || i.store === 'error' ? 'the photo memory cannot be read' : list.some(nameless) && 'a photo cannot be read';
     if (unsure) throw new FrameRefused(S.STORE, 'cannot say: ' + unsure); return 0;
   }
@@ -155,10 +169,10 @@ export class FrameClient {
    *  ticket.sent is true, nobody knows whether the photo was stored: ask with arrived() before anything else. */
   async upload(frame, { title = '', taken = 0, turns = 0, ticket = this.ticket() } = {}, progress = () => {}) {
     if (frame.length !== FRAME_BYTES) throw new Error('wrong picture size');
-    const crc = crc32(frame), t = new TextEncoder().encode(clipText(title, 63)); if (ticket.sent && ticket.crc !== crc) throw new Error('Internal safety check: an upload is still open.');
+    const crc = crc32(frame), t = new TextEncoder().encode(clipText(title, 63)); if (ticket.sent && (ticket.crc !== crc || ticket.turns !== turns)) throw new Error('Internal safety check: an upload is still open.');
     if (ticket.sent) { const id = await this.arrived(ticket); ticket.sent = false; if (id) return id; }
-    ticket.crc = crc; if (!this.modern) ticket.tx = 0;
-    const begin = bytes([FRAME_BYTES, 4], [crc, 4], [Math.max(0, taken), 4], [ticket.added, 4], [turns, 1], [0, 1], [t.length, 1], t, ...(ticket.tx ? [[ticket.tx, 2]] : []));
+    Object.assign(ticket, { crc, turns });
+    const begin = bytes([FRAME_BYTES, 4], [crc, 4], [Math.max(0, taken), 4], [ticket.added, 4], [turns, 1], [0, 1], [t.length, 1], t, [ticket.tx, 2]);
     for (let tries = 0; ; tries++) {
       await this._do(C.BEGIN, begin);
       for (let o = 0; o < FRAME_BYTES; o += 4096) {
@@ -174,11 +188,11 @@ export class FrameClient {
     }
   }
   async _ended(t) {
-    const end = t.tx ? bytes([t.tx, 2], [t.crc, 4], [t.added, 4]) : undefined;
+    const end = bytes([t.tx, 2], [t.crc, 4], [t.added, 4]);
     for (let tries = 0; ; tries++) try {
-      const v = need(await this.request(C.END, end, end ? 6000 : 15000), 8, 'end of upload'), id = v.getUint32(0, true);
+      const v = need(await this.request(C.END, end, 6000), 8, 'end of upload'), id = v.getUint32(0, true);
       if (v.getUint32(4, true) !== t.crc || !number(id)) throw new BadAnswer('end of upload, another picture'); return id;
-    } catch (e) { if (!(e instanceof NoAnswer) || !end || tries === 2) throw e; }
+    } catch (e) { if (!(e instanceof NoAnswer) || tries === 2) throw e; }
   }
   async list() {
     const out = []; let again = 0;
@@ -210,7 +224,7 @@ export class FrameClient {
     }
   }
   async reorder(ids) { await this._do(C.REORDER, bytes(...ids.map(i => [i, 4]))); }
-  async clear() { await this._drop(); await this._do(C.CLEAR, bytes('ERASE-ALL-PHOTOS'), 15000); }
+  async clear() { await this.drop(); await this._do(C.CLEAR, bytes('ERASE-ALL-PHOTOS'), 15000); }
   async show(id) { await this._do(C.SHOW, bytes([0, 1], [id, 4])); }
   async showNext() { await this._do(C.SHOW, bytes([1, 1], [0, 4])); }
   async showInfo() { await this._do(C.SHOW, bytes([3, 1], [0, 4])); }
@@ -218,7 +232,7 @@ export class FrameClient {
   async resetSettings() { return this._json(await this.request(C.RESET_SETTINGS, bytes('RESET-SETTINGS'), 5000)); }
   /** Give the frame the computer's clock and the coming clock changes. Returns how many seconds the frame's own clock was off. */
   async setTime(now = new Date()) {
-    const z = localTime(now), list = this.modern ? z.changes : z.changes.slice(0, 1); if (!list.length) list.push({ at: 0, offset: z.offset });
+    const z = localTime(now), list = z.changes; if (!list.length) list.push({ at: 0, offset: z.offset });
     return need(await this.request(C.TIME, bytes([z.utc, 4], [z.offset & 0xFFFF, 2], ...list.flatMap(c => [[c.at, 4], [c.offset & 0xFFFF, 2]]))), 4, 'time').getInt32(0, true);
   }
 }
