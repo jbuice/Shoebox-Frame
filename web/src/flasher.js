@@ -279,4 +279,6 @@ export class Flasher {
     try { await t.disconnect(); } catch { /* unplugged */ }
     return told;
   }
+  /** Release the port, and nothing else: no line and no register is touched. A frame that open({}) has found in its loader stays there. Somebody else's job may have left it so, and only that one knows what comes next. */
+  async leave() { const t = this.transport; this.transport = this.running = null; try { await t?.disconnect(); } catch { /* unplugged */ } }
 }

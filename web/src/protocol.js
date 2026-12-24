@@ -44,7 +44,7 @@ export class FrameRefused extends Error { code = 'refused'; constructor(status, 
 export class NoAnswer extends Error { code = 'silent'; constructor() { super('The frame does not answer.'); } }
 export class Gone extends Error { code = 'gone'; constructor() { super('The frame was disconnected. To connect again, plug it in and press its button once.'); } }
 /** An answer that arrived whole but makes no sense. Never acted upon. */
-export class BadAnswer extends Error { code = 'bad-answer'; constructor(what) { super(`The frame sent an answer that cannot be right (${what}). Unplug it, plug it in again and press its button once. If this message stays, ask the person who gave you the frame.`); } }
+export class BadAnswer extends Error { code = 'bad-answer'; constructor(what) { super(`The frame sent an answer that cannot be right (${what}). Unplug it, plug it in again and press its button once. If this message stays, ask for help where you got this page.`); } }
 /** A job that was refused or cut off, in words for the owner of the frame: `why`, and `what` to do next. changed: has anything been written to the frame since
  *  it was opened? waiting: is it still in its loader? (Only the installer's side, flasher.js, ever sets these two.) */
 export class Stop extends Error {

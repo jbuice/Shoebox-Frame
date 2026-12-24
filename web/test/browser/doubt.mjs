@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+// What the page says when it cannot know: a change that the frame has not confirmed, settings that nobody knows, a photo that may be another one (fourth review, Q7 and Q9): doubt.mjs [name...]
+import { check } from './common.mjs';
+import { A, B, frameOf, run } from './frames.mjs';
+import { crc32 } from 'node:zlib';
+const BEGIN = 0x10, END = 0x12, LIST = 0x20, REORDER = 0x31, SETTINGS = 0x50, TIME = 0x51, RESET = 0x52, INFO = 1, count = (f, type) => f.app.log.filter(x => x === type).length, txt = s => [...new TextEncoder().encode(s)];
+/** The next command of this type is carried out, or not, and the frame says that it had a problem with its memory. What it says about itself after that is how it is. */
+const fails = (app, type, happens) => { const real = app.answer; app.answer = function (q) { if (q.type !== type) return real.call(this, q); app.answer = real; if (happens) real.call(this, q); return [6, ...txt('not confirmed: it could not be saved')]; }; };
+/** The three ways in which a command can stay without a confirmation: an error, no answer, the cable. `now` is called when the frame can be asked again. */
+const WAYS = {
+  'the frame reports an error': async (t, f, type, happens, act) => { fails(f.app, type, happens); await act(); },
+  'no answer comes': async (t, f, type, happens, act) => { f.app.lose = (q, when) => q.type === type && when === (happens ? 'out' : 'in'); await act(); await t.message(/confirmed|does not answer/, 9000); f.app.lose = () => false; },
+  'the frame says nothing at all for a while': async (t, f, type, happens, act) => { let on = false; f.app.lose = (q, when) => (on ||= q.type === type) && when === (happens && q.type === type ? 'out' : 'in'); await act(); await t.message(/does not answer/, 15000); f.app.lose = () => false; },
+  'the cable comes out': async (t, f, type, happens, act, meanwhile) => {
+    f.app.lose = (q, when) => q.type === type && when === (happens ? 'out' : 'in') && (t.ctl.unplug(0), true); await act(); await t.wait(() => document.querySelector('#status-text').textContent === 'Not connected'); f.app.lose = () => false;
+    await meanwhile(); await t.ctl.plug(0); await t.connected();
+  } };
+/** The settings as they stand in the form; null: nothing. */
+const form = t => t.page.evaluate(() => { const f = document.querySelector('#settings').elements, r = [...f.interval].find(x => x.checked), tick = x => (x.indeterminate ? null : +x.checked); return { name: f.name.value, interval: r ? +r.value : null, daily_at: f.daily_at.value || null, shuffle: tick(f.shuffle), battery_mark: tick(f.battery_mark), on: !f.name.disabled }; });
+const clock = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, has = f => { const i = f.app.info; return { name: i.name, interval: i.interval, daily_at: clock(i.daily_at), shuffle: i.shuffle, battery_mark: i.battery_mark, on: true }; }, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; !await f() && Date.now() < end;) await new Promise(r => setTimeout(r, 100)); return f(); };
+/** One picture of 400 x 300 or 300 x 400: hung as they are meant to, they show different things. For the screen their bytes are the same ones (ASTRA, turns.mjs). */
+const picture = async (t, tall) => {
+  await t.tab('photos'); const n = await t.page.locator('#queue canvas').count(); await t.page.evaluate(async tall => {
+    const d = new DataTransfer(), c = document.createElement('canvas'); c.width = tall ? 300 : 400; c.height = tall ? 400 : 300; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; if (tall) g.fillRect(0, 300, 300, 100); else g.fillRect(0, 0, 100, 300);
+    d.items.add(new File([await new Promise(r => c.toBlob(r))], tall ? 'upright.png' : 'wide.png', { lastModified: 1.7e12 })); const i = document.querySelector('#files'); i.files = d.files; i.dispatchEvent(new Event('change'));
+  }, tall); await t.wait(n => document.querySelectorAll('#queue canvas').length > n && !document.querySelector('#send').disabled, n);
+};
+const stored = f => f.app.photos.map(p => p.turns).join(), again = async t => { await t.ctl.unplug(0); await t.page.waitForTimeout(200); await t.ctl.plug(0); await t.connected(); };
+/** Another picture with the same CRC-32: some bytes are changed, and four others put that right. */
+function twin(data) {
+  const b = Buffer.from(data), want = crc32(b); for (let i = 100; i < 140; i++) b[i] ^= 0x55; const table = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
+  let c = ~want >>> 0; for (let i = b.length - 1; i >= 204; i--) { const k = table.findIndex(x => x >>> 24 === c >>> 24); c = ((c ^ table[k]) << 8 | k ^ b[i]) >>> 0; }       // back from the end to right behind the four bytes
+  const before = ~crc32(b.subarray(0, 200)) >>> 0; for (let i = 3; i >= 0; i--) { const k = table.findIndex(x => x >>> 24 === c >>> 24); c = ((c ^ table[k]) << 8 | k) >>> 0; } b.writeUInt32LE((c ^ before) >>> 0, 200); check(crc32(b) === want && !b.equals(Buffer.from(data)), 'another picture with the same checksum'); return Uint8Array.from(b);
+}
+
+const TESTS = {
+  async 'Q9 nobody has heard that a photo arrived, then the same picture is sent upright'(on) {
+    for (const lost of [false, true]) {
+      const f = frameOf(A), t = await on([f]); await t.connect(); await picture(t, false); if (lost) { f.app.lose = (q, when) => when === 'out' && q.type === END; f.app.then = q => { if (q.type === END) t.ctl.unplug(0); }; }
+      await t.page.click('#send'); if (lost) { await t.page.waitForSelector('#queue .state.bad'); f.app.lose = () => false; f.app.then = () => {}; await t.ctl.plug(0); await t.connected(); } else await t.page.waitForSelector('#queue .state.ok');
+      await t.quiet(300); await t.close(); await t.page.click('#clear-queue'); await picture(t, true); await t.page.click('#send'); await t.quiet(); const [c] = await t.cards(), up = f.app.photos.filter(p => p.turns % 2);
+      check(!c.ok || up.length === 1, `${lost ? 'the first answer got lost' : 'as usual'}: the upright one is called "${c.text}". On the frame, by the side that is up: ${stored(f)}`); check(c.ok && f.app.photos.length === 2 && count(f, BEGIN) === 2, `both are there, each once: ${await t.notice()}`); await t.browser.close();
+    }
+  },
+  async 'Q9 what is marked as sent is looked at on the frame itself when it is connected again'(on) {
+    const f = frameOf(A), t = await on([f]); await t.connect(); await picture(t, false); await t.add('tree'); await t.page.click('#send'); await t.wait(() => document.querySelectorAll('#queue .state.ok').length === 2); await t.quiet(); const mine = f.app.photos.map(p => ({ ...p })), marks = async () => (await t.cards()).filter(c => c.ok).map(c => c.name).join() || 'none';
+    await again(t); check(await until(async () => await marks() === 'wide,tree'), 'nothing has changed. Marked as sent: ' + await marks()); check(count(f, BEGIN) === 2, 'and nothing was sent again');
+    const put = async change => { await t.ctl.unplug(0); f.app.photos = mine.map(p => ({ ...p })); change(f.app.photos); await t.ctl.plug(0); await t.connected(); await t.quiet(300); };
+    const other = async (what, change, left) => {
+      if (await marks() !== 'wide,tree') { await put(() => {}); await t.page.click('#send'); check(await until(async () => await marks() === 'wide,tree') && count(f, BEGIN) === 2, 'the old ones are there again, and "Send" finds them'); await t.quiet(300); }
+      await put(change); check(await until(async () => await marks() === left), `${what}. Marked as sent: ${await marks()}`);
+    };
+    await other('Another computer has replaced the first one by the same picture upright, and it has the same number', l => { l[0].turns = 1; }, 'tree');
+    await other('or by another picture with the same checksum', l => { l[0].data = twin(l[0].data); }, 'tree');
+    await other('or it has sent the same two again, and they have other numbers', l => { l.forEach(p => { p.id += 7; }); l.reverse(); }, 'wide,tree');
+  },
+  async 'Q9 nobody can say whether a photo that was sent is still there'(on) {
+    for (const [what, sick, well] of [['the photo cannot be read', p => { p.dead = true; }, p => { p.dead = false; }], ['its notes cannot be read', p => { p.headless = true; }, p => { p.headless = false; }]]) {
+      const f = frameOf(A), t = await on([f]), card = async () => (await t.cards())[0]; await t.connect(); await t.add('tree'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); await t.quiet(); await t.ctl.unplug(0); check((await card()).ok, 'without the frame it stays what it was: sent to that frame'); sick(f.app.photos[0]); await t.ctl.plug(0); await t.connected(); await t.quiet(300);
+      let c = await card(); check(!c.ok && c.bad && /cannot say/.test(c.text), `${what}, and the page does not call it sent: ${c.text}`); await t.page.click('#send'); const n = await t.message(/cannot say/); check(/cannot say/.test(n) && await t.isBad() && f.app.photos.length === 1 && count(f, BEGIN) === 1, `"Send": it is not stored a second time (${f.app.photos.length}): ${n}`);
+      well(f.app.photos[0]); await t.close(); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); check(f.app.photos.length === 1 && count(f, BEGIN) === 1, 'and when it can be read again, it is found there: ' + await t.notice()); await t.browser.close();
+    }
+  },
+  async 'Q9 deleted on the page "On the frame", and quickly back to the list'(on) {
+    const f = frameOf(A), t = await on([f]); await t.connect(); await t.add('tree', 'house'); await t.page.click('#send'); await t.wait(() => document.querySelectorAll('#queue .state.ok').length === 2); await t.quiet(); await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 2); await t.quiet(300);
+    f.app.slow = q => (q.type === INFO || q.type === LIST ? 300 : 0); await t.page.click('#gallery .item:first-child .danger'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.tab('photos'); await t.quiet(1200); f.app.slow = () => 0; const l = (await t.cards()).map(c => c.ok).join();
+    check(f.app.photos.length === 1 && l === 'false,true', 'one is on the frame, and that one is marked as sent: ' + (await t.cards()).map(c => c.name + ' ' + c.text).join('; '));
+  },
+  async 'Q7 the frame does not confirm new settings'(on) {
+    for (const [what, way] of Object.entries(WAYS)) for (const happens of [false, true]) {
+      const f = frameOf(A, { name: 'Anna', interval: 3600, shuffle: 0 }, 2), t = await on([f]), where = `${what}, and the change ${happens ? 'has happened' : 'has not happened'}`; await t.connect(); await t.tab('settings'); await t.quiet(300); check(same(await form(t), has(f)), 'the form shows what the frame has');
+      await way(t, f, SETTINGS, happens, async () => { await t.page.fill('[name=name]', 'Kitchen'); await t.page.check('[name=interval][value="14400"]'); await t.page.check('[name=shuffle]'); await t.page.click('#settings [type=submit]'); }, async () => {
+        const x = await form(t), n = await t.notice(); check(!x.on && !x.name && x.interval === null && x.shuffle === null, `${where}: no frame, so the form shows nothing: ${JSON.stringify(x)}`); check(/has not confirmed the new settings/.test(n) && /disconnected/.test(n) && await t.isBad(), 'the page says so: ' + n); });
+      check((f.app.info.name === 'Kitchen') === happens, 'so it is on the frame'); check(await until(async () => same(await form(t), has(f))), `${where}: the form shows what the frame has now: ${JSON.stringify(await form(t))}`);
+      const n = await t.message(/has not confirmed .*how it is now/, 9000); check(/has not confirmed the new settings/.test(n) && /how it is now/.test(n) && await t.isBad() && !/could not save|Saved|disconnected|Unplug/.test(n), 'and the message is: ' + n);
+      if (!happens) { await t.page.fill('[name=name]', 'Kitchen'); await t.page.click('#settings [type=submit]'); check(/^Saved/.test(await t.message(/Saved/)) && f.app.info.name === 'Kitchen', 'tried again: ' + await t.notice()); } await t.browser.close();
+    }
+  },
+  async 'Q7 the frame does not confirm a new order'(on) {
+    const titles = t => t.page.$$eval('#gallery .name', l => l.map(x => x.textContent.slice(6)).join('')), order = f => f.app.photos.map(p => p.id).join('');
+    for (const [what, way] of Object.entries(WAYS)) for (const happens of [false, true]) {
+      const f = frameOf(A, {}, 3), t = await on([f]), where = `${what}, and the change ${happens ? 'has happened' : 'has not happened'}`; await t.connect(); await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 3); await t.quiet(300);
+      await way(t, f, REORDER, happens, () => t.page.click('#gallery .item:first-child button[title=Later]'), async () => check(!await titles(t), 'no frame, no photos shown'));
+      check(order(f) === (happens ? '213' : '123'), 'so it is on the frame'); check(await until(async () => await titles(t) === order(f), 12000), `${where}: the page shows the order that the frame has: ${await titles(t)}`);
+      const n = await t.message(/has not confirmed .*how it is now/, 9000); check(/has not confirmed the new order/.test(n) && await t.isBad() && !/disconnected|Unplug/.test(n), 'and the message is: ' + n); check(await titles(t) === order(f), 'which is still so: ' + await titles(t)); await t.browser.close();
+    }
+  },
+  async 'Q7 the frame does not confirm the time'(on) {
+    const f = frameOf(A), t = await on([f]); fails(f.app, TIME, true); const n0 = () => count(f, INFO); await t.connect(); const n = await t.message(/confirmed/); await t.quiet(300); check(!/could not be set|cannot be set/.test(n), 'nobody knows whether it was set: ' + n); check(/has not confirmed the time/.test(n) && /Next change/.test(n) && await t.isBad(), 'the page says that, and where to look');
+    check(f.app.log.lastIndexOf(INFO) > f.app.log.indexOf(TIME), `the frame was asked afterwards how it is (${n0()})`); check(count(f, TIME) === 1, 'it is not tried again every few seconds'); await again(t); await t.quiet(300); check(count(f, TIME) === 2 && !/confirmed/.test(await t.notice()), 'but with the next connection, and then it is confirmed: ' + (await t.notice() || 'no message'));
+  },
+  async 'Q7 settings that nobody knows are not shown as the usual ones'(on) {
+    for (const [what, info] of [['a frame of 1.3, which sends the usual ones in their place', { fw: '1.3.0', settings_ok: false }], ['a frame of 1.4, which leaves them out', { settings_ok: false }]]) {
+      if (process.env.PAGE && !info.fw) continue;                                // older pages do not know such a frame
+      const f = frameOf(A, info, 2), t = await on([f]); await t.connect(); await t.tab('settings'); await t.quiet(300); const x = await form(t); check(!x.on && !x.name && [x.interval, x.daily_at, x.shuffle, x.battery_mark].every(v => v === null), `${what}: the form shows none: ${JSON.stringify(x)}`);
+      check(/settings of the frame cannot be read/.test(await t.notice()) && /nobody knows them/.test(await t.page.innerText('#settings-broken')), 'and says why: ' + await t.page.innerText('#settings-broken')); check(!count(f, TIME), 'its clock is left alone');
+      // The way out, with its consequences. What the frame can read again before that is not thrown away
+      await t.page.click('#settings-reset'); await t.page.waitForSelector('#ask[open]'); check(/no name, a new photo every day at 08:00, in order/.test(await t.text('#ask p')), 'the question: ' + await t.text('#ask p')); const found = { settings_ok: true, name: 'Anna', interval: 7200, daily_at: 480, shuffle: 1, battery_mark: 1 };
+      Object.assign(f.app.info, found); await t.yes(); let n = await t.message(/Nothing was reset/); check(/can read its settings again/.test(n) && !count(f, RESET) && f.app.info.name === 'Anna', 'meanwhile they can be read again: ' + n); check(await until(async () => same(await form(t), has(f))), 'and the form shows them');
+      Object.assign(f.app.info, info); await t.wait(() => !document.querySelector('#settings-broken').hidden, null, 9000);
+      const k = count(f, TIME); await t.page.click('#settings-reset'); await t.page.waitForSelector('#ask[open]'); await t.yes(); n = await t.message(/were reset/); check(/were reset/.test(n) && count(f, RESET) === 1 && has(f).name === '' && has(f).interval === 86400 && same(await form(t), has(f)), 'reset: ' + n); check(count(f, TIME) === k + 1, 'and the frame gets the time and the hours of this place again, which were among them'); await t.browser.close();
+    }
+  },
+};
+await run(TESTS, 'PAGE IN DOUBT: PASSED');

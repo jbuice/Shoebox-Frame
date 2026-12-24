@@ -4,14 +4,21 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { Infrastructure, check, log, openPage } from './common.mjs';
 import { FakeApp, SimFrame, plugIn } from '../helpers/frame.mjs';
+import { program } from '../helpers/sim.mjs';
+import { createHash } from 'node:crypto';
 export const A = '02:00:00:00:00:01', B = '02:00:00:00:00:02', bin = (name, buffer) => ({ name, mimeType: 'application/octet-stream', buffer });
 /** A frame with our software and so many photos; without flash, so its loader does not work. info: what it says about itself, see FakeApp. */
 export const frameOf = (mac, info, photos = 0) => { const app = new FakeApp(mac, info); for (let i = 1; i <= photos; i++) app.addPhoto(i); return new SimFrame(mac, null, { app }); };
 
-/** Open the page with these frames. granted: frames that the browser may use without asking. present: those that are plugged in. Whatever else is given goes to kit.init, before the page is there.
+/** The page brings along a small simulated program of this version, instead of the real one. */
+const bringing = version => html => {
+  const app = program('picpak_family', version, 40000, 9), manifest = { name: 'simulated', version, chip: 'esp32c3', app: { file: 'picpak_family.bin', sha256: createHash('sha256').update(app).digest('hex'), size: app.length, build: app.subarray(176, 208).toString('hex').slice(0, 9) } };
+  const put = (id, s) => { const re = new RegExp(`(id="${id}">)[^<]*`); check(re.test(html), 'the page has its data ' + id); html = html.replace(re, (_, a) => a + s); }; put('fw-manifest', JSON.stringify(manifest)); put('fw-app', app.toString('base64')); return html;
+};
+/** Open the page with these frames. granted: frames that the browser may use without asking. present: those that are plugged in. brings: the page has a program of this version. Whatever else is given goes to kit.init, before the page is there.
  *  kit: { file, init(page, more), helpers(t) }: which page, and what its own tests need beside what is here. */
-async function setup(frames, { granted, present, ...more } = {}, kit = {}) {
-  let ctl; const o = await openPage(async p => { ctl = await plugIn(p, frames, { granted, present }); await kit.init?.(p, more); }, { file: kit.file });
+async function setup(frames, { granted, present, brings, ...more } = {}, kit = {}) {
+  let ctl; const o = await openPage(async p => { ctl = await plugIn(p, frames, { granted, present }); await kit.init?.(p, more); }, { file: kit.file, edit: brings && bringing(brings) });
   /** The message on top, "" while there is none: what stands in a hidden bar is an old one. */
   const { page } = o, text = s => page.textContent(s), notice = async () => (await page.isVisible('#notice') ? text('#notice span') : ''), tab = name => page.click(`nav [data-tab=${name}]`);
   const wait = (f, a, t = 60000) => page.waitForFunction(f, a, { timeout: t }), busy = () => wait(() => document.querySelector('#sw-progress').hidden);
