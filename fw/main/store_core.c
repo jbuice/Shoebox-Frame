@@ -205,10 +205,12 @@ static bool flash_works(const store_t *s)        // or is there more wrong than 
     uint32_t x;
     return !s->f.read(s->f.ctx, s->index_sector < 0 ? 0 : (uint32_t)s->index_sector * ST_SECTOR, &x, sizeof x);
 }
-static bool sees_index(const store_t *s)         // the newest record. While the flash does not answer everything looks blank, and no error is reported
+// Can the newest record be seen, in one of its two sectors? While the flash does not answer everything looks blank, and no error is reported
+static bool sees_index(const store_t *s)
 {
     uint32_t magic;
-    return !s->f.read(s->f.ctx, (uint32_t)s->index_sector * ST_SECTOR, &magic, sizeof magic) && magic == INDEX_MAGIC;
+    for (uint32_t i = 0; i < 2; i++) if (!s->f.read(s->f.ctx, ((uint32_t)s->index_sector ^ i) * ST_SECTOR, &magic, sizeof magic) && magic == INDEX_MAGIC) return true;
+    return false;
 }
 static st_err_t usable(const store_t *s) { return s->ready && !s->suspect ? ST_OK : ST_ERR_CLOSED; }
 
