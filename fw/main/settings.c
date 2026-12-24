@@ -370,9 +370,10 @@ static void build(uint8_t *page, const force_t *f, const char *key, const void *
 
 static bool retire(size_t at)
 {
-    const uint32_t past = RETIRED;
+    const uint32_t past = RETIRED, upper = RETIRED | 0xFF;       // the lowest byte last: cut off within it, the word could be a state that NVS knows
     for (int tries = 0; tries < 3; tries++) {
         uint32_t now = 0;
+        esp_partition_write(s_part, at, &upper, sizeof upper);
         esp_partition_write(s_part, at, &past, sizeof past);
         if (esp_partition_read(s_part, at, &now, sizeof now) == ESP_OK && now == RETIRED) return true;
     }
