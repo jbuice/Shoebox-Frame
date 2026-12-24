@@ -183,8 +183,14 @@ for (const [what, [make, other, last, end]] of Object.entries(WRITES)) T[`${what
 };
 T['a copy that cannot be found: refused, and why'] = async open => {
   const copy = stockImage();
-  for (const [what, f, other, re] of [['a begun installation', begun(copy), {}, /no way back.*goes on working with its original software/], ['an update over the original', withShoebox(copy, { fw: '1.3.0' }), OWNER, /last one that there is.*gone for good.*goes on working as it is/], ['going back', withShoebox(copy), { ...OWNER, newest: 'Bring the original' }, /Nobody else has it, not even we.*goes on working as it is/]]) {
+  for (const [what, f, other, re] of [['undoing what was begun', begun(copy), { begun: 'Undo what was begun' }, /still on your frame.*only in your copy.*goes on working as it is/], ['a begun installation', begun(copy), {}, /no way back.*goes on working with its original software/], ['an update over the original', withShoebox(copy, { fw: '1.3.0' }), OWNER, /last one that there is.*gone for good.*goes on working as it is/], ['going back', withShoebox(copy), { ...OWNER, newest: 'Bring the original' }, /still on your frame.*goes on working as it is/],
+    ['going back after an update', withShoebox(copy, { both: true }), { ...OWNER, newest: 'Bring the original' }, /only in your copy.*Nobody else has it, not even we.*goes on working as it is/]]) {
     const w = await open([f], { copy }); has(await w.follow('no-copy', { other }), re, what); await w.follow('bye'); check(!f.touched && w.runs() !== 'nothing', 'nothing was written, and it works on: ' + w.runs());
+  }
+};
+T['a frame that does not work, and the copy is lost: nothing is promised that is not so'] = async open => {
+  const copy = stockImage(); for (const [what, f, other] of [['nothing starts', dead(copy), {}], ['two versions of Shoebox that do not work', withShoebox(copy, { fw: '1.4.0 dead', both: 'dead' }), OWNER]]) {
+    const w = await open([f], { copy, fast: 6 }), n = f.flash.steps.length, s = await w.follow('no-copy', { other, ms: 120000 }); has(s, /only in your copy.*Nobody else has it/, what); check(!/goes on/.test(s.text), 'and nobody says that it goes on working'); has(await w.follow('bye'), /Nothing was changed.*It is as it was before/, 'at the end'); same(w, n);
   }
 };
 T['the frame has changed since the copy was made'] = async open => {

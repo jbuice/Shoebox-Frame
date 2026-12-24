@@ -216,8 +216,11 @@ const WHY = {
   install: ['Shoebox may only come on the frame if you can go back. So this page checks first that your copy is good.', 'Without your copy there would be no way back, so this page does not go on with Shoebox.', 'Your frame goes on working with its original software.'],
   update: ['Your frame still has the original software as a reserve, and this step goes over it. So this page checks first that your copy is good.', LAST, STAYS],
   gift: ['The original software is still on the frame as a reserve, and this step goes over it. After that it is only in your copy. So this page checks first that your copy is good.', LAST, STAYS],
-  restore: ['The original software comes from the copy that you saved before Shoebox came on the frame.', 'The original software is only in your copy. Nobody else has it, not even we.', 'Your frame goes on working as it is.'],
+  restore: ['The original software comes from the copy that you saved before Shoebox came on the frame.', '', 'Your frame goes on working as it is.'],
 };
+/** Going back without the copy: is the original software really nowhere else? */
+const nowhere = () => (here.other === 'original' || ['original', 'begun', 'gave-up', 'damaged-note'].includes(here.state) ? 'The original software itself is still on your frame. But this page puts everything back as it was before Shoebox, and that is only in your copy.'
+  : 'The original software is only in your copy. Nobody else has it, not even we.');
 WHY.rescue = WHY.restore;
 /** Nothing on the frame says any more which copy belongs to it. Then the person has to, and not every copy says from which frame it is. */
 const vouch = async image => await ask('vouch', { whose: (await verifyCopy(image)).mac ? 'The file is a complete copy of the original software of this very frame. Usually a note on the frame says that it is the right one, but this note is damaged.'
@@ -227,7 +230,7 @@ async function findCopy() {
   const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = begins(here.receipt?.sha256), broken = task.job === 'rescue' || ['going-back', 'unknown'].includes(here.state);
   while (!task.copy) {
     let f = await ask('need-copy', { title: task.wrong ? 'This is not the right file' : 'Show this page your copy of the original software', why: task.wrong || why, file });
-    if (f === 'lost') f = await ask('no-copy', { why: hopeless, safe: broken ? '' : safe, start: begins() }); if (f === 'done') throw new Leave();
+    if (f === 'lost') f = await ask('no-copy', { why: hopeless || nowhere(), safe: broken ? '' : safe, start: begins() }); if (f === 'done') throw new Leave();
     task.wrong = ''; if (f.size !== FLASH_LIMIT) { task.wrong = `“${f.name}” is not a copy of a frame, or a part of it is missing: it has the wrong size.`; continue; }
     let image; try { image = new Uint8Array(await f.arrayBuffer()); } catch (e) { note(e.message); task.wrong = `This page cannot open “${f.name}”. If it is in your cloud folder, open that folder first and let the file be downloaded. Then choose it again.`; continue; }
     const check = p => (task.job === 'install' ? frame.matches(image, p) : frame.belongs(image, { vouched: task.vouched }));
@@ -356,13 +359,17 @@ async function recover(e) {
 /** The person wants to stop. The frame is told to start, and what is said in the end depends on what has been done to it. */
 async function leave({ quietly }) {
   if (frame && !await letGo()) { Object.assign(task, { stop: true, again: { title: 'Plug the frame in once more', what: 'Then this page lets it start.' } }); return trouble(new Stop('waits', '')); }
-  const about = task.changed && LEFT[task.job]; step(-1, ''); if (!quietly) await ask('bye', about ? { title: 'Not finished yet', about } : { title: task.changed ? 'That is all' : 'Nothing was changed', about: 'Your frame starts again now, and goes on as before.' });
+  // Nothing is said here about how the frame works: perhaps it is one that does not
+  const about = task.changed && (task.want ? LEFT[task.want === 'original' ? 'goneBack' : 'unheard'] : LEFT[task.job]); step(-1, '');
+  if (!quietly) await ask('bye', about ? { title: 'Not finished yet', about } : { title: task.changed ? 'That is all' : 'Nothing was changed', about: `This page lets your frame go now.${task.changed ? '' : ' It is as it was before.'}` });
   task = null;
 }
 const LEFT = {
   install: 'Shoebox is not on the frame yet. The frame goes on with its original software. Whenever you like, open this page again: it goes on where it stopped.',
   update: 'The new version is not on the frame yet. The frame goes on with the Shoebox that it had. Whenever you like, open this page again: it goes on where it stopped.',
-  restore: 'The original software is not complete yet, and the frame may not work until it is. Open this page again soon, with your copy at hand: it goes on where it stopped.' };
+  restore: 'The original software is not complete yet, and the frame may not work until it is. Open this page again soon, with your copy at hand: it goes on where it stopped.',
+  goneBack: 'All of the original software is written. Now the frame only has to start: unplug it, and press its button once.',
+  unheard: 'Everything is written, but the frame has not told this page yet that all is well. Leave it plugged in for a minute, and press its button once. Then open the photo page, or this page again, to see how it is.' };
 LEFT.rescue = LEFT.restore;
 
 async function main() {
