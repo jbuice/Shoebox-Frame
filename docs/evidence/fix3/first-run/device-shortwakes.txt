@@ -1,0 +1,15 @@
+   0.6 commit 5cd8b7e, tests/device.py 65ec131acfb7 2026-12-23 23:17 UTC
+   0.6 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0-bench1, build dd80bbebc, runs from ota_0, BENCH PROGRAM
+   0.6 that is fw/build-bench/picpak_family.bin, SHA-256 4a131bf1d46bbd09ab42ba32e7708c473a1f96fef0799522020270ee46f672a4
+   0.6 == shortwakes
+   2.2 ok   MAC is the test unit
+   2.2 ok   photo memory and settings in order, version confirmed
+   2.5 ok   frame is empty
+  10.3 ok   the whole photo area is blank, after 7 s
+  13.6 ok   deleted; for this test the computer's presence does not help: 12 places left to erase
+  61.6 ok   6 waking periods as on battery: [[2, 1117, 0, 1], [2, 1095, 0, 1], [2, 1051, 0, 1], [2, 418, 0, 1], [2, 119, 0, 1], [2, 119, 0, 1]]
+  61.6 ok   all erased in 6 waking periods of 1117/1095/1051/418/119/119 ms
+ 248.7 ok   ppflash read 0x350000 0xcb0000
+ 248.7 ok   none of the twelve pictures is left in the 12.7 MB of the photo area
+ 248.7 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: shortwakes

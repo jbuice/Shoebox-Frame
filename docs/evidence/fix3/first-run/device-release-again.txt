@@ -1,0 +1,40 @@
+   0.0 commit 5cd8b7e, tests/device.py 65ec131acfb7 2026-12-24 00:13 UTC
+   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0, build c0366d453, runs from ota_1
+   0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 967eaaa7b0dd6895f7b61ccd937ec06899ea94bfe596b15c8926c864362fe7e7
+   0.0 == release
+  16.2 ok   MAC is the test unit
+  16.2 ok   photo memory and settings in order, version confirmed
+  16.2 ok   not a bench program
+  16.2 ok   all 28 test commands with the right token: unknown command, and the frame runs on
+  16.3 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+  16.3 == storage
+  16.3 ok   MAC is the test unit
+  16.3 ok   photo memory and settings in order, version confirmed
+  16.8 ok   delete everything without the token refused (bad request: confirmation missing)
+  17.1 ok   delete everything empties the frame (0.3 s)
+  42.7 12 uploads in 25.6 s
+  43.3 ok   all read back byte for byte
+  43.3 ok   list: title, date, orientation, CRC
+  43.4 ok   reorder
+  43.7 ok   END repeated three times: the same photo each time
+  43.7 ok   the whole upload repeated: still stored only once
+  43.7 ok   wrong size refused (bad request: bad upload header)
+  43.7 ok   bad orientation refused (bad request: bad upload header)
+  43.7 ok   title length beyond the packet refused (bad request: bad upload header)
+  43.7 ok   gap in the upload refused (bad request: block out of place)
+  43.7 ok   commit of a half upload refused (wrong state: upload incomplete)
+  43.8 ok   write past the end refused (bad request: block out of place)
+  43.8 ok   upload with a wrong CRC refused (data check failed: picture arrived damaged)
+  43.8 ok   read of a missing photo refused (not found: no such photo)
+  43.8 ok   read past the end refused (bad request: bad argument)
+  43.8 ok   unknown command refused (unknown command: unknown command)
+  43.8 ok   test command without the token refused (unknown command: unknown command)
+  45.0 ok   still answers after garbage
+  45.1 ok   all five settings stored
+  46.3 ok   settings survive a restart
+  47.0 ok   photos and order survive a restart, all 13 byte for byte
+  47.0 ok   END repeated after a restart: still the same photo
+  51.4 ok   delete; the other photos untouched
+  51.4 info {'heap': 213184, 'bad_frames': 0, 'crashes': 0, 'erasing': 0}
+  51.9 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: release storage

@@ -9,6 +9,7 @@ second: `FIX2_REPORT.md`; of the first: `FIX1_REPORT.md`.
 
 **How to read the evidence.** `evidence/fix3/` belongs to this version: `device-*.txt` come from the real frame, everything else from this computer. `evidence/fix2/` belongs to 1.2.0, `evidence/fix1/` to 1.1.0, and the files directly in `evidence/`
 to 1.0.0; they are named here only where nothing newer exists. Logs of the real frame name commit, files changed since, test script, program and frame.
+`evidence/fix3/first-run/` has the logs of a first complete run on that frame, on 2026-12-23, with an earlier build of 1.3.0 (`c0366d453`). What was changed after it stands in section 6 of `FIX3_REPORT.md`; the tables here speak of the final build.
 
 ## In short
 The third review confirmed the normal operation of 1.2.0 and found that its fixes held only as long as faults come one at a time and go away again. Version 1.3.0 is built for faults that stay, come back, or come together:
@@ -66,7 +67,7 @@ With version 1.3.0, on 2026-12-24, all of it on the one test frame. In the last 
 | Deep sleep with a computer attached | USB gone at once, stayed asleep until its timer after 45.4 s, picture changed, clock within a second | `battery` (bench) |
 | Crash guard | four crashes → safe mode, USB answers; a hang is ended by the watchdog | `battery` (bench) |
 | Full frame | @@HWFULL@@ | `full` (bench) |
-| Clock in deep sleep | @@HWDRIFT@@ | `drift` (bench) |
+| Clock in deep sleep | 300 s while cooling down: −373 ms; 300 s cold: −291 ms (0.10 %, 84 s a day); in the first run −147 and +179 ms. Awake: 3 to 13 s a day | `drift` (bench) |
 | Rotation setting | exactly Off, 1, 2, 4, 6 h, Daily, each over a restart; clock changes; showing a photo does not move the plan | `release` |
 | Panel, motion sensor | refresh 17.9 s; panel switched off and deaf in its sleep; sensor read back as off | `release`, `faults` (bench) |
 | Release has no test commands | 28 commands with the right token refused | `release` |
@@ -185,8 +186,9 @@ The computer sets the clock at every connection. Asleep, the chip's slow oscilla
 wake-up and corrects clock and timer. Three sleeps of 300 s were off by 0.72 s, 0.26 s and 0.23 s (0.24, 0.09 and 0.08 %), five of 60 s by at most
 0.06 %. The first of these failed the limit of 0.15 % that the test had then. The measurement after a wake-up scatters by 0.05 % (standard
 deviation, 30 wake-ups), which explains errors around 0.1 %; the 0.24 % is not fully explained. I suspected a warm frame, but the test for that did
-not show a clear difference. The test now allows the first sleep after work 1.5 s and keeps 0.15 % for the next one. That is about a minute a day; the
-worst observed error, extrapolated, is three and a half (`fix1/device-drift*.txt`; the clock code has not changed since). Whole days, and cold or warm rooms, were not measured. A
+not show a clear difference. The test now allows the first sleep after work 1.5 s and keeps 0.15 % for the next one. (`fix1/device-drift*.txt`; the
+clock code has not changed since.) With 1.3.0 four more sleeps of 300 s were off by 0.05 to 0.12 % (`fix3/device-drift.txt`, `fix3/first-run/device-drift.txt`). That is one or two minutes a day; the
+worst error ever observed, extrapolated, is three and a half. Whole days, and cold or warm rooms, were not measured. A
 button press does not move the planned change; tested by choosing a photo from the computer.
 
 **"Once a day" means once for each day of the calendar.** The chip counts the time awake and asleep with two clocks that do not run alike, and every computer puts the time right, so 8:00 may come twice on a day or not at all.
