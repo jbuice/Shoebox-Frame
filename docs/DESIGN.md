@@ -111,6 +111,8 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
 
 - Photos are never put into the list from what the slots hold. The only way into the list is an upload.
 - Every change is a whole new list, written twice, into the two sectors of the next of eight pairs. A pair that does not take its record two times in a row is left out from then on, and all others are filled anew. Two pairs always stay in use.
+- A place for a photo is given up only for its own fault: at three starts one or two of its sectors could not be erased, three times in a row each time, while the one beside them could. If the whole memory takes nothing for a while no place is
+  given up. After three places in a row the others are left for the next start, and an upload is answered with a flash error, not with "full".
 - After "delete all" of a lost list, and for a first list, photo numbers begin at a random place far away from all known ones, so a number is not given twice.
 
 ## 6. Rounds
@@ -165,6 +167,7 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 - If two of the three settings sectors are damaged for good, the settings are gone, and the owner chooses them again. The frame says so; it does not guess.
 - If both copies of the newest photo list are damaged for good, the list is lost, and the photos have to be sent again.
 - If six of the eight pairs of the list are out of use, and then a sector of the last two wears out, the frame keeps its picture, takes no change any more, and mostly cannot list its photos. "Delete all" makes it work again.
+- A place for a photo with three or more sectors that are broken for good is never given up, because that looks like a memory that takes nothing just now. It is tried again at each start, and the page goes on saying that something is still to be erased.
 - A photo that can never be read again stops the automatic change until somebody deletes it. That follows from R-B. The notice on the screen says so.
 - Whether the original program works is known from the time before the installation only: it ran, and the copy was made from it.
 - With neither timer, button nor watchdog working the chip cannot be made to sleep and wake up again. Nothing in the program can help there.
