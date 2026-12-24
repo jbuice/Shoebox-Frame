@@ -76,11 +76,12 @@ static bool plan_recall(void)
     bool ok = r != ESP_RST_POWERON && r != ESP_RST_BROWNOUT && KEPT_OK(K, PLAN_MAGIC);
     if (ok) {
         P = K.plan;
-        if (w != WAKE_RESET) { P.enough = false; slept = now > P.seen_us ? now - P.seen_us : 0; }
+        const uint64_t since = now > P.seen_us ? now - P.seen_us : 0;
+        if (w != WAKE_RESET) { P.enough = false; slept = since; } else P.allow_ms = allow_after_waking(P.allow_ms, since);      // it was awake until the reset, maybe for the last watchdog's twelve minutes
         ok = plan_check(&P, now);
     }
     if (!ok) P = (plan_t){ .seen_us = now, .allow_ms = ALLOW_MOST_MS, .every = PLAN_OPEN };
-    P.allow_ms = allow_after_sleep(P.allow_ms, slept, w == WAKE_BUTTON || w == WAKE_RELEASE);
+    P.allow_ms = allow_after_sleep(P.allow_ms, slept, w == WAKE_TIMER);
     return ok;
 }
 

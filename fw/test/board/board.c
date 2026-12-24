@@ -193,7 +193,12 @@ esp_err_t esp_timer_stop(esp_timer_handle_t t) { if (!t->at) return ESP_ERR_INVA
 bool esp_timer_is_active(esp_timer_handle_t t) { return t->at != 0; }
 esp_err_t esp_task_wdt_add(TaskHandle_t t) { (void)t; wdt_fed = W->now; wdt_on = true; return ESP_OK; }
 esp_err_t esp_task_wdt_delete(TaskHandle_t t) { (void)t; wdt_on = false; return ESP_OK; }
-esp_err_t esp_task_wdt_reset(void) { wdt_fed = W->now; return ESP_OK; }
+esp_err_t esp_task_wdt_reset(void)
+{
+    static int n; wdt_fed = W->now;
+    if (W->now >= W->stuck_from && W->now < W->stuck_to && ++n > 20) { if (W->stuck_dog) wdt_on = false; wait_for(NULL, NEVER); }        // (the main loop calls this every time, the way to sleep once or twice)
+    return ESP_OK;
+}
 
 // ---- system ----
 

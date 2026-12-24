@@ -45,6 +45,8 @@ typedef struct {
     uint64_t refuse_from, refuse_to;   // in this time the chip refuses to go to light sleep ...
     uint64_t numb_from, numb_to;       // ... and in this time no pin can be armed for it
     uint64_t frozen_from, frozen_to;   // in this time the clock that the program asks stands still: none of its own time limits ever comes
+    uint64_t stuck_from, stuck_to;     // in this time the main program stops in the middle of its work and never goes on
+    bool stuck_dog;                    // ... and nor does the watchdog that ESP-IDF has for that
     int limit_takes;                   // what the last watchdog takes with it when it resets the chip. 0: the slow clock, which begins anew, but not the memory for deep sleep
                                        // (measured on the test unit); 1: both; 2: neither
     uint64_t crash_after, crash_from, crash_to;      // every start in this time crashes so many microseconds after the program has begun
