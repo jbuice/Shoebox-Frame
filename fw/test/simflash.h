@@ -19,6 +19,8 @@ static long budget = -1;          // bytes that may still be programmed/erased b
 static uint32_t erases[SIZE / ST_SECTOR];
 static bool dead;
 static long bad_read = -1, bad_write = -1, bad_erase = -1;   // countdown to the one that fails, -1 = none
+static long bad_run = 1, bad_done;                            // ... and so many in a row do: one failing call alone changes nothing, the store tries each record three times
+static inline bool sim_fails(long *in) { if (*in < 0 || (*in)--) return false; if (++bad_done < bad_run) *in = 0; else bad_done = 0; return true; }
 static bool flip;                                             // the failing read reports success but delivers rubbish
 static long reads, writes, erase_calls;
 // Places that are read wrong: the bytes in mem are right all the time, and so is every reading when the fault is over
@@ -77,7 +79,7 @@ static int f_read(void *c, uint32_t o, void *b, uint32_t n)
     if (sim_away()) { memset(b, 0xFF, n); return 0; }
     if (o >= ST_INDEX_BYTES && n == ST_FRAME_BYTES) sim_looked[(o - ST_INDEX_BYTES) / ST_SLOT_BYTES]++;
     if (o >= ST_INDEX_BYTES && o % ST_SLOT_BYTES == ST_HDR_OFF) sim_headers[(o - ST_INDEX_BYTES) / ST_SLOT_BYTES]++;
-    if (bad_read >= 0 && bad_read-- == 0) {
+    if (sim_fails(&bad_read)) {
         if (!flip) return -1;
         for (uint32_t i = 0; i < n; i++) ((uint8_t *)b)[i] ^= (uint8_t)(rand() | 1);
     }
@@ -97,7 +99,7 @@ static int f_write(void *c, uint32_t o, const void *b, uint32_t n)
     if (dead) return -1;
     assert(o + n <= SIZE);
     if (sim_away()) return 0;
-    if (bad_write >= 0 && bad_write-- == 0) return -1;
+    if (sim_fails(&bad_write)) return -1;
     sim_begins();
     sim_spent += n;
     uint32_t i = 0;
@@ -123,7 +125,7 @@ static int f_erase(void *c, uint32_t o, uint32_t n)
     if (dead) return -1;
     assert(o % ST_SECTOR == 0 && n % ST_SECTOR == 0 && o + n <= SIZE);
     if (sim_away()) return 0;
-    if (bad_erase >= 0 && bad_erase-- == 0) return -1;
+    if (sim_fails(&bad_erase)) return -1;
     for (uint32_t s = o; s < o + n; s += ST_SECTOR) {
         sim_begins();
         sim_spent += 64;
@@ -144,8 +146,24 @@ static int f_erase(void *c, uint32_t o, uint32_t n)
     }
     return 0;
 }
-static const st_flash_t FL = { .read = f_read, .write = f_write, .erase = f_erase, .size = SIZE };
-static inline void heal(void) { bad_read = bad_write = bad_erase = budget = sim_gone = -1; dead = flip = false; memset(sim_fault, 0, sizeof sim_fault); memset(sim_worn, 0, sizeof sim_worn); }
+static st_flash_t FL = { .read = f_read, .write = f_write, .erase = f_erase, .size = SIZE };        // none_yet and at_least: what the program knows from elsewhere. Nothing
+static inline void heal(void) { bad_read = bad_write = bad_erase = budget = sim_gone = -1; bad_run = 1; bad_done = 0; dead = flip = false; memset(sim_fault, 0, sizeof sim_fault); memset(sim_worn, 0, sizeof sim_worn); }
+
+// The first list on a frame that has never had one. The numbers of its photos begin with 1. Up to version 1.3 the store made one by itself whenever it found none
+#ifdef SHOWN_NOTICE
+static inline uint32_t sim_zero(void) { return 0; }
+static inline st_err_t sim_first_on(store_t *s, st_flash_t f)
+{
+    st_flash_t known = f;
+    known.none_yet = true;
+    known.random = sim_zero;
+    st_err_t e = st_begin(s, &known);
+    return e ? e : st_mount(s, &f);
+}
+#else
+static inline st_err_t sim_first_on(store_t *s, st_flash_t f) { return st_mount(s, &f); }
+#endif
+static inline st_err_t sim_first(store_t *s) { return sim_first_on(s, FL); }
 
 static uint8_t *frame(uint32_t seed)
 {

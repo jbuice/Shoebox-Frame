@@ -4,10 +4,27 @@
 
 void show_init(show_t *w, store_t *st) { memset(w, 0, sizeof *w); w->st = st; }
 
+void show_keep(const show_t *w, show_keep_t *k)
+{
+    bool ended = w->running && w->over;
+    *k = (show_keep_t){ .missed = w->missed, .drawn = ended ? w->flight : 0, .no = ended ? w->no : 0, .ok = ended && w->ok };
+}
+
+void show_kept(show_t *w, const show_keep_t *k)
+{
+    w->missed = k->missed;
+    if (!k->drawn) return;
+    w->running = w->over = true;
+    w->ok = k->ok;
+    w->flight = k->drawn;
+    w->no = k->no;
+}
+
 static void want(show_t *w, request_t rq, bool asked)
 {
     w->rq = rq;
     w->steps = 1;
+    w->orders = w->st->orders;
     w->force = w->back = w->looking = false;
     st_search(w->st);                            // what the last search has found out is over, too
     w->asked = asked;
@@ -31,6 +48,7 @@ void show_settle(show_t *w)
     const store_t *s = w->st;
     const st_glass_t *g = &s->glass;
     if (!s->ready || w->running) return;
+    if (w->orders != s->orders) w->steps = 1;    // a new order: whatever has been asked for before, it begins with its first photo
     if (w->rq == RQ_PHOTO && !here(w, w->id)) w->rq = RQ_NONE;
     if (w->rq == RQ_AGAIN && (g->draw == DRAW_IDLE || !repeat(w))) w->rq = RQ_NONE;
     if (w->rq == RQ_WELCOME && s->count) w->rq = RQ_NONE;
@@ -48,7 +66,7 @@ void show_next(show_t *w, bool button)
     if (!button && (w->rq != RQ_NONE || show_gave_up(w))) return;      // a planned change: something is about to be drawn anyway, or nothing by itself any more
     if (!w->st->count) { if (g->shown != SHOWN_WELCOME) want(w, RQ_WELCOME, button); return; }
     if (button && w->rq == RQ_NONE && !w->running && g->shown == SHOWN_INFO && here(w, g->photo)) { want(w, RQ_PHOTO, true); w->id = g->photo; w->back = true; return; }
-    int before = w->rq == RQ_NEXT && w->asked ? w->steps : 0;          // presses add up. What the frame wanted by itself is not one more step
+    int before = w->rq == RQ_NEXT && w->asked && w->orders == w->st->orders ? w->steps : 0;       // presses add up. What the frame wanted by itself is not one more step
     want(w, RQ_NEXT, button);
     w->steps += before;
 }
@@ -162,6 +180,7 @@ bool show_begin(show_t *w, uint32_t id, st_how_t how, uint32_t now_ms, bool host
     w->running = true;
     w->over = false;
     w->flight = id;
+    w->no = w->st->glass.no;
     w->waits = 0;
     return true;
 }
@@ -197,10 +216,14 @@ void show_ended(show_t *w, bool ok) { w->over = true; w->ok = ok; }
 bool show_record(show_t *w, uint32_t now_ms, bool host)
 {
     if (!w->running || !w->over) return true;
-    st_glass_t *g = &w->st->glass;
+    const st_glass_t *g = &w->st->glass;
     w->now = now_ms;
     if (!w->st->ready || w->st->suspect) return false;                       // mounted again by the caller, then once more
-    if (g->draw != DRAW_IDLE && g->flight == w->flight && st_draw_end(w->st, w->ok) != ST_OK) return false;
+    if (g->draw == DRAW_RUNNING) {
+        bool this_one = g->flight == w->flight && g->no == w->no;
+        if (this_one ? st_draw_end(w->st, w->ok) : st_draw_cut(w->st, CUT_RESTART)) return false;
+        w->ok &= this_one;
+    } else if (st_settle(w->st)) return false;   // it has been recorded, although an error was reported. But only when that is settled will every later start find it
     w->running = w->over = false;
     if (w->ok) { w->failures = 0; w->not_before = now_ms; } else failed(w, now_ms, host);
     show_settle(w);

@@ -6,7 +6,7 @@ static void basics(void)
 {
     static store_t s;
     for (int i = 0; i < SIZE; i++) mem[i] = (uint8_t)rand();     // leftovers from the stock firmware
-    assert(st_mount(&s, &FL) == ST_OK && s.slots == SLOTS && s.count == 0);
+    assert(sim_first(&s) == ST_OK && s.slots == SLOTS && s.count == 0);
     uint32_t id[SLOTS + 1];
     for (uint32_t i = 0; i < SLOTS; i++) { st_meta_t m = meta(i + 1); assert(st_add(&s, &m, frame(i + 1), &id[i]) == ST_OK); }
     st_meta_t m = meta(99);
@@ -48,7 +48,7 @@ static bool cut_test(int op, long cut)
     static uint32_t id[3];
     if (!have[0]) {
         memset(mem, 0xFF, SIZE);
-        assert(!st_mount(&s, &FL));
+        assert(!sim_first(&s));
         for (uint32_t i = 0; i < 3; i++) { st_meta_t m = meta(i + 1); assert(!st_add(&s, &m, frame(i + 1), &id[i])); }
         assert(!st_reorder(&s, (uint32_t[]){ id[2], id[0], id[1] }, 3));
         memcpy(snap[0], mem, SIZE);
@@ -134,8 +134,8 @@ static void wear(void)
 {
     static store_t s;
     memset(mem, 0xFF, SIZE);
+    assert(!sim_first(&s));
     memset(erases, 0, sizeof erases);
-    assert(!st_mount(&s, &FL));
     uint32_t id;
     for (uint32_t i = 0; i < 600; i++) {
         st_meta_t m = meta(i);
@@ -156,6 +156,7 @@ static void wear_restart(void)
 {
     static store_t s;
     memset(mem, 0xFF, SIZE);
+    assert(!sim_first(&s));
     memset(erases, 0, sizeof erases);
     for (uint32_t i = 0; i < 240; i++) {
         assert(!st_mount(&s, &FL) && s.count == 0);
@@ -176,7 +177,7 @@ static void repeated_upload(void)
 {
     static store_t s;
     memset(mem, 0xFF, SIZE);
-    assert(!st_mount(&s, &FL));
+    assert(!sim_first(&s));
     st_meta_t m = meta(7);
     uint32_t a, b;
     st_err_t e;
@@ -190,30 +191,12 @@ static void repeated_upload(void)
     assert(!st_find_upload(&s, 0x1234, crc, 9, &e) && !st_find_upload(&s, 0x1234, crc + 1, 8, &e) && !st_find_upload(&s, 0, crc, 8, &e) && !e);
 }
 
-// The order written by version 1.0 is still understood.
-static void old_index(void)
-{
-    static store_t s;
-    static struct { uint32_t magic, seq, next_id, count, ids[ST_MAX_SLOTS], crc; } r;
-    memset(mem, 0xFF, SIZE);
-    assert(!st_mount(&s, &FL));
-    uint32_t id[3];
-    for (uint32_t i = 0; i < 3; i++) { st_meta_t m = meta(i + 1); assert(!st_add(&s, &m, frame(i + 1), &id[i])); }
-    r.magic = 0x31495050; r.seq = 5; r.next_id = 40; r.count = 3; r.ids[0] = id[2]; r.ids[1] = id[0]; r.ids[2] = id[1];
-    r.crc = crc32_update(0, &r, sizeof r - 4);
-    memset(mem, 0xFF, ST_INDEX_BYTES);
-    memcpy(mem + 4 * ST_SECTOR, &r, sizeof r);
-    assert(!st_mount(&s, &FL) && s.count == 3 && st_id_at(&s, 0) == id[2] && st_id_at(&s, 1) == id[0] && s.next_id == 40 && s.last_slot == 2);
-    assert(!st_delete(&s, id[0]) && !st_mount(&s, &FL) && s.count == 2 && st_id_at(&s, 0) == id[2] && s.index_seq == 6);
-}
-
 int main(int c, char **v)
 {
     srand(1);
     if (c > 1) { power_cuts(atoi(v[1]), atoi(v[1])); return 0; }      // one kind of operation: 0 add, 1 delete, 2 reorder, 3 clear
     basics();
     repeated_upload();
-    old_index();
     wear_restart();
     wear();
     puts("store ok");
