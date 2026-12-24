@@ -54,7 +54,7 @@ const life = seed => async on => {
   }, FAST);
   const opened = async () => { await page.waitForSelector('body[data-ready]'); await page.evaluate(() => { document.querySelectorAll('#tab-software details').forEach(d => { d.open = true; }); document.querySelector('nav [data-tab=software]').click(); }); };
   /** The page is opened again. The browser still knows which frames were chosen, and which are plugged in. If the old page has started one in its last moment, the new one cannot know that. */
-  const reopen = () => next(async () => { await page.reload(); for (const f of frames) if (!f.loader) f.lost = true; await opened(); for (const i of chosen) if (here.has(i)) { await ctl.pick(i); await page.evaluate(() => { navigator.serial.requestPort(); }); } for (const i of [0, 1]) await (here.has(i) ? ctl.plug(i) : ctl.unplug(i)); });
+  const reopen = () => next(async () => { await page.reload(); for (const f of frames) if (!f.loader) f.lost = true; await opened(); for (const i of chosen) if (here.has(i)) { await ctl.plug(i); await ctl.pick(i); await page.evaluate(() => { navigator.serial.requestPort(); }); } for (const i of [0, 1]) await (here.has(i) ? ctl.plug(i) : ctl.unplug(i)); });
 
   const state = () => page.evaluate(() => { const top = s => { const e = document.querySelector(s), b = e.getBoundingClientRect(); return b.width > 0 && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === e; }, v = s => document.querySelector(s).getClientRects().length > 0, x = s => (v(s) ? document.querySelector(s).textContent : ''), address = s => /(..:){5}../.exec(s)?.[0] ?? '', cards = [...document.querySelectorAll('#queue .item')].map(e => [e.querySelector('.name').textContent, e.querySelector('.state')?.textContent ?? '', !!e.querySelector('.state.ok')]);
     return { top: x('#notice span'), line: x('#left span'), soft: x('#sw-state'), held: v('#sw-stock') ? address(x('#sw-state')) : '', connected: /not connected|connecting/i.test(x('#status-text')) ? '' : address(document.querySelector('#frame-id').textContent), sent: cards.filter(c => c[2]).map(c => c[0]), asks: top('#ask [value=yes]'), chooses: top('#help-go'), works: v('#sw-progress'),
@@ -111,5 +111,5 @@ const life = seed => async on => {
   }
   const s = await judge(); check(!s.line && !s.stored, `both frames have started again: "${s.line}" ${s.stored}`); check(true, `${did.jobs} jobs, ${did.cuts} of them cut off, ${did.good} successes, looked at ${did.looks} times`);
 };
-// On the page of commit 817b990 each of these has found another fault, in 7 of 7 runs. A life depends a little on the speed of the computer: 22, 23 and 30 have found one in 3 of 4.
-const seeds = (process.env.SEEDS || '21,48,52').split(',').map(Number); await run(Object.fromEntries(seeds.map(s => [`S1 S8 S9 jobs ${s}`, life(s)])), 'ONE JOB AFTER THE OTHER, AT RANDOM: PASSED');
+// On the page of commit 817b990 each of these finds a fault of another kind, every time: a frame that has started is said to wait, one that waits is not mentioned, photos are marked as sent and are not there.
+const seeds = (process.env.SEEDS || '21,23,30').split(',').map(Number); await run(Object.fromEntries(seeds.map(s => [`S1 S8 S9 jobs ${s}`, life(s)])), 'ONE JOB AFTER THE OTHER, AT RANDOM: PASSED');
