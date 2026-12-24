@@ -113,13 +113,14 @@ its button held down, and that the page has never found, waits for longer. Let t
 
 Your photos and settings stay on the frame. An update takes about a minute.
 
-1. Get the new `install.html` and `picpak.html` from the [latest release](../../../releases/latest).
+1. Delete the old `install.html` and `picpak.html` on your computer. Then get the new ones from the [latest release](../../../releases/latest). (If the old ones are still there, your browser calls the new ones
+   `install (1).html` and `picpak (1).html`, and it is easy to open the wrong ones. An old page cannot know that there is something newer.) Your copy, `picpak-original…`, stays where it is.
 2. Open `install.html` and click "Update it, or go back to the original software".
 3. "Connect your frame": plug it in, and press its button **once**. Click "Find my frame", and choose it in the small window as in step 4 above.
 4. "There is a newer Shoebox for your frame": click "Update Shoebox".
 5. The first time, the page asks: "Show this page your copy of the original software". Click "Choose my copy…". Until now the original software was still on the
    frame, as a reserve, and this update goes over it. After that it is only in your copy, so the page checks first that you have it. **Without the copy it does not go on.**
-6. "Shoebox is up to date": the frame has said so itself.
+6. "The update is done": the frame has said itself which version is running now.
 
 After the first update the frame holds two versions of Shoebox. From then on the photo page can do the updates as well, and nobody asks for the copy any more.
 
@@ -129,7 +130,7 @@ You need the copy that you saved before Shoebox came on the frame. **All photos 
 
 1. Open `install.html`, and click "Update it, or go back to the original software".
 2. "Connect your frame": plug it in, press its button once, click "Find my frame".
-3. "Shoebox is on your frame, and up to date" (or the page tells you about a newer one): click "Bring the original software back…".
+3. "Your frame has the Shoebox that this page brings" (or the page tells you about a newer one): click "Bring the original software back…".
 4. "Show this page your copy of the original software": click "Choose my copy…". The page checks that it is complete, and that it is the one from this frame.
 5. "Bring the original software back now?" Click "Bring the original software back". It takes about 4 minutes.
 6. "The original software is back": the page has compared the whole memory of the frame with your copy. Unplug the frame, and press its button once. After some

@@ -31,7 +31,7 @@ T['a frame whose radio has never been on: copy, install, and back'] = async open
   await w.follow('restored', { other: { ...OWNER, newest: 'Bring the original' } }); check(!w.path.includes('trouble') && !w.path.includes('vouch'), 'and the note on the frame names it: ' + w.path.join(', ')); back(w.frame, copy);
 };
 T['update: one button, and no copy is needed when both halves hold Shoebox'] = async open => {
-  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { copy }); let s = await w.follow('older', { other: OWNER }); has(s, /1\.3\.0.*1\.4\.0/, 'which versions'); s = await w.follow('ready'); has(s, /up to date.*1\.4\.0 is running, and its 3 photos are there/, 'done');
+  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], { copy }); let s = await w.follow('older', { other: OWNER }); has(s, /1\.3\.0.*1\.4\.0/, 'which versions'); s = await w.follow('ready'); has(s, /update is done.*1\.4\.0 is running, and its 3 photos are there/, 'done');
   check(!w.path.some(p => /copy|which file/.test(p)), 'no file was asked for'); check(f.app.photos.length === 3 && f.app.info.fw === '1.4.0', 'the photos are there');
 };
 T['update over the original: only with the right copy'] = async open => {
@@ -129,7 +129,7 @@ T['something else than a PICPAK frame'] = async open => {
 };
 T['a browser that cannot do it'] = async open => { const w = await open([], { deaf: true }), s = await w.see(); check(s.id === 'browser' && !s.buttons.length, s.title); has(s, /Chrome.*Edge.*phone/, 'what to do'); };
 T['a frame that draws is not disturbed'] = async open => {
-  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], mine(copy)); f.slow = 4000; await w.follow('older', { other: OWNER }); const s = await w.follow('ready'); has(s, /up to date/, 'every time it waited until the picture stood still, see the last line');
+  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0', both: true }), w = await open([f], mine(copy)); f.slow = 4000; await w.follow('older', { other: OWNER }); const s = await w.follow('ready'); has(s, /update is done/, 'every time it waited until the picture stood still, see the last line');
 };
 T['a very old Shoebox'] = async open => {
   const copy = stockImage(), f = withShoebox(copy, { fw: '1.1.0' }), w = await open([f], mine(copy)); has(await w.follow('trouble', { other: OWNER }), /too old.*original software has to come back/, 'said'); await w.follow('restored'); back(f, copy);
