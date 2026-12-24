@@ -133,7 +133,7 @@ installer, awake, and nothing in it would end that by itself: so do not leave it
 
 ## Without the copy
 Nothing can bring the original state back without it. But until the first update the original program is still complete in the other half, and then Shoebox can be written once more, into its own half. The page offers this when a frame does
-nothing any more and somebody says that the copy cannot be found; `ppflash.mjs` does not have it.
+nothing any more and somebody says that the copy cannot be found; `ppflash.mjs repair` does the same (`--dead`: Shoebox would still start, and you have seen that the frame does nothing).
 - It needs no copy because it does not write to the original. That starts whenever Shoebox does not, also if the power fails in between.
 - It refuses if not both are certain: a complete original program in one half, and Shoebox, or what is left of it, in the other one.
 - Then it goes on like a first installation: settings as on a new frame, no photos, one try. The note that names the copy stays, so the old copy still is the one that counts.
