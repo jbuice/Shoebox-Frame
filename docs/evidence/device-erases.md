@@ -24,7 +24,7 @@ Flash memory wears out by being erased, 4 KB (one sector) at a time. 100,000 tim
 
 ## Run by run
 
-Erased sectors in each region. In brackets: the most for a single sector. Times are UTC. The numbers in brackets behind a run are those of its log in `fix4/first-run/`.
+Erased sectors in each region. In brackets: the most for a single sector. Times are UTC. The numbers in brackets behind a run are those of its log in `fix4/rehearsal/`.
 From: **M** = measured on the simulated board with the same test (`tests/erases.py`). **L** = counted from the log. **E** = estimated; how, stands below.
 
 | When (UTC) | What | Settings | Receipt | List | Places | Start records | Halves | Drawings | From |
