@@ -1147,6 +1147,54 @@ static void part_begun(void)
     assert(blank[0] > 50 && blank[1] > 50 && !lost[0] && !lost[1]);
 }
 
+// The power fails at the very end of an upload: at the next start its header can be read, and the frame says that the photo is stored. But some cells of it are not firm.
+// refuses: they cannot be programmed once more. Then it was not stored, and never will have been
+static void firm_header(int runs, bool refuses)
+{
+    long lost = 0;
+    for (int i = 0; i < runs; i++) {
+        from_the_start();
+        srand((unsigned)i);
+        for (uint32_t k = 1; k <= 3; k++) in_list(&L, put(&s, k), k);
+        uint32_t base = ST_INDEX_BYTES + 3 * ST_SLOT_BYTES + ST_HDR_OFF, from = i % 2 * 64, to = i % 2 ? 100 : 64, id;
+        st_meta_t m = meta(4);
+        m.tx = 4;
+        keep();
+        t = s;
+        sim_spent = sim_marks = 0;
+        assert(!st_add(&t, &m, frame(4), &id));
+        long at = 0;
+        for (int k = 0; k + 1 < sim_marks; k++) if (sim_mark[k + 1] - sim_mark[k] == 100) at = sim_mark[k + 1];             // the header is complete
+        back();
+        budget = at;
+        sim_erased = 0;
+        assert(st_add(&s, &m, frame(4), NULL) && dead);
+        budget = sim_erased = -1; dead = false;
+        sim_hang = true; sim_hangs(base + from, base + to, mem + base + from); sim_hang = false;
+        asleep();
+        assert(!st_mount(&t, &FL));
+        if (refuses) bad_write = 0;
+        st_err_t e;
+        uint32_t got = st_find_upload(&t, 4, crc32_update(0, frame(4), ST_FRAME_BYTES), 5, &e);
+        bad_write = -1;
+        assert(!e && got == (refuses ? 0 : id));
+        if (got) in_list(&L, id, 4);
+        awake();
+        bool well = true;
+        for (int n = 0; n < 5; n++) {
+            assert(!st_mount(&t, &FL));
+            for (int k = 0; k < t.count; k++) well &= !st_meta(&t, st_id_at(&t, k), &m);
+            assert(t.count == L.n);
+            work_off(&t);
+        }
+        lost += !well;
+        if (refuses) assert(is_list(&t, &L) && slot_blank(3));
+    }
+    if (refuses) printf("  %d times it could not be programmed once more: \"not stored\", and so it stayed\n", runs);
+    else printf("  %d uploads whose header was only just complete, \"stored\" said the frame: %ld of these photos could not be read any more later\n", runs, lost);
+    assert(!lost);
+}
+
 // ---- "is this photo stored already?" ----
 static uint32_t crc_of(uint32_t seed) { return crc32_update(0, frame(seed), ST_FRAME_BYTES); }
 static void ask(store_t *x, uint32_t seed, uint32_t id, st_err_t want)
@@ -1242,9 +1290,13 @@ static void part_visible(void)
 static struct { long steps, cuts, errors, damages, losses, starts, worn; } N;
 static list_t life_after;
 static uint32_t loose, loose_seed;                            // a photo that was recognised at a start, but no record says so yet, and nobody was told: at the next one it may be doubtful
-static void still_loose(void)
+static void still_loose(list_t *l)                            // l is what the list has to say now
 {
-    if (st_settled(&s) && (st_index_of(&s, loose) >= 0 || s.alloc_slot < 0)) loose = 0;                 // recorded, or given up
+    bool there = st_index_of(&s, loose) >= 0;
+    if (!loose || !st_settled(&s) || (!there && s.alloc_slot >= 0)) return;
+    for (int i = 0; i < l->n && !there; i++) if (l->id[i] == loose) out_of_list(l, i);                  // given up: its header could not be programmed once more
+    for (int i = 0; i < life_after.n && !there; i++) if (life_after.id[i] == loose) out_of_list(&life_after, i);
+    loose = 0;
 }
 static bool same_list(store_t *x, const list_t *l)            // without reading the photos: some of them are read wrong just now
 {
@@ -1276,10 +1328,10 @@ static void life_start(void)                                  // and what the li
     if (!st_settled(&s) && PLAN[ANY].op == ADD && L.n == before + 1) {
         loose = L.id[L.n - 1]; loose_seed = L.seed[L.n - 1];
         st_err_t e;                                           // the answer "yes" is a promise
-        if (rand() % 2) { uint32_t x = st_find_upload(&s, ANY + 1, crc32_update(0, frame(loose_seed), ST_FRAME_BYTES), loose_seed + 1, &e); assert(x ? x == loose && !e && st_settled(&s) : e != ST_OK); }
+        if (rand() % 2) { uint32_t x = st_find_upload(&s, ANY + 1, crc32_update(0, frame(loose_seed), ST_FRAME_BYTES), loose_seed + 1, &e); assert(x ? x == loose && !e && st_settled(&s) : e != ST_OK || st_index_of(&s, loose) < 0); }
         if (s.suspect) assert(!st_mount(&s, &FL));
     }
-    if (loose) still_loose();
+    still_loose(&L);
     if (s.next_id > top + 1) top = s.next_id - 1;
 }
 static void part_life(unsigned seed, int events)
@@ -1321,7 +1373,7 @@ static void part_life(unsigned seed, int events)
         list_t l = L;
         st_err_t e = step(&s, ANY, &l);
         flip = false; bad_read = bad_write = bad_erase = -1;
-        if (!e && !dead && loose) still_loose();
+        if (!s.suspect && !dead) still_loose(e ? &L : &l);
         if (!e && !dead) {
             if (op == ADD) { assert(l.id[l.n - 1] >= made); life_after = l; }
             L = l;
@@ -1388,6 +1440,7 @@ int main(int c, char **v)
     if (!*p || !strcmp(p, "short")) part_short();
     if (!*p || !strcmp(p, "doubt")) part_doubt();
     if (!*p || !strcmp(p, "begun")) part_begun();
+    if (!*p || !strcmp(p, "firm")) { firm_header(300, false); firm_header(100, true); }
     if (!*p || !strcmp(p, "asked")) part_asked();
     if (!*p || !strcmp(p, "visible")) part_visible();
     if (!strcmp(p, "life")) part_life((unsigned)from, to);

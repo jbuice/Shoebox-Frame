@@ -377,12 +377,15 @@ static void drop_relics(store_t *s)
     s->relic = 0;
 }
 
+static void make_firm(store_t *s);               // the header of an upload that was cut off: see decide_upload
+
 // What memory says becomes the next generation: in both sectors of the next pair, or, to fill the ring, in those of all pairs. The sector that is worth less goes
 // first, so that the other one shows that nothing newer has been here until the new record is complete. Both are looked at just before: weeks may have passed
 // since the last look. If neither of them shows it any more, and the next start will ask for it, the list is lost unless the new record gets in; and they may only be
 // hard to read for a while. So they are left as they are, and that pair is out of use.
 static st_err_t write_index(store_t *s)
 {
+    if (s->adopted) make_firm(s);
     int p = next_pair(s, s->index_sector < 0 ? PAIRS - 1 : s->index_sector / 2), from = p, done = 0;
     uint32_t seq = s->index_seq + 1;
     bool asked = s->asked;
@@ -933,10 +936,25 @@ static void decide_upload(store_t *s, const slot_hdr_t *h)
         s->id[i] = h->id;
         remember(s, (st_upload_t){ .id = h->id, .crc = h->data_crc, .added = h->added, .tx = h->tx });
         append(s, i);
+        s->adopted = h->id;
         no_alloc(s);
     } else if ((h && !ours && (hdr_cut_off(h) || !hdr_resembles(h))) || ++s->miss[i] >= ST_MISSES) no_alloc(s);      // it was not, or nobody will ever know
     else { s->mark[i] |= M_DOUBT; s->stale = true; return; }
     s->renew = true;                             // decided, and the next start has to find the same
+}
+
+// The power may have failed while the last cells of that header were being programmed: then it can be read today, and another day it cannot. Programming the same once more
+// makes them firm. If that does not work the upload has failed: nobody has been told anything else, because the record comes first
+static void make_firm(store_t *s)
+{
+    int slot = find_slot(s, s->adopted);
+    slot_hdr_t h;
+    s->adopted = 0;
+    if (slot < 0) return;                        // deleted before any record had it
+    if (!read_hdr(s, slot, &h) && hdr_valid(&h) && !s->f.write(s->f.ctx, slot_off(slot) + ST_HDR_OFF, &h, offsetof(slot_hdr_t, live))
+        && !read_hdr(s, slot, &h) && hdr_valid(&h)) return;
+    leave(s, slot);
+    set_state(s, slot, SL_DIRTY);
 }
 
 static st_err_t check_slots(store_t *s)          // does every slot hold what the index says?

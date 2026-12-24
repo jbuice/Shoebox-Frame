@@ -130,6 +130,7 @@ typedef struct {
     int last_slot;
     int alloc_slot;                       // the upload that was begun and not decided yet, -1 = none ...
     st_upload_t alloc;                    // ... and what it will be
+    uint32_t adopted;                     // the id of such an upload that was found to be complete at this start; no record says so yet. 0 = none
     uint32_t id[ST_MAX_SLOTS];            // per slot, 0 = no photo
     uint8_t state[ST_MAX_SLOTS];          // slot_state_t
     uint8_t mark[ST_MAX_SLOTS];           // M_* in store_core.c, not stored
