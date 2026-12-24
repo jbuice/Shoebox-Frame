@@ -163,6 +163,8 @@ Our program runs under the **original** loader and partition table, which are ne
 - **Which frame:** every job is bound to one address. It is read again on the open connection before every write of up to 1 MiB, and `write()` refuses everything outside of the areas that the job has named. Loader and table are in no such list.
 - **As long as a frame is in its loader** its panel is held in its reset (`_quiet`), and the chip's own watchdog is set to 12 minutes (`_leash`) and set back as long as the page is there, also while it only waits for somebody. So a frame that is left there starts by itself. Whatever asks the chip for
   something goes through `_ask`: otherwise setting it back can come between a question and its answer.
+- **What is not there proves nothing** at the first look. A memory chip that does not answer for a moment reads as blank, everywhere, without any error, and the sum that the chip calculates is wrong in the same way. So every question whose "no" has consequences goes
+  through `find()`, which asks once more some seconds later with the memory attached anew, and `situation()` looks at the whole frame twice.
 - **Success** is what the frame says afterwards: this address, the build just written, from the half just written, confirmed, not in safe mode, photos and settings in order. Everything else has its own message.
 
 ## Firmware
