@@ -10,7 +10,7 @@ PLACES=3; export PICPAK_JOBS=4
 one() {   # name of the log, command
   local f="$OUT/$1" t=$SECONDS rc; shift
   { echo "commit $commit${changed:+ with changes in $changed}, $(date -u '+%Y-%m-%d %H:%M UTC'), no hardware"; echo "\$ $*"; } > "$f"
-  "$@" >> "$f" 2>&1; rc=$?
+  "$@" >> "$f" 2>&1; rc=$?; sed -i "s#$PWD/##g; s#$HOME#~#g" "$f"        # where this computer keeps the project is nobody's business
   echo "exit code $rc" >> "$f"; printf '%-34s %s  %4d s\n' "$(basename "$f")" "$([ $rc = 0 ] && echo passed || echo FAILED)" $((SECONDS - t))
   return $rc
 }
