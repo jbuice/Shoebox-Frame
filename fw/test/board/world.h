@@ -85,7 +85,6 @@ typedef struct {
     // what was being written or erased in the flash when a start ended: cells between 0 and 1, which say something else at each reading, until the sector has been erased
     struct { uint32_t at, n; uint8_t bits[64]; } weak[16]; uint32_t noise;
     bool firm;                         // ... or only until a 0 has been written there once more. Nobody has measured which of the two it is: the stories have to stand both
-    uint64_t decided;                  // when the writing of the last bit began that puts new settings into force
     // the panel lives on when the chip restarts
     struct { bool reset, asleep, powered, hung, dc; uint64_t busy, done; uint32_t data, screen; uint8_t cmd; uint32_t got; uint8_t sent[30000], image[30000]; } panel;
     // what has been seen

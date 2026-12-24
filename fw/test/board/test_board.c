@@ -32,8 +32,8 @@ static void asks_all_the_time(void)
     static const uint8_t next[5] = { 1 };
     for (int n = 1; n <= 4; n++) { EXPECT(!upload((uint32_t)n), "photo %d was not taken", n); well(); }
     for (int k = 0; k < 12 && connected(); k++) {
-        if (k == 3) { uint32_t ids[] = { 3, 1, 2, 4 }; EXPECT(!ask(0x31, ids, sizeof ids), "no new order"); }
-        if (k == 5) { uint32_t id = 2; EXPECT(!ask(0x30, &id, 4), "not deleted"); }
+        if (k == 3) { uint32_t ids[] = { id_of(3), id_of(1), id_of(2), id_of(4) }; EXPECT(!ask(0x31, ids, sizeof ids), "no new order"); }
+        if (k == 5) EXPECT(!delete_photo(2), "not deleted");
         if (k == 7) EXPECT(!ask(0x50, "shuffle=1\ninterval=3600", 24), "settings were not taken");
         if (k == 10) EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16), "not deleted");
         well(); if (k < 10) ask(0x40, next, sizeof next);
@@ -201,7 +201,7 @@ static void bit(int part)
             world_back();
             if (trial < 2) { W->flip = CFG_OFFSET * 8 + i; W->flip_at = W->now; } else W->flash[CFG_OFFSET + i / 8] ^= (uint8_t)(1 << i % 8);
             uint64_t t = W->now + 2 * HOUR;
-            if (trial == 1) { W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->cut_at = W->now + SEC; }
+            if (trial == 1) on_trial();
             places++;
             run(t); sound();
             if (W->ota == ESP_OTA_IMG_VALID) {
@@ -218,13 +218,13 @@ static void bit(int part)
     SAID("  %d single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: %d confirmed, %d went back)\n", places, kept_, back);
 }
 
-// The battery is taken out while the one bit is being written that puts new settings into force. From then on this cell may read differently each time (part 1: until something is written
-// there once more). The first start after it decides which settings count, and all others have to find the same: also when nothing is saved any more
+// The battery is taken out while new settings are being saved, at any moment of it. From then on what was being written may read differently each time (part 1: until something is written there
+// once more). The first start after it decides which settings count, and all others have to find the same: also when nothing is saved any more
 static void saves_and_looks(void)
 {
     uint64_t *cut = (uint64_t *)W->own;
     if (W->now < ALONE) { load(); return; }
-    if (!cut[1]) { cut[1] = W->now; if (cut[0]) W->cut_at = W->now + cut[0]; if (!ask(0x50, "name=New", 8)) W->step = 1002; }
+    if (!cut[1]) { cut[1] = W->now; if (cut[0]) W->cut_at = W->now + cut[0]; const int s = ask(0x50, "name=New", 8); EXPECT(!s, "not saved: %d", s); W->step = 1002; cut[2] = W->now; }
     for (int i = 0; i < 2; i++, pause_us(7 * SEC)) {
         const int now = !shows("\"settings_ok\":true") ? 0 : shows("\"name\":\"New\"") ? 1002 : 1001;
         if (now && W->step < 1000) W->step = now;
@@ -235,21 +235,20 @@ static void undecided(int part)
 {
     begin(2, "interval=0\nname=Old"); computer = saves_and_looks; uint64_t *cut = (uint64_t *)W->own; int n = 0, taken = 0;
     for (uint64_t t = HOUR; t < 7 * HOUR; t += HOUR) { plug(t, t + 40 * SEC, COMPUTER); press(t + 2 * SEC, 200000); }
-    run(HOUR - SEC); sound(); world_keep(4); run(HOUR + 60 * SEC); sound(); EXPECT(W->step == 1002 && W->decided > cut[1], "not saved"); const uint64_t from = W->decided - cut[1];
-    for (uint64_t at = from; at < from + 700; at += 8, n++) { world_back(); W->firm = part; W->noise += (uint32_t)at * 7919; cut[0] = at; run(7 * HOUR); sound(); EXPECT(W->step > 1000, "the frame did not answer"); taken += W->step == 1002; }
-    SAID("  the power fails at %d moments while new settings are being put into force: the new ones %d times, the old ones %d times, and that holds\n", n, taken, n - taken);
+    run(HOUR - SEC); sound(); world_keep(4); run(HOUR + 60 * SEC); sound(); EXPECT(W->step == 1002 && cut[2] > cut[1], "not saved"); const uint64_t took = cut[2] - cut[1], step = took / 250;
+    for (uint64_t at = 1 + (uint64_t)part * step / 2; at < took; at += step, n++) { world_back(); W->firm = part; W->noise += (uint32_t)at * 7919; cut[0] = at; run(7 * HOUR); sound(); EXPECT(W->step > 1000, "the frame did not answer"); taken += W->step == 1002; }
+    SAID("  the power fails at %d moments of the %.0f ms in which new settings are saved: the new ones %d times, the old ones %d times, and that holds\n", n, (double)took / 1e3, taken, n - taken);
 }
-// One cell of the settings stays 0 for good: in the sector that is in force, or in one that is blank. Then this sector never gets blank any more. It must not be erased at every wake-up
+// One cell of the settings stays 0 for good: in one of the three copies, or in the blank part behind one. It must not be erased at every wake-up
 static void stuckbit(int part)
 {
-    begin(3, "interval=3600"); run(2 * HOUR); sound(); uint8_t *p = W->flash + CFG_OFFSET; long before = 0, after = 0;
-    while (part ? rd32(p) != UINT32_MAX : rd32(p) != 0xFFFFFFFE) p += 4096;
-    uint32_t i = 4000, bit = 0; if (!part) { while (p[i] == 0xFF || !p[i]) i--; while (!(p[i] >> bit & 1)) bit++; }       // one that is still 1, there is no way back
+    begin(3, "interval=3600"); run(2 * HOUR); sound(); uint8_t *p = W->flash + CFG_OFFSET + part % 3 * 4096; long before = 0, after = 0;
+    uint32_t i = 100, bit = 0; if (part < 3) { while (p[i] == 0xFF || !p[i]) i--; while (!(p[i] >> bit & 1)) bit++; } else i = 4000;       // one that is still 1, there is no way back
     W->flip = (uint32_t)(p + i - W->flash) * 8 + bit; W->flip_at = W->now; W->flip_stays = true;
     for (uint32_t o = CFG_OFFSET; o < CFG_OFFSET + CFG_SIZE; o += 4096) before += W->wear[o / 4096];
     and_look(7 * DAY); run(7 * DAY + HOUR); sound(); looked();
     for (uint32_t o = CFG_OFFSET; o < CFG_OFFSET + CFG_SIZE; o += 4096) after += W->wear[o / 4096];
-    SAID("  a cell of the settings stays 0, in %s: %ld erasures in a week at a new picture every hour\n", part ? "a blank sector" : "the sector in force", after - before);
+    SAID("  a cell of the settings stays 0, %s %d: %ld erasures in a week at a new picture every hour\n", part < 3 ? "in copy" : "behind copy", part % 3, after - before);
     EXPECT(after - before <= 6, "the settings are erased %ld times in a week, although nobody changes them", after - before);
 }
 
@@ -425,7 +424,11 @@ static struct { const char *what; int at; uint64_t charged, comes, stays, unread
     { "charged at 07:00, a computer comes the next day at 19:30, and the settings cannot be read before 19:31", 20, AT(1, 7, 0), AT(2, 19, 30), 120 * SEC, AT(2, 19, 0), AT(2, 19, 31), 0 },
     { "five days at a computer, the clock of the plan is fast", 8, 0, AT(1, 9, 0), 5 * DAY, 0, 0, 5800 },
     { "five days at a computer, the clock of the plan is slow", 8, 0, AT(1, 9, 0), 5 * DAY, 0, 0, -5800 } };
-static void tells_the_time(void) { uint8_t c[12] = { 0 }; wr32(c, (uint32_t)(MIDNIGHT + W->now / SEC)); EXPECT(!ask(0x51, c, 12), "TIME refused"); if (W->now < ALONE) load(); }
+static void tells_the_time(void)      // the clock can be set in any case. The zone cannot be saved while nobody knows the settings: then the answer is 6
+{
+    uint8_t c[12] = { 0 }; wr32(c, (uint32_t)(MIDNIGHT + W->now / SEC)); const bool unread = W->now >= W->cfg_from && W->now < W->cfg_to; const int s = ask(0x51, c, 12);
+    EXPECT(s == (unread ? 6 : 0) || (unread && !s && shows("\"settings_ok\":true")), "TIME is answered with %d", s); if (W->now < ALONE) load();
+}
 static void days(int k)
 {
     const uint64_t comes = DAYS[k].comes, leaves = comes + DAYS[k].stays; const int first = (int)(comes / DAY);
@@ -512,7 +515,7 @@ static void trial(int k)
     static const char *WHAT[] = { "nothing", "the settings cannot be read", "one photo cannot be read", "the panel stays busy", "the panel driver hangs", "no timer", "no button", "neither timer nor button", "it crashes after 0.3 s", "it crashes after 3 s", "it crashes after 30 s", "battery low", "the battery falls out after 0.4 s" };
     begin(3, "interval=3600\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now");
     uint32_t before = crc_of_all();
-    W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
+    on_trial();
     uint64_t from = W->now, to = W->now + 2 * HOUR;
     if (k == 1) { W->cfg_from = from; W->cfg_to = to; }
     if (k == 2) { W->bad_photo = photo_number(2); W->bad_from = from; W->bad_to = to; }
@@ -539,7 +542,7 @@ static void torn(int part)
     const int fault = part % 4, state = STATE[part / 4];
     begin(3, "interval=3600\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now");
     uint32_t before = crc_of_all(); int starts = W->starts;
-    W->ota = state; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
+    on_trial(); W->ota = state;
     if (fault == 1) { W->cfg_from = W->now; W->cfg_to = W->now + 2 * HOUR; }
     if (fault > 1) { W->crash_after = fault == 2 ? 400000 : 20000; W->crash_from = W->now; W->crash_to = W->now + 2 * HOUR; }
     run_until_asleep(W->now + 60 * SEC, W->now + DAY); sound(); starts = W->starts - starts;
@@ -577,14 +580,14 @@ static void refused(int part)
 {
     begin(3, "interval=3600\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now");
     uint32_t before = crc_of_all();
-    W->no_records = part; W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
+    on_trial(); W->no_records = part;
     W->cfg_from = W->now; W->cfg_to = W->now + HOUR; plug(W->now, W->now + 9 * SEC, COMPUTER); computer = ask_everything;
     run(W->now + 9 * SEC); sound();
     EXPECT(W->step == 1000, "the frame did not answer");
     EXPECT(crc_of_all() == before, "photos or settings were changed");
 }
-// The settings look erased: every byte reads as one, and no reading fails. A frame that has a list of photos has also written settings, so that is a fault and not "never saved":
-// in use, and for a new version on trial. Only if the original program is in the other half it is none: then an installation is repeated, and the installer has erased them.
+// The settings look erased: every byte reads as one, and no reading fails. That is a fault and never "nothing has been saved yet": in use, and for a new version on trial. Only the installer
+// begins anew, and then it says so: with a note for a first installation, and settings that say that there are no photos yet. If our list of photos is still there, it counts
 static long usual;                               // the interval that has to be in force at the end
 static void look_at_settings(void) { look(); if (W->now > ALONE) EXPECT(number("interval") == usual && (usual == 86400 || shows("\"name\":\"Oma\"")), "other settings than expected: %.700s", answer); }
 static void look_blind(void)
@@ -593,7 +596,9 @@ static void look_blind(void)
     if (W->step >= 1000) return;
     W->step = 1000; wait_idle();
     EXPECT(shows("\"settings_ok\":false") && number("photos") == photos, "nobody says that the settings cannot be read: %.500s", answer);
-    EXPECT(ask(0x50, "interval=14400", 14), "new settings were taken, over some that cannot be read");
+    static const char *const LEFT_OUT[] = { "zone", "name", "interval", "shuffle", "battery_mark", "daily_at" };
+    for (int i = 0; i < 6; i++) EXPECT(number(LEFT_OUT[i]) == -999, "\"%s\": the frame says something that nobody knows: %.900s", LEFT_OUT[i], answer);
+    EXPECT(ask(0x50, "interval=14400", 14) == 7, "new settings were taken, over some that cannot be read"); EXPECT(upload(50) == 7, "a photo was taken although nobody can know whether there is a list");
 }
 static void blind(int part)
 {
@@ -601,19 +606,18 @@ static void blind(int part)
     static uint8_t before[CFG_SIZE];
     begin(3, "interval=7200\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now"); memcpy(before, W->flash + CFG_OFFSET, CFG_SIZE);
     const uint64_t from = W->now, to = from + 12 * HOUR; uint32_t was = crc_of_all();
-    W->gone_from = from; W->gone_to = to;
+    if (part < 2) { W->gone_from = from; W->gone_to = to; }
     if (!part) {
         plug(from + 2 * HOUR, from + 2 * HOUR + 300 * SEC, COMPUTER); press(from + 2 * HOUR + 2 * SEC, 200000); computer = look_blind;
         run(to); sound(); EXPECT(W->step == 1000, "the frame did not answer"); EXPECT(!memcmp(before, W->flash + CFG_OFFSET, CFG_SIZE), "settings were changed that could not be read");
         W->step = 0; usual = 7200; and_look(to + 10 * HOUR); computer = look_at_settings; run(to + 11 * HOUR); sound(); looked();
     } else {
-        if (part == 2) { world_other("original"); memset(W->flash + CFG_OFFSET, 0xFF, CFG_SIZE); W->gone_to = from; }
-        W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0;
+        on_trial(); if (part == 2) { install_note(&FIRST_TIME); install_settings(FIRST_TIME.settings, 1, 1); }
         run_until_asleep(from + 60 * SEC, from + 2 * HOUR); sound();
         if (part == 1) EXPECT(W->ota == ESP_OTA_IMG_INVALID && crc_of_all() == was, "a version was kept that has never seen the owner's settings, or photos or settings were changed");
         else { EXPECT(W->ota == ESP_OTA_IMG_VALID, "the new version did not stay"); W->step = 0; usual = 86400; and_look(from + 3 * HOUR); computer = look_at_settings; run(from + 4 * HOUR); sound(); looked(); }
     }
-    SAID("  the settings look erased; %-36s %s\n", WHAT[part], !part ? "said so, nothing changed, and they are back afterwards" : part == 1 ? "goes back to the version before" : "stays, with the usual settings");
+    SAID("  the settings look erased; %-36s %s\n", WHAT[part], !part ? "said so, nothing changed, and they are back afterwards" : part == 1 ? "goes back to the version before" : "stays, with the usual settings and our list of photos");
 }
 // Both copies of the newest list of photos are damaged while the frame sleeps. Older lists must not take its place: photos that were deleted would come back.
 // "Delete all" is the way out, and then everything works as on a new frame.
@@ -621,7 +625,7 @@ static void start_over(void)
 {
     if (W->now < ALONE) {
         load(); if (W->step != 4) return;
-        uint8_t id[4]; wr32(id, 2); EXPECT(!ask(0x30, id, 4), "DELETE was not done"); W->step++; return;
+        EXPECT(!delete_photo(2), "DELETE was not done"); W->step++; return;
     }
     if (W->step == 1000) return;
     W->step = 1000;
@@ -691,7 +695,7 @@ static void deletes(void)
     }
     uint32_t best = 0, at = 0; for (uint32_t i = 0; i < 16; i++) { uint32_t g = rd32(W->flash + PHOTOS_OFFSET + i * 4096 + 4); if (g != UINT32_MAX && g > best) { best = g; at = i; } }
     W->flip = (PHOTOS_OFFSET + ((at / 2 + 1) % 8 * 2 + (uint32_t)part % 2) * 4096 + 1000) * 8; W->flip_stays = true; W->flip_at = W->now;
-    uint8_t id[4]; wr32(id, 2); int s = part < DELETE_ONE ? ask(0x32, "ERASE-ALL-PHOTOS", 16) : ask(0x30, id, 4), after = part < DELETE_ONE ? 0 : photos - 1, n = in_list();
+    int s = part < DELETE_ONE ? ask(0x32, "ERASE-ALL-PHOTOS", 16) : delete_photo(2), after = part < DELETE_ONE ? 0 : photos - 1, n = in_list();
     EXPECT(s == 6 ? n == after || n == photos : !s && n == after, "status %d, and %d photos in the list", s, n);
     W->own[1] = (uint8_t)n; pause_us(30 * SEC); EXPECT(in_list() == n && upload_end(4) == (n == photos || part >= DELETE_ONE ? 0 : 7), "another answer after half a minute");
 }
@@ -746,7 +750,7 @@ static void owners(void)              // the computer, right before the update a
     if (W->step < 1000) {
         wait_idle(); W->step = 1000;
         if (photos == CLEARED) EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16) && !upload(100) && !upload(101), "CLEAR or the two new photos failed");
-        else { uint8_t id[4]; wr32(id, 3); EXPECT(!ask(0x30, id, 4), "DELETE failed"); wait_idle(); while (connected() && !shows("\"replacing\":false")) pause_us(300000); }
+        else { EXPECT(!delete_photo(3), "DELETE failed"); wait_idle(); while (connected() && !shows("\"replacing\":false")) pause_us(300000); }
         EXPECT(shows("\"store\":\"ok\""), "no information"); o->shown = number("shown"); o->photos = number("photos");
         ask_list(); o->len = answer_len; memcpy(o->list, answer, (size_t)answer_len);
         return;
@@ -802,6 +806,6 @@ static void update(int part)
 static const story_t STORY[] = {
     TOLD(rotation, 2), TOLD(hang, 3), TOLD(timer, 2), TOLD(nowake, 3), TOLD(defaults, 2), TOLD(crash, 15), TOLD(dip, 3), TOLD(unreadable, 3), TOLD(erase, 2),
     TOLD(worn, 32), TOLD(impatient, 4), TOLD(lowbatt, 1), TOLD(fidget, 6), TOLD(chatter, 3), TOLD(unseen, 2), TOLD(daily, 14), TOLD(days, 7), TOLD(misread, 4),
-    TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 2),
+    TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 6),
     TOLD(undecided, 2), TOLD(update, 2), TOLD(ticket, 1), TOLD(late, 5), TOLD(doubt, 24), TOLD(sensor, 1), TOLD(calm, 1), TOLD(months, 2), TOLD(opening, 2) };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

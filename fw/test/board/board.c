@@ -321,7 +321,6 @@ static void fl_command(uint64_t us)
 static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
-    if (at >= CFG_OFFSET && at < CFG_OFFSET + CFG_SIZE && at % 4096 == 0 && b[0] == 0xFE) W->decided = W->now;
     if (fl_worn(at)) { fl_command(fl_time(600, 3000)); return ESP_OK; }
     for (uint32_t o = at, end; o < at + n; o = end) {              // 256 bytes at a time, and which 64 of them are being programmed when the power fails is left to chance
         end = o - o % 256 + 256; if (end > at + n) end = at + n;

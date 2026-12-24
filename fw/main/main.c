@@ -135,7 +135,7 @@ static void plan(plan_why_t why)
 }
 void app_plan(bool clock)
 {
-    if (!settings_loaded()) return;
+    if (!settings_loaded()) { if (clock) P.every = PLAN_OPEN; return; }     // it will have to follow the new time as soon as they are known
     if (P.every != PLAN_OPEN && (P.every != g_settings.interval_s || P.daily_min != g_settings.daily_min)) plan(PLAN_NEW);
     else if (P.every == PLAN_OPEN || (clock && P.every == DAILY_S)) plan(PLAN_CLOCK);       // the change that was made last still counts
 }

@@ -116,7 +116,7 @@ typedef struct {
     int32_t allow_ms;            // what is left of the allowance
     uint16_t day;                // "daily": due_us is the change for this day, see next_change
     uint16_t daily_min;          // the settings that due_us was made with. If others are in force now, for whatever reason, it is planned anew
-    uint32_t every;              // ... interval_s, or PLAN_OPEN: there is nothing planned yet, or nobody knew the settings when the next change was to be planned
+    uint32_t every;              // ... interval_s, or PLAN_OPEN: there is nothing planned yet, or nobody knew the settings when the plan had to be made or put right
     uint8_t tries;               // waking periods in a row that ended without success
     bool planned;                // an automatic change is due; stays so until its drawing begins
     bool locked;                 // battery too low for picture changes, see power_may_refresh
