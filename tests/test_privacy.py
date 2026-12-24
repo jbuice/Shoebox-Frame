@@ -109,7 +109,7 @@ try:
     bad = OFFENDERS["an address"][1]; listed = tmp + "/listed/tools"; os.makedirs(listed); shutil.copy(TOOLS + "/privacy_check.py", listed)
     d = project({f: bad for f in ("SECRET.md", "OWN9_NOTES.md", "docs/NEEDS.md")}); code, out = check(d, tool=listed + "/privacy_check.py"); assert code == 1 and "3 of them" in out, "without a list there are no exceptions: " + out
     with open(listed + "/not_public.txt", "w") as h: h.write("# a remark\n!SECRET.md\n!OWN*_NOTES.md\n!docs/NEEDS.md\ndocs/WORK.md\n")
-    code, out = check(d, tool=listed + "/privacy_check.py"); assert code == 0 and "Not looked at: OWN9_NOTES.md, SECRET.md, docs/NEEDS.md" in out, out
+    code, out = check(d, tool=listed + "/privacy_check.py"); assert code == 0 and "Not looked at: 3 documents of the owner" in out and "NEEDS" not in out, out
     code, out = check(d, "--no-exceptions", tool=listed + "/privacy_check.py"); assert code == 1 and "3 of them" in out, out
     for f in ("docs/SECRET.md", "MY_SECRET.md", "docs/NEED.md", "docs/WORK.md"): code, out = check(project({f: bad}), tool=listed + "/privacy_check.py"); assert code == 1, f
     code, out = check(project({}), "--known-frame", tool=listed + "/privacy_check.py"); assert code == 2 and "test-frame.local" in out, "nobody could look for the address: %d %s" % (code, out)

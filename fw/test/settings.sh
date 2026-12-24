@@ -37,6 +37,7 @@ for o in 0 1 2; do OLD=$o MOST=60 job part fast/test_settings search; done
 for f in 1 7 12 17; do FROM=$f MOST=40 job part fast/test_settings floor; done
 for s in 1 501 1001 1501; do SEED=$s LIVES=500 job part fast/test_settings life; done
 for s in 1 5001 10001 15001; do SEED=$s LIVES=5000 job part fast/test_settings silent_lives; done
+for s in 50283 267686; do SEED=$s LIVES=1 job part fast/test_settings silent_lives; done                 # two places with a cell between 0 and 1; a count that went on with the next trouble
 jobs_done || exit 1
 if LIB=$(bash nvs_lib.sh 2> "$O/no") && git cat-file -e cb4f887^{commit} 2>> "$O/no"; then
   older "$LIB" || exit 1
