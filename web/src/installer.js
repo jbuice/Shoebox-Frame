@@ -191,7 +191,7 @@ export class Installer extends Flasher {
    *  vouched: see belongs() */
   restore(image, progress = () => {}, { vouched = false } = {}) { return this._job(() => this._back(image, progress, vouched, false)); }
   /** The same for a frame on which nothing is proven: it does not start any more, or what starts says nothing. dead: a person has seen that. It cannot lose anything by it, and it can be repeated until it is
-   *  through: the loader in the chip cannot be changed. What may still work stays as long as possible. */
+   *  through: the loader in the chip cannot be changed. The program that the loader starts goes first: just that one has been seen not to work. What is in the other half may work, and stays as long as possible. */
   rescue(image, progress = () => {}, { dead = false, vouched = false } = {}) { return this._job(() => { if (dead !== true) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT); return this._back(image, progress, vouched, true); }); }
 
   async _back(image, progress, vouched, dead) {
@@ -206,7 +206,7 @@ export class Installer extends Flasher {
     if (!now && there !== undefined) now = await this.settle(there); this.zones = rest;
     for (let o = PHOTOS; o < FLASH_LIMIT; o = (o + M) & -M) await put(o, part(o, Math.min(M - o % M, FLASH_LIMIT - o)));
     await put(NVS, part(NVS, NVS_SIZE)); await put(PHY, part(PHY, SECTOR));
-    if (!now) { now = await this.revive(alive === undefined ? home : 1 - alive, app, shown(SLOT_SIZE)); done += SLOT_SIZE; }
+    if (!now) { now = await this.revive(alive ?? home, app, shown(SLOT_SIZE)); done += SLOT_SIZE; }
     if (!await same(now.slot, now.slot === home ? SLOT_SIZE : copy.size)) await move();        // if ours is where the original belongs, the original steps aside first
     if (now.slot !== home) await move();
     if (md5(await this.records()) !== md5(part(OTADATA, 2 * SECTOR))) {
