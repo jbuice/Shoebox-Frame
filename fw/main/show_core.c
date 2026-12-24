@@ -14,13 +14,13 @@ static void want(show_t *w, request_t rq, bool asked)
     if (asked) w->not_before = w->now;           // somebody is waiting: no pause after what went wrong before
 }
 static bool here(const show_t *w, uint32_t id) { return st_index_of(w->st, id) >= 0; }
-// Is the drawing that did not succeed worth repeating? A photo only while it is there, the welcome page only while there is no photo. What came instead of the one
-// that is due not at all: perhaps that one can be read now. The first one of a new round not either if the old round has got new photos since: they come first.
+// Is the drawing that did not succeed worth repeating? A photo only while it is there, the welcome page only while there is no photo. The notice not at all: perhaps the
+// photo can be read now. Nor the first one of a new round if the old round has got new photos since: they come first. Nor any if there is a new order since.
 static bool repeat(const show_t *w)
 {
     uint32_t id = w->st->glass.flight;
     st_how_t how = w->st->glass.how;
-    if (how == HOW_INSTEAD || (how == HOW_FIRST && st_open(w->st))) return false;
+    if (id == SHOWN_NOTICE || how == HOW_ONCE || (how == HOW_FIRST && st_open(w->st))) return false;
     return id && (st_is_photo(id) ? here(w, id) : id != SHOWN_WELCOME || !w->st->count);
 }
 
@@ -37,7 +37,7 @@ void show_settle(show_t *w)
     if (show_gave_up(w) && !w->asked) w->rq = RQ_NONE;
     if (w->rq != RQ_NONE || show_gave_up(w)) return;
     if (g->draw != DRAW_IDLE && repeat(w)) want(w, RQ_AGAIN, false);
-    else if (g->draw != DRAW_IDLE || g->replace || !g->shown || (st_is_photo(g->shown) && !here(w, g->shown))) want(w, s->count ? RQ_NEXT : RQ_WELCOME, false);
+    else if (g->draw != DRAW_IDLE || g->replace || !g->shown || g->shown == SHOWN_NOTICE || (st_is_photo(g->shown) && !here(w, g->shown))) want(w, s->count ? RQ_NEXT : RQ_WELCOME, false);
     else if (s->due && s->count) want(w, RQ_NEXT, false);
 }
 
@@ -83,27 +83,28 @@ static bool readable(show_t *w, uint32_t id, uint8_t *frame)
     return false;
 }
 
-static pick_t pick_next(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how, int tried)
+// Counts the photos missed in this search, if there are any
+static void count(show_t *w)
+{
+    if (st_count_misses(w->st, w->clock - w->missed >= SHOW_OCCASION_US)) w->missed = w->clock;
+}
+
+static pick_t pick_next(show_t *w, uint8_t *frame, uint32_t *id, int tried)
 {
     store_t *s = w->st;
     const st_glass_t *g = &s->glass;
-    bool renew = g->replace || g->draw != DRAW_IDLE || !st_is_photo(g->shown);           // what is on the screen has to go, or is no photo
     if (!w->looking) { st_search(s); w->looking = true; }
-    for (;; tried++) {
-        *id = st_next(s, w->steps);
-        // Not one can be read. If this was the last occasion for some of them, the round does not wait any longer and goes on at once.
-        if (!*id && st_waits(s) && st_count_misses(s, w->at, w->now) && !st_waits(s)) *id = st_next(s, w->steps);
-        if (!*id && renew) { *id = st_return(s); *how = HOW_INSTEAD; }
-        if (!*id) break;
+    for (; (*id = st_next(s, w->steps)); tried++) {
         if (tried >= SHOW_READS_MOST / SHOW_READS) return PICK_WAIT;
         if (readable(w, *id, frame)) return PICK_DRAW;
         st_missed(s, *id);
     }
     w->looking = false;
-    if (g->replace || !g->shown) { *id = SHOWN_INFO; return PICK_DRAW; }                 // not one photo at all can be read
-    bool due = renew || st_waits(s);             // otherwise the photo on the screen is the only one, or the others have been given up
-    st_overdue(s, due);
-    if (!due) { w->rq = RQ_NONE; return PICK_NOTHING; }
+    bool waits = st_waits(s), mess = g->replace || g->draw != DRAW_IDLE || !g->shown;       // mess: what is on the screen has to go, or nobody knows what it is
+    count(w);
+    st_overdue(s, waits);
+    if (!waits) { w->rq = RQ_NONE; return PICK_NOTHING; }                                  // the photo on the screen is the only one
+    if (mess || (g->shown != SHOWN_NOTICE && (w->asked || st_occasions(s, st_blocked(s)) >= ST_MISSES))) { *id = SHOWN_NOTICE; return PICK_DRAW; }
     w->steps = 1;
     w->asked = false;                            // from now on the frame tries by itself
     return PICK_LATER;
@@ -139,7 +140,7 @@ pick_t show_pick(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how)
         return w->rq == RQ_NONE ? PICK_NOTHING : PICK_WAIT;
     case RQ_NEXT: break;
     }
-    if (s->count) return pick_next(w, frame, id, how, tried);
+    if (s->count) return pick_next(w, frame, id, tried);
     if (g->shown == SHOWN_WELCOME && !g->replace) { w->rq = RQ_NONE; return PICK_NOTHING; }
     *id = SHOWN_WELCOME;
     return PICK_DRAW;
@@ -148,13 +149,13 @@ pick_t show_pick(show_t *w, uint8_t *frame, uint32_t *id, st_how_t *how)
 static void failed(show_t *w, uint32_t now_ms, bool host)
 {
     if (w->failures < 255) w->failures++;
-    w->not_before = now_ms + (!host ? 1000 : w->failures < 2 ? 5000 : w->failures < 4 ? 30000 : 600000);
+    w->not_before = now_ms + (!host ? 0 : w->failures < 2 ? 5000 : w->failures < 4 ? 30000 : 600000);
 }
 
 bool show_begin(show_t *w, uint32_t id, st_how_t how, uint32_t now_ms, bool host)
 {
     w->now = now_ms;
-    st_count_misses(w->st, w->at, now_ms);       // recorded together with this drawing
+    count(w);                                    // recorded together with this drawing
     if (st_draw_begin(w->st, id, how) != ST_OK) { failed(w, now_ms, host); return false; }     // the request stays
     w->rq = RQ_NONE;
     w->looking = w->asked = false;
@@ -165,9 +166,11 @@ bool show_begin(show_t *w, uint32_t id, st_how_t how, uint32_t now_ms, bool host
     return true;
 }
 
-bool show_time(show_t *w, uint32_t now_ms)
+bool show_time(show_t *w, uint32_t now_ms, uint64_t clock_us)
 {
     w->now = now_ms;
+    w->clock = clock_us;
+    if (w->missed > clock_us) w->missed = 0;     // that clock has begun anew
     if ((int32_t)(now_ms - w->not_before) < 0) return false;
     w->not_before = now_ms;                      // moves along, or it would seem to lie ahead again after 24 days at a computer that never sleeps
     return true;
@@ -178,9 +181,15 @@ void show_drop(show_t *w) { w->rq = RQ_NONE; w->asked = false; }
 void show_later(show_t *w, uint32_t now_ms, bool host)
 {
     w->now = now_ms;
-    st_count_misses(w->st, w->at, now_ms);
-    w->not_before = now_ms + (!host ? 1000 : !w->waits ? 60000 : w->waits < 2 ? 300000 : 900000);
+    w->not_before = now_ms + (!host ? 0 : !w->waits ? 60000 : w->waits < 2 ? 300000 : 900000);
     if (w->waits < 255) w->waits++;
+}
+
+void show_unplugged(show_t *w, uint32_t now_ms)
+{
+    w->now = w->not_before = now_ms;
+    w->waits = 0;
+    if (w->failures >= SHOW_TRIES) w->failures = SHOW_TRIES - 1;
 }
 
 void show_ended(show_t *w, bool ok) { w->over = true; w->ok = ok; }
@@ -203,5 +212,5 @@ bool show_wants(const show_t *w)
     const store_t *s = w->st;
     const st_glass_t *g = &s->glass;
     if (!s->ready || s->suspect || w->running) return true;
-    return !show_gave_up(w) && (s->due || g->draw != DRAW_IDLE || g->replace || !g->shown);
+    return !show_gave_up(w) && (s->due || g->draw != DRAW_IDLE || g->replace || !g->shown || g->shown == SHOWN_NOTICE);
 }
