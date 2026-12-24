@@ -47,6 +47,7 @@ quiet, most = limit("AWAKE_QUIET_MS", "awake_core.h") / 1000, limit("AWAKE_MOST_
 allow, grows = limit("ALLOW_MOST_MS", "awake_core.h") / 1000, limit("ALLOW_GROWS", "awake_core.h")
 end = limit("AWAKE_END_MS", "awake_core.h") / 1000
 stuck, watch, scrub = limit("SHOW_STUCK_MAX", "show_core.h"), (limit("EPD_MAX_MS", "epd.h") + limit("DISPLAY_MAX_MS", "display.h", r"\(EPD_MAX_MS \+ (\d+)\)")) / 1000, limit("SCRUB_MS", "main.c") / 1000
+looks, look = 86400000 // limit("ALARM_MS", "sleep.c"), limit("ALLOW_START_MS", "awake_core.h") / 1000
 print("\nWhat it costs when something goes wrong and the program does what it is meant to do (times from fw/main/*.h; panel at %d mA; estimates, no limits, except the first line):\n\n| What | Awake | mAh |\n|---|---|---|" % PANEL_MA[-1])
 for what, awake, mah in (
     ("one waking period in which the program does nothing right any more: a watchdog of the chip ends it", "%d s, once" % end, cost(end, 0, end)[-1]),
@@ -55,6 +56,6 @@ for what, awake, mah in (
     ("the button is pressed all the time: the allowance, processor and panel at work", "%d s, once" % allow, cost(allow, 0, allow)[-1]),
     ("... and what grows again, as long as that goes on", "%d s a day" % (86400 / grows), cost(86400 / grows, 0, 86400 / grows)[-1]),
     ("the panel hangs at every drawing, until the frame gives up", "%d x %d s, once" % (stuck, watch), cost(stuck * watch, 0, stuck * watch)[-1]),
-    ("all 404 places for photos have to be erased, %d s at a time" % scrub, "about 125 s, once", cost(125, 0, 0)[-1]),
-    ("neither timer nor button can wake it: light sleep until the button is pressed", "all day", LIGHT_MA * 24)):
+    ("all 404 places for photos have to be erased, %d s at a time" % scrub, "about 135 s, once", cost(135, 0, 0)[-1]),          # with 404 photos on the simulated board
+    ("neither timer nor button can wake it: deep sleep, and a look at the button every minute", "%d x %.3f s a day" % (looks, look), cost(looks * look, 0, 0)[-1])):
     print("| %s | %s | %.1f |" % (what, awake, mah))
