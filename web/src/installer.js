@@ -11,12 +11,12 @@
 //   const f = new Installer(port, { manifest, files }, log); await f.open({ expect, running });
 //   const s = await f.situation();                                       // s.state, and s.actions: what is safe now, the recommended one first
 //   const image = await f.backup(progress);                              // save it, read the file back, and give install() what was read
-//   const want = await f.install(image, progress);                       // or update(progress), update(progress, image), restore(image, progress), rescue(image, progress, { dead: true }), clearReceipt()
+//   const want = await f.install(image, progress);                       // or update(progress), update(progress, image), repair(progress, { dead: true }), restore(image, progress), rescue(image, progress, { dead: true }), clearReceipt()
 //   await f.finish();                                                    // always, also after an error: the frame starts
 //   const r = await comesBack(ports, { mac: f.mac, want });              // approach.js, after install and update: r.how === 'ok' means that it works
 import { md5 } from './md5.js';
 import { Stop, crc32 } from './protocol.js';
-import { firstSettings, lived, makeNote } from './note.js';
+import { NOTE, firstSettings, lived, makeNote } from './note.js';
 import { Flasher, PAGE, WAIT, mayUpdate } from './flasher.js';
 import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, NVS, NVS_SIZE, OTADATA, PHY, CFG, CFG_SIZE, RECEIPT, SLOTS, SLOT_SIZE, PHOTOS, OUR_PROJECT, STOCK_PROJECT, NEW, PENDING, VALID, INVALID, ABORTED, LAST,
   blank, isBlank, hex, imageInfo, knownLayout, nameOf, otaRecord, otaSectors, chosen, sha256, str, view } from './stock.js';
@@ -99,7 +99,7 @@ export class Installer extends Flasher {
     const touched = receipt || receiptDamaged || !isBlank(cfg) || half.includes('shoebox'), first = chosen(area)?.slot ?? 0, slot = now ? now.slot : touched || half[first] !== 'original' ? (await this.starts())?.slot : first;
     // A program has just spoken, and what is in the memory does not agree with that: nobody knows which of the two is right. In its safe mode, or on trial, it does not say that it works
     if (r && !now && ((r.confirmed && !r.safe) || slot !== r.slot || !await this.fits())) return is('unclear', ['start', ...(tried ? ['rescue'] : half.includes('original') ? ['restore'] : [])], { running: r });
-    const rest = (state, actions) => is(state, tried ? [...actions.filter(a => !['start', 'rescue'].includes(a)), 'rescue'] : actions); if (slot === undefined) return rest('dead', ['rescue']);
+    const again = !now && !!await this.beside(half), rest = (state, actions) => is(state, [...(tried ? [...actions.filter(a => !['start', 'rescue'].includes(a)), 'rescue'] : actions), ...(again && (tried || state !== 'silent') ? ['repair'] : [])]); if (slot === undefined) return rest('dead', ['rescue']);
     const other = facts.other = half[1 - slot], given = otaSectors(area).some(r => r.kind === 'record' && r.slot !== slot && [PENDING, INVALID, ABORTED].includes(r.state));
     if (now) {
       facts.running = r; const { build, version } = await this.fresh(), newest = facts.newest = r.build === build || newer(r.version, version); try { mayUpdate(r); await this.carry(r); } catch (e) { if (!['store', 'settings'].includes(e.code)) throw e; facts.refused = { code: e.code, why: e.why, what: e.what }; }
@@ -185,10 +185,29 @@ export class Installer extends Flasher {
       this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, makeReceipt({ mac: this.mac, sha256: copy.sha256, size: FLASH_LIMIT, original: copy.version, installed: ours.version, at: Math.floor(Date.now() / 1000) }));
       await this.paper(); if (this.receipt?.sha256 !== copy.sha256) throw failed();
     }
-    const now = await this.settle(copy.at), first = firstSettings(), all = new Uint8Array(CFG_SIZE); for (let o = 0; o < CFG_SIZE; o += SECTOR) all.set(first, o);
-    this.allow(now, [CFG, CFG_SIZE]); await this.write(CFG, all);
-    const { slot } = await this.load(now, ours.app, NEW, p => progress(0.22 + p * 0.76, 'write'), makeNote({ kind: 1, mac: this.mac, build: ours.build, gen: 1 })); progress(1, 'check'); return { slot, build: ours.build };
+    return this._first(copy.at, this.birth(ours), ours, p => progress(0.22 + p * 0.76, 'write'), progress);
   }); }
+  /** The note for a frame that has never had ours, or that begins anew. */
+  birth(ours) { return makeNote({ kind: 1, mac: this.mac, build: ours.build, gen: 1 }); }
+  /** at: the half with the original, which stays. Ours goes into the other one, as on a frame that has never had it. */
+  async _first(at, note, ours, written, progress) {
+    const now = await this.settle(at), first = firstSettings(), all = new Uint8Array(CFG_SIZE); for (let o = 0; o < CFG_SIZE; o += SECTOR) all.set(first, o);
+    this.allow(now, [CFG, CFG_SIZE]); await this.write(CFG, all);
+    const { slot } = await this.load(now, ours.app, NEW, written, note); progress(1, 'check'); return { slot, build: ours.build };
+  }
+  /** Shoebox once more, when it does not start any more, or when an installation was cut off, and the copy cannot be found. Nothing here needs a copy: the original in the other half is not written to, and it starts whenever ours cannot,
+   *  also if the power fails in between. Only into a half that is ours by its own description, and only next to a complete original. Our photos are gone afterwards, as after a first installation; and should the original have to start,
+   *  it finds what is left of them where its own were. dead: a person has seen that the frame does nothing; needed where the loader would still start ours. -> as install() */
+  repair(progress = () => {}, { dead = false, loader = false } = {}) { return this._job(async () => {
+    const ours = await this.fresh(); if (this.running && !this.running.safe) throw new Stop('not-now', 'Shoebox runs on this frame, and it has just answered.', 'Please use the update.');
+    const beside = this.layout && await this.find(() => this.beside()); if (!beside) throw new Stop('no-repair', 'Shoebox can only be written once more into its own half of the memory, and only next to the complete original software. This frame does not have both.', `With your copy ${PAGE}.`);
+    if (dead !== true && (await this.starts())?.slot !== beside.at) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT);
+    await this.tried(loader); const note = this.birth(ours), last = SLOTS[1 - beside.at] + NOTE;
+    // First of all the note: from then on it says whose half that is, wherever the power fails. Versions before 1.4 have none
+    this.zones = [[last, SECTOR]]; await this.write(last, note); return this._first(beside.at, note, ours, p => progress(p * 0.98, 'write'), progress);
+  }); }
+  /** Is one half ours by its own description, and a complete original in the other one? -> { at: where the original is }, or undefined */
+  async beside(half) { half ??= [await this.holds(0), await this.holds(1)]; for (const at of [0, 1]) if (half[at] === 'original' && half[1 - at] === 'shoebox' && (await this.program(at))?.project === STOCK_PROJECT) return { at }; }
   /** As in class Flasher. Where the other half does not hold a program of ours, it still has the original, or what is left of something: then the owner's copy is needed, and it has to be the one that the
    *  receipt on the frame names. From then on it is the only one there is. */
   update(progress = () => {}, image, { loader = false } = {}) { return this._job(async () => { await this.tried(loader); return this._update(progress, image); }); }
