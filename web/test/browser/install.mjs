@@ -212,7 +212,7 @@ T['Shoebox does not start any more, and the copy is lost: once more into its own
   let [w, f] = await lost(); const s = await w.see(); has(s, /Without your copy nobody can bring everything back.*photos.*settings.*go away.*original software stays.*as a reserve.*goes back to it by itself.*go on looking/, 'what it means'); check(!f.touched, 'nothing was written so far');
   let cut = false; w.event = async s => { if (cut || !/^Installing/.test(s.title)) return false; cut = true; await sleep(300); f.pull(); return true; };      // and the cable comes out in the middle
   const r = await w.follow('ready'); has(r, /Your frame is ready.*1\.4\.0 is running.*Go on looking for your copy.*picpak-original-020000000001/, 'it works'); check(cut && its(f) && w.runs().startsWith('shoebox') && !w.path.includes('installed'), 'and the original is as it was: ' + w.path.join(', '));
-  [w, f] = await lost({ fw: { fw: '1.4.0 dead' } }); await w.follow('gave-up'); check(w.runs() === 'original' && its(f), 'the new one does not start either: the original runs');
+  [w, f] = await lost({ fw: { fw: '1.4.0 dead' } }); await w.follow('gave-up'); check(w.runs() === 'original' && its(f), 'the new one does not start either: the original runs'); const t = await w.follow('bye'); has(t, /goes on with its original software.*To try again later, this page needs your copy/, 'and nobody is promised that it goes on without the copy'); check(!/where it stopped/.test(t.text), w.path.slice(-5).join(', '));
   [w, f] = await lost(); await w.click('Leave the frame as it is'); await w.follow('bye'); check(!f.touched, 'or it is left as it is');
 };
 T['a copy that cannot be found: refused, and why'] = async open => {

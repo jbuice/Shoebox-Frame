@@ -235,7 +235,7 @@ async function findCopy() {
   const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = begins(here.receipt?.sha256), broken = task.job === 'rescue' || ['going-back', 'unknown'].includes(here.state);
   while (!task.copy) {
     let f = await ask('need-copy', { title: task.wrong ? 'This is not the right file' : 'Show this page your copy of the original software', why: task.wrong || why, file });
-    if (f === 'lost') f = await ask(task.job === 'rescue' && can('repair') ? 'without' : 'no-copy', { why: hopeless || nowhere(), safe: broken ? '' : safe, start: begins() }); if (f === 'done') throw new Leave(); if (f === 'repair') return false;
+    if (f === 'lost') f = await ask(task.job === 'rescue' && can('repair') ? 'without' : 'no-copy', { why: hopeless || nowhere(), safe: broken ? '' : safe, start: begins() }); if (f === 'done') { if (task.job === 'install') task.job = 'repair'; throw new Leave(); } if (f === 'repair') return false;      // without a copy it does not go on where it stopped
     task.wrong = ''; if (f.size !== FLASH_LIMIT) { task.wrong = `“${f.name}” is not a copy of a frame, or a part of it is missing: it has the wrong size.`; continue; }
     let image; try { image = new Uint8Array(await f.arrayBuffer()); } catch (e) { note(e.message); task.wrong = `This page cannot open “${f.name}”. If it is in your cloud folder, open that folder first and let the file be downloaded. Then choose it again.`; continue; }
     // What the person has said yes to was another file, perhaps
@@ -403,7 +403,9 @@ const LEFT = {
   restore: 'The original software is not complete yet, and the frame may not work until it is. Open this page again soon, with your copy at hand: it goes on where it stopped.',
   goneBack: 'All of the original software is written. Now the frame only has to start: unplug it, and press its button once.',
   unheard: 'Everything is written, but the frame has not told this page yet that all is well. Leave it plugged in for a minute, and press its button once. Then open the photo page, or this page again, to see how it is.' };
-LEFT.rescue = LEFT.restore; LEFT.repair = LEFT.install;
+LEFT.rescue = LEFT.restore;
+/** Without the copy nothing goes on later: the next visit finds an installation that was begun, and asks for it. */
+LEFT.repair = 'Shoebox is not on the frame now. The frame goes on with its original software, and you can use it like that. To try again later, this page needs your copy of the original software. If the frame does nothing at all, open this page again, and click “Repair it”.';
 
 async function main() {
   for (;;) {
