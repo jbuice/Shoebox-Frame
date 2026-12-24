@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: MIT
+// What only the installer may do: save the original software of a frame and check the copy, put our software next to the original for the first time, replace the original with an update, go back, and
+// rescue a frame that does not start any more. The photo page does not contain this file (docs/DESIGN.md, section 7). Why all this is safe: the rules at the top of flasher.js, and besides:
+//  * the original program counts as proven when it is on the frame byte for byte as in the owner's checked copy. It worked before the installation, and the copy was made from it;
+//  * a first installation begins only when all 16 MiB on the frame equal that copy. The receipt written then, before anything else, names the copy for good, and from then on no other one is accepted;
+//  * the original program on the frame is never erased before the owner's file has been checked again;
+//  * a job that was cut off anywhere can be repeated, or the way back begun; situation() says which, and it never takes a start record for a proof.
+//
+// The calls, without a page:
+//   const running = await hold(client); await link.close();              // approach.js. If the frame says nothing and a person has seen that its picture stands still: open({ still: true })
+//   const f = new Installer(port, { manifest, files }, log); await f.open({ expect, running });
+//   const s = await f.situation();                                       // s.state, and s.actions: what is safe now, the recommended one first
+//   const image = await f.backup(progress);                              // save it, read the file back, and give install() what was read
+//   const want = await f.install(image, progress);                       // or update(progress), update(progress, image), restore(image, progress), rescue(image, progress, { dead: true }), clearReceipt()
+//   await f.finish();                                                    // always, also after an error: the frame starts
+//   const r = await comesBack(ports, { mac: f.mac, want });              // approach.js, after install and update: r.how === 'ok' means that it works
+import { md5 } from './md5.js';
+import { Stop, crc32 } from './protocol.js';
+import { firstSettings, lived, makeNote } from './note.js';
+import { Flasher, PAGE, WAIT, mayUpdate } from './flasher.js';
+import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, NVS, NVS_SIZE, OTADATA, PHY, CFG, CFG_SIZE, RECEIPT, SLOTS, SLOT_SIZE, PHOTOS, OUR_PROJECT, STOCK_PROJECT, NEW, PENDING, VALID, INVALID, ABORTED, LAST,
+  blank, isBlank, hex, imageInfo, knownLayout, nameOf, otaRecord, otaSectors, chosen, sha256, str, view } from './stock.js';
+
+const M = 1 << 20, ASK = 'Please ask for help.', failed = () => new Stop('write', 'The check after writing failed.', 'Please try again.');
+/** The start programs (0 to 0x8000) with which it was seen that the original software comes back by itself when ours does not work. */
+export const KNOWN_LOADERS = new Set(['f2d1da4ca3351d4ffb64afa8b04a263da30f67a81f0f5826bccbef03699a4c48']);
+
+// ---- the owner's copy, and the receipt on the frame that names it ----
+
+const notThis = (kind, why, what, more) => new Stop('copy', why, what, { kind, ...more });
+/** How the file with the copy is called: whose it is, and which one, if there should be several. */
+export const copyName = ({ mac, sha256 }) => `picpak-original-${mac.replace(/:/g, '')}-${sha256.slice(0, 16)}.bin`;
+/** The settings of the original software (ESP-IDF "NVS", version 2): where their undamaged pages begin. */
+const pages = area => Array.from({ length: area.length / SECTOR }, (_, i) => i * SECTOR).filter(p => crc32(area.subarray(p + 4, p + 28), 0xFFFFFFFF) === view(area).getUint32(p + 28, true));
+/** The value of one key in them. */
+export function nvsValue(area, space, key) {
+  const v = view(area), all = [];
+  for (const p of pages(area)) {
+    for (let i = 0; i < 126;) {
+      const o = p + 64 + 32 * i, e = area.subarray(o, o + 32), span = Math.max(1, e[2]), used = (area[p + 32 + (i >> 2)] >> 2 * (i & 3) & 3) === 2; i += used ? span : 1;
+      if (!used || i > 126 || crc32(Uint8Array.from([...e.subarray(0, 4), ...e.subarray(8, 32)]), 0xFFFFFFFF) !== v.getUint32(o + 4, true)) continue;
+      all.push({ ns: e[0], type: e[1], key: str(e.subarray(8, 24)), num: e[24], size: v.getUint16(o + 24, true), sum: v.getUint32(o + 28, true), data: area.subarray(o + 32, o + 32 * span) });
+    }
+  }
+  const spaces = all.filter(e => e.ns === 0 && e.type === 1 && e.key === space).map(e => e.num);
+  const hit = all.filter(e => spaces.includes(e.ns) && e.key === key && (e.type === 0x42 || e.type === 0x41) && e.size <= e.data.length && crc32(e.data.subarray(0, e.size), 0xFFFFFFFF) === e.sum);
+  return hit.length ? hit[hit.length - 1].data.slice(0, hit[hit.length - 1].size) : null;
+}
+/** Is this a complete, startable copy of the original software of the frame `mac` (or of any)? Throws a Stop with the code 'copy', or returns the facts. slot: the half that the original ran from when the copy was
+ *  made. It cannot say so itself, but its loader goes by these records, whatever state they have. mac: the frame that the copy names, or null: the original writes its address down only once its radio has been on, so the copy of a new
+ *  frame may not have it. Then only the whole memory of a frame, or the receipt on it, says whose copy it is. kind: 'damaged' = not such a copy; 'other-frame' (from); 'other-copy' and 'changed' come from the methods below. */
+export async function verifyCopy(image, mac) {
+  const no = t => { throw notThis('damaged', `This file is not a complete copy of a frame's original software (${t}).`, 'Please choose another file.'); };
+  if (image.length !== FLASH_LIMIT) no('wrong size');
+  if (!await imageInfo(image.subarray(0, TABLE))) no('the start program is damaged');
+  if (!knownLayout(image.subarray(TABLE, TABLE + TABLE_LEN))) no('unknown or damaged layout');
+  const nvs = image.subarray(NVS, NVS + NVS_SIZE), own = nvsValue(nvs, 'phy', 'cal_mac'), from = own?.length === 6 ? hex(own).toUpperCase().match(/../g).join(':') : null; if (!pages(nvs).length && !isBlank(nvs)) no('its settings are damaged');
+  if (mac && from && from !== mac) throw notThis('other-frame', `This copy belongs to another frame (${from}), not to this one (${mac}).`, 'Please choose the copy of this frame.', { from });
+  if (!isBlank(image.subarray(CFG, SLOTS[0])) || SLOTS.some(o => nameOf(image.subarray(o, o + 128)) === OUR_PROJECT)) no('it was made when Shoebox was on the frame already, or when its installation had begun');
+  const area = image.subarray(OTADATA, OTADATA + 2 * SECTOR), first = chosen(area)?.slot ?? 0; if (otaSectors(area).some(r => r.kind === 'record' && [NEW, PENDING].includes(r.state))) no('it was made in the middle of an update of the original software');
+  for (const slot of [first, 1 - first]) { const app = await imageInfo(image.subarray(SLOTS[slot], SLOTS[slot] + SLOT_SIZE)); if (app?.project === STOCK_PROJECT) return { mac: from, sha256: await sha256(image), slot, size: app.size, version: app.version }; if (app) break; }
+  no('the original program is missing or damaged');
+}
+/** The receipt: a note on the frame itself that says which copy was saved and checked before the installation. Written once, before anything else, and never replaced. */
+export function makeReceipt(r) {
+  const s = blank(SECTOR), t = new TextEncoder().encode(JSON.stringify(r)); if (t.length > 1000) throw new Error('receipt too long');
+  s.set([0x50, 0x50, 0x52, 0x31]); view(s).setUint32(4, t.length, true); view(s).setUint32(8, crc32(t), true); s.set(t, 12); return s;
+}
+/** -> the receipt; null: there is no complete one; {}: a complete one that this version does not understand. No copy fits that one, and it stays. */
+export function readReceipt(s) {
+  const v = view(s), n = v.getUint32(4, true); if (str(s.subarray(0, 4)) !== 'PPR1' || !n || n > 1000 || crc32(s.subarray(12, 12 + n)) !== v.getUint32(8, true)) return null;
+  try { const r = JSON.parse(new TextDecoder().decode(s.subarray(12, 12 + n))); return /^[0-9a-f]{64}$/.test(r.sha256) && /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(r.mac) ? r : {}; } catch { return {}; }
+}
+
+/** Is the version a newer than b? */
+const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split(/[.+-]/, 3).map(Number)), k = x.findIndex((n, i) => n !== y[i]); return k >= 0 && x[k] > y[k]; };
+
+export class Installer extends Flasher {
+  sums = new Map();
+  async write(...a) { this.sums.clear(); return super.write(...a); }
+
+  // ---- what is on the frame. Reads only ----
+
+  /** The receipt. A complete one must never be taken for the rest of one, so it gets three chances to prove itself. */
+  async paper() { for (let i = 0; i < 3; i++) { const s = await this.read(RECEIPT, SECTOR); this.receipt = readReceipt(s); this.receiptDamaged = !this.receipt && !isBlank(s); if (this.receipt) return; } }
+  /** Where does the frame stand, and what is safe now? -> { state, actions: the names of the methods that are safe, the recommended one first, and 'start' = finish(); and facts, see the end }
+   *  tried: a person has seen that the frame was started, and that it does nothing. Then the rescue is safe too, whatever is on it, unless a program has just said that it works.
+   *  Every state that a job can leave when it is cut off anywhere has actions that lead to a frame that works. */
+  situation({ tried = false } = {}) { return this._job(async () => {
+    const sum = await sha256(await this.read(0, TABLE)), facts = { mac: this.mac, loader: { known: KNOWN_LOADERS.has(sum), sha256: sum }, receipt: null, receiptDamaged: false, fixable: false, running: null, refused: null, newest: false, other: null, photoPage: false }, is = (state, actions, more) => ({ state, actions, ...facts, ...more });
+    if (!this.layout) return is('unknown', []);
+    await this.paper(); const { receipt, receiptDamaged } = this, area = await this.records(), cfg = await this.read(CFG, CFG_SIZE), half = [await this.holds(0), await this.holds(1)]; Object.assign(facts, { receipt, receiptDamaged });
+    let now; if (this.running) try { now = await this.proven(); } catch (e) { if (!['silent', 'unclear'].includes(e.code)) throw e; }
+    // On a frame that nobody has touched the original does what it wants with its other half. Everywhere else it counts what is complete
+    const touched = receipt || receiptDamaged || !isBlank(cfg) || half.includes('shoebox'), first = chosen(area)?.slot ?? 0, slot = now ? now.slot : touched || half[first] !== 'original' ? (await this.starts())?.slot : first;
+    const rest = (state, actions) => is(state, tried ? [...actions.filter(a => !['start', 'rescue'].includes(a)), 'rescue'] : actions); if (slot === undefined) return rest('dead', ['rescue']);
+    const other = facts.other = half[1 - slot], given = otaSectors(area).some(r => r.kind === 'record' && r.slot !== slot && [PENDING, INVALID, ABORTED].includes(r.state));
+    if (now) {
+      const r = facts.running = this.running, { build, version } = await this.fresh(), newest = facts.newest = r.build === build || newer(r.version, version); try { mayUpdate(r); await this.carry(r); } catch (e) { if (!['store', 'settings'].includes(e.code)) throw e; facts.refused = { code: e.code, why: e.why, what: e.what }; }
+      const ready = !facts.refused; facts.photoPage = ready && other === 'shoebox';
+      if (receipt && r.lost && !await this.listed()) return is('going-back', ['restore', 'start']);
+      return is('shoebox', ready ? newest ? ['start', 'update', 'restore'] : ['update', 'restore'] : ['start', 'restore']);
+    }
+    if (half[slot] === 'shoebox') return rest('silent', ['start', 'rescue']);
+    if (half[slot] !== 'original') return rest('unknown', other === 'original' ? ['restore'] : []);
+    if (!touched) return rest('original', ['backup', 'install']);
+    if (!receipt) {
+      // The writing of the receipt was cut off, the very first thing an installation does; or its erasing, the very last one of going back. Then nothing else of ours is there
+      facts.fixable = receiptDamaged && isBlank(cfg) && other !== 'shoebox' && (!!await this.program(1 - slot) || await this.sum(SLOTS[1 - slot], SLOT_SIZE) === md5(blank(SLOT_SIZE)));
+      return rest('damaged-note', facts.fixable ? ['clearReceipt'] : ['restore']);
+    }
+    return lived(cfg) ? rest('going-back', ['restore', 'install']) : other === 'shoebox' && given && await this.program(1 - slot) ? rest('gave-up', ['restore', 'install']) : rest('begun', ['install', 'restore']);
+  }); }
+  /** Is there anything left of a list of our photos? Going back overwrites it first. */
+  async listed() { const b = await this.read(PHOTOS, 16 * SECTOR); for (let o = 0; o < b.length; o += SECTOR) if (str(b.subarray(o, o + 3)) === 'PPI') return true; return false; }
+
+  /** The chip's own MD5 sum of each MiB. While the frame stays in the loader only this program changes the memory, so they are kept. */
+  async mib(o) { if (!this.sums.has(o)) this.sums.set(o, await this.sum(o, M)); return this.sums.get(o); }
+  /** All 16 MiB, checked 1 MiB at a time. The caller saves them, and reads the file back. */
+  backup(progress = () => {}) { return this._job(async () => {
+    const out = new Uint8Array(FLASH_LIMIT), empty = md5(blank(M));
+    for (let o = 0; o < FLASH_LIMIT; o += M) {
+      const want = await this.mib(o); if (want === empty) { out.fill(0xFF, o, o + M); progress((o + M) / FLASH_LIMIT, 'read'); continue; }
+      const part = await this.read(o, M, p => progress((o + p * M) / FLASH_LIMIT, 'read')); if (md5(part) !== want) throw new Stop('cable', 'The memory of the frame did not read the same twice.', 'Please start again.'); out.set(part, o);
+    }
+    return out;
+  }); }
+  /** Is everything on the frame as in the image, except in the sectors named? */
+  async equals(image, except = [], progress = () => {}) {
+    for (let o = 0; o < FLASH_LIMIT; o += M) {
+      const cuts = except.filter(e => e >= o && e < o + M); let from = o;
+      if (!cuts.length) { if (await this.mib(o) !== md5(image.subarray(o, o + M))) return false; }
+      else for (const c of [...cuts, o + M]) { if (c > from && await this.sum(from, c - from) !== md5(image.subarray(from, c))) return false; from = c + SECTOR; }
+      progress((o + M) / FLASH_LIMIT, 'compare');
+    }
+    return true;
+  }
+  /** (slot, size) -> does this half begin with the original program of the copy, byte for byte? */
+  same(image, copy) { return async (slot, size = copy.size) => await this.sum(SLOTS[slot], size) === md5(image.subarray(SLOTS[copy.slot], SLOTS[copy.slot] + size)); }
+  /** The receipt is complete: only the copy that it names counts. */
+  names(copy) { if (this.receipt.mac !== this.mac || this.receipt.sha256 !== copy.sha256) throw notThis('other-copy', 'This is not the copy that was saved before Shoebox was installed on this frame.', this.receipt.sha256 ? `Please choose that one: ${copyName(this.receipt)}` : ASK); }
+  /** The start program and the table of the frame are those of the copy. Nothing of ours ever changes them, so they are compared and not written. */
+  async sameStart(image) { if (!this.layout || await this.sum(0, NVS) !== md5(image.subarray(0, NVS))) throw new Stop('loader', 'The start program of this frame is not the one in the copy, and it is never replaced here.', ASK); }
+  /** A start program that nobody has tried yet: the person has to know before anything is written. */
+  async tried(agreed) { const s = await sha256(await this.read(0, TABLE)); if (!agreed && !KNOWN_LOADERS.has(s)) throw new Stop('loader', 'This frame has a start program that nobody has tried with Shoebox yet. Should Shoebox not work on it, the original software may not come back by itself; you would have to bring it back with your copy.', 'Go on only if you are ready for that.', { sha256: s }); }
+
+  /** Is this the copy of the original software of this very frame? Replacing the original with an update, going back and the rescue begin with this, and the page can ask it before a person decides. -> { mac, sha256, version }
+   *  The receipt names the copy. Without one the copy has to name this frame, and the original on the frame has to be the same as in it. If it does not name any, all of the memory has to be the same: many frames have the same
+   *  original program. vouched: a person says that it is the right one, although nothing of this does. */
+  belongs(image, { vouched = false } = {}) { return this._job(() => this._belongs(image, vouched)); }
+  async _belongs(image, vouched) {
+    const copy = await verifyCopy(image, this.mac); await this.paper(); if (this.receipt) this.names(copy);
+    else if (!vouched && !await (copy.mac ? this.same(image, copy)(copy.slot, SLOT_SIZE) : this.equals(image, [RECEIPT])))
+      throw new Stop('vouch', `No note on the frame says any more which copy belongs to it, and ${copy.mac ? 'its original software is not the same as in this one' : 'this copy does not say itself which frame it was made from'}.`, 'Go on only if you are sure that this copy was made from this very frame before Shoebox was installed on it.');
+    await this.sameStart(image); return { ...copy, mac: this.mac };
+  }
+  /** Is this the copy with which Shoebox may be installed now? Either every single byte is as on the frame, or an installation was begun before, its receipt names exactly this copy, and the original program is still there.
+   *  -> { mac, sha256, version, at: the half that has it. When going back was cut off that need not be the one in the copy } */
+  matches(image, progress = () => {}) { return this._job(() => this._matches(image, progress)); }
+  async _matches(image, progress) {
+    if (this.running) throw new Stop('not-now', 'Shoebox is on this frame already.', 'Please use the update.');
+    const copy = await verifyCopy(image, this.mac); await this.paper();
+    if (this.receipt) {
+      this.names(copy); await this.sameStart(image); for (const at of [copy.slot, 1 - copy.slot]) if (await this.same(image, copy)(at, SLOT_SIZE)) return { ...copy, mac: this.mac, at };
+      throw notThis('changed', 'The original software on the frame is not the one in this copy any more.', 'Go back to the original software with this copy first, then install.', { first: 'restore' });
+    // A receipt that was cut off while it was written: nothing else can have been changed yet, and that is checked
+    } else if (!await this.equals(image, this.receiptDamaged ? [RECEIPT] : [], progress))
+      throw notThis('changed', copy.mac ? 'The frame is not as it was when this copy was made.' : 'This copy is not the same as the memory of the frame, and it does not say itself which frame it was made from.',
+        this.receiptDamaged ? 'Remove the damaged note from the frame, then save a new copy.' : 'Save a new copy of this frame now, then install with that one.', { first: this.receiptDamaged ? 'clearReceipt' : 'backup' });
+    return { ...copy, mac: this.mac, at: copy.slot };
+  }
+
+  // ---- installing and updating ----
+
+  /** First installation. image: the saved copy, read back from where it was saved. The original program stays in its half, and starts again by itself if ours does not prove itself.
+   *  loader: a person has agreed to go on with a start program that nobody has tried yet. Afterwards: finish(). -> { slot, build }: what has to be running then */
+  install(image, progress = () => {}, { loader = false } = {}) { return this._job(async () => {
+    const ours = await this.fresh(), copy = await this._matches(image, (p, what) => progress(p * 0.2, what)); await this.tried(loader);
+    if (!this.receipt) {
+      this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, makeReceipt({ mac: this.mac, sha256: copy.sha256, size: FLASH_LIMIT, original: copy.version, installed: ours.version, at: Math.floor(Date.now() / 1000) }));
+      await this.paper(); if (this.receipt?.sha256 !== copy.sha256) throw failed();
+    }
+    const now = await this.settle(copy.at), first = firstSettings(), all = new Uint8Array(CFG_SIZE); for (let o = 0; o < CFG_SIZE; o += SECTOR) all.set(first, o);
+    this.allow(now, [CFG, CFG_SIZE]); await this.write(CFG, all);
+    const { slot } = await this.load(now, ours.app, NEW, p => progress(0.22 + p * 0.76, 'write'), makeNote({ kind: 1, mac: this.mac, build: ours.build, gen: 1 })); progress(1, 'check'); return { slot, build: ours.build };
+  }); }
+  /** As in class Flasher. Where the other half does not hold a program of ours, it still has the original, or what is left of something: then the owner's copy is needed, and it has to be the one that the
+   *  receipt on the frame names. From then on it is the only one there is. */
+  update(progress = () => {}, image, { loader = false } = {}) { return this._job(async () => { await this.tried(loader); return this._update(progress, image); }); }
+  async spare(slot, image) {
+    if (!image || await this.holds(slot) === 'shoebox') return super.spare(slot);
+    await this._belongs(image); if (!this.receipt) throw new Stop('note', 'The note on the frame that names your copy is damaged or missing.', 'Go back to the original software first, then install Shoebox again.');
+  }
+
+  // ---- going back ----
+
+  /** Everything back to the saved copy, byte for byte. A program that is proven starts at every moment: ours, if it has just said that it works, or the original, wherever it is on the frame byte for byte.
+   *  vouched: see belongs() */
+  restore(image, progress = () => {}, { vouched = false } = {}) { return this._job(() => this._back(image, progress, vouched, false)); }
+  /** The same for a frame on which nothing is proven: it does not start any more, or what starts does nothing, also if that is the original. dead: a person has seen that. It cannot lose anything by it, and it can be repeated until it is
+   *  through: the loader in the chip cannot be changed. What may still work is kept until the original can start: a program of ours that has said anything at all. If none has, the original goes first where no
+   *  complete program is, and if both halves have one, over the one that the loader starts: just that one has been seen not to work. */
+  rescue(image, progress = () => {}, { dead = false, vouched = false } = {}) { return this._job(() => { if (dead !== true) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT); return this._back(image, progress, vouched, true); }); }
+
+  async _back(image, progress, vouched, dead) {
+    const untouched = !dead && (await this.situation()).state === 'original', copy = await this._belongs(image, vouched || untouched), home = copy.slot, same = this.same(image, copy), part = (o, n) => image.subarray(o, o + n), app = part(SLOTS[home], SLOT_SIZE), there = await same(home) ? home : await same(1 - home) ? 1 - home : undefined;
+    if (!vouched && untouched && !await this.equals(image)) throw new Stop('not-now', 'This frame has its original software already, and it has changed since this copy was made.', 'Nothing has to be taken back.');
+    const r = this.running; let keep; if (r) try { keep = (await this.proven()).slot; } catch (e) { if (there === undefined && !dead) throw e; }
+    if ((keep ??= there) === undefined) {
+      const alive = (await this.starts())?.slot; if (!dead && this.whole[alive]?.project === STOCK_PROJECT) throw new Stop('not-now', 'This frame runs another version of its original software than the one in this copy: it has updated itself since.', `Nothing has to be taken back. If you want to install Shoebox again: ${ASK.toLowerCase()}`);
+      if (!dead) throw new Stop('silent', 'Nobody can say whether the program on this frame works: it has not said so itself.', WAIT);
+      let first = alive ?? home; for (const slot of [1 - home, home]) if (!await this.program(slot)) first = slot; keep = r && (await this.program(r.slot))?.build === r.build ? r.slot : 1 - first;
+    }
+    const rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]], total = FLASH_LIMIT - NVS + SLOT_SIZE; let done = 0;
+    const shown = n => p => progress(Math.min(0.99, (done + p * n) / total), 'write'), put = async (o, data) => { await this.write(o, data, shown(data.length)); done += data.length; };
+    const move = async () => { this.allow(now, ...rest); now = await this.load(now, app, VALID, shown(SLOT_SIZE)); this.allow(now, ...rest); done += SLOT_SIZE; };
+    // Before anything of ours is overwritten: a start record that was cut off can put it on trial, and then it looks for its photos.
+    // What belongs to the original comes before that can start again, so that it never sees half of its settings. Ours does not use them
+    let now = await this.settle(keep); this.zones = rest;
+    for (let o = PHOTOS; o < FLASH_LIMIT; o = (o + M) & -M) await put(o, part(o, Math.min(M - o % M, FLASH_LIMIT - o)));
+    await put(NVS, part(NVS, NVS_SIZE)); await put(PHY, part(PHY, SECTOR));
+    if (!await same(now.slot, now.slot === home ? SLOT_SIZE : copy.size)) await move();        // if ours is where the original belongs, the original steps aside first
+    if (now.slot !== home) await move();
+    if (md5(await this.records()) !== md5(part(OTADATA, 2 * SECTOR))) {
+      // The copy's own records. Nothing can start in the other half meanwhile, so the original starts, whatever a cut leaves of them
+      this.zones = [[SLOTS[1 - home], SLOT_SIZE], [OTADATA, 2 * SECTOR]]; await this.write(SLOTS[1 - home], blank(SECTOR)); await this.write(OTADATA, part(OTADATA, 2 * SECTOR));
+    }
+    this.zones = [[SLOTS[1 - home], SLOT_SIZE], [CFG, CFG_SIZE], [RECEIPT, SECTOR]]; await put(SLOTS[1 - home], part(SLOTS[1 - home], SLOT_SIZE));
+    if (!await this.equals(image, [CFG, CFG + SECTOR, CFG + 2 * SECTOR, RECEIPT])) throw new Stop('write', 'The final check failed.', 'Please go back to the original software once more.');
+    // Our settings and the receipt go last: until here they say what was begun, and with which copy
+    await put(CFG, part(CFG, CFG_SIZE)); await this.write(RECEIPT, part(RECEIPT, SECTOR)); this.running = null; progress(1, 'check');
+  }
+  /** This half has the program that stays: the original, byte for byte; ours that has just spoken; or in a rescue what may still work. Make sure that the loader starts it, by a record that is in order.
+   *  If that is not so: first nothing in the other half can start any more. From there on the loader goes to this half whatever the records say, or a cut leaves of them, and if that is still needed they are made new. -> the record */
+  async settle(slot) {
+    let now = await this.orderly(slot); if (now) return now;
+    this.zones = [[SLOTS[1 - slot], SLOT_SIZE], [OTADATA, 2 * SECTOR]]; await this.write(SLOTS[1 - slot], blank(SECTOR)); now = await this.orderly(slot); if (now) return now;
+    await this.write(OTADATA + SECTOR, blank(SECTOR)); await this.write(OTADATA, otaRecord(slot + 1, VALID)); return this.chooses({ sector: 0, seq: slot + 1, state: VALID, slot });
+  }
+
+  /** Takes the rest of a receipt away. It names no copy; the original software goes on and changes its own data, so no copy fits any more until a new one can be made. Only if everything shows that nothing else of
+   *  ours is on the frame. A complete one is never touched. */
+  clearReceipt() { return this._job(async () => {
+    const s = await this.situation(); if (!s.fixable) throw new Stop('note', s.receipt ? 'The note on the frame is complete, and it names the copy that belongs to this frame.' : s.receiptDamaged ? 'There is more of Shoebox on this frame than a damaged note, so the note stays.' : 'There is no damaged note on this frame.',
+      s.receiptDamaged ? `With your copy ${PAGE}.` : '');
+    this.zones = [[RECEIPT, SECTOR]]; await this.write(RECEIPT, blank(SECTOR)); await this.paper();
+  }); }
+}

@@ -4,26 +4,28 @@
 import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { FrameParser, buildFrame, crc32 } from '../../src/protocol.js';
-import { makeReceipt } from '../../src/stock.js';
-import { SimFlash, SLOTS, program, record, stockImage, start } from './sim.mjs';
+import { CFG, S, SimFlash, SLOTS, USUAL, buildOf, listOf, oldRecord, program, record, release, run, says, settingsRecord, start, stockImage, writeList } from './sim.mjs';
 const le = (v, n) => Array.from({ length: n }, (_, i) => Math.floor(v / 256 ** i) & 255), txt = s => [...new TextEncoder().encode(s)];
 
-/** What a version of our software says about itself: every field of it that the page looks at (fw/main/commands.c of that version). */
-export const version = fw => { const [a, b] = fw.split('.'); return a * 1000 + +b; };
-export const infoOf = (fw, mac) => { const v = version(fw); return { product: 'picpak-family', proto: 1, fw, build: '5171a7ed0', mac, width: 400, height: 300, frame_bytes: 30000, battery_mv: 3980, battery_pct: 80, battery_low: false, battery_locked: false, photos: 0, slots: 404, free: 404,
-  shown: 0, pending: 0, busy: false, name: '', interval: 86400, daily_at: 480, shuffle: 0, battery_mark: 1, next_change_s: 40000, safe_mode: false, crashes: 0, partition: 'ota_0', panel: { ever: true, ok: true }, sleep: { wakes: 0, ...(v > 1002 && { arm_fails: 0 }) },
-  ...(v > 1000 && { store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed', replacing: false }), ...(v > 1001 && { damaged: 0 }), ...(v > 1002 && { lost: false, foreign: 0, unreadable: 0, stuck: 0 }) }; };
+/** What a version of our software says about itself: every field of it that the pages look at (fw/main/commands.c of that version). */
+export const infoOf = (fw, mac) => { const v = release(fw); return { product: 'picpak-family', proto: 1, fw, build: '5171a7ed0', mac, width: 400, height: 300, frame_bytes: 30000, battery_mv: 3980, battery_pct: 80, battery_low: false, battery_locked: false, photos: 0, slots: 404, free: 404,
+  shown: 0, pending: 0, busy: false, ...USUAL, next_change_s: 40000, safe_mode: false, crashes: 0, partition: 'ota_0', panel: { ever: true, ok: true }, sleep: { wakes: 0, ...(v > 1002 && { arm_fails: 0 }) },
+  store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed', replacing: false, damaged: 0, round: [0, 0], records: 1, ...(v > 1002 && { lost: false, foreign: 0, unreadable: 0, stuck: 0 }), ...(v > 1003 && { held: 0, other: 'shoebox', blocked: 0, settings_gen: 2 }) }; };
 
-/** Our firmware as seen over USB. info: what it says differently, `fw` chooses the version it behaves like.
+/** Our firmware as seen over USB. info: what it says differently, `fw` chooses the version it behaves like (1.4.0, 1.3.0 or 1.2.0).
  *  lose(q, 'in' | 'out'): this request or its answer gets lost. slow(q): so many ms until the answer. twist(q, answer): another answer. then(q): something happens
  *  right after this request was answered. holds: a drawing goes on until finish(). wipes: so many slots are erased between two answers to INFO.
- *  A photo with `dead` cannot be read, one with `headless` has lost its notes; `aside`: the frame has given up reading it. restart(): what only the running program knew is gone. */
+ *  noSave: a saving fails. 'kept': what was sent is in force all the same, 'lost': the old values are, and the frame says so (1.4); true: like 1.3, which knows nothing any more.
+ *  held: until then (ms) nothing begins on the frame, see LOADER; letGo() ends that early. calm: until then nothing new begins, because somebody has asked in vain.
+ *  other(): what the other half of the memory holds. saved(): the settings have changed.
+ *  A photo with `dead` cannot be read, one with `headless` has lost its notes; `aside`: 1.3 has given up reading it. restart(): what only the running program knew is gone. */
 export class FakeApp {
   constructor(mac, info = {}) {
-    this.info = { ...infoOf(info.fw || '1.3.0', mac), ...info }; this.version = version(this.info.fw); this.room = 404; this.photos = []; this.id = 0; this.parser = new FrameParser(); this.log = [];
-    this.lose = () => false; this.slow = () => 0; this.twist = (q, a) => a; this.then = () => {}; this.lost = 0; this.changes = 0; this.holds = false; this.wipes = 8; this.done = []; this.restart();
+    this.info = { ...infoOf(info.fw || '1.4.0', mac), ...info }; this.version = release(this.info.fw); this.room = 404; this.photos = []; this.id = 0; this.parser = new FrameParser(); this.log = [];
+    this.lose = () => false; this.slow = () => 0; this.twist = (q, a) => a; this.then = () => {}; this.saved = () => {}; this.lost = 0; this.changes = 0; this.holds = false; this.wipes = 8; this.done = []; this.held = this.calm = 0; this.restart();
   }
-  restart() { this.up = null; this.doubts = []; }
+  restart() { this.up = null; this.doubts = []; this.held = this.calm = 0; }
+  letGo() { this.held = 0; }
   handle(bytes) {
     const out = []; this.wait = 0;
     for (const q of this.parser.feed(bytes)) {
@@ -34,13 +36,14 @@ export class FakeApp {
   }
   /** Only a completed drawing changes the screen, and only that ends "a deleted photo may still be on it". */
   draw(id) { Object.assign(this.info, { pending: id, busy: true }); if (!this.holds) this.finish(); }
-  finish() { const i = this.info; if (!i.busy) return; Object.assign(i, { shown: i.pending, pending: 0, busy: false, ...(this.version > 1000 && { replacing: false }) }); }
+  finish() { const i = this.info; if (!i.busy) return; Object.assign(i, { shown: i.pending, pending: 0, busy: false, replacing: false }); }
   /** `n` places are to be erased; `on`: one of them is on the screen. */
-  _gone(n, on) { if (this.version > 1000) { this.info.erasing += n; if (on) this.info.replacing = true; } if (on) this.draw(this.photos[0]?.id ?? 0xFFFFFFFD); }
+  _gone(n, on) { this.info.erasing += n; if (on) { this.info.replacing = true; this.draw(this.photos[0]?.id ?? 0xFFFFFFFD); } }
   /** What it says about itself now. What cannot be read cannot be counted. */
   says() {
     const f = this, i = f.info, now = { ...i, photos: f.photos.length, free: Math.max(0, f.room - f.photos.length) }, count = k => f.photos.filter(x => x[k]).length;
-    if (i.damaged !== undefined) now.damaged += count('headless'); if (i.unreadable !== undefined) now.unreadable += count('aside'); if (i.safe_mode && i.store) now.store = 'error';
+    now.damaged += count('headless'); if (i.unreadable !== undefined) now.unreadable += count('aside'); if (i.safe_mode) now.store = 'error';
+    if (f.version > 1003) { now.held = Math.max(0, Math.ceil((f.held - Date.now()) / 1000)); now.other = f.other?.() ?? i.other; if (!i.settings_ok) { for (const k of Object.keys(USUAL)) delete now[k]; now.settings_gen = 0; } }
     if (now.store !== 'error') { if (i.erasing) i.erasing = Math.max(0, i.erasing - f.wipes); return now; }
     for (const k of ['photos', 'slots', 'free', 'erasing', 'damaged', 'foreign', 'unreadable']) if (k in now) now[k] = 0; return now;
   }
@@ -51,23 +54,28 @@ export class FakeApp {
     return f.photos.find(y => same(y) && (known(y) || !y.headless)) || (v3 && f.photos.some(y => y.headless && !known(y) && !(same(f.up) && y.id < f.up.next)) ? null : undefined);
   }
   answer(q) {
-    const f = this, i = f.info, p = q.payload, v = new DataView(p.buffer), no = (s, t) => [s, ...txt(t)], json = () => [0, ...txt(JSON.stringify(f.says()))], v3 = f.version > 1002;
-    if (i.safe_mode && q.type !== 1) return no(8, 'safe mode: only info and reboot');
+    const f = this, i = f.info, p = q.payload, v = new DataView(p.buffer), no = (s, t) => [s, ...txt(t)], json = () => [0, ...txt(JSON.stringify(f.says()))], v3 = f.version > 1002, v4 = f.version > 1003;
+    if (v4 && q.type === 0x61) {
+      if (p.length !== 1 || p[0] > 60) return no(1, 'bad loader request'); f.held = 0; if (!p[0]) return [0]; if (i.update === 'trial') return no(7, 'still starting, try again in a few seconds');
+      if (i.busy) { f.calm = Date.now() + 10000; return no(7, 'picture change in progress'); } f.held = Date.now() + 1000 * p[0]; f.up = null; return [0];
+    }
+    if (i.safe_mode && q.type !== 1) return no(8, 'safe mode: only info and reboot'); if (f.held > Date.now() && ![1, 0x20, 0x21].includes(q.type)) return no(7, 'held for the loader');
     if ([0x12, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52].includes(q.type)) f.changes++;
-    if (i.update && i.update !== 'confirmed' && [0x10, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52, ...(v3 ? [0x40] : [])].includes(q.type)) return no(7, 'still starting, try again in a few seconds');
+    if (i.update !== 'confirmed' && [0x10, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52, ...(v3 ? [0x40] : [])].includes(q.type)) return no(7, 'still starting, try again in a few seconds');
+    if (i.store === 'new' && [0x10, 0x12, 0x30, 0x31, 0x32].includes(q.type)) return no(7, 'still starting, try again in a few seconds');
     if (i.lost && q.type === 0x32) { Object.assign(i, { lost: false, store: 'ok', foreign: 0 }); f.photos = []; f._gone(404, true); return [0]; }
     if (f.half?.includes(q.type)) { f.half = f.half.filter(x => x !== q.type); f.answer(q); return no(6, 'flash error'); }      // the list has been taken in one of its two places
     if (i.store === 'error' && [0x10, 0x12, 0x20, 0x21, 0x30, 0x31, 0x32].includes(q.type)) return no(10, i.lost ? 'the list of photos is damaged' : 'photo memory cannot be read');
     switch (q.type) {
       case 1: return json();
-      case 0x51: return [0, 0, 0, 0, 0];
+      case 0x51: { const zone = [v.getInt16(4, true)]; for (let o = 6; o + 6 <= p.length; o += 6) if (v.getUint32(o, true)) zone.push(v.getUint32(o, true), v.getInt16(o + 4, true)); return f._save({ zone }, 'clock set, time zone not confirmed: it could not be saved') || [0, 0, 0, 0, 0]; }
       case 0x10: {
         if (f.photos.length >= f.room) return no(4, 'frame is full'); const n = 19 + p[18], t = [p.length > n ? v.getUint16(n, true) : 0, v.getUint32(4, true), v.getUint32(12, true)]; f.up = null;
         if (t[0] && f.doubts.includes(t.join()) && f.find(t) === null) return no(10, 'cannot say: a photo cannot be read');
         f.up = { data: new Uint8Array(30000), tx: t[0], crc: t[1], added: t[2], taken: v.getUint32(8, true), turns: p[16], title: [...p.subarray(19, n)], next: f.id + 1, got: 0 }; return [0]; }
       case 0x11: { const o = v.getUint32(0, true), u = f.up; if (!u) return no(7, 'no upload running'); if (o > u.got) return no(1, 'block out of place'); u.data.set(p.subarray(4), o); u.got = Math.max(u.got, o + p.length - 4); return [0, ...le(u.got, 4)]; }
       case 0x12: {
-        const t = f.version > 1000 && p.length && [v.getUint16(0, true), v.getUint32(2, true), v.getUint32(6, true)], u = f.up;
+        const t = p.length && [v.getUint16(0, true), v.getUint32(2, true), v.getUint32(6, true)], u = f.up;
         if (t) {
           const x = f.find(t); f.doubts = f.doubts.filter(d => d !== t.join()).slice(-3); if (x) return [0, ...le(x.id, 4), ...le(x.crc, 4)];
           if (x === null) { f.doubts.push(t.join()); return no(10, 'cannot say: a photo cannot be read'); }
@@ -83,26 +91,43 @@ export class FakeApp {
       case 0x32: { const n = f.photos.length + (i.foreign || 0), on = f.photos.some(x => x.id === i.shown); f.photos = []; if (i.foreign) i.foreign = 0; f._gone(n, on); return [0]; }
       case 0x40: { const k = f.photos.findIndex(x => x.id === i.shown); if (p[0] === 0 && !f.photos.some(x => x.id === v.getUint32(1, true))) return no(3, 'no such photo');
         f.draw(p[0] === 0 ? v.getUint32(1, true) : p[0] === 3 ? 0xFFFFFFFE : f.photos[(k + 1) % (f.photos.length || 1)]?.id ?? 0xFFFFFFFD); return [0]; }
-      case 0x50: if (f.noSave || i.settings_ok === false) { if ('settings_ok' in i) i.settings_ok = false; return no(6, 'settings could not be saved'); } for (const l of new TextDecoder().decode(p).split('\n')) { const [k, w] = l.split('='); i[k] = k === 'name' ? w : +w; } return json();
-      case 0x52: if (f.noSave) return no(6, 'settings could not be saved'); i.settings_ok = true; i.name = ''; return json();
+      case 0x50: {
+        if (!i.settings_ok) return v4 ? no(7, 'the settings cannot be read') : no(6, 'settings could not be saved');
+        return f._save(Object.fromEntries(new TextDecoder().decode(p).split('\n').map(l => l.split('=')).map(([k, w]) => [k, k === 'name' ? w : +w])), 'not confirmed: the settings could not be saved') || json(); }
+      case 0x52: return f._save({ ...USUAL, zone: i.zone || [0] }, 'not confirmed: the settings could not be saved', true) || json();
       default: return no(2, 'unknown command');
     }
+  }
+  /** Changes settings. -> the answer if that fails. Until 1.3 a failure meant that the frame did not know its settings any more; from 1.4 on it reads again what is in force. */
+  _save(values, why, reset) {
+    const f = this, i = f.info; if (f.noSave && f.version < 1004) { if (!reset) i.settings_ok = false; return [6, ...txt('settings could not be saved')]; }
+    if (i.settings_ok || reset) if (f.noSave !== 'lost') { Object.assign(i, values, { settings_ok: true }); if (f.version > 1003) i.settings_gen = (i.settings_gen || 0) + 1; f.saved(); } if (f.noSave || !i.settings_ok) return [6, ...txt(why)];
   }
   addPhoto(fill = 0x55, more = {}) { const data = new Uint8Array(30000).fill(fill); this.photos.push({ id: ++this.id, data, crc: crc32(data), taken: 0, added: 1700000000 + this.id, turns: 0, title: txt('photo ' + this.id), ...more }); }
 }
 
-/** A whole frame on a USB port. `says`: what its program answers differently after the next start; `after(app)`: what else is different then. Photos survive
- *  a new version. image: its flash; without one it is just the app. chip: 'c3' or something else. build: what its program says, if not the truth. */
+/** A whole frame on a USB port. `says`: what its program answers differently after the next start; `after(app)`: what else is different then. Photos survive a new version, and what our programs keep in the memory is
+ *  really there: their settings, the generation of the list. So an update of 1.4 finds what its note says, or goes back.
+ *  image: its flash; without one it is just the app. chip: 'c3' or something else. build: what its program says, if not the truth. pin: what the loader has made of the panel's reset line, see quiet. */
 export class SimFrame {
   constructor(mac, image, { chip = 'c3', app } = {}) {
-    this.mac = mac; this.chip = chip; this.flash = image && new SimFlash(image); this.app = app || null; this.loader = false; this.slip = []; this.regWrites = 0; this.boots = 0; this.lines = { dtr: true, rts: true };
+    this.mac = mac; this.chip = chip; this.flash = image && new SimFlash(image); this.app = app || null; this.loader = false; this.slip = []; this.regWrites = 0; this.boots = 0; this.lines = { dtr: true, rts: true }; this.regs = {};
     if (!this.app && image) this.boot();
   }
   boot() {
-    this.boots++; this.loader = false; const p = start(this.flash);
-    const was = this.app; this.running = p; if (p?.project !== 'picpak_family') { this.app = null; return; }                                            // the original does not talk
-    if (this.says?.update !== 'trial') p.confirm(); this.app = new FakeApp(this.mac, { build: this.build || this.flash.b.subarray(SLOTS[p.slot] + 176, SLOTS[p.slot] + 208).toString('hex').slice(0, 9), partition: 'ota_' + p.slot, ...this.says }); if (was) Object.assign(this.app, { photos: was.photos, id: was.id, done: was.done }); this.after?.(this.app);
+    this.boots++; this.loader = false; this.regs = {}; const was = this.app, f = this.flash.b, open = this.says?.update === 'trial';      // it has not decided yet, and its record says so
+    const p = this.running = open ? start(this.flash) : run(this.flash, this.mac); if (p?.project !== 'picpak_family') { this.app = null; return; }            // the original does not talk
+    const now = open ? { records: listOf(f), settings: USUAL, settings_gen: 1 } : says(this.flash, this.mac), v = release(p.version), app = this.app = new FakeApp(this.mac, { fw: v ? p.version.replace(/ .*/, '') : '1.3.0', build: this.build || buildOf(f, p.slot), partition: 'ota_' + p.slot,
+      records: now.records, ...(now.settings ? { ...now.settings, ...(v > 1003 && { settings_gen: now.settings_gen }) } : { settings_ok: false }), ...(now.lost && { store: 'error', lost: true }), ...(now.safe && { safe_mode: true, update: 'unknown' }), ...this.says });
+    app.other = () => says(this.flash, this.mac)?.other ?? 'unknown'; app.saved = () => this.keep(); if (was && !now.lost) Object.assign(app, { photos: was.photos, id: was.id, done: was.done }); this.after?.(app);
   }
+  /** The settings of the program that runs, into the memory: as its version does it. */
+  keep() {
+    const i = this.app.info, f = this.flash.b, x = Object.fromEntries(Object.keys(USUAL).map(k => [k, i[k]])); if (this.app.version > 1003) { for (let k = 0; k < 3; k++) settingsRecord(i.settings_gen, 2, x).copy(f, CFG + k * S); return; }
+    const seq = Math.max(0, ...[0, 1, 2].map(k => f.readUInt32LE(CFG + k * S + 4)).filter(n => n !== 0xFFFFFFFF)) + 1; f.fill(0xFF, CFG, CFG + 3 * S); oldRecord(seq, x, { version: i.fw }).copy(f, CFG + seq % 3 * S);
+  }
+  /** Is the panel held in its reset? By the pin: plain output, low, connected. */
+  get quiet() { const r = this.regs, bit = 1 << 10; return r[0x6000457C] === 128 && (r[0x6000902C] >> 12 & 7) === 1 && !!(r.enable & bit) && !(r.out & bit); }
   /** The manual of the chip, tables 30.3-2 and 30.4: without RTS, DTR says whether the loader is wanted; RTS alone is a reset, into the loader if that was wanted; otherwise the program starts when RTS ends. */
   signals({ dtr, rts }) {
     const l = this.lines, was = l.rts && !l.dtr; l.dtr = dtr ?? l.dtr; l.rts = rts ?? l.rts; const reset = l.rts && !l.dtr; if (!l.rts) this.wantLoader = l.dtr;
@@ -123,7 +148,10 @@ export class SimFrame {
     switch (op) {
       case 0x08: return Array.from({ length: 8 }, () => reply()).flat();
       case 0x0A: return reply([], this.register(u(0)));
-      case 0x09: if (u(0) >= 0x60002000 && u(0) < 0x60003000) return reply(); this.regWrites++; return reply();   // the memory controller: needed to ask for the chip's size
+      case 0x09: {
+        const [at, value, mask] = [u(0), u(1), u(2)], r = this.regs; if (at >= 0x60002000 && at < 0x60003000) return reply();   // the memory controller: needed to ask for the chip's size
+        if (at === 0x6000400C) r.out = (r.out ?? 0xFFFFFFFF) & ~value; else if (at === 0x60004024) r.enable = (r.enable ?? 0) | value; else if (at === 0x6000457C || at === 0x6000902C) r[at] = value; else this.regWrites++;
+        if (mask !== 0xFFFFFFFF && at !== 0x600080F4) throw new Error('register written in part: ' + at.toString(16)); return reply(); }
       case 0x14: return reply([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...le(this.chip === 'c3' ? 5 : 9, 4), 0, 0, 0, 0]);
       case 0x0D: case 0x0B: return reply();
       case 0x13: return reply(txt(createHash('md5').update(f.b.subarray(u(0), u(0) + u(1))).digest('hex')));
@@ -138,17 +166,40 @@ export class SimFrame {
     if (a === 0x40001000) return this.chip === 'c3' ? 0x1B31506F : 0x9;
     if (a === 0x60008844) return m.readUInt32BE(2); if (a === 0x60008848) return m.readUInt16BE(0);
     if (a === 0x60002058) return 0x001920C2;                   // the memory chip of the real frame
+    const r = this.regs; if (a === 0x6000902C) return r[a] ?? 0x0A00; if (a === 0x6000457C) return r[a] ?? 0x80; if (a === 0x60004020) return r.enable ?? 0; if (a === 0x60004004) return r.out ?? 0; if (a === 0x6000403C) return this.quiet && !this.stuckPin ? 0 : 1 << 10;
     return 0;
   }
   get touched() { return !!this.written?.length; }
 }
 
-/** The flash of a frame that has our software already, in the second half, beside its original one. */
-export function ourImage(mac) { const b = stockImage({ mac }); b.fill(0xFF, SLOTS[1], SLOTS[1] + 0x180000); program('picpak_family', '1.3.0', 40000, 3).copy(b, SLOTS[1]); record(4, 2).copy(b, 0x4A000); return b; }
-/** The note that an installation writes: from which copy the frame can get its original software back. */
-export const receipt = (mac, copy) => Buffer.from(makeReceipt({ mac, sha256: createHash('sha256').update(copy).digest('hex'), size: 0x1000000, original: 'V9.9.0', installed: '1.3.0', at: 1766000000 }));
-/** A frame on which our software was installed after this copy of the original one was made, and with so many photos: going back is possible with the copy. */
-export function installed(mac, copy, photos = 0) { const f = new SimFrame(mac, ourImage(mac)); receipt(mac, copy).copy(f.flash.b, 0x4F000); for (let i = 1; i <= photos; i++) f.app.addPhoto(i); return f; }
+/** A Web Serial port for Node.js with a simulated frame at it. unplug(), plug(frame): the cable. pace(frame): ms to wait after bytes from the computer, for tests that need time to pass. */
+export class SimPort extends EventTarget {
+  constructor(frame) { super(); this.frame = frame; this.readable = this.writable = null; }
+  getInfo() { return { usbVendorId: 0x303A, usbProductId: 0x1001 }; }
+  async open() {
+    if (!this.frame) throw new DOMException('Failed to open serial port.', 'NetworkError'); if (this.readable) throw new DOMException('The port is already open.', 'InvalidStateError');
+    this.readable = new ReadableStream({ start: c => { this.ctl = c; } }); const mine = this.writable = new WritableStream({ write: async b => {
+      const f = this.frame; if (!f || this.writable !== mine) throw new DOMException('The device has been lost.', 'NetworkError'); const out = f.handle(b), { boots } = f, ms = (this.pace?.(f) ?? 0) + (!f.loader && f.app?.wait || 0);
+      if (ms) await new Promise(r => setTimeout(r, ms)); if (out.length && boots === f.boots && this.writable === mine) this.ctl.enqueue(Uint8Array.from(out)); } });
+  }
+  async close() { this.readable = this.writable = null; }
+  async setSignals(s) { if (!this.frame) throw new DOMException('gone', 'NetworkError'); if (!this.writable) throw new DOMException('The port is closed.', 'InvalidStateError'); this.frame.signals({ dtr: s.dataTerminalReady, rts: s.requestToSend }); }
+  unplug() { const c = this.ctl; this.frame = null; this.readable = this.writable = null; try { c.error(new DOMException('The device has been lost.', 'NetworkError')); } catch { /* closed */ } }
+  plug(frame) { this.frame = frame; }
+}
+
+/** The flash of a frame that has our software already, in the second half, beside its original one. both: also in the first half, so the original is gone. */
+export function ourImage(mac, { fw = '1.4.0', both = false } = {}) {
+  const b = stockImage({ mac }); b.fill(0xFF, SLOTS[1], SLOTS[1] + 0x180000); program('picpak_family', fw, 40000, 3).copy(b, SLOTS[1]); record(4, 2).copy(b, 0x4A000); if (both) { b.fill(0xFF, SLOTS[0], SLOTS[0] + 0x180000); program('picpak_family', '1.2.0', 38000, 4).copy(b, SLOTS[0]); }
+  writeList(b, 1); if (release(fw) > 1003) for (let k = 0; k < 3; k++) settingsRecord(2, 2).copy(b, CFG + k * S); else oldRecord(1, USUAL, { version: fw }).copy(b, CFG + S); return b;
+}
+/** The note that an installation writes: from which copy the frame can get its original software back. In the words of version 1.3.0, which has written it on the frames that are out there. */
+export function receipt(mac, copy) {
+  const t = Buffer.from(JSON.stringify({ mac, sha256: createHash('sha256').update(copy).digest('hex'), size: 0x1000000, original: 'V9.9.0', installed: '1.3.0', at: 1766000000 })), s = Buffer.alloc(S, 0xFF);
+  s.write('PPR1'); s.writeUInt32LE(t.length, 4); s.writeUInt32LE(crc32(t), 8); t.copy(s, 12); return s;
+}
+/** A frame on which our software was installed after this copy of the original one was made, and with so many photos: going back is possible with the copy. more: see ourImage */
+export function installed(mac, copy, photos = 0, more) { const f = new SimFrame(mac, ourImage(mac, more)); receipt(mac, copy).copy(f.flash.b, 0x4F000); for (let i = 1; i <= photos; i++) f.app.addPhoto(i); return f; }
 
 /** Puts the frames on the page's navigator.serial. Returns control over plugging and choosing. */
 export async function plugIn(page, frames, { granted = [], present = frames.map((_, i) => i) } = {}) {
@@ -161,7 +212,7 @@ export async function plugIn(page, frames, { granted = [], present = frames.map(
       async open() { if (!here.has(i)) throw new DOMException('Failed to open serial port.', 'NetworkError'); if (p.readable) throw new DOMException('The port is already open.', 'InvalidStateError'); p.readable = new ReadableStream({ start(c) { ctl[i] = c; } });
         const mine = p.writable = new WritableStream({ write: b => { if (p.writable !== mine) throw new DOMException('The device has been lost.', 'NetworkError'); return __tx(i, enc(b)); } }); },      // what still waits when the cable is pulled is lost
       async close() { if (p.readable?.locked || p.writable?.locked) throw new TypeError('Cannot close a locked port'); p.readable = p.writable = null; },
-      async setSignals(s) { window.__signals = true; if (!here.has(i)) throw new DOMException('gone', 'NetworkError'); await __sig(i, { dtr: s.dataTerminalReady, rts: s.requestToSend }); } }); return p; });
+      async setSignals(s) { window.__signals = true; if (!here.has(i)) throw new DOMException('gone', 'NetworkError'); if (!p.writable) throw new DOMException('The port is closed.', 'InvalidStateError'); await __sig(i, { dtr: s.dataTerminalReady, rts: s.requestToSend }); } }); return p; });
     window.__rx = (i, s) => { try { ctl[i].enqueue(dec(s)); } catch { /* closed */ } }; window.__pick = 0;
     window.__unplug = i => { here.delete(i); const p = ports[i], c = ctl[i]; if (p.readable) { p.readable = p.writable = null; try { c.error(new DOMException('The device has been lost.', 'NetworkError')); } catch { /* closed */ } } const e = new Event('disconnect'); Object.defineProperty(e, 'target', { value: p }); serial.dispatchEvent(e); };
     window.__plug = i => { here.add(i); if (ok.has(i)) { const e = new Event('connect'); Object.defineProperty(e, 'target', { value: ports[i] }); serial.dispatchEvent(e); } };

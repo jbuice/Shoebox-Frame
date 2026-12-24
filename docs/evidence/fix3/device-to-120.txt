@@ -1,8 +1,8 @@
 /dev/ttyACM0
  "photos": 0,
  "erasing": 0,
-$ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --stay
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+$ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --stay
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
   0 %  15.6 s
   4 %  33.4 s
   10 %  44.9 s
@@ -19,8 +19,8 @@ written and compared: the memory is the same as the copy, byte for byte
 restore-stock: finished, 199.9 s
 TRACE 199920.000 Serial port done
 TRACE 199920.000 readLoop exited
-$ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --app 1.2.0.bin
-MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+$ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --app 1.2.0.bin
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
   1 %  9.3 s
   5 %  19.7 s
   9 %  30.0 s

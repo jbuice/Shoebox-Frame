@@ -37,7 +37,7 @@ The table in `REPORT.md`, "Battery", has every path with its limit and its test.
 | Trial, unknown version | "half a second" was uptime, not health; earlier if it slept | half a second of health without a break, and no sleep before the decision; after 10 s it goes back. Stories `trial`, `refused` |
 | Planned change; unreadable photo | up to 2 × count + 1 tries | one search tries each photo that is left once, with up to four readings; then the frame sleeps and comes back later. Story `unreadable` |
 | Button | repeated presses had no total limit | 4 min after the last press, 10 min in one piece, and an allowance of 30 min that grows by 1 min in 12. Presses during light sleep are seen. Stories `fidget`, `impatient` |
-| Low battery | – | unchanged; 15 s a day at most. Story `lowbatt` |
+| Low battery | – | unchanged. Story `lowbatt`. (Corrected in round 4: "15 s a day at most" stood here. That was the result of this one story, not a limit; the fourth review measured 2, 34 and 66 s awake a day at 3.3 V with 0, 24 and 48 presses) |
 | Drawing | 66 s is not strictly below 66; not a total limit | the sum of all steps is checked by the compiler, a watch ends it after 76 s, also from light sleep, and 3 such ends in a row stop it. Story `hang` |
 | Failed drawing, record, storage, settings | the retry alarm could be bypassed by a crash | the row of retries survives crashes; planned changes wait for it as well. Stories `hang`, `defaults`, `crash` |
 | Computer, cable just pulled, suspended computer | evidence, not proof | 4 s after a start, 3 s after the last contact, then asleep; the limits above hold there too. Story `cables`. A computer that talks supplies power: no limit |

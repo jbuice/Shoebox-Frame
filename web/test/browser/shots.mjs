@@ -1,4 +1,5 @@
-// Screenshots of every screen of the page, against a simulated frame (no hardware): node test/browser/shots.mjs OUTDIR photos...
+// SPDX-License-Identifier: MIT
+// The screenshots in docs/screenshots, with a simulated frame: node test/browser/shots.mjs FOLDER photos...
 import { openPage } from './common.mjs';
 import { FakeApp, SimFrame, plugIn } from '../helpers/frame.mjs';
 const dir = process.argv[2], pics = process.argv.slice(3);
@@ -21,8 +22,4 @@ try {
   await page.click('nav [data-tab=frame]'); await page.waitForFunction(n => document.querySelectorAll('#gallery .item').length === n, pics.length, { timeout: 60000 }); await page.waitForTimeout(800);
   await shot('07_on_the_frame');
   await page.click('nav [data-tab=settings]'); await shot('08_settings');
-  await page.click('nav [data-tab=software]');
-  await page.evaluate(() => document.querySelectorAll('#tab-software details').forEach(d => d.open = true));
-  await shot('09_software');
-  await page.click('#sw-check').catch(() => {}); await page.waitForTimeout(1500); await shot('10_software_checked');
 } catch (e) { console.log('ERROR', e.message, await page.textContent('#notice span').catch(() => '')); process.exitCode = 1; } finally { await o.browser.close(); }

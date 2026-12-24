@@ -6,11 +6,12 @@
 //   r a b  read from port b, up to a microseconds until something comes          l a b  DTR, RTS                   f a b   b bytes of the flash from a
 //   k a b  the button: down in a microseconds for b                            c a b  cable: 0 out, 1 computer, 2 hub, 3 charger, from now on
 //   x a b  in a microseconds this waking period ends like b (END_* in world.h: 5 = the battery is out for a moment)
-// With WORLD=FILE in the environment the frame is left in FILE at the end. If FILE is there already, that frame goes on, and it has just been given this program.
+// With WORLD=FILE in the environment the frame is left in FILE at the end. If FILE is there already, that frame goes on, and it has just been given this program. SAID=FILE: the last INFO of the version before,
+// as the page has it when it installs an update: then it has got the installer's note as well.
 // With the real loader (loader.h) it is what the loader finds in the flash that goes on: after a reset, with START=power after a power cut, with START=chosen right after the loader has chosen. Exit code 3:
 // it has chosen a program that this one here cannot play; the last line of the log says which half, and when. FILE.erased: the sectors that somebody else has erased meanwhile (u32 each). tests/whole_life.sh
 #define BOARD_ITSELF
-#include "world.h"
+#include "story.h"
 #include "../../main/proto_core.h"
 #include <unistd.h>
 
@@ -93,6 +94,12 @@ int main(int n, char **v)
         const char *start = getenv("START"); W->ota = ESP_OTA_IMG_VALID; if (!start || strcmp(start, "chosen")) W->chosen = false; if (start && !strcmp(start, "power")) power_on();      // the state is in the flash
         erased(world);
 #endif
+        const char *said = getenv("SAID"); FILE *i = said ? fopen(said, "rb") : NULL; uint8_t told[104];
+        if (said) {
+            answer_len = i ? (int)fread(answer, 1, sizeof answer, i) : 0; if (i) fclose(i);
+            settings_told(told);
+            if (*W->error || !install_update((uint32_t)number("records"), (uint32_t)number("photos"), (uint32_t)number("erasing"), told)) { fprintf(stderr, "the installer refuses the update: %s\n", W->error); return 1; }
+        }
     }
     W->verbose = n > 1 && !strcmp(v[1], "-v"); W->most = 2990;
     to = dup(1); dup2(2, 1);                                         // what the frame says goes to the other output

@@ -5,7 +5,7 @@
 
 Final version: program 1.2.0, build `e48b8290e`, SHA-256 `1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c`; bench program with fault injection from the same
 source, build `1c5675495`; page SHA-256 `594c7d44e52130a4002c5dac9309e77fc110f303d55a35de6eb53e544e917abe`. All tests on real
-hardware ran on AA:BB:CC:DD:EE:FF only. Reviewed code: `1aba9fd` (fix round 1). Evidence files are in `docs/evidence/fix2/`.
+hardware ran on 90:64:9B:xx:xx:xx only. Reviewed code: `1aba9fd` (fix round 1). Evidence files are in `docs/evidence/fix2/`.
 
 "Old code fails" means: the same test, run on the code of fix round 1 by `tests/on_old_code.sh`, fails there, with the reason printed
 (`old-code-must-fail.txt`). For R0 the old program's own selection functions are cut out of its `main.c` and driven by `tests/old/rotation.c`.

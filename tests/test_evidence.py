@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""tools/evidence.py in a small project of its own: a log says how the test ended, whatever has ended it, and nothing that is missing, changed, failed or out of date gets through."""
+import json, os, re, shutil, signal, subprocess, sys, tempfile, time
+TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools")
+P = tempfile.mkdtemp(prefix="picpak-evidence-"); E = P + "/docs/evidence/fix4"; ID = ["-c", "user.name=test", "-c", "user.email=test@localhost"]
+
+def put(f, s): os.makedirs(os.path.dirname("%s/%s" % (P, f)), exist_ok=True); open("%s/%s" % (P, f), "w").write(s)
+def git(*a): return subprocess.run(["git", "-C", P, *ID, *a], check=True, capture_output=True, text=True).stdout.strip()
+def tool(*a, **env): r = subprocess.run([sys.executable, P + "/tools/evidence.py", *a], capture_output=True, text=True, env={**os.environ, **env}); assert "Traceback" not in r.stderr, r.stderr; return r.returncode, r.stdout + r.stderr
+def log(name, *cmd, frame="none", **env): return tool("run", frame, "%s/%s" % (E, name), *(cmd or ["true"]), **env)[0]
+def text(name): return open("%s/%s" % (E, name)).read()
+def both(): log("one.txt", "echo", "hello"); log("device-two.txt", "echo", "hello", frame="real")
+
+def says(what, *expected):
+    """both ways of looking at the folder find it"""
+    for how in ("list", "check"):
+        code, out = tool(how); assert code == 1, "%s: '%s' lets it pass\n%s" % (what, how, out)
+        for x in expected: assert x in out, "%s: '%s' does not say '%s'\n%s" % (what, how, x, out)
+
+try:
+    for f in ("evidence.py", "mask.py", "ttycheck.py"): os.makedirs(P + "/tools", exist_ok=True); shutil.copy("%s/%s" % (TOOLS, f), P + "/tools")
+    put("fw/prebuilt/manifest.json", json.dumps({"version": "9.8.7", "app": {"file": "a.bin", "build": "abc123"}})); put("fw/prebuilt/a.bin", "program"); put("web/picpak.html", "page"); put("web/install.html", "installer")
+    put("tests/all.sh", '[ "$1" = --list ] && echo one.txt\n'); put("tests/frame_back.sh", '[ "$1" = --list ] && echo device-two.txt\n'); os.makedirs(E)
+    subprocess.run(["git", "init", "-q", P], check=True, stderr=subprocess.DEVNULL); put(".gitignore", "__pycache__/\n"); git("add", "-A"); git("commit", "-qm", "first")
+
+    both(); code, out = tool("list"); assert code == 0 and "2 logs, all there, unchanged and passed" in out, out
+    code, out = tool("check"); assert code == 0, out
+    m = {l["log"]: l for l in json.load(open(E + "/MANIFEST.json"))["logs"]}; one = m["one.txt"]; t = text("one.txt")
+    assert one["command"] == "echo hello" and one["frame"] == "none" and m["device-two.txt"]["frame"] == "real" and one["exit code"] == "0" and one["result"] == "passed" and one["commit"] == git("rev-parse", "--short=12", "HEAD")
+    assert "9.8.7, build abc123, sha256 " in one["program"] and re.fullmatch("sha256 [0-9a-f]{64}", one["install.html"]) and "\nhello\n" in t
+    assert one["sha256"] == subprocess.run(["sha256sum", E + "/one.txt"], capture_output=True, text=True).stdout[:64]
+    md = open(E + "/MANIFEST.md").read(); assert "Every one has passed" in md and "| real | passed |" in md
+
+    # however it ends, the log says so, and the code of the command comes through
+    for name, cmd, code, say in (("a", ["sh", "-c", "echo x; exit 7"], 7, "FAILED"), ("b", ["sh", "-c", "kill -SEGV $$"], 139, "FAILED, ended by signal SIGSEGV"), ("c", ["/no/such/program"], 127, "FAILED, could not be started")):
+        assert log("one.txt", *cmd) == code, name; assert "\nexit code: %d\nresult: %s" % (code, say) in text("one.txt"), text("one.txt"); says(name, "one.txt did not pass")
+    t0 = time.time(); assert log("one.txt", "sh", "-c", "echo begin; sleep 60 & sleep 60", LIMIT="1") == 124 and time.time() - t0 < 20; assert "took too long" in text("one.txt") and "\nbegin\n" in text("one.txt"); says("a test that hangs", "took too long")
+    t0 = time.time(); assert log("one.txt", "sh", "-c", "echo done; sleep 60 &") == 0 and time.time() - t0 < 20, "something left behind does not hold it up"
+    p = subprocess.Popen([sys.executable, P + "/tools/evidence.py", "run", "none", E + "/one.txt", "sleep", "60"]); time.sleep(1); p.terminate(); assert p.wait(20) == 130 and "ended from outside" in text("one.txt"); says("ended from outside", "did not pass")
+    p = subprocess.Popen([sys.executable, P + "/tools/evidence.py", "run", "none", E + "/one.txt", "sleep", "3"]); time.sleep(1); p.send_signal(signal.SIGKILL); p.wait(); says("the writer itself was killed", "one.txt does not say how it ended")
+    print("a log says how it ended: normally, with an error, by a signal, too late, not started, stopped; if nobody could write that, it is noticed")
+
+    both(); tool("list")
+    for what, change, say in (("changed inside", lambda s: s.replace("hello", "hullo"), "was changed"), ("a line less", lambda s: s.replace("hello\n", ""), "was changed"), ("the result changed", lambda s: s.replace("exit code: 0", "exit code: 1"), "did not pass"),
+                              ("cut off", lambda s: s[:s.index("===== how")], "does not say how it ended"), ("the beginning gone", lambda s: s[30:], "does not say what was run"), ("another name", lambda s: s.replace("log: one", "log: two"), "is the log of something else"), ("empty", lambda s: "", "does not say")):
+        s = text("one.txt"); open(E + "/one.txt", "w").write(change(s)); says(what, "one.txt " + say); open(E + "/one.txt", "w").write(s)
+    tool("list"); s = text("one.txt"); open(E + "/one.txt", "w").write(s.replace("seconds: 0", "seconds: 9")); code, out = tool("check"); assert code == 1 and "one.txt is not the one in the list" in out, out
+    both(); tool("list"); shutil.copy(E + "/one.txt", P + "/keep"); os.unlink(E + "/one.txt"); code, out = tool("check"); assert "one.txt is in the list, but not in the folder" in out, out; says("a log is gone", "one.txt is missing (tests/all.sh)")
+    os.rename(P + "/keep", E + "/one.txt"); os.unlink(E + "/device-two.txt"); says("nothing from the real frame", "device-two.txt is missing (tests/frame_back.sh)")
+    both(); tool("list"); os.unlink(E + "/MANIFEST.json"); code, out = tool("check"); assert code == 1 and "MANIFEST.json is missing" in out, out
+    print("a log that is missing, changed, cut off, empty or the log of something else is noticed, and a list that is missing")
+
+    both(); assert tool("list")[0] == 0
+    for f, say in (("fw/prebuilt/a.bin", "another program"), ("web/picpak.html", "another page picpak.html"), ("web/install.html", "another page install.html")):
+        s = open("%s/%s" % (P, f)).read(); put(f, "new"); says("a new " + f, "belongs to " + say); put(f, s)
+    assert tool("list")[0] == 0; put("tests/new.py", "x"); both(); says("not committed", "with changes that are not committed: tests/new.py"); os.unlink(P + "/tests/new.py")
+    git("checkout", "-q", "-b", "side"); git("commit", "-q", "--allow-empty", "-m", "side"); both(); git("checkout", "-q", "-"); says("made with another branch", "not part of this version")
+    both(); put("tests/all.sh", "exit 1\n"); says("a script that does not know its logs", "tests/all.sh does not say which logs it writes")
+    print("a log of another program, other pages, another branch or of changes that nobody has committed is noticed")
+finally: shutil.rmtree(P)
+print("PASS evidence")

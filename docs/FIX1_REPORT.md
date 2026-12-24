@@ -4,7 +4,7 @@
 > Two lines that claimed more than was true are corrected below and marked *(corrected)*. "Cut at every flash step" was: at sampled moments of a simulated flash.
 
 Final version: program 1.1.0, build `820d6a5f9`; bench program with fault injection from the same source, build `a085082f1`. All tests on the real frame ran on
-AA:BB:CC:DD:EE:FF only.
+90:64:9B:xx:xx:xx only.
 
 Reviewed code: `3c04248`. All evidence files are in `docs/evidence/fix1/`. "Old code fails" means: the same test, run on the reviewed
 code by `tests/on_old_code.sh`, fails there (`old-code-must-fail.txt`).

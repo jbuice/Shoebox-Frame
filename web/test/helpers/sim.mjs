@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// A frame without hardware: flash memory that can lose power at any moment, the chip's start-up rules, and made-up "original
-// software" (the real one is not ours to publish).
+// A frame without hardware: flash memory that can lose power at any moment, the chip's start-up rules, made-up "original software" (the real one is not ours to publish), and
+// what our programs leave in the memory and make of it. Written from docs/DESIGN.md and the sources of ESP-IDF. It imports nothing of the code that is tested with it.
 import { createHash } from 'node:crypto';
 import { crc32 } from 'node:zlib';
 export const MAC = '02:00:00:00:00:01', LIMIT = 0x1000000, S = 0x1000, SLOTS = [0x50000, 0x1D0000], SLOT_SIZE = 0x180000;
@@ -29,18 +29,20 @@ export function table(rows) {
 }
 export const STOCK_TABLE = table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 6, 0x350000, 0x1CB0000]]);
 export function record(seq, state) { return Buffer.concat([u32(seq), Buffer.alloc(20, 0xFF), u32(state), u32(idfcrc(u32(seq)))]); }
-/** Settings area with the frame's own address under phy/cal_mac, like the original. */
+/** Settings area with the frame's own address under phy/cal_mac, like the original writes it when its radio is on for the first time. mac: null = it has never been. */
 export function nvs(mac) {
   const page = Buffer.alloc(S, 0xFF); u32(0xFFFFFFFE).copy(page); u32(0).copy(page, 4); page[8] = 0xFE; u32(idfcrc(page.subarray(4, 28))).copy(page, 28);
   const entry = (i, ns, type, span, chunk, key, data) => { const e = Buffer.alloc(32); e.set([ns, type, span, chunk]); e.write(key, 8); data.copy(e, 24); u32(idfcrc(Buffer.concat([e.subarray(0, 4), e.subarray(8)]))).copy(e, 4); e.copy(page, 64 + 32 * i); for (let k = i; k < i + span; k++) page[32 + (k >> 2)] &= ~(1 << 2 * (k & 3)); };
-  const m = Buffer.from(mac.replace(/:/g, ''), 'hex'), pad = Buffer.alloc(8, 0xFF);
+  const pad = Buffer.alloc(8, 0xFF); if (!mac) { pad[0] = 1; entry(0, 0, 1, 1, 0xFF, 'picpak', pad); return Buffer.concat([page, Buffer.alloc(0x3F000, 0xFF)]); } const m = Buffer.from(mac.replace(/:/g, ''), 'hex');
   pad[0] = 4; entry(0, 0, 1, 1, 0xFF, 'phy', pad);
   entry(1, 4, 0x42, 2, 0, 'cal_mac', Buffer.concat([Buffer.from([6, 0, 0xFF, 0xFF]), u32(idfcrc(m))])); m.copy(page, 64 + 64);
   return Buffer.concat([page, Buffer.alloc(0x3F000, 0xFF)]);
 }
-/** 16 MiB of made-up original software. `active`: which half it runs from. `other`: is there one in the other half too, or its version. */
+/** Its start program, as it fills the area before the table. */
+export const LOADER = Buffer.alloc(0x8000, 0xFF); program('', '', 16000, 7).copy(LOADER);
+/** 16 MiB of made-up original software. `active`: which half it runs from. `other`: is there one in the other half too, or its version. mac: null = it has never written down whose it is. */
 export function stockImage({ mac = MAC, active = 0, other = true, size = 60000 } = {}) {
-  const f = Buffer.alloc(LIMIT, 0xFF); program('', '', 16000, 7).copy(f); STOCK_TABLE.copy(f, 0x8000); nvs(mac).copy(f, 0x9000);
+  const f = Buffer.alloc(LIMIT, 0xFF); LOADER.copy(f); STOCK_TABLE.copy(f, 0x8000); nvs(mac).copy(f, 0x9000);
   const seq = 3 - active; record(seq, 2).copy(f, 0x49000 + ((seq + 1) % 2) * S); if (other) record(seq - 1, 2).copy(f, 0x49000 + (seq % 2) * S);
   program('PicPak', 'V9.9.' + active, size, 11).copy(f, SLOTS[active]); if (other) program('PicPak', other === true ? 'V9.9.' + (1 - active) : other, size - 10000, 12).copy(f, SLOTS[1 - active]);
   program('', '', 9000, 5).copy(f, 0x350000); program('', '', 9000, 6).copy(f, 0xF00000);      // some photos
@@ -72,12 +74,12 @@ export class SimFlash {
     for (let i = 0; i < n; i++) { const d = Buffer.from(data.subarray(i * S, (i + 1) * S)); this._step('write', at + i * S, d); d.copy(this.b, at + i * S); }
   }
 }
-/** A Flasher (old or new) working on simulated flash. */
-export async function flasherOn(mod, flash, pkg, mac = MAC) {
-  const f = new mod.Flasher({}, pkg); f.mac = mac; f.readMac = async () => f.now || mac;
+/** A Flasher or Installer working on simulated flash, without the serial line: as if open() had just found the frame. running: what the frame said before. */
+export async function flasherOn(Class, flash, pkg, { mac = MAC, running = null } = {}) {
+  const f = new Class({ readable: true, writable: true }, pkg); Object.assign(f, { mac, seen: mac, waiting: true, layout: true, running }); f.readMac = async () => f.now || mac;
   f.sum = async (o, n) => md5(flash.b.subarray(o, o + n)).toString('hex'); f.read = async (o, n) => new Uint8Array(flash.b.subarray(o, o + n));
   f.loader = { writeFlash: async ({ fileArray, reportProgress }) => { for (const { data, address } of fileArray) flash.write(address, data); reportProgress?.(0, 1, 1); } };
-  const k = await f.identify(); f.kind = k; return f;
+  return f;
 }
 
 /** A start record as the loader sees it. `bad`: given up or empty; `sum`: the checksum, which covers only the number, is right. */
@@ -85,41 +87,116 @@ export const look = (f, s) => { const r = f.subarray(0x49000 + s * S), seq = r.r
 const store = (f, s, bytes) => { f.fill(0xFF, 0x49000 + s * S, 0x49000 + (s + 1) * S); bytes.copy(f, 0x49000 + s * S); };
 const mark = (f, s, state) => { const r = Buffer.from(f.subarray(0x49000 + s * S, 0x49000 + s * S + 32)); r.writeUInt32LE(state, 24); store(f, s, r); };
 const active = f => { const [a, b] = [0, 1].map(s => look(f, s)), ok = r => !r.bad && r.sum; return ok(a) && ok(b) ? (Math.max(a.seq, b.seq) === a.seq ? a : b) : ok(a) ? a : ok(b) ? b : null; };
-/** Versions that begin like this are sound images that do not work: they crash at once and never say that they are all right. */
+/** Versions with this in their name are sound images that do not work: they crash at once and never say that they are all right. */
 export const DEAD = 'dead';
+const sound = (flash, o, n) => { const k = flash.known; if (k?.has(o)) return k.get(o); const p = validProgram(flash.b.subarray(o, o + n)); k?.set(o, p); return p; };
 /** One start of the chip, step by step like ESP-IDF's loader with rollback (bootloader_utility.c, bootloader_common_loader.c). Returns the
  *  program that was started, or null: nothing there. confirm(): what a program that works does (esp_ota_mark_app_valid_cancel_rollback).
  *  flash.known: a Map for a test that looks thousands of times and knows itself which programs have not changed since. */
 export function start(flash) {
-  const f = flash.b, sound = (o, n) => { const k = flash.known; if (k?.has(o)) return k.get(o); const p = validProgram(f.subarray(o, o + n)); k?.set(o, p); return p; }; if (!sound(0, 0x8000)) return null;
+  const f = flash.b; if (!sound(flash, 0, 0x8000)) return null;
   const t = f.subarray(0x8000, 0x8C00); let i = 0; while (i < 96 && t[32 * i] === 0xAA) i++; if (!i || t[32 * i] !== 0xEB || !md5(t.subarray(0, 32 * i)).equals(t.subarray(32 * i + 16, 32 * i + 32))) return null;
   for (const s of [0, 1]) if (look(f, s).state === 1) mark(f, s, 4);         // did not prove itself last time
   const both = [look(f, 0), look(f, 1)]; let first = 0, lost = false;
   if (both.every(r => r.bad)) lost = both.every(r => r.seq === 0xFFFFFFFF || !r.sum);
   else { const r = active(f); if (r) { first = r.slot; if (r.state === 0) mark(f, r.s, 1); } }
   for (const slot of [first, 1 - first]) {
-    const p = sound(SLOTS[slot], SLOT_SIZE); if (!p) continue;
+    const p = sound(flash, SLOTS[slot], SLOT_SIZE); if (!p) continue;
     if (lost) store(f, 0, record(slot + 1, 2));                              // the loader's own record: it vouches for whatever has just started
-    return { ...p, slot, works: !p.version.startsWith(DEAD), confirm: () => { const r = active(f); if (r && r.state !== 2) mark(f, r.s, 2); } };
+    return { ...p, slot, works: !p.version.includes(DEAD), confirm: () => { const r = active(f); if (r && r.state !== 2) mark(f, r.s, 2); } };
   }
   return null;
 }
 /** What somebody sees in the end: a program that does not work starts again and again until the loader gives it up, if it ever does.
- *  -> the programs in the order in which they start; the last one stays. The flash is left as it is. */
-export function outcome(flash) {
+ *  -> the programs in the order in which they start; the last one stays. gave, safe: see goesOn. The flash is left as it is. */
+export function outcome(flash, mac = MAC) {
   const f = flash.b, was = Buffer.from(f.subarray(0x49000, 0x4B000)), list = [];
-  try { for (let i = 0; i < 4 && !list.at(-1)?.works; i++) { const p = start(flash); if (!p) break; list.push(p); } } finally { was.copy(f, 0x49000); }
+  try { for (let i = 0; i < 6 && !list.at(-1)?.works; i++) { const p = start(flash); if (!p) break; list.push(p); goesOn(flash, p, mac); } } finally { was.copy(f, 0x49000); }
   return list;
 }
-/** What our software says about itself over USB: { slot, build, confirmed }. Does not start anything. */
-export function says(flash) {
-  const p = outcome(flash).at(-1); if (!p?.works || p.project !== 'picpak_family') return undefined;
-  const mine = [0, 1].map(s => look(flash.b, s)).find(r => r.slot === p.slot && r.sum);      // esp_ota_get_state_partition
-  return { slot: p.slot, build: flash.b.subarray(SLOTS[p.slot] + 176, SLOTS[p.slot] + 208).toString('hex').slice(0, 9), confirmed: mine?.state === 2 };
+
+// ---- our programs: the note, the settings and the list of photos (docs/DESIGN.md, sections 3 to 5) ----
+export const NOTE = 0x17F000, CFG = 0x4C000, LIST = 0x350000, buildOf = (f, slot) => f.subarray(SLOTS[slot] + 176, SLOTS[slot] + 208).toString('hex').slice(0, 9), release = version => { const [a, b] = version.split('.'); return a * 1000 + +b || 0; };
+const sector = (f, i) => f.subarray(CFG + i * S, CFG + (i + 1) * S), macBytes = mac => Buffer.from(mac.replace(/:/g, ''), 'hex');
+/** settings_t: { interval, shuffle, battery_mark, name, daily_at, zone: [minutes, at, minutes, ...] } as INFO gives them */
+export const USUAL = { interval: 86400, shuffle: 0, battery_mark: 1, name: '', daily_at: 480, zone: [0] };
+function packed(x) {
+  const b = Buffer.alloc(104); b.writeUInt32LE(x.interval, 0); b[4] = x.shuffle; b[5] = x.battery_mark; b.write(x.name, 6, 31, 'utf8'); b.writeUInt16LE(x.daily_at, 38); b.writeInt16LE(x.zone[0], 40);
+  x.zone.slice(1).forEach((v, i) => { const n = i >> 1, at = i % 2 === 0; if (!n) at ? b.writeUInt32LE(v, 44) : b.writeInt16LE(v, 42); else at ? b.writeUInt32LE(v, 40 + 8 * n) : b.writeInt16LE(v, 44 + 8 * n); }); return b;
 }
-/** Everything that version 1.3.0 answers to INFO, with the values of a healthy frame (fw/main/commands.c, cmd_info). */
-export const info = more => ({ product: 'picpak-family', proto: 1, fw: '1.3.0', build: '5171a7ed0', mac: MAC, width: 400, height: 300, frame_bytes: 30000, battery_mv: 3980, battery_pct: 80, battery_low: false, battery_locked: false,
-  photos: 0, slots: 404, free: 404, damaged: 0, store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed', lost: false, foreign: 0, unreadable: 0, stuck: 0, shown: 0, pending: 0, busy: false, replacing: false, deferred: 0, round: [0, 0], records: 1, zone: [0],
-  name: '', interval: 86400, shuffle: 0, battery_mark: 1, daily_at: 480, next_change_s: 40000, time: 1766000000, uptime_s: 12, safe_mode: false, crashes: 0, reset: 'usb', wake: 'none', partition: 'ota_0', heap: 180000, bad_frames: 0,
-  panel: { ever: false, ok: false, count: 0, power_on_ms: 0, refresh_ms: 0, total_ms: 0, rev: '000000' }, off: { panel: true, imu: true, imu_id: 5, wake: true },
-  sleep: { lines: 0, lines_driven: 0, check_us: 0, boot_ms: 0, wakes: 0, arm_fails: 0, cal_sleep: 0, cal_cold: 0, fix_ms: 0, log: [] }, ...more });
+export function unpacked(b) {
+  const zone = [b.readInt16LE(40)]; if (b.readUInt32LE(44)) zone.push(b.readUInt32LE(44), b.readInt16LE(42)); for (let o = 48; o < 104 && b.readUInt32LE(o); o += 8) zone.push(b.readUInt32LE(o), b.readInt16LE(o + 4));
+  return { interval: b.readUInt32LE(0), shuffle: b[4], battery_mark: b[5], name: b.subarray(6, 38).toString('utf8').replace(/\0[^]*$/, ''), daily_at: b.readUInt16LE(38), zone };
+}
+/** One sector in the format of 1.4. photos: 1 = NONE YET, 2 = IN USE */
+export function settingsRecord(gen, photos, settings = USUAL) {
+  const s = Buffer.alloc(S, 0xFF); s.fill(0, 0, 160); s.writeUInt32LE(0x54534150, 0); s.writeUInt32LE(0x31535050, 4); s.writeUInt32LE(gen, 8); s.writeUInt16LE(144, 12); packed(settings).copy(s, 16); s[120] = photos; s.writeUInt32LE(crc32(s.subarray(0, 160)), 160); return s;
+}
+/** The settings of 1.4 in force: two good copies, the higher generation. -> { gen, photos, settings } or null */
+export function settingsOf(f) {
+  const good = [0, 1, 2].map(i => sector(f, i)).filter(s => s.readUInt32LE(0) === 0x54534150 && s.readUInt32LE(4) === 0x31535050 && s.readUInt32LE(8) && s.readUInt16LE(12) === 144 && s.readUInt32LE(160) === crc32(s.subarray(0, 160))).sort((a, b) => b.readUInt32LE(8) - a.readUInt32LE(8));
+  if (good.length < 2 || (good[0].readUInt32LE(8) === good[1].readUInt32LE(8) && !good[0].subarray(16, 160).equals(good[1].subarray(16, 160)))) return null;
+  return { gen: good[0].readUInt32LE(8), photos: good[0][120], settings: unpacked(good[0].subarray(16, 120)) };
+}
+/** One sector as 1.2 (ESP-IDF's NVS) and 1.3 write it: the header, the marks of its entries, and the values in our own shorthand. state: FFFFFFFE = in use, FFFFFFFC = full */
+export function oldRecord(seq, settings = USUAL, { version = '1.3.0', state = 0xFFFFFFFE } = {}) {
+  const s = Buffer.alloc(S, 0xFF); s.writeUInt32LE(state, 0); s.writeUInt32LE(seq, 4); s[8] = 0xFE; if (release(version) > 1002) s.writeUInt32LE(0x31435050, 12); s.writeUInt32LE(idfcrc(s.subarray(4, 28)), 28); s.fill(0xAA, 32, 38); packed(settings).copy(s, 128); return s;
+}
+/** What a program of 1.2 or 1.3 has in force: the highest number among those that it takes for its own. Nothing, if one of the others is neither blank nor given up. */
+export function oldSettingsOf(f, version = '1.3.0') {
+  const all = [0, 1, 2].map(i => sector(f, i)), used = s => [0xFFFFFFFE, 0xFFFFFFFC].includes(s.readUInt32LE(0)) && idfcrc(s.subarray(4, 28)) === s.readUInt32LE(28), free = s => s.readUInt32LE(0) === 0x54534150 || s.every(v => v === 0xFF) || release(version) < 1003;
+  const mine = all.filter(used).sort((a, b) => b.readUInt32LE(4) - a.readUInt32LE(4)); return mine.length && all.every(s => used(s) || free(s)) ? { gen: 0, photos: 2, settings: unpacked(mine[0].subarray(128, 232)) } : null;
+}
+/** The generation of the list of photos: 0 = there is none. Its magic is the real one (PPI4), the rest is shorthand. */
+export const listOf = f => { for (let o = LIST; o < LIST + 16 * S; o += S) if (f.toString('latin1', o, o + 3) === 'PPI' && f.readUInt32LE(o + 8) === (~f.readUInt32LE(o + 4) >>> 0)) return f.readUInt32LE(o + 4); return 0; };
+export function writeList(f, records) { f.fill(0xFF, LIST, LIST + 16 * S); for (const o of [0, S]) { f.write('PPI4', LIST + o); f.writeUInt32LE(records >>> 0, LIST + o + 4); f.writeUInt32LE(~records >>> 0, LIST + o + 8); } }
+/** Gives the program in this half a note for this frame, as an installer has written it when that version came: from there on it has had this list and these settings, in the present format. */
+export function writeNote(f, slot, { mac = MAC, kind = 2, records = 1, gen = 1, settings = USUAL } = {}) {
+  const b = Buffer.alloc(S, 0xFF); b.fill(0, 0, 160); b.writeUInt32LE(0x31555050, 0); b.writeUInt16LE(160, 4); b.writeUInt16LE(kind, 6); macBytes(mac).copy(b, 8); b.write(buildOf(f, slot), 16); b.writeUInt32LE(kind === 2 ? records : 0, 32); b[44] = b[45] = 255; b.writeUInt32LE(gen, 52);
+  packed(settings).copy(b, 56); b.writeUInt32LE(crc32(b.subarray(0, 160)), 160); b.copy(f, SLOTS[slot] + NOTE);
+}
+/** The note of the program in this half, for this frame and this program, or null. */
+export function noteOf(f, slot, mac = MAC) {
+  const b = f.subarray(SLOTS[slot] + NOTE, SLOTS[slot] + NOTE + 164), u = o => b.readUInt32LE(o);
+  if (u(0) !== 0x31555050 || b.readUInt16LE(4) !== 160 || u(160) !== crc32(b.subarray(0, 160)) || !b.subarray(8, 14).equals(macBytes(mac)) || b.readUInt16LE(14) || b.toString('latin1', 16, 32).replace(/\0+$/, '') !== buildOf(f, slot)) return null;
+  const n = { kind: b.readUInt16LE(6), records: u(32), photos: u(36), erasing: u(40), spare: b[44], witness: b[45], sum: u(48), gen: u(52), settings: unpacked(b.subarray(56, 160)) }, present = n.spare === 255 && n.witness === 255;
+  return (present ? [1, 2].includes(n.kind) && n.gen : n.kind === 2 && n.spare < 3 && n.witness < 3 && n.spare !== n.witness && !n.gen) ? n : null;
+}
+/** The record in which the running program reads its own state: the first one that names its half (esp_ota_get_state_partition). */
+const own = (f, slot) => [0, 1].map(s => look(f, s)).find(r => r.slot === slot && r.sum && r.seq !== 0xFFFFFFFF), ours = p => p.project === 'picpak_family';
+/** Is it on trial? NEW, PENDING, and from 1.3 on also a state that nobody writes, in the record by which it was started (fw/main/guard.c). */
+const onTrial = (f, p) => { const r = ours(p) && own(f, p.slot); return !!r && (r.state < 2 || (r.state > 4 && release(p.version) > 1002 && active(f)?.slot === p.slot)); };
+/** A version on trial: does it keep itself? Older ones ask nothing of the installer. 1.4 needs its note, and everything at least as new as that says. */
+export function keeps(f, p, mac = MAC) {
+  if (p.version.includes(DEAD)) return false; if (release(p.version) < 1004) return true; const n = noteOf(f, p.slot, mac), now = settingsOf(f); if (!n) return false;
+  if (n.kind === 1) return now?.gen >= n.gen && (now.photos === 1 || listOf(f) > 0);
+  return listOf(f) >= n.records && n.records > 0 && (now?.gen >= n.gen || witnessed(f, n));
+}
+/** Nothing has been saved since the update from an older format: the sector with the old values is still what the note says. */
+const witnessed = (f, n) => n.witness !== 255 && crc32(sector(f, n.witness)) === n.sum && !sector(f, n.witness).every(v => v === 0xFF) && sector(f, n.witness).readUInt32LE(0) !== 0x54534150;
+/** It goes back (esp_ota_mark_app_invalid_rollback_and_reboot): the record in use is INVALID then, if the other one names a complete program. If not, the loader decides at the next start. */
+export function give_up(flash) { const f = flash.b, r = active(f), o = r && look(f, 1 - r.s); if (o && o.sum && !o.bad && sound(flash, SLOTS[o.slot], SLOT_SIZE)) mark(f, r.s, 3); }
+/** What becomes of a program that was just started (guard.c)? One of ours that is sound works as soon as its record calls it valid, and it reads that back. On trial it gives up if it does not find what it needs, or
+ *  the record does not take it (gave). And without a record that can ever say it, it cannot know that it may stay: it restarts itself until it is in its safe mode, and there it only talks (safe). */
+function goesOn(flash, p, mac) {
+  const f = flash.b; if (!ours(p) || !p.works) return; const trial = onTrial(f, p); if (trial && keeps(f, p, mac)) p.confirm(); if (own(f, p.slot)?.state === 2) return; p.works = false; if (trial) { p.gave = true; give_up(flash); } else p.safe = true;
+}
+/** The frame starts, and runs until something stays: like outcome(), but for good. What a program of ours does as soon as it is confirmed is done: its settings in its own format, its first list. -> the program that works, or the one that is in its safe mode; or null */
+export function run(flash, mac = MAC) {
+  const f = flash.b;
+  for (let i = 0; i < 5; i++) {
+    const p = start(flash); if (!p) return null; const trial = onTrial(f, p), n = trial && noteOf(f, p.slot, mac); goesOn(flash, p, mac); if (p.safe) return p; if (!p.works) { if (ours(p)) continue; return null; } if (!ours(p)) return p;
+    if (release(p.version) >= 1004 && trial) {
+      const now = witnessed(f, n) ? { gen: 1, photos: 2, settings: n.settings } : settingsOf(f); if (now.photos === 1) { writeList(f, 1); now.photos = 2; now.gen++; }
+      for (let i = 0; i < 3; i++) settingsRecord(now.gen, now.photos, now.settings).copy(f, CFG + i * S);
+    } else if (trial && !listOf(f)) { writeList(f, 1); oldRecord(1, USUAL, p).copy(f, CFG); f.fill(0xFF, CFG + S, CFG + 3 * S); }
+    return p;
+  }
+  return null;
+}
+/** What the program that stays says about itself over USB, as hold() (approach.js) hands it on; undefined: nothing. Does not start anything. */
+export function says(flash, mac = MAC) {
+  const f = flash.b, p = outcome(flash, mac).at(-1); if (!p || !ours(p) || !(p.works || p.safe)) return undefined; const v = release(p.version), now = v >= 1004 ? settingsOf(f) : oldSettingsOf(f, p.version), records = listOf(f), o = SLOTS[1 - p.slot], name = f[o] === 0xE9 ? f.toString('latin1', o + 80, o + 112).replace(/\0[^]*$/, '') : '';
+  return { mac, slot: p.slot, build: buildOf(f, p.slot), version: p.version, release: v, confirmed: own(f, p.slot)?.state === 2, safe: !!p.safe, records, photos: 0, erasing: 0, settings: now?.settings ?? null, settings_gen: now?.gen ?? 0, store: records ? 'ok' : 'error', lost: !records,
+    other: { picpak_family: 'shoebox', PicPak: 'original' }[name] || (f.subarray(o, o + S).every(x => x === 0xFF) ? 'none' : 'unknown'), info: { fw: p.version }, until: Infinity };
+}

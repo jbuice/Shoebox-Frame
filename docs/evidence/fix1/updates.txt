@@ -2,7 +2,7 @@
 build 820d6a5f9 in ota_1 update confirmed reset by usb store ok photos 3 interval 14400 name Update test crashes 0
 ## 1. An update cut off by a hard reset at four moments: each time the version that was running starts again, and USB and loader are reachable
 $ ppflash.mjs update --cut 0x50000:erase
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
   RESET while 0x50000 is written (erase), 5.3 s
 rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
 I (69) boot: Loaded app from partition at offset 0x1d0000
@@ -16,7 +16,7 @@ exit 0
 build 820d6a5f9 in ota_1 update confirmed reset by usb store ok photos 3 interval 14400 name Update test crashes 0
 photos and order as before, byte for byte
 $ ppflash.mjs update --cut 0x50000:0.5
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
   RESET while 0x50000 is written (0.5), 8.1 s
 rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
 I (69) boot: Loaded app from partition at offset 0x1d0000
@@ -30,7 +30,7 @@ exit 0
 build 820d6a5f9 in ota_1 update confirmed reset by usb store ok photos 3 interval 14400 name Update test crashes 0
 photos and order as before, byte for byte
 $ ppflash.mjs update --cut 0x50000:0.9
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
   RESET while 0x50000 is written (0.9), 9.4 s
 rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
 I (69) boot: Loaded app from partition at offset 0x1d0000
@@ -44,7 +44,7 @@ exit 0
 build 820d6a5f9 in ota_1 update confirmed reset by usb store ok photos 3 interval 14400 name Update test crashes 0
 photos and order as before, byte for byte
 $ ppflash.mjs update --cut 0x49000:erase
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
   RESET while 0x49000 is written (erase), 10.6 s
 rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
 invalid header: 0xffffff7f
@@ -63,7 +63,7 @@ build 820d6a5f9 in ota_1 update confirmed reset by usb store ok photos 3 interva
 photos and order as before, byte for byte
 ## 2. An update to a version that crashes before it has confirmed itself
 $ ppflash.mjs update --app fw/build-bad/picpak_family.bin --stay
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
 update done, 1.1.0-bench2 bac5b9636, 9.0 s
 exit 0
 $ ppflash.mjs bootlog 4
@@ -90,7 +90,7 @@ build 820d6a5f9 in ota_1 update confirmed reset by usb store ok photos 3 interva
 photos and order as before, byte for byte
 ## 3. A complete update
 $ ppflash.mjs update --stay
-MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
 update done, 1.1.0 820d6a5f9, 10.6 s
 exit 0
 $ ppflash.mjs bootlog 3

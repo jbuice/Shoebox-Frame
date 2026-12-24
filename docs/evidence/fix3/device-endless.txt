@@ -1,5 +1,5 @@
    0.0 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 05:43 UTC
-   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0-bench1, build f04c7196d, runs from ota_1, BENCH PROGRAM
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.3.0-bench1, build f04c7196d, runs from ota_1, BENCH PROGRAM
    0.0 that is fw/build-bench/picpak_family.bin, SHA-256 51260fd9e0e80be843931e9ef79afcd127aaa04e861df07dc7b3098fdc995656
    0.0 == endless
    0.0 ok   MAC is the test unit

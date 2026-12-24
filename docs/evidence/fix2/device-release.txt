@@ -1,5 +1,5 @@
    0.0 commit 05549c4, tests/device.py a80bd52fe276 2026-12-23 07:56 UTC
-   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.2.0, build e48b8290e, runs from ota_0
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.2.0, build e48b8290e, runs from ota_0
    0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c
    0.0 == release
    0.0 ok   MAC is the test unit

@@ -1,8 +1,8 @@
    0.0 ok   our software c0366d453 runs from ota_0
    0.0 commit 5cd8b7e, tests/device.py 65ec131acfb7 2026-12-23 23:55 UTC
-   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0, build c0366d453, runs from ota_0
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.3.0, build c0366d453, runs from ota_0
    0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 967eaaa7b0dd6895f7b61ccd937ec06899ea94bfe596b15c8926c864362fe7e7
-   0.1 backup 1d7ce7183e6ad035818965ecf621c9afa3a560d9a42b445e93379586940aaeb2
+   0.1 backup 1d7ce718...
    0.1 ok   our software c0366d453 runs from ota_0
    0.1 ok   no photos on the frame that could be lost
    6.6 $ ppflash.mjs update --app fw/build-bad/picpak_family.bin
@@ -10,7 +10,7 @@
           written, checked and selected: 1.3.0-bench2 7d7235476 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info,
   21.8 ok   photos of this test in the photo area, a program that crashes at once in the other half; build c0366d453 runs from ota_0
   21.8 ---- going back, cut off in the photo area, then while a program is written, then when that program is let in
-  21.8 $ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x400000:0.5
+  21.8 $ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x400000:0.5
             RESET while 0x400000 is written (0.5), 35.1 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (71) boot: Loaded app from partition at offset 0x50000
@@ -22,7 +22,7 @@
           E (328) store: photo memory cannot be read (-7): nothing will be changed
           USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":0,"kind":"record","seq":9,"state":2,"slot":0}]}
   59.1 ok   cut at 0x400000:0.5: our software still starts, USB and loader reachable
-  59.1 $ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:0.5
+  59.1 $ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:0.5
             RESET while 0x1d0000 is written (0.5), 88.9 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (71) boot: Loaded app from partition at offset 0x50000
@@ -34,7 +34,7 @@
           E (328) store: photo memory cannot be read (-7): nothing will be changed
           USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":0,"kind":"record","seq":9,"state":2,"slot":0}]}
  150.3 ok   cut at 0x1d0000:0.5: our software still starts, USB and loader reachable
- 150.3 $ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:start
+ 150.3 $ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:start
             RESET while 0x1d0000 is written (start), 84.0 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (73) boot: Loaded app from partition at offset 0x50000
@@ -47,14 +47,14 @@
           USB and loader reachable: {"kind":"ours","layout":"stock","records":[{"sector":1,"kind":"record","seq":10,"state":2,"slot":1},{"sector":0,"kind":"record","seq":9,"state":
  236.5 ok   cut at 0x1d0000:start: our software still starts, USB and loader reachable
  236.5 ---- to the end
- 236.5 $ ppflash.mjs restore-stock backups/AABBCCDDEEFF/stock_backup_1.bin --stay
+ 236.5 $ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --stay
           written and compared: the memory is the same as the copy, byte for byte
- 421.3 $ ppflash.mjs compare backups/AABBCCDDEEFF/stock_backup_1.bin --stay
+ 421.3 $ ppflash.mjs compare backups/90649Bxxxxxx/stock_backup_1.bin --stay
           IDENTICAL, all 16 MiB 56.4 s
  477.8 ok   the whole memory is the backup
  477.8 ---- first installation of a program that crashes at once
  477.8 $ ppflash.mjs info --stay
- 478.5 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --app fw/build-bad/picpak_family.bin --stay
+ 478.5 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --app fw/build-bad/picpak_family.bin --stay
           written, checked and selected: 1.3.0-bench2 7d7235476 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info,
  546.2 $ ppflash.mjs bootlog 3
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
@@ -72,7 +72,7 @@
           USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"kind":"record","seq":3,"state":2,"slot":0}]}
  570.6 ok   one try, then the loader started the original software by itself
  570.6 ---- first installation cut off
- 570.6 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:erase
+ 570.6 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:erase
             RESET while 0x1d0000 is written (erase), 31.7 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (276) boot: Loaded app from partition at offset 0x50000
@@ -82,7 +82,7 @@
           USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"kind":"record","seq":3,"state":2,"slot":0}]}
  604.6 ok   cut at 0x1d0000:erase: USB and loader reachable
  604.6 ok   the original software started
- 604.6 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:0.5
+ 604.6 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:0.5
             RESET while 0x1d0000 is written (0.5), 14.8 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (267) boot: Loaded app from partition at offset 0x50000
@@ -92,7 +92,7 @@
           USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"kind":"record","seq":3,"state":2,"slot":0}]}
  621.8 ok   cut at 0x1d0000:0.5: USB and loader reachable
  621.8 ok   the original software started
- 621.8 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:0.9
+ 621.8 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:0.9
             RESET while 0x1d0000 is written (0.9), 16.0 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (268) boot: Loaded app from partition at offset 0x50000
@@ -102,7 +102,7 @@
           USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"kind":"record","seq":3,"state":2,"slot":0}]}
  640.1 ok   cut at 0x1d0000:0.9: USB and loader reachable
  640.1 ok   the original software started
- 640.1 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x4a000:erase
+ 640.1 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x4a000:erase
             RESET while 0x4a000 is written (erase), 17.4 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (272) boot: Loaded app from partition at offset 0x50000
@@ -112,7 +112,7 @@
           USB and loader reachable: {"kind":"stock","layout":"stock","records":[{"sector":0,"kind":"record","seq":3,"state":2,"slot":0}]}
  659.8 ok   cut at 0x4a000:erase: USB and loader reachable
  659.8 ok   the original software started
- 659.8 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin --cut 0x1d0000:start
+ 659.8 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:start
             RESET while 0x1d0000 is written (start), 12.2 s
           rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
           I (306) boot: Loaded app from partition at offset 0x50000
@@ -123,7 +123,7 @@
  674.3 ok   cut at 0x1d0000:start: USB and loader reachable
  674.3 ok   the original software started
  674.3 ---- the real installation
- 674.3 $ ppflash.mjs install backups/AABBCCDDEEFF/stock_backup_1.bin
+ 674.3 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin
           written, checked and selected: 1.3.0 c0366d453 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or boo
  712.7 ok   build c0366d453 runs from ota_1, confirmed
  712.7 $ ppflash.mjs read 0x50000 0x180000 ../../../picpak-0h7xx874/x50000
