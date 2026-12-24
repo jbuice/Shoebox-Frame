@@ -1316,7 +1316,9 @@ static void overlap(void)
 
 // ---- silent: one sector says nothing, or nonsense, for a whole start or for up to three wake-ups after it, and then it is as before. Meanwhile the power fails, some accesses go wrong anywhere, and
 // the owner chooses something. That must never cost the settings: when it is over they are there, at once. (Nothing is damaged from outside, and it is one sector at a time. Then there is no excuse)
-// First each case with one more thing that goes wrong, at every access; then random ones, with writing that fails one time in five, as in the lives of board/test_observer.c ----
+// First each case with one more thing that goes wrong, at every access; then random ones, with writing that fails one time in five, as in the lives of board/test_observer.c. Only there two power
+// failures can come together that leave something behind: each in the last moment of writing a copy, so that both copies have a cell between 0 and 1. Then two places are damaged at the same time (DESIGN.md,
+// section 10), and as long as both cells read wrong nobody knows the settings. Exactly that is allowed, and counted: with the cells as they should be the settings have to be there ----
 static const struct { int what, how; } MUTE[] = { { READS, 0 }, { READS, 1 }, { READS, 2 }, { READS, 4 }, { READS, 6 }, { 7, 0 }, { 7, 1 } };
 static const uint32_t LEFT[][3] = { { 5, 5, 5 }, { 6, 5, 5 }, { 5, 6, 5 }, { 5, 5, 6 }, { 6, 6, 5 }, { 6, 5, 6 }, { 5, 6, 6 } };         // as savings leave it that are done, or were cut off
 static int mute = -1;                              // this sector is silent now
@@ -1358,12 +1360,25 @@ static void earlier(int s, bool same_one)
     calm();
     if (same_one && !lives(WAKES, 40)) broken("it ends");
 }
-static void is_over(const char *text)
+static long undecided;                             // so many times that was the reason
+static bool two_between(void)
 {
+    unsigned places = 0;
+    for (int i = 0; i < weaks; i++) if (weak[i].bit < 164 * 8 && good(chip[weak[i].s])) places |= 1u << weak[i].s;
+    return places & (places - 1);
+}
+static void is_over(const char *text, bool twice)  // twice: more than one power failure
+{
+    int known = 0;
     calm(); mute = -1;
-    for (mood = 0; mood < 2; mood++) if (!start(POWER_ON) || !settings_loaded()) broken("%s, and nobody knows the settings", text);
+    for (mood = 0; mood < 2; mood++) {             // all such cells say 0, then all say 1
+        if (!start(POWER_ON) || (!settings_loaded() && !(twice && two_between()))) broken("%s, and nobody knows the settings", text);
+        known += settings_loaded();
+    }
     mood = 0;
-    if (!start(RESTARTS) || sound() < 3) broken("%s, and there are not three copies", text);
+    if (!known) broken("%s, and nobody knows the settings, whatever the cells between 0 and 1 say", text);
+    if (known < 2) undecided++;
+    if (!start(RESTARTS) || (sound() < 3 && known == 2)) broken("%s, and there are not three copies", text);
 }
 static void silent(void)
 {
@@ -1388,7 +1403,7 @@ static void silent(void)
                 if (!done) { calm(); break; }      // (the next start is one after a power cut)
             }
             if (n > most) most = n;
-            is_over("a sector was silent for a while, and one more thing went wrong");
+            is_over("a sector was silent for a while, and one more thing went wrong", false);
             frames++;
         }
     }
@@ -1423,10 +1438,11 @@ static void silent_lives(void)
             cuts += !done;
             for (int s = 0; s < 3; s++) ill[s] = s != mute && good(chip[s]) ? 0 : how == WAKES ? ill[s] + 1 : 1;
             how = !done ? POWER_ON : rand() % 5 ? WAKES : RESTARTS;
-            if (mute >= 0 && !--naps_left) { mute = -1; if (rand() % 2) { is_over("a sector was silent for a while"); how = WAKES; } }
+            if (mute >= 0 && !--naps_left) { mute = -1; if (rand() % 2) { is_over("a sector was silent for a while", true); how = WAKES; } }
         }
-        is_over("in the end everything works again");
+        is_over("in the end everything works again", true);
     }
+    printf("%ld times nobody knew them, because two places had a cell between 0 and 1\n", undecided);
     printf("%d lives, %ld starts, %ld power cuts, %ld times a sector was silent; after %ld starts there were newer settings, after %ld the same, and after %ld nobody knew them for the moment\n", many, starts, cuts, times, saved, refused, unknown);
 }
 
