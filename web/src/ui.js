@@ -200,7 +200,7 @@ async function find(c, x, there) {
 }
 async function sendAll(c, list) {
   const mac = frame.mac, name = who(), bar = $('#send-progress'), step = t => { $('#send-text').textContent = t; }, still = () => { if (!c || frame.client !== c) throw new Gone(); };
-  const came = new Set(), there = [], rest = [], sent = []; let had = 0, renamed = false, unclear = false, first = $('#show-new').checked, drawn = false, error = null; run++;      // the marks are ours until the end
+  const came = new Set(), there = [], rest = [], sent = []; let had = 0, renamed = false, unclear = false, unheard = false, first = $('#show-new').checked, drawn = false, error = null; run++;      // the marks are ours until the end
   const stored = x => { if (frame.mac !== mac) return; there.push(x); frame.sentTo = name; setState(x.p, 'sent'); };      // only for the frame that has answered: another one may be connected by now
   const show = async id => { if (first) try { first = false; await c.show(id); drawn = true; } catch (e) { if (!(e instanceof FrameRefused)) throw e; error = new Error('The frame has not confirmed that it shows the new photo. Open "On the frame" and click "Show now".'); } };
   try {
@@ -223,17 +223,18 @@ async function sendAll(c, list) {
       still(); if (!queue.includes(p) || p.frame !== picture) continue; if (there.some(y => same(x, y))) { stored(x); had++; continue; }
       tickets.keep(mac, t); step(`Sending photo ${k + 1} of ${rest.length} to ${name}…`); setState(p, 'sending');
       try { id = await c.upload(picture, { title: p.name, taken: p.taken, turns, ticket: t }, f => { bar.value = (k + f) / rest.length; }); tickets.drop(mac, t); if (frame.mac === mac) pictures.set(id, { crc, from: c, frame: picture }); stored(x); sent.push(x); } catch (e) {
-        if (!t.sent) tickets.drop(mac, t); unclear = t.sent && e instanceof FrameRefused && e.status === S.STORE; setState(p, 'failed', t.sent ? 'No clear answer yet. Click "Send" again: if it has arrived, it is not stored twice.' : undefined); throw e;
+        if (!t.sent) tickets.drop(mac, t); unheard = t.sent; unclear = t.sent && e instanceof FrameRefused && e.status === S.STORE; setState(p, 'failed', t.sent ? 'No clear answer yet. Click "Send" again: if it has arrived, it is not stored twice.' : undefined); throw e;
       }
       still(); await show(id);
     }
   } catch (e) { console.warn(e); error = e; if (frame.client === c) doubt(); }
   // What is said at the end includes how the frame is now, and what is on it: a success is none if it has something to complain about, or does not list what it has just stored.
   if (c && frame.client === c) try { await look(c, true); } catch (e) { error ??= e; }
-  const were = (n, what) => `${plural(n, 'photo')} ${n === 1 ? 'was' : 'were'} ${what}.`, asks = works(frame.info) && (unclear || list.some(x => x.p.state === 'unknown')), ok = sent.filter(x => x.p.state === 'sent').length;
-  if (there.some(x => x.p.state === 'ready')) error ??= new Error('The frame does not list all of them. What is not marked as sent here has to be sent again.');
-  const good = [ok && (complaints().length ? were(ok, 'sent') : `${plural(ok, 'photo')} sent and checked.`), had && were(had, 'on the frame already'), renamed && 'The title there stays as it was: to change it, delete the photo on the frame and send it again.', drawn && 'The frame needs about 20 seconds to draw the new photo.'];
-  const link = error && offline(error) ? plain(error) : '', bad = [asks && UNSURE, error && !link && !(asks && unclear) && plain(error)].filter(Boolean); notice([...good, ...bad].filter(Boolean).join(' ') || (link ? '' : 'Nothing was sent.'), bad.length > 0, { link });
+  const were = (n, what) => `${plural(n, 'photo')} ${n === 1 ? 'was' : 'were'} ${what}`, state = (l, what) => l.filter(x => x.p.state === what).length, ok = state(sent, 'sent'), lost = state(there, 'unknown'), asks = works(frame.info) && (unclear || state(list, 'unknown') > lost);
+  if (state(there, 'ready')) error ??= new Error('The frame does not list all of them. What is not marked as sent here has to be sent again.');
+  const good = [ok && (complaints().length ? were(ok, 'sent.') : `${plural(ok, 'photo')} sent and checked.`), had && were(had, 'on the frame already.'), renamed && 'The title there stays as it was: to change it, delete the photo on the frame and send it again.', drawn && ok + had && 'The frame needs about 20 seconds to draw the new photo.'].filter(Boolean);
+  const link = error && offline(error) ? plain(error) : '', bad = [lost && were(lost, `stored, but the frame cannot say now whether ${lost === 1 ? 'it is' : 'they are'} still there.`), asks && UNSURE, error && !link && !(asks && unclear) && plain(error)].filter(Boolean);
+  if (!good.length && !bad.length && !unheard) bad.push('Nothing was sent.'); notice([...good, ...bad].join(' '), bad.length > 0, { link });
 }
 addEventListener('beforeunload', e => { if ((sending && frame.client) || flashing || tickets.loose) e.preventDefault(); });
 
@@ -466,11 +467,12 @@ function card(p, i) {
   e.ondrop = x => { const from = x.dataTransfer.getData('text/x-photo'); if (from !== '') { x.preventDefault(); move(+from, 0, p.id); } };
   return p.card = e;
 }
-/** The photo `id` some places on, or to the place of the photo `onto`. By their numbers: the page may still show an order that is over. */
-const move = guard(async (id, by, onto = id) => {
-  const c = frame.client, now = [...photos], at = n => now.findIndex(p => p.id === n), from = at(id), to = at(onto) + by; if (!c || from < 0 || to < 0 || to >= now.length || from === to) return;
+/** The photo `id` some places on, or to the place of the photo `onto`. By their numbers: the page may still show an order that is over. Here every click counts: one that comes
+ *  before the last one has ended is done after it, if it is still the same connection. */
+let moves = Promise.resolve(); const moveOne = guard(async (c, id, by, onto) => {
+  if (!c || frame.client !== c) return; const now = [...photos], at = n => now.findIndex(p => p.id === n), from = at(id), to = at(onto) + by; if (from < 0 || to < 0 || to >= now.length || from === to) return;
   now.splice(to, 0, ...now.splice(from, 1)); await change(c, 'the new order', () => c.reorder(now.map(p => p.id)));
-});
+}), move = (id, by, onto = id) => { const c = frame.client; moves = moves.then(() => moveOne(c, id, by, onto)); };
 $('#show-next').onclick = guard(async () => { const c = live(); await change(c, 'that it shows the next photo', () => c.showNext()); });
 $('#clear').onclick = guard(async () => {
   const c = frame.client, i = await sure(c), q = everything(i, who()); if (!await askFor(() => frame.client === c && c, q.title, q.text, q.yes)) return;
