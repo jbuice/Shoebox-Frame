@@ -53,3 +53,17 @@ restructure, with migration from 1.2/1.3 kept and tested. Say in the report whic
 4. docs/FIX4_REPORT.md first section: one line per finding - FIXED / REJECTED (why) - change - regression test -
    evidence. Update REPORT.md (claims = evidence only), PROGRESS.md, NEEDS_JT.md. Small git commits. Bump firmware
    to 1.4.0. Do not restyle the page (a design round comes later). Reply with a 6-line summary when done.
+
+## AMENDMENT (J.T., 2026-12-24 ~14:30 UTC) - supersedes "owner-only page" above
+"This firmware needs to be easily installable for anyone. I am making the project public on GitHub."
+So the split stays, but the second page is NOT owner-only: it is a public **installer page** (web/install.html) that
+any PICPAK owner, non-technical, on Windows + Chrome or Edge, can use to: 1) save and verify a full copy of their
+frame's original software (required, explained in plain words, with where to keep it), 2) install Shoebox, 3) update
+it, 4) go back to the original from their own saved copy. Design it as a step-by-step wizard with one action per
+screen, plain words, big buttons, clear "do not unplug" moments, and a recovery path for every failure (button
+press, cable, wrong frame, closed tab). All the safety gates stay. The photo page (web/picpak.html) has no install,
+restore or factory-image path; it links to the installer when a frame is not running Shoebox.
+Also: docs/INSTALL.md for strangers (what you need, step by step, how to undo, known limits), README install section
+pointing at a GitHub Release with both HTML files attached and at GitHub Pages if enabled, and a release checklist.
+Never put anyone's backup or frame-specific data in the repository. Astra's review judges this page as the main
+safety surface: a stranger with one frame and no help must not be able to brick it or lose the original.
