@@ -74,7 +74,7 @@ static void deleted(int part)
 
 // The first installation, and a computer is there from the beginning. The photo memory holds bytes of the original software, or whole photos of ours that are in no list any more. In the first seconds the
 // power fails or the frame is reset, at any moment; or the flash does not say what it holds, or takes nothing. The frame goes back to the software before, or it begins with an empty list, and it never says
-// that photos are lost. It takes one only when that will hold
+// that photos are lost. It takes one only when that will hold. But it does take one, also when one place of the settings is broken: then the frame would not write down by itself that there are photos now
 static void first_visit(void)
 {
     if (W->step >= 1000) { uint32_t id[404]; int no[404]; pause_us(3 * SEC); EXPECT(list(id, no) == 1 && no[0] == 1, "one photo was sent, another list is there after a reset"); W->step = 2000; return; }
@@ -87,18 +87,21 @@ static void first_visit(void)
 }
 static void first(int part)
 {
-    static const char *const WHAT[] = { "the power fails at 160 moments", "it is reset at 160 moments", "the flash reads as blank, as noise, not at all, or takes nothing, in 48 ways" };
+    static const char *const WHAT[] = { "the power fails at 160 moments", "it is reset at 160 moments", "the flash reads as blank, as noise, not at all, or takes nothing, in 48 ways", "one place of the settings is broken for good, in 6 ways" };
     int back = 0; begin(3, "interval=0"); run(ALONE + 60 * SEC); sound(); world_keep(12);
-    for (int k = 0; k < (part < 2 ? 160 : 48); k++) {
+    for (int k = 0; k < (part < 2 ? 160 : part == 2 ? 48 : 6); k++) {
         world_back(); memset(W->flash + PHOTOS_OFFSET, 0xFF, 0x10000); install_first(); W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; W->step = 0; const uint64_t t = W->now;
         if (k % 2) for (int i = 0; i < 0x10000 + 12 * 0x8000; i++) W->flash[PHOTOS_OFFSET + i] = (uint8_t)(i * 2654435761u >> 24);
         plug(t, t + 100 * SEC, COMPUTER); computer = first_visit;
         if (part < 2) { W->strike[0].at = t + 300000 + (uint64_t)k * 15000; W->strike[0].end = part ? END_RESET : END_CUT; W->strikes = 1; }
+        else if (part == 3 && k / 3) { W->worn = CFG_OFFSET / 4096 + k % 3; W->worn_from = t; }
+        else if (part == 3) world_lie(t, t + DAY, CFG_OFFSET + k % 3 * 4096, 4096, LIE_DEAD);
         else world_lie(t, k / 24 ? t + 6 * SEC : t + 100 * SEC, k / 12 % 2 ? CFG_OFFSET : PHOTOS_OFFSET, k / 12 % 2 ? CFG_SIZE : 0x10000 + 12 * 0x8000, k % 12 / 3 + 1), W->lie[0].after = k % 3 * 40;
         if (part == 0) press(W->strike[0].at + 3 * SEC, 200000);
         run(t + 90 * SEC); sound(); if (W->ota != ESP_OTA_IMG_VALID) { back++; continue; }
-        EXPECT(W->step == 2000 || (part == 2 && k < 24), "the frame did not answer (case %d, step %d)", k, W->step);
+        EXPECT(W->step == 2000 || (part == 2 && k < 24), "the frame has not taken a photo (case %d, step %d)", k, W->step);
     }
+    EXPECT(part < 3 || !back, "one place of the settings is broken, and it goes back");
     SAID("  a first installation; %s: it goes back %d times, else it begins with an empty list\n", WHAT[part], back);
 }
 
@@ -550,7 +553,7 @@ static void unrecorded(int part)
 }
 
 static const story_t STORY[] = {
-    FAILS(deleted, 4, "but it was deleted"), TOLD(first, 3), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
+    FAILS(deleted, 4, "but it was deleted"), TOLD(first, 4), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
     FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"), FAILS(just_ended, 9, "came again before all others"),
     FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 3, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

@@ -185,6 +185,7 @@ static bool may_change(void)
 static bool may_take_photos(void)
 {
     if (settings_photos() == PHOTOS_IN_USE) return true;
+    settings_photos_wanted();                    // somebody is waiting. main.c asks for it again within seconds
     fail(RSP_STATE, settings_loaded() ? "still starting, try again in a few seconds" : "the settings cannot be read, so no photo is taken now");
     return false;
 }
