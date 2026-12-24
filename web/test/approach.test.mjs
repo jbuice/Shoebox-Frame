@@ -112,6 +112,9 @@ all('no frame is restarted in the middle of a job, and none stays in its loader 
   'it does not take what is written to it: then it is off, the log says so, and the job goes on': async () => {
     for (const takes of [(at, v) => (at === 0x60008094 ? v & 0xFFFF : v), (at, v) => (v ? v ^ 1 << 12 : v)]) { const x = ours('1.4.0'), log = [], y = new Flasher(x.port, B, l => log.push(l)); x.f.dog.takes = takes; await y.open({ running: await held(x.port) }); assert.ok(log.some(l => /watchdog of the chip could not be set. It is off/.test(l))); assert.equal(x.f.dog.seconds, 0); await y.update(); await y.finish(); assert.equal(x.f.app.info.fw, '1.4.1'); }
   },
+  'a short limit, as the bench sets it: a job that never pauses is in time, too': async () => {
+    const f = new SimFrame(MAC, IMAGE), port = new SimPort(f), y = new Flasher(port, A); y.limit = 2; await y.open({ still: true }); port.pace = () => 60; for (const end = Date.now() + 4000; Date.now() < end;) await y.sum(0, 0x8000); assert.deepEqual([f.loader, f.bitten], [true, 0]); await y.finish();
+  },
   'on another device it is left alone': async () => { for (const [chip, change] of [['s2', b => b], ['c3', b => { b[0x8010] ^= 1; return b; }]]) { const f = new SimFrame(MAC, IMAGE, { chip }), was = [f.dog.set, f.dog.time]; f.flash.b = change(Buffer.from(IMAGE)); const y = new Installer(new SimPort(f), A); await y.open({ still: true }).catch(() => {}); await y.finish(); assert.deepEqual([f.dog.set, f.dog.time, f.regWrites], [...was, chip === 'c3' ? 1 : 0]); } },
   'the timer never comes between a question and its answer': async () => {
     const f = new SimFrame(MAC, IMAGE), port = new SimPort(f), y = new Installer(port, A); let fed = 0, k = 0; const { feed } = f.dog; f.dog.feed = function () { fed++; feed.call(this); }; port.pace = () => (++k % 7 ? 0 : k % 5); y.pulse = 2; await y.open({ still: true });

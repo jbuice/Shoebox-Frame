@@ -143,7 +143,8 @@ export class Flasher {
       await this._dog([DOG.set, 0], [DOG.time, time], [DOG.feed, FEED], [DOG.set, ON]); on = await reg(DOG.set) === ON && await reg(DOG.time) === time; if (!on) await this._dog([DOG.set, 0]);
     } catch (e) { this.log(e.message); }
     this.log(on ? `If nobody asks it anything for ${this.limit} seconds, the frame starts by itself.` : 'The watchdog of the chip could not be set. It is off. Going on.'); if (!on) return;
-    this.fed = Date.now(); this.timer = setInterval(() => { if (this.waiting && !this.asks && !this.feeding) this.feeding = this._feed().catch(e => this.log(e.message)).finally(() => { this.feeding = null; }); }, Math.min(this.pulse, this.limit * 250)); this.timer.unref?.();
+    this.fed = Date.now(); this.pulse = Math.min(this.pulse, this.limit * 250);
+    this.timer = setInterval(() => { if (this.waiting && !this.asks && !this.feeding) this.feeding = this._feed().catch(e => this.log(e.message)).finally(() => { this.feeding = null; }); }, this.pulse); this.timer.unref?.();
   }
   /** Its registers have a lock of their own. */
   async _dog(...writes) { for (const [at, value] of [[DOG.lock, KEY], ...writes, [DOG.lock, 0]]) await this.loader.writeReg(at, value); }
