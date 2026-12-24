@@ -9,6 +9,7 @@
 #ifdef V12                                       // what 1.2.0 does not have. It never gets as far as using it
 #define COPIES 1                                 // of each record
 #define PICK_LATER ((pick_t)99)
+#define SHOWN_NOTICE 0xFFFFFFFBu
 #define SHOW_STUCK_MAX 3
 static st_err_t st_checkpoint(store_t *s) { return s->ready ? ST_OK : ST_ERR_CLOSED; }
 static void show_later(show_t *w, uint32_t now_ms, bool host) { (void)host; w->not_before = now_ms; }
@@ -46,14 +47,22 @@ static st_err_t start(int why)                   // as main.c does it. why: what
     show_settle(&w);
     return ST_OK;
 }
-static void store(uint32_t seed) { st_meta_t m = meta(seed); m.tx = (uint16_t)seed; assert(!st_add(&s, &m, frame(seed), NULL)); fl.used = true; }
+static void store(uint32_t seed)
+{
+    st_meta_t m = meta(seed);
+    m.tx = (uint16_t)seed;
+    assert(!st_add(&s, &m, frame(seed), NULL));
+#ifdef V12
+    fl.used = true;                              // since version 1.4 the store does not have to be told that: finding no list never means that there is none
+#endif
+}
 static void stock(int n)                         // n photos have been stored, and the frame is started again
 {
     heal();
     memset(mem, 0xFF, SIZE);
     memset(erases, 0, sizeof erases);
     fl = FL;
-    assert(!start(POWER_CUT));
+    assert(!sim_first(&s) && !start(POWER_CUT));
     for (int i = 1; i <= n; i++) store((uint32_t)i);
     assert(!start(POWER_CUT) && s.count == n);
 }
@@ -79,6 +88,11 @@ static uint32_t draw(void)                       // and draws it. 0 = nothing
     return picked;
 }
 static uint32_t next(bool button) { show_next(&w, button); return draw(); }
+static uint32_t next_photo(bool button)          // the page that says that it cannot be read may come before it, once
+{
+    uint32_t id = next(button);
+    return id == SHOWN_NOTICE ? draw() : id;
+}
 
 // ---- damages ----
 enum { FIRST_BIT, BIT, LAST_BIT, BEGINNING, ZEROS, BLANK, DAMAGES };
@@ -220,7 +234,7 @@ static void turn(bool mixed, bool button)
         assert(!st_set_shuffle(&s, mixed));
         uint32_t a = draw(), b = next(button), c = 6 - a - b;
         misread(kind & 1 ? header((int)c - 1) + 20 : ST_INDEX_BYTES + (c - 1) * ST_SLOT_BYTES + 777, kind & 2, bad);
-        uint32_t then = next(button);
+        uint32_t then = next_photo(button);
         must(then == c, "%u, %u, then photo %u is read wrong %d times: %u comes again before it", a, b, c, bad, then);
         uint32_t after = next(button);
         must(after == a || after == b, "after the round %u, %u, %u comes %u", a, b, c, after);
@@ -269,15 +283,14 @@ static void progress(void)
             must(blank > before || !st_has_work(&s), "%d photos deleted, eight steps of erasing in each waking period: still %d places erased after period %d, the first one %u times", SLOTS, blank, periods, erases[ST_INDEX_SECTORS]);
             must(!noted || s.to_scrub < left || !st_has_work(&s), "still %d to erase", left);
         }
-        uint32_t most = 0, last = 0;             // the last sector of a place is erased once more if the frame fell asleep before it had written down that it is blank
+        uint32_t most = 0;                       // each place that has been erased is written down at once: 404 records, twice, in 16 sectors
         for (int i = 0; i < SIZE / ST_SECTOR; i++) {
             if (i < ST_INDEX_SECTORS) most = erases[i] > most ? erases[i] : most;
-            else if (i % 8 == 7 && erases[i] <= 2) last = erases[i] > last ? erases[i] : last;
             else must(erases[i] == 1, "sector %d has been erased %u times", i, erases[i]);
         }
-        must(blank == SLOTS && !s.to_scrub && periods < 80 && most < 20, "%d places blank, %u to erase, %d periods, %u erasures of an index sector", blank, s.to_scrub, periods, most);
-        printf("  %d deleted photos, eight steps in each waking period%s: all blank after %d periods, each sector erased once (the last one of a place at most %u times), those of the index at most %u times\n", SLOTS,
-               noted ? ", then written down" : "", periods, last, most);
+        must(blank == SLOTS && !s.to_scrub && periods < 80 && most < 60, "%d places blank, %u to erase, %d periods, %u erasures of an index sector", blank, s.to_scrub, periods, most);
+        printf("  %d deleted photos, eight steps in each waking period%s: all blank after %d periods, each sector erased once, those of the index at most %u times\n", SLOTS,
+               noted ? ", then written down" : "", periods, most);
     }
 }
 
