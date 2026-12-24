@@ -55,9 +55,11 @@ async function enter() {
   await port.open(); await port.close(); const expect = port.mac; if (!expect) throw new Error('REFUSED: the port does not say which frame this is.');
   try { return await f.open({ expect }); } catch (e) { if (e.code !== 'silent') throw e; }
   const link = new SerialLink(port); let running = null;
-  try { const c = await link.open(); if (await c.hello(still ? 700 : 3000).then(() => true, e => { if (e.code !== 'silent') throw e; })) running = await hold(c, { busy: () => now_and_then('waiting: the frame is busy') }); } finally { await link.close(); }
+  try {
+    const c = await link.open(), said = await c.hello(still ? 700 : 3000).catch(e => { if (e.code !== 'silent') throw e; }); if (said && said.mac !== expect) throw new Error(`REFUSED: ${said.mac} answered, not ${expect}.`);
+    if (said) running = await hold(c, { busy: () => now_and_then('waiting: the frame is busy') });
+  } finally { await link.close(); }
   if (!running && !still) throw new Stop('silent', 'The frame says nothing.', 'If it has the original software, or a program that does not work: look whether its picture stands still, then the same command with --still.');
-  if (running && running.mac !== expect) throw new Error(`REFUSED: ${running.mac} answered, not ${expect}.`);
   if (running && cmd !== 'info') say('running now:', JSON.stringify(brief(running))); return f.open(running ? { expect, running } : { expect, still });
 }
 const records = async g => otaSectors(await g.records()).map(r => ({ state: null, ...r })), brief = r => r && { slot: r.slot, build: r.build, confirmed: r.confirmed, safe: r.safe, version: r.version };
