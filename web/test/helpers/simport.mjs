@@ -32,7 +32,7 @@ class Frame extends SimFrame {
 /** mac: the frame that may be opened. */
 export class BridgePort extends SimPort {
   constructor() {
-    super(new Frame(process.env.SIM_MAC || MAC, readFileSync(file))); const f = this.frame; process.on('exit', () => { writeFileSync(file, f.flash.b); f.loader ? writeFileSync(file + '.held', JSON.stringify({ seconds: f.dog.seconds, ago: Date.now() - f.dog.fed })) : rmSync(file + '.held', { force: true }); });
+    super(new Frame(process.env.SIM_MAC || MAC, readFileSync(file))); const f = this.frame; process.on('exit', () => { const ago = Date.now() - f.dog.fed; writeFileSync(file, f.flash.b); f.loader ? writeFileSync(file + '.held', JSON.stringify({ seconds: f.dog.seconds, ago })) : rmSync(file + '.held', { force: true }); });
     if (process.env.SIM_BUSY && f.app) { f.app.holds = true; f.app.draw(7); setTimeout(() => f.app.finish(), +process.env.SIM_BUSY).unref(); }
     this.bridge = { call: async op => { if (op === 'cut') { f.cut(); this.tap?.(Buffer.from(f.log)); } }, stop() {} };
   }
