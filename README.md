@@ -97,24 +97,33 @@ battery level and the photo on the screen right now.
 ### Settings
 - **Name of this frame**
 - **Show the next photo by itself:** Off (only when I press the button), every hour, every 2 hours, every 4 hours,
-  every 6 hours, or **Daily at** a chosen time. The page shows when the next change will happen.
+  every 6 hours, or **Daily, at** a chosen time. The page shows when the next change will happen.
 - **Mix the photos (random order).** In order or mixed, every photo is shown once before any repeats.
 - **Show a small battery sign on the photo when the battery is low**
 - **Save settings**, **Show the info page on the frame**
-- **Upright photos:** which side of the frame is up when it stands on its short side
+- **Upright photos:** which side of the frame is up when it stands on its short side. If they stand on their heads,
+  choose the other side and send them again: the page offers to replace the old ones.
 
 ![Settings](docs/screenshots/08_settings.png)
 
 ### The installer page
-One step on each screen, in plain words, with one button that goes on.
+One step on each screen, in plain words, with one button that goes on. When something goes wrong it says what has
+happened, what became of your photos, and what to do next. [docs/INSTALL.md](docs/INSTALL.md) has all steps in the same words.
+
+| | |
+|---|---|
+| ![What you need](docs/screenshots/install_01_welcome.png)<br>What you need, and one button. | ![Connect your frame](docs/screenshots/install_02_held.png)<br>How to connect the frame. |
+| ![The copy](docs/screenshots/install_06_why.png)<br>First of all: what the copy of the original software is, and why it belongs in two places. | ![Do not unplug the frame](docs/screenshots/install_07_work.png)<br>While the page is at work. |
+| ![Ready](docs/screenshots/install_13_ready.png)<br>Only when the frame has said itself that all is well. | ![Something went wrong](docs/screenshots/install_51_trouble_back.png)<br>One of the screens for when something went wrong. |
 
 ## Versions
 - `v1.4.0`: fix round 4 after the fourth independent review, and an installer page of its own.
   - A deleted photo cannot come back any more, settings are kept in three copies of which two must agree, and what
     cannot be read is never taken for "empty" or "new": the frame says so and changes nothing.
   - A photo that cannot be read keeps the round open until it has been shown or you have deleted it.
-  - On battery every waking period ends after 12 minutes at the latest, by a watchdog in the chip that does not depend on
-    the program. When the cable is pulled out, nothing that was meant for a computer keeps the frame awake.
+  - On battery every waking period ends after 12 minutes at the latest, by a watchdog in the chip, even if the program
+    hangs. When the cable is pulled out, nothing that was meant for a computer keeps the frame awake. And a frame that was
+    left waiting in the middle of an update or an installation starts again by itself, after 12 minutes as well.
   - `install.html` is new: backup, installation, update, going back and rescue, one step at a time. The photo page can
     only update.
 - `v1.3.0`: fix round 3. Not to be installed: the fourth review found the mistakes that 1.4.0 answers.
