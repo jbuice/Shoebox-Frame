@@ -17,9 +17,10 @@ typedef struct {                       // one waking period: from a start to the
     uint8_t reason, end, draws;        // esp_reset_reason_t, END_*, refreshes begun
     bool button, by_button, host;      // armed the button; woke up by it; a computer was there
 } start_t;
-// A completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame. page: the colour of the bar at its top tells which one
+// A completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame. page: the colour of the bar at its top tells which one. wrong: so many of its bytes are not as
+// the computer has sent them
 enum { PAGE_INFO, PAGE_BLANK, PAGE_NOTICE, PAGE_WELCOME };
-typedef struct { uint64_t at; uint32_t photo; bool host; uint8_t page; } picture_t;
+typedef struct { uint64_t at; uint32_t photo; bool host; uint8_t page; uint16_t wrong; } picture_t;
 // What the flash says is not what it holds: only blank cells, something else each time, or an error. LIE_DEAD: nothing can be written or erased there either
 enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR, LIE_DEAD };
 typedef struct {
@@ -137,6 +138,7 @@ extern uint8_t answer[4300]; extern int answer_len;
 int ask(uint8_t type, const void *payload, int len);
 void pause_us(uint64_t us);
 bool connected(void);
+uint32_t picture(uint32_t number, uint8_t *to);     // the 30000 bytes of this photo; its checksum
 int upload(uint32_t number);           // photo with this number in its first bytes, title "photo <number>"; the status
 int upload_begin(uint32_t number), upload_data(uint32_t number);
 int upload_end(uint32_t number);       // only the end of it, once more: 0 = it is on the frame

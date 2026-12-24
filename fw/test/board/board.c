@@ -454,7 +454,9 @@ static void panel_until(uint64_t t)    // a refresh is over when its time has pa
     since = t;
     if (!W->panel.done || t < W->panel.done) return;
     W->panel.screen = W->panel.data; memcpy(W->panel.image, W->panel.sent, sizeof W->panel.image);
-    if (W->pics < 3000) W->pic[W->pics++] = (picture_t){ .at = W->panel.done, .photo = W->panel.data, .host = connected(), .page = W->panel.image[299 * 100] >> 6 };     // the bottom row comes first
+    int wrong = 0; static uint8_t sent[30000];
+    if ((W->panel.data & 0xFF000000u) == PHOTO_MARK) { picture(W->panel.data - PHOTO_MARK, sent); for (int i = 0; i < 30000; i++) wrong += sent[i] != W->panel.image[i]; }
+    if (W->pics < 3000) W->pic[W->pics++] = (picture_t){ .at = W->panel.done, .photo = W->panel.data, .host = connected(), .page = W->panel.image[299 * 100] >> 6, .wrong = (uint16_t)wrong };     // the bottom row comes first
     if (W->verbose) printf("%12.3f  == on the screen: %u\n", W->panel.done / 1e6, W->panel.data);
     W->panel.done = 0;
 }
@@ -628,7 +630,7 @@ int ask(uint8_t type, const void *payload, int len)
     for (uint64_t end = W->now + 12 * SEC; answer_status < 0 && W->now < end && connected();) wait_for(answer, W->now + 100000 < end ? W->now + 100000 : end);
     return answer_status;
 }
-static uint32_t picture(uint32_t number, uint8_t *p)         // the checksum
+uint32_t picture(uint32_t number, uint8_t *p)
 {
     uint32_t x = number;
     for (int i = 0; i < 30000; i++) { x = x * 1664525u + 1013904223u; p[i] = (uint8_t)(x >> 24); }
