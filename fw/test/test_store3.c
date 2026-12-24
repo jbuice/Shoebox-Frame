@@ -528,7 +528,7 @@ static void part_old(int version)
                 sim_erased = rand() % 101;
                 budget = i % 5 ? rand() % 66000 : rand() % 64;                                    // of all that it writes, or of the first erasing
                 st_err_t e = st_set_shuffle(&t, !t.shuffle);
-                assert(!e == !dead);
+                assert(!e == !dead || (!e && t.bad));                                             // done: the last thing is to erase the old list in a pair that is left out
                 budget = -1; dead = false;
                 twice++;
             }
