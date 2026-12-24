@@ -4,6 +4,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { at, check, log } from './common.mjs';
+import { SLOTS, SLOT_SIZE } from '../helpers/sim.mjs';
 import { A, B, Unit, begun, dead, fresh, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 260)}`);
@@ -205,6 +206,14 @@ T['back, used for a while, and installed once more: from then on only the new co
   has(s, /keep the copy all the same.*this page can repair it with this file/, 'what the copy is still good for'); check(!/need it again/.test(s.text), 'not for another installation'); await w.follow('bye'); f.pull(); f.press(); for (const [at, n] of [[0x700000, 0x40], [0x12000, 0x10]]) f.flash.b.fill(0x5A, at, at + n);      // it writes a picture and a setting of its own
   const now = Buffer.from(f.flash.b), all = w.files(), from = w.path.length; await w.reopens(); await w.follow('ready'); check(!w.path.slice(from).includes('need-copy') && w.files().length === 2 * all.length, 'a new copy is made, and nobody asks for the old one');
   await w.reopens(); w.picks.push(all[0]); s = await w.follow('need-copy', { other: { ...BACK, 'need-copy': 'Choose my copy' }, until: s => /not the right file/.test(s.title) }); check(s.text.includes(basename(nameOf(A, now), '.bin')), 'with the old one the page says how the new one is called'); await w.follow('restored', { other: BACK }); back(f, now);
+};
+T['Shoebox does not start any more, and the copy is lost: once more into its own half, and the original stays where it is'] = async open => {
+  const copy = stockImage(), its = f => f.flash.b.subarray(SLOTS[0], SLOTS[0] + SLOT_SIZE).equals(copy.subarray(SLOTS[0], SLOTS[0] + SLOT_SIZE)), lost = async more => { const f = withShoebox(copy, { image: copy, fw: '1.4.0 dead', photos: 0 }), w = await open([f], { copy, fast: 6, ...more }); check(its(f), 'the original is complete in the other half'); await w.follow('without', { other: OWNER }); return [w, f]; };
+  let [w, f] = await lost(); const s = await w.see(); has(s, /Without your copy nobody can bring everything back.*photos.*settings.*go away.*original software stays.*as a reserve.*goes back to it by itself.*go on looking/, 'what it means'); check(!f.touched, 'nothing was written so far');
+  let cut = false; w.event = async s => { if (cut || !/^Installing/.test(s.title)) return false; cut = true; await sleep(300); f.pull(); return true; };      // and the cable comes out in the middle
+  const r = await w.follow('ready'); has(r, /Your frame is ready.*1\.4\.0 is running.*Go on looking for your copy.*picpak-original-020000000001/, 'it works'); check(cut && its(f) && w.runs().startsWith('shoebox') && !w.path.includes('installed'), 'and the original is as it was: ' + w.path.join(', '));
+  [w, f] = await lost({ fw: { fw: '1.4.0 dead' } }); await w.follow('gave-up'); check(w.runs() === 'original' && its(f), 'the new one does not start either: the original runs');
+  [w, f] = await lost(); await w.click('Leave the frame as it is'); await w.follow('bye'); check(!f.touched, 'or it is left as it is');
 };
 T['a copy that cannot be found: refused, and why'] = async open => {
   const copy = stockImage();
