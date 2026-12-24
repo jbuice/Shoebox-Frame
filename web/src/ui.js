@@ -402,18 +402,18 @@ $('#connect').onclick = guard(connect);
 // By itself only a page that somebody looks at: behind another one it may be the installer that works with the frame.
 serial?.addEventListener('connect', async e => { await sleep(400); if (!flashing && !document.hidden) attach(e.target, { quiet: true }); });
 serial?.getPorts().then(p => { if (p.length === 1) attach(p[0], { quiet: true }); });
-/** What the gallery and the marks follow from. */
-const seen = i => [i.shown, i.photos, i.busy, i.pending, i.store, i.lost, i.replacing, i.unreadable, i.damaged, i.blocked, i.records, !i.erasing, !i.foreign].join();
+/** What the gallery and the marks follow from. shows: what they were made from last (read() below). If the frame says something else, whoever has asked it, they are made anew. */
+let shows = ''; const seen = i => [i.shown, i.photos, i.busy, i.pending, i.store, i.lost, i.replacing, i.unreadable, i.damaged, i.blocked, i.records, !i.erasing, !i.foreign].join();
 setInterval(async () => {
-  const c = frame.client, was = frame.sure && seen(frame.info); if (!c || sending || flashing || document.hidden) return;
-  try { if (seen(await sure(c)) !== was) refresh(); await setClock(c); } catch (e) { if (e instanceof BadAnswer) tell(e); }          // no answer: perhaps next time
+  const c = frame.client; if (!c || sending || flashing || document.hidden) return;
+  try { if (seen(await sure(c)) !== shows) refresh(); await setClock(c); } catch (e) { if (e instanceof BadAnswer) tell(e); }          // no answer: perhaps next time
 }, 5000);
 
 // ---------- photos on the frame ----------
 let run = 0, unread = false;      // unread: the last time it did not work
 /** What is on the frame, asked anew: the cards, the marks in our own list, and then the pictures. A later call ends an earlier one. -> as soon as cards and marks are right */
 async function read(mine) {
-  const c = frame.client, me = ++run, box = $('#gallery'), old = () => me !== run || frame.client !== c, say = t => { photos = []; box.replaceChildren(para(t)); };
+  const c = frame.client, me = ++run, box = $('#gallery'), old = () => me !== run || frame.client !== c, say = t => { photos = []; box.replaceChildren(para(t)); }; shows = c && frame.sure ? seen(frame.info) : '';
   if (!c) return say('Connect the frame to see its photos.'); if (!frame.sure) return say('Reading the photos from the frame…');      // that comes with its next answer
   if (!works(frame.info)) { for (const p of queue) if (marked(p)) setState(p, 'unknown'); return say(frame.info.lost ? 'The list of photos on the frame is damaged or cannot be read now.' : frame.info.store === 'new' ? 'The frame is getting ready for its first photos.' : 'The photos on the frame cannot be read at the moment.'); }
   const shown = !$('#tab-frame').hidden, marks = (mine || !sending) && queue.filter(marked); if (!shown && !marks.length) return;
