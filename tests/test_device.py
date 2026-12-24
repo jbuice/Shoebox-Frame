@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools")); sys.path.insert(0, os.env
 sys.modules.setdefault("serial", types.ModuleType("serial"))
 import device, picpak, pp_session, ttycheck
 ttycheck.find = lambda *a: None                      # whatever is connected here: not for this test
+ttycheck.ALLOWED_MAC = ttycheck.MADE_UP
 
 class Frame(picpak.Picpak):
     """answers like the frame, without a port"""

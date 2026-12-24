@@ -101,7 +101,7 @@ class Picpak:
                 i = self.info(timeout=0.5)
                 import ttycheck
                 if i["mac"] != ttycheck.ALLOWED_MAC:
-                    raise OSError("REFUSED: frame %s is not the allowed unit" % i["mac"])
+                    raise OSError("REFUSED: frame %s is not the test frame" % i["mac"])
                 return i
             except TimeoutError:
                 if time.time() > end:
@@ -177,7 +177,7 @@ def main():
     port = ttycheck.find()
     a = sys.argv[1:]
     if not port or not a:
-        sys.exit("test unit not connected" if a else __doc__)
+        sys.exit(__doc__ if not a else "the test frame is not connected" if ttycheck.allowed() else ttycheck.NONE)
     p = Picpak(port, log=lambda t: sys.stderr.write(t))
     p.connect()
     c = a[0]

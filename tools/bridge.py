@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Serial port of the test unit for ppflash.mjs and the browser tests: JSON lines on stdin and stdout. Only the unit with the
-allowed MAC is ever opened, and only while no other program has it: ttycheck.open_port()."""
+"""Serial port of the test frame for ppflash.mjs and the browser tests: JSON lines on stdin and stdout. Only the frame that test-frame.local
+names is ever opened, and only while no other program has it: ttycheck.open_port()."""
 import base64, json, os, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ttycheck
@@ -21,7 +21,7 @@ for line in sys.stdin:
         if m["op"] == "present": r["ok"] = bool(ttycheck.find())
         elif m["op"] == "open":
             path = ttycheck.find()
-            if not path: raise OSError("Failed to open serial port: test unit not connected")
+            if not path: raise OSError("Failed to open serial port: " + ("the test frame is not connected" if ttycheck.allowed() else ttycheck.NONE))
             if port: s, port = port, None; s.close()        # the device went away and nobody has closed it
             port = s = ttycheck.open_port(path, 0.02); threading.Thread(target=reader, args=(s,), daemon=True).start()
         elif m["op"] == "write": port.write(base64.b64decode(m["data"]))
