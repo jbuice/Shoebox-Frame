@@ -203,8 +203,8 @@ a flash chip that does not answer for a moment, sectors that refuse, a clock tha
 - If the damaged note of an installation **and** the rest of a cut-off program come together, the page cannot decide; that needs the supervised rescue in `RESTORE.md`. If the owner has lost the saved copy that the note names, there is
   no way back to the original software.
 - Settings: one wrong bit is put right. If two bits of the same record are wrong, or its whole sector is lost, the frame says that its settings cannot be read, and keeps working with the usual ones; they have to be entered again.
-- Three faults of the settings memory together, among them two power failures within the same tenth of a second, can bring settings from long ago back. It was found by the second extra check, in lives made for it, and is not closed
-  ("Known limits" in `REPORT.md`).
+- Three faults together, a sector of the settings that takes nothing any more and two power failures at two exact moments, can bring settings from long ago back. The second extra check found that in lives made for it. It is not
+  closed ("Known limits" in `REPORT.md`).
 - An index sector that is worn out while the battery is taken out after every single try ("Known limits" in `REPORT.md`).
 - What 1.2.0 has lost before the update stays lost: values whose place its library had already erased.
 - The first start after version 1.0 or 1.1 with **two** headers that cannot be read or look blank at the same time, one of them of a photo that these versions had not listed yet: one of the two photos can be lost (no frame has these versions any more).
