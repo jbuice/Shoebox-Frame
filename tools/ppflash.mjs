@@ -10,6 +10,7 @@ const HELP = `Flash access to the test frame, with the very same code as the pag
   ppflash.mjs update [BACKUP.bin]        new program into the half that is not running. As long as the original software is in there the copy is needed: from then on it is the only one
   ppflash.mjs restore-stock BACKUP.bin   everything back to the copy, byte for byte
   ppflash.mjs rescue BACKUP.bin --dead   the same for a frame that does not start any more, or does nothing: you have seen that (docs/RESTORE.md)
+  ppflash.mjs repair [--dead]            our program once more into its own half, without a copy: only next to the complete original, which stays as it is. --dead: ours would still start, and you have seen that the frame does nothing
   ppflash.mjs clear-receipt              remove a damaged note (its writing was cut off), if nothing else of ours is on the frame
   ppflash.mjs bootlog [SECONDS]          restart, print the log (2 s), then hold the frame in the loader
   ppflash.mjs run                        restart
@@ -40,8 +41,8 @@ import { md5 } from '../web/src/md5.js';
 for (const s of [process.stdout, process.stderr]) s.on('error', () => {});      // whoever read the output has gone: finish properly all the same
 const at = f => fileURLToPath(new URL(f, import.meta.url)), a = process.argv.slice(2), flag = (n, value) => { const i = a.indexOf('--' + n); return i < 0 ? undefined : a.splice(i, value ? 2 : 1)[value ? 1 : 0]; };
 const appFile = flag('app', true), cut = flag('cut', true), wait = Number(flag('wait', true) ?? 0), limit = Number(flag('limit', true) ?? 720), [stay, still, dead, vouched, loader] = ['stay', 'still', 'dead', 'vouched', 'untried-loader'].map(n => !!flag(n)), [cmd, ...args] = a, say = (...x) => console.log(...x), sleep = ms => new Promise(r => setTimeout(r, ms));
-const COMMANDS = { info: [0], read: [3], backup: [1], compare: [1], install: [1], update: [0, 1], 'restore-stock': [1], rescue: [1], 'clear-receipt': [0], bootlog: [0, 1], run: [0] };
-if (!COMMANDS[cmd]?.includes(args.length) || args.some(x => x.startsWith('--')) || dead !== (cmd === 'rescue') || !(wait >= 0) || !(limit >= 5 && limit <= 720)) { say(HELP); process.exit(2); }
+const COMMANDS = { info: [0], read: [3], backup: [1], compare: [1], install: [1], update: [0, 1], 'restore-stock': [1], rescue: [1], repair: [0], 'clear-receipt': [0], bootlog: [0, 1], run: [0] };
+if (!COMMANDS[cmd]?.includes(args.length) || args.some(x => x.startsWith('--')) || (cmd !== 'repair' && dead !== (cmd === 'rescue')) || !(wait >= 0) || !(limit >= 5 && limit <= 720)) { say(HELP); process.exit(2); }
 
 const manifest = JSON.parse(readFileSync(at('../fw/prebuilt/manifest.json'))), app = new Uint8Array(readFileSync(appFile || at('../fw/prebuilt/' + manifest.app.file)));
 if (!appFile && createHash('sha256').update(app).digest('hex') !== manifest.app.sha256) throw new Error('REFUSED: fw/prebuilt does not match its manifest');
@@ -89,6 +90,7 @@ const JOBS = {
   install: async () => written(await f.install(copy(), progress, { loader })), update: async () => written(await f.update(progress, copy(), { loader })),
   'restore-stock': async () => { await f.restore(copy(), progress, { vouched }); say('written and compared: the memory is the same as the copy, byte for byte'); },
   rescue: async () => { await f.rescue(copy(), progress, { dead, vouched }); say('written and compared: the memory is the same as the copy, byte for byte'); },
+  repair: async () => written(await f.repair(progress, { dead, loader })),
   'clear-receipt': async () => { await f.clearReceipt(); say('written: the damaged note is gone, nothing else was touched'); }, async run() {},
 }, written = next => say(`written, checked and selected: ${info.version} ${next.build} in half ${next.slot}. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)`);
 /** What the page asks its person, or does by itself, is said to this tool like this. */
