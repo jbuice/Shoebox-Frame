@@ -35,16 +35,24 @@ static inline bool guard_proven(bool slept_in_order, bool host, uint32_t up_ms, 
 typedef struct { bool store, settings, tasks, usb; } health_t;
 #define TRIAL_MIN_MS 500     // for so long everything has to work without a break before a new version is kept. It stays awake for that, whatever else there is to do
 #define TRIAL_CHECKS 10      // ... and is looked at so often in this time
+#define TRIAL_GAP_MS 250     // with no longer time between two looks: nobody has seen what was in it
 #define TRIAL_MAX_MS 10000   // if it has not come to that by then, it goes back
-typedef enum { UPDATE_KEEP, UPDATE_WAIT, UPDATE_GO_BACK } update_t;
-typedef struct { uint32_t since_ms, checks; } trial_t;       // the present time without a fault: when it began, and how often that was seen. {0} at the start
-static inline update_t update_decide(trial_t *t, health_t h, uint32_t up_ms)
+typedef enum { UPDATE_WAIT, UPDATE_PROVE, UPDATE_KEEP, UPDATE_GO_BACK } update_t;
+typedef struct { uint32_t since_ms, last_ms, checks; bool proven; } trial_t;       // the present time without a fault: when it began, the last look, and how many there were. {0} at the start
+// One look. good: everything works, and that is certain. Whatever is missing or not known begins the time anew, and with it the proof of the storage. The end of the trial comes first:
+// what is good too late is not good enough.
+static inline update_t update_decide(trial_t *t, bool good, uint32_t up_ms)
 {
-    if (!(h.store && h.settings && h.tasks && h.usb)) t->checks = 0;
-    else if (!t->checks++) t->since_ms = up_ms;
-    if (t->checks >= TRIAL_CHECKS && up_ms - t->since_ms >= TRIAL_MIN_MS) return UPDATE_KEEP;
-    return up_ms > TRIAL_MAX_MS ? UPDATE_GO_BACK : UPDATE_WAIT;
+    if (up_ms > TRIAL_MAX_MS) return UPDATE_GO_BACK;
+    if (!good || (t->checks && up_ms - t->last_ms > TRIAL_GAP_MS)) *t = (trial_t){ 0 };
+    if (!good) return UPDATE_WAIT;
+    if (!t->checks++) t->since_ms = up_ms;
+    t->last_ms = up_ms;
+    if (t->checks < TRIAL_CHECKS || up_ms - t->since_ms < TRIAL_MIN_MS) return UPDATE_WAIT;
+    return t->proven ? UPDATE_KEEP : UPDATE_PROVE;
 }
+// The storage has proven itself, and it is so late now. The next look decides: it is one more with fresh readings, and it must not come later than others.
+static inline void update_proven(trial_t *t, uint32_t up_ms) { t->proven = true; t->last_ms = up_ms; }
 
 // What the loader's records say about the running version. UNKNOWN = they cannot be read, or say something that a running version
 // cannot be. Then nothing is changed on the frame: it may be on trial.
