@@ -4,10 +4,8 @@ This page is for version 1.4.0 (fix round 4, 2026-12-24). Please write the answe
 **Items 1 and 2 matter most:** one decision before the project becomes public, and one test without the cable that nobody here can do.
 
 ## 0. The test frame
-**PLEASE PRESS THE BUTTON OF THE TEST FRAME ONCE, short, with the cable plugged in (asked 2026-12-24, 19:20 UTC).** Only its button can wake it now: a script of mine failed between two test runs and let the frame start its *original* software, and that one switches USB off
-after a few seconds. Nothing is broken and nothing is lost: the original software is complete on the frame, and your seven photos, their order, your settings and the time zone are saved in `owner-photos-fix4`, compared byte for byte. After the press a program here catches the frame within a second or two
-and goes on by itself. The picture may stop in the middle of changing; that is all right. **One press is enough. After it, please leave the frame plugged in and do not press again** until this line says that it is free. That will be about four hours after the press.
-If nobody can reach the frame: it only sleeps, no harm is done, and everything that needs no frame goes on meanwhile. Item 1 can be answered at any time; everything else is for afterwards.
+**Thank you for the button press: the frame is back (2026-12-24, 19:34 UTC), and nothing more is needed now.** It is being tested with version 1.4.0. Please leave it plugged in, and do not press its button, until this line says that it is free. That will be around midnight (UTC).
+Your seven photos, their order, your settings and the time zone are saved in `owner-photos-fix4`, compared byte for byte, and come back at the end. Item 1 can be answered at any time; everything else is for afterwards.
 1. Please look at it: are your photos there, in your order, and your settings?
 2. If so, the copies of your photos on this computer are no longer needed. In the project folder:
    `~/.local/share/espenv/bin/python tests/owner.py forget owner-photos-fix4` (it deletes the folder only if the frame has everything that is in it), then `rm -r owner-photos-first owner-photos-raw` (from the round before; the second one is
