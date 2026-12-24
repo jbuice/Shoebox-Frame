@@ -2211,6 +2211,9 @@ static void one_life(void)
         const start_t how = end == POWER_CUT ? POWER_ON : !confirmed || end == RESTARTED ? RESTARTS : sleeper ? WAKES : (start_t)roll(3);
         why = how == POWER_ON ? ESP_RST_POWERON : how == WAKES ? ESP_RST_DEEPSLEEP : end == RESTARTED || (confirmed && guard_count() < 2 && !roll(4)) ? ESP_RST_PANIC : ESP_RST_SW;
         woken = how != WAKES ? WAKE_RESET : roll(2) ? WAKE_TIMER : WAKE_BUTTON;
+        // A crash ends a trial, whatever comes after it (guard_early). Mostly the loader sees to that, and there is no such start. But if the power fails while the version writes down that it is kept, the record can
+        // say something that nobody ever writes, and then the loader goes on starting it. If it cannot read that record in the next start it gives up, which is a crash, and the start after that one goes back
+        const bool over = !confirmed && why == ESP_RST_PANIC;
         happens("%s%s", confirmed ? "" : "on trial: ", how == POWER_ON ? "the power comes back" : how == WAKES ? "it wakes up" : why == ESP_RST_PANIC ? "it starts after a crash" : "it starts");
         L.starts++;
         starts(how);
@@ -2218,7 +2221,8 @@ static void one_life(void)
         const bool runs_now = start(how);
         if (runs_now && !confirmed) { L.kept++; confirmed = true; happens("it is kept"); }
         if (!runs_now) { happens("the start ends: %s", end == POWER_CUT ? "the power has failed" : end == WENT_BACK ? "it goes back" : "it restarts"); L.cuts += end == POWER_CUT; }
-        if (must && (!runs_now || !settings_loaded())) broken(was_confirmed ? "nothing goes wrong, and the settings are not there" : "nothing goes wrong, and the new version is not kept");
+        if (over && easy && end != WENT_BACK) broken("nothing goes wrong, and a new version that has crashed does not go back");
+        if (must && !over && (!runs_now || !settings_loaded())) broken(was_confirmed ? "nothing goes wrong, and the settings are not there" : "nothing goes wrong, and the new version is not kept");
         if (runs_now && !settings_loaded()) L.unknown++;
         counts();
         if (runs_now) {
