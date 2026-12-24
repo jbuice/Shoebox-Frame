@@ -72,6 +72,14 @@ for k, v in deep.items():
 have = set(re.findall(r'\bstrcmp\(key, "(\w+)"\)', text("fw/main/settings.c"))); said = set(re.findall(r"(?m)^\| `(\w+)` \|", table("Settings")))
 if have != said or len(have) < 5: bad.append("%s: other settings than fw/main/settings.c: %s" % (P, sorted(have ^ said)))
 
+# RESTORE.md: every situation that the installer can find, and every code with which the pages stop
+R, src = "docs/RESTORE.md", {os.path.basename(f): text(f) for f in files if re.fullmatch(r"web/src/\w+\.js", f)}
+column = lambda title: {n for r in re.findall(r"(?m)^\| (`[^|]*) \|", re.search(r"(?ms)^## %s$.*?(?=^## )" % re.escape(title), text(R))[0]) for n in re.findall(r"`([\w-]+)`", r)}
+states = set(re.findall(r"(?:\b(?:is|rest)\(|\bstate: )'([\w-]+)'", re.search(r"(?s)\n  situation\(.*?\n  async listed\(", src["installer.js"])[0])); told = column("What the installer finds, and what it offers")
+if states != told or len(states) < 9: bad.append("%s: other situations than web/src/installer.js: %s" % (R, sorted(states ^ told)))
+codes = {c for s in src.values() for c in re.findall(r"new Stop\('([\w-]+)'", s)} | set(re.findall(r"[?:] '(\w+)'", re.search(r"(?m)^export const became = .*$", src["approach.js"])[0])) - {"ok"}; told = column("When it refuses")
+if codes != told or len(codes) < 20: bad.append("%s: other codes than web/src/*.js: %s" % (R, sorted(codes ^ told)))
+
 # DEVELOPER.md knows every part
 D = text("docs/DEVELOPER.md")
 for f in sorted(files):
@@ -79,4 +87,4 @@ for f in sorted(files):
        and not any(fnmatch.fnmatch(f, p) for p in re.findall(r"[\w/]+\*[\w.*]*", D)): bad.append("docs/DEVELOPER.md: says nothing about " + f)
 
 if bad: sys.exit("\n".join(bad) + "\n%d places" % len(bad))
-print("%d documents, %d pictures, %d calls of scripts, %d commands, %d fields of INFO, %d settings\nPASS docs" % (len(docs), len(pictures), commands, len(re.findall(r"\bCMD_\w+ =", head)), len(rows), len(have)))
+print("%d documents, %d pictures, %d calls of scripts, %d commands, %d fields of INFO, %d settings, %d situations, %d codes\nPASS docs" % (len(docs), len(pictures), commands, len(re.findall(r"\bCMD_\w+ =", head)), len(rows), len(have), len(states), len(codes)))

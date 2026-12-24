@@ -46,9 +46,13 @@ stands still: its panel must not be interrupted while it draws. In the loader th
 | `gave-up` | ours was there, did not prove itself, and the original runs again | go back, or install once more |
 | `going-back` | going back was cut off | go on with it, with the same copy |
 | `silent` | ours would start, but it has not said that it works | let it start and ask it. If somebody has seen that it does nothing: the rescue |
+| `unclear` | our program has just spoken, and the memory does not agree with it; or the frame looked different the second time | let it start, and look again. If it stays like this: go back, if the original is still there. If somebody has seen that the frame does nothing: the rescue |
 | `dead` | there is no complete program any more | the rescue |
 | `damaged-note` | the original starts, and there is a note that cannot be read | remove it, if nothing else of ours is there; otherwise go back with the copy |
 | `unknown` | another program, or another division of the memory | go back, if the original is still in the other half. Otherwise nothing |
+
+That something is *not* there proves nothing at first: a memory chip that does not answer for a moment reads as blank, without any error, and even its checksum is wrong in the same way. So whatever follows from a gap is looked at
+twice, some seconds apart and with the memory attached anew. As long as the two do not agree, nothing is recommended that takes anything off the frame.
 
 ## In which order it writes
 **A program** goes into the half that does not run: its note (the last sector of that half; `DESIGN.md`, section 4), then its first sector is erased, then everything behind that is written, then the start record that names this half,
@@ -90,16 +94,22 @@ INSTALL.md says what everybody can try; this is what is behind it. The code is i
 | Code | It means | What helps |
 |---|---|---|
 | `silent` | nothing on the frame is proven: our program has not said that it works, and the original is not there as in the copy | let the frame start, wait a minute, press its button. If it works, leave it as it is. If it does nothing: the rescue |
-| `unclear` | another program is running than the records or the memory say, or the frame has restarted in between | connect it again and repeat. If that changes nothing, go back with the copy |
+| `unclear` | another program is running than the records or the memory say, the frame has restarted in between, or its memory did not read the same twice | connect it again and repeat. If that changes nothing, go back with the copy |
 | `trial` | the last update is still being checked | wait a minute. A version that fails is given up by itself |
-| `safe-mode` | our program has crashed four times in a row | unplug, wait, press the button, plug in. If it comes back, go back with the copy |
+| `back` | the new version did not confirm itself in time, and the frame runs the one from before again | the same update once more, with the cable left in. If that ends in the same way, stay with the version that works |
+| `safe-mode`, `safe` | our program has crashed four times in a row | unplug, wait, press the button, plug in. If it comes back, go back with the copy |
 | `store`, `settings` | the frame does not know its list of photos, or its settings, at the moment. An update has to hand them over and does not begin without them | the photo page says what helps. Going back is possible all the same |
 | `copy` | the file is not a complete copy, belongs to another frame, is not the one that the note names, or the frame has changed since | the message says which, and names the file that it has to be. Only the copy from right before the last installation counts; one that is made later has Shoebox in it and is none. If the right one is lost for good there is no way back, and the frame goes on with the software it has |
 | `note` | there is no note that can be read, so nothing names the copy, and with this update the original would be gone from the frame | go back with the copy first, then install |
 | `vouch` | nothing on the frame shows that this copy belongs to it | only somebody who knows where the file comes from can go on |
 | `loader` | the start program on the frame is not the one in the copy; or, before an installation, nobody has tried yet whether this one brings the original back by itself | the first is never replaced here. In the second case stopping is the safe choice |
 | `not-now` | the original software runs, in another version than in the copy: it has updated itself | nothing has to be taken back |
+| `other-half` | the photo page may only write over a Shoebox, and in the half that is not running there is something else, mostly the original program | the installer page (`ppflash.mjs update COPY.bin`): it checks the copy first |
+| `busy` | the frame draws or erases, or wants to change its picture and cannot; or a job took so long that the frame has gone on with its own work | wait until its picture stands still, then the same again. If it stays like this, the photo page says why |
+| `mute` | the frame has been started, and the page has heard nothing from it | press its button, take another cable or socket, close the photo page. Somebody has to look whether the frame works |
 | `write`, `cable` | what was read back is not what was written, or something got lost on the way | another cable, another socket, then the same again |
+| `gone`, `in-use`, `not-a-frame`, `wrong-frame` | unplugged, or the computer was asleep; another window or program has it open; something else has the same name in the list; another frame than the one from before | what the message says |
+| `internal` | a mistake in the page itself | try again. If it comes back, it belongs into a report, with the notes of the page |
 | `old` | our version 1.0 or 1.1 is on it | go back with the copy, then install. No frame is known that still has one of them |
 
 ## The rescue
