@@ -36,7 +36,7 @@ python3 -I - "$C" "$T/left" <<'P' || stop "nothing was made"
 import os, re, sys
 copy, left = sys.argv[1], open(sys.argv[2]).read().split("\n")[:-1]; bad = []
 files = {os.path.relpath(os.path.join(d, n), copy) for d, _, names in os.walk(copy) for n in names}
-gone = {os.path.basename(f) for f in left if f.endswith(".md")} | {re.sub("^docs/", "", os.path.dirname(f)) for f in left if f.startswith("docs/evidence/fix")}
+gone = {os.path.basename(f) for f in left if f.endswith(".md")} - {os.path.basename(f) for f in files} | {re.sub("^docs/", "", os.path.dirname(f)) for f in left if f.startswith("docs/evidence/fix")}
 gone = re.compile(r"(?<![A-Za-z0-9_-])(%s)(?![A-Za-z0-9_])" % "|".join(map(re.escape, sorted(gone)))) if gone else None
 for f in sorted(files):
     try: text = open(os.path.join(copy, f), encoding="utf-8").read()
