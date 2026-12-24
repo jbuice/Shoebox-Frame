@@ -568,9 +568,10 @@ function typed() { const s = settingsNow(); $('#unsaved').hidden = !s || !differ
 form.oninput = typed;
 field.daily_at.onpointerdown = field.daily_at.oninput = () => { field.interval.value = '86400'; typed(); };      // not onfocus: the Tab key only passes by
 const save = guard(async () => {
-  const c = live(), want = wanted(); filled = '';
+  const c = live(), want = wanted(), wrote = field.name.value; filled = '';
   if (!await change(c, 'the new settings', () => sure(c, c.settings(want)))) return;
-  const now = settingsNow(); if (!now || differs(want, now)) throw new Error('The frame has not kept all of it. The page shows what it uses now.'); notice('Saved on the frame.');
+  const now = settingsNow(); if (!now || differs(want, now)) throw new Error('The frame has not kept all of it. The page shows what it uses now.');
+  const signs = clipText(wrote, 999), why = [signs !== wrote && 'the signs " and \\ cannot be in it', now.name !== signs && 'there is no room for a longer one'].filter(Boolean).join(', and '); notice(`Saved on the frame.${why && ` Its name there is ${now.name ? `"${now.name}"` : 'empty'}: ${why}.`}`);
 });
 form.onsubmit = e => { e.preventDefault(); save(); };
 $('#settings-reset').onclick = guard(async () => {

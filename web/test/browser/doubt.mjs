@@ -81,6 +81,12 @@ const TESTS = {
       const n = await t.message(/has not confirmed .*how it is now/, 9000); check(/has not confirmed the new order/.test(n) && await t.isBad() && !/disconnected|Unplug/.test(n), 'and the message is: ' + n); check(await titles(t) === order(f), 'which is still so: ' + await titles(t)); await t.browser.close();
     }
   },
+  async 'a name that the frame cannot have as it was typed: the page says how it is there, and why'(on) {
+    const f = frameOf(A, { name: 'Anna' }), t = await on([f]); await t.connect(); await t.tab('settings');
+    for (const [name, there, why] of [['Kitchen', 'Kitchen', /^Saved on the frame\.$/], ['Oma "Lisl" & Opa', 'Oma Lisl & Opa', /^Saved on the frame\. Its name there is "Oma Lisl & Opa": the signs " and \\ cannot be in it\.$/], ['Кухня нашей бабушки', 'Кухня нашей бабу', /^Saved on the frame\. Its name there is "Кухня нашей бабу": there is no room for a longer one\.$/], ['"', '', /^Saved on the frame\. Its name there is empty: the signs/]]) {
+      await t.close(); await t.page.fill('[name=name]', name); await t.page.click('#settings [type=submit]'); const n = await t.message(/Saved/); check(why.test(n) && !await t.isBad() && f.app.info.name === there && (await form(t)).name === there, `typed ${name}: ${n} On the frame: "${f.app.info.name}", in the form: "${(await form(t)).name}"`);
+    }
+  },
   async 'the clock of the computer is wrong: the page says what it shows, and what to do'(on) {
     const f = frameOf(A), t = await on([f]), real = f.app.answer; let bad = 0; f.app.answer = function (q) { return q.type === TIME && new DataView(q.payload.buffer, q.payload.byteOffset).getUint32(0, true) < 1735689600 ? (bad++, [1, ...txt('bad time')]) : real.call(this, q); };      // as the frame does: schedule_core.h, CLOCK_MIN_S
     await t.page.addInitScript(() => { const D = Date, off = D.UTC(2021, 5, 1, 12) - D.now(); window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } }; }); await t.page.reload(); await t.page.waitForSelector('body[data-ready]'); await t.connect(); const n = await t.message(/confirmed/); await t.quiet(300);
