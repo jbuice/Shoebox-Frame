@@ -550,16 +550,15 @@ static st_err_t ring_in_order(store_t *s, int best)
     }
     if (!ok || silent_pairs(s, g, 0) > 1) return ST_ERR_LOST;
     s->asked = next_pair(s, p) == oldest;
-    s_failed |= r->failed;
     s->index_sector = 2 * p + (s->sick >> 2 * p & 1);
     s->good = best;
     // Every sector has to prove what it holds: the newest record itself in its own pair, and after a filling in all of them; elsewhere that it is an older one. One that
     // does not may be cut off, damaged, or unable to take records: the next one meant for it will show that. Until then it could be the record of a change that has failed,
     // and count as soon as it can be read again; or be missed as a proof when the ring has come round to it. So all of them are written anew, before anything else.
     for (int i = 0; i < ST_INDEX_SECTORS; i++) {
-        if (s->bad >> i / 2 & 1) continue;
         const bool newest = !(s->sick >> i & 1) && s->gen[i] == g;
-        if (newest) s_failed &= (uint16_t)~(1u << i);                  // whatever the record says: it was written before this one got there
+        if (!newest) s_failed |= r->failed & (uint16_t)(1u << i);      // otherwise the record has got there after that was written. What memory says is younger, and holds
+        if (s->bad >> i / 2 & 1) continue;
         if (filled || i / 2 == p ? newest : older(s, i, g - 1)) continue;
         if (!filled && i / 2 == oldest) s->renew = true; else s->fill = true;              // the next record goes there anyway
         if (!(reached >> i / 2 & 1)) continue;
@@ -1388,5 +1387,7 @@ st_err_t st_clear(store_t *s)
     s->due = false;
     memset(s->done, 0, sizeof s->done);
     s->wipe = (uint8_t)good_pairs(s);            // this record included
-    return write_index(s);                       // all or nothing: this one record empties the frame
+    e = write_index(s);                          // all or nothing: this one record empties the frame
+    // Only two pairs are left, and one of them takes no record: no change is possible any more. This one is: a new list asks all pairs again, also those that were left out
+    return e && good_pairs(s) <= 2 ? st_start_over(s, &s->f) : e;
 }
