@@ -12,9 +12,9 @@ bool guard_settings(void);    // before settings_init. false = that is where the
 bool guard_boot(void);        // after settings_init; true = stay in safe mode
 void guard_adopt(void);       // once this version is confirmed (if it was already, guard_boot has done it): its name and count go into the storage
 version_t guard_version(void);                               // looks once more as long as it is not CONFIRMED
-bool guard_first(void);       // a first installation: on trial, and the program that would come back is not one of ours. The installer has erased the settings then
 // To be called again and again until it says true: this version is confirmed, now or earlier. Until then it is on trial, and a reset returns to the
-// previous one. If everything has worked for half a second it stays. If not, it returns to the previous version by itself after 10 seconds (does not come back
+// previous one. If everything has worked for half a second, the installer's note is there (note.h), and the storage has proven itself, it stays. h is what main.c has
+// found just now, for every call anew. If it does not come to that, it returns to the previous version by itself after 10 seconds (does not come back
 // then). When it cannot be found out whether this version is on trial, it restarts after 10 seconds as after a crash; four times lead to safe mode.
 bool guard_confirm_update(health_t h, uint32_t up_ms);
 void guard_give_up(health_t h) __attribute__((noreturn));    // this version cannot work at all: the same end at once
