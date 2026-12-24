@@ -47,7 +47,7 @@ try:
     assert git(C, "rev-list", "--all", "--count") == "1" and git(C, "remote") == "" and git(C, "status", "--porcelain") == "" and git(C, "log", "-1", "--format=%an <%ae> %cn <%ce>") == "Shoebox <shoebox@localhost> Shoebox <shoebox@localhost>"
     assert git(C, "branch", "--show-current") == "main" and git(C, "count-objects") and not os.path.exists(C + "/.git/objects/info/alternates"), "it is on its own"
     for f in ("web/picpak.html", "fw/prebuilt/picpak_family.bin", "fw/main/main.c", "README.md", "LICENSE", "docs/USER_GUIDE.md", "docs/evidence/README.md", "tests/all.sh"): assert f in have, f
-    bad = [f for f in files if re.search(r"BRIEF|NEEDS_JT|PROGRESS|REPORT|jt_photo|(^|/)chain|review_|fix[123]/|^docs/evidence/[^/]*\.txt$|\.local$", f)]; assert not bad, bad
+    bad = [f for f in files if re.search(r"BRIEF|NEEDS_JT|PROGRESS|REPORT|^docs/.*\.jpe?g$|(^|/)chain|review_|fix[123]/|^docs/evidence/[^/]*\.txt$|\.local$", f)]; assert not bad, bad
     for f in files: assert open("%s/%s" % (C, f), "rb").read() == open("%s/%s" % (P, f), "rb").read(), f
     print("a copy: %d of %d files, one commit by nobody, no remote; the project is as it was, and nothing was sent" % (len(files), len(git(P, "ls-files").split("\n"))))
 
