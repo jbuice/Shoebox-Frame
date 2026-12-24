@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """The documents and the project say the same: links and pictures lead somewhere, every picture is shown, every file that is named exists, the protocol has the commands and
-fields of the firmware, and DEVELOPER.md knows every part. Whether a sentence is true no program can see."""
+fields of the firmware, RESTORE.md the situations and codes of the installer, DEVELOPER.md knows every part, and every test is called by some script. Whether a sentence is true no program can see."""
 import fnmatch, glob, os, re, subprocess, sys, unicodedata
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__))); os.chdir(ROOT); bad = []
 files = set(f for f in subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], check=True, capture_output=True, text=True).stdout.split("\n") if os.path.exists(f) and f)
@@ -85,6 +85,21 @@ D = text("docs/DEVELOPER.md")
 for f in sorted(files):
     if re.fullmatch(r"fw/main/\w+\.c|web/src/\w+\.(js|html|css)|(tests|tests/measure|tools)/[\w-]+\.(py|sh|mjs|txt)|fw/\w+\.(sh|py)|fw/test/board/\w+\.sh", f) and not re.search(r"(?<![\w-])%s" % re.escape(os.path.basename(f)), D) \
        and not any(fnmatch.fnmatch(f, p) for p in re.findall(r"[\w/]+\*[\w.*]*", D)): bad.append("docs/DEVELOPER.md: says nothing about " + f)
+
+# every test is called by a script. Two that somebody had written with much care were not, and nobody noticed
+def called(script):
+    """the names of files in it, with {a,b}.mjs and `for t in a b; do ... test_$t.py` written out"""
+    s = re.sub(r"(?m)^ *(#|//).*$", "", script); names = {n.lstrip("-") for n in re.findall(r"[\w.*-]+", s)}
+    for a, words, b in re.findall(r"([\w.-]*)\{([\w,]+)\}([\w.]*)", s): names |= {a + w + b for w in words.split(",")}
+    for v, words, rest in re.findall(r"\bfor (\w+) in ([^;\n]+);([^\n]*)", s):
+        for w in words.split(): names |= set(re.findall(r"[\w.-]+", re.sub(r"\$(?:%s\b|\{%s\})" % (v, v), lambda m: w, rest)))
+    return names
+calls = {f: called(text(f)) for f in files if re.fullmatch(r"(fw|web/test|tests)/.*\.(sh|mjs|py)", f)}
+tests = [f for f in sorted(files) if re.fullmatch(r"(fw/test|tests|web/test)/(\w+/)*(test_[\w-]+\.(c|py|sh)|[\w-]+\.test\.mjs)|tests/old/\w+\.sh|web/test/browser/\w+\.mjs", f) and os.path.basename(f) != "shots.mjs"]      # shots.mjs: by hand
+for f in tests:
+    base = os.path.basename(f); also = base[:-2] if f.endswith(".c") else base            # a program in C is also called by its name alone
+    if not any(also in s or any(fnmatch.fnmatch(base, n) for n in s if len(n.strip("*.")) > 4) for g, s in calls.items() if g != f): bad.append(f + ": no script calls this test")
+assert len(tests) > 40, tests
 
 if bad: sys.exit("\n".join(bad) + "\n%d places" % len(bad))
 print("%d documents, %d pictures, %d calls of scripts, %d commands, %d fields of INFO, %d settings, %d situations, %d codes\nPASS docs" % (len(docs), len(pictures), commands, len(re.findall(r"\bCMD_\w+ =", head)), len(rows), len(have), len(states), len(codes)))

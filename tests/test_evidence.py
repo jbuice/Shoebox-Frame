@@ -33,13 +33,14 @@ try:
     md = open(E + "/MANIFEST.md").read(); assert "Every one has passed" in md and "| real | passed |" in md
 
     # however it ends, the log says so, and the code of the command comes through
-    for name, cmd, code, say in (("a", ["sh", "-c", "echo x; exit 7"], 7, "FAILED"), ("b", ["sh", "-c", "kill -SEGV $$"], 139, "FAILED, ended by signal SIGSEGV"), ("c", ["/no/such/program"], 127, "FAILED, could not be started")):
+    for name, cmd, code, say in (("a", ["sh", "-c", "echo x; exit 7"], 7, "FAILED"), ("b", ["sh", "-c", "kill -SEGV $$"], 139, "FAILED, ended by signal SIGSEGV"), ("c", ["/no/such/program"], 127, "FAILED, could not be started"),
+                                 ("d", ["sh", "-c", "echo 'the whole firmware was NOT TESTED'; echo ALL PASSED"], 2, "FAILED, something was not tested"), ("e", ["sh", "-c", "echo NOT RUN; exit 1"], 1, "FAILED")):
         assert log("one.txt", *cmd) == code, name; assert "\nexit code: %d\nresult: %s" % (code, say) in text("one.txt"), text("one.txt"); says(name, "one.txt did not pass")
     t0 = time.time(); assert log("one.txt", "sh", "-c", "echo begin; sleep 60 & sleep 60", LIMIT="1") == 124 and time.time() - t0 < 20; assert "took too long" in text("one.txt") and "\nbegin\n" in text("one.txt"); says("a test that hangs", "took too long")
     t0 = time.time(); assert log("one.txt", "sh", "-c", "echo done; sleep 60 &") == 0 and time.time() - t0 < 20, "something left behind does not hold it up"
     p = subprocess.Popen([sys.executable, P + "/tools/evidence.py", "run", "none", E + "/one.txt", "sleep", "60"]); time.sleep(1); p.terminate(); assert p.wait(20) == 130 and "ended from outside" in text("one.txt"); says("ended from outside", "did not pass")
     p = subprocess.Popen([sys.executable, P + "/tools/evidence.py", "run", "none", E + "/one.txt", "sleep", "3"]); time.sleep(1); p.send_signal(signal.SIGKILL); p.wait(); says("the writer itself was killed", "one.txt does not say how it ended")
-    print("a log says how it ended: normally, with an error, by a signal, too late, not started, stopped; if nobody could write that, it is noticed")
+    print("a log says how it ended: normally, with an error, by a signal, too late, not started, stopped, or with something left out; if nobody could write that, it is noticed")
 
     both(); tool("list")
     for what, change, say in (("changed inside", lambda s: s.replace("hello", "hullo"), "was changed"), ("a line less", lambda s: s.replace("hello\n", ""), "was changed"), ("the result changed", lambda s: s.replace("exit code: 0", "exit code: 1"), "did not pass"),

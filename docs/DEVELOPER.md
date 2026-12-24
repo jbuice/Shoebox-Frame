@@ -65,7 +65,7 @@ tests/on_old_code.sh [PART ...]           the tests for the findings of four rev
 tests/reviewer_probes4.sh [NAME ...]      the reviewer's own programs, on 1.3.0 and today, both results side by side. They are not in the project: PROBES and PROBES3 name his folders. --list
 tests/test_*.py, tests/test_judge.sh      the tools and scripts themselves: which port may be opened, the logs, the privacy check, a release, this documentation, what counts as "fails on the old code"
 ```
-- **A test that has not run is not a test that has passed.** Without the history of the project, the reviewer's folders or the sources of ESP-IDF a script says "NOT RUN" and ends with 2.
+- **A test that has not run is not a test that has passed.** Without the history of the project, the reviewer's folders or the sources of ESP-IDF a script says "NOT RUN" or "NOT TESTED", and `tools/evidence.py` takes that for no success, however the script ends.
 - **On old code** a crash or the time limit shows nothing: `tests/old/judge.sh` wants the words of the finding, from `tests/old/earlier.txt` and `tests/old/round4_*.sh`. `tests/reason.py` takes them out of a report of Node.js.
 - **Random tests** print the seed of a life that failed, and the same seed gives the same life. What each of them allows and what it watches is at the top of its file.
 - `SLOWFLASH=1`: the simulated flash chip is as slow as the data sheets of such chips allow at most (0.4 s to erase a sector instead of 35 ms).
