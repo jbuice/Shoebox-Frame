@@ -81,6 +81,11 @@ const TESTS = {
       const n = await t.message(/has not confirmed .*how it is now/, 9000); check(/has not confirmed the new order/.test(n) && await t.isBad() && !/disconnected|Unplug/.test(n), 'and the message is: ' + n); check(await titles(t) === order(f), 'which is still so: ' + await titles(t)); await t.browser.close();
     }
   },
+  async 'a card that says "Looking whether it is still on the frame" gets its answer, also if "Send" is given up meanwhile'(on) {
+    const f = frameOf(A), t = await on([f]); await t.connect(); await t.add('one'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); await t.quiet(300); await t.ctl.unplug(0); await t.wait(() => /Not connected/.test(document.querySelector('#status-text').textContent));
+    await t.add('two'); await t.page.click('#send'); await t.page.waitForSelector('#help[open]'); await t.ctl.plug(0); await t.connected(); await t.quiet(300); const at = (await t.cards())[0].text; await t.page.click('#help-cancel'); check(/^Looking whether/.test(at), `"Send" waits for a frame, and it is connected by itself: ${at}`);
+    await until(async () => (await t.cards())[0].ok, 9000); const l = await t.cards(); check(l[0].ok && l[1].text === 'Ready to send' && f.app.photos.length === 1, `nobody goes on with it. A few seconds later: ${l.map(c => c.text).join('; ')}`);
+  },
   async 'a name that the frame cannot have as it was typed: the page says how it is there, and why'(on) {
     const f = frameOf(A, { name: 'Anna' }), t = await on([f]); await t.connect(); await t.tab('settings');
     for (const [name, there, why] of [['Kitchen', 'Kitchen', /^Saved on the frame\.$/], ['Oma "Lisl" & Opa', 'Oma Lisl & Opa', /^Saved on the frame\. Its name there is "Oma Lisl & Opa": the signs " and \\ cannot be in it\.$/], ['Кухня нашей бабушки', 'Кухня нашей бабу', /^Saved on the frame\. Its name there is "Кухня нашей бабу": there is no room for a longer one\.$/], ['"', '', /^Saved on the frame\. Its name there is empty: the signs/]]) {
