@@ -1350,7 +1350,7 @@ static bool lives(start_t how, int choice)         // one waking period. false: 
 }
 // An earlier trouble says nothing about this one, and the count of waking periods must not go on. Either this sector could not be read, has lost its copy by that, works again, and the owner's
 // change is what gives it one, before the frame has tried again. Or another sector has taken and said nothing, and this one follows without a pause
-static void earlier(int s, bool same_one)
+static void earlier(int s, bool same_one, int choice)
 {
     for (int i = 0; i < (same_one ? 3 : 4); i++) {
         calm();
@@ -1358,7 +1358,7 @@ static void earlier(int s, bool same_one)
         if (!lives(i ? WAKES : POWER_ON, -1)) broken("it ends");
     }
     calm();
-    if (same_one && !lives(WAKES, 40)) broken("it ends");
+    if (same_one && !lives(WAKES, choice)) broken("it ends");
 }
 static long undecided;                             // so many times that was the reason
 static bool two_between(void)
@@ -1391,7 +1391,7 @@ static void silent(void)
             mute = -1; left_by(LEFT[l]);
             snprintf(at_what, sizeof at_what, "sector %d is silent, %d (%d), for %d starts%s, left are %u %u %u; in start %d, access %ld: %d; the owner %s", s, MUTE[m].what, MUTE[m].how, periods,
                      (const char *[]){ "", ", and it has been before", ", right after another one" }[before], LEFT[l][0], LEFT[l][1], LEFT[l][2], which, c, h, owner ? "chooses" : "is not there");
-            if (before) earlier(s, before == 1);
+            if (before) earlier(s, before == 1, 40);
             for (int i = 0; i < periods; i++) {
                 calm(); mute = s;
                 wrong.from = 1; wrong.to = 1 << 30; wrong.what = MUTE[m].what; wrong.how = MUTE[m].how; wrong.where = 1 << s;
@@ -1408,6 +1408,25 @@ static void silent(void)
         }
     }
     printf("%ld frames, up to %ld accesses\n", frames, most);
+    // And the rule itself: nothing that is needed is written over in the start in which a trouble begins. A sector has lost its copy, and gets it back in a start in which another one is read wrong, twice in
+    // the same way, at any access. In the next start it is silent again, and the owner chooses something. That is a new trouble, so both others stay as they are
+    long again = 0;
+    for (int s = 0; s < 3; s++) for (int h = 0; h < WAYS; h++) for (int other = 0; other < 3; other++) for (long c = 1, n = 1; other != s && c <= n; c++) {
+        mute = -1; left_by(LEFT[0]);
+        snprintf(at_what, sizeof at_what, "sector %d gets its copy back, and sector %d is read wrong (%d) at access %ld", s, other, h, c);
+        earlier(s, true, -1);
+        calm(); wrong2.from = c; wrong2.to = c + 1; wrong2.what = READS; wrong2.how = h; wrong2.where = 1 << other;
+        if (!lives(WAKES, -1)) broken("it ends");
+        n = calls;
+        if (!good(chip[s])) continue;              // it has not got it back: then it is the same trouble
+        const long worn = wear[(s + 1) % 3] + wear[(s + 2) % 3];
+        calm(); mute = s; wrong.from = 1; wrong.to = 1 << 30; wrong.what = READS; wrong.where = 1 << s;
+        if (!lives(WAKES, 60)) broken("it ends");
+        if (wear[(s + 1) % 3] + wear[(s + 2) % 3] != worn) broken("a copy that is needed was written over in the start in which the trouble began");
+        is_over("a sector was silent again", false);
+        again++;
+    }
+    printf("%ld times a sector was silent again right after it had got its copy back\n", again);
 }
 static void silent_lives(void)
 {
