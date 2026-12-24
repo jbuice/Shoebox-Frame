@@ -184,7 +184,7 @@ const WHY = {
 WHY.rescue = WHY.restore;
 /** Nothing on the frame says any more which copy belongs to it. Then the person has to, and not every copy says from which frame it is. */
 const vouch = async image => await ask('vouch', { whose: (await verifyCopy(image)).mac ? 'The file is a complete copy of the original software of this very frame. Usually a note on the frame says that it is the right one, but this note is damaged.'
-  : 'The file is a complete copy of the original software of a frame, but it does not say of which one. Usually a note on the frame says that it is the right copy, but this note is damaged. So only you can know whether it is from this frame.' }) === 'go';
+  : 'The file is a complete copy of the original software of a frame, but it does not say of which one. Usually a note on the frame says that it is the right copy, but this note is damaged. So only you can know whether it is from this frame. If you have made copies of several frames and are not sure, do not use it: with the copy of another frame this one may never work properly again.' }) === 'go';
 /** The person's own copy, from where it was saved, and checked: all of it is there, it is from this frame, and it is the one that the frame itself names. */
 async function findCopy() {
   const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = fileOf(here.receipt), broken = task.job === 'rescue' || ['going-back', 'unknown'].includes(here.state);
@@ -233,8 +233,9 @@ async function finished(info) {
   if (job === 'install') { await ask('installed', { has: info.fw }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
   const fine = info.store !== 'error' && info.settings_ok !== false, photos = !info.photos ? 'everything is in order' : info.photos === 1 ? 'its photo is there' : `its ${info.photos} photos are there`;
   await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'install' ? 'Your frame is ready' : 'Shoebox is up to date', good: `The frame has said so itself: Shoebox ${info.fw} is running${fine ? `, and ${photos}` : ''}.${gift ? ' Later updates need only the photo page.' : ''}`,
-    bad: fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.', keep: gift ? `Your copy of the original software belongs to this frame, and now it is the only one. So give it to the new owner, or keep it for them. It is the file ${file}. But it is private: the pictures that were on the frame before Shoebox are in it, and the password of your Wi-Fi if the frame knew it.`
-      : `Keep your copy of the original software in two safe places.${file ? ` It is the file ${file}` : ''}` });
+    bad: fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.', copy: gift ? 'Your copy belongs to this frame,' : 'Keep your copy',
+    keep: gift ? `and now the original software is nowhere else. So give it to the new owner, or keep it for them. It is the file ${file}. But it is private: the pictures that were on the frame before Shoebox are in it, and the password of your Wi-Fi if the frame knew it.`
+      : `of the original software in two safe places.${file ? ` It is the file ${file}` : ''}` });
 }
 
 /** Is version a newer than b? */
@@ -278,12 +279,12 @@ const TROUBLE = {
   cable: ['The connection to the frame is not good', 'Something got lost between the computer and the frame. Mostly that is the cable.', 'Try again. If it happens once more, take another cable, or another USB socket of this computer.'],
   busy: ['The frame is busy', '', 'Wait until its picture stands still, then try again. If that does not help, connect the frame on the photo page: it says what is wrong.'],
   old: ['This Shoebox is too old for an update', 'First the original software has to come back from your copy. After that you can put the new Shoebox on the frame.', 'The next screens show how.', 'Go on'],
-  'not-a-frame': ['This is not a PICPAK frame', '', 'Unplug it, and plug in your frame.', 'Go on'],
+  'not-a-frame': ['This is not a PICPAK frame', 'It is something else that has the same name in the list.', 'Unplug it, and plug in your frame.', 'Go on'],
   'wrong-frame': ['This is another frame', 'It is not the one that you began with, and every frame needs its own copy.', 'Unplug this one, and plug in the frame that you began with.', 'Go on'],
   backup: ['The frame has changed since the copy was made', 'The original software has written something in the meantime. So the copy is no longer complete.', 'This page reads the frame once more, and you save the new copy.', 'Read the frame once more'],
   restore: ['The original software on the frame has changed', 'It is not where your copy has it. So first everything has to go back to how it is in your copy.', 'After that you can put Shoebox on the frame.', 'Go on'],
   note: ['The note on the frame is damaged', 'It should say which copy belongs to this frame. Without it this page does not write over the original software.', 'Bring the original software back with your copy first. After that you can put Shoebox on the frame anew.', 'Go on'],
-  useless: ['This page cannot make a good copy of this frame', '', 'Let the frame start, and leave it alone for some minutes: perhaps its original software is just updating itself. Then try again. If it stays like this, Shoebox cannot be installed on this frame.'],
+  useless: ['This page cannot make a good copy of this frame', 'What it has read is not complete, or does not fit together. So it would not be a safe way back.', 'Let the frame start, and leave it alone for some minutes: perhaps its original software is just updating itself. Then try again. If it stays like this, Shoebox cannot be installed on this frame.'],
   trial: ['The new Shoebox is still checking itself', 'It does that after its first start.', 'Leave the frame plugged in, wait a minute, then look again.', LOOK],
   back: ['The frame went back to the Shoebox that it had', 'The new version did not report in time that all is well. So the frame took the one that it had before, by itself.', 'Most often the frame was only unplugged too early. So try it once more, and leave it plugged in.', 'Try once more', 'This was not the first time, so the new version does not work on your frame as it is. Leave the frame with the Shoebox that it has. Perhaps a later version helps.'],
   'safe-mode': ['Shoebox has stopped several times', 'The frame says that its program has crashed again and again. Now it does only the most necessary things.', 'Unplug the frame, and wait half a minute. Press its button once, and wait until its picture stands still. Then plug it in again and press the button once more.', LOOK, DAMAGED],
