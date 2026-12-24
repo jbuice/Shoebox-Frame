@@ -175,6 +175,7 @@ turns() { pair script turns.mjs; shows '"lost":true,"stored":\[\[1,0,[0-9]+\]\],
 drawcheck() {
   change drawcheck.mjs "s/t\.software\(\)/t.tab('software')/" "another name in the helpers of the tests"
   change drawcheck.mjs "s/#sw-check/#sw-update/; s/await on\(\[f\]\)/await on([f],{brings:'1.9.0'})/" "the button \"Check the frame\" is gone. The only thing left on the photo page that takes a frame into its loader is an update, and it is offered only if the page has a newer version"
+  change drawcheck.mjs "s/ourImage\(A\)/ourImage(A,{both:true})/" "and only if the original software is not on the frame any more: where it still is, the page sends people to the installer page"
   pair script drawcheck.mjs; shows '^lost status \[\{"drawing":true
 ^continuous drawing \[\{"drawing":true' '^Observations complete'
 }
