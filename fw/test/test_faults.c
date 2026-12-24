@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Review findings B4 and M6, second review R3 and R4: reading errors must never cost a photo, deleting must erase. Uses only functions that
-// version 1.0 had as well, so tests/on_old_code.sh can show that it failed there. Runs one part: test_faults PART
+// Review findings B4 and M6, second review R3 and R4: reading errors must never cost a photo, deleting must erase. test_faults [PART]
 #include "simflash.h"
 
 static store_t s;
@@ -184,17 +183,12 @@ static void ids(void)
     puts("  deleting that fails at any step: ids are never used twice");
 }
 
+static void mount_fails(void) { mount_errors(false); }
+static void mount_disturbed(void) { mount_errors(true); }
 int main(int c, char **v)
 {
-    const char *p = c > 1 ? v[1] : "";
-    srand(2);
-    if (!*p || !strcmp(p, "mount")) mount_errors(false);
-    if (!*p || !strcmp(p, "disturbed")) mount_errors(true);
-    if (!*p || !strcmp(p, "live")) live_errors();
-    if (!*p || !strcmp(p, "erased")) erased();
-    if (!*p || !strcmp(p, "copies")) copies();
-    if (!*p || !strcmp(p, "half")) half_erased();
-    if (!*p || !strcmp(p, "lasting")) lasting_disturbance();
-    if (!*p || !strcmp(p, "ids")) ids();
-    puts("store faults ok");
+    static const part_t P[] = {
+        PART(mount, mount_fails), PART(disturbed, mount_disturbed), PART(live, live_errors), PART(erased, erased), PART(copies, copies), PART(half, half_erased),
+        PART(lasting, lasting_disturbance), PART(ids, ids) };
+    return sim_parts(c, v, P, sizeof P / sizeof *P);
 }

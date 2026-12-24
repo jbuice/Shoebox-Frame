@@ -8,8 +8,10 @@ const INFO = 1, LOADER = 0x61, BRINGS = '1.4.1', FAST = { brings: BRINGS, fast: 
 const until = async (f, ms = 20000) => { for (const end = Date.now() + ms; !await f() && Date.now() < end;) await new Promise(r => setTimeout(r, 50)); return f(); };
 /** A frame with Shoebox of this version in both halves, and so many photos. */
 const shoebox = (mac = A, fw = '1.4.0', photos = 3, more) => { const f = new SimFrame(mac, ourImage(mac, { fw, both: true, ...more })); for (let i = 1; i <= photos; i++) f.app.addPhoto(i); return f; };
-/** Somebody presses the button of the frame: the next photo, unless it is held, or has said that it begins nothing now. It takes so long. */
-const press = (app, ms = 1500) => { if (Date.now() < Math.max(app.held, app.calm) || app.info.busy) return; app.holds = true; app.draw(2); setTimeout(() => app.finish(), ms); };
+/** Somebody presses the button of the frame: the next photo, unless it is held, or has said that it begins nothing now. It takes so long. (A real drawing takes 20 s. With an older page it must not be over before that page pulls the line, also on a busy computer.) */
+const press = (app, ms = old ? 8000 : 1500) => { if (Date.now() < Math.max(app.held, app.calm) || app.info.busy) return; app.holds = true; app.draw(2); setTimeout(() => app.finish(), ms); };
+/** Until the page has just asked the frame how it is, as it does every few seconds. Then the next question is the one that comes with the click, also on a busy computer. */
+const polled = async app => { const n = () => app.log.filter(x => x === INFO).length, was = n(); await until(() => n() > was); };
 /** What takes a frame into its loader: "Update now". Older pages do that before, with "Check the frame". */
 const go = async t => { await t.tab('software'); if (await t.page.locator('#sw-check').count()) await t.page.click('#sw-check'); else await t.page.click('#sw-update', { timeout: 5000 }); };
 /** The job has ended, and something is said about it; or the frame was reset. */
@@ -36,14 +38,14 @@ const TESTS = {
   },
   async 'Q4 a drawing that begins right after an idle answer'(on) {
     for (const fw of FRAMES) for (const k of fw === '1.3.0' ? [1, 2, 3] : [1, 2, 3, 4, 5]) {
-      const f = shoebox(A, fw), { app } = f, t = await on([f], FAST), l = resets(f); await t.connect(); await t.quiet(300); let n = 0, on1 = 0; app.then = q => { if ([INFO, LOADER].includes(q.type) && ++n === k) { press(app); on1 = +app.info.busy; } };
+      const f = shoebox(A, fw), { app } = f, t = await on([f], FAST), l = resets(f); await t.connect(); await t.quiet(300); await t.tab('software'); await polled(app); let n = 0, on1 = 0; app.then = q => { if ([INFO, LOADER].includes(q.type) && ++n === k) { press(app); on1 = +app.info.busy; } };
       await go(t); await ended(t, l); if (old) { check(!l.some(r => r.busy), `${fw}: its button is pressed after answer ${k}: it is not reset while it draws`); await t.browser.close(); continue; }
       const said = await t.message(/Updated/, 20000); check(l.length > 0 && !l.some(r => r.busy) && /^Updated\./.test(said), `${fw}: its button is pressed after answer ${k}${on1 ? ', and it draws' : ', but it is held'}: it is not reset while it draws, and then: ${said}`); await t.browser.close();
     }
   },
   async 'Q4 an answer that comes late is an old one'(on) {
     for (const fw of FRAMES) for (const k of [1, 2, 3, 4]) {
-      const f = shoebox(A, fw), { app } = f, t = await on([f], { brings: BRINGS }), l = resets(f); await t.connect(); await t.quiet(300); let n = 0; const late = q => [INFO, LOADER].includes(q.type) && n === k; app.slow = q => { n += [INFO, LOADER].includes(q.type); return late(q) ? 1400 : 0; }; app.then = q => { if (late(q)) setTimeout(() => press(app, 3000), 200); };
+      const f = shoebox(A, fw), { app } = f, t = await on([f], { brings: BRINGS }), l = resets(f); await t.connect(); await t.quiet(300); let n = 0; const late = q => [INFO, LOADER].includes(q.type) && n === k; app.slow = q => { n += [INFO, LOADER].includes(q.type); return late(q) ? 1400 : 0; }; app.then = q => { if (late(q)) setTimeout(() => press(app, old ? 8000 : 3000), 200); };
       await go(t); await ended(t, l); check(!l.some(r => r.busy), `${fw}: answer ${k} takes 1.4 s, and its button is pressed meanwhile: it is not reset while it draws`); if (!old) { const m = await t.message(/Updated/, 30000); check(/^Updated\./.test(m) && !l.some(r => r.busy), m); } await t.browser.close();
     }
   },
