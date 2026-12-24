@@ -91,3 +91,6 @@ J.T. plugged the test frame back in at 19:44 UTC. /dev/ttyACM0, serial AA:BB:CC:
 
 ## J.T. ANSWER 2026-12-23T19:46Z: Windows page test
 J.T. used web/picpak.html v1.2.0 on Windows Chrome on the road: "The page worked well. There were no issues with it from a usability standpoint, but I think it could be made prettier." Windows page check: PASSED (owner). Visual redesign + Shoebox rename planned as a separate round after fix3 GO; do NOT restyle in fix3.
+
+## OWNER NOTE 2026-12-24T14:07Z: FIX4 BRIEF AMENDED, READ IT NOW
+J.T.: "This firmware needs to be easily installable for anyone. I am making the project public on GitHub." The owner-only page becomes a PUBLIC step-by-step installer page for any PICPAK owner (see the AMENDMENT at the end of FIX4_BRIEF.md). Re-read FIX4_BRIEF.md before continuing; tell your subagents.

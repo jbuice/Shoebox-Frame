@@ -1,0 +1,158 @@
+# What must always hold, and why it does
+
+Written in fix round 4, before the changes. Four reviews each found new cases of the same few mistakes. So this file says first which rules must hold, then where version 1.3 could break them, then the design of 1.4,
+in which they follow from how things are built and not from how many cases somebody has thought of. The formats and interfaces here are binding for firmware, pages and tools.
+
+## 1. The rules
+**Store**
+- **S-A. A deleted photo never comes back.** Not after any row of restarts, power cuts, damaged or false readings, updates.
+- **S-B. No photo is lost by our own doing.** What cannot be read is neither free space nor "not there".
+- **S-C. Unknown is a state of its own.** A damaged, blank or changing reading is never "empty", "new", "never saved" or "the usual value". Whoever cannot know says so, changes nothing, and looks again later.
+- **S-D. An answer holds.** What was confirmed to the computer is still true after the next restart; what was refused does not happen later.
+
+**Rounds** (amendment 3)
+- **R-A.** Within a round no photo is shown a second time by itself before every photo of the round has been shown. Only "previous" and "show now" may repeat one: somebody asked for that photo.
+- **R-B.** A photo that cannot be read is not shown, not skipped and not given up: the round stays open until it has been shown or the owner has deleted it.
+- **R-C.** A new order from the page begins the round anew, in that order, also when photos are mixed. The next round is mixed again.
+
+**Settings**: S-C and S-D, for every value.
+
+**Power** (amendment 2)
+- **P-A.** On battery every waking period has an end that does not depend on the main program working as it should.
+- **P-B.** Work that cannot be done now is no reason to stay awake. It goes to the timer.
+
+**Programs on the frame**
+- **F-A.** At every moment of every job, a program that is *proven to work* can start, or the job can be begun again from the loader in the chip, which nothing can change.
+- **F-B.** *Proven* means: it has just said so itself, over USB (this frame, this half, this build, confirmed), or it is the original program byte for byte. A state in the loader's record proves nothing: it has no checksum.
+- **F-C.** The original loader and partition table are never written. The original program on the frame, and with it the last copy besides the owner's file, is never erased before that file has been checked again.
+- **F-D.** The frame is never taken into the loader while its panel is drawing.
+
+## 2. Where 1.3 broke them
+| Rule | 1.3 | Finding |
+|---|---|---|
+| S-A, S-C | "no list found, and nothing says that there was one" counted as a new frame, and photos were taken from the headers in the slots. The two witnesses can both read as blank | Q1 |
+| S-A | the list of 1.2 was written once per change: when the newest one reads as blank, an older one looks like the newest | Q1 |
+| R-A, R-B | after three misses a photo was set aside and the round ended without it; the misses were not even spaced over restarts | Q2 |
+| S-C | settings: a sector that is damaged in two places was read as one of an older version, in which values may be missing, and missing meant "the usual value" | Q5 |
+| S-D | a failed saving was reported as "nothing changed", which nobody can know | Q7 |
+| P-A, P-B | a drawing that has to wait counted as work; the last fallback had no end | Q8 |
+| F-B | the state "confirmed" in the loader's record was believed | Q3 |
+| F-D | no answer was taken for "idle" | Q4 |
+
+**Patch or rebuild?** Rebuilt where the rule could not follow from the design: *first use* and *taking over older versions* (now positive evidence only, sections 3 to 5), the *settings storage* (now three copies of which two
+must agree, section 3), the *end of a round* (section 6), *what is proven* (section 7), *the end of a waking period* (section 8). Kept: the photo list of 1.3 with its ring of eight pairs. In it a blank or damaged place already is never taken for "nothing newer":
+its first record goes into all pairs, and from then on the place after the newest record always has to show an older one. That is S-A by construction, and the reviews could not break it. Removed: the reader for the formats of 1.0 and 1.1, the taking over of photos from slot
+headers, our reader and writer for ESP-IDF's settings format. None of our frames has 1.0 or 1.1; such a frame goes back to the original software and gets the present one from there.
+
+## 3. Settings: three copies, two must agree
+Three sectors of 4 KiB: 0x4C000, 0x4D000, 0x4E000. Each holds one complete record at its beginning, the rest is blank:
+
+| Offset | Size | Content |
+|---|---|---|
+| 0 | 4 | `0x54534150` ("PAST"). Versions 1.2 and 1.3 take such a sector for one that no longer counts |
+| 4 | 4 | `0x31535050` ("PPS1") |
+| 8 | 4 | generation, from 1 |
+| 12 | 2 | L, length of the content (144 now; later versions may append, and a reader ignores what it does not know) |
+| 14 | 2 | 0 |
+| 16 | L | content |
+| 16 + L | 4 | CRC-32 (as zlib) of bytes 0 to 15 + L |
+
+Content: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 = NONE YET, no list of photos has ever been begun on this frame; 2 = IN USE); 105 crashes in a row (1 byte); 106 two bytes 0; 108 `app`, 16 characters of the program's SHA-256 that counted them, and a zero
+(20 bytes); 128 sixteen bytes 0.
+
+- **Reading.** A copy counts if its CRC is right. **Two good copies are needed**; the one with the higher generation is in force. With fewer the settings are *unavailable*: no value is known, nothing is written, it is tried again later, and only the owner's reset ends it for good.
+  Two good copies with the same generation and different content are unavailable, too.
+- **Saving.** The new generation is written into the sector that is needed least (a bad one first, else the oldest), read back, then into the next one. Only then it is reported as saved. So of any two good copies at least one is the newest that was ever reported: an older value can never be taken for it.
+  A sector that is still needed is never erased: if there is no other one, saving is refused.
+- **After anything but success** the storage is read again, and what a restart would find is in force from now on, also in memory. The answer is "not saved", and the caller asks what is in force.
+- **Putting right.** As soon as this version may write: if the three copies are not (g, g, g) or (g, g, something older), the odd one is written anew, once per restart, before anything is said about the settings.
+- **Blank is never "never saved".** A frame gets its first three copies from the installer, together with our program (section 5).
+
+## 4. The note of the installer
+Every program that an installer puts on a frame brings a note in the last sector of its half (half + 0x17F000), written before the program's first sector, so a program without its note never starts:
+
+| Offset | Size | Content |
+|---|---|---|
+| 0 | 4 | `0x31555050` ("PPU1") |
+| 4 | 2 | 160, where the CRC is |
+| 6 | 2 | kind: 1 = first installation, 2 = update |
+| 8 | 6 | address (MAC) of the frame; two bytes 0 |
+| 16 | 16 | build of the program it belongs to, as INFO gives it, filled up with zeros |
+| 32 | 4 | `records`: the generation of the photo list, from the last INFO of the version before. 0 for a first installation |
+| 36 | 4 | `photos` of that INFO |
+| 40 | 4 | `erasing` of that INFO |
+| 44 | 1 | spare: the settings sector (0 to 2) that the version before does not need; 255 = the settings have the format of section 3 already |
+| 45 | 1 | witness: another settings sector (0 to 2), not blank, that still holds the old format; 255 = as above |
+| 46 | 2 | 0 |
+| 48 | 4 | CRC-32 of all 4096 bytes of the witness |
+| 52 | 4 | generation of the settings if they have the present format, else 0 |
+| 56 | 104 | `settings_t`, from that INFO |
+| 160 | 4 | CRC-32 of bytes 0 to 159 |
+
+**A version on trial keeps itself only if** it finds its note (this frame, this build), and everything is at least as new as the note says: the settings are in force; the photo list proves itself and has a generation of at least `records` (first installation: the settings say NONE YET, and the
+flash answers); USB and tasks work; and the storage has proven itself (below). Otherwise it goes back within ten seconds. So an update can never go on with an older list or older settings than the version before had.
+
+**Taking over the settings of 1.2 and 1.3.** Their format is not read any more. The version before has just told its settings to the page, with "settings in order", and the note carries them. The new version uses them from there while it is on trial. The storage proves itself in the *spare* sector: erase, write, read back, and
+the same once more. What is written is the first copy of the new record, and 1.3 sees a sector that no longer counts, if it has to come back. When the version is confirmed the second copy goes into the sector that is neither spare nor witness. If the power fails in between: as long as fewer than two good copies are there
+**and the witness is still what the note says**, nothing has ever been saved since the update, because the first saving goes over the witness. So the values in the note are exactly the ones in force. Not a guess: the witness proves it. A blank sector is never a witness.
+
+The storage of the present format proves itself in the same way in the copy that is needed least, and leaves a good copy there.
+
+## 5. The photo list
+Format PPI4 of 1.3, unchanged. What can be found at a start:
+
+| Found | Then |
+|---|---|
+| a list that proves to be the newest (ring of pairs) | it counts |
+| a list of 1.2 (PPI3) whose number is at least the note's `records`, and nothing newer in the place after it | it counts, and is written anew in the present format before any change is reported as done |
+| no list that proves itself, and the settings say **NONE YET** | the store may begin an empty one, once the version is confirmed. When it is complete the settings say IN USE; before that no photo is accepted. Slots are FOREIGN: bytes of the original software |
+| anything else, whatever it looks like | the list is LOST (or the flash does not answer). Nothing is listed, written or erased. It is read again every few seconds. Only the owner's "delete all" ends it |
+
+- Photos are never put into the list from what the slots hold. The only way into the list is an upload.
+- After "delete all" of a lost list, and for a first list, photo numbers begin at a random place far away from all known ones, so a number is not given twice.
+
+## 6. Rounds
+- A photo that cannot be read goes behind the others of the round, and **the round stays open for it**. When it is the last one, the picture on the screen stays, and the frame tries again at the next change or press, or when its timer for that ends. There is no number of misses after which it is given up.
+- Misses are counted per occasion: occasions are 15 minutes apart, by the clock that runs through deep sleep. They decide nothing about the round. After the third one, or when somebody presses the button for the next photo, or when a deleted photo has to go from the screen, the frame draws a **notice** instead
+  (`SHOWN_NOTICE`): the next photo cannot be read, the others are safe, connect the frame and delete it or send it again. Once; not again while it is on the screen. A photo that was shown already is never drawn in its place.
+- INFO names the photo that keeps the round open (`blocked`), and the page shows it.
+- A new order from the page begins the round anew in that order, mixed or not. If its first photo is the one on the screen, that was its turn.
+
+## 7. Programs: what is proven
+- `running` evidence: INFO of the frame, taken while it is held for the loader (section 9): address, half, build, "confirmed", not in safe mode. Update and going back need it. It has to agree with the loader's records and with the program found in that half.
+- Or the original program, byte for byte as in the owner's checked copy, in one of the halves.
+- Neither? Then nothing is written, and the installer says what helps. If nothing on the frame starts any more, the installer offers the **rescue** as a job of its own: write the whole original back from the owner's copy of this very frame, with loader and table compared before. That can be repeated until it is through: a frame that does not start cannot lose anything by it.
+- The photo page can only update, and only a frame whose other half holds our own software. If the original is still there it says that the installer page does it. The code for everything else is not in that file.
+- The installer erases the original program on the frame (with the first update) only after it has checked the owner's copy again, against the receipt on the frame.
+
+## 8. Awake on battery
+One place decides (`awake_core.h`), and the watchdog of the chip that runs on its own clock (RWDT) enforces it. It is set with the start and at the loss of the computer, and runs on in light sleep. When it ends the waking period, that counts as a crash, and after eight of those the frame sleeps at once.
+
+| Limit | Value | Enforced by |
+|---|---|---|
+| nothing to do | asleep at once | main loop |
+| waiting for a computer, only while the data line shows one | 4 s after a start or a press, 3 s after the last contact | main loop |
+| after the last press or the last computer | 240 s | main loop |
+| in one piece, whoever presses | 600 s, a drawing that has begun is finished (76 s) and recorded (12 s) | main loop |
+| **every waking period on battery, whatever happens** | **720 s** | **RWDT, not the program** |
+
+- When the computer goes, every pause that was meant for a computer ends. What can be done now is tried once; everything else goes to the timer (P-B).
+- If neither timer nor button can be set for deep sleep: a few tries of light sleep, then deep sleep with the RWDT as the alarm clock. It restarts the chip every minute, which looks at the button for some milliseconds and sleeps again. *How to get out: hold the button for a minute.*
+
+## 9. Commands and INFO (additions in 1.4)
+- `LOADER` (0x61), one byte: seconds, 1 to 60; 0 = let go. The frame ends what it is doing. If a drawing runs, or something is being stored, the answer is RSP_STATE and the page asks again. With RSP_OK the panel is off, everything is written down, and for that many seconds nothing begins: no drawing, no erasing, no
+  change; button and timer wait. Only INFO, LIST, READ and LOADER are answered. It ends by itself after that time, or when the computer goes.
+- The way into the loader: LOADER → RSP_OK → INFO (`held` > 0): this is the evidence of section 7 → reset into the loader at once. No answer, or not idle in time: stop, and nothing happens to the frame.
+  Versions before 1.4 do not know LOADER (RSP_UNKNOWN): there the page wants two INFO in a row with `busy` false and `pending` 0, and resets at once after the second.
+- A frame that says nothing at all (the original software, or a program that does not work): only after a person has said that the picture on it stands still.
+- In the loader the panel is held in its reset, by the pin, as long as the frame stays there.
+- INFO gets: `held` (seconds left, 0), `other` (what the other half holds: `shoebox`, `original`, `none`, `unknown`), `blocked` (photo id or 0), `settings_gen`, and `store` can be `new` (a first list is about to be begun; that takes about a second after the confirmation). While `settings_ok` is false the fields
+  `name`, `interval`, `shuffle`, `battery_mark`, `daily_at` and `zone` are **left out**: nobody knows them. Then nothing is planned by them either; a change that was planned before stays planned.
+- A failed SETTINGS, TIME or SETTINGS_RESET (RSP_FLASH) does not say that nothing has changed. The page asks INFO, and shows what is in force.
+
+## 10. Known limits of this design
+- If two of the three settings sectors are damaged for good, the settings are gone, and the owner chooses them again. The frame says so; it does not guess.
+- If both copies of the newest photo list are damaged for good, the list is lost, and the photos have to be sent again.
+- A photo that can never be read again stops the automatic change until somebody deletes it. That follows from R-B. The notice on the screen says so.
+- Whether the original program works is known from the time before the installation only: it ran, and the copy was made from it.
+- With neither timer, button nor watchdog working the chip cannot be made to sleep and wake up again. Nothing in the program can help there.
