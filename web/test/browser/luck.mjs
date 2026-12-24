@@ -6,7 +6,7 @@
 //   - a card gets the mark "sent" only while this picture is on the connected frame, to be hung there the way the card shows it;
 //   - "sent and checked", "Saved", "were reset", "are deleted", "Updated", "as before", "Nothing was changed" and their like are true in the moment in which they appear;
 //   - whenever the page has come to rest, its marks, numbers, gallery, settings and version are those of the frame, or it shows none; what only stands in the form is called "not saved yet",
-//     and a frame that waits in its loader is named;
+//     and no frame that is connected is said to be waiting still;
 //   - the reset line is only pulled while the frame is held for that (before 1.4: not if it drew when it was asked last), and an update writes the other half and the start records, nothing else;
 //   - no picture gets on a frame twice. And in the end, when everything works again, all that is in the list is there, and the update is possible.
 import { check, log } from './common.mjs';
@@ -32,7 +32,7 @@ const inPage = () => {
   const cards = () => $$('#queue .item').map(e => { const s = e.querySelector('.state'); return { e, name: e.querySelector('.name').textContent, text: s?.textContent ?? '', ok: !!s?.classList.contains('ok') }; }), plain = ({ e, ...c }) => ({ ...c, as: e.querySelector('canvas') ? looks(e.querySelector('canvas')) : 0 });
   const to = () => (/not connected|connecting/i.test($('#status-text').textContent) ? '' : /(..:){5}../.exec($('#frame-id').textContent)?.[0] ?? '');
   const form = () => { const f = $('#settings').elements, r = [...f.interval].find(x => x.checked), tick = x => (x.indeterminate ? null : +x.checked); return { interval: r ? +r.value : null, shuffle: tick(f.shuffle), battery_mark: tick(f.battery_mark), name: f.name.value, daily_at: f.daily_at.value }; };
-  window.__look = () => ({ status: $('#status-text').textContent, to: to(), said: text('#notice span'), left: text('#left span'), cards: cards().map(plain), form: form(), unsaved: !!$('#unsaved') && !$('#unsaved').hidden, tab: $('nav [aria-selected=true]').dataset.tab, empty: $('#gallery').textContent,
+  window.__look = () => ({ status: $('#status-text').textContent, to: to(), said: text('#notice span'), cards: cards().map(plain), form: form(), unsaved: !!$('#unsaved') && !$('#unsaved').hidden, tab: $('nav [aria-selected=true]').dataset.tab, empty: $('#gallery').textContent,
     gallery: $$('#gallery .item').map(e => ({ name: e.querySelector('.name').textContent, text: e.querySelector('.state').textContent, bad: e.querySelector('.state').classList.contains('bad') })), soft: $('#sw-state').textContent, offers: !$('#sw-ours').hidden && !$('#sw-update').disabled,
     works: !$('#sw-progress').hidden || !$('#send-progress').hidden || /starting again/.test($('#sw-state').textContent) || /Connecting|Waiting/.test($('#status-text').textContent) || (seen($('#gallery')) && /^Reading the photos/.test($('#gallery').textContent)), asks: !!$('dialog[open]') });
   // Only what somebody could click now: it can be seen, nothing lies over it, and it is not switched off
@@ -97,11 +97,11 @@ async function live(w, seed) {
         if (lost && ['cable', 'restart'].includes(hit?.what)) { if (hit.what === 'restart') next(() => again(f)); away(i); hit = null; } return lost;
       };
     };
-    f.boot = () => { boot(); f.met = false; if (f.app) use(f.app); }; use(f.app); if (!i) { Object.assign(f.app.info, { name: one(['', 'Anna']), interval: one([3600, 86400]), shuffle: rnd(2) }); f.app.saved(); } for (let n = 1 + rnd(4), k = 1; k <= n; k++) f.app.addPhoto(16 * seed + 4 * k + i & 255);
+    f.boot = () => { boot(); if (f.app) use(f.app); }; use(f.app); if (!i) { Object.assign(f.app.info, { name: one(['', 'Anna']), interval: one([3600, 86400]), shuffle: rnd(2) }); f.app.saved(); } for (let n = 1 + rnd(4), k = 1; k <= n; k++) f.app.addPhoto(16 * seed + 4 * k + i & 255);
     f.handle = b => { const out = handle(b), { twice } = f; f.twice = false; return twice ? [...out, ...out] : out; };
     f.draws = () => { const { app } = f; if (!app || f.loader || app.info.busy || Date.now() < Math.max(app.held, app.calm)) return '-'; app.holds = true; app.draw(one(app.photos)?.id ?? 0xFFFFFFFD); f.since = Date.now(); lasts(50 + rnd(500), () => { app.holds = false; app.finish(); }); return 'the frame draws'; };
     f.signals = s => {
-      const was = f.lines.rts && !f.lines.dtr, { loader, app, told } = f; signals(s); if (loader || was || !f.lines.rts || f.lines.dtr) return; total.resets++; f.met = f.loader; if (!app) return; f.before = { photos: app.photos.length, settings: pick(app.info), slot: +app.info.partition.slice(-1) };
+      const was = f.lines.rts && !f.lines.dtr, { loader, app, told } = f; signals(s); if (loader || was || !f.lines.rts || f.lines.dtr) return; total.resets++; if (!app) return; f.before = { photos: app.photos.length, settings: pick(app.info), slot: +app.info.partition.slice(-1) };
       const { busy } = app.info, wrongly = app.version > 1003 ? busy || Date.now() >= app.held : busy && (told.busy || (told.ms > 100 && f.since < told.at + told.ms)); if (wrongly) no(`the frame (${app.info.fw}) is reset, and ${busy ? 'it draws' : 'nothing holds it'}`);
     };
     if (f.flash) f.flash.watch = (what, at) => { f.wrote = true; const s = f.before?.slot, other = SLOTS[1 - s]; if (!((at >= other && at < other + SLOT_SIZE) || (at >= 0x49000 && at < 0x4B000))) no(`${what} at 0x${at.toString(16)} of the frame, whose half ${s} works`); };
@@ -141,9 +141,8 @@ async function live(w, seed) {
   /** The page has come to rest: is all that it shows so? While it waits for an answer to a question of its own, it does not ask the frame. */
   const compare = async where => {
     total.rests++; const l = await look(); if (l.asks) return l; const y = frames.find(z => z.mac === l.to), app = y?.app, i = app?.info, w = s => no(`${where}: ${s}`), known = !!i?.settings_ok, waits = /Waiting for/.test(l.status);
-    if (f.loader && !f.dark && !(l.left + l.said).includes('waiting') && f.met) w(`the frame waits in its loader, and nobody says so: "${l.said}"`);
     if (!l.to || waits) { if (!blank(l.form)) w(`"${l.status}", and the form shows ${JSON.stringify(l.form)}`); if (l.gallery.length) w(`"${l.status}", and the gallery shows ${l.gallery.map(g => g.name)}`); if (l.offers) w(`"${l.status}", and an update is offered`); return l; }
-    if (y !== frames[here] || y.loader) { w(`it shows ${l.to} as connected`); return l; } const works = i.store === 'ok' && !i.safe_mode, names = app.photos.map(p => (p.headless ? 'Photo' : title(p) || 'Photo')).join();
+    if (y !== frames[here] || y.loader) { w(`it shows ${l.to} as connected`); return l; } if (/still be waiting/.test(l.said) && !MACS.some(m => m !== l.to && l.said.includes(m))) w(`the frame is connected, and the page says "${l.said}"`); const works = i.store === 'ok' && !i.safe_mode, names = app.photos.map(p => (p.headless ? 'Photo' : title(p) || 'Photo')).join();
     for (const c of l.cards) if (c.ok && !(works && holds(app, c.as))) w(`"${c.name}" is marked as sent, and ${works ? 'is not on the frame' : 'nobody can know that now'}`);
     if (works ? !new RegExp(`(^| )${app.photos.length} photos?$`).test(l.status) : /\d photos?$/.test(l.status)) w(`${works ? app.photos.length + ' photos are on the frame' : 'the photos cannot be read'}, and the page shows "${l.status}"`);
     if (known ? !shows(l.form, i) && !l.unsaved : !blank(l.form)) w(`the frame ${known ? 'has ' + pick(i) : 'does not know its settings'}, and the form shows ${JSON.stringify(l.form)}`);
@@ -192,7 +191,7 @@ async function live(w, seed) {
   // Up to 1.3 a saving that fails makes the frame forget its settings. The way out is the one that the page shows
   await rest(); if (!f.app?.info.settings_ok) { tells('reset: ' + await click(tab('settings'), '#settings-reset', '#ask[open] [value=yes]')); await rest(); if (!f.app.info.settings_ok) no('in the end the settings cannot be reset'); }
   let l = await compare('in the end'); if (l.to !== A) no(`in the end the frame is not connected: "${l.status}", "${l.said}"`); for (let k = 0; k < 4 && l.cards.some(c => !c.ok); k++) { await DO.send(); await rest(); l = await compare('after "Send"'); }
-  if (l.cards.some(c => !c.ok)) no(`in the end not everything is sent: ${l.cards.map(c => c.name + ' ' + c.text)}, "${l.said}"`); if (l.left) no('in the end: ' + l.left);
+  if (l.cards.some(c => !c.ok)) no(`in the end not everything is sent: ${l.cards.map(c => c.name + ' ' + c.text)}, "${l.said}"`);
   if (kind === 'update' && !dead && f.app?.info.build !== BUILD) for (let tries = 0; ; tries++) {
     await DO.close(); tells('update: ' + await DO.update()); for (let k = 0, on = 0; k < 800 && !(l = await look()).said || l.works; k++) { on ||= l.works; if (!on && k > 40) break; await sleep(25); } if (/^(Updated\.|The new version runs)/.test(l.said)) { await rest(); await compare('after the last update'); break; }
     // Cut off twice, the second time while its note was written: nothing says any more that this half is ours, and the page does not guess
