@@ -29,16 +29,16 @@ export function table(rows) {
 }
 export const STOCK_TABLE = table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 6, 0x350000, 0x1CB0000]]);
 export function record(seq, state) { return Buffer.concat([u32(seq), Buffer.alloc(20, 0xFF), u32(state), u32(idfcrc(u32(seq)))]); }
-/** Settings area with the frame's own address under phy/cal_mac, like the original. */
+/** Settings area with the frame's own address under phy/cal_mac, like the original writes it when its radio is on for the first time. mac: null = it has never been. */
 export function nvs(mac) {
   const page = Buffer.alloc(S, 0xFF); u32(0xFFFFFFFE).copy(page); u32(0).copy(page, 4); page[8] = 0xFE; u32(idfcrc(page.subarray(4, 28))).copy(page, 28);
   const entry = (i, ns, type, span, chunk, key, data) => { const e = Buffer.alloc(32); e.set([ns, type, span, chunk]); e.write(key, 8); data.copy(e, 24); u32(idfcrc(Buffer.concat([e.subarray(0, 4), e.subarray(8)]))).copy(e, 4); e.copy(page, 64 + 32 * i); for (let k = i; k < i + span; k++) page[32 + (k >> 2)] &= ~(1 << 2 * (k & 3)); };
-  const m = Buffer.from(mac.replace(/:/g, ''), 'hex'), pad = Buffer.alloc(8, 0xFF);
+  const pad = Buffer.alloc(8, 0xFF); if (!mac) { pad[0] = 1; entry(0, 0, 1, 1, 0xFF, 'picpak', pad); return Buffer.concat([page, Buffer.alloc(0x3F000, 0xFF)]); } const m = Buffer.from(mac.replace(/:/g, ''), 'hex');
   pad[0] = 4; entry(0, 0, 1, 1, 0xFF, 'phy', pad);
   entry(1, 4, 0x42, 2, 0, 'cal_mac', Buffer.concat([Buffer.from([6, 0, 0xFF, 0xFF]), u32(idfcrc(m))])); m.copy(page, 64 + 64);
   return Buffer.concat([page, Buffer.alloc(0x3F000, 0xFF)]);
 }
-/** 16 MiB of made-up original software. `active`: which half it runs from. `other`: is there one in the other half too, or its version. */
+/** 16 MiB of made-up original software. `active`: which half it runs from. `other`: is there one in the other half too, or its version. mac: null = it has never written down whose it is. */
 export function stockImage({ mac = MAC, active = 0, other = true, size = 60000 } = {}) {
   const f = Buffer.alloc(LIMIT, 0xFF); program('', '', 16000, 7).copy(f); STOCK_TABLE.copy(f, 0x8000); nvs(mac).copy(f, 0x9000);
   const seq = 3 - active; record(seq, 2).copy(f, 0x49000 + ((seq + 1) % 2) * S); if (other) record(seq - 1, 2).copy(f, 0x49000 + (seq % 2) * S);
