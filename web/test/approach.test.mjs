@@ -47,6 +47,14 @@ const cases = {}; for (const fw of ['1.4.0', '1.3.0', '1.2.0']) Object.assign(ca
 Object.assign(cases, {
   'before 1.4: an answer that took long is an old one, and somebody may have pressed the button since': async () => { const x = ours('1.3.0'); x.f.app.slow = q => (q.type === 1 ? 650 : 0); await no(() => held(x.port, { ms: 3000 }), 'busy'); x.f.app.slow = () => 0; assert.ok((await held(x.port)).confirmed); assert.equal(x.lines, 0); },
   'before 1.4: idle has to be said twice in a row': async () => { const x = ours('1.3.0'), i = x.f.app.info; let n = 0; x.f.app.then = q => { if (q.type === 1 && ++n < 10) { if (n % 2) x.f.app.finish(); else { x.f.app.holds = true; x.f.app.draw(7); } } }; const e = await held(x.port); assert.ok(n > 9 && !e.info.busy, `${n} questions`); assert.ok(!i.busy); },
+  ...Object.fromEntries(['1.3.0', '1.2.0'].map(fw => [`${fw}: a change that is due soon comes first, and only then is the frame taken`, async () => {
+    // its own clock: the change comes 2 s after the first question. Before that it does nothing at all, and says when it will
+    const x = ours(fw), { app } = x.f, i = app.info; let due = Infinity, drawn = 0; app.addPhoto(1); app.addPhoto(2); app.holds = true; i.next_change_s = 2;
+    app.then = q => { if (q.type !== 1) return; if (due === Infinity) { due = Date.now() + 2000; setTimeout(() => { i.next_change_s = 86400; drawn++; app.draw(2); setTimeout(() => app.finish(), 900); }, 2000); } if (!drawn) i.next_change_s = Math.floor((due - Date.now()) / 1000); };
+    const e = await held(x.port); assert.deepEqual([drawn, e.info.busy, e.info.next_change_s], [1, false, 86400]); assert.equal(x.lines, 0);
+    for (const [secs, safe] of [[31, false], [-1, false], [0, true]]) { const y = ours(fw); y.f.app.info.next_change_s = secs; y.f.app.info.safe_mode = safe; const t = Date.now(); await held(y.port); assert.ok(Date.now() - t < 5000, `${secs} s: nothing to wait for`); }
+    const z = ours(fw); z.f.app.info.next_change_s = 30; await no(() => held(z.port, { ms: 1500 }), 'busy');
+  }])),
   'before 1.4: an upload whose end never came is dropped': async () => { const x = ours('1.3.0'); x.f.app.up = { got: 5 }; await held(x.port); assert.equal(x.f.app.up, null); },
   '1.4 is held, and let go': async () => { const x = ours('1.4.0'), { link, c } = await talk(x.port); await hold(c, { seconds: 9 }); await assert.rejects(c.show(1), { code: 'refused', status: 7 }); assert.ok((await c.info()).held > 5); await release(c); assert.equal((await c.info()).held, 0); await link.close(); },
   '1.4: held, and then it does not say so: nothing is done, and it is let go': async () => {
