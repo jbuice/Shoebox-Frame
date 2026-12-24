@@ -6,6 +6,7 @@ import os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__))); T = tempfile.mkdtemp(prefix="picpak-release-"); n = 0
 ID = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@localhost", "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@localhost"}
 CLEAN = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+MAC = ":".join("%02X" % ((b | 4) & 0xFC if i == 0 else b) for i, b in enumerate(os.urandom(6)))          # as a maker gives it: the test frame of these clones
 
 def sh(cmd, cwd, env=None, ok=True):
     r = subprocess.run(cmd, cwd=cwd, shell=isinstance(cmd, str), executable="/bin/bash" if isinstance(cmd, str) else None, capture_output=True, text=True, env={**CLEAN, **(env or {})})
@@ -16,10 +17,15 @@ def put(d, f, s, commit=True):
     if commit: git(d, "add", "-A", "-f", f); git(d, "commit", "-q", "-m", "change")
 def text(d, f): return open("%s/%s" % (d, f), encoding="utf-8").read()
 def project():
-    """a clone of this project, with the tools and the document of the working folder"""
+    """a clone of this project, with the tools and the documents of the working folder; with a test frame; and with a list of the logs, which is made when all tests have been run"""
     global n; n += 1; d = "%s/project%d" % (T, n)
     sh(["git", "clone", "-q", "--shared", "--no-checkout", ROOT, d], T); git(d, "checkout", "-q", "--detach", git(ROOT, "rev-parse", "HEAD"))
-    for f in ("tools/public_copy.sh", "tools/release.sh", "tools/privacy_check.py", "tools/evidence.py", "docs/RELEASE.md", "README.md"): shutil.copy("%s/%s" % (ROOT, f), "%s/%s" % (d, f))
+    for f in ("tools/public_copy.sh", "tools/release.sh", "tools/privacy_check.py", "tools/evidence.py", "tools/not_public.txt", "docs/RELEASE.md", "README.md", ".gitignore"):
+        if os.path.exists("%s/%s" % (ROOT, f)): shutil.copy("%s/%s" % (ROOT, f), "%s/%s" % (d, f))
+    os.makedirs(d + "/docs/evidence/fix4", exist_ok=True)
+    for f in ("MANIFEST.md", "MANIFEST.json"):
+        if not os.path.exists("%s/docs/evidence/fix4/%s" % (d, f)): put(d, "docs/evidence/fix4/" + f, "{}\n")
+    put(d, "test-frame.local", "mac = %s\ncopy = none\n" % MAC, commit=False)
     if git(d, "tag", "-l", "v" + text(d, "fw/version.txt").strip()): git(d, "tag", "-d", "v" + text(d, "fw/version.txt").strip())       # after the release this test has to go on working
     git(d, "remote", "remove", "origin"); git(d, "add", "-A"); git(d, "commit", "-q", "--allow-empty", "-m", "as it is now")
     if os.path.exists(ROOT + "/web/node_modules"): os.symlink(os.path.realpath(ROOT + "/web/node_modules"), d + "/web/node_modules")
@@ -47,19 +53,27 @@ try:
     assert git(C, "rev-list", "--all", "--count") == "1" and git(C, "remote") == "" and git(C, "status", "--porcelain") == "" and git(C, "log", "-1", "--format=%an <%ae> %cn <%ce>") == "Shoebox <shoebox@localhost> Shoebox <shoebox@localhost>"
     assert git(C, "branch", "--show-current") == "main" and git(C, "count-objects") and not os.path.exists(C + "/.git/objects/info/alternates"), "it is on its own"
     for f in ("web/picpak.html", "fw/prebuilt/picpak_family.bin", "fw/main/main.c", "README.md", "LICENSE", "docs/USER_GUIDE.md", "docs/evidence/README.md", "tests/all.sh"): assert f in have, f
-    bad = [f for f in files if re.search(r"BRIEF|NEEDS_JT|PROGRESS|REPORT|^docs/.*\.jpe?g$|(^|/)chain|review_|fix[123]/|^docs/evidence/[^/]*\.txt$|\.local$", f)]; assert not bad, bad
+    private = [l.strip().lstrip("!") for l in text(P, "tools/not_public.txt").split("\n") if l and l[0] != "#"] if os.path.exists(P + "/tools/not_public.txt") else []
+    left = set(git(P, "ls-files", "--", *(":(glob)" + p for p in private)).split("\n")) if private else set(); every = set(git(P, "ls-files").split("\n"))
+    assert have | left == every and not have & left, "what is not in the copy is on the list: %s" % ((every - have) ^ left); bad = [f for f in files if re.search(r"^docs/.*\.jpe?g$|\.local$|(^|/)(backups|owner-photos)", f)]; assert not bad, bad
     for f in files: assert open("%s/%s" % (C, f), "rb").read() == open("%s/%s" % (P, f), "rb").read(), f
     print("a copy: %d of %d files, one commit by nobody, no remote; the project is as it was, and nothing was sent" % (len(files), len(git(P, "ls-files").split("\n"))))
 
     X = T + "/none"; go = ["tools/public_copy.sh", X]
-    mac = ":".join("%02X" % ((b | 4) & 0xFC if i == 0 else b) for i, b in enumerate(os.urandom(6)))
-    d = project(); put(d, "docs/log.txt", "opened %s\n" % mac); refuses(d, go, "docs/log.txt:1: the address of a device", X)
+    log = "docs/evidence/fix4/a.txt"; d = project(); put(d, log, "opened %s\n" % MAC); refuses(d, go, log + ":1: the address of a device", X)
+    d = project(); put(d, log, "half of it: %s\n" % MAC[9:]); refuses(d, go, log + ":1: the second half of the test frame's address", X)
+    os.unlink(d + "/test-frame.local"); refuses(d, go, "no test-frame.local", X); refuses(d, ["tools/release.sh"], "", d + "/dist")
+    d = project(); os.unlink(d + "/test-frame.local"); sh(["tools/public_copy.sh", "--no-test-frame", X], d, SPY); sent_nothing(); shutil.rmtree(X)
+    for f in ("NOTES.md", "docs/NOTES.md", "docs/evidence/fix5/a.txt", "tests/results.txt", "fw/main/notes.md"):
+        d = project(); os.makedirs(os.path.dirname("%s/%s" % (d, f)), exist_ok=True); put(d, f, "nothing\n"); refuses(d, go, "In neither list: %s. In both: none" % f, X)
+    d = project(); put(d, "docs/NOTES.md", "nothing\n"); put(d, "tools/not_public.txt", "".join(p + "\n" for p in ["docs/NOTES.md", "README.md", "tools/not_public.txt"] + private)); refuses(d, go, "In neither list: none. In both: README.md", X)
+    put(d, "tools/not_public.txt", text(d, "tools/not_public.txt").replace("README.md\n", "", 1)); sh(go, d, SPY); assert not os.path.exists(X + "/docs/NOTES.md") and not os.path.exists(X + "/tools/not_public.txt"); sent_nothing(); shutil.rmtree(X)
     d = project(); put(d, "README.md", text(d, "README.md") + "\nSee [this](docs/NOTHING.md).\n"); refuses(d, go, "the link to docs/NOTHING.md leads nowhere", X)
-    d = project(); put(d, "docs/USER_GUIDE.md", text(d, "docs/USER_GUIDE.md") + "\nMore in REPORT.md.\n"); refuses(d, go, "speaks of REPORT.md, which is not in the copy", X)
+    put(d, "docs/USER_GUIDE.md", text(d, "docs/USER_GUIDE.md") + "\nMore in NOTES.md.\n"); refuses(d, go, "speaks of NOTES.md, which is not in the copy", X)
     d = project(); put(d, "README.md", text(d, "README.md") + "\nmore\n", commit=False); refuses(d, go, "not committed", X)
     os.makedirs(T + "/full"); code, out = sh(["tools/public_copy.sh", T + "/full"], P, SPY, ok=False); assert code and "there already" in out; sent_nothing(any=False)
     refuses(P, ["tools/public_copy.sh", P + "/docs/copy"], "part of a repository", P + "/docs/copy"); refuses(P, ["tools/public_copy.sh", C + "/copy"], "part of a repository", C + "/copy")
-    print("refused, and nothing left behind: an address, a dead link, a file that is left out, changes that are not committed, a folder that is there, a folder in a repository")
+    print("refused, and nothing left behind: an address, one that nobody can look for, a new file that is in neither list, or in both, a dead link, a file that is left out, changes that are not committed, a folder that is there, a folder in a repository")
 
     # ------------------------------------------------------------------ the commands of docs/RELEASE.md, section 3, as they stand there
     block = re.search(r"## 3\..*?\n```\n(.*?)\n```", text(P, "docs/RELEASE.md"), re.S)[1]; version = text(P, "fw/version.txt").strip(); hub = T + "/hub.git"; sh(["git", "init", "-q", "--bare", "-b", "main", hub], T)
@@ -89,7 +103,7 @@ try:
     print("the files of a release: both pages as in web/, their checksums, the notes; a version for testing is called so")
     for what, change, say in (("a page that nobody has built", lambda d: put(d, "web/picpak.html", text(d, "web/picpak.html") + " "), "is not what the sources give"), ("a changed source", lambda d: put(d, "web/src/style.css", text(d, "web/src/style.css") + "\nb{color:red}\n"), "is not what the sources give"),
                               ("another number", lambda d: put(d, "fw/version.txt", "9.8.7\n"), "is not version 9.8.7"), ("another program", lambda d: put(d, "fw/prebuilt/link-audit.json", "{}"), "not the one that was built"),
-                              ("a version without a text", lambda d: put(d, "README.md", text(d, "README.md").replace("- `v%s`:" % version, "- something:")), "says nothing about v" + version), ("something private", lambda d: put(d, "docs/log.txt", mac + "\n"), "nothing private"),
+                              ("a version without a text", lambda d: put(d, "README.md", text(d, "README.md").replace("- `v%s`:" % version, "- something:")), "says nothing about v" + version), ("something private", lambda d: put(d, "docs/log.txt", MAC + "\n"), "nothing private"),
                               ("tests that are not complete", lambda d: put(d, "tools/evidence.py", "import sys; sys.exit(1)\n"), "tests of this version are not complete"), ("not committed", lambda d: put(d, "docs/new.md", "new\n", commit=False), "not committed"),
                               ("a number that was used", lambda d: (git(d, "tag", "v" + version), put(d, "docs/new.md", "new\n")), "is another commit already")):
         d = ready(); change(d); refuses(d, ["tools/release.sh"], say, d + "/dist"); shutil.rmtree(d)
