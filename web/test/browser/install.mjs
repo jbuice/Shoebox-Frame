@@ -229,6 +229,20 @@ T['a frame that does not work, and the copy is lost: nothing is promised that is
     const w = await open([f], { copy, fast: 6 }), n = f.flash.steps.length, s = await w.follow('no-copy', { other, ms: 120000 }); has(s, /only in your copy.*Nobody else has it/, what); check(!/goes on/.test(s.text), 'and nobody says that it goes on working'); has(await w.follow('bye'), /Nothing was changed.*It is as it was before/, 'at the end'); same(w, n);
   }
 };
+/** The window for choosing a file is open while this happens. The file is chosen when the page has gone on to another question, and must not be taken for the answer to that one. */
+const late = async (w, id, happens) => {
+  let c, s; const { opens } = w; w.opens = x => { c = x; w.opens = opens; }; await w.click('Choose my copy'); for (let k = 0; k < 50 && !c; k++) await sleep(100);
+  await happens(); for (let k = 0; k < 150 && (s = await w.see())?.id !== id; k++) await sleep(100); check(s?.id === id, `behind the open window: ${s?.title}`);
+  await c.setFiles(w.files()[0]); await sleep(1000); const now = await w.see(); check(now?.n === s.n, `the file is no answer to that: ${now?.title}`);
+};
+T['the window for choosing a file is still open when the frame is unplugged: the file is no answer to what the page asks then'] = async open => {
+  const copy = stockImage(), f = withShoebox(copy, { fw: '1.3.0' }), w = await open([f], mine(copy)), n = steps(w); await w.follow('need-copy', { other: OWNER }); await late(w, 'again', () => f.pull()); same(w, n);
+  await w.follow('need-copy', { fresh: true }); check(w.order(['need-copy', 'again', 'looking', 'need-copy']) && !w.path.some(p => ['trouble', 'still'].includes(p)), 'plugged in again, it asks for the copy as before: ' + w.path.join(', ')); await w.follow('ready'); check(w.frame.app.info.fw === '1.4.0', 'and goes on');
+};
+T['the same while the original software draws its picture: the file does not say that it stands still'] = async open => {
+  const copy = stockImage(), f = begun(copy), w = await open([f], mine(copy)); await w.follow('need-copy'); f.pace = 3; await late(w, 'still', () => { f.dies(); f.plug(); }); check(f.drawing && !f.loader, 'it draws, and nobody has interrupted it');
+  f.pace = 1; await w.follow('need-copy', { fresh: true }); await w.follow('ready'); check(w.order(['need-copy', 'still', 'need-copy', 'sure', 'ready']), 'then it goes on: ' + w.path.join(', '));
+};
 T['the frame has changed since the copy was made'] = async open => {
   const w = await open([fresh()]); await w.follow('sure'); w.frame.flash.b[0x3A0000] = 0; const now = Buffer.from(w.frame.flash.b); w.frame.pull(); w.frame.plug({ button: true }); const s = await w.follow('trouble'); has(s, /The frame has changed since the copy was made.*reads the frame once more/, 'noticed'); check(!w.frame.touched, 'before anything was written'); await w.follow('ready'); check(w.saved(now) && w.runs().startsWith('shoebox'), 'installed, and the new copy is right');
 };
