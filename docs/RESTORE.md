@@ -153,6 +153,7 @@ node tools/ppflash.mjs backup before.bin --stay   before a rescue: everything as
 node tools/ppflash.mjs bootlog 5                  what really starts: "Loaded app from partition at offset 0x50000" is half 0, 0x1d0000 is half 1. The same again and again with "rst:" in between: it crashes
 node tools/ppflash.mjs run                        let it run, and look at it
 node tools/ppflash.mjs rescue COPY.bin --dead     nothing on it works, and somebody has seen that
+node tools/ppflash.mjs repair --dead              the same, but the copy is lost: Shoebox once more, next to the original that is still there
 ```
 The tool asks the program on the frame first. If that says nothing, it does nothing until you have looked: with `--still` you say that the picture on the frame stands still. `--vouched` and `--untried-loader` are the answers to `vouch` and `loader`.
 
