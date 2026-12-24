@@ -106,7 +106,10 @@ try:
 
     own = tmp + "/own"; os.makedirs(own + "/tools"); shutil.copy(TOOLS + "/privacy_check.py", own + "/tools"); tool = own + "/tools/privacy_check.py"
     os.makedirs(own + "/owner-photos/At the lake"); open(own + "/owner-photos/At the lake/Aunt M.jpg", "w").close()
+    os.makedirs(own + "/owner-photos-2/left")                                           # tests/owner.py gives these names, and nobody else
+    for name in ("000.bin", "frame.json", "left/0a1b2c3d.bin", "left/0a1b2c3d.json"): open(own + "/owner-photos-2/" + name, "w").close()
     open(own + "/test-frame.local", "w").write("mac = %s\n" % ":".join(P))
+    code, out = check(project({"tests/owner.py": "frame.json 000.bin 0a1b2c3d.bin 0a1b2c3d.json\n"}), tool=tool); assert code == 0, "names that the project gives itself: " + out
     for what, f, b, say in (("a photo's name", "docs/log.txt", "sent aunt m.jpg\n", "owner's folders"), ("a folder's name", "docs/log.txt", "from At the lake/1\n", "owner's folders"),
                             ("the address in one piece", "docs/log.txt", "opened %s\n" % "".join(P), "of the test frame"), ("its second half", "docs/log.txt", "frame %s\n" % ":".join(P[3:]), "second half"),
                             ("backwards", "docs/log.txt", "word %s\n" % "".join(P[::-1]), "of the test frame"), ("as bytes", "fw/prebuilt/picpak_family.bin", blob + bytes(real) + b"\0", "as bytes"),

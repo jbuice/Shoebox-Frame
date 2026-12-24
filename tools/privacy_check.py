@@ -93,7 +93,7 @@ class Check:
         except FileNotFoundError: self.unit = None
         if self.unit is not None and not re.fullmatch(HEX + "{12}", self.unit): stop("test-frame.local does not name one address")
         self.owned = {n for d in ["backups"] + glob.glob("owner-photos*", root_dir=here) for _, folders, names in os.walk(os.path.join(here, d)) for n in folders + names
-                      if len(n) > 5 and not re.fullmatch(r"stock_backup.*|SHA256SUMS.*|README.*", n)}         # these names are the project's own
+                      if len(n) > 5 and not re.fullmatch(r"stock_backup.*|SHA256SUMS.*|README.*|frame\.json|\d{3}\.bin|[0-9a-f]{8}\.(bin|json)", n)}      # these names the project gives itself, the last ones with tests/owner.py
         self.owned_re = re.compile(r"(?<![\w-])(?:%s)(?!\w)" % "|".join(map(re.escape, sorted(self.owned))), re.I) if self.owned else None
 
     among = staticmethod(lambda f, patterns: any(fnmatch.fnmatchcase(f, p) for p in patterns))

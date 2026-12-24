@@ -7,8 +7,8 @@ its address again in every answer to INFO).
 
   any program     release storage schedule panel offscreen loader
   bench program   failures doubts gate miss arming gone limit wake cable lowbatt stuck crash sleep      (tools/ppflash.mjs update --app fw/build-bench/picpak_family.bin)
-  long            rounds (8 min)   erased (5 min, reads the flash)   keep, page (1 min each, need Playwright)   drift (15 min)   full (4 min)
-  long, bench     hangs (7 min)   endless (11 min)   damaged (4 min)   shortwakes (4 min, reads the flash)   notice (5 min)   resort (6 min)   twelve (13 min)
+  long            rounds (8 min)   erased (5 min, reads the flash)   page (1 min, needs Playwright)   drift (15 min)   full (4 min)
+  long, bench     keep (1 min, needs Playwright, brings the release program)   hangs (7 min)   endless (11 min)   damaged (4 min)   shortwakes (4 min, reads the flash)   notice (5 min)   resort (6 min)   twelve (13 min)
 
 miss, notice, rounds, full, damaged and shortwakes need a frame without photos: tests/owner.py takes the owner's away before and puts them back afterwards.
 
@@ -748,8 +748,10 @@ def notice():
         f.test(32, 0); f.set_time(); f.test(23, 0, 0); f.step(1); time.sleep(1); i = f.wait_idle(); check(i["shown"] == c and i["round"] == [3, 3] and not i["blocked"], "it can be read again: now it is drawn")
         f.step(1); time.sleep(1); f.wait_idle(); f.test(23, 1, FOR_GOOD); f.step(1); time.sleep(1); i = f.wait_idle(); check(i["shown"] == c and i["round"] == [2, 3] and i["blocked"] == b, "photo 2 cannot be read, but photo 3 is still to come: that one first, and photo 2 keeps the round open")
         f.step(1); time.sleep(5); i = f.wait_idle(); check(i["shown"] == NOTICE and i["blocked"] == b, "asked for the next one: the page, not photo 1 again")
-        refuses(f, 6, 0x30, struct.pack("<I", b), "deleted, but its place cannot be read either, so the frame cannot say that it is blank: that is"); f.mine.remove(b)
-        time.sleep(1); i = f.wait_idle(120); check(b not in [x["id"] for x in f.list()] and i["shown"] == a and not i["blocked"] and i["round"] == [1, 2], "it is off the list all the same: the round is over, the next one begins")
+        refuses(f, 6, 0x30, struct.pack("<I", b), "deleted, but its place cannot be read either, so the frame cannot say that it is blank: that is"); f.mine.remove(b); t = time.time()
+        while not f.info()["busy"] and time.time() - t < 10: time.sleep(0.2)
+        check(f.info()["busy"], "a drawing begins at once (%.1f s), without the pause that was for the photo" % (time.time() - t))
+        i = f.wait_idle(120); check(b not in [x["id"] for x in f.list()] and i["shown"] == a and not i["blocked"] and i["round"] == [1, 2], "it is off the list all the same: the round is over, the next one begins")
         f.test(23, 0, 0); f.restart(); t = time.time()
         while f.info()["erasing"] and time.time() - t < 60: time.sleep(1)
         check(not f.info()["erasing"], "its place is erased as soon as that works again")
@@ -936,14 +938,14 @@ def full():
 
 
 def keep():
-    """photos and settings survive an update through the page (needs Playwright, see docs/DEVELOPER.md)"""
+    """photos and settings survive an update through the photo page (needs Playwright, see docs/DEVELOPER.md). It offers one only if the frame has another build: the bench program"""
     with Frame() as f:
         old = f.info()
         d = {f.add(x, "keep %d" % k): x for k, x in enumerate([os.urandom(30000) for _ in range(5)])}
         new = dict(interval=14400, daily_at=615, shuffle=1, battery_mark=0, name="Keep me")
         f.settings(**new); order = [x["id"] for x in f.list()][::-1]; f.reorder(order); f.wait_idle(); f.p.close()
         r = subprocess.run(["node", os.path.join(ROOT, "web/test/browser/device.mjs"), "update"], capture_output=True, text=True)
-        print(r.stdout, end=""); check(r.returncode == 0, "update through the page")
+        print(r.stdout, end=""); check(r.returncode == 0, "update through the photo page")
         i = f.again()
         check(i["partition"] != old["partition"], "build %s in %s before, now build %s in %s" % (old["build"], old["partition"], i["build"], i["partition"]))
         check([x["id"] for x in f.list()] == order and all(f.read(k) == x for k, x in d.items()), "all photos and their order are unchanged, byte for byte")

@@ -9,39 +9,41 @@ import { basename, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { at, check, log, openPage } from '../common.mjs';
 import { SimFrame, installed, plugIn, receipt } from '../../helpers/frame.mjs';
-import { Cut, SLOTS, SLOT_SIZE, buildOf, outcome, program, stockImage } from '../../helpers/sim.mjs';
+import { Cut, SLOTS, SLOT_SIZE, buildOf, outcome, program, stockImage, validProgram } from '../../helpers/sim.mjs';
 export const A = '02:00:00:00:00:01', B = '02:00:00:00:00:02', sha = b => createHash('sha256').update(b).digest('hex'), nameOf = (mac, copy) => `picpak-original-${mac.replace(/:/g, '')}-${sha(copy).slice(0, 16)}.bin`;
-export { stockImage };
+export { program, stockImage };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** How long the original software draws after a press, and how long its socket works meanwhile. In reality 19 and some 5 seconds. */
 const DRAWS = 6500, SOCKET = 3500, OURS = 1200, RECEIPT = 0x4F000;
 /** A frame with a button, a cable and a battery. */
 export class Unit extends SimFrame {
-  cable = false; awake = false; until = 0; pressed = 0; harm = [];
+  cable = false; awake = false; until = 0; pressed = 0; harm = []; pace = 1;
   constructor(mac, image, more) {
     super(mac, image, more); this.set = true; const { flash } = this, write = flash.write.bind(flash);
-    flash.write = (at, data) => { try { write(at, data); } catch (e) { if (e instanceof Cut) { flash.left = Infinity; this.cut?.(); } throw e; } };
+    flash.write = (at, data) => { try { write(at, data); if (at <= this.worn && at + data.length > this.worn) flash.b[this.worn] ^= 1; } catch (e) { if (e instanceof Cut) { flash.left = Infinity; this.cut?.(); } throw e; } };
   }
   boot() { super.boot(); if (this.set) this.wakes(); }
   /** The program that starts draws its picture. The original one switches its socket off soon, ours stays awake as long as there is a computer; where nothing starts the chip tries for ever. */
   wakes() {
     clearTimeout(this.timer); this.awake = true; const { app } = this;
-    if (app) { app.holds = true; app.draw(0xFFFFFFFE); this.timer = setTimeout(() => { app.holds = false; app.finish(); }, this.slow || OURS); }
-    else if (this.running) { this.until = Date.now() + DRAWS; this.timer = setTimeout(() => { this.awake = false; this.show?.(); }, SOCKET); }
+    if (app) { app.holds = true; app.draw(0xFFFFFFFE); this.timer = setTimeout(() => { app.holds = false; app.finish(); }, this.slow || OURS * this.pace); }
+    else if (this.running) { this.until = Date.now() + DRAWS * this.pace; this.timer = setTimeout(() => { this.awake = false; this.show?.(); }, SOCKET * this.pace); }
     this.show?.();
   }
   get drawing() { return Date.now() < this.until || !!this.app?.info.busy; }
   /** Does a computer see it? */
   get there() { return this.cable && (this.loader || this.awake); }
-  press() { if (this.loader) return; this.pressed = Date.now(); this.boot(); }
+  press() { if (this.loader || this.dark) return; this.pressed = Date.now(); this.boot(); }
   /** With the button held down it comes up in the loader in the chip, and no program runs. */
-  plug({ button = false } = {}) { this.cable = true; if (button) this.enters(); this.show?.(); }
+  plug({ button = false } = {}) { this.cable = true; if (button) this.enters(); else if (this.dark) this.boot(); this.dark = false; this.show?.(); }
   enters() { clearTimeout(this.timer); this.loader = true; this.slip = []; this.regs = {}; this.until = 0; }
   /** What waits in its loader goes on waiting, on battery. Ours goes to sleep. */
   pull() { this.cable = false; this.job = null; if (this.app && !this.loader) { clearTimeout(this.timer); this.awake = false; this.app.holds = false; this.app.finish(); } this.show?.(); }
-  /** The battery is empty, or somebody takes it out. */
-  dies() { clearTimeout(this.timer); this.loader = this.awake = false; this.until = 0; this.job = null; this.show?.(); }
+  /** The battery is empty. As soon as it gets power again it starts. */
+  dies() { this.pull(); clearTimeout(this.timer); this.dark = true; this.loader = this.awake = false; this.until = 0; this.show?.(); }
+  /** noise: one answer of the loader in so many gets lost. worn: what is written there does not stay */
+  handle(b) { const out = super.handle(b); return this.noise && this.loader && out.length > 20 && (this.answers = (this.answers || 0) + 1) % this.noise === 0 ? [] : out; }
   /** Never into the loader while the panel draws. Right after a press of the button there is no other way for the original software; then the panel has to be held in its reset. */
   signals(s) {
     const { loader, drawing } = this; super.signals(s); if (loader || !this.loader) return; clearTimeout(this.timer); const late = Date.now() - this.pressed;
@@ -91,21 +93,22 @@ const look = () => {
 
 export class World {
   /** frames: Units. fw: what the page brings along, see pageWith(). files: what is on the disk already. copy: the right copy, for the oracle. fast: the page's clock runs so many times faster where it waits */
-  static async make(frames, { files = [], fw = {}, plain = false, deaf = false, fast = 0, copy } = {}) {
+  /** event(s): something happens as soon as the person sees this screen. -> true: then nothing else is done on it */
+  static async make(frames, { files = [], fw = {}, plain = false, deaf = false, fast = 0, copy, view } = {}) {
     const w = Object.assign(new World(), { frames, fw, plain, deaf, fast, copy, dir: mkdtempSync(join(os.tmpdir(), 'picpak-world-')), granted: [], path: [], disk: {}, picks: [], dialogs: 0, keep: [] }); for (const d of ['Documents', 'Downloads', 'Stick']) mkdirSync(join(w.dir, d));
-    for (const [name, b] of files) w.puts(name, b); for (const f of frames) { w.guard(f, f === frames[0] ? copy : null); if (!f.running) f.worked = false; }
-    process.env.PAGE = pageWith(fw); const o = await openPage(p => w.furnish(p)); Object.assign(w, o); delete process.env.PAGE; return w;
+    for (const [name, b] of files) w.puts(name, b); for (const f of frames) { if (fast) f.pace = 0.4; w.guard(f, f === frames[0] ? copy : null); if (!f.running) f.worked = false; }
+    process.env.PAGE = pageWith(fw); const o = await openPage(p => w.furnish(p), view && { viewport: view }); Object.assign(w, o); delete process.env.PAGE; return w;
   }
   /** A file, already on the disk. */
   puts(name, b) { const f = join(this.dir, 'Documents', name); writeFileSync(f, b); return f; }
   /** Everything outside of the page, for one tab. */
   async furnish(page) {
-    this.page = page; const { frames } = this; this.ctl = await plugIn(page, frames, { granted: this.granted, present: frames.flatMap((f, i) => (f.there ? [i] : [])) }); this.seen = frames.map(f => f.there);
+    this.page = page; if (this.deaf) return page.addInitScript(() => { Object.defineProperty(navigator, 'serial', { value: undefined }); }); const { frames } = this; this.ctl = await plugIn(page, frames, { granted: this.granted, present: frames.flatMap((f, i) => (f.there ? [i] : [])) }); this.seen = frames.map(f => f.there);
     frames.forEach((f, i) => { f.show = () => { if (f.there === this.seen[i]) return; this.seen[i] = f.there; this.ctl[f.there ? 'plug' : 'unplug'](i).catch(() => {}); }; });
     await page.exposeFunction('__list', async () => { const i = await this.lists(); if (i >= 0 && !this.granted.includes(i)) this.granted.push(i); return i; });
     await page.exposeFunction('__where', name => (this.disk.forbidden ? 'forbidden' : this.saves(name))); await page.exposeFunction('__disk', (...a) => this.stores(...a)); await page.exposeFunction('__taken', what => !!(what ? this.mute : this.taken));
     if (this.fast) await page.addInitScript(k => { const later = setTimeout, now = Date.now.bind(Date), t0 = now(); window.setTimeout = (f, n, ...a) => later(f, n > 200 ? Math.max(200, n / k) : n, ...a); Date.now = () => t0 + (now() - t0) * k; }, this.fast);
-    await page.addInitScript(windows); if (this.plain) await page.addInitScript(() => { delete window.showSaveFilePicker; window.showSaveFilePicker = undefined; }); if (this.deaf) await page.addInitScript(() => { Object.defineProperty(navigator, 'serial', { value: undefined }); });
+    await page.addInitScript(windows); if (this.plain) await page.addInitScript(() => { delete window.showSaveFilePicker; window.showSaveFilePicker = undefined; });
     page.on('filechooser', c => this.opens(c)); page.on('download', d => d.saveAs(join(this.dir, 'Downloads', d.suggestedFilename())).catch(() => {})); page.on('dialog', d => { this.dialogs++; (this.stays ? d.dismiss() : d.accept()).catch(() => {}); });
   }
   /** The window is closed, or the browser: whatever ran in it is gone at once. Then the page is opened anew, in the same browser. */
@@ -125,12 +128,13 @@ export class World {
   }
 
   // ---- the person ----
-  get frame() { return this.frames[0]; }
+  /** hand: the one that the person takes for the right frame */
+  hand = 0; get frame() { return this.frames[this.hand]; }
   /** Looks at every step in the memory of a frame before it happens, and knows nothing of the rules of the page: never the start program or the table, never another frame than the one that this is about; once something
    *  works on it, something works at every moment, should the power fail right then; and the original goes only if all of it is in a file that is really there. */
   guard(f, copy) {
     f.flash.watch = (what, at) => {
-      const bad = t => f.harm.push(`${t} (step ${f.flash.steps.length}, ${what} at 0x${at.toString(16)})`), ok = !!outcome(f.flash, f.mac).at(-1)?.works; if (at < 0x9000) bad('its start program or its table is written to'); if (f !== this.frame) bad('written to a frame that nobody has chosen');
+      const bad = t => f.harm.push(`${t} (step ${f.flash.steps.length}, ${what} at 0x${at.toString(16)})`), ok = !!outcome(f.flash, f.mac).at(-1)?.works; if (at < 0x9000) bad('its start program or its table is written to'); if (f !== this.frames[0]) bad('written to a frame that nobody has chosen');
       if (f.worked && !ok) bad('nothing on it would start now'); f.worked ||= ok; const slot = SLOTS.find(o => at >= o && at < o + SLOT_SIZE);
       if (copy && slot && what === 'erase' && f.flash.b.toString('latin1', slot + 80, slot + 86) === 'PicPak' && !this.saved(copy)) bad('the original goes, and there is no file with it');
     };
@@ -138,9 +142,9 @@ export class World {
   saved(copy) { return this.files().some(p => statSync(p).size === copy.length && readFileSync(p).equals(copy)); }
   see() { return this.page.evaluate(look).catch(() => null); }
   /** The list of ports that the browser shows. No frame in it? The page has said: press its button once. -> which one, or -1: Cancel */
-  async lists() { const f = this.frame, i = this.frames.indexOf(f); this.path.push('(list of ports)'); if (!f.there) { if (!f.cable) f.plug(); f.press(); } for (let k = 0; k < 20 && !f.there; k++) await sleep(100); await sleep(150); return f.there ? i : -1; }
+  async lists() { const f = this.frame; this.path.push('(list of ports)'); if (!f.there) { if (!f.cable) f.plug(); f.press(); } for (let k = 0; k < 20 && !f.there; k++) await sleep(100); await sleep(150); return f.there ? this.hand : -1; }
   /** The window for saving. The first copy goes to the documents, the second one to the stick. */
-  saves(name) { this.path.push('(where to save)'); return join(this.dir, existsSync(join(this.dir, 'Documents', name)) ? 'Stick' : 'Documents', name); }
+  async saves(name) { this.path.push('(where to save)'); return join(this.dir, (await this.see())?.id === 'second' ? 'Stick' : 'Documents', name); }
   /** The copy with the name that the page has said, wherever it is. */
   finds(text) { const [name] = text.match(/picpak-original-[0-9A-F]{12}(-[0-9a-f]{16}\.bin)?/) || []; return name && this.files().find(f => basename(f).startsWith(name)); }
   async opens(chooser) { this.path.push('(which file)'); const f = this.picks.length ? this.picks.shift() : this.finds((await this.see()).text); if (f) await chooser.setFiles(f).catch(() => {}); }
@@ -148,14 +152,14 @@ export class World {
     if (this.keys) for (let i = 0; i < 30; i++) { await this.page.keyboard.press('Tab'); if ((await this.page.evaluate(() => { const e = document.activeElement; return e.matches('.screen *, #leash *') ? e.textContent : ''; })).includes(label)) return this.page.keyboard.press('Enter'); }
     const b = this.page.locator('.screen:not([hidden]) button:visible, .screen:not([hidden]) a.button:visible, #leash:not([hidden]) button').filter({ hasText: label }).first(); await b.click({ timeout: 5000 }); }
   /** With the hands: what the screen says about the cable and the button. -> has anything been done? */
-  async hands({ title, text }) {
+  async hands({ id, title, text }) {
     const f = this.frame, t = title + ' ' + text, still = async () => { while (f.drawing) await sleep(100); }, alone = () => { for (const o of this.frames) if (o !== f && o.cable) o.pull(); };
     if (/Unplug (the others|this one|it, and plug in your frame)/.test(t)) { alone(); if (/plug in/.test(t)) f.plug(); return true; }
     if (/Unplug the frame, and wait half a minute/.test(t)) { f.pull(); f.press(); await sleep(200); await still(); f.plug(); f.press(); await sleep(200); return true; }
     if (/Unplug the frame, plug it in again, press its button once/.test(t)) { f.pull(); f.plug(); f.press(); await sleep(200); return true; }
     if (/keep it pressed/.test(t)) { await still(); if (f.cable) f.pull(); await sleep(200); f.pressed = Date.now(); f.plug({ button: true }); await sleep(300); return true; }
     if (/Plug the frame into this computer/.test(t)) { if (!f.cable) f.plug(); await sleep(100); if (!f.there) f.press(); await sleep(300); return true; }
-    if (/^Plug|plug the frame in again|Plug it in/i.test(t) && !f.cable) { f.plug(); return true; }
+    if (/^Plug|plug the frame in again|Plug it in/i.test(t) && !f.cable && !['second', 'second-self'].includes(id)) { f.plug(); return true; }
     if (/press (the round|its|the) button/i.test(t) && !f.there && !f.loader) { if (!f.cable) f.plug(); f.press(); return true; } return false;
   }
   /** The next file that is chosen cannot be read, for example because it is only in the cloud. */
@@ -167,11 +171,11 @@ export class World {
   /** Look at the screen, and do the one thing that it asks for. other: { screen: what to click instead of the recommended button, or a function }. there(s): this is the one to stop at. -> what was on the screen */
   async does(other = {}, there = () => false) {
     const s = await this.see(); if (!s) { await sleep(100); return null; } const now = [s.title, s.text, s.buttons.map(b => b.text)].join('|');
-    if (now !== this.last) { this.last = now; this.since = Date.now(); this.acted = false; this.path.push(s.id); if (process.env.VERBOSE) log('     sees', s.id, '-', s.title); await this.checks(s); }
+    if (now !== this.last) { this.last = now; this.since = Date.now(); this.acted = false; this.path.push(s.id); if (process.env.VERBOSE) log('     sees', s.id, '-', s.title); await this.checks(s); if (await this.event?.(s)) return s; }
     if (there(s)) return s;
     if (['looking', 'work', 'pick'].includes(s.id)) { await sleep(80); return s; }
-    if (this.acted && Date.now() - this.since < 3000) { await sleep(80); return s; } this.acted = true; this.since = Date.now();
-    const o = other[s.id]; if (typeof o === 'function') { await o(s); return s; } if (o) { await this.click(o); return s; }
+    if (this.acted && Date.now() - this.since < (this.fast ? 1500 : 3000)) { await sleep(80); return s; } this.acted = true; this.since = Date.now();
+    const o = other[s.id]; if (typeof o === 'function') { await o(s); return s; } if (o) { await this.click(o).catch(async e => { if ((await this.see())?.id === s.id) throw e; }); return s; }      // unless the screen has changed in this moment
     if (s.id === 'still') while (this.frame.drawing) await sleep(100);
     else if (s.id === 'starts') { if (!this.frame.there) this.frame.press(); await sleep(400); if (!this.frame.running) { await this.tries('No, nothing happens'); return s; } }
     else if (await this.hands(s) && !s.buttons.some(b => b.first)) return s;
@@ -184,15 +188,16 @@ export class World {
   async checks(s) {
     const no = t => { throw new Error(`${s.id}: ${t}. "${s.title}. ${s.text.slice(0, 400)}"`); }, first = s.buttons.filter(b => b.first), alone = ['looking', 'work', 'pick', 'again', 'hold', 'once', 'bye', 'browser'], f = this.frame, steps = f.flash.steps.length;
     if (first.length !== (alone.includes(s.id) ? 0 : 1)) no(`${first.length} recommended buttons (${first.map(b => b.text)})`); if (!s.focus) no('the heading does not have the focus'); if (/undefined|null|NaN|\[object/.test(s.title + s.text)) no('something is missing in its text');
-    if (['welcome', 'waits', 'gift'].includes(s.id)) this.before = steps; const p = outcome(f.flash, f.mac).at(-1), ours = p?.works && p.project === 'picpak_family', stock = p?.works && p.project === 'PicPak';
+    const p = outcome(f.flash, f.mac).at(-1), whole = o => validProgram(f.flash.b.subarray(o, o + SLOT_SIZE)); if (['welcome', 'waits', 'gift'].includes(s.id)) { this.before = steps; this.had = p && { o: SLOTS[p.slot], sum: sha(f.flash.b.subarray(SLOTS[p.slot], SLOTS[p.slot] + SLOT_SIZE)) }; }
     if (/Nothing was changed/.test(s.title + s.text) && steps !== this.before) no(`${steps - this.before} steps were written`); if (/Nothing is lost/.test(s.text) && this.copy && !this.kept(this.copy)) no('the original is neither on the frame nor in a file');
-    if (/(still has its original software, and|original software is still on the frame, and it still|went back to its original software.*frame) works/.test(s.text) && !stock) no('the original does not start'); if (/that was on the frame still works/.test(s.text) && !ours) no('no Shoebox starts');
+    if (/still has its original software, and works|went back to its original software/.test(s.title + s.text) && !(p?.works && p.project === 'PicPak')) no('the original does not start'); if (/original software is still on the frame/.test(s.text) && !SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is not');
+    if (/Shoebox that was on the frame is still there/.test(s.text) && (!this.had || sha(f.flash.b.subarray(this.had.o, this.had.o + SLOT_SIZE)) !== this.had.sum)) no('it is not'); if (/Everything is written already/.test(s.text) && !p?.works) no('it is not');
     if (/goes on (with its original software|working as it is|as before)|frame goes on with the Shoebox/.test(s.text) && !p?.works) no('nothing starts'); if (/[Uu]nplug the frame and close this page/.test(s.text) && f.loader && f.cable) no('it still waits in its loader'); if (this.shots) await this.shots(s);
   }
-  /** Follow the page until one of these screens is there, and stop before anything is done on it. fresh: the one that is there now does not count */
-  async follow(ids, { other, until = () => true, fresh = false, ms = 90000 } = {}) {
+  /** Follow the page until one of these screens is there, and stop before anything is done on it. fresh: the one that is there now does not count. till(): something else has ended it, then null */
+  async follow(ids, { other, until = () => true, fresh = false, till = () => false, ms = 90000 } = {}) {
     const end = Date.now() + ms, want = [ids].flat(), was = fresh && this.last, there = s => want.includes(s.id) && until(s) && (!fresh || this.last !== was);
-    for (;;) { const s = await this.does(other, there); if (s && there(s)) return s; if (Date.now() > end) throw new Error(`${want.join(' / ')} not reached; seen: ${this.path.slice(-14).join(', ')}; now: ${s?.title}: ${s?.text.slice(0, 300)}`); }
+    for (;;) { if (till()) return null; const s = await this.does(other, there); if (s && there(s)) return s; if (Date.now() > end) throw new Error(`${want.join(' / ')} not reached; seen: ${this.path.slice(-14).join(', ')}; now: ${s?.title}: ${s?.text.slice(0, 300)}`); }
   }
   /** What starts on this frame, in the end? */
   runs(f = this.frame) { const p = outcome(f.flash, f.mac).at(-1); return p?.works ? { picpak_family: 'shoebox ' + buildOf(f.flash.b, p.slot), PicPak: 'original' }[p.project] : 'nothing'; }

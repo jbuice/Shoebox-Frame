@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+// The way to a frame and back, over a simulated cable, with the real esptool-js: a frame is only taken into its loader when it has said itself that it holds still, or somebody has seen that. What happens when answers are
+// lost, late or damaged, when the cable comes out, and when another device is at the port. The jobs themselves: installer.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { DEAD, MAC, SLOTS, USUAL, outcome, program, says, stockImage } from './helpers/sim.mjs';
+import { SimFrame, SimPort, installed, ourImage } from './helpers/frame.mjs';
+import { Flasher } from '../src/flasher.js';
+import { Installer, KNOWN_LOADERS } from '../src/installer.js';
+import { became, comesBack, hold, release } from '../src/approach.js';
+import { SerialLink } from '../src/link.js';
+
+const IMAGE = stockImage({ size: 24000 }), OTHER = '02:00:00:00:00:02', quiet = () => {}, wait = ms => new Promise(r => setTimeout(r, ms)); KNOWN_LOADERS.add(createHash('sha256').update(IMAGE.subarray(0, 0x8000)).digest('hex'));
+const pkg = (v, n) => ({ manifest: { version: v, app: { file: 'x' } }, files: { x: new Uint8Array(program('picpak_family', v, 20000, n)) } }), A = pkg('1.4.0', 1), B = pkg('1.4.1', 2);
+const talk = async port => { const link = new SerialLink(port), c = await link.open(); await c.hello(3000); return { link, c }; }, held = async (port, how) => { const { link, c } = await talk(port); try { return await hold(c, how); } finally { await link.close(); } };
+/** A frame with version `fw` of ours, at a port. lines: how often somebody has touched a line of it, or restarted it. */
+function ours(fw, more = {}, mac = MAC) { const f = new SimFrame(mac, ourImage(mac, { fw, both: true, ...more })), port = new SimPort(f), { boots } = f, set = port.setSignals.bind(port); let n = 0; port.setSignals = s => { n++; return set(s); }; return { f, port, get lines() { return n + f.boots - boots; } }; }
+const no = async (job, code, words = /./) => { let e; try { await job(); } catch (x) { e = x; } assert.ok(e, 'accepted, instead of ' + code); assert.equal(e.code, code, e.stack); assert.match(e.message, words); return e; };
+const all = (name, cases) => test(name, { concurrency: 6 }, t => Promise.all(Object.entries(cases).map(([what, f]) => t.test(what, f))));
+
+test('one frame through its whole life: saved, installed, the same version again, updated on the photo page, and back', async () => {
+  const f = new SimFrame(MAC, IMAGE), port = new SimPort(f), ports = async () => [port], back = async want => { const r = await comesBack(ports, { mac: MAC, want, ms: 8000 }); await r.link?.close(); return r.how; };
+  let x = new Installer(port, A); assert.deepEqual(await x.open({ still: true }), { mac: MAC }); assert.ok(f.quiet, 'its panel is held in the reset'); let s = await x.situation(); assert.deepEqual([s.state, s.loader.known], ['original', true]);
+  const copy = await x.backup(); assert.ok(Buffer.from(copy).equals(IMAGE)); let want = await x.install(copy); s = await x.situation(); assert.deepEqual([s.state, s.actions[0]], ['silent', 'start'], 'nobody knows yet whether it works'); assert.equal(await x.finish(), true); assert.equal(await back(want), 'ok'); assert.deepEqual([f.app.info.fw, f.app.other()], ['1.4.0', 'original']);
+  for (const [Class, P] of [[Installer, A], [Flasher, B]]) {
+    const running = await held(port); x = new Class(port, P); await x.open({ expect: MAC, running }); assert.ok(f.quiet);
+    if (Class === Installer) { s = await x.situation(); assert.deepEqual([s.state, s.newest, s.photoPage, s.other], ['shoebox', true, false, 'original']); await no(() => x.update(), 'other-half'); want = await x.update(quiet, copy); } else want = await x.update();
+    await x.finish(); assert.equal(await back(want), 'ok'); assert.deepEqual([f.app.info.fw, f.app.other()], [P.manifest.version, 'shoebox']);
+  }
+  x = new Installer(port, B); await x.open({ running: await held(port) }); s = await x.situation(); assert.deepEqual([s.state, s.photoPage], ['shoebox', true]); await x.restore(copy); assert.ok(f.flash.b.equals(IMAGE)); await x.finish(); assert.equal(outcome(f.flash).at(-1).project, 'PicPak'); assert.equal(port.readable, null);
+});
+
+// ---------- before a frame is taken into its loader ----------
+const cases = {}; for (const fw of ['1.4.0', '1.3.0', '1.2.0']) Object.assign(cases, {
+  [`${fw}: what it says is what the tests of the installer take for it`]: async () => {
+    const x = ours(fw), e = await held(x.port), s = says(x.f.flash); for (const k of ['mac', 'slot', 'build', 'version', 'release', 'confirmed', 'safe', 'records', 'photos', 'erasing', 'settings', 'settings_gen', 'store', 'lost', ...fw > '1.4' ? ['other'] : []]) assert.deepEqual(e[k], s[k], k);
+    assert.equal(x.lines, 0); assert.ok(e.until > Date.now() + (fw > '1.4' ? 20000 : 1000)); if (fw > '1.4') assert.ok(e.info.held > 20);
+  },
+  [`${fw}: it draws, and draws, and is not touched`]: async () => { const x = ours(fw), seen = []; x.f.app.holds = true; x.f.app.draw(7); const e = await no(() => held(x.port, { ms: 2500, busy: i => seen.push(i.busy) }), 'busy'); assert.ok(e.what && seen.length >= 2 && seen.every(Boolean)); assert.equal(x.lines, 0); assert.ok(x.f.app.info.busy); },
+  [`${fw}: a drawing comes to its end first`]: async () => { const x = ours(fw); x.f.app.holds = true; x.f.app.draw(7); setTimeout(() => x.f.app.finish(), 1200); const from = Date.now(), e = await held(x.port); assert.ok(Date.now() - from > 1100 && !e.info.busy && !e.info.pending); assert.equal(x.lines, 0); },
+  // the review's case: the answers to two questions get lost while it draws. No answer is not "it has nothing to do"
+  [`${fw}: it draws, and its answers are lost`]: async () => { const x = ours(fw), { link, c } = await talk(x.port); x.f.app.holds = true; x.f.app.draw(7); let n = 0; x.f.app.lose = (q, w) => w === 'out' && ++n > 1; await no(() => hold(c), 'silent'); await link.close(); assert.equal(x.lines, 0); assert.ok(x.f.app.info.busy); },
+  [`${fw}: it is still on trial`]: async () => { const x = ours(fw); x.f.app.info.update = 'trial'; await no(() => held(x.port, { ms: 1500 }), 'trial'); assert.equal(x.lines, 0); setTimeout(() => { x.f.app.info.update = 'confirmed'; }, 1000); assert.ok((await held(x.port)).confirmed); },
+  [`${fw}: the cable comes out while it is asked`]: async () => { const x = ours(fw), { c } = await talk(x.port); x.f.app.holds = true; x.f.app.draw(7); setTimeout(() => x.port.unplug(), 500); await no(() => hold(c), 'gone'); },
+});
+Object.assign(cases, {
+  'before 1.4: an answer that took long is an old one, and somebody may have pressed the button since': async () => { const x = ours('1.3.0'); x.f.app.slow = q => (q.type === 1 ? 650 : 0); await no(() => held(x.port, { ms: 3000 }), 'busy'); x.f.app.slow = () => 0; assert.ok((await held(x.port)).confirmed); assert.equal(x.lines, 0); },
+  'before 1.4: idle has to be said twice in a row': async () => { const x = ours('1.3.0'), i = x.f.app.info; let n = 0; x.f.app.then = q => { if (q.type === 1 && ++n < 10) { if (n % 2) x.f.app.finish(); else { x.f.app.holds = true; x.f.app.draw(7); } } }; const e = await held(x.port); assert.ok(n > 9 && !e.info.busy, `${n} questions`); assert.ok(!i.busy); },
+  'before 1.4: an upload whose end never came is dropped': async () => { const x = ours('1.3.0'); x.f.app.up = { got: 5 }; await held(x.port); assert.equal(x.f.app.up, null); },
+  '1.4 is held, and let go': async () => { const x = ours('1.4.0'), { link, c } = await talk(x.port); await hold(c, { seconds: 9 }); await assert.rejects(c.show(1), { code: 'refused', status: 7 }); assert.ok((await c.info()).held > 5); await release(c); assert.equal((await c.info()).held, 0); await link.close(); },
+  '1.4: held, and then it does not say so: nothing is done, and it is let go': async () => {
+    const x = ours('1.4.0'), { link, c } = await talk(x.port), { app } = x.f; let asked = 0; app.lose = (q, w) => w === 'out' && asked > 0 && q.type === 1; app.then = q => { if (q.type === 0x61) asked++; }; await no(() => hold(c), 'silent'); assert.ok(app.held <= Date.now()); app.lose = () => false; assert.equal((await c.info()).held, 0); await link.close(); assert.equal(x.lines, 0);
+  },
+  'in its safe mode 1.4 can be held, and says that it is in it': async () => { const x = ours('1.4.0'); Object.assign(x.f.app.info, { safe_mode: true, crashes: 4 }); assert.equal((await held(x.port)).safe, true); },
+  'a frame that does not know its settings: they are not made up': async () => { for (const fw of ['1.4.0', '1.3.0']) { const x = ours(fw); x.f.app.info.settings_ok = false; const e = await held(x.port); assert.equal(e.settings, null); assert.equal(e.settings_gen, 0); } },
+});
+all('Q4 a frame is only taken when it has said itself that it holds still', cases);
+
+all('Q4 the way into the loader', {
+  'without evidence, and without somebody who has seen the picture stand still, no line is touched': async () => { const x = ours('1.4.0'); x.f.app.holds = true; x.f.app.draw(7); await no(() => new Flasher(x.port, A).open(), 'silent'); await no(() => new Installer(x.port, A).open({ expect: MAC }), 'silent'); assert.equal(x.lines, 0); assert.ok(x.f.app.info.busy && !x.f.loader); assert.equal(x.port.readable, null, 'the port is free again'); },
+  'evidence that is too old': async () => { const x = ours('1.4.0'), running = await held(x.port, { seconds: 3 }); await wait(1100); await no(() => new Flasher(x.port, A).open({ running }), 'busy', /too long/); assert.equal(x.lines, 0); await no(() => new Flasher(x.port, A).open({ running: { ...running, until: undefined } }), 'busy'); assert.equal(x.lines, 0); },
+  'the evidence is only good for one connection, and only for this frame': async () => {
+    const x = ours('1.4.0'), running = await held(x.port), y = new Flasher(x.port, B); await y.open({ running }); await y.finish(); assert.equal(y.running, null); await x.port.open(); await x.port.close();
+    const z = ours('1.4.0', {}, OTHER), e = await no(() => new Flasher(z.port, B).open({ running: { ...running, until: Infinity } }), 'wrong-frame', /another frame/); assert.equal(e.waiting, false); assert.ok(!z.f.touched && !z.f.loader && z.f.app);
+  },
+  'the panel is held in its reset before anything slow begins': async () => {
+    const f = new SimFrame(MAC, IMAGE), port = new SimPort(f), command = f.command.bind(f), early = []; let read = 0; f.command = p => { if (!f.quiet && [0x0E, 0x13, 0x10].includes(p[1])) { const at = p.readUInt32LE(p[1] === 0x10 ? 20 : 8); early.push(at); read++; } return command(p); };
+    const log = [], x = new Installer(port, A, l => log.push(l)); await x.open({ still: true }); assert.ok(early.every(at => at >= 0x8000 && at < 0x8C00) && read < 60, 'more than the table was read'); assert.ok(log.includes('The panel is held in its reset.')); await x.situation(); assert.ok(f.quiet); await x.finish(); assert.equal(f.regWrites, 1, 'one other register, before the start');
+  },
+  'a pin that cannot be held is said in the log, and it goes on': async () => { const f = new SimFrame(MAC, IMAGE), log = []; f.stuckPin = true; const x = new Installer(new SimPort(f), A, l => log.push(l)); await x.open({ still: true }); assert.ok(log.some(l => /could not be held in its reset. Going on/.test(l))); assert.equal((await x.situation()).state, 'original'); await x.finish(); },
+  'a frame that waits in its loader already is found there, and can be left there': async () => {
+    const x = ours('1.4.0'); x.f.loader = true; const y = new Flasher(x.port, A), met = []; y.met = m => met.push(m); await y.open(); assert.equal(x.lines, 0); assert.deepEqual(met, [MAC]); assert.ok(x.f.quiet); await y.leave(); assert.ok(x.f.loader && x.f.quiet); assert.equal(x.lines, 0); assert.equal(x.port.readable, null);
+    const z = new Flasher(x.port, A); await z.open(); assert.equal(await z.finish(), true); assert.ok(!x.f.loader && x.f.app); await y.leave(); assert.equal(await z.finish(), true, 'twice does no harm');
+  },
+  'another frame than the one chosen before is let go, untouched': async () => { const f = new SimFrame(OTHER, IMAGE), port = new SimPort(f), x = new Installer(port, A), met = []; x.met = m => met.push(m); const e = await no(() => x.open({ expect: MAC, still: true }), 'wrong-frame', new RegExp(`${OTHER}.*${MAC}`)); assert.deepEqual([e.changed, e.waiting, f.loader, f.touched], [false, false, false, false]); assert.deepEqual(met, [OTHER]); assert.equal(f.regWrites, 0); },
+  'another chip, and one with too little memory': async () => {
+    const f = new SimFrame(MAC, IMAGE, { chip: 's2' }); await no(() => new Installer(new SimPort(f), A).open({ still: true }), 'not-a-frame'); assert.ok(!f.touched && !f.regWrites); const g = new SimFrame(MAC, IMAGE), { register } = g; g.register = a => (a === 0x60002058 ? 0x001620C2 : register.call(g, a)); await no(() => new Installer(new SimPort(g), A).open({ still: true }), 'not-a-frame', /memory is too small/);
+  },
+  'a memory that is divided in another way: its pins are left alone too, and nothing is offered': async () => { const b = Buffer.from(IMAGE); b[0x8010] ^= 1; const f = new SimFrame(MAC, IMAGE); f.flash.b = b; const x = new Installer(new SimPort(f), A); await x.open({ still: true }); assert.deepEqual(f.regs, {}); const s = await x.situation(); assert.deepEqual([s.state, s.actions], ['unknown', []]); await x.finish(); },
+  'the port is in use, or gone': async () => { const x = ours('1.4.0'); await x.port.open(); await no(() => new Flasher(x.port, A).open({ still: true }), 'in-use'); await x.port.close(); x.port.unplug(); await no(() => new Flasher(x.port, A).open({ still: true }), 'in-use'); assert.equal(x.lines, 0); },
+});
+
+// ---------- the cable ----------
+/** From the k-th command to the loader on something else happens. */
+const from = (f, k, what) => { const { command } = f; let n = 0; f.command = p => (++n > k ? what(p, n, q => command.call(f, q)) : command.call(f, p)); return () => n; };
+test('B2 the cable comes out at any moment, and another frame is plugged in: that one is never touched, and the first one can go on', { concurrency: 6 }, async t => {
+  const start = async (P = A) => { const f = new SimFrame(MAC, IMAGE), port = new SimPort(f), x = new Installer(port, P); return { f, port, x }; }, one = await start(), count = from(one.f, 0, (p, n, go) => go(p)); await one.x.open({ still: true }); const opened = count(); await one.x.install(IMAGE); const total = count(); let changed = 0;
+  await Promise.all(Array.from({ length: 24 }, (_, i) => t.test('moment ' + i, async () => {
+    const { f, port, x } = await start(), other = new SimFrame(OTHER, stockImage({ mac: OTHER, size: 24000 })), k = i < 6 ? 1 + i * Math.floor(opened / 6) : opened + Math.floor((i - 6) * (total - opened) / 18); from(f, k, () => { port.unplug(); port.plug(other); return []; });
+    const e = await no(async () => { await x.open({ still: true }); await x.install(IMAGE); }, 'gone', /unplugged.*Plug it in again/); assert.ok(!other.touched && !other.regWrites && !other.loader); assert.equal(e.changed, f.touched); changed += e.changed; await x.finish();
+    await no(() => new Installer(port, A).open({ expect: MAC, still: true }), 'wrong-frame'); assert.ok(!other.touched && !other.loader); port.unplug(); delete f.command; f.signals({ dtr: true, rts: true }); port.plug(f); const y = new Installer(port, A); await y.open({ expect: MAC, still: true }); await y.install(IMAGE); await y.finish(); assert.equal(f.app.info.fw, '1.4.0');
+  })));
+  assert.ok(changed > 5);
+});
+all('a bad cable: what does not agree with the sum of the chip is read again, and never believed', {
+  'one byte is wrong on the way, now and then': async () => { const f = new SimFrame(MAC, IMAGE), { command } = f; let n = 0, bad = 0; f.command = p => { const r = command.call(f, p); if (p[1] === 0x0E && ++n % 40000 === 77) { r[20] ^= 1; bad++; } return r; }; const x = new Installer(new SimPort(f), A); await x.open({ still: true }); const copy = await x.backup(); assert.ok(bad > 0 && Buffer.from(copy).equals(IMAGE)); await x.finish(); },
+  'a sector that never arrives as it is': async () => { const f = new SimFrame(MAC, IMAGE), { command } = f; f.command = p => { const r = command.call(f, p); if (p[1] === 0x0E && p.readUInt32LE(8) === 0x9000) r[20] ^= 1; return r; }; const x = new Installer(new SimPort(f), A); await x.open({ still: true }); const e = await no(() => x.backup(), 'cable'); assert.deepEqual([e.changed, e.waiting], [false, true]); await x.finish(); },
+  'the frame says nothing any more': async () => { const f = new SimFrame(MAC, IMAGE), x = new Installer(new SimPort(f), A); await x.open({ still: true }); f.command = () => []; await no(() => x.situation(), 'cable'); await x.finish(); },
+  'what was written is not what was meant': async () => { const f = new SimFrame(MAC, IMAGE), x = new Installer(new SimPort(f), A); await x.open({ still: true }); const { write } = f.flash; f.flash.write = function (at, data) { write.call(this, at, data); if (at === 0x4F000) this.b[at + 40] ^= 1; }; const e = await no(() => x.install(IMAGE), 'write', /check after writing/); assert.ok(e.changed); await x.finish(); },
+});
+
+// ---------- after a job ----------
+all('after a job: only the frame itself can say what has become of it', {
+  'the new version works, or the one before runs again, or it has not decided, or it has given up': async () => {
+    const x = ours('1.4.0'), i = x.f.app.info, want = { slot: 1, build: i.build }, ask = async (w = want, ms = 2500) => { const r = await comesBack(async () => [x.port], { mac: MAC, want: w, ms }); await r.link?.close(); return r.how; };
+    assert.equal(await ask(), 'ok'); assert.equal(await ask({ ...want, build: '0123456789' }), 'back'); assert.equal(await ask({ ...want, slot: 0 }), 'back'); assert.equal(await ask(null), 'ok'); i.update = 'trial'; assert.equal(await ask(), 'trial', 'it never came to a decision'); setTimeout(() => { i.update = 'confirmed'; }, 1200); assert.equal(await ask(want, 6000), 'ok');
+    i.safe_mode = true; assert.equal(await ask(), 'safe'); assert.equal(became({ ...i, safe_mode: false, update: 'trial' }, want), 'trial');
+  },
+  'it says nothing, or another frame does': async () => { const y = ours('1.4.0', {}, OTHER), f = new SimFrame(MAC, IMAGE), z = new SimPort(f); assert.deepEqual(await comesBack(async () => [y.port, z], { mac: MAC, ms: 3000 }), { how: 'silent' }); assert.equal(y.port.readable, null); assert.equal(z.readable, null); assert.equal(y.lines, 0); assert.deepEqual(await comesBack(async () => [], { mac: MAC, ms: 600 }), { how: 'silent' }); },
+  'the one that was meant is found among others': async () => { const x = ours('1.4.0'), y = ours('1.4.0', {}, OTHER), r = await comesBack(async () => [y.port, x.port], { mac: MAC, ms: 5000 }); assert.equal(r.how, 'ok'); assert.equal(r.info.mac, MAC); assert.equal(y.port.readable, null); assert.equal((await r.client.info()).mac, MAC); await r.link.close(); },
+  'a version that does not work: the one before runs again, with everything it had': async () => {
+    const f = installed(MAC, IMAGE, 3, { both: true }), port = new SimPort(f), bad = pkg('1.4.9 ' + DEAD, 9), was = says(f.flash), x = new Flasher(port, bad); await x.open({ running: await held(port) }); const want = await x.update(); await x.finish(); const r = await comesBack(async () => [port], { mac: MAC, want, ms: 5000 }); assert.equal(r.how, 'back'); await r.link.close();
+    assert.deepEqual({ ...says(f.flash), info: 0, until: 0 }, { ...was, info: 0, until: 0 }); assert.equal(f.app.photos.length, 3); assert.equal(outcome(f.flash).at(-1).slot, was.slot); assert.ok(f.flash.b.subarray(SLOTS[want.slot], SLOTS[want.slot] + 0x1000).equals(Buffer.from(bad.files.x.subarray(0, 0x1000)))); assert.ok(USUAL);
+  },
+});

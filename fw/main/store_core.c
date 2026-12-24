@@ -267,17 +267,18 @@ static int was_complete(void)
 }
 
 // Is what s_rec holds (v: see read_index) more than the beginning of a first list? That is an empty one, on its way into all pairs, with not a single slot ever used; or one
-// that was cut off in the middle of the writing. Whatever begins like a list of an older version, versions 1.0 and 1.1 included ("PPI1", "PPI2"), is something else.
+// that was cut off in the middle of the writing; or one that the next beginning was just erasing: that only sets bits, and leaves FOREIGN as it is. Whatever begins like a list of an
+// older version, versions 1.0 and 1.1 included ("PPI1", "PPI2"), is something else.
 static bool has_been_used(const store_t *s, int v)
 {
     const index_rec_t *r = &s_rec.v4;
-    if (v == V4) {
-        bool used = !(r->flags & F_FILL) || r->count;
-        for (int i = 0; i < s->slots; i++) used |= r->state[i] != SL_FOREIGN;
-        return used;
-    }
     uint32_t old = s_rec.head[0] - 0x31495050u;  // the last letter of the word is the digit. (One of another kind there: a "4" that has not been written to its end)
-    return !old || old == 1u << 24 || old == 2u << 24 || was_complete() != NONE;
+    if (!old || old == 1u << 24 || old == 2u << 24) return true;
+    if (v < 0) v = was_complete();
+    if (v != V4) return v == V3;
+    bool used = !(r->flags & F_FILL);
+    for (int i = 0; i < s->slots; i++) used |= (r->state[i] & SL_FOREIGN) != SL_FOREIGN;
+    return used;
 }
 
 static void look_at(store_t *s, int i)
@@ -555,7 +556,9 @@ static st_err_t ring_in_order(store_t *s, int best)
     // and count as soon as it can be read again; or be missed as a proof when the ring has come round to it. So all of them are written anew, before anything else.
     for (int i = 0; i < ST_INDEX_SECTORS; i++) {
         if (s->bad >> i / 2 & 1) continue;
-        if (filled || i / 2 == p ? !(s->sick >> i & 1) && s->gen[i] == g : older(s, i, g - 1)) continue;
+        const bool newest = !(s->sick >> i & 1) && s->gen[i] == g;
+        if (newest) s_failed &= (uint16_t)~(1u << i);                  // whatever the record says: it was written before this one got there
+        if (filled || i / 2 == p ? newest : older(s, i, g - 1)) continue;
         if (!filled && i / 2 == oldest) s->renew = true; else s->fill = true;              // the next record goes there anyway
         if (!(reached >> i / 2 & 1)) continue;
         s_failed |= (uint16_t)(1u << i);
@@ -1079,6 +1082,8 @@ static st_err_t new_list(store_t *s, const st_flash_t *f, slot_state_t slots)
         if (s->gen[i] > s->index_seq) s->index_seq = s->gen[i];
         if (R.format[i] >= 0) { int v = read_index(s, i); next[i] = v == V4 ? s_rec.v4.next_id : v == V3 ? s_rec.v3.next_id : 0; }
         s->gen[i] = 0;
+        // Cells between 0 and 1, from a beginning that was cut off. Away with them first: with some more of them the flash would seem not to work, at every start, and nothing could begin any more
+        if (R.hangs >> i & 1) s->f.erase(s->f.ctx, (uint32_t)i * ST_SECTOR, ST_SECTOR);
     }
     s->sick = (uint16_t)~0u;
     for (int i = 0; i < s->slots; i++) {

@@ -10,8 +10,8 @@ into() { local f="$T/$1"; shift; KEEP="$f.page" timeout 240 node "$@" > "$f" 2>&
 go() { local n; n=$(printf '%03d' ${#names[@]}); names+=("$n"); echo "$*" > "$T/$n.what"; job into "$n" "$@"; }
 want() { [ ${#only[@]} = 0 ] || [[ " ${only[*]} " == *" $1 "* ]]; }; only=("$@")
 # the long ones first, so that nothing is left to wait for at the end; every test of the other files on its own, by the names that they give themselves
-want fake && go test/browser/fake.mjs; want many && { go test/browser/many.mjs usual; go test/browser/many.mjs largest; }
-for f in test/browser/install*.mjs test/browser/{jobs,trouble,clicks,doubt,chance}.mjs; do
+want fake && go test/browser/fake.mjs; want many && for n in usual largest worker; do go test/browser/many.mjs $n; done
+for f in test/browser/install*.mjs test/browser/{update,trouble,clicks,doubt,chance}.mjs; do
   [ -e "$f" ] && want "$(basename "$f" .mjs)" || continue
   list=$(node "$f" --list) && [ -n "$list" ] || { echo "FAILED: $f has no tests"; exit 1; }
   while read -r n; do go "$f" "$n"; done <<< "$list"
