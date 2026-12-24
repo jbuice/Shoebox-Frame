@@ -50,7 +50,7 @@ fw/test/settings.sh                       the last part of it: settings, trial a
 fw/test/board/build.sh PROGRAM            the simulated board as a program: PROGRAM tells all stories, PROGRAM NAME one of them. STORY=test_promises.c: another file with stories
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0 or 1.3.0, and lives of 1.3.0, in which it has to find something
 tests/lives.sh [HOW MANY]                 more random lives (fw/test/board/test_chance.c)
-fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in fourteen ways, and he or a story has to find each of them
+fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in fourteen ways, and the judge or a story has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
 web/test/browser/run.sh [NAME ...]        both pages in Chromium with simulated frames. fake.mjs, install.mjs, install_cuts.mjs, luck.mjs, chance.mjs, update.mjs and so on: each says at its top what it is for
@@ -65,7 +65,7 @@ PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the p
 node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, settings, picture, cable, erase
 
 tests/on_old_code.sh [PART ...]           the tests for the findings of four reviews: each has to fail on the version that was reviewed, for the reason of the finding, and to pass today. --list
-tests/reviewer_probes4.sh [NAME ...]      the reviewer's own programs, on 1.3.0 and today, both results side by side. They are not in the project: PROBES and PROBES3 name his folders. --list
+tests/reviewer_probes4.sh [NAME ...]      the reviewer's own programs, on 1.3.0 and today, both results side by side. They are not in the project: PROBES and PROBES3 name the folders. --list
 tests/test_*.py, tests/test_judge.sh      the tools and scripts themselves: which port may be opened, the logs, the privacy check, a release, this documentation, what counts as "fails on the old code"
 ```
 - **A test that has not run is not a test that has passed.** Without the history of the project, the reviewer's folders or the sources of ESP-IDF a script says "NOT RUN" or "NOT TESTED", and `tools/evidence.py` takes that for no success, however the script ends.
@@ -130,7 +130,7 @@ tools/catch.sh                                     waits for the frame and holds
 - What they read from the photo area is kept in a folder that only this account can read, and removed at the end, also after a failure. (Not if the test program is killed: then look for `picpak-*` in `/dev/shm` or the folder for temporary files.)
 - `ppflash.mjs ... --cut ADDRESS:PART` resets the frame in the middle of a write, on purpose.
 - **An older version on the frame again,** to repeat the update from it: 1.3.0 does not stay on a frame that 1.4 has used (`RESTORE.md`). So first the original software (`ppflash.mjs restore-stock COPY.bin --stay`), then the *old* tools install the old version:
-  `git archive v1.3.0` into a folder of its own, a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Not tried on a frame.)
+  `git archive v1.3.0` into a folder of its own, a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Done like this on the test frame between the rehearsals of version 1.4.0.)
 - `fw/build-bench/` and `fw/build-bad/` are only for the test frame. A bench program says `bench: true` in INFO, and the pages show that.
 
 **Measured, not tested:** what the design depends on and no data sheet says clearly enough was measured on this frame, once, with the programs in `tests/measure/`: `panel_in_loader.mjs` (the panel while the chip is in its loader), `loader_watchdog.mjs` (the
@@ -199,7 +199,7 @@ What is easy to break:
   says for which day it is, so neither a clock that is put right nor daylight saving time brings two changes on one day, or none.
 
 **The clock** in deep sleep is the chip's internal slow oscillator. ESP-IDF measures it before the sleep, with the chip still warm; asleep it runs faster, which put the clock of the test frame ahead by 0.58 %. So it is measured again right after the wake-up, and clock
-and timer are corrected. After that it was wrong by 0.05 to 0.24 % in our measurements (`tests/device.py drift`), which is one to four minutes a day. Why it is not less is not known.
+and timer are corrected. After that it was wrong by 0.05 to 0.24 % in our measurements (`tests/device.py drift`), which is one to three and a half minutes a day. Why it is not less is not known.
 
 **Wear.** A change of the list erases 2 of its 16 sectors, a picture change makes two such changes (`test_round wear` counts them). For a change every hour over ten years that makes 21,900 erasures for each of these sectors, without uploads, deletions, other changes
 and sectors that are out of use. A change of the settings erases each of their three sectors once (`test_settings wear`). These are calculations. How much the chip of a frame endures nobody has measured.
