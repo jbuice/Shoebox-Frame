@@ -298,7 +298,7 @@ async function recover(e) {
   if (code === 'gone') { task.again = { title: 'The frame was unplugged', what: 'Or perhaps the computer went to sleep. Please plug the frame in again.', safe: safe() }; return; }
   if (code === 'vouch') { if (await vouch(task.copy.image)) task.vouched = true; else task.copy = null; return; }
   if (code === 'copy') {
-    code = e.first || (was === 'original' ? 'useless' : ''); if (code !== 'restore') task.copy = null; if (!code) { task.wrong = `${e.why} ${e.what}`; return; }
+    code = e.first || (was === 'original' ? 'useless' : ''); if (code !== 'restore') task.copy = null; if (!code) { task.wrong = e.why; return; }
     e = Object.assign(new Stop(code, e.why, e.what), { changed: e.changed });
   }
   if (code === 'back') { task.failed = (task.failed || 0) + 1; task.want = null; if (await trouble(e, 'Leave the frame as it is', task.failed > 1)) throw new Leave(); return; }
