@@ -50,9 +50,9 @@ static bool s_started;           // the store's records about the screen have be
 static bool s_wanted;            // a person or a command wants something drawn: that is done once, also when nothing is drawn by itself any more
 static uint32_t s_over_ms;       // when the last drawing had ended
 static uint32_t s_held_ms, s_calm_ms;    // until then the frame is held for the loader; until then nothing new begins. 0 = no
-#define PLAN_MAGIC 0x504C4E35u
-static RTC_NOINIT_ATTR struct { uint32_t magic; plan_t plan; uint32_t check; } K;
-static plan_t P;                 // the same, in use
+#define PLAN_MAGIC 0x504C4E36u
+static RTC_NOINIT_ATTR struct { uint32_t magic; plan_t plan; show_keep_t show; uint32_t check; } K;
+static plan_t P;                 // the plan in use
 
 static uint32_t up_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 static bool host_now(void) { return !bench_battery() && transport_host_present(); }
@@ -63,8 +63,8 @@ static void plan_keep(void)
     uint64_t now = sleep_now_us();
     P.allow_ms = host_now() ? ALLOW_MOST_MS : allow_after_waking(P.allow_ms, now - P.seen_us);
     P.seen_us = now;
-    if (s_show.st) P.missed = s_show.missed;
     K.plan = P;
+    if (s_show.st) show_keep(&s_show, &K.show);  // before that nothing is known but what is there already
     KEPT_SEAL(K, PLAN_MAGIC);
 }
 // false: the next change has to be planned anew
@@ -74,6 +74,7 @@ static bool plan_recall(void)
     uint64_t now = sleep_now_us(), slept = 0;
     wake_t w = sleep_wake_reason();
     bool ok = r != ESP_RST_POWERON && r != ESP_RST_BROWNOUT && KEPT_OK(K, PLAN_MAGIC);
+    if (!ok) K.show = (show_keep_t){ 0 };
     if (ok) {
         P = K.plan;
         const uint64_t since = now > P.seen_us ? now - P.seen_us : 0;
@@ -160,6 +161,14 @@ void app_show(uint32_t id) { show_photo(&s_show, id); s_wanted = true; }
 void app_show_info(void) { show_info(&s_show); s_wanted = true; }
 void app_step(int n) { if (n > 0) show_next(&s_show, true); else show_back(&s_show); s_wanted = true; }
 void app_photos_changed(void) { show_settle(&s_show); }
+
+// The end of a picture change counts when it is written down
+void app_record(void)
+{
+    if (!s_show.running || !s_confirmed || display_busy()) return;       // (one from before the start can be left, and a version on trial does not write)
+    if (!s_show.over) show_ended(&s_show, display_result().ok);
+    if (show_record(&s_show, up_ms(), host_now())) guard_drawing(false);
+}
 
 // ---- screens ----
 
@@ -417,7 +426,7 @@ void app_main(void)
 #endif
     ESP_LOGI(TAG, "PICPAK family firmware %s, start by %s", esp_app_get_description()->version, app_wake_name());
     show_init(&s_show, &g_store);
-    s_show.missed = P.missed;
+    show_kept(&s_show, &K.show);                 // maybe a drawing had ended, and nobody could write that down
     if (s_safe) safe_mode();
 
     store_init();
@@ -510,14 +519,10 @@ void app_main(void)
         app_plan(minute);
         if (P.due_us && sleep_now_us() >= P.due_us) { P.planned = true; plan(PLAN_NEXT); }
 
-        // The end of a picture change counts when it is written down
         if (display_busy()) {
             display_low_power(!host && !waiting);
             s_over_ms = up_ms();
-        } else if (s_show.running) {
-            if (!s_show.over) show_ended(&s_show, display_result().ok);
-            if (show_record(&s_show, up_ms(), host)) guard_drawing(false);
-        }
+        } else app_record();
 
         if (ready && show_gave_up(&s_show)) P.planned = false;
         if (ready && P.planned && !s_show.running && s_show.rq == RQ_NONE) {

@@ -453,7 +453,10 @@ void commands_handle(void *send, const proto_frame_t *f)
     const bool way_out = f->type == CMD_INFO || f->type == CMD_LOADER;       // always answered: what is needed to repair the frame
     if (app_safe_mode() && !way_out && f->type != CMD_REBOOT) { fail(RSP_SAFE_MODE, "safe mode: only info, loader and reboot"); return; }
     if (app_held() && !way_out && f->type != CMD_LIST && f->type != CMD_READ) { fail(RSP_STATE, "held for the loader"); return; }
-    if (!only_reads(f->type) && !may_change()) return;
+    if (!only_reads(f->type)) {
+        if (!may_change()) return;
+        if (store_settle()) app_record();   // a drawing that is over goes first: a new order begins a new round, and that photo was on the screen before
+    }
     s_sure = !app_safe_mode() && f->type != CMD_REBOOT && f->type != CMD_LOADER && (app_held() ? store_works() : store_settle());        // held: it was settled before, and nothing is written now
     switch (f->type) {
     case CMD_INFO:         cmd_info(); break;

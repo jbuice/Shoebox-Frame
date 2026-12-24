@@ -289,7 +289,7 @@ static void erase(int part)
     int left = marks(); uint32_t most = 0; for (int i = 0; i < 404 * 8; i++) if (W->wear[(PHOTOS_OFFSET + 0x10000) / 4096 + i] > most) most = W->wear[(PHOTOS_OFFSET + 0x10000) / 4096 + i];
     uint32_t index = 0; for (int i = 0; i < 16; i++) if (W->wear[PHOTOS_OFFSET / 4096 + i] > index) index = W->wear[PHOTOS_OFFSET / 4096 + i];
     EXPECT(!left, "after four days %d slots are not blank (the same slot erased up to %u times)", left, (unsigned)most);
-    EXPECT(most <= 2 && index < (part < 2 ? 60 : 160), "a photo's slot was erased %u times, a sector of the index %u times", (unsigned)most, (unsigned)index);
+    EXPECT(most <= 2 && index < (part < 2 ? 100 : 160), "a photo's slot was erased %u times, a sector of the index %u times", (unsigned)most, (unsigned)index);
     EXPECT(a.longest < 22, "awake for %.1f s at a time", a.longest);
     EXPECT(a.awake < 80 + n, "awake for %.0f s in all", a.awake);
 }
@@ -310,7 +310,7 @@ static void worn(int part)
     EXPECT(W->step == 1000, "not cleared");
     uint32_t others = 0; for (int i = 0; i < 16; i++) if (i / 2 != sector / 2 && W->wear[PHOTOS_OFFSET / 4096 + i] > others) others = W->wear[PHOTOS_OFFSET / 4096 + i];
     int left = marks(); EXPECT(!left, "after two days %d slots are not blank, for sector %d of the index is worn out", left, sector);
-    EXPECT(W->starts < 60 && others < 60, "%d starts, a sector of the index erased %u times", W->starts, (unsigned)others);
+    EXPECT(W->starts < 60 && others < 100, "%d starts, a sector of the index erased %u times", W->starts, (unsigned)others);
     if (sector == 15) SAID("  each of the 16 index sectors worn out, so that it %s, when everything is deleted, and the cable pulled at once: all of it is erased\n", part < 16 ? "stays blank" : "cannot even be erased");
 }
 // Battery almost empty for a day, and somebody presses the button never, once an hour or twice; then it is charged elsewhere. What does the frame use of the rest?

@@ -8,6 +8,7 @@ void app_show(uint32_t id);                // this photo
 void app_show_info(void);
 void app_step(int n);                      // +1 next, -1 previous
 void app_photos_changed(void);             // after delete, clear
+void app_record(void);                     // if a drawing has just ended, that is written down now
 void app_plan(bool clock);                 // other settings may be in force now, clock: or another time. The next automatic change follows them
 uint32_t app_pending(void);                // being drawn or waiting for it: photo id or SHOWN_*, 0 = none
 bool app_drawing(void);                    // begun and not yet recorded as ended

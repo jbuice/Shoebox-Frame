@@ -449,8 +449,31 @@ static void hold(int part)
     if (part != 3 && part != 5) EXPECT(pictures(t + 410 * SEC, t + 3 * HOUR) >= 2, "no pictures after it");
 }
 
+// ---- R-A: the panel has ended a drawing, and the flash takes no record of that ----
+// From some moment around the end of a drawing on nothing of the list of photos can be read, or written either: for a minute, for three hours, or for two days. The frame tries for some seconds and sleeps; it is
+// woken up by the timer or the button, it crashes, somebody resets it, the last watchdog does. As soon as the flash is there again the drawing is written down, once, and that photo does not come again before the others
+static void unrecorded(int part)
+{
+    static const struct { const char *what; uint64_t for_; int how, end; bool press; } P[] = { { "for a minute", 60 * SEC, LIE_ERROR, 0, 0 }, { "for a minute, and somebody presses the button", 60 * SEC, LIE_ERROR, 0, 1 },
+        { "for three hours", 3 * HOUR, LIE_DEAD, 0, 0 }, { "for two days", 2 * DAY, LIE_DEAD, 0, 1 }, { "for a minute, and it seems to be blank", 60 * SEC, LIE_BLANK, 0, 1 }, { "for a minute, and it says something else each time", 60 * SEC, LIE_NOISE, 0, 0 },
+        { "for a minute, and the program crashes", 60 * SEC, LIE_DEAD, END_CRASH, 0 }, { "for a minute, and somebody resets the frame", 60 * SEC, LIE_ERROR, END_RESET, 1 }, { "for a minute, and the last watchdog ends that start", 60 * SEC, LIE_ERROR, END_LIMIT, 0 } };
+    const int p = part % 9, photos_ = 4; double longest = 0, day = 0;
+    begin(photos_, part < 9 ? "interval=3600" : "interval=3600\nshuffle=1"); run(ALONE + 2 * HOUR + 1200 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now"); const int n = W->pics; world_keep(10);
+    run(W->now + HOUR); EXPECT(W->pics == n + 1, "no picture in this hour"); const uint64_t end = W->pic[n].at;
+    for (int ms = -300; ms <= 700; ms += 20) {          // (so long it takes to switch the panel off and to write it down)
+        world_back(); const uint64_t t = end + (uint64_t)((int64_t)ms * 1000), over = t + P[p].for_;
+        world_lie(t, over, PHOTOS_OFFSET, 0x10000, P[p].how); if (P[p].press) { press(t + 25 * SEC, 200000); press(over + 100 * SEC, 200000); }
+        if (P[p].end) { W->strike[0].at = end + 3 * SEC; W->strike[0].end = P[p].end; W->strikes = ms > 0 ? 1 : 0; }        // (before that the end of the drawing is not certain)
+        run(over + 6 * HOUR); sound();
+        const int all = strict(0, NEVER, ALL(photos_)), later = pictures(over, over + 6 * HOUR); sum_t s = sum(end - 60 * SEC, over + 6 * HOUR); if (s.longest > longest) longest = s.longest; if (s.awake / s.days > day) day = s.awake / s.days;
+        EXPECT(all >= 1, "only %d complete rounds (%d ms)", all, ms); EXPECT(later >= 5, "only %d pictures in the 6 hours after that (%d ms)", later, ms);
+    }
+    EXPECT(longest < 45 && day < 750, "awake for %.0f s at a time, %.0f s a day", longest, day);
+    SAID("  the list cannot be read %s, from 51 moments around the end of a drawing on%s: no photo comes twice. Awake for %.1f s at most, %.0f s a day\n", P[p].what, part < 9 ? "" : " (random order)", longest, day);
+}
+
 static const story_t STORY[] = {
     FAILS(deleted, 4, "but it was deleted"), TOLD(first, 3), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
-    FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"),
+    FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"),
     FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }
