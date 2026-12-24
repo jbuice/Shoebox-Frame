@@ -428,6 +428,7 @@ test('the memory does not answer for a while when it is looked at: nothing that 
     const evidence = says(f) ?? null, begin = async (k, many) => { const x = await on(f, LATEST, { running: evidence }); return { x, odd: slip(x, f, k, 'blank', many) }; }, right = await begin(-1, 0), facts = await right.x.situation({ tried }), { state, actions } = facts, works = state === 'shoebox'; assert.equal(works, !!evidence && !evidence.lost, what); assert.equal(state === 'going-back', what.startsWith('going back'), what);
     for (const many of [1, 2, 3, 5, 8, 13, 21]) for (let k = 0; k < right.odd.asked; k++) {
       const { x, odd } = await begin(k, many), s = await x.situation({ tried }), say = `${what}${tried ? ', seen to do nothing' : ''}, ${many} in a row, ${odd.hit}: ${s.state} instead of ${state}, `; if (!odd.hit) continue; seen[s.state === state ? 'right' : s.state] = (seen[s.state === state ? 'right' : s.state] || 0) + 1;
+      if (many < 3 || s.state === 'shoebox') assert.ok(s.loader.known, say + 'and nobody knows its start program');
       if (works) { assert.ok(['shoebox', 'unclear'].includes(s.state) && ['start', 'update'].includes(s.actions[0]) && s.running, say + s.actions); if (many < 3 && s.state === state) assert.deepEqual([s.actions, s.other, s.refused, s.photoPage], [actions, facts.other, null, facts.photoPage], say); } else if (s.state === state) assert.deepEqual(s.actions, actions, say); else { assert.equal(s.state, 'unclear', say); assert.equal(s.actions[0], 'start', say); assert.ok(!s.fixable); }
     }
   }

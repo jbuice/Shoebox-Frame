@@ -86,12 +86,13 @@ export class Installer extends Flasher {
    *  Only 'shoebox' with nothing missing is known at once: there the program has just spoken, and everything that has to be there was found. Whatever else comes out also follows from something that is not there. So it is looked at
    *  twice, and if the two do not agree it is 'unclear': then the frame starts, and somebody looks again. Nothing that takes anything away is recommended before that. */
   situation({ tried = false } = {}) { return this._job(async () => {
-    const sure = s => s.state === 'shoebox' && !s.refused && ['shoebox', 'original'].includes(s.other), was = await this._look(tried); if (sure(was)) return was;
-    await this.anew(); const is = await this._look(tried); if (sure(is) || is.state === 'unclear' || JSON.stringify(is) === JSON.stringify(was)) return is;
-    return { ...is, state: 'unclear', fixable: false, actions: ['start', ...(tried ? ['rescue'] : [was, is].some(s => s.actions.includes('restore')) ? ['restore'] : [])] };
+    const sure = s => s.state === 'shoebox' && !s.refused && s.loader.known && ['shoebox', 'original'].includes(s.other), was = await this._look(tried); if (sure(was)) return was;
+    await this.anew(); const is = await this._look(tried); if (sure(is) || JSON.stringify(is) === JSON.stringify(was)) return is;
+    return { ...is, loader: was.loader.known ? was.loader : is.loader, state: 'unclear', fixable: false, actions: ['start', ...(tried ? ['rescue'] : [was, is].some(s => s.actions.includes('restore')) ? ['restore'] : [])] };
   }); }
   async _look(tried) {
-    const sum = await sha256(await this.read(0, TABLE)), facts = { mac: this.mac, loader: { known: KNOWN_LOADERS.has(sum), sha256: sum }, receipt: null, receiptDamaged: false, fixable: false, running: null, refused: null, newest: false, other: null, photoPage: false }, is = (state, actions, more) => ({ state, actions, ...facts, ...more });
+    // The start program comes first in every look. If it was known before and is not any more, nothing that is read just now means anything: it is never written to
+    let sum; const known = await this.find(async () => KNOWN_LOADERS.has(sum = await sha256(await this.read(0, TABLE)))), facts = { mac: this.mac, loader: { known, sha256: sum }, receipt: null, receiptDamaged: false, fixable: false, running: null, refused: null, newest: false, other: null, photoPage: false }, is = (state, actions, more) => ({ state, actions, ...facts, ...more });
     if (!this.layout) return is('unknown', []);
     await this.paper(); const { receipt, receiptDamaged } = this, area = await this.records(), cfg = await this.read(CFG, CFG_SIZE), half = [await this.holds(0), await this.holds(1)]; Object.assign(facts, { receipt, receiptDamaged });
     const r = this.running; let now; if (r) try { now = await this.proven(); } catch (e) { if (!['silent', 'unclear'].includes(e.code)) throw e; }
