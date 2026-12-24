@@ -1084,6 +1084,69 @@ static void part_doubt(void)
     assert(adopted > 100 && erased > 100 && given_up > 50 && replaced > 100 && promised > 50 && unsure > 100);
 }
 
+// ---- cells that are not firm ----
+// What the power has cut off may look finished, and turn out not to be some day later. Until `awake`, such cells are read as if nothing were wrong with them
+static void asleep(void) { for (int k = 0; k < 8; k++) if (sim_fault[k].hang) sim_fault[k].times = 0; }
+static void awake(void) { for (int k = 0; k < 8; k++) if (sim_fault[k].hang) sim_fault[k].times = -1; }
+static uint32_t put(store_t *x, uint32_t seed) { st_meta_t m = meta(seed); uint32_t id; assert(!st_add(x, &m, frame(seed), &id)); return id; }
+// Every place that counts as free gets a photo. Can all of them still be read when those cells are awake?
+static bool holds_photos(void)
+{
+    static uint8_t got[ST_FRAME_BYTES];
+    bool well = true;
+    while (st_free(&t)) put(&t, 200 + t.next_id);
+    awake();
+    assert(!st_mount(&t, &FL));
+    for (int i = 0; i < t.count; i++) for (int n = 0; n < 5; n++) well &= !st_read_checked(&t, st_id_at(&t, i), got);
+    return well;
+}
+// An upload is cut off in the first 64 bytes of its picture: that place looks blank. Or the erasing of a place that could not be erased before, a sector of which looks blank then
+static void part_begun(void)
+{
+    long cut[2] = { 0 }, blank[2] = { 0 }, lost[2] = { 0 };
+    for (unsigned i = 0; i < 400; i++) {
+        from_the_start();
+        srand(i);
+        int again = i % 2, slot = 3, x = 16 + 8 * slot + rand() % 7;
+        for (uint32_t k = 1; k <= 3; k++) put(&s, k);
+        if (again) {                                          // one sector of a deleted photo refuses to be erased, and at the next start it does not any more
+            put(&s, 4);
+            sim_worn[x] = WORN_ERASE;
+            assert(st_delete(&s, 4) == ST_ERR_FLASH && !st_mount(&s, &FL) && !st_scrub_step(&s) && s.miss[slot] == 1);
+            sim_worn[x] = 0;
+            assert(!st_checkpoint(&s) && !st_mount(&s, &FL));
+        }
+        keep();
+        t = s;
+        sim_spent = sim_marks = 0;
+        st_meta_t m = meta(5);
+        if (again) assert(!st_scrub_step(&t)); else put(&t, 5);
+        long at = 0;
+        for (int k = 0; k < sim_marks; k++) if (sim_mark[k + 1] - sim_mark[k] == ST_FRAME_BYTES) at = sim_mark[k];
+        back();
+        budget = again ? rand() % (8 * 64) : at + rand() % 2;
+        sim_erased = 100;
+        sim_hang = true;
+        if (again) st_scrub_step(&s); else assert(st_add(&s, &m, frame(5), NULL));
+        bool was = dead;
+        budget = sim_erased = -1; dead = sim_hang = false;
+        asleep();
+        uint32_t from = again ? (uint32_t)x * ST_SECTOR : ST_INDEX_BYTES + (uint32_t)slot * ST_SLOT_BYTES, to = from + (again ? ST_SECTOR : 64);
+        while (from < to && mem[from] == 0xFF) from++;
+        cut[again] += was;
+        blank[again] += was && from == to;
+        assert(!st_mount(&t, &FL));
+        work_off(&t);
+        for (int k = 0; k < 2 && t.to_scrub; k++) { assert(!st_mount(&t, &FL)); work_off(&t); }
+        assert(!t.to_scrub && t.count == 3);
+        lost[again] += !holds_photos();
+    }
+    for (int k = 0; k < 2; k++)
+        printf("  %ld %s cut off, and %ld times it looked blank there, with cells that are not firm: %ld times a photo that was put there later was lost\n",
+               cut[k], k ? "times the erasing of a place that had failed before was" : "uploads were", blank[k], lost[k]);
+    assert(blank[0] > 50 && blank[1] > 50 && !lost[0] && !lost[1]);
+}
+
 // ---- "is this photo stored already?" ----
 static uint32_t crc_of(uint32_t seed) { return crc32_update(0, frame(seed), ST_FRAME_BYTES); }
 static void ask(store_t *x, uint32_t seed, uint32_t id, st_err_t want)
@@ -1324,6 +1387,7 @@ int main(int c, char **v)
     if (!*p || !strcmp(p, "left")) part_left();
     if (!*p || !strcmp(p, "short")) part_short();
     if (!*p || !strcmp(p, "doubt")) part_doubt();
+    if (!*p || !strcmp(p, "begun")) part_begun();
     if (!*p || !strcmp(p, "asked")) part_asked();
     if (!*p || !strcmp(p, "visible")) part_visible();
     if (!strcmp(p, "life")) part_life((unsigned)from, to);

@@ -2,7 +2,7 @@
 // Photo storage on raw flash. No ESP-IDF calls: the host tests run it on a simulated flash with power cuts and errors.
 //
 // Partition layout:  16 index sectors (4 KiB each), then N slots of 32 KiB.
-//   Slot:  30,000 frame bytes at 0, header at 0x7800.
+//   Slot:  30,000 frame bytes at 0, header at 0x7800. The last word is made 0 before the first of these bytes: where an upload has begun it never looks blank.
 //   Index: the only authority on what a slot is for. One record holds everything that has to change together: the state of
 //          every slot, the viewing order, the round (which photos have been shown and which come next), what is on the
 //          screen, what is being drawn, the last uploads and the next id. Each change writes a whole new record, a new generation, twice:

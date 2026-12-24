@@ -1143,7 +1143,7 @@ static void now_blank(store_t *s, int slot) { set_state(s, slot, SL_BLANK); s->e
 // Only ever called for DIRTY slots. The address cannot leave the slot. BLANK afterwards means: read back as blank, and firmly so. A sector whose erasing was cut off
 // may look blank and lose that again. So the last sector, with the header, holds something until all others are done: a slot that looks blank altogether has been
 // erased but for the last moment of the last sector, and only that is done again. A sector that cannot be erased does not save the others, and what it holds is
-// written over: programming may still work. If this slot has failed before, only what is not blank gets erased, so that trying again does not wear out the rest.
+// written over: programming may still work.
 static st_err_t erase_slot(store_t *s, int slot, bool blank)
 {
     static const uint32_t zero;
@@ -1152,7 +1152,6 @@ static st_err_t erase_slot(store_t *s, int slot, bool blank)
     if (s->state[slot] != SL_DIRTY || s->id[slot]) return ST_ERR_ARG;
     if (!blank) s->f.write(s->f.ctx, slot_off(slot) + ST_HDR_OFF + offsetof(slot_hdr_t, live), &zero, sizeof zero);
     for (uint32_t at = blank ? end - ST_SECTOR : slot_off(slot); at < end; at += ST_SECTOR) {
-        if (s->miss[slot] && !blank && blank_at(s, at, ST_SECTOR)) continue;
         bool refused = s->f.erase(s->f.ctx, at, ST_SECTOR);
         if (!refused && blank_at(s, at, ST_SECTOR)) continue;
         if (e != ST_ERR_FLASH) e = refused ? ST_ERR_FLASH : ST_ERR_VERIFY;
@@ -1252,6 +1251,9 @@ static st_err_t write_slot(store_t *s, int slot, const slot_hdr_t *h, const uint
         if (e) return e;
         set_state(s, slot, SL_DIRTY);            // as recorded
     }
+    // Cells whose programming was cut off may be read as 1 today and as 0 later. This word is firm before the first of them: so the place cannot look blank any more
+    static const uint32_t begun;
+    if (s->f.write(s->f.ctx, base + ST_SLOT_BYTES - sizeof begun, &begun, sizeof begun)) return ST_ERR_FLASH;
     if (s->f.write(s->f.ctx, base, frame, ST_FRAME_BYTES)) return ST_ERR_FLASH;
     if (!picture_ok(s, slot, h->data_crc)) return ST_ERR_VERIFY;
     if (s->f.write(s->f.ctx, base + ST_HDR_OFF, h, offsetof(slot_hdr_t, live)) || read_hdr(s, slot, &back)) return ST_ERR_FLASH;
