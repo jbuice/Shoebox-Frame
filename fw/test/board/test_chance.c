@@ -6,8 +6,9 @@
 //   - No photo comes again by itself before all others have been on the panel. That one of them cannot be read is no excuse.
 //   - A photo on the panel is the one that was sent, bit by bit, and nobody had deleted it. A page has a reason. After a new order the photos come in that order.
 //   - What was answered is true and stays true: which photos there are, their order, the settings. "Not confirmed" means one of two, and from the next answer on it is that one.
-//   - On battery every waking period ends: after 725 seconds whatever happens, much sooner if nobody has pressed the button.
-//   - In the quiet time everything works again, and nothing is left of a deleted photo.
+//   - On battery every waking period ends: 240 seconds after the last press or the last computer, 600 after the start, and then only the picture that is being drawn is finished. After 725 whatever happens.
+//     Much sooner if nobody has pressed the button.
+//   - In the quiet time everything works again, first of all the changes that come by themselves, without anybody's help. Nothing is left of a deleted photo, neither on the screen nor in the flash.
 // Where he cannot know what the frame knows (the power fails in the moment in which a picture is complete) he follows both ways, until one of them is impossible.
 // usage: chance [-v] [-only KINDS] FROM TO       the lives with these numbers. KINDS: the letters of what may go wrong (see trouble), "-" = nothing
 #include "story.h"
@@ -24,7 +25,8 @@ enum { NO_LIST = 1, NO_PICTURE = 2, NO_SETTINGS = 4, NO_PANEL = 8, STUCK = 16, O
 typedef struct { int v[6]; } set_t;                              // interval, shuffle, battery_mark, daily_at, time zone, name
 static const char *const KEY[] = { "interval", "shuffle", "battery_mark", "daily_at" };
 typedef struct {
-    uint32_t rnd, seed; char kinds[40]; bool told, quiet, thin;      // thin: one of the three places for the settings is damaged for good
+    uint32_t rnd, seed; char kinds[40]; bool told, quiet;
+    uint64_t saving; bool risked;                                // the settings are being saved since then, 0 = not. risked: see at_risk
     struct { uint32_t id; uint64_t sent, sure, doubt, last, gone; } p[MOST]; int sent;     // perhaps there from `sent` on, certainly from `sure` to `doubt`, certainly not from `gone` on. last: when it was last to be deleted
     struct { uint64_t from, to; uint8_t what, photo; } wish[1000]; int wishes;
     struct { uint64_t from, to; uint8_t n, in[MOST]; bool maybe, turn; } order[60]; int orders;       // turn: the first one was on the screen
@@ -33,6 +35,7 @@ typedef struct {
     struct { uint64_t from, to; int what; } dark[300]; int darks;
     struct { uint64_t from, to; } held[40]; int helds;           // for the loader
     uint64_t flat; int visits, blows;                            // flat: until then the battery cannot be measured
+    double nobody; int came;                                     // seconds of the quiet time in which nobody was there, and the pictures that came in them
     struct { uint64_t at; char text[28]; } tale[480]; int tales;
 } own_t;
 _Static_assert(sizeof(own_t) <= sizeof((world_t *)0)->own, "own");
@@ -71,6 +74,20 @@ static void flash_lies(char kind, uint64_t from, uint64_t to)     // i: the list
     if (W->lies == 8) return;
     world_lie(from, to, at, n, what); W->lie[W->lies - 1].after = after; W->lie[W->lies - 1].times = times; dark(from, to, kind == 'i' ? NO_LIST : kind == 's' ? NO_SETTINGS : NO_PICTURE);
     mark(from, "%c %s %x+%x %.0fs %d/%d", kind, (const char *[]){ "blank", "noise", "error", "dead" }[what - 1], (unsigned)at, (unsigned)n, (to - from) / 1e6, after, times);
+}
+
+// The settings are in three places, and two have to agree. The only way to lose them (docs/DESIGN.md, section 10): one place is in trouble, somebody saves some settings, and just then there is a second one in
+// trouble, or the saving is cut off. That counts until the frame names its settings again
+static void at_risk(uint64_t to, bool cut)
+{
+    int before = 0, during = cut;
+    for (uint32_t at = CFG_OFFSET; at < CFG_OFFSET + CFG_SIZE; at += 4096) {
+        uint64_t since = at / 4096 == W->worn ? W->worn_from : NEVER;
+        for (int i = 0; i < W->lies; i++) if (W->lie[i].from < since && W->lie[i].to > O->saving && W->lie[i].at < at + 4096 && W->lie[i].at + W->lie[i].n > at) since = W->lie[i].from;
+        before += since < O->saving; during += since < to;
+    }
+    if (before && during > 1) { O->risked = true; mark(O->saving, "settings at risk"); }
+    O->saving = 0;
 }
 
 // ---- the computer: what the page does, at random ----
@@ -124,7 +141,7 @@ static void look_at_info(void)
         int k = 0; while (k < O->mays && memcmp(&O->may[k], &is, sizeof is)) k++;
         if (k == O->mays && k) for (int i = 0; i < k; i++) { const int *v = O->may[i].v; printf("  may be: interval %d shuffle %d mark %d daily %d zone %d name N%d\n", v[0], v[1], v[2], v[3], v[4], v[5]); }
         RULE(k < O->mays || !O->mays, "the frame names other settings than the ones that were confirmed: interval %d shuffle %d mark %d daily %d zone %d name N%d", is.v[0], is.v[1], is.v[2], is.v[3], is.v[4], is.v[5]);
-        O->may[0] = is; O->mays = 1;
+        O->may[0] = is; O->mays = 1; O->risked = false;
     } else RULE(!said("\"interval\":"), "the frame does not know its settings, but it names an interval");
     if (said("\"store\":\"ok\"")) RULE(number("photos") >= least && number("photos") <= most, "INFO says that there are %ld photos, it must be %d to %d", number("photos"), least, most);
     const uint32_t shown = (uint32_t)number("shown");
@@ -204,13 +221,14 @@ static void act(void)
         risk(400000); if (!connected()) return;
         t = W->now; wr32(b, (uint32_t)(MIDNIGHT + t / SEC)); wr16(b + 4, (uint16_t)to.v[4]);
         set_t old[16]; const int olds = O->mays; memcpy(old, O->may, sizeof old); if (which & 2) ask_for(t, t + 12 * SEC, MIXED, 0);
-        settings_become(PERHAPS, which, &to); s = which == 16 ? ask(0x51, b, 12) : ask(0x50, text, l); mark(t, "%s %d", which == 16 ? "time" : "settings", s);
+        settings_become(PERHAPS, which, &to); O->saving = t; s = which == 16 ? ask(0x51, b, 12) : ask(0x50, text, l); at_risk(W->now, false); mark(t, "%s %d", which == 16 ? "time" : "settings", s);
         const sure_t is = done(s, true, "SETTINGS"); if (is != PERHAPS) { memcpy(O->may, old, sizeof old); O->mays = olds; settings_become(is, which, &to); }
     } else if (what == 37) {                                      // the installer wants to go into the loader. Nothing changes in this time
         b[0] = (uint8_t)(1 + pick(20)); if (ask(0x61, b, 1)) return;
         t = W->now; const uint64_t to = t + b[0] * SEC; const bool lets_go = pick(3) == 0; mark(t, "held %d s", b[0]);
         for (int k = 0; connected() && W->now + 500000 < to && !(lets_go && k == 2); k++) {
-            const bool next = pick(2); memset(b, 0, 5); b[0] = 1; s = next ? ask(0x40, b, 5) : ask(0x50, "interval=0", 10); if (!s && next) ask_for(t, W->now, NEXT, 0); else if (!s) settings_become(YES, 1, &(set_t){ { 0 } });
+            const bool next = pick(2); memset(b, 0, 5); b[0] = 1; if (!next) O->saving = W->now;
+            s = next ? ask(0x40, b, 5) : ask(0x50, "interval=0", 10); if (!next) at_risk(W->now, false); if (!s && next) ask_for(t, W->now, NEXT, 0); else if (!s) settings_become(YES, 1, &(set_t){ { 0 } });
             RULE(s >= 7 || s < 0 || was_dark(t, W->now, STUCK), "the frame is held for the loader, and it answers a change with %d", s);       // 8: safe mode. STUCK: its clock may jump
              pause_us(span(100000, 2 * SEC));
         }
@@ -337,14 +355,20 @@ static void an_order(int o)
 }
 static void end_of(const start_t *s)
 {
-    const uint64_t e = s->at + s->awake; const double alone = s->alone / 1e6; bool pressed = false, cable = s->host; double day = 0;
-    if (s->end != END_SLEEP) { J.blow = e; mark(e, "(%s)", (const char *[])END_NAMES[s->end]); if (J.at && !J.written && e < J.at + SEC) { known(true); J.written = true; } }
-    if (J.at && !J.written && e > J.at + SEC / 10 && !was_dark(J.at > s->at ? J.at : s->at, e, NO_LIST | STUCK)) { known(false); J.written = true; }        // it had the time to write it down
+    const uint64_t e = s->at + s->awake, from = e - s->alone; uint64_t last = from; const double alone = s->alone / 1e6; bool pressed = false, cable = s->host; double day = 0;       // from: the start, or the last computer
+    if (O->saving && O->saving < e) at_risk(e, true);
+    if (s->end != END_SLEEP) { J.blow = e; mark(e, "(%s)", (const char *[])END_NAMES[s->end]); }
+    // The last picture has only just been complete. If the power fails now, nobody can know that any more. If the chip only restarts its memory does, a moment later
+    const bool gone = s->end == END_CUT || (s->end == END_DIP && W->dip == 2) || (s->end == END_LIMIT && W->limit_takes == 1);
+    if (s->end != END_SLEEP && J.at && e < J.at + SEC) { if (!J.written && (gone || e < J.at + SEC / 10)) { known(true); J.written = true; } }
+    else if (J.at && !J.written && e > J.at + SEC / 10 && !was_dark(J.at > s->at ? J.at : s->at, e, NO_LIST | STUCK)) { known(false); J.written = true; }        // it had the time to write it down
     // how long was it awake?
-    for (int i = O->wishes - 1; i >= 0 && O->wish[i].from + DAY > s->at; i--) pressed |= O->wish[i].what & FINGER && O->wish[i].from < e && O->wish[i].to + 2 * SEC > s->at;
+    for (int i = O->wishes - 1; i >= 0 && O->wish[i].from + DAY > s->at; i--)
+        if (O->wish[i].what & FINGER && O->wish[i].from < e && O->wish[i].to + 2 * SEC > s->at) { pressed = true; if (O->wish[i].to > last) last = O->wish[i].to < e ? O->wish[i].to : e; }
     for (int i = 0; i < W->cables; i++) cable |= W->cable[i].kind != CHARGER && W->cable[i].from < e && W->cable[i].to > s->at;
-    const int limit = pressed || cable || was_dark(s->at, e, STUCK) ? 725 : was_dark(before_(s->at, SEC), e, -1) ? 115 : 45;      // 115: two tries with a panel that stays busy, 45.6 s each, and 20 s of erasing
-    RULE(alone < limit, "awake on battery for %.1f s, from %.1f s on (at most %d s for this one)", alone, s->at / 1e6, limit); if (alone > J.longest) J.longest = alone;
+    // 88: the panel's watch, and 12 s to write down how it ended. 115: two tries with a panel that stays busy, 45.6 s each, and 20 s of erasing. 125: the same after some seconds of waiting for a computer
+    const double limit = was_dark(s->at, e, STUCK) ? 725 : pressed ? fmin(600, (last - from) / 1e6 + 240) + 88 : cable ? 125 : was_dark(before_(s->at, SEC), e, -1) ? 115 : 45;
+    RULE(alone < limit, "awake on battery for %.1f s, from %.1f s on (at most %.0f s for this one)", alone, s->at / 1e6, limit); if (alone > J.longest) J.longest = alone;
     for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) day += q->alone / 1e6;
     RULE(day < 9000, "awake on battery for %.0f s in a day", day); if (day > J.worst) J.worst = day;
 }
@@ -431,17 +455,26 @@ static void scene(void)                                           // the frame s
 static void all_is_well(void)
 {
     uint32_t id[404]; int no[404]; if (W->step >= 2) return;
-    wait_idle(); look_at_info();
-    if (said("\"settings_ok\":false") && O->thin && was_dark(0, W->now, NO_SETTINGS)) {      // and a second one had a bad moment: then they are gone (docs/DESIGN.md, section 10), and somebody has to choose them again
+    wait_idle(); look_at_info(); const long every = said("\"settings_ok\":true") ? number("interval") : 0;
+    if (said("\"settings_ok\":false") && O->risked) {             // somebody has to choose them again
         const int s = ask(0x52, "RESET-SETTINGS", 14); RULE(!s, "the settings are gone, and they cannot be chosen again: %d", s); O->mays = 0; mark(W->now, "settings anew"); look_at_info();
     }
     RULE(said("\"store\":\"ok\"") && said("\"settings_ok\":true") && said("\"safe_mode\":false") && said("\"lost\":false"), "nothing goes wrong any more, but not all is well: %.*s", answer_len, answer);
     int n = look_at_list(id, no); RULE(n >= 0, "no list, although nothing goes wrong any more");
+    for (int k = 1; k <= O->sent; k++) RULE(W->panel.screen != PHOTO_MARK + (uint32_t)k || perhaps(k, W->now), "photo %d is not on the frame any more, but still on its screen", k);
     if (!W->step) {
+        RULE(n < 2 || !every || O->came >= (int)(O->nobody / every) - 1, "every %ld s another picture, but in %.0f s in which nobody was there and nothing went wrong only %d came", every, O->nobody, O->came);
+        const bool worn = W->worn >= PHOTOS_OFFSET / 4096;       // a sector of the list that is broken for good is left out when it has failed two times in a row. So until then one answer may be "not confirmed"
+        for (int i = 0, k; i < n; i++) if (W->panel.screen == PHOTO_MARK + (uint32_t)(k = no[i])) {       // somebody deletes the one that is on the screen
+            uint8_t b[4]; wr32(b, id[i]); int s = ask(0x30, b, 4); if (s == 6 && worn && (s = ask(0x30, b, 4)) == 3) s = 0;
+            RULE(!s, "photo %d cannot be deleted, although nothing goes wrong any more: %d", k, s); O->p[k].doubt = O->p[k].gone = W->now; n--;
+            for (int j = 0; j < 120 && W->panel.screen == PHOTO_MARK + (uint32_t)k; j++) pause_us(SEC / 2);
+            RULE(W->panel.screen != PHOTO_MARK + (uint32_t)k, "photo %d was deleted a minute ago, and it is still on the screen", k); break;
+        }
         for (int failed = 0; n < 3;) {
             if (O->sent == MOST - 1) return;
             send_one(); ask_again(); if (there(O->sent, W->now, W->now)) { n++; continue; }
-            RULE(W->worn >= PHOTOS_OFFSET / 4096 && !failed++, "it takes no photo, although nothing goes wrong any more");      // a sector of the list that is broken for good is left out when it has failed two times in a row
+            RULE(worn && !failed++, "it takes no photo, although nothing goes wrong any more");
         }
         const set_t hourly = { { 3600 } }; const int s = ask(0x50, "interval=3600", 13); RULE(!s, "it takes no settings, although nothing goes wrong any more: %d", s); settings_become(YES, 1, &hourly); look_at_info(); W->step = 1; return;
     }
@@ -467,7 +500,6 @@ static void one(uint32_t seed, const char *kinds)
     W->ppm = (int)pick(6001) - 3000; W->noise = seed * 668265263u | 1; W->firm = pick(2); W->limit_takes = pick(8) ? 0 : (int)pick(3);
     const uint32_t broken = pick(8), sector = pick(19), bit = pick(1u << 30); const uint64_t when = span(ALONE, TROUBLE);
     if (broken < 4 && strchr(kinds, 'w')) {
-        O->thin = broken == 3 || (broken < 2 && sector >= 16);
         if (broken < 2) { W->worn = sector < 16 ? PHOTOS_OFFSET / 4096 + sector : CFG_OFFSET / 4096 + sector - 16; W->worn_from = when; W->worn_erases = broken; mark(when, "sector %x takes nothing%s", (unsigned)W->worn, broken ? ", can be erased" : ""); }
         else { W->chance_in = 1 + (int)broken; W->chance = bit; W->chance_at = when; mark(when, "a bit changes (%s)", broken == 2 ? "list" : "settings"); }
     }
@@ -478,7 +510,9 @@ static void one(uint32_t seed, const char *kinds)
     W->strikes = W->lies = W->cables = 0; W->busy_to = W->hang_to = W->dead_to = W->arm_to = W->pin_to = W->refuse_to = W->numb_to = W->frozen_to = W->stuck_to = W->crash_to = W->low_to = W->dip_to = W->bad_to = 0; W->mv = 4000; if (W->chance_in < 3) W->chance_in = 0;
     for (int i = 0; i < O->darks; i++) if (O->dark[i].to > W->now) O->dark[i].to = W->now;
     uint64_t t = W->now; O->quiet = true; mark(t, "QUIET"); finger(t + 60 * SEC, 200000); finger(t + 2 * HOUR, 200000); run_until_asleep(t + 3 * HOUR, t + 4 * HOUR); judge(); RULE(W->sleeping, "nothing goes wrong any more, and it does not sleep");
-    W->step = 0; computer = all_is_well; t = W->now; plug(t + SEC, t + 120 * SEC, COMPUTER); finger(t + 5 * SEC, 200000); run_until_asleep(t + 200 * SEC, t + HOUR); judge(); RULE(W->step == 1 || O->sent == MOST - 1, "nothing goes wrong any more, and it does not answer");
+    int slow = 0; for (int i = 0; i < O->mays; i++) if (O->may[i].v[0] > slow) slow = O->may[i].v[0];
+    t = W->now; run_until_asleep(t + 3 * (uint64_t)slow * SEC, t + 3 * (uint64_t)slow * SEC + HOUR); judge(); RULE(W->sleeping, "nothing goes wrong any more, and it does not sleep"); O->nobody = (double)(W->now - t) / 1e6; O->came = pictures(t, W->now);
+    W->step = 0; computer = all_is_well; t = W->now; plug(t + SEC, t + 200 * SEC, COMPUTER); finger(t + 5 * SEC, 200000); run_until_asleep(t + 280 * SEC, t + HOUR); judge(); RULE(W->step == 1 || O->sent == MOST - 1, "nothing goes wrong any more, and it does not answer");
     int n = 0, before = 1 << 30; t = W->now; for (int k = 1; k <= O->sent; k++) n += there(k, t, t);
     if (W->step == 1) {
         for (int k = 0; k < n_now; k++) if (now_[k].is.rounds < before) before = now_[k].is.rounds;
