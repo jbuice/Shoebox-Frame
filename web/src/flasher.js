@@ -85,8 +85,8 @@ export function mayUpdate(r) {
 
 export class Flasher {
   mac = ''; seen = ''; changed = false; waiting = false; running = null; zones = []; whole = []; asks = 0;
-  /** So many seconds without a word from here, and the frame leaves its loader by itself; and so often (ms) it is told that somebody is still there. */
-  limit = 720; pulse = 30000;
+  /** So many seconds without a word from here, and the frame leaves its loader by itself; so often (ms) it is told that somebody is still there; and so long (ms) it takes before it is looked for something once more. */
+  limit = 720; pulse = 30000; pause = 3000;
   /** port: a Web Serial port, closed. pkg: { manifest, files: { name: Uint8Array } }, the program that the page brings along. met(mac), if set, is called as soon as it is known which
    *  frame waits in its loader now: the cable may come out any moment. */
   constructor(port, pkg, log = () => {}) { Object.assign(this, { port, pkg, log }); }
@@ -116,10 +116,11 @@ export class Flasher {
     const mac = this.seen = await this.readMac(); this.met?.(mac); await this._leash(); if ([expect, running?.mac].some(m => m && m !== mac)) throw new Stop('wrong-frame', `This is another frame (${mac}) than the one chosen before (${expect || running.mac}).`, 'Unplug it, and connect the right one.');
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader
     await l.flashSpiAttach(0); const size = await l.readFlashId() >>> 16 & 0xFF; if (size < 24 || size > 26) other('its memory is too small');
-    const p = new Uint8Array(24); [0, FLASH_LIMIT, 65536, SECTOR, 256, 0xFFFF].forEach((n, i) => new DataView(p.buffer).setUint32(4 * i, n, true)); await l.checkCommand('set flash size', 0x0B, p);
-    this.layout = knownLayout(await this.read(TABLE, TABLE_LEN)); if (this.layout) await this._quiet();
+    await this._size(); this.layout = await this.find(async () => knownLayout(await this.read(TABLE, TABLE_LEN))); if (this.layout) await this._quiet();
     this.mac = mac; this.running = running;         // from here on it is known to be the right device
   }
+  /** The loader in the chip has to know how large the memory is. */
+  _size() { const p = new Uint8Array(24); [0, FLASH_LIMIT, 65536, SECTOR, 256, 0xFFFF].forEach((n, i) => new DataView(p.buffer).setUint32(4 * i, n, true)); return this.loader.checkCommand('set flash size', 0x0B, p); }
   async readMac() { return (await this.loader.chip.readMac(this.loader)).toUpperCase(); }
   /** Holds the panel in its reset, by the pin (GPIO10, RST in fw/main/board.h), until the frame starts again. Whatever a program had begun to draw, nothing drives the picture any more.
    *  For a frame with the original software this is the only protection there is: that one cannot be asked. First the level, then the way to the pin, then the pin itself. */
@@ -168,6 +169,13 @@ export class Flasher {
         : new Stop('internal', e.message, 'Please try again. If this happens again, please ask for help.', { cause: e });
     return Object.assign(s, { changed: this.changed, waiting: this.waiting });
   }
+
+  /** What is found on a frame is a proof. That something is not there is none: a memory chip that does not answer for a moment reads as blank, everywhere, without any error, and the sum that the chip calculates of it is wrong in the
+   *  same way. So nothing follows from "not there" before it is still so some seconds later, when the memory was attached anew. look(): what it finds, or something falsy. */
+  async find(look) { return await look() || (await this.anew(), await look()); }
+  async anew() { await sleep(this.pause); await this._ask(async () => { await this.loader.flashSpiAttach(0); await this._size(); }); }
+  /** Are these bytes there? No sum is ever kept, the chip calculates it each time. */
+  like(at, bytes) { return this.find(async () => await this.sum(at, bytes.length) === md5(bytes)); }
 
   /** Read flash, checked with the chip's own MD5 sum. */
   async read(offset, size, progress) {
@@ -220,7 +228,7 @@ export class Flasher {
         this.changed = true;
         await this._ask(() => this.loader.writeFlash({ fileArray: [{ data: part, address: at }], flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false,
           compress: true, reportProgress: (_, done, total) => progress((o + part.length * done / total) / data.length) }));
-        if (await this.sum(at, part.length) !== want) throw failed();
+        if (!await this.like(at, part)) throw failed();
       }
       progress((o + part.length) / data.length);
     }
@@ -251,12 +259,13 @@ export class Flasher {
   /** The record by which the loader starts this half, if it is in order: it calls the program valid, higher numbers are left, and it is the only one that names this half (a program of ours goes by the first of two, the
    *  loader by the higher one). -> the record, or undefined */
   async orderly(slot) { const now = await this.starts(); if (now?.slot === slot && now.state === VALID && now.seq < LAST && otaSectors(await this.records())[1 - now.sector].slot !== slot) return now; }
+  /** Is the program that has just spoken the one that is in its half? */
+  async fits() { const r = this.running, p = r && await this.program(r.slot); return p?.project === OUR_PROJECT && p.build === r.build; }
   /** The program that has just spoken, and the record by which the loader starts it. All has to agree: what the program has said while it was held, what is in its half, and what the loader will do
    *  if the power fails from now on. -> that record */
   async proven() {
     const r = this.running; if (!r || r.safe || !r.confirmed || r.mac !== this.mac) throw new Stop('silent', 'Nobody can say whether the program on this frame works: it has not said so itself.', WAIT);
-    const p = await this.program(r.slot), now = await this.orderly(r.slot);
-    if (p?.project !== OUR_PROJECT || p.build !== r.build || !now) throw new Stop('unclear', 'What the frame says about its program and what is in its memory do not agree.', `${WAIT} If that changes nothing, ${PAGE}.`);
+    const now = await this.find(async () => await this.fits() && this.orderly(r.slot)); if (!now) throw new Stop('unclear', 'What the frame says about its program and what is in its memory do not agree.', `${WAIT} If that changes nothing, ${PAGE}.`);
     return now;
   }
 
@@ -265,7 +274,7 @@ export class Flasher {
   /** From now on a job may write to the half that is not the proven one, to the start record that is not in use, and to `more`. */
   allow(now, ...more) { this.zones = [[SLOTS[1 - now.slot], SLOT_SIZE], [OTADATA + (1 - now.sector) * SECTOR, SECTOR], ...more]; }
   /** Read both start records back: by its own rules the loader now has to go by the one that is meant. -> that one */
-  async chooses(want) { const now = chosen(await this.records()); if (!now || Object.keys(want).some(k => now[k] !== want[k])) throw failed(); return now; }
+  async chooses(want) { const now = await this.find(async () => { const now = chosen(await this.records()); return now && Object.keys(want).every(k => now[k] === want[k]) && now; }); if (!now) throw failed(); return now; }
   /** Let the loader go by a new record, for the half that is not the proven one. The record in use stays until the new one is complete. One that was cut off can look right and have any state. So this is only
    *  done while nothing can start in the half that it names. */
   async point(now, state) { const sector = 1 - now.sector, seq = now.seq + 1; await this.write(OTADATA + sector * SECTOR, otaRecord(seq, state)); return this.chooses({ sector, seq, state, slot: 1 - now.slot }); }
@@ -276,7 +285,7 @@ export class Flasher {
     const slot = 1 - now.slot, at = SLOTS[slot]; if (note) await this.write(at + NOTE, note);
     await this.write(at, blank(SECTOR)); await this.write(at + SECTOR, app.subarray(SECTOR), progress);
     const next = await this.point(now, state); await this.write(at, app.subarray(0, SECTOR));
-    if (await this.sum(at, app.length) !== md5(app) || (note && await this.sum(at + NOTE, SECTOR) !== md5(note))) throw failed(); return this.chooses(next);
+    if (!await this.like(at, app) || (note && !await this.like(at + NOTE, note))) throw failed(); return this.chooses(next);
   }
   /** The program that this page brings along: complete, and ours. */
   async fresh() {
