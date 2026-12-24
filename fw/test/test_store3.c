@@ -1545,6 +1545,25 @@ static void part_moment(void)
     printf("  the flash does not answer for %d to %d readings while photos are deleted, %ld times: %ld times the remains of one stay in a place that counts as blank. %ld times a pair of the index was left out\n",
            LONG[0], LONG[sizeof LONG / sizeof LONG[0] - 1], runs, left, out);
     assert(runs > 2000 && !left && out <= 3);
+    // Now again and again at the same moment of a change, whichever moment that is, and for about as long as a record is tried: no sector is to blame for that
+    back();
+    forget();
+    assert(!st_mount(&t, &FL));
+    reads = 0;
+    assert(!st_set_shuffle(&t, !t.shuffle));
+    const long one = reads;
+    for (long at = 0; at < one; at++) for (int gone = 11; gone < 32; gone += 4) {
+        back();
+        forget();
+        for (int i = 0; i < 4; i++) {
+            assert(!st_mount(&t, &FL));
+            reads = 0;
+            sim_gone = at; sim_gone_for = gone;
+            st_set_shuffle(&t, !t.shuffle);
+            sim_gone = -1;
+        }
+        assert(!st_mount(&t, &FL) && !t.bad && "a pair is left out because nothing could be read for a moment");
+    }
 }
 
 // ---- places that refuse to be erased ----
