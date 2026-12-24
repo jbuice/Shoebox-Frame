@@ -16,3 +16,8 @@ fw/build-*/
 
 # what belongs to the owner of the test unit: tests/owner.py
 owner-photos*/
+review_*/
+chain_*.sh
+chain_*.status
+fix*_*.json
+fix*_*.stderr
