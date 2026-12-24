@@ -145,6 +145,14 @@ all('no frame is restarted in the middle of a job, and none stays in its loader 
   'the lines of the port fail when it is told to start: it has been switched off by then, and is set again': async () => {
     const f = new SimFrame(MAC, IMAGE), port = new SimPort(f), y = hurry(f, new Installer(port, A)); await y.open({ still: true }); port.setSignals = async () => { throw new DOMException('gone', 'NetworkError'); }; assert.equal(await y.finish(), false); assert.ok(f.loader); assert.ok(Math.abs(f.dog.seconds - 720) < 1, 'nothing would ever end this'); await wait(3800); assert.deepEqual([f.loader, f.bitten], [false, 1]);
   },
+  // The lid of the computer was closed, in the middle of a job or while the page waited for its person, and then everything goes on where it stood
+  'the computer was asleep for longer than that: the frame runs, and draws, and no line of it is touched any more': async () => {
+    const x = ours('1.3.0'), y = new Installer(x.port, B); y.limit = 2; await y.open({ still: true }); clearInterval(y.timer); await y.feeding; await wait(2700); assert.deepEqual([x.f.loader, x.f.bitten], [false, 1]); x.f.app.holds = true; x.f.app.draw(7); const { lines } = x; y.loader.DEFAULT_TIMEOUT = 150;
+    const e = await no(() => y._job(() => y._ask(() => y.readMac())), 'gone', /asleep.*started by itself/); assert.equal(e.changed, false); assert.equal(await y.finish(), false, 'nobody has told it to start'); assert.equal(y.waiting, false); assert.equal(x.lines, lines, 'restarted while it draws'); assert.ok(x.f.app.info.busy && !x.port.readable);
+  },
+  'only the clock of the computer was put forward: the frame says that it is still there, and is told to start': async () => {
+    const x = ours('1.3.0'), y = new Installer(x.port, B); await y.open({ still: true }); y.fed -= 800000; const { boots } = x.f; assert.equal(await y.finish(), true); assert.deepEqual([x.f.loader, x.f.boots - boots], [false, 1]);
+  },
   'the timer never comes between a question and its answer': async () => {
     const f = new SimFrame(MAC, IMAGE), port = new SimPort(f), y = new Installer(port, A); let fed = 0, k = 0; const { feed } = f.dog; f.dog.feed = function () { fed++; feed.call(this); }; port.pace = () => (++k % 7 ? 0 : k % 5); y.pulse = 2; await y.open({ still: true });
     const copy = await y.backup(); assert.ok(Buffer.from(copy).equals(IMAGE)); const want = await y.install(copy); for (let i = 0; i < 40; i++) { await wait(i % 7); assert.equal(await y.sum(0, 0x8000), createHash('md5').update(IMAGE.subarray(0, 0x8000)).digest('hex')); } assert.ok(fed > 100, `fed ${fed} times`); await y.finish(); assert.equal(f.app.info.build, want.build);

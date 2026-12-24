@@ -189,7 +189,7 @@ async function live(w, seed) {
   const there = async () => { const l = await look(); return l.to === A && !l.works; };
   for (let k = 0; k < 300 && !await there(); k++) { if (k && k % 60 === 0) { tells('Connect: ' + await click('#connect')); await sleep(400); tells('choose: ' + await click('#help[open] #help-go')); } if (k === 200) { tells('its power goes, and comes again'); await plug(-1); f.boot(); await plug(0); } await sleep(50); }
   // Up to 1.3 a saving that fails makes the frame forget its settings. The way out is the one that the page shows
-  await rest(); tells('a window that is still open: ' + await click('#help[open] #help-cancel')); if (!f.app?.info.settings_ok) { tells('reset: ' + await click(tab('settings'), '#settings-reset', '#ask[open] [value=yes]')); await rest(); if (!f.app.info.settings_ok) no('in the end the settings cannot be reset'); }
+  await rest(); if (!f.app?.info.settings_ok) { tells('reset: ' + await click(tab('settings'), '#settings-reset', '#ask[open] [value=yes]')); await rest(); if (!f.app.info.settings_ok) no('in the end the settings cannot be reset'); }
   let l = await compare('in the end'); if (l.to !== A) no(`in the end the frame is not connected: "${l.status}", "${l.said}"`); for (let k = 0; k < 4 && l.cards.some(c => !c.ok); k++) { await DO.send(); await rest(); l = await compare('after "Send"'); }
   if (l.cards.some(c => !c.ok)) no(`in the end not everything is sent: ${l.cards.map(c => c.name + ' ' + c.text)}, "${l.said}"`);
   if (kind === 'update' && !dead && f.app?.info.build !== BUILD) for (let tries = 0; ; tries++) {
