@@ -121,8 +121,9 @@ happened, what became of your photos, and what to do next. [docs/INSTALL.md](doc
   - A deleted photo cannot come back any more, settings are kept in three copies of which two must agree, and what
     cannot be read is never taken for "empty" or "new": the frame says so and changes nothing.
   - A photo that cannot be read keeps the round open until it has been shown or you have deleted it.
-  - On battery every waking period ends after 12 minutes at the latest, by a watchdog in the chip that does not depend on
-    the program. When the cable is pulled out, nothing that was meant for a computer keeps the frame awake.
+  - On battery every waking period ends after 12 minutes at the latest, by a watchdog in the chip, even if the program
+    hangs. When the cable is pulled out, nothing that was meant for a computer keeps the frame awake. And a frame that was
+    left waiting in the middle of an update or an installation starts again by itself, after 12 minutes as well.
   - `install.html` is new: backup, installation, update, going back and rescue, one step at a time. The photo page can
     only update.
 - `v1.3.0`: fix round 3. Not to be installed: the fourth review found the mistakes that 1.4.0 answers.
