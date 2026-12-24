@@ -1,0 +1,31 @@
+===== what is tested =====
+log: tools-judge-lives.txt
+command: bash fw/test/board/broken.sh
+frame: simulated
+commit: a80c4fc95ca5
+not committed: nothing
+program: 1.4.0, build 6a9100e60, sha256 1df805884c77d331e37ffb65467d93b00b144b610fddff384237cdf65637f781
+picpak.html: sha256 80baa7aa61e7c2fea34f631004e639949517d7cd2b32e7d0c622f36d27b0ef3a
+install.html: sha256 ecc82a782e27640caa1a63867bc7fe621e656c77071152f5cb2c6325cd8844d9
+bench program: sha256 e63ea8a45c96c59b96f7742a9b22c8c2b3f836497e1a4286814da2e4676cb5f5
+bad program: sha256 08aa8a51cc7723fb62ac1cd71014c3f2bb55484ac42f4fb92f63b80645f99e95
+began: 2026-12-24 19:59:00 UTC
+==========================
+FAILED: count-believed: this line is not in guard.c, or not once: return s_ram >= 0 || s_noted;
+unreadable-counts    life 4: photo 29 came again at 576733.1 s before all others had been shown: photo 28 is there since 476895.6 s
+older-list           life 4: the frame says that photo 7 is on the screen, but there is ffffffff
+end-forgotten        life 31: photo 26 came again at 1028954.6 s before all others had been shown: photo 30 is there since 965471.2 s
+no-watchdog          life 2: awake on battery for more than twelve minutes (500872.7 s after the beginning, 18000.602 s after the start)
+order-ignored        life 1: photo 2 came again at 344897.3 s before all others had been shown: photo 15 is there since 294290.2 s
+loader-not-held      life 1: the frame is held for the loader, and it answers a change with 0
+settings-not-saved   life 1: the frame names other settings than the ones that were confirmed: interval 86400 shuffle 0 mark 1 daily 480 zone 0 name N-1
+deletion-not-done    life 9: photo 20 is on the screen at 670515.1 s, and it was not there any more since 435906.3 s
+deleted-stays        life 1: photo 24 was deleted a minute ago, and it is still on the screen
+planned-by-computer  life 9: every 3600 s another picture, but in 10800 s in which nobody was there and nothing went wrong only 0 came
+===== how it ended =====
+ended: 2026-12-24 20:00:39 UTC
+seconds: 99
+exit code: 1
+result: FAILED
+sha256 of the lines above this block: b9ff83e98f3b82ffe69a2a3c3001c0fe6a7ce31bb43b0cce187a2eb9b314948e
+==========================
