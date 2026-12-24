@@ -116,7 +116,8 @@ const queue = []; let sending = false, loading = 0, drawing = 0;
 const SIDES = { 1: 'right', 3: 'left' }, sides = byFrame('sides'); let usual = SIDES[store.get('side')] ? +store.get('side') : 0, picked = '', side = usual || 1;
 /** What somebody has chosen in this browser for the frame that is used now, 0: nobody has. */
 const own = () => { const n = sides.get(frame.mac); return SIDES[n] ? n : 0; };
-function choose(n) { store.set('side', usual = n); if (frame.mac) sides.set(frame.mac, n); picked = frame.mac || 'next'; turnTo(n); }
+/** mac: the frame that is connected. Without one the choice is for the next one that will be, and not for the one that was unplugged last. */
+function choose(n, mac = frame.client && frame.mac) { store.set('side', usual = n); if (mac) sides.set(mac, n); picked = mac || 'next'; turnTo(n); }
 /** For which side the upright photos in a frame's list were made: the newest one, most of them, and do they all agree? */
 const sidesOn = list => { const l = list.filter(p => p.turns & 1).sort((a, b) => b.id - a.id).map(p => p.turns), n = l.filter(t => t === l[0]).length; return { newest: l[0], most: 2 * n < l.length ? 4 - l[0] : l[0], agree: n > 0 && n === l.length }; };
 /** From now on this side is up. The upright photos in the list look the same as before, but for the frame they are other ones. */
@@ -386,9 +387,9 @@ async function changed(c, what, act, now = 'The page shows how it is now.') {
 }
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. The same one: whether what was sent is still there, only it can say. */
 function meet(mac) {
-  const other = frame.mac !== mac; frame.mac = mac; if (!other) { for (const p of queue) if (p.state === 'sent') setState(p, 'asked'); return; }
+  const other = frame.mac !== mac; frame.mac = mac; if (picked === 'next') choose(side, mac); if (!other) { for (const p of queue) if (p.state === 'sent') setState(p, 'asked'); return; }
   forget(); photos = []; pictures.clear(); frame.sentTo = ''; for (const p of queue) if (marked(p) || p.state === 'failed') setState(p, 'ready');
-  if (picked === 'next') choose(side); turnTo(own() || usual || 1);
+  turnTo(own() || usual || 1);
 }
 /** Give the frame the time and the coming clock changes. It takes them when its software has proven itself and its settings are known; until then, and when no answer came, it is tried again now and then. */
 async function setClock(c) {
