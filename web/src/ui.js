@@ -393,7 +393,7 @@ async function changed(c, what, act, { now = 'The page shows how it is now.', se
     if (frame.client === c) doubt(); if (self) { tellSelf(asked); return false; } console.warn(asked); const done = `The frame has confirmed ${what}.`;
     notice(done, false, offline(asked) ? { link: plain(asked), of: mac, then: `${done} The page shows how it is now.`, what } : { what }); return false;
   }
-  const why = error instanceof NoAnswer ? 'It did not answer for a moment.' : !(error instanceof FrameRefused) ? '' : { [S.FLASH]: 'It had a problem with its memory.', [S.STATE]: 'It was busy: please try again in a few seconds.', [S.STORE]: '', [S.SAFE_MODE]: '' }[error.status] ?? `It says: ${error.message}.`, then = [not, why, now].filter(Boolean).join(' ');
+  const why = error.why ?? (error instanceof NoAnswer ? 'It did not answer for a moment.' : !(error instanceof FrameRefused) ? '' : { [S.FLASH]: 'It had a problem with its memory.', [S.STATE]: 'It was busy: please try again in a few seconds.', [S.STORE]: '', [S.SAFE_MODE]: '' }[error.status] ?? `It says: ${error.message}.`), then = [not, why, now].filter(Boolean).join(' ');
   if (asked) notice(not, true, { link: plain(asked), of: mac, then, what }); else notice(then, true, { what }); return false;
 }
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. The same one: whether what was sent is still there, only it can say. */
@@ -402,10 +402,12 @@ function meet(mac) {
   forget(); photos = []; pictures.clear(); frame.sentTo = ''; for (const p of queue) if (marked(p) || p.state === 'failed') setState(p, 'ready');
   turnTo(own() || usual || 1);
 }
+/** The frame refuses a time (status 1) that cannot be: a computer that has lost it says 1970 or the like. */
+const CLOCK = () => `The clock of this computer says ${new Date().toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}. Please set its date, time and time zone right, then unplug the frame and connect it again.`;
 /** Give the frame the time and the coming clock changes. It takes them when its software has proven itself and its settings are known; until then, and when no answer came, it is tried again now and then. */
 async function setClock(c) {
   const i = frame.info; if (frame.clock || !frame.sure || i.safe_mode || !settled(i) || !knows(i)) return true;
-  return change(c, 'the time of this computer', async () => { try { await c.setTime(); frame.clock = true; } catch (e) { frame.clock = e instanceof FrameRefused && e.status !== S.STATE; if (!(e instanceof FrameRefused) || frame.clock) throw e; } },
+  return change(c, 'the time of this computer', async () => { try { await c.setTime(); frame.clock = true; } catch (e) { frame.clock = e instanceof FrameRefused && e.status !== S.STATE; if (e.status === 1) e.why = CLOCK(); if (!(e instanceof FrameRefused) || frame.clock) throw e; } },
     { now: 'A daily change may come at another time: "Next change" on the Settings page is what the frame has planned now.', self: true });
 }
 /** expect: only this frame is acceptable. quiet: nobody has clicked, so only a frame that was connected here before. */

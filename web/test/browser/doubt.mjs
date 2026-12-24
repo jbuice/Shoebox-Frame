@@ -81,6 +81,11 @@ const TESTS = {
       const n = await t.message(/has not confirmed .*how it is now/, 9000); check(/has not confirmed the new order/.test(n) && await t.isBad() && !/disconnected|Unplug/.test(n), 'and the message is: ' + n); check(await titles(t) === order(f), 'which is still so: ' + await titles(t)); await t.browser.close();
     }
   },
+  async 'the clock of the computer is wrong: the page says what it shows, and what to do'(on) {
+    const f = frameOf(A), t = await on([f]), real = f.app.answer; let bad = 0; f.app.answer = function (q) { return q.type === TIME && new DataView(q.payload.buffer, q.payload.byteOffset).getUint32(0, true) < 1735689600 ? (bad++, [1, ...txt('bad time')]) : real.call(this, q); };      // as the frame does: schedule_core.h, CLOCK_MIN_S
+    await t.page.addInitScript(() => { const D = Date, off = D.UTC(2021, 5, 1, 12) - D.now(); window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } }; }); await t.page.reload(); await t.page.waitForSelector('body[data-ready]'); await t.connect(); const n = await t.message(/confirmed/); await t.quiet(300);
+    check(bad === 1 && /has not confirmed the time of this computer\. The clock of this computer says .*2021/.test(n) && /set its date, time and time zone right/.test(n) && !/bad time/.test(n) && await t.isBad(), n);
+  },
   async 'Q7 the frame does not confirm the time'(on) {
     const f = frameOf(A), t = await on([f]); fails(f.app, TIME, true); const n0 = () => count(f, INFO); await t.connect(); const n = await t.message(/confirmed/); await t.quiet(300); check(!/could not be set|cannot be set/.test(n), 'nobody knows whether it was set: ' + n); check(/has not confirmed the time/.test(n) && /Next change/.test(n) && await t.isBad(), 'the page says that, and where to look');
     check(f.app.log.lastIndexOf(INFO) > f.app.log.indexOf(TIME), `the frame was asked afterwards how it is (${n0()})`); check(count(f, TIME) === 1, 'it is not tried again every few seconds'); await again(t); await t.quiet(300); check(count(f, TIME) === 2 && !/confirmed/.test(await t.notice()), 'but with the next connection, and then it is confirmed: ' + (await t.notice() || 'no message'));
