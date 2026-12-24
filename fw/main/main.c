@@ -420,8 +420,9 @@ void app_main(void)
     if (s_wake == WAKE_RELEASE || (early && P.stuck && !input_look())) P.stuck = false;
     // But if the button could not wake it, or is held down for good, nothing else ever tells it that somebody is there
     if (early && sleep_was_deaf() && !P.stuck && input_look()) { s_wake = WAKE_BUTTON; looked = true; }
-    if (likely || looked) early = false;
-    // A computer that may be there is waited for all the same, now and then; also after a rest, in which nobody has heard the button
+    // A computer that may be there gets its seconds, or a frame that does not hear its button could not be connected. But not each minute: in the last resort there has to be a finger on the button
+    if ((likely && !sleep_was_last_resort()) || looked) early = false;
+    // The same with the allowance used up, now and then; also after a rest, in which nobody has heard the button
     const bool spent = s_wake == WAKE_BUTTON && P.allow_ms < ALLOW_NEED_MS, chance = (spent || s_wake == WAKE_RELEASE) && likely && may_wait_for_it(sleep_now_us(), P.waited_us);
     const bool too_much = spent && !chance;
     if (chance) P.waited_us = sleep_now_us();

@@ -447,6 +447,17 @@ static void looks(int part)
     SAID("  the button cannot be switched on, no automatic change: %s\n", part ? "whoever holds the button down until the light comes on gets the next photo" : "it answers a computer within an hour");
 }
 
+// Neither of the two can be switched on, and the last watchdog starts the chip every minute. The cable is in, with a hub without power at its other end, or a computer that is switched off: that looks like a
+// computer, but it is no reason to wait for one each time. Whoever connects a real one holds the button until the light comes on, as without a cable
+static void each_minute(int part)
+{
+    static const char *const WHAT[] = { "without a cable", "at a hub without power", "at a hub without power, and the panel does not answer" };
+    begin(3, "interval=0"); W->most = 5900; W->arm_from = W->pin_from = 500 * SEC; W->arm_to = W->pin_to = 400 * DAY; if (part) plug(ALONE + 60 * SEC, DAY, HUB); if (part == 2) { W->dead_from = ALONE; W->dead_to = DAY; }
+    run(DAY); sound(); const sum_t s = sum(ALONE + 60 * SEC, DAY); char t[100]; snprintf(t, sizeof t, "neither timer nor button, %s", WHAT[part]); report(t, s);
+    plug(DAY + 60 * SEC, DAY + 400 * SEC, COMPUTER); pressed = DAY + 100 * SEC; press(pressed, 61 * SEC); W->step = 0; computer = joined; run(DAY + HOUR); sound(); const int took = W->step < 1000 ? 999999 : W->step - 1000;
+    EXPECT(took < 66000, "the button is held for a minute, and that does not connect it to the computer"); EXPECT(s.starts > 1400 && s.awake < 220, "%d starts, awake for %.0f s a day", s.starts, s.awake);
+}
+
 // ---- S-C, P-A: how often it has crashed is not known. That is not "never" ----
 // Whenever the panel starts the supply breaks down, so far that the memory for deep sleep is lost. The number of crashes could only be in the settings, and just then they cannot be read, or take nothing
 static void uncounted(int part)
@@ -555,5 +566,5 @@ static void unrecorded(int part)
 static const story_t STORY[] = {
     FAILS(deleted, 4, "but it was deleted"), TOLD(first, 4), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
     FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"), FAILS(just_ended, 9, "came again before all others"),
-    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 3, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), FAILS(hold, 36, "does not know LOADER") };
+    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 3, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), TOLD(each_minute, 3), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }
