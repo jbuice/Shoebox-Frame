@@ -58,18 +58,75 @@ static inline void sound(void)
 {
     EXPECT(!*W->error, "%s", W->error);
 }
-static inline void rounds_complete(uint64_t from, int n)     // from then on: every photo once before any photo again
+// Rules R-A and R-B (docs/DESIGN.md), by the panel alone: which photos are there, and which of them have been on it in this round? No photo comes again by itself before all of them have been. There is no
+// exception for one that cannot be read. Photos are numbers below 64 here
+typedef struct { unsigned long long there, seen; int before, complete; } round_t;
+static inline void turn(round_t *r, int photo, bool asked)       // asked: somebody wanted this one ("previous", "show now"). That is always allowed
 {
-    unsigned long long seen = 0; int k = 0, before = 0, complete = 0;
-    for (int i = 0; i < W->pics; i++) {
-        int p = PHOTO(i);
-        if (!p) continue;
-        if (W->pic[i].at < from) { before = p; continue; }
-        EXPECT(!(seen >> p & 1), "photo %d came again before all %d had been shown (picture %d)", p, n, i);
-        if (k == 0 && complete && n > 1) EXPECT(p != before, "photo %d twice in a row", p);
-        seen |= 1ull << p; before = p;
-        if (++k == n) { k = 0; seen = 0; complete++; }
-    }
-    EXPECT(complete > 0, "not one complete round");
+    const bool over = !(r->there & ~r->seen);
+    if (asked) { if (!over) r->seen |= 1ull << photo; r->before = photo; return; }
+    EXPECT(r->there >> photo & 1, "photo %d is on the screen, and it is not on the frame", photo);
+    if (over) { r->complete++; r->seen = 0; EXPECT(photo != r->before || r->there == 1ull << photo, "photo %d twice in a row", photo); }
+    EXPECT(!(r->seen >> photo & 1), "photo %d came again before all others had been shown (at %.0f s)", photo, W->pics ? W->pic[W->pics - 1].at / 1e6 : 0);
+    r->seen |= 1ull << photo; r->before = photo;
 }
+#define ALL(n) (((1ull << (n)) - 1) << 1)                         // photos 1 to n
+static inline int strict(uint64_t from, uint64_t to, unsigned long long there)       // -> how many rounds were complete
+{
+    round_t r = { .there = there };
+    for (int i = 0; i < W->pics; i++) if (PHOTO(i) && W->pic[i].at >= from && W->pic[i].at < to) turn(&r, PHOTO(i), false);
+    return r.complete;
+}
+static inline void rounds_complete(uint64_t from, int n) { EXPECT(strict(from, UINT64_MAX, ALL(n)) > 0, "not one complete round"); }
 static inline int pictures(uint64_t from, uint64_t to) { int n = 0; for (int i = 0; i < W->pics; i++) n += W->pic[i].at >= from && W->pic[i].at < to && PHOTO(i); return n; }
+static inline int pages(uint64_t from, uint64_t to, int page) { int n = 0; for (int i = 0; i < W->pics; i++) n += W->pic[i].at >= from && W->pic[i].at < to && !PHOTO(i) && W->pic[i].page == page; return n; }
+
+// ---- an update ----
+static inline uint32_t newest_list(void) { uint32_t best = 0; for (int i = 0; i < 16; i++) { const uint8_t *p = W->flash + PHOTOS_OFFSET + i * 4096; if (rd32(p) != UINT32_MAX && rd32(p + 4) != UINT32_MAX && rd32(p + 4) > best) best = rd32(p + 4); } return best; }
+// The installer puts this version in the place of one that has settings of the same format, and starts it: from now on it is on trial. (From older ones: story "update")
+static inline void on_trial(void)
+{
+    slip_t n = { .kind = 2, .spare = 255, .witness = 255, .records = newest_list() };
+    for (int k = 0; k < 3; k++) { const uint8_t *p = W->flash + CFG_OFFSET + 4096 * k; if (rd32(p + 4) == 0x31535050 && rd32(p + 8) > n.gen) { n.gen = rd32(p + 8); memcpy(n.settings, p + 16, sizeof n.settings); } }
+    install_note(&n);
+    W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; W->last.on = false;
+}
+
+// ---- telling them ----
+// The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order. old: what version 1.3.0 does wrong in this story, some words of the
+// REASON it gives. With -old only these stories are told, by a program made of its sources, and each of them has to fail there for this reason: otherwise it proves nothing
+typedef struct { const char *name; void (*run)(int); int parts; const char *old; } story_t;
+static inline int tell(int n, char **v, const story_t *s, int stories)
+{
+    enum { MOST = 600 };
+    static struct { pid_t p; int story, status; FILE *out; } J[MOST];
+    int bad = 0, first = 1, jobs = getenv("PICPAK_JOBS") ? atoi(getenv("PICPAK_JOBS")) : 4, running = 0, count = 0; bool old = false;
+    for (; first < n && v[first][0] == '-'; first++) { verbose |= !strcmp(v[first], "-v"); old |= !strcmp(v[first], "-old"); }
+    for (int i = 0; i < stories; i++) {
+        bool on = first == n;
+        for (int k = first; k < n; k++) on |= !strcmp(v[k], s[i].name);
+        for (int part = 0; on && (!old || s[i].old) && part < s[i].parts; part++, count++) {
+            if (getenv("PART") && atoi(getenv("PART")) != part) { count--; continue; }
+            for (; running >= (jobs > 0 ? jobs : 1); running--) { int st; pid_t p = wait(&st); for (int k = 0; k < count; k++) if (J[k].p == p) J[k].status = st; }
+            J[count].out = tmpfile(); J[count].story = i; J[count].status = 0; fflush(stdout);
+            if (count == MOST || !J[count].out || (J[count].p = fork()) < 0) { perror("board"); return 2; }
+            if (!J[count].p) { dup2(fileno(J[count].out), 1); s[i].run(part); fflush(stdout); _exit(0); }
+            running++;
+        }
+    }
+    for (int st; running; running--) { pid_t p = wait(&st); for (int k = 0; k < count; k++) if (J[k].p == p) J[k].status = st; }
+    for (int k = 0, right = 0, other = 0; k < count; k++) {
+        const char *name = s[J[k].story].name; char b[4096], *why; static char reason[400];
+        if (!k || J[k].story != J[k - 1].story) { printf("%s\n", name); right = other = 0; }
+        rewind(J[k].out);
+        if (!old) { for (size_t l; (l = fread(b, 1, sizeof b, J[k].out));) fwrite(b, 1, l, stdout); }
+        else if (J[k].status) {
+            while ((why = fgets(b, sizeof b, J[k].out)) && strncmp(b, "REASON ", 7)) { }
+            if (why && strstr(b, s[J[k].story].old)) { if (!right++) snprintf(reason, sizeof reason, "%.390s", b + 7); } else { other++; printf("  part fails for another reason: %s", why ? b : "it says none\n"); }
+        }
+        if (!old && J[k].status) { bad = 1; printf("  FAILED: %s\n", name); }
+        if (old && (k + 1 == count || J[k + 1].story != J[k].story)) { if (right && !other) printf("  fails as it should: %s", reason); else { bad = 1; printf("  FAILED: that is not what this story is for\n"); } }
+    }
+    printf(bad ? "BOARD: FAILED\n" : old ? "board: the old version fails in all these stories, for the right reasons\n" : "board: all stories passed\n");
+    return bad;
+}

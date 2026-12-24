@@ -799,36 +799,8 @@ static void update(int part)
     SAID("  after it: %s\n", part ? "what was deleted before has been erased, the two new photos are there" : "photos, order, settings and the round go on as before");
 }
 
-static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
+static const story_t STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "dip", dip, 3 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 32 },
     { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "days", days, 7 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "joins", joins, 7 }, { "dead", dead, 3 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
     { "lost", lost, 1 }, { "bit", bit, 8 }, { "stuckbit", stuckbit, 2 }, { "undecided", undecided, 2 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "late", late, 5 }, { "doubt", doubt, 24 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
-#define STORIES (int)(sizeof STORY / sizeof STORY[0])
-#define MOST 250
-// The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.
-int main(int n, char **v)
-{
-    int bad = 0, first = n > 1 && !strcmp(v[1], "-v") ? 2 : 1, jobs = getenv("PICPAK_JOBS") ? atoi(getenv("PICPAK_JOBS")) : 4, running = 0, count = 0;
-    struct { pid_t p; int story, status; FILE *out; } J[MOST];
-    verbose = first == 2;
-    for (int i = 0; i < STORIES; i++) {
-        bool on = first == n;
-        for (int k = first; k < n; k++) on |= !strcmp(v[k], STORY[i].name);
-        for (int part = 0; on && part < STORY[i].parts; part++, count++) {
-            for (; running >= (jobs > 0 ? jobs : 1); running--) { int st; pid_t p = wait(&st); for (int k = 0; k < count; k++) if (J[k].p == p) J[k].status = st; }
-            J[count].out = tmpfile(); J[count].story = i;
-            if (!J[count].out || (J[count].p = fork()) < 0) { perror("board"); return 2; }
-            if (!J[count].p) { dup2(fileno(J[count].out), 1); STORY[i].run(part); fflush(stdout); _exit(0); }
-            running++;
-        }
-    }
-    for (int st; running; running--) { pid_t p = wait(&st); for (int k = 0; k < count; k++) if (J[k].p == p) J[k].status = st; }
-    for (int k = 0; k < count; k++) {
-        const char *name = STORY[J[k].story].name; char b[4096];
-        if (!k || J[k].story != J[k - 1].story) printf("%s\n", name);
-        rewind(J[k].out); for (size_t l; (l = fread(b, 1, sizeof b, J[k].out));) fwrite(b, 1, l, stdout);
-        if (J[k].status) { bad = 1; printf("  FAILED: %s\n", name); }
-    }
-    printf(bad ? "BOARD: FAILED\n" : "board: all stories passed\n");
-    return bad;
-}
+int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }
