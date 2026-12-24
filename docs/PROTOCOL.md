@@ -20,10 +20,10 @@ after an error, a short English text follows.
 | Status | Meaning | | Status | Meaning |
 |---|---|---|---|---|
 | 0 | done | | 5 | the picture is not stored: it arrived damaged, or no place in the memory took it |
-| 1 | bad request | | 6 | flash error: the change may have happened or not. An upload gets it, too, when three places refuse to be erased and no other is free |
+| 1 | bad request | | 6 | flash error: the change may have happened or not. An upload gets it, too, when the places for it refuse to be erased, see "Damaged photos" |
 | 2 | unknown command | | 7 | not possible right now |
 | 3 | no such photo | | 8 | safe mode: only INFO, LOADER and REBOOT |
-| 4 | frame is full: no place is free or to be erased | | 9 | other protocol version |
+| 4 | frame is full: no place is free, and none is left that could be erased | | 9 | other protocol version |
 | | | | 10 | "cannot say": the photo memory cannot be read, its list is lost, or it is not certain yet what the next start will find there (nothing is listed and nothing changed then); or UPLOAD_END cannot tell whether a photo is there |
 
 **After status 6 look before you go on** (LIST, INFO). It says "not confirmed", and never "nothing has changed": the list of photos is written twice, the settings into two of their three places, and what was written before the
@@ -101,8 +101,10 @@ answer, either all photos are still there or none.
 
 **Damaged photos.** When the header of a photo cannot be read, the photo stays in the list with an empty title, and its slot is never
 written. That ends when it is deleted, with CLEAR, or at a start at which the header can be read again. INFO counts these photos in `damaged`.
-Slots that should be blank and are not, hold what looks like the remains of a photo, or could not be erased with three starts, are left alone too: `foreign` counts them, and they are
-not `free`. CLEAR tries them again. An upload tries at most three places that refuse to be erased, and is answered with 6 if it finds no other one. When only the picture of a photo cannot be read, see "Rounds".
+Slots that should be blank and are not, and hold what looks like the remains of a photo, are left alone too, and so are worn out ones: that is a slot that could not be erased at three starts through its own fault, because
+one or two of its sectors refused every time while the one beside them did not. `foreign` counts all of these, and they are not `free`. CLEAR tries them again. If more sectors refuse, or the flash as a whole takes no erase for a while,
+nothing is held against the slot: it stays in `erasing` and in `free`, and is tried again, with the next start at the latest. An upload tries at most three slots that refuse to be erased. If it finds no other one it is answered with 6, and with
+4 only if fewer than three refused, all of them through their own fault. When only the picture of a photo cannot be read, see "Rounds".
 
 **A lost list.** Every change of the list is written twice. If both copies of the newest one are damaged, an older list would bring back deleted photos, and so would a list made from what is in the slots. So
 the frame does neither: INFO says `store: "error"` and `lost: true`, nothing is listed or changed, and only CLEAR helps. It erases everything and begins a new list. A list that is not there at all is lost as well: only the settings,
