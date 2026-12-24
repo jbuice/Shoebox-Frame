@@ -317,7 +317,7 @@ static void stands_still(int part)
 }
 
 // All ways to be awake on battery: what ends each of them, the longest waking period, and how long it was awake in 24 hours. The time at a computer does not count
-enum { PLAIN, PICTURE, PRESS, QUICK3, LONG_PRESS, INFO_PAGE, HELD, LOOKS, CHILD, CONTACT, EMPTY, UNMEASURED, BUSY, DRIVER, DEAD_PANEL, NO_RECORD, NO_LIST, NO_SETTINGS, NO_PHOTO, NO_PHOTOS, ERASING, CUTS, DIPS, TRIAL, UNDECIDED, UNKNOWN,
+enum { PLAIN, PICTURE, PRESS, QUICK3, LONG_PRESS, INFO_PAGE, HELD, LOOKS, CHILD, CONTACT, EMPTY, UNMEASURED, BUSY, DRIVER, DEAD_PANEL, NO_RECORD, NO_LIST, NO_SETTINGS, ONE_PLACE, NO_PHOTO, NO_PHOTOS, ERASING, CUTS, DIPS, TRIAL, UNDECIDED, UNKNOWN,
     AT_CHARGER, AT_HUB, HUB_PRESS, GOES, GOES_DRAWING, GOES_PHOTO, GOES_BUSY, CRASHES, CRASHES_HUB, SAFE_HUB, NO_TIMER, NO_BUTTON, NEITHER, NEITHER_LIGHT, HANGS, HANGS_ALL, NO_CLOCK, WAYS };
 static const struct { const char *what, *ends; double most, a_day; } WAY[WAYS] = {
     [PLAIN] = { "nothing to do, nobody there", "does not wake up", 0, 0 }, [LOOKS] = { "... and a look at it every hour", "main loop, at once", 0.5, 5 }, [PICTURE] = { "a planned picture, every hour", "the end of the drawing", 25, 600 },
@@ -326,6 +326,7 @@ static const struct { const char *what, *ends; double most, a_day; } WAY[WAYS] =
     [CONTACT] = { "a bad contact, 10 times a second", "the allowance", 688, 9000 }, [EMPTY] = { "the battery has 3.3 V, a press every hour", "no drawing", 2, 60 }, [UNMEASURED] = { "the battery cannot be measured, a press every hour", "3 s", 5, 250 },
     [BUSY] = { "the panel never ends a drawing", "2 x 76 s, then from hour to hour", 170, 1000 }, [DRIVER] = { "the driver of the panel hangs", "76 s, 15 s; safe mode", 100, 1000 }, [DEAD_PANEL] = { "the panel does not answer", "2 tries; after 15 min, 1 h, 6 h", 40, 600 },
     [NO_RECORD] = { "the end of a drawing cannot be written down", "12 s", 40, 600 }, [NO_LIST] = { "the list of photos cannot be read", "main loop, at once", 2, 60 }, [NO_SETTINGS] = { "the settings cannot be read", "main loop, at once", 25, 100 },
+    [ONE_PLACE] = { "one place of the settings takes nothing, one press", "main loop, at once; four times", 25, 25 },
     [NO_PHOTO] = { "one of three photos cannot be read", "main loop, at once", 25, 150 }, [NO_PHOTOS] = { "no photo can be read", "main loop, at once", 25, 100 }, [ERASING] = { "404 photos are to be erased", "20 s, again after 15 min", 22, 500 },
     [CUTS] = { "the battery falls out every hour", "the end of the drawing", 25, 100 }, [DIPS] = { "the battery is too weak for the panel", "crashes; 15 min, 1 h, 6 h", 5, 100 }, [TRIAL] = { "a new version, all is well", "half a second, then as usual", 25, 600 },
     [UNDECIDED] = { "a new version that cannot decide", "10 s, then it goes back", 11, 11 }, [UNKNOWN] = { "the loader's record cannot be read, a press every hour", "10 s; from the fourth time on safe mode", 11, 300 }, [AT_CHARGER] = { "at a charger, every hour a picture", "as without a cable", 25, 600 }, [AT_HUB] = { "at a hub, every hour a picture", "4 s, then as without a cable", 30, 700 },
@@ -358,6 +359,7 @@ static void paths(int way)
     case NO_RECORD: run_until_asleep(t + HOUR, to); world_lie(W->wake_timer + 10 * SEC, W->wake_timer + 10 * HOUR, PHOTOS_OFFSET, 0x10000, LIE_DEAD); break;
     case NO_LIST: world_lie(t, to, PHOTOS_OFFSET, 0x10000, LIE_ERROR); break;
     case NO_SETTINGS: world_lie(t, to, CFG_OFFSET, CFG_SIZE, LIE_ERROR); break;
+    case ONE_PLACE: W->worn = CFG_OFFSET / 4096 + 1; W->worn_erases = true; W->worn_from = t; press(t + 600 * SEC, 200000); break;
     case NO_PHOTO: case GOES_PHOTO: if (goes) { W->bad_photo = photo_number(3); W->bad_from = ALONE; W->bad_to = to; } else hide(3, t, to); break;
     case NO_PHOTOS: world_lie(t, to, PHOTOS_OFFSET + 0x10000, 404 * 0x8000, LIE_NOISE); break;
     case CUTS: for (int i = 0; i < 24; i++) { W->strike[W->strikes].at = t + (uint64_t)i * HOUR + 1000 * SEC; W->strike[W->strikes++].end = END_CUT; } break;

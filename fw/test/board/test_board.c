@@ -815,9 +815,40 @@ static void update(int part)
     SAID("  after it: %s\n", part ? "what was deleted before has been erased, the two new photos are there" : "photos, order, settings and the round go on as before");
 }
 
+// One of the three places of the settings takes nothing any more, and somebody chooses something. If that place is the last one to be written the change is saved, for two have it. If not it is refused, for the two others are all
+// there is, and it may be a fault that passes; and if one of the two has the new settings already, nobody knows which ones count. The frame comes back for it four times, after 15 minutes and then every hour, whatever the interval
+// is. Then the place is taken for broken, and each change is saved again; and the frame never comes back for it any more. If the place still shows an older copy nothing is refused at all
+static bool shows_old;
+static void two_names(void)
+{
+    if (W->now < ALONE) { load(); return; }
+    if (W->step >= 1000) return;
+    W->step = 1000; wait_idle(); const int hour = (int)(W->now / HOUR);
+    for (int i = 0; i < 2; i++) {
+        char t[40]; snprintf(t, sizeof t, "name=%d, %d", hour, i); const int s = ask(0x50, t, (int)strlen(t)); snprintf(t, sizeof t, "\"name\":\"%d, %d\"", hour, i);
+        EXPECT(s ? !hour && !shows_old : shows(t), "change %d after %.1f hours is answered with %d. %.700s", i, (double)W->now / HOUR, s, answer);
+        if (s) W->step = shows("\"settings_ok\":true") ? 1001 : 1002;
+    }
+    EXPECT(W->step > 1000 || hour || shows_old, "nothing is refused with two places, and nobody knows yet whether that passes");
+}
+static void one_place(int part)
+{
+    static const struct { const char *set, *what; } EVERY[] = { { "interval=0", "no automatic change" }, { "interval=86400", "a new picture every day" }, { "interval=3600", "a new picture every hour" } };
+    const int place = part % 3; int extra[3], said = 0; shows_old = part > 8;
+    begin(3, EVERY[part / 3 % 3].set); W->worn = CFG_OFFSET / 4096 + (uint32_t)place; W->worn_erases = !shows_old; W->worn_from = ALONE + 60 * SEC; computer = two_names;
+    const uint64_t first = ALONE + 200 * SEC, visit[] = { first, first + 3 * HOUR + 1200 * SEC, 3 * DAY, 5 * DAY };
+    for (int i = 0; i < 4; i++) {
+        run(visit[i] - 10 * SEC); sound(); if (i) extra[i - 1] = sum(visit[i - 1] + 61 * SEC, W->now).starts - pictures(visit[i - 1] + 61 * SEC, W->now);
+        W->step = photos + 1; press(visit[i], 200000); plug(visit[i] - 5 * SEC, visit[i] + 60 * SEC, COMPUTER); run(visit[i] + 61 * SEC); sound(); EXPECT(W->step >= 1000, "the frame did not answer"); if (!i) said = W->step - 1000;
+    }
+    SAID("  place %d of the settings %s, %-24s: %s; starts without a picture: %d in three hours, %d in the three days after them, %d in two more\n", place, shows_old ? "keeps what it has" : "is blank for good", EVERY[part / 3 % 3].what,
+         (const char *[]){ "each change is saved", "a change is refused for three hours", "for three hours nobody knows the settings" }[said], extra[0], extra[1], extra[2]);
+    EXPECT(extra[0] + extra[1] <= 4 && !extra[2], "it comes back again and again: %d, %d, %d times", extra[0], extra[1], extra[2]);
+}
+
 static const story_t STORY[] = {
     TOLD(rotation, 2), TOLD(hang, 3), TOLD(timer, 2), TOLD(deaf, 2), TOLD(unknown, 2), TOLD(crash, 15), TOLD(dip, 10), TOLD(erase, 4),
     TOLD(worn, 32), TOLD(impatient, 4), TOLD(lowbatt, 3), TOLD(fidget, 6), TOLD(chatter, 3), TOLD(unseen, 2), TOLD(daily, 14), TOLD(days, 7), TOLD(misread, 4),
-    TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 6),
+    TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(one_place, 18), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 6),
     TOLD(undecided, 2), TOLD(update, 4), TOLD(ticket, 1), TOLD(late, 5), TOLD(doubt, 24), TOLD(sensor, 1), TOLD(calm, 1), TOLD(months, 4), TOLD(opening, 2) };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

@@ -355,7 +355,7 @@ static void go_to_sleep(bool over)
     if (epd_rest()) guard_rested();              // before anything is counted: if this restarts the chip, the retry is still the same one
     if (!over && !input_idle()) return;          // a panel that does not answer has taken two seconds for that
     const st_glass_t *g = &g_store.glass;
-    unfinished_t u = { .unread = settings_photos() != PHOTOS_IN_USE || !store_works(), .screen = show_wants(&s_show) || P.planned, .failed = g->draw != DRAW_IDLE,
+    unfinished_t u = { .unread = settings_photos() != PHOTOS_IN_USE || settings_waiting() || !store_works(), .screen = show_wants(&s_show) || P.planned, .failed = g->draw != DRAW_IDLE,
                        .stuck = g->stuck, .cut_off = g->cut_off, .erase = g_store.to_scrub, .progress = g_store.to_scrub < before, .tries = P.tries };
     comeback_t c = come_back(&u);
     P.tries = c.tries;

@@ -77,8 +77,10 @@ static void adopt(void)
 }
 
 // A sector that does not answer, or takes nothing, may do so again a moment later, and until then the two others are all there is. So copies that are needed are only written over (regardless)
-// when the trouble with this one sector has lasted for four waking periods after the one in which it began. Then it is taken for broken
-static bool lasting(void) { return s_repair > 4 && s_which && three_odd(&s_three) == s_which; }
+// when the trouble with this one sector has lasted for four waking periods after the one in which it began. Then it is taken for broken. Until then the frame comes back for it
+#define WAKE_UPS 4
+static bool lasting(void) { return s_repair > WAKE_UPS && s_which && three_odd(&s_three) == s_which; }
+bool settings_waiting(void) { return s_repair && s_repair <= WAKE_UPS; }
 // Once everything is in order that trouble is over, and the next one is a new one, also if it is the same sector
 static bool right(void)
 {
