@@ -29,25 +29,28 @@ int main(void)
     for (int pause = 0; pause < 200; pause += 7) for (int late = 0; late <= 76000; late += 19000) {
         int32_t left = ALLOW_MOST_MS; uint64_t t = 0, awake = 0, days = 864000000ull;
         while (t < days) {
-            left = allow_after_sleep(left, (uint64_t)pause * 1000, true); t += (uint64_t)pause;
+            left = allow_after_sleep(left, (uint64_t)pause * 1000, false); t += (uint64_t)pause;
             uint32_t use = left < ALLOW_NEED_MS ? 25 : (uint32_t)(left < 600000 ? left : 600000) + (uint32_t)late;       // refused; or awake until it is used up, and a bit longer
             left = allow_after_waking(left, use * 1000ull); t += use + ALLOW_START_MS; awake += use + ALLOW_START_MS;
-            if (use == 25) { t += 5000 + ALLOW_START_MS; awake += ALLOW_START_MS; left = allow_after_sleep(left, 5000000, true); }      // then it rests for five seconds
+            if (use == 25) { t += 5000 + ALLOW_START_MS; awake += ALLOW_START_MS; left = allow_after_sleep(left, 5000000, false); }      // then it rests for five seconds
         }
         assert(awake <= ALLOW_MOST_MS + days / ALLOW_GROWS + 76000);
     }
-    assert(allow_after_sleep(0, 0, false) == ALLOW_NEED_MS && allow_after_sleep(-50000, 0, false) == ALLOW_NEED_MS && allow_after_sleep(1000, 0, true) == 1000 - ALLOW_START_MS);     // a planned change always has the time for one picture
-    assert(allow_after_sleep(ALLOW_MOST_MS, UINT64_MAX / 2, true) == ALLOW_MOST_MS && allow_after_waking(5, 1000000) == -995 && allow_after_waking(5, UINT64_MAX) == ALLOW_LEAST_MS && allow_after_waking(ALLOW_LEAST_MS, 0) == ALLOW_LEAST_MS);
+    // ... also if every press ends in a start that hangs, until the last watchdog comes
+    { int32_t left = ALLOW_MOST_MS; uint64_t awake = 0; for (int hour = 0; hour < 240; hour++) if ((left = allow_after_sleep(left, 3600000000ull, false)) >= ALLOW_NEED_MS) { left = allow_after_waking(left, AWAKE_END_MS * 1000ull); awake += AWAKE_END_MS; }
+      assert(awake <= ALLOW_MOST_MS + 864000000ull / ALLOW_GROWS + AWAKE_END_MS); }
+    assert(allow_after_sleep(0, 0, true) == ALLOW_NEED_MS && allow_after_sleep(-50000, 0, true) == ALLOW_NEED_MS && allow_after_sleep(1000, 0, false) == 1000 - ALLOW_START_MS);     // a planned change always has the time for one picture
+    assert(allow_after_sleep(ALLOW_MOST_MS, UINT64_MAX / 2, false) == ALLOW_MOST_MS && allow_after_waking(5, 1000000) == -995 && allow_after_waking(5, UINT64_MAX) == ALLOW_LEAST_MS && allow_after_waking(ALLOW_LEAST_MS, 0) == ALLOW_LEAST_MS);
 
     // Coming back. Nothing to do: no alarm at all, only the planned change
     comeback_t c = come_back(&(unfinished_t){ 0 });
     assert(!c.retry_s && !c.only && !c.tries && wake_time(1000, 5000, c) == 5000 && wake_time(1000, 0, c) == 0);
-    // Every row of failures gets slower: after the third time once a day at most
+    // Every row of failures gets slower: after the third time once a day at most. Settings and the list of photos are looked at once an hour: that costs next to nothing
     for (int k = 1; k < 8; k++) {
         unfinished_t u = { .unread = k & 1, .screen = k & 2, .erase = k & 4, .failed = k & 2 };
         uint64_t t = 0; int starts = 0;
         for (; t < 30 * 86400 && starts < 100; starts++) { c = come_back(&u); u.tries = c.tries; assert(c.retry_s >= 900); t += c.retry_s; }
-        assert(starts <= 34);
+        assert(starts <= (u.unread ? 100 : 34) && (!u.unread || c.retry_s == READ_AGAIN_S));
     }
     // A panel that hangs: tried again after 15 minutes and 1 hour, then only on request. The planned changes do not drive it either
     uint8_t tries = 0; uint64_t day = 86400 * 1000000ull, due = 3600 * 1000000ull, wakes[4];
@@ -59,8 +62,8 @@ int main(void)
     // ... also when the count of tries was lost with the power
     c = come_back(&(unfinished_t){ .screen = true, .failed = true, .cut_off = 4 }); assert(c.retry_s == 86400);
     // The settings cannot be read as well: that is looked after without driving the panel
-    c = come_back(&(unfinished_t){ .unread = true, .screen = true, .failed = true, .stuck = 9, .tries = 200 }); assert(c.retry_s == 86400 && c.only);
-    c = come_back(&(unfinished_t){ .unread = true, .tries = 255 }); assert(c.tries == 255 && c.retry_s == 86400);
+    c = come_back(&(unfinished_t){ .unread = true, .screen = true, .failed = true, .stuck = 9, .tries = 200 }); assert(c.retry_s == READ_AGAIN_S && c.only);
+    c = come_back(&(unfinished_t){ .screen = true, .tries = 255 }); assert(c.tries == 255 && c.retry_s == 86400);
     // Erasing goes on soon as long as it gets anywhere
     c = come_back(&(unfinished_t){ .erase = true, .progress = true, .tries = 7 }); assert(c.retry_s == ERASE_AGAIN_S && !c.tries && !c.only);
     assert(wake_time(0, due, c) == ERASE_AGAIN_S * 1000000ull && wake_time(0, 60 * 1000000ull, c) == 60 * 1000000ull);

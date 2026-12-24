@@ -6,7 +6,7 @@
                              FOLDER appears when the copy is complete and compared. If it is there already the frame has to be as it says
   owner.py empty FOLDER      delete the photos from the frame, but only if every one of them is in FOLDER
   owner.py tidy FOLDER       the frame is to be empty again, whatever a test that failed has left on it: photos that are not in FOLDER are moved to FOLDER/left
-  owner.py restore FOLDER    put everything back and compare every byte; can be repeated after an interruption. Photos on the frame that are not in FOLDER
+  owner.py restore FOLDER    put everything back, compare every byte, and set the clock; can be repeated after an interruption. Photos on the frame that are not in FOLDER
                              (a test that failed has left them, or somebody has put them there since) are moved to FOLDER/left first
   owner.py forget FOLDER     delete FOLDER, but only if the frame has everything that is in it, and nothing is in FOLDER/left
 
@@ -66,6 +66,14 @@ def erased(p):
     while p.info()["erasing"] and time.time() - t < 400: time.sleep(1)
     check(not p.info()["erasing"], "what was deleted is erased")
 
+def usable(p, j):
+    """a test that failed may have left a list of photos or settings that nobody can read any more. What the owner had is in the folder, and it has been looked at just now"""
+    i, t = p.info(), time.time()
+    while (i.get("lost") or i["store"] != "ok" or not i["settings_ok"]) and time.time() - t < 20: time.sleep(1); i = p.info()          # only for a moment?
+    if i.get("lost"): log("the list of photos on the frame is lost: a new one"); p.clear()
+    if not i["settings_ok"]: log("the settings of the frame are lost: new ones"); p.reset_settings()
+    check(p.info()["store"] == "ok", "the photo memory works")
+
 def empty(p, i, d):
     j, pictures = load(d); here, found = on_frame(p, j, pictures)
     check(len(found) == len(here), "all %d photos on the frame are in the folder" % len(here))
@@ -83,12 +91,12 @@ def set_aside(p, d, left):
     log("%d photos that are not in the folder were on the frame; they are in FOLDER/left now" % len(left)); erased(p)
 
 def tidy(p, i, d):
-    j, pictures = load(d); here, found = on_frame(p, j, pictures); left = [x for x in here if x["id"] not in found.values()]
+    j, pictures = load(d); usable(p, j); here, found = on_frame(p, j, pictures); left = [x for x in here if x["id"] not in found.values()]
     if left: set_aside(p, d, left)
     empty(p, i, d)
 
 def restore(p, i, d):
-    j, pictures = load(d); check(i["mac"] == j["mac"], "it is the same frame")
+    j, pictures = load(d); check(i["mac"] == j["mac"], "it is the same frame"); usable(p, j)
     here, found = on_frame(p, j, pictures); log("%d of %d photos are there already" % (len(found), len(j["photos"])))
     left = [x for x in here if x["id"] not in found.values()]
     if left: set_aside(p, d, left)
@@ -99,7 +107,7 @@ def restore(p, i, d):
     p.settings(**j["settings"])
     p.set_time(zone=j["zone"])
     if j["shown"] is not None: p.show(order[j["shown"]])
-    p.wait_idle(120); compare(p, j, pictures)
+    i = p.wait_idle(120); check(abs(i["time"] - time.time()) < 3, "the clock of the frame is right"); compare(p, j, pictures)
 
 def compare(p, j, pictures):
     i = p.info(); here, found = on_frame(p, j, pictures); t = time.time()

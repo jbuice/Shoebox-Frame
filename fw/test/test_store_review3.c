@@ -1,21 +1,9 @@
 // SPDX-License-Identifier: MIT
-// The counterexamples of the third review on the photo store and the rounds, one part each. The same program runs on the code of version 1.2.0 (-DV12), where every
-// part has to fail for the reason it names, and on the present one: tests/old/round3_store.sh. It uses only what both have, and the raw bytes of the flash.
-// test_store_review3 PART. The part "progress" needs -DSLOTS=404, as many as the frame has
+// The counterexamples of the third review on the photo store and the rounds, one part each. (The form of version 1.3 also ran on the code of 1.2, see tests/on_old_code.sh.)
+// test_store_review3 [PART]. The part "progress" is made for -DSLOTS=404, as many as the frame has
 #include "simflash.h"
 #include "../main/show_core.h"
 #include <stdarg.h>
-
-#ifdef V12                                       // what 1.2.0 does not have. It never gets as far as using it
-#define COPIES 1                                 // of each record
-#define PICK_LATER ((pick_t)99)
-#define SHOW_STUCK_MAX 3
-static st_err_t st_checkpoint(store_t *s) { return s->ready ? ST_OK : ST_ERR_CLOSED; }
-static void show_later(show_t *w, uint32_t now_ms, bool host) { (void)host; w->not_before = now_ms; }
-static st_err_t st_start_over(store_t *s, const st_flash_t *f) { return st_mount(s, f); }
-#else
-#define COPIES 2
-#endif
 
 static store_t s;
 static show_t w;
@@ -46,14 +34,19 @@ static st_err_t start(int why)                   // as main.c does it. why: what
     show_settle(&w);
     return ST_OK;
 }
-static void store(uint32_t seed) { st_meta_t m = meta(seed); m.tx = (uint16_t)seed; assert(!st_add(&s, &m, frame(seed), NULL)); fl.used = true; }
+static void store(uint32_t seed)
+{
+    st_meta_t m = meta(seed);
+    m.tx = (uint16_t)seed;
+    assert(!st_add(&s, &m, frame(seed), NULL));
+}
 static void stock(int n)                         // n photos have been stored, and the frame is started again
 {
     heal();
     memset(mem, 0xFF, SIZE);
     memset(erases, 0, sizeof erases);
     fl = FL;
-    assert(!start(POWER_CUT));
+    assert(!sim_first(&s) && !start(POWER_CUT));
     for (int i = 1; i <= n; i++) store((uint32_t)i);
     assert(!start(POWER_CUT) && s.count == n);
 }
@@ -79,6 +72,11 @@ static uint32_t draw(void)                       // and draws it. 0 = nothing
     return picked;
 }
 static uint32_t next(bool button) { show_next(&w, button); return draw(); }
+static uint32_t next_photo(bool button)          // the page that says that it cannot be read may come before it, once
+{
+    uint32_t id = next(button);
+    return id == SHOWN_NOTICE ? draw() : id;
+}
 
 // ---- damages ----
 enum { FIRST_BIT, BIT, LAST_BIT, BEGINNING, ZEROS, BLANK, DAMAGES };
@@ -98,7 +96,7 @@ static void spoil(int which, int damage)
         if (damage == ZEROS) memset(p, 0, ST_SECTOR);
         if (damage == BLANK) memset(p, 0xFF, ST_SECTOR);
     }
-    assert(copy == COPIES);
+    assert(copy == 2);
 }
 static uint32_t header(int slot) { return ST_INDEX_BYTES + (uint32_t)slot * ST_SLOT_BYTES + ST_HDR_OFF; }
 static void misread(uint32_t at, bool error, long times) { sim_fault[0] = (sim_fault_t){ .at = at, .n = 1, .bits = 1, .error = error, .times = times }; }
@@ -121,7 +119,7 @@ static void lives_on(st_err_t e, uint32_t used_ids)
 static void after_clear(int from, int to)
 {
     int runs = 0;
-    for (int steps = from; steps <= to; steps++) for (int which = 1; which < 1 << COPIES; which++) for (int damage = 0; damage < DAMAGES; damage++) {
+    for (int steps = from; steps <= to; steps++) for (int which = 1; which <= 3; which++) for (int damage = 0; damage < DAMAGES; damage++) {
         stock(3);
         assert(!st_clear(&s));
         for (int k = 0; k < steps; k++) assert(!st_scrub_step(&s));
@@ -142,7 +140,7 @@ static void erasing(void) { after_clear(1, 4); }
 static void deleted(void)
 {
     int runs = 0;
-    for (uint32_t gone = 1; gone <= 3; gone++) for (int which = 1; which < 1 << COPIES; which++) for (int damage = 0; damage < DAMAGES; damage++) {
+    for (uint32_t gone = 1; gone <= 3; gone++) for (int which = 1; which <= 3; which++) for (int damage = 0; damage < DAMAGES; damage++) {
         stock(3);
         assert(!st_delete(&s, gone));
         spoil(which, damage);
@@ -160,7 +158,7 @@ static void stored(void)
 {
     static const uint8_t PLACE[] = { 0, 5, 17, 30, 95, 97, 101 };          // in the header: magic, id, crc of the picture, title, its own crc, the mark for deleted ones
     int runs = 0;
-    for (int which = 1; which < 1 << COPIES; which++) for (int damage = 0; damage < DAMAGES; damage++) for (unsigned k = 0; k < 2 * sizeof PLACE; k++) {
+    for (int which = 1; which <= 3; which++) for (int damage = 0; damage < DAMAGES; damage++) for (unsigned k = 0; k < 2 * sizeof PLACE; k++) {
         stock(0);
         store(1);
         spoil(which, damage);
@@ -197,7 +195,7 @@ static void gone(void)
 // The end of a drawing was recorded, then that record is damaged. (With both copies the list is lost: the parts above)
 static void drawn(void)
 {
-    for (int which = 1; which < 1 << COPIES && which < 3; which++) for (int damage = 0; damage < DAMAGES; damage++) {
+    for (int which = 1; which < 3; which++) for (int damage = 0; damage < DAMAGES; damage++) {
         stock(3);
         assert(draw() == 1 && next(false) == 2);
         spoil(which, damage);
@@ -220,7 +218,7 @@ static void turn(bool mixed, bool button)
         assert(!st_set_shuffle(&s, mixed));
         uint32_t a = draw(), b = next(button), c = 6 - a - b;
         misread(kind & 1 ? header((int)c - 1) + 20 : ST_INDEX_BYTES + (c - 1) * ST_SLOT_BYTES + 777, kind & 2, bad);
-        uint32_t then = next(button);
+        uint32_t then = next_photo(button);
         must(then == c, "%u, %u, then photo %u is read wrong %d times: %u comes again before it", a, b, c, bad, then);
         uint32_t after = next(button);
         must(after == a || after == b, "after the round %u, %u, %u comes %u", a, b, c, after);
@@ -252,7 +250,6 @@ static void presses(void)
 // All photos deleted, and the frame is awake for a short time only, again and again. noted: it writes down how far it got before it falls asleep
 static void progress(void)
 {
-    assert(SLOTS == 404);
     for (int noted = 0; noted < 2; noted++) {
         stock(SLOTS);
         assert(draw() == 1 && !st_clear(&s) && draw() == SHOWN_WELCOME);
@@ -269,15 +266,14 @@ static void progress(void)
             must(blank > before || !st_has_work(&s), "%d photos deleted, eight steps of erasing in each waking period: still %d places erased after period %d, the first one %u times", SLOTS, blank, periods, erases[ST_INDEX_SECTORS]);
             must(!noted || s.to_scrub < left || !st_has_work(&s), "still %d to erase", left);
         }
-        uint32_t most = 0, last = 0;             // the last sector of a place is erased once more if the frame fell asleep before it had written down that it is blank
+        uint32_t most = 0;                       // each place that has been erased is written down at once: 404 records, twice, in 16 sectors
         for (int i = 0; i < SIZE / ST_SECTOR; i++) {
             if (i < ST_INDEX_SECTORS) most = erases[i] > most ? erases[i] : most;
-            else if (i % 8 == 7 && erases[i] <= 2) last = erases[i] > last ? erases[i] : last;
             else must(erases[i] == 1, "sector %d has been erased %u times", i, erases[i]);
         }
-        must(blank == SLOTS && !s.to_scrub && periods < 80 && most < 20, "%d places blank, %u to erase, %d periods, %u erasures of an index sector", blank, s.to_scrub, periods, most);
-        printf("  %d deleted photos, eight steps in each waking period%s: all blank after %d periods, each sector erased once (the last one of a place at most %u times), those of the index at most %u times\n", SLOTS,
-               noted ? ", then written down" : "", periods, last, most);
+        must(blank == SLOTS && !s.to_scrub && periods < 80 && most < 60, "%d places blank, %u to erase, %d periods, %u erasures of an index sector", blank, s.to_scrub, periods, most);
+        printf("  %d deleted photos, eight steps in each waking period%s: all blank after %d periods, each sector erased once, those of the index at most %u times\n", SLOTS,
+               noted ? ", then written down" : "", periods, most);
     }
 }
 
@@ -340,12 +336,9 @@ static void crashes(void)
 
 int main(int c, char **v)
 {
-    static const struct { const char *name; void (*run)(void); } PART[] = {
-        { "cleared", cleared }, { "erasing", erasing }, { "deleted", deleted }, { "stored", stored }, { "gone", gone }, { "drawn", drawn },
-        { "in_order_timer", in_order_timer }, { "in_order_button", in_order_button }, { "mixed_timer", mixed_timer }, { "mixed_button", mixed_button }, { "presses", presses },
-        { "progress", progress }, { "visible", visible }, { "question", question }, { "crashes", crashes } };
-    setvbuf(stdout, NULL, _IOLBF, 0);
-    for (unsigned i = 0; i < sizeof PART / sizeof PART[0]; i++) if (c == 2 && !strcmp(v[1], PART[i].name)) { srand(5); PART[i].run(); return 0; }
-    fprintf(stderr, "usage: %s PART\n", v[0]);
-    return 2;
+    static const part_t P[] = {
+        PART(cleared, cleared), PART(erasing, erasing), PART(deleted, deleted), PART(stored, stored), PART(gone, gone), PART(drawn, drawn), PART(in_order_timer, in_order_timer),
+        PART(in_order_button, in_order_button), PART(mixed_timer, mixed_timer), PART(mixed_button, mixed_button), PART(presses, presses), PART(progress, progress), PART(visible, visible),
+        PART(question, question), PART(crashes, crashes) };
+    return sim_parts(c, v, P, sizeof P / sizeof *P);
 }

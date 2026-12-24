@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Review findings B4 and M6, second review R3 and R4: reading errors must never cost a photo, deleting must erase. Uses only functions that
-// version 1.0 had as well, so tests/on_old_code.sh can show that it failed there. Runs one part: test_faults PART
+// Review findings B4 and M6, second review R3 and R4: reading errors must never cost a photo, deleting must erase. test_faults [PART]
 #include "simflash.h"
 
 static store_t s;
@@ -9,7 +8,7 @@ static void fill(int n)
 {
     heal();
     memset(mem, 0xFF, SIZE);
-    assert(!st_mount(&s, &FL));
+    assert(!sim_first(&s));
     for (int i = 0; i < n; i++) { st_meta_t m = meta((uint32_t)i + 1); assert(!st_add(&s, &m, frame((uint32_t)i + 1), &id[i])); }
 }
 static void all_there(int n)
@@ -50,12 +49,12 @@ static void mount_errors(bool rubbish)
 static void live_errors(void)
 {
     long runs = 0;
-    for (int kind = 0; kind < 4; kind++) for (int op = 0; op < 4; op++) for (long k = 0; ; k++) {
+    for (int kind = 0; kind < 6; kind++) for (int op = 0; op < 4; op++) for (long k = 0; ; k++) {
         fill(5);
         st_meta_t m = meta(9);
         uint32_t neu = 0;
-        long *t = kind == 0 ? &bad_read : kind == 1 ? &bad_read : kind == 2 ? &bad_write : &bad_erase;
-        *t = k; flip = kind == 1;
+        long *t = kind < 2 ? &bad_read : kind % 2 ? &bad_erase : &bad_write;
+        *t = k; flip = kind == 1; bad_run = kind < 4 ? 1 : 3;
         if (op == 0) st_add(&s, &m, frame(9), &neu);
         else if (op == 1) st_delete(&s, id[4]);
         else if (op == 2) st_clear(&s);
@@ -70,7 +69,7 @@ static void live_errors(void)
         runs++;
         if (!hit) break;
     }
-    printf("  %ld runs with one failing flash access each: nothing lost, nothing half cleared\n", runs);
+    printf("  %ld runs with one failing flash access each, or three in a row: nothing lost, nothing half cleared\n", runs);
 }
 
 // Version 1.0 only marked deleted photos.
@@ -168,9 +167,10 @@ static void lasting_disturbance(void)
 // Deleting fails before anything is recorded: the id must not come again.
 static void ids(void)
 {
-    for (long k = 0; k < 9; k++) for (int kind = 0; kind < 2; kind++) {
+    for (long k = 0; k < 9; k++) for (int kind = 0; kind < 4; kind++) {
         fill(1);
-        *(kind ? &bad_write : &bad_erase) = k;
+        *(kind % 2 ? &bad_write : &bad_erase) = k;
+        bad_run = kind < 2 ? 1 : 3;
         st_delete(&s, id[0]);
         heal();
         assert(!st_mount(&s, &FL));
@@ -183,17 +183,12 @@ static void ids(void)
     puts("  deleting that fails at any step: ids are never used twice");
 }
 
+static void mount_fails(void) { mount_errors(false); }
+static void mount_disturbed(void) { mount_errors(true); }
 int main(int c, char **v)
 {
-    const char *p = c > 1 ? v[1] : "";
-    srand(2);
-    if (!*p || !strcmp(p, "mount")) mount_errors(false);
-    if (!*p || !strcmp(p, "disturbed")) mount_errors(true);
-    if (!*p || !strcmp(p, "live")) live_errors();
-    if (!*p || !strcmp(p, "erased")) erased();
-    if (!*p || !strcmp(p, "copies")) copies();
-    if (!*p || !strcmp(p, "half")) half_erased();
-    if (!*p || !strcmp(p, "lasting")) lasting_disturbance();
-    if (!*p || !strcmp(p, "ids")) ids();
-    puts("store faults ok");
+    static const part_t P[] = {
+        PART(mount, mount_fails), PART(disturbed, mount_disturbed), PART(live, live_errors), PART(erased, erased), PART(copies, copies), PART(half, half_erased),
+        PART(lasting, lasting_disturbance), PART(ids, ids) };
+    return sim_parts(c, v, P, sizeof P / sizeof *P);
 }

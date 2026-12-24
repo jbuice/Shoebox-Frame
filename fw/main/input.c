@@ -16,6 +16,7 @@
 static QueueHandle_t s_q;
 static SemaphoreHandle_t s_led;
 static volatile bool s_down, s_stuck;
+static bool s_minute;               // see BTN_MINUTE_MS: only the press that has begun before this start
 static volatile bool s_release;     // it was let go, and the event about that is not in the queue yet
 static volatile bool s_want;        // somebody waits for a measurement
 static volatile int s_got;
@@ -47,9 +48,9 @@ static void task(void *arg)
                 if (!s_stuck) {
                     batt = now_ms();
                     battery_measure();      // before the event: whoever acts on it finds a fresh value
-                    push(held >= BTN_VERY_LONG_MS ? BTN_VERY_LONG : held >= BTN_LONG_MS ? BTN_LONG : BTN_SHORT);
+                    push(s_minute ? BTN_SHORT : held >= BTN_VERY_LONG_MS ? BTN_VERY_LONG : held >= BTN_LONG_MS ? BTN_LONG : BTN_SHORT);
                 }
-                s_stuck = false;
+                s_stuck = s_minute = false;
                 s_release = false;
             }
             continue;
@@ -57,8 +58,8 @@ static void task(void *arg)
         same = 0;
         if (s_down) {
             int64_t held = now_ms() - since;
-            if (held >= BTN_STUCK_MS) s_stuck = true;
-            led(!s_stuck && ((held >= BTN_LONG_MS && held < BTN_LONG_MS + 200) || held >= BTN_VERY_LONG_MS));
+            if (held >= (s_minute ? BTN_MINUTE_MS : BTN_STUCK_MS)) s_stuck = true;
+            led(!s_stuck && (s_minute || (held >= BTN_LONG_MS && held < BTN_LONG_MS + 200) || held >= BTN_VERY_LONG_MS));
             if (s_want) { s_got = -1; s_want = false; }
         } else if (s_want || now_ms() - batt > BATT_EVERY_S * 1000) {
             batt = now_ms();
@@ -90,7 +91,7 @@ bool input_look(void)
     return raw_down();
 }
 
-bool input_init(bool woke_by_button, bool was_stuck)
+bool input_init(bool woke_by_button, bool was_stuck, bool for_a_minute)
 {
     led_init();
     bool down = input_look();
@@ -99,6 +100,7 @@ bool input_init(bool woke_by_button, bool was_stuck)
     if (!s_q || !s_led) return false;
     s_down = down;
     s_stuck = s_down && was_stuck;
+    s_minute = s_down && for_a_minute;
     if (!s_down) {
         battery_measure();
         if (woke_by_button) push(BTN_SHORT);   // pressed and released while the chip was starting

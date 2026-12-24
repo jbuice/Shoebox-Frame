@@ -19,6 +19,8 @@ static long budget = -1;          // bytes that may still be programmed/erased b
 static uint32_t erases[SIZE / ST_SECTOR];
 static bool dead;
 static long bad_read = -1, bad_write = -1, bad_erase = -1;   // countdown to the one that fails, -1 = none
+static long bad_run = 1, bad_done;                            // ... and so many in a row do: one failing call alone changes nothing, the store tries each record three times
+static inline bool sim_fails(long *in) { if (*in < 0 || (*in)--) return false; if (++bad_done < bad_run) *in = 0; else bad_done = 0; return true; }
 static bool flip;                                             // the failing read reports success but delivers rubbish
 static long reads, writes, erase_calls;
 // Places that are read wrong: the bytes in mem are right all the time, and so is every reading when the fault is over
@@ -59,8 +61,19 @@ static inline void sim_programmed(uint32_t from, uint32_t to, const uint8_t *dat
 }
 // For a moment the flash does not answer: after so many readings, and for so many. All of them say 0xFF, nothing is written or erased meanwhile, and nobody is told
 static long sim_gone = -1, sim_gone_for;
-// Sectors that are worn out: erasing reports an error, or changes nothing and says so to nobody; writing reports an error; a byte that stays 0. DEAD: the first and the third
-enum { WORN_NOT, WORN_ERASE, WORN_SILENT, WORN_WRITE, WORN_BYTE, WORN_KINDS, WORN_DEAD };
+// Bad times: the accesses to one area go wrong in this way, all of them or one in so many, for so many times or (0) until it is BAD_NOT again. The first ones concern readings, the
+// others writing and erasing: refused = nothing happens, and an error; silent = nothing happens, and no error; called = it happens, but is called an error
+enum { BAD_NOT, BAD_BLANK, BAD_ZERO, BAD_ERROR, BAD_BIT, BAD_NOISE, BAD_REFUSED, BAD_SILENT, BAD_CALLED, BAD_KINDS };
+static struct { uint8_t kind; uint32_t from, to; int in; long times; } sim_bad;
+static inline int sim_goes_bad(bool reading, uint32_t at, uint32_t n)
+{
+    int kind = sim_bad.kind;
+    if (!kind || !n || reading != (kind < BAD_REFUSED) || at >= sim_bad.to || at + n <= sim_bad.from || (sim_bad.in > 1 && rand() % sim_bad.in)) return BAD_NOT;
+    if (sim_bad.times && !--sim_bad.times) sim_bad.kind = BAD_NOT;
+    return kind;
+}
+// Sectors that are worn out: erasing reports an error, or changes nothing and says so to nobody; writing reports an error; a byte that stays 0. DEAD: the first and the third, so it keeps what it holds
+enum { WORN_NOT, WORN_ERASE, WORN_SILENT, WORN_WRITE, WORN_BYTE, WORN_DEAD, WORN_KINDS };
 static uint8_t sim_worn[SIZE / ST_SECTOR];
 static uint32_t sim_looked[SLOTS], sim_headers[SLOTS];        // whole pictures and headers read, by slot
 static long sim_spent, sim_mark[256]; static int sim_marks;   // what writing and erasing has cost so far, counted like budget, and at which points an access began
@@ -77,7 +90,7 @@ static int f_read(void *c, uint32_t o, void *b, uint32_t n)
     if (sim_away()) { memset(b, 0xFF, n); return 0; }
     if (o >= ST_INDEX_BYTES && n == ST_FRAME_BYTES) sim_looked[(o - ST_INDEX_BYTES) / ST_SLOT_BYTES]++;
     if (o >= ST_INDEX_BYTES && o % ST_SLOT_BYTES == ST_HDR_OFF) sim_headers[(o - ST_INDEX_BYTES) / ST_SLOT_BYTES]++;
-    if (bad_read >= 0 && bad_read-- == 0) {
+    if (sim_fails(&bad_read)) {
         if (!flip) return -1;
         for (uint32_t i = 0; i < n; i++) ((uint8_t *)b)[i] ^= (uint8_t)(rand() | 1);
     }
@@ -89,6 +102,13 @@ static int f_read(void *c, uint32_t o, void *b, uint32_t n)
         for (uint32_t i = f->at < o ? o : f->at; i < f->at + f->n && i < o + n; i++)
             ((uint8_t *)b)[i - o] ^= f->hang ? f->weak[i - f->at] & (uint8_t)rand() : f->bits ? f->bits : (uint8_t)(rand() | 1);
     }
+    switch (sim_goes_bad(true, o, n)) {
+    case BAD_BLANK: memset(b, 0xFF, n); break;
+    case BAD_ZERO: memset(b, 0, n); break;
+    case BAD_ERROR: return -1;
+    case BAD_BIT: ((uint8_t *)b)[(uint32_t)rand() % n] ^= (uint8_t)(1 << rand() % 8); break;
+    case BAD_NOISE: for (int k = 1 + rand() % 40; k--;) ((uint8_t *)b)[(uint32_t)rand() % n] ^= (uint8_t)(1 << rand() % 8); break;
+    }
     return 0;
 }
 static int f_write(void *c, uint32_t o, const void *b, uint32_t n)
@@ -97,7 +117,9 @@ static int f_write(void *c, uint32_t o, const void *b, uint32_t n)
     if (dead) return -1;
     assert(o + n <= SIZE);
     if (sim_away()) return 0;
-    if (bad_write >= 0 && bad_write-- == 0) return -1;
+    if (sim_fails(&bad_write)) return -1;
+    const int bad = sim_goes_bad(false, o, n);
+    if (bad == BAD_REFUSED || bad == BAD_SILENT) return bad == BAD_REFUSED ? -1 : 0;
     sim_begins();
     sim_spent += n;
     uint32_t i = 0;
@@ -115,7 +137,7 @@ static int f_write(void *c, uint32_t o, const void *b, uint32_t n)
         mem[o + i] &= ((const uint8_t *)b)[i];
     }
     sim_programmed(o, o + i, b);
-    return i < n ? -1 : 0;
+    return i < n || bad ? -1 : 0;
 }
 static int f_erase(void *c, uint32_t o, uint32_t n)
 {
@@ -123,7 +145,9 @@ static int f_erase(void *c, uint32_t o, uint32_t n)
     if (dead) return -1;
     assert(o % ST_SECTOR == 0 && n % ST_SECTOR == 0 && o + n <= SIZE);
     if (sim_away()) return 0;
-    if (bad_erase >= 0 && bad_erase-- == 0) return -1;
+    if (sim_fails(&bad_erase)) return -1;
+    const int bad = sim_goes_bad(false, o, n);
+    if (bad == BAD_REFUSED || bad == BAD_SILENT) return bad == BAD_REFUSED ? -1 : 0;
     for (uint32_t s = o; s < o + n; s += ST_SECTOR) {
         sim_begins();
         sim_spent += 64;
@@ -142,18 +166,35 @@ static int f_erase(void *c, uint32_t o, uint32_t n)
         if (sim_worn[s / ST_SECTOR] == WORN_BYTE) mem[s + 8] = 0;
         erases[s / ST_SECTOR]++;
     }
-    return 0;
+    return bad ? -1 : 0;
 }
-static const st_flash_t FL = { .read = f_read, .write = f_write, .erase = f_erase, .size = SIZE };
-static inline void heal(void) { bad_read = bad_write = bad_erase = budget = sim_gone = -1; dead = flip = false; memset(sim_fault, 0, sizeof sim_fault); memset(sim_worn, 0, sizeof sim_worn); }
+static st_flash_t FL = { .read = f_read, .write = f_write, .erase = f_erase, .size = SIZE };        // none_yet and at_least: what the program knows from elsewhere. Nothing
+static inline void heal(void) { bad_read = bad_write = bad_erase = budget = sim_gone = -1; bad_run = 1; bad_done = 0; dead = flip = false; memset(sim_fault, 0, sizeof sim_fault); memset(sim_worn, 0, sizeof sim_worn); sim_bad.kind = BAD_NOT; }
+
+// The first list on a frame that has never had one. The numbers of its photos begin with 1. Up to version 1.3 the store made one by itself whenever it found none
+#ifdef SHOWN_NOTICE
+static inline uint32_t sim_zero(void) { return 0; }
+static inline st_err_t sim_first_on(store_t *s, st_flash_t f)
+{
+    st_flash_t known = f;
+    known.none_yet = true;
+    known.random = sim_zero;
+    st_err_t e = st_begin(s, &known);
+    return e ? e : st_mount(s, &f);
+}
+#else
+static inline st_err_t sim_first_on(store_t *s, st_flash_t f) { return st_mount(s, &f); }
+#endif
+static inline st_err_t sim_first(store_t *s) { return sim_first_on(s, FL); }
 
 static uint8_t *frame(uint32_t seed)
 {
-    static uint8_t made[64][ST_FRAME_BYTES];                      // the last ones are kept: they are compared again and again
-    static uint32_t of[64];
-    uint8_t *f = made[seed % 64];
-    if (of[seed % 64] == seed + 1) return f;
-    of[seed % 64] = seed + 1;
+    enum { KEPT = SLOTS < 64 ? 64 : SLOTS };                      // the last ones: they are compared again and again
+    static uint8_t made[KEPT][ST_FRAME_BYTES];
+    static uint32_t of[KEPT];
+    uint8_t *f = made[seed % KEPT];
+    if (of[seed % KEPT] == seed + 1) return f;
+    of[seed % KEPT] = seed + 1;
     for (int i = 0; i < ST_FRAME_BYTES; i++) { seed = seed * 1664525u + 1013904223u; f[i] = (uint8_t)(seed >> 24); }
     return f;
 }
@@ -188,3 +229,29 @@ static inline bool slot_blank(int slot)
     return true;
 }
 static inline bool slot_holds(int slot, uint32_t seed) { return !memcmp(mem + ST_INDEX_BYTES + slot * ST_SLOT_BYTES, frame(seed), ST_FRAME_BYTES); }
+
+// The parts of a test program.   PROGRAM: all of them.   PROGRAM PART: this one.   PROGRAM PART FROM TO: some of its steps, or a life: its number, and how many events it has.
+// PROGRAM list: the calls that make up the whole program, for run_store.sh, which so has no list of its own in which a part could be missing or be left over.
+// A word that is no part is an error, and not a test that has passed
+typedef struct { const char *name; void (*run)(void); void (*some)(int from, int to); int steps, each; } part_t;
+#define PART(name, f) { #name, .run = f }
+#define STEPPED(name, f, all, one) { #name, .some = f, .steps = all, .each = one }           // so many steps, and so many of them make one call. 0, 0: a life
+static inline int sim_number(const char *s) { char *end; long n = strtol(s, &end, 10); if (!*s || *end) { fprintf(stderr, "not a number: %s\n", s); exit(2); } return (int)n; }
+static inline int sim_parts(int c, char **v, const part_t *p, int n)
+{
+    const char *word = c > 1 ? v[1] : "";
+    const bool list = !strcmp(word, "list");
+    bool ran = list;
+    setvbuf(stdout, NULL, _IOLBF, 0);            // so that what was printed before a failure can be seen
+    for (; n; n--, p++) {
+        if (list && p->run) puts(p->name);
+        for (int i = 0; list && i < p->steps; i += p->each) printf("%s %d %d\n", p->name, i, i + p->each < p->steps ? i + p->each : p->steps);
+        if (list || (*word ? strcmp(word, p->name) || (c == 2 ? !p->run && !p->steps : c != 4 || !p->some) : !p->run && !p->steps)) continue;
+        srand(1);
+        if (c == 4) p->some(sim_number(v[2]), sim_number(v[3])); else if (p->run) p->run(); else p->some(0, p->steps);
+        ran = true;
+    }
+    if (!ran) { fprintf(stderr, "no such part: %s\n", word); return 2; }
+    if (!list) printf("%s ok\n", *word ? word : "all parts");
+    return 0;
+}

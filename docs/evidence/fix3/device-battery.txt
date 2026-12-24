@@ -1,5 +1,5 @@
    0.0 commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 05:10 UTC
-   0.0 frame AA:BB:CC:DD:EE:FF, firmware 1.3.0-bench1, build f04c7196d, runs from ota_1, BENCH PROGRAM
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.3.0-bench1, build f04c7196d, runs from ota_1, BENCH PROGRAM
    0.0 that is fw/build-bench/picpak_family.bin, SHA-256 51260fd9e0e80be843931e9ef79afcd127aaa04e861df07dc7b3098fdc995656
    0.0 == wake
    0.0 ok   MAC is the test unit
@@ -59,7 +59,7 @@
  650.6 ok   a hang is ended by the watchdog
  651.9 ok   any other kind of restart refused (bad request: bad reboot request)
  653.7 ok   ppflash info
- 653.7 MAC checked: AA:BB:CC:DD:EE:FF · ours · stock
+ 653.7 MAC checked: 90:64:9B:xx:xx:xx · ours · stock
  653.7 ok   into the loader and back by USB signals only, as the page does
  653.8 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
  653.8 == sleep

@@ -79,6 +79,19 @@ static const char *reset_name(void)
     }
 }
 
+// What does the other half of the flash hold? Its own description decides; whether all of that program is there nobody has looked
+static const char *other_half(void)
+{
+    const esp_partition_t *o = esp_ota_get_next_update_partition(NULL);
+    esp_app_desc_t d;
+    uint32_t w[64];
+    const esp_err_t e = o ? esp_ota_get_partition_description(o, &d) : ESP_FAIL;
+    if (e == ESP_OK) return strncmp(d.project_name, esp_app_get_description()->project_name, sizeof d.project_name) ? "original" : "shoebox";
+    if (e != ESP_ERR_NOT_FOUND || esp_partition_read(o, 0, w, sizeof w)) return "unknown";
+    for (int i = 0; i < 64; i++) if (w[i] != 0xFFFFFFFF) return "unknown";
+    return "none";
+}
+
 static size_t s_len;
 __attribute__((format(printf, 1, 2))) static void add(const char *fmt, ...)
 {
@@ -106,24 +119,28 @@ static void cmd_info(void)
         mv >= 0 && mv < BATT_LOW_MV ? "true" : "false", app_battery_locked() ? "true" : "false");
     add(",\"photos\":%u,\"slots\":%u,\"free\":%d,\"damaged\":%u", g_store.count, g_store.slots, g_store.ready ? st_free(&g_store) : 0, g_store.damaged);
     static const char *U[] = { "unknown", "trial", "confirmed" };
-    add(",\"store\":\"%s\",\"erasing\":%u,\"settings_ok\":%s,\"update\":\"%s\"", store_works() ? "ok" : "error", g_store.to_scrub,
-        settings_loaded() ? "true" : "false", U[guard_version()]);
-    // lost: the photo list is damaged beyond doubt, only "delete all" helps. foreign: slots with bytes that belong to no photo in the list. unreadable:
-    // photos set aside because their picture cannot be read. stuck: drawings in a row that the panel did not end
-    add(",\"lost\":%s,\"foreign\":%d,\"unreadable\":%d,\"stuck\":%u", store_lost() ? "true" : "false", st_foreign(&g_store), st_unreadable(&g_store),
-        show_stuck(&g_store.glass));
+    // store "new": a first list of photos is about to be begun. settings_ok false: nobody knows the settings, so what they say is left out below
+    add(",\"store\":\"%s\",\"erasing\":%u,\"settings_ok\":%s,\"settings_gen\":%lu,\"update\":\"%s\"", store_works() ? "ok" : store_is_new() ? "new" : "error", g_store.to_scrub,
+        settings_loaded() ? "true" : "false", (unsigned long)settings_generation(), U[guard_version()]);
+    // lost: the photo list is damaged beyond doubt, only "delete all" helps. foreign: slots with bytes that belong to no photo in the list. unreadable: photos whose
+    // picture could not be read when it was their turn. blocked: the one of them that keeps the round open. stuck: drawings in a row that the panel did not end
+    add(",\"lost\":%s,\"foreign\":%d,\"unreadable\":%d,\"blocked\":%lu,\"stuck\":%u", store_lost() ? "true" : "false", st_foreign(&g_store), st_unreadable(&g_store),
+        (unsigned long)st_blocked(&g_store), show_stuck(&g_store.glass));
+    add(",\"held\":%lu,\"other\":\"%s\"", (unsigned long)app_held(), other_half());
     if (BENCH) add(",\"bench\":true");
     add(",\"shown\":%lu,\"pending\":%lu,\"busy\":%s", (unsigned long)g_store.glass.shown, (unsigned long)app_pending(),
         app_drawing() ? "true" : "false");
     add(",\"replacing\":%s,\"deferred\":%lu", g_store.glass.replace ? "true" : "false", (unsigned long)app_deferred());
     add(",\"round\":[%u,%u],\"records\":%lu", g_store.seen, g_store.count, (unsigned long)g_store.index_seq);
-    const local_time_t *l = &g_settings.local;
-    add(",\"zone\":[%d", l->offset_min);
-    if (l->change_at) add(",%lu,%d", (unsigned long)l->change_at, l->offset_after_min);
-    for (int i = 0; i < TZ_CHANGES - 1 && l->more[i].at; i++) add(",%lu,%d", (unsigned long)l->more[i].at, l->more[i].offset_min);
-    add("]");
-    add(",\"name\":\"%s\",\"interval\":%lu,\"shuffle\":%u,\"battery_mark\":%u,\"daily_at\":%u,\"next_change_s\":%ld", g_settings.name,
-        (unsigned long)g_settings.interval_s, g_settings.shuffle, g_settings.battery_mark, g_settings.daily_min, (long)app_next_change_s());
+    if (settings_loaded()) {
+        const local_time_t *l = &g_settings.local;
+        add(",\"zone\":[%d", l->offset_min);
+        if (l->change_at) add(",%lu,%d", (unsigned long)l->change_at, l->offset_after_min);
+        for (int i = 0; i < TZ_CHANGES - 1 && l->more[i].at; i++) add(",%lu,%d", (unsigned long)l->more[i].at, l->more[i].offset_min);
+        add("],\"name\":\"%s\",\"interval\":%lu,\"shuffle\":%u,\"battery_mark\":%u,\"daily_at\":%u", g_settings.name, (unsigned long)g_settings.interval_s, g_settings.shuffle,
+            g_settings.battery_mark, g_settings.daily_min);
+    }
+    add(",\"next_change_s\":%ld", (long)app_next_change_s());
     add(",\"time\":%lld,\"uptime_s\":%lld", (long long)time(NULL), (long long)(esp_timer_get_time() / 1000000));
     add(",\"safe_mode\":%s,\"crashes\":%u,\"reset\":\"%s\",\"wake\":\"%s\"", app_safe_mode() ? "true" : "false", guard_count(),
         reset_name(), app_wake_name());
@@ -151,7 +168,7 @@ static void cmd_info(void)
 static bool only_reads(uint8_t type)
 {
     switch (type) {
-    case CMD_INFO: case CMD_LIST: case CMD_READ: case CMD_REBOOT:
+    case CMD_INFO: case CMD_LIST: case CMD_READ: case CMD_REBOOT: case CMD_LOADER:
     case CMD_UPLOAD_DATA: case CMD_UPLOAD_ABORT:                         // memory only, and an upload cannot have begun
     case CMD_UPLOAD_END: return true;                                    // asks whether a photo is there; what it may store comes after its own look at the gate
     default: return BENCH && type == CMD_BENCH;                          // also for commands that a later version adds
@@ -161,6 +178,14 @@ static bool may_change(void)
 {
     if (app_update_confirmed()) return true;
     fail(RSP_STATE, "still starting, try again in a few seconds");
+    return false;
+}
+
+// No photo is taken before the settings say that there is a list of photos: only then a missing one is noticed as lost, and never as "nothing there yet"
+static bool may_take_photos(void)
+{
+    if (settings_photos() == PHOTOS_IN_USE) return true;
+    fail(RSP_STATE, settings_loaded() ? "still starting, try again in a few seconds" : "the settings cannot be read, so no photo is taken now");
     return false;
 }
 
@@ -186,6 +211,7 @@ static uint32_t upload_look(ticket_t t, st_err_t *e)
 static void cmd_upload_begin(void)
 {
     const uint8_t *p = s_f->payload;
+    if (!may_take_photos()) return;
     if (!s_sure) { fail_store(ST_ERR_CLOSED); return; }
     if (s_f->len < 19 || (s_f->len != 19 + p[18] && s_f->len != 21 + p[18]) || rd32(p) != FRAME_BYTES || p[16] > 3) { fail(RSP_BAD_REQUEST, "bad upload header"); return; }
     if (!st_free(&g_store)) { fail(RSP_FULL, "frame is full"); return; }
@@ -245,7 +271,7 @@ static void cmd_upload_end(void)
     if (!id) {
         if (!s_up.active) { fail(RSP_STATE, "no upload running"); return; }
         if (!mine) { fail(RSP_STATE, "another upload is running"); return; }
-        if (!may_change()) return;
+        if (!may_change() || !may_take_photos()) return;
         if (s_up.got != FRAME_BYTES) { fail(RSP_STATE, "upload incomplete"); return; }
         if (crc32_update(0, s_up.buf, FRAME_BYTES) != s_up.meta.crc) { upload_drop(); fail(RSP_CRC, "picture arrived damaged"); return; }
         e = st_add(&g_store, &s_up.meta, s_up.buf, &id);
@@ -341,22 +367,26 @@ static void cmd_show(void)
     reply(RSP_OK, 0);
 }
 
+// Saving has failed. That does not mean that nothing has changed: g_settings is what is in force now, the old values, the new ones, or not known. The computer asks INFO.
+static void not_confirmed(const char *what) { app_plan(false); fail(RSP_FLASH, what); }
+
 // text lines "key=value"; all or nothing. Answer: like INFO.
 static void cmd_settings(void)
 {
     static char text[256];
     if (s_f->len >= sizeof text) { fail(RSP_BAD_REQUEST, "settings too long"); return; }
+    if (!settings_loaded()) { fail(RSP_STATE, "the settings cannot be read"); return; }      // nor can one of them be changed
     memcpy(text, s_f->payload, s_f->len);
     text[s_f->len] = 0;
-    settings_t old = g_settings;
+    const settings_t old = g_settings;
     char *save;
     for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         char *eq = strchr(line, '=');
         if (eq) *eq = 0;
         if (!eq || !settings_set(line, eq + 1)) { g_settings = old; fail(RSP_BAD_REQUEST, "unknown setting or value"); return; }
     }
-    if (memcmp(&old, &g_settings, sizeof old) && !settings_save()) { g_settings = old; fail(RSP_FLASH, "settings could not be saved"); return; }
-    if (old.interval_s != g_settings.interval_s || old.daily_min != g_settings.daily_min) app_plan_change(PLAN_NEW);
+    if (memcmp(&old, &g_settings, sizeof old) && !settings_save()) { not_confirmed("not confirmed: the settings could not be saved"); return; }
+    app_plan(false);
     cmd_info();
 }
 
@@ -371,14 +401,10 @@ static void cmd_time(void)
     if (rd32(p) < CLOCK_MIN_S || !local_time_ok(&z)) { fail(RSP_BAD_REQUEST, "bad time"); return; }
     int64_t drift = (int64_t)time(NULL) - rd32(p);
     settimeofday(&(struct timeval){ .tv_sec = rd32(p) }, NULL);
-    bool saved = true;
-    local_time_t old = g_settings.local;
-    if (memcmp(&z, &old, sizeof z)) {
-        g_settings.local = z;
-        if (!(saved = settings_save())) g_settings.local = old;          // or the same request would not try to save it again
-    }
-    if (g_settings.interval_s == DAILY_S) app_plan_change(PLAN_CLOCK);
-    if (!saved) { fail(RSP_FLASH, "clock set, but the time zone could not be saved"); return; }
+    bool saved = settings_loaded();
+    if (saved && memcmp(&z, &g_settings.local, sizeof z)) { g_settings.local = z; saved = settings_save(); }
+    app_plan(true);
+    if (!saved) { not_confirmed("clock set, time zone not confirmed: it could not be saved"); return; }
     wr32(s_out + 1, (uint32_t)(int32_t)(drift > 0x7FFFFFFF ? 0x7FFFFFFF : drift < -0x7FFFFFFF ? -0x7FFFFFFF : drift));   // how far the clock was off
     reply(RSP_OK, 4);
 }
@@ -387,9 +413,18 @@ static void cmd_settings_reset(void)
 {
     if (s_f->len != strlen(RESET_TOKEN) || memcmp(s_f->payload, RESET_TOKEN, s_f->len)) { fail(RSP_BAD_REQUEST, "confirmation missing"); return; }
     if (app_drawing()) { fail(RSP_STATE, "picture change in progress"); return; }
-    if (!settings_reset()) { fail(RSP_FLASH, "settings could not be saved"); return; }
-    app_plan_change(PLAN_NEW);
+    if (!settings_reset()) { not_confirmed("not confirmed: the settings could not be saved"); return; }
+    app_plan(false);
     cmd_info();
+}
+
+// seconds u8: 1 to 60, 0 = let go. The way into the chip's loader, see app_hold
+static void cmd_loader(void)
+{
+    if (s_f->len != 1 || s_f->payload[0] > 60) { fail(RSP_BAD_REQUEST, "bad loader request"); return; }
+    if (!app_hold(s_f->payload[0])) { fail(RSP_STATE, app_drawing() ? "picture change in progress" : "still starting, try again in a few seconds"); return; }
+    if (s_f->payload[0]) upload_drop();         // whoever sent half a photo has gone on to something else. Nothing of it is in the flash
+    reply(RSP_OK, 0);
 }
 
 static void cmd_reboot(void)
@@ -415,9 +450,14 @@ void commands_handle(void *send, const proto_frame_t *f)
     s_f = f;
     if (f->type & PROTO_RESPONSE) return;   // an echo, not a request
     if (f->version != PROTO_VERSION) { fail(RSP_VERSION, "other protocol version"); return; }
-    if (app_safe_mode() && f->type != CMD_INFO && f->type != CMD_REBOOT) { fail(RSP_SAFE_MODE, "safe mode: only info and reboot"); return; }
-    if (!only_reads(f->type) && !may_change()) return;
-    s_sure = !app_safe_mode() && f->type != CMD_REBOOT && store_settle();
+    const bool way_out = f->type == CMD_INFO || f->type == CMD_LOADER;       // always answered: what is needed to repair the frame
+    if (app_safe_mode() && !way_out && f->type != CMD_REBOOT) { fail(RSP_SAFE_MODE, "safe mode: only info, loader and reboot"); return; }
+    if (app_held() && !way_out && f->type != CMD_LIST && f->type != CMD_READ) { fail(RSP_STATE, "held for the loader"); return; }
+    if (!only_reads(f->type)) {
+        if (!may_change()) return;
+        if (store_settle()) app_record();   // a drawing that is over goes first: a new order begins a new round, and that photo was on the screen before
+    }
+    s_sure = !app_safe_mode() && f->type != CMD_REBOOT && f->type != CMD_LOADER && (app_held() ? store_works() : store_settle());        // held: it was settled before, and nothing is written now
     switch (f->type) {
     case CMD_INFO:         cmd_info(); break;
     case CMD_UPLOAD_BEGIN: cmd_upload_begin(); break;
@@ -434,6 +474,7 @@ void commands_handle(void *send, const proto_frame_t *f)
     case CMD_TIME:         cmd_time(); break;
     case CMD_SETTINGS_RESET: cmd_settings_reset(); break;
     case CMD_REBOOT:       cmd_reboot(); break;
+    case CMD_LOADER:       cmd_loader(); break;
 #ifdef PICPAK_BENCH
     case CMD_BENCH: {
         bool ok = false;

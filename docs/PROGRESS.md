@@ -2,7 +2,7 @@
 
 State of 2026-12-24, after fix round 3 (`FIX3_BRIEF.md`). What became of each finding of the third review: `FIX3_REPORT.md`. Details and evidence: `REPORT.md`.
 
-**Version 1.3.0 is finished, and all its tests have run on the real frame** (AA:BB:CC:DD:EE:FF, back since 19:44 UTC; `REPORT.md`, "What was tested on the real frame"). The owner's photos and settings were saved before that and put
+**Version 1.3.0 is finished, and all its tests have run on the real frame** (90:64:9B:xx:xx:xx, back since 19:44 UTC; `REPORT.md`, "What was tested on the real frame"). The owner's photos and settings were saved before that and put
 back afterwards. The whole run can be repeated with `bash tests/frame_back.sh`; it takes a good two hours.
 
 ## Done

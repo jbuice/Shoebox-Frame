@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="%CSP%">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shoebox installer</title>
+<link rel="icon" href="data:,">
+<style>%STYLE%
+/* only for this page */
+body { padding-bottom: 24px; } header { position: static; } main, footer { max-width: 860px; margin: 0 auto; } footer { padding: 0 24px; font-size: .9rem; color: var(--soft); }
+#steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; padding: 0; color: var(--soft); } #steps li { padding: 4px 0; border-bottom: 3px solid transparent; } #steps li[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--go); } #steps li.done::before, .good::before { content: "✓ "; color: var(--good); font-weight: 700; }
+.screen { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 34px 40px; font-size: 1.08rem; } .screen::after { content: ""; display: block; clear: both; }
+.screen h2 { font-size: 1.85rem; line-height: 1.2; margin: 0 0 16px; } .screen h2:focus { outline: none; } .screen ol, .screen ul { padding-left: 26px; } .screen li { margin: 10px 0; }
+.go { margin-top: 26px; clear: both; } .go .big { font-size: 1.25rem; padding: 15px 32px; text-decoration: none; } .go .hint { margin-left: 14px; }
+.other { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); } .other button { margin: 6px 10px 0 0; } .other p { margin: 0 0 6px; } .other:not(:has(:not(button[hidden]))) { display: none; }
+.pic { float: right; width: 260px; margin: 0 0 14px 28px; } .pic svg { width: 100%; height: auto; display: block; } .file { font-weight: 600; overflow-wrap: anywhere; } .screen .notice { margin: 18px 0; }
+.hands { display: flex; align-items: center; gap: 20px; margin: 24px 0 6px; padding: 16px 22px; border-radius: 12px; background: #ffd84a; border: 3px solid var(--ink); } .hands svg { width: 60px; flex: none; } .hands b { display: block; font-size: 1.45rem; line-height: 1.25; }
+.window { max-width: 430px; margin: 18px 0; padding: 14px 18px; border: 1px solid #b9b1a5; border-radius: 12px; box-shadow: 0 6px 22px #0003; font-size: .95rem; } .window .line { background: #dbe7f8; border-radius: 6px; padding: 9px 12px; margin: 12px 0 46px; font-weight: 600; } .window .ends { display: flex; justify-content: flex-end; gap: 10px; } .window .ends span { border-radius: 16px; border: 1px solid #b9b1a5; padding: 5px 18px; } .window .ends span:first-child { background: #2a5db0; border-color: #2a5db0; color: #fff; }
+.screen progress { height: 26px; margin: 14px 0 6px; } #left { font-size: 1.2rem; min-height: 1.5em; margin: 6px 0; } #leash { margin: 16px 4px; color: var(--soft); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+@media (max-width: 720px) { .pic { float: none; margin: 0 auto 16px; } .screen { padding: 22px 18px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- the frame from the front: picture on top, round button at the bottom left, socket for the cable in the lower edge -->
+  <symbol id="frame" viewBox="0 0 260 250">
+    <rect x="22" y="6" width="216" height="196" rx="13" fill="#efe3d0" stroke="#24211d" stroke-width="3"/><rect x="42" y="24" width="176" height="118" fill="#fff" stroke="#24211d" stroke-width="3"/>
+    <path d="M44 126l44-46 32 30 26-22 70 52H44z" fill="#a33c2f"/><circle cx="184" cy="54" r="13" fill="#e0b43c"/><circle cx="66" cy="172" r="17" fill="#fff" stroke="#24211d" stroke-width="3"/>
+  </symbol>
+  <symbol id="cable" viewBox="0 0 260 250"><rect x="86" y="205" width="24" height="26" rx="3" fill="#24211d"/><path d="M98 230v20" stroke="#24211d" stroke-width="8"/></symbol>
+  <!-- where to press -->
+  <symbol id="press" viewBox="0 0 260 250"><circle cx="66" cy="172" r="25" fill="none" stroke="#a33c2f" stroke-width="6"/><path d="M196 172h-88m0 0l17-13m-17 13l17 13" fill="none" stroke="#a33c2f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="hand" viewBox="0 0 60 60"><path d="M10 40l12-12 10 10-12 12c-6 5-15-4-10-10zM24 26l-7-7M34 36l7 7M32 20l12-12c6-5 14 4 9 10L41 30z" fill="none" stroke="#24211d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+<header><h1>Shoebox installer</h1><ol id="steps" aria-label="Steps"></ol></header>
+
+<main>
+<noscript><p class="notice bad">Please open this page in Google Chrome or Microsoft Edge, with JavaScript switched on.</p></noscript>
+
+<!-- Every screen has one heading, one thing to do, and at most one coloured button: the recommended next step. data-say is what install.js gets when a button is clicked. Buttons that are called
+     like a job of installer.js (install, update, restore, rescue, clearReceipt) are only shown if installer.js says that this job is possible on the frame; the rescue takes the place of restore, it does the
+     same for a frame that does nothing. data-fill: the gaps for its texts. -->
+<section id="welcome" class="screen" hidden>
+  <h2>Shoebox for your PICPAK frame</h2>
+  <p>Shoebox is free software for the PICPAK photo frame. With it you put your photos on the frame from a computer, over the cable: no phone, no app, no account, no internet.</p>
+  <p>This page takes you there step by step, and waits for you at every step. First of all it saves a copy of the software that is on your frame now. With this copy you can always go back.</p>
+  <h3>What you need</h3>
+  <ul>
+    <li><b>This computer,</b> with Windows 10 or later, and Google Chrome or Microsoft Edge. <span class="good">This browser is right.</span></li>
+    <li><b>The frame, charged.</b> If nobody has used it for a while, charge it for two hours first.</li>
+    <li><b>A USB cable that carries data.</b> Some cables can only charge. You will soon see whether yours is right.</li>
+    <li><b>Half an hour,</b> and a second place for the copy, for example a USB stick.</li>
+  </ul>
+  <div class="go"><button data-say="held" class="primary big">Put Shoebox on my frame</button></div>
+  <div class="other">
+    <p>Is Shoebox on your frame already? <button data-say="press-once">Update it, or go back to the original software</button></p>
+    <p>Does your frame do nothing any more? <button data-say="nothing">Repair it</button></p>
+  </div>
+</section>
+
+<section id="nothing" class="screen" hidden>
+  <h2>Your frame does nothing any more?</h2>
+  <p>Nearly always only its battery is empty. So please try this first:</p>
+  <ol>
+    <li><b>Charge the frame</b> for two hours, with a cable that has charged it before.</li>
+    <li><b>Press its round button once,</b> and look at its screen for one minute.</li>
+  </ol>
+  <p>If nothing changes there, this page finds out what is wrong. Nearly everything can be repaired. For that you need your copy of the original software, the file that begins with <span class="file">picpak-original</span>.</p>
+  <div class="go"><button data-say="go" class="primary big">I have done that, and it still does nothing</button></div>
+  <div class="other"><button data-say="over">It works again</button></div>
+</section>
+
+<section id="waits" class="screen" hidden>
+  <h2>Go on where it stopped?</h2>
+  <p>The last time, this page was closed while a frame was waiting for it. Perhaps that frame is waiting still, and that empties its battery.</p>
+  <p><b>Plug the frame into this computer,</b> or leave it plugged in. This page asks the frame how far it got, and goes on from there.</p>
+  <div class="go"><button data-say="go" class="primary big">Go on where it stopped</button></div>
+  <div class="other"><button data-say="over">Begin from the start</button></div>
+</section>
+
+<section id="browser" class="screen" hidden>
+  <h2>Please open this page in Chrome or Edge</h2>
+  <p>This browser cannot talk to a frame. Nothing is wrong with your frame, and nothing has happened to it.</p>
+  <p id="from-disk">Look for the file <b>install.html</b> again, for example in your folder Downloads. Click on it with the <b>right</b> mouse button, choose <b>Open with</b>, then <b>Google Chrome</b> or <b>Microsoft Edge</b>.</p>
+  <p id="from-web">Open <b>Google Chrome</b> or <b>Microsoft Edge</b> on a computer, and go to the address of this page there.</p>
+  <p class="hint">It does not work on a phone or a tablet: the frame has to be plugged into a computer.</p>
+</section>
+
+<!-- the way to the frame -->
+<section id="held" class="screen" hidden>
+  <h2>Connect your frame</h2>
+  <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="The round button is at the bottom left of the frame, the socket for the cable in its lower edge."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
+  <p>The frame sleeps nearly all the time. In this way it wakes up, and then it waits for this page:</p>
+  <ol>
+    <li><b>Pull the cable out</b> of the frame, if it is plugged in. Is the picture on it just changing? Then wait until it stands still.</li>
+    <li><b>Press the round button on the frame, and keep it pressed.</b></li>
+    <li><b>Plug the cable in</b> right away, while you go on pressing: into the frame, and straight into the computer, not into a hub or a screen.</li>
+    <li><b>Count to three,</b> and let the button go.</li>
+    <li>Click <b>Find my frame</b>.</li>
+  </ol>
+  <div class="go"><button data-say="find" class="primary big">Find my frame</button></div>
+  <p class="hint">Only one frame at a time, please.</p>
+</section>
+
+<section id="press-once" class="screen" hidden>
+  <h2>Connect your frame</h2>
+  <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="The round button is at the bottom left of the frame, the socket for the cable in its lower edge."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
+  <ol>
+    <li><b>Plug the frame into this computer</b> with the USB cable. Straight into the computer, not into a hub, a screen or a keyboard.</li>
+    <li><b>Press the round button on the frame once.</b> The frame sleeps nearly all the time, and only its button wakes it up.</li>
+    <li>Click <b>Find my frame</b>.</li>
+  </ol>
+  <div class="go"><button data-say="find" class="primary big">Find my frame</button></div>
+  <p class="hint">Only one frame at a time, please. If the photo page picpak.html is open, close it first.</p>
+</section>
+
+<section id="again" class="screen" hidden>
+  <h2 data-fill="title"></h2>
+  <p data-fill="what"></p>
+  <p class="good" data-fill="safe"></p>
+  <p>As soon as this page sees the frame, it goes on by itself.</p>
+  <progress aria-label="Waiting for the frame"></progress>
+  <p><b>Nothing happens after ten seconds?</b> Then press the round button on the frame once.</p>
+  <div class="other">Still nothing? <button data-say="find">Find my frame</button></div>
+</section>
+
+<section id="pick" class="screen" hidden>
+  <h2>Choose the frame in the small window</h2>
+  <p>Your browser has just opened a small window near the top of this page. It looks like this:</p>
+  <div class="window" role="img" aria-label="A small window with one line, USB JTAG/serial debug unit, and the buttons Connect and Cancel"><div>… wants to connect to a serial port</div><div class="line">USB JTAG/serial debug unit (COM3)</div><div class="ends"><span>Connect</span><span>Cancel</span></div></div>
+  <ol><li>Click on the line <b>USB JTAG/serial debug unit</b>.</li><li>Then click <b>Connect</b> in that window.</li></ol>
+  <p class="notice"><span><b>Is there no such line?</b> Leave the window open and press the button on the frame once. The line comes after two or three seconds, but it may go away again soon: click on it right then.</span></p>
+  <p class="hint">Two such lines are two frames. Then click Cancel, and unplug the one that you do not mean.</p>
+</section>
+
+<section id="none" class="screen" hidden>
+  <h2>No frame was chosen</h2>
+  <p>Nothing has happened to your frame. Was the list empty? One of these things nearly always helps. Try them one after the other:</p>
+  <ol>
+    <li><b>Press the button on the frame</b> while the list is open, and wait three seconds.</li>
+    <li><b>Take another cable.</b> Many USB cables can only charge.</li>
+    <li><b>Take another USB socket</b> of this computer.</li>
+    <li><b>Charge the frame</b> for two hours. An empty one does not wake up.</li>
+  </ol>
+  <div class="go"><button data-say="find" class="primary big">Find my frame</button></div>
+</section>
+
+<section id="two" class="screen" hidden>
+  <h2>There are two frames</h2>
+  <p>This page sees more than one frame, and cannot tell which one you mean. Nothing has happened to any of them.</p>
+  <p><b>Unplug the others,</b> so that only the one that you want to work on is plugged in.</p>
+  <div class="go"><button data-say="go" class="primary big">Only one is plugged in now</button></div>
+</section>
+
+<section id="looking" class="screen" hidden>
+  <h2>Looking at your frame…</h2>
+  <p>This can take half a minute. Leave the frame plugged in, and do not press its button now.</p>
+  <progress aria-label="Working"></progress>
+  <p id="drawing" role="status"></p>
+</section>
+
+<section id="still" class="screen" hidden>
+  <h2>Please look at the frame: is its picture still changing?</h2>
+  <p>Your frame does not answer. With the original software that is normal: it cannot talk to a computer. So this page needs your eyes.</p>
+  <p>After a press of the button the picture flickers and changes for about 20 seconds. <b>Wait until nothing moves any more.</b> It is not good for the screen to be interrupted in the middle of a picture.</p>
+  <div class="go"><button data-say="go" class="primary big">The picture stands still</button></div>
+</section>
+
+<section id="hold" class="screen" hidden>
+  <h2>Plug the frame in again, with its button held down</h2>
+  <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="Hold the round button at the bottom left of the frame down while you plug the cable in."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
+  <p>In this way the frame wakes up and waits for this page:</p>
+  <ol>
+    <li><b>Pull the cable</b> out of the frame.</li>
+    <li><b>Press the button on the frame, and keep it pressed.</b></li>
+    <li><b>Plug the cable in</b> right away, while you go on pressing.</li>
+    <li><b>Count to three,</b> and let the button go.</li>
+  </ol>
+  <p>This page notices it and goes on by itself.</p>
+  <progress aria-label="Waiting for the frame"></progress>
+  <div class="other">Has nothing happened after ten seconds? <button data-say="find">Find my frame</button></div>
+</section>
+
+<section id="once" class="screen" hidden>
+  <h2>Now press the button on the frame once</h2>
+  <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="The round button is at the bottom left of the frame."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
+  <p>Leave the frame plugged in, press its button <b>once</b>, and let it go at once.</p>
+  <p>This page notices it and goes on by itself.</p>
+  <progress aria-label="Waiting for the frame"></progress>
+  <div class="other">Has nothing happened after ten seconds? <button data-say="find">Find my frame</button></div>
+</section>
+
+<!-- what is on this frame -->
+<section id="original" class="screen" hidden>
+  <h2>Your frame has its original software</h2>
+  <p class="good">Good. That is how it should be before Shoebox comes on it.</p>
+  <p>Now comes the most important step: this page saves a copy of everything that is on the frame.</p>
+  <div class="go"><button data-say="install" class="primary big">Go on</button></div>
+  <div class="other"><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
+</section>
+
+<section id="begun" class="screen" hidden>
+  <h2>Shoebox was begun on this frame, but not finished</h2>
+  <p class="good">Nothing is lost: the original software is still on the frame.</p>
+  <p>To go on, this page needs the copy that you saved before: the file <span class="file" data-fill="file"></span></p>
+  <div class="go"><button data-say="install" class="primary big">Go on where it stopped</button></div>
+  <div class="other"><button data-say="restore">Undo what was begun…</button><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
+</section>
+
+<section id="gave-up" class="screen" hidden>
+  <h2>Your frame went back to its original software</h2>
+  <p class="good">Nothing is lost: the original software is still on the frame.</p>
+  <p>Shoebox was put on this frame, but after its first start it did not report that all is well. So the frame went back by itself: that is what the reserve is for. Most often the frame was only unplugged too early.</p>
+  <div class="go"><button data-say="install" class="primary big">Try once more</button></div>
+  <div class="other"><button data-say="done">Leave the frame as it is</button> <button data-say="restore">Undo everything…</button><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
+</section>
+
+<section id="twice" class="screen" hidden>
+  <h2>Shoebox does not start properly on your frame</h2>
+  <p class="good">Nothing is lost: the original software is still on the frame, and the frame has gone back to it again.</p>
+  <p>This was not the first time, so trying it again does not help. Leave the frame as it is. Perhaps a later version of Shoebox suits it.</p>
+  <div class="go"><button data-say="done" class="primary big">Leave the frame as it is</button></div>
+  <div class="other"><button data-say="restore">Undo everything…</button><button data-say="rescue">It does nothing any more: bring the original software back…</button> <button data-say="install">Try once more</button></div>
+</section>
+
+<section id="torn" class="screen" hidden>
+  <h2>Something small has to be tidied up first</h2>
+  <p class="good">Nothing is lost: the original software is still on the frame.</p>
+  <p>An earlier installation was cut off in its very first moment, or going back in its very last. It has left half a note on the frame. This page removes that note, and nothing else. After that you can begin anew.</p>
+  <div class="go"><button data-say="clearReceipt" class="primary big">Remove the note</button></div>
+  <div class="other"><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
+</section>
+
+<section id="no-note" class="screen" hidden>
+  <h2>The note on this frame is damaged</h2>
+  <p>When Shoebox comes on a frame, this page leaves a note there: which copy of the original software belongs to it. On your frame this note cannot be read any more.</p>
+  <p>With your copy this page can put everything back as it was before Shoebox. After that you can begin anew.</p>
+  <div class="go"><button data-say="restore" class="primary big">Put everything back from my copy</button><button data-say="rescue" class="primary big">Put everything back from my copy</button></div>
+  <div class="other"><button data-say="done">Leave the frame as it is</button></div>
+</section>
+
+<section id="older" class="screen" hidden>
+  <h2>There is a newer Shoebox for your frame</h2>
+  <p>On your frame is version <b data-fill="has"></b>. This page brings version <b data-fill="brings"></b>. Your photos and settings stay on the frame.</p>
+  <div class="go"><button data-say="update" class="primary big">Update Shoebox</button></div>
+  <div class="other"><button data-say="restore">Bring the original software back…</button></div>
+</section>
+
+<section id="newest" class="screen" hidden>
+  <h2>Shoebox is on your frame, and up to date</h2>
+  <p class="good">Version <b data-fill="has"></b>. There is nothing to do here.</p>
+  <p>To put photos on the frame, use the photo page <b>picpak.html</b>.</p>
+  <div class="go"><button data-say="done" class="primary big">Finish</button></div>
+  <div class="other"><p data-fill="gift"></p><button data-say="update">Install Shoebox again…</button> <button data-say="restore">Bring the original software back…</button></div>
+</section>
+
+<section id="newer" class="screen" hidden>
+  <h2>Your frame has a newer Shoebox than this page</h2>
+  <p>On your frame is version <b data-fill="has"></b>. This page brings only version <b data-fill="brings"></b>, so there is nothing to update. If you need this page for something else, get the newest one first, from where you got this one.</p>
+  <div class="go"><button data-say="done" class="primary big">Finish</button></div>
+  <div class="other"><button data-say="restore">Bring the original software back…</button></div>
+</section>
+
+<section id="unwell" class="screen" hidden>
+  <h2>Shoebox is on your frame, but it cannot be updated now</h2>
+  <p data-fill="why"></p>
+  <p data-fill="what"></p>
+  <div class="go"><button data-say="done" class="primary big">Let the frame start</button></div>
+  <div class="other"><button data-say="restore">Bring the original software back…</button></div>
+</section>
+
+<section id="starts" class="screen" hidden>
+  <h2>Please look at the frame: does it do anything?</h2>
+  <p>This page has just started your frame, but the frame does not say anything. Press the round button on it once, and wait for ten seconds.</p>
+  <div class="go"><button data-say="yes" class="primary big">Yes, its picture changes</button></div>
+  <div class="other"><button data-say="no">No, nothing happens at all</button></div>
+</section>
+
+<section id="no-start" class="screen" hidden>
+  <h2>Shoebox does not start on your frame</h2>
+  <p>That can be repaired: this page brings the original software back from your copy. After that you can put Shoebox on the frame anew.</p>
+  <div class="go"><button data-say="restore" class="primary big">Bring the original software back</button><button data-say="rescue" class="primary big">Bring the original software back</button></div>
+  <div class="other"><button data-say="start">Start the frame once more</button></div>
+</section>
+
+<section id="going-back" class="screen" hidden>
+  <h2>Your frame was on its way back to the original software</h2>
+  <p class="good">Nothing is lost for good: everything is in your copy.</p>
+  <p>That was begun, but it is not finished. To go on, this page needs your copy again: the file <span class="file" data-fill="file"></span></p>
+  <div class="go"><button data-say="restore" class="primary big">Go on where it stopped</button><button data-say="rescue" class="primary big">Go on where it stopped</button></div>
+</section>
+
+<section id="dead" class="screen" hidden>
+  <h2>Nothing starts on this frame any more</h2>
+  <p>That can be repaired. The part of the frame that talks to this page cannot break, and in your copy is everything that the frame needs.</p>
+  <p>This page writes the original software back, all of it. If anything interrupts that, it can be repeated as often as necessary: a frame that does not start cannot lose anything by it.</p>
+  <div class="go"><button data-say="rescue" class="primary big">Repair the frame</button><span class="hint">takes about 4 minutes</span></div>
+</section>
+
+<section id="unknown" class="screen" hidden>
+  <h2>This page does not know the software on this frame</h2>
+  <p>It is neither the original software nor Shoebox, or something about it does not fit together. Nothing was changed. If the frame works, it is best to leave it alone.</p>
+  <div class="go"><button data-say="done" class="primary big">Leave the frame as it is</button></div>
+  <div class="other"><button data-say="restore">It does not work: bring the original software back…</button><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
+</section>
+
+<!-- the copy -->
+<section id="why" class="screen" hidden>
+  <h2>First, a copy of the original software</h2>
+  <p>This page reads everything that is on the frame, and puts it into one file. Please remember four things about this file:</p>
+  <ul>
+    <li><b>It is the only way back.</b> Without it nobody can ever bring the original software back to this frame, not even we.</li>
+    <li><b>It belongs to this one frame.</b> If you have several frames, each of them needs its own file.</li>
+    <li><b>It is private.</b> It holds what was on the frame: its pictures, its settings, and the password of your Wi-Fi if the frame knew it.</li>
+    <li><b>It belongs in two places:</b> on this computer, and on a USB stick or in your cloud folder. The next steps help you with that.</li>
+  </ul>
+  <div class="go"><button data-say="read" class="primary big">Read the frame</button><span class="hint">takes about 3 minutes</span></div>
+</section>
+
+<section id="save" class="screen" hidden>
+  <h2>Save the copy on this computer</h2>
+  <p class="notice bad" role="alert" data-fill="note"></p>
+  <p>Everything on the frame has been read. Now click the button, choose a folder that you will find again, for example <b>Documents</b>, and click <b>Save</b> there.</p>
+  <p>Please leave the name of the file as it is.</p>
+  <div class="go"><button data-say="save" class="primary big">Save the copy…</button></div>
+</section>
+
+<section id="check" class="screen" hidden>
+  <h2>Now show this page the saved file</h2>
+  <p class="notice bad" role="alert" data-fill="note"></p>
+  <p>Your browser has put the copy into your folder <b>Downloads</b>. Its name is <span class="file" data-fill="file"></span></p>
+  <p>This page has to open it once, to be sure that all of it has been saved.</p>
+  <div class="go"><button data-say="choose" class="primary big">Choose this file…</button></div>
+  <div class="other">Is it not there? <button data-say="save">Save it again</button></div>
+</section>
+
+<section id="second" class="screen" hidden>
+  <h2>Now a second copy, in another place</h2>
+  <p class="notice bad" role="alert" data-fill="note"></p>
+  <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
+  <p>But computers break. So plug in a <b>USB stick</b>, or choose a folder of your cloud (OneDrive, Google Drive, Dropbox), and save the file there, too.</p>
+  <p class="hint">Does your computer have only one USB socket? Then you may unplug the frame for this. Plug it in again afterwards.</p>
+  <div class="go"><button data-say="save" class="primary big">Save the second copy…</button></div>
+  <div class="other"><button data-say="done">I have put it in a second place myself</button></div>
+</section>
+
+<section id="second-self" class="screen" hidden>
+  <h2>Now a second copy, in another place</h2>
+  <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
+  <p>But computers break. So please copy the file to a second place yourself:</p>
+  <ol>
+    <li>Plug in a <b>USB stick</b>.</li>
+    <li>Open your folder <b>Downloads</b>, and click with the <b>right</b> mouse button on <span class="file" data-fill="file"></span></li>
+    <li>Choose <b>Send to</b>, and then the USB stick.</li>
+  </ol>
+  <div class="go"><button data-say="done" class="primary big">I have done that</button></div>
+</section>
+
+<section id="need-copy" class="screen" hidden>
+  <h2 data-fill="title"></h2>
+  <p data-fill="why"></p>
+  <p>The right file is called <span class="file" data-fill="file"></span></p>
+  <p class="hint">Look where you saved it: on this computer, on a USB stick, in your cloud folder.</p>
+  <div class="go"><button data-say="choose" class="primary big">Choose my copy…</button></div>
+  <div class="other"><button data-say="lost">I cannot find that file</button></div>
+</section>
+
+<section id="no-copy" class="screen" hidden>
+  <h2>Without your copy this page changes nothing</h2>
+  <p data-fill="why"></p>
+  <p class="good" data-fill="safe"></p>
+  <p>Perhaps the file turns up one day. Its name begins with <span class="file" data-fill="start"></span>. Type that into the search box of Windows, and look on your USB sticks and in your cloud folder, too. Then open this page again.</p>
+  <div class="go"><button data-say="done" class="primary big">Leave the frame as it is</button></div>
+  <div class="other"><button data-say="choose">I have found it: choose my copy…</button></div>
+</section>
+
+<section id="vouch" class="screen" hidden>
+  <h2>Is this the copy from before Shoebox?</h2>
+  <p data-fill="whose"></p>
+  <p>If you have several copies of this frame, take the one that you saved right before Shoebox came on it for the first time.</p>
+  <div class="go"><button data-say="go" class="primary big">Yes, use this copy</button></div>
+  <div class="other"><button data-say="no">No, choose another file…</button></div>
+</section>
+
+<!-- the questions before something is changed -->
+<section id="sure" class="screen" hidden>
+  <h2>Install Shoebox now?</h2>
+  <ul>
+    <li>The pictures that the frame shows now go away, and its phone app no longer works with it.</li>
+    <li>The original software stays on the frame for now, as a reserve. If Shoebox does not start properly, the frame goes back to it by itself.</li>
+    <li>It takes about one minute. Leave the frame plugged in until this page says that it is done.</li>
+  </ul>
+  <div class="go"><button data-say="go" class="primary big">Install Shoebox</button></div>
+</section>
+
+<section id="unknown-start" class="screen" hidden>
+  <h2>This frame is a little different from the ones we know</h2>
+  <p>The small program that starts everything on your frame is one that this page has not met before. It is not changed, but nobody has tried yet whether it goes back to the software that is on the frame now by itself if the new one does not start.</p>
+  <div class="go"><button data-say="done" class="primary big">Stop here</button><span class="hint">recommended: the frame stays as it is</span></div>
+  <div class="other"><button data-say="go">Go on all the same</button></div>
+</section>
+
+<section id="sure-back" class="screen" hidden>
+  <h2>Bring the original software back now?</h2>
+  <p class="good">This is the right copy, and it is complete.</p>
+  <ul>
+    <li>Everything that is on the frame now is replaced, also its photos.</li>
+    <li>Then the frame is again exactly as it was when the copy was made.</li>
+    <li>It takes about 4 minutes.</li>
+  </ul>
+  <div class="go"><button data-say="go" class="primary big">Bring the original software back</button></div>
+</section>
+
+<!-- at work -->
+<section id="work" class="screen" hidden>
+  <h2 data-fill="title"></h2>
+  <p data-fill="about"></p>
+  <progress id="bar" max="1" value="0" aria-label="Progress"></progress>
+  <p id="left" role="status"></p>
+  <div class="hands"><svg viewBox="0 0 60 60" aria-hidden="true"><use href="#hand"/></svg><div><b>Do not unplug the frame.</b> Leave this window open, and the computer switched on, with its lid open.</div></div>
+</section>
+
+<!-- the end -->
+<section id="installed" class="screen" hidden>
+  <h2>Shoebox is on your frame</h2>
+  <p class="good">The frame has just said so itself: Shoebox <b data-fill="has"></b> is running, and everything is in order.</p>
+  <p>Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.</p>
+  <div class="go"><button data-say="go" class="primary big">Go on</button></div>
+</section>
+
+<section id="gift" class="screen" hidden>
+  <h2>Is this frame for someone else?</h2>
+  <p>If you are giving it away, one more step makes later updates easier for the new owner. If you keep it, you can skip this.</p>
+  <ul>
+    <li><b>As it is now,</b> the first update needs this page and your copy, because the original software is still on the frame as a reserve.</li>
+    <li><b>After this step</b> updates need only the photo page and one click.</li>
+    <li><b>But then</b> the original software is no longer on the frame itself. It is only in your copy. So this page asks for your copy first, and checks it once more.</li>
+  </ul>
+  <div class="go"><button data-say="done" class="primary big">Skip this, I keep the frame</button></div>
+  <div class="other"><p>You can also do it another day, with this page.</p><button data-say="update">It is for someone else: do this step now</button></div>
+</section>
+
+<section id="ready" class="screen" hidden>
+  <h2 data-fill="title"></h2>
+  <p class="good" data-fill="good"></p>
+  <p class="notice bad" data-fill="bad"></p>
+  <h3>What comes next?</h3>
+  <ol>
+    <li><b>Put photos on the frame,</b> with the photo page <b>picpak.html</b>. You got it from the same place as this page. Put both into the same folder.</li>
+    <li><b data-fill="copy"></b> <span data-fill="keep"></span></li>
+    <li><b>Keep this page, too.</b> You need it to bring the original software back one day.</li>
+  </ol>
+  <div class="go"><a href="picpak.html" class="button primary big">Open the photo page</a></div>
+  <div class="other"><button data-say="over">Connect another frame</button></div>
+</section>
+
+<section id="restored" class="screen" hidden>
+  <h2>The original software is back</h2>
+  <p class="good">This page has compared the whole memory of the frame with your copy. It is the same, byte for byte.</p>
+  <p><b>Now unplug the frame, and press its button once.</b> After some seconds the picture changes. Only you can see that: the original software does not talk to this page.</p>
+  <p>Please keep the copy. You need it again if you ever put Shoebox on the frame once more.</p>
+  <p class="hint">Nothing changes on the frame? Then charge it for two hours, and press its button again.</p>
+  <div class="go"><button data-say="done" class="primary big">Finish</button></div>
+</section>
+
+<section id="bye" class="screen" hidden>
+  <h2 data-fill="title"></h2>
+  <p data-fill="about"></p>
+  <p>You can unplug the frame and close this page.</p>
+  <div class="other"><button data-say="over">Begin again, or connect another frame</button></div>
+</section>
+
+<!-- everything that can go wrong: the texts are in install.js -->
+<section id="trouble" class="screen" hidden>
+  <h2 data-fill="title"></h2>
+  <p data-fill="what"></p>
+  <p class="good" data-fill="safe"></p>
+  <p data-fill="next"></p>
+  <p data-fill="then"></p>
+  <div class="go"><button data-say="go" class="primary big" data-fill="button"></button></div>
+  <div class="other"><button data-say="more" data-fill="more"></button> <button data-say="over">Begin again from the start</button></div>
+  <details class="other"><summary>For somebody who helps you</summary><pre data-fill="log"></pre></details>
+</section>
+
+<div id="leash" hidden><span>The frame is waiting for this page.</span><button id="stop">Stop here, and let the frame start again</button></div>
+</main>
+
+<footer>
+  <p>Shoebox is not made by PICPAK, and has nothing to do with that company. It is free, and comes without any warranty. This page works on your computer only: it has no connection to the internet.</p>
+  <details><summary>About this page, licences</summary>
+    <p id="about"></p>
+    <p>The part of the frame software that draws on the screen comes from the open-picpak project and is under the Mozilla Public License 2.0. Its exact source text is in this page: <button data-save="src-epd-c" data-name="epd.c">Save epd.c</button> <button data-save="src-epd-h" data-name="epd.h">Save epd.h</button></p>
+    <pre id="licences"></pre></details>
+</footer>
+<input id="file" type="file" accept=".bin" hidden>
+%DATA%
+<script>%SCRIPT%</script>
+</body>
+</html>

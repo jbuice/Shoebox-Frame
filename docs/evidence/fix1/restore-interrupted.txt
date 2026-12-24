@@ -1,6 +1,6 @@
 # 2026-12-23T01:48:49Z commit efb5e37: going back from version 1.0's layout, interrupted on purpose, then completed
 $ ppflash.mjs restore-stock BACKUP --cut 0x400000:0.5
-MAC checked: AA:BB:CC:DD:EE:FF · ours · v1
+MAC checked: 90:64:9B:xx:xx:xx · ours · v1
   0 %  16.2 s
   4 %  27.5 s
   6 %  37.6 s
@@ -70,7 +70,7 @@ USB and loader reachable: {"kind":"ours","layout":"v1","records":[{"sector":0,"s
 exit 0
 
 $ ppflash.mjs restore-stock BACKUP --stay   (the same command again, to the end)
-MAC checked: AA:BB:CC:DD:EE:FF · ours · v1
+MAC checked: 90:64:9B:xx:xx:xx · ours · v1
   4 %  12.9 s
   6 %  23.0 s
   9 %  33.2 s
@@ -93,7 +93,7 @@ MAC checked: AA:BB:CC:DD:EE:FF · ours · v1
 restore-stock done, 322.4 s
 exit 0
 $ ppflash.mjs compare BACKUP --stay
-MAC checked: AA:BB:CC:DD:EE:FF · stock · stock
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
 IDENTICAL, all 16 MiB 56.8 s
 compare done, 56.8 s
 exit 0

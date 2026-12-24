@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { crc32 } from 'node:zlib';
 import { bridge } from '../../../tools/serialport.mjs';
 const { chromium } = createRequire((process.env.PLAYWRIGHT_DIR || os.homedir() + '/esp/pw') + '/x.js')('playwright');
@@ -15,14 +15,20 @@ const t0 = Date.now();
 export const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(6), ...a);
 export const check = (ok, what) => { log(ok ? 'ok  ' : 'FAIL', what); if (!ok) throw new Error(what); };
 
-export async function openPage(init, opts = {}) {
-  const browser = await chromium.launch({ env: { ...process.env, ...LIBS } }), context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...opts }), page = await context.newPage();
-  const requests = [], errors = [];
+/** The browser did not do its part, or ran out of memory: that says nothing about the page, good or bad. */
+export class Infrastructure extends Error {}
+/** file: which of the two pages. $PAGE takes any other file in its place: tests/on_old_code.sh runs some of the tests on the pages that were reviewed before. edit(html): the page with something else in its data. inside: a browser that is open already; the page gets a memory of its own in it. `broken`: what the browser died of. */
+export async function openPage(init, { file = 'picpak.html', edit, inside, ...opts } = {}) {
+  const browser = inside ?? await chromium.launch({ env: { ...process.env, ...LIBS } }).catch(e => { throw new Infrastructure('the browser does not start: ' + e.message.split('\n')[0]); });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...opts }), page = await context.newPage();
+  const requests = [], errors = [], o = { browser, page, requests, errors, broken: '' };
+  page.on('crash', () => { o.broken = 'the page crashed'; }); browser.on('disconnected', () => { o.broken ||= 'the browser ended'; });
   page.on('request', r => { if (!/^(data|blob):/.test(r.url())) requests.push(r.url()); });
   page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error' || process.env.VERBOSE) { log('console', m.type(), m.text().slice(0, 300)); if (m.type() === 'error') errors.push(m.text()); } });
   if (init) await init(page);
-  await page.goto('file://' + (process.env.PAGE || at('../../picpak.html'))); await page.waitForSelector('body[data-ready]');
-  return { browser, page, requests, errors };
+  let path = process.env.PAGE || at('../../' + file); if (edit) { const dir = mkdtempSync(os.tmpdir() + '/picpak-page.'); browser.on('disconnected', () => rmSync(dir, { recursive: true, force: true })); writeFileSync(dir + '/picpak.html', edit(readFileSync(path, 'utf8'))); path = dir + '/picpak.html'; }
+  await page.goto('file://' + path); await page.waitForSelector('body[data-ready]');
+  return o;
 }
 
 /** navigator.serial backed by the real unit (tools/bridge.py). */

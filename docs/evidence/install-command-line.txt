@@ -1,4 +1,4 @@
-MAC checked: AA:BB:CC:DD:EE:FF
+MAC checked: 90:64:9B:xx:xx:xx
 esptool v5.7.0
 Serial port /dev/ttyACM0:
 Connecting...
@@ -7,7 +7,7 @@ Chip type:          ESP32-C3 (QFN32) (revision v0.4)
 Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
 Crystal frequency:  40MHz
 USB mode:           USB-Serial/JTAG
-MAC:                AA:BB:CC:DD:EE:FF
+MAC:                90:64:9b:xx:xx:xx
 Changing baud rate to 921600...
 Changed.
 Enabling default SPI flash mode...
@@ -30,7 +30,7 @@ Wrote 16384 bytes at 0x0004c000 in 0.3 seconds (458.6 kbit/s).
 Verifying written data...
 Hash of data verified.
 Staying in bootloader.
-MAC checked: AA:BB:CC:DD:EE:FF
+MAC checked: 90:64:9B:xx:xx:xx
 esptool v5.7.0
 Serial port /dev/ttyACM0:
 Connecting...
@@ -39,7 +39,7 @@ Chip type:          ESP32-C3 (QFN32) (revision v0.4)
 Features:           Wi-Fi, BT 5 (LE), Single Core, 160MHz
 Crystal frequency:  40MHz
 USB mode:           USB-Serial/JTAG
-MAC:                AA:BB:CC:DD:EE:FF
+MAC:                90:64:9b:xx:xx:xx
 Changing baud rate to 921600...
 Changed.
 Enabling default SPI flash mode...
