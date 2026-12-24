@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { basename, join } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { at, check, log, openPage } from '../common.mjs';
 import { SimFrame, installed, plugIn } from '../../helpers/frame.mjs';
 import { SLOTS, SLOT_SIZE, buildOf, outcome, program, stockImage } from '../../helpers/sim.mjs';
@@ -51,24 +52,26 @@ export function withShoebox(copy, { mac = A, photos = 3, ...more } = {}) {
   const f = installed(mac, copy, photos, more), u = new Unit(mac, f.flash.b); u.app.photos = f.app.photos; u.app.id = f.app.id; u.app.finish(); return u;
 }
 
-/** The page as it is built, with a small made-up Shoebox in it. fw: its version; with "dead" in its name it does not work. */
-const built = join(mkdtempSync(join(os.tmpdir(), 'picpak-page-')), ''); process.on('exit', () => rmSync(built, { recursive: true, force: true }));
-export function pageWith({ fw = '1.4.0', size = 40000, fill = 9 } = {}) {
-  const file = join(built, `install_${fw.replace(/\W/g, '_')}_${size}.html`); if (existsSync(file)) return file;
+/** The page as it is built, with a small made-up Shoebox in it. fw: its version; with "dead" in its name it does not work. The start program of the simulated frames takes the place of the one that the page
+ *  knows; strange: it does not, so the page has never met it. */
+const built = mkdtempSync(join(os.tmpdir(), 'picpak-page-')), REAL = 'f2d1da4ca3351d4ffb64afa8b04a263da30f67a81f0f5826bccbef03699a4c48'; process.on('exit', () => rmSync(built, { recursive: true, force: true }));
+export function pageWith({ fw = '1.4.0', size = 40000, strange = false } = {}) {
+  const file = join(built, `install_${fw.replace(/\W/g, '_')}${strange ? '_strange' : ''}.html`); if (existsSync(file)) return file;
   if (!existsSync(join(built, 'install.html'))) execFileSync(process.execPath, [at('../../build.mjs'), built, 'install']);
-  if (fw === 'real') return join(built, 'install.html');
-  const app = program('picpak_family', fw, size, fill), manifest = { version: fw.replace(/ .*/, ''), app: { file: 'picpak_family.bin', sha256: sha(app), size: app.length, build: app.subarray(176, 208).toString('hex').slice(0, 9) } };
-  const put = (html, id, s) => html.replace(new RegExp(`(<script type="text/plain" id="${id}">)[^<]*`), (_, a) => a + s); writeFileSync(file, put(put(readFileSync(join(built, 'install.html'), 'utf8'), 'fw-manifest', JSON.stringify(manifest)), 'fw-app', app.toString('base64'))); return file;
+  const app = program('picpak_family', fw, size, 9), manifest = { version: fw.replace(/ .*/, ''), app: { file: 'picpak_family.bin', sha256: sha(app), size: app.length, build: app.subarray(176, 208).toString('hex').slice(0, 9) } };
+  const put = (html, id, s) => html.replace(new RegExp(`(<script type="text/plain" id="${id}">)[^<]*`), (_, a) => a + s), hash = t => `'sha256-${createHash('sha256').update(t).digest('base64')}'`;
+  let html = put(put(readFileSync(join(built, 'install.html'), 'utf8'), 'fw-manifest', JSON.stringify(manifest)), 'fw-app', app.toString('base64')); const [, script] = html.match(/<script>([^]*)<\/script>\s*<\/body>/), known = script.replace(REAL, sha(stockImage().subarray(0, 0x8000)));
+  if (known === script || !html.includes(hash(script))) throw new Error('the start program that the page knows is not in it any more'); if (!strange) html = html.split(script).join(known).replace(hash(script), hash(known)); writeFileSync(file, html); return file;
 }
 
 /** The browser's own windows, as far as the page sees them. They only open right after a click. */
 const windows = () => {
-  const enc = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }, dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const enc = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }, dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), through = async (b, t) => new Uint8Array(await new Response(b.stream().pipeThrough(t)).arrayBuffer());
   const clicked = what => { if (!navigator.userActivation.isActive) throw new DOMException(`Must be handling a user gesture to show ${what}.`, 'SecurityError'); }, fail = why => { if (why) throw new DOMException(...why); };
   const { serial } = navigator, pick = serial.requestPort; serial.requestPort = async o => { clicked('a permission request'); if (o?.filters?.[0]?.usbVendorId !== 0x303A) throw new Error('no filter'); window.__pick = await __list(); return pick(); };
   const file = path => ({ kind: 'file', name: path.split('/').pop(), path, isSameEntry: async o => o.path === path,
-    async createWritable() { const all = []; return { write: async b => { all.push(b); fail(await __disk('room', path)); }, close: async () => fail(await __disk('save', path, enc(new Uint8Array(await new Blob(all).arrayBuffer())))), abort: async () => {} }; },
-    async getFile() { const s = await __disk('open', path); if (typeof s !== 'string') fail(s); return new File([dec(s)], path.split('/').pop()); } });
+    async createWritable() { const all = []; return { write: async b => { all.push(b); fail(await __disk('room', path)); }, close: async () => fail(await __disk('save', path, enc(await through(new Blob(all), new CompressionStream('gzip'))))), abort: async () => {} }; },
+    async getFile() { const s = await __disk('open', path); if (typeof s !== 'string') fail(s); return new File([await through(new Blob([dec(s)]), new DecompressionStream('gzip'))], path.split('/').pop()); } });
   window.showSaveFilePicker = async ({ suggestedName }) => { clicked('a file picker'); const path = await __where(suggestedName); if (path === 'forbidden') throw new DOMException('The request is not allowed.', 'NotAllowedError'); if (!path) throw new DOMException('The user aborted a request.', 'AbortError'); return file(path); };
   window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { window.__locks++; let on = true; return { release: async () => { if (on) window.__locks--; on = false; } }; } } });
 };
@@ -107,8 +110,8 @@ export class World {
   /** disk.full: no room; bad: something goes wrong while it writes, and nobody notices; pulled: the stick comes out before the file is opened again */
   stores(what, path, data) {
     const { disk } = this; if (what === 'room') return disk.full ? ['The operation failed because it would cause the application to exceed its storage quota.', 'QuotaExceededError'] : null;
-    if (what === 'save') { const b = Buffer.from(data, 'base64'); if (disk.bad) b[b.length >> 1] ^= 1; writeFileSync(path, disk.short ? b.subarray(0, b.length >> 1) : b); return null; }
-    if (disk.pulled || !existsSync(path)) return ['A requested file or directory could not be found at the time an operation was processed.', 'NotFoundError']; return readFileSync(path).toString('base64');
+    if (what === 'save') { const b = gunzipSync(Buffer.from(data, 'base64')); if (disk.bad) b[b.length >> 1] ^= 1; writeFileSync(path, disk.short ? b.subarray(0, b.length >> 1) : b); return null; }
+    if (disk.pulled || !existsSync(path)) return ['A requested file or directory could not be found at the time an operation was processed.', 'NotFoundError']; return gzipSync(readFileSync(path), { level: 1 }).toString('base64');
   }
 
   // ---- the person ----

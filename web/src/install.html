@@ -46,7 +46,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p>This page takes you there step by step, and waits for you at every step. First of all it saves a copy of the software that is on your frame now. With this copy you can always go back.</p>
   <h3>What you need</h3>
   <ul>
-    <li><b>This computer,</b> with Google Chrome or Microsoft Edge. <span class="good">This browser is right.</span></li>
+    <li><b>This computer,</b> with Windows 10 or later, and Google Chrome or Microsoft Edge. <span class="good">This browser is right.</span></li>
     <li><b>The frame, charged.</b> If nobody has used it for a while, charge it for two hours first.</li>
     <li><b>A USB cable that carries data.</b> Some cables can only charge. You will soon see whether yours is right.</li>
     <li><b>Half an hour,</b> and a second place for the copy, for example a USB stick.</li>
@@ -199,6 +199,14 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <div class="other"><button data-say="done">Leave the frame as it is</button> <button data-say="restore">Undo everything…</button></div>
 </section>
 
+<section id="twice" class="screen" hidden>
+  <h2>Shoebox does not start properly on your frame</h2>
+  <p class="good">Nothing is lost. The frame went back to its original software again, and works as it did before.</p>
+  <p>This was not the first time, so trying it again does not help. Leave the frame as it is. Perhaps a later version of Shoebox suits it.</p>
+  <div class="go"><button data-say="done" class="primary big">Leave the frame as it is</button></div>
+  <div class="other"><button data-say="restore">Undo everything…</button> <button data-say="install">Try once more</button></div>
+</section>
+
 <section id="torn" class="screen" hidden>
   <h2>Something small has to be tidied up first</h2>
   <p class="good">Nothing is lost. The frame still has its original software, and works.</p>
@@ -313,6 +321,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p class="notice bad" role="alert" data-fill="note"></p>
   <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
   <p>But computers break. So plug in a <b>USB stick</b>, or choose a folder of your cloud (OneDrive, Google Drive, Dropbox), and save the file there, too.</p>
+  <p class="hint">Does your computer have only one USB socket? Then you may unplug the frame for this. Plug it in again afterwards.</p>
   <div class="go"><button data-say="save" class="primary big">Save the second copy…</button></div>
   <div class="other"><button data-say="done">I have put it in a second place myself</button></div>
 </section>
@@ -349,7 +358,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="vouch" class="screen" hidden>
   <h2>Is this the copy from before Shoebox?</h2>
-  <p>The file is a complete copy of the original software of this very frame. Usually a note on the frame says that it is the right one, but this note is damaged.</p>
+  <p data-fill="whose"></p>
   <p>If you have several copies of this frame, take the one that you saved right before Shoebox came on it for the first time.</p>
   <div class="go"><button data-say="go" class="primary big">Yes, use this copy</button></div>
   <div class="other"><button data-say="no">No, choose another file…</button></div>
@@ -390,7 +399,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p data-fill="about"></p>
   <progress id="bar" max="1" value="0" aria-label="Progress"></progress>
   <p id="left" role="status"></p>
-  <div class="hands"><svg viewBox="0 0 60 60" aria-hidden="true"><use href="#hand"/></svg><div><b>Do not unplug the frame.</b> Leave this window open, and the computer switched on.</div></div>
+  <div class="hands"><svg viewBox="0 0 60 60" aria-hidden="true"><use href="#hand"/></svg><div><b>Do not unplug the frame.</b> Leave this window open, and the computer switched on, with its lid open.</div></div>
 </section>
 
 <!-- the end -->
@@ -448,12 +457,13 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p data-fill="what"></p>
   <p class="good" data-fill="safe"></p>
   <p data-fill="next"></p>
+  <p data-fill="then"></p>
   <div class="go"><button data-say="go" class="primary big" data-fill="button"></button></div>
   <div class="other"><button data-say="more" data-fill="more"></button> <button data-say="over">Begin again from the start</button></div>
   <details class="other"><summary>For somebody who helps you</summary><pre data-fill="log"></pre></details>
 </section>
 
-<div id="leash" hidden><span>The frame is waiting for this page. Leave it plugged in.</span><button id="stop">Stop here, and let the frame start again</button></div>
+<div id="leash" hidden><span>The frame is waiting for this page.</span><button id="stop">Stop here, and let the frame start again</button></div>
 </main>
 
 <footer>
