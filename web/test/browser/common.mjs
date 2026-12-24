@@ -15,14 +15,19 @@ const t0 = Date.now();
 export const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1).padStart(6), ...a);
 export const check = (ok, what) => { log(ok ? 'ok  ' : 'FAIL', what); if (!ok) throw new Error(what); };
 
-export async function openPage(init, opts = {}) {
-  const browser = await chromium.launch({ env: { ...process.env, ...LIBS } }), context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...opts }), page = await context.newPage();
-  const requests = [], errors = [];
+/** The browser did not do its part, or ran out of memory: that says nothing about the page, good or bad. */
+export class Infrastructure extends Error {}
+/** file: which of the two pages. $PAGE takes any other file in its place: tests/on_old_code.sh runs some of the tests on the pages that were reviewed before. `broken`: what the browser died of. */
+export async function openPage(init, { file = 'picpak.html', ...opts } = {}) {
+  const browser = await chromium.launch({ env: { ...process.env, ...LIBS } }).catch(e => { throw new Infrastructure('the browser does not start: ' + e.message.split('\n')[0]); });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...opts }), page = await context.newPage();
+  const requests = [], errors = [], o = { browser, page, requests, errors, broken: '' };
+  page.on('crash', () => { o.broken = 'the page crashed'; }); browser.on('disconnected', () => { o.broken ||= 'the browser ended'; });
   page.on('request', r => { if (!/^(data|blob):/.test(r.url())) requests.push(r.url()); });
   page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error' || process.env.VERBOSE) { log('console', m.type(), m.text().slice(0, 300)); if (m.type() === 'error') errors.push(m.text()); } });
   if (init) await init(page);
-  await page.goto('file://' + (process.env.PAGE || at('../../picpak.html'))); await page.waitForSelector('body[data-ready]');
-  return { browser, page, requests, errors };
+  await page.goto('file://' + (process.env.PAGE || at('../../' + file))); await page.waitForSelector('body[data-ready]');
+  return o;
 }
 
 /** navigator.serial backed by the real unit (tools/bridge.py). */
