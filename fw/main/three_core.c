@@ -15,7 +15,7 @@ static bool equal(const three_copy_t *a, const three_copy_t *b) { return a->gen 
 
 // ---- reading ----
 
-// One reading of a sector: 1 = a good copy, 0 = none, -1 = the flash does not answer. *sum stands for what it has delivered; without a good copy c->gen is what t->claims is about
+// One reading of a sector: 1 = a good copy, 0 = none, -1 = the flash does not answer. *sum stands for what it has delivered. c->gen is what t->claims is about, whether it is good or not
 static int look(const three_t *t, int s, three_copy_t *c, uint32_t *sum)
 {
     uint8_t b[RECORD];
@@ -47,7 +47,7 @@ static void read_sector(three_t *t, int s)
     bool known = false, maybe = false;
     for (int i = 0; i < LOOKS; i++) {
         const int r = look(t, s, &c, &sum);
-        if (r > 0) { t->copy[s] = c; return; }
+        if (r > 0) { t->copy[s] = c; t->claims[s] = c.gen; return; }
         if (c.gen == THREE_MAYBE) maybe = true; else if (c.gen > top) top = c.gen;
         if (!r && known && sum == last) break;
         known = !r;
@@ -97,6 +97,7 @@ static int in_force(const three_t *t, int without)
 }
 static bool same(const three_t *t, int a, int b) { return a >= 0 && b >= 0 && equal(a == OLD ? &t->now : &t->copy[a], b == OLD ? &t->now : &t->copy[b]); }
 static bool needed(const three_t *t, int s) { return !same(t, in_force(t, -1), in_force(t, s)); }
+static uint32_t highest(const three_t *t, uint32_t g) { for (int s = 0; s < 3; s++) if (t->claims[s] != THREE_MAYBE && t->claims[s] > g) g = t->claims[s]; return g; }
 
 // Two copies of it, or one and the witness, or one and a sector that can never bring anything else to light: then every two good copies that there may ever be tell of this record. And
 // there must be no sector that may hold a newer one, and only cannot be read just now
@@ -128,12 +129,12 @@ bool three_read(three_t *t)
     const int k = in_force(t, -1);
     t->now = k < 0 || k == OLD ? NONE : t->copy[k];
     if (k == OLD) {
-        // The generation that its first copies have, or will get: above everything that an earlier trial has left
+        // The generation that its first copies have, or will get. It has to be above everything that an earlier trial has left, or older values would come back if the witness is lost
+        int like = 0, other = 0;
         memcpy(t->now.content, t->old->content, THREE_LEN);
-        for (int s = 0; s < 3; s++) if (t->copy[s].gen > t->now.gen) t->now.gen = t->copy[s].gen;
-        bool ours = t->now.gen;
-        for (int s = 0; s < 3; s++) if (t->copy[s].gen == t->now.gen && !equal(&t->copy[s], &t->now)) ours = false;
-        if (!ours) t->now.gen++;
+        t->now.gen = highest(t, t->old->above);
+        for (int s = 0; s < 3; s++) if (t->claims[s] == t->now.gen) { if (equal(&t->copy[s], &t->now)) like++; else other++; }
+        if (!like || other) t->now.gen++;
     }
     return t->now.gen;
 }
@@ -174,9 +175,22 @@ static bool put(three_t *t, int s, const three_copy_t *r, int tries)
     wr32(b + HEAD + THREE_LEN, crc32_update(0, b, HEAD + THREE_LEN));
     while (!ok && tries--)
         ok = !t->f.erase(s) && blank(t, s) && !t->f.write(s, 0, b, 4) && !t->f.write(s, 4, b + 4, sizeof b - 4) && reads_back(t, s, r) && reads_back(t, s, r);
-    if (ok) t->copy[s] = *r; else devalue(t, s);
+    if (ok) { t->copy[s] = *r; t->claims[s] = r->gen; } else devalue(t, s);
     if (t->witness && s == t->old->witness) t->witness = !ok && witness_there(t);
     return ok;
+}
+
+// Before anything new is there, what is no good copy goes away for good, except in the sectors `but` (a bit for each): it might come to light one day, and nobody knows how high its
+// generation is. true: there may still be something
+static bool clear(three_t *t, unsigned but)
+{
+    bool left = false;
+    for (int s = 0; s < 3; s++) {
+        if (but >> s & 1) continue;
+        if (!t->copy[s].gen && t->claims[s] != THREE_NEVER) { t->f.erase(s); devalue(t, s); }
+        left |= t->claims[s] == THREE_MAYBE;
+    }
+    return left;
 }
 
 // Which sector is needed least? One without a good copy first, then the oldest. -1 = none can be spared. Not one of `but` (a bit for each), nor one that holds r (NULL = any)
@@ -203,7 +217,10 @@ static bool spread(three_t *t, const three_copy_t *r, unsigned tried, bool regar
 
 bool three_put_right(three_t *t)
 {
-    const three_copy_t r = t->now;
+    bool left = false;
+    if (t->witness) { left = clear(t, 1u << t->old->witness); three_read(t); }           // the first copies: apart from the witness nothing is needed
+    three_copy_t r = t->now;
+    if (left && t->witness && r.gen < BEYOND) r.gen = BEYOND;
     if (r.gen) spread(t, &r, 0, false);
     three_read(t);
     return three_right(t);
@@ -230,26 +247,22 @@ bool three_prove(three_t *t)
 
 bool three_start_over(three_t *t, const uint8_t content[THREE_LEN], uint32_t above)
 {
-    three_copy_t r = { .gen = above };
+    three_copy_t r;
     uint8_t b[RECORD], c[4];
     unsigned dumb = 0;
-    bool mute = false, tells = false;
+    bool tells = false;
     memcpy(r.content, content, THREE_LEN);
     // Two have to answer now, or all this would only destroy what may come back
     for (int s = 0; s < 3; s++) if (t->f.read(s, 0, b, sizeof b) && t->f.read(s, 0, b, sizeof b)) dumb |= 1u << s;
     if (dumb & (dumb - 1)) return false;
-    // What is no good copy goes away for good, before anything new is there. Else it might come to light one day, and nobody knows how high its generation is
-    for (int s = 0; s < 3; s++) if (!(dumb >> s & 1) && !t->copy[s].gen && t->claims[s] != THREE_NEVER) { t->f.erase(s); devalue(t, s); }
-    for (int s = 0; s < 3; s++) {
-        const uint32_t g = t->copy[s].gen ? t->copy[s].gen : t->claims[s];
-        tells |= t->copy[s].gen != 0;
-        if (g == THREE_MAYBE) mute = true; else if (g > r.gen) r.gen = g;
-    }
-    if (mute && !tells && r.gen < BEYOND) r.gen = BEYOND;
+    const bool left = clear(t, dumb) || dumb;
+    for (int s = 0; s < 3; s++) tells |= t->copy[s].gen != 0;
+    r.gen = highest(t, above);
+    if (left && !tells && r.gen < BEYOND) r.gen = BEYOND;
     r.gen += r.gen < UINT32_MAX - FAR ? FAR : 1;
     // The same with the witness, as with every saving. If its place takes nothing at all, the values of the note might come back
     const int w = t->old ? t->old->witness : 0;
-    const bool gone = !t->old || t->copy[w].gen || t->claims[w] != THREE_MAYBE || (!t->f.read(w, 0, b, 4) && !t->f.read(w, 0, c, 4) && rd32(b) == PAST && rd32(c) == PAST);
+    const bool gone = !t->old || t->claims[w] != THREE_MAYBE || (!t->f.read(w, 0, b, 4) && !t->f.read(w, 0, c, 4) && rd32(b) == PAST && rd32(c) == PAST);
     const bool ok = r.gen && gone && spread(t, &r, dumb, true);
     three_read(t);
     return ok && equal(&t->now, &r);

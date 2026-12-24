@@ -11,6 +11,8 @@
 //
 // Before all this there may be the format of an older version. Its values come from the installer's note (note.h), and they are in force as long as the witness, a sector with that
 // version's own values, is still what the note says. For the first saving goes over the witness, or it does not take place. So as long as it is there, nothing has been saved since.
+// An earlier trial that went back may have left a copy with older values. It must not win if the witness is lost or cannot be read: so the first copies get a generation above everything
+// that is there, and above a number that the note gives for that; and what cannot be read is erased before they are written.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -27,14 +29,15 @@ typedef struct {                      // sector: 0 to 2. 0 = done
 } three_flash_t;
 
 typedef struct { uint32_t gen; uint8_t content[THREE_LEN]; } three_copy_t;       // gen 0 = no good copy
-typedef struct { uint8_t spare, witness; uint32_t crc; uint8_t content[THREE_LEN]; } three_old_t;     // crc: of all 4096 bytes of the witness
+typedef struct { uint8_t spare, witness; uint32_t crc, above; uint8_t content[THREE_LEN]; } three_old_t;      // crc: of all 4096 bytes of the witness. above: a number that earlier notes
+                                                                                                             // did not come up to
 
 typedef struct {
     three_flash_t f;
     const three_old_t *old;           // what the note says about an older format, NULL = there was none, or there is no note
     three_copy_t copy[3];             // as they have been read last
-    uint32_t claims[3];               // of a sector without a good copy: THREE_NEVER = nothing but erasing it could make a copy of what is there. Else a copy might come to light there
-                                      // one day: the generation that its beginning speaks of, or THREE_MAYBE
+    uint32_t claims[3];               // the generation of what is there, or might come to light there one day. THREE_NEVER = nothing but erasing it could make a copy of it, THREE_MAYBE =
+                                      // who knows
     bool witness;                     // the witness is what the note says: the record in force is that of the note
     three_copy_t now;                 // the record in force, gen 0 = nobody knows it
 } three_t;

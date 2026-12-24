@@ -90,10 +90,11 @@ static fmt_settings_t fmt_of(const settings_t *s)
     for (int i = 0; i < 7; i++) { f.change[i + 1].at = s->local.more[i].at; f.change[i + 1].zone = s->local.more[i].offset_min; }
     return f;
 }
+static uint32_t records = 77;                      // the generation of the photo list when the update began
 static void note_of(uint8_t sector[4096], int kind, int spare, int witness, uint32_t crc, uint32_t gen, const settings_t *s)
 {
     fmt_note_t n = { .kind = kind, .build = build, .spare = spare, .witness = witness, .witness_crc = crc, .settings_gen = gen, .settings = fmt_of(s) };
-    if (kind == 2) { n.records = 77; n.photos = 5; n.erasing = 1; }
+    if (kind == 2) { n.records = records; n.photos = 5; n.erasing = 1; }
     memcpy(n.mac, mac, 6);
     format_note(sector, &n);
 }
@@ -108,9 +109,11 @@ static const uint8_t *old_page(int which)          // a sector as the versions b
 // From a frame as the installer leaves it, and from one that has just taken over the settings of an older version: every operation, with everything that can go wrong at every single access,
 // or from one access on, or up to one; a power cut at every access; damage in between. Each result that is new is the start of the next round, until nothing new turns up. So what holds
 // here holds after any number of such things in a row. For that a state must not depend on names: the generations are counted from 1, with gaps of at most 2 (all that the program does
-// with them is to compare, and to add 1), and number 0 is always what the frame has said last.
-enum { BAD, GOOD, SHAKY, WITNESS, SHAKY_WITNESS };                        // SHAKY: one of its cells is weak, so it can be read as good or as bad
-typedef struct { uint8_t kind[3], gen[3], id[3], old, note_id, asks, hurt, rtc[8]; } state_t;     // old: 0 = the note is for the present format, or 1 + 3 * witness + spare
+// with them is to compare, and to add something; and to take care that they are above FAR_UP), and number 0 is always what the frame has said last.
+enum { BLANK, GONE, BAD, GOOD, SHAKY, WITNESS, SHAKY_WITNESS };           // GONE: it says itself that it does not count. BAD: a copy with a generation, and damaged. SHAKY: one of its cells is
+static const char *KIND[] = { "blank", "gone", "bad", "good", "shaky", "witness", "shaky witness" };      // weak, so it can be read as good or as bad
+#define FAR_UP 0xC0000000u
+typedef struct { uint8_t kind[3], gen[3], far[3], id[3], old, note_id, asks, hurt, rtc[8]; } state_t;     // far: above FAR_UP. old: 0 = the note is for the present format, or 1 + 3 * witness + spare
 typedef struct { state_t k; int from; char how[110]; } node_t;               // hurt: damage from outside. 1: in one sector. 2: in two, then nothing has to be known any more
 enum { NONE, SAVE, OWN, RESET, UPDATE, OPS };                             // OWN: something of the frame itself. UPDATE: a new version proves the storage, and goes back, or stays
 static const char *OP[] = { "", "save", "count a crash", "reset", "update" };
@@ -130,7 +133,7 @@ static void path(void)
     while (n--) {
         const state_t *k = &N[way[n]].k;
         printf("  %s ->", N[way[n]].how);
-        for (int s = 0; s < 3; s++) printf(" %s(%u,%u)", (const char *[]){ "bad", "good", "shaky", "witness", "shaky witness" }[k->kind[s]], k->gen[s], k->id[s]);
+        for (int s = 0; s < 3; s++) printf(" %s(%s%u,%u)", KIND[k->kind[s]], k->far[s] ? "far " : "", k->gen[s], k->id[s]);
         printf(" old %u note %u asks %u hurt %u rtc %u %u\n", k->old, k->note_id, k->asks, k->hurt, k->rtc[0], k->rtc[4]);
     }
 }
@@ -145,8 +148,10 @@ static void build_node(const state_t *k)             // the flash, the ledger, a
     for (int s = 0; s < 3; s++) {
         v = number(k->id[s]);
         content_of(c, &v);
-        copy_of(chip[s], k->gen[s], c);
-        if (k->kind[s] == BAD) memset(chip[s] + 8, 0x31, 9);              // something that is no copy
+        copy_of(chip[s], k->gen[s] + (k->far[s] ? FAR_UP : 0), c);
+        if (k->kind[s] == BLANK) memset(chip[s], 0xFF, 4096);
+        if (k->kind[s] == GONE) memset(chip[s] + 4, 0, 160);
+        if (k->kind[s] == BAD) chip[s][100] ^= 1;
         if (k->kind[s] == SHAKY) for (int b = 163 * 8; b >= 0; b--) if (!(chip[s][b / 8] >> b % 8 & 1)) { weaken(s, b); break; }
         if (k->kind[s] >= WITNESS) memcpy(chip[s], old_page(0), 4096);
         if (k->kind[s] == SHAKY_WITNESS) for (int b = 8 * 500;; b++) if (!(chip[s][b / 8] >> b % 8 & 1)) { weaken(s, b); break; }
@@ -190,18 +195,24 @@ static void arrive(int from, bool slept)           // what is there now, as a st
             if (good(raw)) { as_good++; gen[s] = good(raw); memcpy(held[s], raw + 16, 144); }
             as_witness += k.old && !memcmp(raw, old_page(0), 4096);
         }
-        k.kind[s] = as_good ? as_good == 1 << m ? GOOD : SHAKY : as_witness ? as_witness == 1 << m ? WITNESS : SHAKY_WITNESS : BAD;
+        k.kind[s] = as_good ? as_good == 1 << m ? GOOD : SHAKY : as_witness ? as_witness == 1 << m ? WITNESS : SHAKY_WITNESS : BLANK;
         sound += k.kind[s] == GOOD;
+        uint32_t w[3];
+        memcpy(w, chip[s], sizeof w);
+        if (k.kind[s] == BLANK && (w[0] & 0x54534150) == 0x54534150 && !(w[1] & 0x31535050)) k.kind[s] = GONE;
+        if (k.kind[s] == BLANK && w[0] == 0x54534150 && w[1] == 0x31535050 && w[2] && w[2] != UINT32_MAX) { k.kind[s] = BAD; gen[s] = w[2]; }
+        k.far[s] = gen[s] >= FAR_UP;
     }
     // what was asked for matters only as long as it is somewhere in the flash
-    for (int i = 0; i < asks; i++) for (int s = 0; s < 3; s++) if (gen[s] && !memcmp(held[s], old_asked[i], 144) && memcmp(list[0], held[s], 144)) { number_of(list, &n, held[s]); break; }
+    for (int i = 0; i < asks; i++) for (int s = 0; s < 3; s++) if (gen[s] && k.kind[s] != BAD && !memcmp(held[s], old_asked[i], 144) && memcmp(list[0], held[s], 144)) { number_of(list, &n, held[s]); break; }
     k.asks = (uint8_t)(n - 1);
     if (k.old) { view_t v = number(N[from].k.note_id); content_of(note, &v); k.note_id = (uint8_t)number_of(list, &n, note); }
-    for (int s = 0; s < 3; s++) if (gen[s]) k.id[s] = (uint8_t)number_of(list, &n, held[s]);
+    for (int s = 0; s < 3; s++) if (gen[s] && k.kind[s] != BAD) k.id[s] = (uint8_t)number_of(list, &n, held[s]);
     for (int s = 0; s < 3; s++) {                  // the generations from 1, with gaps of at most 2
         uint32_t below = 0;
         for (int i = 0; i < 3; i++) if (gen[i] < gen[s] && gen[i] > below) below = gen[i];
-        all[s] = !gen[s] ? 0 : !below ? 1 : gen[s] - below > 2 ? 2 : gen[s] - below;
+        if (!below && !k.old) below = gen[s] - 1;                          // (the first copies after an older version begin with 1, and there may be something else)
+        all[s] = !gen[s] ? 0 : gen[s] - below > 2 ? 2 : gen[s] - below;
     }
     for (int s = 0; s < 3; s++) { uint32_t g = all[s]; for (int i = 0; i < 3; i++) if (gen[i] && gen[i] < gen[s]) { bool twice = false; for (int j = 0; j < i; j++) twice |= gen[j] == gen[i]; if (!twice) g += all[i]; } k.gen[s] = (uint8_t)g; }
     k.hurt = sound == 3 ? 0 : given_up ? 2 : k.hurt;
@@ -308,16 +319,22 @@ static void go(int node, int op, const plan_t *p)
 }
 static void hurt(int node)                         // something from outside damages one sector, or two
 {
+    static const char *HOW[] = { "it looks blank", "its content is damaged", "its generation is damaged", "it can be read now and then" };
     const state_t k = N[node].k;
+    uint8_t top = 0;
     if (k.hurt > 1 || asleep(&k)) return;
-    for (int s = 0; s < 3; s++) for (int how = 0; how < 2; how++) {
+    for (int s = 0; s < 3; s++) if (k.gen[s] > top) top = k.gen[s];
+    for (int s = 0; s < 3; s++) for (int how = 0; how < 4; how++) {
         state_t d = k;
-        if (d.kind[s] == BAD || d.kind[s] == SHAKY || d.kind[s] == SHAKY_WITNESS) continue;
-        d.kind[s] = how ? d.kind[s] == GOOD ? SHAKY : SHAKY_WITNESS : BAD;
-        if (!how) d.gen[s] = d.id[s] = 0;
+        const bool copy = k.kind[s] == GOOD;
+        if ((!copy && k.kind[s] != WITNESS) || (!copy && (how == 1 || how == 2))) continue;
+        d.kind[s] = (uint8_t[]){ BLANK, BAD, BAD, copy ? SHAKY : SHAKY_WITNESS }[how];
+        if (!how) d.gen[s] = d.far[s] = 0;
+        if (how == 2) { d.gen[s] = (uint8_t)(top + 2); for (int i = 0; i < 3; i++) d.far[s] |= k.far[i]; }
+        if (how < 3) d.id[s] = 0;
         d.hurt = k.hurt + 1;
         build_node(&d);
-        snprintf(what, sizeof what, "sector %d is damaged%s", s, how ? ", it can be read now and then" : "");
+        snprintf(what, sizeof what, "sector %d: %s", s, HOW[how]);
         N[node].k.hurt = d.hurt;
         at_op = NONE; given_up = false;
         arrive(node, false);
@@ -372,12 +389,19 @@ static void search(void)
     N = calloc(NODES + 1, sizeof *N); table = calloc(4 * NODES, sizeof *table);
     assert(N && table);
     where = path;
+    records = 0;                                   // (the copies of earlier trials may have any generation)
     state_t k = { .kind = { GOOD, GOOD, GOOD }, .gen = { 1, 1, 1 } };
     if (!getenv("OLD") || *getenv("OLD") == '0') add(&k, -1, "as the installer leaves it");
     if (!getenv("OLD") || *getenv("OLD") == '1') for (int w = 0; w < 3; w++) for (int s = 0; s < 3; s++) if (s != w) {
         k = (state_t){ .old = (uint8_t)(1 + 3 * w + s) };
         k.kind[w] = WITNESS; k.kind[s] = GOOD; k.gen[s] = 1;
         add(&k, -1, "taken over from an older version");
+    }
+    // The same, and an earlier trial has left a copy with older settings, which nobody must ever see again
+    if (!getenv("OLD") || *getenv("OLD") == '2') for (int w = 0; w < 3; w++) for (int s = 0; s < 3; s++) if (s != w) {
+        k = (state_t){ .old = (uint8_t)(1 + 3 * w + s) };
+        k.kind[w] = WITNESS; k.kind[s] = GOOD; k.gen[s] = 2; k.kind[3 - w - s] = GOOD; k.gen[3 - w - s] = 1; k.id[3 - w - s] = 1;
+        add(&k, -1, "taken over from an older version, after an earlier trial");
     }
     const char *most = getenv("MOST");
     for (int i = 0; i < nodes; i++) {
@@ -461,7 +485,7 @@ static void present(int photos, uint32_t gen)      // three copies as an install
     for (int s = 0; s < 3; s++) copy_of(chip[s], gen, c);
 }
 static bool untouched(int s) { return !memcmp(chip[s], before[s], 4096); }
-static char at_what[100];
+static char at_what[140];
 static int sound(void)                             // so many sectors have a copy that reads the same each time
 {
     int n = 0;
@@ -747,6 +771,212 @@ static void notes(void)
         memset(chip[NOTE], 0xFF, 4096);
         for (int i = 0; i < 3; i++) if (!start(i == 1 ? WAKES : RESTARTS) || settings_loaded() == early) broken(early ? "one copy is enough" : "the settings are gone with it");
     }
+}
+
+// ---- floor: what a version was confirmed with is the least that it ever has. After the confirmation it does not look at the number in the note any more (settings.c, sensible), so that has to
+// follow from the copies. From every frame that has just been confirmed: an update of 1.2.0 or 1.3.0, on what the real code of these versions has left in the three sectors (old_settings.txt),
+// so that their entry is still in one of them, next to it the first copy, and in the third one what was there before, or the copy of an earlier trial; or three copies, one of them odd. Then it
+// starts in any trouble, and once more: some sectors cannot be read, or look blank, or take nothing, and at the same time the power fails at any write or erasure of this start or of the first two
+// savings. A sector is damaged at any time in between. Then all of them answer again together. Other than in the search the generations are the real ones here, and several things go wrong at
+// once. (All three may do neither for a while, then it is the supply. A single sector that does neither is broken for good: that is the part "dead") ----
+typedef struct {
+    int chip[3];                                   // the number in S4
+    struct { int s, bit; } weak[4];
+    uint32_t gen;                                  // the generation that the frame has said last
+    uint8_t weaks, hurt, least, chosen;            // of the choices 0, 1, 2 of the owner: what the frame has said last, and what he has asked for last
+    uint8_t untold, none[3];                       // the entry of the older version was still there, as it was, when a start began, and since then the frame has not said anything
+} day_t;
+enum { DAYS = 300000, S4S = 30000 };
+static struct { day_t is; int from, depth; char how[sizeof at_what]; } *D;
+static uint8_t (*S4)[4096];                        // every content that a sector has had
+static int days, *day_at, s4s, *s4_at, today;
+static long floors;
+static day_t now;
+static bool from_older;
+static void at_floor(void)
+{
+    printf("  %s\n", at_what);
+    for (int i = today; i >= 0; i = D[i].from) printf("  before that: %s\n", D[i].how);
+    sectors();
+}
+static void not_older(void)
+{
+    if (!settings_loaded()) return;
+    int n = -1;
+    for (int i = 0; i <= now.chosen; i++) { const view_t v = number(20 + i); if (!memcmp(&v.s, &g_settings, sizeof v.s)) n = i; }
+    if (n < 0) broken("\"%s\" is in force, and nobody has chosen that since the confirmation", g_settings.name);
+    if (n < now.least) broken("choice %d was in force already, and now it is choice %d", now.least, n);
+    // As long as the old entry is there as it was, nothing has been saved since, and the values are those of the note. Then the generations may begin anew
+    if (now.untold && n) broken("choice %d is in force, and the entry of the older version was still there", n);
+    if (!now.untold && settings_generation() < now.gen) broken("generation %u was in force already, and now it is %u", now.gen, settings_generation());
+    now.untold = false;
+    now.least = (uint8_t)n;
+    now.gen = settings_generation();
+}
+static int s4(const uint8_t *b)
+{
+    uint32_t h = crc32_update(0, b, 4096) % (4 * S4S);
+    for (; s4_at[h]; h = (h + 1) % (4 * S4S)) if (!memcmp(S4[s4_at[h] - 1], b, 4096)) return s4_at[h] - 1;
+    assert(s4s < S4S);
+    memcpy(S4[s4s], b, 4096);
+    s4_at[h] = ++s4s;
+    return s4s - 1;
+}
+static void next_day(int depth)
+{
+    calm();
+    for (int s = 0; s < 3; s++) if (!days || memcmp(chip[s], S4[now.chip[s]], 4096)) now.chip[s] = s4(chip[s]);
+    memset(now.weak, 0, sizeof now.weak);
+    assert(weaks <= 4);
+    now.weaks = (uint8_t)weaks;
+    for (int i = 0; i < weaks; i++) { now.weak[i].s = weak[i].s; now.weak[i].bit = weak[i].bit; }
+    uint32_t h = crc32_update(0, &now, sizeof now) % (4 * DAYS);
+    for (; day_at[h]; h = (h + 1) % (4 * DAYS)) if (!memcmp(&D[day_at[h] - 1].is, &now, sizeof now)) return;
+    if (days == DAYS) broken("more than %d of them", DAYS);
+    D[days].is = now; D[days].from = today; D[days].depth = depth;
+    snprintf(D[days].how, sizeof D->how, "%s", at_what);
+    day_at[h] = ++days;
+}
+static void this_day(void)                         // what is there as it was
+{
+    now = D[today].is;
+    for (int s = 0; s < 3; s++) memcpy(chip[s], S4[now.chip[s]], 4096);
+    weaks = now.weaks;
+    for (int i = 0; i < weaks; i++) { weak[i].s = now.weak[i].s; weak[i].bit = now.weak[i].bit; }
+    calm();
+    now.untold |= from_older && untouched(W);
+    floors++;
+}
+static void first_days(void)                       // a start of the confirmed version; the owner chooses something, and something else
+{
+    forget(POWER_ON);
+    if (setjmp(out)) return;
+    settings_init();
+    settings_allow(true);
+    not_older();
+    while (now.chosen < 2) {
+        if (!settings_loaded()) { settings_retry(); not_older(); }
+        now.chosen++;
+        if (!settings_loaded()) continue;
+        g_settings = number(20 + now.chosen).s;
+        const bool ok = settings_save();
+        not_older();
+        if (ok && now.least != now.chosen) broken("choice %d is said to be saved, and choice %d is in force", now.chosen, now.least);
+    }
+}
+static void floor_from(void)                       // what is there now has just been confirmed, with choice 0
+{
+    static const struct { int what, how, where; } WAY[31] = { { 0, 0, 0 }, { 7, 0, 7 }, { 7, 1, 7 }, { READS, 0, 1 }, { READS, 0, 2 }, { READS, 0, 3 }, { READS, 0, 4 }, { READS, 0, 5 }, { READS, 0, 6 }, { READS, 0, 7 },
+        { READS, 1, 1 }, { READS, 1, 2 }, { READS, 1, 3 }, { READS, 1, 4 }, { READS, 1, 5 }, { READS, 1, 6 }, { READS, 1, 7 }, { 6, 0, 1 }, { 6, 0, 2 }, { 6, 0, 3 }, { 6, 0, 4 }, { 6, 0, 5 }, { 6, 0, 6 }, { 6, 0, 7 },
+        { 6, 1, 1 }, { 6, 1, 2 }, { 6, 1, 3 }, { 6, 1, 4 }, { 6, 1, 5 }, { 6, 1, 6 }, { 6, 1, 7 } };
+    const char *most = getenv("MOST");
+    record = ESP_OTA_IMG_VALID;
+    memcpy(before, chip, sizeof chip);
+    memset(&now, 0, sizeof now); now.gen = settings_generation();
+    days = s4s = 0; today = -1;
+    memset(day_at, 0, 4 * DAYS * sizeof *day_at); memset(s4_at, 0, 4 * S4S * sizeof *s4_at);
+    next_day(0);
+    for (today = 0; today < days && !(most && today >= atoi(most)); today++) {
+        const int depth = D[today].depth, hurt = D[today].is.hurt;
+        const bool trouble = depth < 2 && (!depth || !hurt), all = !depth || getenv("ALL");              // all: sectors in trouble and a power cut in one start
+        for (int m = 0; m < (trouble ? 31 : 1); m++) for (int mood_now = 0; mood_now < (D[today].is.weaks ? 2 : 1); mood_now++) {
+            long n = 0;
+            for (long at = 0; at <= n; at++) for (int h = 0; h < (at ? CUTS : 1); h++) {
+                this_day();
+                if (m) { wrong.from = 1; wrong.to = 1 << 30; wrong.what = WAY[m].what; wrong.how = WAY[m].how; wrong.where = WAY[m].where; }
+                cut_change = at; cut_how = h; mood = mood_now;
+                snprintf(at_what, sizeof at_what, "a start, accesses of kind %d in sectors %d go wrong (%d), mood %d, power cut at change %ld (%d)", WAY[m].what, WAY[m].where, WAY[m].how, mood_now, at, h);
+                first_days();
+                if (!at && trouble && (all || !m)) n = changes;
+                next_day(depth + 1);
+            }
+        }
+        for (int i = 0; !hurt && i < 9; i++) {     // something from outside damages a sector
+            this_day();
+            now.hurt = 1;
+            if (i / 3 == 0) memset(chip[i % 3], 0xFF, 4096);
+            if (i / 3 == 1) memset(chip[i % 3], 0x31, 4096);
+            if (i / 3 == 2) for (int b = 163 * 8; b >= 0; b--) if (!(chip[i % 3][b / 8] >> b % 8 & 1)) { weaken(i % 3, b); break; }
+            snprintf(at_what, sizeof at_what, "sector %d is damaged (%d)", i % 3, i / 3);
+            next_day(depth);
+        }
+    }
+    if (getenv("SHOW")) printf("%s: %d states, %ld starts\n", D[0].how, days, floors), fflush(stdout);
+}
+static void on_trial_with(int spare, int n, uint32_t records, int hidden)        // an update of the older version that has chosen number n, up to the proof. `hidden` looks blank meanwhile
+{
+    const view_t v = number(n);
+    fmt_note_t note = { .kind = 2, .build = build, .records = records, .photos = 5, .spare = spare, .witness = W, .witness_crc = crc32_update(0, chip[W], 4096), .settings = fmt_of(&v.s) };
+    memcpy(note.mac, mac, 6);
+    format_note(chip[NOTE], &note);
+    calm(); forget(POWER_ON);
+    if (hidden >= 0) { wrong.from = 1; wrong.to = 1 << 30; wrong.what = READS; wrong.how = 1; wrong.where = 1 << hidden; }
+    settings_init(); settings_allow(false);
+    if (!settings_prove() || memcmp(&g_settings, &v.s, sizeof v.s)) broken("a trial without any trouble does not prove the storage");
+    calm();
+}
+static void floor_from_older(const uint8_t area[3][4096], int spares, const char *name)          // the real settings area of a frame. spares: the sectors that this version can do without (a bit for each)
+{
+    from_older = true;
+    for (int s = 0; s < 3; s++) if (spares >> s & 1) for (int third = 0; third < 5; third++) {
+        S = s; X = 3 - W - s;
+        if (third && !(spares >> X & 1)) continue;
+        calm(); weaks = 0;
+        memcpy(chip, area, 3 * 4096);
+        // Two earlier trials (4: only one), with older settings, have left a copy there. Since then the list of photos has changed (1, 2), or not (3, 4). And the last trial has not seen it (2, 4)
+        if (third) on_trial_with(X, 9, 77, -1);
+        if (third && third < 4) on_trial_with(X, 8, 77, -1);
+        on_trial_with(S, 20, third > 2 ? 77 : 79, third == 2 || third == 4 ? X : -1);
+        snprintf(at_what, sizeof at_what, "%s; witness %d, first copy %d, in the third sector %s", name, W, S, (const char *[]){ "what it has left", "an older copy", "an older copy, not seen", "the copy of the trial before",
+                 "the copy of the trial before, not seen" }[third]);
+        floor_from();
+    }
+}
+static void lowest(void)
+{
+    static uint8_t area[3][4096];
+    const int only = getenv("FROM") ? atoi(getenv("FROM")) : -1;            // one of the frames
+    int frames = 0, spares = 0, s = 0, at = 0;
+    char l[1024], name[60] = "";
+    FILE *f = fopen("old_settings.txt", "r");
+    where = at_floor;
+    D = calloc(DAYS, sizeof *D); day_at = calloc(4 * DAYS, sizeof *day_at); S4 = calloc(S4S, sizeof *S4); s4_at = calloc(4 * S4S, sizeof *s4_at);
+    assert(f && D && day_at && S4 && s4_at);
+    for (bool more = true; more;) {
+        more = fgets(l, sizeof l, f);
+        l[strcspn(l, "\n")] = 0;
+        const char *v = strchr(l, ' ');
+        if ((!more || !strncmp(l, "area ", 5)) && *name) { if (only < 0 || only == frames) floor_from_older(area, spares, name); frames++; }
+        if (!more || !v) continue;
+        if (!strncmp(l, "area ", 5)) { snprintf(name, sizeof name, "%s", v + 1); memset(area, 0xFF, sizeof area); spares = 0; }
+        if (!strncmp(l, "spare ", 6)) for (; *v; v++) if (*v != ' ') spares |= 1 << (*v - '0');
+        if (!strncmp(l, "witness ", 8)) W = atoi(v);
+        if (!strncmp(l, "sector ", 7)) { s = atoi(v); at = 0; }
+        if (!strncmp(l, "bytes ", 6)) for (v++; *v; v += 2) { const char hex[3] = { v[0], v[1], 0 }; assert(at < 4096); area[s][at++] = (uint8_t)strtoul(hex, NULL, 16); }
+    }
+    fclose(f);
+    if (frames < 10) broken("only %d frames in old_settings.txt", frames);
+    for (int odd = 0; odd < 5; odd++) for (s = 0; s < (odd ? 3 : 1); s++, frames++) if (only < 0 || only == frames) {
+        uint8_t c[144];
+        view_t v = number(9);
+        present(PHOTOS_IN_USE, 5);
+        W = 3; S = s; from_older = false;
+        told = number(20);
+        content_of(c, &told);
+        for (int i = 0; i < 3; i++) copy_of(chip[i], 5, c);
+        content_of(c, &v);
+        if (odd == 1) copy_of(chip[s], 4, c);
+        if (odd == 2) memset(chip[s] + 4, 0, 160);
+        if (odd == 3) memset(chip[s], 0xFF, 4096);
+        if (odd == 4) copy_of(chip[s], 5, c), chip[s][30] ^= 1;
+        frame_with(2, 255, 255, 5, 0);
+        calm(); forget(POWER_ON); settings_init(); settings_allow(false);
+        now.gen = 5;
+        if (!settings_loaded() && odd != 3 && odd != 4) broken("the settings are not known while it is on trial");
+        snprintf(at_what, sizeof at_what, "three copies, sector %d is %s", s, (const char *[]){ "as the others", "an older one", "put aside", "blank", "damaged" }[odd]);
+        floor_from();
+    }
+    printf("%ld starts of versions that were confirmed just before: never an older choice, or a lower generation\n", floors);
 }
 
 // ---- dead: one sector is broken for good, from any moment on and in any way. The settings stay, and nothing wears out by trying ----
@@ -1064,7 +1294,7 @@ static bool note_fits(bool old)                    // the note is as it was writ
 // What was there comes back after a look at what might be
 __attribute__((no_sanitize("address"))) static void world(bool back)
 {
-    static char kept[80000];
+    static char kept[150000];
     const struct { void *at; size_t n; } ALL[] = { { chip, sizeof chip }, { weak, sizeof weak }, { &weaks, sizeof weaks }, { &told, sizeof told }, { asked, sizeof asked }, { &asks, sizeof asks }, { &wrong, sizeof wrong },
         { &cut, sizeof cut }, { &mood, sizeof mood }, { &calls, sizeof calls }, { &registered, sizeof registered }, { &end, sizeof end }, { __start_fw_ram, (size_t)(__stop_fw_ram - __start_fw_ram) },
         { __start_rtc_data, (size_t)(__stop_rtc_data - __start_rtc_data) }, { __start_rtc_noinit, (size_t)(__stop_rtc_noinit - __start_rtc_noinit) } };
@@ -1323,7 +1553,7 @@ static void life(void)
 
 int main(int argc, char **argv)
 {
-    static const struct { const char *name; void (*run)(void); } PART[] = { { "formats", formats }, { "bits", bits }, { "search", search }, { "trial", trial }, { "years", years }, { "notes", notes }, { "dead", dead },
+    static const struct { const char *name; void (*run)(void); } PART[] = { { "formats", formats }, { "bits", bits }, { "search", search }, { "trial", trial }, { "years", years }, { "notes", notes }, { "floor", lowest }, { "dead", dead },
         { "table", counting }, { "values", values }, { "wear", wears }, { "without", without }, { "loader", loader }, { "moment", moment }, { "life", life } };
     if (argc < 2) return 1;
     for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(argv[1], PART[i].name)) { forget(POWER_ON); PART[i].run(); printf("%s ok\n", argv[1]); return 0; }
