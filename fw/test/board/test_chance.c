@@ -224,7 +224,8 @@ static void visit(void)
 {
     uint32_t id[404]; int no[404]; O->visits++; look_at_info();
     for (int k = 1; k <= O->sent && connected(); k++) if (perhaps(k, W->now) && O->p[k].sure > W->now) {      // the page asks again when an answer has not come
-        const int s = upload_end((uint32_t)k); if (!s) O->p[k].sure = W->now; else if (done(s, false, "") == NO) O->p[k].gone = W->now;
+        const int s = upload_end((uint32_t)k); RULE(s <= 0 || (s >= 6 && s <= 8) || s == 10, "somebody asks whether a photo has arrived, and the answer is %d", s);
+        if (!s) O->p[k].sure = W->now; else if (s == 7 && said("no upload running")) O->p[k].gone = W->now;      // only this means that it is surely not stored (docs/PROTOCOL.md)
     }
     look_at_list(id, no);
     for (int k = (int)pick(12); k-- && connected();) { leave_a_while(); if (connected()) act(); if (!pick(3)) look_at_info(); }
@@ -247,12 +248,13 @@ static void add(state_t is, state_t was)
 static void go(void) { memcpy(now_, then_, sizeof now_[0] * (size_t)n_then); n_now = n_then; n_then = 0; }
 static void known(bool lost) { for (int k = 0; k < n_now; k++) { add(now_[k].is, now_[k].is); if (lost) add(now_[k].was, now_[k].was); } go(); }      // from now on the last picture has been, or perhaps not (lost)
 
+static int meant(uint64_t us) { return us < 1500000 || us > 10 * SEC ? PRESS : us < 5 * SEC ? BACK : PAGE; }      // by holding the button so long
 // Did somebody ask for this since the drawing before was decided?
 static bool asked(const state_t *s, int what, int photo, uint64_t t)
 {
     for (int i = O->wishes - 1; i >= 0 && O->wish[i].from + 2 * DAY > s->prev; i--) {
         const uint64_t from = O->wish[i].from, to = O->wish[i].to; int w = O->wish[i].what; if (to < s->prev || from > t - REFRESH) continue;
-        if (w & FINGER && w & (BACK | PAGE)) for (int k = W->starts - 1; k >= 0 && W->start[k].at > from; k--) if (W->start[k].at < to && W->start[k].at > from + 330000) w |= w & PAGE ? BACK | PRESS : PRESS;     // it has seen only the rest
+        if (w & FINGER) for (int k = W->starts - 1; k >= 0 && W->start[k].at > from + 330000; k--) if (W->start[k].at < to) w |= meant(to - W->start[k].at) | meant(to - W->start[k].at + 400000);     // it has seen only the rest
         if (w & what && (!(what & NAMED) || O->wish[i].photo == photo)) return true;
     }
     return false;
@@ -271,8 +273,8 @@ static int in_line(const state_t *s, uint64_t t, int p, int but)
 }
 static void a_picture(const picture_t *c)
 {
-    const uint64_t t = c->at, begun = before_(t, DRAWS); const int p = (c->photo & 0xFF000000u) == PHOTO_MARK ? (int)(c->photo & 0xFFFFFF) : 0; uint64_t all = 0; int late = 0;
-    for (int k = 1; k <= O->sent; k++) if (there(k, before_(begun, 4 * SEC), t)) all |= ONE(k);
+    const uint64_t t = c->at, begun = before_(t, DRAWS); const int p = (c->photo & 0xFF000000u) == PHOTO_MARK ? (int)(c->photo & 0xFFFFFF) : 0; uint64_t all = 0, may = 0; int late = 0;
+    for (int k = 1; k <= O->sent; k++) { if (there(k, before_(begun, 4 * SEC), t)) all |= ONE(k); if (perhaps(k, begun)) may |= ONE(k); }
     if (p) mark(t, "[%d]", p); else mark(t, "[%s]", (const char *[]){ "info", "?", "notice", "welcome" }[c->page]);
     // what holds whatever has happened before
     for (int i = 0; i < O->helds; i++) RULE(t - REFRESH <= O->held[i].from || t - REFRESH >= O->held[i].to, "a picture change has begun at %.1f s, while the frame was held for the loader", (t - REFRESH) / 1e6);
@@ -289,7 +291,11 @@ static void a_picture(const picture_t *c)
         const state_t s = now_[k].is; state_t g = s; g.prev = begun; const uint64_t me = ONE(p), left = all & ~s.seen;
         if (!p) {
             bool right = c->page == PAGE_WELCOME || (c->page == PAGE_INFO && asked(&s, PAGE, 0, t)); g.page = c->page == PAGE_INFO;
-            if (c->page == PAGE_NOTICE) { int readable_ = 0, not = 0; for (int n = 1; n <= O->sent; n++) if ((left ? left : all) & ONE(n) && (left || n != s.last)) { if (readable(n, before_(begun, 6 * SEC), t - REFRESH)) readable_++; else not++; } right = !readable_ && not; }
+            for (int v = 0; c->page == PAGE_NOTICE && v < 2; v++) {    // the photo that it is about may have been deleted meanwhile, or only perhaps
+                const uint64_t in = v ? may : all, due = in & ~s.seen ? in & ~s.seen : in & ~ONE(s.last); bool one = false, other = false;
+                for (int n = 1; n <= O->sent; n++) if (due & ONE(n)) { if (!readable(n, before_(begun, 6 * SEC), t - REFRESH)) one = true; else if (all & ONE(n)) other = true; }
+                right |= one && !other;
+            }
             if (right) add(g, s);
         } else {
             const bool back = asked(&s, BACK, 0, t), home = s.page && p == s.last && asked(&s, PRESS | NEXT | BACK, 0, t), wanted = asked(&s, NAMED, p, t) || back || home;
@@ -308,7 +314,7 @@ static void a_picture(const picture_t *c)
     }
     if (!n_then) {
         int q = 0; for (int k = 1; k <= O->sent; k++) if (all & ~now_[0].is.seen & ONE(k)) q = k;
-        RULE(p || c->page != PAGE_INFO, "the info page at %.1f s, and nobody has asked for it", t / 1e6); RULE(p, "the frame says at %.1f s that the next photo cannot be read, but photo %d can", t / 1e6, q);
+        RULE(p || c->page != PAGE_INFO, "the info page at %.1f s, and nobody has asked for it", t / 1e6); RULE(p, "the frame says at %.1f s that the next photo cannot be read, but %s", t / 1e6, q ? "it can" : "there is none");
         RULE(!late, "photo %d at %.1f s, but by the order that was confirmed it is the turn of photo %d", p, t / 1e6, late);
         RULE(!q, "photo %d came again at %.1f s before all others had been shown: photo %d is there since %.1f s", p, t / 1e6, q, O->p[q].sure / 1e6);
         RULE(false, "photo %d was the last one of a round, and at %.1f s it is the first one of the next", p, t / 1e6);
@@ -319,9 +325,10 @@ static void an_order(int o)
 {
     const uint64_t from = O->order[o].from, to = O->order[o].to; const int first = O->order[o].in[0]; const picture_t *c = NULL;
     for (int i = 0; i < J.pic; i++) if (W->pic[i].at + 300000 > from && W->pic[i].at <= to) c = &W->pic[i];       // a picture was complete in this moment. Which of the two came first? The frame looks a little later
+    const bool failed = J.blow > J.at || was_dark(J.at, to, NO_PANEL | STUCK);     // a drawing may have failed since the last picture. Then the frame does not know what is on the screen, and nothing had its turn by that
     for (int k = 0; k < n_now; k++) {
-        const state_t s = now_[k].is; state_t r = s; r.sorted = true; r.seen = O->order[o].turn && s.last == first ? ONE(first) : 0; add(r, r);
-        if (c) { r.seen = O->order[o].turn && now_[k].was.last == first ? ONE(first) : 0; add(r, r); if ((c->photo & 0xFF000000u) == PHOTO_MARK) { r.seen |= ONE(s.last); add(r, r); } }
+        const state_t s = now_[k].is; state_t r = s; r.sorted = true; r.seen = O->order[o].turn && s.last == first ? ONE(first) : 0; add(r, r); if (failed) { r.seen = 0; add(r, r); }
+        if (c) { r.seen = now_[k].was.last == first && !now_[k].was.page ? ONE(first) : 0; add(r, r); if ((c->photo & 0xFF000000u) == PHOTO_MARK) { r.seen |= ONE(s.last); add(r, r); } }
         if (O->order[o].maybe) add(s, now_[k].was);
     }
     go(); J.ordered = to; J.line = O->order[o].maybe ? -1 : o;
@@ -334,7 +341,7 @@ static void end_of(const start_t *s)
     // how long was it awake?
     for (int i = O->wishes - 1; i >= 0 && O->wish[i].from + DAY > s->at; i--) pressed |= O->wish[i].what & FINGER && O->wish[i].from < e && O->wish[i].to + 2 * SEC > s->at;
     for (int i = 0; i < W->cables; i++) cable |= W->cable[i].kind != CHARGER && W->cable[i].from < e && W->cable[i].to > s->at;
-    const int limit = pressed || cable || was_dark(s->at, e, STUCK) ? 725 : was_dark(before_(s->at, SEC), e, -1) ? 110 : 45;
+    const int limit = pressed || cable || was_dark(s->at, e, STUCK) ? 725 : was_dark(before_(s->at, SEC), e, -1) ? 115 : 45;      // 115: two tries with a panel that stays busy, 45.6 s each, and 20 s of erasing
     RULE(alone < limit, "awake on battery for %.1f s, from %.1f s on (at most %d s for this one)", alone, s->at / 1e6, limit); if (alone > J.longest) J.longest = alone;
     for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) day += q->alone / 1e6;
     RULE(day < 9000, "awake on battery for %.0f s in a day", day); if (day > J.worst) J.worst = day;
@@ -391,7 +398,7 @@ static void trouble(uint64_t at, uint64_t done_)
 static void finger(uint64_t at, uint64_t for_us)
 {
     if (W->presses && at < W->press[W->presses - 1].to + 60000) at = W->press[W->presses - 1].to + 60000;
-    press(at, for_us); ask_for(at, at + for_us, FINGER | (for_us < 1500000 || for_us > 10 * SEC ? PRESS : for_us < 5 * SEC ? BACK : PAGE), 0); mark(at, for_us < 1500000 ? "press" : "press %.1f s", for_us / 1e6);
+    press(at, for_us); ask_for(at, at + for_us, FINGER | meant(for_us), 0); mark(at, for_us < 1500000 ? "press" : "press %.1f s", for_us / 1e6);
 }
 static void scene(void)                                           // the frame sleeps. What happens next?
 {
