@@ -593,13 +593,13 @@ function showSoftware() {
 /** The update. Into the loader it goes by one way only (approach.js): the frame itself has to say that it draws nothing and waits for that. If it says anything else, or nothing, the job ends there, and nothing has been done to the frame. */
 $('#sw-update').onclick = guard(async () => {
   const c = live(), was = await sure(c), { mac } = was, { port } = frame.link; if (sending || flashing || !offer(was)[1]) return;
-  const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }; let f = null, error = null, told = true;
-  hush(); run++; clicks++; flashing = true; $('#sw-update').disabled = true; box.hidden = false; bar.value = 0; step('Waiting until the frame has nothing to do…'); showStatus();
+  const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, reach = p => { bar.value = p; bar.parentNode.style.setProperty('--p', p); bar.parentNode.style.setProperty('--pct', Math.floor(100 * p)); }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }; let f = null, error = null, told = true;
+  hush(); run++; clicks++; flashing = true; $('#sw-update').disabled = true; box.hidden = false; reach(0); step('Waiting until the frame has nothing to do…'); showStatus();
   try {
     await changing; const running = await hold(c, { busy: () => step('The frame is still drawing. Please wait a moment…') }); try { mayUpdate(running); } catch (e) { await release(c); throw e; } u.was = running.info; await drop();      // the last thing it has said: what was clicked before the update is in it
     f = new Flasher(port, pkg, t => console.debug(t)); f.met = m => waiting.set(m, true);         // at once: the cable may come out any moment from now on
     step('Looking at the frame…'); await f.open({ expect: mac, running }).catch(e => { told = !e.waiting; throw e; });
-    try { step('Writing the new version…'); u.want = await f.update(p => { bar.value = p; }); u.whole = true; } finally { told = await f.finish().catch(() => false) !== false; }
+    try { step('Writing the new version…'); u.want = await f.update(reach); u.whole = true; } finally { told = await f.finish().catch(() => false) !== false; }
   } catch (e) { error = e; }
   parked = !told; flashing = false; box.hidden = true; showStatus();
   if (!f) { refresh(); throw offline(error) ? error : new Error(`${plain(error)} Nothing was changed.`); }

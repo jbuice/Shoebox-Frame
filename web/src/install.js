@@ -76,7 +76,7 @@ async function work(title, about, minutes, job) {
   working = true; show('work', { title, about }); const bar = $('#bar'), t0 = Date.now(); let lock, last = '';
   const awake = async () => { if (!document.hidden) try { lock = await navigator.wakeLock?.request('screen'); } catch { /* then not */ } }; awake(); document.addEventListener('visibilitychange', awake);
   const progress = (p, what) => {
-    bar.value = p; document.title = `${Math.floor(100 * p)} % · ${title}`; const t = p >= 1 || what === 'check' ? 'Checking everything once more…' : remaining(t0, p, minutes); if (t !== last) $('#left').textContent = last = t;
+    bar.value = p; bar.parentNode.style.setProperty('--p', p); bar.parentNode.style.setProperty('--pct', Math.floor(100 * p)); document.title = `${Math.floor(100 * p)} % · ${title}`; const t = p >= 1 || what === 'check' ? 'Checking everything once more…' : remaining(t0, p, minutes); if (t !== last) $('#left').textContent = last = t;
   };
   $('#left').textContent = ''; if (minutes) progress(0); else bar.removeAttribute('value');
   try { return await job(progress); } finally { working = false; document.removeEventListener('visibilitychange', awake); lock?.release().catch(() => {}); }

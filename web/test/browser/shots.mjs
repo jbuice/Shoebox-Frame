@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-// The screenshots in docs/screenshots, with a simulated frame: node test/browser/shots.mjs FOLDER photos...
+// The screenshots in docs/screenshots, with a simulated frame: [SCALE=2] [SCHEME=dark] node test/browser/shots.mjs FOLDER photos...
 import { openPage } from './common.mjs';
 import { FakeApp, SimFrame, plugIn } from '../helpers/frame.mjs';
 const dir = process.argv[2], pics = process.argv.slice(3);
 const f = new FakeApp('02:00:00:00:00:01'); f.info.name = "Grandma's kitchen"; let page;
 const o = await openPage(async p => { page = p; await plugIn(p, [new SimFrame(f.info.mac, null, { app: f })]); }, { viewport: { width: 1280, height: 860 } });
-const shot = async (n, full = true) => { await page.waitForTimeout(400); await page.screenshot({ path: `${dir}/${n}.png`, fullPage: full }); console.log('shot', n); };
+const shot = async (n, full = true) => { const h = full ? Math.max(860, await page.evaluate(() => document.documentElement.scrollHeight)) : 860; await page.setViewportSize({ width: 1280, height: h }); await page.waitForTimeout(400); await page.screenshot({ path: `${dir}/${n}.png` }); await page.setViewportSize({ width: 1280, height: 860 }); console.log('shot', n); };
 try {
   await shot('01_start');
   await page.click('#connect'); await shot('02_connect', false);
