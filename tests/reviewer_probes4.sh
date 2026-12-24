@@ -180,8 +180,10 @@ drawcheck() {
 ^continuous drawing \[\{"drawing":true' '^Observations complete'
 }
 battery() {
-  local logs=docs/evidence/fix4; [ -f $logs/device-battery.txt ] && [ -f $logs/device-release.txt ] || logs=docs/evidence/fix3        # the times of the real frame: of this version as soon as it has been there
-  run() { if [ "$1" = then ]; then python3 "$T/then/work/tools/battery_estimate.py" docs/evidence/fix3/device-{battery,release}.txt; else python3 tools/battery_estimate.py $logs/device-{battery,release}.txt; fi; }
+  run() {   # with the times of the real frame: 1.3.0 with those of 1.3.0, the first ones here that have such a log; this version with its own as soon as it has been there
+    local tool=tools/battery_estimate.py which='$p' f; [ "$1" = now ] || { tool=$T/then/work/$tool; which=1p; }
+    f=$(ls docs/evidence/fix*/device-battery.txt | sort | sed -n "$which"); python3 "$tool" "$f" "${f/battery/release}"
+  }
   pair run; shows '^What the limits allow at most when something goes wrong' 'light sleep until the button is pressed'
 }
 
