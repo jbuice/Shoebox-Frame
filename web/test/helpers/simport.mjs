@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // tools/ppflash.mjs without a frame: `SIM_FLASH=file node --import .../simport.mjs tools/ppflash.mjs ...` talks to a simulated one. Its memory is kept in the
-// file from one run to the next, and file.held says that it waits in its loader. The module that opens the real serial port is replaced by this one, so it cannot be reached.
+// file from one run to the next, and file.held says that it waits in its loader, how long its watchdog lets it, and for how long that has not been fed. The module that opens the real serial port is replaced by this one, so it cannot be reached.
 // SIM_MAC: the address of the frame at the port, if it is not the one that may be opened. SIM_BUSY: so many ms our program draws from now on. SIM_LOADER=new: nobody has tried our software with its start program.
 import { registerHooks } from 'node:module';
 import { createHash } from 'node:crypto';
@@ -32,7 +32,7 @@ class Frame extends SimFrame {
 /** mac: the frame that may be opened. */
 export class BridgePort extends SimPort {
   constructor() {
-    super(new Frame(process.env.SIM_MAC || MAC, readFileSync(file))); const f = this.frame; process.on('exit', () => { writeFileSync(file, f.flash.b); f.loader ? writeFileSync(file + '.held', '') : rmSync(file + '.held', { force: true }); });
+    super(new Frame(process.env.SIM_MAC || MAC, readFileSync(file))); const f = this.frame; process.on('exit', () => { writeFileSync(file, f.flash.b); f.loader ? writeFileSync(file + '.held', JSON.stringify({ seconds: f.dog.seconds, ago: Date.now() - f.dog.fed })) : rmSync(file + '.held', { force: true }); });
     if (process.env.SIM_BUSY && f.app) { f.app.holds = true; f.app.draw(7); setTimeout(() => f.app.finish(), +process.env.SIM_BUSY).unref(); }
     this.bridge = { call: async op => { if (op === 'cut') { f.cut(); this.tap?.(Buffer.from(f.log)); } }, stop() {} };
   }

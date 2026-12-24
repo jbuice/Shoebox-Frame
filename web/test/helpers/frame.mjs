@@ -106,20 +106,42 @@ export class FakeApp {
   addPhoto(fill = 0x55, more = {}) { const data = new Uint8Array(30000).fill(fill); this.photos.push({ id: ++this.id, data, crc: crc32(data), taken: 0, added: 1700000000 + this.id, turns: 0, title: txt('photo ' + this.id), ...more }); }
 }
 
+const SET = 0x60008090, TIME = 0x60008094, FEED = 0x600080A4, LOCK = 0x600080A8;
+/** The watchdog of the chip that runs on its slow clock (RWDT): a lock, the time in ticks that the chip multiplies as its fuses say, and what its first stage does (rtc_cntl_reg.h and rwdt_ll.h of ESP-IDF for the C3). A reset over
+ *  USB does not touch it. speed: so much faster than a real one does it run. clock: which slow clock there is; delay: what the fuses say. takes(at, value): what a register makes of what is written to it. */
+class Watchdog {
+  speed = 1; clock = 0; delay = 0; takes = (at, value) => value; fed = -Infinity;
+  constructor(bites) { this.bites = bites; this.reset(); }
+  reset() { this.set = 0x13214; this.time = 200000; this.key = 0x50D83AA1; this.count(); }
+  /** After so many seconds without food it restarts the system and the RTC part; 0: it does not. */
+  get seconds() { return this.set >>> 31 && (this.set >>> 28 & 7) === 4 ? this.time * 2 ** (1 + this.delay) / [136000, 32768, 68359][this.clock] : 0; }
+  count() { clearTimeout(this.timer); if (this.seconds) { this.timer = setTimeout(() => { this.reset(); this.bites(); }, Math.max(0, this.fed + this.seconds * 1000 / this.speed - Date.now())); this.timer.unref?.(); } }
+  feed() { this.fed = Date.now(); this.count(); }
+  /** What a program does that knows it: version 1.4. */
+  arm(seconds) { this.time = seconds * [136000, 32768, 68359][this.clock] / 2 ** (1 + this.delay); this.set = 0xC007E800; this.feed(); }
+  write(at, value) {
+    if (at === LOCK) this.key = value; else if (this.key !== 0x50D83AA1) return; else if (at === FEED) { if (value >>> 31) this.feed(); } else { this[at === SET ? 'set' : 'time'] = this.takes(at, value) >>> 0; this.count(); }
+  }
+  read(at) { return { [SET]: this.set, [TIME]: this.time, [LOCK]: this.key, 0x60008070: this.clock * 2 ** 30, 0x60008834: this.delay << 16 }[at]; }
+}
+
 /** A whole frame on a USB port. `says`: what its program answers differently after the next start; `after(app)`: what else is different then. Photos survive a new version, and what our programs keep in the memory is
  *  really there: their settings, the generation of the list. So an update of 1.4 finds what its note says, or goes back.
- *  image: its flash; without one it is just the app. chip: 'c3' or something else. build: what its program says, if not the truth. pin: what the loader has made of the panel's reset line, see quiet. */
+ *  image: its flash; without one it is just the app. chip: 'c3' or something else. build: what its program says, if not the truth. pin: what the loader has made of the panel's reset line, see quiet.
+ *  dog: its watchdog. bitten: so often that one has ended a stay in the loader. */
 export class SimFrame {
   constructor(mac, image, { chip = 'c3', app } = {}) {
-    this.mac = mac; this.chip = chip; this.flash = image && new SimFlash(image); this.app = app || null; this.loader = false; this.slip = []; this.regWrites = 0; this.boots = 0; this.lines = { dtr: true, rts: true }; this.regs = {};
-    if (!this.app && image) this.boot();
+    this.mac = mac; this.chip = chip; this.flash = image && new SimFlash(image); this.app = app || null; this.loader = false; this.slip = []; this.regWrites = 0; this.boots = 0; this.bitten = 0; this.lines = { dtr: true, rts: true }; this.regs = {};
+    this.dog = new Watchdog(() => { if (!this.loader) { this.guard(); return; } this.bitten++; this.job = null; this.boot(); }); if (!this.app && image) this.boot();
   }
+  /** Our program: ESP-IDF switches the watchdog off before it begins, and 1.4 has it running as long as it is awake. Whether the original knows it nobody can say. */
+  guard() { if (!this.app) return; if (this.app.version > 1003) this.dog.arm(720); else { this.dog.set = 0; this.dog.count(); } }
   boot() {
     this.boots++; this.loader = false; this.regs = {}; const was = this.app, f = this.flash.b, open = this.says?.update === 'trial';      // it has not decided yet, and its record says so
     const p = this.running = open ? start(this.flash) : run(this.flash, this.mac); if (p?.project !== 'picpak_family') { this.app = null; return; }            // the original does not talk
     const now = open ? { records: listOf(f), settings: USUAL, settings_gen: 1 } : says(this.flash, this.mac), v = release(p.version), app = this.app = new FakeApp(this.mac, { fw: v ? p.version.replace(/ .*/, '') : '1.3.0', build: this.build || buildOf(f, p.slot), partition: 'ota_' + p.slot,
       records: now.records, ...(now.settings ? { ...now.settings, ...(v > 1003 && { settings_gen: now.settings_gen }) } : { settings_ok: false }), ...(now.lost && { store: 'error', lost: true }), ...(now.safe && { safe_mode: true, update: 'unknown' }), ...this.says });
-    app.other = () => says(this.flash, this.mac)?.other ?? 'unknown'; app.saved = () => this.keep(); if (was && !now.lost) Object.assign(app, { photos: was.photos, id: was.id, done: was.done }); this.after?.(app);
+    app.other = () => says(this.flash, this.mac)?.other ?? 'unknown'; app.saved = () => this.keep(); this.guard(); if (was && !now.lost) Object.assign(app, { photos: was.photos, id: was.id, done: was.done }); this.after?.(app);
   }
   /** The settings of the program that runs, into the memory: as its version does it. */
   keep() {
@@ -131,7 +153,7 @@ export class SimFrame {
   /** The manual of the chip, tables 30.3-2 and 30.4: without RTS, DTR says whether the loader is wanted; RTS alone is a reset, into the loader if that was wanted; otherwise the program starts when RTS ends. */
   signals({ dtr, rts }) {
     const l = this.lines, was = l.rts && !l.dtr; l.dtr = dtr ?? l.dtr; l.rts = rts ?? l.rts; const reset = l.rts && !l.dtr; if (!l.rts) this.wantLoader = l.dtr;
-    if (reset && !was) { if (this.wantLoader) { this.loader = true; this.slip = []; } else this.starts = true; } else if (!l.rts && this.starts) { this.starts = false; if (this.flash) this.boot(); }
+    if (reset && !was) { if (this.wantLoader) { if (!this.loader) this.guard(); this.loader = true; this.slip = []; } else this.starts = true; } else if (!l.rts && this.starts) { this.starts = false; if (this.flash) this.boot(); }
   }
   handle(bytes) {
     if (!this.loader) return this.app ? this.app.handle(Uint8Array.from(bytes)) : [];
@@ -150,7 +172,7 @@ export class SimFrame {
       case 0x0A: return reply([], this.register(u(0)));
       case 0x09: {
         const [at, value, mask] = [u(0), u(1), u(2)], r = this.regs; if (at >= 0x60002000 && at < 0x60003000) return reply();   // the memory controller: needed to ask for the chip's size
-        if (at === 0x6000400C) r.out = (r.out ?? 0xFFFFFFFF) & ~value; else if (at === 0x60004024) r.enable = (r.enable ?? 0) | value; else if (at === 0x6000457C || at === 0x6000902C) r[at] = value; else this.regWrites++;
+        if ([SET, TIME, FEED, LOCK].includes(at)) this.dog.write(at, value); else if (at === 0x6000400C) r.out = (r.out ?? 0xFFFFFFFF) & ~value; else if (at === 0x60004024) r.enable = (r.enable ?? 0) | value; else if (at === 0x6000457C || at === 0x6000902C) r[at] = value; else this.regWrites++;
         if (mask !== 0xFFFFFFFF && at !== 0x600080F4) throw new Error('register written in part: ' + at.toString(16)); return reply(); }
       case 0x14: return reply([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...le(this.chip === 'c3' ? 5 : 9, 4), 0, 0, 0, 0]);
       case 0x0D: case 0x0B: return reply();
@@ -166,6 +188,7 @@ export class SimFrame {
     if (a === 0x40001000) return this.chip === 'c3' ? 0x1B31506F : 0x9;
     if (a === 0x60008844) return m.readUInt32BE(2); if (a === 0x60008848) return m.readUInt16BE(0);
     if (a === 0x60002058) return 0x001920C2;                   // the memory chip of the real frame
+    const dog = this.dog.read(a); if (dog !== undefined) return dog >>> 0;
     const r = this.regs; if (a === 0x6000902C) return r[a] ?? 0x0A00; if (a === 0x6000457C) return r[a] ?? 0x80; if (a === 0x60004020) return r.enable ?? 0; if (a === 0x60004004) return r.out ?? 0; if (a === 0x6000403C) return this.quiet && !this.stuckPin ? 0 : 1 << 10;
     return 0;
   }
