@@ -6,7 +6,8 @@ cd "$(dirname "$0")/../.." || exit 1
 . ../fw/test/limits.sh
 alone browser          # a second run on this computer waits until the first one has ended
 T=$(mktemp -d "${TMPDIR:-/tmp}/picpak-browser.XXXXXX"); names=()
-into() { local f="$T/$1"; shift; KEEP="$f.page" timeout 240 node "$@" > "$f" 2>&1; echo $? > "$f.rc"; }
+LIMIT=600              # seconds for one test. The longest ones wait four minutes for time that passes on the frame, and more than that when the computer has other things to do
+into() { local f="$T/$1"; shift; KEEP="$f.page" timeout $LIMIT node "$@" > "$f" 2>&1; echo $? > "$f.rc"; }
 go() { local n; n=$(printf '%03d' ${#names[@]}); names+=("$n"); echo "$*" > "$T/$n.what"; job into "$n" "$@"; }
 want() { [ ${#only[@]} = 0 ] || [[ " ${only[*]} " == *" $1 "* ]]; }; only=("$@")
 # the long ones first, so that nothing is left to wait for at the end; every test of the other files on its own, by the names that they give themselves
@@ -23,7 +24,7 @@ for n in "${names[@]}"; do
   case $rc in
     0) ;;
     2) broken=$((broken + 1)); echo "^^^ NOT TESTED: the browser has failed, not the page" ;;
-    124) failed=$((failed + 1)); echo "^^^ OUT OF TIME (240 s): $(cat "$T/$n.what")" ;;
+    124) failed=$((failed + 1)); echo "^^^ OUT OF TIME ($LIMIT s): $(cat "$T/$n.what")" ;;
     '' | 13[0-9] | 14[0-9]) broken=$((broken + 1)); echo "^^^ NOT TESTED: the test itself was ended from outside (${rc:-no result}): $(cat "$T/$n.what")" ;;
     *) failed=$((failed + 1)); echo "^^^ FAILED: $(cat "$T/$n.what")" ;;
   esac

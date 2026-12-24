@@ -268,11 +268,13 @@ static void records(void)                        // the end of a drawing counts 
 static int whose(store_t *x, uint32_t id)        // the number of the photo that has this id
 {
     st_meta_t m;
-    int no, dark = -1;
+    int no;
     for (int i = sent; i--;) if (photo[i].id == id) return i;
-    // the upload was not answered, so nobody has been told its id. Its title says which one it is
-    for (int i = sent; i--;) if (!photo[i].id && !clear_view(i)) dark = i;
-    if (st_meta(x, id, &m)) { if (dark < 0) broken("the title of the photo with id %u cannot be read", id); return dark; }
+    // the upload was not answered, so nobody has been told its id. Its title says which one it is, and while that cannot be read, what is really in its place
+    if (st_meta(x, id, &m)) {
+        for (int i = sent; i--;) if (!photo[i].id && !clear_view(i) && slot_holds(x->order[st_index_of(x, id)], (uint32_t)i + 1)) return i;
+        broken("the title of the photo with id %u cannot be read", id);
+    }
     if (sscanf(m.title, "photo %d", &no) != 1 || --no < 0 || no >= sent) broken("a photo with id %u and title %s, which nobody has sent", id, m.title);
     if (photo[no].id) broken("photo %d is there with id %u, and also with id %u", no, photo[no].id, id);
     if (x == &s) photo[no].id = id;
@@ -337,6 +339,12 @@ static void deletes(int no)
     N.deleted += !e;
     change(e, w_delete);
 }
+static bool is_whole(int sector)                 // the record of the list in it
+{
+    uint32_t crc;
+    memcpy(&crc, mem + sector * ST_SECTOR + 4040, sizeof crc);
+    return crc32_update(0, mem + sector * ST_SECTOR, 4040) == crc;
+}
 static bool clears(void)                         // "delete all": the only change that is possible also if nobody knows the list
 {
     const bool known = settles();
@@ -345,7 +353,8 @@ static bool clears(void)                         // "delete all": the only chang
     st_err_t e = known ? st_clear(&s) : st_start_over(&s, &F);
     change(e, w_clear);
     if (dead || e) { hurt = true; return false; }
-    hurt = false;
+    hurt = false;                                // but if both sectors of a pair are damaged, that stays so until the next start or until it is its turn
+    for (int p = 0; p < 8; p++) hurt |= !(s.bad >> p & 1) && !is_whole(2 * p) && !is_whole(2 * p + 1);
     in_use = true;
     return true;
 }
@@ -402,9 +411,12 @@ static void narrows(void)                        // most pairs of the list are o
     uint8_t stay = 0;
     for (int n = 2 + rand() % 3; n;) { const uint8_t p = (uint8_t)(1 << rand() % 8); n -= !(stay & p); stay |= p; }
     for (int p = 0; p < 8; p++) {
-        if (stay >> p & 1) continue;
+        if (stay >> p & 1 || pairs_out() == 6) continue;               // some may be out of use already, through trouble that is there just now. Two always stay
         sim_worn[2 * p] = WORN_DEAD;
-        while (!(s.bad >> p & 1)) if (st_set_shuffle(&s, !s.shuffle)) assert(!st_mount(&s, &F));
+        for (int i = 0; !(s.bad >> p & 1); i++) {
+            if (i == 40) broken("a sector takes nothing any more, and its pair is never left out");
+            if (st_set_shuffle(&s, !s.shuffle)) assert(!st_mount(&s, &F));
+        }
         sim_worn[2 * p] = WORN_NOT;
     }
     if (s.shuffle != mixed) assert(!st_set_shuffle(&s, mixed));

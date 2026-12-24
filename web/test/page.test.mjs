@@ -112,3 +112,9 @@ test('a photo that is too big: the numbers in the message say why', () => {
   assert.equal(says(8000, 8000), ''); assert.match(says(8001, 8000), /8001 × 8000, 64\.1 megapixels\)\. Up to 64 megapixels are possible/); assert.match(says(16000, 12000), /, 192 megapixels\)/);
   assert.equal(says(20000, 100), ''); assert.match(says(20001, 100), /\(20001 × 100\)\. Up to 20000 pixels on each side are possible/);
 });
+test('a picture from a web page (AVIF) is no iPhone photo, although it comes in the same boxes', () => {
+  const u32 = n => [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255], T = s => [...s].map(c => c.charCodeAt(0)), box = (t, ...b) => [...u32(b.length + 8), ...T(t), ...b];
+  const file = (...brands) => new Uint8Array([...box('ftyp', ...T(brands[0]), 0, 0, 0, 0, ...brands.slice(1).flatMap(T)), ...box('meta', 0, 0, 0, 0, ...box('iprp', ...box('ipco', ...box('ispe', 0, 0, 0, 0, ...u32(640), ...u32(480))))), ...Array(40).fill(0)]);
+  for (const l of [['avif', 'avif', 'mif1', 'miaf'], ['avis', 'msf1', 'mif1'], ['avif', 'heic', 'mif1'], ['mif1', 'avif', 'miaf']]) assert.throws(() => checkPicture(file(...l)), /^Error: This file is not a photo that can be opened here \(JPEG, PNG, WebP or HEIC\)\.$/, l.join());
+  for (const l of [['heic', 'mif1', 'heic'], ['mif1', 'heic', 'miaf'], ['mif1', 'miaf'], ['msf1', 'hevc']]) assert.deepEqual([checkPicture(file(...l)).type, checkPicture(file(...l)).w], ['heic', 640], l.join());
+});

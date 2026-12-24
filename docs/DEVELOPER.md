@@ -44,10 +44,13 @@ In this order: the pages contain `fw/prebuilt/`, refuse a program that does not 
 tests/all.sh [FOLDER [PATTERN]]           everything, or the parts whose name fits the pattern, each with a log in FOLDER. --list: the names
 
 fw/test/run.sh                            the parts of the firmware that need no hardware, with address and undefined-behaviour checks; then the whole firmware on the simulated board
+fw/test/run_store.sh                      a part of it: the photo list, places, rounds. run_store.sh lives FROM TO: more random lives of these alone (test_invariants.c)
+fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 38 ways, and a test has to fail for each of them
 fw/test/settings.sh                       the last part of it: settings, trial and confirmation
 fw/test/board/build.sh PROGRAM            the simulated board as a program: PROGRAM tells all stories, PROGRAM NAME one of them. STORY=test_promises.c: another file with stories
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0 or 1.3.0, and lives of 1.3.0, in which it has to find something
 tests/lives.sh [HOW MANY]                 more random lives (fw/test/board/test_chance.c)
+fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in eleven ways, and he has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
 web/test/browser/run.sh [NAME ...]        both pages in Chromium with simulated frames. fake.mjs, install.mjs, install_cuts.mjs, luck.mjs, chance.mjs, update.mjs and so on: each says at its top what it is for
@@ -115,7 +118,7 @@ $PY tests/device.py [PART ...]                     the tests of the program on t
 $PY tests/left_alone.py                            a frame in its loader stays there while it is held, and starts by itself when it is left alone
 $PY tests/interrupted.py updates COPY.bin          updates that are cut off, one of them to a program that crashes
 $PY tests/interrupted.py original COPY.bin         the same with going back and with the first installation
-$PY tests/owner.py save FOLDER                     the owner's photos and settings: save, empty, tidy, restore, forget
+$PY tests/owner.py save FOLDER                     the owner's photos and settings: save, empty, usable, tidy, restore, forget
 node web/test/browser/device.mjs photos            the photo page with the frame; "update" as well
 node web/test/browser/install_device.mjs           the installer page with the frame, and a person who does what is on the screen: read, update, again, back, first
 node tools/ppflash.mjs info                        the flash, with the code of the installer page: also install, update, restore-stock, rescue, compare, backup. Its help says more
@@ -161,8 +164,8 @@ Our program runs under the **original** loader and partition table, which are ne
 - **Every program gets into its half in the same order** (`load()`): its note; the first sector erased; the rest; the start record; the first sector last. Without that sector the loader finds no program there, whatever a power cut has left. So at every moment only
   something that is proven can start, or the new program, complete, for its one try.
 - **Which frame:** every job is bound to one address. It is read again on the open connection before every write of up to 1 MiB, and `write()` refuses everything outside of the areas that the job has named. Loader and table are in no such list.
-- **As long as a frame is in its loader** its panel is held in its reset (`_quiet`), and the chip's own watchdog is set to 12 minutes (`_leash`) and set back as long as the page is there, also while it only waits for somebody. So a frame that is left there starts by itself. Whatever asks the chip for
-  something goes through `_ask`: otherwise setting it back can come between a question and its answer.
+- **As long as a frame is in its loader** its panel is held in its reset (`_quiet`), and the chip's own watchdog is set to 12 minutes (`_leash`) and set back as long as the page is there, also while it only waits for somebody. So a frame that is left there starts by itself. The reset wakes up a panel that was asleep: after either end of
+  such a visit `epd_start` does not believe that it still is. Whatever asks the chip for something goes through `_ask`: otherwise setting it back can come between a question and its answer.
 - **What is not there proves nothing** at the first look. A memory chip that does not answer for a moment reads as blank, everywhere, without any error, and the sum that the chip calculates is wrong in the same way. So every question whose "no" has consequences goes
   through `find()`, which asks once more some seconds later with the memory attached anew, and `situation()` looks at the whole frame twice.
 - **Success** is what the frame says afterwards: this address, the build just written, from the half just written, confirmed, not in safe mode, photos and settings in order. Everything else has its own message.
@@ -171,11 +174,11 @@ Our program runs under the **original** loader and partition table, which are ne
 | `fw/main/` | What it does | Rules in `DESIGN.md` | Tests in `fw/test/` |
 |---|---|---|---|
 | `main.c` | the loop: button, computer, timer; what happens next, and when to sleep | 8 | the simulated board |
-| `store_core.c`, `store.c` | photos: slots, the list with its generations, rounds, what is on the screen. The top of `store_core.h` explains states and order | 5, 6 | `test_store.c`, `test_store3.c`, `test_faults.c` |
-| `show_core.c` | what to draw next, and what became of it | 6 | `test_round.c` |
-| `three_core.c`, `settings.c` | the settings: one record in three sectors, two must agree | 3 | `test_settings.c`, `test_health.c` |
+| `store_core.c`, `store.c` | photos: slots, the list with its generations, rounds, what is on the screen. The top of `store_core.h` explains states and order | 5, 6 | `test_store.c`, `test_store3.c`, `test_faults.c`, `test_invariants.c` (random lives, with an observer who knows only the rules), `test_store_review3.c`, `test_store_review4.c` |
+| `show_core.c` | what to draw next, and what became of it | 6 | `test_round.c`, `test_invariants.c` |
+| `three_core.c`, `settings.c` | the settings: one record in three sectors, two must agree | 3 | `test_settings.c`, `test_back.c` |
 | `note.c` | reads the installer's note | 4 | `test_settings.c` |
-| `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7 | `test_health.c`, `test_back.c`, `test_rules.c` |
+| `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7 | `test_settings.c`, `test_review4.c`, `test_back.c`, `test_rules.c` |
 | `awake_core.h`, `power_core.h` | how long it stays awake, and when it comes back; battery limits, waiting for a computer, a button that is stuck | 8 | `test_awake.c`, `test_rules.c` |
 | `schedule_core.h`, `clock_core.h` | when the picture changes; the clock in deep sleep | | `test_schedule.c`, `test_clock.c` |
 | `sleep.c` | deep sleep, its two ways to wake up, the watchdog, the last resort | 8 | the simulated board, the test frame |

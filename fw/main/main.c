@@ -352,7 +352,7 @@ static void go_to_sleep(bool over)
     }
     esp_task_wdt_reset();
     if (!guard_remembers()) epd_leave_alone(true);
-    epd_rest();                                  // before anything is counted: if this restarts the chip, the retry is still the same one
+    if (epd_rest()) guard_rested();              // before anything is counted: if this restarts the chip, the retry is still the same one
     if (!over && !input_idle()) return;          // a panel that does not answer has taken two seconds for that
     const st_glass_t *g = &g_store.glass;
     unfinished_t u = { .unread = settings_photos() != PHOTOS_IN_USE || !store_works(), .screen = show_wants(&s_show) || P.planned, .failed = g->draw != DRAW_IDLE,
@@ -404,8 +404,8 @@ void app_main(void)
 {
     sleep_watch(bench_limit(AWAKE_END_MS));      // first of all: whatever happens from here on, this waking period has an end
     esp_task_wdt_add(NULL);                      // ... and nothing keeps the chip busy for more than 15 seconds without ending this start
-    epd_start();
     sleep_init();
+    epd_start();
     guard_early();
     bool planned = plan_recall();
     // It does not work at all. A computer might repair it, so with one it gets more tries; but not if there was no word from it for as long as the last watchdog waits
@@ -420,8 +420,9 @@ void app_main(void)
     if (s_wake == WAKE_RELEASE || (early && P.stuck && !input_look())) P.stuck = false;
     // But if the button could not wake it, or is held down for good, nothing else ever tells it that somebody is there
     if (early && sleep_was_deaf() && !P.stuck && input_look()) { s_wake = WAKE_BUTTON; looked = true; }
-    if (likely || looked) early = false;
-    // A computer that may be there is waited for all the same, now and then; also after a rest, in which nobody has heard the button
+    // A computer that may be there gets its seconds, or a frame that does not hear its button could not be connected. But not each minute: in the last resort there has to be a finger on the button
+    if ((likely && !sleep_was_last_resort()) || looked) early = false;
+    // The same with the allowance used up, now and then; also after a rest, in which nobody has heard the button
     const bool spent = s_wake == WAKE_BUTTON && P.allow_ms < ALLOW_NEED_MS, chance = (spent || s_wake == WAKE_RELEASE) && likely && may_wait_for_it(sleep_now_us(), P.waited_us);
     const bool too_much = spent && !chance;
     if (chance) P.waited_us = sleep_now_us();

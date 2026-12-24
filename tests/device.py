@@ -564,12 +564,14 @@ def stuck():
     """something presses on the button for good: the frame sleeps all the same, and wakes up on time"""
     with Frame() as f:
         for k in ("bars", "check"): f.add(pattern(k), "stuck " + k)
-        f.show(f.mine[0]); f.wait_idle()
-        t = time.time(); i, l = f.run(BUTTON, 20, 3600000, takes=12)
-        log(l[:3])
-        e = next(x for x in l if x["why"] == "button")
-        check(9000 < e["awake"] < 13000 and e["draws"] == 0, "gave up after %.1f s and slept, no picture drawn" % (e["awake"] / 1000))
-        check(i["wake"] == "timer" and time.time() - t < 45, "the timer still woke it, %.0f s after the start" % (time.time() - t))
+        f.show(f.mine[0])
+        # Only the program believes in this finger. For the sleeping chip the button is let go at once, and the cable is in: so the computer gets its seconds, but not again within two minutes
+        for wake, what in (("release", "let go, and a computer is there: it gets its seconds"), ("timer", "not again so soon: the timer woke it")):
+            f.wait_idle(); t = time.time(); i, l = f.run(BUTTON, 20, 3600000, takes=12)
+            log(l[:3])
+            e = next(x for x in l if x["why"] == "button")
+            check(9000 < e["awake"] < 13000 and e["draws"] == 0, "gave up after %.1f s and slept, no picture drawn" % (e["awake"] / 1000))
+            check(i["wake"] == wake and time.time() - t < 45, "%s, %.0f s after the start (%s)" % (what, time.time() - t, i["wake"]))
 
 
 def crash():
