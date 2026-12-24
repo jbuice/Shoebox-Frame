@@ -290,10 +290,11 @@ function showStatus() {
 const live = () => { if (!frame.client) throw new Gone(); return frame.client; };
 async function updateInfo() { if (!frame.client) return; await sure(frame.client); refreshGallery(); }
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. */
-function meet(mac) {
-  if (frame.mac && frame.mac !== mac) { pictures.clear(); photos = []; frame.sentTo = ''; for (const p of queue) if (p.state === 'sent' || p.state === 'failed') setState(p, 'ready'); }
-  frame.mac = mac;
-}
+function meet(mac) { if (frame.mac && frame.mac !== mac) { photos = []; unsent(); } frame.mac = mac; }
+/** Nothing of the list is known to be on the frame. Before anything is sent the frame is asked. */
+function unsent() { pictures.clear(); frame.sentTo = ''; for (const p of queue) if (p.state === 'sent' || p.state === 'failed') setState(p, 'ready'); }
+/** What is marked as sent, but not in the frame's list any more: deleted since, or lost. Not only by the number: they begin anew when a frame is installed anew. */
+function compare(list) { for (const p of queue) if (p.state === 'sent' && !list.some(x => x.id === p.id && (nameless(x) || x.crc === crc32(p.frame)))) setState(p, 'ready'); }
 /** Give the frame the time and the coming clock changes. It takes them when its software has proven itself; until then it is tried again now and then. */
 async function setClock(c) {
   if (frame.clock || frame.info.safe_mode || !settled(frame.info)) return;
@@ -313,7 +314,8 @@ async function attach(port, { quiet = false, expect = reserved } = {}) {
       if (quiet && !expect && !known.has(info.mac)) throw new WrongFrame('A frame that was not connected here before. Click "Connect frame" to use it.');
       for (let i = 0; info.update === 'trial' && !info.safe_mode && i < 15; i++) { await sleep(1000); info = await client.info(); }     // new software is still checking itself
       meet(info.mac); known.add(info.mac); waiting.set(info.mac, false); Object.assign(frame, { link, client, clock: false }); learn(client, info); connected();
-      if (info.safe_mode) openTab('software'); await setClock(client); fillSettings(); return true;
+      if (info.safe_mode) openTab('software'); await setClock(client); fillSettings();
+      if (works(frame.info) && queue.some(p => p.state === 'sent')) await client.list().then(compare).catch(console.warn); return true;
     } catch (e) { await link.close(); if (frame.link === link) frame.link = frame.client = null;
       if (e instanceof NoAnswer) throw new Error('The frame does not answer. If it still has its original software, open the Software page. Otherwise unplug it, plug it in again and press its button once.'); throw e; }
   })();
@@ -360,7 +362,7 @@ async function refreshGallery() {
   if (!box.querySelector('.item')) say('Reading the photos from the frame…');
   try {
     const c = frame.client, list = await c.list(), old = () => run !== galleryRun || frame.client !== c; if (old()) return; photos = list;
-    for (const p of queue) if (p.state === 'sent' && !list.some(x => x.id === p.id)) setState(p, 'ready');          // deleted on the frame since
+    compare(list);
     // An empty list is one thing, an empty memory another: only the frame can say that.
     if (!photos.length) say(clean(frame.info) ? 'There are no photos on the frame, and no picture is left in its memory.' : 'There are no photos in the list of the frame.'); else box.replaceChildren(...photos.map(card));
     for (const p of photos) {
@@ -481,7 +483,7 @@ async function withLoader(first, expect, job, failed = '') {
     }
     await job(f, step, progress); ok = true;
   } catch (e) { error = e; }
-  if (f?.changed) undecided = null;
+  if (f?.changed) { undecided = null; if (f.kind !== 'ours' && f.mac === frame.mac) unsent(); }
   if (f?.kind === 'stock' && f.mac && !f.changed && port.readable) { held = f; found = facts(f); } else { const told = await f?.finish().catch(() => false); parked = !!f?.seen && told === false; if (f?.seen && !parked && f.kind !== 'ours') waiting.set(f.seen, false); if (!ok) forget(); }      // our software has to answer first, the original one cannot
   flashing = false; atWork = null; box.hidden = true; controls.forEach(b => { b.disabled = false; b.inert = false; }); showStatus();
   if (!error) return true;

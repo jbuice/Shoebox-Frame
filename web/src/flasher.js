@@ -297,7 +297,7 @@ export class Flasher {
     } else if ((half = await there()) === undefined) {
       if (keep !== 'none' && !await this.program(keep)) throw new Error(`There is no complete program in half ${keep}. Nothing was changed.`); half = keep === 'none' ? 1 - home : keep;
     }
-    now ??= await this.settle(half); this.allow(now, ...rest);
+    this.kind = 'unknown'; now ??= await this.settle(half); this.allow(now, ...rest);      // from here on nobody can say what starts when this is cut off
     let done = 0; const total = FLASH_LIMIT - NVS + SLOT_SIZE, shown = n => p => progress(Math.min(0.99, (done + p * n) / total)), put = async (o, data) => { await this.write(o, data, shown(data.length)); done += data.length; };
     const move = async () => { now = await this.load(now, app, VALID, shown(SLOT_SIZE)); this.allow(now, ...rest); done += SLOT_SIZE; };
     // What belongs to the original comes before it can start again, so that it never sees half of its settings. Ours does not use them.

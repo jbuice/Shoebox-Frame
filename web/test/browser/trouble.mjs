@@ -2,7 +2,7 @@
 // The page and a frame that has a problem, is slow, or cannot say what became of a photo (third review, S6 to S9): trouble.mjs [name...]
 import { check, log } from './common.mjs';
 import { A, B, bin, frameOf, run } from './frames.mjs';
-import { SimFrame, ourImage } from '../helpers/frame.mjs';
+import { SimFrame, installed, ourImage } from '../helpers/frame.mjs';
 import { stockImage } from '../helpers/sim.mjs';
 const BEGIN = 0x10, END = 0x12, CLEAR = 0x32, INFO = 1, count = (f, type) => f.app.log.filter(x => x === type).length;
 /** Everything that the page says about the frame: the message on top, and what stands on the page "On the frame". */
@@ -155,6 +155,13 @@ const TESTS = {
     // What the page says there leads out of it
     await t.tab('frame'); await t.page.waitForSelector('#gallery .state.bad'); check(true, 'the page shows which one it is: ' + await t.page.textContent('#gallery .state.bad')); await t.page.click('#gallery .danger'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => !document.querySelector('#gallery .item'));
     await t.tab('photos'); await t.close(); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); check(a.app.photos.length === 1, 'then it is sent, and is there once: ' + await message(t, /sent/));
+  },
+  async 'S8 what is marked as sent is on the frame, whatever was done with it'(on) {
+    const copy = stockImage({ mac: A }), a = installed(A, copy), t = await on([a]), { page } = t, marked = async () => (await t.cards()).filter(c => c.ok).map(c => c.name).join() || 'none', send = async () => { await t.tab('photos'); await t.close(); await page.click('#send'); await message(t, /2 photos sent/, 20000); check(await marked() === 'tree,house', 'marked as sent: ' + await marked()); }; await t.connect(); await t.add('tree', 'house'); await send();
+    await t.back(copy); await message(t, /original software again/, 90000); check(await marked() === 'none' && !/were sent/.test(await t.text('#send-text')), 'it has its original software again, which has none of them. Marked as sent: ' + await marked());
+    a.after = app => { app.photos = []; app.id = 0; a.after = null; }; await t.look(); await page.setInputFiles('#sw-have', bin('copy.bin', copy)); await t.ready(); await page.click('#sw-install'); await page.waitForSelector('#ask[open]'); await t.yes(); await message(t, /Installed/, 60000); await send();
+    await t.ours(); a.after = app => { app.photos.pop(); a.after = null; }; await page.click('#sw-update'); const n = await message(t, /2 before/, 60000); check(/lists 1 photo, but it was 2 before/.test(n) && await marked() === 'tree', `after an update: ${n} Marked as sent: ${await marked()}`);
+    await t.ctl.unplug(0); a.app.photos = []; a.app.id = 0; a.app.addPhoto(1); a.app.addPhoto(2); await t.ctl.plug(0); await connected(t); await t.quiet(300); check(await marked() === 'none', 'another computer has replaced them, and the numbers are the same again. Marked as sent: ' + await marked());
   },
   async 'S8 a photo that is on the frame, but cannot be read there now'(on) {
     const a = frameOf(A), t = await on([a]); await t.connect(); await t.add('one'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); await t.quiet(); a.app.photos[0].dead = true; await t.page.click('#clear-queue'); await t.ctl.unplug(0); await t.ctl.plug(0); await connected(t); await t.close();
