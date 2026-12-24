@@ -30,8 +30,8 @@ const KEY = 'picpak.install.waiting';
 /** A frame that waits in its loader empties its battery, and goes on waiting when this page is closed. So the addresses of those that do are remembered for the next visit. */
 const left = { get: () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } }, set: m => { try { m ? localStorage.setItem(KEY, m) : localStorage.removeItem(KEY); } catch { /* private window */ } } };
 const waits = (mac, on) => { if (mac) left.set([...left.get().split(' ').filter(m => m && m !== mac), ...(on ? [mac] : [])].join(' ')); };
-/** What the file with the copy is called; if the frame does not say which one it is, only how the name begins. */
-const begins = () => 'picpak-original-' + task.mac.replace(/:/g, ''), fileOf = r => (r?.sha256 ? copyName({ mac: task.mac, sha256: r.sha256 }) : begins() + '….bin');
+/** How the names of the files with the copy begin. sum: which copy; the frame may not say it. */
+const begins = sum => (sum ? copyName({ mac: task.mac, sha256: sum }).replace('.bin', '') : 'picpak-original-' + task.mac.replace(/:/g, ''));
 
 // ---------- screens ----------
 let waiting = null;       // the screen that waits for a click: { yes, no, port, alone }
@@ -84,7 +84,8 @@ async function work(title, about, minutes, job) {
 }
 /** The same with the frame. */
 async function onFrame(title, about, minutes, job) { try { return await work(title, about, minutes, job); } finally { task.changed ||= !!frame?.changed; } }
-addEventListener('beforeunload', e => { if (working || (frame && !frame.gone)) e.preventDefault(); });
+/** Closed now, this page would leave something half done, a frame that waits, or a copy that is not in any file. */
+addEventListener('beforeunload', e => { if (working || (frame && !frame.gone) || (task?.copy && !task.copy.files.length)) e.preventDefault(); });
 
 // ---------- the way to the frame ----------
 /** The frame that is plugged in, if this page may use it already. */
@@ -136,40 +137,76 @@ async function listen(title, about) {
   if (!await letGo()) throw GONE();
   const { mac, want } = task, { how, link, info } = await work(title, about, 0, () => comesBack(ports, { mac, want })); await link?.close(); note(`after the start: ${how}`);
   if (how === 'ok') return info; if (how !== 'silent') throw new Stop(how, '');
-  if (await ask('starts', {}, { port: 'new' }) === 'no') Object.assign(task, { tried: true, still: true, way: 'hold', again: null });
-  else task.again = { title: 'Press the button on the frame once', what: 'The frame works, but it has not said anything to this page yet. Perhaps it is only asleep again.' };
+  // Nobody has heard it, and only the person can see whether it works. The first answer is no reason yet to take anything off the frame: its light flashes very briefly, and without photos a press changes nothing on its screen
+  const no = await ask('starts', {}, { port: 'new' }) === 'no', { times } = task;
+  if (no && (times.mute || task.nothing)) Object.assign(task, { tried: true, still: true, way: 'hold', again: null });
+  else if (no || times.works) throw new Stop('mute', '');
+  else { times.works = 1; task.again = { title: 'Press the button on the frame once', what: 'The frame works, but it has not said anything to this page yet. Perhaps it is only asleep again.' }; }
 }
 
 // ---------- the copy of the original software ----------
-const same = async (file, { image, sum }) => { try { const b = new Uint8Array(await file.arrayBuffer()); return b.length === image.length && await sha256(b) === sum; } catch (e) { note(e.message); return false; } };
-/** Read everything that is on the frame, and see it saved in two places. The frame is not needed for the saving: perhaps its socket is the only one, and the stick needs it. */
+/** Is this file, as it is on the disk now, all of the copy? null: it is not there, for example because the stick is out. One that is there and cannot be read is no copy; that is also what the browser says of a chosen file that was changed later. */
+async function same(f, { image, sum }) {
+  let there = false;
+  try { const file = f.getFile ? await f.getFile() : f; there = true; const b = new Uint8Array(await file.arrayBuffer()); return b.length === image.length && await sha256(b) === sum; }
+  catch (e) { note(e.message); return there && e.name !== 'NotFoundError' ? false : null; }
+}
+/** Read everything that is on the frame, and see it saved. */
 async function makeCopy() {
   if (!task.copy) {
     if (!task.read) { await ask('why'); task.read = true; }
-    const image = await onFrame('Reading the frame…', 'Everything that is on it goes into the copy.', 3, async p => { const b = await frame.backup(p); await frame.belongs(b); return b; }); task.copy = { image, sum: await sha256(image), files: [], done: false };
+    const image = await onFrame('Reading the frame…', 'Everything that is on it goes into the copy.', 3, async p => { const b = await frame.backup(p); await frame.belongs(b); return b; });
+    task.copy = { image, sum: await sha256(image), files: [], done: false, read: 'Everything on the frame has been read.', fails: 0 };
   }
-  const c = task.copy, name = fileOf({ sha256: c.sum }); let bad = '';
-  while (!c.done) {
-    const say = await ask(!c.files.length ? 'save' : c.plain ? 'second-self' : 'second', { note: bad, file: name }, { alone: true });
-    if (say === 'done') c.done = true; else { bad = await (c.plain ? download(c, name) : saveAs(c, name)); c.done = c.files.length > 1; }
-  }
+  await keep();
 }
-/** Save the copy where the person wants it. It counts only after it was opened again from there, and compared. -> '' or why it does not count */
+/** The copy has to be in two places; for one of them the person's word is enough. Each job calls this right before it writes, for from then on a file may be the only way back. Then every file that counts is opened again. At least one has to be
+ *  read, and to be all of the copy, or nothing is written. One that can be read and is something else ends everything, too, until it is saved anew. One that is not there now does not: whoever has a single socket had to take the stick out for the
+ *  frame, and the frame out for the stick. -> which ones were read just now, for the person; '' if there is no copy that matters */
+async function keep() {
+  const c = task.copy, first = c && begins(c.sum) + '.bin', picker = !!window.showSaveFilePicker; let bad = '';
+  while (c) {
+    while (!c.done) {
+      // The second copy has another name, so that it does not go over the first one in the same folder. If choosing a place has not worked twice, or if the browser cannot do it: by the downloads, and the second one by hand
+      const name = c.files.some(f => f.name === first) ? first.replace('.bin', '-second.bin') : first, self = !picker || c.fails > 1, fill = { note: bad, read: c.read, file: c.files[0]?.name, where: c.where || 'the folder where the first copy is', place: picker ? 'Choose another place…' : '' };
+      const say = await ask((c.files.length ? 'second' : 'save') + (self ? '-self' : ''), fill, { alone: true }); if (say === 'place') c.fails = 0;
+      bad = say === 'save' ? await (self ? download(c, name, fill) : saveAs(c, name)) : ''; c.done = say === 'done' || c.files.length > 1;
+    }
+    const is = await work('Opening your copy once more…', 'This page changes nothing on a frame before it has seen that its copy is there, and complete.', 0, async () => { const all = []; for (const f of c.files) all.push(await same(f, c)); return all; });
+    const names = l => l.map(f => `“${f.name}”`).join(' and '), good = c.files.filter((f, i) => is[i]); if (good.length && !is.includes(false)) return ` Read just now, and complete: ${names(good)}.`;
+    const lost = c.files.filter(f => !good.includes(f)); c.files = good; c.done = false;
+    bad = names(lost) + (lost.length > 1 ? ': These files are not there any more, or not complete.' : ': This file is not there any more, or not complete.') + ' Perhaps something was moved, or something else was saved under the same name. So please save the copy once more: this page still has all of it.';
+  }
+  return '';
+}
+/** Was the copy of another frame in this file before, or an earlier one of this frame? Its name says so. The system has asked whether it may be replaced, and now it is empty, or has ours in it. Nobody can undo that, but the person has to know.
+ *  Nothing counts under that name: later it would be taken for what it was. */
+async function replaced(name, c) {
+  const [was] = name.match(/^picpak-original-[0-9A-F]{12}/i) || []; if (!was || name.startsWith(begins(c.sum))) return false; const mine = was.toUpperCase() === begins().toUpperCase();
+  await ask('replaced', { title: mine ? 'That was an earlier copy of this frame' : 'That was the copy of another frame', file: name, what: mine ? 'For the way back only the copy counts that you are saving now, so nothing is missing. You can delete that file.'
+    : 'That other frame needs it for its own way back. So look for its second copy, for example on your USB stick, and put it in this place again. If that frame still has its original software, this page can also make a new copy of it later.' }, { alone: true }); return true;
+}
+/** Save the copy where the person wants it. It counts only after it was opened again from there, and compared. By the time this page hears of the place, the browser has emptied a file that was there: also one that counts.
+ *  -> '' or what the person has to know */
 async function saveAs(c, name) {
-  if (!window.showSaveFilePicker) { c.plain = true; return download(c, name); } let to;
+  let to, mine, ok = false;
   try { to = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'Copy of a PICPAK frame', accept: { 'application/octet-stream': ['.bin'] } }] }); }
-  catch (e) { note(e.message); if (e.name === 'AbortError') return 'Nothing was saved. Please click the button again, and choose a place for the file.'; c.plain = true; return download(c, name); }      // the browser may not save anywhere but in its downloads
-  for (const f of c.files) if (await to.isSameEntry(f)) return 'That is the copy that you have already. The second one has to go to another place.';
-  let ok = false;
-  try { ok = await work('Saving the copy…', 'Then this page opens it again, and compares all of it.', 0, async () => { const w = await to.createWritable(); await w.write(c.image); await w.close(); return same(await to.getFile(), c); }); } catch (e) { note(e.message); }
-  if (ok) c.files.push(to); return ok ? '' : 'The copy could not be saved there completely. Perhaps there is not enough room, or the USB stick came out. Please choose another place.';
+  catch (e) { note(e.message); if (e.name === 'AbortError') return 'Nothing was saved. Please click the button again, and choose a place for the file.'; }
+  if (to) {
+    for (const f of c.files) if (await f.isSameEntry?.(to)) mine = f; c.files = c.files.filter(f => f !== mine);
+    if (!mine && await replaced(to.name, c)) return '';
+    try { ok = await work('Saving the copy…', 'Then this page opens it again, and compares all of it.', 0, async () => { const w = await to.createWritable(); await w.write(c.image); await w.close(); return same(to, c); }); } catch (e) { note(e.message); }
+  }
+  if (ok) { c.files.push(to); c.fails = 0; return mine ? 'That is the file that you had already. This page has saved the copy in it once more, and it is complete. But the second one has to go to another place.' : ''; }
+  return (mine ? 'That was the file that you had already, and now it is not complete any more. ' : '') + 'The copy could not be saved there. Perhaps there is not enough room, or the USB stick came out or is protected against writing. '
+    + (++c.fails > 1 ? 'That was not the first time, so here is another way.' : 'Please choose another place.');
 }
-/** For browsers that cannot ask for a place: the file goes to the downloads, and the person shows it to this page. */
-async function download(c, name) {
+/** The other way: the file goes to the downloads, and the person shows it to this page. It is never the second copy: that would be on the same computer. */
+async function download(c, name, fill) {
   const get = () => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([c.image])), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; get();
   for (let bad = ''; ;) {
-    const file = await ask('check', { file: name, note: bad }, { alone: true }); if (file === 'save') { get(); continue; }
-    if (await same(file, c)) { c.files.push(file); return ''; } bad = 'That file is not the copy, or not all of it is there. Please choose the one with the name below, or save it again.';
+    const file = await ask('check', { ...fill, file: name, note: bad }, { alone: true }); if (file === 'save') { get(); continue; } if (file === 'place') { c.fails = 0; return ''; }
+    if (await same(file, c)) { if (!await replaced(file.name, c)) { c.files.push(file); c.where = 'your folder Downloads'; } return ''; } bad = 'That file is not the copy, or not all of it is there. Please choose the one with the name below, or save it again.';
   }
 }
 
@@ -184,10 +221,10 @@ const WHY = {
 WHY.rescue = WHY.restore;
 /** Nothing on the frame says any more which copy belongs to it. Then the person has to, and not every copy says from which frame it is. */
 const vouch = async image => await ask('vouch', { whose: (await verifyCopy(image)).mac ? 'The file is a complete copy of the original software of this very frame. Usually a note on the frame says that it is the right one, but this note is damaged.'
-  : 'The file is a complete copy of the original software of a frame, but it does not say of which one. Usually a note on the frame says that it is the right copy, but this note is damaged. So only you can know whether it is from this frame.' }) === 'go';
+  : 'The file is a complete copy of the original software of a frame, but it does not say of which one. Usually a note on the frame says that it is the right copy, but this note is damaged. So only you can know whether it is from this frame. If you have made copies of several frames and are not sure, do not use it: with the copy of another frame this one may never work properly again.' }) === 'go';
 /** The person's own copy, from where it was saved, and checked: all of it is there, it is from this frame, and it is the one that the frame itself names. */
 async function findCopy() {
-  const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = fileOf(here.receipt), broken = task.job === 'rescue' || ['going-back', 'unknown'].includes(here.state);
+  const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = begins(here.receipt?.sha256), broken = task.job === 'rescue' || ['going-back', 'unknown'].includes(here.state);
   while (!task.copy) {
     let f = await ask('need-copy', { title: task.wrong ? 'This is not the right file' : 'Show this page your copy of the original software', why: task.wrong || why, file });
     if (f === 'lost') f = await ask('no-copy', { why: hopeless, safe: broken ? '' : safe, start: begins() }); if (f === 'done') throw new Leave();
@@ -196,7 +233,7 @@ async function findCopy() {
     const check = p => (task.job === 'install' ? frame.matches(image, p) : frame.belongs(image, { vouched: task.vouched }));
     let facts = await onFrame('Checking your copy…', 'Is all of it there, and is it from this frame?', 0, check).catch(e => { if (e.code !== 'vouch') throw e; return null; });
     if (!facts) { if (!await vouch(image)) { task.wrong = 'Then please choose the other file.'; continue; } task.vouched = true; facts = await onFrame('Checking your copy…', 'Is all of it there, and is it from this frame?', 0, check); }
-    task.copy = { image, sum: facts.sha256, done: true };
+    task.copy = { image, sum: facts.sha256, files: [f], done: true, fails: 0 };
   }
 }
 
@@ -208,18 +245,18 @@ const FIRST = 'The frame checks itself, and then it reports to this page. That t
 const DO = {
   async install() {
     step(1); if (here.state === 'original') await makeCopy(); else await findCopy();
-    step(2); await knownStart(); await sure('sure'); if (frame.gone) throw GONE();
-    task.want = await onFrame('Installing Shoebox…', 'First this page compares the frame with your copy, then it writes Shoebox.', 1, p => frame.install(task.copy.image, p, { loader: task.loader }));
+    step(2); await knownStart(); await sure('sure'); const read = await keep(); if (frame.gone) throw GONE();
+    task.want = await onFrame('Installing Shoebox…', 'First this page compares the frame with your copy, then it writes Shoebox.' + read, 1, p => frame.install(task.copy.image, p, { loader: task.loader }));
     const info = await listen('Shoebox starts for the first time…', FIRST); if (info) await finished(info);
   },
   async update() {
-    step(1); if (here.other !== 'shoebox') await findCopy(); await knownStart();
-    task.want = await onFrame(task.gift ? 'Installing Shoebox in the other half of the memory…' : 'Updating Shoebox…', 'Your photos and settings stay on the frame.', 1, p => frame.update(p, task.copy?.image, { loader: task.loader }));
+    step(1); if (here.other !== 'shoebox') await findCopy(); await knownStart(); const read = await keep(); if (frame.gone) throw GONE();
+    task.want = await onFrame(task.gift ? 'Installing Shoebox in the other half of the memory…' : 'Updating Shoebox…', 'Your photos and settings stay on the frame.' + read, 1, p => frame.update(p, task.copy?.image, { loader: task.loader }));
     const info = await listen('The new Shoebox starts…', FIRST); if (info) await finished(info);
   },
   async restore() {
-    step(1); await findCopy(); step(2); await sure('sure-back'); const dead = task.job === 'rescue';
-    await onFrame('Bringing the original software back…', 'Everything is written and compared, so this takes its time.', 4, p => (dead ? frame.rescue(task.copy.image, p, { vouched: task.vouched, dead }) : frame.restore(task.copy.image, p, { vouched: task.vouched })));
+    step(1); await findCopy(); step(2); await sure('sure-back'); const read = await keep(), dead = task.job === 'rescue'; if (frame.gone) throw GONE();
+    await onFrame('Bringing the original software back…', 'Everything is written and compared, so this takes its time.' + read, 4, p => (dead ? frame.rescue(task.copy.image, p, { vouched: task.vouched, dead }) : frame.restore(task.copy.image, p, { vouched: task.vouched })));
     task.want = 'original'; if (!await letGo()) throw GONE(); await finished(null);
   },
   rescue: () => DO.restore(),
@@ -229,12 +266,13 @@ const DO = {
 };
 /** The frame is as it was meant to be. info: what it says about itself; null: the original software, which says nothing */
 async function finished(info) {
-  const { job, mac, copy, gift } = task, file = copy && fileOf({ sha256: copy.sum }); step(9); if (!info) { await ask('restored'); await ask('bye', { title: 'That is all', about: 'Thank you for trying Shoebox.' }); }
+  const { job, mac, copy, gift } = task, file = copy && begins(copy.sum); step(9); if (!info) { await ask('restored'); await ask('bye', { title: 'That is all', about: 'Thank you for trying Shoebox.' }); }
   if (job === 'install') { await ask('installed', { has: info.fw }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
   const fine = info.store !== 'error' && info.settings_ok !== false, photos = !info.photos ? 'everything is in order' : info.photos === 1 ? 'its photo is there' : `its ${info.photos} photos are there`;
   await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'install' ? 'Your frame is ready' : 'Shoebox is up to date', good: `The frame has said so itself: Shoebox ${info.fw} is running${fine ? `, and ${photos}` : ''}.${gift ? ' Later updates need only the photo page.' : ''}`,
-    bad: fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.', keep: gift ? `Your copy of the original software belongs to this frame, and now it is the only one. So give it to the new owner, or keep it for them. It is the file ${file}. But it is private: the pictures that were on the frame before Shoebox are in it, and the password of your Wi-Fi if the frame knew it.`
-      : `Keep your copy of the original software in two safe places.${file ? ` It is the file ${file}` : ''}` });
+    bad: fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.', copy: gift ? 'Your copy belongs to this frame,' : 'Keep your copy',
+    keep: gift ? `and now the original software is nowhere else. So give it to the new owner, or keep it for them. Its name begins with ${file}. But it is private: the pictures that were on the frame before Shoebox are in it, and the password of your Wi-Fi if the frame knew it.`
+      : `of the original software in two safe places.${file ? ` Its name begins with ${file}` : ''}` });
 }
 
 /** Is version a newer than b? */
@@ -243,7 +281,7 @@ const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number
 async function choose() {
   const { state, receipt, running, refused, other, fixable } = here, has = running?.version, brings = manifest.version;
   const id = state === 'gave-up' && task.times.back > 1 ? 'twice' : state === 'shoebox' ? (refused ? 'unwell' : newer(has, brings) ? 'newer' : here.newest || has === brings ? 'newest' : 'older') : { 'damaged-note': fixable ? 'torn' : 'no-note', silent: 'no-start' }[state] || state;
-  const say = await ask(id, { has, brings, why: refused?.why, what: refused?.what, file: fileOf(receipt), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
+  const say = await ask(id, { has, brings, why: refused?.why, what: refused?.what, file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
   if (say === 'done') throw new Leave(); Object.assign(task, { gift: id === 'newest' && say === 'update' && other !== 'shoebox', sure: say === 'install' ? state !== 'original' : ['going-back', 'dead'].includes(state) }); return say;
 }
 /** This trouble is there once more. -> how often since the first screen */
@@ -276,14 +314,15 @@ const TROUBLE = {
   'not-now': ['The original software has updated itself', 'The frame has another version of it now than your copy. So nothing has to be brought back, and this page changes nothing.', IF, 'Leave the frame as it is'],
   'in-use': ['Another window or program is using the frame', 'Only one at a time can talk to it.', 'Close the photo page picpak.html, other windows with this page, and every other program that uses the frame. Then try again.'],
   cable: ['The connection to the frame is not good', 'Something got lost between the computer and the frame. Mostly that is the cable.', 'Try again. If it happens once more, take another cable, or another USB socket of this computer.'],
+  mute: ['The frame does not answer', 'Perhaps it works all the same, and only the connection is missing.', 'Unplug it. Plug it in again with another USB cable, or into another USB socket of this computer, and press its button once. Is the photo page open? Then close it.', LOOK],
   busy: ['The frame is busy', '', 'Wait until its picture stands still, then try again. If that does not help, connect the frame on the photo page: it says what is wrong.'],
   old: ['This Shoebox is too old for an update', 'First the original software has to come back from your copy. After that you can put the new Shoebox on the frame.', 'The next screens show how.', 'Go on'],
-  'not-a-frame': ['This is not a PICPAK frame', '', 'Unplug it, and plug in your frame.', 'Go on'],
+  'not-a-frame': ['This is not a PICPAK frame', 'It is something else that has the same name in the list.', 'Unplug it, and plug in your frame.', 'Go on'],
   'wrong-frame': ['This is another frame', 'It is not the one that you began with, and every frame needs its own copy.', 'Unplug this one, and plug in the frame that you began with.', 'Go on'],
   backup: ['The frame has changed since the copy was made', 'The original software has written something in the meantime. So the copy is no longer complete.', 'This page reads the frame once more, and you save the new copy.', 'Read the frame once more'],
   restore: ['The original software on the frame has changed', 'It is not where your copy has it. So first everything has to go back to how it is in your copy.', 'After that you can put Shoebox on the frame.', 'Go on'],
   note: ['The note on the frame is damaged', 'It should say which copy belongs to this frame. Without it this page does not write over the original software.', 'Bring the original software back with your copy first. After that you can put Shoebox on the frame anew.', 'Go on'],
-  useless: ['This page cannot make a good copy of this frame', '', 'Let the frame start, and leave it alone for some minutes: perhaps its original software is just updating itself. Then try again. If it stays like this, Shoebox cannot be installed on this frame.'],
+  useless: ['This page cannot make a good copy of this frame', 'What it has read is not complete, or does not fit together. So it would not be a safe way back.', 'Let the frame start, and leave it alone for some minutes: perhaps its original software is just updating itself. Then try again. If it stays like this, Shoebox cannot be installed on this frame.'],
   trial: ['The new Shoebox is still checking itself', 'It does that after its first start.', 'Leave the frame plugged in, wait a minute, then look again.', LOOK],
   back: ['The frame went back to the Shoebox that it had', 'The new version did not report in time that all is well. So the frame took the one that it had before, by itself.', 'Most often the frame was only unplugged too early. So try it once more, and leave it plugged in.', 'Try once more', 'This was not the first time, so the new version does not work on your frame as it is. Leave the frame with the Shoebox that it has. Perhaps a later version helps.'],
   'safe-mode': ['Shoebox has stopped several times', 'The frame says that its program has crashed again and again. Now it does only the most necessary things.', 'Unplug the frame, and wait half a minute. Press its button once, and wait until its picture stands still. Then plug it in again and press the button once more.', LOOK, DAMAGED],
@@ -311,7 +350,7 @@ async function recover(e) {
   }
   // What does not get better by trying needs another way out. In the end that one is recommended, unless the frame may not work before this is finished
   const n = nth(odd ? 'odd' : code), [from, often] = rests ? [1, 9] : code === 'back' ? [1, 2] : [2, 3], broken = odd || rests, out = n < from ? '' : broken ? 'It does not work: bring the original software back…' : 'Leave the frame as it is';
-  const other = await trouble(e, out, n >= often && (broken || !(task.changed && SAFE[task.job] === SAFE.restore))); if (code === 'back') task.want = null;
+  const other = await trouble(e, out, n >= often && (broken || !(task.changed && SAFE[task.job] === SAFE.restore))); if (code === 'back') task.want = null; if (code === 'mute') task.again = { title: 'Press the button on the frame once', what: 'Then this page looks at it again.' };
   if (other ? !broken : rests) throw new Leave(); if (other || code === 'old') Object.assign(task, { tried: true, job: 'rescue', sure: false, want: null, way: 'hold', again: null }); if (['restore', 'note'].includes(code)) Object.assign(task, { job: 'restore', sure: false });
 }
 /** The person wants to stop. The frame is told to start, and what is said in the end depends on what has been done to it. */

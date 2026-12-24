@@ -1,0 +1,60 @@
+What the panel does while the chip is in its loader (finding Q4), measured on the real test frame on 24 December 2026 with version 1.3.0, build 2fb687f68.
+Script: tests/measure/panel_in_loader.mjs. It reads and writes registers of the chip only; nothing is written to the flash memory.
+RST(10) is the panel's reset pin (1 = not in reset), BUSY(20) its busy line (0 = busy or asleep, 1 = ready). Times count from the request to enter the loader.
+The output below is the original one, copied from the record of the session. The first run was made with no drawing going on.
+
+==== 1. No drawing: the panel is asleep, then its reset pin is held low (2026-12-24T14:27:56.505Z)
+software 1.3.0 2fb687f68 photos 7 busy false pending 0
+in the loader after 4411 ms: true ours
+before: MUX10 0x00000a00 FUNC10 0x00000080 ENABLE 0x00000000 MUX20 0x00000b00
+  4415 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+  4916 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+  5418 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+  5919 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+after:  MUX10 0x00001a00 FUNC10 0x00000080 ENABLE 0x00000400 OUT 0x00000000
+  6425 ms reset pin held low                 IN 0x003273c4 RST(10) 0 BUSY(20) 1
+  6926 ms reset pin held low                 IN 0x003273c4 RST(10) 0 BUSY(20) 1
+  7427 ms reset pin held low                 IN 0x003273c4 RST(10) 0 BUSY(20) 1
+  7928 ms reset pin held low                 IN 0x003273c4 RST(10) 0 BUSY(20) 1
+  8429 ms reset pin held low                 IN 0x003273c4 RST(10) 0 BUSY(20) 1
+restarted
+software again 1.3.0 photos 7 store ok settings_ok true busy false pending 0 reset usb
+at the end: busy false pending 0 shown a photo panel {"ever":false,"ok":false,"count":0,"power_on_ms":0,"refresh_ms":0,"total_ms":0,"rev":"000000"} crashes 0
+
+==== 2. and 3. A refresh interrupted after six seconds (2026-12-24T14:28:17.628Z)
+=== refresh interrupted, pins left alone (as 1.3 does)
+software 1.3.0 2fb687f68 photos 7 busy false pending 0
+six seconds into the refresh: busy true pending 4294967294
+in the loader after 4425 ms: true ours
+before: MUX10 0x00000a00 FUNC10 0x00000080 ENABLE 0x00000000 MUX20 0x00000b00
+  4432 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+  4933 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+  5434 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+  5938 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+  6441 ms pins still untouched               IN 0x002277c4 RST(10) 1 BUSY(20) 0
+ 10443 ms pins still untouched               IN 0x002277c4 RST(10) 1 BUSY(20) 0
+ 14444 ms pins still untouched               IN 0x002277c4 RST(10) 1 BUSY(20) 0
+ 18445 ms pins still untouched               IN 0x002277c4 RST(10) 1 BUSY(20) 0
+ 22446 ms pins still untouched               IN 0x003277c4 RST(10) 1 BUSY(20) 1
+restarted
+software again 1.3.0 photos 7 store ok settings_ok true busy true pending 4294967294 reset usb
+at the end: busy false pending 0 shown info page panel {"ever":true,"ok":true,"count":1,"power_on_ms":109,"refresh_ms":17889,"total_ms":18466,"rev":"000000"} crashes 0
+
+=== refresh interrupted, reset pin held low
+software 1.3.0 2fb687f68 photos 7 busy false pending 0
+six seconds into the refresh: busy true pending 4294967294
+in the loader after 4463 ms: true ours
+before: MUX10 0x00000a00 FUNC10 0x00000080 ENABLE 0x00000000 MUX20 0x00000b00
+  4467 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+  4969 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+  5470 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+  5971 ms loader, pins untouched             IN 0x002277c4 RST(10) 1 BUSY(20) 0
+after:  MUX10 0x00001a00 FUNC10 0x00000080 ENABLE 0x00000400 OUT 0x00000000
+  6478 ms reset pin held low                 IN 0x003273c4 RST(10) 0 BUSY(20) 1
+  6979 ms reset pin held low                 IN 0x003273c4 RST(10) 0 BUSY(20) 1
+  7480 ms reset pin held low                 IN 0x003273c4 RST(10) 0 BUSY(20) 1
+  7981 ms reset pin held low                 IN 0x003273c4 RST(10) 0 BUSY(20) 1
+  8483 ms reset pin held low                 IN 0x003273c4 RST(10) 0 BUSY(20) 1
+restarted
+software again 1.3.0 photos 7 store ok settings_ok true busy true pending 4294967294 reset usb
+at the end: busy false pending 0 shown info page panel {"ever":true,"ok":true,"count":1,"power_on_ms":109,"refresh_ms":17890,"total_ms":18466,"rev":"000000"} crashes 0

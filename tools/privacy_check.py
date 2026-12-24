@@ -3,20 +3,21 @@
 """Is there anything in the project that belongs to a real frame, to its owner or to somebody's computer? Says where, and exits 1 if so, 2 if it could not look.
 
   privacy_check.py [FOLDER]     all files that git has or would take, in this project or in another checkout
-  --no-exceptions               the owner's own documents too (OWNERS): for the copy that is published, tools/public_copy.sh
+  --no-exceptions               the owner's own documents too, the ones with ! in tools/not_public.txt: for the copy that is published, tools/public_copy.sh
+  --known-frame                 not without test-frame.local: the address of the test frame has to be looked for, too. For everything that is published
 
 It looks for: addresses (MAC) of real devices, however they are spelled; flash images, parts of them and dumps; pictures with camera data, a place or a text; every
-picture and every binary file that is not on the lists below; the names of files in the owner's folders; the name of a real frame; e-mail addresses; home folders,
+picture and every binary file that is not on the lists below; the names of files in the owner's folders; the name of a real frame, and titles of photos; e-mail addresses; home folders,
 and the names of this account and this computer. It does not repeat what it finds: its own output ends up in logs.
 tools/mask.py takes such things out. The two share no patterns, so that each notices what the other has missed."""
 import base64, fnmatch, getpass, glob, os, re, socket, struct, subprocess, sys
 
-OWNERS = ["BRIEF.md", "FIX*_BRIEF.md", "docs/NEEDS_JT.md"]                              # the only exceptions. They are not in the public copy
+LISTED = os.path.join(os.path.dirname(os.path.realpath(__file__)), "not_public.txt")    # its lines with ! are the only exceptions. A public copy does not have that file
 PICTURES = ["docs/images/*.png", "docs/screenshots/*.png", "web/test/fixtures/*"]      # made by programs, of the free pictures named in THIRD_PARTY.md
 BINARY = ["fw/prebuilt/picpak_family.bin", "web/assets/heic.wasm", "web/assets/yunet.bin", "web/test/fixtures/face.rgba.z"]
 PAGES = ["web/picpak.html", "web/install.html"]                                        # built from the other files, with coded data in them
 AUTHORS = ["licenses/NOTICES.txt", "fw/main/font8x8.h"]                                # the addresses of authors that belong to their licences
-NEVER = ["test-frame.local", "backups/*", "owner-photos*", "review*", "chain*", "docs/jt_photo*", "*.log"]     # not in git, whatever is in them
+NEVER = ["test-frame.local", "backups/*", "owner-photos*", "review*", "chain*", "*.log"]     # not in git, whatever is in them
 
 MADE_UP = re.compile(r"020000.{6}|00005E0053..|01005E0000..|(00){6}|(FF){6}", re.I)     # of simulated frames (given by no maker), for documents (RFC 7042), of groups
 MAKER = "90649B"                    # the first half of a frame's address. Alone it names the maker; with one more digit it is somebody's frame
@@ -29,6 +30,7 @@ ADDRESS = [re.compile(p) for p in (
 EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])(?!git@)[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})")
 HOME = re.compile(r"(?:/home/|/Users/|[A-Z]:\\{1,2}Users\\{1,2}|-home-)[A-Za-z0-9]")
 STATUS = re.compile(r"status: (?:TEST SOFTWARE · )?(?!Frame ·|Keep me ·|Test |TEST |\(its name\))[^·\n]+ · battery")   # the page's line about a frame begins with its name
+SAID = re.compile(r"""(?:\A|[^\w.$-])(?:name|title)["']? ?: ?["'](?!["']|\w*Error\b|\(its name\)|\(a title\)|$)""", re.M)       # in docs/, where the logs are: what a frame has answered to a program
 DUMP = re.compile(r"(?m)(?:^[ \t]*(?:0x)?%s{4,8}:?[ \t]+(?:%s{2,8}[ \t|]+){4,}.*\n?){4}|(?:(?:0x|\\x)?%s{2}[ \t\r\n,:]{0,3}){256}" % ((HEX,) * 3))
 CODED = re.compile(r"[A-Za-z0-9+/]{400,}={0,2}")
 
@@ -71,6 +73,10 @@ def chunks(png):
     while at + 8 <= len(png): yield png[at + 4:at + 8]; at += 12 + struct.unpack_from(">I", png, at)[0]
 
 def stop(text): print("privacy: " + text, file=sys.stderr); sys.exit(2)
+def owners():
+    try:
+        with open(LISTED, encoding="utf-8") as h: return [l[1:].strip() for l in h if l.startswith("!")]
+    except FileNotFoundError: return []
 def git(folder, *args):
     r = subprocess.run(["git", "-C", folder, *args], capture_output=True)
     if r.returncode: stop("%s: git cannot say what is in it" % folder)
@@ -83,7 +89,7 @@ class Check:
         self.files = sorted(self.known | set(names("ls-files", "-o", "--exclude-standard")))                 # also what the next "git add" would take: new logs
         self.changed = set(names("diff", "--name-only", "--relative"))                                       # what git has is what will be published
         if not self.known: stop("%s: there is nothing in it" % folder)
-        self.skipped = [f for f in self.files if exceptions and self.among(f, OWNERS)]
+        self.skipped = [f for f in self.files if exceptions and self.among(f, owners())]
         self.authors = {m[0].lower() for f in self.files if f in AUTHORS for b in self.versions(f) for m in EMAIL.finditer(b.decode("utf-8", "replace"))}
         self.words = [("the name of this " + what, w) for what, w in (("account", getpass.getuser()), ("computer", socket.gethostname().split(".")[0]))
                       if len(w) > 3 and w.lower() not in ("root", "user", "runner", "build", "localhost", "ubuntu", "debian")]
@@ -93,7 +99,7 @@ class Check:
         except FileNotFoundError: self.unit = None
         if self.unit is not None and not re.fullmatch(HEX + "{12}", self.unit): stop("test-frame.local does not name one address")
         self.owned = {n for d in ["backups"] + glob.glob("owner-photos*", root_dir=here) for _, folders, names in os.walk(os.path.join(here, d)) for n in folders + names
-                      if len(n) > 5 and not re.fullmatch(r"stock_backup.*|SHA256SUMS.*|README.*|frame\.json|\d{3}\.bin|[0-9a-f]{8}\.(bin|json)", n)}      # these names the project gives itself, the last ones with tests/owner.py
+                      if len(n) > 5 and not re.fullmatch(r"stock_backup.*|SHA256SUMS.*|README.*|[a-z]+\.log|frame\.json|\d{3}\.bin|[0-9a-f]{8}\.(bin|json)", n)}      # these names the project gives itself, the last ones with tests/owner.py
         self.owned_re = re.compile(r"(?<![\w-])(?:%s)(?!\w)" % "|".join(map(re.escape, sorted(self.owned))), re.I) if self.owned else None
 
     among = staticmethod(lambda f, patterns: any(fnmatch.fnmatchcase(f, p) for p in patterns))
@@ -130,6 +136,7 @@ class Check:
         for what, w in self.words:
             for m in re.finditer(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(w), t): yield at(m), what
         for m in STATUS.finditer(t): yield at(m), "the name of a frame"
+        for m in SAID.finditer(t) if f.startswith("docs/") else (): yield at(m), "the name of a frame, or the title of a photo"
         for m in self.owned_re.finditer(t) if self.owned_re else (): yield at(m), "the name of a file in the owner's folders"
         for m in DUMP.finditer(t):
             if len(set(m[0])) > 8: yield at(m), "a dump"                               # not a row of zeros, or of A in coded data
@@ -151,9 +158,10 @@ class Check:
     def run(self): return [(f, n, x) for f in self.files if f not in self.skipped for n, x in sorted(set(self.one(f)))]
 
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--no-exceptions"]
+    args = [a for a in sys.argv[1:] if a not in ("--no-exceptions", "--known-frame")]
     if len(args) > 1 or any(a.startswith("-") for a in args): sys.exit(__doc__)
     c = Check(args[0] if args else os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "--no-exceptions" not in sys.argv)
+    if "--known-frame" in sys.argv and not c.unit: stop("there is no test-frame.local here, so nobody can look for the address of the test frame. If this computer has none: --no-test-frame")
     files = {}
     for f, n, x in c.run(): files.setdefault(f, []).append((":%d" % n if n else "") + ": " + x)
     for f, lines in files.items():

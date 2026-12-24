@@ -93,7 +93,8 @@ def named():
             try: f(*a)
             except OSError as e: return str(e)
             return ""
-        m = fresh(good); assert m.ALLOWED_MAC == m.allowed() == unit and m.named("copy") == "backups/some folder/copy.bin"
+        m = fresh(good); assert m.ALLOWED_MAC == unit, "another frame than the one in test-frame.local may be opened"
+        assert m.allowed() == unit and m.named("copy") == "backups/some folder/copy.bin"
         fd = os.open(PORT, os.O_RDWR | os.O_NOCTTY); assert unit in refusal(m.verify, fd), "a port that is no frame at all was accepted"
         m.ALLOWED_MAC = "00:00:5E:00:53:02"; assert unit in refusal(m.verify, fd), "a program can change what the open port is compared with"
         for text in (None, "", b"\xff\xfe", good + good, good.replace(unit, ""), good.replace(unit, unit.lower()), good.replace(unit, unit[:-1]), good.replace(unit, unit + ":02"), good.replace(unit, unit + " " + unit), good.replace(unit, "*"),

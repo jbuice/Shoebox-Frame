@@ -6,7 +6,7 @@
 #   tests/frame_back.sh give-back      the release program and the owner's photos and settings, whatever a step that failed has left on the frame
 #   tests/frame_back.sh --list         the names of all logs, for tools/evidence.py; no port is opened
 #
-# It begins with saving the owner's photos and settings. Then comes the update that the owner of any frame will do: from 1.3.0, in the installer page, with his own photos on the frame,
+# It begins with saving the owner's photos and settings. Then comes the update that the owner of any frame will do: from 1.3.0, in the installer page, with photos on the frame,
 # and all of them are compared with what was saved. At the end everything is put back, and the clock is set. When something fails it stops at once and says how to go on; the photos stay
 # saved. Only the frame named in test-frame.local (tools/ttycheck.py) is ever opened, and nothing here erases the whole chip. To be run in the main checkout, where that file and backups/
 # are, after everything is committed, and: fw/build.sh; fw/build.sh bench; node web/build.mjs. Logs: docs/evidence/fix4/device-*.txt, written by tools/evidence.py
@@ -42,6 +42,7 @@ steps() {
   device page                page
   device rounds-release      rounds
   device erased              erased
+  step left-alone            $PY tests/left_alone.py        # in its loader, after a page has gone away
 
   # The bench program: faults, and waking periods as on battery
   flash  to-bench            --app fw/build-bench/picpak_family.bin

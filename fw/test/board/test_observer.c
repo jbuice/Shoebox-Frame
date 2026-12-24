@@ -30,6 +30,8 @@
 //   - The strict order after a new one from the computer is not asked for once a start was cut off or something in the slots was read wrong or is
 //     damaged: then that photo comes later in its round. "No photo twice" is asked for all the same.
 //   - "Next" from the computer counts as a press of the button.
+//   - Each drawing whose record may have failed doubles the number of ways in which the round may have gone on. When there are more than 4096 the judge
+//     has lost the thread, says so, and follows that round anew until a photo comes again.
 //   - Something damaged for good (classes p and d): photos or settings may be lost, but nothing may be wrong, the frame has to say what is lost, and it
 //     must be possible to begin anew. With one place (p) nothing may be lost, but for one case: two of the three copies of the settings in trouble
 //     within one sleep (one was read wrong in the last waking period, another one is damaged before the next). Then nobody can know them.
@@ -588,7 +590,9 @@ static void plan(uint32_t seed, char kind)
 // ---- the judge ----
 #define WHYS 4096
 static set_t why[WHYS], other[WHYS]; static int n_why, n_other;             // which photos may have had their turn in the present round? Several answers can be possible
-static void possible(set_t h) { for (int i = 0; i < n_other; i++) if (other[i] == h) return; EXPECT(n_other < WHYS, "too many possibilities"); other[n_other++] = h; }
+// With each picture whose record may have failed there are twice as many. If they get too many the judge does not know any more how far the round has got, and follows it anew from there
+static bool too_many; static int threads_lost;
+static void possible(set_t h) { for (int i = 0; i < n_other; i++) if (other[i] == h) return; if (n_other < WHYS) other[n_other++] = h; else too_many = true; }
 static void take(void) { memcpy(why, other, sizeof why[0] * (size_t)n_other); n_why = n_other; n_other = 0; }
 static bool there(int no, uint64_t t) { return O->since[no] && O->since[no] < t && (!O->gone_from[no] || O->gone_from[no] > t); }
 static void story_so_far(uint64_t until)
@@ -668,6 +672,7 @@ static void rounds(void)
             // over: perhaps it was not on the screen any more. just_now: that drawing was not written down yet, so it is the first of the new round
             const bool over = page_before || begun < v->to + 100000 || disturbed(before, v->to), just_now = v->from < before + 300000;
             for (int k = 0; k < n_why; k++) { if (!sure) possible(why[k]); possible(fresh); if (over) possible(0); if (just_now) possible(ONE(last)); } take();
+            if (too_many) { too_many = false; threads_lost++; n_why = 0; unknown = true; since = 0; }
             // only if it is clear what was on the screen, and nothing was being drawn
             want = *r; want_from = v->to; mixed = v->mixed;
             want_at = sure && !last_lost && v->from > before + 5 * SEC ? 0 : -1;
@@ -709,6 +714,7 @@ static void rounds(void)
             if (left) { first = left; continue; }
             complete_rounds++; possible(ONE(p)); if (lost) possible(0);
         }
+        if (too_many) { too_many = false; threads_lost++; n_other = 0; possible(ONE(p)); unknown = true; since = ONE(p); }
         if (!n_other && !unknown) FAULT("photo %d came again at %.0f s, but photo %d had not been shown yet (there since %.0f s)", p, t / 1e6, first,
             O->since[first] / 1e6);
         take(); before = t; last = p; last_lost = lost;
@@ -816,6 +822,7 @@ static void one(uint32_t seed, char kind)
         "%d updates (%d kept, %d went back); %d starts, %d of them ended by force, longest %.0f s%s\n",
         (unsigned)seed, kind, (unsigned)O->next - 1, O->now.n, O->contacts, O->lists, O->reads, O->unanswered, judged, complete_rounds,
         O->updates, O->kept, O->went_back, a.starts, a.crashes, a.longest, O->lost ? "; something was lost, and the frame said so" : "");
+    if (threads_lost) printf("  %u%c: the judge has lost the thread of a round %d times\n", (unsigned)seed, kind, threads_lost);
 }
 int main(int n, char **v)
 {

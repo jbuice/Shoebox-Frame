@@ -41,7 +41,7 @@ export class Unit extends SimFrame {
   plug({ button = false } = {}) { this.cable = true; if (button) this.enters(); else if (this.dark) this.boot(); this.dark = false; this.show?.(); }
   enters() { clearTimeout(this.timer); this.loader = true; this.slip = []; this.regs = {}; this.until = 0; }
   /** What waits in its loader goes on waiting, on battery. Ours goes to sleep. */
-  pull() { this.cable = false; this.job = null; if (this.app && !this.loader) { clearTimeout(this.timer); this.awake = false; this.app.holds = false; this.app.finish(); } this.show?.(); }
+  pull() { this.pulled = true; this.cable = false; this.job = null; if (this.app && !this.loader) { clearTimeout(this.timer); this.awake = false; this.app.holds = false; this.app.finish(); } this.show?.(); }
   /** The battery is empty. As soon as it gets power again it starts. */
   dies() { this.pull(); clearTimeout(this.timer); this.dark = true; this.loader = this.awake = false; this.until = 0; this.show?.(); }
   /** noise: one answer of the loader in so many gets lost. worn: what is written there does not stay */
@@ -56,6 +56,8 @@ export class Unit extends SimFrame {
 export const fresh = (mac = A, more) => new Unit(mac, stockImage({ mac, ...more }));
 /** The same after the first moment of an installation: the note names this copy, and nothing else has been changed. */
 export function begun(copy, mac = A) { const u = new Unit(mac, copy); receipt(mac, copy).copy(u.flash.b, RECEIPT); u.boot(); return u; }
+/** Nothing starts on it any more. */
+export function dead(copy) { const u = begun(copy); for (const o of SLOTS) u.flash.b.fill(0xFF, o, o + 0x1000); u.boot(); return u; }
 /** A frame with Shoebox, installed after this copy was made. image: with everything of the original that this one has. both: see ourImage(); 'dead' = two versions that do not work */
 export function withShoebox(copy, { mac = A, photos = 3, image, both, ...more } = {}) {
   const { flash: { b }, app } = installed(mac, copy, both === 'dead' ? 0 : photos, { both: !!both, ...more }); if (image) for (const [o, n] of [[0, 0x49000], ...(both ? [] : [[SLOTS[0], SLOT_SIZE]])]) image.copy(b, o, o, o + n); if (both === 'dead') { b.fill(0xFF, SLOTS[0], SLOTS[0] + SLOT_SIZE); program('picpak_family', '1.3.0 dead', 38000, 5).copy(b, SLOTS[0]); }
@@ -96,14 +98,18 @@ export class World extends Person {
   async close() { for (const f of this.frames) { clearTimeout(f.timer); f.show = null; } await this.browser.close().catch(() => {}); this.leaves(); }
 
   // ---- the person ----
+  /** misses: does not notice that the light of the frame flashes */
+  misses = false;
   /** hand: the one that the person takes for the right frame */
   hand = 0; get frame() { return this.frames[this.hand]; }
   /** Looks at every step in the memory of a frame before it happens, and knows nothing of the rules of the page: never the start program or the table, never another frame than the one that this is about; once something
-   *  works on it, something works at every moment, should the power fail right then; and the original goes only if all of it is in a file that is really there. */
+   *  works on it, something works at every moment, should the power fail right then; and the original goes only if all of it is in a file that is really there. The same for the first step on a frame that is still as in
+   *  the copy, and for its own settings and pictures, which only going back writes: that comes from the copy. */
   guard(f, copy) {
     f.flash.watch = (what, at) => {
       const bad = t => f.harm.push(`${t} (step ${f.flash.steps.length}, ${what} at 0x${at.toString(16)})`), ok = !!outcome(f.flash, f.mac).at(-1)?.works; if (at < 0x9000) bad('its start program or its table is written to'); if (f !== this.frames[0]) bad('written to a frame that nobody has chosen');
-      if (f.worked && !ok) bad('nothing on it would start now'); f.worked ||= ok; const slot = SLOTS.find(o => at >= o && at < o + SLOT_SIZE);
+      if (f.worked && !ok) bad('nothing on it would start now'); f.worked ||= ok; const slot = SLOTS.find(o => at >= o && at < o + SLOT_SIZE), now = Date.now();
+      if (copy && now - (f.looked || 0) > 1000 && (at < 0x49000 || at >= 0x350000 || (f.flash.steps.length === 1 && f.flash.b.equals(copy)))) { f.looked = now; if (!this.saved(copy)) bad('it is written to, and there is no file with the original'); }
       if (copy && slot && what === 'erase' && f.flash.b.toString('latin1', slot + 80, slot + 86) === 'PicPak' && !this.saved(copy)) bad('the original goes, and there is no file with it');
     };
   }
@@ -113,7 +119,9 @@ export class World extends Person {
   }
   /** With the hands and the eyes: what the screen says about cable, button and picture. */
   async hands(s) {
-    if (s.id === 'starts' && !this.frame.there) this.frame.press(); if (s.id === 'starts') { await sleep(400); if (this.frame.running) return false; await this.tries('No, nothing happens'); return true; } if (s.id === 'still') { while (this.frame.drawing) await sleep(100); return false; }
+    if (s.id === 'starts') {      // what can be seen from outside: the light flashes at every press if Shoebox works, but only briefly. The picture changes if there is another one
+      const f = this.frame; if (!f.there) f.press(); await sleep(400); if (f.app ? !this.misses || f.app.photos.length > 1 : f.running) return false; await this.tries('No, nothing at all'); return true;
+    } if (s.id === 'still') { while (this.frame.drawing) await sleep(100); return false; }
     return await this.moves(s) && !s.buttons.some(b => b.first);
   }
   /** -> has anything been done? */
@@ -121,7 +129,7 @@ export class World extends Person {
     const f = this.frame, t = title + ' ' + text, still = async () => { while (f.drawing) await sleep(100); }, alone = () => { for (const o of this.frames) if (o !== f && o.cable) o.pull(); };
     if (/Unplug (the others|this one|it, and plug in your frame)/.test(t)) { alone(); if (/plug in/.test(t)) f.plug(); return true; }
     if (/Unplug the frame, and wait half a minute/.test(t)) { f.pull(); f.press(); await sleep(200); await still(); f.plug(); f.press(); await sleep(200); return true; }
-    if (/Unplug the frame, plug it in again, press its button once/.test(t)) { f.pull(); f.plug(); f.press(); await sleep(200); return true; }
+    if (/Unplug the frame, plug it in again, press its button once|Unplug it\. Plug it in again with another/.test(t)) { f.pull(); f.plug(); f.press(); await sleep(200); return true; }
     if (/keep it pressed/.test(t)) { await still(); if (f.cable) f.pull(); await sleep(200); f.pressed = Date.now(); f.plug({ button: true }); await sleep(300); return true; }
     if (/Plug the frame into this computer/.test(t)) { if (!f.cable) f.plug(); await sleep(100); if (!f.there) f.press(); await sleep(300); return true; }
     if (/^Plug|plug the frame in again|Plug it in/i.test(t) && !f.cable && !['second', 'second-self'].includes(id)) { f.plug(); return true; }
@@ -131,6 +139,8 @@ export class World extends Person {
   async checks(s) {
     const no = t => { throw new Error(`${s.id}: ${t}. "${s.title}. ${s.text.slice(0, 400)}"`); }, first = s.buttons.filter(b => b.first), alone = ['looking', 'work', 'pick', 'again', 'hold', 'once', 'bye', 'browser'], f = this.frame;
     if (first.length !== (alone.includes(s.id) ? 0 : 1)) no(`${first.length} recommended buttons (${first.map(b => b.text)})`); if (!s.focus) no('the heading does not have the focus'); if (/undefined|null|NaN|\[object/.test(s.title + s.text)) no('something is missing in its text'); if (!f) return;
+    // The page holds the frame: then there is a button that lets it go, on every screen where somebody can stop to think
+    if (f.loader && f.cable && !f.pulled && !s.leash && !['welcome', 'waits', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
     const steps = f.flash.steps.length, p = outcome(f.flash, f.mac).at(-1), whole = o => validProgram(f.flash.b.subarray(o, o + SLOT_SIZE)); if (['welcome', 'waits', 'gift'].includes(s.id)) { this.before = steps; this.had = p && { o: SLOTS[p.slot], sum: sha(f.flash.b.subarray(SLOTS[p.slot], SLOTS[p.slot] + SLOT_SIZE)) }; }
     if (/Nothing was changed/.test(s.title + s.text) && steps !== this.before) no(`${steps - this.before} steps were written`); if (/Nothing is lost/.test(s.text) && this.copy && !this.kept(this.copy)) no('the original is neither on the frame nor in a file');
     if (/went back to its original software|gone back to it again/.test(s.title + s.text) && !(p?.works && p.project === 'PicPak')) no('the original does not start'); if (new Set(s.buttons.map(b => b.text)).size < s.buttons.length) no('two buttons with the same name'); if (/original software is still on the frame/.test(s.text) && !SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is not');

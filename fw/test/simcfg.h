@@ -22,6 +22,7 @@ enum { READS = 1, WRITES = 2, ERASES = 4, LOADER = 8 };          // LOADER: the 
 static long calls;                                 // accesses so far
 static struct { long from, to; int what, how, where; } wrong;      // these accesses, of these kinds, in these sectors (a bit for each), go wrong in this way. to = 0: none
 static long cut; static int cut_how;               // the power fails in the middle of this access, counted from 1; 0 = never
+static long changes, cut_change;                   // the same, but only what writes or erases is counted
 static struct { int s, bit; } weak[16]; static int weaks;          // cells between 0 and 1, until their sector is erased. All of them say the same in one access:
 static int mood; static long turn;                 // 0: 0. 1: 1. 2, 3: now this, now that. 4: 0 before the access number `turn`, 1 from then on. 5: the other way round
 static struct { uint8_t what, where; uint16_t at; } did[2048];     // what each access was
@@ -29,13 +30,14 @@ static struct { uint8_t what, where; uint16_t at; } did[2048];     // what each 
 #define CUTS 4
 static jmp_buf out;
 static enum { RUNS, RESTARTED, WENT_BACK, POWER_CUT } end;         // why a start is over
-static void calm(void) { calls = 0; memset(&wrong, 0, sizeof wrong); cut = 0; mood = 0; }
+static void calm(void) { calls = changes = 0; memset(&wrong, 0, sizeof wrong); cut = cut_change = 0; mood = 0; }
 
 static int fate(int what, int s, uint32_t at)      // -1: nothing special. CUTS or more are ways to go wrong, less than that is a power cut in this access
 {
     if (calls < (long)(sizeof did / sizeof *did)) { did[calls].what = (uint8_t)what; did[calls].where = (uint8_t)s; did[calls].at = (uint16_t)at; }
     calls++;
-    if (calls == cut) return cut_how;
+    if (what & (WRITES | ERASES)) changes++;
+    if (calls == cut || (cut_change && changes == cut_change)) return cut_how;
     return calls >= wrong.from && calls <= wrong.to && wrong.what & what && wrong.where >> s & 1 ? CUTS + wrong.how : -1;
 }
 static __attribute__((noreturn)) void power_off(void) { end = POWER_CUT; longjmp(out, 1); }
@@ -70,7 +72,7 @@ static int sim_write(int s, uint32_t at, const uint8_t *b, uint32_t n)
     const int f = fate(WRITES, s, at), how = f - CUTS;
     assert(s != NOTE && at + n <= 4096);
     int first = -1, last = -1;                     // of the cells that this changes
-    for (uint32_t i = 0; f >= 0 && i < 8 * n; i++) if (chip[s][at + i / 8] >> i % 8 & 1 && !(b[i / 8] >> i % 8 & 1)) { last = (int)(8 * at + i); if (first < 0) first = last; }
+    for (uint32_t i = 0; (f == 2 || how == 4 || how == 6) && i < 8 * n; i++) if (chip[s][at + i / 8] >> i % 8 & 1 && !(b[i / 8] >> i % 8 & 1)) { last = (int)(8 * at + i); if (first < 0) first = last; }
     const uint32_t m = f == 0 || how == 0 || how == 1 ? 0 : f == 1 || how == 3 ? n / 2 : how == 5 ? n - (n + 3) / 4 : n;
     for (uint32_t i = 0; i < m; i++) chip[s][at + i] &= b[i];
     if (how == 4 && first >= 0) set_bit(s, first, 1);
@@ -85,7 +87,7 @@ static int sim_erase(int s)
     const int f = fate(ERASES, s, 0), how = f - CUTS;
     assert(s != NOTE);
     int cell = -1;                                 // one that is 0 now: near the end of a record, or anywhere
-    for (int i = 0; f >= 0 && i < 4096 * 8 && cell < 0; i++) { const int o = (i + 162 * 8) % (4096 * 8); if (!(chip[s][o / 8] >> o % 8 & 1)) cell = o; }
+    for (int i = 0; (f == 1 || how == 4 || how == 6) && i < 4096 * 8 && cell < 0; i++) { const int o = (i + 162 * 8) % (4096 * 8); if (!(chip[s][o / 8] >> o % 8 & 1)) cell = o; }
     wear[s]++;
     if (f == -1 || f == 3 || how == 2 || how == 4 || how == 6) {
         memset(chip[s], 0xFF, 4096);
@@ -174,7 +176,7 @@ extern char __start_fw_ram[], __stop_fw_ram[], __start_rtc_data[], __stop_rtc_da
 typedef enum { WAKES, RESTARTS, POWER_ON } start_t;          // from deep sleep: the memory for it survives; everything else: only RTC_NOINIT_ATTR; after a power cut: nothing
 __attribute__((no_sanitize("address"))) static void forget(start_t how)
 {
-    static char first[4096];
+    static char first[65536];                      // (the sanitizers keep something there, too)
     static bool known;
     const size_t n = (size_t)(__stop_fw_ram - __start_fw_ram);
     assert(n <= sizeof first);

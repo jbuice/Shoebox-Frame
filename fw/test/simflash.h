@@ -72,8 +72,8 @@ static inline int sim_goes_bad(bool reading, uint32_t at, uint32_t n)
     if (sim_bad.times && !--sim_bad.times) sim_bad.kind = BAD_NOT;
     return kind;
 }
-// Sectors that are worn out: erasing reports an error, or changes nothing and says so to nobody; writing reports an error; a byte that stays 0. DEAD: the first and the third
-enum { WORN_NOT, WORN_ERASE, WORN_SILENT, WORN_WRITE, WORN_BYTE, WORN_KINDS, WORN_DEAD };
+// Sectors that are worn out: erasing reports an error, or changes nothing and says so to nobody; writing reports an error; a byte that stays 0. DEAD: the first and the third, so it keeps what it holds
+enum { WORN_NOT, WORN_ERASE, WORN_SILENT, WORN_WRITE, WORN_BYTE, WORN_DEAD, WORN_KINDS };
 static uint8_t sim_worn[SIZE / ST_SECTOR];
 static uint32_t sim_looked[SLOTS], sim_headers[SLOTS];        // whole pictures and headers read, by slot
 static long sim_spent, sim_mark[256]; static int sim_marks;   // what writing and erasing has cost so far, counted like budget, and at which points an access began
@@ -229,3 +229,29 @@ static inline bool slot_blank(int slot)
     return true;
 }
 static inline bool slot_holds(int slot, uint32_t seed) { return !memcmp(mem + ST_INDEX_BYTES + slot * ST_SLOT_BYTES, frame(seed), ST_FRAME_BYTES); }
+
+// The parts of a test program.   PROGRAM: all of them.   PROGRAM PART: this one.   PROGRAM PART FROM TO: some of its steps, or a life: its number, and how many events it has.
+// PROGRAM list: the calls that make up the whole program, for run_store.sh, which so has no list of its own in which a part could be missing or be left over.
+// A word that is no part is an error, and not a test that has passed
+typedef struct { const char *name; void (*run)(void); void (*some)(int from, int to); int steps, each; } part_t;
+#define PART(name, f) { #name, .run = f }
+#define STEPPED(name, f, all, one) { #name, .some = f, .steps = all, .each = one }           // so many steps, and so many of them make one call. 0, 0: a life
+static inline int sim_number(const char *s) { char *end; long n = strtol(s, &end, 10); if (!*s || *end) { fprintf(stderr, "not a number: %s\n", s); exit(2); } return (int)n; }
+static inline int sim_parts(int c, char **v, const part_t *p, int n)
+{
+    const char *word = c > 1 ? v[1] : "";
+    const bool list = !strcmp(word, "list");
+    bool ran = list;
+    setvbuf(stdout, NULL, _IOLBF, 0);            // so that what was printed before a failure can be seen
+    for (; n; n--, p++) {
+        if (list && p->run) puts(p->name);
+        for (int i = 0; list && i < p->steps; i += p->each) printf("%s %d %d\n", p->name, i, i + p->each < p->steps ? i + p->each : p->steps);
+        if (list || (*word ? strcmp(word, p->name) || (c == 2 ? !p->run && !p->steps : c != 4 || !p->some) : !p->run && !p->steps)) continue;
+        srand(1);
+        if (c == 4) p->some(sim_number(v[2]), sim_number(v[3])); else if (p->run) p->run(); else p->some(0, p->steps);
+        ran = true;
+    }
+    if (!ran) { fprintf(stderr, "no such part: %s\n", word); return 2; }
+    if (!list) printf("%s ok\n", *word ? word : "all parts");
+    return 0;
+}

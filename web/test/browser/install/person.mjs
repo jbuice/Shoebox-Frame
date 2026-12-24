@@ -18,20 +18,22 @@ const windows = () => {
     async createWritable() { const all = []; return { write: async b => { all.push(b); fail(await __disk('room', path)); }, close: async () => fail(await __disk('save', path, enc(await through(new Blob(all), new CompressionStream('gzip'))))), abort: async () => {} }; },
     async getFile() { const s = await __disk('open', path); if (typeof s !== 'string') fail(s); return new File([await through(new Blob([dec(s)]), new DecompressionStream('gzip'))], path.split('/').pop()); } });
   window.showSaveFilePicker = async ({ suggestedName }) => { clicked('a file picker'); const path = await __where(suggestedName); if (path === 'forbidden') throw new DOMException('The request is not allowed.', 'NotAllowedError'); if (!path) throw new DOMException('The user aborted a request.', 'AbortError'); return file(path); };
+  window.__shown = 0; new MutationObserver(all => { if (all.some(m => m.target.matches('.screen'))) window.__shown++; }).observe(document, { subtree: true, attributeFilter: ['hidden'] });
   window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { window.__asked = (window.__asked || 0) + 1; window.__locks++; let on = true; return { release: async () => { if (on) window.__locks--; on = false; } }; } } });
 };
-/** What can be seen on the page now. */
+/** What can be seen on the page now. n: how often a screen was put up so far, for the same one can come twice. */
 const look = () => {
   const s = [...document.querySelectorAll('.screen')].find(x => !x.hidden), seen = e => e.checkVisibility(); if (!s) return null;
-  return { id: s.id, title: s.querySelector('h2').textContent, text: s.innerText.replace(/\s+/g, ' '), focus: document.activeElement === s.querySelector('h2'), buttons: [...s.querySelectorAll('button, a.button')].filter(seen).map(b => ({ text: b.textContent.trim(), first: b.classList.contains('primary') })), leash: seen(document.querySelector('#leash')) };
+  return { n: window.__shown, id: s.id, title: s.querySelector('h2').textContent, text: s.innerText.replace(/\s+/g, ' '), focus: document.activeElement === s.querySelector('h2'), buttons: [...s.querySelectorAll('button, a.button')].filter(seen).map(b => ({ text: b.textContent.trim(), first: b.classList.contains('primary') })), leash: seen(document.querySelector('#leash')) };
 };
 
 export class Person {
-  path = []; disk = {}; picks = []; dialogs = 0; dir = mkdtempSync(join(os.tmpdir(), 'picpak-person-')); page = null;
+  /** path: the screens that were seen, by their names in the page. words: their titles, and the buttons that were clicked, as they are called on the screen */
+  path = []; words = []; disk = {}; picks = []; dialogs = 0; dir = mkdtempSync(join(os.tmpdir(), 'picpak-person-')); page = null;
   constructor() { for (const d of ['Documents', 'Downloads', 'Stick']) mkdirSync(join(this.dir, d)); }
   /** The browser's windows for one tab. plain: a browser without a window for saving. */
   async sits(page) {
-    this.page = page; await page.exposeFunction('__list', () => this.lists()); await page.exposeFunction('__where', name => (this.disk.forbidden ? 'forbidden' : this.saves(name))); await page.exposeFunction('__disk', (...a) => this.stores(...a)); await page.exposeFunction('__taken', what => !!(what ? this.mute : this.taken));
+    this.page = page; await page.exposeFunction('__list', () => this.lists()); await page.exposeFunction('__where', name => this.chooses(name)); await page.exposeFunction('__disk', (...a) => this.stores(...a)); await page.exposeFunction('__taken', what => !!(what ? this.mute : this.taken));
     await page.addInitScript(windows); if (this.plain) await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
     page.on('filechooser', c => this.opens(c)); page.on('download', d => d.saveAs(join(this.dir, 'Downloads', d.suggestedFilename())).catch(() => {})); page.on('dialog', d => { this.dialogs++; (this.stays ? d.dismiss() : d.accept()).catch(() => {}); });
   }
@@ -48,10 +50,12 @@ export class Person {
     if (what === 'save') { const b = gunzipSync(Buffer.from(data, 'base64')); if (disk.bad) b[b.length >> 1] ^= 1; writeFileSync(path, disk.short ? b.subarray(0, b.length >> 1) : b); return null; }
     if (disk.pulled || !existsSync(path)) return ['A requested file or directory could not be found at the time an operation was processed.', 'NotFoundError']; return gzipSync(readFileSync(path), { level: 1 }).toString('base64');
   }
-  /** The window for saving. The first copy goes to the documents, the second one to the stick. */
+  /** As in Chrome: a file that is chosen as the place for saving is there from this moment on, and empty, whatever was in it before. The page hears of it only after that. */
+  async chooses(name) { const path = this.disk.forbidden ? 'forbidden' : await this.saves(name); if (path && path !== 'forbidden') writeFileSync(path, ''); return path; }
+  /** The window for saving. The first copy goes to the documents, the second one to the stick. -> null: closed without a choice; 'forbidden': no file can be made there */
   async saves(name) { this.path.push('(where to save)'); return join(this.dir, (await this.see())?.id === 'second' ? 'Stick' : 'Documents', name); }
   /** The copy with the name that the page has said, wherever it is. */
-  finds(text) { const [name] = text.match(/picpak-original-[0-9A-F]{12}(-[0-9a-f]{16}\.bin)?/) || []; return name && this.files().find(f => basename(f).startsWith(name)); }
+  finds(text) { const [name] = text.match(/picpak-original-[0-9A-F]{12}(-[0-9a-f]{16})?/) || []; return name && this.files().find(f => basename(f).startsWith(name)); }
   async opens(chooser) { this.path.push('(which file)'); const f = this.picks.length ? this.picks.shift() : this.finds((await this.see()).text); if (f) await chooser.setFiles(f).catch(() => {}); }
   /** The next file that is chosen cannot be read, for example because it is only in the cloud. */
   unreadable() { return this.page.evaluate(() => { const { arrayBuffer } = Blob.prototype; Blob.prototype.arrayBuffer = async function () { Blob.prototype.arrayBuffer = arrayBuffer; throw new DOMException('The requested file could not be read.', 'NotReadableError'); }; }); }
@@ -69,6 +73,7 @@ export class Person {
   /** Were these screens there in this order? There may be others between them. */
   order(ids) { let i = 0; for (const p of this.path) if (p === ids[i]) i++; return i === ids.length; }
   async click(label) {
+    this.words.push(label);
     if (this.keys) for (let i = 0; i < 30; i++) { await this.page.keyboard.press('Tab'); if ((await this.page.evaluate(() => { const e = document.activeElement; return e.matches('.screen *, #leash *') ? e.textContent : ''; })).includes(label)) return this.page.keyboard.press('Enter'); }
     await this.page.locator('.screen:not([hidden]) button:visible, .screen:not([hidden]) a.button:visible, #leash:not([hidden]) button').filter({ hasText: label }).first().click({ timeout: 5000 });
   }
@@ -77,8 +82,8 @@ export class Person {
   /** Look at the screen, and do the one thing that it asks for. other: { screen: what to click instead of the recommended button, or a function }. there(s): this is the one to stop at. -> what was on the screen
    *  event(s): something happens as soon as a new screen is seen. -> true: then nothing else is done on it */
   async does(other = {}, there = () => false) {
-    const s = await this.see(); if (!s) { await sleep(100); return null; } const now = [s.title, s.text, s.buttons.map(b => b.text)].join('|');
-    if (now !== this.last) { this.last = now; this.since = Date.now(); this.acted = false; this.path.push(s.id); if (process.env.VERBOSE) log('     sees', s.id, '-', s.title); await this.checks(s); if (await this.event?.(s)) return s; }
+    const s = await this.see(); if (!s) { await sleep(100); return null; } const now = [s.n, s.title, s.text, s.buttons.map(b => b.text)].join('|');
+    if (now !== this.last) { this.last = now; this.since = Date.now(); this.acted = false; this.path.push(s.id); this.words.push(s.title); if (process.env.VERBOSE) log('     sees', s.id, '-', s.title); await this.checks(s); if (await this.event?.(s)) return s; }
     if (there(s)) return s;
     if (['looking', 'work', 'pick'].includes(s.id)) { await sleep(80); return s; }
     if (this.acted && Date.now() - this.since < (this.fast ? 1500 : 3000)) { await sleep(80); return s; } this.acted = true; this.since = Date.now();
@@ -86,10 +91,10 @@ export class Person {
     if (await this.hands(s)) return s; if (s.id === 'need-copy' && !this.picks.length && !this.finds(s.text)) { await this.tries('I cannot find'); return s; }
     const go = s.buttons.find(b => b.first) || s.buttons.find(b => /Find my frame/.test(b.text)); if (go) await this.tries(go.text); return s;
   }
-  /** Follow the page until one of these screens is there, and stop before anything is done on it. fresh: the one that is there now does not count. till(): something else has ended it, then null.
+  /** Follow the page until one of these screens is there, and stop before anything is done on it. fresh: the one that is there now does not count, only when it comes again. till(): something else has ended it, then null.
    *  only: the screens on which something may be done on the way. Any other one, or none for so long (ms), ends it with what is on the screen, and nothing is clicked any more */
   async follow(ids, { other, until = () => true, fresh = false, till = () => false, only, ms = 90000 } = {}) {
-    const end = Date.now() + ms, want = [ids].flat(), was = fresh && this.last, there = s => want.includes(s.id) && until(s) && (!fresh || this.last !== was), shows = s => (s ? `"${s.title}" ${s.text}` : 'nothing');
+    const end = Date.now() + ms, want = [ids].flat(), was = this.last; let moved = !fresh; const there = s => { moved ||= this.last !== was; return moved && want.includes(s.id) && until(s); }, shows = s => (s ? `"${s.title}" ${s.text}` : 'nothing');
     const strange = s => only && !want.includes(s.id) && ![...only, 'looking', 'work', 'pick'].includes(s.id);
     for (;;) {
       if (till()) return null; const s = await this.does(other, x => there(x) || strange(x)); if (s && there(s)) return s; if (s && strange(s)) throw new Error(`another screen than expected (${s.id}): ${shows(s)}`);

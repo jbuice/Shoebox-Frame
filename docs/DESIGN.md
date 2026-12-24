@@ -138,9 +138,11 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 | after the last press or the last computer | 240 s | main loop |
 | in one piece, whoever presses | 600 s, a drawing that has begun is finished (76 s) and recorded (12 s) | main loop |
 | **every waking period on battery, whatever happens** | **720 s** | **RWDT, not the program** |
+| in its loader, after the last word from a page | 720 s | RWDT, set and fed by the page |
 
 - When the computer goes, every pause that was meant for a computer ends. What can be done now is tried once; everything else goes to the timer (P-B).
 - If neither timer nor button can be set for deep sleep: a few tries of light sleep, then deep sleep with the RWDT as the alarm clock. It restarts the chip every minute, which looks at the button for some milliseconds and sleeps again. *How to get out: hold the button for a minute.*
+- A frame that somebody has put into its loader by hand, and that no page has touched there, stays there: nothing of ours runs in it that could end that.
 
 ## 9. Commands and INFO (additions in 1.4)
 - `LOADER` (0x61), one byte: seconds, 1 to 60; 0 = let go. The frame ends what it is doing. If a drawing runs, or something is being stored, the answer is RSP_STATE and the page asks again. With RSP_OK the panel is off, everything is written down, and for that many seconds nothing begins: no drawing, no erasing, no

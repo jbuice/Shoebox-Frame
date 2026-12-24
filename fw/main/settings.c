@@ -96,7 +96,7 @@ static void load(void)
     if (n && n->witness != NOTE_NOWHERE) {
         // A version with another format has written these. Until something is saved here they are only in the note. It had a list of photos; its crashes are not ours
         record_t r = { .settings = n->settings, .photos = PHOTOS_IN_USE };
-        old = (three_old_t){ .spare = n->spare, .witness = n->witness, .crc = n->witness_crc };
+        old = (three_old_t){ .spare = n->spare, .witness = n->witness, .crc = n->witness_crc, .above = n->records };       // (the list of photos only gets newer from one trial to the next)
         memcpy(old.content, &r, sizeof r);
         s_three.old = &old;
     }
