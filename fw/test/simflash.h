@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Simulated NOR flash for the store tests: writes only clear bits, power can fail at any point of any operation, and
 // single reads, writes or erases can report an error or (reads) deliver wrong data once. Places can be read wrong for a while or for good, sectors can be worn
-// out, and what was cut off can read differently each time.
+// out, what was cut off can read differently each time, and the whole flash can be away for a moment.
 #pragma once
 #include "../main/store_core.h"
 #include "../main/proto_core.h"
@@ -22,18 +22,18 @@ static long bad_read = -1, bad_write = -1, bad_erase = -1;   // countdown to the
 static bool flip;                                             // the failing read reports success but delivers rubbish
 static long reads, writes, erase_calls;
 // Places that are read wrong: the bytes in mem are right all the time, and so is every reading when the fault is over
-typedef struct { uint32_t at, n; uint8_t bits; bool error; long times; bool hang; } sim_fault_t;      // bits: these are inverted, 0 = rubbish; times: -1 = for good, 0 = over
+typedef struct { uint32_t at, n; uint8_t bits; bool error; long times; bool hang; uint8_t weak[ST_SECTOR]; } sim_fault_t;      // bits: these are inverted, 0 = rubbish; times: -1 = for good, 0 = over
 static sim_fault_t sim_fault[8];
-// An erase or a writing that is cut off can leave cells between 0 and 1 behind (sim_hang): each reading says something else, until the sector has been erased
+// An erase or a writing that is cut off can leave cells between 0 and 1 behind (sim_hang): each reading says something else, until the sector has been erased, or a 0
+// has been programmed there completely. `weak`: which bits. With times = 0 they are read right for the time being
 static bool sim_hang;
-static uint8_t sim_weak[8][ST_SECTOR];                        // which bits, for each entry of sim_fault with hang
 static inline void sim_hangs(uint32_t from, uint32_t to, const uint8_t *data)      // some of the cells in this area, sometimes only one. data: what was being written, NULL = erasing
 {
     for (unsigned k = 0; sim_hang && k < sizeof sim_fault / sizeof sim_fault[0]; k++) {
         if (sim_fault[k].times) continue;
         uint32_t n = rand() % 3 ? 1 + (uint32_t)rand() % (to - from) : 1, at = from + (uint32_t)rand() % (to - from - n + 1);
-        for (uint32_t i = 0; i < n; i++) sim_weak[k][i] = (uint8_t)((n == 1 ? 1 << rand() % 8 : rand()) & (data ? ~data[at - from + i] : 0xFF));
         sim_fault[k] = (sim_fault_t){ .at = at, .n = n, .times = -1, .hang = true };
+        for (uint32_t i = 0; i < n; i++) sim_fault[k].weak[i] = (uint8_t)((n == 1 ? 1 << rand() % 8 : rand()) & (data ? ~data[at - from + i] : 0xFF));
         return;
     }
 }
@@ -47,13 +47,26 @@ static inline void sim_erased_now(uint32_t from, uint32_t to)
 {
     for (unsigned k = 0; k < sizeof sim_fault / sizeof sim_fault[0]; k++) if (sim_fault[k].hang && sim_fault[k].at >= from && sim_fault[k].at < to) sim_fault[k] = (sim_fault_t){ 0 };
 }
-// Sectors that are worn out: erasing reports an error, or changes nothing and says so to nobody; writing reports an error; a byte that stays 0
-enum { WORN_NOT, WORN_ERASE, WORN_SILENT, WORN_WRITE, WORN_BYTE, WORN_KINDS };
+static inline void sim_programmed(uint32_t from, uint32_t to, const uint8_t *data)
+{
+    for (unsigned k = 0; k < sizeof sim_fault / sizeof sim_fault[0]; k++) {
+        sim_fault_t *f = &sim_fault[k];
+        bool any = false;
+        if (!f->hang || f->at >= to || f->at + f->n <= from) continue;
+        for (uint32_t i = 0; i < f->n; i++) { if (f->at + i >= from && f->at + i < to) f->weak[i] &= data[f->at + i - from]; any |= f->weak[i]; }
+        if (!any) *f = (sim_fault_t){ 0 };
+    }
+}
+// For a moment the flash does not answer: after so many readings, and for so many. All of them say 0xFF, nothing is written or erased meanwhile, and nobody is told
+static long sim_gone = -1, sim_gone_for;
+// Sectors that are worn out: erasing reports an error, or changes nothing and says so to nobody; writing reports an error; a byte that stays 0. DEAD: the first and the third
+enum { WORN_NOT, WORN_ERASE, WORN_SILENT, WORN_WRITE, WORN_BYTE, WORN_KINDS, WORN_DEAD };
 static uint8_t sim_worn[SIZE / ST_SECTOR];
 static uint32_t sim_looked[SLOTS], sim_headers[SLOTS];        // whole pictures and headers read, by slot
 static long sim_spent, sim_mark[256]; static int sim_marks;   // what writing and erasing has cost so far, counted like budget, and at which points an access began
 static int sim_erased = -1;                                   // an interrupted erase has got so far: percent of the bits, -1 = about half of them
 static inline void sim_begins(void) { if (sim_marks < 256) sim_mark[sim_marks++] = sim_spent; }
+static inline bool sim_away(void) { return sim_gone >= 0 && reads > sim_gone && reads <= sim_gone + sim_gone_for; }
 
 static int f_read(void *c, uint32_t o, void *b, uint32_t n)
 {
@@ -61,6 +74,7 @@ static int f_read(void *c, uint32_t o, void *b, uint32_t n)
     if (dead) return -1;
     assert(o + n <= SIZE);
     memcpy(b, mem + o, n);
+    if (sim_away()) { memset(b, 0xFF, n); return 0; }
     if (o >= ST_INDEX_BYTES && n == ST_FRAME_BYTES) sim_looked[(o - ST_INDEX_BYTES) / ST_SLOT_BYTES]++;
     if (o >= ST_INDEX_BYTES && o % ST_SLOT_BYTES == ST_HDR_OFF) sim_headers[(o - ST_INDEX_BYTES) / ST_SLOT_BYTES]++;
     if (bad_read >= 0 && bad_read-- == 0) {
@@ -73,7 +87,7 @@ static int f_read(void *c, uint32_t o, void *b, uint32_t n)
         if (f->times > 0) f->times--;
         if (f->error) return -1;
         for (uint32_t i = f->at < o ? o : f->at; i < f->at + f->n && i < o + n; i++)
-            ((uint8_t *)b)[i - o] ^= f->hang ? sim_weak[k][i - f->at] & (uint8_t)rand() : f->bits ? f->bits : (uint8_t)(rand() | 1);
+            ((uint8_t *)b)[i - o] ^= f->hang ? f->weak[i - f->at] & (uint8_t)rand() : f->bits ? f->bits : (uint8_t)(rand() | 1);
     }
     return 0;
 }
@@ -82,29 +96,33 @@ static int f_write(void *c, uint32_t o, const void *b, uint32_t n)
     (void)c; writes++;
     if (dead) return -1;
     assert(o + n <= SIZE);
+    if (sim_away()) return 0;
     if (bad_write >= 0 && bad_write-- == 0) return -1;
     sim_begins();
     sim_spent += n;
-    for (uint32_t i = 0; i < n; i++) {
-        if (sim_worn[(o + i) / ST_SECTOR] == WORN_WRITE) return -1;
+    uint32_t i = 0;
+    for (; i < n; i++) {
+        if (sim_worn[(o + i) / ST_SECTOR] == WORN_WRITE || sim_worn[(o + i) / ST_SECTOR] == WORN_DEAD) break;
         uint32_t piece = 64 - (o + i) % 64 < n - i ? 64 - (o + i) % 64 : n - i;
         if (sim_hang && budget >= 0 && budget < (long)piece && (!i || (o + i) % 64 == 0)) {      // the chip programs 64 bytes at once: some of all their bits are there already
             for (uint32_t k = 0; k < piece * 8; k++) if (!(((const uint8_t *)b)[i + k / 8] >> k % 8 & 1) && rand() % (long)piece < budget) mem[o + i + k / 8] &= (uint8_t)~(1 << k % 8);
             sim_hangs(o + i, o + i + piece, (const uint8_t *)b + i);
             dead = true;
-            return -1;
+            break;
         }
-        if (budget == 0) { mem[o + i] &= ((const uint8_t *)b)[i] | (uint8_t)rand(); dead = true; return -1; }   // half-programmed byte
+        if (budget == 0) { mem[o + i] &= ((const uint8_t *)b)[i] | (uint8_t)rand(); dead = true; break; }       // half-programmed byte
         if (budget > 0) budget--;
         mem[o + i] &= ((const uint8_t *)b)[i];
     }
-    return 0;
+    sim_programmed(o, o + i, b);
+    return i < n ? -1 : 0;
 }
 static int f_erase(void *c, uint32_t o, uint32_t n)
 {
     (void)c; erase_calls++;
     if (dead) return -1;
     assert(o % ST_SECTOR == 0 && n % ST_SECTOR == 0 && o + n <= SIZE);
+    if (sim_away()) return 0;
     if (bad_erase >= 0 && bad_erase-- == 0) return -1;
     for (uint32_t s = o; s < o + n; s += ST_SECTOR) {
         sim_begins();
@@ -119,7 +137,7 @@ static int f_erase(void *c, uint32_t o, uint32_t n)
             return -1;
         }
         if (budget > 0) budget -= 64;
-        if (sim_worn[s / ST_SECTOR] == WORN_ERASE) return -1;
+        if (sim_worn[s / ST_SECTOR] == WORN_ERASE || sim_worn[s / ST_SECTOR] == WORN_DEAD) return -1;
         if (sim_worn[s / ST_SECTOR] != WORN_SILENT) { memset(mem + s, 0xFF, ST_SECTOR); sim_erased_now(s, s + ST_SECTOR); }
         if (sim_worn[s / ST_SECTOR] == WORN_BYTE) mem[s + 8] = 0;
         erases[s / ST_SECTOR]++;
@@ -127,7 +145,7 @@ static int f_erase(void *c, uint32_t o, uint32_t n)
     return 0;
 }
 static const st_flash_t FL = { .read = f_read, .write = f_write, .erase = f_erase, .size = SIZE };
-static inline void heal(void) { bad_read = bad_write = bad_erase = budget = -1; dead = flip = false; memset(sim_fault, 0, sizeof sim_fault); memset(sim_worn, 0, sizeof sim_worn); }
+static inline void heal(void) { bad_read = bad_write = bad_erase = budget = sim_gone = -1; dead = flip = false; memset(sim_fault, 0, sizeof sim_fault); memset(sim_worn, 0, sizeof sim_worn); }
 
 static uint8_t *frame(uint32_t seed)
 {
