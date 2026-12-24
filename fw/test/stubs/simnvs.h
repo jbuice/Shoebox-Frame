@@ -27,7 +27,7 @@ static bool unsteady; static uint8_t weak[sizeof cfg];      // what was being wr
 static bool at_once, hanging;                     // a writing is cut off within its first byte, not in the middle; what is unsteady stays so until it is erased
 static int broken = -1; static size_t spot;      // this sector fails for good, in one of these ways; the two stuck bits are at `spot` (counted in bits)
 static bool others;                               // not this one: all the others, at the same place in each of them
-static enum { NO_READING, READS_ZEROS, READS_ONES, READS_RUBBISH, NO_WRITING, WRITES_NOTHING, NO_ERASING, ERASES_NOTHING, STAYS_0, STAYS_1, BREAKDOWNS } breakdown;
+static enum { NO_READING, READS_ZEROS, READS_ONES, READS_RUBBISH, NO_WRITING, WRITES_NOTHING, NO_ERASING, ERASES_NOTHING, TAKES_NOTHING, STAYS_0, STAYS_1, BREAKDOWNS } breakdown;
 static bool breaks(size_t o, int how) { return broken >= 0 && ((int)(o / 4096) == broken) != others && (int)breakdown == how; }
 static uint8_t did[1 << 15];                      // what each access was, see scope
 static int proofs;                                // how often a complete value named "proof" was in the flash when its sector was erased
@@ -67,7 +67,7 @@ esp_err_t esp_partition_write(const esp_partition_t *p, size_t o, const void *b,
     assert(p == &P && o + n <= P.size);
     int f = fate(2);
     if (f == FAILS || breaks(o, NO_WRITING)) return -1;
-    if (breaks(o, WRITES_NOTHING)) return 0;
+    if (breaks(o, WRITES_NOTHING) || breaks(o, TAKES_NOTHING)) return 0;
     size_t m = f == DIES ? at_once ? 0 : n / 2 : f == LIES ? way % 3 == 0 ? 0 : way % 3 == 2 ? n - (n + 3) / 4 : n : n;
     bool soft = f == LIES && way % 3 == 1;
     for (size_t i = 0; i < m; i++) {
@@ -96,6 +96,7 @@ esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t o, size_t n
     assert(p == &P && o % 4096 == 0 && n % 4096 == 0 && o + n <= P.size);
     for (size_t s = o; s < o + n; s += 4096) {
         int f = fate(4);
+        if (breaks(s, TAKES_NOTHING)) { erased[s / 4096]++; if (f == FINE) continue; return -1; }        // what has been tried counts
         if (f == DIES) for (size_t i = s; i < s + 4096; i++) { cfg[i] |= (uint8_t)rand(); weak[i] = (uint8_t)~cfg[i] & (uint8_t)rand(); }
         if (f == DIES || f == FAILS || breaks(s, NO_ERASING)) return -1;
         if (breaks(s, ERASES_NOTHING)) continue;

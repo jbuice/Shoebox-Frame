@@ -469,6 +469,7 @@ static void cuts(void)
         bool ours = false; for (const uint8_t *s = start_with; s < start_with + P.size; s += 4096) ours |= in_use(s) && rd32(s + 16) == sum(s + 32, 4064, s, 0);
         if (then > 1) { settings_allow(true); if (then == 2 || !ours) saves_something(); settings_retry(); now = g_settings; }
         for (int i = 0; then > 1 && i < 5; i++) { power_up(); settings_init(); if (!settings_ok() || !same(&g_settings, &now)) { printf("  UNSTEADY (%s)\n", t); assert(!"settled for good"); } }
+        for (size_t p = 0; then > 1 && p < P.size; p += 4096) if (in_use(cfg + p) && weak[p] & 1) { printf("  WEAK (%s): the bit that puts the settings into force still reads differently each time\n", t); assert(!"firm since the first start"); }
         if (then > 2) { settings_allow(true); saves_something(); }        // for version 1.2 bits may still be unsteady that mean nothing to this one
         unharmed(t, &now, what == 1 ? same(&now, &neu) ? &theirs : &neu : what == 2 ? same(&now, &USUAL) ? &theirs : &USUAL : NULL);
     }
@@ -803,6 +804,36 @@ static void worn(void)
         g_settings.daily_min = 1; for (int i = 0; i < 5; i++) assert(!settings_save() && settings_ok());
         broken = -1; others = false; assert(settings_save()); settings_mark_store_used(); assert(settings_store_used());
     }
+    // A sector takes nothing any more, neither writing nor erasing, and says so to nobody: the one in force when new settings are saved, or an older one. So the old settings in it can never be
+    // put away. The saving is cut off at every access in turn, and what was being written then reads differently each time: until it is written once more, or until it is erased. What the
+    // first start finds is settled for good, whatever comes after it; it costs little, and the owner can go on saving.
+    enum { ONCE_MORE = 40 }; long moments = 0, worst = 0; memset(most, 0, sizeof most);
+    for (int n = 0; n < 8; n++) for (long k = 0, more = 1, again = 0; more; k += !again) {
+        const int restarts = n & 1, older = n >> 2; char t[200]; settings_t was, now = MINE; long all = 0;
+        frame(); state = ESP_OTA_IMG_VALID; settings_init(); settings_allow(true);
+        breakdown = TAKES_NOTHING; for (broken = 0; !in_use(cfg + broken * 4096);) broken++;
+        if (older) { g_settings.daily_min = 9; assert(settings_save()); power_up(); settings_init(); settings_allow(true); }
+        was = g_settings; at_once = unsteady = true; hanging = n >> 1 & 1;
+        g_settings.daily_min = 1; calls = 0; cut = k; settings_save(); more = dead; moments += more;
+        bool decides = false; for (size_t p = 0; p < P.size; p += 4096) decides |= more && weak[p] & 1 && (int)(p / 4096) != broken;
+        again = decides ? (again + 1) % ONCE_MORE : 0;                                      // the moment that matters: the last bit
+        snprintf(t, sizeof t, "%s takes nothing any more; %s%s", older ? "an old sector" : "the sector in force", more ? "saving cut off, unsteady" : "saving complete", more && hanging ? " until erased" : "");
+        for (int i = 0; i < (!more ? STARTS : decides ? 12 : 3); i++) {
+            const bool renewed = s_renewed, tidied = s_tidied; if (i < 2) memset(erased, 0, sizeof erased);
+            power_up(); if (i && !restarts) { s_renewed = renewed; s_tidied = tidied; }     // the RTC memory
+            settings_init(); settings_allow(true);
+            if (!i) { now = g_settings; assert(settings_ok() && (now.daily_min == 1 || (more && same(&now, &was)))); for (int s = 0; s < 3; s++) all += erased[s]; if (all > worst) worst = all; all = 0; }
+            if (!settings_ok() || !same(&g_settings, &now)) {
+                printf("  UNSTEADY (%s, at access %ld): daily_min %u was settled at the first start, %u is in force at start %d\n", t, k, now.daily_min, g_settings.daily_min, i + 1); assert(!"settled for good");
+            }
+        }
+        for (int s = 0; s < 3; s++) all += erased[s];
+        if (!more && all > most[restarts]) most[restarts] = all;
+        g_settings.daily_min = 2; assert(settings_save()); power_up(); settings_init(); assert(settings_ok() && g_settings.daily_min == 2);
+        broken = -1;
+    }
+    if (worst > 6 || most[0] || most[1] > 3 * STARTS) { printf("  WORN OUT (a sector that takes nothing any more): %ld erasures at the first start, %ld in %d wake-ups, %ld in %d restarts\n", worst, most[0], STARTS - 1, most[1], STARTS - 1); assert(!"it is not tried for ever"); }
+    printf("  a sector with old settings that takes nothing any more, new ones cut off at %ld moments: settled at the first start, with at most %ld erasures; then %ld in %d wake-ups, %ld in %d restarts\n", moments, worst, most[0], STARTS - 1, most[1], STARTS - 1);
 #endif
 }
 
@@ -829,7 +860,7 @@ static void endures(const char *what, const uint8_t *good, bool listed, int s)  
 static void stuck(void)
 {
     static const char *const HOW[] = { "cannot be read", "reads as zeros", "looks erased", "reads as rubbish, new each time", "cannot be written", "takes nothing and does not say so", "cannot be erased",
-                                       "is not erased and does not say so", "has a bit that stays 0", "has a bit that stays 1" };
+                                       "is not erased and does not say so", "takes nothing and cannot be erased", "has a bit that stays 0", "has a bit that stays 1" };
     static uint8_t good[sizeof cfg]; uint8_t c = 0; begin = 8600;
     for (int how = 0; how < BREAKDOWNS; how++) {
         memset(&E, 0, sizeof E);
