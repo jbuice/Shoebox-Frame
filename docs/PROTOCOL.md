@@ -151,8 +151,9 @@ The clock runs on in deep sleep, by an oscillator inside the chip. On one frame 
 
 The settings are stored in flash and survive restarts, empty batteries and updates. There are three copies, and two that agree are needed. With fewer the settings are **not known**: `settings_ok` is `false`, INFO leaves them out, none
 of them can be changed one by one, nothing is planned anew by them (a change that was planned stays planned), and the frame goes on looking. Only SETTINGS_RESET makes new ones, with the usual values.
-If one of the three places does not answer or takes nothing, that may pass, and the two others are all there is. So a change is answered with status 6 then, and the settings stay as they were, until the frame has slept and woken up four times
-and it is still the same place. From then on two places are enough. A restart begins that count anew.
+If one of the three places does not answer or takes nothing, that may pass, and the two others are all there is. So a change is answered with status 6 then, and changes nothing, until the frame has slept and woken up four times
+and it is still the same place. It wakes up by itself for that, so it takes about three hours. From then on two places are enough. A restart begins that count anew. Only the change in which the place turns out to be bad can end in three ways: it is saved; it is refused; or the
+settings are not known until those four times are over, and then the new ones are in force.
 
 ### INFO
 | Field | Meaning |
