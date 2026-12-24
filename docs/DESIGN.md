@@ -137,7 +137,7 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
   (`SHOWN_NOTICE`): the next photo cannot be read, the others are safe, connect the frame and delete it or send it again. Once; not again while it is on the screen. A photo that was shown already is never drawn in its place.
 - INFO names the photo that keeps the round open (`blocked`), and the page shows it.
 - The record that a photo was shown is written after its drawing. Until it is there, the drawing is remembered in memory that outlives sleep, crashes and resets: its end from the moment on in which the panel says that the picture is complete, before the panel is switched off. It is written down before any command that changes
-  the list. Only when the power fails in that moment (about a second) the photo comes once more: nobody can know then that it was shown.
+  the list. Only when the power fails in that moment the photo comes once more: nobody can know then that it was shown. That is about a second, or up to a quarter of an hour if the photo memory did not take the record: it is tried for twelve seconds, then at the next wake-up.
 - A new order from the page begins the round anew in that order, mixed or not. If its first photo is the one on the screen, that was its turn.
 
 ## 7. Programs: what is proven
