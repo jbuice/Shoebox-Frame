@@ -16,6 +16,7 @@
 #define NO_SLOT      0xFFFFu
 #define UNWRITTEN    0xFFFFFFFFu
 #define PAIRS        (ST_INDEX_SECTORS / 2)
+#define REFUSED_MOST 3            // so many slots in a row that could not be erased, and were not to blame: then the others are left for the next start
 #define JUMP         1000000u     // more ids, and more records, than a frame can use in its life
 #define ID_MOST      (0x80000000u - 2 * JUMP)          // the ids of a new list begin at this one at the latest
 
@@ -24,7 +25,7 @@
 #define F_FILL    4u              // this record goes into all pairs, beginning with `from`
 
 #define M_BAD    1u               // LIVE, but the header cannot be read
-#define M_TRIED  2u               // erasing failed since the last mount
+#define M_TRIED  2u               // could not be erased since the last mount, and that is its own fault
 #define M_MISSED 4u               // the picture could not be read in this search
 
 typedef struct {
@@ -1128,26 +1129,32 @@ static st_err_t ask_blank(store_t *s, int slot, bool *blank)
     return broken(s, ST_ERR_FLASH);
 }
 
+static bool takes_erase(store_t *s, uint32_t at) { return !s->f.erase(s->f.ctx, at, ST_SECTOR) && blank_at(s, at, ST_SECTOR); }
+
 // Only ever called for DIRTY slots, and when the list is settled. The address cannot leave the slot. BLANK afterwards means: erased just now, all of it, and read back as blank. That
 // it looked blank before says nothing: the reading may be false, or the erasing was cut off and the cells may lose that again. A sector that cannot be erased does not save the
 // others, and what it holds is written over: programming may still work. At once, for it may look blank all the same.
+// Whose fault is it then? The slot's own (M_TRIED) if one or two of its sectors refuse, and do so every time, while the one beside them never does. Otherwise it is the flash or the supply
+// that does not work just now, and that says nothing about this slot
 static st_err_t erase_slot(store_t *s, int slot)
 {
     static const uint32_t zero;
-    uint32_t from = slot_off(slot), refused = 0;
+    uint32_t from = slot_off(slot), refused = 0, failed = 0;
     bool blank;
     if (s->state[slot] != SL_DIRTY || s->id[slot]) return ST_ERR_ARG;
     s->f.write(s->f.ctx, from + ST_HDR_OFF + offsetof(slot_hdr_t, live), &zero, sizeof zero);
-    for (uint32_t o = 0; o < ST_SLOT_BYTES; o += ST_SECTOR) {
-        if (!s->f.erase(s->f.ctx, from + o, ST_SECTOR)) continue;
-        refused |= 1u << o / ST_SECTOR;
-        overwrite(s, from + o, ST_SECTOR);
-    }
+    for (uint32_t i = 0; i < ST_SLOT_BYTES / ST_SECTOR; i++) if (s->f.erase(s->f.ctx, from + i * ST_SECTOR, ST_SECTOR)) refused |= 1u << i;
     st_err_t e = ask_blank(s, slot, &blank);
     if (e) return e;
-    if (blank && !refused) { set_state(s, slot, SL_BLANK); s->stale = true; return ST_OK; }
-    for (uint32_t o = 0; o < ST_SLOT_BYTES; o += ST_SECTOR) if (!(refused >> o / ST_SECTOR & 1) && !blank_at(s, from + o, ST_SECTOR)) overwrite(s, from + o, ST_SECTOR);
-    s->mark[slot] |= M_TRIED;
+    if (blank && !refused) { set_state(s, slot, SL_BLANK); s->stale = true; s->refused = 0; return ST_OK; }
+    for (uint32_t i = 0; i < ST_SLOT_BYTES / ST_SECTOR; i++) if ((refused >> i & 1) || !blank_at(s, from + i * ST_SECTOR, ST_SECTOR)) failed |= 1u << i;
+    bool own = failed && bits(failed) <= 2;
+    uint32_t bad = 0, good = 0;
+    while (own && !(failed >> bad & 1)) bad++;
+    while (own && failed >> good & 1) good++;
+    for (int t = 0; t < 3 && own; t++) own = !takes_erase(s, from + bad * ST_SECTOR) && takes_erase(s, from + good * ST_SECTOR);
+    for (uint32_t i = 0; i < ST_SLOT_BYTES / ST_SECTOR; i++) if (failed >> i & 1) overwrite(s, from + i * ST_SECTOR, ST_SECTOR);
+    if (own) { s->mark[slot] |= M_TRIED; s->refused = 0; } else s->refused++;
     return refused ? ST_ERR_FLASH : ST_ERR_VERIFY;
 }
 
@@ -1171,7 +1178,7 @@ int st_foreign(const store_t *s)
 bool st_has_work(const store_t *s)
 {
     if (!s->ready || s->suspect) return false;
-    for (int i = 0; i < s->slots; i++) if (to_erase(s, i)) return true;
+    for (int i = 0; i < s->slots && s->refused < REFUSED_MOST; i++) if (to_erase(s, i)) return true;
     return s->stale || !st_settled(s) || s->wipe || s->relic;
 }
 
@@ -1189,7 +1196,7 @@ st_err_t st_scrub_step(store_t *s)
     if (e) return e;
     if (!st_settled(s)) return write_index(s);   // first of all the list itself: what follows cannot be undone
     if (s->relic) { drop_relics(s); return ST_OK; }
-    for (int i = 0; i < s->slots; i++) {
+    for (int i = 0; i < s->slots && s->refused < REFUSED_MOST; i++) {
         if (!to_erase(s, i) || s->miss[i]) continue;
         if (erase_slot(s, i)) s->miss[i] = 1;    // after the next start, too, all others go first
         if (s->suspect) return ST_ERR_FLASH;
@@ -1197,11 +1204,12 @@ st_err_t st_scrub_step(store_t *s)
         break;
     }
     if (s->stale || s->wipe) return write_index(s);
-    for (int i = 0; i < s->slots; i++) {         // nothing else is left but those that could not be erased before: a few more tries, one with each start
+    for (int k = 0; k < s->slots && s->refused < REFUSED_MOST; k++) {        // nothing else is left but those that could not be erased before: a few more tries, one with each start
+        int i = (int)((s->index_seq + (uint32_t)k) % s->slots);              // not always the same one first: perhaps there is only time for one
         if (!to_erase(s, i)) continue;
         e = erase_slot(s, i);
         if (s->suspect) return e;
-        if (e && ++s->miss[i] >= ST_MISSES) set_state(s, i, SL_QUARANTINE);
+        if ((s->mark[i] & M_TRIED) && ++s->miss[i] >= ST_MISSES) set_state(s, i, SL_QUARANTINE);
         return write_index(s);                   // at once, or a frame that has time for only one step would go on for ever
     }
     return ST_OK;
@@ -1214,17 +1222,18 @@ st_err_t st_checkpoint(store_t *s)
 }
 
 // The next slot to write to, going round. What a free one holds does not matter, it gets erased before: that it is free is for the list to say. Each place that cannot be erased takes
-// seconds: after three of them no others are tried, and if there is nothing else, that is a flash error. Whether the frame is full is not known then
+// seconds: after three of them no others are tried, and if there is nothing else, that is a flash error. Whether the frame is full is not known then, and not if one was not to blame either
 static st_err_t find_room(store_t *s, int *slot)
 {
     int refused = 0;
+    bool full = true;
     for (int k = 1; k <= s->slots; k++) {
         int i = (s->last_slot + k + s->slots) % s->slots;
-        if (to_erase(s, i) && refused < 3 && erase_slot(s, i)) refused++;
+        if (to_erase(s, i) && refused < 3 && erase_slot(s, i)) { refused++; full &= !!(s->mark[i] & M_TRIED); }
         if (s->suspect) return ST_ERR_FLASH;
         if (unused(s, i)) { *slot = i; return ST_OK; }
     }
-    return refused < 3 ? ST_ERR_FULL : ST_ERR_FLASH;
+    return full && refused < 3 ? ST_ERR_FULL : ST_ERR_FLASH;
 }
 
 static st_err_t write_slot(store_t *s, int slot, const slot_hdr_t *h, const uint8_t *frame)
