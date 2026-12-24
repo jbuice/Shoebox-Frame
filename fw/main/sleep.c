@@ -154,11 +154,12 @@ void sleep_init(void)
         s_info.boot_ms = (uint32_t)(rtc_time_slowclk_to_us(rtc_time_get() - s_woke_ticks, esp_clk_slowclk_cal_get()) / 1000);
         s_info.wakes++;
         s_info.cal_cold = esp_clk_slowclk_cal_get();      // measured by the start-up code, some milliseconds after the wake-up
-        int64_t fix = slept_fix_us(s_woke_ticks - s_slept_ticks, s_info.cal_sleep, s_info.cal_cold);
+        int64_t fix = slept_fix_us(s_woke_ticks - s_slept_ticks, s_info.cal_sleep, s_info.cal_cold) + (int64_t)bench_slept_us();
         s_info.fix_ms = (int32_t)(fix / 1000);
         K.fix_us += fix;
         set_day(day_us() + fix);
     }
+    s_why = bench_woke(s_why);
     K.seen_us = now;
     s_known = true;
     limit_set();                                          // app_main has set it a moment ago
@@ -223,6 +224,7 @@ static void __attribute__((noreturn)) deep(bool in_order)
     esp_set_deep_sleep_wake_stub(&wake_stub);
     s_slept_ticks = rtc_time_get();
     s_in_order = in_order;
+    bench_last_chance(in_order, K.alarm == NO_ALARM ? 0 : s_limit_ms);
     if (K.alarm == NO_ALARM) sleep_watch(0);     // the interrupt watchdog has an eye on the few steps that are left
     // Not esp_deep_sleep_try_to_start: that refuses when the button moves at this very moment. This one sleeps, wakes up at once
     // for that reason, and so neither the press nor the plan of the next picture change gets lost.
@@ -236,7 +238,7 @@ static void __attribute__((noreturn)) last_resort(bool stuck)
 {
     bool first = K.fails[0] == 2 || K.fails[1] == 2;
     K.alarm = stuck ? ALARM_STUCK : ALARM;
-    sleep_watch(ALARM_MS);                       // seals K as well
+    sleep_watch(bench_alarm(ALARM_MS));          // seals K as well
     for (int i = 0; first && !stuck && i < 3; i++) {
         vTaskDelay(pdMS_TO_TICKS(50));
         if (gpio_get_level(PIN_BUTTON) == 0 || gpio_wakeup_enable(PIN_BUTTON, GPIO_INTR_LOW_LEVEL) || esp_sleep_enable_gpio_wakeup() || !light()) continue;

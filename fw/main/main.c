@@ -340,8 +340,8 @@ static void go_to_sleep(bool over)
                        .stuck = g->stuck, .cut_off = g->cut_off, .erase = g_store.to_scrub, .progress = g_store.to_scrub < before, .tries = P.tries };
     comeback_t c = come_back(&u);
     P.tries = c.tries;
-    P.due_us = bench_due(P.due_us);
-    P.wake_us = bench_battery() ? P.due_us : wake_time(sleep_now_us(), P.due_us, c);
+    P.wake_us = wake_time(sleep_now_us(), P.due_us, c);
+    bench_sleep(&P.due_us, &P.wake_us);
     P.stuck = input_button_stuck();
     ESP_LOGI(TAG, "sleeping, next change in %ld s, next try in %lu s", (long)app_next_change_s(), (unsigned long)c.retry_s);
     plan_keep();
@@ -383,7 +383,7 @@ static bool store_as_noted(void)
 
 void app_main(void)
 {
-    sleep_watch(AWAKE_END_MS);                   // first of all: whatever happens from here on, this waking period has an end
+    sleep_watch(bench_limit(AWAKE_END_MS));      // first of all: whatever happens from here on, this waking period has an end
     esp_task_wdt_add(NULL);                      // ... and nothing keeps the chip busy for more than 15 seconds without ending this start
     epd_start();
     sleep_init();
@@ -396,7 +396,7 @@ void app_main(void)
     sleep_simulate(s_wake);
     // Nothing to do: a stuck button came free, the timer fired early (after the clock was put right, or to look at a stuck button), or the button
     // has been pressed far too often. Sleep on.
-    bool early = s_wake == WAKE_TIMER && !bench_battery() && (!P.wake_us || P.wake_us > sleep_now_us() + 500000);
+    bool early = s_wake == WAKE_TIMER && (!bench_battery() || sleep_was_last_resort()) && (!P.wake_us || P.wake_us > sleep_now_us() + 500000);
     bool too_much = s_wake == WAKE_BUTTON && P.allow_ms < ALLOW_NEED_MS && !sleep_computer_likely();
     if (s_wake == WAKE_RELEASE || (early && P.stuck && !input_look())) P.stuck = false;
     if (planned && (s_wake == WAKE_RELEASE || early || too_much)) {
@@ -539,6 +539,6 @@ void app_main(void)
         a.button = presses || (listening ? !input_idle() : input_button_down());        // a press nobody has looked at yet is something to do
         a.to_draw = may_draw && may_try && s_show.rq != RQ_NONE && (s_wanted || !P.enough);  // only what can be done at this moment
         // A version on trial does not sleep before it is decided whether it stays: that takes half a second, or ten if something is wrong.
-        if (s_confirmed && (listening || over) && awake_why(&a) == SLEEP_NOW) go_to_sleep(over);
+        if (s_confirmed && (listening || over) && awake_why(&a) == SLEEP_NOW && !bench_stays()) go_to_sleep(over);
     }
 }
