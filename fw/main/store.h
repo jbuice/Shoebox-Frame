@@ -2,14 +2,16 @@
 #pragma once
 #include "store_core.h"
 extern store_t g_store;
-bool store_has_list(void);      // before anything else: has a version of ours ever used the photo area? Looks only at the first word of each index sector
-st_err_t store_init(void);      // mounts the photo area; on a reading error it tries a few times
-void store_recover(void);       // mount again after an error; call now and then while !g_store.ready || g_store.suspect
+st_err_t store_init(void);      // mounts the photo area; on a reading error it tries a few times. After settings_init, and only reads
+void store_recover(void);       // mount again after an error; call now and then while !store_works()
+// What the last look has shown. None of the three: nobody can say it just now (the flash does not answer, or the settings cannot be read), and it is looked at again
 bool store_works(void);
+bool store_is_new(void);        // it is certain that no list of photos has ever been begun here: the settings say so, and there is none. store_begin is next
+bool store_lost(void);          // there has been one, and none proves to be the newest: nothing is touched until the owner has everything deleted
+st_err_t store_begin(void);     // the first, empty list. ST_OK: the store works, and settings_photos_begun is next. Only after that a photo may be taken
 // Before anything is said about the photos: mount again after an error, and write down what the next start might see differently. false: nothing can be said now
 bool store_settle(void);
-bool store_lost(void);          // the photo list is damaged beyond doubt (ST_ERR_LOST at the last try): nothing is touched until the owner has everything deleted
-st_err_t store_start_over(void);        // ... which is this. Only on the owner's explicit request
+st_err_t store_start_over(void);        // deletes everything, whatever is there. Only on the owner's explicit request
 // Writing and erasing. Off after the start: a version on trial cannot change one byte of the photo area, whatever command arrives
 // or whatever mistake it has. main.c switches it on when this version is confirmed.
 void store_allow(bool on);

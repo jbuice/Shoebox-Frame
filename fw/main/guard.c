@@ -2,6 +2,7 @@
 #include "guard.h"
 #include "bench.h"
 #include "kept_core.h"
+#include "note.h"
 #include "settings.h"
 #include "sleep.h"
 #include <stdlib.h>
@@ -11,6 +12,7 @@
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 
 #define MAGIC 0x47554133u
 enum { AT_SETTINGS = 1, AT_DRAWING = 2 };      // what the program is doing
@@ -28,12 +30,13 @@ static void keep(uint32_t at) { R.app = app_id(); R.count = s_count; R.at = at; 
 
 static guard_reason_t reason(bool drawing)
 {
+    // Woken up: from deep sleep, or by the watchdog that was the alarm clock (sleep.c, last resort). If it was the button, the owner tries again
+    if (sleep_wake_reason() != WAKE_RESET) return sleep_wake_reason() == WAKE_BUTTON ? BOOT_POWER_ON : BOOT_NORMAL;
     switch ((int)esp_reset_reason()) {
     case 0:                                    // ESP_RST_UNKNOWN: a glitch of the clock or the supply
     case ESP_RST_PANIC: case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: case ESP_RST_CPU_LOCKUP: return drawing ? BOOT_DRAWING : BOOT_CRASH;
     case ESP_RST_BROWNOUT: return BOOT_CRASH;
     case ESP_RST_POWERON: return BOOT_POWER_ON;
-    case ESP_RST_DEEPSLEEP: return sleep_wake_reason() == WAKE_BUTTON ? BOOT_POWER_ON : BOOT_NORMAL;      // the owner tries again
     default: return BOOT_NORMAL;               // somebody has asked for it
     }
 }
@@ -59,21 +62,17 @@ bool guard_settings(void)
     return !s_leave;
 }
 
+// Written only when something has changed, so normal wake-ups cost no flash wear
+static void store_count(void) { char sha[17] = ""; esp_app_get_elf_sha256(sha, sizeof sha); settings_note_crashes(sha, s_count); }
 void guard_adopt(void)
 {
-    if (s_stored) return;
-    char sha[17] = "", old[17] = "";
-    uint8_t before = 0;
-    esp_app_get_elf_sha256(sha, sizeof sha);
-    cfg_t known = cfg_get("app", old, sizeof old, NULL), counted = cfg_get("crashes", &before, 1, NULL);
-    // Only "never written" and "another one" mean a new version. If it cannot be read, the crashes counted so far stay.
-    bool other = known == CFG_ABSENT || (known == CFG_OK && memcmp(sha, old, sizeof sha));
-    if (s_ram < 0) { s_count = guard_decide(other ? 0 : before, s_why).count; keep(R.at); }
     settings_allow(true);
-    // Written only when something changed, so normal wake-ups cost no flash wear. The count goes first: nobody may find the old one under the new name.
-    bool ok = (s_count == before && counted != CFG_FAIL) || cfg_set("crashes", &s_count, 1);
-    if (ok && other) cfg_set("app", sha, sizeof sha);
+    if (s_stored || !settings_loaded()) return;         // not known yet: the crashes counted so far stay, and what the storage says comes later
+    char sha[17] = "";
+    esp_app_get_elf_sha256(sha, sizeof sha);
+    if (s_ram < 0) { s_count = guard_decide(settings_crashes(sha), s_why).count; keep(R.at); }
     s_stored = true;
+    store_count();
 }
 
 bool guard_boot(void)
@@ -94,7 +93,7 @@ static void set_count(uint8_t n)
     if (s_count == n) return;
     s_count = n;
     keep(R.at);
-    if (s_stored) cfg_set("crashes", &s_count, 1);
+    if (s_stored) store_count();
 }
 void guard_clear(void) { set_count(0); }
 void guard_retry(void) { set_count(guard_decide(s_count, BOOT_POWER_ON).count); }
@@ -126,13 +125,6 @@ version_t guard_version(void)
     return s_version = st == ESP_OTA_IMG_VALID ? VERSION_CONFIRMED : st == ESP_OTA_IMG_PENDING_VERIFY || st == ESP_OTA_IMG_NEW || torn(me, st) ? VERSION_TRIAL : VERSION_UNKNOWN;
 }
 
-bool guard_first(void)
-{
-    const esp_partition_t *other = guard_version() == VERSION_TRIAL ? esp_ota_get_next_update_partition(NULL) : NULL;
-    esp_app_desc_t d;
-    return other && esp_ota_get_partition_description(other, &d) == ESP_OK && strncmp(d.project_name, esp_app_get_description()->project_name, sizeof d.project_name);
-}
-
 void guard_give_up(health_t h)
 {
     if (guard_version() != VERSION_TRIAL) { ESP_LOGE("guard", "cannot find out whether this version is on trial, or it cannot work: restarting"); abort(); }
@@ -143,21 +135,30 @@ void guard_give_up(health_t h)
 
 bool guard_confirm_update(health_t h, uint32_t up_ms)
 {
-    version_t v = guard_version();
+    // Each look takes everything anew from the flash: the loader's record, the note
+    const version_t v = guard_version();
     if (v == VERSION_CONFIRMED) { settings_allow(true); return true; }
-    update_t what = v == VERSION_TRIAL ? update_decide(&s_trial, h, up_ms) : up_ms > TRIAL_MAX_MS ? UPDATE_GO_BACK : UPDATE_WAIT;
-    if (what == UPDATE_KEEP) {
-        // Before it stays, the storage must take something new and give it back.
-        if (settings_prove() && esp_ota_mark_app_valid_cancel_rollback() == ESP_OK && guard_version() == VERSION_CONFIRMED) {
-            ESP_LOGI("guard", "update confirmed");
-            settings_allow(true);
-            return true;
-        }
-        ESP_LOGE("guard", "the settings storage or the loader's record did not keep what was written");
-        s_trial = (trial_t){ 0 };                              // once more after another half second, until the time is up
-        if (up_ms > TRIAL_MAX_MS) what = UPDATE_GO_BACK;
+    bool ok = false;
+    switch (update_decide(&s_trial, v == VERSION_TRIAL && note_get() && h.store && h.settings && h.tasks && h.usb, up_ms)) {
+    case UPDATE_WAIT: return false;
+    case UPDATE_GO_BACK: guard_give_up(h);
+    case UPDATE_PROVE: {                                       // the storage must take something and give it back
+        const int64_t from = esp_timer_get_time();
+        ok = settings_prove();
+        if (ok) update_proven(&s_trial, up_ms + (uint32_t)((esp_timer_get_time() - from) / 1000));
+        break;
     }
-    if (what == UPDATE_GO_BACK) guard_give_up(h);
+    case UPDATE_KEEP:
+        ok = esp_ota_mark_app_valid_cancel_rollback() == ESP_OK && guard_version() == VERSION_CONFIRMED;
+        if (!ok) break;
+        ESP_LOGI("guard", "update confirmed");
+        settings_allow(true);
+        return true;
+    }
+    if (!ok) {
+        ESP_LOGE("guard", "the settings storage or the loader's record did not keep what was written");
+        s_trial = (trial_t){ 0 };                              // everything once more, until the time is up
+    }
     return false;
 }
 
