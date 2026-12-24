@@ -160,7 +160,7 @@ The page says what has happened, whether anything is lost, and what to do next. 
 |---|---|
 | "Please open this page in Chrome or Edge" | This browser cannot talk to a frame. Open the file with Chrome or Edge, on a computer. |
 | The small window has no line, or "No frame was chosen" | Press the button on the frame while the list is open, and wait three seconds: the line comes, and it may go away again soon. If not: take another cable (many can only charge), then another USB socket, then charge the frame for two hours. |
-| "Please look at the frame: is its picture still changing?" | Look at it, and wait until nothing moves any more. If the page still does not find it, it shows you a second way to connect it. |
+| "Please look at the frame: is its picture still changing?" | Look at it, and wait until nothing moves any more. If the page still does not find it, it shows you another way: "Plug the frame in again, with its button held down", or "Now press the button on the frame once". |
 | "There are two frames" | Unplug the others, so that only the one that you mean is plugged in. |
 | "This is another frame" | It is not the one that you began with, and every frame needs its own copy. Plug in the right one. Nothing was written to the other one. |
 | "This is not a PICPAK frame" | Something else has the same name in the list. Unplug it, and plug in your frame. |
@@ -168,10 +168,25 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "The connection to the frame is not good" | Try again. If it happens once more, take another cable, or another USB socket of this computer. |
 | "The frame is busy" | Wait until its picture stands still, then try again. |
 
+**What the page finds on the frame**
+
+| What you see | What it means, and what to do |
+|---|---|
+| "Something was not finished on this frame" | The original software is complete, and it runs. Something came in between when Shoebox was just coming on the frame, or was just being taken off. Choose what you want now. For both you need your copy. |
+| "Your frame was on its way back to the original software" | Going back was cut off. Click "Go on where it stopped", and choose your copy. |
+| "Your frame has the Shoebox that this page brings" | With this page there is nothing to update. Did you want a later version? Then you have opened the old page. |
+| "Your frame has a newer Shoebox than this page" | You have opened an old page. Get the newest one, and use that. |
+| "Shoebox is on your frame, but it cannot be updated now" | The page says why. Usually the photo page can help: it says what is wrong with the photos. Come back afterwards. |
+| "Shoebox does not start on your frame" | The page brings the original software back from your copy. After that Shoebox can be installed anew. |
+| "Something small has to be tidied up first" | Half a note is left from an installation that was cut off in its very first moment. Click "Remove the note". Nothing else is changed. |
+| "The note on this frame is damaged" | The note says which copy belongs to the frame. Click "Put everything back from my copy". After that you can begin anew. If the frame works and you want nothing else, you can also leave it as it is. |
+| "This page does not know the software on this frame" | If the frame works, click "Leave the frame as it is". |
+
 **Saving or choosing the copy**
 
 | What you see | What to do |
 |---|---|
+| "Now show this page the saved file" | Your browser has put the copy into your folder *Downloads*. Click "Choose this file…", and choose it there. The page has to see once that all of it is there. |
 | "Nothing was saved" | The window for saving was closed. Click the button again, and choose a place. |
 | "The copy could not be saved there" | There is not enough room, or the USB stick came out or is protected against writing. Choose another place. If that does not work either, the page shows you another way. |
 | "That is the file that you had already" | The second copy went to the place of the first one. The page has saved the first one there once more, and it is complete. Now choose another place for the second one. |
@@ -181,6 +196,7 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "This page cannot make a good copy of this frame" | Perhaps the original software is just updating itself. Let the frame start, leave it alone for some minutes, then try again. If it stays like this, Shoebox cannot be installed on this frame. |
 | "The frame has changed since the copy was made" | The original software has written something in the meantime. The page reads the frame once more, and you save the new copy. |
 | "This is not the right file" | The page says why, and how the right file is called. Only that one counts, not the copy of another frame, and not another copy of the same frame either. |
+| "Is this the copy from before Shoebox?" | The note on the frame that would say so is damaged, so only you can know. If you have several copies of this frame, take the newest one. If you are not sure that the file is from this frame, click "No, choose another file…". |
 | "This page cannot open …" | The file is only in your cloud. Open the cloud folder first, and let the file be downloaded. |
 | "Without your copy this page changes nothing" | You have said that you cannot find the file. The frame stays as it is. Look for the file, and come back. |
 
@@ -214,8 +230,8 @@ done, and the number of your frame. No pictures and no passwords are in it.
 
 Nearly always only its battery is empty. Charge the frame for two hours, press its button once, and look at it for a minute.
 
-Still nothing? Then open `install.html`, click "Repair it", and follow the page. It works also when no software on the frame starts any more. If it says "Nothing starts on this frame any
-more", click "Repair the frame". For that you need your copy.
+Still nothing? Then open `install.html`, and click "Repair it". The page asks you first to charge the frame: "Your frame does nothing any more?" You have done that already, so click "I have done that, and it still does
+nothing", and follow the page. It works also when no software on the frame starts any more. If it says "Nothing starts on this frame any more", click "Repair the frame". For that you need your copy.
 
 Is the frame not in the list even if you hold its button down while you plug it in? Try another cable, another USB socket and another computer. If none of them sees it, the software is not the
 reason, and this page cannot help.
