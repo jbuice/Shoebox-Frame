@@ -203,9 +203,15 @@ a flash chip that does not answer for a moment, sectors that refuse, a clock tha
 - If the damaged note of an installation **and** the rest of a cut-off program come together, the page cannot decide; that needs the supervised rescue in `RESTORE.md`. If the owner has lost the saved copy that the note names, there is
   no way back to the original software.
 - Settings: one wrong bit is put right. If two bits of the same record are wrong, or its whole sector is lost, the frame says that its settings cannot be read, and keeps working with the usual ones; they have to be entered again.
+- Three faults of the settings memory together, among them two power failures within the same tenth of a second, can bring settings from long ago back. It was found by the second extra check, in lives made for it, and is not closed
+  ("Known limits" in `REPORT.md`).
 - An index sector that is worn out while the battery is taken out after every single try ("Known limits" in `REPORT.md`).
 - What 1.2.0 has lost before the update stays lost: values whose place its library had already erased.
 - The first start after version 1.0 or 1.1 with **two** headers that cannot be read or look blank at the same time, one of them of a photo that these versions had not listed yet: one of the two photos can be lost (no frame has these versions any more).
+- A press of the button can be lost within the first 0.4 s after the battery has come back, and perhaps in safe mode while a panel that does not answer is asked for the last time (two seconds). The next one counts.
+- Small things on the page that stay, all harmless: who clicks "Connect frame" and chooses the copy for going back within the next five seconds may have to choose it once more. A second window can show the line about a frame that the
+  first one is working on. If the cable comes out in the tenth of a second in which a frame is told to start, the line says that it may still be waiting. And, suspected but not tried: "Check the frame" in the first second of a new
+  version can make the loader give that version up; then the one before runs, and the update has to be repeated.
 - Back from 1.3.0 to 1.2.0 by a trial that failed: if the power had failed both in the middle of a change of sectors by the library of 1.2.0 and in the middle of the first saving of 1.3.0, 1.2.0 can find no settings. 1.3.0 finds them.
 
 ## 8. The interrupted session
