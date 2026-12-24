@@ -1013,16 +1013,17 @@ static st_err_t check_slots(store_t *s)          // does every slot hold what th
 }
 
 // A frame with an index of version 1.0 or 1.1, or with none. s_rec holds the old index (version 0 = none: version 1.0 wrote its first one only with the first
-// deletion or a new order). These versions did not say what is in which slot, so the headers have to tell it.
+// deletion or a new order). These versions did not say what is in which slot, so the headers have to tell it. They did not list a photo before the next change after its
+// upload, either: a header that cannot be read may always be that of a photo.
 static st_err_t first_use(store_t *s, int version)
 {
+    enum { KNOWN, EMPTY, STRANGE, PERHAPS };     // what the header says: a photo or a deleted one; it is blank; something else; it is damaged, or cannot be read, and may be a photo's
     static uint32_t seq[ST_MAX_SLOTS];
-    static uint8_t found[ST_MAX_SLOTS], garbage[ST_MAX_SLOTS], placed[ST_MAX_SLOTS];
+    static uint8_t found[ST_MAX_SLOTS], header[ST_MAX_SLOTS], placed[ST_MAX_SLOTS];
     uint32_t n = version == 2 ? s_rec.v2.count : version ? s_rec.v1.count : 0, floor_id = version == 2 ? s_rec.v2.floor_id : 0;
     const uint32_t *ids = version == 2 ? s_rec.v2.ids : s_rec.v1.ids;
     bool scrub_all = version == 2 && (s_rec.v2.flags & 1);
     memset(found, 0, sizeof found);
-    memset(garbage, 0, sizeof garbage);
     memset(placed, 0, sizeof placed);
     if (version) s->next_id = s_rec.v2.next_id;  // at the same place in both
     if (version == 2) { s->next_seq = s_rec.v2.next_seq; if (s_rec.v2.cursor < s->slots) s->last_slot = s_rec.v2.cursor; }
@@ -1036,6 +1037,7 @@ static st_err_t first_use(store_t *s, int version)
         bool damaged = can && !whole && hdr_resembles(&h) && bits(~h.live) <= 3;
         for (uint32_t k = 0; k < n && (whole || damaged); k++) if (ids[k] == h.id) { listed = true; found[k] = 1; }
         if (whole && h.id >= s->next_id) s->next_id = h.id + 1;
+        header[i] = whole ? KNOWN : !can || damaged ? PERHAPS : hdr_blank(&h) ? EMPTY : STRANGE;
         int twin = whole || damaged ? find_slot(s, h.id) : -1;
         if (whole && h.id < floor_id) set_state(s, i, SL_DIRTY);
         else if (can && (hdr_valid(&h) || (damaged && listed && h.id >= floor_id))) {
@@ -1051,13 +1053,20 @@ static st_err_t first_use(store_t *s, int version)
             seq[i] = h.seq;
             if (damaged) set_bad(s, i);
             else if (h.seq >= s->next_seq) { s->next_seq = h.seq + 1; s->last_slot = i; }
-        } else if (whole || (scrub_all && !damaged)) set_state(s, i, SL_DIRTY);
-        else if (!can || hdr_resembles(&h)) set_state(s, i, SL_QUARANTINE);
-        else { set_state(s, i, SL_FOREIGN); garbage[i] = !hdr_blank(&h); }
+        } else if (whole) set_state(s, i, SL_DIRTY);
+        else set_state(s, i, !can || hdr_resembles(&h) ? SL_QUARANTINE : SL_FOREIGN);
     }
-    for (uint32_t k = 0; k < n; k++) if (ids[k] && ids[k] >= floor_id && !found[k]) {      // listed, but nowhere to be found
-        for (int i = 0; i < s->slots; i++) if (garbage[i] && s->state[i] == SL_FOREIGN) set_state(s, i, SL_QUARANTINE);
-        break;
+    // Is a photo listed, but nowhere to be found? If it is only one, and there is only one place where it could be, it stays in the list as damaged: perhaps the next start can
+    // read it again. Otherwise nobody knows which of these places holds it, so none of them is erased or written to, not even if everything else is to be erased
+    int missing = 0, places = 0, at = 0;
+    uint32_t id = 0;
+    for (uint32_t k = 0; k < n; k++) if (ids[k] && ids[k] >= floor_id && !found[k]) { missing++; id = ids[k]; }
+    for (int i = 0; i < s->slots; i++) if (header[i] == PERHAPS && s->state[i] == SL_QUARANTINE) { places++; at = i; }
+    if (missing == 1 && places == 1) { set_state(s, at, SL_LIVE); s->id[at] = id; set_bad(s, at); missing = 0; }
+    for (int i = 0; i < s->slots; i++) {
+        if (header[i] != EMPTY && header[i] != STRANGE) continue;
+        if (scrub_all && !missing) set_state(s, i, SL_DIRTY);
+        else if (header[i] == STRANGE && missing) set_state(s, i, SL_QUARANTINE);
     }
     for (uint32_t k = 0; k < n; k++) {
         int slot = find_slot(s, ids[k]);

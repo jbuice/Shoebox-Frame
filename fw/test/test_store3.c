@@ -14,6 +14,7 @@ typedef struct { int n; uint32_t id[SLOTS], seed[SLOTS]; } list_t;
 static list_t L;
 static uint32_t top;                                          // the highest id that was ever used
 static void in_list(list_t *l, uint32_t id, uint32_t seed) { l->id[l->n] = id; l->seed[l->n++] = seed; }
+static uint32_t put(store_t *x, uint32_t seed) { st_meta_t m = meta(seed); uint32_t id; assert(!st_add(x, &m, frame(seed), &id)); return id; }
 static void out_of_list(list_t *l, int at) { l->n--; for (int i = at; i < l->n; i++) { l->id[i] = l->id[i + 1]; l->seed[i] = l->seed[i + 1]; } }
 static bool is_list(store_t *x, const list_t *l)              // exactly these, in this order, and every byte of them
 {
@@ -580,6 +581,44 @@ static void part_none(void)
         assert(kind == D_CRC || kind == D_BACK ? !e : e == ST_ERR_LOST);
     }
     puts("  no index: the photos of version 1.0 are listed by their headers, a deleted one is erased. If there has been an index: lost, with photos or without");
+}
+
+// The first start after version 1.0 or 1.1: only the headers say what is where, and just then those of one or two listed photos cannot be read, or are read wrong. The
+// photos must not be erased for that, nor written over, and a single one stays in the list. "Delete everything" of version 1.1 may still have been at work: then the remains
+// of what was deleted have to go nevertheless
+static void part_missing(void)
+{
+    static const sim_fault_t WRONG[] = { { .at = 0, .n = 104, .error = true }, { .at = 0, .n = 104 }, { .at = 5, .n = 1, .bits = 1 }, { .at = 4, .n = 1, .bits = 1 } };      // (the last two are in the number)
+    enum { KINDS = sizeof WRONG / sizeof WRONG[0] };
+    long one = 0, two = 0, dropped = 0, erased = 0, remains = 0;
+    for (int version = 1; version <= 2; version++) for (int all = 0; all < version; all++) {
+        old_frame(version, 20, true);
+        if (all) { old_record(2, 20, &L); o2.flags = 1; o2.crc = crc32_update(0, &o2, sizeof o2 - 4); memcpy(mem + 19 % 16 * ST_SECTOR, &o2, sizeof o2); }
+        for (uint32_t i = 6; i < 8; i++) memcpy(mem + ST_INDEX_BYTES + i * ST_SLOT_BYTES, frame(70 + i), ST_FRAME_BYTES);         // one has no header, that of the other makes no sense
+        for (int i = 0; i < 104; i++) mem[ST_INDEX_BYTES + 7 * ST_SLOT_BYTES + ST_HDR_OFF + i] = (uint8_t)rand();
+        keep();
+        for (int a = 0; a < L.n; a++) for (int b = a; b < L.n; b++) for (int k = 0; k < KINDS; k++) {
+            int photo[2] = { a, b };
+            back();
+            for (int j = 0; j < 1 + (a != b); j++) {
+                sim_fault[j] = WRONG[(k + j * (1 + a)) % KINDS];
+                sim_fault[j].at += ST_INDEX_BYTES + (L.id[photo[j]] - 1) * ST_SLOT_BYTES + ST_HDR_OFF;
+                sim_fault[j].times = -1;
+            }
+            assert(!st_mount(&t, &FL));
+            work_off(&t);
+            memset(sim_fault, 0, sizeof sim_fault);
+            assert(!st_mount(&t, &FL));
+            work_off(&t);
+            while (t.count < 7) put(&t, 300 + t.next_id);     // and there is room for more
+            for (int i = 0; i < L.n; i++) erased += !slot_holds((int)L.id[i] - 1, L.seed[i]);
+            for (int i = 0; i < L.n && a == b; i++) if (st_index_of(&t, L.id[i]) != i) { dropped++; break; }
+            if (a == b) { one++; remains += all && (traces(76) || traces(77)); } else two++;
+        }
+    }
+    printf("  the first start after version 1.0 or 1.1, and the header of one photo cannot be read or is wrong, %ld times: %ld times it is not in the list afterwards. %ld times two at once. "
+           "%ld of all these photos were erased, and %ld times something was left of a deleted one\n", one, dropped, two, erased, remains);
+    assert(!dropped && !erased && !remains);
 }
 
 // ---- deleting everything, also when the list is lost ----
@@ -1160,7 +1199,6 @@ static void part_doubt(void)
 // What the power has cut off may look finished, and turn out not to be some day later. Until `awake`, such cells are read as if nothing were wrong with them
 static void asleep(void) { for (int k = 0; k < 8; k++) if (sim_fault[k].hang) sim_fault[k].times = 0; }
 static void awake(void) { for (int k = 0; k < 8; k++) if (sim_fault[k].hang) sim_fault[k].times = -1; }
-static uint32_t put(store_t *x, uint32_t seed) { st_meta_t m = meta(seed); uint32_t id; assert(!st_add(x, &m, frame(seed), &id)); return id; }
 // Every place that counts as free gets a photo. Can all of them still be read when those cells are awake?
 static bool holds_photos(void)
 {
@@ -1606,6 +1644,7 @@ int main(int c, char **v)
     if (!*p || !strcmp(p, "weak")) part_weak(from, to);
     for (int i = 1; i <= 3; i++) if (!*p || (!strcmp(p, "old") && (c < 3 || atoi(v[2]) == i))) part_old(i);
     if (!*p || !strcmp(p, "none")) part_none();
+    if (!*p || !strcmp(p, "missing")) part_missing();
     if (!*p || !strcmp(p, "over")) part_over(from, to);
     if (!*p || !strcmp(p, "worn")) part_worn();
     if (!*p || !strcmp(p, "dead")) part_dead();
