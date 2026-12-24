@@ -129,14 +129,17 @@ export function unpacked(b) {
   return { interval: b.readUInt32LE(0), shuffle: b[4], battery_mark: b[5], name: b.subarray(6, 38).toString('utf8').replace(/\0[^]*$/, ''), daily_at: b.readUInt16LE(38), zone };
 }
 /** One sector in the format of 1.4. photos: 1 = NONE YET, 2 = IN USE */
-export function settingsRecord(gen, photos, settings = USUAL) {
-  const s = Buffer.alloc(S, 0xFF); s.fill(0, 0, 160); s.writeUInt32LE(0x54534150, 0); s.writeUInt32LE(0x31535050, 4); s.writeUInt32LE(gen, 8); s.writeUInt16LE(144, 12); packed(settings).copy(s, 16); s[120] = photos; s.writeUInt32LE(crc32(s.subarray(0, 160)), 160); return s;
+export function settingsRecord(gen, photos, settings = USUAL, mark = [0, 0]) {
+  const s = Buffer.alloc(S, 0xFF); s.fill(0, 0, 160); s.writeUInt32LE(0x54534150, 0); s.writeUInt32LE(0x31535050, 4); s.writeUInt32LE(gen, 8); s.writeUInt16LE(144, 12); packed(settings).copy(s, 16); s[120] = photos; mark.forEach((n, i) => s.writeUInt32LE(n, 144 + 4 * i)); s.writeUInt32LE(crc32(s.subarray(0, 160)), 160); return s;
 }
-/** The settings of 1.4 in force: two good copies, the higher generation. -> { gen, photos, settings } or null */
+/** The settings of 1.4 in force: of each two good copies with the same mark (where they come from) the newer one, unless both are as new and differ. -> { gen, photos, settings } or null */
 export function settingsOf(f) {
-  const good = [0, 1, 2].map(i => sector(f, i)).filter(s => s.readUInt32LE(0) === 0x54534150 && s.readUInt32LE(4) === 0x31535050 && s.readUInt32LE(8) && s.readUInt16LE(12) === 144 && s.readUInt32LE(160) === crc32(s.subarray(0, 160))).sort((a, b) => b.readUInt32LE(8) - a.readUInt32LE(8));
-  if (good.length < 2 || (good[0].readUInt32LE(8) === good[1].readUInt32LE(8) && !good[0].subarray(16, 160).equals(good[1].subarray(16, 160)))) return null;
-  return { gen: good[0].readUInt32LE(8), photos: good[0][120], settings: unpacked(good[0].subarray(16, 120)) };
+  const good = [0, 1, 2].map(i => sector(f, i)).filter(s => s.readUInt32LE(0) === 0x54534150 && s.readUInt32LE(4) === 0x31535050 && s.readUInt32LE(8) && s.readUInt16LE(12) === 144 && s.readUInt32LE(160) === crc32(s.subarray(0, 160))), gen = s => s.readUInt32LE(8); let best = null, clash = 0;
+  for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) {
+    const a = good[i], b = good[j]; if (!a || !b || !a.subarray(144, 152).equals(b.subarray(144, 152))) continue; if (gen(a) === gen(b) && !a.subarray(16, 160).equals(b.subarray(16, 160))) clash = Math.max(clash, gen(a));
+    const newer = gen(a) > gen(b) ? a : b; if (!best || gen(newer) > gen(best)) best = newer;
+  }
+  return !best || clash === gen(best) ? null : { gen: gen(best), photos: best[120], settings: unpacked(best.subarray(16, 120)) };
 }
 /** One sector as 1.2 (ESP-IDF's NVS) and 1.3 write it: the header, the marks of its entries, and the values in our own shorthand. state: FFFFFFFE = in use, FFFFFFFC = full */
 export function oldRecord(seq, settings = USUAL, { version = '1.3.0', state = 0xFFFFFFFE } = {}) {

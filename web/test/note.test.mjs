@@ -46,9 +46,14 @@ test('every arrangement of three sectors: the old version still knows its settin
     some++; assert.ok(/blank|past|begun/.test(what[got.spare]), what.join()); assert.equal(what[got.witness].slice(-1), String(Math.max(...what.map(w => +/(?:in use|full) (\d)/.exec(w)?.[1] || 0))), what.join()); settingsRecord(1, 2, c).copy(m, CFG + got.spare * S); if (known) assert.deepEqual(oldSettingsOf(m, version), known, `${version}, ${what}: the old version has lost its settings`);
   });
   assert.ok(some > 100);
-  three({ blank: sector(''), 'a 1': settingsRecord(1, 1, a), 'b 2': settingsRecord(2, 2, b), 'c 2': settingsRecord(2, 2, c), 'c 3': settingsRecord(3, 2, c), 'one bit is wrong': flip(settingsRecord(9, 2, c), 30), old: oldRecord(5, a) }, (m, area, what) => {
+  three({ blank: sector(''), 'a 1': settingsRecord(1, 1, a), 'b 2': settingsRecord(2, 2, b), 'c 2': settingsRecord(2, 2, c), 'c 3': settingsRecord(3, 2, c), 'one bit is wrong': flip(settingsRecord(9, 2, c), 30), old: oldRecord(5, a), 'a 4, after a reset': settingsRecord(4, 2, a, [0, 7]), 'b 4, after a reset': settingsRecord(4, 2, b, [0, 7]), 'c 5, after a reset': settingsRecord(5, 2, c, [0, 7]) }, (m, area, what) => {
     const want = settingsOf(m), got = settingsIn(area); assert.deepEqual(got && [got.gen, got.used], want && [want.gen, want.photos !== 1], what.join());
   });
+});
+test('settings that the owner has reset, and one sector that takes nothing any more still shows a copy from before: that one says nothing, whatever its number is, so the update can begin', () => {
+  const area = (...l) => new Uint8Array(Buffer.concat(l)), old = gen => settingsRecord(gen, 2, { ...USUAL, name: 'Old' }), now = gen => settingsRecord(gen, 2, USUAL, [0, 0x12345678]);
+  for (const before of [1, 2, 3, 9]) for (const at of [0, 1, 2]) for (const [x, y, gen] of [[3, 3, 3], [4, 3, 4], [3, 4, 4]]) { const l = [now(x), now(y)]; l.splice(at, 0, old(before)); assert.equal(settingsIn(area(...l))?.gen, gen, `${before} in sector ${at}, beside ${x} and ${y}`); }
+  assert.equal(settingsIn(area(old(1), old(2), now(3)))?.gen, 2, 'a reset that was cut off has not happened'); assert.equal(settingsIn(area(old(1), now(3), sector(''))), null, 'two that have nothing to do with each other');
 });
 test('a note that would make no sense is never written', () => {
   const ok = { kind: 2, mac: '02:00:00:00:00:01', build: '0123456789ab', records: 3, gen: 4, settings: USUAL }; makeNote(ok); for (const bad of [{ gen: 0 }, { spare: 1, witness: 2 }, { gen: 0, spare: 1 }, { gen: 0, witness: 1 }, { build: '' }, { build: 'x'.repeat(17) }]) assert.throws(() => makeNote({ ...ok, ...bad }), /makes no sense/);
