@@ -7,8 +7,8 @@ its address again in every answer to INFO).
 
   any program     release storage schedule panel offscreen loader
   bench program   failures doubts gate miss arming gone limit wake cable lowbatt stuck crash sleep      (tools/ppflash.mjs update --app fw/build-bench/picpak_family.bin)
-  long            rounds (8 min)   erased (5 min, reads the flash)   keep, page (1 min each, need Playwright)   drift (15 min)   full (4 min)
-  long, bench     hangs (7 min)   endless (11 min)   damaged (4 min)   shortwakes (4 min, reads the flash)   notice (5 min)   resort (6 min)   twelve (13 min)
+  long            rounds (8 min)   erased (5 min, reads the flash)   page (1 min, needs Playwright)   drift (15 min)   full (4 min)
+  long, bench     keep (1 min, needs Playwright, brings the release program)   hangs (7 min)   endless (11 min)   damaged (4 min)   shortwakes (4 min, reads the flash)   notice (5 min)   resort (6 min)   twelve (13 min)
 
 miss, notice, rounds, full, damaged and shortwakes need a frame without photos: tests/owner.py takes the owner's away before and puts them back afterwards.
 
@@ -936,14 +936,14 @@ def full():
 
 
 def keep():
-    """photos and settings survive an update through the page (needs Playwright, see docs/DEVELOPER.md)"""
+    """photos and settings survive an update through the photo page (needs Playwright, see docs/DEVELOPER.md). It offers one only if the frame has another build: the bench program"""
     with Frame() as f:
         old = f.info()
         d = {f.add(x, "keep %d" % k): x for k, x in enumerate([os.urandom(30000) for _ in range(5)])}
         new = dict(interval=14400, daily_at=615, shuffle=1, battery_mark=0, name="Keep me")
         f.settings(**new); order = [x["id"] for x in f.list()][::-1]; f.reorder(order); f.wait_idle(); f.p.close()
         r = subprocess.run(["node", os.path.join(ROOT, "web/test/browser/device.mjs"), "update"], capture_output=True, text=True)
-        print(r.stdout, end=""); check(r.returncode == 0, "update through the page")
+        print(r.stdout, end=""); check(r.returncode == 0, "update through the photo page")
         i = f.again()
         check(i["partition"] != old["partition"], "build %s in %s before, now build %s in %s" % (old["build"], old["partition"], i["build"], i["partition"]))
         check([x["id"] for x in f.list()] == order and all(f.read(k) == x for k, x in d.items()), "all photos and their order are unchanged, byte for byte")
