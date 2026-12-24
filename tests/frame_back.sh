@@ -6,11 +6,11 @@
 #   tests/frame_back.sh give-back      the release program and the owner's photos and settings, whatever a step that failed has left on the frame
 #
 # It begins with saving the owner's photos and settings, and ends with putting them back. When something fails it stops at once and says how to go on; the
-# photos stay saved. Only the frame named in tools/ttycheck.py is ever opened, and nothing here erases the whole chip. To be run in the main checkout, where
-# backups/ is, after: fw/build.sh; fw/build.sh bench; node web/build.mjs. Logs: docs/evidence/fix3/device-*.txt
-# Other places: OWNER= folder for the owner's photos, STOCK= the copy of the original software, OUT= the logs
+# photos stay saved. Only the frame named in test-frame.local (tools/ttycheck.py) is ever opened, and nothing here erases the whole chip. To be run in the main
+# checkout, where that file and backups/ are, after: fw/build.sh; fw/build.sh bench; node web/build.mjs. Logs: docs/evidence/fix3/device-*.txt
+# Other places: OWNER= folder for the owner's photos, STOCK= the copy of the original software (test-frame.local names it), OUT= the logs
 cd "$(dirname "$0")/.." || exit 1
-PY=~/.local/share/espenv/bin/python; OUT=${OUT:-docs/evidence/fix3}; OWNER=${OWNER:-owner-photos}; STOCK=${STOCK:-backups/AABBCCDDEEFF/stock_backup_1.bin}; FIRST=${1:-1}; N=0
+PY=~/.local/share/espenv/bin/python; OUT=${OUT:-docs/evidence/fix3}; OWNER=${OWNER:-owner-photos}; STOCK=${STOCK:-$($PY tools/ttycheck.py copy)}; FIRST=${1:-1}; N=0
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 for f in "$STOCK" fw/build-bench/picpak_family.bin fw/build-bad/picpak_family.bin fw/prebuilt/picpak_family.bin web/picpak.html; do [ -f "$f" ] || { echo "missing: $f"; exit 1; }; done
 $PY tools/ttycheck.py || { echo "Plug it in and press its button once."; exit 1; }
