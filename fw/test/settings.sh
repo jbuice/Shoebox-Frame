@@ -10,7 +10,7 @@ F="-std=gnu11 -g -Wall -Wextra -Werror -Wno-unused-parameter -Istubs test_health
 limited gcc -O1 -fsanitize=address,undefined -fno-sanitize-recover=all $F -o "$O/health" || exit 1
 bash nvs.sh "$O/long" -O2; case $? in 0) ;; 2) limited gcc -O2 $F -o "$O/long" || exit 1 ;; *) exit 1 ;; esac
 part() { "$O/$1" "$2" || { echo "FAILED: ${PAST:+PAST=$PAST }${SEED:+SEED=$SEED }test_health $2 ($1)"; return 1; }; }
-for p in review silent trial lookup schemas values absent gate without wear identity; do job part health $p; done
+for p in review silent trial lookup schemas values absent gate without wear worn identity; do job part health $p; done
 export PAST SEED SEEDS=350
 for PAST in 7 11 1; do for p in cuts bits saves library stuck; do job part health $p; done; done
 PAST=13; job part health reads

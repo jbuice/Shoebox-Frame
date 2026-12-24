@@ -18,6 +18,7 @@ static settings_t s_saved;                              // what the storage says
 static const esp_partition_t *s_part;
 static bool s_loaded, s_used, s_allowed;
 static bool s_remains;                                  // a power cut has left something behind
+static RTC_DATA_ATTR bool s_tidied;                     // ... and that has been put away. What is still there does not let itself be erased: not again before the next restart
 static unsigned s_mended;                               // the sectors in which the last reading has put a wrong bit right, one bit for each
 static bool s_sick;                                     // the one in force is among them
 static RTC_DATA_ATTR bool s_renewed;                    // ... and has been written anew, or that did not work: not again before the next restart
@@ -418,7 +419,7 @@ static bool enforce(size_t at, uint8_t *page)
     for (size_t o = 0; ok && o < s_part->size; o += SECTOR) if (o != at && !blank(now + o, SECTOR)) retire(o);
     for (size_t o = 0; ok && o < s_part->size; o += SECTOR) if (o != at && !blank(now + o, SECTOR)) drop(o);
     free(now);
-    return ok;
+    return s_tidied = ok;
 }
 
 // Do the first `keys` values read the same in both? What could not be read before does not matter, except for the settings and the mark of the photo memory.
@@ -554,24 +555,28 @@ bool settings_prove(void)
     return ok;
 }
 
-void settings_allow(bool on)
+// Whenever the settings have been loaded and something may be written, whichever comes last. An ordinary wake-up finds nothing to do here.
+static void settle(void)
 {
-    bool first = on && !s_allowed;
-    s_allowed = on;
-    if (first && s_sick && !s_renewed) {
-        s_renewed = true;
-        if (cfg_set(KEYS[0], &s_saved, sizeof s_saved)) ESP_LOGW("cfg", "one wrong bit: written anew");
-        return;
+    if (!s_allowed || !s_loaded) return;
+    // The deciding bit may have been written so weakly that it reads differently each time. What this start has read shall count for good: that bit once more, and the
+    // rest away. If the flash says something else whenever it is asked, settings_retry reads it again.
+    if (s_remains && !s_tidied) {
+        for (int tries = 0; tries < 20 && !s_tidied; tries++) {
+            uint8_t *img = image();
+            force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
+            s_loaded = f.whole && says(&f, &s_saved);
+            const size_t at = s_loaded ? (size_t)(f.page[0] - img) : 0;
+            if (s_loaded) enforce(at, img + at);
+            free(img);
+        }
+        s_tidied = s_loaded;
     }
-    if (!first || !s_remains) return;
-    // The deciding bit may have been written so weakly that it reads differently each time: once more, and the rest away.
-    uint8_t *img = image();
-    force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
-    size_t at = f.whole ? (size_t)(f.page[0] - img) : 0;
-    if (f.whole) enforce(at, img + at);
-    free(img);
-    s_remains = false;
+    if (!s_loaded || !s_sick || s_renewed) return;
+    s_renewed = true;
+    if (cfg_set(KEYS[0], &s_saved, sizeof s_saved)) ESP_LOGW("cfg", "one wrong bit: written anew");
 }
+void settings_allow(bool on) { s_allowed = on; settle(); }
 
 // ---- loading, saving ----
 
@@ -603,6 +608,7 @@ void settings_retry(void)
         for (const uint8_t *p = img; p < img + s_part->size; p += SECTOR) s_remains |= f.whole && p != f.page[0] && !blank(p, SECTOR);
     }
     free(img);
+    settle();
 }
 static void load(void) { for (int i = 0; i < 3 && !s_loaded; i++) settings_retry(); }
 void settings_init(void) { if (attach()) load(); }
