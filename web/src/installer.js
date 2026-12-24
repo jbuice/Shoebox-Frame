@@ -109,7 +109,7 @@ export class Installer extends Flasher {
       facts.fixable = receiptDamaged && isBlank(cfg) && other !== 'shoebox' && (!!await this.program(1 - slot) || await this.sum(SLOTS[1 - slot], SLOT_SIZE) === md5(blank(SLOT_SIZE)));
       return is('damaged-note', facts.fixable ? ['clearReceipt'] : ['restore']);
     }
-    return lived(cfg) ? is('going-back', ['restore', 'install']) : other === 'shoebox' && this.whole[1 - slot] && given ? is('gave-up', ['restore', 'install']) : is('begun', ['install', 'restore']);
+    return lived(cfg) ? is('going-back', ['restore', 'install']) : other === 'shoebox' && given && await this.program(1 - slot) ? is('gave-up', ['restore', 'install']) : is('begun', ['install', 'restore']);
   }); }
   /** Is there anything left of a list of our photos? Going back overwrites it first. */
   async listed() { const b = await this.read(PHOTOS, 16 * SECTOR); for (let o = 0; o < b.length; o += SECTOR) if (str(b.subarray(o, o + 3)) === 'PPI') return true; return false; }

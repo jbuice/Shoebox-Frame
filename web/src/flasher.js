@@ -200,11 +200,11 @@ export class Flasher {
     for (let i = 0; i < head[1]; i++) { const h = await this.read(SLOTS[slot] + n, 8); n += 8 + new DataView(h.buffer).getUint32(4, true); if (n > SLOT_SIZE - 64) return null; }
     const size = Math.min(SLOT_SIZE, ((n + 16) & ~15) + 32 + 64); return this.whole[slot] = await imageInfo(await this.read(SLOTS[slot], size));
   }
-  /** What does this half hold? 'shoebox': a program of ours, or an installer has given the half up for one: its note is there, and nothing that could start. Otherwise 'original', 'empty', or
+  /** What does this half hold? 'shoebox': a program of ours, or an installer has given the half up for one: its note is there, and no complete program. Otherwise 'original', 'empty', or
    *  'unknown'. Whatever cannot be told is not 'shoebox'. */
   async holds(slot) {
     const head = await this.read(SLOTS[slot], 128), name = nameOf(head); if (name === OUR_PROJECT) return 'shoebox'; if (name === STOCK_PROJECT) return 'original';
-    if (head[0] !== 0xE9 && isNote(await this.read(SLOTS[slot] + NOTE, SECTOR), this.mac)) return 'shoebox'; return isBlank(head) ? 'empty' : 'unknown';
+    if (isNote(await this.read(SLOTS[slot] + NOTE, SECTOR), this.mac) && !await this.program(slot)) return 'shoebox'; return isBlank(head) ? 'empty' : 'unknown';
   }
   records() { return this.read(OTADATA, 2 * SECTOR); }
   /** What the loader does if the frame starts now: it goes by the highest record, and passes over a half without a complete program. -> that half, and its record if there is one that it can use;
