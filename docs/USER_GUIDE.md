@@ -137,7 +137,7 @@ if it is not as you want it. If the frame could not even be asked, the page does
 | "The screen of the frame has not answered several times" | Press the button on the frame once. If the message comes back, ask for help where you got the page. |
 | "The frame had a problem several times in a row and has started in safe mode" | Unplug the frame, wait a minute, plug it in again, press its button once: then it tries again. If safe mode comes back, the installer page helps: [INSTALL.md](INSTALL.md). |
 | "… last seen waiting for the computer …" | An update of this frame was cut off, and waiting empties its battery. Plug it in and click "Connect frame". The line stays until the page has seen that the frame has started again. |
-| Upright photos stand on their heads | Settings → "Upright photos" → choose the other side, then send them again. |
+| Upright photos stand on their heads | Settings → "Upright photos" → choose the other side, then send the same photos again. The page finds the old ones on the frame and asks: click "Replace". It only knows a photo again if its crop and its look are the same as before. An old one that is left is marked under "On the frame", "Stands on its head, with your setting for upright photos": delete it there. |
 | Colours look pale or dark | Click the photo in the list and use the sliders. The screen has only four colours. |
 
 ## New software for the frame

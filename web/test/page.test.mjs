@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { troubles, leftover, ghost, low, works, settled, knows, takes, clean, everything, INSTALLER, LOST, SAFE, UNREADABLE, CHECKING } from '../src/health.js';
 import { Line } from '../src/jobs.js';
-import { checkRoom, NoRoom, ROOM } from '../src/photo.js';
+import { checkRoom, NoRoom, ROOM, turnOver } from '../src/photo.js';
+import { pack } from '../src/pixels.js';
 import { LIMITS } from '../src/sniff.js';
 import { Tickets } from '../src/tickets.js';
 import { infoOf } from './helpers/frame.mjs';
@@ -74,6 +75,10 @@ test('S8 a browser that keeps nothing: the open page remembers, and warns before
   for (const storage of [() => { throw new Error('SecurityError'); }, () => { const s = shelf(); return { ...s, length: 0, setItem() { throw new Error('QuotaExceededError'); }, getItem: () => null }; }, () => ({ length: 0, setItem() {}, getItem: () => null, removeItem() {} })]) {
     const a = new Tickets(storage), t = { tx: 7, crc: 8, added: 9, turns: 1 }; assert.ok(!a.loose); a.keep(MAC, t); assert.deepEqual(a.of(MAC), [{ ...t, sent: true }]); assert.ok(a.loose); a.drop(MAC, t); assert.deepEqual(a.of(MAC), []); assert.ok(!a.loose);
   }
+});
+test('an upright photo for the other side of the frame: the same dots, each in the opposite place, as if it had been made for that side', () => {
+  let x = 1; const codes = Uint8Array.from({ length: 120000 }, () => (x = Math.imul(x, 1103515245) + 12345 >>> 0) >>> 16 & 3), [right, left] = [1, 3].map(turns => pack(codes, turns));
+  assert.deepEqual(turnOver(right), left); assert.deepEqual(turnOver(left), right); assert.notDeepEqual(right, left);
 });
 
 // ---- docs/USER_GUIDE.md. Somebody looks for a message in it word by word, and for a button by its name. So what stands in quotation marks there is on the page, and it is the whole name or

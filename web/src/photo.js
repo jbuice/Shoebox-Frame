@@ -101,3 +101,5 @@ export function compose(p, portraitTurns = 1) {
   }
   return { frame: pack(codes, turns), turns };
 }
+/** The same upright picture, made for the other side of the frame: every dot goes to the opposite place. Four of them are in a byte, the first one in its top bits. */
+export const turnOver = frame => frame.map((_, i) => { const b = frame[frame.length - 1 - i]; return b << 6 & 192 | b << 2 & 48 | b >> 2 & 12 | b >> 6; });
