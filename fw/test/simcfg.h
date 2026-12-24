@@ -70,7 +70,7 @@ static int sim_write(int s, uint32_t at, const uint8_t *b, uint32_t n)
     const int f = fate(WRITES, s, at), how = f - CUTS;
     assert(s != NOTE && at + n <= 4096);
     int first = -1, last = -1;                     // of the cells that this changes
-    for (uint32_t i = 0; i < 8 * n; i++) if (chip[s][at + i / 8] >> i % 8 & 1 && !(b[i / 8] >> i % 8 & 1)) { last = (int)(8 * at + i); if (first < 0) first = last; }
+    for (uint32_t i = 0; f >= 0 && i < 8 * n; i++) if (chip[s][at + i / 8] >> i % 8 & 1 && !(b[i / 8] >> i % 8 & 1)) { last = (int)(8 * at + i); if (first < 0) first = last; }
     const uint32_t m = f == 0 || how == 0 || how == 1 ? 0 : f == 1 || how == 3 ? n / 2 : how == 5 ? n - (n + 3) / 4 : n;
     for (uint32_t i = 0; i < m; i++) chip[s][at + i] &= b[i];
     if (how == 4 && first >= 0) set_bit(s, first, 1);
@@ -85,7 +85,7 @@ static int sim_erase(int s)
     const int f = fate(ERASES, s, 0), how = f - CUTS;
     assert(s != NOTE);
     int cell = -1;                                 // one that is 0 now: near the end of a record, or anywhere
-    for (int i = 0; i < 4096 * 8 && cell < 0; i++) { const int o = (i + 162 * 8) % (4096 * 8); if (!(chip[s][o / 8] >> o % 8 & 1)) cell = o; }
+    for (int i = 0; f >= 0 && i < 4096 * 8 && cell < 0; i++) { const int o = (i + 162 * 8) % (4096 * 8); if (!(chip[s][o / 8] >> o % 8 & 1)) cell = o; }
     wear[s]++;
     if (f == -1 || f == 3 || how == 2 || how == 4 || how == 6) {
         memset(chip[s], 0xFF, 4096);

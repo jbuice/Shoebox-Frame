@@ -18,7 +18,6 @@ version_t guard_version(void);                               // looks once more 
 // then). When it cannot be found out whether this version is on trial, it restarts after 10 seconds as after a crash; four times lead to safe mode.
 bool guard_confirm_update(health_t h, uint32_t up_ms);
 void guard_give_up(health_t h) __attribute__((noreturn));    // this version cannot work at all: the same end at once
-void guard_retry(void);       // the owner has pressed the button: safe mode allows one normal start
 void guard_drawing(bool on);  // a picture change is running, begun and not yet recorded as ended: see BOOT_DRAWING
 void guard_healthy(void);     // the firmware has proven itself, see guard_proven: clears the crash count
 void guard_clear(void);       // leave safe mode at the next boot

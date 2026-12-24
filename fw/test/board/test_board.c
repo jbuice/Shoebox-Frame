@@ -215,17 +215,20 @@ static void undecided(int part)
     for (uint64_t at = 1 + (uint64_t)part * step / 2; at < took; at += step, n++) { world_back(); W->firm = part; W->noise += (uint32_t)at * 7919; cut[0] = at; run(7 * HOUR); sound(); EXPECT(W->step > 1000, "the frame did not answer"); taken += W->step == 1002; }
     SAID("  the power fails at %d moments of the %.0f ms in which new settings are saved: the new ones %d times, the old ones %d times, and that holds\n", n, (double)took / 1e3, taken, n - taken);
 }
-// One cell of the settings stays 0 for good: in one of the three copies, or in the blank part behind one. It must not be erased at every wake-up
+// One cell of the settings stays 0 for good: in one of the three copies, or in the blank part behind one, where it does no harm. A copy that cannot be put right is not given up, for it may have been only a
+// bad moment, or the next damage would be one too many. But it must not be erased at every wake-up either (there are 168 a week, and a try erases twice)
+static long settings_erased(void) { long n = 0; for (uint32_t o = CFG_OFFSET; o < CFG_OFFSET + CFG_SIZE; o += 4096) n += W->wear[o / 4096]; return n; }
 static void stuckbit(int part)
 {
-    begin(3, "interval=3600"); run(2 * HOUR); sound(); uint8_t *p = W->flash + CFG_OFFSET + part % 3 * 4096; long before = 0, after = 0;
+    begin(3, "interval=3600"); run(2 * HOUR); sound(); uint8_t *p = W->flash + CFG_OFFSET + part % 3 * 4096; long week[3] = { settings_erased() };
     uint32_t i = 100, bit = 0; if (part < 3) { while (p[i] == 0xFF || !p[i]) i--; while (!(p[i] >> bit & 1)) bit++; } else i = 4000;       // one that is still 1, there is no way back
     W->flip = (uint32_t)(p + i - W->flash) * 8 + bit; W->flip_at = W->now; W->flip_stays = true;
-    for (uint32_t o = CFG_OFFSET; o < CFG_OFFSET + CFG_SIZE; o += 4096) before += W->wear[o / 4096];
-    and_look(7 * DAY); run(7 * DAY + HOUR); sound(); looked();
-    for (uint32_t o = CFG_OFFSET; o < CFG_OFFSET + CFG_SIZE; o += 4096) after += W->wear[o / 4096];
-    SAID("  a cell of the settings stays 0, %s %d: %ld erasures in a week at a new picture every hour\n", part < 3 ? "in copy" : "behind copy", part % 3, after - before);
-    EXPECT(after - before <= 6, "the settings are erased %ld times in a week, although nobody changes them", after - before);
+    for (int k = 1; k < 3; k++) { run_until_asleep(k * 7 * DAY, k * 7 * DAY + HOUR); sound(); week[k] = settings_erased(); }
+    and_look(14 * DAY + HOUR); run(14 * DAY + 2 * HOUR); sound(); looked();
+    const long first = week[1] - week[0], second = week[2] - week[1];
+    SAID("  a cell of the settings stays 0, %s %d: %ld erasures in a week at a new picture every hour, and %ld in the next one\n", part < 3 ? "in copy" : "behind copy", part % 3, first, second);
+    if (part < 3) EXPECT(first > 0 && second > 0, "a copy of the settings is damaged, and after some time nobody tries to put it right any more (%ld erasures in a week, %ld in the next one)", first, second);
+    EXPECT(part < 3 ? first <= 24 && second <= 12 : !first && !second, "the settings are erased %ld times in a week and %ld times in the next one, although nobody changes them", first, second);
 }
 
 // Somebody presses again while the first picture is still being drawn (the screen takes 18 s, so everybody does). What the button did during light sleep
