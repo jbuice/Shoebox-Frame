@@ -34,6 +34,7 @@ static RTC_DATA_ATTR bool s_tried;                      // three times in a row 
 // But not every time, for it may be a sector that takes nothing any more, and each try costs the battery something. So: up to three times in the waking period in which it begins, then
 // once at the next wake-up, and after 2, 4, 8, 16, 32 and then every 32 waking periods. A restart begins anew.
 static RTC_DATA_ATTR uint8_t s_repair, s_note;          // 0 = it works. Else 1 + the waking periods since it does not: to put the copies right; to note the crashes
+static RTC_DATA_ATTR uint8_t s_which;                   // s_repair and s_tried are about this sector, counted from 1, 0 = none
 static uint8_t s_repairs, s_notes;                      // so often it has not worked in this waking period
 static bool due(uint8_t since, uint8_t tries) { const int n = since - 1; return n < 1 ? tries < 3 : !tries && (n % 32 == 0 || !(n & (n - 1))); }
 static void begins(uint8_t *since) { if (*since && ++*since > 65) *since = 34; }          // a waking period
@@ -75,22 +76,33 @@ static void adopt(void)
     g_settings = R.settings;
 }
 
-// As long as nothing can be said without it, it is tried in every waking period. Only what is no good copy, or an old one, is written over for that. Copies that are needed are written over
-// (regardless) if otherwise nobody would ever know the settings, the third time in a row; and after some waking periods, so that the next version finds two copies and not the witness
-static bool s_failed;                                   // a saving has just failed. Whatever is behind that may go on: then the third time comes with settings_retry
+// A sector that does not answer, or takes nothing, may do so again a moment later, and until then the two others are all there is. So copies that are needed are only written over (regardless)
+// when the trouble with this one sector has lasted for four waking periods after the one in which it began. Then it is taken for broken
+static bool lasting(void) { return s_repair > 4 && s_which && three_odd(&s_three) == s_which; }
+// Once everything is in order that trouble is over, and the next one is a new one, also if it is the same sector
+static bool right(void)
+{
+    if (!three_right(&s_three)) return false;
+    s_repair = s_which = 0;
+    s_tried = false;
+    return true;
+}
+
+// As long as nothing can be said without it, it is tried in every waking period. Only what is no good copy, or an old one, is written over for that. Copies that are needed are written over if
+// otherwise nobody would ever know the settings, or if the next version would find the witness and not two copies
 static void settle(void)
 {
     if (!s_allowed) return;
-    while (sensible() && !three_right(&s_three)) {
-        const bool must = s_repairs == 2 && !three_safe(&s_three, true);
-        if (three_safe(&s_three, s_tried) ? !due(s_repair, s_repairs) : s_repairs > 2 || (must && s_failed)) return;
-        const bool ok = three_put_right(&s_three, s_repair > 4 || must);
+    const int one = sensible() ? three_odd(&s_three) : 0;
+    if (one && one != s_which) { s_which = (uint8_t)one; s_repair = 0; s_tried = false; }               // another one than before
+    while (sensible() && !right()) {
+        if (three_safe(&s_three, s_tried) ? !due(s_repair, s_repairs) : s_repairs > 2) return;
+        const bool ok = three_put_right(&s_three, lasting());
         ESP_LOGW("cfg", "copies of the settings %s", ok ? "put right" : "could not be put right");
-        if (ok) break;
-        if (++s_repairs > 2) s_tried = true;
+        if (ok) continue;
+        if (++s_repairs > 2) s_tried = three_safe(&s_three, true);
         if (!s_repair) s_repair = 1;
     }
-    if (three_right(&s_three)) { s_repair = 0; s_tried = false; }
 }
 
 static void load(void)
@@ -146,35 +158,31 @@ uint8_t settings_crashes(const char *app) { return strncmp(R.app, app, sizeof R.
 
 static bool unchanged(const three_copy_t *before) { return before->gen == s_three.now.gen && !memcmp(before->content, s_three.now.content, THREE_LEN); }
 
-// After a saving. If it has failed, or if a place has taken nothing that did before, everything is read again and put right, so that the frame can say at once what is in force now.
-// for_owner: he is there, so even what was in vain before is tried once more
-static bool saved(bool ok, bool for_owner)
+// After a saving. If it has failed, or if a place has taken nothing that did before, everything is read again and put right, so that the frame can say at once what is in force now
+static bool saved(bool ok)
 {
     const three_copy_t new = s_three.now;
-    if (ok) adopt();
+    if (ok) { right(); adopt(); }
     if (!ok || !s_loaded) {
-        if (for_owner) s_repair = 0;
         s_tried = false;
         s_repairs = 0;
-        s_failed = true;
         find();
-        s_failed = false;
     }
     ok = ok && s_loaded && unchanged(&new);
     if (ok) s_note = 0; else ESP_LOGE("cfg", "not saved");
     return ok;
 }
-static bool save(const record_t *r, bool for_owner)
+static bool save(const record_t *r, bool regardless)
 {
     if (!s_loaded || !s_allowed || !settings_usable(&r->settings)) { adopt(); return false; }
-    return saved(three_save(&s_three, (const uint8_t *)r, for_owner), for_owner);
+    return saved(three_save(&s_three, (const uint8_t *)r, regardless));
 }
 
 bool settings_save(void)
 {
     record_t r = R;
     r.settings = g_settings;
-    return save(&r, true);
+    return save(&r, lasting());
 }
 
 static bool s_wanted;
@@ -210,14 +218,14 @@ bool settings_reset(void)
 {
     record_t r = R;
     r.settings = (settings_t)USUAL;
-    if (s_loaded) return save(&r, true);
+    if (s_loaded) return save(&r, lasting());
     if (!s_allowed || !s_part) return false;
     const note_t *n = note_get();
     r.photos = PHOTOS_IN_USE;                           // nobody knows any more, so there may have been a list
     r.begins = !n ? THREE_ANY : n->witness != NOTE_NOWHERE ? n->sum : 0;
     r.times = esp_random();
     three_read(&s_three);
-    return saved(three_start_over(&s_three, (const uint8_t *)&r), true);
+    return saved(three_start_over(&s_three, (const uint8_t *)&r));
 }
 
 bool settings_prove(void)

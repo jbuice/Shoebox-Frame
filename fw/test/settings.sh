@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # All tests of the settings, of the installer's note and of confirming a new version, several at a time; the last part of run.sh.
 #   settings.sh        the short parts with the sanitizers, the long ones without; of the search through all states, of "floor" and of the random lives as much as fits into some minutes
-#   settings.sh all    these three as a whole. That takes hours
+#   settings.sh all    these as a whole. That takes hours
 # test_settings.c has the parts and says what each of them is about. test_review4.c: the findings of the fourth review. test_back.c: updates from the real code of 1.2.0 and 1.3.0, which is
 # taken from git, on ESP-IDF's own storage library. Without either of these that part is not run.
 cd "$(dirname "$0")" || exit 1
@@ -27,14 +27,16 @@ if [ "$1" = all ]; then
   for f in {0..22}; do FROM=$f job part fast/test_settings floor; done
   for o in 0 1 2; do OLD=$o job part fast/test_settings search; done
   for ((s = 1; s <= 40000; s += 2500)); do SEED=$s LIVES=2500 job part fast/test_settings life; done
-  jobs_done && echo "THE WHOLE SEARCH, ALL FRAMES AND 40000 LIVES: PASSED"; exit
+  for ((s = 1; s <= 200000; s += 10000)); do SEED=$s LIVES=10000 job part fast/test_settings silent_lives; done
+  jobs_done && echo "THE WHOLE SEARCH, ALL FRAMES, 40000 LIVES AND 200000 WITH A SILENT SECTOR: PASSED"; exit
 fi
 for p in blank bits streak late proof refused; do job part careful/test_review4 $p; done
 for p in formats years notes values wear without loader crashes again later owner; do job part careful/test_settings $p; done
-for p in begun table bits dead overlap trial moment; do job part fast/test_settings $p; done
+for p in silent begun table bits dead overlap trial moment; do job part fast/test_settings $p; done
 for o in 0 1 2; do OLD=$o MOST=60 job part fast/test_settings search; done
 for f in 1 7 12 17; do FROM=$f MOST=40 job part fast/test_settings floor; done
 for s in 1 501 1001 1501; do SEED=$s LIVES=500 job part fast/test_settings life; done
+for s in 1 5001 10001 15001; do SEED=$s LIVES=5000 job part fast/test_settings silent_lives; done
 jobs_done || exit 1
 if LIB=$(bash nvs_lib.sh 2> "$O/no") && git cat-file -e cb4f887^{commit} 2>> "$O/no"; then
   older "$LIB" || exit 1
