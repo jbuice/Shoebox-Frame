@@ -985,7 +985,7 @@ static void never_again(void)
 }
 static void part_behind(void)
 {
-    static const uint8_t USED[] = { 0xD0, 0x0B, 0xA4, 0x90, 0x03, 0xFF };
+    static const uint8_t USED[] = { 0xD0, 0x0B, 0xA4, 0x90, 0x03, /* and all of them: */ 0xFF };
     long done = 0, refused = 0, never = 0, cases = 0;
     for (unsigned u = 0; u < sizeof USED; u++) for (int turn = 0; turn < 4; turn++) {
         from_the_start();
