@@ -60,7 +60,7 @@ bool three_right(const three_t *t);   // nothing has to be put right: two copies
 // blank, nobody knows the record. That is for what the owner has asked for, for he can choose again; and to put right what would otherwise stay unknown for ever.
 bool three_put_right(three_t *t, bool regardless);     // writes the odd copies anew; after an older format also the first ones. true: now it is right
 bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool regardless);        // with the mark as it was. true: two copies have been read back. false: `now` may be the old record,
-                                                                                       // the new one, or none
+                                                                                       // the new one, or none. regardless is for a place that was known to be bad before
 bool three_prove(three_t *t);         // the storage takes something and gives it back: twice, where nothing is needed; a good copy of the record in force stays there
 bool three_start_over(three_t *t, const uint8_t content[THREE_LEN]);     // the owner gives up what nobody knows. With a mark that no sector has, as far as they can be read: the second number
                                                                          // is counted up until that is so

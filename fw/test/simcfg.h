@@ -20,19 +20,20 @@ long sim_errors;                                   // see stubs/idf.h
 // ---- what goes wrong ----
 enum { READS = 1, WRITES = 2, ERASES = 4, LOADER = 8 };          // LOADER: the loader's record
 static long calls;                                 // accesses so far
-static struct { long from, to; int what, how, where; } wrong;      // these accesses, of these kinds, in these sectors (a bit for each), go wrong in this way. to = 0: none
+static struct { long from, to; int what, how, where; } wrong, wrong2;       // these accesses, of these kinds, in these sectors (a bit for each), go wrong in this way. to = 0: none
 static long cut; static int cut_how;               // the power fails in the middle of this access, counted from 1; 0 = never
 static long changes, cut_change;                   // the same, but only what writes or erases is counted
 static struct { int s, bit; } weak[16]; static int weaks;          // cells between 0 and 1, until their sector is erased. All of them say the same in one access:
 static int mood; static long turn;                 // 0: 0. 1: 1. 2, 3: now this, now that. 4: 0 before the access number `turn`, 1 from then on. 5: the other way round
 static struct { int place, yes, shows; long turn; } dead;          // one sector that is broken for good, counted from 1: it takes nothing any more, and says no, or yes. It shows what it holds; or 1: it does
                                                    // not answer; 2: it looks blank; 3: now this, now that; 4: what it holds before the access `turn`, then blank; 5: the other way round
+static bool is_dead(int s) { return dead.place && s == dead.place - 1; }
 static struct { uint8_t what, where; uint16_t at; } did[2048];     // what each access was
 #define WAYS 7
 #define CUTS 4
 static jmp_buf out;
 static enum { RUNS, RESTARTED, WENT_BACK, POWER_CUT } end;         // why a start is over
-static void calm(void) { calls = changes = 0; memset(&wrong, 0, sizeof wrong); cut = cut_change = 0; mood = 0; }
+static void calm(void) { calls = changes = 0; memset(&wrong, 0, sizeof wrong); memset(&wrong2, 0, sizeof wrong2); cut = cut_change = 0; mood = 0; }
 
 static int fate(int what, int s, uint32_t at)      // -1: nothing special. CUTS or more are ways to go wrong, less than that is a power cut in this access
 {
@@ -40,6 +41,7 @@ static int fate(int what, int s, uint32_t at)      // -1: nothing special. CUTS 
     calls++;
     if (what & (WRITES | ERASES)) changes++;
     if (calls == cut || (cut_change && changes == cut_change)) return cut_how;
+    if (calls >= wrong2.from && calls <= wrong2.to && wrong2.what & what && wrong2.where >> s & 1) return CUTS + wrong2.how;
     return calls >= wrong.from && calls <= wrong.to && wrong.what & what && wrong.where >> s & 1 ? CUTS + wrong.how : -1;
 }
 static __attribute__((noreturn)) void power_off(void) { end = POWER_CUT; longjmp(out, 1); }
@@ -53,8 +55,7 @@ static int sim_read(int s, uint32_t at, uint8_t *to, uint32_t n)
     assert(at + n <= 4096);
     memset(to, 0xA5, n);                           // whoever uses it without having got anything will be found out
     if (f >= 0 && f < CUTS) power_off();
-    const bool is_dead = s == dead.place - 1;
-    if (f == CUTS || f == CUTS + 6 || (is_dead && dead.shows == 1)) return f == CUTS + 6 ? 0 : -1;
+    if (f == CUTS || f == CUTS + 6 || (is_dead(s) && dead.shows == 1)) return f == CUTS + 6 ? 0 : -1;
     memcpy(to, chip[s] + at, n);
     const bool one = mood == 0 ? false : mood == 1 ? true : mood == 2 ? calls & 1 : mood == 3 ? calls >> 1 & 1 : (calls >= turn) == (mood == 4);
     for (int i = 0; i < weaks; i++) {
@@ -62,7 +63,7 @@ static int sim_read(int s, uint32_t at, uint8_t *to, uint32_t n)
         const uint8_t b = (uint8_t)(1 << weak[i].bit % 8);
         if (weak[i].s == s && o >= at && o < at + n) to[o - at] = one ? to[o - at] | b : to[o - at] & (uint8_t)~b;
     }
-    if (is_dead && (dead.shows == 2 || (dead.shows == 3 && calls & 1) || (dead.shows > 3 && (calls >= dead.turn) == (dead.shows == 4)))) memset(to, 0xFF, n);
+    if (is_dead(s) && (dead.shows == 2 || (dead.shows == 3 && calls & 1) || (dead.shows > 3 && (calls >= dead.turn) == (dead.shows == 4)))) memset(to, 0xFF, n);
     if (f == CUTS + 1 || f == CUTS + 2) memset(to, f == CUTS + 1 ? 0xFF : 0, n);
     if (f == CUTS + 3) to[0] ^= 1;
     if (f == CUTS + 4) to[n / 2] ^= 0x10;
@@ -75,7 +76,7 @@ static int sim_write(int s, uint32_t at, const uint8_t *b, uint32_t n)
 {
     const int f = fate(WRITES, s, at), how = f - CUTS;
     assert(s != NOTE && at + n <= 4096);
-    if (s == dead.place - 1) { if (f >= 0 && f < CUTS) power_off(); return dead.yes ? 0 : -1; }
+    if (is_dead(s)) { if (f >= 0 && f < CUTS) power_off(); return dead.yes ? 0 : -1; }
     int first = -1, last = -1;                     // of the cells that this changes
     for (uint32_t i = 0; (f == 2 || how == 4 || how == 6) && i < 8 * n; i++) if (chip[s][at + i / 8] >> i % 8 & 1 && !(b[i / 8] >> i % 8 & 1)) { last = (int)(8 * at + i); if (first < 0) first = last; }
     const uint32_t m = f == 0 || how == 0 || how == 1 ? 0 : f == 1 || how == 3 ? n / 2 : how == 5 ? n - (n + 3) / 4 : n;
@@ -91,7 +92,7 @@ static int sim_erase(int s)
 {
     const int f = fate(ERASES, s, 0), how = f - CUTS;
     assert(s != NOTE);
-    if (s == dead.place - 1) { wear[s]++; if (f >= 0 && f < CUTS) power_off(); return dead.yes ? 0 : -1; }
+    if (is_dead(s)) { wear[s]++; if (f >= 0 && f < CUTS) power_off(); return dead.yes ? 0 : -1; }
     int cell = -1;                                 // one that is 0 now: near the end of a record, or anywhere
     for (int i = 0; (f == 1 || how == 4 || how == 6) && i < 4096 * 8 && cell < 0; i++) { const int o = (i + 162 * 8) % (4096 * 8); if (!(chip[s][o / 8] >> o % 8 & 1)) cell = o; }
     wear[s]++;

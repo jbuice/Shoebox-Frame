@@ -52,18 +52,30 @@ Three sectors of 4 KiB: 0x4C000, 0x4D000, 0x4E000. Each holds one complete recor
 | 0 | 4 | `0x54534150` ("PAST"). Versions 1.2 and 1.3 take such a sector for one that no longer counts |
 | 4 | 4 | `0x31535050` ("PPS1") |
 | 8 | 4 | generation, from 1 |
-| 12 | 2 | L, length of the content (144 now; later versions may append, and a reader ignores what it does not know) |
+| 12 | 2 | L, length of the content (144 now; later versions may append, up to 3820, and a reader ignores what it does not know) |
 | 14 | 2 | 0 |
 | 16 | L | content |
 | 16 + L | 4 | CRC-32 (as zlib) of bytes 0 to 15 + L |
 
-Content: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 = NONE YET, no list of photos has ever been begun on this frame; 2 = IN USE); 105 crashes in a row (1 byte); 106 two bytes 0; 108 `app`, 16 characters of the program's SHA-256 that counted them, and a zero
-(20 bytes); 128 sixteen bytes 0.
+The last 256 bytes of a sector never belong to a record (see "one dead sector" below).
 
-- **Reading.** A copy counts if its CRC is right. **Two good copies are needed**; the one with the higher generation is in force. With fewer the settings are *unavailable*: no value is known, nothing is written, it is tried again later, and only the owner's reset ends it for good.
+Content: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 = NONE YET, no list of photos has ever been begun on this frame; 2 = IN USE); 105 crashes in a row (1 byte); 106 two bytes 0; 108 `app`, 16 characters of the program's SHA-256 that counted them, and a zero
+(20 bytes); 128 the **mark**, two numbers of 4 bytes that say where these settings come from; 136 eight bytes 0. The first number is the checksum of the note (its bytes 160 to 163) with which they were taken over from 1.2 or 1.3, or 0: they began
+with three copies from an installer. `0xFFFFFFFF`: the owner has started over, and no note could be read. The second one is 0, or a random number, a new one each time the owner starts over because nobody knows the settings; if the source of random
+numbers gives one that a sector already shows, the next one that none shows. An installer writes zeros. Every saving and every update takes the mark over as it is.
+
+- **Reading.** A copy counts if its CRC is right. **Two good copies with the same mark are needed**; the one with the higher generation is in force. With fewer the settings are *unavailable*: no value is known, nothing is written, it is tried again later, and only the owner's reset ends it for good.
   Two good copies with the same generation and different content are unavailable, too.
+- **Why a mark.** The values do not always come from the copies that are there: after an update of 1.2 or 1.3 they come from the note, and after a reset from nowhere. Then the mark is a new one. What was there before, and could not be read just then or not be erased, never finds a second copy
+  that agrees with it, whenever it comes to light, and whatever its generation is: a copy of an earlier trial, or one from before the reset.
 - **Saving.** The new generation is written into the sector that is needed least (a bad one first, else the oldest), read back, then into the next one. Only then it is reported as saved. So of any two good copies at least one is the newest that was ever reported: an older value can never be taken for it.
-  A sector that is still needed is never erased: if there is no other one, saving is refused.
+  A sector that is still needed is never erased as long as there is another way.
+- **One dead sector** (it takes nothing any more, and shows its old content, nothing, or now this, now that) **hides nothing and freezes nothing.** Then both others are needed. What the owner sends (SETTINGS, TIME, SETTINGS_RESET, his first photo) is saved all the same, but not in the saving in which the sector turns out to be bad: that one is refused
+  and writes over nothing that is needed, for it may be the beginning of something that gets worse, or passes. The next one is done: first
+  both others have to show that they take something (one more bit at each end of a word in their last 256 bytes), or it is not one sector but the supply, and saving is refused. Then they are written over one after the other, the older one first. What the frame notes for itself is not worth that risk and is refused.
+  The new generation is above all that any sector claims, also a damaged one, and one more if there is a dead one.
+- **A sector that claims something newer** than the two good ones, and is damaged, is never ignored: it may be the copy of a saving that was cut off, and may read right the next time. While that is so nobody knows the settings. If it cannot be written anew three times in a row, the two good ones get a generation above it, in the same way.
+  So it is with a dead sector that shows nothing, while only one of the two others has the newest generation and the other one an older: there might be a second older copy in it. (Right after a saving that has failed the third time waits for the next try, some seconds later.)
 - **After anything but success** the storage is read again, and what a restart would find is in force from now on, also in memory. The answer is "not saved", and the caller asks what is in force.
 - **Putting right.** As soon as this version may write: if the three copies are not (g, g, g) or (g, g, something older), the odd one is written anew, before anything is said about the settings. That includes a sector that does not answer just then: a newer copy
   may be in it that nobody has been told of. If it does not work, it is tried three times in that waking period, then after 1, 2, 4, 8, 16, 32 and every further 32 waking periods: a sector that had a bad moment gets its copy back, and one that takes nothing any more does not cost the battery much.
@@ -95,9 +107,12 @@ flash answers); USB and tasks work; and the storage has proven itself (below). O
 
 **Taking over the settings of 1.2 and 1.3.** Their format is not read any more. The version before has just told its settings to the page, with "settings in order", and the note carries them. The new version uses them from there while it is on trial. The storage proves itself in the *spare* sector: erase, write, read back, and
 the same once more. What is written is the first copy of the new record, and 1.3 sees a sector that no longer counts, if it has to come back. When the version is confirmed the second copy goes into the sector that is neither spare nor witness. If the power fails in between: as long as fewer than two good copies are there
-**and the witness is still what the note says**, nothing has ever been saved since the update, because the first saving goes over the witness. So the values in the note are exactly the ones in force. Not a guess: the witness proves it. A blank sector is never a witness.
+**with the mark of this note, and the first copy and the witness are still what the note says**, nothing has ever been saved since the update, because a saving writes over one of the two. So the values in the note are exactly the ones in force. Not a guess: the two prove it. A blank sector is never a witness.
+(While the version is on trial it cannot save anything, and the witness alone is enough.) Two copies with this mark count more than the witness, whatever that shows: its sector may be the one that takes nothing any more. As long as the note is there, copies with the mark of another note do not count at all. If the very same note
+comes twice it does no harm: a trial leaves nothing but a first copy, and that says what the note says. If the note cannot be read, two copies with the same mark still count, and one next to the witness does not.
 
-The storage of the present format proves itself in the same way in the copy that is needed least, and leaves a good copy there.
+The storage of the present format proves itself in the same way in the copy that is needed least, and leaves a good copy there. If that place does not take it: in another one that is not needed. If one place has no copy and takes none, and both others are needed, it is enough that these two take something (as above) and read
+well four times in a row: when an update comes, only a broken sector looks like that, and the update may be what helps this frame.
 
 ## 5. The photo list
 Format PPI4 of 1.3, unchanged. What can be found at a start:
@@ -164,7 +179,14 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 - A failed SETTINGS, TIME or SETTINGS_RESET (RSP_FLASH) does not say that nothing has changed. The page asks INFO, and shows what is in force.
 
 ## 10. Known limits of this design
-- If two of the three settings sectors are damaged for good, the settings are gone, and the owner chooses them again. The frame says so; it does not guess.
+- If two of the three settings sectors are damaged at the same time, the settings are gone, and the owner chooses them again. The frame says so; it does not guess.
+- If two of them take nothing any more he cannot choose them again: the button and the photos on the frame still work, but there is no change by the timer, no new photo and no setting. He can go on using it by the button, or go back to the original software.
+- With one dead sector there is a fraction of a second in each change by the owner in which only one copy is there. If the power fails right then, or the other sectors have a bad moment, too, nobody knows the settings, and he chooses them again. That goes for faults that pass as well: two that overlap while
+  something is saved can cost the settings. The frame says so, and invents nothing.
+- The frame takes that risk by itself only once for each dead sector, and only where the settings would stay unknown otherwise: the dead one had one of the two newest copies, and the third sector has an older one; or a damaged copy in it claims to be newer. And where they would be lost with the next update: one was dead
+  already when 1.2 or 1.3 was updated (at the fourth wake-up after that, over the entry of the older version).
+- If a sector dies in the middle of a saving, and what it holds cannot be read, that saving may come to light later although it was said not to be done. That ends with the next saving.
+- An update of 1.2 or 1.3 goes back if the spare sector takes nothing.
 - If both copies of the newest photo list are damaged for good, the list is lost, and the photos have to be sent again.
 - If six of the eight pairs of the list are out of use, and then a sector of the last two wears out, the frame keeps its picture, takes no change any more, and mostly cannot list its photos. "Delete all" makes it work again.
 - A place for a photo with three or more sectors that are broken for good is never given up, because that looks like a memory that takes nothing just now. It is tried again at each start, and the page goes on saying that something is still to be erased.

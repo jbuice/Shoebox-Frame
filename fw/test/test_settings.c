@@ -1111,10 +1111,10 @@ static void lowest(void)
 }
 
 // ---- dead: one sector is broken for good, from any moment on and in any way. The settings stay, and nothing wears out by trying ----
+static const struct { int what, how; } WAY[] = { { WRITES | ERASES, 0 }, { WRITES | ERASES, 1 }, { ERASES, 0 }, { ERASES, 1 }, { ERASES, 3 }, { ERASES, 4 }, { ERASES, 5 }, { WRITES, 0 }, { WRITES, 1 }, { WRITES, 4 }, { WRITES, 5 },
+                                                 { READS, 0 }, { READS, 1 }, { READS, 2 }, { READS, 4 }, { READS, 6 }, { 7, 0 }, { 7, 1 }, { WRITES, 6 }, { ERASES, 6 } };
 static void dead_sector(void)
 {
-    static const struct { int what, how; } WAY[] = { { WRITES | ERASES, 0 }, { WRITES | ERASES, 1 }, { ERASES, 0 }, { ERASES, 1 }, { ERASES, 3 }, { ERASES, 4 }, { ERASES, 5 }, { WRITES, 0 }, { WRITES, 1 }, { WRITES, 4 }, { WRITES, 5 },
-                                                     { READS, 0 }, { READS, 1 }, { READS, 2 }, { READS, 4 }, { READS, 6 }, { 7, 0 }, { 7, 1 }, { WRITES, 6 }, { ERASES, 6 } };
     long frames = 0, saved = 0, refused = 0, tries = 0;
     where = at_trial;
     for (int s = 0; s < 3; s++) for (size_t i = 0; i < sizeof WAY / sizeof *WAY; i++) for (long from = 1, most = 1; from <= most; from++) {
@@ -1181,6 +1181,9 @@ static void owner(void)
         if (in == 5) memcpy(chip[s], old_page(1), 4096);
         if (in > 5) chip[s][99] ^= 4;
         if (!known) memset(chip[(s + 1) % 3], 0xFF, 4096);
+        // What earlier savings have left at the end of the two others, where they show that they take something: also with a hole in it, after a wrong reading
+        static const uint32_t WORD[] = { 0xFFFFFFFF, 0x7FD7FFFE, 0x3FFFFBFC, 1, 0x80000001, 0xA5A5A5A5, 0, 0x18 };
+        for (int o = 1; o < 3; o++) fmt_put(chip[(s + o) % 3] + 0xF00, WORD[(frames / 3 + o) % 8], 4);
         dead.place = s + 1; dead.shows = shows; dead.yes = yes;
         for (int i = 0; i < 6; i++) {
             if (!start(i ? RESTARTS : POWER_ON) || (settings_loaded() ? false : known || i)) broken("start %d: nobody knows the settings", i);
@@ -1197,6 +1200,50 @@ static void owner(void)
     }
     dead.place = 0;
     printf("%ld frames\n", frames);
+}
+
+// ---- overlap: a sector stops working after a start, and that comes out while the next choice is saved. In the same moment, from any access on, the others stop working as well, or the power fails. And
+// all of that passes. Then the settings are there, the last ones or the new ones. For a saving that finds a sector bad writes over nothing that is needed. The next one does, but the sector is known by then ----
+static bool chooses(const view_t *v)               // true: it is saved. A power cut may end it
+{
+    if (setjmp(out)) return false;
+    ask(v); g_settings = v->s;
+    const bool ok = settings_save();
+    answer(ok, v);
+    return ok;
+}
+static void overlap(void)
+{
+    long frames = 0, refused = 0;
+    where = at_trial;
+    for (int older = 0; older < 4; older++) for (int s = 0; s < 3; s++) for (size_t i = 0; i < sizeof WAY / sizeof *WAY - 2; i++) for (long c = 0, n = 0; c <= n; c++) for (int h = 0; h < (c ? WAYS + CUTS : 1); h++) {
+        uint8_t was[144];
+        view_t v = number(9);
+        content_of(was, &v);
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
+        if (older < 3) copy_of(chip[older], 4, was);
+        snprintf(at_what, sizeof at_what, "sector %d has an older copy, sector %d stops working: %d (%d); and from access %ld on all of them: %d", older, s, WAY[i].what, WAY[i].how, c, h);
+        calm();
+        if (!start(POWER_ON) || !settings_loaded()) broken("it does not start");
+        calm();
+        wrong.from = 1; wrong.to = 1 << 30; wrong.what = WAY[i].what; wrong.how = WAY[i].how; wrong.where = 1 << s;
+        if (c && h < WAYS) { wrong2.from = c; wrong2.to = 1 << 30; wrong2.what = 7; wrong2.how = h; wrong2.where = 7; }
+        if (c && h >= WAYS) { cut = c; cut_how = h - WAYS; }
+        v = number(77);
+        bool ok = chooses(&v);
+        if (!c) n = calls;
+        for (int k = 0, no = !ok; !c && k < 3; k++, no += !ok) {               // and if only that sector does not work: once a change is refused, when that comes out
+            if (!settings_loaded()) settings_retry();
+            v = number(78 + k);
+            if (!settings_loaded() || (!(ok = chooses(&v)) && no)) broken("change %d after that is refused, for the second time", k);
+            refused += !ok;
+        }
+        calm();
+        if (h < WAYS) weaks = 0;                   // (cells that stay in between would be damage that does not pass)
+        for (mood = 0; mood < 2; mood++) if (!start(POWER_ON) || !settings_loaded()) broken("everything works again, and nobody knows the settings");
+        frames++;
+    }
+    printf("%ld frames. A single sector was found %ld times by one of the later changes\n", frames, refused);
 }
 
 // ---- later: what comes to light later does not undo what was said to be done, and what cannot be read just now is not destroyed for nothing ----
@@ -1969,7 +2016,7 @@ static void life(void)
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*run)(void); } PART[] = { { "formats", formats }, { "bits", bits }, { "search", search }, { "trial", trial }, { "years", years }, { "notes", notes }, { "floor", lowest }, { "dead", dead_sector },
-        { "table", counting }, { "values", values }, { "wear", wears }, { "without", without }, { "loader", loader }, { "crashes", crashes }, { "moment", moment }, { "owner", owner }, { "later", later }, { "again", again }, { "begun", begun }, { "life", life } };
+        { "table", counting }, { "values", values }, { "wear", wears }, { "without", without }, { "loader", loader }, { "crashes", crashes }, { "moment", moment }, { "owner", owner }, { "overlap", overlap }, { "later", later }, { "again", again }, { "begun", begun }, { "life", life } };
     if (argc < 2) return 1;
     for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(argv[1], PART[i].name)) { forget(POWER_ON); PART[i].run(); printf("%s ok\n", argv[1]); return 0; }
     printf("no such part\n");
