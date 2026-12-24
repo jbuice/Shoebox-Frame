@@ -1231,6 +1231,35 @@ static void part_moment(void)
     assert(runs > 2000 && !left);
 }
 
+// ---- places that refuse to be erased ----
+// Trying one of them takes seconds. How many does one upload try, and what does it say then? It must not be "full" as long as there are others
+static void part_refuse(void)
+{
+    static const struct { int deleted, refuse, blank; st_err_t first, second; } CASE[] = {
+        { SLOTS, SLOTS, 0, ST_ERR_FLASH, ST_ERR_FLASH }, { SLOTS, 4, 0, ST_ERR_FLASH, ST_OK }, { SLOTS - 1, SLOTS - 1, 1, ST_OK, ST_ERR_FLASH }, { 2, 2, 0, ST_ERR_FULL, ST_ERR_FULL } };
+    for (unsigned c = 0; c < sizeof CASE / sizeof CASE[0]; c++) {
+        from_the_start();
+        for (uint32_t i = 1; i <= SLOTS; i++) put(&s, i);
+        if (CASE[c].blank) assert(!st_delete(&s, SLOTS));
+        for (int i = 0; i < CASE[c].deleted; i++) { sim_worn[16 + 9 * i % 8 + 8 * i] = WORN_ERASE; assert(st_delete(&s, (uint32_t)i + 1) == ST_ERR_FLASH); }
+        for (int i = CASE[c].refuse; i < CASE[c].deleted; i++) sim_worn[16 + 9 * i % 8 + 8 * i] = 0;
+        assert(!st_mount(&s, &FL) && s.to_scrub == CASE[c].deleted);
+        int tried[2] = { 0 };
+        st_err_t says[2];
+        for (int k = 0; k < 2; k++) {
+            uint32_t was[sizeof erases / sizeof erases[0]];
+            memcpy(was, erases, sizeof was);
+            st_meta_t m = meta(50);
+            says[k] = st_add(&s, &m, frame(50), NULL);
+            assert(!s.suspect);
+            for (int i = 0; i < SLOTS; i++) tried[k] += memcmp(&was[16 + 8 * i], &erases[16 + 8 * i], 8 * sizeof was[0]) != 0;
+        }
+        printf("  %d places are to be erased, %d of them refuse, %d other%s free: the first upload tries to erase %d and says %d, the second one %d and %d\n",
+               CASE[c].deleted, CASE[c].refuse, CASE[c].blank, CASE[c].blank == 1 ? " is" : "s are", tried[0], says[0], tried[1], says[1]);
+        for (int k = 0; k < 2; k++) assert(tried[k] <= 3 && says[k] == (k ? CASE[c].second : CASE[c].first));
+    }
+}
+
 // ---- "is this photo stored already?" ----
 static uint32_t crc_of(uint32_t seed) { return crc32_update(0, frame(seed), ST_FRAME_BYTES); }
 static void ask(store_t *x, uint32_t seed, uint32_t id, st_err_t want)
@@ -1478,6 +1507,7 @@ int main(int c, char **v)
     if (!*p || !strcmp(p, "begun")) part_begun();
     if (!*p || !strcmp(p, "firm")) { firm_header(300, false); firm_header(100, true); }
     if (!*p || !strcmp(p, "moment")) part_moment();
+    if (!*p || !strcmp(p, "refuse")) part_refuse();
     if (!*p || !strcmp(p, "asked")) part_asked();
     if (!*p || !strcmp(p, "visible")) part_visible();
     if (!strcmp(p, "life")) part_life((unsigned)from, to);

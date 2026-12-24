@@ -1259,12 +1259,14 @@ st_err_t st_checkpoint(store_t *s)
     return e || (!s->stale && st_settled(s)) ? e : write_index(s);
 }
 
-// The next slot to write to, going round: it must be free by the index AND look free
+// The next slot to write to, going round: it must be free by the index AND look free. Each place that cannot be erased takes seconds: after three of them no others are
+// tried, and if there is nothing else, that is a flash error. Whether the frame is full is not known then
 static st_err_t find_room(store_t *s, int *slot)
 {
+    int refused = 0;
     for (int k = 1; k <= s->slots; k++) {
         int i = (s->last_slot + k + s->slots) % s->slots;
-        if (to_erase(s, i)) erase_slot(s, i, false);
+        if (to_erase(s, i) && refused < 3 && erase_slot(s, i, false)) refused++;
         if (s->suspect) return ST_ERR_FLASH;
         if (!unused(s, i)) continue;
         slot_hdr_t h;
@@ -1274,7 +1276,7 @@ static st_err_t find_room(store_t *s, int *slot)
         *slot = i;
         return ST_OK;
     }
-    return ST_ERR_FULL;
+    return refused < 3 ? ST_ERR_FULL : ST_ERR_FLASH;
 }
 
 static st_err_t write_slot(store_t *s, int slot, const slot_hdr_t *h, const uint8_t *frame)
