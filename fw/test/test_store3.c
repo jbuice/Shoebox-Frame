@@ -784,22 +784,22 @@ static int whole_plan(int since, int kind, uint32_t sectors, bool asleep)
     }
     return errors;
 }
+static const char *HOW[] = { "", "cannot be erased", "is not erased and does not say so", "cannot be written", "has a byte that stays 0", "takes nothing at all any more" };
 static int out_of_use(void) { int n = 0; for (int p = 0; p < 8; p++) n += s.bad >> p & 1; return n; }
 static void part_worn(void)
 {
-    static const char *HOW[] = { "", "cannot be erased", "is not erased and does not say so", "cannot be written", "has a byte that stays 0" };
     for (int kind = WORN_ERASE; kind < WORN_KINDS; kind++) {
         int most = 0;
         for (int x = 0; x < 16; x++) for (int asleep = 0; asleep < 2; asleep++) {
             int e = whole_plan((x + kind) % 9, kind, 1u << x, asleep);
             if (e > most) most = e;
             assert(e >= 1 && e <= 2 && s.bad == 1 << x / 2);
-            for (int i = x & ~1; i <= (x | 1); i++) { uint32_t m; memcpy(&m, mem + i * ST_SECTOR, sizeof m); assert((m & 0xFFFFFF) != 0x495050 && "a list is left in it"); }
-            // out of use means: not one more erasing
+            for (int i = x & ~1; i <= (x | 1); i++) { uint32_t m; memcpy(&m, mem + i * ST_SECTOR, sizeof m); assert((kind == WORN_DEAD || (m & 0xFFFFFF) != 0x495050) && "a list is left in it"); }
+            // out of use means: not one more erasing. Only of a sector that keeps its old list the frame tries once after each power failure to get rid of that
             uint32_t was = erases[x] + erases[x ^ 1];
             long calls = erase_calls;
             for (int i = 0; i < 40; i++) assert(!st_set_shuffle(&s, !s.shuffle));
-            assert(erase_calls == calls + 80 && erases[x] + erases[x ^ 1] == was);
+            assert(erase_calls - calls - 80 == (kind == WORN_DEAD && asleep) && erases[x] + erases[x ^ 1] == was);
             // and the rule about lost lists still holds
             keep();
             damage(s.index_sector & ~1, D_ZERO);
@@ -912,6 +912,48 @@ static void part_dead(void)
     }
     printf("  each index sector dead once, its old list stays in it: 100 starts erase %ld times at most, and %ld times after a power failure\n", most, again);
     assert(!most && again <= 2);
+}
+
+// Six healthy pairs have been taken out of use by failures that have passed, and in one of the last two a sector wears out. Then nothing can be changed any more. The photos can be read as long as
+// nobody deletes them all, and that works, also if the sector keeps what it holds: the frame is as good as before, but for this one pair
+static void part_cornered(void)
+{
+    int refused = 0, most = 0;
+    for (int kind = WORN_ERASE; kind < WORN_KINDS; kind++) for (int x = 0; x < 16; x++) for (int asleep = 0; asleep < 2; asleep++) {
+        from_the_start();
+        for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+        for (int p = (x / 2 + 1) % 8; out_of_use() < 6; p = (p + 1) % 8) {
+            sim_worn[2 * p] = WORN_DEAD;
+            for (int i = 0; !(s.bad >> p & 1); i++) { assert(i < 40); if (st_set_shuffle(&s, !s.shuffle)) assert(!st_mount(&s, &FL)); }
+            sim_worn[2 * p] = 0;
+        }
+        sim_worn[x] = (uint8_t)kind;
+        for (int i = 0; i < 6; i++) if (st_set_shuffle(&s, !s.shuffle)) assert(!st_mount(&s, &FL));
+        for (int i = 0; i < 20; i++) {
+            if (asleep) forget();
+            assert(!st_mount(&s, &FL) && is_list(&s, &L));
+            refused += st_set_shuffle(&s, !s.shuffle) != ST_OK;                    // (a byte that stays 0 may be right by chance)
+        }
+        int tries = 1;
+        for (st_err_t e = ST_ERR_FLASH;; tries++) {           // as the firmware does it: the list is settled first, and if that is not possible nobody is sure of it (store_settle, cmd_clear)
+            assert(tries < 4 && "nothing can be deleted for ever");
+            for (int i = 0; i < 2; i++) { if (!s.ready || s.suspect) st_mount(&s, &FL); if (!s.ready || st_settled(&s)) break; st_settle(&s); }
+            e = s.ready && !s.suspect ? st_clear(&s) : st_start_over(&s, &FL);
+            if (!e) break;
+        }
+        if (tries > most) most = tries;
+        assert(s.next_id > top + 1000);
+        finish_work(&s);
+        for (int i = 0; i < 8; i++) if (st_set_shuffle(&s, !s.shuffle)) assert(!st_mount(&s, &FL));
+        assert(s.bad == 1 << x / 2 && !s.count && !s.to_scrub);
+        L.n = 0;
+        uint32_t id = put(&s, 500);
+        in_list(&L, id, 500);
+        if (asleep) forget();
+        assert(!st_mount(&s, &FL) && is_list(&s, &L) && only_these(&s));
+    }
+    printf("  six pairs out of use and one of the last two worn out: %d changes refused, the photos stay; deleting them all works, at most at attempt %d, and then all healthy pairs are in use\n", refused, most);
+    assert(refused > 5 * 16 * 2 * 19);
 }
 
 // A cell in an index sector loses its charge: what is written there can be read back, and some starts later one bit of it is wrong. Once in a while that can happen anywhere
@@ -1107,7 +1149,6 @@ static void part_proof(void)
 // One of its eight sectors is worn out. Nothing of the photo may stay that can be got rid of, in the other sectors nothing at all; and it is not tried for ever
 static void part_left(void)
 {
-    static const char *HOW[] = { "", "cannot be erased", "is not erased and does not say so", "cannot be written", "has a byte that stays 0" };
     for (int kind = WORN_ERASE; kind < WORN_KINDS; kind++) {
         long tries = 0;
         for (int bad = 0; bad < 8; bad++) for (int how = 0; how < 3; how++) {
@@ -1129,9 +1170,9 @@ static void part_left(void)
                 const uint8_t *p = mem + (16 + 8 * slot + i) * ST_SECTOR;
                 bool blank = true, zero = true;
                 for (int o = 0; o < ST_SECTOR; o++) { blank &= p[o] == 0xFF; zero &= !p[o]; }
-                assert(blank || (fails && i == bad && zero));
+                assert(blank || (fails && i == bad && (zero || kind == WORN_DEAD)));
             }
-            assert(!traces(2));
+            assert((kind == WORN_DEAD || !traces(2)));
             // left alone from now on, whatever happens: not one more erasing, and no photo is put there
             uint32_t was = erases[x];
             long calls = erase_calls;
@@ -1147,7 +1188,7 @@ static void part_left(void)
             assert(only_these(&s) && !s.to_scrub && !st_foreign(&s) && st_free(&s) == SLOTS && slot_blank(slot));
             tries++;
         }
-        printf("  one sector of a deleted photo %s: %ld times, nothing of the photo is left, and its place is left alone in the end\n", HOW[kind], tries);
+        printf("  one sector of a deleted photo %s: %ld times, nothing of the photo is left%s, and its place is left alone in the end\n", HOW[kind], tries, kind == WORN_DEAD ? " but this" : "");
     }
 }
 
@@ -1623,7 +1664,7 @@ int main(int c, char **v)
 {
     static const part_t P[] = {
         STEPPED(damage, part_damage, STEPS, STEPS), STEPPED(cuts, part_cuts, STEPS, 7), STEPPED(weak, part_weak, STEPS, 7), STEPPED(over, part_over, STEPS, STEPS),
-        PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
+        PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(cornered, part_cornered), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
         PART(left, part_left), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
         PART(asked, part_asked), PART(visible, part_visible), STEPPED(life, part_life, 0, 0) };
     return sim_parts(c, v, P, sizeof P / sizeof *P);

@@ -72,8 +72,8 @@ static inline int sim_goes_bad(bool reading, uint32_t at, uint32_t n)
     if (sim_bad.times && !--sim_bad.times) sim_bad.kind = BAD_NOT;
     return kind;
 }
-// Sectors that are worn out: erasing reports an error, or changes nothing and says so to nobody; writing reports an error; a byte that stays 0. DEAD: the first and the third
-enum { WORN_NOT, WORN_ERASE, WORN_SILENT, WORN_WRITE, WORN_BYTE, WORN_KINDS, WORN_DEAD };
+// Sectors that are worn out: erasing reports an error, or changes nothing and says so to nobody; writing reports an error; a byte that stays 0. DEAD: the first and the third, so it keeps what it holds
+enum { WORN_NOT, WORN_ERASE, WORN_SILENT, WORN_WRITE, WORN_BYTE, WORN_DEAD, WORN_KINDS };
 static uint8_t sim_worn[SIZE / ST_SECTOR];
 static uint32_t sim_looked[SLOTS], sim_headers[SLOTS];        // whole pictures and headers read, by slot
 static long sim_spent, sim_mark[256]; static int sim_marks;   // what writing and erasing has cost so far, counted like budget, and at which points an access began
