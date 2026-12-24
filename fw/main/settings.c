@@ -95,9 +95,10 @@ static bool right(void)
 static void settle(void)
 {
     if (!s_allowed) return;
-    const int one = sensible() ? three_odd(&s_three) : 0;
-    if (one && one != s_which) { s_which = (uint8_t)one; s_repair = 0; s_tried = false; }               // another one than before
     while (sensible() && !right()) {
+        // Another one than before? Asked in each round: the last one may have put that sector right, and shown a new trouble with another one. The old count must not go on then
+        const int one = three_odd(&s_three);
+        if (one && one != s_which) { s_which = (uint8_t)one; s_repair = 0; s_tried = false; }
         if (three_safe(&s_three, s_tried) ? !due(s_repair, s_repairs) : s_repairs > 2) return;
         const bool ok = three_put_right(&s_three, lasting());
         ESP_LOGW("cfg", "copies of the settings %s", ok ? "put right" : "could not be put right");
