@@ -14,15 +14,21 @@ static bool equal(const three_copy_t *a, const three_copy_t *b) { return a->gen 
 
 // ---- reading ----
 
-// One reading of a sector: 1 = a good copy, 0 = none, -1 = the flash does not answer. *sum stands for what it has delivered
+// One reading of a sector: 1 = a good copy, 0 = none, -1 = the flash does not answer. *sum stands for what it has delivered; without a good copy c->gen is what t->claims is about
 static int look(const three_t *t, int s, three_copy_t *c, uint32_t *sum)
 {
     uint8_t b[RECORD];
+    c->gen = THREE_MAYBE;
     if (t->f.read(s, 0, b, sizeof b)) return -1;
     const uint32_t end = HEAD + rd16(b + 12);                // the checksum comes there
     *sum = crc32_update(0, b, sizeof b);
-    if (rd32(b) != PAST || rd32(b + 4) != MAGIC || !rd32(b + 8) || end < HEAD + THREE_LEN || end > THREE_SECTOR - 4) return 0;
+    if (rd32(b) != PAST || rd32(b + 4) != MAGIC) {
+        // A cell says 0 where a copy has a 1. (And the first word shows that the flash does say something)
+        if ((rd32(b) & PAST) == PAST && (rd32(b + 4) & MAGIC) != MAGIC) c->gen = THREE_NEVER;
+        return 0;
+    }
     c->gen = rd32(b + 8);
+    if (!c->gen || end < HEAD + THREE_LEN || end > THREE_SECTOR - 4) return 0;
     memcpy(c->content, b + HEAD, THREE_LEN);
     uint32_t crc = crc32_update(0, b, HEAD + THREE_LEN);
     for (uint32_t at = HEAD + THREE_LEN, n; at < end; at += n) {                 // what a later version has appended
@@ -35,19 +41,21 @@ static int look(const three_t *t, int s, three_copy_t *c, uint32_t *sum)
     return rd32(b) == crc;
 }
 
-static three_copy_t read_copy(const three_t *t, int s)
+static void read_sector(three_t *t, int s)
 {
     three_copy_t c;
-    uint32_t sum = 0, last = 0;
-    bool known = false;
+    uint32_t sum = 0, last = 0, top = THREE_NEVER;
+    bool known = false, maybe = false;
     for (int i = 0; i < LOOKS; i++) {
         const int r = look(t, s, &c, &sum);
-        if (r > 0) return c;
+        if (r > 0) { t->copy[s] = c; return; }
+        if (c.gen == THREE_MAYBE) maybe = true; else if (c.gen > top) top = c.gen;
         if (!r && known && sum == last) break;
         known = !r;
         last = sum;
     }
-    return NONE;
+    t->copy[s] = NONE;
+    t->claims[s] = top == THREE_NEVER && maybe ? THREE_MAYBE : top;
 }
 
 // Never if it is blank, if it holds a record of ours, or if it says itself that it does not count any more: then these are not that version's own values
@@ -91,10 +99,19 @@ static int in_force(const three_t *t, int without)
 static bool same(const three_t *t, int a, int b) { return a >= 0 && b >= 0 && equal(a == OLD ? &t->now : &t->copy[a], b == OLD ? &t->now : &t->copy[b]); }
 static bool needed(const three_t *t, int s) { return !same(t, in_force(t, -1), in_force(t, s)); }
 
+// Two copies of it, or one and the witness, or one and a sector that can never bring anything else to light: then every two good copies that there may ever be tell of this record. And
+// there must be nothing that may be a newer one and only cannot be read just now
 bool three_safe(const three_t *t)
 {
-    for (int s = 0; s < 3; s++) if (in_force(t, s) >= 0 && needed(t, s)) return false;
-    return t->now.gen;
+    int holding = 0;
+    bool never = false;
+    for (int s = 0; s < 3; s++) {
+        holding += equal(&t->copy[s], &t->now);
+        if (t->copy[s].gen) continue;
+        if (t->claims[s] > t->now.gen && t->claims[s] != THREE_MAYBE) return false;
+        never |= t->claims[s] == THREE_NEVER;
+    }
+    return t->now.gen && holding + (t->witness || never) > 1;
 }
 
 bool three_right(const three_t *t)
@@ -106,7 +123,7 @@ bool three_right(const three_t *t)
 
 bool three_read(three_t *t)
 {
-    for (int s = 0; s < 3; s++) t->copy[s] = read_copy(t, s);
+    for (int s = 0; s < 3; s++) read_sector(t, s);
     t->witness = witness_there(t);
     const int k = in_force(t, -1);
     t->now = k < 0 || k == OLD ? NONE : t->copy[k];
@@ -136,10 +153,13 @@ static bool reads_back(const three_t *t, int s, const three_copy_t *r) { three_c
 
 // Makes a sector hold this copy. If that does not work, what is there is made worthless for good: half a copy, or one that cannot be read now, must not count one day.
 // The first word goes first and alone: from then on an older version sees a sector that no longer counts, wherever the power fails.
+// A sector that does not even answer is left alone: nobody could say afterwards what has become of it.
 static bool put(three_t *t, int s, const three_copy_t *r, int tries)
 {
-    uint8_t b[RECORD] = { 0 };
+    uint8_t b[RECORD];
     bool ok = false;
+    if (t->f.read(s, 0, b, sizeof b) && t->f.read(s, 0, b, sizeof b)) return false;
+    memset(b, 0, sizeof b);
     wr32(b, PAST);
     wr32(b + 4, MAGIC);
     wr32(b + 8, r->gen);
@@ -152,9 +172,9 @@ static bool put(three_t *t, int s, const three_copy_t *r, int tries)
         memset(b + 4, 0, sizeof b - 4);
         t->f.write(s, 0, b, 4);
         t->f.write(s, 4, b + 4, sizeof b - 4);
-    }
-    t->copy[s] = ok ? *r : NONE;
-    if (t->witness && s == t->old->witness) t->witness = false;
+        read_sector(t, s);                                   // if it takes nothing at all, the old copy is still there, and still counts
+    } else t->copy[s] = *r;
+    if (t->witness && s == t->old->witness) t->witness = !ok && witness_there(t);
     return ok;
 }
 

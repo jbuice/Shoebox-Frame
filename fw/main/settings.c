@@ -26,8 +26,9 @@ static record_t R;                                      // what is in force, all
 static bool s_loaded, s_allowed, s_proving;
 static bool s_noted;                                    // the installer's note is there, and these are the settings that it speaks of
 static uint32_t s_least;                                // the version before had this generation already, 0 = not known
-static RTC_DATA_ATTR bool s_righted;                    // since the last restart the copies have been put right, or it did not work: see settle
-static RTC_DATA_ATTR unsigned s_failed;                 // so many times in a row the storage did not take what it was given
+static RTC_DATA_ATTR bool s_righted;                    // since the last restart, or the last saving that failed, the copies have been put right, or it did not work: see settle
+static RTC_DATA_ATTR unsigned s_failed;                 // so many savings in a row have failed
+static unsigned s_tries;                                // so often in this waking period the copies could not be put right
 
 // ---- the flash: nothing here can leave the three sectors, and a version on trial writes only to prove the storage ----
 static const esp_partition_t *s_part;
@@ -56,30 +57,31 @@ static bool sensible(void)
     return s_three.now.gen && s_three.now.gen >= s_least && settings_usable(&r.settings) && (r.photos == PHOTOS_NONE_YET || r.photos == PHOTOS_IN_USE) && (s_allowed || s_noted);
 }
 
-// What has been read last is in force from now on, whatever was meant to be. If the loss of one more copy would bring an older record back, then nobody can say what will be in force
-// after the next start. (A version on trial cannot do anything about that before it proves the storage, which puts it right.)
+// What has been read last is in force from now on, whatever was meant to be. If something else could be found after the next start, then nobody can say what is in force. A version on
+// trial cannot do anything about that, so then it goes back. But as long as it lives by the note alone, the note and the witness are enough.
 static void adopt(void)
 {
-    s_loaded = sensible() && (!s_allowed || three_safe(&s_three));
+    s_loaded = sensible() && (three_safe(&s_three) || (s_three.witness && !s_allowed));
     if (s_loaded) memcpy(&R, s_three.now.content, sizeof R); else memset(&R, 0, sizeof R);
     g_settings = R.settings;
 }
 
 // Once after a restart, and not at every wake-up from deep sleep: a sector that takes nothing any more would be tried each time. Only when nothing can be said otherwise it is tried
-// again, until it has failed three times in a row.
+// three times in every waking period.
 static void settle(void)
 {
     if (!s_allowed || !sensible() || three_right(&s_three)) return;
-    if (s_righted && (three_safe(&s_three) || s_failed > 2)) return;
+    if (three_safe(&s_three) ? s_righted : s_tries > 2) return;
     s_righted = true;
     const bool ok = three_put_right(&s_three);
-    s_failed = ok ? 0 : s_failed + 1;
+    if (!ok) s_tries++;
     ESP_LOGW("cfg", "copies of the settings %s", ok ? "put right" : "could not be put right");
 }
 
 static void load(void)
 {
     static three_old_t old;
+    if (!s_part) return;                                // nothing is read before settings_init, or without it
     const note_t *n = note_get();
     s_least = n ? n->settings_gen : 0;
     s_three.old = NULL;
@@ -102,14 +104,16 @@ void settings_init(void)
     // The original partition table has no entry for our settings: they live in a gap that the original software leaves empty
     esp_err_t e = s_part ? ESP_OK : esp_partition_register_external(NULL, CFG_OFFSET, CFG_SIZE, "cfg", ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, &s_part);
     if (e) { s_part = NULL; ESP_LOGE("cfg", "partition: %s", esp_err_to_name(e)); }
-    for (int i = 0; i < 3 && !s_loaded; i++) load();
-    if (!s_loaded) ESP_LOGE("cfg", "the settings cannot be read");
 }
 void settings_allow(bool on)
 {
-    if (on == s_allowed) return;
+    static bool begun;
+    if (begun && on == s_allowed) return;
+    begun = true;
     s_allowed = on;
-    if (on) load();
+    s_loaded = false;                                   // what counts for a version on trial need not count for a confirmed one, and the other way round
+    for (int i = 0; i < 3 && !s_loaded; i++) load();
+    if (!s_loaded) ESP_LOGE("cfg", "nobody knows the settings");
 }
 
 bool settings_loaded(void) { return s_loaded; }
@@ -131,7 +135,7 @@ static bool save(const record_t *r, bool own)
         three_read(&s_three);                           // nothing is written next to something that is not what it was taken for
         ok = unchanged(&before) && three_save(&s_three, (const uint8_t *)r);
         s_failed = ok ? 0 : s_failed + 1;
-        if (!ok) ESP_LOGE("cfg", "not saved");
+        if (!ok) { s_righted = false; ESP_LOGE("cfg", "not saved"); }
     }
     adopt();
     return ok && s_loaded;
