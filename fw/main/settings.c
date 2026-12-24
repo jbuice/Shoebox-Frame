@@ -26,7 +26,7 @@ static record_t R;                                      // what is in force, all
 static bool s_loaded, s_allowed, s_proving;
 static bool s_noted;                                    // the installer's note is there, and these are the settings that it speaks of
 static uint32_t s_least;                                // the version before had this generation already, 0 = not known
-static RTC_DATA_ATTR bool s_righted;                    // since the last restart, or the last saving that failed, the copies have been put right, or it did not work: see settle
+static RTC_DATA_ATTR bool s_tried;                      // since the last restart, or the last saving that failed, putting the copies right did not work, and it goes without: see settle
 static RTC_DATA_ATTR unsigned s_failed;                 // so many savings in a row have failed
 static unsigned s_tries;                                // so often in this waking period the copies could not be put right
 
@@ -61,20 +61,19 @@ static bool sensible(void)
 // trial cannot do anything about that, so then it goes back. But as long as it lives by the note alone, the note and the witness are enough.
 static void adopt(void)
 {
-    s_loaded = sensible() && (three_safe(&s_three) || (s_three.witness && !s_allowed));
+    s_loaded = sensible() && (three_safe(&s_three, s_tried) || (s_three.witness && !s_allowed));
     if (s_loaded) memcpy(&R, s_three.now.content, sizeof R); else memset(&R, 0, sizeof R);
     g_settings = R.settings;
 }
 
-// Once after a restart, and not at every wake-up from deep sleep: a sector that takes nothing any more would be tried each time. Only when nothing can be said otherwise it is tried
-// three times in every waking period.
+// Once after a restart, and not at every wake-up from deep sleep: a sector that takes nothing any more would be tried each time. But as long as nothing can be said without it, it is
+// tried three times in every waking period.
 static void settle(void)
 {
-    if (!s_allowed || !sensible() || three_right(&s_three)) return;
-    if (three_safe(&s_three) ? s_righted : s_tries > 2) return;
-    s_righted = true;
+    if (!s_allowed || !sensible() || three_right(&s_three) || (s_tried && three_safe(&s_three, true)) || s_tries > 2) return;
     const bool ok = three_put_right(&s_three);
     if (!ok) s_tries++;
+    s_tried = !ok && three_safe(&s_three, s_tries > 2);
     ESP_LOGW("cfg", "copies of the settings %s", ok ? "put right" : "could not be put right");
 }
 
@@ -98,6 +97,7 @@ static void load(void)
     adopt();
 }
 
+static void find(void) { s_loaded = false; for (int i = 0; i < 3 && !s_loaded; i++) load(); }
 void settings_retry(void) { if (!s_loaded) load(); }
 void settings_init(void)
 {
@@ -111,8 +111,7 @@ void settings_allow(bool on)
     if (begun && on == s_allowed) return;
     begun = true;
     s_allowed = on;
-    s_loaded = false;                                   // what counts for a version on trial need not count for a confirmed one, and the other way round
-    for (int i = 0; i < 3 && !s_loaded; i++) load();
+    find();                                             // what counts for a version on trial need not count for a confirmed one, and the other way round
     if (!s_loaded) ESP_LOGE("cfg", "nobody knows the settings");
 }
 
@@ -125,20 +124,24 @@ uint8_t settings_crashes(const char *app) { return strncmp(R.app, app, sizeof R.
 
 static bool unchanged(const three_copy_t *before) { return before->gen == s_three.now.gen && !memcmp(before->content, s_three.now.content, THREE_LEN); }
 
+// After a saving. If it has failed, everything is read again and put right, so that the frame can say at once what is in force now
+static bool saved(bool ok)
+{
+    if (ok) adopt();
+    ok = ok && s_loaded;
+    s_failed = ok ? 0 : s_failed + 1;
+    if (!ok) { s_tried = false; s_tries = 0; find(); ESP_LOGE("cfg", "not saved"); }
+    return ok;
+}
+
 // `own`: something of the frame itself, not of the owner. It would try that again and again, and each time costs erasures. So after three failures in a row it is refused, until a saving
 // for the owner has worked, or the chip restarts.
 static bool save(const record_t *r, bool own)
 {
     const three_copy_t before = s_three.now;
-    bool ok = false;
-    if (s_loaded && s_allowed && settings_usable(&r->settings) && !(own && s_failed > 2)) {
-        three_read(&s_three);                           // nothing is written next to something that is not what it was taken for
-        ok = unchanged(&before) && three_save(&s_three, (const uint8_t *)r);
-        s_failed = ok ? 0 : s_failed + 1;
-        if (!ok) { s_righted = false; ESP_LOGE("cfg", "not saved"); }
-    }
-    adopt();
-    return ok && s_loaded;
+    if (!s_loaded || !s_allowed || !settings_usable(&r->settings) || (own && s_failed > 2)) { adopt(); return false; }
+    three_read(&s_three);                               // nothing is written next to something that is not what it was taken for
+    return saved(unchanged(&before) && three_save(&s_three, (const uint8_t *)r));
 }
 
 bool settings_save(void)
@@ -174,10 +177,7 @@ bool settings_reset(void)
     if (!s_allowed) return false;
     r.photos = PHOTOS_IN_USE;                           // nobody knows any more, so there may have been a list
     three_read(&s_three);
-    const bool ok = three_start_over(&s_three, (const uint8_t *)&r, s_least);
-    s_failed = ok ? 0 : s_failed + 1;
-    adopt();
-    return ok && s_loaded;
+    return saved(three_start_over(&s_three, (const uint8_t *)&r, s_least));
 }
 
 bool settings_prove(void)
