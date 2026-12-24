@@ -20,6 +20,8 @@ The program on the frame is asked first: it has to hold still, and to say whethe
   --app FILE         another program than fw/prebuilt/ (bench builds)
   --vouched          nothing on the frame says any more which copy belongs to it, and you are sure that it is this one
   --untried-loader   go on although nobody has tried our software with the start program of this frame yet
+  --wait SECONDS     bench: hold the frame for so long before the end, as a page does that waits for its person; then it has to be in its loader still
+  --limit SECONDS    bench: how long a frame stays in its loader when nobody asks it anything (720); then it starts by itself
   --cut ADDR:PART    bench: hard reset while ADDR is written; then prints the start-up log. PART = 0..1 of the data (of a program: without its first
                      sector, which is written last), "erase" = in the first erase there, "start" = in that last write, which lets a program in
 "install" and "update" end when the program is written, checked and selected. That it works only the frame can say: tools/picpak.py info, or bootlog.
@@ -37,15 +39,15 @@ import { imageInfo, otaSectors, FLASH_LIMIT, SECTOR, SLOTS } from '../web/src/st
 import { md5 } from '../web/src/md5.js';
 for (const s of [process.stdout, process.stderr]) s.on('error', () => {});      // whoever read the output has gone: finish properly all the same
 const at = f => fileURLToPath(new URL(f, import.meta.url)), a = process.argv.slice(2), flag = (n, value) => { const i = a.indexOf('--' + n); return i < 0 ? undefined : a.splice(i, value ? 2 : 1)[value ? 1 : 0]; };
-const appFile = flag('app', true), cut = flag('cut', true), [stay, still, dead, vouched, loader] = ['stay', 'still', 'dead', 'vouched', 'untried-loader'].map(n => !!flag(n)), [cmd, ...args] = a, say = (...x) => console.log(...x), sleep = ms => new Promise(r => setTimeout(r, ms));
+const appFile = flag('app', true), cut = flag('cut', true), wait = Number(flag('wait', true) ?? 0), limit = Number(flag('limit', true) ?? 720), [stay, still, dead, vouched, loader] = ['stay', 'still', 'dead', 'vouched', 'untried-loader'].map(n => !!flag(n)), [cmd, ...args] = a, say = (...x) => console.log(...x), sleep = ms => new Promise(r => setTimeout(r, ms));
 const COMMANDS = { info: [0], read: [3], backup: [1], compare: [1], install: [1], update: [0, 1], 'restore-stock': [1], rescue: [1], 'clear-receipt': [0], bootlog: [0, 1], run: [0] };
-if (!COMMANDS[cmd]?.includes(args.length) || args.some(x => x.startsWith('--')) || dead !== (cmd === 'rescue')) { say(HELP); process.exit(2); }
+if (!COMMANDS[cmd]?.includes(args.length) || args.some(x => x.startsWith('--')) || dead !== (cmd === 'rescue') || !(wait >= 0) || !(limit >= 5 && limit <= 720)) { say(HELP); process.exit(2); }
 
 const manifest = JSON.parse(readFileSync(at('../fw/prebuilt/manifest.json'))), app = new Uint8Array(readFileSync(appFile || at('../fw/prebuilt/' + manifest.app.file)));
 if (!appFile && createHash('sha256').update(app).digest('hex') !== manifest.app.sha256) throw new Error('REFUSED: fw/prebuilt does not match its manifest');
 const padded = new Uint8Array(app.length + 4096).fill(0xFF); padded.set(app); const info = await imageInfo(padded);
 if (info?.project !== 'picpak_family') throw new Error('REFUSED: not a program of ours');
-const port = new BridgePort(), f = new Installer(port, { manifest: { ...manifest, version: info.version }, files: { [manifest.app.file]: app } }, t => process.env.VERBOSE && say('  ', t.trim())), t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1) + ' s';
+const port = new BridgePort(), f = new Installer(port, { manifest: { ...manifest, version: info.version }, files: { [manifest.app.file]: app } }, t => process.env.VERBOSE && say('  ', t.trim())), t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1) + ' s'; f.limit = limit;
 let shown = 0; const now_and_then = text => { if (Date.now() - shown > 10000) { shown = Date.now(); say('  ' + text); } }, progress = p => { if (p === 1) shown = 0; now_and_then(`${(100 * p).toFixed(0)} %  ${secs()}`); }, copy = () => (args[0] ? new Uint8Array(readFileSync(args[0])) : undefined);
 
 const listen = () => { let text = ''; port.tap = b => { text += b.toString('latin1'); }; return () => { port.tap = null; say('---- start-up log\n' + text.replace(/[^\x20-\x7e\n]/g, '').replace(/\n+/g, '\n').trim() + '\n----'); }; };
@@ -65,14 +67,14 @@ async function enter() {
 const records = async g => otaSectors(await g.records()).map(r => ({ state: null, ...r })), brief = r => r && { slot: r.slot, build: r.build, confirmed: r.confirmed, safe: r.safe, version: r.version };
 /** For the bench: into the loader at once, whatever the frame does, and it stays there. */
 async function seize() {
-  for (const end = Date.now() + 10000; ; await sleep(100)) try { const g = new Installer(port, f.pkg); await g.open({ expect: port.mac, still: true }); say('USB and loader reachable:', JSON.stringify({ records: await records(g) })); return await g.leave(); } catch (e) { if (Date.now() > end || e.code === 'wrong-frame') throw e; }
+  for (const end = Date.now() + 10000; ; await sleep(100)) try { const g = new Installer(port, f.pkg); g.limit = limit; await g.open({ expect: port.mac, still: true }); say('USB and loader reachable:', JSON.stringify({ records: await records(g) })); return await g.leave(); } catch (e) { if (Date.now() > end || e.code === 'wrong-frame') throw e; }
 }
 /** --cut: the next write that is meant is cut off by a hard reset. -> { hit(): has that happened, end(): prints the log of the start after it } */
 function scissors() {
   const [where, part] = cut.split(':'), timed = part === 'erase' || part === 'start', write = f.loader.writeFlash.bind(f.loader), there = Number(where), rest = !timed && SLOTS.includes(there); let hit = false, end;
   const meant = ({ address, data }) => (rest ? data.length > SECTOR && address === there + SECTOR : address === there && (part !== 'start' || (data.length === SECTOR && data[0] === 0xE9)));
   f.loader.writeFlash = o => (!meant(o.fileArray[0]) || hit ? write(o) : new Promise((yes, no) => {
-    const now = async () => { if (hit) return; hit = true; say(`  RESET while 0x${there.toString(16)} is written (${part}), ${secs()}`); end = listen(); await port.bridge.call('cut'); no(new Error('cut')); };
+    const now = async () => { if (hit) return; hit = true; f.waiting = false; say(`  RESET while 0x${there.toString(16)} is written (${part}), ${secs()}`); end = listen(); await port.bridge.call('cut'); no(new Error('cut')); };
     if (timed) setTimeout(now, 25); write({ ...o, reportProgress: (i, done, total) => { o.reportProgress?.(i, done, total); if (!timed && total && done / total >= Number(part)) now(); } }).then(yes, e => hit || no(e));
   }));
   return { hit: () => hit, end: () => end() };
@@ -100,6 +102,7 @@ try {
       if (!c?.hit()) throw e;
       await sleep(cmd === 'update' ? 2500 : 1500); c.end(); await f.leave(); await port.close().catch(() => {}); await seize(); port.bridge.stop(); process.exit(0);
     }
+    if (wait) { await sleep(1000 * wait); if (await f.readMac() !== f.mac) throw new Error('The frame is not there any more.'); say(`still in its loader after ${wait} s of waiting, ${secs()}`); }
     if (stay) await f.leave(); else await f.finish();
   }
 } catch (e) { say('FAILED:', e.message.replace(/[^.!?]$/, '$&.') + (f.mac && HERE[e.code] ? ` (Here: ${HERE[e.code]})` : ''), f.changed ? 'Something was written before that: do the same once more, or go back to the original software with your copy.' : 'Nothing was changed.'); failed = 1; if (process.env.VERBOSE) console.error(e); if (f.transport) await (stay ? f.leave() : f.finish()).catch(() => {}); }
