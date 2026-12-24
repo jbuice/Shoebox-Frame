@@ -186,7 +186,8 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "Your frame went back to its original software" | Shoebox did not report in time that all is well, so the frame took the reserve. Most often it was unplugged too early. Try once more, and leave it plugged in. |
 | "The frame went back to the Shoebox that it had" | The same after an update. The photos are still there. |
 | "Shoebox does not start properly on your frame" | It has happened twice. Leave the frame with its original software. Perhaps a later version of Shoebox suits it. |
-| "Please look at the frame: does it do anything?" | The frame does not say anything to the page. Press its button once, look at it for ten seconds, and tell the page what you have seen. |
+| "Please look at the frame: does it do anything?" | The frame does not say anything to the page, but perhaps it works. Press its button three times, look at its small light (it flashes only very briefly) and at its picture, and tell the page what you have seen. |
+| "The frame does not answer" | Take another cable, or another USB socket of this computer, and close the photo page. Then let the page look again. Nothing is taken off the frame before that. |
 | "The new Shoebox is still checking itself" | Leave the frame plugged in, wait a minute, then look again. |
 | "Shoebox has stopped several times" | Unplug the frame, wait half a minute, press its button once, plug it in again, and press the button once more. If that does not help, the page brings the original software back from your copy. |
 | "The frame is still waiting" | The page could not tell it to start. Plug it in once more, otherwise its battery runs down. |

@@ -64,7 +64,16 @@ T['nothing starts any more: the repair'] = async open => {
   const copy = stockImage(), f = dead(copy), w = await open([f], mine(copy)), s = await w.follow('dead'); has(s, /can be repaired/, 'what the person reads'); await w.follow('restored'); back(f, copy); await w.follow('bye');
 };
 T['Shoebox does not start any more, and the person says so'] = async open => {
-  const copy = stockImage(), f = withShoebox(copy, { fw: '1.4.0 dead', both: 'dead' }), w = await open([f], { ...mine(copy), fast: 6 }); await w.follow('restored', { other: OWNER }); check(w.order(['starts', 'no-start', 'need-copy', 'sure-back', 'restored']), w.path.join(', ')); back(f, copy);
+  const copy = stockImage(), f = withShoebox(copy, { fw: '1.4.0 dead', both: 'dead' }), w = await open([f], { ...mine(copy), fast: 6 }); await w.follow('restored', { other: OWNER }); check(w.order(['starts', 'trouble', 'starts', 'no-start', 'need-copy', 'sure-back', 'restored']), 'only after another try, with another cable: ' + w.path.join(', ')); back(f, copy);
+};
+/** Shoebox starts for the first time, and works, but this page does not hear it. */
+const UNHEARD = {
+  'the cable comes out too early': (w, f) => { const { app } = f; app.lose = () => true; setTimeout(() => { f.pull(); app.lose = () => false; }, 1500); }, 'the photo page in another window is quicker': w => { w.taken = true; setTimeout(() => { w.taken = false; }, 12000); },
+};
+for (const [what, happens] of Object.entries(UNHEARD)) T[`Shoebox works, but nobody hears it or notices its light: ${what}`] = async open => {
+  const w = await open([fresh()], { copy: stockImage(), fast: 6 }), f = w.frame, { boot } = f; let first = true; w.misses = true; f.boot = function () { boot.call(this); if (first && this.app) { first = false; happens(w, f); } };
+  const s = await w.follow('starts', { until: s => { check(f.app && !f.app.photos.length, 'it works, and has no photos: a press changes nothing on its screen'); return s; } }); has(s, /Press the round button three times.*small light.*flashes very briefly.*Without photos on the frame it stays/, 'the question'); has(await w.follow('trouble'), /does not answer.*Everything is written already.*another USB cable.*another USB socket/, 'nobody has seen anything');
+  await w.follow('ready'); check(w.runs().startsWith('shoebox') && !w.path.includes('no-start'), 'nothing was taken off the frame: ' + w.path.join(', '));
 };
 
 /** Somebody whose frame does nothing any more, also after charging it, and has a copy */

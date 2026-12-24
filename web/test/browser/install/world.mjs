@@ -98,6 +98,8 @@ export class World extends Person {
   async close() { for (const f of this.frames) { clearTimeout(f.timer); f.show = null; } await this.browser.close().catch(() => {}); this.leaves(); }
 
   // ---- the person ----
+  /** misses: does not notice that the light of the frame flashes */
+  misses = false;
   /** hand: the one that the person takes for the right frame */
   hand = 0; get frame() { return this.frames[this.hand]; }
   /** Looks at every step in the memory of a frame before it happens, and knows nothing of the rules of the page: never the start program or the table, never another frame than the one that this is about; once something
@@ -117,7 +119,9 @@ export class World extends Person {
   }
   /** With the hands and the eyes: what the screen says about cable, button and picture. */
   async hands(s) {
-    if (s.id === 'starts' && !this.frame.there) this.frame.press(); if (s.id === 'starts') { await sleep(400); if (this.frame.running) return false; await this.tries('No, nothing happens'); return true; } if (s.id === 'still') { while (this.frame.drawing) await sleep(100); return false; }
+    if (s.id === 'starts') {      // what can be seen from outside: the light flashes at every press if Shoebox works, but only briefly. The picture changes if there is another one
+      const f = this.frame; if (!f.there) f.press(); await sleep(400); if (f.app ? !this.misses || f.app.photos.length > 1 : f.running) return false; await this.tries('No, nothing at all'); return true;
+    } if (s.id === 'still') { while (this.frame.drawing) await sleep(100); return false; }
     return await this.moves(s) && !s.buttons.some(b => b.first);
   }
   /** -> has anything been done? */
@@ -125,7 +129,7 @@ export class World extends Person {
     const f = this.frame, t = title + ' ' + text, still = async () => { while (f.drawing) await sleep(100); }, alone = () => { for (const o of this.frames) if (o !== f && o.cable) o.pull(); };
     if (/Unplug (the others|this one|it, and plug in your frame)/.test(t)) { alone(); if (/plug in/.test(t)) f.plug(); return true; }
     if (/Unplug the frame, and wait half a minute/.test(t)) { f.pull(); f.press(); await sleep(200); await still(); f.plug(); f.press(); await sleep(200); return true; }
-    if (/Unplug the frame, plug it in again, press its button once/.test(t)) { f.pull(); f.plug(); f.press(); await sleep(200); return true; }
+    if (/Unplug the frame, plug it in again, press its button once|Unplug it\. Plug it in again with another/.test(t)) { f.pull(); f.plug(); f.press(); await sleep(200); return true; }
     if (/keep it pressed/.test(t)) { await still(); if (f.cable) f.pull(); await sleep(200); f.pressed = Date.now(); f.plug({ button: true }); await sleep(300); return true; }
     if (/Plug the frame into this computer/.test(t)) { if (!f.cable) f.plug(); await sleep(100); if (!f.there) f.press(); await sleep(300); return true; }
     if (/^Plug|plug the frame in again|Plug it in/i.test(t) && !f.cable && !['second', 'second-self'].includes(id)) { f.plug(); return true; }
