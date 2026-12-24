@@ -22,8 +22,9 @@ let here = null;          // what installer.js has found on it. Not valid any mo
 let working = false;      // something is being read or written: not the moment to leave
 /** What the person has decided, until it is done or given up. way: the screen that says how to connect the frame. again: the same for a frame that was there before, { title, what, safe }. mac: the frame.
  *  job: a method of installer.js. want: what has to run now that all of it is written ('original', or { slot, build }), until the frame has said so. copy: { image, sum, files, done }, read from this
- *  frame or chosen by the person. sure, read, loader, vouched, tried, still: what the person has said yes to. gift: a frame for somebody else. changed: something was written to the frame. wrong: why the
- *  last file was not the right one. times: how often has which trouble been there? stop: only let it start */
+ *  frame or chosen by the person. sure, read, loader, vouched, still: what the person has said yes to. nothing: the person has come because the frame does nothing; tried: and has seen so after this page
+ *  has started it. gift: a frame for somebody else. changed: something was written to the frame. wrong: why the last file was not the right one. times: how often has which trouble been there? stop: only
+ *  let it start */
 let task = null;
 const KEY = 'picpak.install.waiting';
 /** A frame that waits in its loader empties its battery, and goes on waiting when this page is closed. So the addresses of those that do are remembered for the next visit. */
@@ -39,7 +40,8 @@ const GONE = () => new Stop('gone', 'The frame was unplugged.'), JOBS = ['instal
 function show(id, fill = {}) {
   waiting = null; note('screen: ' + [id, fill.title].filter(Boolean).join(', ')); const s = $('#' + id);
   for (const e of s.querySelectorAll('[data-fill]')) { e.textContent = fill[e.dataset.fill] ?? ''; e.hidden = !e.textContent; }
-  for (const b of s.querySelectorAll('[data-say]')) if (JOBS.includes(b.dataset.say)) b.hidden = !!here && !here.actions.includes(b.dataset.say);
+  const can = job => !here || (here.actions.includes(job) && !(job === 'restore' && here.actions.includes('rescue')));
+  for (const b of s.querySelectorAll('[data-say]')) if (JOBS.includes(b.dataset.say)) b.hidden = !can(b.dataset.say);
   for (const x of $$('.screen')) x.hidden = x !== s; $('#leash').hidden = !frame || frame.gone || working;
   const h = s.querySelector('h2'); h.tabIndex = -1; h.focus(); scrollTo(0, 0); document.title = h.textContent;
 }
@@ -185,7 +187,7 @@ const vouch = async image => await ask('vouch', { whose: (await verifyCopy(image
   : 'The file is a complete copy of the original software of a frame, but it does not say of which one. Usually a note on the frame says that it is the right copy, but this note is damaged. So only you can know whether it is from this frame.' }) === 'go';
 /** The person's own copy, from where it was saved, and checked: all of it is there, it is from this frame, and it is the one that the frame itself names. */
 async function findCopy() {
-  const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = fileOf(here.receipt), broken = ['dead', 'silent', 'going-back', 'unknown'].includes(here.state);
+  const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = fileOf(here.receipt), broken = task.job === 'rescue' || ['going-back', 'unknown'].includes(here.state);
   while (!task.copy) {
     let f = await ask('need-copy', { title: task.wrong ? 'This is not the right file' : 'Show this page your copy of the original software', why: task.wrong || why, file });
     if (f === 'lost') f = await ask('no-copy', { why: hopeless, safe: broken ? '' : safe, start: begins() }); if (f === 'done') throw new Leave();
@@ -231,7 +233,8 @@ async function finished(info) {
   if (job === 'install') { await ask('installed', { has: info.fw }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
   const fine = info.store !== 'error' && info.settings_ok !== false, photos = !info.photos ? 'everything is in order' : info.photos === 1 ? 'its photo is there' : `its ${info.photos} photos are there`;
   await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'install' ? 'Your frame is ready' : 'Shoebox is up to date', good: `The frame has said so itself: Shoebox ${info.fw} is running${fine ? `, and ${photos}` : ''}.${gift ? ' Later updates need only the photo page.' : ''}`,
-    bad: fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.', keep: file ? `Keep your copy of the original software in two safe places. It is the file ${file}` : 'Keep your copy of the original software in two safe places.' });
+    bad: fine ? '' : 'But it cannot read its photos or its settings just now. The photo page says what helps.', keep: gift ? `Your copy of the original software belongs to this frame, and now it is the only one. So give it to the new owner, or keep it for them. It is the file ${file}. But it is private: the pictures that were on the frame before Shoebox are in it, and the password of your Wi-Fi if the frame knew it.`
+      : `Keep your copy of the original software in two safe places.${file ? ` It is the file ${file}` : ''}` });
 }
 
 /** Is version a newer than b? */
@@ -247,10 +250,10 @@ async function choose() {
 const nth = code => (task.times[code] = (task.times[code] || 0) + 1);
 /** Connect the frame, ask it where it stands, and do what the person wants of what is possible. Whatever goes wrong ends this with an error, and the next visit goes on from there. */
 async function visit() {
-  if (!frame) { step(0, task.job || (task.way === 'held' ? 'install' : '')); frame = await connect(); Object.assign(task, { mac: frame.mac, again: null }); }
+  if (!frame) { step(0, task.job || (task.way === 'held' && !task.nothing ? 'install' : '')); frame = await connect(); Object.assign(task, { mac: frame.mac, again: null }); }
   if (task.stop) throw new Leave();
-  if (!here) { if ($('#looking').hidden) show('looking'); here = await frame.situation({ tried: task.tried }); note(`found: ${here.state}, other half: ${here.other}, possible: ${here.actions.join(' ')}`); }
-  const { state, running } = here, { want } = task; if (state === 'shoebox') task.tried = false;
+  if (!here) { if ($('#looking').hidden) show('looking'); here = await frame.situation({ tried: task.tried || task.nothing }); note(`found: ${here.state}, other half: ${here.other}, possible: ${here.actions.join(' ')}`); }
+  const { state, running } = here, { want } = task; if (state === 'shoebox') task.tried = task.nothing = false;
   if (want) {      // it was written before, and only the word of the frame was missing
     const how = want === 'original' ? state === 'original' && 'ok' : running && became(running.info, want); if (how === 'ok') { const info = running?.info || null; if (!await letGo()) throw GONE(); return finished(info); }
     if (how) throw new Stop(how, ''); if (state !== 'silent') { Object.assign(task, { want: null, job: '', sure: false }); nth('back'); }
@@ -265,10 +268,12 @@ async function visit() {
 const SAFE = { install: 'Nothing is lost: the original software is still on the frame.', update: 'Nothing is lost: the Shoebox that was on the frame is still there, and so are your photos.',
   restore: 'Nothing is lost for good: everything is in your copy. But the frame may not work until this is finished.' };
 SAFE.rescue = SAFE.restore; const ODD = ['safe', 'safe-mode', 'unclear'], safe = code => (!task.changed ? 'Nothing was changed on your frame just now.' : ODD.includes(code) || code === 'trial' ? '' : task.want && code !== 'back' ? 'Everything is written already. Now the frame only has to start.' : SAFE[task.job] || '');
-const LOOK = 'Look again', DAMAGED = 'If you have done this, and the frame still says the same, something in its memory is damaged. Then bring the original software back with your copy. After that you can put Shoebox on the frame anew.';
+const LOOK = 'Look again', DAMAGED = 'If you have done this, and the frame still says the same, something in its memory is damaged. Then bring the original software back with your copy. After that you can put Shoebox on the frame anew.',
+  IF = 'If the frame works, leave it as it is. If it does nothing any more, even after a press of its button, this page can bring the original software back from your copy.';
 /** code: [what has happened, why, what helps, the button, what helps if that did not]. Where nothing is said here, installer.js or approach.js has said it. */
 const TROUBLE = {
-  silent: ['This page cannot go on with this frame', 'Its software is not the one from your copy any more: probably the original software has updated itself in the meantime. So this page cannot be sure of a way back, and changes nothing.', 'If the frame works, leave it as it is. If it does nothing any more, even after a press of its button, this page can bring the original software back from your copy.', 'Leave the frame as it is'],
+  silent: ['This page cannot go on with this frame', 'Its software is neither the one from your copy, nor a Shoebox that says that it works. So this page cannot be sure of a way back, and changes nothing.', IF, 'Leave the frame as it is'],
+  'not-now': ['The original software has updated itself', 'The frame has another version of it now than your copy. So nothing has to be brought back, and this page changes nothing.', IF, 'Leave the frame as it is'],
   'in-use': ['Another window or program is using the frame', 'Only one at a time can talk to it.', 'Close the photo page picpak.html, other windows with this page, and every other program that uses the frame. Then try again.'],
   cable: ['The connection to the frame is not good', 'Something got lost between the computer and the frame. Mostly that is the cable.', 'Try again. If it happens once more, take another cable, or another USB socket of this computer.'],
   busy: ['The frame is busy', '', 'Wait until its picture stands still, then try again. If that does not help, connect the frame on the photo page: it says what is wrong.'],
@@ -296,7 +301,7 @@ async function trouble(e, out = '', often = false) {
 /** After whatever has ended a visit. The next one begins where the frame is then. */
 async function recover(e) {
   if (e instanceof Leave) return leave(e); let { code } = e; const was = here?.state; here = null; note(`${code || e.name}: ${e.message}${e.cause ? ` (${e.cause.message})` : ''}`); task.changed ||= !!e.changed;
-  const odd = ODD.includes(code);
+  const odd = ODD.includes(code), rests = ['silent', 'not-now'].includes(code);
   if (frame && (odd || frame.gone || !frame.waiting || ['gone', 'trial', 'back'].includes(code))) await letGo();      // what comes next needs a frame that has started, or one that is plugged in again
   if (code === 'gone') { task.again = { title: 'The frame was unplugged', what: 'Or perhaps the computer went to sleep. Please plug the frame in again.', safe: safe() }; return; }
   if (code === 'vouch') { if (await vouch(task.copy.image)) task.vouched = true; else task.copy = null; return; }
@@ -305,9 +310,9 @@ async function recover(e) {
     e = Object.assign(new Stop(code, e.why, e.what), { changed: e.changed });
   }
   // What does not get better by trying needs another way out. In the end that one is recommended, unless the frame may not work before this is finished
-  const n = nth(odd ? 'odd' : code), [from, often] = { back: [1, 2], silent: [1, 9] }[code] || [2, 3], broken = odd || code === 'silent', out = n < from ? '' : broken ? 'It does not work: bring the original software back…' : 'Leave the frame as it is';
+  const n = nth(odd ? 'odd' : code), [from, often] = rests ? [1, 9] : code === 'back' ? [1, 2] : [2, 3], broken = odd || rests, out = n < from ? '' : broken ? 'It does not work: bring the original software back…' : 'Leave the frame as it is';
   const other = await trouble(e, out, n >= often && (broken || !(task.changed && SAFE[task.job] === SAFE.restore))); if (code === 'back') task.want = null;
-  if (other ? !broken : code === 'silent') throw new Leave(); if (other || code === 'old') Object.assign(task, { tried: true, job: 'rescue', sure: false, want: null, way: 'hold', again: null }); if (['restore', 'note'].includes(code)) Object.assign(task, { job: 'restore', sure: false });
+  if (other ? !broken : rests) throw new Leave(); if (other || code === 'old') Object.assign(task, { tried: true, job: 'rescue', sure: false, want: null, way: 'hold', again: null }); if (['restore', 'note'].includes(code)) Object.assign(task, { job: 'restore', sure: false });
 }
 /** The person wants to stop. The frame is told to start, and what is said in the end depends on what has been done to it. */
 async function leave({ quietly }) {
@@ -323,7 +328,12 @@ LEFT.rescue = LEFT.restore;
 
 async function main() {
   for (;;) {
-    task = { times: {} }; step(-1, ''); const say = left.get() && await ask('waits').catch(() => ''); if (say) task.again = { title: 'Plug the frame in', what: '' }; else { left.set(''); task.way = await ask('welcome'); }
+    task = { times: {} }; step(-1, '');
+    if (left.get() && await ask('waits').catch(() => '')) task.again = { title: 'Plug the frame in', what: '' };
+    else {
+      left.set(''); task.way = await ask('welcome');
+      if (task.way === 'nothing') { if (!await ask('nothing').catch(() => '')) continue; Object.assign(task, { way: 'held', nothing: true }); }
+    }
     for (let e; task;) try { if (e) { const last = e; e = null; await recover(last); } else await visit(); } catch (x) { e = x; }
   }
 }
