@@ -160,6 +160,12 @@ T['the second place does not take the file: the downloads are on the same comput
   await w.follow('sure'); check(!w.path.includes('check') && w.files().length === 1, 'nothing was put into the downloads: ' + w.path.join(', '));
 };
 T['the browser may not save anywhere: then by the downloads'] = async open => { const w = await open([fresh()]); w.disk.forbidden = true; await w.follow('sure'); check(w.order(['save', 'save', 'save-self', 'check', 'second-self', 'sure']), w.path.join(', ')); };
+T['the browser refuses to write the file, wherever it is to go: the downloads are the last way'] = async open => {
+  // Chrome looks at every file that a page has written, and can block it: then the end of the writing fails, also with an AbortError. That is not a window that somebody has closed
+  const copy = stockImage(), w = await open([fresh()], { copy, fast: 4 }), { stores } = w; w.stores = function (what, ...a) { return what === 'save' ? ['Write operation blocked by Safe Browsing.', 'AbortError'] : stores.call(this, what, ...a); }; await w.follow('save');
+  has(await w.follow('save', { fresh: true }), /could not be saved there.*choose another place/, 'the first time'); const s = await w.follow('save-self'); has(s, /not the first time, so here is another way.*into your folder Downloads/, 'the second time'); check(s.buttons.some(b => !b.first && b.text === 'Choose another place…'), 'and the first way stays open');
+  await w.follow('ready'); check(w.order(['save', 'save', 'save-self', 'check', 'second-self', 'ready']) && w.files().some(f => f.includes('/Downloads/')) && whole(w, copy) === 1, w.path.join(', '));
+};
 T['the only socket is needed for the stick: the frame is unplugged for the saving, and then the stick'] = async open => {
   const copy = stockImage(), w = await open([fresh()], { copy }), { moves } = w, [one, two] = [nameOf(A, copy), nameOf(A, copy).replace('.bin', '-second.bin')], stick = f => f.includes('/Stick/'), said = []; w.event = s => { if (s.id === 'work') said.push(s.title + ' ' + s.text); };
   await w.follow('second'); w.frame.pull(); await sleep(1500); check((await w.see()).id === 'second', 'the page goes on with the saving'); w.moves = s => { if (s.id === 'again') for (const f of w.files()) if (stick(f)) rmSync(f); return moves.call(w, s); };
