@@ -39,13 +39,16 @@ Then the copy of one frame cannot take the place of another one by accident. Whe
 **Where to keep it.** In two places that do not break together: on this computer, and on a USB stick or another computer. Leave its name as it is,
 because later the page asks for the file by its name.
 
-**Only the copy whose name the page shows counts.** Usually there is just one. But if you go back to the original software and put Shoebox on the frame again some day, the page makes a new copy, and from then on
-only the new one counts. So do not tidy up: keep every file whose name begins with `picpak-original`.
+**Keep every copy.** Usually there is just one. But if you go back to the original software and put Shoebox on the frame again some day, the page makes a new copy. From then on it asks for the new one, and shows you its name.
+For an update only that one counts. For going back an older copy of the same frame will do as well if the new one is gone: your frame is then as it was on the day of the older one. So do not tidy up: keep every file whose name
+begins with `picpak-original`.
 
 ## Step by step
 
 **1. Open `install.html`** with a double click. You see "Shoebox for your PICPAK frame". (Do you see "Please open this page in Chrome or Edge"? Then click on
 the file with the right mouse button, choose *Open with*, and then Chrome or Edge.)
+
+![Shoebox for your PICPAK frame](screenshots/install_01_welcome.png)
 
 **2. Click "Put Shoebox on my frame".**
 
@@ -67,19 +70,27 @@ your eyes. Wait until nothing moves any more, and click "The picture stands stil
 
 **6. "First, a copy of the original software".** Click "Read the frame". It takes about 4 minutes. Nothing on the frame is changed by it.
 
+![First, a copy of the original software](screenshots/install_06_why.png)
+
 **7. "Save the copy on this computer".** Click "Save the copy…", choose a folder that you will find again, and click *Save*. Does the computer ask whether to replace a file? Then click *No*, and choose
 another folder: it may be the copy of another frame. The page then opens the file again and compares all of it with what it has read. Only then does the copy count.
+
+![Save the copy on this computer](screenshots/install_08_save.png)
 
 **8. "Now a second copy, in another place".** Plug in the USB stick, click "Save the second copy…", and choose the stick. It gets a name of its own, with `-second` at the end.
 Has your computer only one USB socket? Then you may unplug the frame for this. Plug it in again within ten minutes: after that it starts by itself, and the page has to read it once more.
 Another computer is fine as well, or a cloud folder. But be careful with OneDrive: on many computers the folder *Documents* is in OneDrive already, and then both are the same place.
 
+![Now a second copy, in another place](screenshots/install_09_second.png)
+
 **9. "Install Shoebox now?"** This is the last question. Up to here your frame is as it was. Click "Install Shoebox", and leave everything plugged in.
 It takes two to three minutes. Then the frame starts, checks itself, and reports to the page.
 
-![Do not unplug the frame](screenshots/install_07_work.png)
+![Install Shoebox now?](screenshots/install_10_sure.png)
 
 **10. "Shoebox is on your frame".** This is not a guess: the frame has said so itself. Its screen flickers for about 20 seconds, and then it shows a greeting. Click "Go on".
+
+![Shoebox is on your frame](screenshots/install_11_installed.png)
 
 **11. "Is this frame for someone else?"** If you keep it, click "Skip this, I keep the frame". If not, look [here](#if-you-are-giving-the-frame-to-someone-else).
 
@@ -90,6 +101,8 @@ It takes two to three minutes. Then the frame starts, checks itself, and reports
 
 While the page reads or writes, it shows a yellow field: "Do not unplug the frame." Then leave the cable where it is, the window open, and the
 computer switched on, with its lid open. It never takes longer than a few minutes, and the page says how long it will still take.
+
+![Do not unplug the frame](screenshots/install_07_work.png)
 
 **And if it happens all the same?** Somebody trips over the cable, the computer goes to sleep, the power fails. Your frame does not break by that, and nothing is lost:
 
@@ -134,6 +147,8 @@ You need the copy that you saved before Shoebox came on the frame. **All photos 
 3. "Your frame has the Shoebox that this page brings" (or the page tells you about a newer one): click "Bring the original software back…".
 4. "Show this page your copy of the original software": click "Choose my copy…". The page checks that it is complete, and that it is the one from this frame.
 5. "Bring the original software back now?" Click "Bring the original software back". It takes about 4 minutes.
+
+   ![Bring the original software back now?](screenshots/install_18_sure_back.png)
 6. "The original software is back": the page has compared the whole memory of the frame with your copy. Unplug the frame, and press its button once. After some
    seconds the picture changes. Only you can see that, because the original software does not talk to the page.
 
@@ -155,6 +170,8 @@ first update. Then the page asks "Put Shoebox on the frame once more, without yo
 ## When something goes wrong
 
 The page says what has happened, whether anything is lost, and what to do next. Nearly always it is enough to follow the big button. Here is the same to look it up.
+
+![The frame went back to the Shoebox that it had](screenshots/install_51_trouble_back.png)
 
 **The page does not find the frame**
 
@@ -199,7 +216,8 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "This file is not there any more, or not complete" | Right before the page changes anything on the frame, it opens your copy once more. Something has happened to the file since it was saved. Save it once more: the page still has all of it. |
 | "This page cannot make a good copy of this frame" | Perhaps the original software is just updating itself. Let the frame start, leave it alone for some minutes, then try again. If it stays like this, Shoebox cannot be installed on this frame. |
 | "The frame has changed since the copy was made" | The original software has written something in the meantime. The page reads the frame once more, and you save the new copy. |
-| "This is not the right file" | The page says why, and how the right file is called. Only that one counts, not the copy of another frame, and not another copy of the same frame either. |
+| "This is not the right file" | The page says why, and how the right file is called. The copy of another frame never counts. |
+| "This is an older copy of your frame" | A newer copy was saved before Shoebox came on the frame the last time, and the page shows you its name. If you still have it, choose that one. If not, click "It is gone: use this older copy". Your frame will be as it was on the day when that copy was made. |
 | "Is this the copy from before Shoebox?" | The note on the frame that would say so is damaged, so only you can know. If you have several copies of this frame, take the newest one. If you are not sure that the file is from this frame, click "No, choose another file…". |
 | "This page cannot open …" | The file is only in your cloud. Open the cloud folder first, and let the file be downloaded. |
 | "Without your copy this page changes nothing" | You have said that you cannot find the file. The frame stays as it is. Look for the file, and come back. |

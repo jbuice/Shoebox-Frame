@@ -222,11 +222,15 @@ const WHY = {
 const nowhere = () => (here.other === 'original' || here.state === 'damaged-note' || here.actions.includes('install') ? 'The original software itself is still on your frame. But this page puts everything back as it was before Shoebox, and that is only in your copy.'
   : 'The original software is only in your copy. Nobody else has it, not even we.');
 WHY.rescue = WHY.restore;
-/** Nothing on the frame says any more which copy belongs to it. Then the person has to, and not every copy says from which frame it is. */
-const vouch = async image => await ask('vouch', { whose: (await verifyCopy(image)).mac ? 'The file is a complete copy of the original software of this very frame. Usually a note on the frame says that it is the right one, but this note is damaged.'
-  : 'The file is a complete copy of the original software of a frame, but it does not say of which one. Usually a note on the frame says that it is the right copy, but this note is damaged. So only you can know whether it is from this frame. If you have made copies of several frames and are not sure, do not use it: with the copy of another frame this one may never work properly again.' }) === 'go';
-/** The person's own copy, from where it was saved, and checked: all of it is there, it is from this frame, and it is the one that the frame itself names. -> false: it cannot be found, and the person has chosen what is possible
- *  without it. That is only offered for a frame that does nothing any more: on one that works, Shoebox needs a way back */
+/** The copy is from this very frame, but the note on it names a later one; or nothing on the frame says any more which copy belongs to it. Then the person has to, and not every copy says from which frame it is.
+ *  Nothing on the frame can say whether an older one is as it was when it was saved. Its name can: the sum is in it. */
+const vouch = async (image, named, name) => {
+  const { mac, sha256 } = await verifyCopy(image), [, sum] = name.match(/^picpak-original-[0-9A-F]{12}-([0-9a-f]{16})/i) || [];
+  return await (named ? ask('older-copy', { file: named, doubt: sum && !sha256.startsWith(sum.toLowerCase()) ? 'Careful: something in this file is not as its name says. Perhaps a part of it is damaged. If you have the same file in a second place, choose that one.' : '' }) : ask('vouch', { whose: mac ? 'The file is a complete copy of the original software of this very frame. Usually a note on the frame says that it is the right one, but this note is damaged.'
+  : 'The file is a complete copy of the original software of a frame, but it does not say of which one. Usually a note on the frame says that it is the right copy, but this note is damaged. So only you can know whether it is from this frame. If you have made copies of several frames and are not sure, do not use it: with the copy of another frame this one may never work properly again.' })) === 'go';
+};
+/** The person's own copy, from where it was saved, and checked: all of it is there, it is from this frame, and it is the one that the frame itself names. For going back an older one will do if that one is gone.
+ *  -> false: it cannot be found, and the person has chosen what is possible without it. That is only offered for a frame that does nothing any more: on one that works, Shoebox needs a way back */
 async function findCopy() {
   const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = begins(here.receipt?.sha256), broken = task.job === 'rescue' || ['going-back', 'unknown'].includes(here.state);
   while (!task.copy) {
@@ -234,9 +238,10 @@ async function findCopy() {
     if (f === 'lost') f = await ask(task.job === 'rescue' && can('repair') ? 'without' : 'no-copy', { why: hopeless || nowhere(), safe: broken ? '' : safe, start: begins() }); if (f === 'done') throw new Leave(); if (f === 'repair') return false;
     task.wrong = ''; if (f.size !== FLASH_LIMIT) { task.wrong = `“${f.name}” is not a copy of a frame, or a part of it is missing: it has the wrong size.`; continue; }
     let image; try { image = new Uint8Array(await f.arrayBuffer()); } catch (e) { note(e.message); task.wrong = `This page cannot open “${f.name}”. If it is in your cloud folder, open that folder first and let the file be downloaded. Then choose it again.`; continue; }
-    const check = p => (task.job === 'install' ? frame.matches(image, p) : frame.belongs(image, { vouched: task.vouched }));
-    let facts = await onFrame('Checking your copy…', 'Is all of it there, and is it from this frame?', 0, check).catch(e => { if (e.code !== 'vouch') throw e; return null; });
-    if (!facts) { if (!await vouch(image)) { task.wrong = 'Then please choose the other file.'; continue; } task.vouched = true; facts = await onFrame('Checking your copy…', 'Is all of it there, and is it from this frame?', 0, check); }
+    // What the person has said yes to was another file, perhaps
+    task.vouched = false; const check = p => (task.job === 'install' ? frame.matches(image, p) : frame.belongs(image, { vouched: task.vouched, back: ['restore', 'rescue'].includes(task.job) }));
+    let facts = await onFrame('Checking your copy…', 'Is all of it there, and is it from this frame?', 0, check).catch(e => { if (e.code !== 'vouch') throw e; return e; });
+    if (facts instanceof Stop) { if (!await vouch(image, facts.named, f.name)) { task.wrong = 'Then please choose the other file.'; continue; } task.vouched = true; facts = await onFrame('Checking your copy…', 'Is all of it there, and is it from this frame?', 0, check); }
     task.copy = { image, sum: facts.sha256, files: [f], done: true, fails: 0 };
   }
   return true;
@@ -372,7 +377,7 @@ async function recover(e) {
   const odd = ODD.includes(code);
   if (frame && (odd || frame.gone || !frame.waiting || ['gone', 'trial', 'back'].includes(code))) await letGo();      // what comes next needs a frame that has started, or one that is plugged in again
   if (code === 'gone') { task.again = { title: 'The frame was unplugged', what: 'Or perhaps the computer went to sleep. Please plug the frame in again.', safe: safe() }; return; }
-  if (code === 'vouch') { if (await vouch(task.copy.image)) task.vouched = true; else task.copy = null; return; }
+  if (code === 'vouch') { if (await vouch(task.copy.image, e.named, task.copy.files[0]?.name || '')) task.vouched = true; else task.copy = null; return; }
   if (code === 'copy') {
     code = e.first || (was === 'original' ? 'useless' : ''); if (code !== 'restore') task.copy = null; if (!code) { task.wrong = e.why; return; }
     e = Object.assign(new Stop(code, e.why, e.what), { changed: e.changed });
