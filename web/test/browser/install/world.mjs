@@ -111,10 +111,10 @@ export class World extends Person {
    *  the copy, and for its own settings and pictures, which only going back writes: that comes from the copy. Only the place of our list of photos may be made empty without it: what the original had there has been gone
    *  since that list came. */
   guard(f, copy) {
-    f.flash.watch = (what, at) => {
+    f.flash.watch = (what, at, remains) => {
       const bad = t => f.harm.push(`${t} (step ${f.flash.steps.length}, ${what} at 0x${at.toString(16)})`), ok = !!outcome(f.flash, f.mac).at(-1)?.works; if (at < 0x9000) bad('its start program or its table is written to'); if (f !== this.frames[0]) bad('written to a frame that nobody has chosen');
       if (f.worked && !ok) bad('nothing on it would start now'); f.worked ||= ok; const slot = SLOTS.find(o => at >= o && at < o + SLOT_SIZE), now = Date.now();
-      const b = f.flash.b.subarray(at, at + 4096), list = copy && what === 'erase' && at >= 0x350000 && at < 0x360000 && (b.every(x => x === 0xFF) || !b.equals(copy.subarray(at, at + 4096)));
+      const b = f.flash.b.subarray(at, at + 4096), empty = x => x.every(y => y === 0xFF), list = copy && at >= 0x350000 && at < 0x360000 && (what === 'erase' || empty(remains().at(-1))) && (empty(b) || !b.equals(copy.subarray(at, at + 4096)));
       if (copy && !list && now - (f.looked || 0) > 1000 && (at < 0x49000 || at >= 0x350000 || (f.flash.steps.length === 1 && f.flash.b.equals(copy)))) { f.looked = now; if (!this.saved(copy)) bad('it is written to, and there is no file with the original'); }
       if (copy && slot && what === 'erase' && f.flash.b.toString('latin1', slot + 80, slot + 86) === 'PicPak' && !this.saved(copy)) bad('the original goes, and there is no file with it');
     };
