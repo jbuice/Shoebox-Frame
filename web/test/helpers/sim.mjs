@@ -158,9 +158,11 @@ const ours = p => p.project === 'picpak_family', onTrial = (f, p) => ours(p) && 
 /** A version on trial: does it keep itself? Older ones ask nothing of the installer. 1.4 needs its note, and everything at least as new as that says. */
 export function keeps(f, p, mac = MAC) {
   if (p.version.includes(DEAD)) return false; if (release(p.version) < 1004) return true; const n = noteOf(f, p.slot, mac), now = settingsOf(f); if (!n) return false;
-  if (n.kind === 1) return now?.photos === 1 && now.gen >= n.gen;
-  return listOf(f) >= n.records && n.records > 0 && (n.witness === 255 ? now?.gen >= n.gen : crc32(sector(f, n.witness)) === n.sum && !sector(f, n.witness).every(v => v === 0xFF) && sector(f, n.witness).readUInt32LE(0) !== 0x54534150);
+  if (n.kind === 1) return now?.gen >= n.gen && (now.photos === 1 || listOf(f) > 0);
+  return listOf(f) >= n.records && n.records > 0 && (now?.gen >= n.gen || witnessed(f, n));
 }
+/** Nothing has been saved since the update from an older format: the sector with the old values is still what the note says. */
+const witnessed = (f, n) => n.witness !== 255 && crc32(sector(f, n.witness)) === n.sum && !sector(f, n.witness).every(v => v === 0xFF) && sector(f, n.witness).readUInt32LE(0) !== 0x54534150;
 const give_up = (f, p) => { const r = [0, 1].map(s => look(f, s)).find(r => r.slot === p.slot && r.sum); if (r) mark(f, r.s, 3); };
 /** The frame starts, and runs until something stays: like outcome(), but for good. What a program of ours does as soon as it is confirmed is done: its settings in its own format, its first list. -> the program, or null */
 export function run(flash, mac = MAC) {
@@ -170,7 +172,7 @@ export function run(flash, mac = MAC) {
     const trial = onTrial(f, p); if (trial && !keeps(f, p, mac)) { give_up(f, p); continue; }
     const n = trial && noteOf(f, p.slot, mac); p.confirm();
     if (release(p.version) >= 1004 && trial) {
-      const now = n.kind === 1 ? { gen: 1, photos: 1, settings: USUAL } : n.witness === 255 ? settingsOf(f) : { gen: 1, photos: 2, settings: n.settings }; if (now.photos === 1) { writeList(f, 1); now.photos = 2; now.gen++; }
+      const now = witnessed(f, n) ? { gen: 1, photos: 2, settings: n.settings } : settingsOf(f); if (now.photos === 1) { writeList(f, 1); now.photos = 2; now.gen++; }
       for (let i = 0; i < 3; i++) settingsRecord(now.gen, now.photos, now.settings).copy(f, CFG + i * S);
     } else if (trial && !listOf(f)) { writeList(f, 1); oldRecord(1, USUAL, p).copy(f, CFG); f.fill(0xFF, CFG + S, CFG + 3 * S); }
     return p;
