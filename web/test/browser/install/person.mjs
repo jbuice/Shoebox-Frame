@@ -18,12 +18,13 @@ const windows = () => {
     async createWritable() { const all = []; return { write: async b => { all.push(b); fail(await __disk('room', path)); }, close: async () => fail(await __disk('save', path, enc(await through(new Blob(all), new CompressionStream('gzip'))))), abort: async () => {} }; },
     async getFile() { const s = await __disk('open', path); if (typeof s !== 'string') fail(s); return new File([await through(new Blob([dec(s)]), new DecompressionStream('gzip'))], path.split('/').pop()); } });
   window.showSaveFilePicker = async ({ suggestedName }) => { clicked('a file picker'); const path = await __where(suggestedName); if (path === 'forbidden') throw new DOMException('The request is not allowed.', 'NotAllowedError'); if (!path) throw new DOMException('The user aborted a request.', 'AbortError'); return file(path); };
+  window.__shown = 0; new MutationObserver(all => { if (all.some(m => m.target.matches('.screen'))) window.__shown++; }).observe(document, { subtree: true, attributeFilter: ['hidden'] });
   window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { window.__asked = (window.__asked || 0) + 1; window.__locks++; let on = true; return { release: async () => { if (on) window.__locks--; on = false; } }; } } });
 };
-/** What can be seen on the page now. */
+/** What can be seen on the page now. n: how often a screen was put up so far, for the same one can come twice. */
 const look = () => {
   const s = [...document.querySelectorAll('.screen')].find(x => !x.hidden), seen = e => e.checkVisibility(); if (!s) return null;
-  return { id: s.id, title: s.querySelector('h2').textContent, text: s.innerText.replace(/\s+/g, ' '), focus: document.activeElement === s.querySelector('h2'), buttons: [...s.querySelectorAll('button, a.button')].filter(seen).map(b => ({ text: b.textContent.trim(), first: b.classList.contains('primary') })), leash: seen(document.querySelector('#leash')) };
+  return { n: window.__shown, id: s.id, title: s.querySelector('h2').textContent, text: s.innerText.replace(/\s+/g, ' '), focus: document.activeElement === s.querySelector('h2'), buttons: [...s.querySelectorAll('button, a.button')].filter(seen).map(b => ({ text: b.textContent.trim(), first: b.classList.contains('primary') })), leash: seen(document.querySelector('#leash')) };
 };
 
 export class Person {
@@ -32,7 +33,7 @@ export class Person {
   constructor() { for (const d of ['Documents', 'Downloads', 'Stick']) mkdirSync(join(this.dir, d)); }
   /** The browser's windows for one tab. plain: a browser without a window for saving. */
   async sits(page) {
-    this.page = page; await page.exposeFunction('__list', () => this.lists()); await page.exposeFunction('__where', name => (this.disk.forbidden ? 'forbidden' : this.saves(name))); await page.exposeFunction('__disk', (...a) => this.stores(...a)); await page.exposeFunction('__taken', what => !!(what ? this.mute : this.taken));
+    this.page = page; await page.exposeFunction('__list', () => this.lists()); await page.exposeFunction('__where', name => this.chooses(name)); await page.exposeFunction('__disk', (...a) => this.stores(...a)); await page.exposeFunction('__taken', what => !!(what ? this.mute : this.taken));
     await page.addInitScript(windows); if (this.plain) await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
     page.on('filechooser', c => this.opens(c)); page.on('download', d => d.saveAs(join(this.dir, 'Downloads', d.suggestedFilename())).catch(() => {})); page.on('dialog', d => { this.dialogs++; (this.stays ? d.dismiss() : d.accept()).catch(() => {}); });
   }
@@ -49,10 +50,12 @@ export class Person {
     if (what === 'save') { const b = gunzipSync(Buffer.from(data, 'base64')); if (disk.bad) b[b.length >> 1] ^= 1; writeFileSync(path, disk.short ? b.subarray(0, b.length >> 1) : b); return null; }
     if (disk.pulled || !existsSync(path)) return ['A requested file or directory could not be found at the time an operation was processed.', 'NotFoundError']; return gzipSync(readFileSync(path), { level: 1 }).toString('base64');
   }
-  /** The window for saving. The first copy goes to the documents, the second one to the stick. */
+  /** As in Chrome: a file that is chosen as the place for saving is there from this moment on, and empty, whatever was in it before. The page hears of it only after that. */
+  async chooses(name) { const path = this.disk.forbidden ? 'forbidden' : await this.saves(name); if (path && path !== 'forbidden') writeFileSync(path, ''); return path; }
+  /** The window for saving. The first copy goes to the documents, the second one to the stick. -> null: closed without a choice; 'forbidden': no file can be made there */
   async saves(name) { this.path.push('(where to save)'); return join(this.dir, (await this.see())?.id === 'second' ? 'Stick' : 'Documents', name); }
   /** The copy with the name that the page has said, wherever it is. */
-  finds(text) { const [name] = text.match(/picpak-original-[0-9A-F]{12}(-[0-9a-f]{16}\.bin)?/) || []; return name && this.files().find(f => basename(f).startsWith(name)); }
+  finds(text) { const [name] = text.match(/picpak-original-[0-9A-F]{12}(-[0-9a-f]{16})?/) || []; return name && this.files().find(f => basename(f).startsWith(name)); }
   async opens(chooser) { this.path.push('(which file)'); const f = this.picks.length ? this.picks.shift() : this.finds((await this.see()).text); if (f) await chooser.setFiles(f).catch(() => {}); }
   /** The next file that is chosen cannot be read, for example because it is only in the cloud. */
   unreadable() { return this.page.evaluate(() => { const { arrayBuffer } = Blob.prototype; Blob.prototype.arrayBuffer = async function () { Blob.prototype.arrayBuffer = arrayBuffer; throw new DOMException('The requested file could not be read.', 'NotReadableError'); }; }); }
@@ -79,7 +82,7 @@ export class Person {
   /** Look at the screen, and do the one thing that it asks for. other: { screen: what to click instead of the recommended button, or a function }. there(s): this is the one to stop at. -> what was on the screen
    *  event(s): something happens as soon as a new screen is seen. -> true: then nothing else is done on it */
   async does(other = {}, there = () => false) {
-    const s = await this.see(); if (!s) { await sleep(100); return null; } const now = [s.title, s.text, s.buttons.map(b => b.text)].join('|');
+    const s = await this.see(); if (!s) { await sleep(100); return null; } const now = [s.n, s.title, s.text, s.buttons.map(b => b.text)].join('|');
     if (now !== this.last) { this.last = now; this.since = Date.now(); this.acted = false; this.path.push(s.id); this.words.push(s.title); if (process.env.VERBOSE) log('     sees', s.id, '-', s.title); await this.checks(s); if (await this.event?.(s)) return s; }
     if (there(s)) return s;
     if (['looking', 'work', 'pick'].includes(s.id)) { await sleep(80); return s; }

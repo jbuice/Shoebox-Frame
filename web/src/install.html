@@ -203,7 +203,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="begun" class="screen" hidden>
   <h2>Shoebox was begun on this frame, but not finished</h2>
   <p class="good">Nothing is lost: the original software is still on the frame.</p>
-  <p>To go on, this page needs the copy that you saved before: the file <span class="file" data-fill="file"></span></p>
+  <p>To go on, this page needs the copy that you saved before. The name of the file begins with <span class="file" data-fill="file"></span></p>
   <div class="go"><button data-say="install" class="primary big">Go on where it stopped</button></div>
   <div class="other"><button data-say="restore">Undo what was begun…</button><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
 </section>
@@ -287,7 +287,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="going-back" class="screen" hidden>
   <h2>Your frame was on its way back to the original software</h2>
   <p class="good">Nothing is lost for good: everything is in your copy.</p>
-  <p>That was begun, but it is not finished. To go on, this page needs your copy again: the file <span class="file" data-fill="file"></span></p>
+  <p>That was begun, but it is not finished. To go on, this page needs your copy again. The name of the file begins with <span class="file" data-fill="file"></span></p>
   <div class="go"><button data-say="restore" class="primary big">Go on where it stopped</button><button data-say="rescue" class="primary big">Go on where it stopped</button></div>
 </section>
 
@@ -313,7 +313,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
     <li><b>It is the only way back.</b> Without it nobody can ever bring the original software back to this frame, not even we.</li>
     <li><b>It belongs to this one frame.</b> If you have several frames, each of them needs its own file.</li>
     <li><b>It is private.</b> It holds what was on the frame: its pictures, its settings, and the password of your Wi-Fi if the frame knew it.</li>
-    <li><b>It belongs in two places:</b> on this computer, and on a USB stick or in your cloud folder. The next steps help you with that.</li>
+    <li><b>It belongs in two places:</b> on this computer, and on a USB stick or another computer. The next steps help you with that.</li>
   </ul>
   <div class="go"><button data-say="read" class="primary big">Read the frame</button><span class="hint">takes about 3 minutes</span></div>
 </section>
@@ -321,9 +321,17 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="save" class="screen" hidden>
   <h2>Save the copy on this computer</h2>
   <p class="notice bad" role="alert" data-fill="note"></p>
-  <p>Everything on the frame has been read. Now click the button, choose a folder that you will find again, for example <b>Documents</b>, and click <b>Save</b> there.</p>
+  <p><span data-fill="read"></span> Now click the button, choose a folder that you will find again, for example <b>Documents</b>, and click <b>Save</b> there.</p>
   <p>Please leave the name of the file as it is.</p>
   <div class="go"><button data-say="save" class="primary big">Save the copy…</button></div>
+</section>
+
+<section id="save-self" class="screen" hidden>
+  <h2>Save the copy on this computer</h2>
+  <p class="notice bad" role="alert" data-fill="note"></p>
+  <p><span data-fill="read"></span> Now click the button. Your browser puts the file into your folder <b>Downloads</b>.</p>
+  <div class="go"><button data-say="save" class="primary big">Save the copy in Downloads</button></div>
+  <div class="other"><button data-say="place" data-fill="place"></button></div>
 </section>
 
 <section id="check" class="screen" hidden>
@@ -332,14 +340,14 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p>Your browser has put the copy into your folder <b>Downloads</b>. Its name is <span class="file" data-fill="file"></span></p>
   <p>This page has to open it once, to be sure that all of it has been saved.</p>
   <div class="go"><button data-say="choose" class="primary big">Choose this file…</button></div>
-  <div class="other">Is it not there? <button data-say="save">Save it again</button></div>
+  <div class="other">Is it not there? <button data-say="save">Save it again</button> <button data-say="place" data-fill="place"></button></div>
 </section>
 
 <section id="second" class="screen" hidden>
   <h2>Now a second copy, in another place</h2>
   <p class="notice bad" role="alert" data-fill="note"></p>
   <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
-  <p>But computers break. So plug in a <b>USB stick</b>, or choose a folder of your cloud (OneDrive, Google Drive, Dropbox), and save the file there, too.</p>
+  <p>But computers break. So plug in a <b>USB stick</b>, and save the file there, too. Another computer in your home is fine as well, or a folder of your cloud (Google Drive, Dropbox, OneDrive), if it is not the one where the first copy is.</p>
   <p class="hint">Does your computer have only one USB socket? Then you may unplug the frame for this. Plug it in again afterwards.</p>
   <div class="go"><button data-say="save" class="primary big">Save the second copy…</button></div>
   <div class="other"><button data-say="done">I have put it in a second place myself</button></div>
@@ -347,20 +355,22 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="second-self" class="screen" hidden>
   <h2>Now a second copy, in another place</h2>
+  <p class="notice bad" role="alert" data-fill="note"></p>
   <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
   <p>But computers break. So please copy the file to a second place yourself:</p>
   <ol>
     <li>Plug in a <b>USB stick</b>.</li>
-    <li>Open your folder <b>Downloads</b>, and click with the <b>right</b> mouse button on <span class="file" data-fill="file"></span></li>
-    <li>Choose <b>Send to</b>, and then the USB stick.</li>
+    <li>Open <span data-fill="where"></span>, and click with the <b>right</b> mouse button on <span class="file" data-fill="file"></span></li>
+    <li>Choose <b>Send to</b> (in Windows 11 it is under <b>Show more options</b>), and then the USB stick.</li>
   </ol>
   <div class="go"><button data-say="done" class="primary big">I have done that</button></div>
+  <div class="other"><button data-say="place" data-fill="place"></button></div>
 </section>
 
 <section id="need-copy" class="screen" hidden>
   <h2 data-fill="title"></h2>
   <p data-fill="why"></p>
-  <p>The right file is called <span class="file" data-fill="file"></span></p>
+  <p>The name of the right file begins with <span class="file" data-fill="file"></span></p>
   <p class="hint">Look where you saved it: on this computer, on a USB stick, in your cloud folder.</p>
   <div class="go"><button data-say="choose" class="primary big">Choose my copy…</button></div>
   <div class="other"><button data-say="lost">I cannot find that file</button></div>

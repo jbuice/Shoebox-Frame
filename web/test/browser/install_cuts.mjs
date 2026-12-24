@@ -3,10 +3,9 @@
 // by chance. Afterwards a new page leads the person only by its recommended buttons, and in the end the frame has to work: install_cuts.mjs [name...]     RUNS=300 FROM=1000: that many other lives
 // What must be true at every single moment is watched in install/world.mjs: guard(), checks().
 import { check, log } from './common.mjs';
-import { A, begun, fresh, nameOf, run, stockImage, withShoebox } from './install/world.mjs';
+import { A, dead, fresh, nameOf, run, stockImage, withShoebox } from './install/world.mjs';
 
-const sleep = ms => new Promise(r => setTimeout(r, ms)), END = ['ready', 'restored', 'bye'], OWNER = { welcome: 'Update it' }, BLANK = Buffer.alloc(4096, 0xFF);
-const dead = copy => { const f = begun(copy); for (const o of [0x50000, 0x1D0000]) BLANK.copy(f.flash.b, o); f.boot(); return f; };
+const sleep = ms => new Promise(r => setTimeout(r, ms)), END = ['ready', 'restored', 'bye'], OWNER = { welcome: 'Update it' };
 /** job: [the frame, what the person clicks at first, the screen at the end] */
 const JOBS = {
   install: [() => fresh(), {}, 'ready'], update: [copy => withShoebox(copy, { fw: '1.3.0' }), OWNER, 'ready'], again: [copy => withShoebox(copy), { ...OWNER, newest: 'Install Shoebox again' }, 'ready'],

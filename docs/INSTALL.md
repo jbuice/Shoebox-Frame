@@ -20,7 +20,7 @@ That file is the only way back to the original software. Nobody else has it, and
 | **A computer** | with Windows 10 or later, and Google Chrome or Microsoft Edge (Edge is on every Windows computer). It does not work with Firefox or Safari, and not on a phone or a tablet. |
 | **Your frame, charged** | If nobody has used it for a while, charge it for two hours first. |
 | **A USB cable that carries data** | Many cables can only charge. In step 4 you see whether yours is right. |
-| **A second place for the copy** | A USB stick, or a folder in your cloud (OneDrive, Google Drive, Dropbox). |
+| **A second place for the copy** | A USB stick. Or another computer, or a folder in your cloud. |
 | **Half an hour** | The page itself works for about five minutes. The rest is reading, plugging and saving. |
 | **Two files** | [install.html](../../../releases/latest/download/install.html) and [picpak.html](../../../releases/latest/download/picpak.html), from the [latest release](../../../releases/latest). Put both into the same folder, for example *Documents*. Nothing is installed on your computer. |
 
@@ -35,7 +35,7 @@ software, its settings and its pictures.
 
 **It is private.** The pictures that were on the frame are in it, and the password of your Wi-Fi if the frame knew it. Do not send it to anybody, and do not put it on the internet.
 
-**Where to keep it.** In two places that do not break together: on this computer, and on a USB stick or in your cloud folder. Leave its name as it is,
+**Where to keep it.** In two places that do not break together: on this computer, and on a USB stick or another computer. Leave its name as it is,
 because later the page asks for the file by its name. Only the copy from before the first installation counts. A later one is of no use.
 
 ## Step by step
@@ -66,7 +66,8 @@ your eyes. Wait until nothing moves any more, and click "The picture stands stil
 **7. "Save the copy on this computer".** Click "Save the copy…", choose a folder that you will find again, and click *Save*. The page then opens
 the file again and compares all of it with what it has read. Only then does the copy count.
 
-**8. "Now a second copy, in another place".** Plug in the USB stick, click "Save the second copy…", and choose the stick, or your cloud folder.
+**8. "Now a second copy, in another place".** Plug in the USB stick, click "Save the second copy…", and choose the stick. It gets a name of its own, with `-second` at the end.
+Another computer is fine as well, or a cloud folder. But be careful with OneDrive: on many computers the folder *Documents* is in OneDrive already, and then both are the same place.
 
 **9. "Install Shoebox now?"** This is the last question. Up to here your frame is as it was. Click "Install Shoebox", and leave everything plugged in.
 It takes about one minute. Then the frame starts, checks itself, and reports to the page.
@@ -166,7 +167,9 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | What you see | What to do |
 |---|---|
 | "Nothing was saved" | The window for saving was closed. Click the button again, and choose a place. |
-| "The copy could not be saved there completely" | There is not enough room, or the USB stick came out. Choose another place. |
+| "The copy could not be saved there" | There is not enough room, or the USB stick came out or is protected against writing. Choose another place. If that does not work either, the page shows you another way. |
+| "That is the file that you had already" | The second copy went to the place of the first one. The page has saved the first one there once more, and it is complete. Now choose another place for the second one. |
+| "This file is not there any more, or not complete" | Right before the page changes anything on the frame, it opens your copy once more. Something has happened to the file since it was saved. Save it once more: the page still has all of it. |
 | "This page cannot make a good copy of this frame" | Perhaps the original software is just updating itself. Let the frame start, leave it alone for some minutes, then try again. If it stays like this, Shoebox cannot be installed on this frame. |
 | "The frame has changed since the copy was made" | The original software has written something in the meantime. The page reads the frame once more, and you save the new copy. |
 | "This is not the right file" | The page says why, and how the right file is called. The copy of another frame does not help, and neither does a later one. |
