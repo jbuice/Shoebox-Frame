@@ -2,7 +2,8 @@
 // What only the installer may do: save the original software of a frame and check the copy, put our software next to the original for the first time, replace the original with an update, go back, and
 // rescue a frame that does not start any more. The photo page does not contain this file (docs/DESIGN.md, section 7). Why all this is safe: the rules at the top of flasher.js, and besides:
 //  * the original program counts as proven when it is on the frame byte for byte as in the owner's checked copy. It worked before the installation, and the copy was made from it;
-//  * a first installation begins only when all 16 MiB on the frame equal that copy. The receipt written then, before anything else, names the copy for good, and from then on no other one is accepted;
+//  * a first installation begins only when all 16 MiB on the frame equal that copy. The receipt written then, before anything else, names the copy for good. From then on only that one can
+//    replace the original with an update. For going back another complete copy of this very frame will do too, if a person agrees: the file that the receipt names may be lost;
 //  * the original program on the frame is never erased before the owner's file has been checked again;
 //  * a job that was cut off anywhere can be repeated, or the way back begun; situation() says which, and it never takes a start record for a proof.
 //
@@ -156,10 +157,15 @@ export class Installer extends Flasher {
 
   /** Is this the copy of the original software of this very frame? Replacing the original with an update, going back and the rescue begin with this, and the page can ask it before a person decides. -> { mac, sha256, version }
    *  The receipt names the copy. Without one the copy has to name this frame, and the original on the frame has to be the same as in it. If it does not name any, all of the memory has to be the same: many frames have the same
-   *  original program. vouched: a person says that it is the right one, although nothing of this does. */
-  belongs(image, { vouched = false } = {}) { return this._job(() => this._belongs(image, vouched)); }
-  async _belongs(image, vouched) {
-    const copy = await verifyCopy(image, this.mac); await this.find(async () => { await this.paper(); return this.receipt; }); if (this.receipt) this.names(copy);
+   *  original program. vouched: a person says that it is the right one, although nothing of this does.
+   *  back: it is only for going back or for the rescue. Then a copy of this very frame will do that the receipt does not name, one from before the last installation: it has to name this frame itself, and a person has to agree.
+   *  Otherwise somebody who has lost the named file could not go back with a good one in his hand. The error is 'vouch' then, too, and `named` is the file that the receipt names. */
+  belongs(image, { vouched = false, back = false } = {}) { return this._job(() => this._belongs(image, vouched, back)); }
+  async _belongs(image, vouched, back) {
+    const copy = await verifyCopy(image, this.mac); await this.find(async () => { await this.paper(); return this.receipt; }); const { receipt } = this;
+    if (receipt && back && receipt.mac === this.mac && copy.mac === this.mac && receipt.sha256 !== copy.sha256) {
+      if (!vouched) throw new Stop('vouch', `This is a complete copy of this very frame, but not the one that was saved last: the note on the frame names ${copyName(receipt)}.`, 'Choose that one if you have it. If it is gone, this one will do for going back: the frame will be as on the day when this copy was made.', { named: copyName(receipt) });
+    } else if (receipt) this.names(copy);
     else if (!vouched && !await (copy.mac ? this.same(image, copy)(copy.slot, SLOT_SIZE) : this.equals(image, [RECEIPT])))
       throw new Stop('vouch', `No note on the frame says any more which copy belongs to it, and ${copy.mac ? 'its original software is not the same as in this one' : 'this copy does not say itself which frame it was made from'}.`, 'Go on only if you are sure that this copy was made from this very frame before Shoebox was installed on it.');
     await this.sameStart(image); return { ...copy, mac: this.mac };
@@ -227,8 +233,8 @@ export class Installer extends Flasher {
 
   // ---- going back ----
 
-  /** Everything back to the saved copy, byte for byte. A program that is proven starts at every moment: ours, if it has just said that it works, or the original, wherever it is on the frame byte for byte.
-   *  vouched: see belongs() */
+  /** Everything back to the saved copy, byte for byte. A program that is proven starts at every moment: ours, if it has just said that it works, or the original, wherever it is on the frame byte for byte. If a way back was begun with
+   *  another copy, that one's original does until then. vouched: see belongs() */
   restore(image, progress = () => {}, { vouched = false } = {}) { return this._job(() => this._back(image, progress, vouched, false)); }
   /** The same for a frame on which nothing is proven: it does not start any more, or what starts does nothing, also if that is the original. dead: a person has seen that. It cannot lose anything by it, and it can be repeated until it is
    *  through: the loader in the chip cannot be changed. What may still work is kept until the original can start: a program of ours that has said anything at all. If none has, the original goes first where no
@@ -236,13 +242,20 @@ export class Installer extends Flasher {
   rescue(image, progress = () => {}, { dead = false, vouched = false } = {}) { return this._job(() => { if (dead !== true) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT); return this._back(image, progress, vouched, true); }); }
 
   async _back(image, progress, vouched, dead) {
-    const untouched = !dead && (await this._look()).state === 'original', copy = await this._belongs(image, vouched || untouched), home = copy.slot, same = this.same(image, copy), part = (o, n) => image.subarray(o, o + n), app = part(SLOTS[home], SLOT_SIZE), there = await same(home) ? home : await same(1 - home) ? 1 - home : undefined;
+    const untouched = !dead && (await this._look()).state === 'original', copy = await this._belongs(image, vouched || untouched, true), home = copy.slot, same = this.same(image, copy), part = (o, n) => image.subarray(o, o + n), app = part(SLOTS[home], SLOT_SIZE), there = await same(home) ? home : await same(1 - home) ? 1 - home : undefined;
     if (untouched) { if (await this.equals(image)) return progress(1, 'check'); if (!vouched) throw new Stop('not-now', 'This frame has its original software already, and it has changed since this copy was made.', 'Nothing has to be taken back.'); }
     const r = this.running; let now, keep; if (r) try { now = await this.proven(); keep = now.slot; } catch (e) { if (there === undefined && !dead) throw e; }
     if ((keep ??= there) === undefined) {
-      const alive = (await this.starts())?.slot; if (!dead && this.whole[alive]?.project === STOCK_PROJECT) throw new Stop('not-now', 'This frame runs another version of its original software than the one in this copy: it has updated itself since.', `Nothing has to be taken back. If you want to install Shoebox again: ${ASK.toLowerCase()}`);
-      if (!dead) throw new Stop('silent', 'Nobody can say whether the program on this frame works: it has not said so itself.', WAIT);
-      let first = alive ?? home; for (const slot of [1 - home, home]) if (!await this.find(() => this.program(slot))) first = slot; keep = await this.fits() ? r.slot : 1 - first;
+      const alive = (await this.starts())?.slot;
+      if (!dead && this.whole[alive]?.project === STOCK_PROJECT) {
+        // Another version of the original runs. Either it has updated itself, and nothing has to be taken back. Or a way back was begun, perhaps with another copy: our settings go last, and they are still there. Then that one stays
+        // until the one of this copy can start
+        if (!lived(await this.read(CFG, CFG_SIZE))) throw new Stop('not-now', 'This frame runs another version of its original software than the one in this copy: it has updated itself since.', `Nothing has to be taken back. If you want to install Shoebox again: ${ASK.toLowerCase()}`);
+        keep = alive;
+      } else {
+        if (!dead) throw new Stop('silent', 'Nobody can say whether the program on this frame works: it has not said so itself.', WAIT);
+        let first = alive ?? home; for (const slot of [1 - home, home]) if (!await this.find(() => this.program(slot))) first = slot; keep = await this.fits() ? r.slot : 1 - first;
+      }
     }
     const rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]], total = FLASH_LIMIT - NVS + SLOT_SIZE; let done = 0;
     const shown = n => p => progress(0.88 * Math.min(1, (done + p * n) / total), 'write'), put = async (o, data) => { await this.write(o, data, shown(data.length)); done += data.length; };

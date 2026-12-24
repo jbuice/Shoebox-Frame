@@ -395,7 +395,9 @@ async function changed(c, what, act, { now = 'The page shows how it is now.', se
     if (frame.client === c) doubt(); if (self) { tellSelf(asked); return false; } console.warn(asked); const done = `The frame has confirmed ${what}.`;
     notice(done, false, offline(asked) ? { link: plain(asked), of: mac, then: `${done} The page shows how it is now.`, what } : { what }); return false;
   }
-  const why = error.why ?? (error instanceof NoAnswer ? 'It did not answer for a moment.' : !(error instanceof FrameRefused) ? '' : { [S.FLASH]: 'It had a problem with its memory.', [S.STATE]: 'It was busy: please try again in a few seconds.', [S.STORE]: '', [S.SAFE_MODE]: '' }[error.status] ?? `It says: ${error.message}.`), then = [not, why, now].filter(Boolean).join(' ');
+  const why = error.why ?? (error instanceof NoAnswer ? 'It did not answer for a moment.' : !(error instanceof FrameRefused) ? '' : { [S.FLASH]: 'It had a problem with its memory.', [S.STATE]: 'It was busy: please try again in a few seconds.', [S.STORE]: '', [S.SAFE_MODE]: '' }[error.status] ?? `It says: ${error.message}.`);
+  // Where its settings lie one place may have stopped working. Then the frame keeps the ones it has, and takes no others until it has slept and woken up four times, which is about three hours
+  const again = error.status === S.FLASH && 'If this happens again, unplug the frame, leave it alone until tomorrow, and try once more.', then = [not, why, now, again].filter(Boolean).join(' ');
   if (asked) notice(not, true, { link: plain(asked), of: mac, then, what }); else notice(then, true, { what }); return false;
 }
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. The same one: whether what was sent is still there, only it can say. */
@@ -449,12 +451,16 @@ function letGo() { if (frame.client && !sending && !flashing) drop(); }
 let failure = null;       // why the last attempt to connect did not work
 let clicks = 0;           // that want a frame. Before the list is opened the page may try for some seconds by itself; if there was another click meanwhile, only the last one opens it
 let arrived = null;       // a frame has been connected by itself: nobody has to choose one in the open window any more
-/** Ask for the frame in the browser's own list. Must follow a click. -> the port; true: a frame was connected by itself meanwhile; null: given up. The browser's list may still be open when the window has gone: what is chosen there then, or not, is of no interest any more. */
+/** Ask for the frame in the browser's own list. Must follow a click. -> the port; true: a frame was connected by itself meanwhile; null: given up. While the browser's list is open somebody is choosing there: the window stays, and what is chosen counts. */
 async function choosePort(more = '') {
   const d = $('#help'); if (d.open) return null; $('#help-more').textContent = more; d.returnValue = '';
   return new Promise((res, rej) => {
-    let port = null, open = true; const close = p => { if (open) { open = false; port = p; d.close(); } }; d.onclose = () => { open = false; arrived = null; res(port); }; $('#help-cancel').onclick = () => close(null); arrived = () => close(true);
-    $('#help-go').onclick = async () => { try { close(await serial.requestPort({ filters: USB_FILTER })); } catch (e) { if (!open) return; if (e.name === 'NotFoundError') $('#help-more').textContent = 'Nothing chosen. If the list was empty, press the button on the frame once and try again. Some USB cables only charge: try another one.'; else { rej(e); close(null); } } };
+    let port = null, open = true, lists = 0; const close = p => { if (open) { open = false; port = p; d.close(); } }; d.onclose = () => { open = false; arrived = null; res(port); }; $('#help-cancel').onclick = () => close(null); arrived = () => { if (!lists) close(true); };
+    $('#help-go').onclick = async () => {
+      lists++; try { close(await serial.requestPort({ filters: USB_FILTER })); } catch (e) {
+        lists--; if (!open) return; if (e.name !== 'NotFoundError') { rej(e); close(null); } else if (frame.client) close(true); else $('#help-more').textContent = 'Nothing chosen. If the list was empty, press the button on the frame once and try again. Some USB cables only charge: try another one.';
+      }
+    };
     d.showModal();
   });
 }
@@ -463,7 +469,8 @@ async function connect() {
   if (!serial) { notice('Please open this page in Chrome or Edge to connect the frame.', true); return false; }
   const n = ++clicks; if (connecting && await connecting.catch(() => false)) return true;
   const ports = await serial.getPorts(); if (ports.length === 1 && await attach(ports[0], { quiet: true })) return true;
-  if (n !== clicks) return false; const port = await choosePort(); if (!port) return false; if (connecting) await connecting.catch(() => {}); return port === true ? !!frame.client : attach(port);
+  if (n !== clicks) return false; const port = await choosePort(); if (!port) return false; if (connecting) await connecting.catch(() => {});
+  if (port === true || frame.link?.port === port) return !!frame.client; await drop(); return attach(port);      // another one may have been connected by itself while somebody was choosing this one
 }
 $('#connect').onclick = guard(connect);
 // By itself only a page that somebody looks at: behind another one it may be the installer that works with the frame.

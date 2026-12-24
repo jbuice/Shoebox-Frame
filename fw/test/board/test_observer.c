@@ -24,7 +24,8 @@
 // Where the judge allows two outcomes, because nobody outside can tell them apart or the firmware had no chance to know:
 //   - A drawing may count as "not shown" if its record could not be written: the start ended by force within three seconds (or during the drawing), a
 //     write of the photo list was made to fail in the next minute, or the list could not be read from its end until the power failed (or only in the
-//     last 1.3 seconds before). Then that photo may come again at once, and only that one.
+//     last 1.3 seconds before), or a part of it was read wrong for the twelve seconds in which the frame tries, and the power failed before the next
+//     try. Then that photo may come again at once, and only that one.
 //   - A new order that arrives while something is being drawn, soon after a drawing was cut off, or while a page with words is on the screen: the photo
 //     on the screen may or may not count as the first of the new round. Several presses within 45 s look further ahead.
 //   - The strict order after a new one from the computer is not asked for once a start was cut off or something in the slots was read wrong or is
@@ -80,8 +81,8 @@ typedef struct {
     // versions on trial. clean: nothing was disturbed in that start; the note of the version before
     int updates, kept, went_back; bool clean; uint8_t note[164];
     // when the photo list has been read right the last time, the last time before this start, the first time in it; the same at each power failure
-    uint64_t seen_right, seen_before, seen_first;
-    struct { uint64_t at, seen, before, first, begun; } dark[48]; int darks;
+    uint64_t seen_right, seen_before, seen_first, seen_wrong;                 // seen_wrong: when something in it has been read wrong the last time
+    struct { uint64_t at, seen, before, first, begun, wrong; } dark[48]; int darks;
     // old: this is a version before 1.4, and nothing is disturbed while it runs. At the so-many-th contact it is updated
     uint64_t begun; bool old, leaving, before_is_old; int leave_at, moves;
     struct { uint64_t at; bool own; } ran[24]; int rans;                      // when which program began. own: judged by its own rules only
@@ -123,7 +124,7 @@ static void draw_up(void)
     static bool done; if (done) return; done = true;
     if (W->reason == ESP_RST_POWERON && O->darks < 48) {
         O->dark[O->darks].at = W->now; O->dark[O->darks].begun = O->begun; O->dark[O->darks].before = O->seen_before;
-        O->dark[O->darks].first = O->seen_first; O->dark[O->darks++].seen = O->seen_right;
+        O->dark[O->darks].first = O->seen_first; O->dark[O->darks].wrong = O->seen_wrong; O->dark[O->darks++].seen = O->seen_right;
     }
     O->seen_before = O->seen_right; O->seen_first = 0; O->begun = W->now;
     chance_ = mixed(O->seed * 2654435761u + (uint32_t)W->starts * 40503u + 77); draw(&chance_, 0);
@@ -160,6 +161,7 @@ static esp_err_t spoil(uint32_t at, uint8_t *b, uint32_t n, esp_err_t e)
     int k = read_fault(at, n);
     if (k < 0 && is_index(at) && n > 4000) { O->seen_right = W->now; if (!O->seen_first) O->seen_first = W->now; }
     if (k >= 0) O->clean = false;
+    if (k >= 0 && is_index(at)) O->seen_wrong = W->now;
     if (k >= 0) for (uint32_t c = 0; c < 3; c++) if (at < CFG_OFFSET + (c + 1) * 0x1000 && at + n > CFG_OFFSET + c * 0x1000) O->cfg_bad[c] = W->now;
     if (k >= 0 && at + n > PHOTOS_OFFSET + INDEX_SIZE && W->starts < 3200) O->dim[W->starts / 8] |= (uint8_t)(1 << W->starts % 8);
     if (W->verbose && k >= 0) printf("%12.3f  %s: %u bytes at %06x\n", W->now / 1e6, KIND_NAME[k], (unsigned)n, (unsigned)at);
@@ -629,6 +631,8 @@ static bool no_record(uint64_t t)
     for (int k = 0; k < O->darks; k++) {
         if (O->dark[k].at > t && O->dark[k].seen < t + 300000) return true;
         if (O->dark[k].begun > t && O->dark[k].before < t + 300000 && O->dark[k].at < O->dark[k].first + SEC + 300000) return true;
+        // or a part of it was still read wrong when the frame went to sleep, after twelve seconds of trying, and the power failed before the next try, which comes after a quarter of an hour
+        if (O->dark[k].begun <= t && O->dark[k].at > t && O->dark[k].wrong > t + 5 * SEC && O->dark[k].wrong > O->dark[k].at - 900 * SEC) return true;
     }
     return false;
 }

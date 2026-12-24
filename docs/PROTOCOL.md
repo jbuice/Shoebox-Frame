@@ -127,7 +127,7 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
   come first, also when that first refresh has failed or was cut off.
 - REORDER begins the round anew, in that order, also with `shuffle`; the next round is mixed again. If the first photo of the new list is the one shown last, this counts as its turn, and the second one comes next: not showing a photo
   twice in a row goes first. Which photo comes first is what INFO says in `pending` as soon as somebody asks for the next one.
-- The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of a refresh and its record (that takes about a second), that photo is drawn once more. If the
+- The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of a refresh and its record (that takes about a second, or up to a quarter of an hour if the photo memory does not take the record at first), that photo is drawn once more. If the
   record fails for another reason, the drawing is remembered in memory that outlives sleep and restarts, and written down before anything else is changed.
 - **A photo whose picture cannot be read** keeps its turn. That is: when it was to be drawn, it was read four times, and its checksum was right in none of them. The others of the round go first, and **the round stays open for it**, however long that
   takes. When it is the only one left, the picture on the screen stays, and `pending` or `blocked` names the photo. It is tried again: with a computer after 1, 5, then every 15 minutes; on battery with the next change or press, or when the timer for
