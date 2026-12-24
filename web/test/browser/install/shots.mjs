@@ -11,7 +11,7 @@ const ALL = ['welcome', 'held', 'pick', 'looking', 'original', 'why', 'work', 's
   'check', 'second-self', 'no-copy', 'vouch', 'unknown-start', 'starts', 'gave-up', 'twice', 'no-start', 'dead', 'torn', 'no-note', 'newer', 'unwell', 'unknown', 'nothing'];
 const TROUBLE = { 'in-use': /Another window/, 'wrong-frame': /another frame/, 'not-a-frame': /not a PICPAK/, 'safe-mode': /stopped several/, back: /went back to the Shoebox/, cable: /connection to the frame/, write: /not written correctly/, mute: /does not answer/, old: /too old/, backup: /changed since/, useless: /cannot make a good copy/, unclear: /fit together/,
   trial: /still checking/, busy: /frame is busy/, note: /note on the frame is damaged/, silent: /cannot go on/, 'not-now': /has updated itself/, restore: /original software on the frame has changed/, unsure: /not sure how/ };
-const names = [...ALL, ...Object.keys(TROUBLE).map(k => 'trouble-' + k), 'replaced', 'unclear', 'without'], wanted = more.length ? more : names, file = n => `install_${String(names.indexOf(n) + 1).padStart(2, '0')}_${n.replace(/-/g, '_')}.png`; let count = 0, failed = 0;
+const names = [...ALL, ...Object.keys(TROUBLE).map(k => 'trouble-' + k), 'replaced', 'unclear', 'without', 'older-copy'], wanted = more.length ? more : names, file = n => `install_${String(names.indexOf(n) + 1).padStart(2, '0')}_${n.replace(/-/g, '_')}.png`; let count = 0, failed = 0;
 /** The same picture with 256 colours, as a PNG again: a third of the size. Rare shades at the edges of letters become the nearest one of the frequent shades. */
 function small(png) {
   let w, h, n, o = 8; const parts = []; while (o < png.length) { const len = png.readUInt32BE(o), d = png.subarray(o + 8, o + 8 + len), t = png.toString('latin1', o + 4, o + 8); if (t === 'IHDR') [w, h, n] = [d.readUInt32BE(0), d.readUInt32BE(4), d[9] === 6 ? 4 : 3]; if (t === 'IDAT') parts.push(d); o += 12 + len; }
@@ -41,7 +41,7 @@ async function way(frames, end, { other, before, ...more } = {}) {
 const blankHalves = f => { for (const o of [0x50000, 0x1D0000]) f.flash.b.fill(0xFF, o, o + 4096); f.boot(); return f; }, strange = () => { const b = stockImage(); for (const o of [0x50000, 0x1D0000]) { b.fill(0xFF, o, o + 0x180000); program('SomethingElse', '7', 50000, 30).copy(b, o); } b.fill(0x11, 0x4C000, 0x4C040); return new Unit(A, b); };
 const says = (f, more) => Object.assign(f, more), cut = w => { w.frame.flash.left = 20; w.frame.cut = () => w.reopens(); }, edited = (f, ...at) => { for (const o of at) f.flash.b[o] ^= 1; return f; }, updated = f => { for (const o of [0x50000, 0x1D0000]) { f.flash.b.fill(0xFF, o, o + 0x180000); program('PicPak', 'V9.9.9', 61000, 22).copy(f.flash.b, o); } f.boot(); return f; };
 const noButton = w => { const { moves } = w; w.moves = s => (s.id === 'held' ? false : moves.call(w, s)); }, emptyList = w => { const { lists } = w; let n = 0; w.lists = function () { return n++ ? lists.call(this) : -1; }; };
-const back = { ...OWNER, newest: 'Bring the original' }, two = async w => { w.granted.push(0, 1); await w.reopens(); }, S = (o = {}) => withShoebox(copy, o);
+const older = stockImage({ size: 50000 }), back = { ...OWNER, newest: 'Bring the original' }, two = async w => { w.granted.push(0, 1); await w.reopens(); }, S = (o = {}) => withShoebox(copy, o);
 
 await way(fresh(), 'ready', { copy });
 await way(S({ fw: '1.3.0' }), 'ready', { ...mine, other: OWNER });
@@ -56,6 +56,7 @@ await way(fresh(), 'sure', { before: w => { w.disk.forbidden = true; } });
 await way(fresh(B), 'replaced', { files: [[nameOf(A, copy), copy]], before: async w => { const [his] = w.files(); await w.follow('save'); w.saves = () => his; } });
 await way(begun(copy), 'no-copy', { copy });
 await way(edited(withShoebox(copy, { both: true }), 0x4F000 + 30), 'vouch', { ...mine, other: back });
+await way(S(), 'older-copy', { copy, view, files: [[nameOf(A, older), older]], other: back, before: w => { w.picks.push(w.finds(nameOf(A, older))); } });
 await way(fresh(), 'unknown-start', { fw: { strange: true } });
 await way(fresh(), 'bye', { fast: 8, fw: { fw: '1.4.0 dead' } });
 await way(withShoebox(copy, { fw: '1.4.0 dead', both: 'dead' }), 'need-copy', { ...mine, other: OWNER, fast: 8 });
