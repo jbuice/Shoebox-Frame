@@ -2,15 +2,16 @@
 # SPDX-License-Identifier: MIT
 """interrupted.py on a simulated chip, so that the script is known to work before the real frame is there: the real tools/ppflash.mjs on the simulated port
 (web/test/helpers/simport.mjs), the flash in a file, the photos in that flash. No port is opened. The original software and the program that crashes are made-up ones.
-usage: test_interrupted.py [updates|original_0|original_1|broken_PART_N]
+usage: test_interrupted.py [updates|original_0|original_1|broken_PART_N|left_alone]
   original_N          when it begins, our software runs from half N
   broken_PART_N       the N-th command of the flash tool fails, before (N:before) or after (N:after) it has done its work: what tests/frame_back.sh advises has to help,
-                      whatever state that leaves: the same step once more, and "give-back". PART = updates or original; N = all: one after the other"""
+                      whatever state that leaves: the same step once more, and "give-back". PART = updates or original; N = all: one after the other
+  left_alone          tests/left_alone.py: a frame that waits in its loader and that nobody asks anything any more"""
 import contextlib, io, json, os, subprocess, sys, tempfile, time, types
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, HERE)
 import test_device                                   # nothing that is connected here can be found any more
-import device, interrupted, owner, pp_session
+import device, interrupted, left_alone, owner, pp_session
 HELPERS = "file://" + os.path.realpath(os.path.join(ROOT, "web/test/helpers"))
 
 def node(code, *a):
@@ -37,15 +38,30 @@ class Frame(test_device.Frame):
     def delete(self, n): self.write(n, b"\xff" * 0x8000); super().delete(n)
     def clear(self): [self.delete(x["id"]) for x in self.list()]; super().clear()
 
+class Left(Frame):
+    """The same, and when nobody has asked the loader anything for the time that was set in its watchdog, our software starts and knows why"""
+    bitten = 0
+    def info(self, timeout=3):
+        held = os.environ["SIM_FLASH"] + ".held"
+        if os.path.exists(held):
+            with open(held) as f: dog = json.load(f)
+            end = os.path.getmtime(held) - dog["ago"] / 1000 + dog["seconds"] if dog["seconds"] and dog["ago"] is not None else float("inf")          # never, if nobody has set it
+            if time.time() < end: time.sleep(0.05); raise TimeoutError("it is in its loader")
+            os.unlink(held); self.bitten = end
+        i = super().info(timeout); return dict(i, uptime_s=time.time() - self.bitten, reset="watchdog", crashes=1) if self.bitten else i
+
 @contextlib.contextmanager
-def world():
+def world(kind=Frame):
     with tempfile.TemporaryDirectory(prefix="picpak-") as d:
         stock, flash = d + "/original.bin", d + "/flash"; interrupted.BAD = d + "/bad.bin"
         node("const b = sim.stockImage({ mac: a[0], size: 120000 }); writeFileSync(a[1], b); writeFileSync(a[2], b); writeFileSync(a[3], sim.program('picpak_family', sim.DEAD + ' 1', 300000, 3));", interrupted.ttycheck.ALLOWED_MAC, stock, flash, interrupted.BAD)
         os.environ.update(SIM_FLASH=flash, NODE_OPTIONS="--import=%s/simport.mjs" % HELPERS)
-        frame = Frame(); pp_session.connect = lambda *a, **k: frame.info() and frame
+        frame = kind(); pp_session.connect = lambda *a, **k: frame.info() and frame
         interrupted.time = types.SimpleNamespace(sleep=lambda s: None, time=time.time, strftime=time.strftime)        # the simulated chip needs no time
         interrupted.tool("install", stock, "--still"); yield frame, stock, d
+
+def left(held=11, limit=5):
+    with world(Left) as (frame, stock, d): frame.upload(os.urandom(30000), "a photo"); left_alone.main(held, limit)
 
 def rehearse(part):
     with world() as (frame, stock, d):
@@ -99,5 +115,6 @@ def sweep(part, which):
 if __name__ == "__main__":
     for p in sys.argv[1:] or ("updates", "original_0", "original_1"):
         if p.startswith("broken_"): _, part, which = p.split("_"); assert sweep(part, which), "nothing was tested"
+        elif p == "left_alone": left()
         else: rehearse(p)
         print("INTERRUPTED WRITES ON A SIMULATED CHIP, no hardware: PASSED (%s)" % p)

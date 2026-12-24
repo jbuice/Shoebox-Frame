@@ -57,7 +57,7 @@ tests/whole_life.sh [FROM-TO]             one flash image goes through everythin
 tests/migration.sh [COMMIT]               an update from an older version in the middle of a round, both programs on the simulated board
 tests/simulated.py [-release] [PART ...]  tests/device.py, the tests for the real frame, on the simulated board
 tests/test_owner.py [COMMIT]              tests/owner.py on the simulated board: somebody's photos saved from an older version, taken away and put back
-tests/test_interrupted.py [PART]          tests/interrupted.py on the simulated chip; broken_updates_N and broken_original_N let the N-th command to the frame fail
+tests/test_interrupted.py [PART]          tests/interrupted.py and tests/left_alone.py on the simulated chip; broken_updates_N and broken_original_N let the N-th command to the frame fail
 PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the photo page in Chromium with the whole firmware
 node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, settings, picture, cable, erase
 
