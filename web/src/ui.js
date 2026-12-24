@@ -118,12 +118,12 @@ const jobs = (() => {
 // ---------- the list of photos to send ----------
 const queue = []; let sending = false, loading = 0, drawing = 0;
 // Which side is up when the frame stands on its short side? Only somebody who sees it can know that. So it counts for the frame for which it was chosen, and for any other one it is a guess, which the photos there may
-// contradict. usual: what was chosen last in this browser, for whatever frame, 0: nothing. picked: the frame for which somebody has chosen on this page, 'next': the one that will be connected.
-const SIDES = { 1: 'right', 3: 'left' }, sides = byFrame('sides'); let usual = SIDES[store.get('side')] ? +store.get('side') : 0, picked = '', side = usual || 1;
+// contradict. usual: what was chosen last in this browser, for whatever frame, 0: nothing. picked: the frame for which somebody has chosen on this page while it was connected.
+// wish: chosen while none was connected, 0: nothing. It may have been meant for another frame than the one that comes next. So it only counts for a frame whose photos do not say something else; if they do, nothing is noted or marked, and before sending it asks.
+const SIDES = { 1: 'right', 3: 'left' }, sides = byFrame('sides'); let usual = SIDES[store.get('side')] ? +store.get('side') : 0, picked = '', wish = 0, side = usual || 1;
 /** What somebody has chosen in this browser for the frame that is used now, 0: nobody has. */
-const own = () => { const n = sides.get(frame.mac); return SIDES[n] ? n : 0; };
-/** mac: the frame that is connected. Without one the choice is for the next one that will be, and not for the one that was unplugged last. */
-function choose(n, mac = frame.client && frame.mac) { store.set('side', usual = n); if (mac) sides.set(mac, n); picked = mac || 'next'; turnTo(n); }
+const own = () => { const n = !wish && sides.get(frame.mac); return SIDES[n] ? n : 0; };
+function choose(n) { store.set('side', usual = n); if (frame.client) sides.set(picked = frame.mac, n); else picked = ''; wish = frame.client ? 0 : n; turnTo(n); }
 /** For which side the upright photos in a frame's list were made: the newest one, most of them, and do they all agree? */
 const sidesOn = list => { const l = list.filter(p => p.turns & 1).sort((a, b) => b.id - a.id).map(p => p.turns), n = l.filter(t => t === l[0]).length; return { newest: l[0], most: 2 * n < l.length ? 4 - l[0] : l[0], agree: n > 0 && n === l.length }; };
 /** From now on this side is up. The upright photos in the list look the same as before, but for the frame they are other ones. */
@@ -237,7 +237,7 @@ async function sendAll(c, list) {
     for (const t of tickets.of(mac)) try { const id = await c.arrived(t); if (id) came.add(id); tickets.drop(mac, t); } catch (e) { if (!(e instanceof FrameRefused) || e.status !== S.STORE) throw e; }
     const i = await sure(c); if (!takes(i)) throw QUIT;
     // A picture that is on the frame already is not stored again, whoever has sent it and whenever that was.
-    const now = await c.list(), { newest, most, agree } = sidesOn(now), set = own() || usual, mixed = !own() && !agree;
+    const now = await c.list(), { newest, most, agree } = sidesOn(now), set = wish || own() || usual, mixed = !own() && !agree;
     // Made for the wrong side they would hang there upside down, and here nobody would see that. Who has chosen just now is not asked again.
     if (newest && picked !== mac && list.some(x => x.p.turns & 1)) {
       if (mixed || (set && set !== newest)) {
@@ -398,9 +398,9 @@ async function changed(c, what, act, { now = 'The page shows how it is now.', se
 }
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. The same one: whether what was sent is still there, only it can say. */
 function meet(mac) {
-  const other = frame.mac !== mac; frame.mac = mac; if (picked === 'next') choose(side, mac); if (!other) { for (const p of queue) if (p.state === 'sent') setState(p, 'asked'); return; }
+  const other = frame.mac !== mac; frame.mac = mac; if (!other) { for (const p of queue) if (p.state === 'sent') setState(p, 'asked'); return; }
   forget(); photos = []; pictures.clear(); frame.sentTo = ''; for (const p of queue) if (marked(p) || p.state === 'failed') setState(p, 'ready');
-  turnTo(own() || usual || 1);
+  turnTo(wish || own() || usual || 1);
 }
 /** The frame refuses a time (status 1) that cannot be: a computer that has lost it says 1970 or the like. */
 const CLOCK = () => `The clock of this computer says ${new Date().toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}. Please set its date, time and time zone right, then unplug the frame and connect it again.`;
@@ -481,10 +481,10 @@ async function read(mine) {
   if (!c) return say('Connect the frame to see its photos.'); if (!frame.sure) return say('Reading the photos from the frame…');      // that comes with its next answer
   if (!works(frame.info)) { for (const p of queue) if (marked(p)) setState(p, 'unknown'); return say(frame.info.lost ? 'The list of photos on the frame is damaged or cannot be read now.' : frame.info.store === 'new' ? 'The frame is getting ready for its first photos.' : 'The photos on the frame cannot be read at the moment.'); }
   const shown = !$('#tab-frame').hidden, marks = (mine || !sending) && queue.filter(marked); if (!marks && queue.some(marked)) shows = null;      // they belong to "Send" now, and are looked at after it, whatever becomes of it
-  if (!shown && !marks.length && (own() || $('#tab-settings').hidden)) return;
+  if (!shown && !marks.length && !wish && (own() || $('#tab-settings').hidden)) return;
   if (!box.querySelector('.item')) say('Reading the photos from the frame…');
   try {
-    const list = await c.list(); if (old()) return; const { newest, agree } = sidesOn(list); if (agree && !own() && !sending) turnTo(newest);
+    const list = await c.list(); if (old()) return; const { newest, agree } = sidesOn(list); if (wish) { if (!newest || (agree && newest === wish)) { sides.set(frame.mac, wish); wish = 0; } } else if (agree && !own() && !sending) turnTo(newest);
     if (shown) {
       photos = list;
       // An empty list is one thing, an empty memory another: only the frame can say that.
@@ -578,7 +578,7 @@ const save = guard(async () => {
   const c = live(), want = wanted(), wrote = field.name.value; filled = '';
   if (!await change(c, 'the new settings', () => sure(c, c.settings(want)))) return;
   const now = settingsNow(); if (!now || differs(want, now)) throw new Error('The frame has not kept all of it. The page shows what it uses now.');
-  const signs = clipText(wrote, 999), why = [signs !== wrote && 'the signs " and \\ cannot be in it', now.name !== signs && 'there is no room for a longer one'].filter(Boolean).join(', and '); notice(`Saved on the frame.${why && ` Its name there is ${now.name ? `"${now.name}"` : 'empty'}: ${why}.`}`);
+  const signs = clipText(wrote, 999), why = [signs !== wrote && 'the signs " and \\ cannot be in it', now.name !== signs && 'there is no room for a longer one'].filter(Boolean).join(', and '); notice(['Saved on the frame.', why && `Its name there is ${now.name ? `"${now.name}"` : 'empty'}: ${why}.`].filter(Boolean).join(' '));
 });
 form.onsubmit = e => { e.preventDefault(); save(); };
 $('#settings-reset').onclick = guard(async () => {

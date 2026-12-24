@@ -23,8 +23,8 @@ let working = false;      // something is being read or written: not the moment 
 /** What the person has decided, until it is done or given up. way: the screen that says how to connect the frame. again: the same for a frame that was there before, { title, what, safe }. mac: the frame.
  *  job: a method of installer.js. want: what has to run now that all of it is written ('original', or { slot, build }), until the frame has said so. copy: { image, sum, files, done }, read from this
  *  frame or chosen by the person. sure, read, loader, vouched, still: what the person has said yes to. nothing: the person has come because the frame does nothing; tried: and has seen so after this page
- *  has started it. gift: a frame for somebody else. changed: something was written to the frame. wrong: why the last file was not the right one. times: how often has which trouble been there? told: false = the frame
- *  could not be told to start */
+ *  has started it. gift: a frame for somebody else. torn: the note on the frame could not be read when a job needed it. changed: something was written to the frame. wrong: why the last file was not the
+ *  right one. times: how often has which trouble been there? told: false = the frame could not be told to start */
 let task = null;
 /** The computer has slept since the frame was taken in hand: the timers of this page stood still. A frame that hears nothing from here for 12 minutes starts by itself, so what fails then is no fault of the cable. */
 let slept = false, beat = Date.now(); setInterval(() => { const now = Date.now(); slept ||= now - beat > 90000; beat = now; }, 1000);
@@ -66,17 +66,17 @@ function step(n, job = task?.job) {
 }
 
 // ---------- at work ----------
-/** How long will it still take? By what has been done so far; until that says something, what it usually takes. */
-function remaining(t0, p, usual) {
-  const s = (Date.now() - t0) / 1000; if (p < 0.03 || s < 4) return `This takes about ${plural(usual, 'minute')}.`;
-  const more = s / p * (1 - p); return more > 100 ? `About ${Math.round(more / 60)} minutes left.` : more > 40 ? 'About one minute left.' : 'Less than a minute left.';
-}
+/** So many seconds it will still take. s: so far; p: how much of it is done; usual: how long all of it usually takes; last: what was said before. The first parts go much slower than the rest, they hardly get smaller on the
+ *  cable. So the measured time counts more and more, and alone only from the middle on: by itself it said "25 minutes" in the first minute of a job that took 4. Only a job that really is slow makes it go up again. */
+const remaining = (s, p, usual, last = Infinity) => { const all = s / p, w = Math.min(1, 2 * p); return Math.min((usual * (1 - w) + all * w) * (1 - p), Math.max(last, all * (1 - p))); };
 /** Something that must not be interrupted. The computer stays awake meanwhile, if the browser can see to that. minutes: what it usually takes, 0: a few seconds, or nobody knows */
 async function work(title, about, minutes, job) {
-  working = true; show('work', { title, about }); const bar = $('#bar'), t0 = Date.now(); let lock, last = '';
+  working = true; show('work', { title, about }); const bar = $('#bar'), t0 = Date.now(); let lock, last = '', more;
   const awake = async () => { if (!document.hidden) try { lock = await navigator.wakeLock?.request('screen'); } catch { /* then not */ } }; awake(); document.addEventListener('visibilitychange', awake);
   const progress = (p, what) => {
-    bar.value = p; document.title = `${Math.floor(100 * p)} % · ${title}`; const t = p >= 1 ? 'Checking everything once more…' : (what === 'check' ? 'Checking everything once more. ' : '') + remaining(t0, p, minutes); if (t !== last) $('#left').textContent = last = t;
+    bar.value = p; document.title = `${Math.floor(100 * p)} % · ${title}`; const s = (Date.now() - t0) / 1000; if (s >= 4 && p >= 0.03) more = remaining(s, p, 60 * minutes, more);
+    const left = !more ? `This takes about ${plural(minutes, 'minute')}.` : more > 100 ? `About ${Math.round(more / 60)} minutes left.` : more > 40 ? 'About one minute left.' : 'Less than a minute left.';
+    const t = p >= 1 ? 'Checking everything once more…' : (what === 'check' ? 'Checking everything once more. ' : '') + left; if (t !== last) $('#left').textContent = last = t;
   };
   $('#left').textContent = ''; if (minutes) progress(0); else bar.removeAttribute('value');
   try { return await job(progress); } finally { working = false; document.removeEventListener('visibilitychange', awake); lock?.release().catch(() => {}); }
@@ -311,6 +311,8 @@ async function visit() {
   const { state, running } = here, { want } = task; if (state === 'shoebox') task.tried = task.nothing = false;
   // In the middle of going back the frame is no longer what it has said before, and in the end all of the original is there. So this goes on: it writes only what is still missing, compares, and then the person hears that it is done
   if (task.changed && task.copy && ['restore', 'rescue'].includes(task.job) && ['original', 'unclear'].includes(state)) { if (state === 'original') task.job = 'restore'; return DO.restore(); }
+  // Is the note really damaged? Only then the way leads back over the original software. If it can be read now, the job goes on that the person has come for
+  if (task.torn && state !== 'unclear') { task.torn = false; if (!here.receipt) Object.assign(task, { job: 'restore', sure: false }); }
   // What was read does not fit together. Going back would cost the photos of a frame that perhaps works, so the page looks again first, over another cable. Only after that there is a choice
   if (state === 'unclear' && nth('unclear') < 2) throw new Stop('unclear', '');
   if (want) {      // it was written before, and only the word of the frame was missing
@@ -326,7 +328,7 @@ async function visit() {
 /** Is anything lost? This is only said where the order in which installer.js writes makes it true. */
 const SAFE = { install: 'Nothing is lost: the original software is still on the frame.', update: 'Nothing is lost: the Shoebox that was on the frame is still there, and so are your photos.',
   restore: 'Nothing is lost for good: everything is in your copy. But the frame may not work until this is finished.' };
-SAFE.rescue = SAFE.restore; SAFE.repair = SAFE.install; const ODD = ['safe', 'safe-mode', 'unclear', 'other-half'], safe = code => (!task.changed ? 'Nothing was changed on your frame just now.' : ODD.includes(code) || code === 'trial' ? '' : task.want && code !== 'back' ? 'Everything is written already. Now the frame only has to start.' : SAFE[task.job] || '');
+SAFE.rescue = SAFE.restore; SAFE.repair = SAFE.install; const ODD = ['safe', 'safe-mode', 'unclear', 'other-half', 'unsure'], safe = code => (!task.changed ? 'Nothing was changed on your frame just now.' : ODD.includes(code) || code === 'trial' ? '' : task.want && code !== 'back' ? 'Everything is written already. Now the frame only has to start.' : SAFE[task.job] || '');
 const LOOK = 'Look again', DAMAGED = 'If you have done this, and the frame still says the same, something in its memory is damaged. Then bring the original software back with your copy. After that you can put Shoebox on the frame anew.',
   IF = 'If the frame works, leave it as it is. If it does nothing any more, even after a press of its button, this page can bring the original software back from your copy.';
 /** code: [what has happened, why, what helps, the button, what helps if that did not]. Where nothing is said here, installer.js or approach.js has said it. */
@@ -348,6 +350,7 @@ const TROUBLE = {
   back: ['The frame went back to the Shoebox that it had', 'The new version did not report in time that all is well. So the frame took the one that it had before, by itself.', 'Most often the frame was only unplugged too early. So try it once more, and leave it plugged in.', 'Try once more', 'This was not the first time, so the new version does not work on your frame as it is. Leave the frame with the Shoebox that it has. Perhaps a later version helps.'],
   'safe-mode': ['Shoebox has stopped several times', 'The frame says that its program has crashed again and again. Now it does only the most necessary things.', 'Unplug the frame, and wait half a minute. Press its button once, and wait until its picture stands still. Then plug it in again and press the button once more.', LOOK, DAMAGED],
   unclear: ['Something about this frame does not fit together', 'What it says and what this page reads from its memory is not the same. Mostly that is the connection, and not the frame.', 'Unplug it. Plug it in again with another USB cable, or into another USB socket of this computer, press its button once, and wait a minute.', LOOK, DAMAGED],
+  unsure: ['This page is not sure how your frame is', 'It has looked at the frame several times, and what it reads from the memory still does not fit together. Mostly that is the connection, and not the frame.', IF, 'Leave the frame as it is'],
   store: ['The frame cannot read its photos just now', '', ''],      // what else there is to say, the library says
   settings: ['The frame cannot read its settings just now', '', ''],
   loader: ['The start program of this frame does not fit', '', ''],
@@ -364,8 +367,9 @@ async function trouble(e, out = '', often = false) {
 }
 /** After whatever has ended a visit. The next one begins where the frame is then. */
 async function recover(e) {
-  if (e instanceof Leave) return leave(e); let { code } = e; if (code === 'cable' && slept) code = 'gone'; const was = here?.state; here = null; note(`${code || e.name}: ${e.message}${e.cause ? ` (${e.cause.message})` : ''}`); task.changed ||= !!e.changed;
-  const odd = ODD.includes(code), rests = ['silent', 'not-now'].includes(code);
+  if (e instanceof Leave) return leave(e); let { code } = e; if (code === 'cable' && slept) code = 'gone'; const { state: was, receipt } = here || {}; here = null; note(`${code || e.name}: ${e.message}${e.cause ? ` (${e.cause.message})` : ''}`); task.changed ||= !!e.changed;
+  if (code === 'note' && receipt) e = new Stop(code = 'unclear', '');      // this page has just read the note, complete: so it is only the memory that has not answered
+  const odd = ODD.includes(code);
   if (frame && (odd || frame.gone || !frame.waiting || ['gone', 'trial', 'back'].includes(code))) await letGo();      // what comes next needs a frame that has started, or one that is plugged in again
   if (code === 'gone') { task.again = { title: 'The frame was unplugged', what: 'Or perhaps the computer went to sleep. Please plug the frame in again.', safe: safe() }; return; }
   if (code === 'vouch') { if (await vouch(task.copy.image)) task.vouched = true; else task.copy = null; return; }
@@ -373,10 +377,12 @@ async function recover(e) {
     code = e.first || (was === 'original' ? 'useless' : ''); if (code !== 'restore') task.copy = null; if (!code) { task.wrong = e.why; return; }
     e = Object.assign(new Stop(code, e.why, e.what), { changed: e.changed });
   }
-  // What does not get better by trying needs another way out. In the end that one is recommended, unless the frame may not work before this is finished
-  const n = nth(odd ? 'odd' : code), [from, often] = rests ? [1, 9] : code === 'back' ? [1, 2] : [2, 3], broken = odd || rests, out = n < from ? '' : broken ? 'It does not work: bring the original software back…' : 'Leave the frame as it is';
-  const other = await trouble(e, out, n >= often && (broken || !(task.changed && SAFE[task.job] === SAFE.restore))); if (code === 'back') task.want = null; if (code === 'mute') task.again = PRESS;
-  if (other ? !broken : rests) throw new Leave(); if (other || code === 'old') Object.assign(task, { tried: true, job: 'rescue', sure: false, want: null, way: 'hold', again: null }); if (['restore', 'note'].includes(code)) Object.assign(task, { job: 'restore', sure: false });
+  // What does not get better by trying needs another way out. In the end that one is recommended, unless the frame may not work before this is finished. And if only the memory does not read as it should, the frame may work
+  // as well as ever: then leaving it is recommended, and not what would cost its photos
+  const n = nth(odd ? 'odd' : code), half = task.changed && SAFE[task.job] === SAFE.restore; if (n > 2 && !half && ['unclear', 'other-half'].includes(code)) e = new Stop(code = 'unsure', '');
+  const rests = ['silent', 'not-now', 'unsure'].includes(code), [from, often] = rests ? [1, 9] : code === 'back' ? [1, 2] : [2, 3], broken = odd || rests, out = n < from ? '' : broken ? 'It does not work: bring the original software back…' : 'Leave the frame as it is';
+  const other = await trouble(e, out, n >= often && (broken || !half)); if (code === 'back') task.want = null; if (code === 'mute') task.again = PRESS;
+  if (other ? !broken : rests) throw new Leave(); if (other || code === 'old') Object.assign(task, { tried: true, job: 'rescue', sure: false, want: null, way: 'hold', again: null }); if (code === 'restore') Object.assign(task, { job: 'restore', sure: false }); if (code === 'note') task.torn = true;
 }
 /** The person wants to stop. The frame is told to start, and what is said in the end depends on what has been done to it. */
 async function leave({ quietly }) {

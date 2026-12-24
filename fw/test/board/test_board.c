@@ -224,7 +224,8 @@ static void undecided(int part)
     SAID("  the power fails at %d moments of the %.0f ms in which new settings are saved: the new ones %d times, the old ones %d times, and that holds\n", n, (double)took / 1e3, taken, n - taken);
 }
 // One cell of the settings stays 0 for good: in one of the three copies, or in the blank part behind one, where it does no harm. A copy that cannot be put right is not given up, for it may have been only a
-// bad moment, or the next damage would be one too many. But it must not be erased at every wake-up either (there are 168 a week, and a try erases twice)
+// bad moment, or the next damage would be one too many. But it must not be erased at every wake-up either. There are 168 a week, a try erases twice, and it is tried three times at once, then after 1, 2, 4, 8,
+// 16, 32 and every further 32 waking periods (DESIGN.md, section 3): 26 erasures in the first week, 10 in each one after that
 static long settings_erased(void) { long n = 0; for (uint32_t o = CFG_OFFSET; o < CFG_OFFSET + CFG_SIZE; o += 4096) n += W->wear[o / 4096]; return n; }
 static void stuckbit(int part)
 {
@@ -236,7 +237,7 @@ static void stuckbit(int part)
     const long first = week[1] - week[0], second = week[2] - week[1];
     SAID("  a cell of the settings stays 0, %s %d: %ld erasures in a week at a new picture every hour, and %ld in the next one\n", part < 3 ? "in copy" : "behind copy", part % 3, first, second);
     if (part < 3) EXPECT(first > 0 && second > 0, "a copy of the settings is damaged, and after some time nobody tries to put it right any more (%ld erasures in a week, %ld in the next one)", first, second);
-    EXPECT(part < 3 ? first <= 24 && second <= 12 : !first && !second, "the settings are erased %ld times in a week and %ld times in the next one, although nobody changes them", first, second);
+    EXPECT(part < 3 ? first <= 26 && second <= 12 : !first && !second, "the settings are erased %ld times in a week and %ld times in the next one, although nobody changes them", first, second);
 }
 
 // Somebody presses again while the first picture is still being drawn (the screen takes 18 s, so everybody does). What the button did during light sleep

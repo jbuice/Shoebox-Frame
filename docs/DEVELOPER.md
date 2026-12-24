@@ -171,11 +171,11 @@ Our program runs under the **original** loader and partition table, which are ne
 | `fw/main/` | What it does | Rules in `DESIGN.md` | Tests in `fw/test/` |
 |---|---|---|---|
 | `main.c` | the loop: button, computer, timer; what happens next, and when to sleep | 8 | the simulated board |
-| `store_core.c`, `store.c` | photos: slots, the list with its generations, rounds, what is on the screen. The top of `store_core.h` explains states and order | 5, 6 | `test_store.c`, `test_store3.c`, `test_faults.c` |
-| `show_core.c` | what to draw next, and what became of it | 6 | `test_round.c` |
-| `three_core.c`, `settings.c` | the settings: one record in three sectors, two must agree | 3 | `test_settings.c`, `test_health.c` |
+| `store_core.c`, `store.c` | photos: slots, the list with its generations, rounds, what is on the screen. The top of `store_core.h` explains states and order | 5, 6 | `test_store.c`, `test_store3.c`, `test_faults.c`, `test_invariants.c` (random lives, with an observer who knows only the rules), `test_store_review3.c`, `test_store_review4.c` |
+| `show_core.c` | what to draw next, and what became of it | 6 | `test_round.c`, `test_invariants.c` |
+| `three_core.c`, `settings.c` | the settings: one record in three sectors, two must agree | 3 | `test_settings.c`, `test_back.c` |
 | `note.c` | reads the installer's note | 4 | `test_settings.c` |
-| `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7 | `test_health.c`, `test_back.c`, `test_rules.c` |
+| `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7 | `test_settings.c`, `test_review4.c`, `test_back.c`, `test_rules.c` |
 | `awake_core.h`, `power_core.h` | how long it stays awake, and when it comes back; battery limits, waiting for a computer, a button that is stuck | 8 | `test_awake.c`, `test_rules.c` |
 | `schedule_core.h`, `clock_core.h` | when the picture changes; the clock in deep sleep | | `test_schedule.c`, `test_clock.c` |
 | `sleep.c` | deep sleep, its two ways to wake up, the watchdog, the last resort | 8 | the simulated board, the test frame |
