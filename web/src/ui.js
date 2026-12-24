@@ -362,7 +362,7 @@ async function attach(port, { quiet = false, expect = reserved } = {}) {
       if (quiet && !expect && !known.has(info.mac)) throw new Error('A frame that was not connected here before. Click "Connect frame" to use it.');
       for (let i = 0; info.update === 'trial' && !info.safe_mode && i < 15; i++) { await sleep(1000); info = await client.info(); }     // new software is still checking itself
       if (info.held) await release(client);                          // for a page that is not there any more
-      meet(info.mac); known.add(info.mac); waiting.set(info.mac, false); Object.assign(frame, { link, client, clock: false }); learn(client, info);
+      meet(info.mac); known.add(info.mac); waiting.set(info.mac, false); Object.assign(frame, { link, client, clock: false }); refresh(); learn(client, info);      // refresh(): nothing is asked yet, but the gallery wants no frame any more
     } catch (e) { await link.close(); if (frame.link === link) off(); throw e; }
     await setClock(client).catch(e => { if (frame.client === client) tell(e); }); return frame.client === client;      // that it is connected does not hang on this
   };

@@ -34,7 +34,7 @@ const inPage = () => {
   const form = () => { const f = $('#settings').elements, r = [...f.interval].find(x => x.checked), tick = x => (x.indeterminate ? null : +x.checked); return { interval: r ? +r.value : null, shuffle: tick(f.shuffle), battery_mark: tick(f.battery_mark), name: f.name.value, daily_at: f.daily_at.value }; };
   window.__look = () => ({ status: $('#status-text').textContent, to: to(), said: text('#notice span'), left: text('#left span'), cards: cards().map(plain), form: form(), unsaved: !!$('#unsaved') && !$('#unsaved').hidden, tab: $('nav [aria-selected=true]').dataset.tab, empty: $('#gallery').textContent,
     gallery: $$('#gallery .item').map(e => ({ name: e.querySelector('.name').textContent, text: e.querySelector('.state').textContent, bad: e.querySelector('.state').classList.contains('bad') })), soft: $('#sw-state').textContent, offers: !$('#sw-ours').hidden && !$('#sw-update').disabled,
-    works: !$('#sw-progress').hidden || !$('#send-progress').hidden || /starting again/.test($('#sw-state').textContent) || /Connecting|Waiting/.test($('#status-text').textContent), asks: !!$('dialog[open]') });
+    works: !$('#sw-progress').hidden || !$('#send-progress').hidden || /starting again/.test($('#sw-state').textContent) || /Connecting|Waiting/.test($('#status-text').textContent) || (seen($('#gallery')) && /^Reading the photos/.test($('#gallery').textContent)), asks: !!$('dialog[open]') });
   // Only what somebody could click now: it can be seen, nothing lies over it, and it is not switched off
   const free = e => { const d = $('dialog[open]'); return seen(e) && !e.disabled && !e.closest('[inert]') && (!d || d.contains(e)); };
   window.__click = async l => {      // one after the other; what is not there yet gets a moment
