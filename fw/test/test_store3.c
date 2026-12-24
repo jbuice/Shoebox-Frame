@@ -813,6 +813,49 @@ static void part_dead(void)
     assert(!most && again <= 2);
 }
 
+// A cell in an index sector loses its charge: what is written there can be read back, and some starts later one bit of it is wrong. Once in a while that can happen anywhere
+static void part_drift(void)
+{
+    static const int AFTER[] = { 1, 2, 3, 6 };
+    long most = 0, last = 0;
+    int cured = 0, left_out = 0;
+    for (int x = 0; x < 16; x++) for (int d = 0; d < 4; d++) {
+        from_the_start();
+        for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+        starts(1);
+        while (s.index_sector / 2 != x / 2) assert(!st_set_shuffle(&s, !s.shuffle));       // it holds the newest record, and there is nothing else to do
+        long n = 0;
+        uint32_t was = erases[x];
+        for (int i = 1, age = 1; i <= 100; i++, age++) {
+            if (erases[x] != was) { was = erases[x]; age = 1; }
+            if (age == AFTER[d]) damage(x, D_MIDDLE);
+            n += starts(1);
+            if (i == 50) last -= n;
+        }
+        last += n;
+        if (n > most) most = n;
+        left_out += s.bad == 1 << x / 2;
+    }
+    for (int x = 0; x < 16; x++) {
+        from_the_start();
+        for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+        for (int i = 0; i < 12; i++, cured++) { damage(x, D_MIDDLE); starts(3); for (int k = 0; k < 9; k++) assert(!st_set_shuffle(&s, !s.shuffle)); }
+        assert(!s.bad);
+    }
+    printf("  each index sector with a cell that loses its charge after 1 to 6 starts: 100 starts erase %ld sectors at most, %ld of all these in the second half; %d of 64 times its pair was left out. "
+           "%d times such a loss that does not come again at once: no pair is left out\n", most, last, left_out, cured);
+    assert(most <= 32 && !last && left_out == 64);
+    // in all pairs at once: half of them stay in use, so that others can still be left out that take no records at all
+    from_the_start();
+    for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+    for (int i = 0; i < 20; i++) { for (int p = 0; p < 8; p++) damage(2 * p + p % 2, D_MIDDLE); starts(1); }
+    int out = out_of_use(), errors = 0;
+    sim_worn[s.index_sector] = WORN_ERASE;
+    for (int i = 0; i < 20; i++) if (st_set_shuffle(&s, !s.shuffle)) { errors++; assert(!st_mount(&s, &FL) && is_list(&s, &L)); }
+    printf("  such a cell in every pair: %d pairs are left out. Then a sector of another one takes no records any more: %d errors, %d pairs are left out, and 20 changes later the list is whole\n", out, errors, out_of_use());
+    assert(out == 4 && errors <= 2 && out_of_use() == 5 && is_list(&s, &L));
+}
+
 // ---- one thing after the other ----
 // One sector of any pair is damaged as a whole. The frame starts, and has time for its work. Later the other sector of that pair goes, too. When the ring has come round to
 // it, some changes later, the frame must not believe that the newest list is lost
@@ -1565,6 +1608,7 @@ int main(int c, char **v)
     if (!*p || !strcmp(p, "over")) part_over(from, to);
     if (!*p || !strcmp(p, "worn")) part_worn();
     if (!*p || !strcmp(p, "dead")) part_dead();
+    if (!*p || !strcmp(p, "drift")) part_drift();
     if (!*p || !strcmp(p, "aged")) part_aged();
     if (!*p || !strcmp(p, "late")) part_late();
     if (!*p || !strcmp(p, "proof")) part_proof();

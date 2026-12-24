@@ -22,6 +22,7 @@
 // The first record ever, and the first one after an older version, goes into all pairs before the change is reported as done: from then on the rule above holds.
 // A sector that has failed is remembered. If it does not take the next record that is meant for it either, its pair is out of use, and the others are filled anew.
 // The same if neither sector of the next pair can show any more that it is the older one: a record that fails there would take the last chance to see it later.
+// And if a sector loses two records in a row that it had taken: otherwise one cell that does not keep its charge would have all pairs written anew with every start.
 //
 // Nothing is ever taken for free space because it cannot be read or makes no sense. Slots are
 //   BLANK        found blank after erasing
@@ -150,6 +151,7 @@ typedef struct {
     // the ring of index sectors
     uint32_t gen[ST_INDEX_SECTORS];       // the generation in each sector, 0 = none of the present format
     uint16_t sick;                        // sectors without a valid record of the present format. gen: what a damaged one can still prove
+    uint16_t wrong;                       // sectors that at this start did not hold what they should, and have not taken another record since
     uint16_t relic;                       // sectors of pairs out of use that may still hold an old list
     uint8_t bad;                          // pairs that take no records any more, one bit each
     uint8_t wipe;                         // after st_clear: so many pairs still hold older lists. They are overwritten by the next records

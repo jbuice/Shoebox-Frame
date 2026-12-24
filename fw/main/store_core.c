@@ -302,6 +302,9 @@ static void look_at(store_t *s, int i)
 // Sectors that did not take the last record that was meant for them. Outlives mounting again and deep sleep: on battery the frame often sleeps right after a failure, and
 // would begin with the same worn-out sector again and again. After a power failure it begins anew. One bit too many costs a pair at most, and two always remain.
 static RTC_DATA_ATTR uint16_t s_failed;
+// Sectors that had lost their record when the frame started, and have taken another one since. If that is lost, too, before the next one takes its place, a cell there does
+// not keep its charge, and its pair is better left out: otherwise all pairs are written anew with every start, for years
+static RTC_DATA_ATTR uint16_t s_cured;
 // Sectors out of use that have been erased and written over as well as they let it happen. If one still shows its old list after that it is dead, and left in peace
 static RTC_DATA_ATTR uint16_t s_dropped;
 
@@ -351,8 +354,11 @@ static st_err_t put_record(store_t *s, int sector)
     const uint8_t *want = (const uint8_t *)&s_rec.v4;
     uint32_t off = (uint32_t)sector * ST_SECTOR, n;
     uint8_t buf[256];
+    uint16_t bit = (uint16_t)(1u << sector), wrong = s->wrong & bit;
     s->gen[sector] = 0;
-    s->sick |= (uint16_t)(1u << sector);
+    s->sick |= bit;
+    s->wrong &= (uint16_t)~bit;
+    s_cured &= (uint16_t)~bit;
     if (s->f.erase(s->f.ctx, off, ST_SECTOR)) return ST_ERR_FLASH;
     bool written = !s->f.write(s->f.ctx, off, want, sizeof s_rec.v4), same = false;
     for (int t = 0; t < 3 && written && !same; t++) {
@@ -364,9 +370,10 @@ static st_err_t put_record(store_t *s, int sector)
     }
     if (!same) { overwrite(s, off, ST_SECTOR); return ST_ERR_FLASH; }
     s->gen[sector] = s_rec.v4.front.seq;
-    s->sick &= (uint16_t)~(1u << sector);
-    s_failed &= (uint16_t)~(1u << sector);
-    s_dropped &= (uint16_t)~(1u << sector);
+    s->sick &= (uint16_t)~bit;
+    s_failed &= (uint16_t)~bit;
+    s_dropped &= (uint16_t)~bit;
+    s_cured |= wrong;
     return ST_OK;
 }
 
@@ -385,6 +392,13 @@ static void drop_relics(store_t *s)
     s->relic = 0;
 }
 
+static void leave_out(store_t *s, int pair)
+{
+    s->bad |= (uint8_t)(1u << pair);
+    s->relic |= (uint16_t)(3u << 2 * pair);
+    s->fill = true;
+}
+
 static void make_firm(store_t *s);               // the header of an upload that was cut off: see decide_upload
 
 // What memory says becomes the next generation: in both sectors of the next pair, or, to fill the ring, in those of all pairs. The sector that is worth less goes
@@ -401,10 +415,10 @@ static st_err_t write_index(store_t *s)
         look_at(s, 2 * p);
         look_at(s, 2 * p + 1);
         int a = worth(s, 2 * p), b = worth(s, 2 * p + 1), x = 2 * p + (b < a);
-        bool leave_out = asked && !a && !b && good_pairs(s) > 2;
-        if (leave_out && !sees_index(s)) return broken(s, ST_ERR_FLASH);           // not the sectors' fault
+        bool silent = asked && !a && !b && good_pairs(s) > 2;
+        if (silent && !sees_index(s)) return broken(s, ST_ERR_FLASH);              // not the sectors' fault
         asked = false;
-        if (!leave_out) {
+        if (!silent) {
             make_record(s, seq, from, p);
             st_err_t e = put_record(s, x);
             if (!e) e = put_record(s, x ^= 1);
@@ -414,9 +428,7 @@ static st_err_t write_index(store_t *s)
         }
         // Or for the second time: this sector takes no records any more, and its pair is left out from now on. It may hold this generation once, so the next one
         // begins, and goes into all the others.
-        s->bad |= (uint8_t)(1u << p);
-        s->relic |= (uint16_t)(3u << 2 * p);
-        s->fill = true;
+        leave_out(s, p);
         from = p = next_pair(s, p);
         left = good_pairs(s);
         seq++;
@@ -480,11 +492,13 @@ static st_err_t ring_in_order(store_t *s, int best)
     uint32_t g = s->index_seq;
     int p = best / 2, oldest;
     bool ok, filled = r->flags & F_FILL;
+    uint8_t reached = 0xFF;                      // pairs that a filling has got to before it was cut off
     if (good_pairs(s) < 2 || r->from >= PAIRS || (s->bad >> r->from & 1)) return ST_ERR_LOST;
     if (filled) {                                // all pairs hold this one, or are going to: the first of them is the next to be written over
         oldest = r->from;
         ok = holds(s, oldest, g, g);
-        for (p = oldest; next_pair(s, p) != oldest && holds(s, next_pair(s, p), g, g);) p = next_pair(s, p);
+        reached = (uint8_t)(1u << oldest);
+        for (p = oldest; next_pair(s, p) != oldest && holds(s, next_pair(s, p), g, g);) { p = next_pair(s, p); reached |= (uint8_t)(1u << p); }
     } else {
         oldest = next_pair(s, p);
         ok = holds(s, oldest, 1, g - 1);
@@ -500,7 +514,10 @@ static st_err_t ring_in_order(store_t *s, int best)
         if (s->bad >> i / 2 & 1) continue;
         if (filled || i / 2 == p ? !(s->sick >> i & 1) && s->gen[i] == g : s->gen[i] && s->gen[i] < g) continue;
         if (!filled && i / 2 == oldest) s->renew = true; else s->fill = true;              // the next record goes there anyway
-        if (!filled || i / 2 == p) s_failed |= (uint16_t)(1u << i);
+        if (!(reached >> i / 2 & 1)) continue;
+        s_failed |= (uint16_t)(1u << i);
+        s->wrong |= (uint16_t)(1u << i);
+        if ((s_cured >> i & 1) && good_pairs(s) > PAIRS / 2) leave_out(s, i / 2);          // the others may be needed for sectors that take no records at all
     }
     s->base = filled && s->fill ? r->base : 0;
     return ST_OK;

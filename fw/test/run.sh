@@ -20,7 +20,7 @@ job $O/round404 many
 gcc $CF test_store3.c ../main/store_core.c $P -o $O/store3 || exit 1
 for part in cuts weak; do for from in 0 7 14 21 28 35 42; do job $O/store3 $part $from $((from < 42 ? from + 7 : 999)); done; done       # (steps of its plan)
 for i in 1 2 3; do job $O/store3 old $i; done
-for part in damage none over worn short doubt begun firm moment refuse asked visible dead aged late proof left; do job $O/store3 $part; done
+for part in damage none over worn short doubt begun firm moment refuse asked visible dead drift aged late proof left; do job $O/store3 $part; done
 for seed in 1 2 3 4; do job $O/store3 life $seed 8000; done
 job run $O/faults test_faults.c ../main/store_core.c $P
 job run $O/proto test_proto.c ../main/proto_core.c
