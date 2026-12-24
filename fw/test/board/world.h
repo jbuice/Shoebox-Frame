@@ -4,18 +4,28 @@
 #include "esp.h"
 
 enum { NOTHING, COMPUTER, HUB, CHARGER };                             // at the other end of the cable; HUB: a hub or computer that never talks to the frame
-enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, END_GO_BACK, END_STORY, END_DIP };      // DIP: the supply has broken down for a moment (brown-out)
-#define END_NAMES { "?", "sleep", "restart", "crash", "watchdog", "power cut", "reset", "goes back", "end", "brown-out" }
+enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, END_GO_BACK, END_STORY, END_DIP, END_LIMIT };     // DIP: the supply has broken down for a moment
+                                                                      // (brown-out). LIMIT: the watchdog that runs on the slow clock and needs nothing of the program
+#define END_NAMES { "?", "sleep", "restart", "crash", "watchdog", "power cut", "reset", "goes back", "end", "brown-out", "the last watchdog" }
 
 typedef struct {                       // one waking period: from a start to the end of it
     uint64_t at, awake, light, panel;  // when; microseconds awake, of it in light sleep, with the panel's high voltage on
-    uint64_t timer;                    // the timer it armed for its deep sleep, 0 = none
+    uint64_t timer, alarm;             // the timer it armed for its deep sleep, 0 = none; when the last watchdog will end that sleep, 0 = it is off
     uint64_t alone;                    // microseconds awake since a computer was last there
     uint32_t erased;                   // flash sectors erased
     uint8_t reason, end, draws;        // esp_reset_reason_t, END_*, refreshes begun
     bool button, by_button, host;      // armed the button; woke up by it; a computer was there
 } start_t;
-typedef struct { uint64_t at; uint32_t photo; bool host; } picture_t; // a completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame
+// A completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame. page: the colour of the bar at its top tells which one
+enum { PAGE_INFO, PAGE_BLANK, PAGE_NOTICE, PAGE_WELCOME };
+typedef struct { uint64_t at; uint32_t photo; bool host; uint8_t page; } picture_t;
+// What the flash says is not what it holds: only blank cells, something else each time, or an error
+enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR };
+typedef struct {
+    uint64_t from, to; uint32_t at, n; int what;       // in this time, for this part of the flash
+    int times;                         // ... but only so many times, if it is not 0
+    bool until_photos;                 // ... and only until the first photo is read
+} lie_t;
 
 typedef struct {
     uint64_t now, until;               // microseconds since the story began
@@ -30,6 +40,10 @@ typedef struct {
     uint64_t arm_from, arm_to;         // in this time the timer cannot be armed ...
     int arm_times;                     // ... but not more often than this for a deep sleep, if it is not 0
     uint64_t pin_from, pin_to;         // ... and the button cannot
+    uint64_t refuse_from, refuse_to;   // in this time the chip refuses to go to light sleep ...
+    uint64_t numb_from, numb_to;       // ... and in this time no pin can be armed for it
+    uint64_t frozen_from, frozen_to;   // in this time the clock that the program asks stands still: none of its own time limits ever comes
+    bool forgets;                      // the last watchdog takes the memory for deep sleep and the slow clock with it. Nobody has measured whether it does
     uint64_t crash_after, crash_from, crash_to;      // every start in this time crashes so many microseconds after the program has begun
     uint64_t cut_at, reset_at;         // the battery is taken out for a moment; a hard reset by the USB lines
     struct { uint64_t at; int end; } strike[64]; int strikes;                // more of these (END_CUT, END_RESET, END_CRASH), sorted by time
@@ -41,6 +55,7 @@ typedef struct {
     uint32_t worn; uint64_t worn_from; // this sector of the flash chip (its number, 0 = none) takes nothing any more from then on, and nobody says so
     bool worn_erases;                  // ... but it can still be erased. If not, it keeps what it holds
     uint64_t gone_from, gone_to;       // in this time the settings look erased: every byte reads FF, and nobody says that this is wrong
+    lie_t lie[8]; int lies;            // more of these, for any place
     uint64_t flip_at; uint32_t flip;   // one wrong bit (its number in the flash chip): at the next read of this place after that time ...
     bool flip_stays;                   // ... or at every read
     int chance_in; uint64_t chance_at; uint32_t chance;    // one wrong bit wherever the next read after that time takes place: 1 in the settings, 2 in the photo index;
@@ -59,7 +74,10 @@ typedef struct {
     void (*stub)(void);
     uint8_t rtc_data[4096], rtc_noinit[4096];
     int64_t clock;                     // system clock minus time since power on
+    struct { bool on, stands, whole; uint32_t ticks; uint64_t at; } last;      // the last watchdog: stands: not while the chip sleeps; whole: it resets the part that never sleeps, too
     bool sensing;                      // the motion sensor is running, as the original software may have left it
+    int half;                          // the program runs from this half of the flash
+    bool real;                         // the loader's part is real: loader.h
     int ota;                           // state of the running version in the loader's records; PENDING_VERIFY = on trial: a second start is one too many
     bool no_records;                   // the loader's records cannot be read
     int step;                          // for the computer's part of a story: survives restarts of the frame
@@ -68,7 +86,7 @@ typedef struct {
     bool firm;                         // ... or only until a 0 has been written there once more. Nobody has measured which of the two it is: the stories have to stand both
     uint64_t decided;                  // when the writing of the last bit began that puts new settings into force
     // the panel lives on when the chip restarts
-    struct { bool reset, asleep, powered, hung, dc; uint64_t busy, done; uint32_t data, screen; uint8_t cmd; uint32_t got; } panel;
+    struct { bool reset, asleep, powered, hung, dc; uint64_t busy, done; uint32_t data, screen; uint8_t cmd; uint32_t got; uint8_t sent[30000], image[30000]; } panel;
     // what has been seen
     uint64_t light, panel_on, alone, awake_with_host;
     uint32_t erased, draws;
@@ -87,8 +105,14 @@ extern world_t *W;
 #define SEC 1000000ull
 #define HOUR (3600 * SEC)
 #define DAY (24 * HOUR)
-void world_other(const char *project); // the name of the program in the other half: at first it is ours
-void world_new(void);                  // a frame with our software, confirmed, nothing stored, full battery; it starts at time 0
+void world_other(const char *project); // the name of the program in the other half: at first it is ours. NULL = there is nothing
+void world_new(void);                  // a frame with our software, confirmed, nothing stored, full battery; it starts at time 0. From 1.4 on with what the installer leaves there
+// The installer (docs/DESIGN.md, sections 3 and 4): its note for the program that runs, and the first settings, three copies
+typedef struct { int kind, spare, witness; uint32_t records, photos, erasing, gen; uint8_t settings[104]; } slip_t;
+extern const slip_t FIRST_TIME;        // for a first installation
+void install_note(const slip_t *n);
+void install_settings(const uint8_t settings[104], int photos, uint32_t gen);         // photos: 1 = there never was a list of photos, 2 = there is one
+void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what);
 void run(uint64_t until);              // may be continued only if the frame sleeps then: what a running program knows is lost at the end
 void run_until_asleep(uint64_t from, uint64_t until);      // until it sleeps at or after the first time; W->sleeping is false if it does not before the second
 void world_keep(int slots);            // remember this moment, with so many photo slots, ...
