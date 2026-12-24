@@ -47,6 +47,7 @@ for v in 4a006b4:1.2.0 cb4f887:1.3.0; do go "owner-from-${v#*:}" $SIM python3 te
 for p in updates original_0 original_1 left_alone; do go "interrupted-$p" $SIM python3 tests/test_interrupted.py $p; done
 go interrupted-broken     $SIM  python3 tests/test_interrupted.py broken_updates_5:before broken_updates_9:after broken_original_3:before broken_original_8:after      # four of all commands that can fail
 page page-photos          $SIM  env PY=$BOARD node web/test/browser/device.mjs photos
+page page-photos-sides    $SIM  env PY=$BOARD UPRIGHT=1,3 node web/test/browser/device.mjs photos       # upright photos for both sides are there already: the page has a question
 page page-update          $SIM  node web/test/browser/device.mjs rehearsal
 page page-trouble-1       $SIM  node web/test/browser/board.mjs calm lost settings
 page page-trouble-2       $SIM  node web/test/browser/board.mjs picture cable erase

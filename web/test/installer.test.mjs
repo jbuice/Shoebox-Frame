@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { registerHooks } from 'node:module';
 import { receipt } from './helpers/frame.mjs';
-import { CFG, Cut, DEAD, LIST, MAC, NOTE, S, SLOTS, SLOT_SIZE, SimFlash, USUAL, buildOf, flasherOn as plain, listOf, look, noteOf, oldRecord, oldSettingsOf, outcome, program, record, release, run, says, settingsOf, settingsRecord,
+import { CFG, Cut, DEAD, LIST, LIST_SIZE, MAC, NOTE, S, SLOTS, SLOT_SIZE, SimFlash, USUAL, buildOf, flasherOn as plain, listOf, look, noteOf, oldRecord, oldSettingsOf, outcome, program, record, release, run, says, settingsOf, settingsRecord,
   start, stockImage, table, validProgram, writeList, writeNote } from './helpers/sim.mjs';
 // The page's own MD5 is tested in protocol.test.mjs. Here it would take most of the time, like the sums of copies: those of a constant() one, which no test changes, are kept as long as it is.
 registerHooks({ load: (url, ctx, next) => url.endsWith('/src/md5.js') ? { format: 'module', shortCircuit: true, source: `import { createHash } from 'node:crypto'; const sum = b => createHash('md5').update(b).digest('hex');
@@ -40,7 +40,7 @@ const back = (f, image, how) => told(async () => (await on(f)).restore(image, qu
 /** Refused for this reason, and nothing was written. */
 async function refused(flash, job, code, words = /./) {
   const was = Buffer.from(flash.b); flash.steps = []; let e; try { await job(); } catch (x) { e = x; } assert.ok(e, `accepted, ${flash.steps.length} steps, instead of ${code}`); if (e instanceof assert.AssertionError) throw e;
-  assert.ok(e instanceof Stop && e.why, e.stack); assert.equal(e.code, code, e.message); assert.match(e.message, words); assert.equal(e.changed, false); assert.equal(flash.steps.length, 0, 'something was erased'); assert.ok(flash.b.equals(was), 'written although refused'); return e;
+  assert.ok(e instanceof Stop && e.why, e.stack); if (code instanceof RegExp) assert.match(e.code, code); else assert.equal(e.code, code, e.message); assert.match(e.message, words); assert.equal(e.changed, false); assert.equal(flash.steps.length, 0, 'something was erased'); assert.ok(flash.b.equals(was), 'written although refused'); return e;
 }
 /** A frame on which our software was installed and works. updated: the original is not on it any more. */
 async function ours(image, { updated = false } = {}) { const f = new SimFlash(image); await install(f, A, image); run(f); if (updated) { await update(f, B, image); run(f); } f.steps = []; return f; }
@@ -58,10 +58,10 @@ const inForce = f => { const p = outcome(f).at(-1); return (release(p.version) >
 // ---------- the power fails ----------
 /** Where everything counts that a cut can leave there. */
 const TELLS = [...RECORDS, ...SLOTS, ...SLOTS.map(o => o + NOTE), RECEIPT, CFG, CFG + S, CFG + 2 * S];
-/** Moments worth trying: everything small, and the beginning, middle and end of everything big. */
+/** Moments worth trying: everything small, and the beginning, middle and end of everything big. And the sixth sector: then a part of the list of photos is gone, so much that the rest proves nothing any more. */
 function moments(steps) {
   const pick = new Set(); let from = 0;
-  for (let i = 1; i <= steps.length; i++) if (i === steps.length || steps[i][0] !== steps[i - 1][0] || steps[i][1] !== steps[i - 1][1] + S) { const n = i - from; for (const k of n <= 4 ? [0, 1, 2, 3] : [0, 1, n >> 1, n - 1]) if (k < n) pick.add(from + k); from = i; }
+  for (let i = 1; i <= steps.length; i++) if (i === steps.length || steps[i][0] !== steps[i - 1][0] || steps[i][1] !== steps[i - 1][1] + S) { const n = i - from; for (const k of n <= 4 ? [0, 1, 2, 3] : [0, 1, 5, n >> 1, n - 1]) if (k < n) pick.add(from + k); from = i; }
   return [...pick].sort((a, b) => a - b);
 }
 /** Runs `job` once to its end, and then with the power cut at every moment, with everything that this can leave: each(flash, what, whether nothing at all was missing any more). -> how many */
@@ -124,6 +124,23 @@ for (const active of [0, 1]) test(`Shoebox does not start any more, and the copy
   }
   // a new version that does not work either: the original runs, and all of it is possible once more. And when the copy turns up again it is accepted, and everything goes back
   const f = await ours(image); sick['it crashes'](f); await again(f, BAD); stays(f, [orig], 'the new one crashes, too'); await again(f, B, {}); stays(f, [OURS + '1.4.2'], 'and then it works'); await back(f, image); assert.ok(f.b.equals(image)); t.diagnostic(`${n} moments`);
+});
+test('Shoebox once more without the copy: one that works is not written over because of a wrong reading, whatever that says', async t => {
+  let n = 0; for (const active of [0, 1]) { const image = constant(stockImage({ active })), f = await ours(image); for (const kind of ODD) for (let k = 0, asked = 1; k < asked; k++, n++) {
+    const x = await on(f, B, { running: null }), odd = slip(x, f, k, kind); await refused(f, () => told(() => x.repair(quiet)), /./).catch(e => { throw new Error(`${odd.hit}: ${e.message}`); }); asked = Math.max(asked, odd.asked); } }
+  t.diagnostic(`${n} questions`); assert.ok(n > 40);
+});
+for (const [what, damage] of Object.entries({ 'the original has written over a part of it': f => program('', '', 9 * S, 77).copy(f.b, LIST), 'going back was cut off in its first sectors': f => f.b.fill(0xFF, LIST, LIST + 5 * S), 'nothing is wrong with it': () => {} })) test(`the list of photos of a Shoebox from before, and ${what}: whatever puts Shoebox on the frame anew, cut at any moment, it begins with a new list, and keeps itself`, async t => {
+  const image = constant(stockImage()), lost = async () => { const f = await ours(image); writeList(f.b, 17); damage(f); return f; }, broken = f => half(f, 1).fill(0xA5, 9000, 9100), again = f => told(async () => (await on(f, B)).repair(quiet, { dead: true })), anew = f => install(f, B, image), seen = [];
+  for (const [from, change, job] of [['silent', f => whole(f, 1, BAD.files.app), again], ['going-back', broken, anew], ['going-back', broken, again], ['gave-up', f => { whole(f, 1, BAD.files.app); rec(f, 1, record(2, 3)); for (let i = 0; i < 3; i++) settingsRecord(1, 1).copy(f.b, CFG + i * S); }, anew]]) {
+    const f = await lost(); change(f); let s = await (await quick(f, B)).situation(); assert.equal(s.state, from);
+    seen.push(await cutEverywhere(f, async x => { if (name(outcome(x).at(-1)) !== OURS + '1.4.2') await job(x); }, () => {}, (x, when = 'at once') => { stays(x, [OURS + '1.4.2'], `${from}, ${when}`); assert.equal(listOf(x.b), 1, 'its photos are gone, as the page says'); assert.deepEqual(settingsOf(x.b), { gen: 2, photos: 2, settings: USUAL }); }));
+  }
+  t.diagnostic(`${seen} moments`);
+});
+test('the photos of the original stay as they are until a program of ours has proven itself, also when an installation is begun again', async () => {
+  const image = constant(stockImage()), touched = f => f.steps.some(([, o]) => o >= LIST), f = new SimFlash(image); await install(f, A, image); assert.ok(!touched(f)); const g = new SimFlash(image); g.left = 20; await assert.rejects(install(g, A, image), Cut); g.left = Infinity;
+  for (const job of [x => install(x, B, image), x => told(async () => (await on(x, B)).repair(quiet))]) { const x = new SimFlash(g.b); await job(x); assert.ok(!touched(x) && x.b.subarray(LIST).equals(image.subarray(LIST))); stays(x, [OURS + '1.4.2'], 'begun again'); }
 });
 test('Shoebox once more without the copy: only where it cannot lose anything', async () => {
   const image = constant(stockImage()), again = (f, how, running) => async () => (await on(f, B, { running })).repair(quiet, how), dead = { dead: true }, make = async (change, how) => { const f = await ours(image, how); change(f); return f; }, crash = f => whole(f, 1, BAD.files.app);
@@ -345,7 +362,7 @@ for (const [what, job] of Object.entries(JOBS)) for (const torn of [false, true]
   for (const left of PIECES) {
     const two = left.every(l => l === 'whole'); if (two === torn) continue;
     for (const works of [-1, 0, 1]) {
-      const image = (base(), [0, 1].forEach(i => { whole(flash, i, LEFT[left[i]](job.halves[i](i === works))); if (job.halves[i] !== orig && !job.bare && left[i] === 'whole') writeNote(flash.b, i, { records: 3, gen: 5 }); }), Buffer.from(flash.b.subarray(0, LOW + 2 * S))), again = () => { image.copy(flash.b); if (!job.bare) PRISTINE.copy(flash.b, LOW + 2 * S, LOW + 2 * S, 4 << 20); };
+      const image = (base(), [0, 1].forEach(i => { whole(flash, i, LEFT[left[i]](job.halves[i](i === works))); if (job.halves[i] !== orig && !job.bare && left[i] === 'whole') writeNote(flash.b, i, { records: 3, gen: 5 }); }), Buffer.from(flash.b.subarray(0, LOW + LIST_SIZE))), again = () => { image.copy(flash.b); if (!job.bare) PRISTINE.copy(flash.b, LOW + LIST_SIZE, LOW + LIST_SIZE, 4 << 20); };
       for (const x of all) {
         if (!turn()) continue; const put = () => { [x.a, x.b].forEach((r, i) => rec(flash, i, r)); if (job.dead) run(flash); }; put(); if (job.sane && !job.sane(flash)) continue;      // a rescue comes after somebody has started the frame and seen what it does
         // What the frame has said now; and what a program that works has said once, although by now the loader starts another one

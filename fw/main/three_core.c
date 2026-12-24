@@ -182,7 +182,7 @@ static bool takes(const three_t *t, unsigned but)
         uint32_t at = TAIL;
         if (!t->copy[s].gen || but >> s & 1) continue;
         for (; at < THREE_SECTOR; at += 4) { if (t->f.read(s, at, b, 4)) return false; if (rd32(b)) break; }
-        const uint32_t next = rd32(b) << 1 & rd32(b) >> 1;
+        const uint32_t next = rd32(b) & rd32(b) << 1 & rd32(b) >> 1;        // (never a 1 where there is a 0: after a wrong reading the ones may have a hole)
         wr32(b, next);
         if (at < THREE_SECTOR && (t->f.write(s, at, b, 4) || t->f.read(s, at, c, 4) || rd32(c) != next)) return false;
     }
@@ -262,14 +262,18 @@ bool three_put_right(three_t *t, bool regardless)
 
 bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool regardless)
 {
-    // First everything is put right. So what is new is never given to a place that does not even take what is in force, and nothing newer can be hidden there
+    const three_copy_t was = t->now;
+    const unsigned known = odd(t);                           // before this saving
+    // Nothing is written next to something that is not what it was taken for. Then everything is put right. So what is new is never given to a place that does not even take what is in force,
+    // and nothing newer can be hidden there
+    if (!three_read(t) || !equal(&t->now, &was)) return false;
     if (!three_right(t)) three_put_right(t, false);
     three_copy_t r = t->now;
     const unsigned dead = odd(t);
     // Two different contents never have the same generation, also if one of them was asked for when the power failed, and is now where nobody can read it
     if (memcmp(r.content, content, THREE_LEN)) { memcpy(r.content, content, THREE_LEN); r.gen = highest(t, r.gen) + (dead ? 2 : 1); }
-    // (A place that turns out to be dead only now ends it: the next time it is known before)
-    const bool ok = t->now.gen && r.gen >= t->now.gen && (regardless || !dead) && spread(t, &r, dead, dead != 0);
+    // A place that turns out to be bad only now ends it: it may be the beginning of something that gets worse, or passes, and the two others are all there is. The next time it is known
+    const bool ok = t->now.gen && r.gen >= t->now.gen && (!dead || (regardless && !(dead & ~known))) && spread(t, &r, dead, dead != 0);
     three_read(t);
     return ok && equal(&t->now, &r);
 }

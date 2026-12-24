@@ -77,12 +77,14 @@ static void adopt(void)
 
 // As long as nothing can be said without it, it is tried in every waking period. Only what is no good copy, or an old one, is written over for that. Copies that are needed are written over
 // (regardless) if otherwise nobody would ever know the settings, the third time in a row; and after some waking periods, so that the next version finds two copies and not the witness
+static bool s_failed;                                   // a saving has just failed. Whatever is behind that may go on: then the third time comes with settings_retry
 static void settle(void)
 {
     if (!s_allowed) return;
     while (sensible() && !three_right(&s_three)) {
-        if (three_safe(&s_three, s_tried) ? !due(s_repair, s_repairs) : s_repairs > 2) return;
-        const bool ok = three_put_right(&s_three, s_repair > 4 || (s_repairs == 2 && !three_safe(&s_three, true)));
+        const bool must = s_repairs == 2 && !three_safe(&s_three, true);
+        if (three_safe(&s_three, s_tried) ? !due(s_repair, s_repairs) : s_repairs > 2 || (must && s_failed)) return;
+        const bool ok = three_put_right(&s_three, s_repair > 4 || must);
         ESP_LOGW("cfg", "copies of the settings %s", ok ? "put right" : "could not be put right");
         if (ok) break;
         if (++s_repairs > 2) s_tried = true;
@@ -154,7 +156,9 @@ static bool saved(bool ok, bool for_owner)
         if (for_owner) s_repair = 0;
         s_tried = false;
         s_repairs = 0;
+        s_failed = true;
         find();
+        s_failed = false;
     }
     ok = ok && s_loaded && unchanged(&new);
     if (ok) s_note = 0; else ESP_LOGE("cfg", "not saved");
@@ -162,10 +166,8 @@ static bool saved(bool ok, bool for_owner)
 }
 static bool save(const record_t *r, bool for_owner)
 {
-    const three_copy_t before = s_three.now;
     if (!s_loaded || !s_allowed || !settings_usable(&r->settings)) { adopt(); return false; }
-    three_read(&s_three);                               // nothing is written next to something that is not what it was taken for
-    return saved(unchanged(&before) && three_save(&s_three, (const uint8_t *)r, for_owner), for_owner);
+    return saved(three_save(&s_three, (const uint8_t *)r, for_owner), for_owner);
 }
 
 bool settings_save(void)

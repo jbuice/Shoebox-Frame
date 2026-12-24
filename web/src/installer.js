@@ -192,8 +192,9 @@ export class Installer extends Flasher {
   birth(ours) { return makeNote({ kind: 1, mac: this.mac, build: ours.build, gen: 1 }); }
   /** at: the half with the original, which stays. Ours goes into the other one, as on a frame that has never had it. */
   async _first(at, note, ours, written, progress) {
-    const now = await this.settle(at), first = firstSettings(), all = new Uint8Array(CFG_SIZE); for (let o = 0; o < CFG_SIZE; o += SECTOR) all.set(first, o);
-    this.allow(now, [CFG, CFG_SIZE]); await this.write(CFG, all);
+    const now = await this.settle(at), first = firstSettings(), all = new Uint8Array(CFG_SIZE), list = [PHOTOS, 16 * SECTOR]; for (let o = 0; o < CFG_SIZE; o += SECTOR) all.set(first, o);
+    // A list of ours from before goes. If it is whole, its photos would be back; if a part of it is missing, the new version would call it lost and never keep itself. Without one the photos of the original stay as they are until ours has proven itself
+    this.allow(now, [CFG, CFG_SIZE], list); if (await this.find(() => this.listed())) await this.write(PHOTOS, blank(list[1])); await this.write(CFG, all);
     const { slot } = await this.load(now, ours.app, NEW, written, note); progress(1, 'check'); return { slot, build: ours.build };
   }
   /** Shoebox once more, when it does not start any more, or when an installation was cut off, and the copy cannot be found. Nothing here needs a copy: the original in the other half is not written to, and it starts whenever ours cannot,
@@ -202,7 +203,8 @@ export class Installer extends Flasher {
   repair(progress = () => {}, { dead = false, loader = false } = {}) { return this._job(async () => {
     const ours = await this.fresh(); if (this.running && !this.running.safe) throw new Stop('not-now', 'Shoebox runs on this frame, and it has just answered.', 'Please use the update.');
     const beside = this.layout && await this.find(() => this.beside()); if (!beside) throw new Stop('no-repair', 'Shoebox can only be written once more into its own half of the memory, and only next to the complete original software. This frame does not have both.', `With your copy ${PAGE}.`);
-    if (dead !== true && (await this.starts())?.slot !== beside.at) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT);
+    // That ours does not start is no proof either, before it has been seen twice
+    if (dead !== true && await this.find(async () => (await this.starts())?.slot !== beside.at)) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT);
     await this.tried(loader); const note = this.birth(ours), last = SLOTS[1 - beside.at] + NOTE;
     // First of all the note: from then on it says whose half that is, wherever the power fails. Versions before 1.4 have none
     this.zones = [[last, SECTOR]]; await this.write(last, note); return this._first(beside.at, note, ours, p => progress(p * 0.98, 'write'), progress);
