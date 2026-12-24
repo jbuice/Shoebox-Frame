@@ -149,6 +149,8 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
   LOST (section 5), and the new version would never keep itself. Where there is none, the photos of the original stay untouched until ours has proven itself.
 - The photo page can only update, and only a frame whose other half holds our own software. If the original is still there it says that the installer page does it. The code for everything else is not in that file.
 - The installer erases the original program on the frame (with the first update) only after it has checked the owner's copy again, against the receipt on the frame.
+- **Which copy counts.** Whatever gives up something that cannot be had again (the first update erases the original program) takes only the copy that the receipt names. Going back and the rescue put a whole state of this frame back, so another complete copy that names this very frame itself will do as well, but only after
+  a person has said that the named one is gone: it is the original software as it was on another day. A copy that names no frame, or another one, never takes the place of the one in the receipt.
 
 ## 8. Awake on battery
 One place decides (`awake_core.h`), and the watchdog of the chip that runs on its own clock (RWDT) enforces it. It is set with the start and at the loss of the computer, and runs on in light sleep. When it ends the waking period, that counts as a crash, and after eight of those the frame sleeps at once.
