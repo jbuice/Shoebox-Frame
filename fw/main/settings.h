@@ -26,7 +26,8 @@ typedef enum { CFG_OK, CFG_ABSENT, CFG_FAIL } cfg_t;
 cfg_t cfg_get(const char *key, void *buf, size_t cap, size_t *len);     // changes nothing. buf is touched only by CFG_OK; longer than cap = CFG_FAIL
 // true = written, and the next start will find it, together with all other values. false = refused (before settings_allow, or while the saved settings cannot
 // be used), or it failed: then all values are as they were. Only when the flash stops answering in the middle it is open whether the new value counts; then
-// settings_loaded() is false too, until settings_retry has read what is there.
+// settings_loaded() is false too, until settings_retry has read what is there. After three failures in a row it is refused, too, except for the owner's settings:
+// until one of those has been saved, or until the next restart (a wake-up from deep sleep is none).
 // The keys that can be written are listed in settings.c. Each change erases one sector; writing what is already there costs nothing.
 bool cfg_set(const char *key, const void *buf, size_t len);
 
@@ -35,8 +36,8 @@ bool cfg_set(const char *key, const void *buf, size_t len);
 void settings_expect(bool something);
 void settings_init(void);                                   // partition "cfg"; before all that follows. Reads only
 // Writing. Off after the start: a version on trial cannot change the settings, whatever command arrives or whatever mistake it has. guard.c
-// switches it on when this version is confirmed. The first time this also puts away what a power cut has left behind, and writes anew what has a wrong bit.
-// The one exception: settings_prove.
+// switches it on when this version is confirmed. Then, or when the settings are loaded if that comes later, what a power cut has left behind is put away, and a sector
+// with a wrong bit, or whose last bit may have been cut off, is written anew: once after a restart, not at every wake-up from deep sleep. The one exception: settings_prove.
 void settings_allow(bool on);
 // True when the settings in use are exactly the saved ones, and the storage keeps what it is given: a new value of its own is written into a sector in which
 // nothing is in force, read back and taken away again. All other values stay as they are, byte for byte. If there is no such sector, the answer is no.

@@ -86,7 +86,7 @@ static void power_up(void)                        // forgets everything that is 
 #ifdef FIX2
     s_open = s_save_failed = false;
 #else
-    s_part = NULL; s_allowed = s_remains = s_sick = s_renewed = false; settings_expect(list); memset(&s_saved, 0, sizeof s_saved);
+    s_part = NULL; s_allowed = s_remains = s_sick = s_renewed = s_tidied = false; s_failed = 0; settings_expect(list); memset(&s_saved, 0, sizeof s_saved);
     s_ram = 0; s_why = BOOT_NORMAL; s_trial = (trial_t){ 0 }; s_early = s_leave = s_stored = false;
 #endif
     s_loaded = s_used = false;
@@ -103,7 +103,7 @@ static uint8_t start_with[sizeof cfg]; static bool had_list;       // the flash 
 static void on_trial(void) { memcpy(start_with, cfg, sizeof cfg); had_list = list; strcpy(build_id, "00000000000000b2"); state = ESP_OTA_IMG_PENDING_VERIFY; why = ESP_RST_SW; memset(&R, 0, sizeof R); power_up(); }
 static void first_frame(void)                     // with nothing in its settings area
 {
-    old_table = unsteady = list = stock_before = false; P.size = 0x3000; memset(weak, 0, sizeof weak); memset(cfg, 0xFF, sizeof cfg);
+    old_table = unsteady = at_once = hanging = list = stock_before = false; P.size = 0x3000; memset(weak, 0, sizeof weak); memset(cfg, 0xFF, sizeof cfg);
     power_up();
     strcpy(build_id, "00000000000000a1"); why = ESP_RST_SW; state = ESP_OTA_IMG_VALID; lookup_fails = mark_fails = no_previous = other_next = false; memset(&R, 0, sizeof R);
 }
@@ -440,29 +440,37 @@ static void mends(void) { }
 #endif
 
 // The power fails at every single access: of a trial, of a saving, of a reset. Then once more, while the next start puts things right; or what was being written
-// or erased reads differently each time, until it is written or erased again.
+// or erased reads differently each time, until it is written or erased again. Then it is settled at the first start that may write, whether something is saved there
+// or not (that alone would settle it, too), and also if the settings can only be read when writing is allowed already.
+static void saves_something(void) { const uint8_t c = 9; for (int i = 0; i < 9 && !dead && !cfg_set("crashes", &c, 1); i++) settings_retry(); }
 static void cuts(void)
 {
-    static const char *const WHAT[] = { "trial", "saving", "reset" }, *const THEN[] = { "", ", twice", ", unsteady" }; long tries = 0;
+    static const char *const WHAT[] = { "trial", "saving", "reset" }, *const THEN[] = { "", ", twice", ", unsteady", ", unsteady, nothing saved since", ", unsteady until erased, read late" }; long tries = 0;
     begin = 8600; watching = true;
-    EACH_PAST(h) for (int what = 0; what < 3; what++) for (long k = 0, n = 1; k < n; k++) for (int then = 0; then < 3; then++) {
+    EACH_PAST(h) for (int what = 0; what < 3; what++) for (long k = 0, n = 1; k < n; k++) for (int then = 0; then < 5; then++) {
         char t[160]; const settings_t neu = { .interval_s = 3600, .name = "New", .daily_min = 5 };
         if (!k && !then) { past(h); library_finds(&before); } else again();
         tries++; if (what) state = ESP_OTA_IMG_VALID;
+        at_once = then > 2; hanging = then == 4;
         snprintf(t, sizeof t, "%s; %s cut off at access %ld%s", PAST[h], WHAT[what], k, THEN[then]);
         if (!what) { cut = k; run(true); }
         else { settings_init(); settings_allow(true); calls = 0; cut = k; if (what == 1) { g_settings = neu; settings_save(); } else settings_reset(); }
         if (!dead) { n = 0; continue; }
         if (!what && state != ESP_OTA_IMG_VALID) went_back(t);
-        n = k + 2; unsteady = then == 2;
-        if (then == 1) { power_up(); settings_init(); calls = 0; cut = rand() % 130; settings_allow(true); s_count = 9; cfg_set("crashes", &s_count, 1); }
-        power_up(); settings_init(); for (int i = 0; i < 50 && !settings_loaded(); i++) settings_retry();
+        n = k + 2; unsteady = then > 1;
+        if (then == 1) { power_up(); settings_init(); calls = 0; cut = rand() % 130; settings_allow(true); saves_something(); }
+        power_up(); if (then == 4) { no_reading = true; settings_init(); settings_allow(true); no_reading = false; } else settings_init();
+        for (int i = 0; i < 50 && !settings_loaded(); i++) settings_retry();
         if (!settings_loaded()) { printf("  UNREADABLE (%s)\n", t); assert(!"readable after a power cut"); }
         settings_t now = g_settings;
         if (!(same(&now, &theirs) || (what == 1 && same(&now, &neu)) || (what == 2 && same(&now, &USUAL)))) { printf("  WRONG (%s): interval %u, daily_min %u\n", t, now.interval_s, now.daily_min); assert(!"the old settings or the new ones"); }
-        // Unsteady bits may decide between old and new at each start, but only until this version is confirmed and tidies up
-        if (then == 2) { settings_allow(true); s_count = 9; cfg_set("crashes", &s_count, 1); now = g_settings; }
-        for (int i = 0; then == 2 && i < 5; i++) { power_up(); settings_init(); if (!settings_ok() || !same(&g_settings, &now)) { printf("  UNSTEADY (%s)\n", t); assert(!"settled for good"); } }
+        // Unsteady bits may decide between old and new at each start, but only until this version is confirmed and tidies up. (If there was no sector of its own, or if
+        // version 1.2 has written into it since, until it saves something. That is its own name, at the first start.)
+        bool ours = false; for (const uint8_t *s = start_with; s < start_with + P.size; s += 4096) ours |= in_use(s) && rd32(s + 16) == sum(s + 32, 4064, s, 0);
+        if (then > 1) { settings_allow(true); if (then == 2 || !ours) saves_something(); settings_retry(); now = g_settings; }
+        for (int i = 0; then > 1 && i < 5; i++) { power_up(); settings_init(); if (!settings_ok() || !same(&g_settings, &now)) { printf("  UNSTEADY (%s)\n", t); assert(!"settled for good"); } }
+        for (size_t p = 0; then > 1 && p < P.size; p += 4096) if (in_use(cfg + p) && weak[p] & 1) { printf("  WEAK (%s): the bit that puts the settings into force still reads differently each time\n", t); assert(!"firm since the first start"); }
+        if (then > 2) { settings_allow(true); saves_something(); }        // for version 1.2 bits may still be unsteady that mean nothing to this one
         unharmed(t, &now, what == 1 ? same(&now, &neu) ? &theirs : &neu : what == 2 ? same(&now, &USUAL) ? &theirs : &USUAL : NULL);
     }
     printf("  the power failed at %ld moments of trials, savings and resets: afterwards the old settings or the new ones (%ld times between two old sectors)\n", tries, gaps);
@@ -753,6 +761,81 @@ static void wear(void)
     }
     printf("  %d changes erase %d sectors, none of them more than %d times; saving what is already there erases nothing\n", N, N, N / 2);
 }
+// One cell stays 0 for good, in the sector that was in force until the last change or in one that was blank. After a restart it is tried to erase that sector, and then
+// it is left alone until the next one, however often the frame wakes up from deep sleep meanwhile.
+static void worn(void)
+{
+#ifndef FIX2
+    enum { STARTS = 50 }; long most[2] = { 0 };
+    for (int n = 0; n < 240; n++) {
+        const int restarts = n & 1, was_blank = n >> 1 & 1;
+        frame(); state = ESP_OTA_IMG_VALID; settings_init(); settings_allow(true);
+        for (broken = 0; was_blank ? !blank(cfg + broken * 4096, 4096) : !in_use(cfg + broken * 4096);) broken++;
+        breakdown = STAYS_0; spot = (size_t)broken * 32768 + (size_t)rand() % (n % 3 ? 2048 : 32768);
+        if (was_blank) cfg[spot / 8] &= (uint8_t)~(1 << spot % 8);
+        g_settings.daily_min = 1; assert(settings_save()); memset(erased, 0, sizeof erased); long all = 0;
+        for (int i = 0; i < STARTS; i++) {
+            const bool renewed = s_renewed, tidied = s_tidied;
+            power_up(); if (i && !restarts) { s_renewed = renewed; s_tidied = tidied; }        // the RTC memory
+            settings_init(); settings_allow(true); assert(settings_ok() && g_settings.daily_min == 1);
+        }
+        for (int s = 0; s < 4; s++) all += erased[s];
+        if (all > most[restarts]) most[restarts] = all;
+        if (all > 6 * (restarts ? STARTS : 1)) { printf("  WORN OUT (bit %zu of sector %d, %s): %ld erasures in %d %s\n", spot % 32768, broken, was_blank ? "it was blank" : "it was in force", all, STARTS, restarts ? "restarts" : "wake-ups"); assert(!"nothing is erased at every start"); }
+        broken = -1;
+    }
+    printf("  a cell that stays 0 for good costs %ld erasures at the first of %d wake-ups, and at most %ld in %d restarts\n", most[0], STARTS, most[1], STARTS);
+    // Nothing can be saved any more, both other sectors have such a cell. The frame has its own name to note, and every five seconds that there are photos now
+    for (int restarts = 0; restarts < 2; restarts++) {
+        first_frame(); settings_init(); settings_allow(true); g_settings = MINE; assert(settings_save());
+        for (broken = 0; !in_use(cfg + broken * 4096);) broken++;
+        others = true; spot = (size_t)rand() % 32768; for (int s = 0; s < 3; s++) if (s != broken) cfg[s * 4096 + spot / 8] &= (uint8_t)~(1 << spot % 8);
+        memset(erased, 0, sizeof erased); long all = 0;
+        for (int i = 0; i < STARTS; i++) {
+            const bool renewed = s_renewed, tidied = s_tidied; const unsigned failed = s_failed;
+            power_up(); if (i && !restarts) { s_renewed = renewed; s_tidied = tidied; s_failed = failed; }
+            settings_init(); guard_boot(); for (int k = 0; k < 12; k++) settings_mark_store_used();
+            assert(settings_ok() && mine() && !settings_store_used());
+        }
+        for (int s = 0; s < 4; s++) all += erased[s];
+        if (all > 30 * (restarts ? STARTS : 1)) { printf("  WORN OUT (nothing can be saved): %ld erasures in %d %s\n", all, STARTS, restarts ? "restarts" : "wake-ups"); assert(!"the frame does not try for ever"); }
+        printf("  ... and if nothing can be saved: %ld in %d %s, while the frame has something to note every five seconds\n", all, STARTS, restarts ? "restarts" : "wake-ups");
+        // The owner may try as often as he likes, and as soon as it works all the rest is noted as well
+        g_settings.daily_min = 1; for (int i = 0; i < 5; i++) assert(!settings_save() && settings_ok());
+        broken = -1; others = false; assert(settings_save()); settings_mark_store_used(); assert(settings_store_used());
+    }
+    // A sector takes nothing any more, neither writing nor erasing, and says so to nobody: the one in force when new settings are saved, or an older one. So the old settings in it can never be
+    // put away. The saving is cut off at every access in turn, and what was being written then reads differently each time: until it is written once more, or until it is erased. What the
+    // first start finds is settled for good, whatever comes after it; it costs little, and the owner can go on saving.
+    enum { ONCE_MORE = 40 }; long moments = 0, worst = 0; memset(most, 0, sizeof most);
+    for (int n = 0; n < 8; n++) for (long k = 0, more = 1, again = 0; more; k += !again) {
+        const int restarts = n & 1, older = n >> 2; char t[200]; settings_t was, now = MINE; long all = 0;
+        frame(); state = ESP_OTA_IMG_VALID; settings_init(); settings_allow(true);
+        breakdown = TAKES_NOTHING; for (broken = 0; !in_use(cfg + broken * 4096);) broken++;
+        if (older) { g_settings.daily_min = 9; assert(settings_save()); power_up(); settings_init(); settings_allow(true); }
+        was = g_settings; at_once = unsteady = true; hanging = n >> 1 & 1;
+        g_settings.daily_min = 1; calls = 0; cut = k; settings_save(); more = dead; moments += more;
+        bool decides = false; for (size_t p = 0; p < P.size; p += 4096) decides |= more && weak[p] & 1 && (int)(p / 4096) != broken;
+        again = decides ? (again + 1) % ONCE_MORE : 0;                                      // the moment that matters: the last bit
+        snprintf(t, sizeof t, "%s takes nothing any more; %s%s", older ? "an old sector" : "the sector in force", more ? "saving cut off, unsteady" : "saving complete", more && hanging ? " until erased" : "");
+        for (int i = 0; i < (!more ? STARTS : decides ? 12 : 3); i++) {
+            const bool renewed = s_renewed, tidied = s_tidied; if (i < 2) memset(erased, 0, sizeof erased);
+            power_up(); if (i && !restarts) { s_renewed = renewed; s_tidied = tidied; }     // the RTC memory
+            settings_init(); settings_allow(true);
+            if (!i) { now = g_settings; assert(settings_ok() && (now.daily_min == 1 || (more && same(&now, &was)))); for (int s = 0; s < 3; s++) all += erased[s]; if (all > worst) worst = all; all = 0; }
+            if (!settings_ok() || !same(&g_settings, &now)) {
+                printf("  UNSTEADY (%s, at access %ld): daily_min %u was settled at the first start, %u is in force at start %d\n", t, k, now.daily_min, g_settings.daily_min, i + 1); assert(!"settled for good");
+            }
+        }
+        for (int s = 0; s < 3; s++) all += erased[s];
+        if (!more && all > most[restarts]) most[restarts] = all;
+        g_settings.daily_min = 2; assert(settings_save()); power_up(); settings_init(); assert(settings_ok() && g_settings.daily_min == 2);
+        broken = -1;
+    }
+    if (worst > 6 || most[0] || most[1] > 3 * STARTS) { printf("  WORN OUT (a sector that takes nothing any more): %ld erasures at the first start, %ld in %d wake-ups, %ld in %d restarts\n", worst, most[0], STARTS - 1, most[1], STARTS - 1); assert(!"it is not tried for ever"); }
+    printf("  a sector with old settings that takes nothing any more, new ones cut off at %ld moments: settled at the first start, with at most %ld erasures; then %ld in %d wake-ups, %ld in %d restarts\n", moments, worst, most[0], STARTS - 1, most[1], STARTS - 1);
+#endif
+}
 
 // One sector fails for good, while everything else works. On trial, and in a version in use that is started eight times and has something to save each time.
 // Whatever it is: the settings in force are the owner's, or the frame says that it cannot read them.
@@ -777,7 +860,7 @@ static void endures(const char *what, const uint8_t *good, bool listed, int s)  
 static void stuck(void)
 {
     static const char *const HOW[] = { "cannot be read", "reads as zeros", "looks erased", "reads as rubbish, new each time", "cannot be written", "takes nothing and does not say so", "cannot be erased",
-                                       "is not erased and does not say so", "has a bit that stays 0", "has a bit that stays 1" };
+                                       "is not erased and does not say so", "takes nothing and cannot be erased", "has a bit that stays 0", "has a bit that stays 1" };
     static uint8_t good[sizeof cfg]; uint8_t c = 0; begin = 8600;
     for (int how = 0; how < BREAKDOWNS; how++) {
         memset(&E, 0, sizeof E);
@@ -825,7 +908,7 @@ int main(int c, char **v)
     if (ran) review();
 #ifndef FIX1
     static const struct { const char *name; void (*test)(void); } T[] = { { "silent", silent }, { "reads", one_fault }, { "bits", bits }, { "mends", mends }, { "cuts", cuts }, { "saves", saves }, { "trial", trial },
-        { "lookup", lookup }, { "schemas", schemas }, { "values", values }, { "absent", absent }, { "gate", gate }, { "without", without }, { "library", library }, { "mixed", mixed }, { "wear", wear }, { "stuck", stuck }, { "identity", identity } };
+        { "lookup", lookup }, { "schemas", schemas }, { "values", values }, { "absent", absent }, { "gate", gate }, { "without", without }, { "library", library }, { "mixed", mixed }, { "wear", wear }, { "worn", worn }, { "stuck", stuck }, { "identity", identity } };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!*p || !strcmp(p, T[i].name)) { ran = true; begin = 300; watching = false; gaps = 0; T[i].test(); }
 #endif
     if (!ran) { fprintf(stderr, "no such part: %s\n", p); return 2; }

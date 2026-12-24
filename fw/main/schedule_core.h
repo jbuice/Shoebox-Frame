@@ -70,8 +70,9 @@ typedef enum {
 
 // now_us: clock that runs through deep sleep. prev_us: the present plan on this clock (0 = none). The plan keeps its rhythm whatever else happens, for example
 // photos chosen with the button. *day: "daily" with a known clock: for which local day it is (days since 1970), 0 = none; is changed along with it.
-// utc: seconds, < CLOCK_MIN_S = unknown. Returns the time of the next change on the now_us clock, 0 = never.
-static inline uint64_t next_change(plan_why_t why, uint64_t now_us, uint64_t prev_us, uint16_t *day, uint32_t interval_s, uint16_t daily_min,
+// made_us: the last planned change on this clock, 0 = none since the plan was new. While the time is not known they come every 24 hours; as soon as it is, a day that
+// has had one already does not get another one. utc: seconds, < CLOCK_MIN_S = unknown. Returns the time of the next change on the now_us clock, 0 = never.
+static inline uint64_t next_change(plan_why_t why, uint64_t now_us, uint64_t prev_us, int64_t made_us, uint16_t *day, uint32_t interval_s, uint16_t daily_min,
                                    int64_t utc, const local_time_t *z)
 {
     const int64_t planned = why == PLAN_NEW ? 0 : *day;
@@ -83,6 +84,9 @@ static inline uint64_t next_change(plan_why_t why, uint64_t now_us, uint64_t pre
         if (planned && left > -CLOCK_OFF_S && left < 25 * 3600 + CLOCK_OFF_S) {       // 25: the clocks may be put back
             if (why == PLAN_CLOCK) { *day = (uint16_t)planned; return now_us + (left > 0 ? (uint64_t)left * 1000000 : 0); }       // it may have become due by that
             if (d <= planned) d = planned + 1;
+        } else if (made_us) {
+            const int64_t then = utc - ((int64_t)now_us - made_us) / 1000000, done = (then + local_offset_s(z, then)) / DAILY_S;
+            if (d <= done) d = done + 1;
         }
         for (int k = 0; k < 5; k++, d++) {
             int64_t u = daily_moment(z, d, daily_min);

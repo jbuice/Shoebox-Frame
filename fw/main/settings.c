@@ -18,9 +18,11 @@ static settings_t s_saved;                              // what the storage says
 static const esp_partition_t *s_part;
 static bool s_loaded, s_used, s_allowed;
 static bool s_remains;                                  // a power cut has left something behind
+static RTC_DATA_ATTR bool s_tidied;                     // ... and that has been put away. What is still there does not let itself be erased: not again before the next restart
 static unsigned s_mended;                               // the sectors in which the last reading has put a wrong bit right, one bit for each
 static bool s_sick;                                     // the one in force is among them
-static RTC_DATA_ATTR bool s_renewed;                    // ... and has been written anew, or that did not work: not again before the next restart
+static RTC_DATA_ATTR bool s_renewed;                    // ... and has been written anew, or that did not work: not again before the next restart. See settle
+static RTC_DATA_ATTR unsigned s_failed;                 // so many savings in a row have not worked, see cfg_set
 static bool s_expected;                                 // something has been written here before, see settings_expect
 
 void settings_expect(bool something) { s_expected = something; }
@@ -368,11 +370,13 @@ static void build(uint8_t *page, const force_t *f, const char *key, const void *
     wr32(page + HEADER_CRC, nvs_crc(page + SEQ, HEADER_CRC - SEQ));
 }
 
+#define TRIES 50                                        // for a bit that reads differently each time, until it has read rightly two or three times in a row
 static bool retire(size_t at)
 {
-    const uint32_t past = RETIRED;
+    const uint32_t past = RETIRED, upper = RETIRED | 0xFF;       // the lowest byte last: cut off within it, the word could be a state that NVS knows
     for (int tries = 0; tries < 3; tries++) {
         uint32_t now = 0;
+        esp_partition_write(s_part, at, &upper, sizeof upper);
         esp_partition_write(s_part, at, &past, sizeof past);
         if (esp_partition_read(s_part, at, &now, sizeof now) == ESP_OK && now == RETIRED) return true;
     }
@@ -383,7 +387,8 @@ static bool drop(size_t at)                             // afterwards the sector
 {
     for (int tries = 0; tries < 3; tries++) {
         if (empty(at)) return true;
-        retire(at);                                     // first, so that nothing of it counts when the power fails during the erasing
+        // Retired first, so that nothing of it counts when the power fails during the erasing. If neither does anything, this sector takes nothing any more.
+        if (!retire(at) && tries) break;
         esp_partition_erase_range(s_part, at, SECTOR);
     }
     return empty(at);
@@ -417,7 +422,7 @@ static bool enforce(size_t at, uint8_t *page)
     for (size_t o = 0; ok && o < s_part->size; o += SECTOR) if (o != at && !blank(now + o, SECTOR)) retire(o);
     for (size_t o = 0; ok && o < s_part->size; o += SECTOR) if (o != at && !blank(now + o, SECTOR)) drop(o);
     free(now);
-    return ok;
+    return s_tidied = ok;
 }
 
 // Do the first `keys` values read the same in both? What could not be read before does not matter, except for the settings and the mark of the photo memory.
@@ -447,7 +452,7 @@ static bool old_ones_first(const force_t *f)
         return true;
     }
     uint32_t now = ~0u;                                 // Bit by bit, as far as it has really come, for in between it must be a state that NVS knows: "full"
-    for (int tries = 0; tries < 8 && now & 7; tries++) {
+    for (int tries = 0; tries < TRIES && now & 7; tries++) {
         now = 0;
         if (esp_partition_read(s_part, at, &now, sizeof now) != ESP_OK || !state_ok(now)) now = ~0u;       // that is no answer
         const uint32_t next = ~0u << (now & 1 ? 1 : now & 2 ? 2 : 3);
@@ -480,9 +485,10 @@ static int place(const force_t *f, unsigned tried, place_t most)
     return -1;
 }
 
-// The only function that changes a value. reset: whatever is there now. Before each attempt everything is read anew: one that failed may have cost a copy that
-// the next one relies on; and a flash that fails may have taken the new value without being able to say so.
-static bool put(const char *key, const void *value, size_t len, bool reset)
+// The only function that changes a value. ANEW: even if it is already there. RESET: whatever is there now. Before each attempt everything is read anew: one that
+// failed may have cost a copy that the next one relies on; and a flash that fails may have taken the new value without being able to say so.
+typedef enum { CHANGE, ANEW, RESET } how_t;
+static bool put(const char *key, const void *value, size_t len, how_t how)
 {
     uint8_t *img = NULL, *page = malloc(SECTOR);
     size_t known = 0;
@@ -493,11 +499,11 @@ static bool put(const char *key, const void *value, size_t len, bool reset)
         img = image();
         force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
         // Nothing is written next to settings that cannot be used, or are not those that were loaded. settings_retry reads them again, or the owner decides.
-        if (!reset) s_loaded = img && says(&f, &s_saved);
-        if (!img || !(reset || s_loaded) || bench_nvs_fails(true)) break;
-        if (!reset && !sick(&f) && (ok = holds(&f, key, value, len))) break;     // already there
+        if (how != RESET) s_loaded = img && says(&f, &s_saved);
+        if (!img || !(how == RESET || s_loaded) || bench_nvs_fails(true)) break;
+        if (how == CHANGE && !sick(&f) && (ok = holds(&f, key, value, len))) break;      // already there
         // Values are only given up, if only until the new sector counts, when there was no other place from the beginning. Not because a flash fails.
-        const int at = place(&f, tried, reset ? ANY : tried ? NOT_NEEDED : UNIMPORTANT);
+        const int at = place(&f, tried, how == RESET ? ANY : tried ? NOT_NEEDED : UNIMPORTANT);
         if (at < 0) break;
         tried |= 1u << (size_t)at / SECTOR;
         build(page, &f, key, value, len);
@@ -511,13 +517,17 @@ static bool put(const char *key, const void *value, size_t len, bool reset)
     }
     free(img);
     free(page);
+    s_failed = ok ? 0 : s_failed + 1;
     return ok;
 }
 
 bool cfg_set(const char *key, const void *buf, size_t len)
 {
     if (!s_allowed || !s_loaded) return false;          // a refusal, not a failure
-    const bool ok = put(key, buf, len, false);
+    // Each try may cost some erasures, and the frame itself has something to note every few seconds or at every wake-up, until it has worked. So when three savings in a row
+    // have failed, only the owner's orders are still tried, until one of them works again or the chip restarts.
+    if (s_failed > 2 && strcmp(key, KEYS[0])) return false;
+    const bool ok = put(key, buf, len, CHANGE);
     if (!ok) ESP_LOGE("cfg", "%s not saved", key);
     else if (!strcmp(key, KEYS[0])) memcpy(&s_saved, buf, sizeof s_saved);
     return ok;
@@ -553,24 +563,37 @@ bool settings_prove(void)
     return ok;
 }
 
-void settings_allow(bool on)
+// Whenever the settings have been loaded and something may be written, whichever comes last. An ordinary wake-up finds nothing to do here.
+static void settle(void)
 {
-    bool first = on && !s_allowed;
-    s_allowed = on;
-    if (first && s_sick && !s_renewed) {
-        s_renewed = true;
-        if (cfg_set(KEYS[0], &s_saved, sizeof s_saved)) ESP_LOGW("cfg", "one wrong bit: written anew");
-        return;
+    if (!s_allowed || !s_loaded) return;
+    bool anew = s_sick, ok = false;
+    // The deciding bit may have been written so weakly that it reads differently each time. What this start has read shall count for good: that bit once more, and the
+    // rest away. If the flash says something else whenever it is asked, settings_retry reads it again.
+    // Nobody can say whether the bit is firm then. And an old sector that takes nothing any more cannot be put away: it would be in force again whenever the bit reads wrongly.
+    // So if this one may have been cut off there, everything goes into another sector, with a bit that has been written completely.
+    if (s_remains && !s_tidied) {
+        for (int tries = 0; tries < TRIES && !s_tidied; tries++) {
+            uint8_t *img = image();
+            force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
+            s_loaded = f.whole && says(&f, &s_saved);
+            const size_t at = s_loaded ? (size_t)(f.page[0] - img) : 0;
+            for (size_t o = 0; s_loaded && o < s_part->size; o += SECTOR) {
+                const int later = header_ok(img + o) ? (int)(rd32(img + o + SEQ) - rd32(img + at + SEQ)) : 0;
+                if (later == -1) anew = true;                   // the one written just before it has not been erased yet
+                if (later > 0) retire(o);                       // cut off, too, and newer. It goes first, or it could be in force at the next look
+            }
+            if (s_loaded) enforce(at, img + at);
+            free(img);
+        }
+        s_tidied = s_loaded;
     }
-    if (!first || !s_remains) return;
-    // The deciding bit may have been written so weakly that it reads differently each time: once more, and the rest away.
-    uint8_t *img = image();
-    force_t f = img ? in_force(img, NULL) : (force_t){ 0 };
-    size_t at = f.whole ? (size_t)(f.page[0] - img) : 0;
-    if (f.whole) enforce(at, img + at);
-    free(img);
-    s_remains = false;
+    if (!s_loaded || !anew || s_renewed) return;
+    s_renewed = true;
+    for (int tries = 0; tries < TRIES && !ok && (!tries || !s_loaded); tries++) ok = put(KEYS[0], &s_saved, sizeof s_saved, ANEW);      // again only if it has read something else
+    ESP_LOGW("cfg", "%s", ok ? "written anew" : "could not be written anew");
 }
+void settings_allow(bool on) { s_allowed = on; settle(); }
 
 // ---- loading, saving ----
 
@@ -602,6 +625,7 @@ void settings_retry(void)
         for (const uint8_t *p = img; p < img + s_part->size; p += SECTOR) s_remains |= f.whole && p != f.page[0] && !blank(p, SECTOR);
     }
     free(img);
+    settle();
 }
 static void load(void) { for (int i = 0; i < 3 && !s_loaded; i++) settings_retry(); }
 void settings_init(void) { if (attach()) load(); }
@@ -616,7 +640,7 @@ bool settings_reset(void)
 {
     const settings_t usual = DEFAULTS;
     if (!s_allowed || !attach()) return false;
-    const bool ok = put(KEYS[0], &usual, sizeof usual, true);
+    const bool ok = put(KEYS[0], &usual, sizeof usual, RESET);
     s_loaded = false;
     load();                                             // what the storage says now
     return ok && s_loaded;

@@ -24,9 +24,11 @@ static bool no_reading;                           // no value can be read
 static long flip = -1, flip_from, flip_to;        // this bit reads wrong, from one access to another
 static long cut = -1; static bool dead;           // the power fails in the middle of this access: nothing works from then on
 static bool unsteady; static uint8_t weak[sizeof cfg];      // what was being written or erased then can read differently each time, until it is written or erased again
+static bool at_once, hanging;                     // a writing is cut off within its first byte, not in the middle; what is unsteady stays so until it is erased
 static int broken = -1; static size_t spot;      // this sector fails for good, in one of these ways; the two stuck bits are at `spot` (counted in bits)
-static enum { NO_READING, READS_ZEROS, READS_ONES, READS_RUBBISH, NO_WRITING, WRITES_NOTHING, NO_ERASING, ERASES_NOTHING, STAYS_0, STAYS_1, BREAKDOWNS } breakdown;
-static bool breaks(size_t o, int how) { return broken >= 0 && (int)(o / 4096) == broken && (int)breakdown == how; }
+static bool others;                               // not this one: all the others, at the same place in each of them
+static enum { NO_READING, READS_ZEROS, READS_ONES, READS_RUBBISH, NO_WRITING, WRITES_NOTHING, NO_ERASING, ERASES_NOTHING, TAKES_NOTHING, STAYS_0, STAYS_1, BREAKDOWNS } breakdown;
+static bool breaks(size_t o, int how) { return broken >= 0 && ((int)(o / 4096) == broken) != others && (int)breakdown == how; }
 static uint8_t did[1 << 15];                      // what each access was, see scope
 static int proofs;                                // how often a complete value named "proof" was in the flash when its sector was erased
 static long erased[sizeof cfg / 4096];            // how often each sector has been erased
@@ -65,18 +67,18 @@ esp_err_t esp_partition_write(const esp_partition_t *p, size_t o, const void *b,
     assert(p == &P && o + n <= P.size);
     int f = fate(2);
     if (f == FAILS || breaks(o, NO_WRITING)) return -1;
-    if (breaks(o, WRITES_NOTHING)) return 0;
-    size_t m = f == DIES ? n / 2 : f == LIES ? way % 3 == 0 ? 0 : way % 3 == 2 ? n - (n + 3) / 4 : n : n;
+    if (breaks(o, WRITES_NOTHING) || breaks(o, TAKES_NOTHING)) return 0;
+    size_t m = f == DIES ? at_once ? 0 : n / 2 : f == LIES ? way % 3 == 0 ? 0 : way % 3 == 2 ? n - (n + 3) / 4 : n : n;
     bool soft = f == LIES && way % 3 == 1;
     for (size_t i = 0; i < m; i++) {
         uint8_t was = cfg[o + i], gone = was & (uint8_t)~s[i];
         if (soft && gone) { soft = false; gone &= (uint8_t)(gone - 1); }
         cfg[o + i] = was & (uint8_t)~gone;
-        weak[o + i] &= s[i];
+        if (!hanging) weak[o + i] &= s[i];
     }
     if (breaks(spot / 8, STAYS_1) && spot / 8 >= o && spot / 8 < o + n) cfg[spot / 8] |= (uint8_t)(1 << spot % 8);
+    for (size_t i = m; f == DIES && i < n && i < m + 16; i++) weak[o + i] |= cfg[o + i] & (uint8_t)~s[i];
     if (f == DIES) cfg[o + m] &= s[m] | (uint8_t)rand();
-    for (size_t i = m; f == DIES && i < n && i < m + 16; i++) weak[o + i] = (uint8_t)~s[i];
     return f == DIES ? -1 : 0;
 }
 static bool has_proof(const uint8_t *page)        // "proof" as a complete value: data item, data, index item, all checksums right
@@ -94,11 +96,12 @@ esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t o, size_t n
     assert(p == &P && o % 4096 == 0 && n % 4096 == 0 && o + n <= P.size);
     for (size_t s = o; s < o + n; s += 4096) {
         int f = fate(4);
+        if (breaks(s, TAKES_NOTHING)) { erased[s / 4096]++; if (f == FINE) continue; return -1; }        // what has been tried counts
         if (f == DIES) for (size_t i = s; i < s + 4096; i++) { cfg[i] |= (uint8_t)rand(); weak[i] = (uint8_t)~cfg[i] & (uint8_t)rand(); }
         if (f == DIES || f == FAILS || breaks(s, NO_ERASING)) return -1;
         if (breaks(s, ERASES_NOTHING)) continue;
         if (f == FINE) { proofs += has_proof(cfg + s); erased[s / 4096]++; memset(cfg + s, 0xFF, 4096); memset(weak + s, 0, 4096); }
-        if (breaks(s, STAYS_0)) cfg[spot / 8] &= (uint8_t)~(1 << spot % 8);
+        if (breaks(s, STAYS_0)) cfg[s + spot / 8 % 4096] &= (uint8_t)~(1 << spot % 8);
     }
     return 0;
 }

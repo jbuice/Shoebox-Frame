@@ -285,6 +285,7 @@ static void fl_command(uint64_t us)
 static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
 {
     if (at + n > sizeof W->flash) return ESP_ERR_INVALID_SIZE;
+    if (at >= CFG_OFFSET && at < CFG_OFFSET + CFG_SIZE && at % 4096 == 0 && b[0] == 0xFE) W->decided = W->now;
     if (fl_worn(at)) { fl_command(fl_time(600, 3000)); return ESP_OK; }
     for (uint32_t o = at, end; o < at + n; o = end) {              // 256 bytes at a time, and which 64 of them are being programmed when the power fails is left to chance
         end = o - o % 256 + 256; if (end > at + n) end = at + n;
@@ -295,6 +296,8 @@ static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
         fl_command(fl_time(600, 3000));
         if (k >= 0) W->weak[k].n = 0;
         for (uint32_t i = from; i < end; i++) W->flash[i] &= b[i - at];
+        for (k = 0; k < WEAK; k++) if (W->firm && W->weak[k].n && W->weak[k].n <= 64)
+            for (uint32_t i = W->weak[k].at > o ? W->weak[k].at : o; i < end && i < W->weak[k].at + W->weak[k].n; i++) W->weak[k].bits[i % 64] &= b[i - at];
     }
     return ESP_OK;
 }
@@ -368,7 +371,8 @@ static void panel_until(uint64_t t)    // a refresh is over when its time has pa
     if (W->verbose) printf("%12.3f  == on the screen: %u\n", W->panel.done / 1e6, W->panel.data);
     W->panel.done = 0;
 }
-static bool panel_busy(void) { panel_until(W->now); return !W->panel.reset || W->panel.asleep || W->panel.hung || W->now < W->panel.busy; }       // reset is the level of the pin: low = held in reset
+static bool panel_dead(void) { return W->now >= W->dead_from && W->now < W->dead_to; }
+static bool panel_busy(void) { panel_until(W->now); return panel_dead() || !W->panel.reset || W->panel.asleep || W->panel.hung || W->now < W->panel.busy; }       // reset is the level of the pin: low = held in reset
 static void panel_reset(int level)
 {
     panel_until(W->now);
@@ -379,7 +383,7 @@ static void panel_reset(int level)
 static void panel_bytes(const uint8_t *b, uint32_t n)
 {
     panel_until(W->now);
-    if (!W->panel.reset || W->panel.asleep) return;
+    if (!W->panel.reset || W->panel.asleep || panel_dead()) return;
     if (W->panel.dc) { if (W->panel.cmd == 0x10) { if (!W->panel.got) memcpy(&W->panel.data, b, 4); W->panel.got += n; } return; }
     W->panel.cmd = b[0]; W->panel.got = 0;
     switch (b[0]) {
@@ -590,7 +594,7 @@ esp_err_t esp_sleep_disable_wakeup_source(esp_sleep_source_t s) { (void)s; timer
 esp_err_t esp_light_sleep_start(void)
 {
     uint64_t t = timer_us ? W->now + timer_us : NEVER;
-    if (light_wake[PIN_EPD_BUSY] == 2 && !(W->panel.asleep || W->panel.hung || !W->panel.reset)) { uint64_t r = W->panel.busy > W->now ? W->panel.busy : W->now; if (r < t) t = r; }
+    if (light_wake[PIN_EPD_BUSY] == 2 && !(panel_dead() || W->panel.asleep || W->panel.hung || !W->panel.reset)) { uint64_t r = W->panel.busy > W->now ? W->panel.busy : W->now; if (r < t) t = r; }
     if (light_wake[PIN_BUTTON]) { uint64_t r = button_next(W->now, light_wake[PIN_BUTTON] - 1); if (r < t) t = r; }
     if (t == NEVER) { if (!light_wake[PIN_BUTTON]) wrong("light sleep without an end"); t = W->until; }
     W->causes = timer_us && t == W->now + timer_us ? BIT(ESP_SLEEP_WAKEUP_TIMER) : BIT(ESP_SLEEP_WAKEUP_GPIO);

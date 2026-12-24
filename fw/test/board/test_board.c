@@ -218,6 +218,41 @@ static void bit(int part)
     SAID("  %d single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: %d confirmed, %d went back)\n", places, kept_, back);
 }
 
+// The battery is taken out while the one bit is being written that puts new settings into force. From then on this cell may read differently each time (part 1: until something is written
+// there once more). The first start after it decides which settings count, and all others have to find the same: also when nothing is saved any more
+static void saves_and_looks(void)
+{
+    uint64_t *cut = (uint64_t *)W->own;
+    if (W->now < ALONE) { load(); return; }
+    if (!cut[1]) { cut[1] = W->now; if (cut[0]) W->cut_at = W->now + cut[0]; if (!ask(0x50, "name=New", 8)) W->step = 1002; }
+    for (int i = 0; i < 2; i++, pause_us(7 * SEC)) {
+        const int now = !shows("\"settings_ok\":true") ? 0 : shows("\"name\":\"New\"") ? 1002 : 1001;
+        if (now && W->step < 1000) W->step = now;
+        EXPECT(!now || W->step == now, "a saving was cut off %u us after the request, and later the settings change by themselves: \"%s\" is in force again", (unsigned)cut[0], now == 1002 ? "New" : "Old");
+    }
+}
+static void undecided(int part)
+{
+    begin(2, "interval=0\nname=Old"); computer = saves_and_looks; uint64_t *cut = (uint64_t *)W->own; int n = 0, taken = 0;
+    for (uint64_t t = HOUR; t < 7 * HOUR; t += HOUR) { plug(t, t + 40 * SEC, COMPUTER); press(t + 2 * SEC, 200000); }
+    run(HOUR - SEC); sound(); world_keep(4); run(HOUR + 60 * SEC); sound(); EXPECT(W->step == 1002 && W->decided > cut[1], "not saved"); const uint64_t from = W->decided - cut[1];
+    for (uint64_t at = from; at < from + 700; at += 8, n++) { world_back(); W->firm = part; W->noise += (uint32_t)at * 7919; cut[0] = at; run(7 * HOUR); sound(); EXPECT(W->step > 1000, "the frame did not answer"); taken += W->step == 1002; }
+    SAID("  the power fails at %d moments while new settings are being put into force: the new ones %d times, the old ones %d times, and that holds\n", n, taken, n - taken);
+}
+// One cell of the settings stays 0 for good: in the sector that is in force, or in one that is blank. Then this sector never gets blank any more. It must not be erased at every wake-up
+static void stuckbit(int part)
+{
+    begin(3, "interval=3600"); run(2 * HOUR); sound(); uint8_t *p = W->flash + CFG_OFFSET; long before = 0, after = 0;
+    while (part ? rd32(p) != UINT32_MAX : rd32(p) != 0xFFFFFFFE) p += 4096;
+    uint32_t i = 4000, bit = 0; if (!part) { while (p[i] == 0xFF || !p[i]) i--; while (!(p[i] >> bit & 1)) bit++; }       // one that is still 1, there is no way back
+    W->flip = (uint32_t)(p + i - W->flash) * 8 + bit; W->flip_at = W->now; W->flip_stays = true;
+    for (uint32_t o = CFG_OFFSET; o < CFG_OFFSET + CFG_SIZE; o += 4096) before += W->wear[o / 4096];
+    and_look(7 * DAY); run(7 * DAY + HOUR); sound(); looked();
+    for (uint32_t o = CFG_OFFSET; o < CFG_OFFSET + CFG_SIZE; o += 4096) after += W->wear[o / 4096];
+    SAID("  a cell of the settings stays 0, in %s: %ld erasures in a week at a new picture every hour\n", part ? "a blank sector" : "the sector in force", after - before);
+    EXPECT(after - before <= 6, "the settings are erased %ld times in a week, although nobody changes them", after - before);
+}
+
 // Somebody presses again while the first picture is still being drawn (the screen takes 18 s, so everybody does). What the button did during light sleep
 // must not be taken for one long press: that would bring up the info page, or go back.
 static void impatient(int part)
@@ -379,6 +414,31 @@ static void daily(int k)
     for (int d = 0; d < 12; d++) EXPECT(days[d] == 1 || (abs(CLOCKS[k].wrong) > 10000 && d == 3), "%d pictures on day %d (slow clock %+d ppm, wrong by %d s until a computer comes at %u s on day 3)", days[d], d, CLOCKS[k].ppm, CLOCKS[k].wrong, (unsigned)CLOCKS[k].comes);
     SAID("  daily at 08:00, slow clock %+5d ppm, clock wrong by %+6d s until %02u:%02u on day 3: one picture on each of 12 days\n", CLOCKS[k].ppm, CLOCKS[k].wrong, (unsigned)CLOCKS[k].comes / 3600, (unsigned)CLOCKS[k].comes / 60 % 60);
 }
+// More for "daily": the battery was empty and is charged without a computer, so the time is unknown until one comes; the settings cannot be read when it comes; the frame stays at a computer
+// for days, where the clock of the plan and the one that shows the time run apart. One change for each day from the first visit on, and from the day after it on at the chosen time
+#define AT(d, h, m) ((d) * DAY + (h) * HOUR + (m) * 60 * SEC)
+static struct { const char *what; int at; uint64_t charged, comes, stays, unread_from, unread_to; int ppm; } const DAYS[] = {
+    { "charged at 07:00, a computer comes two days later at 07:30", 8, AT(1, 7, 0), AT(3, 7, 30), 60 * SEC, 0, 0, 0 },
+    { "charged at 07:00, a computer comes two days later at 06:30", 8, AT(1, 7, 0), AT(3, 6, 30), 60 * SEC, 0, 0, 0 },
+    { "charged at 07:00, a computer comes at 07:30", 8, AT(1, 7, 0), AT(1, 7, 30), 60 * SEC, 0, 0, 0 },
+    { "a computer comes at 19:30, the settings cannot be read before 21:00", 20, 0, AT(2, 19, 30), 60 * SEC, AT(2, 19, 0), AT(2, 21, 0), 0 },
+    { "charged at 07:00, a computer comes the next day at 19:30, and the settings cannot be read before 19:31", 20, AT(1, 7, 0), AT(2, 19, 30), 120 * SEC, AT(2, 19, 0), AT(2, 19, 31), 0 },
+    { "five days at a computer, the clock of the plan is fast", 8, 0, AT(1, 9, 0), 5 * DAY, 0, 0, 5800 },
+    { "five days at a computer, the clock of the plan is slow", 8, 0, AT(1, 9, 0), 5 * DAY, 0, 0, -5800 } };
+static void tells_the_time(void) { uint8_t c[12] = { 0 }; wr32(c, (uint32_t)(MIDNIGHT + W->now / SEC)); EXPECT(!ask(0x51, c, 12), "TIME refused"); if (W->now < ALONE) load(); }
+static void days(int k)
+{
+    const uint64_t comes = DAYS[k].comes, leaves = comes + DAYS[k].stays; const int first = (int)(comes / DAY);
+    begin(6, ""); snprintf(settings, sizeof settings, "interval=86400\ndaily_at=%d", DAYS[k].at * 60); computer = tells_the_time; plug(comes, leaves, COMPUTER); press(comes + 2 * SEC, 200000);
+    W->cut_at = DAYS[k].charged; W->cfg_from = DAYS[k].unread_from; W->cfg_to = DAYS[k].unread_to; W->ppm = DAYS[k].ppm; W->slow_from = comes + 120 * SEC; W->slow_to = leaves; W->slow = 50;
+    run(10 * DAY); sound();
+    for (int d = first; d < 10; d++) {
+        const uint64_t at = AT(d, DAYS[k].at, 0);
+        EXPECT(pictures(d * DAY, (d + 1) * DAY) == 1, "%s: %d pictures on day %d", DAYS[k].what, pictures(d * DAY, (d + 1) * DAY), d);
+        EXPECT(d == first || pictures(at, at + 40 * SEC) == 1, "%s: the picture of day %d does not come at %02d:00", DAYS[k].what, d, DAYS[k].at);
+    }
+    SAID("  daily at %02d:00; %s: one picture a day\n", DAYS[k].at, DAYS[k].what);
+}
 // A confirmed version crashes once, and right after that one bit of the loader's record reads wrong, also once. To go back is only right for a version on trial
 static void misread(int bit_)
 {
@@ -399,7 +459,7 @@ static void cables(int k)
 }
 // The cable is plugged in while the frame changes its picture on battery, and then the button is pressed: that has to connect it, at once, and not to bring one more picture
 static uint64_t pressed;
-static void joined(void) { if (W->now < ALONE) load(); else if (W->step < 1000) { W->step = 1000 + (int)((W->now - pressed) / 1000); look_at_it(); } }
+static void joined(void) { if (W->now < ALONE) load(); else if (W->step < 1000 && shows("\"store\"")) { W->step = 1000 + (int)((W->now - pressed) / 1000); look_at_it(); } }
 static void joins(int part)
 {
     static const char *const WHAT[] = { "changed by the timer, a short press", "changed by a press, a short press", "changed by the timer, a long press", "the computer slept, and wakes up", "a hub, where nobody answers", "no cable at all" };
@@ -418,6 +478,32 @@ static void joins(int part)
     SAID("  the cable comes while a picture is drawn, %s: %d picture%s", WHAT[part], n, n == 1 ? "" : "s");
     if (part < 4) { SAID(", the computer has its answer %.1f s after the press\n", (W->step - 1000) / 1e3); EXPECT(W->step >= 1000 && W->step < 4000, "no answer within three seconds"); EXPECT(n == 1, "%d pictures, one was wanted", n); }
     else { SAID("\n"); EXPECT(n == 2, "%d pictures, two were wanted", n); EXPECT(!pictures(t + 90 * SEC, t + HOUR / 2), "more pictures than wanted"); }
+}
+// The panel does not answer any more, not even when it is to go to sleep. That takes two seconds at the end of a waking period, and a press in them is one like any other
+static void dead(int part)
+{
+    begin(3, part == 1 ? "interval=0" : "interval=3600"); run(2 * HOUR + HOUR / 2); sound(); const uint64_t t = part == 1 ? 3 * HOUR : W->wake_timer; W->dead_from = t - SEC; W->dead_to = 100 * DAY;
+    if (part == 1) {                             // only once, after the battery has been changed. The next start has to find out that it answers again: standing by, it would use current for weeks
+        W->cut_at = t; W->dead_to = t + 60 * SEC; run(t + HOUR); sound(); EXPECT(!W->panel.asleep, "it sleeps: the story needs a panel that has not answered");
+        pressed = t + HOUR; plug(pressed - SEC, pressed + 60 * SEC, COMPUTER); press(pressed, 200000); computer = joined; run(t + 2 * HOUR); sound();
+        EXPECT(W->step >= 1000 && !pictures(t, t + 2 * HOUR), "the frame did not answer, or changed its picture"); EXPECT(W->panel.asleep, "it answers again, but nobody has sent it to sleep");
+        SAID("  the panel does not answer at one start, rotation off: the next one sends it to sleep\n");
+        return;
+    }
+    if (part == 2) {                             // and a contact that closes all the time: then there is always one more press
+        uint64_t to = t; W->most = 5900; for (int i = 0; i < 4000; i++, to += 2600000) press(to, 100000);
+        run(to); sound(); sum_t a = sum(t - SEC, to); report("the panel is dead, and a contact closes every 2.6 s for three hours", a);
+        EXPECT(a.awake < 1800 + (double)(to - t) / 12e6 + 30 + a.starts * 0.12, "awake for %.0f s", a.awake);
+        return;
+    }
+    world_keep(4); run(t + 120 * SEC); sound(); const start_t f = W->start[W->starts - 1]; const uint64_t end = f.at + f.awake, again = f.timer - end; int n = 0;
+    for (uint64_t at = end - 5 * SEC; at < end - 100000; at += 100000, n++) for (int cable = 0; cable < 2; cable++) {
+        world_back(); computer = joined; pressed = at; press(at, 200000); if (cable) plug(at - 100000, at + 60 * SEC, COMPUTER);
+        run(at + 120 * SEC); sound(); const start_t *l = &W->start[W->starts - 1]; const double left = (double)(end - at) / 1e6;
+        if (cable) EXPECT(W->step >= 1000 && W->step < 6000, "the cable is plugged in, and the button pressed %.1f s before the end of a waking period in which the panel did not answer: %s", left, W->step < 1000 ? "that connects nothing" : "it takes too long");
+        else EXPECT(llabs((long long)(l->timer - l->at - l->awake) - (long long)again) < SEC, "a press %.1f s before the end: the next try is in %.0f s instead of %.0f s", left, (double)(l->timer - l->at - l->awake) / 1e6, (double)again / 1e6);
+    }
+    SAID("  the panel is dead, a press at %d moments of the last five seconds awake: with the cable it connects, without it the next try comes no later for it\n", n);
 }
 // A new version on trial meets a fault: either it goes back without having changed anything, or it confirms itself and everything is in order
 static uint32_t crc_of_all(void) { return crc32_update(crc32_update(0, W->flash + CFG_OFFSET, CFG_SIZE), W->flash + PHOTOS_OFFSET, 0x10000 + 8 * 0x8000); }
@@ -715,10 +801,10 @@ static void update(int part)
 
 static const struct { const char *name; void (*run)(int); int parts; } STORY[] = {
     { "rotation", rotation, 2 }, { "hang", hang, 3 }, { "timer", timer, 2 }, { "nowake", nowake, 3 }, { "defaults", defaults, 2 }, { "crash", crash, 15 }, { "dip", dip, 3 }, { "unreadable", unreadable, 3 }, { "erase", erase, 2 }, { "worn", worn, 32 },
-    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "joins", joins, 7 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
-    { "lost", lost, 1 }, { "bit", bit, 8 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "late", late, 5 }, { "doubt", doubt, 24 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
+    { "impatient", impatient, 4 }, { "lowbatt", lowbatt, 1 }, { "fidget", fidget, 6 }, { "chatter", chatter, 3 }, { "unseen", unseen, 2 }, { "daily", daily, 14 }, { "days", days, 7 }, { "misread", misread, 4 }, { "cables", cables, 2 }, { "joins", joins, 7 }, { "dead", dead, 3 }, { "trial", trial, 13 }, { "torn", torn, 16 }, { "refused", refused, 2 }, { "blind", blind, 3 },
+    { "lost", lost, 1 }, { "bit", bit, 8 }, { "stuckbit", stuckbit, 2 }, { "undecided", undecided, 2 }, { "update", update, 2 }, { "ticket", ticket, 1 }, { "late", late, 5 }, { "doubt", doubt, 24 }, { "sensor", sensor, 1 }, { "calm", calm, 1 }, { "months", months, 2 }, { "opening", opening, 2 } };
 #define STORIES (int)(sizeof STORY / sizeof STORY[0])
-#define MOST 200
+#define MOST 250
 // The parts of the stories run at the same time, as many as $PICPAK_JOBS says; what they print comes in the usual order.
 int main(int n, char **v)
 {

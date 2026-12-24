@@ -46,7 +46,7 @@ static bool s_confirmed;         // this version is not, or no longer, on trial
 static bool s_started;           // the store's records about the screen have been looked at after the start
 static bool s_wanted;            // a person or a command wants something drawn: that is done once, also when nothing is drawn by itself any more
 static uint32_t s_over_ms;
-#define PLAN_MAGIC 0x504C4E32u
+#define PLAN_MAGIC 0x504C4E33u
 static RTC_NOINIT_ATTR struct { uint32_t magic; plan_t plan; uint32_t check; } K;
 static plan_t P;                 // the same, in use
 
@@ -118,8 +118,12 @@ int32_t app_next_change_s(void)
 // or a restart does not move the next automatic change.
 void app_plan_change(plan_why_t why)
 {
+    // The settings cannot be read just now, and the plan was made with them: the usual ones that are in use meanwhile would only spoil it
+    if (why == PLAN_CLOCK && !settings_loaded() && !P.guessed) return;
+    const uint64_t now = sleep_now_us();
+    if (why != PLAN_CLOCK) P.made_us = why == PLAN_NEXT ? (int64_t)now : 0;
     P.guessed = !settings_loaded();
-    P.due_us = next_change(why, sleep_now_us(), P.due_us, &P.day, g_settings.interval_s, g_settings.daily_min, time(NULL), &g_settings.local);
+    P.due_us = next_change(why, now, P.due_us, P.made_us, &P.day, g_settings.interval_s, g_settings.daily_min, time(NULL), &g_settings.local);
 }
 
 void app_show(uint32_t id) { show_photo(&s_show, id); s_wanted = true; }
@@ -264,7 +268,7 @@ static void erase_some(void)
     if (st_checkpoint(&g_store)) ESP_LOGE(TAG, "what has been erased cannot be written down");
 }
 
-// Returns only if the button was pressed while photos were being erased.
+// Returns only if the button was pressed meanwhile.
 static void go_to_sleep(bool over)
 {
     uint16_t before = g_store.to_scrub;
@@ -274,6 +278,7 @@ static void go_to_sleep(bool over)
     }
     esp_task_wdt_reset();
     epd_rest();                                  // before anything is counted: if this restarts the chip, the retry is still the same one
+    if (!over && !input_idle()) return;          // a panel that does not answer has taken two seconds for that
     const st_glass_t *g = &g_store.glass;
     unfinished_t u = { .unread = !settings_loaded() || !store_works(), .screen = show_wants(&s_show) || P.planned, .failed = g->draw != DRAW_IDLE,
                        .stuck = g->stuck, .cut_off = g->cut_off, .erase = g_store.to_scrub, .progress = g_store.to_scrub < before, .tries = P.tries };
@@ -296,7 +301,7 @@ static void sleep_for_button(void)
     P.stuck = false;
     plan_keep();
     // Every sleep sends the panel to sleep first. If the supply breaks down each time that happens, the panel has to be left alone, or this never ends
-    if (guard_count() > GUARD_DEAD) epd_leave_alone();
+    if (guard_count() > GUARD_DEAD) epd_leave_alone(true);
     sleep_enter(0, ON_PRESS, false);
     sleep_until_pressed();                       // nothing could have ended a deep sleep
     guard_retry();
@@ -336,6 +341,7 @@ void app_main(void)
     if (s_wake == WAKE_RELEASE || (early && P.stuck && !input_look())) P.stuck = false;
     if (planned && (s_wake == WAKE_RELEASE || early || too_much)) {
         if (too_much) input_flash();
+        epd_leave_alone(false);                  // the last waking period has tried to send it to sleep. If it does not answer that takes two seconds, and a bad contact comes here all the time
         plan_keep();
         sleep_enter(P.wake_us, too_much ? AFTER_REST : P.stuck ? ON_RELEASE : ON_PRESS, sleep_in_order());
         abort();
@@ -378,7 +384,7 @@ void app_main(void)
     bool may_wait = sleep_computer_likely(), seen = false, by_button = false, pressed = s_wake == WAKE_BUTTON;
     bool connect_press = s_wake == WAKE_BUTTON && may_wait;        // "plug in, press once" is meant for the computer
     uint32_t wait_from = 0, last_host = 0, press_ms = 0, looked = 0, last_press = 0;
-    uint32_t tried = up_ms(), marked = tried - 5001;
+    uint32_t tried = up_ms(), marked = tried - 5001, planned_at = tried;
     int presses = 0, not_held = may_wait ? 0 : 2;
 
     for (;;) {
@@ -418,6 +424,9 @@ void app_main(void)
             by_button = true;
         }
 
+        // "Daily", and a computer keeps the frame awake for hours or days: the clock of the plan and the one that shows the time do not run at the same speed. The plan
+        // follows the second one, every minute. (Not if it is for the day after tomorrow: next_change would have to find that out anew)
+        if (P.day && up_ms() - planned_at > 60000 && settings_loaded() && app_next_change_s() < DAILY_S) { planned_at = up_ms(); app_plan_change(PLAN_CLOCK); }
         if (P.due_us && sleep_now_us() >= P.due_us) { P.planned = true; app_plan_change(PLAN_NEXT); }
 
         // The records, and what may be done with them
@@ -425,7 +434,7 @@ void app_main(void)
         if (!settings_loaded() && up_ms() - tried > 5000) {
             tried = up_ms();
             settings_retry();
-            if (settings_loaded() && (P.guessed || !P.due_us != !g_settings.interval_s)) app_plan_change(PLAN_NEW);
+            if (settings_loaded()) app_plan_change(P.guessed || !P.due_us != !g_settings.interval_s ? PLAN_NEW : PLAN_CLOCK);     // CLOCK: a computer may have set it meanwhile
         }
         health.store = store_works();
         health.settings = settings_loaded();

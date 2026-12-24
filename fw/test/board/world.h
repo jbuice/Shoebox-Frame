@@ -26,6 +26,7 @@ typedef struct {
     int mv;                            // battery; 0 = cannot be measured
     uint64_t busy_from, busy_to;       // a refresh begun in this time never ends: the panel stays busy
     uint64_t hang_from, hang_to;       // in this time the SPI driver never comes back from a short transfer to the panel
+    uint64_t dead_from, dead_to;       // in this time the panel is dead, or its cable is loose: it says that it is busy, whatever it is told, also after a reset
     uint64_t arm_from, arm_to;         // in this time the timer cannot be armed ...
     int arm_times;                     // ... but not more often than this for a deep sleep, if it is not 0
     uint64_t pin_from, pin_to;         // ... and the button cannot
@@ -64,6 +65,8 @@ typedef struct {
     int step;                          // for the computer's part of a story: survives restarts of the frame
     // what was being written or erased in the flash when a start ended: cells between 0 and 1, which say something else at each reading, until the sector has been erased
     struct { uint32_t at, n; uint8_t bits[64]; } weak[16]; uint32_t noise;
+    bool firm;                         // ... or only until a 0 has been written there once more. Nobody has measured which of the two it is: the stories have to stand both
+    uint64_t decided;                  // when the writing of the last bit began that puts new settings into force
     // the panel lives on when the chip restarts
     struct { bool reset, asleep, powered, hung, dc; uint64_t busy, done; uint32_t data, screen; uint8_t cmd; uint32_t got; } panel;
     // what has been seen
