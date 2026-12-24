@@ -373,8 +373,8 @@ static void __attribute__((noreturn)) sleep_for_button(void)
     P.wake_us = 0;
     P.stuck = false;
     plan_keep();
-    // Every sleep sends the panel to sleep first. If the supply breaks down each time that happens, the panel has to be left alone, or this never ends
-    if (guard_count() > GUARD_DEAD) epd_leave_alone(true);
+    // Every sleep sends the panel to sleep first. If the supply breaks down each time that happens, the panel has to be left alone, or this never ends. The same if nobody can count how often
+    if (guard_count() > GUARD_DEAD || !guard_remembers()) epd_leave_alone(true);
     sleep_enter(0, ON_PRESS, false);
 }
 
