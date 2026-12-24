@@ -18,7 +18,7 @@ process.umask(0o077);                                    // copies and pictures 
 const SIMULATED = !!process.env.PY?.includes('simulated'); if (SIMULATED) log('SIMULATED FRAME, no hardware');
 log('page SHA-256', createHash('sha256').update(readFileSync(process.env.PAGE || at('../../picpak.html'))).digest('hex'), new Date().toISOString());
 const { browser, page, requests, errors } = await openPage(async p => { bridge = await realSerial(p); });
-const text = s => page.textContent(s), idle = () => page.waitForFunction(() => !document.querySelector('#gallery')?.textContent.includes('Being drawn'), null, { timeout: 60000 });
+const text = s => page.textContent(s), idle = () => page.waitForFunction(() => !document.querySelector('#gallery').textContent.includes('Being drawn'), null, { timeout: 60000 });
 /** An installation has ended, well or badly: while it runs there is no message at all. -> what the page says then */
 const ended = async timeout => { await page.waitForFunction(() => document.querySelector('#notice:not([hidden]) span')?.textContent && !/starting again/.test(document.querySelector('#sw-state').textContent), null, { timeout }); return text('#notice span'); };
 const connect = async () => { await page.click('#connect'); await page.waitForSelector('#help[open]'); await page.click('#help-go'); await page.waitForFunction(() => /photo/.test(document.querySelector('#status-text').textContent), null, { timeout: 20000 }); log('status:', await text('#status-text')); };
@@ -57,23 +57,22 @@ try {
   }
   if (part === 'cycle') {
     const original = readFileSync(file), minutes = t => ((Date.now() - t) / 60000).toFixed(1) + ' min', bin = buffer => ({ name: 'x.bin', mimeType: 'application/octet-stream', buffer }), notice = () => text('#notice span');
-    const says = (re, timeout = 60000) => page.waitForFunction(s => new RegExp(s).test(document.querySelector('#notice:not([hidden]) span')?.textContent), re, { timeout }), quiet = () => page.evaluate(() => { document.querySelector('#notice span').textContent = ''; });
+    const says = (re, timeout = 60000) => page.waitForFunction(s => new RegExp(s).test(document.querySelector('#notice:not([hidden]) span')?.textContent ?? ''), re, { timeout }), quiet = () => page.evaluate(() => { document.querySelector('#notice span').textContent = ''; });
     await page.evaluate(() => { window.showSaveFilePicker = undefined; });               // the way without a "save as" dialog: download, then choose the file again
     await connect(); check(/\b0 photos|no photos/i.test(await text('#status-text')), 'no photos on the frame that could be lost: ' + await text('#status-text'));
     await page.click('nav [data-tab=software]'); await page.evaluate(() => { document.querySelectorAll('details').forEach(d => { d.open = true; }); });
     await page.setInputFiles('#sw-restore', bin(original.subarray(0, 1 << 20))); await says('not a complete'); check(true, 'the first 1 MiB of a copy is refused: ' + await notice()); await quiet();
-    const broken = Buffer.from(original); broken[0x60000] ^= 1; await page.setInputFiles('#sw-restore', bin(broken)); await says('.'); check(!await page.isVisible('#ask'), 'a copy with one changed bit in the program is refused: ' + await notice()); await quiet();
+    const broken = Buffer.from(original); broken[0x60000] ^= 1; await page.setInputFiles('#sw-restore', bin(broken)); await says('the original program is missing or damaged'); check(!await page.isVisible('#ask'), 'a copy with one changed bit in the program is refused: ' + await notice()); await quiet();
     const photo = Buffer.from(original); photo[0x500000] ^= 1; await page.setInputFiles('#sw-restore', bin(photo)); await page.waitForSelector('#ask[open]', { timeout: 60000 }); await page.click('#ask [value=yes]'); await says('not the copy that was saved', 90000); check(true, 'a copy with one changed bit in the photo area is refused by the receipt: ' + await notice()); await quiet();
-    await page.waitForFunction(() => document.querySelector('#sw-progress').hidden); await page.waitForTimeout(3000);
-    // our software runs again; one click connects it, without the help because the browser knows this frame
-    check(await text('#status-text') === 'Not connected', 'afterwards the page says: Not connected'); await page.click('#connect'); await page.waitForFunction(() => /\d+ photos/.test(document.querySelector('#status-text').textContent), null, { timeout: 20000 }); check(!await page.isVisible('#help'), 'one click on "Connect frame" is enough: ' + await text('#status-text')); await page.click('nav [data-tab=software]');
+    // our software runs again, and the page connects it by itself
+    await page.waitForFunction(() => document.querySelector('#sw-progress').hidden && /\d+ photos/.test(document.querySelector('#status-text').textContent), null, { timeout: 30000 }); check(!await page.isVisible('#help'), 'afterwards the frame is connected again, without a click: ' + await text('#status-text')); await page.click('nav [data-tab=software]');
     let t = Date.now(); await page.setInputFiles('#sw-restore', file); await page.waitForSelector('#ask[open]', { timeout: 60000 }); log('question:', await text('#ask p')); await page.click('#ask [value=yes]');
     await page.waitForFunction(() => document.querySelector('#sw-progress progress').value > 0.002, null, { timeout: 90000 }); await bridge.call('hold', { on: true });
     await says('byte for byte|.*(failed|stopped|lost|not )', 1500000); check((await notice()).includes('byte for byte'), `original software written back in ${minutes(t)} (restart suppressed by the test): ` + await notice()); await quiet();
     await page.click('#sw-check'); await page.waitForSelector('#help[open]', { timeout: 3000 }).then(() => page.click('#help-go')).catch(() => {}); await page.waitForSelector('#sw-stock:not([hidden])', { timeout: 60000 }); await bridge.call('hold', { on: false }); log(await text('#sw-state'));
     check(await page.isDisabled('#sw-install'), 'no installation without a copy');
     const other = Buffer.from(original); for (let i = 0x9000; i < 0x49000; i++) if (other.readUInt32BE(i) === 0x90649B5B) other[i + 5] ^= 1;
-    await page.setInputFiles('#sw-have', bin(other)); await says('.'); check(await page.isDisabled('#sw-install'), 'a copy with another address (made from this one) is refused: ' + await notice()); await quiet();
+    await page.setInputFiles('#sw-have', bin(other)); await says('does not say which frame it is from'); check(true, 'a copy with another address (made from this one) is refused: ' + await notice()); await quiet();
     t = Date.now(); const dl = page.waitForEvent('download', { timeout: 1500000 }); await page.click('#sw-backup'); const d = await dl, saved = await d.path(), got = readFileSync(saved); check(got.equals(original), `copy ${d.suggestedFilename()} saved in ${minutes(t)}, identical to the original backup, byte for byte`);
     await says('should now be in your downloads'); check(await page.isDisabled('#sw-install'), 'a download alone does not count'); await quiet();
     await page.setInputFiles('#sw-have', saved); await page.waitForSelector('#sw-two:not([disabled])', { timeout: 200000 }); check(await page.isDisabled('#sw-install'), 'the downloaded file, chosen again: ' + await notice()); await page.check('#sw-two'); check(await page.isEnabled('#sw-install'), 'installation only after the tick for the second copy'); await quiet();

@@ -2,7 +2,7 @@
 // The page and a frame that has a problem, is slow, or cannot say what became of a photo (third review, S6 to S9): trouble.mjs [name...]
 import { check, log } from './common.mjs';
 import { A, B, bin, frameOf, run } from './frames.mjs';
-import { SimFrame, ourImage } from '../helpers/frame.mjs';
+import { SimFrame, installed, ourImage } from '../helpers/frame.mjs';
 import { stockImage } from '../helpers/sim.mjs';
 const BEGIN = 0x10, END = 0x12, CLEAR = 0x32, INFO = 1, count = (f, type) => f.app.log.filter(x => x === type).length;
 /** Everything that the page says about the frame: the message on top, and what stands on the page "On the frame". */
@@ -93,6 +93,20 @@ const TESTS = {
     const a = new SimFrame(A, ourImage(A)); for (let i = 1; i < 4; i++) a.app.addPhoto(i); const t = await on([a]); await t.connect(); await t.software(); await t.page.click('#sw-check'); await t.page.waitForSelector('#sw-ours:not([hidden])', { timeout: 30000 }); await t.close();
     a.says = { update: 'trial' }; await t.page.click('#sw-update'); let n = await message(t, /not finished checking/, 60000); check(/not certain/.test(n), 'still checking: ' + n); a.app.info.update = 'confirmed'; n = await message(t, /Updated/, 12000); check(/^Updated\. The frame lists 3 photos, as before\.$/.test(n), 'the check has ended: ' + n);
   },
+  async 'S9 two frames are updated, and how the first one ended is told when it is back'(on) {
+    for (const [what, job] of [['looked at', async () => {}], ['updated, too', async t => { await t.page.click('#sw-update'); await message(t, /^Updated/, 60000); }]]) {
+      const [a, b] = [A, B].map(m => new SimFrame(m, ourImage(m))); for (let i = 0; i < 10; i++) { a.app.addPhoto(i); if (i < 3) b.app.addPhoto(i); } const t = await on([a, b], { present: [0] }); await t.connect(0); await t.ours();
+      a.after = app => { app.photos.length = 3; a.after = null; setTimeout(() => t.ctl.unplug(0), 20); }; await t.page.click('#sw-update'); await message(t, /not been seen again/, 60000); await t.close(); await t.ctl.plug(1); await t.connect(1); await t.ours(); await job(t); await t.ctl.unplug(1); await t.page.waitForTimeout(300); await t.close();
+      await t.ctl.plug(0); await connected(t); const n = await message(t, /frame lists/, 8000); check(/lists 3 photos, but it was 10 before/.test(n) && await isBad(t), `the cable came out when the first one started. Meanwhile another one with 3 photos was ${what}: ${n || 'nothing is said'}`); await t.browser.close();
+    }
+  },
+  async 'S9 "Please try again" ends when that has worked'(on) {
+    const a = frameOf(A, {}, 3), t = await on([a]); await t.connect(); await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 3); await t.quiet();
+    for (const [what, act] of [['"Show next photo"', () => t.page.click('#show-next')], ['another order', () => t.page.click('#gallery .item:first-child button[title=Later]')], ['the page "On the frame"', async () => { await t.tab('photos'); await t.tab('frame'); }]]) {
+      a.app.lose = () => true; await act(); await message(t, /does not answer/, 40000); a.app.lose = () => false; let n = await message(t, /try again/, 9000); check(/for a moment\. Please try again\.$/.test(n), `${what}, and the frame does not answer for a while: ${n}`);
+      await t.quiet(); await act(); await t.quiet(); n = await t.notice(); check(!/try again/.test(n), 'tried again, and it has worked: ' + (n || 'no message'));
+    }
+  },
   async 'S9 the list is cleared while a slow frame is asked'(on) {
     const a = frameOf(A), t = await on([a]); await t.connect();
     for (const [what, sel] of [['"Clear list"', '#clear-queue'], ['"Remove"', '#queue .item .row button:last-child']]) {
@@ -156,6 +170,13 @@ const TESTS = {
     await t.tab('frame'); await t.page.waitForSelector('#gallery .state.bad'); check(true, 'the page shows which one it is: ' + await t.page.textContent('#gallery .state.bad')); await t.page.click('#gallery .danger'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => !document.querySelector('#gallery .item'));
     await t.tab('photos'); await t.close(); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); check(a.app.photos.length === 1, 'then it is sent, and is there once: ' + await message(t, /sent/));
   },
+  async 'S8 what is marked as sent is on the frame, whatever was done with it'(on) {
+    const copy = stockImage({ mac: A }), a = installed(A, copy), t = await on([a]), { page } = t, marked = async () => (await t.cards()).filter(c => c.ok).map(c => c.name).join() || 'none', send = async () => { await t.tab('photos'); await t.close(); await page.click('#send'); await message(t, /2 photos sent/, 20000); check(await marked() === 'tree,house', 'marked as sent: ' + await marked()); }; await t.connect(); await t.add('tree', 'house'); await send();
+    await t.back(copy); await message(t, /original software again/, 90000); check(await marked() === 'none' && !/were sent/.test(await t.text('#send-text')), 'it has its original software again, which has none of them. Marked as sent: ' + await marked());
+    a.after = app => { app.photos = []; app.id = 0; a.after = null; }; await t.look(); await page.setInputFiles('#sw-have', bin('copy.bin', copy)); await t.ready(); await page.click('#sw-install'); await page.waitForSelector('#ask[open]'); await t.yes(); await message(t, /Installed/, 60000); await send();
+    await t.ours(); a.after = app => { app.photos.pop(); a.after = null; }; await page.click('#sw-update'); const n = await message(t, /2 before/, 60000); check(/lists 1 photo, but it was 2 before/.test(n) && await marked() === 'tree', `after an update: ${n} Marked as sent: ${await marked()}`);
+    await t.ctl.unplug(0); a.app.photos = []; a.app.id = 0; a.app.addPhoto(1); a.app.addPhoto(2); await t.ctl.plug(0); await connected(t); await t.quiet(300); check(await marked() === 'none', 'another computer has replaced them, and the numbers are the same again. Marked as sent: ' + await marked());
+  },
   async 'S8 a photo that is on the frame, but cannot be read there now'(on) {
     const a = frameOf(A), t = await on([a]); await t.connect(); await t.add('one'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); await t.quiet(); a.app.photos[0].dead = true; await t.page.click('#clear-queue'); await t.ctl.unplug(0); await t.ctl.plug(0); await connected(t); await t.close();
     await t.add('one'); await t.page.click('#send'); await t.quiet(); check(a.app.photos.length === 1, `it is not stored beside the damaged one (${a.app.photos.length}): ` + await t.notice()); check(/damaged there/.test(await t.notice()) && await isBad(t), 'and the page says what to do: ' + (await t.cards())[0].text);
@@ -188,7 +209,7 @@ const TESTS = {
   async 'S7 what was deleted stays on the screen until the next drawing'(on) {
     const a = frameOf(A, {}, 2), t = await on([a]); a.app.draw(1); a.app.holds = true; await t.connect(); await t.tab('frame'); await t.page.waitForSelector('#gallery .item.showing'); await t.page.click('#gallery .item.showing .danger'); await t.page.waitForSelector('#ask[open]'); check(/screen.* when the next picture is drawn/.test(await t.text('#ask p')), 'the question: ' + await t.text('#ask p'));
     await t.yes(); await t.wait(() => document.querySelectorAll('#gallery .item').length === 1); check(/being replaced on the screen/.test(await told(t)), 'after deleting it: ' + await told(t)); a.app.info.busy = false; a.app.info.stuck = 3;
-    await t.wait(() => /may still be on the screen/.test(document.querySelector('#notes')?.textContent), null, 8000); check(/Show next photo/.test(await told(t)) && await t.page.isEnabled('#show-next'), 'when the drawing failed: ' + await told(t));
+    await t.wait(() => /may still be on the screen/.test(document.querySelector('#notes')?.textContent ?? ''), null, 8000); check(/Show next photo/.test(await told(t)) && await t.page.isEnabled('#show-next'), 'when the drawing failed: ' + await told(t));
     a.app.holds = false; await t.page.click('#show-next'); await t.wait(() => !/deleted photo/.test(document.querySelector('#notes').textContent), null, 8000); check(true, 'gone after the next one');
   },
   async 'S6 the damaged note of an installation that was cut off'(on) {

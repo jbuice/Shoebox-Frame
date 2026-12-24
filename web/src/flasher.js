@@ -22,7 +22,7 @@ import { Transport } from 'esptool-js/lib/webserial.js';
 import { ESPError } from 'esptool-js/lib/types/error.js';
 import { md5 } from './md5.js';
 import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, NVS, NVS_SIZE, OTADATA, PHY, CFG, CFG_SIZE, RECEIPT, SLOTS, SLOT_SIZE, PHOTOS, OUR_PROJECT, STOCK_PROJECT,
-  NEW, PENDING, VALID, ABORTED, LAST, HELP, AGAIN, Unclear, blank, isBlank, layoutOf, imageInfo, nameOf, otaRecord, otaRecords, otaSectors, chosen, confirmedSlot, verifyCopy, makeReceipt, readReceipt } from './stock.js';
+  NEW, PENDING, VALID, INVALID, ABORTED, LAST, HELP, AGAIN, Unclear, blank, isBlank, layoutOf, imageInfo, nameOf, otaRecord, otaRecords, otaSectors, chosen, confirmedSlot, verifyCopy, makeReceipt, readReceipt } from './stock.js';
 
 const M = 1 << 20, sleep = ms => new Promise(r => setTimeout(r, ms));
 const failed = () => new Error('The check after writing failed. The frame still has a program that works. Please try again.');
@@ -42,6 +42,8 @@ class EventTransport extends Transport {
     if (!this.device.writable) throw new ESPError('The frame was disconnected.'); const w = this.device.writable.getWriter();
     try { await w.write(this.slipWriter(data)); } finally { w.releaseLock(); }
   }
+  /** RTS without DTR starts the chip again; Flasher.open() has said before that it is to stay in its loader then. */
+  async setRTS(on) { await super.setRTS(on); if (on && !this._DTR_state) this.restarted?.(); }
   /** Never waits longer than two seconds, whatever state the port is in. */
   async disconnect() {
     const d = this.device; try { await Promise.race([this.reader?.cancel(), sleep(1000)]); } catch { /* gone */ }
@@ -74,16 +76,17 @@ export class Flasher {
   /** pkg: { manifest, files: { name: Uint8Array } }, port: Web Serial port (closed) */
   constructor(port, pkg, log = () => {}) { this.port = port; this.pkg = pkg; this.log = log; this.zones = []; this.sums = new Map(); }
 
-  /** `expect`: the address of the frame that was chosen before. Any other frame is let go untouched. */
-  async open(expect) {
-    this.transport = new EventTransport(this.port, false);
+  /** `expect`: the address of the frame that was chosen before. Any other frame is let go untouched. `was`: the address of the one that was connected at this port until now, if any.
+   *  seen, met(): the frame that is in its loader now, from the first moment that this is known: the cable may come out any moment. */
+  async open(expect, was) {
+    this.transport = new EventTransport(this.port, false); this.transport.restarted = () => { if (was) this.met?.(this.seen = was); };
     const l = this.loader = new ESPLoader({ transport: this.transport, baudrate: 115200, romBaudrate: 115200,
       terminal: { clean() {}, writeLine: s => this.log(s), write: s => this.log(s) } });
     await l.detectChip('default_reset');
     if (l.chip.CHIP_NAME !== 'ESP32-C3') throw new WrongFrame(`This is not a PICPAK frame (chip: ${l.chip.CHIP_NAME}). Nothing was changed.`);
-    const mac = await this.readMac();
+    const mac = this.seen = await this.readMac(); this.met?.(mac);
     if (expect && mac !== expect) throw new WrongFrame(`This is a different frame (${mac}) than the one chosen before (${expect}). Nothing was changed.`);
-    this.mac = mac; this.met?.(mac);                // from here on it is known to be the right device
+    this.mac = mac;                                 // from here on it is known to be the right device
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader
     await l.flashSpiAttach(0);
     const size = await l.readFlashId() >>> 16 & 0xFF;
@@ -104,7 +107,7 @@ export class Flasher {
     // and a program may really have been cut off. An original is not that if ours has been given up: it is only written while ours has a confirmed record.
     const alone = use && this.records.every(r => r === use || r.state === PENDING), name = a && (!b || a === b || (a === STOCK_PROJECT && alone) || await this.program(first)) ? a : b;
     this.kind = (this.layout && { [OUR_PROJECT]: 'ours', [STOCK_PROJECT]: 'stock' }[name]) || 'unknown';
-    this.gaveUp = this.kind === 'stock' && otaSectors(this.ota).some(r => r.kind === 'record' && r.state === ABORTED);      // the loader has tried ours once, and gone back
+    this.gaveUp = this.kind === 'stock' && [a, b].includes(OUR_PROJECT) && otaSectors(this.ota).some(r => r.kind === 'record' && [ABORTED, INVALID].includes(r.state));      // ours was started once, and the loader (ABORTED) or ours itself (INVALID) has given it up
     this.canClearReceipt = this.receiptDamaged && this.kind === 'stock' && this.layout === 'stock';      // worth trying; clearReceipt() looks at everything
     return this.kind;
   }
@@ -294,7 +297,7 @@ export class Flasher {
     } else if ((half = await there()) === undefined) {
       if (keep !== 'none' && !await this.program(keep)) throw new Error(`There is no complete program in half ${keep}. Nothing was changed.`); half = keep === 'none' ? 1 - home : keep;
     }
-    now ??= await this.settle(half); this.allow(now, ...rest);
+    this.kind = 'unknown'; now ??= await this.settle(half); this.allow(now, ...rest);      // from here on nobody can say what starts when this is cut off
     let done = 0; const total = FLASH_LIMIT - NVS + SLOT_SIZE, shown = n => p => progress(Math.min(0.99, (done + p * n) / total)), put = async (o, data) => { await this.write(o, data, shown(data.length)); done += data.length; };
     const move = async () => { now = await this.load(now, app, VALID, shown(SLOT_SIZE)); this.allow(now, ...rest); done += SLOT_SIZE; };
     // What belongs to the original comes before it can start again, so that it never sees half of its settings. Ours does not use them.
@@ -342,7 +345,7 @@ export class Flasher {
   async finish() {
     let ok = true;
     if (this.mac) try { await this.loader.writeReg(0x600080F4, 0, 1); } catch { /* clears "always start the loader", normally not set */ }
-    try { await this.transport.setDTR(false); await this.transport.setRTS(true); await sleep(100); await this.transport.setRTS(false); await sleep(50); } catch { ok = false; /* unplugged */ }
+    try { this.transport.restarted = null; await this.transport.setDTR(false); await this.transport.setRTS(true); await sleep(100); await this.transport.setRTS(false); await sleep(50); } catch { ok = false; /* unplugged */ }
     try { await this.transport.disconnect(); } catch { /* unplugged */ }
     return ok;
   }

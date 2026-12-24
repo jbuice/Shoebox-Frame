@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { check } from './common.mjs';
 import { A, B, bin, run } from './frames.mjs';
-import { FakeApp, SimFrame, ourImage } from '../helpers/frame.mjs';
+import { FakeApp, SimFrame, installed, ourImage } from '../helpers/frame.mjs';
 import { stockImage } from '../helpers/sim.mjs';
 /** A copy as the reviewed page wanted it: 16 MiB, the right first bytes, and the frame's address somewhere. */
 const junk = mac => { const b = Buffer.alloc(0x1000000, 0xFF); b[0] = 0xE9; b[0x8000] = 0xAA; b[0x8001] = 0x50; Buffer.from(mac.replace(/:/g, ''), 'hex').copy(b, 0x9100); return b; };
@@ -89,6 +89,17 @@ const TESTS = {
   async 'R8 after an update the frame runs from the slot it had'(on) { await afterUpdate(on, a => ({ partition: 'ota_' + a.running.slot }), 'went back', 'the same build as before, from the slot it had before'); },
   async 'R8 after an update the frame is in safe mode'(on) { await afterUpdate(on, () => ({ safe_mode: true }), 'safe mode', 'safe mode after the update'); },
   async 'R8 after an update the check does not end'(on) { await afterUpdate(on, () => ({ update: 'trial' }), 'not finished checking', 'the check of the new version does not end'); },
+  async 'R8 after a job that was refused the frame is connected again'(on) {
+    const copy = stockImage({ mac: A }), older = Buffer.from(copy), a = installed(A, copy, 3), t = await on([a]); older[0x400000] ^= 1; await t.connect();
+    const refused = async (what, re) => { await t.wait(s => new RegExp(s).test(document.querySelector('#notice:not([hidden]) span')?.textContent ?? ''), re.source, 90000); await t.wait(() => /3 photos/.test(document.querySelector('#status-text').textContent), null, 15000).catch(() => {}); const s = await t.text('#status-text'), n = await t.notice();
+      check(!a.loader && !a.touched && /3 photos/.test(s) && !await t.left(), `${what}: ${s} ${await t.left()}`); check(re.test(n), 'and what was refused can still be read: ' + n); await t.close(); };
+    await t.back(older); await refused('an older copy', /not the copy/); await t.ours(); a.app.info.update = 'trial'; await t.page.click('#sw-update'); await refused('an update of a frame that has not finished the last one', /last update has not finished/);
+  },
+  async 'R8 the cable comes out, and the browser itself ends the request'(on) {
+    const image = stockImage({ mac: A }), f = new SimFrame(A, image), t = await on([f]); await t.look(); await t.page.setInputFiles('#sw-have', bin('x.bin', image)); await t.ready();
+    await t.page.evaluate(() => { const tx = window.__tx; let wrote = false; window.__tx = (i, s) => { const op = atob(s).charCodeAt(2); wrote ||= op === 0x11; if (!wrote || op !== 0x13) return tx(i, s); window.__tx = tx; setTimeout(() => window.__unplug(i)); throw new DOMException('The device has been lost.', 'NetworkError'); }; });      // one for a checksum: these are not repeated
+    await t.page.click('#sw-install'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => document.querySelector('#notice.bad:not([hidden])')); const n = await t.notice(); check(f.touched && /starts with its original software/.test(n) && /waiting for the computer/.test(n), 'the page says what has become of the frame, and what to do: ' + n);
+  },
   async 'R6 the last free place, the answer gets lost, "Send" again'(on) {
     const f = new FakeApp(A); f.room = 1; const t = await on([new SimFrame(A, null, { app: f })]); await t.connect();
     await t.page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; c.getContext('2d').fillRect(0, 0, 200, 300); const d = new DataTransfer(); d.items.add(new File([await new Promise(r => c.toBlob(r))], 'one.png')); const i = document.querySelector('#files'); i.files = d.files; i.dispatchEvent(new Event('change')); });

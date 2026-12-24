@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { FrameParser, buildFrame, crc32 } from '../../src/protocol.js';
+import { makeReceipt } from '../../src/stock.js';
 import { SimFlash, SLOTS, program, record, stockImage, start } from './sim.mjs';
 const le = (v, n) => Array.from({ length: n }, (_, i) => Math.floor(v / 256 ** i) & 255), txt = s => [...new TextEncoder().encode(s)];
 
@@ -102,10 +103,10 @@ export class SimFrame {
     const was = this.app; this.running = p; if (p?.project !== 'picpak_family') { this.app = null; return; }                                            // the original does not talk
     if (this.says?.update !== 'trial') p.confirm(); this.app = new FakeApp(this.mac, { build: this.build || this.flash.b.subarray(SLOTS[p.slot] + 176, SLOTS[p.slot] + 208).toString('hex').slice(0, 9), partition: 'ota_' + p.slot, ...this.says }); if (was) Object.assign(this.app, { photos: was.photos, id: was.id, done: was.done }); this.after?.(this.app);
   }
+  /** The manual of the chip, tables 30.3-2 and 30.4: without RTS, DTR says whether the loader is wanted; RTS alone is a reset, into the loader if that was wanted; otherwise the program starts when RTS ends. */
   signals({ dtr, rts }) {
-    const was = { ...this.lines }; if (dtr !== undefined && dtr !== null) this.lines.dtr = dtr; if (rts !== undefined && rts !== null) this.lines.rts = rts;
-    if (was.rts && !this.lines.rts) { if (this.lines.dtr || this.wantLoader) { this.loader = true; this.slip = []; } else if (this.flash) this.boot(); this.wantLoader = false; }
-    if (this.lines.dtr && !this.lines.rts) this.wantLoader = true; else if (!this.lines.dtr && !this.lines.rts) this.wantLoader = false;
+    const l = this.lines, was = l.rts && !l.dtr; l.dtr = dtr ?? l.dtr; l.rts = rts ?? l.rts; const reset = l.rts && !l.dtr; if (!l.rts) this.wantLoader = l.dtr;
+    if (reset && !was) { if (this.wantLoader) { this.loader = true; this.slip = []; } else this.starts = true; } else if (!l.rts && this.starts) { this.starts = false; if (this.flash) this.boot(); }
   }
   handle(bytes) {
     if (!this.loader) return this.app ? this.app.handle(Uint8Array.from(bytes)) : [];
@@ -144,6 +145,10 @@ export class SimFrame {
 
 /** The flash of a frame that has our software already, in the second half, beside its original one. */
 export function ourImage(mac) { const b = stockImage({ mac }); b.fill(0xFF, SLOTS[1], SLOTS[1] + 0x180000); program('picpak_family', '1.3.0', 40000, 3).copy(b, SLOTS[1]); record(4, 2).copy(b, 0x4A000); return b; }
+/** The note that an installation writes: from which copy the frame can get its original software back. */
+export const receipt = (mac, copy) => Buffer.from(makeReceipt({ mac, sha256: createHash('sha256').update(copy).digest('hex'), size: 0x1000000, original: 'V9.9.0', installed: '1.3.0', at: 1766000000 }));
+/** A frame on which our software was installed after this copy of the original one was made, and with so many photos: going back is possible with the copy. */
+export function installed(mac, copy, photos = 0) { const f = new SimFrame(mac, ourImage(mac)); receipt(mac, copy).copy(f.flash.b, 0x4F000); for (let i = 1; i <= photos; i++) f.app.addPhoto(i); return f; }
 
 /** Puts the frames on the page's navigator.serial. Returns control over plugging and choosing. */
 export async function plugIn(page, frames, { granted = [], present = frames.map((_, i) => i) } = {}) {
