@@ -11,6 +11,11 @@
 //   - In the quiet time everything works again, first of all the changes that come by themselves, without anybody's help. Nothing is left of a deleted photo, neither on the screen nor in the flash.
 // Where he cannot know what the frame knows (the power fails in the moment in which a picture is complete) he follows both ways, until one of them is impossible.
 // usage: chance [-v] [-only KINDS] FROM TO       the lives with these numbers. KINDS: the letters of what may go wrong (see trouble), "-" = nothing
+//
+// Two lives are known to fail with version 1.4.0, both because of a known limit, and no photo is lost in either:
+//   600   The program crashes in the first moment after a long sleep, before its main loop has begun. Then the whole sleep counts as time awake, and for up to two and a half hours the button only flashes.
+//   666   One of the three places of the settings is in trouble for eleven hours. Before the frame wakes up again and can put it right, a bit of a second place changes for good. Now nobody knows the settings,
+//         and the frame says so (docs/DESIGN.md, section 10: two of three are damaged at the same time). at_risk allows that only while something is being saved.
 #include "story.h"
 #include <stdarg.h>
 
@@ -452,6 +457,7 @@ static void scene(void)                                           // the frame s
 }
 
 // ---- the quiet time ----
+static void nothing_deleted_to_see(void) { for (int k = 1; k <= O->sent; k++) RULE(W->panel.screen != PHOTO_MARK + (uint32_t)k || perhaps(k, W->now), "photo %d is not on the frame any more, but still on its screen", k); }
 static void all_is_well(void)
 {
     uint32_t id[404]; int no[404]; if (W->step >= 2) return;
@@ -460,16 +466,20 @@ static void all_is_well(void)
         const int s = ask(0x52, "RESET-SETTINGS", 14); RULE(!s, "the settings are gone, and they cannot be chosen again: %d", s); O->mays = 0; mark(W->now, "settings anew"); look_at_info();
     }
     RULE(said("\"store\":\"ok\"") && said("\"settings_ok\":true") && said("\"safe_mode\":false") && said("\"lost\":false"), "nothing goes wrong any more, but not all is well: %.*s", answer_len, answer);
+    // The panel did not end three drawings in a row, for instance because the last watchdog came each time. From then on the frame draws only when it is asked to, and the page says that, and that a deleted
+    // photo may still be on the screen (web/src/health.js). Mostly one of the presses in the quiet time has done it already, but none of them counts if the frame has been awake for too long before. So as soon
+    // as there are photos somebody clicks what the page tells him to, and from then on everything has to be as always
+    const bool asks = !W->step && number("stuck") >= 3;
     int n = look_at_list(id, no); RULE(n >= 0, "no list, although nothing goes wrong any more");
-    for (int k = 1; k <= O->sent; k++) RULE(W->panel.screen != PHOTO_MARK + (uint32_t)k || perhaps(k, W->now), "photo %d is not on the frame any more, but still on its screen", k);
+    if (!asks) nothing_deleted_to_see();
     if (!W->step) {
-        RULE(n < 2 || !every || O->came >= (int)(O->nobody / every) - 1, "every %ld s another picture, but in %.0f s in which nobody was there and nothing went wrong only %d came", every, O->nobody, O->came);
+        RULE(n < 2 || !every || asks || O->came >= (int)(O->nobody / every) - 1, "every %ld s another picture, but in %.0f s in which nobody was there and nothing went wrong only %d came", every, O->nobody, O->came);
         const bool worn = W->worn >= PHOTOS_OFFSET / 4096;       // a sector of the list that is broken for good is left out when it has failed two times in a row. So until then one answer may be "not confirmed"
         for (int i = 0, k; i < n; i++) if (W->panel.screen == PHOTO_MARK + (uint32_t)(k = no[i])) {       // somebody deletes the one that is on the screen
             uint8_t b[4]; wr32(b, id[i]); int s = ask(0x30, b, 4); if (s == 6 && worn && (s = ask(0x30, b, 4)) == 3) s = 0;
             RULE(!s, "photo %d cannot be deleted, although nothing goes wrong any more: %d", k, s); O->p[k].doubt = O->p[k].gone = W->now; n--;
-            for (int j = 0; j < 120 && W->panel.screen == PHOTO_MARK + (uint32_t)k; j++) pause_us(SEC / 2);
-            RULE(W->panel.screen != PHOTO_MARK + (uint32_t)k, "photo %d was deleted a minute ago, and it is still on the screen", k); break;
+            for (int j = 0; j < 120 && !asks && W->panel.screen == PHOTO_MARK + (uint32_t)k; j++) pause_us(SEC / 2);
+            RULE(asks || W->panel.screen != PHOTO_MARK + (uint32_t)k, "photo %d was deleted a minute ago, and it is still on the screen", k); break;
         }
         for (int failed = 0; n < 3;) {
             if (O->sent == MOST - 1) return;
@@ -477,12 +487,10 @@ static void all_is_well(void)
             RULE(worn && !failed++, "it takes no photo, although nothing goes wrong any more");
         }
         const set_t hourly = { { 3600 } }; const int s = ask(0x50, "interval=3600", 13); RULE(!s, "it takes no settings, although nothing goes wrong any more: %d", s); settings_become(YES, 1, &hourly); look_at_info();
-        // The panel did not end three drawings in a row, for instance because the last watchdog came each time. From then on the frame draws only when it is asked to, and the page says that (web/src/health.js).
-        // Mostly one of the presses in the quiet time has done it already, but none of them counts if the frame has been awake for too long before. So now somebody clicks what the page tells him to
-        if (number("stuck") >= 3) {
+        if (asks) {
             const int was = W->pics; uint8_t b[5] = { 1 }; ask_for(W->now, W->now + SEC, NEXT, 0); const int a = ask(0x40, b, 5); mark(W->now, "next %d", a); RULE(!a, "the frame draws only when it is asked to, and then the answer is %d", a);
             for (int i = 0; i < 100 && W->pics == was; i++) pause_us(SEC / 2);
-            RULE(W->pics > was && PHOTO(W->pics - 1), "the frame draws only when it is asked to, and 50 seconds after that there is no photo"); wait_idle(); look_at_info();
+            RULE(W->pics > was && PHOTO(W->pics - 1), "the frame draws only when it is asked to, and 50 seconds after that there is no photo"); nothing_deleted_to_see(); wait_idle(); look_at_info();
             RULE(!number("stuck"), "a photo has come, and the frame still draws only when it is asked to: %ld", number("stuck"));
         }
         W->step = 1; return;
