@@ -59,7 +59,7 @@ Three sectors of 4 KiB: 0x4C000, 0x4D000, 0x4E000. Each holds one complete recor
 
 The last 256 bytes of a sector never belong to a record (see "one dead sector" below).
 
-Content: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 = NONE YET, no list of photos has ever been begun on this frame; 2 = IN USE); 105 crashes in a row (1 byte); 106 two bytes 0; 108 `app`, 16 characters of the program's SHA-256 that counted them, and a zero
+Content: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 = NONE YET, no list of photos has ever been begun on this frame; 2 = IN USE); 105 crashes in a row (1 byte; its highest bit: see section 8); 106 two bytes 0; 108 `app`, 16 characters of the program's SHA-256 that counted them, and a zero
 (20 bytes); 128 the **mark**, two numbers of 4 bytes that say where these settings come from; 136 eight bytes 0. The first number is the checksum of the note (its bytes 160 to 163) with which they were taken over from 1.2 or 1.3, or 0: they began
 with three copies from an installer. `0xFFFFFFFF`: the owner has started over, and no note could be read. The second one is 0, or a random number, a new one each time the owner starts over because nobody knows the settings; if the source of random
 numbers gives one that a sector already shows, the next one that none shows. An installer writes zeros. Every saving and every update takes the mark over as it is.
@@ -167,7 +167,7 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 - What decides about an end is counted in differences and in 64 bits: at a computer the frame runs for months, and something that is over must not begin again when a counter does.
 - When the computer goes, every pause that was meant for a computer ends. What can be done now is tried once; everything else goes to the timer (P-B).
 - If neither timer nor button can be set for deep sleep: a few tries of light sleep, then deep sleep with the RWDT as the alarm clock. It restarts the chip every minute, which looks at the button for some milliseconds and sleeps again. *How to get out: hold the button for a minute.* The same look is made with every other start after a sleep for which the button could not be switched on.
-- How often it has crashed in a row is counted in memory that outlives sleep, and in the settings. If neither can tell, that is not the same as "never": then the frame sleeps before it draws by itself or touches the panel.
+- How often it has crashed in a row is counted in memory that outlives sleep, and in the settings. If neither can tell, that is not the same as "never": then the frame sleeps before it draws by itself or touches the panel. The same if the supply was gone altogether, and in a start just before, which had not come to its end: that is no crash, so only a flag beside the count tells (its highest bit).
 - The panel's high voltage counts as switched off only when the panel was ready to take that command. Before deep sleep it is asked again, reset if it does not answer, and held in its reset if that does not help either.
 - A frame that somebody has put into its loader by hand, and that no page has touched there, stays there: nothing of ours runs in it that could end that.
 
@@ -177,7 +177,7 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 - The way into the loader: LOADER → RSP_OK → INFO (`held` > 0): this is the evidence of section 7 → reset into the loader at once. No answer, or not idle in time: stop, and nothing happens to the frame.
   Versions before 1.4 do not know LOADER (RSP_UNKNOWN): there the page wants two INFO in a row with `busy` false and `pending` 0, and resets at once after the second.
 - A frame that says nothing at all (the original software, or a program that does not work): only after a person has said that the picture on it stands still.
-- In the loader the panel is held in its reset, by the pin, as long as the frame stays there.
+- In the loader the panel is held in its reset, by the pin, as long as the frame stays there. That wakes it up, so the program sends it to sleep again after a start that may have come from there.
 - INFO gets: `held` (seconds left, 0), `other` (what the other half holds: `shoebox`, `original`, `none`, `unknown`), `blocked` (photo id or 0), `settings_gen`, and `store` can be `new` (a first list is about to be begun; that takes about a second after the confirmation). While `settings_ok` is false the fields
   `name`, `interval`, `shuffle`, `battery_mark`, `daily_at` and `zone` are **left out**: nobody knows them. Then nothing is planned by them either; a change that was planned before stays planned.
 - A failed SETTINGS, TIME or SETTINGS_RESET (RSP_FLASH) does not say that nothing has changed. The page asks INFO, and shows what is in force.
