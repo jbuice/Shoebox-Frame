@@ -189,7 +189,8 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
   something is saved can cost the settings. The frame says so, and invents nothing.
 - The frame takes that risk by itself only once for each dead sector, and only where the settings would stay unknown otherwise: the dead one had one of the two newest copies, and the third sector has an older one; or a damaged copy in it claims to be newer. And where they would be lost with the next update: one was dead
   already when 1.2 or 1.3 was updated (at the fourth wake-up after that, over the entry of the older version).
-- If a sector dies in the middle of a saving, or says nothing for a moment right after it has taken its new copy, that saving may come to light later although it was said not to be done. That ends with the next saving.
+- If a sector stops working in the middle of a saving, for good or for a moment, that saving may come to light later although it was said not to be done. That ends with the next saving.
+- The mark that settings get when the owner starts over is a random number of the chip. If it gave the same number twice, and one sector showed nonsense from before the second time until after it, the older settings could come back.
 - An update of 1.2 or 1.3 goes back if the spare sector takes nothing.
 - If both copies of the newest photo list are damaged for good, or both sectors of the pair after it, which have to show that nothing newer was there, the list is lost, and the photos have to be sent again.
 - If six of the eight pairs of the list are out of use, and then a sector of the last two wears out, the frame keeps its picture, takes no change any more, and mostly cannot list its photos. "Delete all" makes it work again, though sometimes not at the first try.
