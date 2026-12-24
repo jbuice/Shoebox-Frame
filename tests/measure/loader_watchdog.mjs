@@ -2,7 +2,7 @@
 // How long does a frame that was taken into its loader stay there? (docs/DESIGN.md, section 8)
 //   node tests/measure/loader_watchdog.mjs TREE bare [MINUTES]    this program does nothing to the watchdog of the chip. TREE: the checkout whose library is used
 //   node tests/measure/loader_watchdog.mjs TREE feed [MINUTES]    it feeds it every 30 s
-// Reads and writes registers of the chip only, nothing in the flash. The library of 1.4.0 sets the watchdog and feeds it by itself; the first log was made with the one of commit 1bd4589, which left it alone.
+// Reads and writes registers of the chip only, nothing in the flash. The library of 1.4.0 sets the watchdog and feeds it by itself; the first log was made with the one of commit 7c08a7d, which left it alone.
 // Log: docs/evidence/measured/loader-left-alone.txt. The test for every version is tests/left_alone.py
 const [tree, how, minutes = '14'] = process.argv.slice(2), P = tree.replace(/\/?$/, '/');
 const { BridgePort } = await import(P + 'tools/serialport.mjs');
