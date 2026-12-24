@@ -157,17 +157,28 @@ class Picpak:
         return struct.unpack("<i", self.request(0x51, p))[0]
     def reset_settings(self): return json.loads(self.request(0x52, b"RESET-SETTINGS", timeout=5))
     def reboot(self): self.request(0x60, b"\0")
+    def hold(self, seconds, patience=100):
+        """LOADER: the frame finishes what it is doing, and then begins nothing new for so many seconds; 0 = let go. It asks again until the frame is idle"""
+        end = time.time() + patience
+        while True:
+            try: self.request(0x61, bytes([seconds]), timeout=12); return
+            except FrameError as e:
+                if e.status != 7 or time.time() > end: raise
+            time.sleep(0.5)
     def test(self, what, *args, timeout=3):
         """bench builds only (fw/main/bench.c)"""
         r = self.request(0x7E, b"PICPAK-TEST" + struct.pack("<B", what) + b"".join(struct.pack("<I", a & 0xFFFFFFFF) for a in args or (0,)), timeout)
         return json.loads(r) if r else None
 
     def wait_idle(self, timeout=60):
-        end = time.time() + timeout
+        """nothing is being drawn or about to be. A photo that cannot be read may still be waiting (blocked): the frame tries again only after minutes"""
+        end, since = time.time() + timeout, 0
         while time.time() < end:
-            i = self.info()
-            if not i["busy"] and not i["pending"]:
-                return i
+            i, t = self.info(), time.time()
+            if not i["busy"] and not i["pending"]: return i
+            if i["busy"] or i["pending"] != i.get("blocked"): since = 0
+            elif not since: since = t
+            elif t - since > 2: return i
             time.sleep(0.25)
         raise TimeoutError("panel still busy")
 

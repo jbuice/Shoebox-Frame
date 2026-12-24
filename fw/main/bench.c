@@ -58,7 +58,7 @@ static RTC_NOINIT_ATTR struct {
 } B;
 static bool s_battery, s_booted, s_save_fails;
 static uint32_t s_comeback, s_read_fail, s_read_fail_ms, s_cfg_read_ms, s_cfg_write_ms, s_ota_ms, s_stay;
-static uint32_t s_index_at, s_index_how, s_erase_at, s_save_at, s_save_how;
+static uint32_t s_index_at, s_index_how, s_index_more, s_erase_at, s_save_at, s_save_how;
 static uint32_t s_every_us, s_press_us;
 static int64_t s_from, s_down_from, s_down_to, s_press_to, s_cable_us, s_gone_us;
 static bool s_timer;               // the program has switched on a timer for the wake-up
@@ -153,7 +153,7 @@ bool bench_write_fails(uint32_t off)
 {
     // Every change of the index is four accesses: erase and write the first copy, then the second one.
     if (!now_is(off < ST_INDEX_BYTES ? &s_index_at : &s_erase_at)) return false;
-    if (off < ST_INDEX_BYTES && !s_index_how) return true;           // reported as failed
+    if (off < ST_INDEX_BYTES && !s_index_how) { if (s_index_more) { s_index_more--; s_index_at = 1; } return true; }     // reported as failed
     cut_in(off < ST_INDEX_BYTES ? s_index_how : 3000);
     return false;
 }
@@ -297,7 +297,8 @@ bool bench_command(const proto_frame_t *f, void (*add)(const char *fmt, ...), vo
         s_save_fails = a[0]; s_save_at = a[1]; s_save_how = a[2];
         break;
     case T_PANEL_FAIL: B.panel_fails = a[1]; break;                  // 1, n: so many refreshes report an error
-    case T_INDEX: s_index_at = a[0]; s_index_how = a[1]; break;      // the n-th access to the index: 0 = fails, else the chip restarts after so many us
+    // the n-th access to the index: 0 = fails, and so many in a row, 0 or 1 = only this one; else the chip restarts after so many us
+    case T_INDEX: s_index_at = a[0]; s_index_how = a[1]; s_index_more = a[2] ? a[2] - 1 : 0; break;
     case T_ERASE: s_erase_at = a[0]; break;                          // the n-th write or erase of a photo slot: restart in the middle of it
     // milliseconds after the next start: reading settings, saving them, asking for the state of this version.
     case T_START_FAIL: B.cfg_read_ms = a[0]; B.cfg_write_ms = a[1]; B.ota_ms = a[2]; ack(); esp_restart();

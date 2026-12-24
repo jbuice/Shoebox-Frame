@@ -56,7 +56,7 @@ that block, and every field of INFO that is used must have a possible value (`we
 | 13 | UPLOAD_ABORT | | |
 | 20 | LIST | start u16 | total u16, start u16, n u8, n × (id u32, crc u32, taken u32, added u32, orientation u8, flags u8, title length u8, title) |
 | 21 | READ | id u32, offset u32, length u16 (≤ 4096) | data |
-| 30 | DELETE | id u32 | (answered when the photo is erased) |
+| 30 | DELETE | id u32 | (answered when the photo is erased. Status 6: ask LIST. If the photo is not there any more it is deleted, but its place could not be erased yet: the frame goes on trying) |
 | 31 | REORDER | ids in the new order, u32 each; photos not named follow after them | |
 | 32 | CLEAR | the text `ERASE-ALL-PHOTOS` | (answered when the list is empty; erasing follows, see below) |
 | 40 | SHOW | what u8 (0 photo id, 1 next, 2 previous, 3 info page), id u32 | |
