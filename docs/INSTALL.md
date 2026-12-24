@@ -226,7 +226,7 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "Without your copy nothing can be done for this frame" | Shoebox can only be written anew next to the complete original software, and that is not on this frame any more. Look for your copy. |
 | "That did not work" | Something that the page has no words of its own for. Try again. If it happens once more, ask for help, and send the text under "For somebody who helps you" with your question. |
 | "Something was not written correctly" | Try again. If it happens several times, the memory of the frame may be worn out. Then stop, and ask for help. |
-| "Something about this frame does not fit together" | Unplug the frame, plug it in again, press its button once, and wait a minute. Then look again. If it stays like this, the page brings the original software back from your copy. |
+| "Something about this frame does not fit together" | Mostly that is the connection. Unplug the frame, plug it in again with another cable or into another USB socket, press its button once, and wait a minute. Then look again. If it stays like this and the frame works, leave it as it is. If it does nothing any more, the page can bring the original software back from your copy. |
 | "The note on the frame is damaged", or "The original software on the frame has changed" | The page brings the original software back from your copy first. After that Shoebox can be installed anew. |
 | "This Shoebox is too old for an update" | The same: first the original software, then the new Shoebox. |
 | "The original software has updated itself", or "This page cannot go on with this frame" | The page is not sure of a way back, so it changes nothing. If the frame works, leave it as it is. |
@@ -247,7 +247,8 @@ reason, and this page cannot help.
 ## Known limits
 
 - **Without the copy there is no way back.** The page can check a copy, but it cannot make up for a lost one. As long as the original software is still on the frame as a reserve, Shoebox can at least be written anew if it does not
-  start any more. After the first update that is no longer so: then a frame on which nothing starts can only be repaired with the copy.
+  start any more. (If that is cut off, the frame may start with its original software again. Then Shoebox needs the copy once more.) After the first update there is no reserve any more: then a frame on which nothing starts can only be
+  repaired with the copy.
 - **Frames that are a little different.** A small program in every frame starts all the others. The page never changes it, and knows one version of it, the one of the frame that we have. If yours has another
   one, the page says so before it writes anything. Then nobody has tried yet whether the frame goes back by itself when Shoebox does not start, and you might need your copy to repair it.
 - **What does not work while Shoebox is on the frame:** the phone app, and everything with Wi-Fi or Bluetooth. The pictures of the original software are gone from the frame; they are in your copy.
@@ -259,7 +260,7 @@ reason, and this page cannot help.
 
 ## What was tested
 
-- **With simulated frames:** all of the page, from the first screen to the last, by a simulated person who only does what is on the screen. That includes every line of the table above. The cable was pulled out, the battery taken
+- **With simulated frames:** all of the page, from the first screen to the last, by a simulated person who only does what is on the screen. That includes nearly every line of the tables above. The cable was pulled out, the battery taken
   away and the window closed at every screen, in the middle of the writing, and at random moments. Each time a newly opened page had to lead to a frame that works, and the original software had to be on the frame or in the file.
 - **On a real frame** (one, its original software was V1.1.21): the update from 1.3.0 to 1.4.0 with this page, with seven photos on the frame. It took 18 seconds. Photos, order and settings were the same afterwards. A program clicked there, not a person.
 - **Not yet:** this page by hand on Windows; step 3 with the button held down, on a frame that has its original software; any other frame, and any other version of the original software.
