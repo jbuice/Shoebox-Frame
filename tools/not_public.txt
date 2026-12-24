@@ -1,0 +1,12 @@
+# What the working repository has and a public copy has not: tools/public_copy.sh leaves out these files, and this list with them. One pattern in each line, as git knows them (glob).
+# With ! in front: a document of the owner's own. tools/privacy_check.py does not look into it, and there are no other exceptions.
+!BRIEF.md
+!FIX*_BRIEF.md
+!docs/NEEDS_JT.md
+# notes of the work, and the logs of versions that nobody should use any more
+docs/PROGRESS.md
+docs/REPORT.md
+docs/FIX*_REPORT.md
+docs/evidence/*.txt
+docs/evidence/fix[1-3]/**
+tools/not_public.txt

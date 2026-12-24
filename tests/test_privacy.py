@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """tools/privacy_check.py finds each thing that must not be in the project, when it is put into a small project of its own; it lets pass what is made up; it never
-repeats what it has found. Everything that looks real here is made by chance while the test runs: nothing of this file could be found by the check itself."""
-import base64, os, random, shutil, struct, subprocess, sys, tempfile
+repeats what it has found. And tools/mask.py takes all of that out of a log. Everything that looks real here is made by chance while the test runs: nothing of this file could be found by the check itself."""
+import base64, os, random, re, shutil, struct, subprocess, sys, tempfile
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools")
 rnd = random.Random(); seed = rnd.randrange(1 << 30); rnd.seed(seed)
 tmp = tempfile.mkdtemp(prefix="picpak-privacy-"); n = 0
@@ -51,6 +51,12 @@ OFFENDERS = {                                                                   
     "a home folder": ("docs/log.txt", "wrote %s\n" % home, "home folder"),
     "a home folder of Windows": ("docs/log.txt", "wrote C:\\Us" + "ers\\somebody%d\\x\n" % seed, "home folder"),
     "the name of a frame": ("docs/log.txt", "status" + ": %s · battery 71 %%\n" % name, "name of a frame"),
+    "its name in an answer": ("docs/log.txt", '{"zone":[60],"na' + 'me":"%s","interval":3600}\n' % name, "name of a frame"),
+    "its name, one line for each value": ("docs/log.txt", ' "daily_at": 480,\n "na' + 'me": "%s",\n' % name, "name of a frame"),
+    "its name as Python prints it": ("docs/log.txt", "{'shuffle': 1, 'na" + "me': '%s'}\n" % name, "name of a frame"),
+    "its name as Node.js prints it": ("docs/log.txt", "{ shuffle: 1, na" + "me: '%s' }\n" % name, "name of a frame"),
+    "a title in a list of photos": ("docs/log.txt", "{'id': 3, 'ti" + "tle': \"%s's cat\", 'crc': 5}\n" % name, "title of a photo"),
+    "a title that is cut off": ("docs/log.txt", '[{"id":3,"ti' + 'tle":"%s and\n' % name, "title of a photo"),
     "a dump": ("docs/log.txt", "".join("%08x: %s\n" % (i * 16, " ".join(blob[i * 16 + k:i * 16 + k + 2].hex() for k in range(0, 16, 2))) for i in range(8)), "a dump"),
     "a dump without places": ("docs/log.txt", "\n".join(blob[i:i + 30].hex() for i in range(0, 600, 30)) + "\n", "a dump"),
     "coded data": ("docs/a.txt", base64.b64encode(blob).decode() + "\n", "coded data"),
@@ -77,7 +83,7 @@ OFFENDERS = {                                                                   
 FINE = {"docs/a.md": "02:00:00:00:00:09, 00:00:5E:00:53:01, ff:ff:ff:ff:ff:ff, 2026-12-24 10:11:12, %s, you@example.org, git@github.com:ACCOUNT/x.git\nsha256 %s, build 1bf694715a9c\n" % (author, blob[:32].hex()),
         "web/picpak.html": "<script>%s</script>Some Author <%s>" % (base64.b64encode(blob).decode(), author), "docs/images/a.png": png((b"IDAT", blob)),
         "web/test/fixtures/a.jpg": jpeg({0x112: (3, 1, 6), 0x132: (2, 20, 0)}), "fw/prebuilt/picpak_family.bin": b"\xe9" + bytes(31) + b"\x32\x54\xcd\xab" + bytes(12) + b"1.4.0".ljust(32, b"\0") + b"picpak_family\0",
-        "docs/log.txt": "status: Frame · battery 80 %\nstatus: (its name) · battery 80 %\nopened 90:64:9B:xx:xx:xx, picpak-original-90649Bxxxxxx.bin\n"}
+        "docs/log.txt": "status: Frame · battery 80 %\nstatus: (its name) · battery 80 %\n{\"name\":\"\",\"title\":\"(a title)\"} name: 'AssertionError'\nopened 90:64:9B:xx:xx:xx, picpak-original-90649Bxxxxxx.bin\n"}
 secrets = ["".join(P), ":".join(P), "-".join(P), "".join(frame), ":".join(frame), person, "somebody%d" % seed, name]
 
 try:
@@ -88,11 +94,20 @@ try:
         for s in secrets: assert s.lower() not in out.lower(), "%s: the check repeats it\n%s" % (what, out)
     print("%d things that must not be there: each is found, none is repeated" % len(OFFENDERS))
 
-    bad = OFFENDERS["an address"][1]
-    d = project({f: bad for f in ("BRIEF.md", "FIX9_BRIEF.md", "docs/NEEDS_JT.md")})
-    code, out = check(d); assert code == 0 and "Not looked at: BRIEF.md, FIX9_BRIEF.md, docs/NEEDS_JT.md" in out, out
-    code, out = check(d, "--no-exceptions"); assert code == 1 and "3 of them" in out, out
-    for f in ("docs/BRIEF.md", "MY_BRIEF.md", "docs/NEEDS.md"): code, out = check(project({f: bad})); assert code == 1, f
+    log = [w for w in OFFENDERS if re.match("an address$|an address with -|a frame's address in one|a home folder$|the name of|its name|a title", w)]; assert len(log) == 11, log       # what mask.py promises
+    for what in log:
+        r = subprocess.run([sys.executable, TOOLS + "/mask.py"], input="frame %s\n" % ":".join(frame) + OFFENDERS[what][1], capture_output=True, text=True); assert r.returncode == 0, r.stderr
+        code, out = check(project({"docs/log.txt": r.stdout})); assert code == 0, "%s: still there after mask.py: %s\n%s" % (what, r.stdout, out)
+        for s in secrets: assert s.lower() not in r.stdout.lower(), what
+    print("%d of them can get into a log: mask.py takes each of them out" % len(log))
+
+    bad = OFFENDERS["an address"][1]; listed = tmp + "/listed/tools"; os.makedirs(listed); shutil.copy(TOOLS + "/privacy_check.py", listed)
+    d = project({f: bad for f in ("SECRET.md", "OWN9_NOTES.md", "docs/NEEDS.md")}); code, out = check(d, tool=listed + "/privacy_check.py"); assert code == 1 and "3 of them" in out, "without a list there are no exceptions: " + out
+    with open(listed + "/not_public.txt", "w") as h: h.write("# a remark\n!SECRET.md\n!OWN*_NOTES.md\n!docs/NEEDS.md\ndocs/WORK.md\n")
+    code, out = check(d, tool=listed + "/privacy_check.py"); assert code == 0 and "Not looked at: OWN9_NOTES.md, SECRET.md, docs/NEEDS.md" in out, out
+    code, out = check(d, "--no-exceptions", tool=listed + "/privacy_check.py"); assert code == 1 and "3 of them" in out, out
+    for f in ("docs/SECRET.md", "MY_SECRET.md", "docs/NEED.md", "docs/WORK.md"): code, out = check(project({f: bad}), tool=listed + "/privacy_check.py"); assert code == 1, f
+    code, out = check(project({}), "--known-frame", tool=listed + "/privacy_check.py"); assert code == 2 and "test-frame.local" in out, "nobody could look for the address: %d %s" % (code, out)
 
     d = project({"docs/log.txt": bad}); open(d + "/docs/log.txt", "w").write("masked\n")
     code, out = check(d); assert code == 1 and "docs/log.txt" in out, "git still has the old text: " + out
@@ -110,6 +125,7 @@ try:
     for name in ("000.bin", "frame.json", "left/0a1b2c3d.bin", "left/0a1b2c3d.json"): open(own + "/owner-photos-2/" + name, "w").close()
     os.makedirs(own + "/backups/1"); open(own + "/backups/1/progress.log", "w").close()   # so do the tools that made the first copy of a frame
     open(own + "/test-frame.local", "w").write("mac = %s\n" % ":".join(P))
+    code, out = check(project({}), "--known-frame", tool=tool); assert code == 0, out
     code, out = check(project({"tests/owner.py": "frame.json 000.bin 0a1b2c3d.bin 0a1b2c3d.json\n", "docs/log.txt": "908 progress.log\n"}), tool=tool); assert code == 0, "names that the project gives itself: " + out
     for what, f, b, say in (("a photo's name", "docs/log.txt", "sent aunt m.jpg\n", "owner's folders"), ("a folder's name", "docs/log.txt", "from At the lake/1\n", "owner's folders"),
                             ("the address in one piece", "docs/log.txt", "opened %s\n" % "".join(P), "of the test frame"), ("its second half", "docs/log.txt", "frame %s\n" % ":".join(P[3:]), "second half"),
@@ -118,7 +134,7 @@ try:
         d = project({f: b}); code, out = check(d, tool=tool); assert code == 1 and say in out, "%s: exit %d\n%s" % (what, code, out)
         for s in secrets: assert s.lower() not in out.lower(), out
     open(own + "/test-frame.local", "w").write("mac = here\n"); code, out = check(project({}), tool=tool); assert code == 2, "a file that names no address: %d %s" % (code, out)
-    print("with the owner's things beside it: the names of his files, and the address of the test frame however it is written")
+    print("with the owner's things beside it: the names of the files, and the address of the test frame however it is written")
 except AssertionError: print("seed %d" % seed); raise
 finally: shutil.rmtree(tmp)
 print("PASS privacy")

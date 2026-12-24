@@ -4,17 +4,18 @@ For whoever maintains the project. `ACCOUNT` and `REPOSITORY` stand for the name
 No script here sends anything anywhere: every command that does is written out below, for you to type.
 
 ## 1. The public copy
-What is published is a copy that `tools/public_copy.sh` makes of the **working repository**: the files of its last commit without the working notes, as one commit without any history, and later one more commit for each release. The
-working repository itself stays private. The tests against older versions (`tests/on_old_code.sh`) need its history; in a copy they say "NOT RUN".
+What is published is a copy that `tools/public_copy.sh` makes of the **working repository**: files of its last commit, as one commit without any history, and later one more commit for each release. The working repository itself stays
+private. The tests against older versions (`tests/on_old_code.sh`) need its history; in a copy they say "NOT RUN".
 
 ```
 tools/public_copy.sh ~/shoebox            # a new folder with one commit
 cd ~/shoebox && git show --stat | less    # which files; and open every picture in docs/ once: no program can see what a picture shows
 ```
-It names the files that it has left out. And it stops, and leaves nothing behind, if
+Two lists say what becomes of each file: the one in the script names what may be published, `tools/not_public.txt` what stays (and stays itself). The script says what it has left out. And it stops, and leaves nothing behind, if
+- a file is in neither list, or in both. So nothing new is ever published without a word: somebody has to put it into one of them;
 - there are changes that nobody has committed;
 - `tools/privacy_check.py` finds anything in the copy, for which there are no exceptions here: the address of a real device, a flash image or a part of one, the name of a frame, a picture with the notes of a camera or one that nobody has put on the list, e-mail
-  addresses, home folders;
+  addresses, home folders. The address of the test frame is looked for in every form, so `test-frame.local` has to be there (`DEVELOPER.md`, "The test frame"). On a computer that has no test frame: `tools/public_copy.sh --no-test-frame ~/shoebox`;
 - a document points to a file that is not in the copy.
 
 **The first time:** on github.com New repository → a name → Public → without README, .gitignore and licence → Create. Take a new one, never one that the working repository was pushed to: GitHub shows old commits to everybody who has their number,
@@ -41,7 +42,7 @@ In the working repository. Each step has passed only if it says so itself.
 | 6 | **Tests on the real frame:** `fw/build.sh bench`, then `tests/frame_back.sh`. Needs the file `test-frame.local` (`DEVELOPER.md`, "The test frame"). It saves the owner's photos first and puts them back at the end | "ALL STEPS PASSED" |
 | 7 | **By hand,** what no program can see: both files from a download folder on a Windows computer, in Chrome and in Edge; one frame from the original software to Shoebox, photos, update, and back (`INSTALL.md`); the button with the cable unplugged; colours and which way is up | a person says so |
 | 8 | **The list of the logs:** `tools/evidence.py list`, commit `docs/evidence`, `tools/evidence.py check` | "all there, unchanged and passed" |
-| 9 | **Privacy:** `tools/privacy_check.py`. And look at every new picture yourself | "0 of them with something that does not belong there" |
+| 9 | **Privacy:** `tools/privacy_check.py --known-frame`. And look at every new picture yourself | "0 of them with something that does not belong there" |
 | 10 | **Is it ready?** The note "Not ready to install yet" at the top of README.md goes only when 1 to 9 have passed **and** an independent review of this very version has said yes. Until then every release is a pre-release | |
 | 11 | **The files:** `tools/release.sh` | "ready in dist/", or "as a version for testing" |
 
