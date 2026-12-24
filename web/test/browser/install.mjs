@@ -164,7 +164,9 @@ T['the browser refuses to write the file, wherever it is to go: the downloads ar
   // Chrome looks at every file that a page has written, and can block it: then the end of the writing fails, also with an AbortError. That is not a window that somebody has closed
   const copy = stockImage(), w = await open([fresh()], { copy, fast: 4 }), { stores } = w; w.stores = function (what, ...a) { return what === 'save' ? ['Write operation blocked by Safe Browsing.', 'AbortError'] : stores.call(this, what, ...a); }; await w.follow('save');
   has(await w.follow('save', { fresh: true }), /could not be saved there.*choose another place/, 'the first time'); const s = await w.follow('save-self'); has(s, /not the first time, so here is another way.*into your folder Downloads/, 'the second time'); check(s.buttons.some(b => !b.first && b.text === 'Choose another place…'), 'and the first way stays open');
-  await w.follow('ready'); check(w.order(['save', 'save', 'save-self', 'check', 'second-self', 'ready']) && w.files().some(f => f.includes('/Downloads/')) && whole(w, copy) === 1, w.path.join(', '));
+  check(!w.files().length, 'and no empty file with the name of the copy lies about'); await w.follow('ready'); check(w.order(['save', 'save', 'save-self', 'check', 'second-self', 'ready']) && w.files().some(f => f.includes('/Downloads/')) && whole(w, copy) === 1, w.path.join(', '));
+  const v = await open([fresh()], { copy, fast: 4 }), old = v.stores; v.disk.stays = true; v.stores = function (what, ...a) { return what === 'save' ? ['Write operation blocked by Safe Browsing.', 'AbortError'] : old.call(this, what, ...a); }; await v.follow('check'); v.picks.push(v.files().find(f => !f.includes('/Downloads/')));
+  has(await v.follow('check', { fresh: true }), /not the copy.*another one with the same name.*go to your folder Downloads, and choose the one there/, 'it could not be deleted, and somebody chooses that one'); await v.follow('second-self');
 };
 T['the only socket is needed for the stick: the frame is unplugged for the saving, and then the stick'] = async open => {
   const copy = stockImage(), w = await open([fresh()], { copy }), { moves } = w, [one, two] = [nameOf(A, copy), nameOf(A, copy).replace('.bin', '-second.bin')], stick = f => f.includes('/Stick/'), said = []; w.event = s => { if (s.id === 'work') said.push(s.title + ' ' + s.text); };
@@ -174,6 +176,12 @@ T['the only socket is needed for the stick: the frame is unplugged for the savin
   // A file that is there and is something else is not the same as a stick that is not there
   const v = await open([fresh()], { copy }); await v.follow('sure'); for (const f of v.files()) if (stick(f)) writeFileSync(f, ''); const s = await v.follow('second'); has(s, /not complete/, 'the second one is empty'); check(s.text.includes(two), 'it is named'); same(v, 0);
   await v.follow('ready'); check(whole(v, copy) === 2, 'and written anew before Shoebox is installed');
+};
+T['the computer asks whether to replace the copy of another frame: the screen behind that window has the answer'] = async open => {
+  const copy = stockImage({ mac: B }), one = stockImage(), w = await open([fresh(B)], { copy, files: [[nameOf(A, one), one]], fast: 4 }), { saves } = w, [his] = w.files(), at = [];
+  // Whoever has clicked on that file in the window is asked by Windows, and follows the page if it has said anything about it
+  w.saves = async name => { const { id, text } = await w.see(); at.push(id); return /ask whether to replace a file\? Then click No, and choose another/.test(text) ? saves.call(w, name) : his; };
+  await w.follow('sure'); check(at.join() === 'save,second' && readFileSync(his).equals(one) && whole(w, copy) === 2, 'at both places: that file is as it was, and this frame has its two copies');
 };
 T['the file with the copy of another frame is chosen as the place, and replaced'] = async open => {
   const one = stockImage(), two = stockImage({ mac: B }), old = Buffer.from(two); old[0x400000] ^= 1; const w = await open([fresh(B)], { files: [[nameOf(A, one), one], [nameOf(B, old), old]], fast: 4 }), { saves } = w; await w.follow('save'); const [his, earlier] = [nameOf(A, one), nameOf(B, old)].map(n => w.files().find(f => f.endsWith(n)));

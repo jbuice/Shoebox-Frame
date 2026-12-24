@@ -195,6 +195,7 @@ async function saveAs(c, name) {
     for (const f of c.files) if (await f.isSameEntry?.(to)) mine = f; c.files = c.files.filter(f => f !== mine);
     if (!mine && await replaced(to.name, c)) return '';
     try { ok = await work('Saving the copy…', 'Then this page opens it again, and compares all of it.', 0, async () => { const w = await to.createWritable(); await w.write(c.image); await w.close(); return same(to, c); }); } catch (e) { note(e.message); }
+    if (!ok) await to.remove?.().catch(() => {});      // an empty file with this name would only be taken for the copy later
   }
   if (ok) { c.files.push(to); c.fails = 0; return mine ? 'That is the file that you had already. This page has saved the copy in it once more, and it is complete. But the second one has to go to another place.' : ''; }
   return (mine ? 'That was the file that you had already, and now it is not complete any more. ' : '') + 'The copy could not be saved there. Perhaps there is not enough room, or the USB stick came out or is protected against writing. '
@@ -205,7 +206,7 @@ async function download(c, name, fill) {
   const get = () => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([c.image])), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; get();
   for (let bad = ''; ;) {
     const file = await ask('check', { ...fill, file: name, note: bad }, { alone: true }); if (file === 'save') { get(); continue; } if (file === 'place') { c.fails = 0; return ''; }
-    if (await same(file, c)) { if (!await replaced(file.name, c)) { c.files.push(file); c.where = 'your folder Downloads'; } return ''; } bad = 'That file is not the copy, or not all of it is there. Please choose the one with the name below, or save it again.';
+    if (await same(file, c)) { if (!await replaced(file.name, c)) { c.files.push(file); c.where = 'your folder Downloads'; } return ''; } bad = 'That file is not the copy, or not all of it is there. Perhaps there is another one with the same name. Please go to your folder Downloads, and choose the one there, or save it again.';
   }
 }
 
