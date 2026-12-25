@@ -292,6 +292,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="no-start" class="screen" hidden>
   <h2>Shoebox does not start on your frame</h2>
   <p>That can be repaired: this page brings the original software back from your copy. After that you can put Shoebox on the frame anew.</p>
+  <p data-fill="anew"></p>
   <div class="go"><button data-say="restore" class="primary big">Bring the original software back</button><button data-say="rescue" class="primary big">Bring the original software back</button></div>
   <div class="other"><button data-say="start">Start the frame once more</button></div>
 </section>
@@ -466,11 +467,20 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <div class="other"><button data-say="go">It is gone: use this older copy</button></div>
 </section>
 
+<section id="changed" class="screen" hidden>
+  <h2>This file is not as it was when it was saved</h2>
+  <p>A part of its name says what was in it on that day, and that is not the same any more. Perhaps only one picture in it is damaged, perhaps something else: this page cannot see what. The original software in it is complete.</p>
+  <p><b>Do you have the same file in a second place? Then choose that one.</b> Look on your USB stick and in your cloud folder, too.</p>
+  <p>Is there no other one? Then this page can use this file all the same. The frame gets everything as it is in the file now, also what is damaged in it.</p>
+  <div class="go"><button data-say="no" class="primary big">Choose the other file…</button></div>
+  <div class="other"><button data-say="go">There is no other one: use this file</button></div>
+</section>
+
 <!-- the questions before something is changed -->
 <section id="sure" class="screen" hidden>
   <h2>Install Shoebox now?</h2>
   <ul>
-    <li>The pictures that the frame shows now go away, and its phone app no longer works with it.</li>
+    <li>The pictures that the frame shows now go away, and its phone app no longer works with it. <span data-fill="since"></span></li>
     <li>The original software stays on the frame for now, as a reserve. <span data-fill="reserve"></span></li>
     <li>It takes two to three minutes. Leave the frame plugged in until this page says that it is done.</li>
   </ul>
@@ -486,7 +496,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="sure-back" class="screen" hidden>
   <h2>Bring the original software back now?</h2>
-  <p class="good">This is the right copy, and it is complete.</p>
+  <p class="good" data-fill="right"></p>
   <ul>
     <li>Everything that is on the frame now is replaced, also its photos.</li>
     <li>Then the frame is again exactly as it was when the copy was made.</li>

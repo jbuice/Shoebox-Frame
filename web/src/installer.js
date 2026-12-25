@@ -232,7 +232,8 @@ export class Installer extends Flasher {
   update(progress = () => {}, image, { loader = false } = {}) { return this._job(async () => { await this.tried(loader); return this._update(progress, image); }); }
   async spare(slot, image) {
     if (!image || await this.holds(slot) === 'shoebox') return super.spare(slot);
-    await this._belongs(image); if (!this.receipt) throw new Stop('note', 'The note on the frame that names your copy is damaged or missing.', 'Go back to the original software first, then install Shoebox again.');
+    // Without a complete note this cannot be done at all, whoever answers for the copy: to ask for that here would only be asked again after each yes
+    await this._belongs(image, true); if (!this.receipt) throw new Stop('note', 'The note on the frame that names your copy is damaged or missing.', 'Go back to the original software first, then install Shoebox again.');
   }
 
   // ---- going back ----
