@@ -4,6 +4,7 @@
 # In each line of the table: the finding, FILE: how the name of the test begins (a regular expression), and what it has to say on 1.4.0.
 # own: in no review, found by ourselves in this round. A frame that is held lets go when its computer sleeps; a late answer is taken for the next one; the watchdog is fed in the middle of a question; the clock of
 # the computer is set while the page waits; an error is told in the words of the browser; an answer that cannot be right, after a person has said that the picture stands still.
+# And on the photo page: it was closed in the middle of a block of a photo, is open again at once, and the frame does not hear it; about a photo that is damaged it says what its decoder says.
 loader5() {
   w4
   loader_test() {     # a name that fits no test would pass, so one has to have run
@@ -27,6 +28,8 @@ own|enter: the computer sleeps for a minute|internal Invalid state: WritableStre
 own|enter: how long somebody waits for a frame|draws for good: busy after [0-9]+ s, not 100
 own|enter: the cable comes out, and who writes hears of it|NetworkError 19 (Failed to open serial port|The device has been lost)
 own|enter: a frame that says something that cannot be right|accepted, instead of bad-answer
+own|protocol: a page that was closed in the middle of a block|The frame does not answer
+own|pictures: an iPhone photo that cannot be opened|This iPhone photo could not be opened .HEVC: invalid bitstream
 F6|copy: the browser does not allow to read it again|a file of the person was deleted, emptied or replaced by the page
 F6|copy: the stick is unplugged before it is read back|a file of the person was deleted, emptied or replaced by the page
 F6|copy: another program has the file|a file of the person was deleted, emptied or replaced by the page

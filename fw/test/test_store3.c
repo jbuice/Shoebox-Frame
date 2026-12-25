@@ -78,6 +78,9 @@ static void forget(void) { memset(__start_rtc, 0, (size_t)(__stop_rtc - __start_
 // But the settings are in another part of the flash, and they remember from which number on a list counts, 0 = they know nothing. They learn it as in the program (store_keep_number in fw/main/store.c): when everything has
 // been deleted, before anybody is told so; and at any other time if the list that is there shows by its number that it is another one. It never goes down. true: there was something to write
 static uint32_t list_from;
+#ifdef V14
+static bool remember(const store_t *x, bool asked) { (void)asked; return x->ready; }      // those of version 1.4.0 do not (tests/old/round5_store.sh)
+#else
 static bool remember(const store_t *x, bool asked)
 {
     if (!x->ready || x->suspect || !(asked || st_begun_since(x, list_from)) || x->index_seq <= list_from) return false;
@@ -85,6 +88,7 @@ static bool remember(const store_t *x, bool asked)
     if (FL.at_least < list_from) FL.at_least = list_from;
     return true;
 }
+#endif
 static void from_the_start(void)
 {
     heal();
