@@ -62,7 +62,8 @@ typedef struct {                      // what a place says, as far as two readin
 } three_view_t;
 
 typedef struct {                      // for the memory that outlives sleep and crashes, all zeros after power-on
-    uint32_t least, from, tried;      // the generation that was settled last, and what stands for its mark; and the highest generation that was tried
+    uint32_t least, from, sum;        // the generation that was settled last, and what stands for its mark and for its content
+    uint32_t sealing, tried;          // the highest generation with other settings than those in force whose sealing was begun: above `least` nobody has seen yet how that ended. And the highest one that was tried
     uint16_t rest[3], pause[3];       // a place that has had its tries gets another one after so many starts; and how long this pause is, each time twice as long as the one before
     uint8_t seen_bad[3], tired[3], zero[2];        // for so many starts in a row a place has shown nothing good; and so many erases of it could not be written down anywhere
 } three_kept_t;
