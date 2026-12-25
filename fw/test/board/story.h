@@ -15,7 +15,8 @@
 // ---- the computer's part ----
 static bool verbose;
 static int photos; static char settings[200];
-static inline bool shows(const char *text) { return ask(1, NULL, 0) == 0 && memmem(answer, (size_t)answer_len, text, strlen(text)); }
+// Is that in INFO? A frame that is connected and does not answer is no "no": whoever says that it does not show something would be right then, and nobody would hear of it
+MUST static inline bool shows(const char *text) { const int s = ask(1, NULL, 0); EXPECT(!s || !connected(), "INFO is answered with %d", s); return !s && memmem(answer, (size_t)answer_len, text, strlen(text)); }
 static inline long number(const char *key)          // from the last INFO
 {
     char k[40]; int n = snprintf(k, sizeof k, "\"%s\":", key);
@@ -30,7 +31,7 @@ static inline void settings_told(uint8_t to[104])    // ... the settings as it h
     memset(to, 0, 104); fmt_settings(to, &s);
 }
 // The frame gives its photos numbers of its own, and nobody knows where they begin. So: LIST, whole. -> how many; if there is no list: the status, or -1 for no answer, as -2, -3 ... = -2 - status
-static inline int list_if(uint32_t id[], int number[])
+MUST static inline int list_if(uint32_t id[], int number[])
 {
     int k = 0;
     for (int all = 1; k < all;) {
@@ -41,13 +42,13 @@ static inline int list_if(uint32_t id[], int number[])
     }
     return k;
 }
-static inline int list(uint32_t id[], int number[])  // ... -1: the frame says that it cannot tell. No other answer will do
+MUST static inline int list(uint32_t id[], int number[])  // ... -1: the frame says that it cannot tell. No other answer will do
 {
     const int n = list_if(id, number); EXPECT(n >= 0 || n == -12, "LIST is answered with %d", -2 - n);
     return n < 0 ? -1 : n;
 }
 static inline uint32_t id_of(int number) { static uint32_t id[404]; static int no[404]; for (int n = list(id, no), i = 0; i < n; i++) if (no[i] == number) return id[i]; return 0; }      // 0 = it is not in the list
-static inline int delete_photo(int number) { uint8_t id[4]; wr32(id, id_of(number)); return ask(0x30, id, 4); }
+MUST static inline int delete_photo(int number) { uint8_t id[4]; wr32(id, id_of(number)); return ask(0x30, id, 4); }
 static inline void wait_idle(void) { while (connected() && !shows("\"busy\":false")) pause_us(300000); }
 static inline void load(void)                        // photos 1..n and the settings; then the cable comes out at the time the story says
 {
