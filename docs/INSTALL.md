@@ -32,7 +32,8 @@ software, its settings and its pictures.
 **Why it matters.** The maker of the frame does not offer this software as a file, and we do not have it either. So the page cannot bring it back for you. Only your file can.
 
 **It belongs to one frame.** Every frame has its own. If you have three frames, you get three files. **Make one folder for each frame,** and give it a name that you will understand later, for example *Frame in the kitchen*.
-Then the copy of one frame cannot take the place of another one by accident. When you go back, the page notices it if somebody takes the wrong file, and refuses it.
+Then the copy of one frame cannot take the place of another one by accident. When you go back, the page notices it if somebody takes the file of another frame, and refuses it. (Seldom neither the frame nor the file says any more that they
+belong together. Then the page asks you, and only you can know.)
 
 **It is private.** The pictures that were on the frame are in it, and the password of your Wi-Fi if the frame knew it. Do not send it to anybody, and do not put it on the internet.
 
@@ -111,7 +112,7 @@ computer switched on, with its lid open. It never takes longer than a few minute
 | Reading the frame, or saving the copy | As before. Nothing has been written to it. | Plug it in again. |
 | Installing Shoebox | The original software is still there, and it is what starts. | Plug it in again. The page goes on, and asks for your copy once more. |
 | Updating Shoebox | It starts with the Shoebox that it had, or with the new one. The photos are still there. | Plug it in again, and look at what the page says. |
-| Bringing the original software back | Perhaps nothing starts, and the frame does nothing. Everything is still in your copy. | Plug it in again, choose your copy, and let the page finish. You can repeat that as often as necessary. |
+| Bringing the original software back | It starts with Shoebox, but without your photos, or with the original software. If nothing worked on it before either, perhaps nothing starts. Everything is still in your copy. | Plug it in again, choose your copy, and let the page finish. You can repeat that as often as necessary. |
 
 The reason: the memory of the frame has two halves for software. The page always writes into the half that is not in use, and the frame changes over only when
 all of it is there and checked. What talks to this page when nothing else starts is built into the chip, and cannot be changed or broken.
@@ -121,14 +122,15 @@ begin at the first screen: the page finds out from the frame itself how far it g
 
 **Stopping in the middle.** While the frame waits for the page it does not sleep, and that costs battery. So click "Stop here, and let the frame start again" if you want to stop. Is the window closed
 already, or the frame unplugged? Then you need not do anything: it stops waiting by itself, in a quarter of an hour at the latest. Before that its button does nothing. Only a frame that you have connected with
-its button held down, and that the page has never found, waits for longer. Let the page find it, and then click "Stop here, and let the frame start again".
+its button held down, and that the page has never found, waits for longer: until its battery is empty, if nobody does anything. Let the page find it, and then click "Stop here, and let the frame start again".
 
 ## Updating Shoebox
 
 Your photos and settings stay on the frame. An update takes about a minute.
 
 1. Delete the old `install.html` and `picpak.html` on your computer. Then get the new ones from the [latest release](../../../releases/latest). (If the old ones are still there, your browser calls the new ones
-   `install (1).html` and `picpak (1).html`, and it is easy to open the wrong ones. An old page cannot know that there is something newer.) Your copy, `picpak-original…`, stays where it is.
+   `install (1).html` and `picpak (1).html`, and it is easy to open the wrong ones. An old page cannot know that there is something newer. And a photo page from before version 1.4 offers a newer frame its old software
+   as an update: see [Known limits](#known-limits).) Your copy, `picpak-original…`, stays where it is.
 2. Open `install.html` and click "Update it, or go back to the original software".
 3. "Connect your frame": plug it in, and press its button **once**. Click "Find my frame", and choose it in the small window as in step 4 above.
 4. "There is a newer Shoebox for your frame": click "Update Shoebox".
@@ -212,7 +214,7 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "The copy could not be saved there" | There is not enough room, or the USB stick came out or is protected against writing. Choose another place. If that does not work either, the page shows you another way. |
 | "That is the file that you had already" | The second copy went to the place of the first one. The page has saved the first one there once more, and it is complete. Now choose another place for the second one. |
 | "That was the copy of another frame" | In the window for saving, the file of another frame was chosen, and the computer has replaced it. What was in it is gone. Look for the second copy of that frame, and put it in this place again. Or make a new copy, if that frame still has its original software. |
-| "That was an earlier copy of this frame" | The same with an older file of this frame. It is not needed any more. Choose another place, and leave the name as the page proposes it. |
+| "That was an earlier copy of this frame" | The same with an older file of this frame. Nothing is missing by that: the copy that you are saving now is the one that counts. Choose another place, and leave the name as the page proposes it. |
 | "This file is not there any more, or not complete" | Right before the page changes anything on the frame, it opens your copy once more. Something has happened to the file since it was saved. Save it once more: the page still has all of it. |
 | "This page cannot make a good copy of this frame" | Perhaps the original software is just updating itself. Let the frame start, leave it alone for some minutes, then try again. If it stays like this, Shoebox cannot be installed on this frame. |
 | "The frame has changed since the copy was made" | The original software has written something in the meantime. The page reads the frame once more, and you save the new copy. |
@@ -267,9 +269,14 @@ reason, and this page cannot help.
 - **Without the copy there is no way back.** The page can check a copy, but it cannot make up for a lost one. As long as the original software is still on the frame as a reserve, Shoebox can at least be written anew if it does not
   start any more. (If that is cut off, the frame may start with its original software again. Then Shoebox needs the copy once more.) After the first update there is no reserve any more: then a frame on which nothing starts can only be
   repaired with the copy.
+- **A repair goes by what you say.** If the frame does not answer, the page has to ask you whether it does anything. If you say twice that it does nothing, although Shoebox on it still works, the page writes Shoebox anew, and the
+  photos on the frame are gone. So look closely, and take your time.
 - **Frames that are a little different.** A small program in every frame starts all the others. The page never changes it, and knows one version of it, the one of the frame that we have. If yours has another
   one, the page says so before it writes anything. Then nobody has tried yet whether the frame goes back by itself when Shoebox does not start, and you might need your copy to repair it.
-- **What does not work while Shoebox is on the frame:** the phone app, and everything with Wi-Fi or Bluetooth. The pictures of the original software are gone from the frame; they are in your copy.
+- **What does not work while Shoebox is on the frame:** the phone app, and everything with Wi-Fi or Bluetooth. The pictures of the original software are not shown any more. But they stay in the memory of the frame until your photos take
+  their places, or until you click "Delete all" on the photo page. They are in your copy as well.
+- **Old photo pages.** A `picpak.html` from before version 1.4 does not notice that a frame has a newer version, and offers its old one as an update. Do not click on that: photos that you have deleted can come back, your settings
+  can be lost, and if the original software is still on the frame it is written over without asking for your copy. So delete old pages.
 - **The page cannot see whether the original software works.** That one does not talk to a computer. So after going back you have to look at the frame yourself.
 - **An installation that was begun long ago.** If the original software has updated itself twice since then, no copy fits any more. The frame works, but this page cannot install Shoebox on it.
 - **One moment that nobody can protect.** At the first start of a new version the frame itself notes that it tries it. If all power fails within these hundredths of a second (the cable pulled out *and* the battery
@@ -280,9 +287,11 @@ reason, and this page cannot help.
 
 - **With simulated frames:** all of the page, from the first screen to the last, by a simulated person who only does what is on the screen. That includes nearly every line of the tables above. The cable was pulled out, the battery taken
   away and the window closed at every screen, in the middle of the writing, and at random moments. Each time a newly opened page had to lead to a frame that works, and the original software had to be on the frame or in the file.
-- **On a real frame** (one, its original software was V1.1.21), with this page: the update from 1.3.0 to this version, with seven photos on the frame (half a minute; photos, order and settings were the same afterwards). With an earlier build of 1.4.0, on the
-  same day: going back to the original software (four and a half minutes), and a first installation from the original software with a new copy (about seven minutes). With the final build these two ran with simulated frames only. A program clicked there, not a person.
-- **Not yet:** this page by hand on Windows; step 3 with the button held down, on a frame that has its original software; any other frame, and any other version of the original software.
+- **On a real frame** (one, its original software was V1.1.21), with this page: the update from 1.3.0 to this version, with seven photos on the frame (half a minute; photos, order and settings were the same afterwards). With earlier builds of 1.4.0, on the
+  same day: the first update after an installation, which asks for the copy; going back to the original software (four and a half minutes); and a first installation with a new copy (about seven minutes; the frame was waiting for the page
+  already when that began). With the final build these three ran with simulated frames only. A program clicked there, not a person.
+- **Not yet:** this page by hand on Windows; steps 3 and 4 on a real frame whose original software is running, with the button held down or without; Shoebox once more on a frame where it does not start any more; "Install Shoebox again…";
+  any other frame, and any other version of the original software.
 
 ## Privacy
 

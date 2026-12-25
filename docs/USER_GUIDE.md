@@ -148,7 +148,8 @@ if it is not as you want it. If the frame could not even be asked, the page does
 ## New software for the frame
 Open the new `picpak.html`, connect the frame, go to "Software" and click "Update now". It takes about a minute. An update writes only the software, not your photos and
 settings. Do it with a **charged battery** and leave the frame plugged in.
-Then delete the old `picpak.html`: pages before version 1.4 do not notice that a frame has a newer version than they have, and offer their old one as an update.
+Then delete the old `picpak.html`: pages before version 1.4 do not notice that a frame has a newer version than they have, and offer their old one as an update. If somebody clicks on that, photos that were deleted can come back, and the
+settings can be lost.
 
 If there is no "Update now", the page says why. Most often the original software is still on the frame, next to Shoebox, as a reserve. The first update takes its place, so the installer page has to check
 your copy of it first: [Updating Shoebox](INSTALL.md#updating-shoebox).

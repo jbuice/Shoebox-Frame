@@ -58,7 +58,7 @@ node tests/served.mjs                     both pages from a web server, as on Gi
 
 tests/whole_life.sh [FROM-TO]             one flash image goes through everything: installed by the library of the pages, run by the real firmware with the real loader's functions, updated, taken back
 tests/migration.sh [COMMIT]               an update from an older version in the middle of a round, both programs on the simulated board
-tests/simulated.py [-release] [PART ...]  tests/device.py on the simulated board: all of its parts. A real frame gets two of them
+tests/simulated.py [-release] [PART ...]  tests/device.py on the simulated board: all of its parts but keep and page (device.mjs, below, is for that) and drift, which needs a real clock. A real frame gets two of them
 tests/test_owner.py [COMMIT]              tests/owner.py on the simulated board: somebody's photos saved from an older version, taken away and put back
 tests/test_interrupted.py [PART]          tests/interrupted.py and tests/left_alone.py on the simulated chip; broken_updates_N and broken_original_N let the N-th command to the frame fail
 tests/erases.py [PART ...]                how many sectors of the flash each part of tests/device.py erases, counted by the simulated board
@@ -131,7 +131,7 @@ tools/catch.sh                                     waits for the frame and holds
 - **Sleeping and waking up** needs a person, because the release program does not sleep while a computer is connected: `RELEASE.md`, step 6. Everything else about it is tested on the simulated board.
 - Every part of `device.py` puts photos, order, settings and time zone back and compares all of it with the state before, also when it fails. `rotation` changes nothing that would have to be put back.
 - **Destructive ones ask for it by name,** also on the simulated chip: what replaces the whole memory (`interrupted.py original`, `install_device.mjs back` and `first`) wants `--erase-everything-on-the-frame` and a frame without photos. `device.py full`, `rounds` and
-  some more run only on an empty frame.
+  some more run only on an empty frame. **`ppflash.mjs` does not ask:** `restore-stock` and `rescue` write the whole memory above the table, `install` and `repair` begin a new list of photos, and none of them looks whether there are photos on the frame.
 - What they read from the photo area is kept in a folder that only this account can read, and removed at the end, also after a failure. (Not if the test program is killed: then look for `picpak-*` in `/dev/shm` or the folder for temporary files.)
 - `ppflash.mjs ... --cut ADDRESS:PART` resets the simulated chip in the middle of a write, on purpose. A real frame is refused.
 - **An older version on the frame again,** to repeat the update from it: 1.3.0 does not stay on a frame that 1.4 has used (`RESTORE.md`). So first the original software (`ppflash.mjs restore-stock COPY.bin --stay`), then the *old* tools install the old version:

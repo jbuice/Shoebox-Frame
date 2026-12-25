@@ -44,7 +44,8 @@ explained in [docs/USER_GUIDE.md](docs/USER_GUIDE.md), going back and what to do
   or daily at a chosen time.
 - Every photo is shown once before any repeats, in order or shuffled. A photo that cannot be read is not skipped in
   silence: the frame and the page say which one it is.
-- A photo that was deleted stays deleted, and what the frame has confirmed is still so after a power cut.
+- A photo that was deleted stays deleted, and a power cut does not take back what the frame has confirmed. If its
+  memory is damaged so badly that it cannot know something any more, it says so, and makes nothing up.
 - Deep sleep between changes; the radios are never on.
 - `install.html` saves and checks a full copy of the original software, installs, updates (photos and settings stay),
   goes back to the original software, and helps a frame that does not start any more. The photo page can only update.
@@ -78,7 +79,7 @@ Drop JPEG, PNG, WebP or iPhone HEIC photos. Each card shows the exact four-colou
 - **Reset look**, **Same look for all photos**
 - **Title**, and arrows to step to the previous or next photo
 
-The preview is exactly what the frame will show, including the edge hidden by the case.
+The preview has exactly the dots that the frame gets, and shows the edge that the case hides.
 
 ![Crop: fill the frame](docs/screenshots/04_editor_fill.png)
 
