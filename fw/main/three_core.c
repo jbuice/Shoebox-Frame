@@ -70,8 +70,8 @@ static void look(three_t *t, int p)
     page_t g[THREE_PAGES];
     uint32_t sum[TEST + 1], seal[TEST + 1], sure[TEST + 1];
     // A bit for each page. open: not known yet; had: read the last time; no: the flash did not answer once; known: its seal was the same two times in a row, `sure`. And once, in whatever reading,
-    // it was some: not blank; much: more than a few cells away from that; good: an entry with its seal
-    uint32_t open = (1u << TEST) | ((1u << THREE_PAGES) - 1), had = 0, no = 0, known = 0, some = 0, much = 0, good = 0;
+    // it was some: not blank; much: more than a few cells away from that; entry: whole; good: an entry with its seal
+    uint32_t open = (1u << TEST) | ((1u << THREE_PAGES) - 1), had = 0, no = 0, known = 0, some = 0, much = 0, entry = 0, good = 0;
     int word = -1, last = -1;
     memset(v, 0, sizeof *v);
     memset(g, 0, sizeof g);
@@ -93,6 +93,7 @@ static void look(three_t *t, int p)
             const bool ours = q.is == GOOD && (!t->old || rd32(e.content + THREE_MARK) == rd32(t->old->content + THREE_MARK) || rd32(e.content + THREE_MARK) == THREE_ANY);
             some |= bit;
             if (ones(b, sizeof b) < 8 * THREE_PAGE - FEW) much |= bit;
+            if (q.is == GOOD) entry |= bit;
             if (ours && q.sealed) good |= bit;
             if (agree) g[i] = q.is != GOOD || ours ? q : (page_t){ .is = NONSENSE };       // from another note than that of an older format: it does not count, see three_old_t
             if (agree && q.is == GOOD && e.gen > v->top) v->top = e.gen;
@@ -113,11 +114,12 @@ static void look(three_t *t, int p)
         uint8_t s[4];
         // Something was there a moment ago: then it is not blank now, but its reading has begun to fail, or a power cut has left cells between 0 and 1. A checksum does not come out right by chance:
         // so if there was an entry, it is lost, whatever the last two readings say
-        if (q->is == BLANK && some >> i & 1) q->is = NONSENSE;
+        const uint16_t bit = (uint16_t)(1u << i);
+        if (q->is == BLANK && some & bit) { q->is = NONSENSE; v->faint |= bit & (uint16_t)~entry; }
         // Some wrong bits, or what a write that was cut off right at its beginning has left: no entry is as empty as that. It is as good as blank, only nothing can be written there
-        if (some & ~much & ~good & 1u << i) q->is = FAINT;
-        if (q->is == FAINT) { v->faint |= (uint16_t)(1u << i); continue; }
-        if (q->is == BLANK) { v->blank |= (uint16_t)(1u << i); hole = true; continue; }
+        if (some & ~much & bit) q->is = FAINT;
+        if (q->is == FAINT) { v->faint |= bit; continue; }
+        if (q->is == BLANK) { v->blank |= bit; hole = true; continue; }
         v->gap |= hole;
         end = i + 1;
         v->at = (uint8_t)i;
@@ -128,7 +130,7 @@ static void look(three_t *t, int p)
         else if (q->is == NONSENSE) {
             wr32(s, sure[i]);
             v->bad++;
-            v->lost |= good >> i & 1 || (open >> i & 1 ? !(known >> i & 1) || ones(s, 4) < 32 : q->sealed);
+            v->lost |= good & bit || (open & bit ? !(known & bit) || ones(s, 4) < 32 : q->sealed);
         }
         else {
             v->good = true;
@@ -366,7 +368,8 @@ static bool prepare(three_t *t, int p, int i, const uint8_t e[THREE_PAGE], bool 
     uint8_t b[THREE_PAGE];
     *still = twice(t, p, i, b) && blank(b, sizeof b);
     if (!*still) { if (faint(t, p, i)) t->v[p].faint |= (uint16_t)(1u << i); return false; }
-    // Pages right before it that are as good as blank may look really blank one day. That would be a gap then, and a gap stands for something lost. So they get some zeros
+    // Pages right before it that are as good as blank, or that only a wrong reading has made look damaged, may look really blank one day. That would be a gap then, and a gap stands for something lost. So
+    // they get some zeros. (Only these: when the reading of a place fails, an entry in it may look blank as well)
     for (int j = i - 1; j >= 0 && t->v[p].faint >> j & 1; j--) if (faint(t, p, j)) put(t, p, (uint32_t)j * THREE_PAGE, NOTHING, 16);
     const bool ok = put(t, p, (uint32_t)i * THREE_PAGE, e, ENTRY), back = twice(t, p, i, b);
     *still = back && blank(b, sizeof b);

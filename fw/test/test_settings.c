@@ -104,7 +104,7 @@ static void first_of(int place, uint32_t gen, const uint8_t content[144])       
     format_entry(chip[place], gen, &it, content);
     text_in(chip[place], place);
 }
-typedef struct { uint32_t gen; const uint8_t *content; uint32_t end; } last_t;                // the last word of a place, and the end of the page that it is in. gen 0: there is none, or something is wrong behind or before it
+typedef struct { uint32_t gen; const uint8_t *content; uint32_t end; } last_t;                // the last word of a place, and the end of the page that it is in. gen 0: there is none, or something is behind it, or a page is missing before it
 static bool is_record(const uint8_t *b) { return word(b) == 0x54534150 && word(b + 4) == 0x31535050 && word(b + 12) == 144 && word(b + 160) == crc32_update(0, b, 160); }
 static bool is_entry(const uint8_t *b) { return word(b) == 0x54534150 && word(b + 4) == 0x32535050 && b[12] == 144 && !b[13] && word(b + 176) == crc32_update(0, b, 176); }
 static int zeros_in(const uint8_t *b) { int n = 0; for (int i = 0; i < 256; i++) n += __builtin_popcount(b[i] ^ 0xFF); return n; }
@@ -117,8 +117,8 @@ static last_t last_of(const uint8_t *b)
         const uint8_t *e = b + 256 * i;
         const int zeros = zeros_in(e);
         if (zeros <= 64) { end |= !zeros; continue; }                  // blank, or as good as that
-        if (end || !is_entry(e) || word(e + 252)) return (last_t){ 0 };
-        l = (last_t){ word(e + 8), e + 32, 256 * (uint32_t)i + 256 };
+        if (end) return (last_t){ 0 };
+        l = is_entry(e) && !word(e + 252) ? (last_t){ word(e + 8), e + 32, 256 * (uint32_t)i + 256 } : (last_t){ 0 };           // (an entry behind a damaged page counts: whoever wrote it knew of that)
     }
     return l;
 }
