@@ -12,8 +12,8 @@ page5() {
 F2|install_leash: F2 the page cannot let it go on, and no watchdog runs any more|it promises that waiting helps, .*The frame stops waiting by itself, in a quarter of an hour at the latest
 F2|install_leash: F2 the page is closed before a watchdog runs|no way to stop\. .*This page lets your frame go now
 F2|install_leash: F2 its watchdog, or its panel, cannot be made sure of|trouble not reached; .*installed, gift, ready
-F2|update: F2 the cable comes out before a watchdog runs in the loader|1\.[34]\.0: .*It should go on by itself within a quarter of an hour
-F3|install_leash: F3 a port that opens late|the port opened too late once: .*: looking, still, once, looking, original
+F2|update: F2 the cable comes out before a watchdog runs in the loader|1\.[345]\.0: .*It should go on by itself within a quarter of an hour
+F3|install_leash: F3 a port that opens late|once the port took five seconds to open: .*: looking, still, once, looking, original
 F4|update: one of the three places for the settings is out of order|said before: The frame has Shoebox [0-9.]+\. This page brings
 F8|doubt: Q7 a frame of 1.5 does not confirm new settings|leave it alone until tomorrow, and try once more
 F8|doubt: one of the three places for the settings is out of order|FAIL told on the page, and no complaint: *$

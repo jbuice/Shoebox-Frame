@@ -16,6 +16,8 @@ import { check, log } from './common.mjs';
 import { A, B, frameOf, run } from './frames.mjs';
 import { SimFrame, ourImage } from '../helpers/frame.mjs';
 import { SLOTS, SLOT_SIZE, USUAL, noteOf, program } from '../helpers/sim.mjs';
+import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
 const ONE = process.env.SEED ? +process.env.SEED : null, LIVES = +(process.env.LIVES || 360), EACH = 60, PAGES = 4, FAST = 8, MACS = [A, B], sleep = ms => new Promise(r => setTimeout(r, ms));
 const C = { info: 1, begin: 0x10, data: 0x11, end: 0x12, abort: 0x13, list: 0x20, read: 0x21, delete: 0x30, order: 0x31, clear: 0x32, show: 0x40, settings: 0x50, time: 0x51, reset: 0x52, loader: 0x61 }, NAMES = ['tree', 'house', 'boat', 'wide', 'upright', 'upright', 'high'];
@@ -43,10 +45,12 @@ const inPage = () => {
   window.__look = () => ({ side: side(), status: $('#status-text').textContent, to: to(), said: text('#notice span'), cards: cards().map(plain), form: form(), unsaved: !!$('#unsaved') && !$('#unsaved').hidden, tab: $('nav [aria-selected=true]').dataset.tab, empty: $('#gallery').textContent,
     gallery: $$('#gallery .item').map(e => ({ name: e.querySelector('.name').textContent, text: e.querySelector('.state').textContent, bad: e.querySelector('.state').classList.contains('bad'), head: /on its head/.test(e.textContent) })), soft: $('#sw-state').textContent, offers: !$('#sw-ours').hidden && !$('#sw-update').disabled,
     works: !$('#sw-progress').hidden || !$('#send-progress').hidden || /starting again/.test($('#sw-state').textContent) || /Connecting|Waiting/.test($('#status-text').textContent) || (seen($('#gallery')) && /^Reading the photos/.test($('#gallery').textContent)), asks: !!$('dialog[open]') });
+  // Which question is open, or was the last one: a name that no other one has, also after the page was opened again
+  let asked = 0, question = { id: '', text: '' }; const asks = () => { const open = !!$('#ask[open]'); if (open && !asks.open) question = { id: `${performance.timeOrigin}/${++asked}`, text: text('#ask p') }; asks.open = open; return question; };
   // Only what somebody could click now: it can be seen, nothing lies over it, and it is not switched off
   const free = e => { const d = $('dialog[open]'); return seen(e) && !e.disabled && !e.closest('[inert]') && (!d || d.contains(e)); };
   window.__click = async l => {      // one after the other; what is not there yet gets a moment
-    const did = []; for (const [s, n = 0] of l) { let all = []; for (let k = 0; k < 20 && !(all = $$(s).filter(free)).length; k++) await new Promise(r => setTimeout(r, 10)); if (!all.length) return did.concat('-').join(' '); const e = all[n % all.length]; __did(s, { cards: cards().length, todo: todo(), form: form(), asks: text('#ask p'), to: to(), label: e.value ? `${e.value} ${e.textContent}` : '' }); e.click(); did.push(s); } return did.join(' '); };
+    const did = []; for (const [s, n = 0] of l) { let all = []; for (let k = 0; k < 20 && !(all = $$(s).filter(free)).length; k++) await new Promise(r => setTimeout(r, 10)); if (!all.length) return did.concat('-').join(' '); const e = all[n % all.length]; __did(s, { cards: cards().length, todo: todo(), form: form(), question: asks(), to: to(), label: e.value ? `${e.value} ${e.textContent}` : '' }); e.click(); did.push(s); } return did.join(' '); };
   window.__type = (s, v) => { const e = $(s); if (!free(e)) return '-'; e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); return `"${v}"`; };
   window.__add = async names => {
     if ($('dialog[open]')) return '-'; const d = new DataTransfer(); for (const name of names) {
@@ -59,31 +63,32 @@ const inPage = () => {
   addEventListener('DOMContentLoaded', () => {
     let last = '', was = ''; const ok = new WeakSet();
     new MutationObserver(() => {
-      const said = text('#notice span'), marks = []; for (const c of cards()) if (!c.ok) ok.delete(c.e); else if (!ok.has(c.e)) { ok.add(c.e); marks.push(plain(c)); }
-      if (said !== last || marks.length || to() !== was) __saw({ said: said === last ? '' : said, marks, side: side(), to: to(), form: form(), unsaved: !!$('#unsaved') && !$('#unsaved').hidden }); last = said; was = to();
+      const question = asks(), said = text('#notice span'), marks = []; for (const c of cards()) if (!c.ok) ok.delete(c.e); else if (!ok.has(c.e)) { ok.add(c.e); marks.push(plain(c)); }
+      if (said !== last || marks.length || to() !== was) __saw({ said: said === last ? '' : said, question, marks, side: side(), to: to(), form: form(), unsaved: !!$('#unsaved') && !$('#unsaved').hidden }); last = said; was = to();
     }).observe(document.body, { attributes: true, childList: true, subtree: true, characterData: true });
   });
 };
 
 const total = { lives: 0, faults: 0, kinds: new Set(), marks: 0, claims: {}, rests: 0, updates: 0, resets: 0, installer: 0, upright: 0, asked: 0, heads: 0, wishes: 0, open: 0, swaps: 0, lists: 0, moved: 0 };
-/** One life. w: { t, frames, brings, life }: a page, its frames, and the life that is going on there now; nothing of an old one gets into it. -> { wrong, story } */
+/** One life. w: { t, frames, brings, life, home, empty }: a page, its frames, and the life that is going on there now. The page of the life before is gone before anything of the new one is there, whatever it was doing: nothing that it still says or asks can
+ *  be taken for something of this one. -> { wrong, story } */
 async function live(w, seed) {
-  let x = Math.imul(seed + 1, 2654435761) >>> 0; const rnd = n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }, one = l => l[rnd(l.length)], { page, ctl } = w.t, { frames, brings } = w, story = [], t0 = Date.now(), wrong = [];
+  w.life = null; await w.t.page.goto(w.empty); let x = Math.imul(seed + 1, 2654435761) >>> 0; const rnd = n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }, one = l => l[rnd(l.length)], { page, ctl } = w.t, { frames, brings } = w, story = [], t0 = Date.now(), wrong = [];
   const tells = s => { story.push(`${((Date.now() - t0) / 1000).toFixed(2)} ${s}`); if (ONE !== null) log(s); }, no = s => { wrong.push(s); tells('WRONG: ' + s); }, me = w.life = {}, on = f => (...a) => (w.life === me ? f(...a) : undefined);
   const kind = process.env.KIND || ['photos', 'settings', 'gallery', 'update', 'sides', 'sides'][seed % 6], fw = one(['1.5.0', '1.5.0', '1.4.0', '1.3.0', '1.2.0']), dead = brings.includes('dead'), NEW = brought(brings), BUILD = NEW.subarray(176, 208).toString('hex').slice(0, 9);
 
   // ---- The frames, and what goes wrong with them. here: the one that is plugged in, or -1. One thing at a time happens to the cable. plan: what goes wrong next. lasting: what has to end by itself after a while
-  let here = 0, turn = Promise.resolve(), plan = null, clicked = {}, sent = { stores: 0, cards: 0, todo: 0, gone: 0 }, lasting = []; const next = f => { const r = turn.then(on(f)); turn = r.catch(() => {}); return r; }, lasts = (ms, end) => lasting.push({ at: Date.now() + ms, end });
+  let here = 0, turn = Promise.resolve(), plan = null, sent = { stores: 0, cards: 0, todo: 0, gone: 0 }, lasting = []; const next = f => { const r = turn.then(on(f)); turn = r.catch(() => {}); return r; }, lasts = (ms, end) => lasting.push({ at: Date.now() + ms, end });
   const tick = (all = false) => { const due = lasting.filter(d => all || d.at <= Date.now()); lasting = lasting.filter(d => !due.includes(d)); due.forEach(d => d.end()); }, hits = (what, where) => { total.faults++; total.kinds.add(what + ' ' + where); tells(`${what} at ${where}`); };
   const plug = i => next(async () => { if (here === i) return; if (here >= 0) await ctl.unplug(here); here = i; if (i < 0) return; const f = frames[i]; if (f.dark) { f.dark = false; f.boot(); } await ctl.pick(i); await ctl.plug(i); }).catch(() => {});
   /** The cable comes out, and goes in again after a while, now and then at the other frame. power: its battery is empty, so it stops at once, and starts when it is plugged in. */
   const away = (i, power) => { const f = frames[i]; plug(-1); if (power) next(() => { f.dark = true; f.loader = false; }); setTimeout(on(() => plug(rnd(i || kind === 'sides' ? 2 : 8) ? i : 1 - i)), 40 + rnd(300)); }, again = f => (f.flash ? f.boot() : f.app.restart());
   /** Nothing is deleted or reset without a "yes" to just that, and what gets saved is what stood in the form at a click on "Save". The page may repeat a command that gets no answer. */
-  let last = ''; const yes = [], saves = [], allowed = (app, q) => {
-    const again = last === (last = `${q.type} ${q.payload}`), p = q.type === C.delete && app.photos.find(o => o.id === Buffer.from(q.payload).readUInt32LE(0)), asks = { [C.delete]: p && [title(p), 'Photo'].map(n => `"${n}" will be deleted from `), [C.clear]: ['The photo on ', 'All ', 'The list of '], [C.reset]: ['Nobody knows the settings of '] }[q.type];
+  let last = ''; const yes = [], answers = new Map(), clicks = {}, saves = [], allowed = (app, q) => {
+    const again = last === (last = `${q.type} ${q.payload}`), p = q.type === C.delete && app.photos.find(o => o.id === Buffer.from(q.payload).readUInt32LE(0)), asks = { [C.delete]: p && [title(p), 'Photo'].map(n => `"${n}" will be deleted from `), [C.clear]: ['The photo on ', 'All ', 'The list of ', 'The photo memory of '], [C.reset]: ['Nobody knows the settings of '] }[q.type];
     // An old photo goes without a question of its own if somebody has said yes to "Replace", and the new one is there
-    const swap = p && upright(p) && yes.some(y => /the other way up/.test(y)) && app.photos.some(o => hung(o) === hung(overturned(p)));
-    if (swap) total.swaps++; if (asks && !swap) { const k = yes.findIndex(y => asks.some(a => y.startsWith(a))); if (k >= 0) yes.splice(k, 1); else if (!again) no(`command ${q.type.toString(16)}, and nobody has said yes to "${asks[0]}..."`); }
+    const swap = p && upright(p) && yes.some(y => /the other way up/.test(y.text)) && app.photos.some(o => hung(o) === hung(overturned(p)));
+    if (swap) total.swaps++; if (asks && !swap) { const k = yes.findIndex(y => asks.some(a => y.text.startsWith(a))); if (k >= 0) yes.splice(k, 1)[0].used = true; else if (!again) no(`command ${q.type.toString(16)}, and nobody has said yes to "${asks[0]}..."`); }
     if (q.type !== C.settings) return; const got = Object.fromEntries(new TextDecoder().decode(q.payload).split('\n').map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])), sent = JSON.stringify([+got.interval, +got.shuffle, +got.battery_mark, got.name, clock(+got.daily_at)]);
     if (!saves.includes(sent)) no(`the frame gets ${sent}, and in the form stood ${saves.at(-1)}`);
   };
@@ -148,12 +153,12 @@ async function live(w, seed) {
 
   // ---- The observer
   const JOBS = { '#send': ['send'], '#settings [type=submit]': ['save', C.settings], '#settings-reset': ['reset', C.reset], '#gallery .danger': ['delete', C.delete], '#clear': ['delete all', C.clear], '#sw-update': ['update'] };
-  me.did = (s, { cards, todo, form, asks, to, label }) => {
-    if (s === '#ask[open] [value=yes]') yes.push(asks); const n = /name=side/.test(s) ? +/"(\d)"/.exec(s)[1] : to && /^(?:yes|no) The left side$/.test(label) ? 3 : to && /^(?:yes|no) The right side$/.test(label) ? 1 : 0; if (n && !/name=side/.test(s)) total.asked++; if (n) { if (to) chose(to, n); else wished(n); }
-    const [what, type] = JOBS[s] ?? []; if (!what) return; clicked = { what, type, did: done(type) }; if (what === 'send') { sent = { stores: stores(), cards, todo, gone: done(C.delete) }; yes.splice(0, Infinity, ...yes.filter(y => !/the other way up/.test(y))); } if (what === 'update') f.wrote = false; if (what === 'save') saves.push(JSON.stringify(Object.values(form))); };
+  me.did = (s, { cards, todo, form, question, to, label }) => {
+    if (s === '#ask[open] [value=yes]') { const y = { text: question.text, used: false }; yes.push(y); answers.set(question.id, y); } const n = /name=side/.test(s) ? +/"(\d)"/.exec(s)[1] : to && /^(?:yes|no) The left side$/.test(label) ? 3 : to && /^(?:yes|no) The right side$/.test(label) ? 1 : 0; if (n && !/name=side/.test(s)) total.asked++; if (n) { if (to) chose(to, n); else wished(n); }
+    const [what, type] = JOBS[s] ?? []; if (!what) return; clicks[what] = done(type); if (what === 'send') { sent = { stores: stores(), cards, todo, gone: done(C.delete) }; yes.splice(0, Infinity, ...yes.filter(y => !/the other way up/.test(y.text))); } if (what === 'update') f.wrote = false; if (what === 'save') saves.push(JSON.stringify(Object.values(form))); };
   me.list = () => { const l = calm ? {} : { ms: rnd(4) ? 100 + rnd(900) : 0, closed: !rnd(3) }; if (l.ms) { const was = here; tells(`the browser's list is open for ${l.ms} ms, ${l.closed ? 'then nothing is chosen' : 'then one is chosen'}`); setTimeout(on(() => { total.lists++; total.moved += here !== was; }), l.ms); } return { ms: 0, closed: false, ...l }; };
   let before = '', calm = false; const claim = (s, re, ok, what) => { const m = re.exec(s); if (!m || before.includes(m[0])) return; total.claims[what] = (total.claims[what] || 0) + 1; const why = ok(m); if (why) no(`the page says "${s}", but ${why}`); };      // a new one: later the same words may stand beside a complaint
-  me.saw = ({ said: s, marks, side, to, form, unsaved }) => {
+  me.saw = ({ said: s, question, marks, side, to, form, unsaved }) => {
     const n = frames.find(y => y.mac === to), app = n?.app, i = app?.info, runs = `${i?.fw} runs in ${i?.partition}`; if (s) tells(`"${s}"`);
     for (const m of marks) { const as = m.tall ? `${m.as}/${side}` : m.as; total.marks++; if (to ? !app || !holds(app, m, side) : !good.has(as)) no(`"${m.name}" is marked as sent, but ${to ? 'on the frame are ' + app?.photos.map(p => title(p) + (p.turns ? ` (${SIDE[p.turns]})` : '')) : 'no frame is connected, and it was not marked before'}`); else good.add(as); }
     if (!s) return; const all = (what, none) => (app?.photos.length || none ? `${app?.photos.length} photos are there, and ${i?.erasing} places have to be erased` : '');
@@ -163,8 +168,10 @@ async function live(w, seed) {
     claim(s, /^(?=\d+ photos? (?:sent and checked|(?:were|was) (?:sent|on the frame already))\.)(?:(\d+) photos? (?:sent and checked|were sent|was sent)\. ?)?(?:(\d+) photos? (?:was|were) on the frame already\.)?.*/, m => !/not sent|Nothing was sent|no clear answer|cannot say|does not list|There is room for/.test(s) && +(m[1] ?? 0) + +(m[2] ?? 0) < sent.todo && `${sent.todo} were to be sent`, 'all of them');
     claim(s, /(\d+) photos? (?:was|were) not sent\./, m => +m[1] > sent.todo && `only ${sent.todo} were to be sent`, 'not sent');
     claim(s, /^Saved on the frame/, () => !(i && (shows(form, i) || unsaved)) && `the frame has ${pick(i)}, and the form ${JSON.stringify(form)}`, 'saved'); claim(s, /settings were reset/, () => pick(i) !== pick(USUAL) && `the frame has ${pick(i)}`, 'reset');
-    claim(s, /no picture is left in the part of the memory/, () => all('', i?.erasing || !app), 'nothing left'); claim(s, /are out of the list|erases what is left/, () => all('', !app), 'all deleted'); claim(s, /Nothing was (?:deleted|reset)/, () => done(clicked.type) > clicked.did && 'it was done', 'nothing done');
-    claim(s, /Nothing was changed\./, () => (clicked.what === 'update' ? f.wrote && 'the frame was written to' : clicked.type && done(clicked.type) > clicked.did && 'it was done'), 'nothing changed');
+    claim(s, /no picture is left in the part of the memory/, () => all('', i?.erasing || !app), 'nothing left'); claim(s, /are out of the list|erases what is left/, () => all('', !app), 'all deleted');
+    // That nothing was done is said about one click, whatever was clicked since then: "deleted" about "Delete all", "reset" about "Reset", "before the answer" about the question that was open, and otherwise "changed" about the update
+    claim(s, /Nothing was deleted/, () => done(C.clear) > clicks['delete all'] && 'it was done', 'nothing deleted'); claim(s, /Nothing was reset/, () => done(C.reset) > clicks.reset && 'it was done', 'nothing reset'); claim(s, /(?<!before the answer\. )Nothing was changed\./, () => f.wrote && 'the frame was written to', 'nothing changed');
+    claim(s, /before the answer\. Nothing was changed\./, () => (answers.get(question.id)?.used || (/Which side is up|the other way up/.test(question.text) && stores() > sent.stores)) && `there was an answer to "${question.text}", and it was done`, 'no answer');
     claim(s, /^Updated\.|^The new version runs/, m => { total.updates++; return i?.build !== BUILD || i.update !== 'confirmed' ? runs : m[0] === 'Updated.' && (app.photos.length !== f.before.photos || pick(i) !== f.before.settings) && 'something is not as it was'; }, 'updated');
     claim(s, /has the version it had before|went back to the one it had before/, () => (i?.build === BUILD || +i?.partition.slice(-1) !== f.before?.slot) && runs, 'the old version'); claim(s, /Everything was written/, () => !f.flash.b.subarray(SLOTS[1 - f.before.slot]).subarray(0, NEW.length).equals(NEW) && 'not all of it is there', 'written');
     claim(s, /lists (\d+) photos?, (?:as before|but it was (\d+))/, m => (+m[1] !== app?.photos.length || +(m[2] ?? m[1]) !== f.before.photos) && `it was ${f.before?.photos}, and is ${app?.photos.length}`, 'photos as before'); claim(s, /settings are not the same as before/, () => pick(i) === f.before.settings && 'they are', 'settings not as before'); before = s;
@@ -191,9 +198,9 @@ async function live(w, seed) {
   };
 
   // ---- The page, and somebody in front of it
-  const open = async () => { await page.reload(); await page.waitForSelector('body[data-ready]'); }, click = (...l) => page.evaluate(l => window.__click(l), l.map(e => [e].flat())), tab = n => `nav [data-tab=${n}]`;
+  const ready = () => page.waitForSelector('body[data-ready]'), open = async () => { await page.reload(); await ready(); }, click = (...l) => page.evaluate(l => window.__click(l), l.map(e => [e].flat())), tab = n => `nav [data-tab=${n}]`;
   // It knows both frames, and may know a side for each of them that was chosen on another day
-  await page.evaluate(([m, s]) => { localStorage.clear(); localStorage.setItem('picpak.frames', m); localStorage.setItem('picpak.sides', s); }, [MACS.join(), JSON.stringify(chosen)]); await open(); tells(`life ${seed}: ${fw}, ${f.app.photos.length} photos, the page brings ${brings}`);
+  await page.evaluate(([m, s]) => { localStorage.clear(); localStorage.setItem('picpak.frames', m); localStorage.setItem('picpak.sides', s); }, [MACS.join(), JSON.stringify(chosen)]); await page.goto(w.home); await ready(); tells(`life ${seed}: ${fw}, ${f.app.photos.length} photos, the page brings ${brings}`);
   const AT = { send: ['begin', 'data', 'end', 'end', 'end', 'list', 'read', 'info'], save: ['settings', 'settings', 'settings', 'info'], delete: ['delete', 'delete', 'delete', 'list', 'info'], 'delete all': ['clear', 'clear', 'list', 'info'], reset: ['reset', 'reset', 'time', 'info'], order: ['order', 'order', 'list', 'info'], show: ['show', 'info'],
     'show next': ['show', 'list'], info: ['show'], look: ['list', 'read'], update: ['the loader', 'the loader', 'the loader', 'the loader', 'the loader', 'loader', 'info', 'abort'], choose: ['info', 'time'], 'cable out': ['info', 'time', 'list', 'read'], restart: ['info', 'time'], 'open again': ['info', 'time', 'list'] };
   /** Most of the time the question after it is answered with yes at once. */
@@ -253,7 +260,7 @@ async function live(w, seed) {
 const group = (seeds, brings) => async on => {
   const worlds = [], bad = new Set(), t0 = Date.now(), n = seeds.length; let browser;
   for (let k = 0; k < Math.min(PAGES, n); k++) {
-    const w = { frames: [new SimFrame(A, null), new SimFrame(B, null)], brings, life: null }, t = w.t = await on(w.frames, { granted: [0, 1], present: [0], brings, fast: FAST, inside: browser }); browser ??= t.browser; worlds.push(w); t.page.on('dialog', d => d.accept().catch(() => {}));
+    const w = { frames: [new SimFrame(A, null), new SimFrame(B, null)], brings, life: null }, t = w.t = await on(w.frames, { granted: [0, 1], present: [0], brings, fast: FAST, inside: browser }); browser ??= t.browser; w.home = t.page.url(); w.empty = new URL('empty.html', w.home).href; writeFileSync(fileURLToPath(w.empty), '<!doctype html><title>Between two lives</title>'); worlds.push(w); t.page.on('dialog', d => d.accept().catch(() => {}));
     await t.page.exposeFunction('__saw', s => { w.life?.saw?.(s); }); await t.page.exposeFunction('__did', (...a) => { w.life?.did?.(...a); }); await t.page.exposeFunction('__list', () => w.life?.list?.() ?? { ms: 0 }); await t.page.addInitScript(inPage);
   }
   await Promise.all(worlds.map(async w => { for (let seed; (seed = seeds.shift()) !== undefined;) {
