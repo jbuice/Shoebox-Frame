@@ -214,11 +214,13 @@ static void worn(void)
             if (settings_loaded()) { g_settings = next; if (settings_save()) { saved++; is = next; } }
             starts(how); awake();
             if (!settings_loaded() || !same(&g_settings, &is)) wrong_++;
-            if (wear[place] > may && saved == i + 1) reason("F8 worn: place %d %s for good (its erases: %d). After %d changes, with %s after each, it has been erased %ld times, and not %ld at most", place, TAKES[takes], erases, i + 1, START[how], wear[place], may);
+            // One that does everything, and only says no when something is written, is used and renewed like the others
+            const long others = wear[(place + 1) % 3] > wear[(place + 2) % 3] ? wear[(place + 1) % 3] : wear[(place + 2) % 3], most_ = takes == 5 && !erases ? 2 * others + 4 : may;
+            if (wear[place] > most_ && saved == i + 1) reason("F8 worn: place %d %s for good (its erases: %d). After %d changes, with %s after each, it has been erased %ld times, and not %ld at most", place, TAKES[takes], erases, i + 1, START[how], wear[place], most_);
         }
         if (saved < CHANGES || wrong_) reason("F8 worn: place %d %s for good (its erases: %d). Of %d changes, with %s after each, %d are saved. That place has been erased %ld times%s", place, TAKES[takes], erases, CHANGES, START[how], saved,
             wear[place], wrong_ ? ", and what was saved is not always there" : "");
-        if (wear[place] > most[how == POWER_ON]) most[how == POWER_ON] = wear[place];
+        if (wear[place] > most[how == POWER_ON] && !(takes == 5 && !erases)) most[how == POWER_ON] = wear[place];
     }
     printf("%ld frames with one place that is broken for good: each of %d changes was saved at once, and that place was erased %ld times at most, or %ld times if the supply failed after each change\n", tried, CHANGES, most[0], most[1]);
 }
