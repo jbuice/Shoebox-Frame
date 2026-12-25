@@ -143,7 +143,8 @@ void world_new(void);                  // a frame with our software, confirmed, 
 // before has said last. settings: 104 bytes, or NULL = as they are on the frame, which then has to have the present format. false: the installer would have refused, the frame's settings are not in order
 void install_first(void);              // the settings of a new frame, in the format of the program that is on it, and the note for a first installation
 void install_first_of_14(void);        // the same as version 1.4 had them: for a frame that begins there and has had an update
-bool install_update(uint32_t records, uint32_t photos, uint32_t erasing, const uint8_t *settings);
+#define MUST __attribute__((warn_unused_result))      // nobody may overlook this answer, it does not compile then: whatever is refused would quietly make another story of it
+MUST bool install_update(uint32_t records, uint32_t photos, uint32_t erasing, const uint8_t *settings);
 void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what);
 void power_on(void);                   // the battery is put in: nothing is left but the flash and what is on the screen
 void limit_reached(void);              // the last watchdog has reset the whole chip, but nothing has lost its power. The one that a page has set in the chip's loader does the same
@@ -164,11 +165,12 @@ void hard_reset_now(void); void leave_now(void); void end_now(int end);      // 
 
 // for the computer: one request, its answer in answer[]. The status byte, or -1 without any answer
 extern uint8_t answer[4300]; extern int answer_len;
-int ask(uint8_t type, const void *payload, int len);
+MUST int ask(uint8_t type, const void *payload, int len);
 void pause_us(uint64_t us);
 bool connected(void);
 uint32_t picture(uint32_t number, uint8_t *to);     // the 30000 bytes of this photo; its checksum
-int upload(uint32_t number);           // photo with this number in its first bytes, title "photo <number>"; the status
-int upload_begin(uint32_t number), upload_data(uint32_t number);
-int upload_end(uint32_t number);       // only the end of it, once more: 0 = it is on the frame
+MUST int upload(uint32_t number);      // photo with this number in its first bytes, title "photo <number>"; the status
+MUST int upload_begin(uint32_t number);
+MUST int upload_data(uint32_t number);
+MUST int upload_end(uint32_t number);  // only the end of it, once more: 0 = it is on the frame
 #define PHOTO_MARK 0x6A000000u         // + number: the first four bytes of a picture. The pages of the frame begin with white: 0x55555555

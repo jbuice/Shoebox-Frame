@@ -24,7 +24,7 @@ static void well(void)
     static const char *const FINE[] = { "\"store\":\"ok\"", "\"settings_ok\":true", "\"safe_mode\":false", "\"lost\":false", "\"damaged\":0,", "\"unreadable\":0,", "\"stuck\":0,", "\"crashes\":0,", "\"arm_fails\":0", "\"battery_low\":false",
         "\"battery_locked\":false", "\"update\":\"confirmed\"" };
     for (unsigned i = 0; i < sizeof FINE / sizeof FINE[0]; i++) EXPECT(shows(FINE[i]), "%s is missing, although nothing is wrong: %.700s", FINE[i], answer);
-    EXPECT(!shows("\"ever\":true,\"ok\":false"), "the last picture change is called a failure: %.900s", answer);
+    EXPECT(shows("\"ever\":false,") || shows("\"ever\":true,\"ok\":true"), "the last picture change is called a failure: %.900s", answer);
     W->step += shows("\"busy\":true");
 }
 static void asks_all_the_time(void)
@@ -36,7 +36,7 @@ static void asks_all_the_time(void)
         if (k == 5) EXPECT(!delete_photo(2), "not deleted");
         if (k == 7) EXPECT(!ask(0x50, "shuffle=1\ninterval=3600", 24), "settings were not taken");
         if (k == 10) EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16), "not deleted");
-        well(); if (k < 10) ask(0x40, next, sizeof next);
+        well(); if (k < 10) EXPECT(!ask(0x40, next, sizeof next), "SHOW is refused");
         for (int i = 0; i < 100; i++) { well(); pause_us(200000); }
     }
     while (connected()) { well(); pause_us(5 * SEC); }

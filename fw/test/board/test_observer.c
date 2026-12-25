@@ -455,12 +455,13 @@ static bool leave_note(bool present)                                        // f
     wr32(b + 160, crc_of(b, 160));
     memcpy(O->note, W->flash + NOTE_AT, sizeof O->note); memset(W->flash + NOTE_AT, 0xFF, 4096); memcpy(W->flash + NOTE_AT, b, sizeof b); return true;
 }
+static void let_go(void) { const uint8_t none = 0; const int s = ask(0x61, &none, 1); EXPECT(s <= 0, "the installer lets it go again, and the answer is %d", s); }
 static void update(void)
 {
     // not now, or a version that does not know the command. An older version only gets this one: leave
     uint8_t s = 30; long held = 0; if (O->old && OBSERVED >= 14) return;
     if (ask(0x61, &s, 1) || ask(1, NULL, 0) || !value("held", &held) || held <= 0) return;
-    if (!leave_note(true)) { s = 0; ask(0x61, &s, 1); return; }
+    if (!leave_note(true)) { let_go(); return; }
     // it goes into the half where the old version was
     O->updates++; O->before_is_old = false; event(UPDATE, 0, 1, W->now); W->ota = ESP_OTA_IMG_NEW; hard_reset_now();
 }
@@ -470,7 +471,7 @@ static void leave(void)
     const bool holds = OBSERVED >= 14; uint8_t s = 30;
     if (holds && ask(0x61, &s, 1)) return;
     for (int k = 0; k < 2 && !holds; k++) { if (ask(1, NULL, 0) || !shows("\"busy\":false") || !shows("\"pending\":0,")) return; pause_us(SEC); }
-    if (ask(1, NULL, 0) || !leave_note(holds)) { s = 0; if (holds) ask(0x61, &s, 1); return; }
+    if (ask(1, NULL, 0) || !leave_note(holds)) { if (holds) let_go(); return; }
     O->updates++; O->leaving = true; event(UPDATE, 0, 1, W->now); W->ota = ESP_OTA_IMG_PENDING_VERIFY; hard_reset_now();
 }
 static void old_ones(void)                                                  // a photo that was deleted: cannot be read
@@ -540,7 +541,7 @@ static void visit(void)
         }
     }
     if (O->old && O->contacts >= O->leave_at && all_known()) leave();
-    if (!pick(8)) { uint8_t b = 0; ask(0x60, &b, 1); }
+    if (!pick(8)) { const uint8_t b = 0; const int s = ask(0x60, &b, 1); EXPECT(s <= 0 || s == 7, "a restart is answered with %d", s); }      // 7: it is drawing
 }
 
 // ---- the plan ----
