@@ -7,6 +7,7 @@
 #include "../main/guard.h"
 #include "../main/note.h"
 #include "../main/settings.h"
+#include "watch.h"
 #include <stdarg.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -897,6 +898,9 @@ static void ends(void)
         { "all three are full, each shows something else, and the latest one has lost something", { "~14 18=3", "~14 19=4", "~12 20=1 X X" }, ALL_ANSWER, 1, 12, 0 },
         { "two are full, and only one of them shows it; the third one was left undecided by an erase", { "~14 20=1", "~14 19=4", "" }, UNDECIDED, 10, 12, 0 },
         { "a page is missing before the last entry, in all three", { "~3 . 20=1", ". ~6 . . 20=1", "~2 . X 20=1" }, ALL_ANSWER, 1, 1, 0 },
+        // The number was worked out twice from the same places: one of them did not answer, and the supply failed in between
+        { "the same settings with the same number, and each of two places says that it alone is enough", { "~5 20=1 21=1*0", "~5 20=1 21=1*1", "~5 20=1" }, ALL_ANSWER, 1, 3, 0 },
+        { "the same settings with the same number, given up is another place in each", { "~5 20=1 21=1^2", "~5 20=1 21=1*1", "~5 0" }, ALL_ANSWER, 1, 5, 0 },
         // From here on only the memory of the frame knows it
         { "one place has just been given up, that is written down on one place only, and the third one takes nothing", { "~5 20=1 21=1^1", "~14 20=1", "" }, TAKES_NOTHING, 1, 0, 20 },
         { "two of the three have lost everything", { "~5 20=1", "", "" }, ALL_ANSWER, 1, 5, 20 },
@@ -1368,6 +1372,31 @@ static void later(void)
         done = start(POWER_ON);
         calm(); mood = (int[]){ 0, 1, 6 }[c % 3];
         for (int i = 0; !i || settings_places() < 3; i++) if (i == 6) broken("after 6 starts not all places are in order"); else if (!start(i ? RESTARTS : POWER_ON) || !settings_loaded()) broken("two sectors have the settings, and nobody knows them");
+    }
+    // That sector may have the higher number, and nobody knows it, for it did not answer. Later the two others lose what they have, or do not answer, just when that one answers again. What the owner has given up is not told again,
+    // for the numbers from before and after cannot be laid beside each other: not by what the frame remembers either
+    for (int s = 0; s < 3; s++) for (uint32_t gen = 5; gen < 5001; gen *= 1000) for (int change = 0; change < 2; change++) for (int what = 0; what < 9; what++) for (int how = 0; how < 3; how++, frames++) {
+        uint8_t c[144];
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID; weaks = 0;
+        content_of(c, &told); copy_of(chip[s], gen, c);
+        for (int o = 1; o < 3; o++) damage((s + o) % 3, 40);
+        snprintf(at_what, sizeof at_what, "sector %d (generation %u) did not answer when the owner started over. Now it does, and the two others are lost (%d)", s, gen, what);
+        calm(); dead.place = s + 1; dead.shows = 1; dead.yes = 0;
+        if (!start(POWER_ON) || settings_loaded()) broken("no sector can be read, and the settings are known");
+        must_save("starting over", true);
+        if (change) must_save("a change", false);
+        calm(); dead.place = 0;
+        for (int o = 1, k = what; o < 3; o++, k /= 3) {
+            const int p = (s + o) % 3;
+            if (k % 3 == 0) { memset(chip[p], 0xFF, 4096); text_in(chip[p], p); }
+            else if (k % 3 == 1) damage(p, 40);
+            else ill[p].shows = 1, ill[p].pages = 0xFFFF;
+        }
+        for (int i = 0; i < 5; i++) if (!start(how == 1 ? WAKES : how ? POWER_ON : RESTARTS)) broken("start %d: it ends", i);
+        memset(ill, 0, sizeof ill);
+        if (!settings_loaded()) must_save("starting over once more", true);
+        must_save("a change", false);
+        if (!start(POWER_ON) || !settings_loaded()) broken("nobody knows the settings after that");
     }
     printf("%ld frames\n", frames);
 }
@@ -2180,7 +2209,7 @@ int main(int argc, char **argv)
         { "table", counting }, { "values", values }, { "wear", wears }, { "without", without }, { "loader", loader }, { "crashes", crashes }, { "moment", moment }, { "owner", owner }, { "later", later }, { "again", again }, { "listed", listed }, { "begun", begun }, { "ends", ends }, { "undecided", undecided }, { "blind", blind }, { "halted", halted }, { "cost", costs }, { "life", life } };
     if (argc < 2) return 1;
     as_now = argc > 2 && !strcmp(argv[2], "now");  // else the stories begin with a frame of 1.4
-    for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(argv[1], PART[i].name)) { forget(POWER_ON); PART[i].run(); if (PART[i].run != examples) printf("%s%s ok\n", argv[1], as_now ? " now" : ""); return 0; }
+    for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(argv[1], PART[i].name)) { observer = watched; forget(POWER_ON); PART[i].run(); if (PART[i].run == examples) return 0; if (given_up) looked_at(); printf("%s%s ok\n", argv[1], as_now ? " now" : ""); return 0; }
     printf("no such part\n");
     return 1;
 }
