@@ -183,7 +183,7 @@ If you agree, the page starts the frame once more and asks it who it is. If it a
 
 ## When something goes wrong
 
-The page says what has happened, whether anything is lost, and what to do next. Nearly always it is enough to follow the big button. Here is the same to look it up.
+The page says what has happened, what is still there, and what to do next. The big button is the step that it recommends. Here is the same to look it up.
 
 ![The frame went back to the Shoebox that it had](screenshots/install_51_trouble_back.png)
 
@@ -217,7 +217,7 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "Put Shoebox on the frame once more, without your copy?" | Shoebox does not start any more, and you have said that you cannot find your copy. The page says what you lose if it writes Shoebox anew. Better look for your copy once more: click "Leave the frame as it is, and look for my copy". More about it [above](#going-back-to-the-original-software). |
 | "The frame does something after all" | You have said that the frame does nothing. The page has started it once more, and now it has answered, or you have seen something. So nothing is written over. Take another cable or another USB socket, and let the page look again. |
 | "This page cannot read what is on the frame" | This comes before Shoebox is written anew without your copy. The memory of the frame did not read the same twice, so what is on it cannot go into a file. Stop here, and try it with another cable or on another computer first. |
-| "This page is not sure how your frame is" | What the page reads from the frame does not fit together. Mostly that is the connection. If the frame works, leave it as it is. If you want something from the page, use another USB cable or another computer. |
+| "This page is not sure how your frame is" | What the page reads from the frame does not fit together. Perhaps that is only the connection. If the frame works, leave it as it is. If you want something from the page, use another USB cable or another computer. |
 
 **Saving or choosing the copy**
 
@@ -265,7 +265,7 @@ The page says what has happened, whether anything is lost, and what to do next. 
 | "Without your copy nothing can be done for this frame" | Shoebox can only be written anew next to the complete original software, and that is not on this frame any more. Look for your copy. |
 | "That did not work" | Something that the page has no words of its own for. Try again. If it happens once more, ask for help, and send the text under "For somebody who helps you" with your question. |
 | "Something was not written correctly" | Try again. If it happens several times, the memory of the frame may be worn out. Then stop, and ask for help. |
-| "Something about this frame does not fit together" | Mostly that is the connection. Unplug the frame, plug it in again with another cable or into another USB socket, press its button once, and wait a minute. Then look again. If it stays like this and the frame works, leave it as it is. If it does nothing any more, the page can bring the original software back from your copy. |
+| "Something about this frame does not fit together" | Perhaps that is only the connection. Unplug the frame, plug it in again with another cable or into another USB socket, press its button once, and wait a minute. Then look again. If it stays like this and the frame works, leave it as it is. If it does nothing any more, the page can bring the original software back from your copy. |
 | "The note on the frame is damaged", or "The original software on the frame has changed" | The page brings the original software back from your copy first. After that Shoebox can be installed anew. |
 | "This Shoebox is too old for an update" | The same: first the original software, then the new Shoebox. |
 | "The original software has updated itself", or "This page cannot go on with this frame" | The page is not sure of a way back, so it changes nothing. If the frame works, leave it as it is. |
@@ -275,7 +275,7 @@ done, and the number of your frame. No pictures and no passwords are in it.
 
 ## A frame that does nothing any more
 
-Nearly always only its battery is empty. Charge the frame for two hours, press its button once, and look at it for a minute.
+Perhaps only its battery is empty. Charge the frame for two hours, press its button once, and look at it for a minute.
 
 Has the cable come out while a page was at work, or was its window closed? Then perhaps the frame is still waiting for the page. It looks broken then, because its button does nothing, but it is not: connect it, and the page lets it start again.
 
@@ -322,6 +322,6 @@ reason, and this page cannot help.
 ## Privacy
 
 The page works on your computer only. A rule inside the file forbids your browser to load anything for it or to send anything. Nothing leaves your computer: not your pictures, not the copy, and nobody counts who uses the page.
-It remembers nothing either.
+One thing stays in your browser: which copy it was, and how many files for it the page has named, so that the next one gets a name of its own.
 
 Shoebox is not made by PICPAK, and has nothing to do with that company. It is free, and comes without any warranty. The licences are at the bottom of the page.

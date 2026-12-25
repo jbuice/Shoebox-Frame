@@ -227,7 +227,7 @@ One file each, no requests: the Content-Security-Policy allows only the page's o
 | `ui.js`, `index.html`, `style.css` | the photo page. `tickets.js`: uploads whose end nobody knows |
 | `photo.js`, `crop.js`, `pixels.js`, `faces.js` | one photo from the file to the 30,000 bytes: crop, faces, four colours. The preview is drawn from the packed bytes that are sent |
 | `sniff.js`, `exif.js`, `heic.js`, `jobs.js`, `worker.js` | which picture is it, and how big, before anything is decoded; HEIC in a worker |
-| `install.js`, `install.html` | the installer page: one screen, one thing to do. It decides nothing about safety, and remembers nothing about a frame: with every visit, and after every failure, the frame is asked again |
+| `install.js`, `install.html` | the installer page: one screen, one thing to do. It decides nothing about safety, and remembers nothing about how a frame is: with every visit, and after every failure, the frame is asked again. (The browser only keeps how many files it has named for which copy) |
 
 Limits before decoding (`sniff.js`): 64 megapixels, HEIC 50, no side above 20,000, files up to 150 MB; type and size are read from the first bytes, and for WebP both places that give a size must agree. All photos of a page go through one line: no file is
 read before the one before it is done. HEIC is decoded by a WebAssembly module without imports, a fresh instance per photo, in a worker that is stopped when it takes too long. The browser's own decoder cannot be stopped, so an abandoned one still

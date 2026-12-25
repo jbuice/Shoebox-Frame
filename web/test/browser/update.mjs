@@ -68,10 +68,10 @@ const TESTS = {
     }
   },
   async 'which frame can be updated from here'(on) {
-    const LIST = [      // what it says about itself, what the page says, and is "Update now" offered?
-      [{}, /1\.4\.0\. This page brings version 1\.4\.1\.$/, true], [{ other: 'none' }, /This page brings/, true], [{ other: 'unknown' }, /This page brings/, true], [{ fw: '1.4.1' }, /This page brings/, true], [{ fw: '1.4.2' }, /newer than this page/], [{ fw: '1.10.0' }, /newer than this page/], [{ fw: '2.0.0' }, /newer than this page/],
+    const LATER = { settings_places: 3, again_s: -1 }, LIST = [      // what it says about itself (LATER: what every version from 1.5 on has to say, too), what the page says, and is "Update now" offered?
+      [{}, /1\.4\.0\. This page brings version 1\.4\.1\.$/, true], [{ other: 'none' }, /This page brings/, true], [{ other: 'unknown' }, /This page brings/, true], [{ fw: '1.4.1' }, /This page brings/, true], [{ fw: '1.4.2' }, /newer than this page/], [{ fw: '1.10.0', ...LATER }, /newer than this page/], [{ fw: '2.0.0', ...LATER }, /newer than this page/],
       [{ other: 'original' }, /original software is still on this frame.*open install\.html/], [{ update: 'trial' }, /not finished checking/], [{ safe_mode: true }, /safe mode/], [{ settings_ok: false }, /first it has to be able to read/], [{ store: 'error' }, /first it has to be able to read/], [{ store: 'new' }, /first it has to be able to read/]];
-    const f = frameOf(A), t = await on([f], { brings: BRINGS, fast: 4 }), healthy = { ...f.app.info };
+    const f = frameOf(A), t = await on([f], { brings: BRINGS, fast: 4 }), healthy = { settings_places: undefined, again_s: undefined, ...f.app.info };
     for (const [says, tells, yes] of LIST) {
       Object.assign(f.app.info, healthy, says); await t.page.click('#connect'); await t.choose(); await t.wait(() => !/Not connected|Connecting/.test(document.querySelector('#status-text').textContent), null, 30000); await t.tab('software'); const n = await t.text('#sw-state'), offered = await t.page.isVisible('#sw-update');
       check(tells.test(n) && offered === !!yes, `${JSON.stringify(says)}: ${n} ${offered ? '["Update now"]' : '[nothing is offered]'}`); if (/install\.html/.test(n)) check(await t.page.getAttribute('#sw-state a', 'href') === 'install.html', 'with the way there'); await t.ctl.unplug(0); await t.wait(() => document.querySelector('#status-text').textContent === 'Not connected'); check(!await t.page.isVisible('#sw-update'), 'without a frame: ' + await t.text('#sw-state')); await t.ctl.plug(0); await t.page.reload(); await t.page.waitForSelector('body[data-ready]');

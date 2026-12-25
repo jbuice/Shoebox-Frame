@@ -44,7 +44,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="welcome" class="screen" hidden>
   <h2>Shoebox for your PICPAK frame</h2>
   <p>Shoebox is free software for the PICPAK photo frame. With it you put your photos on the frame from a computer, over the cable: no phone, no app, no account, no internet.</p>
-  <p>This page takes you there step by step, and waits for you at every step. First of all it saves a copy of the software that is on your frame now. With this copy you can always go back.</p>
+  <p>This page takes you there step by step, and waits for you at every step. First of all it saves a copy of the software that is on your frame now. With this copy you can go back again.</p>
   <h3>What you need</h3>
   <ul>
     <li><b>This computer,</b> with Windows 10 or later, and Google Chrome or Microsoft Edge. <span class="good">This browser is right.</span></li>
@@ -61,12 +61,12 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="nothing" class="screen" hidden>
   <h2>Your frame does nothing any more?</h2>
-  <p>Nearly always only its battery is empty. So please try this first:</p>
+  <p>Perhaps only its battery is empty. So please try this first:</p>
   <ol>
     <li><b>Charge the frame</b> for two hours, with a cable that has charged it before.</li>
     <li><b>Press its round button once,</b> and look at its screen for one minute.</li>
   </ol>
-  <p>If nothing changes there, this page finds out what is wrong. Nearly everything can be repaired. For that you need your copy of the original software, the file that begins with <span class="file">picpak-original</span>.</p>
+  <p>If nothing changes there, this page finds out what is wrong. To repair it you need your copy of the original software, the file that begins with <span class="file">picpak-original</span>.</p>
   <div class="go"><button data-say="go" class="primary big">I have done that, and it still does nothing</button></div>
   <div class="other"><button data-say="over">It works again</button></div>
 </section>
@@ -129,7 +129,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="none" class="screen" hidden>
   <h2>No frame was chosen</h2>
-  <p>That has changed nothing on your frame. Was the list empty? One of these things nearly always helps. Try them one after the other:</p>
+  <p>That has changed nothing on your frame. Was the list empty? Then try these things, one after the other:</p>
   <ol>
     <li><b>Press the button on the frame</b> while the list is open, and wait three seconds.</li>
     <li><b>Take another cable.</b> Many USB cables can only charge.</li>
@@ -205,7 +205,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="gave-up" class="screen" hidden>
   <h2>Your frame went back to its original software</h2>
-  <p class="good">Nothing is lost: the original software is still on the frame.</p>
+  <p class="good">The original software is still on the frame, and it is what starts there.</p>
   <p>Shoebox was put on this frame, but after its first start it did not report that all is well. So the frame went back by itself: that is what the reserve is for. Perhaps the frame was only unplugged too early.</p>
   <div class="go"><button data-say="install" class="primary big">Try once more</button></div>
   <div class="other"><button data-say="done">Leave the frame as it is</button> <button data-say="restore">Undo everything…</button><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
@@ -213,15 +213,15 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="twice" class="screen" hidden>
   <h2>Shoebox does not start properly on your frame</h2>
-  <p class="good">Nothing is lost: the original software is still on the frame, and the frame has gone back to it again.</p>
-  <p>This was not the first time, so trying it again does not help. Leave the frame as it is. Perhaps a later version of Shoebox suits it.</p>
+  <p class="good">The original software is still on the frame, and the frame has gone back to it again.</p>
+  <p>This was not the first time, so it probably does not help to try it again. Leave the frame as it is. Perhaps a later version of Shoebox suits it.</p>
   <div class="go"><button data-say="done" class="primary big">Leave the frame as it is</button></div>
   <div class="other"><button data-say="restore">Undo everything…</button><button data-say="rescue">It does nothing any more: bring the original software back…</button> <button data-say="install">Try once more</button></div>
 </section>
 
 <section id="torn" class="screen" hidden>
   <h2>Something small has to be tidied up first</h2>
-  <p class="good">Nothing is lost: the original software is still on the frame.</p>
+  <p class="good">The original software is still on the frame.</p>
   <p>An earlier installation was cut off in its very first moment, or going back in its very last. It has left half a note on the frame. This page removes that note, and nothing else. After that you can begin anew.</p>
   <div class="go"><button data-say="clearReceipt" class="primary big">Remove the note</button></div>
   <div class="other"><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
@@ -282,7 +282,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="unclear" class="screen" hidden>
   <h2>This page is not sure how your frame is</h2>
-  <p>It has looked at the frame again, and what it reads from the memory still does not fit together. Mostly that is the connection, and not the frame.</p>
+  <p>It has looked at the frame again, and what it reads from the memory still does not fit together. Perhaps that is only the connection, and not the frame.</p>
   <p class="good" data-fill="safe"></p>
   <p><b>If your frame works, leave it as it is,</b> and use it as always. If you want something from this page, try it with another USB cable, or on another computer.</p>
   <div class="go"><button data-say="done" class="primary big">Leave the frame as it is</button></div>
@@ -298,14 +298,14 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="going-back" class="screen" hidden>
   <h2>Your frame was on its way back to the original software</h2>
-  <p class="good">Nothing is lost for good: everything is in your copy.</p>
+  <p class="good">The original software is not lost: all of it is in your copy.</p>
   <p>That was begun, but it is not finished. To go on, this page needs your copy again. The name of the file begins with <span class="file" data-fill="file"></span></p>
   <div class="go"><button data-say="restore" class="primary big">Go on where it stopped</button><button data-say="rescue" class="primary big">Go on where it stopped</button></div>
 </section>
 
 <section id="dead" class="screen" hidden>
   <h2>Nothing starts on this frame any more</h2>
-  <p>That can be repaired. The part of the frame that talks to this page cannot break, and in your copy is everything that the frame needs.</p>
+  <p>That can be repaired. The part of the frame that talks to this page is built into its chip, and nothing that is written can change it. And in your copy is everything that the frame needs.</p>
   <p>This page writes the original software back, all of it. The photos that you have put on the frame go away by that. If anything interrupts it, it can be repeated as often as necessary.</p>
   <div class="go"><button data-say="rescue" class="primary big">Repair the frame</button><span class="hint">takes about 4 minutes</span></div>
 </section>
