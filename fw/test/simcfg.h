@@ -262,7 +262,7 @@ extern char __start_fw_ram[], __stop_fw_ram[], __start_rtc_data[], __stop_rtc_da
 typedef enum { WAKES, RESTARTS, POWER_ON } start_t;          // from deep sleep: the memory for it survives; everything else: only RTC_NOINIT_ATTR; after a power cut: nothing
 __attribute__((no_sanitize("address"))) static void forget(start_t how)
 {
-    static char first[65536];                      // (the sanitizers keep something there, too)
+    static char first[1 << 19];                    // (2.6 KB are the firmware's; the sanitizers keep a lot there, too)
     static bool known;
     const size_t n = (size_t)(__stop_fw_ram - __start_fw_ram);
     assert(n <= sizeof first);
