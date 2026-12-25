@@ -5,8 +5,8 @@
 #   settings.sh all    these as a whole. That takes hours
 # test_settings.c: the frame and its owner, part by part, and each part says what it is about. All of them run with a frame of 1.4 and with one that has the present format already. test_lives.c: what a flash
 # can do to the log, by chance, with places of the real size and with small ones, where every place is renewed twice as often. test_model.c: the program beside the model of the rules (model/). test_review4.c
-# and test_review5.c: the findings of these reviews. test_back.c: updates from the real code of 1.2.0 and 1.3.0, which is taken from git, on ESP-IDF's own storage library. Without either of these that part
-# is not run.
+# and test_review5.c: the findings of these reviews. test_back.c: updates from the real code of 1.2.0 and 1.3.0, and what the code of
+# 1.2.0, 1.3.0 and 1.4.0 makes of a frame that has the present version. It is taken from git, and runs on ESP-IDF's own storage library. Without either of these that part is not run.
 cd "$(dirname "$0")" || exit 1
 . ./limits.sh
 . ./parts.sh
@@ -19,9 +19,9 @@ build() {   # directory, tests, gcc options: these tests with the present firmwa
   for t in $2; do limited gcc $CF "${@:3}" "$t.c" "$1/fw.o" "$1"/sum.*.o -o "$1/$t" || return 1; done
 }
 beside() { limited gcc -std=gnu11 -O2 -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-function -I. "${@:2}" test_model.c ../main/three_core.c ../main/proto_core.c -o "$O/$1"; }          # test_model
-older() {   # test_back: three versions in one program
-  version v1.2.0 "$O/v12" && version cb4f887 "$O/v13" && parts "$O/v12.o" "$O/v12/fw/main" v12_ -O2 && parts "$O/v13.o" "$O/v13/fw/main" v13_ -O2 && parts "$O/v14.o" ../main "" -O2 &&
-    sum "$O/back" -O2 && limited gcc $CF -O2 -c test_back.c -o "$O/back.o" && limited g++ -g "$O"/v1[234].o "$O"/back*.o "$1" -o "$O/test_back"
+older() {   # test_back: four versions in one program
+  version v1.2.0 "$O/v12" && version cb4f887 "$O/v13" && version 0b73c45 "$O/v14" && for v in 12 13 14; do parts "$O/v$v.o" "$O/v$v/fw/main" v${v}_ -O2 || return 1; done && parts "$O/now.o" ../main "" -O2 &&
+    sum "$O/back" -O2 && limited gcc $CF -O2 -c test_back.c -o "$O/back.o" && limited g++ -g "$O"/v1[234].o "$O"/now.o "$O"/back*.o "$1" -o "$O/test_back"
 }
 part() { "$O/$1" "${@:2}" || { echo "FAILED: ${EVERY:+EVERY=$EVERY }${FROM:+FROM=$FROM }${FRAME:+FRAME=$FRAME }${MOST:+MOST=$MOST }${SEED:+SEED=$SEED }${LIVES:+LIVES=$LIVES }${1#*/} ${*:2} (${1%/*})"; return 1; }; }
 both() { local p; for p in "${@:2}"; do job part "$1/test_settings" "$p"; job part "$1/test_settings" "$p" now; done; }                       # with a frame of 1.4, and with one that has the present format
@@ -50,7 +50,7 @@ jobs_done || exit 1
 "$O/careful/test_settings" examples | cmp - <(sed -n '/^# From here on/,$p' formats.txt) || { echo "FAILED: test_settings examples does not write the last part of formats.txt"; exit 1; }
 if LIB=$(bash nvs_lib.sh 2> "$O/no") && git cat-file -e cb4f887^{commit} 2>> "$O/no"; then
   older "$LIB" || exit 1
-  for p in back minute; do job part test_back $p; done
+  for p in back minute earlier; do job part test_back $p; done
   jobs_done && part test_back areas | cmp - old_settings.txt || { echo "FAILED: updates from 1.2.0 and 1.3.0"; exit 1; }
 else cat "$O/no"; echo "THE UPDATES FROM 1.2.0 AND 1.3.0 WERE NOT TESTED WITH THE CODE OF THESE VERSIONS"; fi
 echo "ALL TESTS OF THE SETTINGS PASSED"
