@@ -852,7 +852,8 @@ static void lowest(void)
 
 // ---- ends: what a frame can come to after a lot of trouble, drawn page by page. In each of these something had once stayed as it was for good: nobody knew the settings, or nothing could be saved any more, or a
 // place was never taken in again. They were found by the random lives of model/model.c ----
-// A page: 20=1 is the entry 20 with the owner's choice number 1; *2: the word of place 2 alone is enough; ': not sealed. ~5: older entries up to page 5. Then . blank, 0 zeros, X a wrong bit in a sealed entry
+// A page: 20=1 is the entry 20 with the owner's choice number 1; *2: the word of place 2 alone is enough; ^2: it gives up place 2, whose renewal begins with it; ': not sealed. ~5: older entries up to page 5.
+// Then . blank, 0 zeros, X a wrong bit in a sealed entry
 static void drawn(int s, const char *t)
 {
     uint8_t c[144];
@@ -872,8 +873,12 @@ static void drawn(int s, const char *t)
         if (*t == '0') { memset(e, 0, 256); continue; }
         const uint32_t gen = wrong_bit ? 7 : (uint32_t)strtoul(t, &rest, 10);
         const view_t v = number(wrong_bit ? 599 : (int)strtoul(rest + 1, &rest, 10));
+        fmt_places_t to = { .sealed = 1 };
         content_of(c, &v);
-        format_entry(e, gen, &(fmt_places_t){ .sole = *rest == '*' ? rest[1] - '0' + 1 : 0, .sealed = !strchr("'", rest[*rest == '*' ? 2 : 0]) || !rest[*rest == '*' ? 2 : 0] }, c);
+        if (*rest == '*') { to.sole = rest[1] - '0' + 1; rest += 2; }
+        if (*rest == '^') { to.given[rest[1] - '0'] = gen; to.tries[rest[1] - '0'] = 1; rest += 2; }
+        if (*rest == '\'') to.sealed = 0;
+        format_entry(e, gen, &to, c);
         if (wrong_bit) e[60] ^= 4;
     }
 }
@@ -881,16 +886,22 @@ static const char *title;
 static void at_ends(void) { printf("  %s\n", title); sectors(); }
 static void ends(void)
 {
-    enum { ALL_ANSWER, SILENT = 1, UNDECIDED };    // what is wrong with place 2, for good; else all is well
-    static const struct { const char *title, *place[3]; int two, first, order; } CASE[] = {        // the settings are known after so many starts at most, and all places in order after so many. 0: that never comes, one does not answer
-        { "prepared once more with the same content, to be enough on the place that does not answer", { "~5 20=1", "~5 20=1 21=1*2'", "" }, SILENT, 1, 0 },
-        { "the same, and one of the two others is full", { "~14 20=1", "~5 20=1 21=1*2'", "" }, SILENT, 1, 0 },
-        { "a full place, and another choice lies prepared in the one that is out of order", { "~14 20=1", "~5 20=1", "~14 21=2'" }, ALL_ANSWER, 1, 3 },
-        { "two full places, and another choice lies prepared in the one that is out of order", { "~14 20=1", "~14 20=1", "~14 21=2'" }, ALL_ANSWER, 1, 3 },
-        { "only one counts, one does not answer, and in the third one another choice lies prepared, on its last page", { "~8 20=1*0", "~14 21=2'", "" }, SILENT, 1, 0 },
-        { "all three are full, each shows something else, and the latest one has lost something", { "~14 18=3", "~14 19=4", "~12 20=1 X X" }, ALL_ANSWER, 1, 12 },
-        { "two are full, and only one of them shows it; the third one was left undecided by an erase", { "~14 20=1", "~14 19=4", "" }, UNDECIDED, 10, 12 },
-        { "a page is missing before the last entry, in all three", { "~3 . 20=1", ". ~6 . . 20=1", "~2 . X 20=1" }, ALL_ANSWER, 1, 1 },
+    enum { ALL_ANSWER, SILENT = 1, UNDECIDED, TAKES_NOTHING };     // what is wrong with place 2, for good; else all is well
+    // The settings are known after so many starts at most, and all places in order after so many. 0: that never comes, one does not answer. told: the frame has had its power all the time, and this generation is what it has told last
+    static const struct { const char *title, *place[3]; int two, first, order, told; } CASE[] = {
+        { "prepared once more with the same content, to be enough on the place that does not answer", { "~5 20=1", "~5 20=1 21=1*2'", "" }, SILENT, 1, 0, 0 },
+        { "the same, and one of the two others is full", { "~14 20=1", "~5 20=1 21=1*2'", "" }, SILENT, 1, 0, 0 },
+        { "a full place, and another choice lies prepared in the one that is out of order", { "~14 20=1", "~5 20=1", "~14 21=2'" }, ALL_ANSWER, 1, 3, 0 },
+        { "two full places, and another choice lies prepared in the one that is out of order", { "~14 20=1", "~14 20=1", "~14 21=2'" }, ALL_ANSWER, 1, 3, 0 },
+        { "only one counts, one does not answer, and in the third one another choice lies prepared, on its last page", { "~8 20=1*0", "~14 21=2'", "" }, SILENT, 1, 0, 0 },
+        { "all three are full, each shows something else, and the latest one has lost something", { "~14 18=3", "~14 19=4", "~12 20=1 X X" }, ALL_ANSWER, 1, 12, 0 },
+        { "two are full, and only one of them shows it; the third one was left undecided by an erase", { "~14 20=1", "~14 19=4", "" }, UNDECIDED, 10, 12, 0 },
+        { "a page is missing before the last entry, in all three", { "~3 . 20=1", ". ~6 . . 20=1", "~2 . X 20=1" }, ALL_ANSWER, 1, 1, 0 },
+        // From here on only the memory of the frame knows it
+        { "one place has just been given up, that is written down on one place only, and the third one takes nothing", { "~5 20=1 21=1^1", "~14 20=1", "" }, TAKES_NOTHING, 1, 0, 20 },
+        { "two of the three have lost everything", { "~5 20=1", "", "" }, ALL_ANSWER, 1, 5, 20 },
+        { "two of the three have lost what is in force", { "~5 20=1", "~4 X", "~4 X" }, ALL_ANSWER, 1, 5, 20 },
+        { "something newer was sealed, and is about to be erased. It has never been told", { "~5 20=1", "~5 0 21=2", "~5 X" }, ALL_ANSWER, 1, 5, 20 },
     };
     long n = 0;
     where = at_ends;
@@ -909,10 +920,18 @@ static void ends(void)
             drawn((p + turn) % 3, t);
         }
         const int two = (2 + turn) % 3;
+        if (CASE[i].told) {                        // first it is there on all three places, and told; then the frame finds this
+            uint8_t now[3][4096];
+            memcpy(now, chip, sizeof now);
+            for (int p = 0; p < 3; p++) drawn(p, "~5 20=1");
+            if (!start(POWER_ON) || !settings_loaded() || settings_generation() != (uint32_t)CASE[i].told) broken("it does not know what it has told last");
+            memcpy(chip, now, sizeof now);
+        }
         if (CASE[i].two == SILENT) ill[two].shows = 1, ill[two].pages = 0xFFFF;
+        if (CASE[i].two == TAKES_NOTHING) ill[two].takes = ill[two].erases = 1, ill[two].pages = 0xFFFF;
         if (CASE[i].two == UNDECIDED) undecide(two, 0, 4096);
         int k = 0;
-        do if (!start(k ? how == 1 ? WAKES : RESTARTS : POWER_ON)) broken("start %d: it ends", k); while (!settings_loaded() && ++k < CASE[i].first);
+        do if (!start(k || CASE[i].told ? how == 1 ? WAKES : RESTARTS : POWER_ON)) broken("start %d: it ends", k); while (!settings_loaded() && ++k < CASE[i].first);
         if (!settings_loaded()) broken("after %d starts the settings are not known", CASE[i].first);
         for (int m = 0; m < 4; m++) { const view_t v = number(20 + m); if (!chosen(&v)) broken("change %d after that is refused", m); }
         for (k = 0; CASE[i].order && sound() < 3; k++) if (k == CASE[i].order) broken("after %d starts not all places are in order", k); else if (!start(how == 1 ? WAKES : RESTARTS) || !settings_loaded()) broken("start %d: the settings are not known", k);
@@ -1017,13 +1036,34 @@ static void blind(void)
         if (k > pause) pause = k;
     }
     printf("%ld frames with a place where only now and then a bit is wrong, for %d starts each: every change is saved; it is erased %ld times, only when it was nearly full, or blank already, and takes part again after %d starts at most\n", n, lasts, erases, pause);
+    // It shows what is in force most of the time. Yet it does not count as in order, and nothing is written there: no text if that is missing; and it is not renewed, though it is nearly full and another one does not answer
+    for (int s = 0; s < 3; s++) for (int kind = 0; kind < 6 && (only < 0 || s == only); kind++) {
+        const int much = (int[]){ 20, 30, 40 }[kind % 3], other = (s + 1) % 3;
+        const bool full = kind > 2;
+        present(PHOTOS_IN_USE, 5); told = number(1); asks = 0;
+        frame_with(1, 255, 255, 1, 0);
+        record = ESP_OTA_IMG_VALID;
+        for (int p = 0; p < 3; p++) drawn(p, full && p == s ? "~11 20=1" : full && p == other ? "" : "~2 20=1");
+        if (full) ill[other].shows = 1, ill[other].pages = 0xFFFF; else memset(chip[s] + 3840, 0xFF, 256);
+        ill[s].shows = 8; ill[s].much = (uint16_t)much; ill[s].pages = 0xFFFF;
+        snprintf(at_what, sizeof at_what, "of place %d %d of 100000 bits are wrong, others each time, and %s", s, much, full ? "another one does not answer" : "its text is missing");
+        memcpy(before, chip, sizeof chip); memset(wear, 0, sizeof wear);
+        for (int k = 0; k < 30; k++) {
+            if (!start(!k ? POWER_ON : k % 3 ? WAKES : RESTARTS)) broken("start %d: it ends", k);
+            if (!untouched(s) || wear[s]) broken("start %d: something is written or erased there", k);
+            if (settings_loaded() ? settings_places() > 2 - full : !full) broken("start %d: %d places are said to be in order", k, settings_places());
+        }
+        memset(ill, 0, sizeof ill);
+    }
 }
 
 // ---- halted: the version before was just erasing a place when it crashed or the power failed, once or several times on top of each other. A new version stays all the same, for nothing is wrong with the flash. But if a place only
-// cannot be read, the new version goes back, and the place still has everything ----
+// cannot be read, the new version goes back, and the place still has everything. And if one cell of a copy says now this, now that, the proof must not write what it said just then over a good one ----
+static int never_firm;                             // in a page of this place half of the cells say now this, now that, as soon as something has been written there
+static void unfirm(int what, int s) { (void)what; if (s != never_firm) return; memset(fog[s] + 5 * 256, 0, 256); if (chip[s][5 * 256] != 0xFF) undecide(s, 5 * 256, 256); }
 static void halted(void)
 {
-    long n = 0, m = 0;
+    long n = 0, m = 0, w = 0, stays = 0;
     where = at_trial;
     for (int s = 0; s < 3; s++) for (int k = 0; k < 1200; k++) {
         const int times = 1 + k / 2 % 4;
@@ -1054,7 +1094,27 @@ static void halted(void)
         if (!start(RESTARTS) || !settings_loaded()) broken("the place can be read again, and the new version does not stay");
         heals(8);
     }
-    printf("%ld updates of a frame with a place where up to 4 erases were cut off: all stay. %ld of a frame with a place that only cannot be read: all go back, and that place has everything\n", n, m);
+    for (int s = 0; s < 3; s++) for (int bit = 0; bit < 8 * 176; bit += 7, w++) {
+        present(PHOTOS_IN_USE, 5);
+        frame_with(2, 255, 255, 5, 0);
+        dice_ = 1 + (uint32_t)(3 * bit + s);
+        weaken(s, bit); mood = 6;
+        snprintf(at_what, sizeof at_what, "one undecided cell in the copy of place %d: %d", s, bit);
+        stays += start(RESTARTS);
+        for (int o = 0; o < 3; o++) if (o != s && !(last_of(chip[o]).gen >= 5 && !memcmp(last_of(chip[o]).content, last_of(before[o]).content, 144))) broken("place %d had a good copy, and now it has none", o);
+    }
+    weaks = 0;
+    // A page that never takes the zeros firmly is no storage: the new version goes back
+    for (int s = 0; s < 3; s++) {
+        present(PHOTOS_IN_USE, 5);
+        frame_with(2, 255, 255, 5, 0);
+        damage(s, 99); never_firm = s; tick = unfirm; mood = 6;
+        snprintf(at_what, sizeof at_what, "in place %d half of the cells of a page never take anything firmly", s);
+        if (start(RESTARTS)) broken("the new version stays");
+        tick = NULL; memset(fog, 0, sizeof fog); memset(foggy, 0, sizeof foggy);
+    }
+    printf("%ld updates of a frame with a place where up to 4 erases were cut off: all stay. %ld of a frame with a place that only cannot be read: all go back, and that place has everything. "
+           "%ld of a frame with one undecided cell in a copy: %ld stay, and the good copies are good\n", n, m, w, stays);
 }
 
 // ---- cost: what a frame in order reads and writes for its settings. On battery every wake-up pays for that ----

@@ -1365,7 +1365,7 @@ static void part_unseen(void)
 // new list then, if they still take nothing. The same with a list that is still in the format of version 1.2
 static void part_hidden(void)
 {
-    static const uint8_t USED[] = { 0xD0, 0x0B, 0xA4, 0x90, 0x03, 0x60 }, KIND[] = { BAD_BLANK, BAD_ZERO, BAD_ERROR, BAD_NOISE };
+    static const uint8_t USED[] = { 1 << 7 | 1 << 6 | 1 << 4, 1 << 3 | 1 << 1 | 1, 1 << 7 | 1 << 5 | 1 << 2, 1 << 7 | 1 << 4, 1 << 1 | 1, 1 << 6 | 1 << 5 }, KIND[] = { BAD_BLANK, BAD_ZERO, BAD_ERROR, BAD_NOISE };      // the pairs in use, one bit each
     long done = 0;
     looks = 0;
     for (unsigned c = 0; c < 2 * sizeof USED * 64; c++) {

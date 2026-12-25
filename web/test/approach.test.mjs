@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
 import { DEAD, MAC, SLOTS, USUAL, outcome, program, says, stockImage } from './helpers/sim.mjs';
 import { SimFrame, SimPort, installed, ourImage } from './helpers/frame.mjs';
 import { timeless } from './helpers/clock.mjs';
@@ -30,6 +31,17 @@ test('one frame through its whole life: saved, installed, the same version again
     await x.finish(); assert.equal(await back(want), 'ok'); assert.deepEqual([f.app.info.fw, f.app.other()], [P.manifest.version, 'shoebox']);
   }
   x = new Installer(port, B); await x.open({ running: await held(port) }); s = await x.situation(); assert.deepEqual([s.state, s.photoPage], ['shoebox', true]); await x.restore(copy); assert.ok(f.flash.b.equals(IMAGE)); await x.finish(); assert.equal(outcome(f.flash).at(-1).project, 'PicPak'); assert.equal(port.readable, null);
+}));
+
+test('bytes that mean something on the way (0xC0 and 0xDB to the loader in the chip, 0x11 and 0x13 to some drivers), in long runs and beside each other: they are read and written as they are. And the simulated loader refuses what the real one does', () => timeless(async () => {
+  const some = [...[0xC0, 0xDB, 0xDC, 0xDD], ...[0x11, 0x13]], runs = Buffer.concat([...some.flatMap(b => [1, 2, 63, 64, 65, 5000].map(n => Buffer.alloc(n, b))), ...some.flatMap(a => some.map(b => Buffer.alloc(301, Buffer.of(a, b)))), program('', '', 9000, 5)]), AT = 0x3A0000, f = new SimFrame(MAC, IMAGE), port = new SimPort(f), x = new Installer(port, A);
+  const says = port.says.bind(port), { handle } = f, now = n => f.flash.b.subarray(AT, AT + n), escaped = [0, 0]; let k = 0; f.handle = function (b) { const out = handle.call(this, b); [b, out].forEach((l, i) => l.forEach(v => { escaped[i] += v === 0xDB; })); return out; };
+  port.says = (b, ctl = port.ctl) => { for (let o = 0, n; o < b.length; o += n) says(b.subarray(o, o + (n = 1 + k++ * 7 % 97)), ctl); };      // in pieces, as USB brings them: some begin between two bytes that belong together
+  runs.copy(f.flash.b, AT); await x.open({ still: true }); assert.ok(Buffer.from(await x.read(AT, runs.length)).equals(runs), 'read'); now(runs.length).fill(0x5A); x.zones = [[AT, 0x10000]]; await x.write(AT, new Uint8Array(runs)); assert.ok(now(runs.length).equals(runs), 'written'); assert.ok(escaped.every(n => n > 50), escaped.join());
+  // What the page asks for is never like this: write() refuses a place that is no sector, and esptool-js fills up to four bytes
+  const how = { flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true }, was = Buffer.from(f.flash.b), { steps } = f.flash, n = steps.length, z = deflateSync(Buffer.alloc(5, 0x11));
+  await assert.rejects(x.write(AT + 16, new Uint8Array(8)), /write refused/); await assert.rejects(x.loader.writeFlash({ ...how, fileArray: [{ data: new Uint8Array(4096), address: AT + 16 }] })); await x.loader.flashDeflBegin(5, z.length, AT); await assert.rejects(x.loader.flashDeflBlock(new Uint8Array(z), 0, 1000));
+  assert.equal(steps.length, n); assert.ok(f.flash.b.equals(was), 'refused, and nothing was changed'); await x.loader.writeFlash({ ...how, fileArray: [{ data: new Uint8Array(5).fill(0x11), address: AT }] }); assert.equal(now(9).toString('hex'), '1111111111ffffffff'); assert.deepEqual(f.handle([0xC0, 0, 8, 0xDB, 0xDE, 0, 0, 0, 0, 0, 0, 0xC0]), []); await x.finish();
 }));
 
 // ---------- before a frame is taken into its loader ----------

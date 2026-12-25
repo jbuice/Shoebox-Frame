@@ -142,7 +142,9 @@ const ROM = loader => `ESP-ROM:esp32c3-api1-20210207\r\nBuild:Feb  7 2021\r\nrst
  *  image: its flash; without one it is just the app. chip: 'c3' or something else. build: what its program says, if not the truth. pin: what the loader has made of the panel's reset line, see quiet.
  *  dog: its watchdog. bitten: so often that one has ended a stay in the loader.
  *  strapped: its button was held when it got its power, so it is in its loader, and a reset over USB leads there again: only a reset of the whole chip looks at the button once more. finger: it is held down right now.
- *  tells(text): the port hears what the loader in the chip prints with a reset over USB. restarted(): the whole chip was reset, so its USB is gone for a moment. */
+ *  tells(text): the port hears what the loader in the chip prints with a reset over USB. restarted(): the whole chip was reset, so its USB is gone for a moment.
+ *  Its loader refuses what the real one does, as far as anybody has written that down: an erase that does not begin at a sector, and data whose length is no multiple of four (ESP-IDF v5.5.7 has the code of an older chip of the family,
+ *  components/esp_rom/patches/esp_rom_spiflash.c, lines 647 and 186). And it does not answer a packet in which 0xDB is followed by anything but 0xDC or 0xDD. */
 export class SimFrame {
   constructor(mac, image, { chip = 'c3', app } = {}) {
     this.mac = mac; this.chip = chip; this.flash = image && (image instanceof SimFlash ? image : new SimFlash(image)); this.app = app || null; this.loader = false; this.slip = []; this.regWrites = 0; this.boots = 0; this.bitten = 0; this.lines = { dtr: true, rts: true }; this.regs = {};
@@ -172,14 +174,14 @@ export class SimFrame {
     if (!this.loader) return this.app ? this.app.handle(Uint8Array.from(bytes)) : [];
     const out = [];
     for (const b of bytes) {
-      if (b === 0xC0) { if (this.slip.length) { const p = []; for (let i = 0; i < this.slip.length; i++) p.push(this.slip[i] === 0xDB ? (this.slip[++i] === 0xDC ? 0xC0 : 0xDB) : this.slip[i]); this.slip = []; out.push(...this.command(Buffer.from(p))); } }
+      if (b === 0xC0) { const s = this.slip.splice(0), p = []; for (let i = 0; i < s.length; i++) p.push(s[i] === 0xDB ? { 0xDC: 0xC0, 0xDD: 0xDB }[s[++i]] : s[i]); if (s.length && !p.includes(undefined)) out.push(...this.command(Buffer.from(p))); }
       else this.slip.push(b);
     }
     return out;
   }
   command(p) {
     if (p.length < 8 || p[0] !== 0) return []; const op = p[1], d = p.subarray(8), u = i => d.readUInt32LE(4 * i), f = this.flash;
-    const reply = (data = [], value = 0) => { const r = [1, op, ...le(data.length + 4, 2), ...le(value, 4), ...data, 0, 0, 0, 0], o = [0xC0]; for (const b of r) b === 0xC0 ? o.push(0xDB, 0xDC) : b === 0xDB ? o.push(0xDB, 0xDD) : o.push(b); o.push(0xC0); return o; };
+    const reply = (data = [], value = 0, error = 0) => { const r = [1, op, ...le(data.length + 4, 2), ...le(value, 4), ...data, error && 1, error, 0, 0], o = [0xC0]; for (const b of r) b === 0xC0 ? o.push(0xDB, 0xDC) : b === 0xDB ? o.push(0xDB, 0xDD) : o.push(b); o.push(0xC0); return o; };
     switch (op) {
       case 0x08: return Array.from({ length: 8 }, () => reply()).flat();
       case 0x0A: return reply([], this.register(u(0)));
@@ -191,8 +193,8 @@ export class SimFrame {
       case 0x0D: case 0x0B: return reply();
       case 0x13: return reply(txt(createHash('md5').update(f.b.subarray(u(0), u(0) + u(1))).digest('hex')));
       case 0x0E: { const o = Buffer.alloc(64); f.b.copy(o, 0, u(0), u(0) + u(1)); return reply([...o]); }
-      case 0x10: this.job = { size: u(0), at: u(3), parts: [], left: u(1) }; return reply();
-      case 0x11: { const j = this.job; j.parts.push(d.subarray(16, 16 + u(0))); if (j.parts.length === j.left) { const data = inflateSync(Buffer.concat(j.parts)); this.written = (this.written || []).concat([[j.at, data.length]]); try { f.write(j.at, data); } catch { return []; } } return reply(); }
+      case 0x10: this.job = u(3) % S ? null : { size: u(0), at: u(3), parts: [], left: u(1) }; return reply([], 0, this.job ? 0 : 6);
+      case 0x11: { const j = this.job; if (!j) return reply([], 0, 6); j.parts.push(d.subarray(16, 16 + u(0))); if (j.parts.length === j.left) { const data = inflateSync(Buffer.concat(j.parts)); if (data.length % 4) { this.job = null; return reply([], 0, 6); } this.written = (this.written || []).concat([[j.at, data.length]]); try { f.write(j.at, data); } catch { return []; } } return reply(); }
       default: return reply();
     }
   }

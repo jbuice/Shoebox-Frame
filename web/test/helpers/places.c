@@ -3,6 +3,7 @@
 //   places read < AREAS       for each area, right after a start: what is known (0 = nobody knows the settings, 1 = they have to be settled first, 2 = they are settled), and then their generation, their photos and the CRC-32 of the content
 //   places lives FROM N       N lives from number FROM on: the power fails, one place or two take nothing, or lie about it, or do not answer, or not with one of their pages, settings are saved, the owner starts over. After each step the same
 //                             4 numbers, then the area
+//   places over FROM N        the same for lives in which the owner starts over once or twice, while one place takes nothing, or cannot be erased, or reads as blank, all of it or one page, and later is as it was
 //   places keep STEPS [SPARE WITNESS] < AREA CONTENT ...    what a new version does with them, a letter for each step: t = it starts on trial and proves itself, c or n = it starts and is confirmed, s = it saves the next
 //                             content, 144 bytes. After each step the area. SPARE and WITNESS: it comes after version 1.2 or 1.3, and its note brings the settings, as the first content. T, N: the version after that
 #include "three_core.h"
@@ -17,12 +18,12 @@ static uint32_t x = 1;
 static uint32_t rnd(uint32_t n) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return (x >> 7) % n; }
 static long left = -1;                                   // the power fails with this access, -1 = it does not
 static jmp_buf cut;
-static uint32_t how[3], odd[3];                          // what is wrong with each place: 1 it takes no writes, 2 no erase, 4 says yes all the same, 8 does not answer, 16 its page `odd` reads as blank, 32 as nonsense, 64 it does everything, and says no
+static uint32_t how[3], odd[3];                          // what is wrong with each place: 1 it takes no writes, 2 no erase, 4 says yes all the same, 8 does not answer, 16 its page `odd` reads as blank, 32 as nonsense, 64 it does everything, and says no, 128 all of it reads as blank
 
 static int rd(int s, uint32_t at, void *to, uint32_t n)
 {
     if (how[s] & 8) return -1;
-    memcpy(to, chip[s] + at, n);
+    if (how[s] & 128) memset(to, 0xFF, n); else memcpy(to, chip[s] + at, n);
     if (how[s] & 48 && at / 256 == odd[s]) for (uint32_t i = 0; i < n; i++) ((uint8_t *)to)[i] = how[s] & 16 ? 0xFF : (uint8_t)rnd(256);
     return 0;
 }
@@ -113,12 +114,39 @@ static void life(uint32_t seed)
         tell(); area();
     }
 }
+// The owner starts over while place `a` is in trouble, so it keeps what it had, and shows it again later. The power fails now and then, also while it gets its copy of what counts now
+static void over(uint32_t seed)
+{
+    static const uint32_t TROUBLE[] = { 1, 2, 3, 5, 6, 7, 8, 16, 128, 128 | 1, 128 | 3, 128 | 7 };
+    static volatile int k, i, a;
+    x = seed * 2654435769u | 1;
+    for (int j = 0; j < 8; j++) rnd(2);
+    const uint32_t gen = rnd(2) ? 1 + rnd(5) : 700 + rnd(5000);
+    memset(how, 0, sizeof how); memset(&kept, 0, sizeof kept); left = -1;
+    for (int s = 0; s < 3; s++) first(s, seed & 1, gen, 2);
+    for (k = 1 + (int)rnd(3), a = (int)rnd(3); k--; a = rnd(3) ? a : (int)rnd(3)) for (i = 0; i < 7; i++) {        // 0, 1: a life as usual. 2: the trouble begins. 3: starting over, 4: and something is saved. 5, 6: that place is as it was
+        if (i == 2) { how[a] = TROUBLE[rnd(12)]; odd[a] = rnd(3); if (!rnd(3)) memset(&kept, 0, sizeof kept); }
+        if (i == 3 && rnd(4)) for (int s = 0; s < 3; s++) if (s != a) memset(chip[s], rnd(2) ? 0xFF : 0x33, 4080);      // the two others have lost everything: that is why somebody starts over, and then the numbers can begin anew below those of place a
+        if (i == 5) how[a] = 0;
+        left = i < 2 || rnd(i < 5 ? 3 : 2) ? -1 : 1 + (long)rnd(i < 5 ? 50 : 8);
+        if (!setjmp(cut)) {
+            uint8_t c[THREE_LEN] = { 9 };
+            start(NULL);
+            const bool known = three_put_right(&t, true);
+            if (i == 3) { memcpy(c, t.now.content, sizeof c); change(c); if (rnd(2)) { c[THREE_MARK] = (uint8_t)rnd(2); c[THREE_MARK + 4] = (uint8_t)rnd(3); } three_start_over(&t, c); }
+            else if (known) for (int n = (int)rnd(i < 2 ? 9 : 3); n--;) { memcpy(c, t.now.content, sizeof c); change(c); three_save(&t, c, THREE_USUAL); tell(); area(); }
+        } else if (rnd(2)) memset(&kept, 0, sizeof kept);
+        left = -1;
+        tell(); area();
+    }
+}
 
 int main(int argc, char **argv)
 {
     const char *what = argc > 1 ? argv[1] : "";
     if (argc == 2 && !strcmp(what, "read")) { while (fread(chip, 1, sizeof chip, stdin) == sizeof chip) tell(); return 0; }
     if (argc == 4 && !strcmp(what, "lives")) { const uint32_t from = (uint32_t)strtoul(argv[2], NULL, 10), n = (uint32_t)strtoul(argv[3], NULL, 10); for (uint32_t s = from; s < from + n; s++) life(s); return 0; }
+    if (argc == 4 && !strcmp(what, "over")) { const uint32_t from = (uint32_t)strtoul(argv[2], NULL, 10), n = (uint32_t)strtoul(argv[3], NULL, 10); for (uint32_t s = from; s < from + n; s++) over(s); return 0; }
     if ((argc == 3 || argc == 5) && !strcmp(what, "keep") && fread(chip, 1, sizeof chip, stdin) == sizeof chip) {
         uint8_t c[THREE_LEN];
         three_old_t old = { 0 };

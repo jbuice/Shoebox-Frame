@@ -226,7 +226,8 @@ export class FrameClient {
     }
   }
   async reorder(ids) { await this._do(C.REORDER, bytes(...ids.map(i => [i, 4]))); }
-  async clear() { await this.drop(); await this._do(C.CLEAR, bytes('ERASE-ALL-PHOTOS'), 15000); }
+  /** The frame begins a new list for that: up to 53 sectors to erase if one of them takes nothing any more, and the slowest flash needs 0.4 s for each (fw/test/board/test_promises.c slow_list: 23.7 s). */
+  async clear() { await this.drop(); await this._do(C.CLEAR, bytes('ERASE-ALL-PHOTOS'), 40000); }
   async show(id) { await this._do(C.SHOW, bytes([0, 1], [id, 4])); }
   async showNext() { await this._do(C.SHOW, bytes([1, 1], [0, 4])); }
   async showInfo() { await this._do(C.SHOW, bytes([3, 1], [0, 4])); }

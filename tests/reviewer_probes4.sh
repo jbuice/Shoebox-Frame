@@ -175,7 +175,7 @@ battery() {
   run() {   # with the times of the real frame: 1.3.0 with those of 1.3.0, the first ones here that have such a log; this version with its own as soon as it has been there
     local tool=tools/battery_estimate.py which='$p' f; [ "$1" = now ] || { tool=$T/then/work/$tool; which=1p; }
     f=$(ls docs/evidence/fix*/device-battery.txt | sort | sed -n "$which")
-    (set -o pipefail; python3 "$tool" "$f" "${f/battery/release}" | sed -E 's#[^ (]*docs/evidence/fix[1-3]/#of 1.3.0: #; s#[^ (]*docs/evidence/fix4/#of 1.4.0: #')          # a public copy has the logs of the present version only, so these must not name a folder with others
+    (set -o pipefail; python3 "$tool" "$f" "${f/battery/release}" | sed -E 's#[^ (]*docs/evidence/fix[1-3]/#of 1.3.0: #; s#[^ (]*docs/evidence/fix[4]/#of 1.4.0: #')          # a public copy has the logs of the present version only, so its logs must not name a folder with others, and nor must this file
   }
   pair run; shows '^What the limits allow at most when something goes wrong' '^. neither timer nor button can wake it: deep sleep'
 }

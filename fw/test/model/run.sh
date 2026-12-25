@@ -1,7 +1,7 @@
 #!/bin/bash
 # The rules of the settings log alone, on a flash memory that is only a drawing of one (model.c). About two minutes, with eight processors.
-#   run.sh             some hundred thousand random lives; one place dead or only badly readable, with a power cut at every step; and each rule left out once, which has to be noticed
-#   run.sh long        ten times as many lives, and all cases
+#   run.sh             some hundred thousand random lives; one place dead or only badly readable, with a power cut at every step; all states of a small version (walk.c); and each rule left out once, which has to be noticed
+#   run.sh long        ten times as many lives, all cases, and all states of a larger one
 cd "$(dirname "$0")" || exit 1
 . ../limits.sh
 O=$(mktemp -d); trap 'rm -rf "$O"' EXIT; bad=0; MANY=1; [ "$1" = long ] && MANY=10
@@ -11,6 +11,13 @@ build() { limited gcc -std=gnu11 -O2 -Wall -Wextra -Werror -Wno-unused-variable 
 FULL=(); SHORT=(-DSHORT); PAGES_LONG=(-DWITHOUT_LAST -DWITHOUT_TRIED); PAGES=(-DSHORT "${PAGES_LONG[@]}"); POWER=("${PAGES[@]}" -DWITHOUT_LEAST); BARE=("${POWER[@]}" -DWITHOUT_BEGUN); LONG=("${PAGES_LONG[@]}" -DWITHOUT_LEAST)
 job build full; job build short "${SHORT[@]}"; job build pages "${PAGES[@]}"; job build pages_long "${PAGES_LONG[@]}"; job build power "${POWER[@]}"; job build bare "${BARE[@]}"; job build long "${LONG[@]}"; jobs_done || exit 1
 
+# walk PG LOW LOW_TWO KEEP: with 4 pages to a place there is no reserve at all, with 7 there is one page
+walk() {
+  limited gcc -std=gnu11 -O2 -Wall -Wextra -Werror "-DPG=$1" "-DLOW=$2" "-DLOW_TWO=$3" "-DKEEP=$4" -o "$O/walk-$1" walk.c || return 1
+  limited "$O/walk-$1" > "$O/walk-$1.txt" || { echo "NOT AS PROMISED: walk, $1 pages"; cat "$O/walk-$1.txt"; return 1; }
+}
+job walk 4 0 0 0
+[ $MANY = 1 ] || job walk 7 1 1 1
 to() { "$O/$1" "${@:3}" > "$O/$2.txt" || { echo "NOT AS PROMISED: model $1 ${*:3}"; cat "$O/$2.txt"; return 1; }; }       # to PROGRAM LOG ARGUMENTS
 for i in 0 1 2 3; do
   job to full  "lives-full-$i"  lives $((1 + i * 30000 * MANY)) $((1 + (i + 1) * 30000 * MANY))
@@ -38,6 +45,7 @@ awk '/ lives, / { l += $1; s += $3; for (i = 1; i <= NF; i++) if ($i == "trouble
 awk '/ lives, / { for (i = 1; i <= NF; i++) if ($i == "most") { k = FILENAME ~ /twin/; n = $(i + 1) + 0; if (n > m[k]) m[k] = n } } END { printf "failed erases of a place in a row at most %d; with two places in trouble at once %d\n", m[0], m[1] }' "$O"/lives-*.txt
 awk '/ times two places/ { n += $1; for (i = 1; i <= NF; i++) if ($i == "knows") g += $(i + 1); else if ($i == "saved") v += $(i + 1) } END { printf "%d times two places in trouble at once: nothing wrong told; with all well again nobody knew the settings any more %d times, and %d times nothing could be saved\n", n, g, v }' "$O"/pair-*.txt
 awk '/ cases, wrong/ { for (i = 2; i <= NF; i++) if ($i == "cases,") n += $(i - 1); if ($NF > m) m = $NF } END { printf "%d cases with one dead place and two power cuts: none wrong, all can save again; erases of the dead place at most %d\n", n, m }' "$O"/dead-*.txt
+grep -h -e "troubles at most 1" -e "^if " "$O"/walk-*.txt
 
 # Each rule left out once, in a life or a case that needs it. WITHOUT_... in rules.h and model.c. (ALONE needs more trouble than these lives have: there it is `test_settings dead`, with the real program, that fails without it.
 # TRIED: no life has been found that needs it. It is there because two entries of the same generation could never be told apart again)

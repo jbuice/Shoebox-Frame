@@ -20,7 +20,14 @@ static st_err_t s_last = ST_ERR_CLOSED;         // what the last look has shown
 static bool inside(uint32_t o, uint32_t n) { return o <= PHOTOS_SIZE && n <= PHOTOS_SIZE - o; }
 static int rd(void *c, uint32_t o, void *b, uint32_t n) { return !inside(o, n) || bench_read_fails(o, n) ? -1 : esp_partition_read(c, o, b, n); }
 static int wr(void *c, uint32_t o, const void *b, uint32_t n) { return s_allowed && inside(o, n) && !bench_write_fails(o) ? esp_partition_write(c, o, b, n) : -1; }
-static int er(void *c, uint32_t o, uint32_t n) { return s_allowed && inside(o, n) && !bench_write_fails(o) ? esp_partition_erase_range(c, o, n) : -1; }
+// Erasing is what takes long here: up to 0.4 s for a sector, say the data sheets, and a new list in which one sector takes nothing any more needs up to 53 of them in a row (story slow_list). So the watchdog of the
+// tasks, which waits for 15 s, is fed with each one, and nobody has to count them. All of the store runs in the main task, the one that it watches. A loop without an end is ended all the same, by the chip's own
+// watchdog: that one is fed only in the loops of main.c, when a computer is there (sleep_watch_again), and waits for AWAKE_END_MS
+static int er(void *c, uint32_t o, uint32_t n)
+{
+    esp_task_wdt_reset();
+    return s_allowed && inside(o, n) && !bench_write_fails(o) ? esp_partition_erase_range(c, o, n) : -1;
+}
 
 static bool photo_area(st_flash_t *f)
 {
@@ -72,7 +79,6 @@ bool store_lost(void) { return !store_works() && s_last == ST_ERR_LOST && settin
 bool store_settle(void)
 {
     for (int i = 0; i < 2; i++) {                // the first new record may find the sector out that does not take any
-        esp_task_wdt_reset();                    // up to 16 sectors to erase
         if (!store_works()) store_recover();
         if (!store_works() || st_settled(&g_store)) break;
         if (!s_allowed) return false;
@@ -87,7 +93,6 @@ static st_err_t anew(st_err_t (*how)(store_t *, const st_flash_t *))
     st_flash_t f;
     if (!s_allowed) return ST_ERR_CLOSED;
     if (!photo_area(&f)) return ST_ERR_ARG;
-    esp_task_wdt_reset();                        // 16 sectors to erase, or 32 if one of them does not take its record
     return seen(how(&g_store, &f));              // if that has failed it can be tried again
 }
 
@@ -97,6 +102,5 @@ st_err_t store_start_over(void) { return anew(st_start_over); }
 void store_keep_number(bool asked)
 {
     if (!store_works() || !(asked || st_begun_since(&g_store, settings_list_from()))) return;
-    esp_task_wdt_reset();                        // a new list may just have taken its time
     settings_list_begins(g_store.index_seq, asked);
 }

@@ -47,7 +47,8 @@ quiet, most = limit("AWAKE_QUIET_MS", "awake_core.h") / 1000, limit("AWAKE_MOST_
 allow, grows = limit("ALLOW_MOST_MS", "awake_core.h") / 1000, limit("ALLOW_GROWS", "awake_core.h")
 end = limit("AWAKE_END_MS", "awake_core.h") / 1000
 stuck, watch, scrub = limit("SHOW_STUCK_MAX", "show_core.h"), (limit("EPD_MAX_MS", "epd.h") + limit("DISPLAY_MAX_MS", "display.h", r"\(EPD_MAX_MS \+ (\d+)\)")) / 1000, limit("SCRUB_MS", "main.c") / 1000
-looks, look = 86400000 // limit("ALARM_MS", "sleep.c"), limit("ALLOW_START_MS", "awake_core.h") / 1000
+# A look is a whole start, by the last watchdog: 0.3 s for the loader and the system, as the simulated board has it (not measured), and 11 ms for our program (there: 1,422 starts and 16 s a day, story "each_minute" in test_promises.c)
+looks, look = 86400000 // limit("ALARM_MS", "sleep.c"), 0.311
 print("\nWhat it costs when something goes wrong and the program does what it is meant to do (times from fw/main/*.h; panel at %d mA; estimates, no limits, except the first line):\n\n| What | Awake | mAh |\n|---|---|---|" % PANEL_MA[-1])
 for what, awake, mah in (
     ("one waking period in which the program does nothing right any more: a watchdog of the chip ends it", "%d s, once" % end, cost(end, 0, end)[-1]),
