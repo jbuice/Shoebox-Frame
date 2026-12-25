@@ -17,7 +17,8 @@
 #define MAGIC 0x47554133u
 enum { AT_SETTINGS = 1, AT_DRAWING = 2, AT_REST = 4 };      // what the program is doing
 // A count belongs to the program that counted: a new version begins at 0, and the crash of a version on trial is not held against the one that comes back.
-// Every version since 1.3 has this block, with this layout and this magic number. So it also says which of them has run last, and that has to stay like this
+// Every version since 1.3 has this block, with this layout and this magic number. So it also says which of them has run last, if it lies at the same place in all of them. That depends on what else is in this
+// memory: if another version has kept it elsewhere, there is here what this one has left itself, maybe long ago. Whoever reads something out of this memory has to get along with that as well
 static RTC_NOINIT_ATTR struct { uint32_t magic, app, count, at, check; } R;
 static uint8_t s_count;
 static version_t s_version;

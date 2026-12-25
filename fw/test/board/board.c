@@ -420,7 +420,10 @@ uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *b, uint32_t n) { return c
 #include BOARD_LOADER                  // a real one: tests/whole_life.sh
 #else
 const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { FW_VERSION, "picpak_family" }; return &d; }
-int esp_app_get_elf_sha256(char *dst, size_t size) { snprintf(dst, size, "%s", "0123456789abcdef"); return (int)strlen(dst); }
+#ifndef BUILD
+#define BUILD "0123456789abcdef"       // no two programs have the same one: where another one follows (test_versions.c) it needs its own
+#endif
+int esp_app_get_elf_sha256(char *dst, size_t size) { snprintf(dst, size, "%s", BUILD); return (int)strlen(dst); }
 static const esp_partition_t *half(int h)
 {
     static const esp_partition_t p[2] = { { .type = ESP_PARTITION_TYPE_APP, .subtype = ESP_PARTITION_SUBTYPE_APP_OTA_0, .address = HALF(0), .size = 0x180000, .erase_size = 4096, .label = "ota_0" },

@@ -8,7 +8,7 @@
 #include "guard_core.h"
 
 uint32_t guard_app(void);     // a number that stands for this program, and for no other version of it
-uint32_t guard_ran_last(void);// ... the one of the program that ran before this start. Before guard_early. What is in the memory that outlives a restart may be older than that (kept_core.h)
+uint32_t guard_ran_last(void);// ... the one of the program that ran before this start, as far as anybody can tell. Before guard_early. What is in the memory that outlives a restart may be older (kept_core.h)
 void guard_early(void);       // right after the start, before anything that could crash or hang: counts it
 // The row of crashes is not over, but this start goes on as a normal one: somebody has pressed the button, then one more crash brings safe mode back. Or its time has come (awake_core.h, "after a row of crashes"):
 // then the count stays as it is, so that after a crash it rests at once
