@@ -186,13 +186,13 @@ export function renew(f, p) {
   const w = inLog(f), put = (l, v) => l.map((x, i) => (i === p ? v : x)), rest = pagesOf(f).flatMap((l, q) => (q !== p && l.at(-1)?.all === w.all ? [q] : [])); let given;
   commit(f, gen => ({ sole: rest.length > 1 ? 0 : rest[0] + 1, given: given = put(w.given, gen), tries: put(w.tries, w.tries[p] + 1) })); erase(f, p); commit(f, () => ({ sole: 0, given, tries: put(w.tries, 0) }), p);
 }
-/** That is the turn of each place that still begins with a record of 1.4, or has only five free pages (four, if only two are there): the fullest first. And of one that has been given up before and not begun anew, if turn(place): it can wait for the next start */
-export function tidy(f, turn = () => false) {
+/** That is the turn of each place that still begins with a record of 1.4, or has only five free pages (four, if only two are there): the fullest first; as long as one place is enough alone, the one that was given up last. And of one that has been given up before and not begun anew, but only at a start: a saving does not wait for that */
+export function tidy(f, start = false) {
   for (;;) {
     const all = pagesOf(f), { tries, given, sole, all: word } = inLog(f), has = all.map(l => l.at(-1)?.all === word), done = all.map((l, p) => has[p] && l[0]?.gen >= given[p]);
     // It is said that one place is enough alone, and two have it; or that one is given up, and it has been begun anew by a trial: this need not be said any more
     if ((sole && has.filter(Boolean).length > 1) || tries.some((n, p) => n && done[p])) { commit(f, () => ({ tries: tries.map((n, p) => (done[p] ? 0 : n)) })); continue; }
-    const full = all.every(l => l.some(Boolean)) ? 9 : 10, [p] = [0, 1, 2].filter(p => all[p][0]?.old || all[p].length > full || (tries[p] && turn(p))).sort((a, b) => all[b].length - all[a].length); if (p === undefined) return; renew(f, p);
+    const full = all.every(l => l.some(Boolean)) ? 9 : 10, [p] = [0, 1, 2].filter(p => all[p][0]?.old || all[p].length > full || (tries[p] && start)).sort((a, b) => (sole && given[b] - given[a]) || all[b].length - all[a].length); if (p === undefined) return; renew(f, p);
   }
 }
 /** After 1.2 and 1.3 only the note has the settings. A trial leaves nothing but a first entry, in the spare place: with more of that origin this version was confirmed before, and its places speak for themselves */
@@ -268,7 +268,7 @@ export function run(flash, mac = MAC) {
   for (let i = 0; i < 5; i++) {
     const p = start(flash); if (!p) return null; const trial = onTrial(f, p), n = trial && noteOf(f, p.slot, mac); goesOn(flash, p, mac); if (p.safe) return p; if (!p.works) { if (ours(p)) continue; return null; } if (!ours(p)) { original(f); return p; }
     if (release(p.version) > 1004) {
-      if (trial) prove(f, n); if (logOf(f)) tidy(f, q => !trial || q !== n.witness); if (trial && logOf(f).photos === 1) { if (!listOf(f)) writeList(f, 1); save(f, p.version); }
+      if (trial) prove(f, n); if (logOf(f)) tidy(f, true); if (trial && logOf(f).photos === 1) { if (!listOf(f)) writeList(f, 1); save(f, p.version); }
     } else if (release(p.version) === 1004 && trial) {
       const now = witnessed(f, n) ? { gen: 1, photos: 2, settings: n.settings } : settingsOf(f); if (now.photos === 1) { if (!listOf(f)) writeList(f, 1); now.photos = 2; now.gen++; }
       for (let i = 0; i < 3; i++) settingsRecord(now.gen, now.photos, now.settings).copy(f, CFG + i * S);

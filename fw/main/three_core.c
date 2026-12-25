@@ -183,8 +183,10 @@ static void look(three_t *t, int p)
             v->lost |= good & bit || (open & bit ? !(known & bit) || ones(s, 4) < 32 : q->sealed);
         }
         else {
+            // The owner has started over between these two, and the numbers began anew. So none of what was said before that can be laid beside those of now: when what, and who, was given up
+            if (q->sealed && v->good && q->from != v->from) { v->given = v->proof = 0; memset(v->since, 0, sizeof v->since); }
             v->good = true;
-            v->from = q->from;
+            if (q->sealed || !v->word) v->from = q->from;                    // the mark of its word: a copy that never got its seal does not make what is from before the owner started over ours again
             if (!i) { v->first = q->gen; v->old = q->old; }
             if ((q->sealed || !i || q->given[p] != q->gen) && q->given[p] > v->given) v->given = q->given[p];
             FOR_ALL(o) if ((q->sealed || q->given[o] != q->gen) && q->given[o] > v->since[o]) v->since[o] = q->given[o];             // (what an entry that was never sealed announces itself did not happen)
@@ -935,7 +937,7 @@ bool three_start_over(three_t *t, const uint8_t content[THREE_LEN])
     if (dumb & (dumb - 1)) return false;          // two have to answer now, or all this would only destroy what may come back
     for (bool more = true; more;) {
         more = !rd32(times);
-        FOR_ALL(p) more |= t->v[p].good && t->v[p].from == origin(&e);
+        FOR_ALL(p) more |= t->v[p].good && (t->v[p].from == origin(&e) || origin(&t->v[p].end) == origin(&e));
         if (more) wr32(times, rd32(times) + 1);
     }
     *t->kept = (three_kept_t){ .least = t->kept->least };
