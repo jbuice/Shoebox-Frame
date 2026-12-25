@@ -94,3 +94,10 @@ damaged hardware, and deliberately hostile users.
 state the realistic trigger for every blocker or high, and downgrade anything that needs a stacked fault.
 **Builder:** stop formal models, mutation testing and million-life campaigns beyond what you already have; keep the
 existing suites green and add ordinary regression tests for realistic cases. Finish the round in hours, not a day.
+
+## AMENDMENT 4 (J.T., 2026-12-25 ~14:30 UTC): "This needs to get done today." Time boxes.
+- Builder: hand off round 5 (report written, suites green) by **17:00 UTC**. Anything not done by then that is not a
+  realistic blocker goes to Known limits or a follow-up list. Later rounds, if any: 2 hours, blockers only.
+- Reviewer: finish and SAVE out/ASTRA_REVIEW.md within **90 minutes**. Save a first full version within 45 minutes,
+  then improve it. Check the prior findings and look for realistic blockers (AMENDMENT 3); do not run long
+  campaigns. GO WITH FIXES is the right verdict when only small, clear fixes remain.
