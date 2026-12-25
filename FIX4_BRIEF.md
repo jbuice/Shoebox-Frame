@@ -101,3 +101,8 @@ existing suites green and add ordinary regression tests for realistic cases. Fin
 - Reviewer: finish and SAVE out/ASTRA_REVIEW.md within **90 minutes**. Save a first full version within 45 minutes,
   then improve it. Check the prior findings and look for realistic blockers (AMENDMENT 3); do not run long
   campaigns. GO WITH FIXES is the right verdict when only small, clear fixes remain.
+
+## AMENDMENT 5 (J.T., 2026-12-25 ~14:40 UTC): smaller code base
+"Let's reduce the lines of code back to 1.2 or 1.3 levels. We don't need all these test harnesses in the code base."
+For the rest of this round: add NO new test harness, simulator, model or campaign; any new test is a short ordinary
+regression test. A separate cleanup round after the GO will slim the repository (CLEANUP_BRIEF, written by Avery).
