@@ -476,7 +476,7 @@ static void contact(int k, bool hub)
 }
 static void bad_contact(int k) { contact(k, false); }
 static void dead_hub(int k) { contact(k, true); }
-// Somebody has played with the button, until the allowance is used up or nearly so. Then he plugs the frame into the computer, and presses the button once
+// Somebody has played with the button, until the allowance is used up or nearly so. Then they plug the frame into the computer, and press the button once
 static void plays(int part)
 {
     static const uint64_t EVERY[] = { 1500000, 3 * SEC, 10 * SEC }; const uint64_t every = EVERY[part % 3]; int k = 0, longest = 0;

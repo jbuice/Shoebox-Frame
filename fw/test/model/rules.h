@@ -210,7 +210,7 @@ static bool may_alone(const judge_t *j, int U, bool unneeded)
 #ifndef WITHOUT_MAY_ALONE
     const int O = j->w.sole - 1;
     if (O == U) return true;                             // it counts alone already: that changes nothing
-    if (remembered(j)) return true;
+    if (remembered(j) && (shows(j, U) || (j->v[U].free == PG && reads(U)))) return true;       // on a place that shows w, or that is proven to be blank: one that only looks blank may still have it
     if (barred(j)) return false;
     if (j->known == 2) return true;
     // The only one that counts is full. Whatever came later would have been sealed there first, and it was not
@@ -424,6 +424,9 @@ static judge_t find_second(judge_t j, int O)
         j = j.v[O].free ? commit(j, next_of(&j), 1, -1, -1, false) : alone_on(j, p, -1, O, false);
         if (next_gen(&j) != before) return j;
     }
+#ifndef WITHOUT_SURE
+    if (dull[O]) return j;                                     // it seems to have blank pages, and took nothing there: it may show an older state of itself. And without it nothing can be taken in now, so an erase would be for nothing
+#endif
     int V = j.w.given[a] > j.w.given[b] ? a : b;               // the one that was given up last comes first: with it this began
     for (int k = 0; k < 2; k++, V = a + b - V) {
         if (j.v[V].silent || dull[V]) continue;

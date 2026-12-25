@@ -21,6 +21,7 @@ All of it lives below the home folder, and nothing needs administrator rights.
 | Node.js 22 | `cd web && npm ci` | the pages: esbuild and esptool-js |
 | Playwright with Chromium | `~/esp/pw` (`PLAYWRIGHT_DIR`) | the browser tests. On a computer without Chromium's system libraries they find unpacked packages in `~/esp/debs` |
 | gcc, Python 3 | | the host tests |
+| Rust 1.100.1, and the crates of `web/heic-wasm` | `~/esp/rustup` (`RUSTUP_HOME`), `~/esp/cargo` (`CARGO_HOME`) | to build `heic.wasm` again, and for the texts of the licences. The one of the face model is looked for in `~/esp/dl/yunet/LICENSE` |
 | Python with pyserial | `~/.local/share/espenv` (`PY`) | the test frame. And `tests/test_port.py` and the part `tools3` of `tests/on_old_code.sh`, which run with the `python3` of the computer: if that one has no pyserial they say NOT RUN |
 
 ESP-IDF gets there as Espressif describes it: the tag v5.5.7 of its repository with all submodules, then in it `IDF_TOOLS_PATH=~/esp/tools ./install.sh esp32c3`. `fw/idf.sh` is its `idf.py` with these two folders.
@@ -149,7 +150,7 @@ tools/catch.sh                                     waits for the frame and holds
 - What they read from the photo area is kept in a folder that only this account can read, and removed at the end, also after a failure. (Not if the test program is killed: then look for `picpak-*` in `/dev/shm` or the folder for temporary files.)
 - `ppflash.mjs ... --cut ADDRESS:PART` resets the simulated chip in the middle of a write, on purpose. A real frame is refused.
 - **An older version on the frame again,** to repeat the update from it: 1.4.0 does not stay on a frame that has had 1.5, nor 1.3.0 on one that has had 1.4 or 1.5 (`RESTORE.md`, "An older version of our software"). So first the original software (`ppflash.mjs restore-stock COPY.bin --stay`), then the *old* tools install the old version:
-  `git archive 0b73c45` (1.4.0) or `v1.3.0` into a folder of its own, a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Done like this on the test frame between the rehearsals of version 1.4.0. It writes the whole memory, so it is nothing for a frame that is to be spared.)
+  `git archive 0b73c45` (1.4.0) or `v1.3.0` into a folder of its own, a copy of `test-frame.local` (for 1.4.0), a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Done like this on the test frame between the rehearsals of version 1.4.0. It writes the whole memory, so it is nothing for a frame that is to be spared.)
 - `fw/build-bench/` and `fw/build-bad/` are only for tests, and not for a real frame any more. A bench program says `bench: true` in INFO, and the pages show that.
 
 **Measured, not tested:** what the design depends on and no data sheet says clearly enough was measured on this frame, once, with the programs in `tests/measure/`: `panel_in_loader.mjs` (the panel while the chip is in its loader), `loader_watchdog.mjs` (the
@@ -202,9 +203,9 @@ Our program runs under the **original** loader and partition table, which are ne
 | `main.c` | the loop: button, computer, timer; what happens next, and when to sleep | 8 | the simulated board |
 | `store_core.c`, `store.c` | photos: slots, the list with its generations, rounds, what is on the screen. The top of `store_core.h` explains states and order | 5, 6 | `test_store.c`, `test_store3.c`, `test_faults.c`, `test_invariants.c` (random lives, with an observer who knows only the rules), `test_store_review3.c`, `test_store_review4.c` |
 | `show_core.c` | what to draw next, and what became of it | 6 | `test_round.c`, `test_invariants.c` |
-| `three_core.c`, `settings.c` | the settings: a log in three places. Nothing is said before it is certain that every later start finds the same | 3 | `test_settings.c`, `test_lives.c` (random lives of the log), `test_model.c` (the program beside the model of its rules), `test_ones.c` (counting by words), `test_trouble.c` (one place, or two, in trouble), `test_review5.c`, `test_back.c` |
+| `three_core.c`, `settings.c` | the settings: a log in three places. Nothing is said before it is certain that every later start finds the same | 3 | `test_settings.c`, `test_lives.c` (random lives of the log), `test_model.c` (the program beside the model of its rules), `test_ones.c` (counting by words), `test_trouble.c` (one place, or two, in trouble), `test_review5.c`, `test_back.c`, `test_from14.c` (the real old versions before a trial, after it, and there and back) |
 | `note.c` | reads the installer's note | 4 | `test_settings.c` |
-| `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7, 8 | `test_settings.c`, `test_review4.c`, `test_back.c`, `test_rules.c`, the simulated board (`test_wake.c`) |
+| `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7, 8 | `test_settings.c`, `test_review4.c`, `test_back.c`, `test_from14.c`, `test_rules.c`, the simulated board (`test_wake.c`) |
 | `awake_core.h`, `power_core.h` | how long it stays awake, and when it comes back; battery limits, waiting for a computer, a button that is stuck | 8 | `test_awake.c`, `test_rules.c` |
 | `schedule_core.h`, `clock_core.h` | when the picture changes; the clock in deep sleep | | `test_schedule.c`, `test_clock.c` |
 | `sleep.c` | deep sleep, its two ways to wake up, the account of the time asleep, the watchdog, the last resort | 8 | the simulated board (`test_wake.c`), the test frame |
@@ -248,8 +249,8 @@ to be relaxed then. Such a transport needs authentication, which USB does not.
 
 ## The pages
 One file each, no requests: the Content-Security-Policy allows only the page's own script (by hash) and forbids all connections. Text from photos or from the frame is only ever inserted as text. What a page claims about a frame comes from the frame's last answer.
-**What stays in the browser** (`localStorage`, names that begin with `picpak.`), only from the photo page: the addresses and names of the last 50 frames and which side of each is up; which of them were left in their loader; and for every upload whose end nobody has heard
-the address, the checksum, the time, the side and the number of the upload (`tickets.js`), until that frame has answered. No picture and no title. It is there until somebody clears the data of the page. The installer page keeps nothing.
+**What stays in the browser** (`localStorage`, names that begin with `picpak.`). From the photo page: the addresses and names of the last 50 frames and which side of each is up; which of them were left in their loader; and for every upload whose end nobody has heard
+the address, the checksum, the time, the side and the number of the upload (`tickets.js`), until that frame has answered. No picture and no title. It is there until somebody clears the data of the page. From the installer page: how many files it has named for which copy; that name has the address of the frame in it.
 
 | `web/src/` | |
 |---|---|

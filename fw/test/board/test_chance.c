@@ -2,14 +2,14 @@
 // Random lives of a frame. For two weeks somebody sends, deletes and sorts photos, changes the settings, wants to see this photo or the one before, and presses the button. Meanwhile everything goes wrong
 // that the simulated board has to offer, mostly at the worst moments: just after a start, around the end of a picture change, while the frame answers a request. Then comes a quiet time.
 //
-// The judge does not know how the firmware decides anything. He knows what the owner was promised (docs/DESIGN.md, section 1), and he sees what the owner sees: the panel, the answers over USB, the time.
+// The judge does not know how the firmware decides anything. It knows what the owner was promised (docs/DESIGN.md, section 1), and it sees what the owner sees: the panel, the answers over USB, the time.
 //   - No photo comes again by itself before all others have been on the panel. That one of them cannot be read is no excuse.
 //   - A photo on the panel is the one that was sent, bit by bit, and nobody had deleted it. A page has a reason. After a new order the photos come in that order.
 //   - What was answered is true and stays true: which photos there are, their order, the settings. "Not confirmed" means one of two, and from the next answer on it is that one.
 //   - On battery every waking period ends: 240 seconds after the last press or the last computer, 600 after the start, and then only the picture that is being drawn is finished. After 725 whatever happens.
 //     Much sooner if nobody has pressed the button. And in any 24 hours there is a limit for the time in which the processor runs, and one of its own for light sleep (a_day).
 //   - In the quiet time everything works again, first of all the changes that come by themselves, without anybody's help. Nothing is left of a deleted photo, neither on the screen nor in the flash.
-// Where he cannot know what the frame knows (the power fails in the moment in which a picture is complete) he follows both ways, until one of them is impossible. The same where the frame cannot know what the
+// Where it cannot know what the frame knows (the power fails in the moment in which a picture is complete) it follows both ways, until one of them is impossible. The same where the frame cannot know what the
 // panel shows: a panel that was dead for a moment, has not heard the picture or the command to draw it, and then is ready like one that was only slow (docs/DESIGN.md, section 10).
 // usage: chance [-v] [-early] [-only KINDS] FROM TO|NAME|famous       the lives with these numbers, or one that has a name, or all of those (see FAMOUS). KINDS: the letters of what may go wrong (see trouble),
 //   "-" = nothing
@@ -501,7 +501,7 @@ static void all_is_well(void)
     RULE(said("\"store\":\"ok\"") && said("\"settings_ok\":true") && said("\"safe_mode\":false") && said("\"lost\":false"), "nothing goes wrong any more, but not all is well: %.*s", answer_len, answer);
     // The panel did not end three drawings in a row, for instance because the last watchdog came each time. From then on the frame draws once a day at most, or when it is asked to, and the page says that, and that a deleted
     // photo may still be on the screen (web/src/health.js). Mostly one of the presses in the quiet time has done it already, but none of them counts if the frame has been awake for too long before. So as soon
-    // as there are photos somebody clicks what the page tells him to, and from then on everything has to be as always
+    // as there are photos somebody clicks what the page tells them to, and from then on everything has to be as always
     const bool asks = !W->step && number("stuck") >= 3;
     int n = look_at_list(id, no); RULE(n >= 0, "no list, although nothing goes wrong any more");
     if (!asks) nothing_deleted_to_see();
