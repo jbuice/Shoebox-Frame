@@ -63,7 +63,7 @@ At every press the light flashes once, very briefly. That only means that the fr
 | **three more** | the battery is nearly empty: charge the frame |
 | **two more** | the frame cannot read the photo that comes next, and says so on its screen. See [below](#when-the-frame-cannot-read-a-photo) |
 | **one more** | there is no other photo to show |
-| **nothing more** | the button was pressed very often, about half an hour of drawing: to save the battery the frame then rests for some minutes |
+| **nothing more** | the button was pressed very often, about half an hour of drawing: to save the battery the frame then rests for some minutes. If it is the same an hour later, connect the frame: the photo page says what is wrong |
 
 If it flashes **five times** at once instead, something went wrong several times in a row, and the frame was resting because of that. With this press it tries to start as always. Give it a minute, then see [below](#when-something-does-not-work).
 
@@ -74,7 +74,7 @@ table. If something presses on the button all the time (in a bag, for example), 
 "Mix the photos (random order)" each round has a new order. New photos are shown in the running round. If you change the order yourself, a new round begins with the first photo of
 your order (or with the second, if the first one is on the screen already). That is so with mixed photos, too; the round after it is mixed again.
 
-You see a photo again early only if you ask for it (long press, "Show now"), or if the frame lost its power in the very moment in which a photo was finished.
+You see a photo again early only if you ask for it (long press, "Show now"), or if the frame lost its power, or its software stopped, just when a photo was finished.
 
 ### What else can be on the screen
 - *Hello! No photos here yet.* There is no photo on the frame. Below that it says how to put some on it.
@@ -175,5 +175,5 @@ work on your frame, the frame goes back to the previous one by itself, and the p
 | "Nothing was changed" | The page was in doubt, says why, and has not touched the software of the frame. Let the frame start, wait a minute and try once more. |
 | "The update was not finished" | The frame still works: with the version it had, or with the new one if only the very last step was missing. Plug it in, press its button once and click "Connect frame". The page says which one it has. If it is the old one, update again. |
 | "The update could not begin in time" | Nothing was changed. For an update the frame has to hold still, and it does that only for a short time. So wait until its picture stands still, click "Update now" again, and leave the page in front of all other tabs and windows until the update is done. Does the page also complain about the screen of the frame, or about a photo? Then do first what it says there. |
-| "The new version did not work on the frame …, so it went back to the one it had before" | Was the frame unplugged too early? Then try the update once more. If it goes back again, leave it with the version that it has. From version 1.5 on a new version only stays if it can use all three places where the frame keeps its settings. If the page says that not all of them are in order, try the update again another day. |
+| "The new version did not work on the frame …, so it went back to the one it had before" | Was the frame unplugged too early? Then try the update once more. If it goes back again, leave it with the version that it has. From version 1.5 on a new version usually only stays if all three places where the frame keeps its settings are in order. If the page says that not all of them are in order, try the update again another day. |
 | "… has not been seen again yet …", or "The frame has a new version of Shoebox and has not finished checking it" | It is not certain yet that the new version works. Leave the frame plugged in, press its button once and click "Connect frame". The page says how it ended as soon as the frame knows. If you have closed the page meanwhile, "Software" shows which version runs. |

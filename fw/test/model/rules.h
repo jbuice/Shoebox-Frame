@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The rules of the settings log (docs/DESIGN.md, section 3), and nothing else: no bytes, no checksums, no ESP-IDF. fw/main/three_core.c does the same with real ones. model.c has the flash memory, the
 // trouble and the power cuts around it. WITHOUT_...: one rule is left out, to show that it is needed (run.sh).
-typedef struct { int known; ent_t w; view_t v[3]; } judge_t;         // known: 0 nobody knows the settings, 1 w is in force but not settled, 2 it is settled
+typedef struct { int known; bool recalled; ent_t w; view_t v[3]; } judge_t;         // known: 0 nobody knows the settings, 1 w is in force but not settled, 2 it is settled. recalled: 1, but only the memory says so, and not the pages
 static bool same(const ent_t *a, const ent_t *b) { return !memcmp(a, b, sizeof *a); }
 static bool is_clean(const judge_t *j, int p) { return j->v[p].clean && same(&j->v[p].w, &j->w); }
 static bool shows(const judge_t *j, int p) { return j->v[p].word && same(&j->v[p].w, &j->w); }
@@ -13,24 +13,15 @@ static bool shows(const judge_t *j, int p) { return j->v[p].word && same(&j->v[p
 #define LATER_COUNTS(l) ((l).c != w.c)
 #endif
 static uint32_t least, tried;                           // in memory that outlives sleep and crashes: the generation that was settled last, and the highest one that has been tried. 0 = the frame has just got its power
-static void weigh(judge_t *j)
+// What the pages alone say about w, the word of one place: 0 nobody knows whether it is in force, 1 it is, but not settled, 2 it is settled
+static int state_of(const judge_t *j, const ent_t *W, const bool *live, const uint32_t *since)
 {
-    j->known = 0;
-    uint32_t since[3] = { 0 };                          // what has been given up stays given up: a word from before that does not count
-#ifndef WITHOUT_GIVEN_UP
-    for (int p = 0; p < 3; p++) for (int q = 0; q < 3; q++) if (j->v[p].since[q] > since[q]) since[q] = j->v[p].since[q];
-#endif
-    bool live[3]; int hi = -1;
-    for (int p = 0; p < 3; p++) live[p] = j->v[p].word && j->v[p].w.gen >= since[p];
-    for (int p = 0; p < 3; p++) if (live[p] && (hi < 0 || j->v[p].w.gen > j->v[hi].w.gen)) hi = p;
-    if (hi < 0) return;
-    const ent_t w = j->v[hi].w;
+    const ent_t w = *W;
     int clean = 0, newer = 0;
     bool sole_clean = false, sole_shows = false, may[3], alone[3] = { false }, gone = false;          // gone: something newer than w was sealed, and it is not there any more
     for (int p = 0; p < 3; p++) {
         const view_t *v = &j->v[p];
         const bool it = live[p] && same(&v->w, &w);
-        if (live[p] && v->w.gen == w.gen && !it) return;                          // two different ones of the same generation
 #ifndef WITHOUT_PROOF
         gone |= v->proof > w.gen;                                                 // something newer was sealed here, though the place does not count any more
 #endif
@@ -44,21 +35,50 @@ static void weigh(judge_t *j)
         newer += may[p] = v->silent || v->lost || (v->word && !live[p] && since[p] > w.gen) || (!v->word && !dated);
         for (int i = 0; i < v->nlater; i++) if (v->later[i].gen > w.gen && v->later[i].sole && LATER_COUNTS(v->later[i])) alone[v->later[i].sole - 1] = true;       // ... and that place alone may have been enough for it. (With the same content that makes no difference)
     }
-    j->w = w;
     const int O = w.sole - 1;
-    if (gone) ;
-    else if (clean >= 2 || sole_clean) j->known = 2;
-    else if (O >= 0 && sole_shows && !j->v[O].lost && j->v[O].free) j->known = 1;            // nothing can have been settled since without this place
-    else if ((O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2])) j->known = 1;
+    if (gone) return 0;
+    if (clean >= 2 || sole_clean) return 2;
+    if (O >= 0 && sole_shows && !j->v[O].lost && j->v[O].free) return 1;         // nothing can have been settled since without this place
+    return (O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2]);
+}
+static void weigh(judge_t *j)
+{
+    j->known = 0; j->recalled = false;
+    uint32_t since[3] = { 0 };                          // what has been given up stays given up: a word from before that does not count
+#ifndef WITHOUT_GIVEN_UP
+    for (int p = 0; p < 3; p++) for (int q = 0; q < 3; q++) if (j->v[p].since[q] > since[q]) since[q] = j->v[p].since[q];
+#endif
+    bool live[3]; int hi = -1;
+    for (int p = 0; p < 3; p++) live[p] = j->v[p].word && j->v[p].w.gen >= since[p];
+    for (int p = 0; p < 3; p++) if (live[p] && (hi < 0 || j->v[p].w.gen > j->v[hi].w.gen)) hi = p;
+    if (hi < 0) return;
+    // Two of the highest generation that say different things: nobody knows. But the same generation can have been given twice, after a failure of the supply. If the content is the same that is no riddle: the one that is
+    // settled counts, else one that is in force, else the first one
+    const ent_t first = j->v[hi].w;
+    int best = -1;
+    for (int p = hi; p < 3; p++) if (live[p] && j->v[p].w.gen == first.gen) {
+#ifndef WITHOUT_SAME_WORD
+        if (j->v[p].w.c != first.c) return;
+#else
+        if (!same(&j->v[p].w, &first)) return;
+#endif
+    }
+    for (int p = hi; p < 3; p++) if (live[p] && j->v[p].w.gen == first.gen) {
+        const int k = state_of(j, &j->v[p].w, live, since);
+        if (k > best) { best = k; j->w = j->v[p].w; }
+    }
+    j->known = best;
 #ifndef WITHOUT_LAST
     // The pages alone do not say whether something newer has been told. But the frame remembers what it has told last, and w is not older than that. So nothing newer has ever been told, and w may go on
-    if (!j->known && least && w.gen >= least) j->known = 1;
+    if (!j->known && least && j->w.gen >= least) { j->known = 1; j->recalled = true; }
 #endif
+    int clean = 0;
+    for (int p = 0; p < 3; p++) clean += live[p] && is_clean(j, p);
 #ifdef WITHOUT_ALL_THREE
     clean += clean == 2;
 #endif
 #ifndef WITHOUT_LEAST
-    if (clean < 3 && w.gen < least) j->known = 0;                                // something older than what has been told already: the later one is only not to be seen just now. All three together: somebody has put back an older copy
+    if (clean < 3 && j->w.gen < least) j->known = 0;                             // something older than what has been told already: the later one is only not to be seen just now. All three together: somebody has put back an older copy
 #endif
 }
 static judge_t judge(void)
@@ -69,18 +89,23 @@ static judge_t judge(void)
     if (j.known == 2) least = j.w.gen;
     return j;
 }
-static bool needed(const judge_t *j, int V)             // would the answer be another one if this place showed nothing?
+// Would the answer be another one if this place showed nothing? What only the memory knows is no answer then: a failure of the supply clears that, and it can come in the middle of the erase
+static bool needed(const judge_t *j, int V)
 {
     judge_t k = *j;
     k.v[V] = (view_t){ .bad = 1, .lost = true, .next = PG };
     weigh(&k);
-    return !(k.known && same(&k.w, &j->w));
+#ifdef WITHOUT_PAGES_ALONE
+    k.recalled = false;
+#endif
+    return !(k.known && !k.recalled && same(&k.w, &j->w));
 }
 
 // ---- what a place may be used for ----
 static bool dull[3];                                    // it did not take an entry, or let itself be erased, since this work began: it is not asked again
 static bool told[3];                                    // this work has just announced that the place is given up
 static bool no_other_way;                               // see `save`
+static bool making_room;                                // see `settle`: this erase takes one that seems to be needed, and everybody knows it. (Only for the check of all erases in model.c and walk.c)
 static int seen_bad[3], tired[3];                       // in memory that outlives sleep and crashes: so many starts in a row without anything good; erases that could not be written down anywhere
 static int rest[3], pause_[3];                          // in the same memory: so many starts until a place that has failed four times in a row is tried once more; and how long this pause is, longer each time
 static void longer(int p) { pause_[p] = !pause_[p] ? 8 : pause_[p] < 1024 ? 2 * pause_[p] : 1024; rest[p] = pause_[p]; }
@@ -105,7 +130,14 @@ static bool answers(int p, bool count, int many)
     return false;
 }
 // Can it be erased while the entry in force is not settled? It takes no entry, nobody needs it, and it is no riddle. As long as nobody is told the settings it is worth more tries than otherwise
-static bool can_go(const judge_t *j, int p, bool count) { return !j->v[p].silent && !dull[p] && (!j->v[p].free || !whole(j, p)) && !needed(j, p) && (j->v[p].good || j->v[p].spoilt || open_(j, p) || answers(p, count, STARTS_SOME)); }
+static bool can_go(const judge_t *j, int p, bool count)
+{
+    if (j->v[p].silent || dull[p] || (j->v[p].free && whole(j, p))) return false;
+#ifndef WITHOUT_NOTHING_THERE
+    if (j->recalled) return !j->v[p].good && reads(p);  // the pages alone do not know the settings, so any place may be needed. But not one that shows nothing good and gives back its text: there is nothing in it
+#endif
+    return !needed(j, p) && (j->v[p].good || j->v[p].spoilt || open_(j, p) || answers(p, count, STARTS_SOME));
+}
 
 // ---- the only way to change anything ----
 static uint32_t next_gen(const judge_t *j)
@@ -156,6 +188,17 @@ static judge_t commit(judge_t j, ent_t e, int need, int fresh, int give, bool al
     }
     return judge();
 }
+// The memory vouches for it, whatever the pages say: nothing later has ever been told. So it may be written down, on one place alone if there is no other way: its number will be above everything that has been tried, and
+// what comes to light one day is older than that. This comes before any erase: what only the memory knows has to stand on the pages first
+static bool remembered(const judge_t *j)
+{
+#if !defined WITHOUT_WRITTEN_DOWN && !defined WITHOUT_LAST
+    return least && j->w.gen >= least;
+#else
+    (void)j;
+    return false;
+#endif
+}
 static bool barred(const judge_t *j)                    // something later with another content has been prepared somewhere
 {
     for (int p = 0; p < 3; p++) for (int i = 0; i < j->v[p].nlater; i++) if (j->v[p].later[i].gen > j->w.gen && j->v[p].later[i].c != j->w.c) return true;
@@ -167,6 +210,7 @@ static bool may_alone(const judge_t *j, int U, bool unneeded)
 #ifndef WITHOUT_MAY_ALONE
     const int O = j->w.sole - 1;
     if (O == U) return true;                             // it counts alone already: that changes nothing
+    if (remembered(j)) return true;
     if (barred(j)) return false;
     if (j->known == 2) return true;
     // The only one that counts is full. Whatever came later would have been sealed there first, and it was not
@@ -341,7 +385,7 @@ static judge_t settle(judge_t j, bool start)
     for (int U = 0; U < 3 && j.known == 1; U++) if (!j.v[U].silent && !dull[U] && j.v[U].free && (whole(&j, U) || j.v[U].free == PG)) {        // no second one takes it
         int G = -1;
         for (int p = 0; p < 3; p++) if (p != U && shows(&j, p)) G = p;
-        if (G >= 0) j = alone_on(j, U, j.v[U].free == PG ? U : -1, G, false);
+        if (G >= 0 || remembered(&j)) j = alone_on(j, U, j.v[U].free == PG ? U : -1, G, false);
     }
     if (j.known != 1 || next_gen(&j) != before) return j;
     int V = -1;                                                  // no room, or no second place: one that is not needed is erased. But one that shows nothing good, and that nobody has given up, may only read badly: hands off then
@@ -362,7 +406,9 @@ static judge_t settle(judge_t j, bool start)
     }
     if (shown && V >= 0) {
         if (rest[V] > 8) rest[V] = 8;
-        return unsaid(j, V, -1, false);
+        making_room = true;
+        j = unsaid(j, V, -1, false);
+        making_room = false;
     }
 #endif
     return j;
@@ -407,8 +453,8 @@ static judge_t put_once(bool start, judge_t j)
     if (j.known == 1) return settle(j, start);
     if (j.known != 2) return j;
 #ifndef WITHOUT_STALE
-    // "Only I count" proves itself. Where that is the last word of a place, and something later is in force elsewhere, it is written over before anything else is saved
-    for (int p = 0; p < 3; p++) if (j.v[p].word && j.v[p].w.sole == p + 1 && j.v[p].w.gen < j.w.gen && !dull[p]) { if (!zeros(p)) dull[p] = true; return judge(); }
+    // "Only I count" proves itself. Where that is the last word of a place, and another entry is in force (a later one, or one with the same number), it is written over before anything else is saved
+    for (int p = 0; p < 3; p++) if (j.v[p].word && j.v[p].w.sole == p + 1 && !shows(&j, p) && !dull[p]) { if (!zeros(p)) dull[p] = true; return judge(); }
 #endif
     if (j.w.sole) return find_second(j, j.w.sole - 1);
     int fullest = -1, odd = -1, begun = -1, n = 0;
@@ -452,7 +498,7 @@ static judge_t put_once(bool start, judge_t j)
 }
 static judge_t put_right(bool start)                     // at the start, and before and after every saving
 {
-    memset(dull, 0, sizeof dull); memset(told, 0, sizeof told);
+    memset(dull, 0, sizeof dull); memset(told, 0, sizeof told); making_room = false;
 #ifdef WITHOUT_TRIED
     if (start) tried = 0;
 #endif

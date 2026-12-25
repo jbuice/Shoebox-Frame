@@ -118,13 +118,14 @@ with the release program (37 of them, from before the first test, are estimated)
 
 ## How it goes on
 
-For each version the test frame gets one short check, once: `owner.py save`, the update through `install_device.mjs`, `owner.py save`, `device.py page`, `device.py rotation`, `owner.py save`. Saving only reads. That costs, with two changes of the picture:
+For each version the test frame gets one short check, once: `owner.py save`, the update through `install_device.mjs`, `owner.py save`, `device.py page`, `device.py rotation`, `owner.py save`. Saving only reads. From 1.4.0 to 1.5.0 that costs, with two changes of the picture:
 
-| Settings | List | Places | Start records | Halves | Drawings |
-|---|---|---|---|---|---|
-| 9 (3) | 38 (4) | 24 (1) | 3 (3) | 71 (2) | 3 |
+| Settings | List | Places | Start records | Halves | Drawings | From |
+|---|---|---|---|---|---|---|
+| 5 (3) | 38 (4) | 24 (1) | 3 (3) | 76 (2) | 3 | M |
 
-145 sectors in all, and not more than 4 times the same one: 0.004 % of 100,000. If `rotation` sends photos of its own, each of them costs 4 more in the list and 8 in the places.
+146 sectors in all, and not more than 4 times the same one: 0.004 % of 100,000. Measured with `tests/erases.py update page rotation unplugged`; what the page writes, with the installer on the simulated chip and a program of 299,728 bytes. The five of the settings are the proof that the new version can save, and the change to its format. After that a saving
+does not erase three sectors any more, as with 1.4.0, but about three in five savings. If `rotation` sends photos of its own, each of them costs 4 more in the list and 8 in the places.
 
 Whoever runs something on the test frame adds a row here, with the time and what ran, and adds it to the sums. What a part costs: `tests/erases.py PART`, on the simulated board. Whether the row is right: read `records` and `settings_gen` (INFO) before and after.
 At the end of this count they were 2,015,731 and 102. As long as the frame is plugged in it goes on changing its picture every hour, by the owner's own setting. That is its normal work and not counted here: four sectors of the list and one drawing each time.

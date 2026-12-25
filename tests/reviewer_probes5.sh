@@ -7,7 +7,7 @@
 # belong to it. Here they have to come to their end without showing it. Where an interface has changed, change() does so in the copy; every one of its lines says why (tests/old/probes.sh).
 # Everything else is a failure: another exit code than expected, and a file of the reviewer's that nobody has put into this table.
 # A life is made of chance and of what the frame answers. So the same number is the same life only as long as both versions do the same. What a life has shown is therefore in a small program or a test of its own, too.
-# Each life runs three times: on 1.4.0 with the judge of that time; on 1.4.0 with the judge of today, who has to say the same, so nobody has made him kinder; and on this version.
+# Each life runs three times: on 1.4.0 with the judge of that time; on 1.4.0 with the judge of today, which has to find fault with the same, so nobody has made it kinder; and on this version.
 TABLE='
 saving    | saving.c                                                 | one sector stops answering in the middle of a saving: "not saved", and after the next start the new settings are there (F1)
 quorum    | quorum.c                                                 | on trial with one sector missing, and not one can be erased: the version keeps itself, and then takes no settings (F4)
@@ -44,7 +44,8 @@ script() { (cd "$T/$1" && timeout 400 node "$2"); }
 saving() {
   change saving.c 's/^static void test\(/static long all;\n&/; s/const long total=calls;/& if(!at)all=total;/; s/for\(int a=0;a<=120;a\+\+\)test\(a\);/for(long a=0;a<=all+1;a++)test(a);printf("tried at each of %ld accesses\\n",all);/' \
     "saving.c: a saving reads everything twice now, and has far more than 120 accesses. It is tried at each of them, and the program says that it has come to its end"
-  pair core saving.c; shows 'sector0 offline from call 2[6-9]; .* save=0 known=1 says=7200 gen=4; clean restart known=1 says=0 gen=5' '^tried at each of [0-9]{3,} accesses$'
+  pair core saving.c; shows '^sector0 offline from call [1-9][0-9]*; .* save=0 known=1 says=7200 .*; clean restart known=1 says=0 ' '^tried at each of [0-9]{3,} accesses$'
+  demand '^sector0 offline from call [1-9]' 0 "a saving that was refused does not come into force at the next start, at whichever of these accesses the sector goes"
 }
 quorum() {
   pair core quorum.c; shows '^absent=0 all_erases_fail=1 .* kept=1 .* saves=0/5
@@ -122,8 +123,8 @@ lived() {
   one() { (set -o pipefail; limited timeout 600 "$T/$1" $n $n 2>&1 | grep -aE "$said"); }
   job into "$T/then/$name" one then/chance; job into "$T/now/$name" one now/chance; job into "$T/now/judge" one now/chance-then; jobs_done
 }
-judge() { grep -aqE -- "$1" "$T/now/judge.log" && [ "$(cat "$T/now/judge.rc")" = 1 ] && echo "   the judge of today says the same about 1.4.0" || { echo "-> FAILED: the judge of today does not find that in 1.4.0 any more:"; sed 's/^/   /' "$T/now/judge.log" | cut -c1-250; bad=1; }; }
-life() { lived; shows "$1" "^chance: 0 failures in 1 lives of a frame$" 1; judge "$1"; }      # what it says on 1.4.0
+judge() { grep -aqE -- "$1" "$T/now/judge.log" && [ "$(cat "$T/now/judge.rc")" = 1 ] && echo "   the judge of today says about 1.4.0: $(grep -aoEm1 -- "$1" "$T/now/judge.log" | cut -c1-200)" || { echo "-> FAILED: the judge of today does not find that in 1.4.0 any more:"; sed 's/^/   /' "$T/now/judge.log" | cut -c1-250; bad=1; }; }
+life() { lived; shows "$1" "^chance: 0 failures in 1 lives of a frame$" 1; judge "${2:-$1}"; }      # what it says on 1.4.0, and what the judge of today says about that, if it has other words for it
 life-600() { life 'REASON every 7200 s another picture, but in 21600 s in which nobody was there and nothing went wrong only 0 came'; }
 life-666() { life 'REASON nothing goes wrong any more, but not all is well: .*"settings_ok":false,"settings_gen":0'; }
 life-1038() {
@@ -135,7 +136,8 @@ life-1038() {
 }
 life-1311() { life 'REASON the frame names other settings than the ones that were confirmed: interval 0 shuffle 1 mark 0'; }
 life-1334() { life 'REASON it takes no settings, although nothing goes wrong any more: 6'; }
-life-20229() { life 'REASON awake on battery for 9051 s in a day'; }
+# Since then light sleep has a limit of its own (a_day in test_chance.c). So the judge of today ends this life earlier, on the first day with more light sleep than its pictures need
+life-20229() { life 'REASON awake on battery for 9051 s in a day' 'REASON in light sleep for [0-9]+ s in a day, and the panel has drawn [0-9]+ times'; }
 
 asked_for "$@"
 PROBES4=$(cd "${PROBES4:-review_fix4/out}" 2> /dev/null && pwd) && [ -f "$PROBES4/saving.c" ] || { echo "The reviewer's programs are not here (PROBES4=FOLDER says where they are). NOT RUN"; exit 2; }

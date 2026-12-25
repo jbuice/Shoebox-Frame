@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Random lives of a frame with faults, watched from outside. test_observer.c says what a life is, what has to hold, and what the judge allows.
 #
-#   observer.sh                                     a round of all of them, about two minutes
+#   observer.sh                                     a round of all of them: 460 lives, some minutes
 #   observer.sh lives [FROM TO [LETTERS]]           this version
 #   observer.sh moves 14|13|12 [FROM TO [LETTERS]]  lives that begin in 1.4.0, 1.3.0 or 1.2.0 and are updated to this version (which can go back again)
 #   observer.sh old [FROM TO [LETTERS]]             1.3.0 with the same faults. Passes if the observer finds something in one life of three at least
@@ -52,11 +52,11 @@ move() {
 # sum LOG LIVES [LETTERS]: what all these lives come to. Each of them has to say how it ended, one in three at least has to count, and there have to be photos, rounds and updates among them, unless somebody wants only some kinds of
 # them. Otherwise nothing has been looked at, and that is no "passed"
 sum() {
-  awk -v want="$2" -v some="$3" '/photos sent/ { n++; sent += $2; lists += $9; read += $12; miss += $17; pics += $20; rounds += $23; up += $25; kept += substr($27, 2); back += $29; starts += $32; force += $34
+  awk -v want="$2" -v some="$3" -v tally="$T/tally" '/photos sent/ { n++; sent += $2; lists += $9; read += $12; miss += $17; pics += $20; rounds += $23; up += $25; kept += substr($27, 2); back += $29; starts += $32; force += $34
                        match($0, /longest [0-9]+/); a = substr($0, RSTART + 8, RLENGTH - 8) + 0; if (a > most) most = a; if (/something was lost/) lost++ }
        /not counted: seed/ { no++ }
        /FAILED: seed/ { bad++ }
-       END { printf "%d lives, %d broke a promise", n + bad, bad; if (no) printf " (%d more not counted: the old version failed before the update)", no
+       END { print FILENAME, n + bad >> tally; printf "%d lives, %d broke a promise", n + bad, bad; if (no) printf " (%d more not counted: the old version failed before the update)", no
              printf ".\n   %s: %d photos sent, %d lists and %d photos asked for and right, %d answers missing, ", bad ? "In the others" : "Together", sent, lists, read, miss
              printf "%d pictures in %d complete rounds, %d updates (%d kept, %d back),\n   ", pics, rounds, up, kept, back
              printf "%d starts, %d of them ended by force, awake %d s at most, something lost and said so in %d lives\n", starts, force, most, lost
@@ -91,6 +91,7 @@ moves) moves "${2:-13}" "${3:-1}" "${4:-60}" "$5" ;;
 old) old "${2:-1}" "${3:-60}" "$4" ;;
 one) if [ -n "$4" ]; then program "$4" && program now && move "$4" "$3" -v "$2" "$2"; else program now && "$T/now" -v ${3:+-class "$3"} "$2"; fi ;;
 "") rc=0; lives 1 240 || rc=1; for x in "moves 14 1 60" "moves 13 1 60" "moves 12 61 100" "old 1 60"; do ( $x ); r=$?; [ $r = 0 ] || [ $rc = 1 ] || rc=$r; done
+    [ $rc != 0 ] || awk '$1 ~ /moves$/ { m += $2 } $1 !~ /old$/ { a += $2 } END { printf "%d lives, %d of them begun with an older version: no promise broken\n", a, m }' "$T/tally"
     [ $rc = 0 ] && echo "OBSERVER: ALL PASSED" || echo "OBSERVER: NOT ALL PASSED"; exit $rc ;;
 *) sed -n '3,12s/^# \{0,1\}//p' observer.sh; exit 1 ;;
 esac

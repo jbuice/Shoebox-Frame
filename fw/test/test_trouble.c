@@ -9,6 +9,9 @@
 #include "formats.h"
 #include "../main/guard.h"
 #include "../main/settings.h"
+#ifndef V14
+#include "watch.h"
+#endif
 
 static __attribute__((noreturn, format(printf, 1, 2))) void reason(const char *f, ...) { va_list a; printf("REASON "); va_start(a, f); vprintf(f, a); va_end(a); puts(""); exit(1); }
 static const settings_t MINE = { .interval_s = 7200, .shuffle = 1, .battery_mark = 0, .name = "Grandma", .daily_min = 555, .local = { .offset_min = 60 } },
@@ -288,6 +291,9 @@ int main(int argc, char **argv)
         { "cut_off", cut_off },
 #endif
     };
+#ifndef V14
+    observer = watched; atexit(looked_at);
+#endif
     for (size_t i = 0; argc == 2 && i < sizeof PART / sizeof *PART; i++) if (!strcmp(argv[1], PART[i].name)) { PART[i].run(); return 0; }
     puts("no such part");
     return 2;

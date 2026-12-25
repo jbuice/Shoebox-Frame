@@ -56,6 +56,10 @@ spoilt list-number-not-told commands.c "test_promises emptied" "the photos of be
   'if (!e) store_keep_number(true);' ''
 spoilt list-number-not-made-good main.c "test_promises told_once" "do not know from which number on the list counts" \
   '            store_keep_number(false);' ''
+spoilt number-beside-trouble settings.c "test_promises taken_along" "saved the number by itself, and one place is in trouble" \
+  'if (!asked && (tried || !due(s_late, 0) || settings_places() < 3)) return false;' 'if (!asked && (tried || !due(s_late, 0))) return false;'
+spoilt number-not-taken-along settings.c "test_promises taken_along" "still do not know from which number on the list counts" \
+  'if (r->list_from < s_list) r->list_from = s_list;' '(void)r;'
 spoilt erase-not-fed store.c "test_promises slow_list" "the watchdog has ended the start in the middle of it" \
   '    esp_task_wdt_reset();' ''
 spoilt deleted-stays show_core.c "1 48" "still on (its|the) screen" \
@@ -148,4 +152,4 @@ for name in "${names[@]}"; do
   if [ -s "$T/$name/where" ]; then printf '%-20s %s: %s\n' "$name" "$(sed 's/^[0-9]/life &/' "$T/$name/where")" "$(head -1 "$T/$name/found" | sed 's/^REASON //; s/   \[.*//' | cut -c1-170)"
   else echo "FAILED: the judge does not notice $name. It says: $(head -1 "$T/$name/other" | cut -c1-170)"; bad=1; fi
 done
-[ $bad = 0 ] && echo "the judge notices all of them"; exit $bad
+[ $bad = 0 ] && echo "the judge notices all ${#names[@]} of them"; exit $bad

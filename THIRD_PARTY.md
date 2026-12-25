@@ -1,6 +1,6 @@
 # Licences
 
-This project is MIT licensed (see LICENSE), except the files listed here. Full texts are in `licenses/`.
+This project is MIT licensed (see LICENSE), except the files listed here. Full texts are in `licenses/` (of the GPL only the exception, which is what counts here).
 `licenses/NOTICES.txt` is the complete set of notices for the program and the two pages and is contained in both. `tools/make_notices.py`
 puts it together from the link audit of the shipped program, the Rust crates in `Cargo.lock` and the npm packages that are really
 bundled; it stops if a component has no notice, and `check` fails if the file is out of date.
@@ -28,14 +28,17 @@ In both pages:
 
 Only in the photo page:
 - heifer 0.3.26 HEIC decoder (https://github.com/HarpeLm/Heifer) and its parts heifer-hevc-dec and heifer-isobmff: MIT OR
-  Apache-2.0, used under MIT. Rust crate thiserror and the Rust standard library: MIT OR Apache-2.0.
+  Apache-2.0, used under MIT. Rust crate thiserror and the Rust standard library: MIT OR Apache-2.0; the Unicode tables of that library: Unicode License 3.0.
 - YuNet face detector weights, Copyright (c) 2020 Shiqi Yu, from OpenCV Zoo: MIT.
 
 ## Test data
 - `web/test/fixtures/face.*`: NASA portrait of astronaut Eileen Collins, public domain. NASA does not endorse this project.
 
 ## Only read for hardware facts, no code taken
-- picpak-tesserae-client (AGPL-3.0) and picpak-ble (MIT).
+- picpak-tesserae-client (AGPL-3.0) and picpak-ble (MIT). The register values in `fw/main/epd.c` are those of the original
+  software of the frame (V1.1.21): all 21 stand there in the same order. They were looked up in the copy that was saved from the
+  test frame; that copy is no part of this project. The same values stand in picpak-tesserae-client.
+- open-picpak, besides the two files above: the wiring in `fw/main/board.h`, and the measured colours in `web/src/pixels.js`.
 
 ## Pictures in the documents (`docs/images`, `docs/screenshots`)
 Made by programs, with a simulated frame. The photos in them come from scikit-image and are CC0: coffee (Rachel Michetti),

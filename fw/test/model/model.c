@@ -190,9 +190,11 @@ static void tear(int p)                // an erase that was cut off, or went wro
         default: break;
     }
 }
+static void in_the_middle(int p);
 static bool erase(int p)
 {
     uint32_t top = 0;
+    in_the_middle(p);
     for (int q = 0; q < 3; q++) for (int i = 0; i < PG; i++) if (F[q][i].kind == GOOD && F[q][i].seal == SEALED && F[q][i].e.gen > top) top = F[q][i].e.gen;
 #ifndef WITHOUT_ZEROS
     if (!zeros(p)) return false;
@@ -216,6 +218,45 @@ static bool erase(int p)
 }
 
 #include "rules.h"
+
+// ---- if the supply fails in the middle of an erase ----
+// Then the frame remembers nothing, and all trouble may end just then. If the pages alone knew the settings before that erase, they have to know them then as well: what was told last, or something that was asked for later. With two
+// places in trouble that cannot always be so (a page that is read well this time, and not the next time), but nearly
+static bool allowed[16384];             // what the frame may answer: what was told last, and what has been tried since
+static uint16_t said, trying_now; static bool by_said;     // the same for the cases with one dead place, which count in another way
+static long erased, risky, risky_one, roomy;               // erases; those in which that is not so; those of them with only one place in trouble; those that make room (see rules.h, `settle`) are counted apart
+static bool one_in_trouble(void); static void show(const char *what);
+static bool pages_alone(void)                              // do they know the settings?
+{
+    trouble_t t[3]; bool ps[3][PG];
+    const uint64_t r1 = rs, r2 = rs2; const uint32_t l = least, tr = tried; void (*const tk)(void) = tick;
+    memcpy(t, T, sizeof t); memcpy(ps, passed, sizeof ps); memset(T, 0, sizeof T); least = tried = 0; tick = NULL;
+    judge_t j = { 0 };
+    for (int p = 0; p < 3; p++) j.v[p] = look(p);
+    weigh(&j);
+    memcpy(T, t, sizeof T); memcpy(passed, ps, sizeof ps); least = l; tried = tr; tick = tk; rs = r1; rs2 = r2;
+    return j.known && (by_said ? j.w.c == said || j.w.c == trying_now : j.w.c >= sizeof allowed || allowed[j.w.c]);          // (test_model.c has contents of its own, above these)
+}
+static void in_the_middle(int p)
+{
+    erased++;
+    if (!pages_alone()) return;
+    page_t was[PG]; const int l = last[p]; bool ok = true;
+    memcpy(was, F[p], sizeof was); last[p] = CLEAR;
+    for (int way = 0; way < 3; way++) {                    // only zeros; blank; something is left that nobody can read, and that has a seal
+        for (int i = 0; i < PG; i++) F[p][i] = (page_t){ .kind = way ? BLANK : ZEROS };
+        if (way == 2) F[p][0] = (page_t){ .kind = BAD, .seal = SEALED };
+        ok &= pages_alone();
+    }
+    memcpy(F[p], was, sizeof was); last[p] = l;
+    if (ok) return;
+    if (making_room) { roomy++; return; }
+    risky++;
+    if (one_in_trouble() && !risky_one++) { printf("AN ERASE THAT COULD LOSE THE SETTINGS: place %d\n", p); show("just before it"); }
+}
+// With one place in trouble there must be none like that. With two of them hardly any
+static bool careless(void) { return risky_one || risky * 10000 > erased; }
+static const char *said_of_erases(void) { static char s[160]; snprintf(s, sizeof s, "of %ld erases %ld could have lost the settings, if the supply had failed right then, and %ld more that make room", erased, risky, roomy); return s; }
 
 // What happens when a person changes a setting: it is saved, and if that did not work it is tried twice more, see `save`
 static judge_t ask(uint16_t c)
@@ -315,6 +356,7 @@ static void trouble(void)
 }
 static long wrong, unknown, refused, saved, lives, stuck, crippled, lost, lost_one, lost_told;      // lost_one: ... though never more than one place was in trouble, and all three had the settings at the beginning. lost_told: ... though the frame has told something since it got its power
 static bool say_lost;
+static bool one_in_trouble(void) { return by_said || (!several && !excused && !soft); }       // (a cell that no writing makes firm is one more trouble)
 static int patience(void) { return 24 + (last[0] || last[1] || last[2] ? STARTS_LONG : 0); }          // so many starts, when all is well again
 // All is well again, and something could be saved. Then every place comes back by itself. (After the longest pause: here it is over at once)
 static long alone_for_good;            // ... but one: an erase that nobody had announced has left nothing but zeros, and nobody can tell that from a place that only reads like that (docs/DESIGN.md, section 10)
@@ -325,7 +367,6 @@ static bool all_back(void)
     for (int k = patience(); k; k--) { const judge_t j = put_right(true); if (j.known == 2 && !j.w.sole && is_clean(&j, 0) && is_clean(&j, 1) && is_clean(&j, 2)) return true; }
     return only_zeros();
 }
-static bool allowed[16384];             // what the frame may answer: what was told last, and what has been tried since
 static void only(uint16_t c) { memset(allowed, 0, sizeof allowed); allowed[c] = true; }
 static bool as_allowed(const judge_t *j, uint64_t seed)
 {
@@ -396,7 +437,7 @@ static void life(uint64_t seed)
     }
     // All is well again: now everything has to work, unless nobody can know the settings any more, because too much was damaged at the same time
     memset(T, 0, sizeof T); cut = -1; tick = NULL; specks = 0;
-    judge_t j = { 0 };
+    judge_t j = { 0 }; allowed[16000] = true;
     for (int k = patience(); k; k--) {
         j = put_right(true);
         if (j.known != 2) continue;
@@ -405,7 +446,6 @@ static void life(uint64_t seed)
             if (!all_back()) { if (crippled++ < 5) printf("a place stays out of order: seed %llu\n", (unsigned long long)seed); show("in the end"); }
             return;
         }
-        allowed[16000] = true;
     }
     if (!j.known) { lost++; lost_one += !several && !excused && !(odd && seed & 4); lost_told += least != 0; if (say_lost) printf("lost: %llu\n", (unsigned long long)seed); show("nobody knows"); return; }
     if (only_zeros()) return;
@@ -415,7 +455,6 @@ static void life(uint64_t seed)
 
 // ---- one place dead for good ----
 typedef struct { page_t F[3][PG]; int last[3]; int seen[3], tired[3], rest[3], pause_[3]; uint32_t least, tried; } kept_t;
-static uint16_t said, trying_now;
 static bool told_right(const judge_t *j) { if (j->known != 2) return true; if (j->w.c != said && j->w.c != trying_now) return false; said = j->w.c; trying_now = 0; return true; }
 static bool two_savings(int n)         // a start and n savings. false: cut off
 {
@@ -437,7 +476,7 @@ static int dead(int B, int D, int cuts, int step)
 {
     static kept_t k0; static uint16_t said0;
     static long cases, refuses, nobody, for_ever, most, healthy; static volatile long a, b; static volatile bool over;
-    begin(); sow(1); said = 1; trying_now = 0; tick = NULL;
+    begin(); sow(1); said = 1; trying_now = 0; tick = NULL; by_said = true;
     two_savings(B);
     memcpy(k0.F, F, sizeof F); memcpy(k0.last, last, sizeof last); memcpy(k0.seen, seen_bad, sizeof seen_bad); memcpy(k0.tired, tired, sizeof tired); memcpy(k0.rest, rest, sizeof rest); memcpy(k0.pause_, pause_, sizeof pause_); k0.least = least; k0.tried = tried; said0 = said;
     for (int t = 1; t < 36; t++) for (over = false, a = 0; !over; a += step) for (b = 0; ; b += step) {
@@ -477,14 +516,14 @@ static int dead(int B, int D, int cuts, int step)
         if (all) break;
     }
     printf("place %d dead after %d savings, %d cuts: %ld cases, wrong %ld, cannot save any more %ld, nobody knows any more %ld, still erases it after 30 starts %ld, and a healthy one %ld times, erases of it at most %ld\n", D, B, cuts, cases, wrong, refuses, nobody, for_ever, healthy, most);
-    return cases < 100 || wrong || for_ever || healthy > (PG == 15 ? 20 : 30) || most > 2 * TRIES || (cuts == 2 && (refuses || nobody));
+    return careless() || cases < 100 || wrong || for_ever || healthy > (PG == 15 ? 20 : 30) || most > 2 * TRIES || (cuts == 2 && (refuses || nobody));
 }
 // ---- one place that only reads badly ----
 static int blind(int B)
 {
     long bad = 0;
     for (int D = 0; D < 3; D++) for (int rd = FAILS; rd <= NONSENSE; rd++) {
-        begin(); sow((uint64_t)(B * 9 + D * 3 + rd)); said = 1; trying_now = 0; tick = NULL;
+        begin(); sow((uint64_t)(B * 9 + D * 3 + rd)); said = 1; trying_now = 0; tick = NULL; by_said = true;
         two_savings(B);
         const long before = erases[D];
         T[D] = (trouble_t){ true, (uint8_t)rd, WORKS, WORKS, 0 };
@@ -498,7 +537,7 @@ static int blind(int B)
         bad++;
     }
     printf("blind after %d savings: %ld of 9 not as promised, wrong %ld\n", B, bad, wrong);
-    return bad || wrong;
+    return careless() || bad || wrong;
 }
 // ---- two places in trouble at the same time, once ----
 static long at_access; static trouble_t both[3];
@@ -508,10 +547,10 @@ static int pair(uint64_t from, uint64_t to)
 {
     long n = 0, gone = 0, never = 0, out_of_order = 0;
     for (uint64_t s = from; s < to; s++, n++) {
-        begin(); sow(s); tick = NULL; said = 1; trying_now = 0; torn = -1;
+        begin(); sow(s); tick = NULL; said = 1; trying_now = 0; torn = -1; by_said = several = true;
         const int B = (int)rnd(2 * PG), first = (int)rnd(3), second = (first + 1 + (int)rnd(2)) % 3, starts = (int[]){ 1, 2, 5, 20, 60 }[rnd(5)];
         two_savings(B);
-        only(said);
+        only(said); by_said = false;
         uint16_t next = (uint16_t)(said + 1);
         memset(both, 0, sizeof both);
         for (int k = 0; k < 2; k++) both[k ? second : first] = (trouble_t){ true, (uint8_t)(rnd(3) ? 0 : rnd(4)), (uint8_t)rnd(4), (uint8_t)rnd(4), 0 };
@@ -536,8 +575,8 @@ static int pair(uint64_t from, uint64_t to)
         else if (!done && !j.known) { gone++; if (say_lost) printf("nobody knows any more: pair %llu\n", (unsigned long long)s); }
         else if (!done && !only_zeros() && never++ < 5) printf("known, but nothing can be saved: pair %llu\n", (unsigned long long)s);
     }
-    printf("%ld times two places in trouble: wrong %ld; with all well again: nobody knows %ld, known but nothing can be saved %ld, a place stays out of order %ld\n", n, wrong, gone, never, out_of_order);
-    return wrong || out_of_order || never * 2000 > n || gone * (PG == 15 ? 600 : 250) > n;
+    printf("%ld times two places in trouble: wrong %ld; with all well again: nobody knows %ld, known but nothing can be saved %ld, a place stays out of order %ld; %s\n", n, wrong, gone, never, out_of_order, said_of_erases());
+    return careless() || wrong || out_of_order || never * 2000 > n || gone * (PG == 15 ? 600 : 250) > n;
 }
 int main(int argc, char **argv)
 {
@@ -550,10 +589,10 @@ int main(int argc, char **argv)
     if (argc < 4 || (!older && !speckled && !odd && !twin && strcmp(argv[1], "lives"))) return 2;
     show_it = argc > 4;
     for (uint64_t s = strtoull(argv[2], NULL, 0); s < strtoull(argv[3], NULL, 0); s++, lives++) life(s);
-    printf("%ld lives, %ld savings: wrong %ld; refused without any trouble %ld; nobody knows though only one place was in trouble %ld; in the end, with all well again: nobody knows %ld (%ld of them though only one place was in trouble, %ld though the frame had told something since it got its power), known but nothing can be saved %ld, a place stays out of order %ld (and %ld more with nothing but zeros); failed erases in a row at most %ld, for nothing %ld\n",
-           lives, saved, wrong, refused, unknown, lost, lost_one, lost_told, stuck, crippled, alone_for_good, most_in_row, most_idle);
+    printf("%ld lives, %ld savings: wrong %ld; refused without any trouble %ld; nobody knows though only one place was in trouble %ld; in the end, with all well again: nobody knows %ld (%ld of them though only one place was in trouble, %ld though the frame had told something since it got its power), known but nothing can be saved %ld, a place stays out of order %ld (and %ld more with nothing but zeros); failed erases in a row at most %ld, for nothing %ld; %s\n",
+           lives, saved, wrong, refused, unknown, lost, lost_one, lost_told, stuck, crippled, alone_for_good, most_in_row, most_idle, said_of_erases());
 #ifndef WITHOUT_LAST
     if (lost_told) return 1;                               // whatever has happened, and in however many places: the frame knows what it has told last, and finds that again
 #endif
-    return wrong || (speckled && lost > lives / (PG == 15 ? 100 : 50)) || (odd && lost > lives / (PG == 15 ? 80 : 50)) || lost_one > lives / 2000 || stuck || crippled || most_in_row > (twin ? 3 * TRIES : 2 * TRIES + 1) || most_idle > (twin ? 3 * TRIES : 2 * TRIES + 1) || refused > (PG == 15 ? 0 : lives / 2000);       // (with places so small the tries can be used up by erasing alone, but hardly ever)
+    return careless() || wrong || (speckled && lost > lives / (PG == 15 ? 100 : 50)) || (odd && lost > lives / (PG == 15 ? 80 : 50)) || lost_one > lives / 2000 || stuck || crippled || most_in_row > (twin ? 3 * TRIES : 2 * TRIES + 1) || most_idle > (twin ? 3 * TRIES : 2 * TRIES + 1) || refused > (PG == 15 ? 0 : lives / 2000);       // (with places so small the tries can be used up by erasing alone, but hardly ever)
 }

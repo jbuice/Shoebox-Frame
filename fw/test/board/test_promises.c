@@ -476,7 +476,7 @@ static void contact(int k, bool hub)
 }
 static void bad_contact(int k) { contact(k, false); }
 static void dead_hub(int k) { contact(k, true); }
-// Somebody has played with the button, until the allowance is used up or nearly so. Then he plugs the frame into the computer, and presses the button once
+// Somebody has played with the button, until the allowance is used up or nearly so. Then they plug the frame into the computer, and press the button once
 static void plays(int part)
 {
     static const uint64_t EVERY[] = { 1500000, 3 * SEC, 10 * SEC }; const uint64_t every = EVERY[part % 3]; int k = 0, longest = 0;
@@ -744,6 +744,22 @@ static void told_once(int part)
     SAID("  %s: the settings know that the list counts from number %u on. %d picture changes later it is at %u, and nothing was written into them\n", part ? "a frame of 1.4 after the update" : "a new frame", knows, n, newest_list()); EXPECT(newest_list() > list + 300, "no records");
 }
 
+// The settings do not know yet from which number on the list counts, and one of their places is out of order. By itself the frame does not save it then: nobody waits for that, and with one more place in trouble a saving can leave
+// settings that nobody knows. The next setting that the owner changes takes the number along
+static void changes_the_name(void) { if (W->now < ALONE) load(); if (W->step != 100) return; pause_us(8 * SEC); EXPECT(!ask(0x50, "name=Opa", 8), "a change of the settings is refused"); W->step = 101; }
+static void taken_along(int part)
+{
+    computer = NULL; begin(3, "interval=3600\nname=Oma"); computer = changes_the_name; run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now"); const int place = part % 3;
+    const fmt_record_t r = { .generation = 60000, .photos = 2, .settings = { .interval = 3600, .battery_mark = 1, .daily_at = 480, .name = "Oma" } };
+    for (int k = 0; k < 3; k++) format_place(W->flash + CFG_OFFSET + 4096 * k, k, &r);
+    world_lie(W->now, NEVER, CFG_OFFSET + 4096 * (uint32_t)place, 4096, part < 3 ? LIE_DEAD : LIE_BLANK);
+    const uint64_t from = W->now; run(from + 12 * HOUR); sound(); const int n = pictures(from, W->now); const uint8_t *number = list_from();
+    EXPECT(number && !rd32(number), "the frame has saved the number by itself, and one place is in trouble"); EXPECT(n >= 11, "only %d pictures in twelve hours", n);
+    W->step = 100; plug(W->now + 10 * SEC, W->now + 90 * SEC, COMPUTER); press(W->now + 12 * SEC, 200000); run(W->now + 120 * SEC); sound(); EXPECT(W->step == 101, "the frame did not answer");
+    number = list_from(); EXPECT(number && rd32(number) && rd32(number) <= newest_list(), "the owner has changed a setting, and the settings still do not know from which number on the list counts");
+    SAID("  place %d of the settings %s: %d pictures in twelve hours, and the settings do not know from which number on the list counts. With the owner's next change they do: %u\n", place + 1, part < 3 ? "does not answer" : "looks blank", n, rd32(number));
+}
+
 // ---- the slowest flash there is: 0.4 s for each sector that is erased, and one sector of the list takes nothing any more ----
 // "Delete all" of a lost list, or the first list on a new frame, then erases more sectors in a row than fit into the time of the watchdog that has an eye on the tasks (15 s). It must not end the start in the middle of that: the
 // computer would get no answer, and a new version could seem to crash. And the list that is there then has to work
@@ -791,6 +807,6 @@ static void slow_list(int part)
 static const story_t STORY[] = {
     FAILS(deleted, 4, "but it was deleted"), TOLD(first, 3), TOLD(broken_place, 6), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
     FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"), FAILS(just_ended, 9, "came again before all others"),
-    TOLD(emptied, 16), TOLD(told_once, 2), TOLD(slow_list, 4),
+    TOLD(emptied, 16), TOLD(told_once, 2), TOLD(taken_along, 6), TOLD(slow_list, 4),
     FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(each_time, 4), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 12, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), TOLD(each_minute, 3), TOLD(visited, 4), TOLD(put_in, 10), TOLD(no_hour, 2), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

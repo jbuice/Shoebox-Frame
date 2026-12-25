@@ -429,7 +429,7 @@ const saves = (f, values = {}) => save(f.b, outcome(f).at(-1).version, { setting
 /** The power will fail somewhere in the next job, now and then. */
 const badLuck = (f, d) => { f.watch = (kind, o, remains) => { if (d(TELLS.includes(o) ? 5 : 300)) return; f.left = 0; f.torn = d(remains().length); }; };
 /** Somebody who has kept every copy, and only does what situation() offers: always the first thing, or whatever leads to `goal`, until the frame works as it should. Between two steps the frame starts. When an update is refused because of
- *  the settings or the list of photos, somebody does what the photo page offers then: chooses the settings, or clicks "Delete all" and begins with an empty list. luck: the power fails in the first job. -> what he has seen.
+ *  the settings or the list of photos, somebody does what the photo page offers then: chooses the settings, or clicks "Delete all" and begins with an empty list. luck: the power fails in the first job. -> what they have seen.
  *  When it is still 'unclear' after a start, the frame works and nothing has to be done; whoever wants something else takes the way that comes last.
  *  Only one end is not the goal: the original has replaced itself twice since an installation was begun, so it is not in any copy, and it cannot say that it works. Then it stays. */
 async function follow(f, copies, goal, { p = LATEST, luck = null, open = quick } = {}) {

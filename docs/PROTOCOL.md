@@ -45,8 +45,9 @@ that block, and every field of INFO that is used must have a possible value (`we
 - a picture is being drawn, or its end is not recorded yet (REBOOT, SETTINGS_RESET, LOADER);
 - an upload is not complete, or UPLOAD_END names another one than UPLOAD_BEGIN did;
 - INFO does not say `update: "confirmed"`. Until a version has confirmed itself it changes neither photos nor settings, because the previous version may be back in a moment. Normally that takes about a second after the start; if it
-  has not come to that after ten seconds, the previous version comes back. The same holds while the loader's records about it cannot be read (`"unknown"`). One gate in `commands.c` stands before all commands: until then only INFO, LIST, READ, REBOOT, LOADER, and UPLOAD_END as a question, are answered; everything
-  else gets status 7, also commands that a later version adds;
+  has not come to that after ten seconds, the previous version comes back. The same holds while the loader's records about it cannot be read (`"unknown"`). One gate in `commands.c` stands before all commands: until then only INFO, LIST, READ, REBOOT, UPLOAD_ABORT, and UPLOAD_END as a question, are answered; LOADER and
+  everything else get status 7, also commands that a later version adds;
+- the first list of photos has not been begun yet (`store: "new"`), no upload is running, or there is no memory for a picture;
 - the settings are not known (`settings_ok: false`): then none of them can be changed, and no photo is taken, because the settings are the witness that there is a list of photos;
 - the frame is held for the loader (see below): then only INFO, LIST, READ and LOADER are answered.
 
@@ -62,7 +63,7 @@ that block, and every field of INFO that is used must have a possible value (`we
 | 21 | READ | id u32, offset u32, length u16 (≤ 4096) | data |
 | 30 | DELETE | id u32 | (answered when the photo is erased. Status 6: ask LIST. If the photo is not there any more it is deleted, but its place could not be erased yet: the frame goes on trying) |
 | 31 | REORDER | ids in the new order, u32 each; photos not named follow after them | |
-| 32 | CLEAR | the text `ERASE-ALL-PHOTOS` | (answered when the list is empty; erasing follows, see below) |
+| 32 | CLEAR | the text `ERASE-ALL-PHOTOS` | (answered when the list is empty; erasing follows, see below. On the simulated board with the slowest flash and a worn-out place that took up to 23.7 s, so the page waits 40 s) |
 | 40 | SHOW | what u8 (0 photo id, 1 next, 2 previous, 3 info page), id u32 | |
 | 50 | SETTINGS | lines `key=value` separated by `\n`; all or nothing | JSON like INFO |
 | 51 | TIME | UTC seconds u32, minutes east of UTC i16, then 1 to 8 times: UTC seconds of a daylight saving change u32 (0 = none), minutes east of UTC after it i16 | seconds the frame's clock was off, i32. Status 6: the clock is set, but the time zone could not be saved |
@@ -98,13 +99,13 @@ open questions in the browser, also after it has been closed (`web/src/tickets.j
 Only a slot that was found blank is free again. CLEAR writes one new, empty index and erases the slots afterwards. After a power cut the
 photo is either still there completely or gone from the list, and the erasing goes on at the next start, or by itself, a little every quarter of an hour, on battery;
 slots that are blank already are not erased again. INFO shows in `erasing` how many slots are left, also those of uploads that failed. After DELETE or CLEAR
-has been answered no photo comes back, not even if the newest list of photos gets damaged later (see `lost`); if CLEAR fails or the power is cut before the
+has been answered no photo comes back, not even if the newest list of photos gets damaged later (see `lost`), but for one case with CLEAR in which several faults come together (`DESIGN.md`, section 10); if CLEAR fails or the power is cut before the
 answer, either all photos are still there or none.
 
 **Damaged photos.** When the header of a photo cannot be read, the photo stays in the list with an empty title, and its slot is never
 written. That ends when it is deleted, with CLEAR, or at a start at which the header can be read again. INFO counts these photos in `damaged`.
-Slots that should be blank and are not, and hold what looks like the remains of a photo, are left alone too, and so are worn out ones: that is a slot that could not be erased at three starts through its own fault, because
-one or two of its sectors refused every time while the one beside them did not. `foreign` counts all of these, and they are not `free`. CLEAR tries them again. If more sectors refuse, or the flash as a whole takes no erase for a while,
+A slot that should be blank and does not look like it at a start is erased again. Worn out ones are left alone: that is a slot that could not be erased at three starts through its own fault, because one or two of its sectors
+refused every time while the one beside them did not. They are not `free`. `foreign` counts them, and also the slots that still hold bytes of the original software; those are `free`. CLEAR tries the worn out ones again. If more sectors refuse, or the flash as a whole takes no erase for a while,
 nothing is held against the slot: it stays in `erasing` and in `free`, and is tried again, with the next start at the latest. An upload tries at most three slots that refuse to be erased. If it finds no other one it is answered with 6, and with
 4 only if fewer than three refused, all of them through their own fault. When only the picture of a photo cannot be read, see "Rounds".
 
@@ -168,8 +169,8 @@ The settings are stored in flash and survive restarts, empty batteries and updat
 | `photos`, `slots`, `free` | in the list; places; places for more photos |
 | `store` | "ok"; "new": a first list is about to be begun (see "A lost list"); "error": the photo memory cannot be read, or its list is lost |
 | `lost` | the list of photos is damaged beyond doubt: only CLEAR helps |
-| `damaged` | photos whose header cannot be read |
-| `foreign` | slots with bytes that belong to no photo in the list, for example of the original software; CLEAR erases them |
+| `damaged` | photos whose header cannot be read, and worn out slots |
+| `foreign` | slots with bytes that belong to no photo in the list: of the original software, which are `free`, and worn out ones, which are not; CLEAR erases them, or tries to |
 | `erasing` | slots still to be erased |
 | `unreadable`, `blocked` | photos whose picture could not be read when it was their turn; the one of them that keeps the round open, 0 = none. `blocked` is new in 1.4 |
 | `records` | the number of the newest list; every new one has a higher one, the empty list after CLEAR a much higher one |
@@ -198,7 +199,7 @@ An update writes the flash with the help of the loader in the chip, and the USB 
 1. LOADER with 30. Status 7: a picture is being drawn, something is being stored, or the version is still on trial; ask again every half second or second. After each such answer the frame begins nothing new for ten seconds, so it comes to an
    end. Status 0: the panel is off, everything is written down, and for that many seconds nothing begins: no drawing, no erasing, no change; the button and the timer wait. The answer can take some seconds, so allow twelve.
 2. INFO. With `held` above 0 it is the evidence that this program works, on this frame, from this half, in this build, and that it is confirmed. A state in the loader's records does not prove that: it has no checksum.
-3. The reset into the loader, at once, with the port left open since that answer. Right before the lines are touched there have to be 5 s left of `held`, also for a second try; if not, ask again from the beginning. One answer is good for one reset.
+3. The reset into the loader, at once, with the port left open since that answer. Right before the lines are touched there have to be 5 s left of `held`, also for a second try; if not, ask again from the beginning. And that answer may be 2.5 s old at most: the frame lets go 3 s after the last sign of life of its computer. One answer is good for one reset.
 4. In the loader, before anything else: the chip's own watchdog (RWDT) is set to 12 minutes and read back. If that is not possible nothing is written, and the frame is started again. It is fed as long as somebody is there, and never switched off: it gets 5 s
    when the frame is told to start. So a frame that is left alone in there starts by itself. Then the address of the chip is read and compared. (`DESIGN.md`, section 7)
 
