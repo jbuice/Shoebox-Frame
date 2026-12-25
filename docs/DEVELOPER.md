@@ -51,7 +51,7 @@ fw/test/board/build.sh PROGRAM            the simulated board as a program: PROG
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0 or 1.3.0, and lives of 1.3.0, in which it has to find something
 fw/test/board/versions.sh [COMMIT]        this version, 1.4.0 and this one again, one after the other on the same frame: what does each of them make of the memory that outlives a restart? (test_versions.c)
 tests/lives.sh [N|FROM-TO] [early]        N more random lives (fw/test/board/test_chance.c), 240 if nothing is said. early: many starts come to grief in their first tenth of a second
-fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 26 ways, and the judge or a story has to find each of them
+fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 35 ways, and the judge or a story has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
 web/test/browser/run.sh [NAME ...]        both pages in Chromium with simulated frames. fake.mjs, install.mjs, install_cuts.mjs, luck.mjs, chance.mjs, update.mjs and so on: each says at its top what it is for
@@ -184,7 +184,7 @@ Our program runs under the **original** loader and partition table, which are ne
 | `show_core.c` | what to draw next, and what became of it | 6 | `test_round.c`, `test_invariants.c` |
 | `three_core.c`, `settings.c` | the settings: one record in three sectors, two must agree | 3 | `test_settings.c`, `test_back.c` |
 | `note.c` | reads the installer's note | 4 | `test_settings.c` |
-| `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7 | `test_settings.c`, `test_review4.c`, `test_back.c`, `test_rules.c` |
+| `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7, 8 | `test_settings.c`, `test_review4.c`, `test_back.c`, `test_rules.c`, the simulated board (`test_wake.c`) |
 | `awake_core.h`, `power_core.h` | how long it stays awake, and when it comes back; battery limits, waiting for a computer, a button that is stuck | 8 | `test_awake.c`, `test_rules.c` |
 | `schedule_core.h`, `clock_core.h` | when the picture changes; the clock in deep sleep | | `test_schedule.c`, `test_clock.c` |
 | `sleep.c` | deep sleep, its two ways to wake up, the account of the time asleep, the watchdog, the last resort | 8 | the simulated board (`test_wake.c`), the test frame |
@@ -200,6 +200,8 @@ What is easy to break:
 - **An answer holds.** What could change with the next start is put right before anything is said about it (`st_settle`, `three_put_right`).
 - **Nothing keeps the frame awake on battery but what `awake_core.h` lists.** Work that has to wait goes to the timer (`come_back`). A new reason belongs there, and in `test_awake.c`.
 - **Asleep or awake is written down, not concluded.** `sleep_init` and `plan_recall` are the first things after the watchdog, and nothing that may fail comes before them: a crash there would turn the sleep into time awake.
+- **No start may crash without being counted.** The crash count (`guard_early`) needs the account of the time and the plan, so it comes after them. For a crash before it, or between it and the rest, the first statement of `app_main` counts that a start has begun (`guard_begin`), and that is taken back
+  when the start is past these places (`guard_through`). After eight of them in a row the frame rests with `sleep_blind`, which uses nothing of what a start does: any of it may be the reason. Whatever is put in there has to do without the flash, the panel and the account.
 - **What outlives a restart outlives an update as well** (`RTC_NOINIT_ATTR`). Another layout, or another meaning of a field, needs another magic number. Where it lies changes with the program, so a version can also find there what it has left itself, long ago.
 - **A drawing is recorded before it begins and when it has ended.** Three in a row that the panel did not end: nothing is drawn by itself any more. The count goes up before a drawing begins, so that a crash forgets nothing.
 - **On battery every refresh needs a voltage measured right now,** with the button released. Below 3.35 V no picture change until 3.45 V; after two refreshes that ended in a power failure, not below 3.70 V until one has succeeded.
