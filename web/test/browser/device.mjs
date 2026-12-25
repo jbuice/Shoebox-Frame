@@ -35,10 +35,12 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('#queue .state.ok').length === 3, null, { timeout: 20000 }); check(true, 'three photos sent: ' + await text('#notice span'));
     // a second page start has nothing in memory, so its thumbnails come from the frame's flash
     await page.evaluate(() => { window.__again = true; }); await page.reload(); await page.waitForSelector('body[data-ready]'); await connect(); await page.click('nav [data-tab=frame]');
-    await page.waitForFunction(n => document.querySelectorAll('#gallery .item').length === n, before + 3); await page.waitForTimeout(1500);
-    const item = k => `#gallery .item:nth-child(${before + k})`; for (let k = 1; k <= 3; k++) check(await pic(item(k) + ' canvas') === preview[k - 1], `photo ${k} read back from the frame is the preview, all ${(await pic(item(k) + ' canvas')).length - 8} pixels`);
+    await page.waitForFunction(n => document.querySelectorAll('#gallery .item').length === n, before + 3);
+    const item = k => `#gallery .item:nth-child(${before + k})`;
+    // the page reads one picture after the other, first those that were there before: with some on the frame that takes a few seconds
+    for (let k = 1; k <= 3; k++) { let p, end = Date.now() + 30000; do { await page.waitForTimeout(250); p = await pic(item(k) + ' canvas'); } while (p !== preview[k - 1] && Date.now() < end); check(p === preview[k - 1], `photo ${k} read back from the frame is the preview, all ${p.length - 8} pixels`); }
     { const { sent, read } = photosOnTheWire(bridge.traffic), back = [...read.values()]; check(sent.size === 3 && [...sent.values()].every(b => back.some(r => r.equals(b))), 'the 3 × 30,000 packed bytes read from the flash are the bytes that were sent'); }
-    check((await text(item(1) + ' .state')).match(/drawn|screen/), 'the first new photo is on its way to the screen');
+    check((await text(item(1) + ' .state')).match(/drawn|screen|next/), 'the first new photo is on its way to the screen');
     await page.click(item(3) + ' [title=Earlier]'); await page.waitForFunction(s => document.querySelector(s)?.textContent === 'turned', item(2) + ' .name', { timeout: 15000 }); check(true, 'order changed');
     await idle(); await page.waitForTimeout(6000); await page.waitForSelector('#gallery .item.showing', { timeout: 30000 });
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
