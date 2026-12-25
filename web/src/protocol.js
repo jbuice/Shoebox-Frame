@@ -74,7 +74,8 @@ const FIELDS = [
     battery_locked: flag, slots: places, photos: places, free: places, shown: screen, pending: screen, busy: flag, next_change_s: whole(0x7FFFFFFF, -1), safe_mode: flag, store: one('ok', 'error', 'new'), erasing: places, settings_ok: flag, update: one('confirmed', 'trial', 'unknown'),
     replacing: flag, damaged: places, records: u32 }],
   [1003, { lost: flag, foreign: places, unreadable: places, stuck: u32, sleep: v => u32(v?.arm_fails) }],
-  [1004, { held: whole(60), other: one('shoebox', 'original', 'none', 'unknown'), blocked: screen, settings_gen: u32 }]];
+  [1004, { held: whole(60), other: one('shoebox', 'original', 'none', 'unknown'), blocked: screen, settings_gen: u32 }],
+  [1005, { settings_places: whole(3), again_s: whole(0x7FFFFFFF, -1) }]];      // how many of the three places of the settings are in order; after a row of crashes: seconds until it tries a normal start by itself, -1 = there is none
 /** The owner's settings. From 1.4 on a frame that does not know them (settings_ok: false) leaves them out: then nobody knows them, and nobody may fill in the usual ones. */
 const SETTINGS = { name: v => typeof v === 'string' && v.length <= 64, interval: one(0, 3600, 7200, 14400, 21600, 86400), daily_at: whole(1439), shuffle: whole(1), battery_mark: whole(1),
   zone: v => Array.isArray(v) && v.length % 2 === 1 && v.length <= 17 && v.every((x, k) => (k % 2 ? u32(x) && x > (v[k - 2] && k > 1 ? v[k - 2] : 0) : whole(900, -900)(x))) };      // minutes east of UTC, then up to eight times: a clock change, minutes after it

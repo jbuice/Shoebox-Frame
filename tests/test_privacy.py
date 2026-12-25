@@ -104,6 +104,8 @@ try:
     code, out = check(project({"docs/log.txt": text}), env=here); assert code == 1 and "docs/log.txt:1: the name of this account" in out and "docs/log.txt:2: the name of this account" in out, out
     r = subprocess.run([sys.executable, TOOLS + "/mask.py"], input=text, capture_output=True, text=True, env={**os.environ, **here}); assert r.stdout.startswith("user@x:~$ ls\nfor user on ") and r.stdout.endswith(", someone\n"), r.stderr
     code, out = check(project({"docs/log.txt": r.stdout}), env=here); assert code == 0, "the names of this account and this computer are still there after mask.py\n" + out
+    for name in "picpak-original-%s-0123456789abcdef.bin", "picpak-before-repair-%s-0123456789abcdef.bin":      # the files that the installer page saves. Nothing else in such a line says that this is an address
+        r = subprocess.run([sys.executable, TOOLS + "/mask.py"], input="saved %s\n" % name % "".join(P), capture_output=True, text=True); assert "".join(P[3:]).lower() not in r.stdout.lower() and "0123456789abcdef.bin" in r.stdout, name
     print("%d of them can get into a log, and the names of the account and the computer: mask.py takes each of them out" % len(log))
 
     bad = OFFENDERS["an address"][1]; listed = tmp + "/listed/tools"; os.makedirs(listed); shutil.copy(TOOLS + "/privacy_check.py", listed)

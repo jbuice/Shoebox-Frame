@@ -15,8 +15,9 @@ const windows = () => {
   const { serial } = navigator, pick = serial.requestPort, list = serial.getPorts, once = new WeakSet(), wrap = p => { if (once.has(p)) return p; once.add(p); const { open } = p; p.open = async o => { if (await __taken()) throw new DOMException('Failed to open serial port.', 'NetworkError'); return open(o); }; const { setSignals } = p; p.setSignals = async s => { if (await __taken('lines')) throw new DOMException('Failed to set control signals.', 'NetworkError'); return setSignals(s); }; return p; };
   serial.getPorts = async () => (await list()).map(wrap); serial.requestPort = async o => { clicked('a permission request'); if (o?.filters?.[0]?.usbVendorId !== 0x303A) throw new Error('no filter'); window.__pick = await __list(); return wrap(await pick()); };
   const file = path => ({ kind: 'file', name: path.split('/').pop(), path, isSameEntry: async o => o.path === path,
-    remove: async () => fail(await __disk('remove', path)),
-    async createWritable() { const all = []; return { write: async b => { all.push(b); fail(await __disk('room', path)); }, close: async () => fail(await __disk('save', path, enc(await through(new Blob(all), new CompressionStream('gzip'))))), abort: async () => {} }; },
+    remove: async () => fail(await __disk('remove', path)), requestPermission: async () => { clicked('a permission request'); return __disk('ask', path); },
+    // What is written goes into a file of the browser's own first; only the end of the writing puts it in the place of the chosen one
+    async createWritable() { const all = []; let dead = false; return { write: async b => { all.push(b); const no = await __disk('room', path); dead = !!no; fail(no); }, close: async () => { if (dead) throw new TypeError('Cannot close an errored writable stream.'); dead = true; fail(await __disk('save', path, enc(await through(new Blob(all), new CompressionStream('gzip'))))); }, abort: async () => { dead = true; } }; },
     async getFile() { const s = await __disk('open', path); if (typeof s !== 'string') fail(s); return new File([await through(new Blob([dec(s)]), new DecompressionStream('gzip'))], path.split('/').pop()); } });
   window.showSaveFilePicker = async ({ suggestedName }) => { clicked('a file picker'); const path = await __where(suggestedName); if (path === 'forbidden') throw new DOMException('The request is not allowed.', 'NotAllowedError'); if (!path) throw new DOMException('The user aborted a request.', 'AbortError'); return file(path); };
   // Did the heading have the focus when this screen came up? A click moves it to the button, and can come before the first look: the button that was seen has gone, the click waits, and the same button comes back.
@@ -49,19 +50,23 @@ export class Person {
   puts(name, b) { const f = join(this.dir, 'Documents', name); writeFileSync(f, b); return f; }
   files() { return ['Documents', 'Downloads', 'Stick'].flatMap(d => readdirSync(join(this.dir, d)).map(n => join(this.dir, d, n))); }
   saved(copy) { return this.files().some(p => statSync(p).size === copy.length && readFileSync(p).equals(copy)); }
-  /** disk.full: no room; stays: nothing can be deleted; bad: something goes wrong while it writes, and nobody notices; pulled: the stick comes out before the file is opened again */
+  /** What the page has done to a file that it should not have done: no file of a person is ever deleted, emptied or replaced by it. */
+  spoiled = [];
+  /** disk.full: no room; bad: something goes wrong while it writes, and nobody notices; short: only half of it arrives; pulled: the stick comes out before the file is opened again; torn: while it is written; denied: the browser does not let the page
+   *  open again what it has written, until the person allows it (disk.never: does not); keeps: a browser that does not empty a file that somebody agrees to replace */
   stores(what, path, data) {
-    const { disk } = this; if (what === 'room') return disk.full ? ['The operation failed because it would cause the application to exceed its storage quota.', 'QuotaExceededError'] : null;
-    if (what === 'remove') { if (disk.stays) return ['The operation is not supported.', 'InvalidStateError']; rmSync(path, { force: true }); return null; }
-    if (what === 'save') { const b = gunzipSync(Buffer.from(data, 'base64')); if (disk.bad) b[b.length >> 1] ^= 1; writeFileSync(path, disk.short ? b.subarray(0, b.length >> 1) : b); return null; }
-    if (disk.pulled || !existsSync(path)) return ['A requested file or directory could not be found at the time an operation was processed.', 'NotFoundError']; return gzipSync(readFileSync(path), { level: 1 }).toString('base64');
+    const { disk } = this, written = !!statSync(path, { throwIfNoEntry: false })?.size, gone = ['A requested file or directory could not be found at the time an operation was processed.', 'NotFoundError']; if (what === 'room') return disk.torn ? gone : disk.full ? ['The operation failed because it would cause the application to exceed its storage quota.', 'QuotaExceededError'] : null;
+    if (what === 'ask') { this.path.push('(may it read the file?)'); if (!disk.never) disk.denied = false; return disk.denied ? 'denied' : 'granted'; } if (what === 'open' && disk.denied && written) return ['The request is not allowed by the user agent or the platform in the current context.', 'NotAllowedError'];
+    if (what === 'remove') { this.spoiled.push(`"${basename(path)}" was deleted`); rmSync(path, { force: true }); return null; }
+    if (what === 'save') { const b = gunzipSync(Buffer.from(data, 'base64')); if (written) this.spoiled.push(`"${basename(path)}" was written over`); if (disk.bad) b[b.length >> 1] ^= 1; writeFileSync(path, disk.short ? b.subarray(0, b.length >> 1) : b); return null; }
+    if ((disk.pulled && written) || !existsSync(path)) return gone; return gzipSync(readFileSync(path), { level: 1 }).toString('base64');
   }
   /** As in Chrome: a file that is chosen as the place for saving is there from this moment on, and empty, whatever was in it before. The page hears of it only after that. */
-  async chooses(name) { const path = this.disk.forbidden ? 'forbidden' : await this.saves(name); if (path && path !== 'forbidden') writeFileSync(path, ''); return path; }
+  async chooses(name) { const path = this.disk.forbidden ? 'forbidden' : await this.saves(name); if (path && path !== 'forbidden' && !(this.disk.keeps && existsSync(path))) writeFileSync(path, ''); return path; }
   /** The window for saving. The first copy goes to the documents, the second one to the stick. -> null: closed without a choice; 'forbidden': no file can be made there */
   async saves(name) { this.path.push('(where to save)'); return join(this.dir, (await this.see())?.id === 'second' ? 'Stick' : 'Documents', name); }
   /** The copy with the name that the page has said: in the downloads if it says that, otherwise wherever it is. */
-  finds(text) { const [name] = text.match(/picpak-original-[0-9A-F]{12}(-[0-9a-f]{16})?/) || [], all = name ? this.files().filter(f => basename(f).startsWith(name)) : []; return (/folder Downloads/.test(text) && all.find(f => f.includes('/Downloads/'))) || all[0]; }
+  finds(text) { const down = this.files().filter(f => f.includes('/Downloads/') && text.includes(basename(f))).at(-1); if (down) return down; const [name] = text.match(/picpak-original-[0-9A-F]{12}(-[0-9a-f]{16})?/) || [], all = name ? this.files().filter(f => basename(f).startsWith(name)) : []; return (/folder Downloads/.test(text) && all.find(f => f.includes('/Downloads/'))) || all[0]; }
   async opens(chooser) { this.path.push('(which file)'); const f = this.picks.length ? this.picks.shift() : this.finds((await this.see()).text); if (f) await chooser.setFiles(f).catch(() => {}); }
   /** The next file that is chosen cannot be read, for example because it is only in the cloud. */
   unreadable() { return this.page.evaluate(() => { const { arrayBuffer } = Blob.prototype; Blob.prototype.arrayBuffer = async function () { Blob.prototype.arrayBuffer = arrayBuffer; throw new DOMException('The requested file could not be read.', 'NotReadableError'); }; }); }
