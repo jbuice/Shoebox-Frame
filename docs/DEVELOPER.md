@@ -45,12 +45,13 @@ tests/all.sh [FOLDER [PATTERN]]           everything, or the parts whose name fi
 
 fw/test/run.sh                            the parts of the firmware that need no hardware, with address and undefined-behaviour checks; then the whole firmware on the simulated board
 fw/test/run_store.sh                      a part of it: the photo list, places, rounds. run_store.sh lives FROM TO: more random lives of these alone (test_invariants.c)
-fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 38 ways, and a test has to fail for each of them
+fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 42 ways, and a test has to fail for each of them
 fw/test/settings.sh                       the last part of it: settings, trial and confirmation
 fw/test/board/build.sh PROGRAM            the simulated board as a program: PROGRAM tells all stories, PROGRAM NAME one of them. STORY=test_promises.c: another file with stories
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0 or 1.3.0, and lives of 1.3.0, in which it has to find something
-tests/lives.sh [HOW MANY]                 more random lives (fw/test/board/test_chance.c)
-fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in fourteen ways, and the judge or a story has to find each of them
+fw/test/board/versions.sh [COMMIT]        this version, 1.4.0 and this one again, one after the other on the same frame: what does each of them make of the memory that outlives a restart? (test_versions.c)
+tests/lives.sh [HOW MANY|FROM-TO] [early]  more random lives (fw/test/board/test_chance.c). early: many starts come to grief in their first tenth of a second
+fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 26 ways, and the judge or a story has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
 web/test/browser/run.sh [NAME ...]        both pages in Chromium with simulated frames. fake.mjs, install.mjs, install_cuts.mjs, luck.mjs, chance.mjs, update.mjs and so on: each says at its top what it is for
@@ -63,7 +64,7 @@ tests/test_owner.py [COMMIT]              tests/owner.py on the simulated board:
 tests/test_interrupted.py [PART]          tests/interrupted.py and tests/left_alone.py on the simulated chip; broken_updates_N and broken_original_N let the N-th command to the frame fail
 tests/erases.py [PART ...]                how many sectors of the flash each part of tests/device.py erases, counted by the simulated board
 PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the photo page in Chromium with the whole firmware
-node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, settings, picture, cable, erase
+node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, settings, picture, cable, erase, row
 
 tests/on_old_code.sh [PART ...]           the tests for the findings of four reviews: each has to fail on the version that was reviewed, for the reason of the finding. Those of the fourth review have to pass on today's code, those of the first three on 1.3.0, which answered them. --list
 tests/reviewer_probes4.sh [NAME ...]      the reviewer's own programs, on 1.3.0 and today, both results side by side. They are not in the project: PROBES and PROBES3 name the folders. --list
@@ -94,7 +95,7 @@ They prove nothing about the hardware, and their results never count as results 
 deep sleep (`board.c`). Time is simulated, so a day takes a moment.
 - The flash is as unkind as a real one: a write or an erasing that a power cut ends in the middle leaves some bits done, some not, and cells that read differently each time; a worn sector refuses erasing, too. What nobody has measured is
   tried in both ways: whether a cell that was programmed only half is firm after it has been programmed once more.
-- `test_board.c`: stories, each with one thing that goes wrong. `test_promises.c`: the rules of `DESIGN.md`, told so that they also run on 1.3.0. `test_observer.c` and `test_chance.c`: random lives.
+- `test_board.c`: stories, each with one thing that goes wrong. `test_promises.c`: the rules of `DESIGN.md`, told so that they also run on 1.3.0. `test_wake.c`: waking up, crashes and time awake; they also run on 1.4.0, which fails in them. `test_observer.c` and `test_chance.c`: random lives.
 - `serve.c` with `tests/simboard.py` puts it behind a simulated serial port, for `tests/simulated.py`, and for a real browser (`tests/simulated_bridge.py` in the place of `tools/bridge.py`).
 - `loader.h`: the start records and both halves of the flash as they really are, with the functions of ESP-IDF that the loader consists of. Only `tests/whole_life.sh` uses it; otherwise the loader is a few lines in `board.c`.
 
@@ -186,7 +187,8 @@ Our program runs under the **original** loader and partition table, which are ne
 | `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7 | `test_settings.c`, `test_review4.c`, `test_back.c`, `test_rules.c` |
 | `awake_core.h`, `power_core.h` | how long it stays awake, and when it comes back; battery limits, waiting for a computer, a button that is stuck | 8 | `test_awake.c`, `test_rules.c` |
 | `schedule_core.h`, `clock_core.h` | when the picture changes; the clock in deep sleep | | `test_schedule.c`, `test_clock.c` |
-| `sleep.c` | deep sleep, its two ways to wake up, the watchdog, the last resort | 8 | the simulated board, the test frame |
+| `sleep.c` | deep sleep, its two ways to wake up, the account of the time asleep, the watchdog, the last resort | 8 | the simulated board (`test_wake.c`), the test frame |
+| `kept_core.h` | memory that outlives a crash, twice | 8 | `test_awake.c`, the simulated board (`test_wake.c`, `test_versions.c`) |
 | `display.c`, `epd.c` | the panel: a task with a watch of its own, and the driver | | the simulated board, the test frame |
 | `commands.c`, `proto_core.c`, `transport.c` | USB | 9 | `test_proto.c`, the simulated board |
 | `input.c`, `battery.c`, `imu.c`, `draw.c` | button and light; voltage; the motion sensor is switched off; the pages that the frame draws itself | | the simulated board, the test frame |
@@ -197,6 +199,8 @@ What is easy to break:
 - **Nothing on trial writes.** Until a version is confirmed not only the commands refuse: `store_allow` and `settings_allow` keep the functions that write to the flash from doing it.
 - **An answer holds.** What could change with the next start is put right before anything is said about it (`st_settle`, `three_put_right`).
 - **Nothing keeps the frame awake on battery but what `awake_core.h` lists.** Work that has to wait goes to the timer (`come_back`). A new reason belongs there, and in `test_awake.c`.
+- **Asleep or awake is written down, not concluded.** `sleep_init` and `plan_recall` are the first things after the watchdog, and nothing that may fail comes before them: a crash there would turn the sleep into time awake.
+- **What outlives a restart outlives an update as well** (`RTC_NOINIT_ATTR`). Another layout, or another meaning of a field, needs another magic number. Where it lies changes with the program, so a version can also find there what it has left itself, long ago.
 - **A drawing is recorded before it begins and when it has ended.** Three in a row that the panel did not end: nothing is drawn by itself any more. The count goes up before a drawing begins, so that a crash forgets nothing.
 - **On battery every refresh needs a voltage measured right now,** with the button released. Below 3.35 V no picture change until 3.45 V; after two refreshes that ended in a power failure, not below 3.70 V until one has succeeded.
 - **After a failure of the supply** only a picture change lets the panel out of its reset, for the panel may be what makes the supply fail, each time, and nothing would count that. If there is none, the next start out of a sleep sends it to its own sleep, within an hour (`epd_waits`); until then it stands by.
@@ -227,7 +231,7 @@ One file each, no requests: the Content-Security-Policy allows only the page's o
 | `ui.js`, `index.html`, `style.css` | the photo page. `tickets.js`: uploads whose end nobody knows |
 | `photo.js`, `crop.js`, `pixels.js`, `faces.js` | one photo from the file to the 30,000 bytes: crop, faces, four colours. The preview is drawn from the packed bytes that are sent |
 | `sniff.js`, `exif.js`, `heic.js`, `jobs.js`, `worker.js` | which picture is it, and how big, before anything is decoded; HEIC in a worker |
-| `install.js`, `install.html` | the installer page: one screen, one thing to do. It decides nothing about safety, and remembers nothing about a frame: with every visit, and after every failure, the frame is asked again |
+| `install.js`, `install.html` | the installer page: one screen, one thing to do. It decides nothing about safety, and remembers nothing about how a frame is: with every visit, and after every failure, the frame is asked again. (The browser only keeps how many files it has named for which copy) |
 
 Limits before decoding (`sniff.js`): 64 megapixels, HEIC 50, no side above 20,000, files up to 150 MB; type and size are read from the first bytes, and for WebP both places that give a size must agree. All photos of a page go through one line: no file is
 read before the one before it is done. HEIC is decoded by a WebAssembly module without imports, a fresh instance per photo, in a worker that is stopped when it takes too long. The browser's own decoder cannot be stopped, so an abandoned one still

@@ -9,7 +9,12 @@ const HELP = 'If this message comes back, ask for help where you got this page.'
 export const LOST = 'The list of photos on the frame is damaged or cannot be read now. Nothing is deleted because of that: the frame shows no other photo, writes nothing to its photo memory, and goes on trying. Unplug it, wait a minute, plug it in again, press its button once and connect it again. Only if this message is still there after that: "Delete all" on the page "On the frame" starts over with an empty frame. Everything in its photo memory is erased then, and you have to send your photos again.';
 export const UNREADABLE = 'The photo memory of the frame cannot be read at the moment. Nothing is deleted because of that, and nothing will be written to it. Unplug the frame, wait a minute, plug it in again and press its button once.';
 export const CHECKING = 'The frame has a new version of Shoebox and has not finished checking it. Please wait a minute.';
-export const SAFE = `The frame had a problem several times in a row and has started in safe mode. There it shows no other photo and does not touch its photos. Unplug it, wait a minute, plug it in again and press its button once: then it tries again. If safe mode comes back, open ${INSTALLER}`;
+const STOPPED = 'The frame had a problem several times in a row and has started in safe mode. There it shows no other photo and does not touch its photos. Unplug it, wait a minute, plug it in again and press its button once: then it tries again.', RETURNS = `If safe mode comes back, open ${INSTALLER}`;
+export const SAFE = `${STOPPED} ${RETURNS}`;
+/** After a row of crashes. Since version 1.5 the frame then tries a normal start by itself now and then (again_s: in so many seconds; -1 = there is no such row). But not at a computer: there it stays in safe mode, and this page never sees it anywhere else.
+ *  So whoever leaves it plugged in and waits, waits for nothing. A press of its button, after it has slept, brings that start at once, and is answered in a way of its own. */
+const minutes = s => (s < 90 ? 'about a minute' : s < 5400 ? `about ${Math.round(s / 60)} minutes` : `about ${Math.round(s / 3600)} hours`);
+export const safeMode = i => (i?.again_s >= 0 ? `${STOPPED} If its light flashes five times after that press, that is how it should be. As long as the frame is plugged into a computer, it does not try that by itself. Without a computer it does${i.again_s ? `, in ${minutes(i.again_s)}` : ''}. ${RETURNS}` : SAFE);
 const NEW = 'The frame is getting ready for its first photos. Please wait a few seconds.';
 const UNKNOWN = 'The settings of the frame cannot be read now, so nobody knows them. The Settings page says what to do.';
 const WAITS = 'The frame cannot read the photo that comes next. It does not leave it out, but waits with the next photo because of it. Open "On the frame": the photo is marked there. Delete it, and send it again if you want to keep it.';
@@ -25,7 +30,7 @@ export const takes = i => works(i) && settled(i) && (knows(i) || i.settings_gen 
 
 /** Everything that is wrong with the frame, the worst first, each with what to do about it. Only if this is empty may anything be called a success. */
 export function troubles(i) {
-  if (i.safe_mode) return [SAFE];
+  if (i.safe_mode) return [safeMode(i)];
   const n = Math.max(i.unreadable ?? 0, i.damaged ?? 0); return [
     i.lost ? LOST : i.store === 'error' && UNREADABLE,
     !settled(i) ? CHECKING : i.store === 'new' && NEW,
@@ -34,7 +39,8 @@ export function troubles(i) {
     n > (i.blocked > 0 ? 1 : 0) && `The frame cannot read ${plural(n, 'photo')} in its memory. Open "On the frame": what is marked as damaged there has to be deleted and sent again. If nothing is marked, there is nothing to do.`,
     i.stuck >= 3 ? 'The screen of the frame has not answered several times. The frame now draws only when you ask for it: press its button once, or click "Show next photo". ' + HELP
       : (i.stuck > 0 || (i.panel?.ever && !i.panel.ok)) && 'The screen of the frame did not finish its last picture. The frame tries it again by itself.',
-    i.crashes > 0 && 'The frame had a problem a short while ago and started again by itself. Leave it plugged in for a few minutes. ' + HELP,
+    i.crashes >= 3 ? `The frame had a problem several times in a row. Now it has started normally and tries whether that works. Leave it plugged in for a few minutes. ${HELP}`      // (a press after a row of crashes leaves 3 of them on the count, guard_core.h; it is over when the frame has run for two minutes at a computer)
+      : i.crashes > 0 && 'The frame had a problem a short while ago and started again by itself. Leave it plugged in for a few minutes. ' + HELP,
     i.sleep?.arm_fails > 0 && 'The last time the frame went to sleep, it could not switch on its button or its alarm clock. It may react late, or need more battery. ' + HELP,
     i.battery_locked && 'The battery of the frame was nearly empty, so the frame had stopped changing its photo. Leave it plugged in for a few hours.' ].filter(Boolean);
 }
@@ -57,5 +63,10 @@ export function everything(i, name) {
 /** What is on its screen although it was deleted, or ''. Only a completed drawing changes the screen. */
 export const ghost = i => !i.replacing ? '' : i.busy ? 'A deleted photo is being replaced on the screen now. That takes about 20 seconds.'
   : i.stuck >= 3 ? 'A deleted photo may still be on the screen. Click "Show next photo" to replace it.' : 'A deleted photo may still be on the screen, until the frame has drawn the next picture. Leave it plugged in until then.';
+/** The settings lie in three places, and since version 1.5 the frame says how many of them are in order. With two everything works, so this is no complaint. But a new version only stays if it can use them all: it erases and writes one, and the others have to be in order. */
+export function places(i) {
+  const n = 3 - (i.settings_places ?? 3); return !knows(i) || n < 1 ? '' : `The frame keeps its settings in three places, and ${n === 1 ? 'one of them is' : n === 2 ? 'two of them are' : 'all of them are'} out of order just now. `
+    + `${n === 1 ? 'Everything works all the same, and you do not have to do anything' : 'It still knows its settings, but perhaps it cannot take new ones now'}: the frame puts that right by itself if it can. Until then an update may fail. Then the frame goes back by itself to the version that it has now.`;
+}
 /** Not wrong, but good to know. */
 export const low = i => (i.battery_low && !i.battery_locked ? 'The battery of the frame is low: leave it plugged in for a few hours.' : '');

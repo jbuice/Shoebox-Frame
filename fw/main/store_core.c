@@ -382,6 +382,7 @@ static st_err_t put_record(store_t *s, int sector, uint32_t seq, int from)
         if (!s->f.erase(s->f.ctx, off, ST_SECTOR) && !s->f.write(s->f.ctx, off, &s_rec.v4, sizeof s_rec.v4) && holds_record(s, sector)) {
             s->index_sector = s->good = sector;                    // from here on it is the newest one
             s->index_seq = s->gen[sector] = seq;
+            R.bad = s->bad;
             s->sick &= (uint16_t)~bit;
             s_failed &= (uint16_t)~bit;
             s_dropped &= (uint16_t)~bit;
@@ -418,10 +419,11 @@ static int silent_pairs(const store_t *s, uint32_t g, uint8_t but)
     }
     return silent ? silent + unwritten : 0;
 }
-static bool others_speak(store_t *s, int pair)   // now, all of them
+// Do all others speak now? If this one never does again, it is the one that is missing, and then places that have never been written prove nothing any more: so there must not be any
+static bool others_speak(store_t *s, int pair)
 {
     for (int i = 0; i < ST_INDEX_SECTORS; i++) if (i / 2 != pair) look_at(s, i);
-    return !silent_pairs(s, s->index_seq, (uint8_t)(1u << pair));
+    return !silent_pairs(s, s->index_seq, (uint8_t)(1u << pair)) && silent_pairs(s, s->index_seq, 0) <= 1;
 }
 
 // The list in a pair that is out of use must never be taken for the newest one. If it cannot be erased, writing may still spoil it.
@@ -447,7 +449,9 @@ static void leave_out(store_t *s, int pair)
 // What memory says becomes the next generation: in both sectors of the next pair, or, to fill the ring, in those of all pairs. Both are looked at just before, for weeks may have passed since
 // the last look. The sector that is worth less goes first. So the other one shows that nothing newer has been here until the new record is complete, and whatever fails or is cut off, no pair
 // becomes silent by our own doing. If neither of them shows anything, the one that would may only be hard to read just now. Then all other pairs have to speak, or it is not the time to write.
-// And if the next start will ask this very pair, it is the last one to be written: with the new record in another one nobody asks it any more
+// If there are only two in use, as the newest record says, the next start asks both, and the list in the other one proves nothing without this one: so this is not the time either
+// And if the next start will ask this very pair, it is the last one to be written: with the new record in another one nobody asks it any more. The same if what they show is damaged, for that may
+// say something else at the next start
 static st_err_t write_index(store_t *s)
 {
     int p = next_pair(s, s->index_sector < 0 ? PAIRS - 1 : s->index_sector / 2), from = p;
@@ -457,9 +461,10 @@ static st_err_t write_index(store_t *s)
         look_at(s, 2 * p);
         look_at(s, 2 * p + 1);
         int a = worth(s, 2 * p), b = worth(s, 2 * p + 1), x = 2 * p + (b < a);
-        if (!a && !b && s->base != UINT32_MAX) {                   // (in a first list there is nothing to show)
-            if (!others_speak(s, p)) return broken(s, ST_ERR_FLASH);
-            if (asked) {
+        if (a < 2 && b < 2 && s->base != UINT32_MAX) {             // (in a first list there is nothing to show)
+            const bool others = bits(R.bad) < PAIRS - 2 && others_speak(s, p);
+            if (!a && !b && !others) return broken(s, ST_ERR_FLASH);
+            if (asked && others) {
                 asked = false;
                 s->fill = true;
                 from = p = next_pair(s, p);
@@ -1097,10 +1102,13 @@ static uint32_t first_id(store_t *s, const uint32_t *next)
     return id;
 }
 
-// An empty list in all pairs, and then the store is mounted with it. What cannot be read just now may be seen again one day: so its number is far above all others as well
+// An empty list in all pairs, and then the store is mounted with it. What cannot be read just now may be seen again one day: so its number is far above all others as well. All pairs in use have nearly
+// the same one. But if no more than two show one, these may be out of use and hold what is left of a list before that. Then nobody knows how high the old one's is: the first list of a frame begins at
+// JUMP, and each after it so much higher, so this one begins above a dozen of them
 static st_err_t new_list(store_t *s, const st_flash_t *f, slot_state_t slots)
 {
     uint32_t next[ST_INDEX_SECTORS] = { 0 }, seq;
+    int speak = 0;
     st_flash_t copy = *f;
     st_err_t e = begin(s, f);
     if (e) return finish(s, e);
@@ -1110,6 +1118,7 @@ static st_err_t new_list(store_t *s, const st_flash_t *f, slot_state_t slots)
     s->index_sector = last;
     s->index_seq = s->f.at_least;
     for (int i = 0; i < ST_INDEX_SECTORS; i++) {
+        speak += !(i & 1) && (R.number[i] | R.number[i + 1] | s->gen[i] | s->gen[i + 1]);
         if (R.number[i] > s->index_seq) s->index_seq = R.number[i];
         if (s->gen[i] > s->index_seq) s->index_seq = s->gen[i];
         if (R.format[i] >= 0) { int v = read_index(s, i); next[i] = v == V4 ? s_rec.v4.next_id : v == V3 ? s_rec.v3.next_id : 0; }
@@ -1125,7 +1134,7 @@ static st_err_t new_list(store_t *s, const st_flash_t *f, slot_state_t slots)
     s->next_id = first_id(s, next);
     memset(s->id, 0, sizeof s->id);
     for (int i = 0; i < s->slots; i++) set_state(s, i, slots);
-    s->index_seq += JUMP;
+    s->index_seq += slots == SL_DIRTY && speak <= 2 ? (16 + rnd(s, 16)) * JUMP : JUMP;
     s->base = UINT32_MAX;                        // while filling, no older record counts, whatever its number
     s->fill = true;
     if (slots == SL_DIRTY) { s->glass.replace = 1; s->glass.n_maybe = ST_MAYBE + 1; }       // whatever is on the screen, it does not belong there any more

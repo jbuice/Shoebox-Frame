@@ -20,7 +20,7 @@ const start = (open, job, more) => { const copy = stockImage(), [make] = JOBS[jo
 async function goodEnd(w, what, reopen = true) {
   const f = w.frame; w.event = null; f.flash.left = Infinity; await w.busy; if (reopen) await w.reopens(); const from = w.path.length, s = await w.follow(END, { ms: 120000 }), way = w.path.slice(from).join(', ');
   if (s.id === 'ready' && f.app?.info.fw !== '1.4.0') check(false, `${what}: "${s.title}", but it runs ${w.runs()}`); if (s.id === 'restored' && !f.flash.b.equals(w.copy)) check(false, `${what}: "${s.title}", but it is not the copy`);
-  if (f.loader) check(false, `${what}: "${s.title}", but the frame still waits in its loader`); f.pull(); await sleep(50); f.press(); const runs = w.runs(); check(runs !== 'nothing' && f.running && w.kept(w.copy), `${what}: it runs ${runs}, and the original is safe. Then: ${way}`); return s;
+  if (!await w.started()) check(false, `${what}: "${s.title}", but the frame still waits in its loader`); f.pull(); await sleep(50); f.press(); const runs = w.runs(); check(runs !== 'nothing' && f.running && w.kept(w.copy), `${what}: it runs ${runs}, and the original is safe. Then: ${way}`); return s;
 }
 
 const T = {};

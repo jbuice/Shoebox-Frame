@@ -8,7 +8,11 @@ addresses, copies and interruptions.
 
 ## The copy
 Every frame needs the copy (16 MiB, `picpak-original-<address>-<checksum>.bin`) that was saved from **that** frame right before Shoebox came onto it the last time. Usually there is just one. But whoever goes back and installs again some
-day gets a new copy, because the original software has changed its own memory in the meantime, and from then on the new one counts. Keep the older one all the same: if the new one is lost it will do for going back (see below). The page saves each copy twice: the second file has the same content, and `-second` at the end of its name.
+day gets a new copy, because the original software has changed its own memory in the meantime, and from then on the new one counts. Keep the older one all the same: if the new one is lost it will do for going back (see below). The page saves each copy twice: the second file has the same content, and a number at the end of its name (`-2`, or a higher one if this browser has given out names for the same copy before).
+
+**What the page does with files.** It writes only into a file that is empty and whose name begins with the name of this very copy, checksum and all. It deletes none, empties none, and replaces none. A file that cannot be read back, or in which something else is, stays as it is, is named, and does not count;
+the person can let it be read once more, or save the copy under another name or in another place. All of the copy stays in the page until one file has been read back whole, and whoever wants to leave before that is asked. Right before the first write to a frame every file that counts is opened again, and at least one has to be complete.
+What it cannot prevent: if somebody agrees in the browser's own window to replace a file, Chrome and Edge empty that file at once, before the page hears of it. The page says so before, and it tells afterwards by the name what that file was.
 
 Page and command line use the same code (`web/src/installer.js`). It takes a file for such a copy only if
 - it has the right length, a complete start program and the original partition table,
@@ -45,9 +49,9 @@ stands still: its panel must not be interrupted while it draws. In the loader th
 |---|---|---|
 | `original` | nobody has touched it | save a copy, install |
 | `shoebox` | our program has just said that it works | update, go back. No update while it cannot read its settings or its list of photos |
-| `begun` | an installation was cut off, the original is still there and starts | go on with the same copy, or go back |
+| `begun` | an installation was cut off, or the attempt to write Shoebox once more, or what is left of Shoebox is damaged. The original is complete and is what starts | go on with the same copy, or go back. If somebody has seen that the frame does nothing: the rescue |
 | `gave-up` | ours was there, did not prove itself, and the original runs again | go back, or install once more |
-| `going-back` | going back was cut off | go on with it, with the same copy |
+| `going-back` | going back was cut off: our settings have been in use, and our list of photos is gone. That list is what going back writes over first | go on with it, with the same copy |
 | `silent` | ours would start, but it has not said that it works | let it start and ask it. If somebody has seen that it does nothing: the rescue |
 | `unclear` | our program has just spoken, and the memory does not agree with it; or the frame looked different the second time | let it start, and look again. If it stays like this: go back, if the original is still there. If somebody has seen that the frame does nothing: the rescue |
 | `dead` | there is no complete program any more | the rescue |
@@ -66,7 +70,7 @@ program will start now. Only then does it go on.
 
 **Installing:** all 16 MiB are compared with the copy; then the note with its checksum, our settings (three times, and with them that there is no list of photos yet) and our program are written. The loader gives it one try. If it does not confirm
 itself within ten seconds, or crashes, the original starts again by itself, still in the other half.
-When an installation is begun again, or Shoebox is written once more without the copy, what is left of a list of our photos is erased before the settings.
+When an installation is begun again, or Shoebox is written once more without the copy, what is left of a list of our photos is erased as well: after the settings are written, and before the program.
 
 **The first update** goes over the original program. From then on the owner's file is the only one there is. So the installer page checks it once more before that, and the photo page does not do this update at all.
 
@@ -80,7 +84,7 @@ another one; the start records and the other half as in the copy; a comparison o
 | Going back, until the original program is complete | it still starts our software, but its photos are gone | go on with the same copy |
 | Going back, after that | it starts the original software | go on with the same copy |
 | The rescue | perhaps nothing | the same again, with the same copy |
-| Shoebox once more | it starts its original software, or Shoebox if all of it is there | the same again |
+| Shoebox once more | it starts its original software, or Shoebox if all of it is there | the same again. The page that is still open goes on where it was; a new one begins with its questions anew |
 
 "Written" is not the same as "works". The page says that an installation or an update has succeeded only after the frame has said so itself. The command line tool ends earlier: it says what is written and
 selected, and `python3 tools/picpak.py info` or `ppflash.mjs bootlog` shows what has become of it. After going back only a person can see whether the original software works: it does not talk to a computer.
@@ -103,8 +107,8 @@ INSTALL.md says what everybody can try; this is what is behind it. The code is i
 | `silent` | nothing on the frame is proven: our program has not said that it works, and the original is not there as in the copy | let the frame start, wait a minute, press its button. If it works, leave it as it is. If it does nothing: the rescue |
 | `unclear` | another program is running than the records or the memory say, the frame has restarted in between, or its memory did not read the same twice | connect it again and repeat. If that changes nothing, go back with the copy |
 | `trial` | the last update is still being checked | wait a minute. A version that fails is given up by itself |
-| `back` | the new version did not confirm itself in time, and the frame runs the one from before again | the same update once more, with the cable left in. If that ends in the same way, stay with the version that works |
-| `safe-mode`, `safe` | our program has crashed four times in a row | unplug, wait, press the button, plug in. If it comes back, go back with the copy |
+| `back` | the new version did not confirm itself in time, and the frame runs the one from before again | the same update once more, with the cable left in. If that ends in the same way, stay with the version that works. From version 1.5 on a new one has to erase and write one of the three places of the settings before it stays. If INFO says `settings_places` below 3 after it has gone back, that is most likely the reason, and the page says so |
+| `safe-mode`, `safe` | our program has crashed four times in a row. It has said so itself, or somebody has seen its light flash five times at a press, which means the same since version 1.5 | unplug, wait, press the button, plug in. If it comes back, go back with the copy |
 | `store`, `settings` | the frame does not know its list of photos, or its settings, at the moment. An update has to hand them over and does not begin without them | the photo page says what helps. Going back is possible all the same |
 | `copy` | the file is not a complete copy, belongs to another frame, is not the one that the note names, or the frame has changed since | the message says which, and names the file that it has to be: the copy from right before the last installation. One that is made later has Shoebox in it and is none. For going back an older one of this frame will do too, see `vouch`. If all of them are lost there is no way back, and the frame goes on with the software it has |
 | `note` | there is no note that can be read, so nothing names the copy, and with this update the original would be gone from the frame | go back with the copy first, then install |
@@ -114,6 +118,7 @@ INSTALL.md says what everybody can try; this is what is behind it. The code is i
 | `other-half` | the photo page may only write over a Shoebox, and in the half that is not running there is something else, mostly the original program | the installer page (`ppflash.mjs update COPY.bin`): it checks the copy first |
 | `busy` | the frame draws or erases, or wants to change its picture and cannot; or a job took so long that the frame has gone on with its own work | wait until its picture stands still, then the same again. If it stays like this, the photo page says why |
 | `mute` | the frame has been started, and the page has heard nothing from it | press its button, take another cable or socket, close the photo page. Somebody has to look whether the frame works |
+| `works` | somebody has agreed to write Shoebox once more without the copy, and then the frame has answered, or has shown that it does something | nothing was written. Another cable or socket, and look again |
 | `no-repair` | Shoebox can only be written once more without the copy if the complete original is in one half and ours is in the other | look for the copy: here it is the only way |
 | `guard`, `panel` | the watchdog of the chip, which lets the frame start again if the cable comes out, could not be set and read back; or the panel could not be held in its reset. Nothing is written without both | plug the frame in again, with another cable, and repeat: a line that loses answers looks the same. If it happens every time, it needs help: nothing on it was changed |
 | `write`, `cable` | what was read back is not what was written, or something got lost on the way | another cable, another socket, then the same again. If going back ends like this every time, and only at the very end: look whether the original works. One place of our settings that takes nothing any more is enough for that. The original does not use it, and is back |
@@ -126,23 +131,29 @@ For a frame on which nothing is proven: it does not start any more, or what star
 that it does nothing. From the command line it is `rescue COPY.bin --dead`.
 - It writes the whole original back, as in going back. What may still work is kept as long as possible: a program of ours that has said anything at all. If none has, the original goes first where no complete program is, and if
   both halves have one, over the one that the loader starts: just that one has been seen not to work.
-- It can be repeated until it is through. A frame that does not start cannot lose anything by it.
+- It can be repeated until it is through. The photos that are on the frame go away by it in any case.
 - What it does not relax: the copy has to be complete and startable, it must not name another frame, loader and table on the frame have to be the ones in the copy, and if there is a complete note, it has to name this copy.
   But on such a frame the note may be gone as well. Then somebody has to answer for the copy: it must be the one from right before the last installation.
 
 **If the computer does not see the frame at all:** the loader in the chip is in ROM and cannot be damaged. Unplug USB, hold the button, plug USB in while holding, count to three and let go. The frame then waits for the
 installer, awake, and nothing in it would end that by itself: so do not leave it like that on battery. If that does not help, try another cable, another socket and another computer. After that it is not a matter of software.
 
-**A frame that a page has left in its loader** (the page was closed, the cable came out, the computer went to sleep) starts by itself after 12 minutes: whatever takes a frame into its loader, a page or
-`ppflash.mjs`, sets the chip's own watchdog for that, and sets it back as long as it is there. The next connection takes the frame as it finds it, waiting or started.
+**A frame that a page has left in its loader** (the page was closed, the cable came out, the computer went to sleep) looks broken: its button does nothing. Connect it again. The next page takes the frame as it finds it, waiting or started, and lets it start.
+Besides, whatever takes a frame into its loader, a page or `ppflash.mjs`, sets the chip's own watchdog to 12 minutes right after that, and sets it back as long as it is there. So the frame should start by itself after that time. It does not if somebody has put it into its loader with the button and nothing has talked to it yet, or if the cable
+came out in the first half second after the reset while the original software, 1.2 or 1.3 was running.
 
 ## Without the copy
 Nothing can bring the original state back without it. But until the first update the original program is still complete in the other half, and then Shoebox can be written once more, into its own half. The page offers this when a frame does
-nothing any more and somebody says that the copy cannot be found; `ppflash.mjs repair` does the same (`--dead`: Shoebox would still start, and you have seen that the frame does nothing).
+nothing any more and somebody says that the copy cannot be found; `ppflash.mjs repair` does the same (`--dead`: Shoebox would still start, and you have seen that the frame does nothing), but it does not ask and does not save anything before.
 - It needs no copy because it does not write to the original. That starts whenever Shoebox does not, also if the power fails in between.
 - It refuses if not both are certain: a complete original program in one half, and Shoebox, or what is left of it, in the other one.
+- **What is lost is said before anybody agrees:** the photos on the frame, our settings, and perhaps the way back for good. The page sees that the original is complete, not whether it works.
+- **Then the frame is started once more, and asked who it is,** for a minute. If it answers, or if the person sees that it does something, that is the end of it (`works`). Only what says that it has crashed again and again, in its answer or with five flashes of its light, agrees with "it does nothing". It has to be the same frame afterwards,
+  with the same original beside ours, the same start program and the same note; otherwise the yes does not count any more (`unclear`, `wrong-frame`).
+- **Then everything that is on it goes into a file,** `picpak-before-repair-<address>-<checksum>.bin`, which is read back like every copy. Right before the first write the frame is compared with it. If something has changed in the meantime, nothing is written, and it is read once more. If the memory cannot be read, also not at a second try, the person decides.
+  This file is no copy of the original state, and the installer does not take it for one: ours is in it. But the photos, the settings and the original program as it was are in there, for whoever helps.
 - Then it goes on like a first installation: settings as on a new frame, no photos, one try. The note that names the copy stays, so the old copy still is the one that counts.
-- Should the original have to start some day, it finds the remains of our photos where its own pictures were. Only going back with the copy puts that right.
+- Should the original have to start some day, it finds the remains of our photos where its own pictures were. Only going back with the copy puts that right. Nobody has tried on a frame what the original makes of them.
 
 After an update there is no original on the frame any more. Then one on which nothing starts needs the copy.
 
@@ -153,7 +164,7 @@ node tools/ppflash.mjs info                       what is on it, and what is pos
 node tools/ppflash.mjs restore-stock COPY.bin     going back
 node tools/ppflash.mjs compare COPY.bin           is every byte the same? (1 minute)
 
-node tools/ppflash.mjs backup before.bin --stay   before a rescue: everything as it is now, so that nothing gets lost whatever is decided; the frame stays in its loader
+node tools/ppflash.mjs backup before.bin --stay   before a rescue or a repair: everything as it is now, so that nothing gets lost whatever is decided; the frame stays in its loader
 node tools/ppflash.mjs bootlog 5                  what really starts: "Loaded app from partition at offset 0x50000" is half 0, 0x1d0000 is half 1. The same again and again with "rst:" in between: it crashes
 node tools/ppflash.mjs run                        let it run, and look at it
 node tools/ppflash.mjs rescue COPY.bin --dead     nothing on it works, and somebody has seen that

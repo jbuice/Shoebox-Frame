@@ -44,6 +44,9 @@ static void weigh(judge_t *j)
     if (clean >= 2 || sole_clean) j->known = 2;
     else if (O >= 0 && sole_shows && !j->v[O].lost && j->v[O].free) j->known = 1;            // nothing can have been settled since without this place
     else if ((O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2])) j->known = 1;
+#ifdef WITHOUT_ALL_THREE
+    clean += clean == 2;
+#endif
 #ifndef WITHOUT_LEAST
     if (clean < 3 && w.gen < least) j->known = 0;                                // something older than what has been told already: the later one is only not to be seen just now. All three together: somebody has put back an older copy
 #endif
@@ -59,7 +62,7 @@ static judge_t judge(void)
 static bool needed(const judge_t *j, int V)             // would the answer be another one if this place showed nothing?
 {
     judge_t k = *j;
-    k.v[V] = (view_t){ .bad = 1, .lost = true };
+    k.v[V] = (view_t){ .bad = 1, .lost = true, .next = PG };
     weigh(&k);
     return !(k.known && same(&k.w, &j->w));
 }
@@ -69,6 +72,11 @@ static uint32_t tried;                                  // the highest generatio
 static bool dull[3];                                    // it did not take an entry, or let itself be erased, since this work began: it is not asked again
 static bool told[3];                                    // this work has just announced that the place is given up
 static int seen_bad[3], tired[3];                       // in memory that outlives sleep and crashes: so many starts in a row without anything good; erases that could not be written down anywhere
+static int rest[3], pause_[3];                          // in the same memory: so many starts until a place that has failed four times in a row is tried once more; and how long this pause is, longer each time
+static void longer(int p) { pause_[p] = !pause_[p] ? 8 : pause_[p] < 1024 ? 2 * pause_[p] : 1024; rest[p] = pause_[p]; }
+static bool spent(const judge_t *j, int p) { return j->w.tries[p] >= TRIES && rest[p]; }
+static inline bool worn_out(int p) { return tired[p] >= TRIES && rest[p]; }
+static inline void count(int p) { if (tired[p] < TRIES) tired[p]++; if (tired[p] >= TRIES) longer(p); }
 static bool anew(const judge_t *j, int p) { return j->v[p].first && j->v[p].first >= j->w.given[p]; }        // it shows that it was begun anew after it had been given up
 static bool open_(const judge_t *j, int p) { return j->w.tries[p] && !anew(j, p); }                        // its renewal has been announced, and has not come to its end
 static bool whole(const judge_t *j, int p) { return !j->v[p].silent && j->v[p].good && (!j->v[p].gap || j->v[p].top >= j->w.given[p]); }      // no erase has touched it: that would have left zeros
@@ -111,7 +119,7 @@ static judge_t commit(judge_t j, ent_t e, int need, int fresh, int give, bool al
     for (int turn = 0; turn < 4; turn++) for (int p = 0; p < 3; p++) {
         if (!may[p] || turn != (must == p + 1 ? 3 : is_clean(&j, p) ? 2 : shows(&j, p) ? 1 : 0)) continue;
         if (n + can < want) return judge();
-        for (int k = 0, i = PG - j.v[p].free; k < 2 && at[p] < 0 && i < PG; k++) { if (prepare(p, i, &e)) at[p] = i; else i += !untouched(p, i); }
+        for (int k = 0, i = j.v[p].next; k < 2 && at[p] < 0 && i < PG; k++) { if (prepare(p, i, &e)) at[p] = i; else while (i < PG && !untouched(p, i)) i++; }
         n += at[p] >= 0; can--;
         dull[p] = at[p] < 0;
     }
@@ -151,12 +159,17 @@ static judge_t alone_on(judge_t j, int U, int fresh, int give, bool unneeded)
 }
 static judge_t once_more(int p, int at, const ent_t *e)      // the same bytes over themselves, and the seal. That changes nothing but cells that have only half taken it
 {
-    if (!again(p, at, e) || !seal(p, at)) dull[p] = true;
+    const bool ok = again(p, at, e) && seal(p, at);
+#ifdef WITHOUT_GOING_ON
+    if (!ok) dull[p] = true;
+#endif
+    (void)ok;
     return judge();
 }
 
 // ---- the only way to erase ----
 // V has been given up by the entry in force. Erase it, and take it in again; the entry that does that closes the renewal: no tries are open. as_it_is: it is blank already, and there are no more erases for it
+static bool announced(const judge_t *j, int V) { return open_(j, V) && j->w.given[V] == j->w.gen && (told[V] || (j->v[V].good && !j->v[V].gap)); }       // announced, and visibly not begun
 static judge_t begin_anew(judge_t j, int V, bool as_it_is)
 {
     told[V] = false;
@@ -171,15 +184,43 @@ static judge_t begin_anew(judge_t j, int V, bool as_it_is)
     if (!prepare(V, 0, &w) || !seal(V, 0)) dull[V] = true;
     return judge();
 }
+#ifndef WITHOUT_LONE
+// The entry in force once more on U alone: nobody else has a page, and it must not be told by U alone (may_alone). So it does not say that it is enough, and settles nothing. But with U as the
+// latest one of the others is not needed any more, and can be erased. Only if that is so, or it would use up pages for nothing. fresh: U is blank
+// And only if the entry in force is shown by a place that has not failed just now: one that seems to have blank pages, and takes nothing there, may show an older state of itself
+static judge_t lone(judge_t j, int U, bool fresh)
+{
+    ent_t e = next_of(&j);
+    e.gen = next_gen(&j);
+    if (fresh) e.given[U] = e.gen;
+    judge_t x = j;
+    bool helps = false, sure = false;
+    for (int p = 0; p < 3; p++) sure |= p != U && shows(&j, p) && !dull[p];
+    x.v[U] = (view_t){ .word = true, .clean = true, .good = true, .free = 1, .first = e.gen, .w = e };
+    weigh(&x);
+    for (int p = 0; p < 3 && x.known; p++) helps |= p != U && !x.v[p].silent && !dull[p] && (!x.v[p].free || !whole(&x, p)) && !needed(&x, p);
+    if (!helps || !sure) return j;
+    const int at = fresh ? 0 : j.v[U].next;
+    tried = e.gen;
+    if (!prepare(U, at, &e) || !seal(U, at)) dull[U] = true;
+    return judge();
+}
+#else
+static judge_t lone(judge_t j, int U, bool fresh) { (void)U; (void)fresh; return j; }
+#endif
 static judge_t unsaid(judge_t j, int V, int G)            // nobody has a page to say it. G >= 0: the new one counts alone, and G is next. Else it does so only if no second one takes the entry
 {
+    bool as_it_is = false;
 #ifndef WITHOUT_COUNT
-    if (++tired[V] > TRIES) return j;
+    if (worn_out(V)) { if (j.v[V].free < PG) return j; as_it_is = true; } else count(V);        // no erase for it just now. But if it is blank it needs none
 #endif
-    if (!erase(V) || !blank(V)) { dull[V] = true; return judge(); }
+    if ((!as_it_is && !erase(V)) || !blank(V)) { dull[V] = true; return judge(); }
     j.v[V] = (view_t){ .free = PG };
     if (G < 0) j = commit(j, next_of(&j), 1, V, V, false);
-    return G >= 0 || (j.known == 1 && !dull[V] && blank(V)) ? alone_on(j, V, V, G, true) : j;
+    if (G >= 0 || (j.known == 1 && !dull[V] && blank(V))) j = alone_on(j, V, V, G, true);
+    if (j.known != 1 || dull[V] || !blank(V)) return j;
+    j.v[V] = (view_t){ .free = PG };
+    return lone(j, V, true);
 }
 // Says that V is given up, then erases it. two: only V and O are in order, so from now on O counts alone
 static judge_t renew(judge_t j, int V, bool two)
@@ -187,7 +228,8 @@ static judge_t renew(judge_t j, int V, bool two)
     const uint32_t before = j.w.gen;
     const int a = (V + 1) % 3, b = (V + 2) % 3, O = is_clean(&j, a) ? a : b;
     ent_t e = next_of(&j);
-    e.tries[V] = (uint8_t)(j.w.tries[V] + 1);
+    if (!two && announced(&j, V) && is_clean(&j, a) && is_clean(&j, b)) return begin_anew(j, V, false);          // it was cut off after that: this counts for the erase that it has announced
+    if (e.tries[V] < TRIES) e.tries[V]++;
     if (two) {
         e.sole = (uint8_t)(O + 1);
         if (j.v[V].free && j.v[O].free) j = commit(j, e, 1, -1, V, false);
@@ -200,6 +242,7 @@ static judge_t renew(judge_t j, int V, bool two)
     else return is_clean(&j, a) && is_clean(&j, b) ? unsaid(j, V, a) : j;                              // none has one, but both are clean, whatever happens
     if (j.known != 2 || j.w.gen <= before || j.w.given[V] != j.w.gen) return j;
     told[V] = true;
+    if (j.w.tries[V] >= TRIES) longer(V);
     return begin_anew(j, V, false);
 }
 
@@ -220,8 +263,12 @@ static bool cut_off(judge_t *j)
         if (e.sole ? e.sole != U + 1 : O >= 0 && O != U) continue;                                      // U first: the one that counts
         if (O >= 0 && O != U && O != X) continue;
         const int two[2] = { U, X };
-        for (int k = 0; k < 2; k++) if (!is_clean(j, two[k]) && !again(two[k], j->v[two[k]].at, &e)) { dull[two[k]] = true; *j = judge(); return true; }
-        for (int k = 0; k < 2; k++) if (!is_clean(j, two[k]) && !seal(two[k], j->v[two[k]].at)) { dull[two[k]] = true; break; }
+        bool go = true;
+        for (int k = 0; k < 2; k++) go = go && (is_clean(j, two[k]) || again(two[k], j->v[two[k]].at, &e));
+        for (int k = 0; k < 2; k++) go = go && (is_clean(j, two[k]) || seal(two[k], j->v[two[k]].at));
+#ifdef WITHOUT_GOING_ON
+        for (int k = 0; k < 2; k++) if (!go && !is_clean(j, two[k])) dull[two[k]] = true;
+#endif
         *j = judge();
         return true;
     }
@@ -231,14 +278,23 @@ static judge_t settle(judge_t j)
 {
     const uint32_t before = next_gen(&j);
     if (cut_off(&j) && j.known != 1) return j;
+#ifndef WITHOUT_AS_IT_IS
+    // It announces that a place is given up, and its seal has stayed between 0 and 1: the same once more. Settled first and announced again it would cost two pages, and here there are only few left
+    for (int p = 0; p < 3 && j.known == 1; p++) if (j.w.sole != p + 1 && j.w.tries[p] && j.w.given[p] == j.w.gen) {
+        ent_t e = next_of(&j);
+        e.sole = j.w.sole;
+        j = commit(j, e, 1, -1, p, false);
+        if (j.known != 1) return j;
+    }
+#endif
     // Only two show it, and one of them (a) is at its last pages: then the entry that settles it announces the renewal of that one as well
     int a = -1, b = -1, n = 0;
     for (int p = 0; p < 3; p++) if (!j.v[p].silent && !dull[p] && whole(&j, p) && j.v[p].free && shows(&j, p)) { n++; if (a < 0 || j.v[p].free < j.v[a].free) { b = a; a = p; } else b = p; }
-    if (n == 2 && j.v[a].free <= 2 && !j.w.sole && j.w.tries[a] < TRIES) {
+    if (n == 2 && j.v[a].free <= 2 && !j.w.sole && !spent(&j, a)) {
         ent_t e = next_of(&j);
-        e.sole = (uint8_t)(b + 1); e.tries[a] = (uint8_t)(j.w.tries[a] + 1);
+        e.sole = (uint8_t)(b + 1); if (e.tries[a] < TRIES) e.tries[a]++;
         j = commit(j, e, 1, -1, a, false);
-        if (j.known == 2 && j.w.sole == b + 1 && j.w.given[a] == j.w.gen) { told[a] = true; return begin_anew(j, a, false); }
+        if (j.known == 2 && j.w.sole == b + 1 && j.w.given[a] == j.w.gen) { told[a] = true; if (j.w.tries[a] >= TRIES) longer(a); return begin_anew(j, a, false); }
         if (j.known != 1) return j;
     }
     j = commit(j, next_of(&j), 1, -1, -1, false);
@@ -249,14 +305,19 @@ static judge_t settle(judge_t j)
         if (G >= 0) j = alone_on(j, U, j.v[U].free == PG ? U : -1, G, false);
     }
     if (j.known != 1 || next_gen(&j) != before) return j;
-    int V = -1;                                                  // no room, or no second place: one that is not needed is erased
-    for (int p = 0; p < 3; p++) if (!j.v[p].silent && !dull[p] && (!j.v[p].free || !whole(&j, p)) && !needed(&j, p)) V = p;
-    return V >= 0 ? unsaid(j, V, j.w.sole && j.w.sole != V + 1 && !j.v[j.w.sole - 1].free ? j.w.sole - 1 : -1) : j;
+    int V = -1;                                                  // no room, or no second place: one that is not needed is erased. But one that shows nothing good, and that nobody has given up, may only read badly: hands off then
+    for (int p = 0; p < 3; p++) if (!j.v[p].silent && !dull[p] && (!j.v[p].free || !whole(&j, p)) && !needed(&j, p) && (j.v[p].good || j.v[p].spoilt || open_(&j, p) || reads(p))) V = p;
+#ifndef WITHOUT_SOONER
+    if (V >= 0 && rest[V] > 8) rest[V] = 8;                      // as long as nobody is told the settings it is worth more tries than otherwise
+#endif
+    if (V >= 0) return unsaid(j, V, j.w.sole && j.w.sole != V + 1 && !j.v[j.w.sole - 1].free ? j.w.sole - 1 : -1);
+    for (int U = 0; U < 3 && next_gen(&j) == before; U++) if (!j.v[U].silent && !dull[U] && j.v[U].free && whole(&j, U)) j = lone(j, U, false);
+    return j;
 }
 // Only O counts. Nothing else can be saved as long as that is so, and it is worth more tries than otherwise
 static judge_t find_second(judge_t j, int O)
 {
-    const uint32_t before = next_gen(&j);
+    const uint32_t before = next_gen(&j), was = j.w.gen;
     const int a = (O + 1) % 3, b = (O + 2) % 3;
     for (int k = 0; k < 2; k++) {
         const int p = k ? b : a;
@@ -267,15 +328,21 @@ static judge_t find_second(judge_t j, int O)
     int V = j.w.given[a] > j.w.given[b] ? a : b;               // the one that was given up last comes first: with it this began
     for (int k = 0; k < 2; k++, V = a + b - V) {
         if (j.v[V].silent || dull[V]) continue;
-        const bool said = open_(&j, V) && j.w.given[V] == j.w.gen && (told[V] || (j.v[V].good && !j.v[V].gap));       // announced, and visibly not begun
-        if (!said && j.v[O].free >= 2 && j.w.tries[V] < TRIES) {
+        const bool known = announced(&j, V);
+        if (!known && j.v[O].free >= 2 && !spent(&j, V)) {
             j = alone_on(j, O, -1, V, false);
+#ifndef WITHOUT_A_NEW_ONE
+            if (j.w.gen <= was) return j;                        // it could not be written down: then nothing is erased, or it would be done again at every start, and counted nowhere
+#endif
             if (j.known != 2 || j.w.given[V] != j.w.gen) return j;
             told[V] = true;
+            if (j.w.tries[V] >= TRIES) longer(V);
 #ifndef WITHOUT_COUNT
-        } else if (!said && ++tired[V] > TRIES) {
+        } else if (!known && worn_out(V)) {
             if (j.v[V].free < PG) continue;
             return begin_anew(j, V, true);
+        } else if (!known) {
+            count(V);
 #endif
         }
         return begin_anew(j, V, false);
@@ -295,7 +362,7 @@ static judge_t put_once(bool start, judge_t j)
     for (int p = 0; p < 3; p++) {
         if (!is_clean(&j, p)) { odd = p; continue; }
         n++;
-        if (open_(&j, p)) begun = p; else seen_bad[p] = tired[p] = 0;
+        if (open_(&j, p)) begun = p; else seen_bad[p] = tired[p] = rest[p] = pause_[p] = 0;
         if (fullest < 0 || j.v[p].free < j.v[fullest].free) fullest = p;
     }
     if (n < 2) return j;
@@ -303,28 +370,31 @@ static judge_t put_once(bool start, judge_t j)
     for (int p = 0; p < 3; p++) if (is_clean(&j, p) && j.w.tries[p] && anew(&j, p) && room > (n == 3 ? 0 : LOW_TWO)) return commit(j, next_of(&j), 1, -1, -1, false);      // come to its end, and only this has not been said
     if (n == 3) {                                                // all in order: the fullest one that may still be tried; one that has had its tries must not hold up the others
         int V = -1;
-        for (int p = 0; p < 3; p++) if (j.v[p].free <= LOW && j.w.tries[p] < TRIES && (V < 0 || j.v[p].free < j.v[V].free)) V = p;
-        if (V < 0 && begun >= 0 && j.w.tries[begun] < TRIES) V = begun;
+        for (int p = 0; p < 3; p++) if (j.v[p].free <= LOW && !spent(&j, p) && (V < 0 || j.v[p].free < j.v[V].free)) V = p;
+        if (V < 0 && begun >= 0 && !spent(&j, begun)) V = begun;
         return V >= 0 ? renew(j, V, false) : j;
     }
     // One is not as it should be. First what takes nothing away; then the two others must not run out of pages; then it is renewed
     const view_t *v = &j.v[odd];
     const bool works = !v->silent && !dull[odd];
-    if (works && v->ends && same(&v->end, &j.w)) return once_more(odd, v->at, &j.w);
+    if (works && v->ends && same(&v->end, &j.w)) { j = once_more(odd, v->at, &j.w); if (is_clean(&j, odd) || j.known != 2) return j; }
     if (works && !open_(&j, odd) && v->good && v->free >= 2) {
-        const int at = PG - v->free;
+        const int at = v->next;
         if (prepare(odd, at, &j.w)) seal(odd, at); else dull[odd] = true;
         j = judge();
         if (is_clean(&j, odd) || j.known != 2) return j;
     }
     if (room <= LOW_TWO && (j.v[3 - odd - fullest].free || v->silent || dull[odd])) return renew(j, fullest, true);
-    if (v->silent || dull[odd] || (!start && room > LOW_TWO) || j.w.tries[odd] >= TRIES) return j;
+    if (v->silent || dull[odd] || (!start && room > LOW_TWO) || spent(&j, odd)) return j;
     // Hands off one that nobody has given up and that shows nothing good: perhaps it only reads badly. It has to look like that for some time, and then to prove that it can be read
     return open_(&j, odd) || v->good || ((v->spoilt || ++seen_bad[odd] > STARTS_BAD) && reads(odd)) ? renew(j, odd, false) : j;
 }
 static judge_t put_right(bool start)                     // at the start, and before and after every saving
 {
     memset(dull, 0, sizeof dull); memset(told, 0, sizeof told);
+#ifndef WITHOUT_LATER
+    for (int p = 0; start && p < 3; p++) if (rest[p]) rest[p]--;
+#endif
     judge_t j = judge();
     for (int k = 0; k < 8; k++) {
         const uint32_t before = next_gen(&j);
@@ -335,8 +405,10 @@ static judge_t put_right(bool start)                     // at the start, and be
     }
     return j;
 }
-static judge_t save(uint16_t c)
+// anew: the owner has asked for it, and it could not be done. Then the places that wait for their next try get it at once
+static judge_t save(uint16_t c, bool anew)
 {
+    if (anew) memset(rest, 0, sizeof rest);
     judge_t j = put_right(false);
     if (j.known != 2 || j.w.sole) return j;
     ent_t e = next_of(&j);

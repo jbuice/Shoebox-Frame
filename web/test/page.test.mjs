@@ -3,14 +3,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { troubles, leftover, ghost, low, works, settled, knows, takes, clean, everything, INSTALLER, LOST, SAFE, UNREADABLE, CHECKING } from '../src/health.js';
+import { troubles, leftover, ghost, low, places, works, settled, knows, takes, clean, everything, INSTALLER, LOST, SAFE, UNREADABLE, CHECKING } from '../src/health.js';
 import { Line } from '../src/jobs.js';
 import { checkRoom, NoRoom, ROOM, turnOver } from '../src/photo.js';
 import { pack } from '../src/pixels.js';
 import { LIMITS, checkPicture } from '../src/sniff.js';
 import { Tickets } from '../src/tickets.js';
 import { infoOf } from './helpers/frame.mjs';
-const MAC = '02:00:00:00:00:01', OTHER = '02:00:00:00:00:02', FW = ['1.2.0', '1.3.0', '1.4.0'];
+const MAC = '02:00:00:00:00:01', OTHER = '02:00:00:00:00:02', FW = ['1.2.0', '1.3.0', '1.4.0', '1.5.0'];
 
 test('S9 a healthy frame of any version has nothing to complain about', () => {
   for (const fw of FW) assert.deepEqual(troubles(infoOf(fw, MAC)), [], fw);
@@ -20,12 +20,27 @@ test('S9 every problem that a frame can report is told, and together with the ot
   const all = [[{ store: 'error' }, /photo memory .* cannot be read/], [{ store: 'error', lost: true }, /list of photos .* damaged.*Delete all/], [{ store: 'new' }, /getting ready for its first photos/], [{ update: 'trial' }, /not finished checking/], [{ update: 'unknown' }, /not finished checking/], [{ settings_ok: false }, /settings .* cannot be read/],
     [{ unreadable: 1 }, /cannot read 1 photo /], [{ unreadable: 3 }, /cannot read 3 photos /], [{ damaged: 2 }, /cannot read 2 photos/], [{ blocked: 7, unreadable: 1 }, /waits with the next photo because of it.*marked there.*Delete it/], [{ stuck: 1 }, /screen .* again by itself/], [{ stuck: 3 }, /screen .* only when you ask/], [{ panel: { ever: true, ok: false } }, /screen .* again by itself/],
     [{ crashes: 1 }, /started again by itself/], [{ sleep: { arm_fails: 1 } }, /button or its alarm clock/], [{ battery_locked: true }, /battery .* nearly empty/]];
-  for (const fw of ['1.3.0', '1.4.0']) for (const [say, re] of all) { const t = troubles({ ...infoOf(fw, MAC), ...say }); assert.equal(t.length, 1, JSON.stringify(say)); assert.match(t[0], re); assert.doesNotMatch(t[0], /leaves (it|them) out/, 'no version is said to pass over a photo'); }
+  for (const fw of ['1.3.0', '1.4.0', '1.5.0']) for (const [say, re] of all) { const t = troubles({ ...infoOf(fw, MAC), ...say }); assert.equal(t.length, 1, JSON.stringify(say)); assert.match(t[0], re); assert.doesNotMatch(t[0], /leaves (it|them) out/, 'no version is said to pass over a photo'); }
   assert.equal(troubles({ ...infoOf('1.4.0', MAC), blocked: 7, unreadable: 3 }).length, 2, 'one of three keeps the round waiting: the others are told as well');
   const t = troubles({ ...infoOf('1.4.0', MAC), store: 'error', settings_ok: false, stuck: 5, crashes: 2, sleep: { arm_fails: 4 }, battery_locked: true, update: 'trial' }); assert.equal(t.length, 7); assert.equal(t[0], UNREADABLE, 'the worst first');
   assert.equal(troubles({ ...infoOf('1.3.0', MAC), store: 'error', lost: true })[0], LOST); assert.ok(troubles({ ...infoOf('1.2.0', MAC), update: 'trial' }).includes(CHECKING));
   // in safe mode nothing else that it says means anything
   assert.deepEqual(troubles({ ...infoOf('1.4.0', MAC), safe_mode: true, store: 'error', settings_ok: false, crashes: 4 }), [SAFE]); assert.match(SAFE, /tries again\. If safe mode comes back, open install\.html\./); assert.match(INSTALLER, /^install\.html\. That file lies in the same place where you got this page\.$/);
+});
+test('a frame that has crashed again and again: since 1.5 it tries a normal start by itself, but not at a computer, and it answers its button in another way until then', () => {
+  const i = infoOf('1.5.0', MAC), safe = s => { const t = troubles({ ...i, safe_mode: true, crashes: 4, settings_ok: false, again_s: s }); assert.equal(t.length, 1); return t[0]; };
+  for (const [s, when] of [[0, ''], [50, ', in about a minute'], [890, ', in about 15 minutes'], [3600, ', in about 60 minutes'], [21000, ', in about 6 hours'], [86000, ', in about 24 hours']]) assert.match(safe(s), new RegExp(`safe mode\\. .*press its button once: then it tries again\\. If its light flashes five times after that press, that is how it should be\\. As long as the frame is plugged into a computer, it does not try that by itself\\. Without a computer it does${when}\\. If safe mode comes back, open install\\.html`));
+  assert.equal(safe(-1), SAFE); assert.doesNotMatch(SAFE, /five times|by itself/, 'an older frame does neither');
+  // It has started normally, and nobody knows yet whether that works: one message, and not the one for a single crash. This is what the program says then (guard_core.h, app_again_s): a press leaves 3 of them on the count, a start by the timer all of them, and there is no
+  // next try to come. The page and the program on the simulated board: board.mjs, row
+  for (const crashes of [3, 4, 9]) for (const fw of FW) { const t = troubles({ ...infoOf(fw, MAC), crashes }); assert.equal(t.length, 1); assert.match(t[0], /^The frame had a problem several times in a row\. Now it has started normally and tries whether that works\. Leave it plugged in for a few minutes\./); }
+  for (const crashes of [1, 2]) assert.match(troubles({ ...i, crashes })[0], /^The frame had a problem a short while ago and started again by itself\./);
+});
+test('the settings lie in three places, and since 1.5 the frame says how many of them are in order: with two everything works, and that is no complaint', () => {
+  const i = infoOf('1.5.0', MAC); for (const fw of FW) assert.equal(places(infoOf(fw, MAC)), '', fw + ': nothing to say'); for (const n of [2, 1, 0]) assert.deepEqual(troubles({ ...i, settings_places: n }), [], `${n}: no complaint`);
+  assert.match(places({ ...i, settings_places: 2 }), /three places, and one of them is out of order just now\. Everything works all the same, and you do not have to do anything: the frame puts that right by itself if it can\. Until then an update may fail\. Then the frame goes back by itself to the version that it has now\.$/);
+  assert.match(places({ ...i, settings_places: 1 }), /two of them are out of order just now\. It still knows its settings, but perhaps it cannot take new ones now: /); assert.match(places({ ...i, settings_places: 0 }), /all of them are out of order/);
+  assert.equal(places({ ...i, settings_places: 1, settings_ok: false }), '', 'nobody knows them: that is a complaint of its own'); assert.match(troubles({ ...i, settings_places: 1, settings_ok: false })[0], /nobody knows them/);
 });
 test('Q1 a list that cannot be read may only be damaged for the moment: what helps comes first, and "Delete all" last, with what it costs', () => {
   const at = ['Nothing is deleted', 'Unplug it, wait a minute, plug it in again, press its button once and connect it again', 'Only if this message is still there after that: "Delete all"', 'Everything in its photo memory is erased then, and you have to send your photos again'].map(x => LOST.indexOf(x)); assert.ok(at.every((n, k) => n > (at[k - 1] ?? 0)), at.join());
