@@ -146,4 +146,4 @@ for name in "${names[@]}"; do
   if [ -s "$T/$name/where" ]; then printf '%-20s %s: %s\n' "$name" "$(sed 's/^[0-9]/life &/' "$T/$name/where")" "$(head -1 "$T/$name/found" | sed 's/^REASON //; s/   \[.*//' | cut -c1-170)"
   else echo "FAILED: the judge does not notice $name. It says: $(head -1 "$T/$name/other" | cut -c1-170)"; bad=1; fi
 done
-[ $bad = 0 ] && echo "the judge notices all of them"; exit $bad
+[ $bad = 0 ] && echo "the judge notices all ${#names[@]} of them"; exit $bad

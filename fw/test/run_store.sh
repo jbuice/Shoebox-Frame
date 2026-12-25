@@ -7,7 +7,7 @@ cd "$(dirname "$0")" || exit 1
 . ./limits.sh
 O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
 CF="-std=gnu11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all"
-part() { "$O/$1" "${@:2}" || { echo "FAILED: $*"; return 1; }; }
+part() { (set -o pipefail; "$O/$1" "${@:2}" | tee -a "$O/said") || { echo "FAILED: $*"; return 1; }; }
 # With a faster checksum, which is compared with the one of the firmware whenever a program starts
 into() { limited gcc $CF '-DRTC_DATA_ATTR=__attribute__((section("rtc")))' "${@:3}" -c "$2" -o "$O/$1.o"; }       # (test_invariants takes away what the store keeps there)
 into shipped ../main/proto_core.c -Dcrc32_update=crc32_shipped && into fast fast_crc.c && into store ../main/store_core.c && into show ../main/show_core.c || exit 1
@@ -40,4 +40,5 @@ for p in ${@:-test_store test_store3 test_store_review3 test_store_review4 test_
   test_round) build $p -DSLOTS=404 && job part ${p}_404 many || ok=false; lives $p 4000 1 2 3 4 5 6 7 8 108 192 ;;
   esac
 done
-jobs_done && $ok && echo "ALL TESTS OF THE PHOTO STORE PASSED"
+jobs_done || ok=false; grep -oE '[0-9]+ power cuts' "$O/said" | awk '{ n += $1 } END { printf "%d power cuts in all these tests together\n", n }'
+$ok && echo "ALL TESTS OF THE PHOTO STORE PASSED"

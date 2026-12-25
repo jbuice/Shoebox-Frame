@@ -22,7 +22,11 @@ STORY=test_chance.c bash fw/test/board/build.sh "$T/chance" || exit
 into() { "$T/chance" $EARLY "$2" "$3" > "$T/$1" 2>&1; }
 if [ $N != 0 ]; then
   for i in {10..21}; do a=$((FROM + (i - 10) * N / 12)) b=$((FROM + (i - 9) * N / 12 - 1)); [ $a -gt $b ] || job into "$i" $a $b; done
-  jobs_done; rc=$?; cat "$T"/[12][0-9]; [ $rc = 0 ] && echo "ALL $N LIVES ENDED WELL" || echo "NOT ALL OF THE $N LIVES ENDED WELL"
+  jobs_done; rc=$?; cat "$T"/[12][0-9]
+  awk -v want=$N '/ starts, .* refreshes, .* crashes; per day / { n++; for (i = 2; i <= NF; i++) { if ($i == "starts,") s += $(i - 1); if ($i == "refreshes,") p += $(i - 1); if ($i == "crashes;") c += $(i - 1)
+                                                                               if ($i == "longest" && $(i + 1) + 0 > m) m = $(i + 1) + 0 } }
+                   END { printf "%d lives together: %d starts, %d crashes, %d pictures; the longest time awake on battery, at one go: %.1f s\n", n, s, c, p, m; exit n != want }' "$T"/[12][0-9] || rc=1       # a life that does not say what it was like has not been seen
+  [ $rc = 0 ] && echo "ALL $N LIVES ENDED WELL" || echo "NOT ALL OF THE $N LIVES ENDED WELL"
 fi
 [ -z "$EARLY" ] || exit $rc
 while read -r n _; do [ -z "$n" ] || job into "n$n" "$n" "$n"; done <<< "$NAMED"; jobs_done; bad=0
