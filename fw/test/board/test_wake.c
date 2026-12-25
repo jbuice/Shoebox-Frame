@@ -238,6 +238,30 @@ static void each_minute(int part)
     EXPECT(s.light < 62, "in light sleep for %.0f s on this day", s.light); EXPECT(s.awake - s.light - loader < 300 && s.longest < 62, "awake for %.0f s, %.0f s at a time", s.awake - s.light - loader, s.longest); EXPECT(after >= 11, "%d pictures on the second day after it", after);
 }
 
+// ---- a computer that asks at once ----
+// A crash has ended a picture change, or it comes just after it, before anybody has written down how that went. The computer at the cable is quick, and asks in the first moments of the next start what is on the screen. The
+// frame may say that it does not know (0), but it may not name a photo that is not there
+typedef struct { int asked, unsure; } asks_t;
+#define A ((asks_t *)(void *)W->own)
+static void asks(void)
+{
+    if (W->now < ALONE) { load(); return; }
+    for (int i = 0; i < 1500 && connected(); i++, pause_us(20 * MS)) if (!ask(1, NULL, 0) && memmem(answer, (size_t)answer_len, "\"busy\":false", 12) && ++A->asked) {
+        const uint32_t shown = (uint32_t)number("shown"); if (!shown) { A->unsure++; continue; }
+        int k = 1; while (k < 5 && id_of(k) != shown) k++;
+        EXPECT(W->panel.screen == photo_number((uint32_t)k) && !W->panel.done, "%.0f ms after the start the frame says that photo %d is on the screen, but %s", (double)(W->now - W->boot) / 1e3, k, W->panel.done ? "another one is being drawn over it" : "that is not so");
+    }
+}
+static void asked_at_once(int part)
+{
+    static const int AT[] = { 100, 1000, 5000, 17000, 18480, 18500, 18520, 18540, 18560, 18600, 18700, 19000 }; asleep_for_days(5, "interval=7200"); const uint64_t t = N; W->quick = part ? 30 * MS : 100 * MS; computer = asks; world_keep(8); int asked = 0, unsure = 0;
+    for (size_t m = 0; m < sizeof AT / sizeof *AT; m++) {
+        world_back(); memset(A, 0, sizeof *A); plug(t - 10 * SEC, t + 90 * SEC, COMPUTER); strike(t + (uint64_t)AT[m] * MS, END_CRASH); run(t + 300 * SEC); sound(); asked += A->asked; unsure += A->unsure;
+        EXPECT(A->asked > 20, "only %d answers", A->asked); EXPECT(pictures(t, t + 100 * SEC) >= 1, "no picture comes any more");
+    }
+    SAID("  a computer that is there %.0f ms after the start, and a crash in or after a picture change: %d times the frame says what is on the screen, %d times that it does not know\n", (double)W->quick / 1e3, asked - unsure, unsure);
+}
+
 // ---- a computer comes when the allowance is used up, and nobody presses the button ----
 // Three hangs, one press after the other, and during the last one somebody connects the frame to see what is wrong with it. The last watchdog ends that one as well, and the start after it is by nobody's finger.
 // The computer gets its seconds all the same, and then nothing is counted any more
@@ -251,5 +275,5 @@ static void plugged_in(int part)
 }
 
 static const story_t STORY[] = { FAILS(one_failure, HOWS, "a press does not bring a picture"), FAILS(one_failure_due, HOWS, "the picture that was due does not come"), FAILS(allowance, 7, "s of the allowance"), FAILS(review, 2, "one minute later brings no picture"), TOLD(hang, 6),
-    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(each_minute, 3, "in light sleep for") };
+    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(asked_at_once, 2, "the frame says that photo"), FAILS(each_minute, 3, "in light sleep for") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof *STORY)); }

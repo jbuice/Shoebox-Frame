@@ -128,7 +128,7 @@ static void cmd_info(void)
         (unsigned long)st_blocked(&g_store), show_stuck(&g_store.glass));
     add(",\"held\":%lu,\"other\":\"%s\"", (unsigned long)app_held(), other_half());
     if (BENCH) add(",\"bench\":true");
-    add(",\"shown\":%lu,\"pending\":%lu,\"busy\":%s", (unsigned long)g_store.glass.shown, (unsigned long)app_pending(),
+    add(",\"shown\":%lu,\"pending\":%lu,\"busy\":%s", (unsigned long)app_shown(), (unsigned long)app_pending(),
         app_drawing() ? "true" : "false");
     add(",\"replacing\":%s,\"deferred\":%lu", g_store.glass.replace ? "true" : "false", (unsigned long)app_deferred());
     add(",\"round\":[%u,%u],\"records\":%lu", g_store.seen, g_store.count, (unsigned long)g_store.index_seq);

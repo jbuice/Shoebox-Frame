@@ -19,6 +19,7 @@ typedef struct {                       // one waking period: from a start to the
     uint8_t reason, end, draws;        // esp_reset_reason_t, END_*, refreshes begun
     uint8_t flashes;                   // so often the light has gone on
     bool button, by_button, host;      // armed the button; woke up by it; a computer was there
+    bool early;                        // the chance of the story has ended it in its first tenth of a second (world_t.early)
 } start_t;
 // A completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame. page: the colour of the bar at its top tells which one. wrong: so many of its bytes are not as
 // the computer has sent them
@@ -61,6 +62,7 @@ typedef struct {
     uint64_t usb_from, usb_to;         // in this time the program crashes when it wants to use USB: a normal start and safe mode both do
     uint64_t cut_at, reset_at;         // the battery is taken out for a moment; a hard reset by the USB lines
     struct { uint64_t at; int end; } strike[64]; int strikes;                // more of these (END_CUT, END_RESET, END_CRASH ...), in any order
+    uint64_t quick;                    // a computer is there so long after the start of the program, 0 = 0.9 s. It can be sooner than the program looks for it: the USB part of the chip works while the loader is running, too
     int early; uint32_t early_rnd;     // one start in so many comes to grief before a tenth of a second of our program is over, 0 = none; where its chance comes from
     uint64_t early_at; int early_end;  // ... in this start: when and how
     uint64_t low_from, low_to;         // in this time the battery has 3.3 V

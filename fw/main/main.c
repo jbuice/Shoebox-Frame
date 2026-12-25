@@ -121,6 +121,8 @@ const char *app_wake_name(void)
 static int32_t seconds_to(uint64_t us) { const uint64_t now = sleep_now_us(); return !us ? -1 : us > now ? (int32_t)((us - now) / 1000000) : 0; }
 int32_t app_next_change_s(void) { return seconds_to(P.due_us); }
 int32_t app_again_s(void) { return s_safe ? seconds_to(P.again_us) : -1; }        // (a start that is not in safe mode is such a try itself, or there is no row)
+// A drawing that began before this start, and nobody has looked yet how it ended (look_back; a computer can ask before that, and a version on trial does not look): then nobody knows what is on the screen
+uint32_t app_shown(void) { return g_store.glass.draw == DRAW_RUNNING && !s_show.running ? 0 : g_store.glass.shown; }
 
 // Nothing but the timer itself, other settings, a clock correction or a power failure touches the plan: pressing the button, choosing a photo or a restart does not move the next
 // automatic change. While nobody knows the settings nothing is planned by them: what was planned before stays, and when that has come the next one has to wait for them.
