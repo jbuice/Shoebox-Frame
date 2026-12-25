@@ -449,7 +449,8 @@ static void leave_out(store_t *s, int pair)
 // the last look. The sector that is worth less goes first. So the other one shows that nothing newer has been here until the new record is complete, and whatever fails or is cut off, no pair
 // becomes silent by our own doing. If neither of them shows anything, the one that would may only be hard to read just now. Then all other pairs have to speak, or it is not the time to write.
 // If there are only two in use, as the newest record says, the next start asks both, and the list in the other one proves nothing without this one: so this is not the time either
-// And if the next start will ask this very pair, it is the last one to be written: with the new record in another one nobody asks it any more
+// And if the next start will ask this very pair, it is the last one to be written: with the new record in another one nobody asks it any more. The same if what they show is damaged, for that may
+// say something else at the next start
 static st_err_t write_index(store_t *s)
 {
     int p = next_pair(s, s->index_sector < 0 ? PAIRS - 1 : s->index_sector / 2), from = p;
@@ -459,9 +460,10 @@ static st_err_t write_index(store_t *s)
         look_at(s, 2 * p);
         look_at(s, 2 * p + 1);
         int a = worth(s, 2 * p), b = worth(s, 2 * p + 1), x = 2 * p + (b < a);
-        if (!a && !b && s->base != UINT32_MAX) {                   // (in a first list there is nothing to show)
-            if (bits(R.bad) == PAIRS - 2 || !others_speak(s, p)) return broken(s, ST_ERR_FLASH);
-            if (asked) {
+        if (a < 2 && b < 2 && s->base != UINT32_MAX) {             // (in a first list there is nothing to show)
+            const bool others = bits(R.bad) < PAIRS - 2 && others_speak(s, p);
+            if (!a && !b && !others) return broken(s, ST_ERR_FLASH);
+            if (asked && others) {
                 asked = false;
                 s->fill = true;
                 from = p = next_pair(s, p);

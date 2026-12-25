@@ -1257,6 +1257,59 @@ static void part_last_two(void)
     assert(refused > runs / 2);
 }
 
+// Only one pair is in trouble. A change got into one of its sectors. In the other one the erasing was not complete, and nobody said so: there is the beginning of the new record, and the end of the
+// old one. When the frame starts again, for a while the good sector cannot be read, nor that beginning. So the pair shows its older number, and the list of before counts. But what is damaged may say
+// something else at the next start: if the frame begins with this pair now, and the power fails there, the list is whole, twice, in the pair before, and nothing proves it any more
+static void half_a_pair(int x, int kind)
+{
+    static const uint8_t KIND[] = { BAD_BLANK, BAD_ZERO, BAD_ERROR, BAD_NOISE };
+    back();
+    forget();
+    sim_bad.kind = KIND[kind]; sim_bad.from = 0; sim_bad.to = ST_INDEX_BYTES; sim_bad.in = 1; sim_bad.times = 0; sim_bad.set = 1u << x;
+    sim_fault[0] = (sim_fault_t){ .at = (uint32_t)(x ^ 1) * ST_SECTOR + 5, .n = 1, .bits = 4, .times = -1 };
+    assert(!st_mount(&t, &FL) && is_list(&t, &L) && !st_settled(&t));
+}
+static void part_half(void)
+{
+    long runs = 0;
+    from_the_start();
+    for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+    for (int c = 0; c < 4 * 8; c++) {                         // four times round the ring
+        const int x = (s.index_sector / 2 + 1) % 8 * 2 + c / 8 % 2, kind = (c + c / 8) % 4;
+        uint8_t was[ST_SECTOR];
+        memcpy(was, mem + (x ^ 1) * ST_SECTOR, ST_SECTOR);
+        assert(!st_set_shuffle(&s, !s.shuffle));
+        memcpy(mem + (x ^ 1) * ST_SECTOR + 256, was + 256, ST_SECTOR - 256);
+        keep();
+        half_a_pair(x, kind);
+        sim_spent = sim_marks = 0;
+        st_settle(&t);
+        const int n = sim_marks;
+        static long mark[257];
+        memcpy(mark, sim_mark, sizeof sim_mark);
+        mark[n] = sim_spent;
+        for (int i = c / 16; i < 2 * n; i += 2) {             // the beginning or the middle of every access
+            half_a_pair(x, kind);
+            sim_erased = rand() % 101;
+            budget = i % 2 ? (mark[i / 2] + mark[i / 2 + 1]) / 2 : mark[i / 2];
+            st_settle(&t);
+            heal();
+            forget();
+            runs++;
+            assert(!st_mount(&t, &FL) && is_list(&t, &L) && "the list was there twice, and it is lost");
+            work_off(&t);
+            assert(!st_mount(&t, &FL) && is_list(&t, &L) && only_these(&t));
+        }
+        back();
+        heal();
+        assert(!st_mount(&s, &FL) && is_list(&s, &L));
+        work_off(&s);
+    }
+    sim_bad.set = 0;
+    printf("  half a pair shows an older number, as long as the other half cannot be read: %ld power cuts while the next record is written, and the list is whole\n", runs);
+    assert(runs > 2000);
+}
+
 // ---- the place of a deleted photo cannot be erased ----
 // One of its eight sectors is worn out. Nothing of the photo may stay that can be got rid of, in the other sectors nothing at all; and it is not tried for ever
 static void part_left(void)
@@ -1851,7 +1904,7 @@ int main(int c, char **v)
     static const part_t P[] = {
         STEPPED(damage, part_damage, STEPS, STEPS), STEPPED(cuts, part_cuts, STEPS, 7), STEPPED(weak, part_weak, STEPS, 7), STEPPED(over, part_over, STEPS, STEPS),
         PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(cornered, part_cornered), PART(behind, part_behind), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
-        PART(last_two, part_last_two), PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
+        PART(last_two, part_last_two), PART(half, part_half), PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
         PART(asked, part_asked), PART(visible, part_visible), STEPPED(life, part_life, 0, 0) };
     return sim_parts(c, v, P, sizeof P / sizeof *P);
 }
