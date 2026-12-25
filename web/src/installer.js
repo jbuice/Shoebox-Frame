@@ -8,12 +8,11 @@
 //  * a job that was cut off anywhere can be repeated, or the way back begun; situation() says which, and it never takes a start record for a proof.
 //
 // The calls, without a page:
-//   const running = await hold(client); await link.close();              // approach.js. If the frame says nothing and a person has seen that its picture stands still: open({ still: true })
-//   const f = new Installer(port, { manifest, files }, log); await f.open({ expect, running });
+//   const f = await enter(port, () => new Installer(port, { manifest, files }, log), { expect });      // approach.js: the only way into its loader. If the frame says nothing and a person has just seen that its picture stands still: { expect, still: true }
 //   const s = await f.situation();                                       // s.state, and s.actions: what is safe now, the recommended one first
 //   const image = await f.backup(progress);                              // save it, read the file back, and give install() what was read
-//   const want = await f.install(image, progress);                       // or update(progress), update(progress, image), repair(progress, { dead: true }), restore(image, progress), rescue(image, progress, { dead: true }), clearReceipt()
-//   await f.finish();                                                    // always, also after an error: the frame starts
+//   const want = await f.install(image, progress);                       // or update(progress), update(progress, image), repair(progress, { dead: true, image: await f.backup() }), restore(image, progress), rescue(image, progress, { dead: true }), clearReceipt()
+//   await f.finish();                                                    // always, also after an error: the frame starts. If this is never reached, the watchdog of the chip lets it start, 12 minutes after the last word from here
 //   const r = await comesBack(ports, { mac: f.mac, want });              // approach.js, after install and update: r.how === 'ok' means that it works
 import { md5 } from './md5.js';
 import { Stop, crc32 } from './protocol.js';
@@ -93,7 +92,7 @@ export class Installer extends Flasher {
   }); }
   async _look(tried) {
     // The start program comes first in every look. If it was known before and is not any more, nothing that is read just now means anything: it is never written to
-    let sum; const known = await this.find(async () => KNOWN_LOADERS.has(sum = await sha256(await this.read(0, TABLE)))), facts = { mac: this.mac, loader: { known, sha256: sum }, receipt: null, receiptDamaged: false, fixable: false, running: null, refused: null, newest: false, other: null, photoPage: false }, is = (state, actions, more) => ({ state, actions, ...facts, ...more });
+    let sum; const known = await this.find(async () => KNOWN_LOADERS.has(sum = await sha256(await this.read(0, TABLE)))), facts = { mac: this.mac, loader: { known, sha256: sum }, receipt: null, receiptDamaged: false, fixable: false, running: null, refused: null, newest: false, other: null, beside: null, photoPage: false }, is = (state, actions, more) => ({ state, actions, ...facts, ...more });
     if (!this.layout) return is('unknown', []);
     await this.paper(); const { receipt, receiptDamaged } = this, area = await this.records(), cfg = await this.read(CFG, CFG_SIZE), half = [await this.holds(0), await this.holds(1)]; Object.assign(facts, { receipt, receiptDamaged });
     const r = this.running; let now; if (r) try { now = await this.proven(); } catch (e) { if (!['silent', 'unclear'].includes(e.code)) throw e; }
@@ -101,7 +100,7 @@ export class Installer extends Flasher {
     const touched = receipt || receiptDamaged || !isBlank(cfg) || half.includes('shoebox'), first = chosen(area)?.slot ?? 0, slot = now ? now.slot : touched || half[first] !== 'original' ? (await this.starts())?.slot : first;
     // A program has just spoken, and what is in the memory does not agree with that: nobody knows which of the two is right. In its safe mode, or on trial, it does not say that it works
     if (r && !now && ((r.confirmed && !r.safe) || slot !== r.slot || !await this.fits())) return is('unclear', ['start', ...(tried ? ['rescue'] : half.includes('original') ? ['restore'] : [])], { running: r });
-    const again = !now && !!await this.beside(half), rest = (state, actions) => is(state, [...(tried ? [...actions.filter(a => !['start', 'rescue'].includes(a)), 'rescue'] : actions), ...(again && (tried || state !== 'silent') ? ['repair'] : [])]); if (slot === undefined) return rest('dead', ['rescue']);
+    const next = !now && await this.beside(half), again = !!next; facts.beside = next ? next.at : null; const rest = (state, actions) => is(state, [...(tried ? [...actions.filter(a => !['start', 'rescue'].includes(a)), 'rescue'] : actions), ...(again && (tried || state !== 'silent') ? ['repair'] : [])]); if (slot === undefined) return rest('dead', ['rescue']);
     const other = facts.other = half[1 - slot], given = otaSectors(area).some(r => r.kind === 'record' && r.slot !== slot && [PENDING, INVALID, ABORTED].includes(r.state));
     if (now) {
       facts.running = r; const { build, version } = await this.fresh(), newest = facts.newest = r.build === build || newer(r.version, version); try { mayUpdate(r); await this.carry(r); } catch (e) { if (!['store', 'settings'].includes(e.code)) throw e; facts.refused = { code: e.code, why: e.why, what: e.what }; }
@@ -117,7 +116,8 @@ export class Installer extends Flasher {
       facts.fixable = receiptDamaged && isBlank(cfg) && other !== 'shoebox' && (!!await this.program(1 - slot) || await this.sum(SLOTS[1 - slot], SLOT_SIZE) === md5(blank(SLOT_SIZE)));
       return rest('damaged-note', facts.fixable ? ['clearReceipt'] : ['restore']);
     }
-    return lived(cfg) ? rest('going-back', ['restore', 'install']) : other === 'shoebox' && given && await this.program(1 - slot) ? rest('gave-up', ['restore', 'install']) : rest('begun', ['install', 'restore']);
+    // Going back writes over our list of photos first, and takes our settings away last. As long as the list is there it has not been begun: then ours is damaged, or was just being written once more
+    return lived(cfg) && !await this.listed() ? rest('going-back', ['restore', 'install']) : other === 'shoebox' && given && await this.program(1 - slot) ? rest('gave-up', ['restore', 'install']) : rest('begun', ['install', 'restore']);
   }
   /** Is there anything left of a list of our photos? Going back overwrites it first. By the rule of the frame (was_complete in fw/main/store_core.c): one whose first word has up to two wrong bits is one, too. An erase that was cut off leaves that. */
   async listed() {
@@ -205,19 +205,23 @@ export class Installer extends Flasher {
   /** at: the half with the original, which stays. Ours goes into the other one, as on a frame that has never had it. */
   async _first(at, note, ours, progress) {
     const now = await this.settle(at), first = firstSettings(), all = new Uint8Array(CFG_SIZE), list = [PHOTOS, 16 * SECTOR]; for (let o = 0; o < CFG_SIZE; o += SECTOR) all.set(first, o);
-    // A list of ours from before goes. If it is whole, its photos would be back; if a part of it is missing, the new version would call it lost and never keep itself. Without one the photos of the original stay as they are until ours has proven itself
-    this.allow(now, [CFG, CFG_SIZE], list); if (await this.find(() => this.listed())) await this.write(PHOTOS, blank(list[1])); await this.write(CFG, all);
+    // A list of ours from before goes. If it is whole, its photos would be back; if a part of it is missing, the new version would call it lost and never keep itself. Without one the photos of the original stay as they are until ours has proven itself.
+    // The settings go before it: settings that have been in use and no list any more, that is what a way back leaves (see _look), and this is none. But it is looked for before that: what is written next shows that the chip has answered
+    this.allow(now, [CFG, CFG_SIZE], list); const had = await this.find(() => this.listed()); await this.write(CFG, all); if (had) await this.write(PHOTOS, blank(list[1]));
     const { slot } = await this.load(now, ours.app, NEW, p => progress(0.93 + p * 0.06, 'write'), note); progress(1, 'check'); return { slot, build: ours.build };
   }
   /** Shoebox once more, when it does not start any more, or when an installation was cut off, and the copy cannot be found. Nothing here needs a copy: the original in the other half is not written to, and it starts whenever ours cannot,
    *  also if the power fails in between. Only into a half that is ours by its own description, and only next to a complete original. Our photos are gone afterwards, as after a first installation; and should the original have to start,
-   *  it finds what is left of them where its own were. dead: a person has seen that the frame does nothing; needed where the loader would still start ours. -> as install() */
-  repair(progress = () => {}, { dead = false, loader = false } = {}) { return this._job(async () => {
-    const ours = await this.fresh(); this._reads(progress, 0); if (this.running && !this.running.safe) throw new Stop('not-now', 'Shoebox runs on this frame, and it has just answered.', 'Please use the update.');
-    const beside = this.layout && await this.find(() => this.beside()); if (!beside) throw new Stop('no-repair', 'Shoebox can only be written once more into its own half of the memory, and only next to the complete original software. This frame does not have both.', `With your copy ${PAGE}.`);
+   *  it finds what is left of them where its own were. dead: a person has seen that the frame does nothing; needed where the loader would still start ours. image: what was on the frame when all of it was read and saved, right before: then
+   *  nothing goes that is not in that file. -> as install() */
+  repair(progress = () => {}, { dead = false, loader = false, image } = {}) { return this._job(async () => {
+    const ours = await this.fresh(); if (this.running && !this.running.safe) throw new Stop('not-now', 'Shoebox runs on this frame, and it has just answered.', 'Please use the update.');
+    if (image && !await this.equals(image, [], (p, what) => progress(p * 0.42, what))) throw notThis('changed', 'The frame is not as it was when this copy was made.', 'Save a new copy of what is on it now, then go on with that one.', { first: 'backup' });
+    this._reads(progress, image ? 0.42 : 0); const beside = this.layout && await this.find(() => this.beside()); if (!beside) throw new Stop('no-repair', 'Shoebox can only be written once more into its own half of the memory, and only next to the complete original software. This frame does not have both.', `With your copy ${PAGE}.`);
     // That ours does not start is no proof either, before it has been seen twice
     if (dead !== true && await this.find(async () => (await this.starts())?.slot !== beside.at)) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT);
-    await this.tried(loader); const note = this.birth(ours), last = SLOTS[1 - beside.at] + NOTE;
+    await this.tried(loader);
+    const note = this.birth(ours), last = SLOTS[1 - beside.at] + NOTE;
     // First of all the note: from then on it says whose half that is, wherever the power fails. Versions before 1.4 have none
     this.zones = [[last, SECTOR]]; await this.write(last, note); return this._first(beside.at, note, ours, progress);
   }); }
@@ -236,7 +240,7 @@ export class Installer extends Flasher {
   /** Everything back to the saved copy, byte for byte. A program that is proven starts at every moment: ours, if it has just said that it works, or the original, wherever it is on the frame byte for byte. If a way back was begun with
    *  another copy, that one's original does until then. vouched: see belongs() */
   restore(image, progress = () => {}, { vouched = false } = {}) { return this._job(() => this._back(image, progress, vouched, false)); }
-  /** The same for a frame on which nothing is proven: it does not start any more, or what starts does nothing, also if that is the original. dead: a person has seen that. It cannot lose anything by it, and it can be repeated until it is
+  /** The same for a frame on which nothing is proven: it does not start any more, or what starts does nothing, also if that is the original. dead: a person has seen that. Its photos go by it, as in going back, and it can be repeated until it is
    *  through: the loader in the chip cannot be changed. What may still work is kept until the original can start: a program of ours that has said anything at all. If none has, the original goes first where no
    *  complete program is, and if both halves have one, over the one that the loader starts: just that one has been seen not to work. */
   rescue(image, progress = () => {}, { dead = false, vouched = false } = {}) { return this._job(() => { if (dead !== true) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT); return this._back(image, progress, vouched, true); }); }

@@ -19,6 +19,7 @@ typedef struct {                       // one waking period: from a start to the
     uint8_t reason, end, draws;        // esp_reset_reason_t, END_*, refreshes begun
     uint8_t flashes;                   // so often the light has gone on
     bool button, by_button, host;      // armed the button; woke up by it; a computer was there
+    bool lines;                        // a computer or a hub was at the cable: the data lines say that a computer may be there
     bool early;                        // the chance of the story has ended it in its first tenth of a second (world_t.early)
 } start_t;
 // A completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame. page: the colour of the bar at its top tells which one. wrong: so many of its bytes are not as

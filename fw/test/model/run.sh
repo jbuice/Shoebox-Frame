@@ -39,7 +39,7 @@ job needs STALE     power lives 41113583 41113584
 job needs PROOF     power lives 3064887 3064888
 job needs GIVEN_UP  bare  lives 41043183 41043184
 job needs MAY_ALONE bare  older 100000883 100000884
-job needs ZEROS     short lives 57007723 57007724
+job needs ZEROS     short lives 57000010 57000011
 job needs LEAST     short soft older 1200025351 1200025352
 job needs ALL_THREE short older 930048011 930048012
 job needs BEGUN     long  older 246487 246488
@@ -50,5 +50,7 @@ job needs GOING_ON  short soft lives 9002123 9002124
 job needs LATER     short soft lives 9004223 9004224
 job needs AS_IT_IS  full  soft dead 8 0 2 3
 job needs A_NEW_ONE short lives 137186 137187
+job needs LONE      short lives 2400003291 2400003292
+job needs SOONER    short lives 2400521891 2400521892
 jobs_done || bad=1
 [ $bad = 0 ] && echo "PASS model of the settings log" || { echo "FAILED: model of the settings log"; exit 1; }
