@@ -3,9 +3,11 @@
 """tools/public_copy.sh and tools/release.sh on clones of this project: what they make, what they refuse, and that they send nothing and change nothing. The commands in
 docs/RELEASE.md, section 3, are run exactly as they stand there, twice, with a folder in place of GitHub. Tests the last commit, with the tools as they are now."""
 import os, re, shutil, subprocess, sys, tempfile
-ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__))); T = tempfile.mkdtemp(prefix="picpak-release-"); n = 0
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__))); n = 0
 ID = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@localhost", "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@localhost"}
-CLEAN = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+# Somebody's folder for temporary files may lie in a repository. So this one always does. The clones in it are not part of that one: git is told not to look for a repository above them
+TOP = os.path.realpath(tempfile.mkdtemp(prefix="picpak-release-")); subprocess.run(["git", "init", "-q", TOP], check=True); T = TOP + "/tmp"; os.mkdir(T)
+CLEAN = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, "GIT_CEILING_DIRECTORIES": TOP}
 NOTE = "NOTE%d.md" % os.getpid()          # a file that this test has made up, so that no file of the project speaks of it
 MAC = ":".join("%02X" % ((b | 4) & 0xFC if i == 0 else b) for i, b in enumerate(os.urandom(6)))          # as a maker gives it: the test frame of these clones
 
@@ -114,5 +116,5 @@ try:
                               ("a number that was used", lambda d: (git(d, "tag", "v" + version), put(d, "docs/new.md", "new\n")), "is another commit already")):
         d = ready(); change(d); refuses(d, ["tools/release.sh"], say, d + "/dist"); shutil.rmtree(d)
     print("refused: pages or a program that do not come from the sources, a number that does not fit or was used, no text, something private, tests that are missing, changes that are not committed")
-finally: shutil.rmtree(T)
+finally: shutil.rmtree(TOP)
 print("PASS release")

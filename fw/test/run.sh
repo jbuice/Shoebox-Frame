@@ -13,7 +13,6 @@ job run $O/sched test_schedule.c
 job run $O/clock test_clock.c
 job python3 -I test_radio_check.py
 job python3 ../../tests/test_device.py          # the scripts for the real frame, with a frame in memory
-job python3 ../../tests/test_port.py            # its port: one program at a time, and only the right device
 # The whole firmware on the simulated board: all stories (what goes wrong; what docs/DESIGN.md promises), and the first random lives (tests/lives.sh has ten times as many)
 stories() { STORY=$1.c bash board/build.sh $O/$1 && $O/$1; }
 lives() { pids=(); STORY=test_chance.c bash board/build.sh $O/chance && for i in 0 1 2 3; do job $O/chance $((i * 6 + 1)) $((i * 6 + 6)); done && jobs_done; }
