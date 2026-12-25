@@ -56,7 +56,7 @@ on the frame once" says what happens there, and `DESIGN.md`, section 9, what bou
 | `original` | nobody has touched it | save a copy, install |
 | `shoebox` | our program has just said that it works | update, go back. No update while it cannot read its settings or its list of photos |
 | `begun` | an installation was cut off, or the attempt to write Shoebox once more, or what is left of Shoebox is damaged. The original is complete and is what starts | go on with the same copy, or go back. If somebody has seen that the frame does nothing: the rescue |
-| `gave-up` | ours was there, did not prove itself, and the original runs again | go back, or install once more |
+| `gave-up` | ours was there, did not prove itself, and the original runs again | install once more, or go back |
 | `going-back` | going back was cut off: our settings have been in use, and our list of photos is gone. That list is what going back writes over first | go on with it, with the same copy |
 | `silent` | ours would start, but it has not said that it works | let it start and ask it. If somebody has seen that it does nothing: the rescue |
 | `unclear` | our program has just spoken, and the memory does not agree with it; or the frame looked different the second time | let it start, and look again. If it stays like this: go back, if the original is still there. If somebody has seen that the frame does nothing: the rescue |
@@ -87,7 +87,7 @@ another one; the start records and the other half as in the copy; a comparison o
 - **The memory for its pictures** (from 0x350000 on, almost 13 MB). A piece that is not right after it was written is written once more, and then sector by sector, 4 KB each. A sector that is still wrong is noted, and the work goes on. When the original can start again, each of them is tried once more. Only those that are still wrong then are left out of the comparison at the end.
   The page says how many there are, `ppflash.mjs` says where. One of the original's pictures may be damaged by that, and what was there before may still be there, for example a part of a photo. More than 64 of them are no wear, but a memory that takes nothing: then it stops.
 - **Our settings and the note** are erased last, when the original is complete. The original does not use this part. If one of these four sectors cannot be erased, that is said at the end, and the original is back all the same. Whoever connects the frame again finds what was left over: `damaged-note` if it is a place of the settings, `begun` if it is the note, `going-back` if it is both. It can stay as it is.
-- **Afterwards it may be that Shoebox cannot come on such a frame again** with this page: an installation is as strict as ever. With something of ours left in a place of the settings it is not offered, or it stops with `write`. With something left in a place for our list of photos (0x350000 to 0x35FFFF) it stops with `write`, and the way back is open with the copy that was made for it.
+- **Afterwards it may be that Shoebox cannot come on such a frame again** with this page: an installation is as strict as ever. With something of ours left in a place of the settings it is not offered, or it stops with `write` or `copy`. With something left in a place for our list of photos (0x350000 to 0x35FFFF) it stops with `write`, and the way back is open with the copy that was made for it.
   If only the note is left it goes on, but only with the copy that this note names, and what the original has received since then is not in that one: the page says so before the yes. The original goes on working in all these cases.
 
 Nobody is asked before: nobody can know it before the writing, and nothing gets better by stopping. This was tried on a simulated memory (`web/test/worn.test.mjs`), never seen on a frame.
@@ -154,11 +154,11 @@ that it does nothing. From the command line it is `rescue COPY.bin --dead`.
   this one has to name this very frame, and somebody has to say yes to it, as for going back (`vouch`). And if the note is gone as well, somebody has to answer for the copy: it must be the one from right before the last installation.
 
 **If the computer does not see the frame at all:** the loader in the chip is in ROM and cannot be damaged. Unplug USB, hold the button, plug USB in while holding, count to three and let go. The frame then waits for the
-installer, awake, and nothing in it would end that by itself: so do not leave it like that on battery. If that does not help, try another cable, another socket and another computer. After that it is not a matter of software.
+installer, awake, and nothing in it would end that by itself: so do not leave it like that on battery. (That the button does this is known from others. We have not tried it on our frame.) If that does not help, try another cable, another socket and another computer. After that it is not a matter of software.
 
 **A frame that a page has left in its loader** (the page was closed, the cable came out, the computer went to sleep) looks broken: its button does nothing. Connect it again. The next page takes the frame as it finds it, waiting or started, and lets it start.
 Besides, whatever takes a frame into its loader, a page or `ppflash.mjs`, sets the chip's own watchdog to 12 minutes right after that, and sets it back as long as it is there. So the frame should start by itself after that time. It does not if somebody has put it into its loader with the button and nothing has talked to it yet, or if the cable
-came out, or the page was closed, right after the reset while the original software, 1.2 or 1.3 was running: in the first half second, or in the first one and a half if the page was in a tab in the background
+came out, or the page was closed, right after the reset while the original software, 1.2 or 1.3 was running: in the first half second, or in the first one and a half if the page was in a tab in the background; or if somebody holds its button down in the very moment in which the watchdog ends that stay
 (`web/test/leash.test.mjs`, with a simulated frame; nobody has cut a real one off in that moment). So do not wait for it: connect it again.
 
 ## Without the copy

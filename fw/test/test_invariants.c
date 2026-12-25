@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Random lives of the photo store and of the rounds, with faults of the flash at any time, and an observer. He knows the rules (docs/DESIGN.md, section 1) and what can be seen: the answers,
-// what is drawn, and the raw bytes of the flash. After a change that was not answered, or a drawing whose end may not have been recorded, two things can be true. So he keeps all worlds
-// that are possible. Whatever he sees has to fit at least one of them, and the others are forgotten. Each failure names its seed; mutants.sh shows which mistakes are found here.
+// what is drawn, and the raw bytes of the flash. After a change that was not answered, or a drawing whose end may not have been recorded, two things can be true. So it keeps all worlds
+// that are possible. Whatever it sees has to fit at least one of them, and the others are forgotten. Each failure names its seed; mutants.sh shows which mistakes are found here.
 //   test_invariants lives FROM TO
 // The store is built with -DRTC_DATA_ATTR=__attribute__((section("rtc"))), so that what it keeps over deep sleep can be taken away from it.
 #include "simflash.h"

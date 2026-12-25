@@ -173,7 +173,7 @@ static bool same(const model_t *m)
 }
 static void changes(void) { before = M; unsure = true; }
 static void is_certain(void) { unsure = false; noted = event; assert(same(&M)); }
-// The list has been read again. Has the last change happened, or not? One of both. And what was only in memory is gone: how often somebody has been missed, and perhaps that he went behind the others
+// The list has been read again. Has the last change happened, or not? One of both. And what was only in memory is gone: how often somebody has been missed, and perhaps that this one went behind the others
 static void look_which(void)
 {
     if (unsure && !same(&M)) M = before;
@@ -651,7 +651,7 @@ static void new_orders(void)
         assert(orders(ids, 5));
         if (when == DRAWING || when == DRAWING_FAILS) whole(flight, when == DRAWING);
         if (when == ASLEEP) sleeps();
-        int n = 0;                                                                                 // whoever is on the screen as the first one has had his turn, and so has the one that was being drawn
+        int n = 0;                                                                                 // whoever is on the screen as the first one has had its turn, and so has the one that was being drawn
         for (int i = 0; i < 5; i++) if ((i || ids[0] != on) && (when != DRAWING || ids[i] != flight)) line[n++] = ids[i];
         for (int i = 0; i < n; i++) {
             timer();
@@ -730,7 +730,7 @@ static void on_three_occasions(void)
         assert(panel == x && everyone() && !s.due && !st_unreadable(&s));
         for (int i = 1; i <= 4; i++) { timer(); assert(turns() == i); }
     }
-    // each time somebody asks, he gets one try and an answer, also when a photo could be read in between
+    // each time somebody asks there is one try and an answer, also when a photo could be read in between
     fresh(3, false); sees(1, "start"); ruin(2); ruin(3);
     press(); sees(SHOWN_NOTICE, "nothing can be read"); ruin(3); press(); sees(3, "one of them can be read"); press(); sees(SHOWN_NOTICE, "and the other one still not");
     show_back(&w); sees(3, "back from the notice"); show_photo(&w, 1); sees(1, "show now"); show_next(&w, false); sees(1, "the round is still open"); assert(s.due && !had(2) && s.seen == 2);

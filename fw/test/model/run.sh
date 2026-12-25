@@ -80,4 +80,4 @@ job needs LAST_WAY  full  lives 1502 1503
 job needs BARRED    pages twin 3400300481 3400300482
 job needs LAST      full  pair 658 659
 jobs_done || bad=1
-[ $bad = 0 ] && echo "PASS model of the settings log" || { echo "FAILED: model of the settings log"; exit 1; }
+[ $bad = 0 ] && echo "PASS model of the settings log, and it fails without each of $(ls "$O"/without-*.txt | wc -l) rules" || { echo "FAILED: model of the settings log"; exit 1; }
