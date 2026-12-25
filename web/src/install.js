@@ -117,7 +117,7 @@ async function reach(way, held, anew) {
  *  Throws a Stop; the code 'silent' stands for every frame that has not said a word, also one that has gone again: the original software switches its socket off after some seconds. e.again: what the person has said is used up.
  *  e.waiting: it may be waiting in its loader now; e.leash: does it stop that by itself? */
 async function take(port, still, since) {
-  show('looking'); $('#drawing').textContent = ''; let said = null;
+  show('looking'); slept = false; $('#drawing').textContent = ''; let said = null;      // that it has slept before this explains nothing of what fails now: otherwise a bad cable would be tried again and again, without a word
   try {
     return await enter(port, () => (taking = new Installer(port, pkg, note)), { expect: task.mac || undefined, still, came: since, met: i => {
       said = i; if (task.mac && i.mac !== task.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.'); if (astray) astray = task.again = null; if (i.safe_mode && !task.tried) throw new Stop('safe-mode', 'The frame says that it has crashed several times.');
