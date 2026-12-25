@@ -1,6 +1,6 @@
 # What must always hold, and why it does
 
-Written in fix round 4, before the changes. Four reviews each found new cases of the same few mistakes. So this file says first which rules must hold, then where version 1.3 could break them, then the design of 1.4,
+Begun in fix round 4 and changed in round 5, each time before the program was changed. Every review had found new cases of the same few mistakes. So this file says first which rules must hold, then where versions 1.3 and 1.4 could break them, then the design of 1.5,
 in which they follow from how things are built and not from how many cases somebody has thought of. The formats and interfaces here are binding for firmware, pages and tools.
 
 ## 1. The rules
@@ -9,6 +9,8 @@ in which they follow from how things are built and not from how many cases someb
 - **S-B. No photo is lost by our own doing.** What cannot be read is neither free space nor "not there".
 - **S-C. Unknown is a state of its own.** A damaged, blank or changing reading is never "empty", "new", "never saved" or "the usual value". Whoever cannot know says so, changes nothing, and looks again later.
 - **S-D. An answer holds.** What was confirmed to the computer is still true after the next restart; what was refused does not happen later.
+- **S-E. A doubt is ended by a record in the storage, never by a number of tries or restarts.** Until there is one, the answer is "unknown".
+- **S-F. What only could not be read is not touched.** It may be the best copy there is, one moment later.
 
 **Rounds** (amendment 3)
 - **R-A.** Within a round no photo is shown a second time by itself before every photo of the round has been shown. Only "previous" and "show now" may repeat one: somebody asked for that photo.
@@ -20,12 +22,16 @@ in which they follow from how things are built and not from how many cases someb
 **Power** (amendment 2)
 - **P-A.** On battery every waking period has an end that does not depend on the main program working as it should.
 - **P-B.** Work that cannot be done now is no reason to stay awake. It goes to the timer.
+- **P-C.** Sleep is not time awake. Being active, light sleep and deep sleep are counted each for itself, and no crash turns one into another.
+- **P-D.** A frame that has given up says so, and goes on trying by itself, later and later.
 
 **Programs on the frame**
 - **F-A.** At every moment of every job, a program that is *proven to work* can start, or the job can be begun again from the loader in the chip, which nothing can change.
 - **F-B.** *Proven* means: it has just said so itself, over USB (this frame, this half, this build, confirmed), or it is the original program byte for byte. A state in the loader's record proves nothing: it has no checksum.
 - **F-C.** The original loader and partition table are never written. The original program on the frame, and with it the last copy besides the owner's file, is never erased before that file has been checked again.
-- **F-D.** The frame is never taken into the loader while its panel is drawing.
+- **F-D.** The frame is never taken into the loader while its panel is drawing. What it has allowed for a time is only used within that time: that is looked at right before each reset, not before what may take long.
+- **F-E.** As long as a page has a frame in its loader, a watchdog of the chip runs that has been read back, until the frame has started again. Where that cannot be had nothing is written, and the frame is started at once. No step of the way out depends on one more word from the computer.
+- **F-F.** A file that the owner has saved is never deleted, emptied or replaced by us.
 
 ## 2. Where 1.3 broke them
 | Rule | 1.3 | Finding |
@@ -44,46 +50,97 @@ must agree, section 3), the *end of a round* (section 6), *what is proven* (sect
 its first record goes into all pairs, and from then on the place after the newest record always has to show an older one. That is S-A by construction, and the reviews could not break it. Removed: the reader for the formats of 1.0 and 1.1, the taking over of photos from slot
 headers, our reader and writer for ESP-IDF's settings format. None of our frames has 1.0 or 1.1; such a frame goes back to the original software and gets the present one from there.
 
-## 3. Settings: three copies, two must agree
-Three sectors of 4 KiB: 0x4C000, 0x4D000, 0x4E000. Each holds one complete record at its beginning, the rest is blank:
+### Where 1.4 broke them (fifth review)
+| Rule | 1.4 | Finding |
+|---|---|---|
+| S-D, S-E | a saving in which one sector stopped answering was taken as "not done" after four wake-ups. When that sector answered again, the new settings came to light, for instance "never change the picture" | F1 |
+| S-F | a sector whose reads failed for a moment was written anew, and its good copy was gone | F5 |
+| S-E | the count of these wake-ups began anew with each restart: savings were refused for ever, and each start erased once more | F8 |
+| F-A | the proof of the storage had a way out: a version could stay although no sector could be erased | F4 |
+| F-E | when the watchdog could not be set in the loader the job went on; and on the way out it was switched off before the reset that starts the frame | F2 |
+| F-D | the time for which the frame holds still was looked at before the port was opened, and that can take long | F3 |
+| F-F | when a saved copy could not be read back the page deleted the file, also one that had been there before | F6 |
+| P-C, P-D | after a crash right behind a wake-up the whole sleep counted as time awake; and after a row of crashes only the button could wake the frame | F7 |
 
-| Offset | Size | Content |
+**Patch or rebuild?** The settings storage is rebuilt (section 3): "two of three records agree" cannot tell a saving that was cut off from one that never was, and to write a sector anew it has to be erased first. Now every saving has two steps, nothing is written over, and a place is only erased after a record says so. The way out of the loader is turned round (section 7).
+The rest are repairs of the same design. Settings of 1.2, 1.3 and 1.4 are taken over (section 4).
+
+## 3. Settings: a log in three places
+Three sectors of 4 KiB, called *places*: 0x4C000, 0x4D000, 0x4E000. Each has 16 pages of 256 bytes. Pages 0 to 14 hold **entries**, one in each, in the order of time and without a gap. Page 15 never belongs to an entry (it is for tests of the place). Nothing in a place is ever written over: a saving appends, and only a renewal erases.
+
+| Offset in the page | Size | Content |
 |---|---|---|
 | 0 | 4 | `0x54534150` ("PAST"). Versions 1.2 and 1.3 take such a sector for one that no longer counts |
-| 4 | 4 | `0x31535050` ("PPS1") |
+| 4 | 4 | `0x32535050` ("PPS2") |
 | 8 | 4 | generation, from 1 |
-| 12 | 2 | L, length of the content (144 now; later versions may append, up to 3820, and a reader ignores what it does not know) |
-| 14 | 2 | 0 |
-| 16 | L | content |
-| 16 + L | 4 | CRC-32 (as zlib) of bytes 0 to 15 + L |
+| 12 | 2 | L, length of the content (144 now; later versions may append, up to 204, and a reader ignores what it does not know) |
+| 14 | 1 | `sole`: 0, or 1 to 3: the word of this place alone is enough (see "Only two places left") |
+| 15 | 1 | 0 |
+| 16 | 12 | `given`: for each place 4 bytes: the generation with which its older content was given up. 0 = never |
+| 28 | 3 | `tries`: for each place, how often in a row a renewal of it has been begun and not come to its end |
+| 31 | 1 | 0 |
+| 32 | L | content, as below |
+| 32 + L | 4 | CRC-32 (as zlib) of bytes 0 to 31 + L |
+| 252 | 4 | the **seal**: 0xFFFFFFFF = only prepared, 0 = sealed. Read as sealed from 24 zero bits on; an orderly one has all 32 |
 
-The last 256 bytes of a sector never belong to a record (see "one dead sector" below).
+What is between the CRC and the seal stays blank, so each piece of 16 bytes is programmed only once.
 
-Content: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 = NONE YET, no list of photos has ever been begun on this frame; 2 = IN USE); 105 crashes in a row (1 byte); 106 two bytes 0; 108 `app`, 16 characters of the program's SHA-256 that counted them, and a zero
-(20 bytes); 128 the **mark**, two numbers of 4 bytes that say where these settings come from; 136 eight bytes 0. The first number is the checksum of the note (its bytes 160 to 163) with which they were taken over from 1.2 or 1.3, or 0: they began
-with three copies from an installer. `0xFFFFFFFF`: the owner has started over, and no note could be read. The second one is 0, or a random number, a new one each time the owner starts over because nobody knows the settings; if the source of random
-numbers gives one that a sector already shows, the next one that none shows. An installer writes zeros. Every saving and every update takes the mark over as it is.
+Content, as in 1.4: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 = NONE YET, no list of photos has ever been begun on this frame; 2 = IN USE); 105 crashes in a row (1 byte); 106 two bytes 0; 108 `app`, 16 characters of the program's SHA-256 that counted them, and a zero (20 bytes); 128 the **mark**,
+two numbers of 4 bytes that say where these settings come from; 136 eight bytes 0. The first number is the checksum of the note (its bytes 160 to 163) with which they were taken over from 1.2 or 1.3, or 0: they began with three copies from an installer. `0xFFFFFFFF`: the owner has started over, and no note could be read. The second one is 0, or a
+random number, a new one each time the owner starts over. Every saving and every update takes the mark over as it is.
 
-- **Reading.** A copy counts if its CRC is right. **Two good copies with the same mark are needed**; the one with the higher generation is in force. With fewer the settings are *unavailable*: no value is known, nothing is written, it is tried again later, and only the owner's reset ends it for good.
-  Two good copies with the same generation and different content are unavailable, too.
-- **Why a mark.** The values do not always come from the copies that are there: after an update of 1.2 or 1.3 they come from the note, and after a reset from nowhere. Then the mark is a new one. What was there before, and could not be read just then or not be erased, never finds a second copy
-  that agrees with it, whenever it comes to light, and whatever its generation is: a copy of an earlier trial, or one from before the reset.
-- **Saving.** The new generation is written into all three sectors, one after the other, each time into the one that is needed least (a bad one first, else the oldest), and read back. It is reported as saved if at least two of them hold it then. So of any two good copies at least one is the newest that was ever
-  reported: an older value can never be taken for it. A sector that is still needed is never erased as long as there is another way. All three, and not only two: with an older copy in the third one nobody could say what is in force as soon as one of the two others does not answer for a moment, for that one might have the older copy as well.
-- **One dead sector** (it takes nothing any more, and shows its old content, nothing, or now this, now that) **hides nothing**: the two others have what is in force. But then both of them are needed. And a sector that does not answer or takes nothing may do so again a moment later. If one of the two others had been written over
-  meanwhile and the power had failed, the settings would be gone for something that has passed. So what the owner sends (SETTINGS, TIME, SETTINGS_RESET) is refused at first and writes over nothing that is needed, until the frame has slept and woken up four times after the waking period in which the trouble began, and it is still this one sector.
-  A restart, another sector, and three copies that are right again begin the count anew. The frame wakes up for that by itself, after 15 minutes and then every hour, so it takes about three hours, with every interval (sooner with the button); and after the fourth time it does not wake up for this sector any more.
-  From then on the sector is taken for broken, and what the owner sends is saved: first both others have to show that they take something (one more bit at each end of a word in their last 256 bytes), or it is not one sector but the supply, and saving is refused. Then they are written over one after the other, the older one first.
-  The first photo does not wait for that: there is little to lose yet. What the frame notes for itself is not worth that risk and is refused as long as the sector is bad.
-  What becomes of the change in which the sector turns out to be bad depends on its turn. If it is the last one the change is saved, if it is the first one it is refused. If it is the one in the middle, one of the two others has the new settings and the other one still has the old ones: then nobody knows the settings until the fourth
-  wake-up, and from then on the new ones are in force. (If the dead sector still shows an older copy with the same mark, nothing of all this is needed: next to it each of the two others can be spared, and every change is saved.)
-  The new generation is above all that any sector claims, also a damaged one, and one more if there is a dead one.
-- **A sector that claims something newer** than the two good ones, and is damaged, is never ignored: it may be the copy of a saving that was cut off, and may read right the next time. While that is so nobody knows the settings. If it cannot be written anew, the two good ones get a generation above it, in the same way, and no sooner than at the fourth
-  wake-up either. So it is with a dead sector that shows nothing, while only one of the two others has the newest generation and the other one an older (that is what a saving leaves that was cut off): there might be a second older copy in it.
-- **After anything but success** the storage is read again, and what a restart would find is in force from now on, also in memory. The answer is "not saved", and the caller asks what is in force.
-- **Putting right.** As soon as this version may write: if the three copies are not (g, g, g), what is not right is written anew, before anything is said about the settings, also if it is only an older copy. That includes a sector that does not answer just then: a newer copy
-  may be in it that nobody has been told of. If it does not work, it is tried three times in that waking period, then after 1, 2, 4, 8, 16, 32 and every further 32 waking periods: a sector that had a bad moment gets its copy back, and one that takes nothing any more does not cost the battery much.
-- **Blank is never "never saved".** A frame gets its first three copies from the installer, together with our program (section 5).
+**The format of 1.4** (`0x31535050`, "PPS1", one record at the beginning of the sector: 0 "PAST", 4 "PPS1", 8 generation, 12 L, 14 two bytes 0, 16 content, 16 + L CRC-32) is read as a sealed entry in page 0 with `sole`, `given` and `tries` 0. It is only written on trial, see section 4.
+
+### What a place says
+- It is read completely, twice, in two different ways (pieces of different size and position), and up to three times more. Only what two readings of different kind have in common counts. If there is no such agreement, or the flash reports an error, the place is **silent**.
+- Its **word** is the last good sealed entry, by position. It is **clean** if nothing follows it, there is no gap before it, and its seal is complete. A prepared entry or a piece of one behind the word was never told to anybody.
+- Something sealed behind the word that cannot be read, or a gap (a blank page before one that is not): the place **has lost** something.
+- A place **may know something newer** than an entry w if it is silent, or has lost something, or has no word of its own; except in this last case if it shows by itself since when it has been begun anew: its page 0 is a good entry that is not newer than w, or w and its own entries name the same `given` for it.
+
+### Which entry is in force
+Let w be the newest word of all places.
+1. **Settled**: w is the clean word of two places, or of the one that it names as `sole`. Then it may be told, and is what a restart finds.
+2. **In force, but not settled**: otherwise, if at most one place may know something newer, no two words have the same generation and different content, the place that w names as `sole` shows it, and no place that may know something newer is named as `sole` by a later entry that was only prepared. Then w is right, but it has to be settled first:
+   a commit of the same content, with a higher generation. Only a confirmed version does that, before anything is said about the settings. Until it has worked nobody knows them.
+3. Otherwise nobody knows the settings. Nothing is written, and it is tried again later.
+
+Words with different marks: two places that agree win over one with another mark; without two that agree nobody knows. As long as the note is there that brought settings of 1.2 or 1.3, only entries with its mark count (or `0xFFFFFFFF`).
+
+*Why this is right:* something is only told when it is settled. So the newest entry ever told is on two places, or on the one that it names. Whoever does not see it any more has lost both, and then two places may know something newer, or the one that is named: nobody knows, and nothing is told. **No number of restarts or tries stands for a proof**, as it did in 1.4.
+
+### Commit: the only way to change anything
+1. Read everything anew. The members are all places that answer, have a free page, and show an entry that is not older than their `given`; at least two, and the one named as `sole` always. Fewer: nothing is begun.
+2. The generation is above everything that is there or that this start has tried, and by so much more (16 for each damaged page, 256 for each place that does not answer or shows nothing good) that nothing which might come to light can reach it.
+3. **Prepare**: the entry without its seal goes behind the last page that is not blank, on one member after the other, the one that is needed least first, and is read back. A second try goes into the next page, or into the same one if that is still blank. Fewer than two have it: nothing is sealed, and the saving has not happened.
+4. **Seal**: the `sole` one first, then the others; read back.
+5. Read everything anew. The answer is "saved" only if the entry that is settled now is this one. If the old one is settled: "not saved", and it stays so. If neither: what is in force is settled first, by another commit, and only then something is said; until then the settings are unknown, also for the plan of the next picture change and for INFO.
+
+A place that fails in the middle of this does not matter: the two others are enough, at once and without waiting. If it comes back with whatever it has, its generation is below the one that is settled.
+
+### Renewal: the only way to erase
+A place is renewed when it has 5 free pages or fewer (an ordinary saving needs 4 on two places), when it still has the format of 1.4, or when it is damaged.
+- **Announce, erase, take in.** First a commit of the same content that says so: `tries` of this place one higher, `given` = the generation of this commit. The place itself is a member too, if it can be. Only when that is settled, and both others are clean with it, the place is erased, found blank, and gets the entry in force. `tries` goes back to 0 with the next commit after it is clean.
+  If it is cut off, the place shows that it was begun (`given` is newer than its page 0), and it is done once more.
+- One at a time, the fullest first, before it is needed. A place without a free page is erased without a word before, if both others are clean; what came of it is written down after.
+- **After four tries in a row that failed** a place is left alone for good: until the owner starts over, or an update proves the storage with it. The number is in the entries, so no restart begins it anew. The tries are spread: one in a waking period, then after 2, 4 and 8 more; that is counted in memory that a restart clears, which only makes them rarer.
+- **Only two places left.** If the third one is out of order when one of the two has 4 free pages or fewer, that one is renewed all the same, both being clean: the announcement also names the other one as `sole`. It is sealed there first; from then on this place takes part in every commit, until one without `sole` is sealed on it. So one place alone is enough for that moment, and a power cut in it loses nothing.
+- When something has to be settled and the last pages are short, the same commit can be the announcement.
+
+### Hands off
+- **A place that is silent is not written to and not erased**, whatever else happens. It is looked at again with each start and before each commit.
+- One that answers and is only behind (or has a prepared entry or a piece of one at its end) gets the entry in force appended. That takes nothing away.
+- One that is blank, nonsense or damaged, without an announcement: it may be a fault of reading, and its copy may still be good. Nothing is done to it in the first three waking periods in a row in which it looks like that. If it looks blank, a random word is then written into its page 15 and has to come back: otherwise it does not answer, and is left as it is. Then it is renewed as above.
+- Nothing here waits for a wake-up: with one place out of order everything can be saved at once.
+
+INFO says how many places are in order (`settings_places`, 0 to 3).
+
+*Checked before it was built:* a model of these rules alone, without our program, lived through half a million lives with trouble that comes and goes at every access, and with power cuts at every step, without one wrong answer. The program is tested in the same way, on a simulated flash.
+
+### The storage proves itself (on trial)
+A new version has to erase, write and read back **one place, twice**, or it does not stay. It takes the one that is not in order, else the fullest one. The two others must be clean with the entry in force before; and a place that looks blank must first give back a random word. What it writes there is that entry, byte for byte, as the version before knows it, so that nothing is different for that one if it comes back.
+There is no other proof: if no place can do that, or the only one that may be erased does not work, the new version goes back within ten seconds, and the page says that the frame's storage for the settings is not in order. Such a frame keeps the version that it has, which goes on working with the two other places.
+
+**Blank is never "never saved".** A frame gets its first three copies from the installer, together with our program (section 5).
 
 ## 4. The note of the installer
 Every program that an installer puts on a frame brings a note in the last sector of its half (half + 0x17F000), written before the program's first sector, so a program without its note never starts:
@@ -98,25 +155,23 @@ Every program that an installer puts on a frame brings a note in the last sector
 | 32 | 4 | `records`: the generation of the photo list, from the last INFO of the version before. 0 for a first installation |
 | 36 | 4 | `photos` of that INFO |
 | 40 | 4 | `erasing` of that INFO |
-| 44 | 1 | spare: the settings sector (0 to 2) that the version before does not need; 255 = the settings have the format of section 3 already |
+| 44 | 1 | spare: the settings sector (0 to 2) that the version before does not need; 255 = the settings have a format of section 3 already, that of 1.4 or the present one |
 | 45 | 1 | witness: another settings sector (0 to 2), not blank, that still holds the old format; 255 = as above |
 | 46 | 2 | 0 |
 | 48 | 4 | CRC-32 of all 4096 bytes of the witness |
-| 52 | 4 | generation of the settings if they have the present format, else 0 |
+| 52 | 4 | generation of the settings if they have a format of section 3, else 0 |
 | 56 | 104 | `settings_t`, from that INFO |
 | 160 | 4 | CRC-32 of bytes 0 to 159 |
 
 **A version on trial keeps itself only if** it finds its note (this frame, this build), and everything is at least as new as the note says: the settings are in force; the photo list proves itself and has a generation of at least `records` (first installation: the settings say NONE YET, and the
 flash answers); USB and tasks work; and the storage has proven itself (below). Otherwise it goes back within ten seconds. So an update can never go on with an older list or older settings than the version before had.
 
-**Taking over the settings of 1.2 and 1.3.** Their format is not read any more. The version before has just told its settings to the page, with "settings in order", and the note carries them. The new version uses them from there while it is on trial. The storage proves itself in the *spare* sector: erase, write, read back, and
-the same once more. What is written is the first copy of the new record, and 1.3 sees a sector that no longer counts, if it has to come back. When the version is confirmed the second copy goes into the sector that is neither spare nor witness. If the power fails in between: as long as fewer than two good copies are there
-**with the mark of this note, and the first copy and the witness are still what the note says**, nothing has ever been saved since the update, because a saving writes over one of the two. So the values in the note are exactly the ones in force. Not a guess: the two prove it. A blank sector is never a witness.
-(While the version is on trial it cannot save anything, and the witness alone is enough.) Two copies with this mark count more than the witness, whatever that shows: its sector may be the one that takes nothing any more. As long as the note is there, copies with the mark of another note do not count at all. If the very same note
-comes twice it does no harm: a trial leaves nothing but a first copy, and that says what the note says. If the note cannot be read, two copies with the same mark still count, and one next to the witness does not.
+**Taking over the settings of 1.4.** They have the same content and the older format, and count as they are. On trial nothing changes, except that one place is erased and written with the same bytes, twice. Once the version is confirmed, it renews the three places one after the other, in the same second, as section 3 says: from then on they have the present format,
+and 1.4 would say of them that nobody knows them, and not take an older setting for the present one.
 
-The storage of the present format proves itself in the same way in the copy that is needed least, and leaves a good copy there. If that place does not take it: in another one that is not needed. If one place has no copy and takes none, and both others are needed, it is enough that these two take something (as above) and read
-well four times in a row: when an update comes, only a broken sector looks like that, and the update may be what helps this frame.
+**Taking over the settings of 1.2 and 1.3.** Their format is not read any more. The version before has just told its settings to the page, with "settings in order", and the note carries them. The new version uses them from there while it is on trial, as long as the witness is what the note says. The storage proves itself in the *spare* sector: erase, write, read back, and
+the same once more. What is written is the first entry, sealed, with the mark of this note, `sole` = the spare one, and the two other places given up; 1.3 sees a sector that no longer counts, if it has to come back. When the version is confirmed the two others are renewed, first the one that is neither spare nor witness. Until the first of them is done, a tenth of a second later,
+the entry in the spare sector alone has the settings. A blank sector is never a witness. As long as the note is there, entries with the mark of another note do not count at all. If the very same note comes twice it does no harm: a trial leaves nothing but a first entry, and that says what the note says.
 
 ## 5. The photo list
 Format PPI4 of 1.3, unchanged. What can be found at a start:
@@ -153,12 +208,24 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
 - Whoever puts ours on a frame anew next to the original (an installation that is begun again, or the way without the copy) first erases what is left of a list of ours, if there is any (0x350000 to 0x360000): a whole one would bring its photos back, and with a part of one the store says
   LOST (section 5), and the new version would never keep itself. Where there is none, the photos of the original stay untouched until ours has proven itself.
 - The photo page can only update, and only a frame whose other half holds our own software. If the original is still there it says that the installer page does it. The code for everything else is not in that file.
+- **The watchdog in the loader** (RWDT, the one on the chip's slow clock; a reset over USB does not touch it).
+  - *In:* the first thing after the chip has said what it is, before its address is read: the watchdog is set to 720 s and read back. If that is refused twice nothing is written, the job ends, and the frame is started by the lines. From 1.4 on the frame's own one runs already when it is reset, so there is no moment without.
+  - *Meanwhile* it is fed with everything that is read or written, and by a timer while the page waits for somebody.
+  - *Out:* it is **never switched off**. It is set to 5 s and read back, and then the lines of the port start the frame. If the cable is out by then, or the lines do nothing, the frame starts by itself after these 5 s. If the short time cannot be set the 720 s go on. Every program made with ESP-IDF sets this watchdog anew in the first tenth of a second of its start.
+  - The panel is held in its reset, and that is read back, before the first write. If it cannot be held nothing is written.
+  - *What is left:* the original software, 1.2 and 1.3 have no watchdog running. If the cable comes out in the first half second after the reset, before the page has set one, the frame waits in its loader with a dead button. The page says what helps: plug it in again and open the page. It finds the frame waiting, sets the watchdog, and starts it.
+- **The time that the frame has allowed.** From 1.4 on it holds still for 30 s; older versions have just said twice that nothing is going on, and that is good for 4 s; a person's "the picture stands still" for 60 s. The port stays open from the last answer to the reset if the browser allows it. Right before *each* reset, also a repeated one, there have to be 5 s left (older versions: 1 s).
+  If not, no line is touched: the frame is asked to hold still once more, or the person is asked again, twice at most.
+  (A command with which the frame goes into its loader by itself would need no such time. It is not used: it depends on a bit of the chip that nobody has tried on such a frame, which could keep it in the loader; and trying that out is no work for a frame that is a gift.)
+- **The owner's copy is a file that nobody can make again.** The page never deletes, empties or replaces one. Each saving gets a name of its own, with a number if there may be one already, and the page says to choose a new name if the browser asks about replacing. If the file cannot be read back, or is not the same, the page says so, leaves it as it is, and offers to read it once more, or to save under
+  another name or in another place. What has been read from the frame is kept in the page until one copy has been read back whole.
+- **Repair without a copy** says first, before anybody agrees, what will be lost: the photos on the frame, and the way back to the original for good if the original on it does not work. The frame is started once more and asked who it is; what does not add up ends the job. Nothing is erased on "probably".
 - The installer erases the original program on the frame (with the first update) only after it has checked the owner's copy again, against the receipt on the frame.
 - **Which copy counts.** Whatever gives up something that cannot be had again (the first update erases the original program) takes only the copy that the receipt names. Going back and the rescue put a whole state of this frame back, so another complete copy that names this very frame itself will do as well, but only after
   a person has said that the named one is gone: it is the original software as it was on another day. A copy that names no frame, or another one, never takes the place of the one in the receipt.
 
 ## 8. Awake on battery
-One place decides (`awake_core.h`), and the watchdog of the chip that runs on its own clock (RWDT) enforces it. It is set with the start and at the loss of the computer, and runs on in light sleep. When it ends the waking period, that counts as a crash, and after eight of those in a row the frame sleeps at once. A start that goes to sleep as it should ends such a row. So a program that hung at every planned picture, together with the watchdog of ESP-IDF, would be tried again at each picture: with one an hour up to 5.2 hours awake in a day, twelve minutes at a time (story `each_time`). No fault like that is known.
+One place decides (`awake_core.h`), and the watchdog of the chip that runs on its own clock (RWDT) enforces it. It is set with the start and at the loss of the computer, and runs on in light sleep. When it ends the waking period, that counts as a crash, and after eight of those in a row the frame sleeps at once, and tries again later and later (below). A start that goes to sleep as it should ends such a row. So a program that hung at every planned picture, together with the watchdog of ESP-IDF, would be tried again at each picture: with one an hour up to 5.2 hours awake in a day, twelve minutes at a time (story `each_time`). No fault like that is known.
 
 | Limit | Value | Enforced by |
 |---|---|---|
@@ -170,17 +237,22 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 | **every waking period on battery, whatever happens** | **720 s** | **RWDT, not the program** |
 | in its loader, after the last word from a page | 720 s | RWDT, set and fed by the page |
 
+- **Asleep or awake is written down, not concluded.** What outlives a sleep says as its last word before it: asleep since then, and until when. The first thing that a start does, before anything that can fail or take long, is to settle the account for that sleep and to write: awake since now. So whatever ends this start, the next one knows which time was sleep.
+  If a start does not even come to that, all the time since the record is sleep, except what the last watchdog says that it has waited. The plan of the next picture change stays what it was in every one of these cases.
+- **After a row of crashes** (safe mode from 4 on, at rest from 8 on) the frame on battery does not only wait for the button. The timer brings one normal start after 15 minutes, then after 1 hour, after 6 hours, and then once a day. If it comes to its proper end the row is over, and everything goes on as planned. If not, the next one comes later. The button does the same at once.
+  A press in this state makes the light flash five times, so that it can be told from a flash of the allowance; INFO says `again_s`; and the pages and the guide say what helps.
+- **Three limits, not one.** For each waking period: 720 s, whatever is in it. For each day on battery without anybody at the button: the time in which the processor runs, and for itself the time in light sleep, which costs about as much as deep sleep with the panel in its reset. The tests judge each of them.
 - With the allowance used up a press only makes the light flash. But if the data lines show that a computer may be there, it gets its 4 s all the same, every two minutes at most: otherwise nobody could connect a frame that somebody has played with.
 - What decides about an end is counted in differences and in 64 bits: at a computer the frame runs for months, and something that is over must not begin again when a counter does.
 - When the computer goes, every pause that was meant for a computer ends. What can be done now is tried once; everything else goes to the timer (P-B).
-- If neither timer nor button can be set for deep sleep: a few tries of light sleep, then deep sleep with the RWDT as the alarm clock. It restarts the chip every minute, which looks at the button for some milliseconds and sleeps again. *How to get out: hold the button for a minute.* The same look is made with every other start after a sleep for which the button could not be switched on.
+- If neither timer nor button can be set for deep sleep: a few tries of light sleep the first time, then deep sleep with the RWDT as the alarm clock. A start that the RWDT has made is never "the first time", also if the memory that counts them is gone. It restarts the chip every minute, which looks at the button for some milliseconds and sleeps again. *How to get out: hold the button for a minute.* The same look is made with every other start after a sleep for which the button could not be switched on.
 - How often it has crashed in a row is counted in memory that outlives sleep, and in the settings. If neither can tell, that is not the same as "never": then the frame sleeps once before it draws by itself.
 - A failure of the supply that takes the memory along is counted by nothing, and the panel may be the reason for it, each time that it is let out of its reset. So a start after any failure of the supply lets the panel out only for a picture change, which is written down before. If there is none, the panel is not
   sent to sleep in that start, nor in a restart that follows it: the timer brings the frame back for that within an hour. Until then the panel stands by.
 - The panel's high voltage counts as switched off only when the panel was ready to take that command. Before deep sleep it is asked again, reset if it does not answer, and held in its reset if that does not help either. That ends when the chip sleeps, because no pin is held then: a panel that was only reset stands by, with its high voltage off.
 - A frame that somebody has put into its loader by hand, and that no page has touched there, stays there: nothing of ours runs in it that could end that.
 
-## 9. Commands and INFO (additions in 1.4)
+## 9. Commands and INFO (additions in 1.4 and 1.5)
 - `LOADER` (0x61), one byte: seconds, 1 to 60; 0 = let go. The frame ends what it is doing. If a drawing runs, or something is being stored, the answer is RSP_STATE and the page asks again. With RSP_OK the panel is off, everything is written down, and for that many seconds nothing begins: no drawing, no erasing, no
   change; button and timer wait. Only INFO, LIST, READ and LOADER are answered. It ends by itself after that time, or when the computer goes.
 - The way into the loader: LOADER → RSP_OK → INFO (`held` > 0): this is the evidence of section 7 → reset into the loader at once. No answer, or not idle in time: stop, and nothing happens to the frame.
@@ -189,24 +261,21 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 - In the loader the panel is held in its reset, by the pin, as long as the frame stays there. That wakes it up, so the program sends it to sleep again after a start that may have come from there.
 - INFO gets: `held` (seconds left, 0), `other` (what the other half holds: `shoebox`, `original`, `none`, `unknown`), `blocked` (photo id or 0), `settings_gen`, and `store` can be `new` (a first list is about to be begun; that takes about a second after the confirmation). While `settings_ok` is false the fields
   `name`, `interval`, `shuffle`, `battery_mark`, `daily_at` and `zone` are **left out**: nobody knows them. Then nothing is planned by them either; a change that was planned before stays planned.
+- New in 1.5: `settings_places`, how many of the three places of the settings are in order (0 to 3; 3 is normal). With 2 everything works; the page says that an update may go back, and that the frame puts it right by itself if it can. `again_s`: after a row of crashes, the seconds until the frame tries a normal start by itself; -1 = there is no such row.
 - A failed SETTINGS, TIME or SETTINGS_RESET (RSP_FLASH) does not say that nothing has changed. The page asks INFO, and shows what is in force.
 
 ## 10. Known limits of this design
-- If two of the three settings sectors are damaged at the same time, the settings are gone, and the owner chooses them again. The frame says so; it does not guess.
-- If two of them take nothing any more they cannot be chosen again: the button and the photos on the frame still work, but there is no change by the timer, no new photo and no setting. The owner can go on using it by the button, or go back to the original software.
-- With one dead sector the frame refuses the owner's changes for about three hours (section 3), and goes on with the settings that it has. A frame that stays awake at a computer does not count on: it has to sleep and wake up. After that there is a fraction of a second in each change in which only one copy is there. If the power fails right
-  then, or the other sectors have a bad moment, too, nobody knows the settings, and the owner chooses them again. The frame says so, and invents nothing. A fault of one sector that passes sooner costs the settings only if several more things go wrong at just the wrong wake-ups: the frame goes on counting until all
-  three copies are right, another sector is bad, or it restarts, also if that sector has worked in between. That was so in 15 of 1,000,000 random lives with trouble at most of their starts (`silent_lives`, seeds 270001 to 1270000), and nothing else was lost in any of them. The owner then chooses them again.
-  Next version: the count ends as soon as that sector holds a good copy once more, also an older one (that helps in 11 of the 15), and wake-ups in which nobody knows the settings do not count (the other 4). Which sector is in trouble is asked at a start, not again after a change: that belongs to the same change.
-- The frame takes that risk by itself only where the settings would stay unknown otherwise, and only at the fourth wake-up: the sector has died in the middle of a saving, or before the frame could put right what a power failure had left of one, so that only one of the two others has the newest copy; or a damaged copy in it claims to be newer.
-  Until then nobody knows the settings, for about three hours. The button works, and a change of the picture that was planned already is made. And it takes that risk where they would be lost with the next update: one was dead already when 1.2 or 1.3 was updated (at the fourth wake-up after that, over the entry of the older version).
-- If the flash stops working in the middle of a saving, for good or for a moment, that saving may come to light later, although it was said not to be done and the old settings were in force in between. That ends with the next saving.
-- Two power failures, each in the very last moment of a saving, can leave one cell between 0 and 1 in two sectors. Then the settings are known at one start and not at the next, until something is saved (9 of 850,000 of the same lives). Next version: after a saving that was cut off, write the copy that was written last once more, too.
+- If two of the three places of the settings are out of order at the same time, nobody knows the settings as long as that lasts, and nothing can be saved. The frame says so; it does not guess. If they do not come back the owner chooses the settings again; if two of them take nothing any more, that does not work either: the button and the photos on the frame still work,
+  but there is no change by the timer, no new photo and no setting. The owner can go on using it by the button, or go back to the original software.
+- If the power fails in the tenth of a second in which a place is renewed (about once in three savings), and one of the two others does not answer at the next start, nobody knows the settings until it does. The same after several power failures in a row, each of them in the few thousandths of a second of a commit: they use up pages, and a place without a free page cannot help
+  out for one that fails just then.
+- A frame with a place that is broken for good keeps the version that it has: a new one cannot prove the storage, and goes back. Everything else goes on with the two others.
+- If the owner has started over while one place did not answer, and later both others fail at the same time while that one comes back, it can show the settings from before.
 - With a settings sector that takes nothing any more, but still shows something, going back to the original software never says that it is done, although the original is back and works: the check at the end finds that sector different.
 - The mark that settings get when the owner starts over is a random number of the chip. If it gave the same number twice, and one sector showed nonsense from before the second time until after it, the older settings could come back.
-- An update of 1.2 or 1.3 goes back if the spare sector takes nothing.
-- A crash between `plan_recall()` and the first `plan_keep()` of a start, that is in its first 0.05 s after a press, or 0.01 s after a wake-up by the timer, and only after more than half an hour of sleep: the time of the last look is still the one from before the sleep, so the whole sleep counts as time awake. The allowance for presses is used up, and
-  for up to two and a half hours the button may only make the light flash. Changes by the timer go on (one that was due just then comes 15 minutes late), and a computer can connect. Next version: `plan_keep()` right after `plan_recall()`, with the long run of random lives that this needs.
+- An update of 1.2 or 1.3 goes back if the spare sector takes nothing. In the tenth of a second after its confirmation only one place has the settings.
+- The original software, 1.2 and 1.3: the cable must not come out in the first half second after the reset into the loader (section 7).
+- If somebody holds the button down in the very moment in which the watchdog ends the stay in the loader, the chip goes into its loader once more, and no watchdog runs then. The same as a frame that was put there by hand: a page finds it and starts it.
 - If both copies of the newest photo list are damaged for good, or both sectors of the pair after it, which have to show that nothing newer was there, the list is lost, and the photos have to be sent again.
 - If six of the eight pairs of the list are out of use, and then a sector of the last two wears out, the frame keeps its picture, takes no change any more, and mostly cannot list its photos. "Delete all" makes it work again, though sometimes not at the first try.
 - If the only pairs of the list that are left in use break for good at the same time and keep what they hold, "delete all" is never reported as done.
