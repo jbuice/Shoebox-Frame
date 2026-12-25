@@ -25,7 +25,7 @@ let working = false;      // something is being read or written: not the moment 
  *  job: a method of installer.js. want: what has to run now that all of it is written ('original', or { slot, build }), until the frame has said so. copy: the original software, read from this frame or
  *  chosen by the person; now: what is on the frame before a repair without that copy; see whole(). sure, read, loader, vouched, still: what the person has said yes to; agreed: to what is lost by that repair,
  *  and how the frame was then. nothing: the person has come because the frame does nothing; tried: and has seen so after this page has started it; proven: and once more after having agreed. unread: what is on
- *  it now cannot be read. over: that repair was done, and has not helped. gift: a frame for somebody else; before: what was done for it already. torn: the note on the frame could not be read when a job needed it. changed: something was written to the frame. wrong: why the last file was not
+ *  it now cannot be read. over: that repair was done, and has not helped. gift: a frame for somebody else; before: what was done for it already. torn: the note on the frame could not be read when a job needed it. changed: something was written to the frame. worn, end: what the frame did not take on its way back, see flaws(). wrong: why the last file was not
  *  the right one. times: how often has which trouble been there? told: false = the frame could not be told to start; leash: after so many
  *  seconds it does so by itself, 0: never, as far as this page knows. Nobody is told to wait for that, see WAITS */
 let task = null;
@@ -60,7 +60,9 @@ document.addEventListener('click', e => {
 // The window for choosing stays open while the page goes on, for example because the frame came out for the stick with the copy. A file only answers a screen that asks for one.
 $('#file').onchange = () => { const [f] = $('#file').files; if (f && $('.screen:not([hidden]) [data-say=choose]')) settle('yes', f); };
 $('#stop').onclick = () => settle('no', new Leave());
-serial?.addEventListener('connect', e => { if (waiting?.port && ours(e.target)) settle('yes', e.target); });
+/** Since when has a port been there? Only of those that this page has seen coming */
+const came = new WeakMap();
+serial?.addEventListener('connect', e => { came.set(e.target, clock()); if (waiting?.port && ours(e.target)) settle('yes', e.target); });
 setInterval(async () => { const w = waiting; if (w?.port !== true) return; const [p] = await ports(); if (p && waiting === w) settle('yes', p); }, 1000);      // it may have come just before the screen did
 serial?.addEventListener('disconnect', e => { if (frame?.port !== e.target) return; frame.gone = true; $('#leash').hidden = true; if (!waiting?.alone) settle('no', GONE()); });
 
@@ -86,7 +88,7 @@ async function work(title, about, minutes, job) {
   try { return await job(progress); } finally { working = false; document.removeEventListener('visibilitychange', awake); lock?.release().catch(() => {}); }
 }
 /** The same with the frame. */
-async function onFrame(title, about, minutes, job) { try { return await work(title, about, minutes, job); } finally { task.changed ||= !!frame?.changed; } }
+async function onFrame(title, about, minutes, job) { try { return await work(title, about, minutes, job); } finally { task.changed ||= !!frame?.changed; task.worn = frame?.worn || task.worn; } }
 /** Closed now, this page would leave something half done, a frame that waits, also one that only this page can let go on, or a copy that is not in any file. */
 addEventListener('beforeunload', e => { if (working || (frame && !frame.gone) || (task?.told === false && task.leash === 0) || unsaved()) e.preventDefault(); });
 
@@ -95,11 +97,11 @@ addEventListener('beforeunload', e => { if (working || (frame && !frame.gone) ||
 async function only() { for (;;) { const p = await ports(); if (p.length < 2) return p[0] || null; await ask('two'); } }
 /** The frame may wait in its loader where this page cannot reach it any more. Its watchdog should start it then (flasher.js), if it runs already (task.leash), but nobody is told to wait for that. To come back with it helps in both cases: this page finds it, and lets it go. */
 const WAITS = 'Perhaps the frame is still waiting for this page, and then its button does nothing.', LETS = 'As soon as this page has found it, click “Stop here, and let the frame start again”.';
-/** Say how to connect the frame. -> its port, from the browser's own list or because the page knows it and it has just appeared; null: none was chosen */
-async function reach(way) {
+/** Say how to connect the frame. held: so often this page has asked for its button to be held down before; anew: it is there, but only one that comes from now on counts. -> its port, from the browser's own list or because the page knows it and it has just appeared; null: none was chosen */
+async function reach(way, held, anew) {
   // One that still waits is there as soon as the cable is in, and its button does nothing. So the button only helps if it is not there although the cable is
   const more = task.told !== false ? { slow: 'Then press the round button on the frame once.' } : { slow: 'Look whether the cable sits firmly at both ends. If it does, the frame does not wait any more, but sleeps: press the round button on it once.', stop: `Do you want to stop here? ${WAITS} So plug it in all the same. ${LETS}` };
-  const port = await ask(way, way === 'again' ? { ...task.again, ...more } : {}, { port: true }); if (port !== 'find') return port; show('pick');
+  const port = await ask(way, way === 'again' ? { ...task.again, ...more } : { missed: MISSED(held) }, { port: anew ? 'new' : true }); if (port !== 'find') return port; show('pick');
   try { return await serial.requestPort({ filters: USB_FILTER }); } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
 }
 /** Take the frame at this port in hand: it waits in its loader already, or Shoebox answers and lets itself be held, or a person has said that the picture on it stands still (still: a clock that runs since then).
@@ -117,20 +119,30 @@ async function take(port, still) {
     throw Object.assign(mute ? new NoAnswer() : said && e.again && e.code === 'silent' ? new Stop('cable', e.message) : e, { again, waiting, leash });
   }
 }
-/** Until a frame is in the hand of this page. One that says nothing has the original software, or does not work. It must not be interrupted while its picture changes, and only the
- *  person can see that. Then first the way in which no program runs on it at all, with the button held down while it is plugged in; after that right after a press of its button.
- *  What the person has said is good for one minute, and for one restart. The minute begins with their click. After "now press the button once" it begins when the frame appears: it slept until then. If the minute was over before anything
- *  was done, or the restart has led nowhere, the person is asked again, twice at most. If the frame may be waiting in its loader now, that is kept in the task until this page has it in its hand, or has heard of it. */
+/** The ways to a frame that says nothing, one after the other. With its button held down while it is plugged in no program runs on it at all, and no picture is interrupted. That is easy to get wrong, so it comes twice, with what goes wrong easily.
+ *  "once", right after a press of its button, is the one exception from the rule that no picture is interrupted (docs/DESIGN.md, F-D and section 9): the original software begins to draw at each press, and switches its socket off long before it
+ *  has finished. So this comes only when the other way has led nowhere, and the screen says before what happens. The frame is restarted within SOON ms after its port has appeared, or not at all. */
+const WAYS = ['hold', 'hold', 'once', 'hold', 'once', 'hold'], SOON = 4000;
+/** What the screen "hold" says first. n: so often this page has asked before to hold the button down. It has seen the frame since then, and that one did not wait */
+const MISSED = n => (n > 1 ? 'That has not worked this time either. Please try this way once more.' : n ? 'This page has seen your frame, but the frame was not waiting for it. Perhaps it was one of the mistakes below. So please try it once more, slowly.' : '');
+/** Until a frame is in the hand of this page. One that says nothing has the original software, or does not work. It must not be interrupted while its picture changes, and only the person can see that. So they are asked each time, and then comes the
+ *  next one of the WAYS. When there is none left this page stops, and says what else can help.
+ *  What the person has said is good for one minute, for one restart, and only for a frame that was there when they were asked: one that has appeared since then has just been started, and may be drawing, whatever they have seen before. If the
+ *  minute was over before anything was done, or the restart has led nowhere, they are asked again, twice at most. If the frame may be waiting in its loader now, that is kept in the task until this page has it in its hand, or has heard of it. */
 async function connect() {
-  let way = task.again ? 'again' : task.way, held = way === 'held' || way === 'hold', still = task.still ? clock() : null, more = 2; task.still = false;
+  let way = task.again ? 'again' : task.way, still = task.still ? clock() : null, anew = false, more = 2, n = 0, held = 0; task.still = false;
   for (;;) {
-    const port = await only() || await reach(way); if (!port) { way = 'none'; still = null; continue; }
-    try { return await take(port, still === 'now' ? clock() : still); } catch (e) {
-      note(`${e.code}: ${e.message}`); if (e.waiting) Object.assign(task, { told: false, leash: e.leash, again: LOST() }); if (e.again && !more--) throw new Stop('mute', '');
-      if (e.waiting && ['silent', 'gone'].includes(e.code)) { way = 'again'; still = null; continue; } if (e.code !== 'silent' && !(e.again && still)) throw e;
+    let port = anew ? null : await only(), word = still; still = null;
+    if (!port) {
+      if (way === WAYS[n]) n++; port = await reach(way, held, anew); anew = false; if (way === 'held' || way === 'hold') held++; if (!port) { way = 'none'; continue; }
+      const since = way === 'once' && came.get(port); word = since ? () => (since() < SOON ? 0 : Infinity) : null;
     }
-    still = await ask('still') === 'go' ? clock() : null; if (await only()) continue;
-    way = held ? 'once' : 'hold'; still = held ? 'now' : null; held = !held;
+    try { return await take(port, word); } catch (e) {
+      note(`${e.code}: ${e.message}`); if (e.waiting) Object.assign(task, { told: false, leash: e.leash, again: LOST() }); if (e.again && !more--) throw new Stop('mute', '');
+      if (e.waiting && ['silent', 'gone'].includes(e.code)) { way = 'again'; continue; } if (e.code !== 'silent' && !(e.again && word)) throw e;
+    }
+    const asked = clock(); await ask('still'); const there = await only(); if (there && !(came.get(there)?.() <= asked())) { still = clock(); continue; }
+    anew = !!there; way = WAYS[n]; if (!way) throw new Stop('mute', '');
   }
 }
 /** It has gone just after it went into its loader. Whether its watchdog runs already (task.leash) makes no difference for what helps, and that is said. */
@@ -329,7 +341,7 @@ const DO = {
   },
   async restore() {
     step(1); if (!await findCopy()) { Object.assign(task, { agreed: spot(), proven: false }); return DO.repair(); } step(2); await sure('sure-back', task.copy.own ? { own: task.copy.own } : { right: task.copy.right || 'This is the right copy, and it is complete.' }); const read = await keep(), dead = task.job === 'rescue'; if (frame.gone) throw GONE();
-    await onFrame('Bringing the original software back…', 'Everything is written and compared, so this takes its time.' + read, 4, p => (dead ? frame.rescue(task.copy.image, p, { vouched: task.vouched, dead }) : frame.restore(task.copy.image, p, { vouched: task.vouched })));
+    task.end = await onFrame('Bringing the original software back…', 'Everything is written and compared, so this takes its time.' + read, 4, p => (dead ? frame.rescue(task.copy.image, p, { vouched: task.vouched, dead }) : frame.restore(task.copy.image, p, { vouched: task.vouched, worn: task.worn })));
     task.want = 'original'; if (!await letGo()) throw GONE(); await finished(null);
   },
   rescue: () => DO.restore(),
@@ -366,9 +378,16 @@ async function makeNow() {
   if (!image) { if (await ask('unread') !== 'go') throw new Leave(); task.unread = true; return; } const sum = await sha256(image);
   task.now = whole(image, sum, `picpak-before-repair-${mac12()}-${sum.slice(0, 16)}`, { places: 1, read: 'Before this page writes anything, everything that is on the frame now goes into a file: the photos, what is left of Shoebox, and the original software as it is. This page cannot bring it back by itself, but somebody who helps you may need it one day.' });
 }
+/** What a memory with worn-out places has not taken on the way back (installer.js, spread). It is only said: there is nothing to decide, and nothing that would help */
+function flaws({ worn, left }) {
+  const n = worn.length, all = !n && !left.length;
+  return { same: `This page has compared the whole memory of the frame with your copy. ${all ? 'It is the same, byte for byte.' : 'All that the original software needs to start is the same, byte for byte.'}`,
+    worn: n ? `But ${n > 1 ? `${n} small places` : 'one small place'} in the memory for its pictures ${n > 1 ? 'are' : 'is'} worn out, and could not be written. So one of its pictures may be damaged, and what was stored there before may still be there, for example a part of a photo of yours. To go back once more does not help.` : '',
+    left: left.length ? 'Something small of Shoebox could not be erased, because that place in the memory is worn out. The original software does not use that place, so it does no harm. If you connect the frame to this page again one day, the page may say that something was not finished, or that a note is damaged. That is only what was left over: leave the frame as it is then.' : '' };
+}
 /** The frame is as it was meant to be. info: what it says about itself; null: the original software, which says nothing */
 async function finished(info) {
-  const { job, mac, copy, gift, now } = task; step(9); if (!info) { await ask('restored'); await ask('bye', { title: 'That is all', about: 'Thank you for trying Shoebox.', end: 'You can unplug the frame and close this page.' }); }
+  const { job, mac, copy, gift, now } = task; step(9); if (!info) { await ask('restored', flaws(task.end)); await ask('bye', { title: 'That is all', about: 'Thank you for trying Shoebox.', end: 'You can unplug the frame and close this page.' }); }
   const fine = info.store !== 'error' && info.settings_ok !== false, but = places(info), photos = info.photos > 1 ? `its ${info.photos} photos are there` : info.photos ? 'its photo is there' : but ? '' : 'everything is in order';
   const good = `The frame has said so itself: Shoebox ${info.fw} is running${fine && photos ? `, and ${photos}` : ''}.`, bad = fine ? but : 'But it cannot read its photos or its settings just now. The photo page says what helps.';
   if (job === 'install') { await ask('installed', { good, bad, greets: fine ? 'Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.' : '' }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, before: 'Shoebox is on your frame, and it works. Only the step for a new owner was not done. You can do it on another day, with this page.', times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
@@ -389,7 +408,7 @@ async function choose() {
   const id = state === 'gave-up' && task.times.back > 1 ? 'twice' : state === 'shoebox' ? (refused ? 'unwell' : newer(has, brings) ? 'newer' : here.newest || has === brings ? 'newest' : 'older') : { 'damaged-note': fixable ? 'torn' : 'no-note', silent: 'no-start' }[state] || state;
   // stuck: there is no button for a frame that does not work, so the person has to hear what else there is. Without the table of the original nothing can be written, and nobody but another program can have taken that away
   // "Try once more" needs no question right after this page has tried it. On another day it does: the frame has gone on with its original software since then
-  let say = await ask(id, { has, brings, anew: task.times.anew ? 'This page has just put Shoebox on the frame anew, without your copy, and the frame still does nothing. So it hardly helps to do the same once more.' : '', safe: safe(state), stuck: can('restore') || can('rescue') ? '' : task.nothing || task.tried ? 'If it does not work, this page cannot help it: something else than Shoebox or the original software has changed its memory. Please ask for help where you got this page.' : 'If it does nothing any more, begin again, and click “Repair it” on the first screen.', tried: can('restore') || can('rescue') ? '' : 'It does nothing any more: bring the original software back…', first: BOTH[first], second: BOTH[second], why: refused?.why, what: refused?.what, places: running ? places(running.info) : '', file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
+  let say = await ask(id, { has, brings, anew: task.times.anew ? 'This page has just put Shoebox on the frame anew, without your copy, and the frame still does nothing. So it hardly helps to do the same once more.' : '', safe: safe(state), stuck: can('restore') || can('rescue') ? '' : task.nothing || task.tried ? 'If it does not work, this page cannot help it: something else than Shoebox or the original software has changed its memory. Please ask for help where you got this page.' : 'If it does nothing any more, begin again, and click “Repair it” on the first screen.', tried: can('restore') || can('rescue') ? '' : 'It does nothing any more: bring the original software back…', first: BOTH[first], second: BOTH[second], rest: here.receiptDamaged ? '' : 'Has this page told you, at the end of going back, that something of Shoebox could not be erased? Then this is what was left over. The original software is back already, and does not use that place. So leave the frame as it is.', why: refused?.why, what: refused?.what, places: running ? places(running.info) : '', file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
   if (say === 'done') throw new Leave(); if (say === 'tried') { Object.assign(task, { tried: true, sure: false }); here = null; return 'rescue'; } say = { first, second }[say] || say;
   Object.assign(task, { gift: id === 'newest' && say === 'update' && other !== 'shoebox', sure: say === 'install' ? state === 'gave-up' && task.times.back > 0 : state === 'dead' }); return say;
 }
@@ -407,7 +426,7 @@ async function visit() {
   // What was read does not fit together. Going back would cost the photos of a frame that perhaps works, so the page looks again first, over another cable. Only after that there is a choice
   if (state === 'unclear' && nth('unclear') < 2) throw new Stop('unclear', '');
   if (want) {      // it was written before, and only the word of the frame was missing
-    const how = want === 'original' ? state === 'original' && 'ok' : running && became(running.info, want); if (how === 'ok') { const info = running?.info || null; if (!await letGo()) throw GONE(); return finished(info); }
+    const how = want === 'original' ? (state === 'original' || (task.end.left.length && ['damaged-note', 'begun', 'going-back'].includes(state))) && 'ok' : running && became(running.info, want); if (how === 'ok') { const info = running?.info || null; if (!await letGo()) throw GONE(); return finished(info); }
     if (how) throw Object.assign(new Stop(how, ''), { info: running?.info }); if (state !== 'silent') { Object.assign(task, { want: null, job: '', sure: false }); nth('back'); }
   }
   if (state === 'silent' && !task.tried) { if (frame.running) throw new Stop('unclear', 'What the frame says about its program and what is in its memory do not agree.'); return DO.start(); }

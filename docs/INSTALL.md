@@ -158,7 +158,7 @@ You need the copy that you saved before Shoebox came on the frame. **All photos 
 
    ![Bring the original software back now?](screenshots/install_18_sure_back.png)
 6. "The original software is back": the page has compared the whole memory of the frame with your copy. Unplug the frame, and press its button once. After some
-   seconds the picture changes. Only you can see that, because the original software does not talk to the page.
+   seconds the picture changes. Only you can see that, because the original software does not talk to the page. If small places in the memory are worn out, the page says so here, and what that means. The original software works without them.
 
 Keep the copy all the same: should the original software ever stop working, the page can repair it with this file. And if you put Shoebox on the frame once more some day, the page makes a new copy first. Then keep both.
 
@@ -194,7 +194,9 @@ The page says what has happened, what is still there, and what to do next. The b
 |---|---|
 | "Please open this page in Chrome or Edge" | This browser cannot talk to a frame. Open the file with Chrome or Edge, on a computer. |
 | The small window has no line, or "No frame was chosen" | Press the button on the frame while the list is open, and wait three seconds: the line comes, and it may go away again soon. If not: take another cable (many can only charge), then another USB socket, then charge the frame for two hours. |
-| "Please look at the frame: is its picture still changing?" | Look at it, and wait until nothing moves any more. If the page still does not find it, it shows you another way: "Plug the frame in again, with its button held down", or "Now press the button on the frame once". |
+| "Please look at the frame: is its picture still changing?" | Look at it, and wait until nothing moves any more. Then the page does not interrupt it in the middle of a picture. |
+| "Plug the frame in again, with its button held down" | The frame was there, but it did not wait for the page. It is easy to miss the right moment: the button has to be down before the cable goes in, and stay down until you have counted to three. It is easier if somebody helps you, and plugs in the cable. If it does not work, the page asks you once more. |
+| "Now press the button on the frame once" | This is the last way, for when the other one has not worked. With the press the frame begins to change its picture, and a few seconds later the page stops that, in the middle of the picture: soon after that the original software switches the connection off. So the picture can look half changed, until the next one is drawn. Nobody has measured whether that does the screen any harm. Would you rather not do that? Then try the other way once more: the page notices that, too. |
 | "There are two frames" | Unplug the others, so that only the one that you mean is plugged in. |
 | "This is another frame" | It is not the one that you began with, and every frame needs its own copy. Plug in the right one. Nothing was written to the other one. |
 | "This is not a PICPAK frame" | Something else has the same name in the list. Unplug it, and plug in your frame. |
@@ -214,7 +216,7 @@ The page says what has happened, what is still there, and what to do next. The b
 | "Shoebox is on your frame, but it cannot be updated now" | The page says why. Usually the photo page can help: it says what is wrong with the photos. Come back afterwards. |
 | "Shoebox does not start on your frame" | The page brings the original software back from your copy. After that Shoebox can be installed anew. |
 | "Something small has to be tidied up first" | Half a note is left from an installation that was cut off in its very first moment. Click "Remove the note". Nothing else is changed. |
-| "The note on this frame is damaged" | The note says which copy belongs to the frame. Click "Put everything back from my copy". After that you can begin anew. If the frame works and you want nothing else, you can also leave it as it is. |
+| "The note on this frame is damaged" | The note says which copy belongs to the frame. Click "Put everything back from my copy". After that you can begin anew. If the frame works and you want nothing else, you can also leave it as it is. And if the page has told you, at the end of going back, that something of Shoebox could not be erased, this is what was left over: leave it as it is. |
 | "This page does not know the software on this frame" | If the frame works, click "Leave the frame as it is". If it does not, the page brings the original software back from your copy. Is there no button for that? Then begin again, and click "Repair it" on the first screen. If the page says then that it cannot help this frame, something else than Shoebox or the original software has changed its memory: ask for help where you got the page. |
 | "Put Shoebox on the frame once more, without your copy?" | Shoebox does not start any more, and you have said that you cannot find your copy. The page says what you lose if it writes Shoebox anew. Better look for your copy once more: click "Leave the frame as it is, and look for my copy". More about it [above](#going-back-to-the-original-software). |
 | "The frame does something after all" | You have said that the frame does nothing. The page has started it once more, and now it has answered, or you have seen something. So nothing is written over. Take another cable or another USB socket, and let the page look again. |

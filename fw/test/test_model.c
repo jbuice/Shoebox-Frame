@@ -12,7 +12,7 @@
 _Static_assert(PG == THREE_PAGES, "the same size, see SHORT");
 
 // ---- the flash memory of the program ----
-static uint8_t chip[3][4096], fog[3][256];                 // fog: cells of the last page that read differently each time, as long as they are not zero
+static uint8_t chip[3][4096], fog[3][256];                 // fog: cells of the last page that read differently each time, half of them, as long as they are not zero
 static long wear[3];
 static int rd(int p, uint32_t at, void *to, uint32_t n)
 {
@@ -156,11 +156,12 @@ static void side_by_side(void)
             draw(chip[p] + 256 * T[p].from, g);
             T[p].rd = WORKS;
         }
-        if (T[p].on && T[p].rd == OLDER) {         // In the model nothing can be written then. So here everything looks blank from a page on that is not behind the end, and the last one before it needs no seal
+        if (T[p].on && T[p].rd == OLDER) {         // In the model nothing can be written then. So here everything looks blank from a page on that is not behind the first one where something would be written, and the last one before it needs no seal
             int end = 0, shown = -1;
             for (int i = 0; i < PG; i++) if (F[p][i].kind != BLANK && F[p][i].kind != SPECK) end = i + 1;
             T[p].from = (uint8_t)rnd(end < PG ? (uint32_t)end + 1 : PG);
             for (int i = T[p].from; i--;) if (F[p][i].kind == BLANK) T[p].from = (uint8_t)i;                     // (nor before a page that was left out: the program can write there, and see it)
+            while (T[p].from && (F[p][T[p].from - 1].kind == BLANK || F[p][T[p].from - 1].kind == SPECK)) T[p].from--;
             for (int i = 0; i < T[p].from; i++) if (F[p][i].kind != BLANK && F[p][i].kind != SPECK) shown = i;
             if (shown >= 0 && F[p][shown].kind == GOOD && F[p][shown].seal != SEALED) T[p].from = 0;
         }
@@ -171,7 +172,8 @@ static void side_by_side(void)
     for (int p = 0; p < 3; p++) {
         if (last[p] == CLEAR && !rnd(4)) last[p] = rnd(4) ? FOGGY : NOTHING_BUT_ZEROS;
         memset(chip[p] + 256 * PG, last[p] == NOTHING_BUT_ZEROS ? 0 : 0xFF, 4096 - 256 * PG);
-        memset(fog[p], last[p] == FOGGY ? 0xFF : 0, sizeof fog[p]);
+        // (A place whose writes are said to have failed does not get the text. In the model it is not asked why that is missing. In the program the page has to be undecided, or it is the reading that fails)
+        for (int i = 0; i < 256; i++) fog[p][i] = last[p] == FOGGY || (last[p] == CLEAR && T[p].on && T[p].wr) ? (uint8_t)rnd(256) : 0;
         if (last[p] == CLEAR && !(T[p].on && T[p].wr)) text_into(p);
         if (seen_bad[p] && rnd(2)) seen_bad[p] += (int)rnd(STARTS_LONG + 1 - (uint32_t)seen_bad[p]);          // (in these lives hardly any place shows nothing good for as long as that)
     }
@@ -180,7 +182,7 @@ static void side_by_side(void)
     for (int p = 0; p < 3; p++) if (T[p].on && T[p].wr) {
         bool open_end = false;
         for (int i = 0; i < PG; i++) { const page_t *g = &F[p][i]; if (g->kind != BLANK && g->kind != SPECK) open_end = g->kind == GOOD && g->seal != SEALED; }
-        if (F[p][0].kind == BLANK || (open_end && T[p].wr == FAILS)) { T[p].wr = WORKS; if (last[p] == CLEAR) text_into(p); }
+        if (F[p][0].kind == BLANK || (open_end && T[p].wr == FAILS)) { T[p].wr = WORKS; if (last[p] == CLEAR) { memset(fog[p], 0, sizeof fog[p]); text_into(p); } }
     }
     for (int p = 0; p < 3; p++) erases[p] = wear[p] = 0;
     three_kept_t kept = { .least = least };
@@ -190,8 +192,11 @@ static void side_by_side(void)
     judge_t j = judge();
     three_read(&t);
     bool on = alike("what is there", &j, &t);
-    // A version on trial, or it was just started again. (If only one place counts, and no other one is in order, the program does not even try to prove itself: it goes back)
-    if (on && !rnd(6) && j.known == 2 && is_clean(&j, 0) + is_clean(&j, 1) + is_clean(&j, 2) >= 2) {
+    // A version on trial, or it was just started again. (If only one place counts, and no other one is in order, the program does not even try to prove itself: it goes back. And to the model, which knows no cells, a last page
+    // that is undecided is always a reason to go back; the program has a second look at that)
+    bool second_look = false;
+    for (int p = 0; p < 3; p++) second_look |= !j.v[p].good && !j.v[p].silent && !reads(p) && gives_way(p);
+    if (on && !second_look && !rnd(6) && j.known == 2 && is_clean(&j, 0) + is_clean(&j, 1) + is_clean(&j, 2) >= 2) {
         trials++;
         trial(); three_prove(&t);
         j = judge();

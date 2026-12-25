@@ -74,6 +74,18 @@ export class SimFlash {
     for (let i = 0; i < n; i++) { const d = Buffer.from(data.subarray(i * S, (i + 1) * S)); this._step('write', at + i * S, d); d.copy(this.b, at + i * S); }
   }
 }
+/** The same memory with places that are worn out. bad: sector -> 'nothing' = whatever is written there, it stays as it is; 'erase' = no bit gets back to 1 any more, and a writing takes more of them away; a number = it takes nothing so many times, and then it does. */
+export function wear(flash, bad) {
+  const write = flash.write.bind(flash); flash.write = (at, data) => {
+    const mine = [...bad].filter(([o]) => o >= at && o < at + data.length).map(([o, how]) => [o, how, Buffer.from(flash.b.subarray(o, o + S))]);
+    try { write(at, data); } finally {
+      for (const [o, how, was] of mine) {
+        if (how === 'erase') { const now = flash.b.subarray(o, o + S); for (let i = 0; i < S; i++) now[i] &= was[i]; } else if (how === 'nothing' || how > 0) was.copy(flash.b, o);
+        if (how > 0) bad.set(o, how - 1);
+      }
+    }
+  }; return flash;
+}
 /** A Flasher or Installer working on simulated flash, without the serial line: as if open() had just found the frame. running: what the frame said before. */
 export async function flasherOn(Class, flash, pkg, { mac = MAC, running = null } = {}) {
   const f = new Class({ readable: true, writable: true }, pkg); Object.assign(f, { mac, seen: mac, waiting: true, there: true, dog: true, calm: true, layout: true, running }); f.readMac = async () => f.now || mac;

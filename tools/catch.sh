@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 # Waits until the test frame shows up on USB, then holds it in its loader, for example when the original software would switch USB off again after a few
 # seconds: catch.sh [SECONDS to wait]. Nothing is written. ppflash.mjs opens the port, with the lock and the checks that all programs here share.
-# A frame that says nothing is restarted all the same (--still). So whoever presses its button for this looks first whether its picture stands still.
+# A frame that says nothing is restarted all the same (--still). The original software begins to change its picture at each press of the button, and that is interrupted then: docs/DESIGN.md, section 9. Only for the test frame, and only
+# if it does not go with the button held down while the cable is plugged in.
 cd "$(dirname "$0")/.." || exit 1
 END=$((SECONDS + ${1:-7000}))
 while [ $SECONDS -lt $END ]; do

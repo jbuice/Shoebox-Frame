@@ -91,11 +91,12 @@ const JOBS = {
   async backup() { const b = await f.backup(progress); writeFileSync(args[0], b, { flag: 'wx', mode: 0o600 }); say('sha256', createHash('sha256').update(b).digest('hex'), secs()); },
   async compare() { const b = copy(), diff = []; for (let o = 0; o < FLASH_LIMIT; o += 65536) if (await f.sum(o, 65536) !== md5(b.subarray(o, o + 65536))) diff.push('0x' + o.toString(16)); say(diff.length ? 'DIFFERENT in the 64 KiB blocks ' + diff.join(' ') : 'IDENTICAL, all 16 MiB', secs()); if (diff.length) failed = 1; },
   install: async () => written(await f.install(copy(), progress, { loader })), update: async () => written(await f.update(progress, copy(), { loader })),
-  'restore-stock': async () => { await f.restore(copy(), progress, { vouched }); say('written and compared: the memory is the same as the copy, byte for byte'); },
-  rescue: async () => { await f.rescue(copy(), progress, { dead, vouched }); say('written and compared: the memory is the same as the copy, byte for byte'); },
+  'restore-stock': async () => back(await f.restore(copy(), progress, { vouched })), rescue: async () => back(await f.rescue(copy(), progress, { dead, vouched })),
   repair: async () => written(await f.repair(progress, { dead, loader })),
   'clear-receipt': async () => { await f.clearReceipt(); say('written: the damaged note is gone, nothing else was touched'); }, async run() {},
 }, written = next => say(`written, checked and selected: ${info.version} ${next.build} in half ${next.slot}. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)`);
+const names = l => l.map(o => '0x' + o.toString(16)).join(' '), back = ({ worn, left }) => { say(`written and compared: the memory is the same as the copy, byte for byte${worn.length + left.length ? ', except where it is worn out' : ''}`);
+  if (worn.length) say(`worn out, 4 KiB each: ${names(worn)}. The original needs none of them to start. One of its pictures may be damaged, and what was there before may still be there`); if (left.length) say(`could not be erased: ${names(left)}. It is ours, and the original does not use it`); };
 /** What the page asks its person, or does by itself, is said to this tool like this. */
 const HERE = { silent: 'ppflash.mjs run', 'other-half': 'update BACKUP.bin', loader: '--untried-loader', vouch: '--vouched' }; let failed = 0;
 try {

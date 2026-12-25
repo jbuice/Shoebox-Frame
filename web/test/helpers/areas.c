@@ -50,7 +50,7 @@ static void moment(void)                                   // cells between 0 an
     if (d(every)) return;
     memcpy(A, chip, sizeof A);
     for (int i = 0; i < weaks; i++) if (weak[i].s < 3) A[weak[i].s][weak[i].bit / 8] ^= (uint8_t)(d(2) << weak[i].bit % 8);
-    for (int s = 0; s < 3; s++) for (uint32_t o = fog[s].at; o < fog[s].at + fog[s].n; o++) A[s][o] ^= fog[s].bits[o % 64] & (uint8_t)d(256);
+    for (int s = 0; s < 3; s++) for (int o = 0; o < 4096; o++) A[s][o] ^= fog[s][o] & (uint8_t)d(256);
     write_out((uint32_t[8]){ 0 }, true);
 }
 #else

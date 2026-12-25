@@ -75,7 +75,7 @@ typedef struct {
     uint32_t tried;                   // the highest generation that was used since the start
     bool dull[3], told[3];            // during one work: this place did not take an entry, or let itself be erased, and is not asked again. And this work has just announced that it is given up
     bool no_other_way;                // see THREE_LAST_WAY
-    bool text[3];                     // the text in its last page is there, by which a place shows that it can be read
+    bool text[3], holds[3], flaky[3]; // the last page is as it was left, with the text by which a place shows that it can be read. There is an entry in it, or something like one. And its reading fails now and then, see wavers
     uint8_t asked;                    // a bit for each place: since the start its text was missing, and has been written. From bit 4 on: and so have zeros, see gives_way
 } three_t;
 
