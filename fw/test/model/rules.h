@@ -184,6 +184,30 @@ static judge_t begin_anew(judge_t j, int V, bool as_it_is)
     if (!prepare(V, 0, &w) || !seal(V, 0)) dull[V] = true;
     return judge();
 }
+#ifndef WITHOUT_LONE
+// The entry in force once more on U alone: nobody else has a page, and it must not be told by U alone (may_alone). So it does not say that it is enough, and settles nothing. But with U as the
+// latest one of the others is not needed any more, and can be erased. Only if that is so, or it would use up pages for nothing. fresh: U is blank
+// And only if the entry in force is shown by a place that has not failed just now: one that seems to have blank pages, and takes nothing there, may show an older state of itself
+static judge_t lone(judge_t j, int U, bool fresh)
+{
+    ent_t e = next_of(&j);
+    e.gen = next_gen(&j);
+    if (fresh) e.given[U] = e.gen;
+    judge_t x = j;
+    bool helps = false, sure = false;
+    for (int p = 0; p < 3; p++) sure |= p != U && shows(&j, p) && !dull[p];
+    x.v[U] = (view_t){ .word = true, .clean = true, .good = true, .free = 1, .first = e.gen, .w = e };
+    weigh(&x);
+    for (int p = 0; p < 3 && x.known; p++) helps |= p != U && !x.v[p].silent && !dull[p] && (!x.v[p].free || !whole(&x, p)) && !needed(&x, p);
+    if (!helps || !sure) return j;
+    const int at = fresh ? 0 : j.v[U].next;
+    tried = e.gen;
+    if (!prepare(U, at, &e) || !seal(U, at)) dull[U] = true;
+    return judge();
+}
+#else
+static judge_t lone(judge_t j, int U, bool fresh) { (void)U; (void)fresh; return j; }
+#endif
 static judge_t unsaid(judge_t j, int V, int G)            // nobody has a page to say it. G >= 0: the new one counts alone, and G is next. Else it does so only if no second one takes the entry
 {
     bool as_it_is = false;
@@ -193,7 +217,10 @@ static judge_t unsaid(judge_t j, int V, int G)            // nobody has a page t
     if ((!as_it_is && !erase(V)) || !blank(V)) { dull[V] = true; return judge(); }
     j.v[V] = (view_t){ .free = PG };
     if (G < 0) j = commit(j, next_of(&j), 1, V, V, false);
-    return G >= 0 || (j.known == 1 && !dull[V] && blank(V)) ? alone_on(j, V, V, G, true) : j;
+    if (G >= 0 || (j.known == 1 && !dull[V] && blank(V))) j = alone_on(j, V, V, G, true);
+    if (j.known != 1 || dull[V] || !blank(V)) return j;
+    j.v[V] = (view_t){ .free = PG };
+    return lone(j, V, true);
 }
 // Says that V is given up, then erases it. two: only V and O are in order, so from now on O counts alone
 static judge_t renew(judge_t j, int V, bool two)
@@ -280,7 +307,12 @@ static judge_t settle(judge_t j)
     if (j.known != 1 || next_gen(&j) != before) return j;
     int V = -1;                                                  // no room, or no second place: one that is not needed is erased. But one that shows nothing good, and that nobody has given up, may only read badly: hands off then
     for (int p = 0; p < 3; p++) if (!j.v[p].silent && !dull[p] && (!j.v[p].free || !whole(&j, p)) && !needed(&j, p) && (j.v[p].good || j.v[p].spoilt || open_(&j, p) || reads(p))) V = p;
-    return V >= 0 ? unsaid(j, V, j.w.sole && j.w.sole != V + 1 && !j.v[j.w.sole - 1].free ? j.w.sole - 1 : -1) : j;
+#ifndef WITHOUT_SOONER
+    if (V >= 0 && rest[V] > 8) rest[V] = 8;                      // as long as nobody is told the settings it is worth more tries than otherwise
+#endif
+    if (V >= 0) return unsaid(j, V, j.w.sole && j.w.sole != V + 1 && !j.v[j.w.sole - 1].free ? j.w.sole - 1 : -1);
+    for (int U = 0; U < 3 && next_gen(&j) == before; U++) if (!j.v[U].silent && !dull[U] && j.v[U].free && whole(&j, U)) j = lone(j, U, false);
+    return j;
 }
 // Only O counts. Nothing else can be saved as long as that is so, and it is worth more tries than otherwise
 static judge_t find_second(judge_t j, int O)
