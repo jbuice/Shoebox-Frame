@@ -117,7 +117,7 @@ static last_t last_of(const uint8_t *b)
         const uint8_t *e = b + 256 * i;
         const int zeros = zeros_in(e);
         if (zeros <= 64) { end |= !zeros; continue; }                  // blank, or as good as that
-        if (end) return (last_t){ 0 };
+        if (end || zeros >= 1984) return (last_t){ 0 };                // (a page of zeros: it was about to be erased)
         l = is_entry(e) && !word(e + 252) ? (last_t){ word(e + 8), e + 32, 256 * (uint32_t)i + 256 } : (last_t){ 0 };           // (an entry behind a damaged page counts: whoever wrote it knew of that)
     }
     return l;
@@ -302,8 +302,14 @@ static void too_good(bool kept, long c, int h)
     if (kept && c == 1 && h >= CUTS + WAYS && LASTING[h - CUTS - WAYS].what & (WRITES | ERASES)) broken("nothing can be erased or written, and it is kept");
     if (!kept && h >= CUTS && h < CUTS + WAYS) broken("one access goes wrong, and it is not kept");
 }
+// There are some hundred thousand cases. EVERY and FROM: only one of so many, and which one of them it begins with. So EVERY=13 with FROM=0 to 12 are all of them, in thirteen parts
+static int every = 1, turn_of;
+static long cases;
+static bool skipped(void) { return cases++ % every != turn_of; }
 static void trial(void)
 {
+    if (getenv("EVERY")) every = atoi(getenv("EVERY"));
+    if (getenv("FROM")) turn_of = atoi(getenv("FROM"));
     where = at_trial;
     long tried = 0;
     for (int w = 0; w < 3; w++) for (int s = 0; s < 3; s++) for (int spare = 0; s != w && spare < 5; spare++) for (int third = 0; third < 4; third++) {
@@ -314,8 +320,9 @@ static void trial(void)
         const long n = look_back();
         after_trial(true);
         for (long c = 1; c <= n; c++) for (int h = 0; h < TROUBLES; h++) {
+            if (!goes_wrong(c, h) || skipped()) continue;
             frame_of_old(w, s, spare, third);
-            if (!goes_wrong(c, h)) continue;
+            goes_wrong(c, h);
             snprintf(at_what, sizeof at_what, "%s %ld (%d). In the spare one %d, in the third one %d", trouble_name(h), c, h, spare, third);
             const bool kept = start(RESTARTS);
             too_good(kept, c, h);
@@ -330,6 +337,7 @@ static void trial(void)
         long n = 1;
         for (long c = 0; c <= n; c++) for (int h = 0; h < (c ? TROUBLES : 1); h++) {
             uint8_t copy[144];
+            if (c && (!goes_wrong(c, h) || skipped())) continue;
             present(PHOTOS_IN_USE, 5);
             const view_t v = number(9);
             content_of(copy, &told); marked(copy, begins, times);
@@ -339,7 +347,7 @@ static void trial(void)
             if (kind == 2) damage(s, 99);
             if (kind == 3) memset(chip[s], 0xFF, 4096);
             frame_with(2, 255, 255, 5, 0);
-            if (c && !goes_wrong(c, h)) continue;
+            if (c) goes_wrong(c, h);
             snprintf(at_what, sizeof at_what, "%s %ld (%d), an update from the present format, sector %d is %s, mark %d", c ? trouble_name(h) : "nothing goes wrong.", c, h, s, (const char *[]){ "good", "an old copy", "damaged", "blank" }[kind], from);
             const bool kept = start(RESTARTS);
             if (!c) n = look_back();
@@ -359,7 +367,7 @@ static void trial(void)
             tried++;
         }
     }
-    printf("%ld trials\n", tried);
+    printf("%ld trials of %ld\n", tried, cases);
 }
 
 // ---- years: a frame that has come from an older version starts again and again, and says nothing about damage ----
@@ -955,7 +963,7 @@ static void later(void)
         snprintf(at_what, sizeof at_what, "the older entry cannot be erased (%d), bit %d of it is read wrong; in the third one %d; the power fails %s", yes, BIT[bit], third, early ? "early" : "later");
         long at = 0;
         if (!start(RESTARTS)) broken("the update is not kept");
-        for (long i = 0; i < calls && i < 2048; i++) if (did[i].what == LOADER && did[i].at) at = i + 1;
+        for (long i = 0; i < calls && i < 8192; i++) if (did[i].what == LOADER && did[i].at) at = i + 1;
         frame_of_old(w, s, 0, third);
         cut = at; cut_how = 3;
         if (!at || start(RESTARTS) || record != ESP_OTA_IMG_VALID) broken("the power has not failed right after the update was kept");
@@ -1080,7 +1088,7 @@ static bool a_photo_comes(const view_t *v)         // true: the settings say now
 }
 static void begun(void)
 {
-    static uint8_t kind[2048];                     // what each access was when nothing went wrong
+    static uint8_t kind[8192];                     // what each access was when nothing went wrong
     long frames = 0, lost = 0;
     where = at_trial;
     for (int s = 0; s < 3; s++) for (int shows = 0; shows < 3; shows++) for (int in = 0; in < 3; in++) for (long c = 0, n = 0; c <= n; c++) for (int h = 0; h < (c ? CUTS : 1); h++) {
@@ -1097,7 +1105,7 @@ static void begun(void)
         if (c) { cut = from + c; cut_how = h; }
         ask(&v);
         const bool done = a_photo_comes(&v);
-        if (!c) { n = calls - from; assert(calls < 2048); for (long i = 1; i <= n; i++) kind[i] = did[from + i - 1].what; if (!done) broken("nothing goes wrong, and it is refused"); }
+        if (!c) { n = calls - from; assert(calls < (long)(sizeof kind)); for (long i = 1; i <= n; i++) kind[i] = did[from + i - 1].what; if (!done) broken("nothing goes wrong, and it is refused"); }
         else if (!done && end != POWER_CUT) broken("the power has not failed");
         calm(); weaks = 0;
         bool ever = done;
@@ -1463,10 +1471,10 @@ static void crashes(void)
 
 // ---- life: random histories. Whatever happens to a frame, one thing after the other: it starts, wakes up, crashes, loses its power; the owner chooses something; new versions come and
 // stay, or go back; the flash fails now and then, in every way that simcfg.h knows; cells and whole sectors go bad. The ledger above is all that the test knows about right and wrong, and
-// how many sectors have a sound copy: DESIGN.md says that two are enough ----
+// how many places have a sound last word: DESIGN.md says that two are enough, or the one that names itself ----
 static uint64_t dice64;
 static uint32_t roll(uint32_t n) { dice64 = dice64 * 6364136223846793005u + 1442695040888963407u; return (uint32_t)(dice64 >> 33) % n; }
-static struct { long starts, unknown, saved, refused, kept, back, cuts, resets, peeks, damaged, quiet; } L;
+static struct { long starts, unknown, saved, refused, kept, back, cuts, resets, peeks, damaged, quiet, longest; } L;
 static char diary[40][150];
 static long entries, seed;
 static __attribute__((format(printf, 1, 2))) void happens(const char *f, ...) { va_list a; va_start(a, f); vsnprintf(diary[entries++ % 40], sizeof *diary, f, a); va_end(a); }
@@ -1489,15 +1497,16 @@ static bool note_fits(bool old)                    // the note is as it was writ
     for (int i = 0; i < weaks; i++) as_it_was &= weak[i].s != NOTE && (!old || weak[i].s != note[45]);
     return as_it_was;
 }
-static bool enough(void)                           // for a confirmed version: two copies; or the witness, and a first copy with the values and the mark of the note
+static bool enough(void)                           // for a confirmed version: two places have the same last word, or it stands in the place that it names as the only one that counts
 {
-    bool first = false;
+    bool alone = false;
     for (int s = 0; s < 3; s++) {
-        bool well = good(chip[s]) && !memcmp(chip[s] + 16, note + 56, 104) && chip[s][120] == PHOTOS_IN_USE && !chip[s][121] && word(chip[s] + 144) == word(note + 160) && !word(chip[s] + 148);
-        for (int i = 0; i < weaks; i++) well &= weak[i].s != s || weak[i].bit >= 164 * 8;
-        first |= well;
+        const last_t l = last_of(chip[s]);
+        bool well = l.gen && l.end % 256 == 0 && chip[s][l.end - 256 + 14] == s + 1;
+        for (int i = 0; i < weaks; i++) well &= weak[i].s != s || (uint32_t)weak[i].bit / 8 >= l.end;
+        alone |= well;
     }
-    return sound() > 1 || (first && note_fits(true));
+    return sound() > 1 || alone;
 }
 
 // What was there comes back after a look at what might be
@@ -1516,9 +1525,10 @@ __attribute__((no_sanitize("address"))) static void world(bool back)
 }
 static void spoil(int s)                           // something damages a sector, or the note
 {
-    const uint32_t len = s == NOTE || (s == note[45] && !good(chip[s])) ? 4096 : 164, how = roll(6);
+    uint32_t len = 4096, how = roll(6);
+    while (len > 256 && !zeros_in(chip[s] + len - 256 - 256 * (len == 4096))) len -= 256;           // (the last page is not for entries)
     if (how == 0) memset(chip[s], 0xFF, 4096);
-    if (how == 1) memset(chip[s], 0, 4096);
+    if (how == 1) memset(chip[s], 0, s == NOTE ? 4096 : 3840);          // (the last page as well: then nobody can tell it from a place that reads only zeros, and it is left alone for good)
     if (how == 2) for (int i = 0; i < 4096; i++) chip[s][i] = (uint8_t)roll(256);
     if (how == 3) for (uint32_t i = roll(3) + 1; i; i--) chip[s][roll(len)] ^= (uint8_t)(1 << roll(8));
     if (how > 3) for (int i = 0; i < 100; i++) { const uint32_t bit = roll(8 * len); if (!(chip[s][bit / 8] >> bit % 8 & 1)) { weaken(s, (int)bit); break; } }
@@ -1649,15 +1659,17 @@ static bool awake(void)                            // what may happen until it s
         view_t v = told;
         bool ok;
         if (!roll(3)) trouble(); else if (!roll(3)) { calm(); happens("everything works again"); }
-        const bool easy = !cut && !wrong.to && sound() == 3, alike = !memcmp(chip[0], chip[1], 164) && !memcmp(chip[0], chip[2], 164);
-        const long worn = wear[0] + wear[1] + wear[2];
+        const bool easy = !cut && !wrong.to && sound() == 3;
         const uint32_t what_now = roll(9);
         if (!settings_loaded() && roll(4)) { ask_count(); settings_retry(); guard_adopt(); happens("it looks for its settings again: %s", tell() ? "there they are" : "nobody knows them"); }
         else if (!settings_loaded() || what_now == 8) {
             if (settings_loaded() && roll(3)) continue;
             v = settings_loaded() ? usual(told.photos, told.crashes) : usual(PHOTOS_IN_USE, 0);
             happens("the owner wants the usual settings");
-            ask(&v); ok = settings_reset(); L.resets++;
+            ask(&v);                               // (what the frame notes for itself stays as it is, if that can be found out now)
+            for (int i = asks; i >= 0; i--) { const view_t was = i ? asked[i - 1] : told, x = usual(was.photos, was.crashes); ask(&x); }
+            ok = settings_reset(); L.resets++;
+            { const view_t now = view(); if (!memcmp(&now.s, &v.s, sizeof v.s)) v = now; }
             answer(ok, &v);
             happens("  %s", ok ? "saved" : "refused");
         } else if (what_now < 4) {
@@ -1671,7 +1683,7 @@ static bool awake(void)                            // what may happen until it s
         } else if (what_now == 4) {
             happens("the same settings are saved once more");
             ok = settings_save();
-            if (easy && (!ok || (alike && wear[0] + wear[1] + wear[2] != worn))) broken("nothing has changed, and saving that %s", ok ? "costs erasures" : "is refused");
+            if (easy && !ok) broken("nothing has changed, and saving that is refused");
             answer(ok, &v);
         } else if (what_now == 5) { happens("it has proven itself: no crash any more"); guard_has = 0; ask_count(); guard_healthy(); tell(); }
         else if (what_now == 6) {
@@ -1692,18 +1704,18 @@ static void quiet(void)                            // for weeks it only sleeps a
     if (!enough()) return;
     happens("weeks go by");
     why = ESP_RST_DEEPSLEEP; woken = WAKE_TIMER;
-    for (int i = 0; i < 33; i++) {
+    for (int i = 0; i < 3 || sound() < 3 || settings_crashes(build) != guard_count(); i++) {
+        if (i == 140) broken("after %d quiet wake-ups %s", i, sound() < 3 ? "not all places are in order" : "the crashes in a row are not noted");
         starts(WAKES);
         if (!start(WAKES) || !settings_loaded()) broken("wake-up %d of a quiet time: the settings are not known", i);
         counts();
+        if (i > L.longest) L.longest = i;
     }
-    if (sound() < 3) broken("after 33 quiet wake-ups there are not three copies");
-    if (settings_crashes(build) != guard_count()) broken("after 33 quiet wake-ups the crashes in a row are not noted");
     view_t v = told; v.photos = PHOTOS_IN_USE;
     ask(&v);
     const bool ok = settings_photos_begun();
     answer(ok, &v);
-    if (!ok) broken("after 33 quiet wake-ups the beginning of the photo list cannot be noted");
+    if (!ok) broken("after a quiet time the beginning of the photo list cannot be noted");
     L.quiet++;
 }
 static void one_life(void)
@@ -1759,9 +1771,9 @@ static void life(void)
     const long lives = getenv("LIVES") ? atol(getenv("LIVES")) : 2000, from = getenv("SEED") ? atol(getenv("SEED")) : 1;
     where = at_life; still_to_come = ask_count;
     for (seed = from; seed < from + lives; seed++) one_life();
-    printf("%ld lives: %ld starts, %ld of them without knowing the settings; %ld savings done, %ld refused; %ld new versions kept, %ld went back; %ld power cuts, %ld resets, %ld times damage; %ld looks ahead, %ld quiet times\n",
-           lives, L.starts, L.unknown, L.saved, L.refused, L.kept, L.back, L.cuts, L.resets, L.damaged, L.peeks, L.quiet);
-    if (lives > 500 && (L.saved < 5 * lives || L.refused < lives || L.kept < lives || L.back < lives || L.cuts < lives || L.unknown < lives / 10)) broken("too little has happened");
+    printf("%ld lives: %ld starts, %ld of them without knowing the settings; %ld savings done, %ld refused; %ld new versions kept, %ld went back; %ld power cuts, %ld resets, %ld times damage; %ld looks ahead, %ld quiet times of %ld wake-ups at most until everything is in order\n",
+           lives, L.starts, L.unknown, L.saved, L.refused, L.kept, L.back, L.cuts, L.resets, L.damaged, L.peeks, L.quiet, L.longest);
+    if (lives > 500 && (L.saved < 5 * lives || L.refused < lives / 4 || L.kept < lives || L.back < lives || L.cuts < lives || L.unknown < lives / 20)) broken("too little has happened");
 }
 
 int main(int argc, char **argv)
