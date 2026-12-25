@@ -1,6 +1,6 @@
 {
- "app_sha256": "9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667",
- "elf_sha256": "d7edcd813e6420626bc838d5a2455a512510556b93d8acdf41bb33ad592bfc13",
+ "app_sha256": "b48c137b9841ac81dbe98e9b37d8025cfa38c0e5a984c5bb6cc4ca3c778c9b86",
+ "elf_sha256": "92d745820f8758f77f6c82447ca2f89134ccb2f08390c3df3f1a1174f6a4d2c5",
  "map_sha256": "bc2d7d63a281f5421936de9deebca1241e3fee450eff962719f1b5e94a8c95b2",
  "idf": "v5.5.7 90072eb93770b5edeea9fe97456a240fc71645fd",
  "compiler": "riscv32-esp-elf-gcc (crosstool-NG esp-14.4.0_20261030) 14.4.0",

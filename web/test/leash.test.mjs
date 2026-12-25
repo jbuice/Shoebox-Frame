@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Clock } from './helpers/clock.mjs';
-import { Book, KINDS, OLD, OWN, again, stays, visit, when } from './helpers/visit.mjs';
+import { Book, KINDS, OLD, OWN, again, asks, stays, visit, when } from './helpers/visit.mjs';
 
 test.after(() => Clock.restore());
 
@@ -31,6 +31,16 @@ test('F2 F3 every step, from the first change of a line to the end of finish(): 
   book.close(); assert.ok(Object.values(late).reduce((a, b) => a + b) <= 2 * 3 * (KINDS.length + 1));
   t.diagnostic(`${book.runs} moments in which it ends. The frame waits for good in ${JSON.stringify(window)} of them, and the next visit starts it. The page takes that for possible in ${JSON.stringify(careful)} more: it could not read back that the watchdog runs, or does not know whether the reset has reached the chip`);
   t.diagnostic(`moments that nobody can notice, the computer sleeps between the last look and the reset itself: ${JSON.stringify(late)}`);
+});
+
+test('G1 a frame without a watchdog of its own is not reset while its page is covered. When the page is in front again, what was allowed is looked at anew', async () => {
+  for (const kind of KINDS) for (const [seconds, enters] of [[20, undefined], [90, asks]]) {
+    const page = Object.assign(new EventTarget(), { hidden: true }); globalThis.document = page; let from;
+    try {
+      const v = await visit(kind, { enters, prepare: (f, port, clock) => { from = clock.t; clock.at(seconds * 1000, () => { page.hidden = false; page.dispatchEvent(new Event('visibilitychange')); }); } }), at = (when(v.f, 'loader') - from) / 1000;
+      assert.ok(v.told && !v.e && !v.f.harm.length, `${kind}, ${seconds} s: ${v.e?.message} ${v.f.harm}`); assert.ok(OWN(kind) ? at < 15 : at >= seconds && at < seconds + 30, `${kind}, ${seconds} s: into its loader after ${at} s`);
+    } finally { delete globalThis.document; Clock.restore(); }
+  }
 });
 
 test('F2 the time without a watchdog, for frames that have none of their own: how long is it?', async t => {

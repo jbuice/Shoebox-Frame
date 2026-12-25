@@ -158,7 +158,7 @@ installer, awake, and nothing in it would end that by itself: so do not leave it
 
 **A frame that a page has left in its loader** (the page was closed, the cable came out, the computer went to sleep) looks broken: its button does nothing. Connect it again. The next page takes the frame as it finds it, waiting or started, and lets it start.
 Besides, whatever takes a frame into its loader, a page or `ppflash.mjs`, sets the chip's own watchdog to 12 minutes right after that, and sets it back as long as it is there. So the frame should start by itself after that time. It does not if somebody has put it into its loader with the button and nothing has talked to it yet, or if the cable
-came out, or the page was closed, right after the reset while the original software, 1.2 or 1.3 was running: in the first half second, or in the first one and a half if the page was in a tab in the background; or if somebody holds its button down in the very moment in which the watchdog ends that stay
+came out, or the page was closed, right after the reset while the original software, 1.2 or 1.3 was running: before the page has read that watchdog back; or if somebody holds its button down in the very moment in which the watchdog ends that stay
 (`web/test/leash.test.mjs`, with a simulated frame; nobody has cut a real one off in that moment). So do not wait for it: connect it again.
 
 ## Without the copy

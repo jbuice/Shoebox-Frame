@@ -66,11 +66,15 @@ const TESTS = {
     for (const strapped of [false, true]) for (const [what, make, ours] of [['Shoebox', shoebox, true], ['the original software', () => new SimFrame(A, stockImage({ mac: A })), false]]) {
       const f = make(), where = `${what}${strapped ? ', and its button was down when it got its power' : ''}`; f.loader = true; f.strapped = strapped; f.dog.speed = FAST.fast; const t = await on([f], FAST); await t.page.click('#connect'); await t.choose();
       if (ours) { if (strapped) { const n = await t.message(/./, 30000); check(/^The frame is just starting\. This page connects to it by itself\./.test(n), `${where}: ${n}`); } await t.connected(30000); check(await until(async () => !await t.notice(), 9000), `${where}: and then nothing is said about it any more: ${await t.notice()}`); }
-      else { if (strapped) { await t.message(/just starting/, 30000); await until(() => !f.loader); await t.page.click('#connect'); await t.choose(); } const n = await t.message(/does not answer/, 30000); check(/never installed on it, or its installation was not finished, open install\.html/.test(n) && await t.isBad() && await t.page.getAttribute('#notice a', 'href') === 'install.html', `${where}: ${n}`); }
+      else { if (strapped) { await t.message(/just starting/, 30000); await until(() => !f.loader); const there = () => t.page.evaluate(async () => (await navigator.serial.getPorts()).length === 1); check(await until(there, 5000), `${where}: its port is back`); await t.page.click('#connect'); await t.choose(); } const n = await t.message(/does not answer/, 30000); check(/never installed on it, or its installation was not finished, open install\.html/.test(n) && await t.isBad() && await t.page.getAttribute('#notice a', 'href') === 'install.html', `${where}: ${n}`); }
       check(!f.loader && f.bitten === (strapped ? 1 : 0) && !f.touched && !await noted(t), `${where}: it was told to start, and nothing was written`); await t.browser.close();
     }
     const f = shoebox(); f.loader = true; const t = await on([f], FAST), l = resets(f); await t.page.evaluate(m => { localStorage.setItem('picpak.loader', m); }, B); await t.ctl.unplug(0); await t.ctl.plug(0); await t.page.waitForTimeout(3000);
     check(f.loader && !l.length && !f.touched && await noted(t) === B, 'plugged in while another frame is known to wait: nobody has clicked, so it is left as it is'); await t.connect(); check(!f.loader && !f.touched, 'and then somebody clicks'); await t.browser.close();
+  },
+  async 'the frame is chosen before its port is back: the page says that nothing was chosen, and the next click finds it'(on) {
+    const f = new SimFrame(A, stockImage({ mac: A })), t = await on([f], FAST), { page } = t; await t.ctl.unplug(0); await page.click('#connect'); await t.choose(); check(await until(() => page.isVisible('#help'), 5000) && /Nothing chosen/i.test(await page.textContent('#help')), 'nothing chosen');
+    await t.ctl.plug(0); await t.choose(); const n = await t.message(/does not answer/, 30000); check(/open install\.html/.test(n) && !f.touched, 'then: ' + n); await t.browser.close();
   },
   async 'an update writes the other half and its start record, and nothing else'(on) {
     for (const fw of FRAMES) {

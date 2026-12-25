@@ -7,12 +7,9 @@ black/white/red/yellow), and two web pages that are one file each: `install.html
 sends photos to it over USB, from Chrome or Edge (Web Serial). **No phone, no app, no account, no Wi-Fi, no
 Bluetooth.** The program on the frame has no code for a radio or a network, so nothing in it can phone home.
 
-> **⚠️ Not ready to install yet.** This is work in progress. The latest independent review found, in version 1.4.0,
-> that a change of the settings that the frame had answered with "not saved" could come into force after a restart all
-> the same, and that a frame whose cable comes out at a certain moment of an update could wait for the computer until
-> its battery is empty. Version 1.5.0 answers these and all other findings, but it has not been reviewed again yet. Do
-> not flash a frame you care about until a release is tagged as ready. Always keep a full copy of your frame's original
-> software.
+> **⚠️ Not ready to install yet.** This is work in progress. The last independent review, of version 1.5.0, said "go,
+> with fixes". Version 1.5.1 has these fixes, and they have not been reviewed again yet. Do not flash a frame you care
+> about until a release is tagged as ready. Always keep a full copy of your frame's original software.
 
 ## Install
 You need a computer with Chrome or Edge, and a USB cable that carries data (some can only charge).
@@ -127,9 +124,10 @@ browser or the computer stops, the frame is full, a photo is odd or huge, a part
 - **Several things at once.** A worn-out part of the memory, for example, and a battery that dies in the same tenth of a
   second in which something is saved. Then it can happen that the frame does not know its settings any more: it says so,
   and you choose them again; the photos stay. In very rare cases like that an older setting can come back.
-- **The first moment with the original software.** If the cable comes out in the first second (one and a half at most)
-  after `install.html` has taken such a frame into its loader, the frame stays dark and waits until its battery is empty.
-  Nothing is lost: plug it in again, and open the page.
+- **The first moment with the original software** (and with Shoebox 1.2 and 1.3). When `install.html` takes such a frame
+  into its loader, the frame does not start again by itself until the page has confirmed that it does. If the cable comes
+  out before that, the frame stays dark and waits until its battery is empty. Nothing is lost: plug it in again right
+  away, not only the next day, and open the page. It lets the frame start.
 - **Without your copy of the original software there is no way back.** Keep it in two places.
 - **Tried on one frame only**, with the original software V1.1.21, and in Chrome on Linux. Nobody has tried the pages by
   hand on Windows or on a Mac yet.
@@ -138,6 +136,12 @@ More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-l
 [docs/DESIGN.md](docs/DESIGN.md), section 10.
 
 ## Versions
+- `v1.5.1`: the small findings of the sixth independent review.
+  - `install.html` takes a frame with the original software only into its loader while the page is in front, and says before
+    that the page has to stay there and the computer awake. No document names a time any more that nobody has measured.
+  - If a frame does not start any more, your copy is gone, and what is on the frame cannot be read either, the page stops.
+    Up to now it could be told to write Shoebox all the same, without a file of what was there.
+  - Photo page: an empty time beside "Daily" no longer keeps you from saving "Off" or a change every few hours.
 - `v1.5.0`: fix round 5 after the fifth independent review.
   - The settings are a log in three places. Each change is written in two steps, and only counts when it can be read back
     in two of them (or, while two are out of order, in the one that is left): what the frame has once said about its
@@ -146,8 +150,7 @@ More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-l
     read is left alone as long as the two others are in order.
   - A frame that waits for the page in its loader has the watchdog of the chip, for 12 minutes after the last word from
     the page, and nothing switches that off any more. What is left: with the original software, 1.2 and 1.3 there is none
-    if the cable comes out in the first moment after the frame was taken into its loader (up to one and a half seconds), and one that
-    somebody has put there by hand has none before a page finds it. What helps then: plug it in, and open the page.
+    until the page has confirmed it, and one that somebody has put there by hand has none before a page finds it. What helps then: plug it in, and open the page.
   - A crash right after a long sleep does not use up the time that the frame may be awake, and after a row of crashes,
     or of drawings that failed, the frame tries again by itself, later and later.
   - The installer page does not delete a copy any more because it cannot read it back at that moment, and it proposes a new

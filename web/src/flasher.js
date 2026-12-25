@@ -46,6 +46,9 @@ const BOOT = 0x600080F4;
 /** So many seconds the programs since 1.4 give themselves: their own watchdog runs already when they are taken into the loader, and the reset does not touch it. And so long (ms) a person's word is good: the picture stands still. */
 const OWN = 720, WORD = 60000;
 
+/** A frame that has no watchdog of its own (the original software, 1.2, 1.3) is only reset while its page is in front: in the background browsers slow its timers down, and the frame would wait for its watchdog that much longer. Nothing is done to it meanwhile. */
+const covered = () => !!globalThis.document?.hidden, front = async () => { while (covered()) await new Promise(r => document.addEventListener('visibilitychange', r, { once: true })); };
+
 /** esptool-js looks for new data with 1 ms timers, which browsers slow down to 4 ms, or to a second and more when the
  *  window is in the background. This version is woken by the data itself. */
 class EventTransport extends Transport {
@@ -148,8 +151,8 @@ export class Flasher {
     const other = why => { throw new Stop('not-a-frame', `This is not a PICPAK frame (${why}).`, 'Unplug it, and connect the frame.'); };
     if (l.chip.CHIP_NAME !== 'ESP32-C3') other(l.chip.CHIP_NAME);
     // The very first thing, before its address is read: from here on the frame starts by itself if nobody comes back to it, whatever goes wrong next. With 1.4 and newer its own watchdog has run all the time. The original software, 1.2 and 1.3 have
-    // none: if the cable comes out in the first tenths of a second after the reset, before this is done, such a frame waits until it is plugged in again and a page finds it, or until its battery is empty, and its button does nothing meanwhile.
-    // (In a tab in the background it is a second, and those tenths on top: browsers look after timers only once a second there, and _reset() holds the line for 100 ms.) How long exactly: test/leash.test.mjs
+    // none until this page has read it back: if the cable comes out before that, such a frame waits until it is plugged in again and a page finds it, or until its battery is empty, and its button does nothing meanwhile. How long that takes depends on the
+    // computer, so nobody is told a number. A tab in the background would make it longer: see front()
     await this._leash();
     const mac = this.seen = await this.readMac(); this.met?.(mac); if ([expect, running?.mac].some(m => m && m !== mac)) throw new Stop('wrong-frame', `This is another frame (${mac}) than the one chosen before (${expect || running.mac}).`, 'Unplug it, and connect the right one.');
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader
@@ -164,8 +167,9 @@ export class Flasher {
     const t = this.transport, own = running?.release >= HOLDS, spare = running && !own ? 1000 : 5000, left = () => running ? Math.min(running.until - Date.now(), running.left?.() ?? Infinity) : WORD - word();
     const may = ms => { if (!(left() >= spare + ms)) throw Object.assign(running ? new Stop('busy', 'This took too long, and the frame has gone on with its own work.', 'Please try again.')
       : new Stop('busy', 'It took too long since somebody has looked at the frame.', 'Look at its picture once more, then try again.'), { again: true }); };
-    may(250); await t.setRTS(false); await t.setDTR(false); await sleep(100); await t.setDTR(true); await t.setRTS(false); await sleep(100); await t.setRTS(true);
-    try { may(0); if (!running && t.late) throw Object.assign(new Stop('busy', 'The frame has just begun to answer.', 'Please try again.'), { again: true, late: true }); } catch (e) { await t.setRTS(false); await t.setDTR(false); throw e; }
+    // However long the page was covered: what the frame or the person has allowed is looked at after that
+    if (!own) await front(); may(250); await t.setRTS(false); await t.setDTR(false); await sleep(100); await t.setDTR(true); await t.setRTS(false); await sleep(100); await t.setRTS(true);
+    try { may(0); if (!own && covered()) throw Object.assign(new Stop('busy', 'This page was not in front.', 'Leave it in front, then try again.'), { again: true }); if (!running && t.late) throw Object.assign(new Stop('busy', 'The frame has just begun to answer.', 'Please try again.'), { again: true, late: true }); } catch (e) { await t.setRTS(false); await t.setDTR(false); throw e; }
     t.parser = null; this.waiting = true; if (running) this.met?.(this.seen = running.mac);       // at once: from now on the cable may come out any moment
     this.there = false; t.heard = ''; this.fed = clock(); [this.bite, this.leash] = own ? [OWN * 1000, OWN] : [Infinity, 0];
     // Should the computer fall asleep in the middle of this, the reset may come as late as the end of it

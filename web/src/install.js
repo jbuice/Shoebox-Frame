@@ -24,8 +24,8 @@ let working = false;      // something is being read or written: not the moment 
 /** What the person has decided, until it is done or given up. way: the screen that says how to connect the frame. again: the same for a frame that was there before, { title, what, safe }. mac: the frame.
  *  job: a method of installer.js. want: what has to run now that all of it is written ('original', or { slot, build }), until the frame has said so. copy: the original software, read from this frame or
  *  chosen by the person; now: what is on the frame before a repair without that copy; see whole(). sure, read, loader, vouched, still: what the person has said yes to; agreed: to what is lost by that repair,
- *  and how the frame was then. nothing: the person has come because the frame does nothing; tried: and has seen so after this page has started it; proven: and once more after having agreed. unread: what is on
- *  it now cannot be read. over: that repair was done, and has not helped. gift: a frame for somebody else; before: what was done for it already. torn: the note on the frame could not be read when a job needed it. changed: something was written to the frame. worn, end: what the frame did not take on its way back, see flaws(). wrong: why the last file was not
+ *  and how the frame was then. nothing: the person has come because the frame does nothing; tried: and has seen so after this page has started it; proven: and once more after having agreed.
+ *  over: that repair was done, and has not helped. gift: a frame for somebody else; before: what was done for it already. torn: the note on the frame could not be read when a job needed it. changed: something was written to the frame. worn, end: what the frame did not take on its way back, see flaws(). wrong: why the last file was not
  *  the right one. times: how often has which trouble been there? later: the frame was away for longer than a yes is good for, see SITTING */
 let task = null;
 /** The computer has slept since the frame was taken in hand: the timers of this page stood still. A frame that hears nothing from here for 12 minutes starts by itself, so what fails then is no fault of the cable. */
@@ -158,7 +158,7 @@ async function connect() {
   }
 }
 /** It has gone just after it went into its loader. Whether its watchdog runs already (astray.leash) makes no difference for what helps, and that is said. */
-const LOST = () => ({ title: 'Please plug the frame in again', what: 'It has gone just when it had begun to wait for this page. If this page gets closed before you have done that, open it once more, and connect the frame as before.', safe: safe() });
+const LOST = () => ({ title: 'Please plug the frame in again', what: 'It has gone just when it had begun to wait for this page. Do that right away, and do not leave the frame like that overnight. If this page gets closed before you have done that, open it once more, and connect the frame as before.', safe: safe() });
 /** Let the frame start again. -> was it told to? If not, only the watchdog of the chip can do it (flasher.js). */
 async function letGo() { const f = taking = frame; frame = here = null; const told = await f.finish(); taking = null; astray = told ? null : { leash: f.leash }; return told; }
 /** Let it start, and listen to what it says: after everything that was written, only that counts. -> its last INFO if all is well, else undefined: the next visit finds out more */
@@ -362,10 +362,10 @@ const DO = {
   /** Shoebox once more into its own half, without the copy. The original software in the other half is not touched. What is lost by it the person has read before the yes (the screen "without"). And nothing is written over because of something that is
    *  only probably so: first the frame is started once more, and asked; then it has to be the same frame, as it was before; and then everything that is on it now goes into a file. Whoever is interrupted goes on where that was. */
   async repair() {
-    task.job = 'repair'; step(1); await knownStart(); if (!task.proven) return onceMore(); if (!task.now && !task.unread) await makeNow();
+    task.job = 'repair'; step(1); await knownStart(); if (!task.proven) return onceMore(); if (!task.now) await makeNow();
     const read = await keep(), { now } = task; step(2); if (frame.gone) throw GONE(); const again = e => { throw e.code === 'not-now' ? new Stop('works', '') : e; };      // it has answered after all
     // Once the first of it is written the frame is not as in that file any more, and does not have to be: then this only goes on
-    task.want = await onFrame('Installing Shoebox…', 'This page writes Shoebox once more into its own half of the memory. The original software in the other half is not touched.' + read, now ? 3 : 2, p => frame.repair(p, { dead: true, loader: task.loader, image: now && !now.begun ? now.image : undefined }).catch(again).finally(() => { if (now && frame?.changed) now.begun = true; }));
+    task.want = await onFrame('Installing Shoebox…', 'This page writes Shoebox once more into its own half of the memory. The original software in the other half is not touched.' + read, 3, p => frame.repair(p, { dead: true, loader: task.loader, image: now.begun ? undefined : now.image }).catch(again).finally(() => { if (frame?.changed) now.begun = true; }));
     const info = await listen('Shoebox starts for the first time…', FIRST); if (info) return finished(info);
     if (task.tried) { task.over = true; nth('anew'); }      // it is there anew, and still nobody sees anything. To write it again and again would never end, so the person hears that, and decides
   },
@@ -386,10 +386,10 @@ async function onceMore() {
   const say = how === 'silent' ? await ask('starts', {}, { port: 'new' }) : how; if (!['safe', 'five', 'no'].includes(say)) { Object.assign(task, { job: '', agreed: '', tried: false, nothing: false }); throw new Stop('works', ''); }
   Object.assign(task, { proven: true, tried: true, still: say === 'no', way: 'hold', again: null });
 }
-/** The same part of its memory now, as it is: photos, what is left of Shoebox, and the original software. This page cannot bring it back by itself, but then it is not gone. If it cannot be read, not even over another cable, the person decides. */
+/** The same part of its memory now, as it is: photos, what is left of Shoebox, and the original software. This page cannot bring it back by itself, but then it is not gone. If it cannot be read, not even over another cable, this page stops: without that file nothing is written. */
 async function makeNow() {
   const image = await onFrame('Reading the frame…', 'Your photos, what is left of Shoebox and the original software go into a file, before anything is written.', 4, p => frame.backup(p)).catch(e => { if (e.code !== 'cable' || !task.times.cable || frame.gone) throw e; note(e.message); });
-  if (!image) { if (await ask('unread') !== 'go') throw new Leave(); task.unread = true; return; } const sum = await sha256(image);
+  if (!image) { await ask('unread'); throw new Leave(); } const sum = await sha256(image);
   task.now = whole(image, sum, `picpak-before-repair-${mac12()}-${sum.slice(0, 16)}`, { places: 1, read: 'Before this page writes anything, this goes into a file: your photos, what is left of Shoebox, and the original software as it is now. This page cannot bring it back by itself, but somebody who helps you may need it one day.' });
 }
 /** What a memory with worn-out places has not taken on the way back (installer.js, spread). It is only said: there is nothing to decide, and nothing that would help */
@@ -447,7 +447,7 @@ async function visit() {
   }
   if (state === 'silent' && !task.tried) { if (frame.running) throw new Stop('unclear', 'What the frame says about its program and what is in its memory do not agree.'); return DO.start(); }
   // Nor does the yes to a repair without the copy last longer, and what is in its file is older than what is on the frame now. So that one begins anew: with the copy, or with what is lost without it
-  if (task.later && task.job === 'repair') Object.assign(task, { job: 'rescue', agreed: '', proven: false, now: null, unread: false, want: null });
+  if (task.later && task.job === 'repair') Object.assign(task, { job: 'rescue', agreed: '', proven: false, now: null, want: null });
   if (task.job === 'repair' && task.agreed && state !== 'shoebox' && task.agreed !== spot()) { Object.assign(task, { job: '', agreed: '', proven: false }); throw new Stop('unclear', ''); }      // that yes was for a frame that was different
   if (task.over || !here.actions.includes(task.job)) { task.over = false; task.job = await choose(); }
   if (here) await DO[task.job]();      // otherwise the person has said more, and it is looked at again

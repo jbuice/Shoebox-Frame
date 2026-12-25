@@ -20,7 +20,7 @@ That file is the only way back to the original software. Nobody else has it, and
 | **A computer** | with Windows 10 or later, and Google Chrome or Microsoft Edge (Edge is on every Windows computer). It does not work with Firefox or Safari, and not on a phone or a tablet. |
 | **Your frame, charged** | If nobody has used it for a while, charge it for two hours first. |
 | **A USB cable that carries data** | Many cables can only charge. In step 4 you see whether yours is right. |
-| **A second place for the copy** | A USB stick. Or another computer, or a folder in your cloud. |
+| **A second place for the copy** | A USB stick, or another drive that you keep unplugged. |
 | **Half an hour** | The page itself works for about seven minutes. The rest is reading, plugging and saving. |
 | **Two files** | [install.html](../../../releases/latest/download/install.html) and [picpak.html](../../../releases/latest/download/picpak.html), from the [latest release](../../../releases/latest). Put both into the same folder, for example *Documents*. Nothing is installed on your computer. |
 
@@ -87,7 +87,7 @@ another folder: it may be the copy of another frame. The page then opens the fil
 
 **8. "Now a second copy, in another place".** Plug in the USB stick, click "Save the second copy…", and choose the stick. It gets a name of its own, with `-2` at the end.
 Has your computer only one USB socket? Then you may unplug the frame for this. Plug it in again within ten minutes: if it takes longer, the frame may start in the meantime, and then perhaps the page has to read it once more.
-Another computer is fine as well, or a cloud folder. But be careful with OneDrive: on many computers the folder *Documents* is in OneDrive already, and then both are the same place.
+Best is a drive that you unplug afterwards and put away. A cloud folder is not a good second place: the file is private, and on many computers the folder *Documents* is in OneDrive already, so that both copies would be in the same place.
 
 ![Now a second copy, in another place](screenshots/install_09_second.png)
 
@@ -131,7 +131,9 @@ begin at the first screen: the page finds out from the frame itself how far it g
 **Stopping in the middle.** While the frame waits for the page it does not sleep, and that costs battery. So click "Stop here, and let the frame start again" if you want to stop. Is the window closed already, or the cable out? Then the frame
 may go on waiting, and as long as it does that its button does nothing. This helps: plug it in, open `install.html`, and connect it as before. As soon as the page has found it, click "Stop here, and let the frame start again".
 (While the page has the frame, a clock in the chip is running, too: it should start the frame about twelve minutes after the page has asked it something for the last time. But do not rely on it. It is not running yet if you hold the button down while you
-plug the frame in, and the page never finds it; nor if the cable comes out, or the page is closed, in the first one or two seconds after the page has found the frame.)
+plug the frame in, and the page never finds it; nor if the cable comes out, or the page is closed, before the page has set that clock and read it back.)
+
+**While the page looks for the frame,** leave it in front, and do not let the computer go to sleep. If the cable comes out then, plug the frame in again right away, and let the page start it. Do not leave it like that overnight.
 
 ## Updating Shoebox
 
@@ -173,7 +175,7 @@ first update. Then the page asks "Put Shoebox on the frame once more, without yo
 - perhaps the way back to the original software, for good. It stays in its own half of the memory, and nothing is written there. But the page can only see that it is complete, not whether it still works. If it does not, only your copy could bring it back.
 
 If you agree, the page starts the frame once more and asks it who it is. If it answers that it works, or if you see that it does something, nothing is written. If not, the page reads your photos, what is left of Shoebox and the original software, and you save all of that in a file whose name begins with
-`picpak-before-repair`. Only after that it writes Shoebox. The page cannot bring that file back by itself, but keep it: your photos are in it, and somebody who helps you may need it one day.
+`picpak-before-repair`. Only after that it writes Shoebox. If it cannot read all of that, not with a second try either, it stops, and writes nothing. This file is no copy of the original software, and does not take the place of `picpak-original`. The page cannot bring that file back by itself, but keep it: your photos are in it, and somebody who helps you may need it one day.
 If the frame still does nothing after that, the page says so. It does not write once more unless you agree once more.
 
 ## If you are giving the frame to someone else
@@ -226,7 +228,7 @@ The page says what has happened, what is still there, and what to do next. The b
 | "This page does not know the software on this frame" | If the frame works, click "Leave the frame as it is". If it does not, the page brings the original software back from your copy. Is there no button for that? Then begin again, and click "Repair it" on the first screen. If the page says then that it cannot help this frame, something else than Shoebox or the original software has changed its memory: ask for help where you got the page. |
 | "Put Shoebox on the frame once more, without your copy?" | Shoebox does not start any more, and you have said that you cannot find your copy. The page says what you lose if it writes Shoebox anew. Better look for your copy once more: click "Leave the frame as it is, and look for my copy". More about it [above](#going-back-to-the-original-software). |
 | "The frame does something after all" | You have said that the frame does nothing. The page has started it once more, and now it has answered, or you have seen something. So nothing is written over. Take another cable or another USB socket, and let the page look again. |
-| "This page cannot read what is on the frame" | This comes before Shoebox is written anew without your copy. The memory of the frame did not read the same twice, so what is on it cannot go into a file. Stop here, and try it with another cable or on another computer first. |
+| "This page cannot read what is on the frame" | This comes before Shoebox is written anew without your copy. The memory of the frame did not read the same twice, so what is on it cannot go into a file, and the page writes nothing. Try it with another cable or on another computer. |
 | "This page is not sure how your frame is" | What the page reads from the frame does not fit together. Perhaps that is only the connection. If the frame works, leave it as it is. If you want something from the page, use another USB cable or another computer. |
 
 **Saving or choosing the copy**
@@ -311,9 +313,9 @@ not the reason, and this page cannot help.
 - **A file that is replaced is empty.** The page cannot prevent that, see [The copy](#the-copy). Nor can it see what was in the file: it only knows its name.
 - **Frames that are a little different.** A small program in every frame starts all the others. The page never changes it, and knows one version of it, the one of the frame that we have. If yours has another
   one, the page says so before it writes anything. Then nobody has tried yet whether the frame goes back by itself when Shoebox does not start, and you might need your copy to repair it.
-- **The first moment with the original software.** When the page takes a frame into its loader, the frame waits for the page. With Shoebox 1.5 it starts again by itself after 12 minutes if the page does not come back. With the original software
-  (and with Shoebox 1.2 and 1.3) the page first has to switch that on, which takes half a second, or one and a half if its tab is in the background. If the cable comes out, or the computer goes off, in just that moment, the frame stays dark and waits until its battery
-  is empty. Nothing is lost by it: plug the frame in again, and open this page.
+- **The first moment with the original software.** When the page takes a frame into its loader, the frame waits for the page. With Shoebox 1.4 and later a clock in the chip runs already, and starts the frame again if the page does not come back. With the original software
+  (and with Shoebox 1.2 and 1.3) it is not certain that the frame starts by itself until the page has set that clock and read it back. If the cable comes out, or the computer goes off, before that, the frame stays dark and waits until its battery
+  is empty. How long that moment is depends on your computer. Nothing is lost by it: plug the frame in again right away, and open this page. It lets the frame start. The same if somebody has held the button down while the cable went in: only a page ends that.
 - **Several things that go wrong at once.** One thing at a time does no harm: the battery dies, the cable comes out, the browser or the computer stops, one part of the memory is worn out. If two of them come together (a worn-out part of the memory, say, and
   a battery that dies in the same tenth of a second in which something is saved) it can happen that the frame does not know its settings any more. It says so on the photo page, and you choose them again there; the photos stay. In very rare cases like that an
   older setting can come back. A frame with two worn-out parts in its memory for settings cannot save any: its button and its photos still work, and so does going back.

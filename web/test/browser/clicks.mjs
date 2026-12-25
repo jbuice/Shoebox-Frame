@@ -27,6 +27,11 @@ const TESTS = {
     for (let i = 0; i < 8 && !await page.evaluate(() => document.activeElement?.name === 'daily_at'); i++) await page.keyboard.press('Tab'); check(await page.evaluate(() => document.activeElement?.name === 'daily_at') && await chosen() === '3600', 'every hour is still chosen');
     await page.keyboard.press('ArrowUp'); check(await chosen() === '86400', 'who changes the time wants "Daily"'); await page.check('#settings [name=interval][value="0"]'); await page.click('#settings [name=daily_at]'); check(await chosen() === '86400', 'and so does who clicks on it');
   },
+  async 'the time counts only for "Daily": an empty one does not keep anybody from choosing something else, and is never saved'(on) {
+    const f = frameOf(A, { interval: 3600, daily_at: 555 }, 2), t = await on([f]), { page } = t; await t.connect(); await t.tab('settings'); await t.quiet(); const pick = v => page.check(`#settings [name=interval][value="${v}"]`), save = async () => { await page.click('#settings [type=submit]'); await t.quiet(); return [f.app.info.interval, f.app.info.daily_at].join(); };
+    await page.fill('#settings [name=daily_at]', ''); await pick(0); check(await save() === '0,555', 'Off is saved, and the time from before stays: ' + await save()); await page.fill('#settings [name=daily_at]', ''); await pick(7200); check(await save() === '7200,555', 'every two hours, too');
+    await page.fill('#settings [name=daily_at]', ''); await pick(86400); check(await save() === '7200,555' && await page.$eval('#settings [name=daily_at]', x => x.validity.valueMissing), 'Daily without a time is not saved'); await page.fill('#settings [name=daily_at]', '08:00'); check(await save() === '86400,480', 'and with one it is');
+  },
   async 'two quick clicks move the same photo twice'(on) {
     const f = frameOf(A, {}, 5), t = await on([f]), { page } = t; await t.connect(); await t.tab('frame'); await page.waitForSelector('#gallery .item:nth-child(5)'); await t.quiet(); f.app.slow = q => (q.type === LIST ? 500 : 0);
     await page.click('#gallery .item:nth-child(1) [title=Later]'); await page.waitForTimeout(250); await page.click('#gallery .item:nth-child(1) [title=Later]').catch(() => {}); await t.quiet(1200); check(titles(f) === '23145', 'the first photo is the third one now: ' + titles(f));

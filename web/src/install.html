@@ -105,7 +105,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
     <li>Click <b>Find my frame</b>.</li>
   </ol>
   <div class="go"><button data-say="find" class="primary big">Find my frame</button></div>
-  <p class="hint">Only one frame at a time, please. If the photo page picpak.html is open, close it first.</p>
+  <p class="hint">Only one frame at a time, please. If the photo page picpak.html is open, close it first. Leave this page in front and the computer awake until it has found the frame.</p>
 </section>
 
 <section id="again" class="screen" hidden>
@@ -151,7 +151,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="looking" class="screen" hidden>
   <h2>Looking at your frame…</h2>
-  <p>This can take half a minute. Leave the frame plugged in, and do not press its button now.</p>
+  <p>This can take half a minute. Leave the frame plugged in and this page in front, and do not press its button now.</p>
   <progress aria-label="Working"></progress>
   <p id="drawing" role="status"></p>
 </section>
@@ -160,6 +160,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2>Please look at the frame: is its picture still changing?</h2>
   <p>Your frame does not answer. With the original software that is normal: it cannot talk to a computer. So this page needs your eyes.</p>
   <p>After a press of the button the picture flickers and changes for about 20 seconds. <b>Wait until nothing moves any more.</b> Then this page does not interrupt it in the middle of a picture.</p>
+  <p>Then leave this page in front and the computer awake until it has found the frame. <b>Does the cable come out meanwhile?</b> Then plug it in again right away, and let this page start the frame. Do not leave it like that overnight: it would wait until its battery is empty.</p>
   <div class="go"><button data-say="go" class="primary big">The picture stands still</button></div>
 </section>
 
@@ -189,7 +190,8 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
     <li>A moment later <b>this page stops that,</b> in the middle of the picture. It has to be so early: soon after that the original software switches the connection off.</li>
     <li>So the picture can look half changed, until the next one is drawn. Nobody has measured whether that does the screen any harm. That is why this page does it only now.</li>
   </ul>
-  <p>Leave the frame plugged in, press its button <b>once</b>, and let it go at once. This page notices it and goes on by itself.</p>
+  <p>Leave the frame plugged in and this page in front, press its button <b>once</b>, and let it go at once. This page notices it and goes on by itself.</p>
+  <p>Does the cable come out then? Plug it in again right away, and let this page start the frame. Do not leave it like that overnight.</p>
   <progress aria-label="Waiting for the frame"></progress>
   <div class="other">Has nothing happened after ten seconds? <button data-say="find">Find my frame</button></div>
   <p class="hint">Would you rather not do that? Then try the way from before once more, with the button held down while the cable goes in. This page notices that, too.</p>
@@ -374,7 +376,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2>Now a second copy, in another place</h2>
   <p class="notice bad" role="alert" data-fill="note"></p>
   <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
-  <p>But computers break. So plug in a <b>USB stick</b>, and save the file there, too. Another computer in your home is fine as well, or a folder of your cloud (Google Drive, Dropbox, OneDrive), if it is not the one where the first copy is.</p>
+  <p>But computers break. So plug in a <b>USB stick</b>, or another drive that you unplug afterwards, and save the file there, too. Do not take a cloud folder for it: the file is private, and perhaps the first copy is in that same cloud.</p>
   <p>Does the computer ask whether to replace a file? Then click <b>No</b>, and choose another place, or put a number at the end of the name. After a Yes the old file is empty at once, and nobody can bring back what was in it.</p>
   <p class="hint">Does your computer have only one USB socket? Then you may unplug the frame for this. Plug it in again within ten minutes.</p>
   <div class="go"><button data-say="save" class="primary big">Save the second copy…</button></div>
@@ -456,10 +458,10 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="unread" class="screen" hidden>
   <h2>This page cannot read what is on the frame</h2>
-  <p>It has tried that more than once, and the memory of the frame did not read the same twice. So what is on it now cannot go into a file. If Shoebox is written there all the same, the photos on the frame are gone, and nobody can bring them back.</p>
-  <p>Perhaps it works with another USB cable, or on another computer. So it is better to stop here, and to try that first.</p>
+  <p>It has tried that more than once, and the memory of the frame did not read the same twice. So what is on it now cannot go into a file, and without that file this page does not write anything here.</p>
+  <p class="good">Nothing was changed on your frame.</p>
+  <p>Perhaps it works with another USB cable, or on another computer. If you find your copy, this page can go on with that.</p>
   <div class="go"><button data-say="done" class="primary big">Leave the frame as it is</button></div>
-  <div class="other"><button data-say="go">Put Shoebox on the frame all the same</button></div>
 </section>
 
 <section id="vouch" class="screen" hidden>

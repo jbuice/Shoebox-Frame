@@ -593,10 +593,12 @@ function fillSettings() {
   typed();
 }
 const NAMES = field.name.placeholder;
-const wanted = () => { const [h, m] = field.daily_at.value.split(':'); return { name: clipText(field.name.value, 31), interval: +field.interval.value, daily_at: +h * 60 + +m, shuffle: +field.shuffle.checked, battery_mark: +field.battery_mark.checked }; };
+/** The time of the daily change counts only for "Daily", and only there it has to be filled in. Otherwise an empty one means the one that the frame has. */
+const minute = () => { const [h, m] = field.daily_at.value.split(':'); return field.daily_at.value ? +h * 60 + +m : settingsNow()?.daily_at ?? 480; };
+const wanted = () => ({ name: clipText(field.name.value, 31), interval: +field.interval.value, daily_at: minute(), shuffle: +field.shuffle.checked, battery_mark: +field.battery_mark.checked });
 const differs = (a, b) => KEPT.some(k => a[k] !== b[k]);
 /** What only stands in the form is not on the frame. */
-function typed() { const s = settingsNow(); $('#unsaved').hidden = !s || !differs(wanted(), s); }
+function typed() { const s = settingsNow(); field.daily_at.required = field.interval.value === '86400'; $('#unsaved').hidden = !s || !differs(wanted(), s); }
 form.oninput = typed;
 field.daily_at.onpointerdown = field.daily_at.oninput = () => { field.interval.value = '86400'; typed(); };      // not onfocus: the Tab key only passes by
 /** The frame has not confirmed them. Its memory may have taken them all the same, so it was asked: what is in force now, if anybody knows? If not, it complains about that by itself, and the card on this page says what to do. */

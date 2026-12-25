@@ -31,7 +31,7 @@ class Frame(test_device.Frame):
     def info(self, timeout=3):
         says = json.loads(node("console.log(JSON.stringify(sim.says({ b: readFileSync(a[0]) }) ?? null));", os.environ["SIM_FLASH"]))
         if not says or os.path.exists(os.environ["SIM_FLASH"] + ".held"): raise TimeoutError("our software does not run")
-        self.there(); self.lost = says["lost"]; return dict(super().info(), build=says["build"], partition="ota_%d" % says["slot"], update="confirmed" if says["confirmed"] else "trial", photos=len(self.ph))
+        self.there(); self.lost = says["lost"]; return dict(super().info(), fw=says["version"], build=says["build"], partition="ota_%d" % says["slot"], update="confirmed" if says["confirmed"] else "trial", photos=len(self.ph))
     def wait_idle(self, *a): return self.info()
     def list(self): self.there(); return super().list()
     def upload(self, b, *a, **k): n = super().upload(b, *a, **k); self.write(n, b); return n
@@ -63,7 +63,11 @@ def world(kind=Frame):
         interrupted.tool("install", stock, "--still"); yield frame, stock, d
 
 def left(held=17, limit=8):
-    with world(Left) as (frame, stock, d): frame.upload(os.urandom(30000), "a photo"); left_alone.main(held, limit)
+    with world(Left) as (frame, stock, d): 
+        frame.upload(os.urandom(30000), "a photo")
+        with open(ROOT + "/fw/prebuilt/manifest.json") as f: want = json.load(f)
+        says = frame.info(); assert (says["fw"], says["build"]) == (want["version"], want["app"]["build"]), "not the program that was installed: %s, %s" % (says["fw"], says["build"])
+        left_alone.main(held, limit)
 
 def rehearse(part):
     with world() as (frame, stock, d):

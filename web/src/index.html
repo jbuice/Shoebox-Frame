@@ -48,7 +48,7 @@
       <label><input type="radio" name="interval" value="7200"> Every 2 hours</label>
       <label><input type="radio" name="interval" value="14400"> Every 4 hours</label>
       <label><input type="radio" name="interval" value="21600"> Every 6 hours</label>
-      <label><input type="radio" name="interval" value="86400"> Daily, at <input type="time" name="daily_at" aria-label="Time of the daily change" required></label>
+      <label><input type="radio" name="interval" value="86400"> Daily, at <input type="time" name="daily_at" aria-label="Time of the daily change"></label>
       <p class="hint">The less often the photo changes, the longer the battery lasts. <span id="next-change"></span></p>
     </fieldset>
     <label><input type="checkbox" name="shuffle"> Mix the photos (random order)</label>
@@ -63,7 +63,7 @@
 <section id="tab-software" hidden>
   <h2>Software of the frame</h2>
   <div class="card"><p id="sw-state"></p>
-    <div id="sw-ours" hidden><p>An update writes only the new version of Shoebox. It does not touch the photos and settings on the frame. It takes about a minute.</p><button id="sw-update" class="primary">Update now</button></div>
+    <div id="sw-ours" hidden><p>An update writes only the new version of Shoebox. It does not touch the photos and settings on the frame. It takes about a minute. Leave this window in front until then.</p><button id="sw-update" class="primary">Update now</button></div>
     <div id="sw-progress" hidden><p id="sw-step"></p><progress max="1" value="0"></progress><p class="hint"><b>Do not unplug the frame</b> and keep this window open.</p></div>
   </div>
   <details class="card"><summary>Install Shoebox on another frame, go back to the original software, or help a frame that does not start</summary><p id="sw-other"></p></details>
