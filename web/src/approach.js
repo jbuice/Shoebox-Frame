@@ -34,6 +34,12 @@ export async function hold(client, { seconds = 30, ms = 100000, busy = () => {} 
   const soon = i => !i.safe_mode && i.next_change_s >= 0 && i.next_change_s <= 30;
   for (let quiet = 0; ;) { const asked = Date.now(), since = clock(), i = await client.info(); if (i.busy || i.pending || soon(i) || since() > 500) { quiet = 0; await wait(drawing); } else if (++quiet === 2) return evidence(i, client, 4000, asked, since); }
 }
+/** The port has only just appeared, after a press of the button. The original software begins to draw at once then, so it has to be in its loader as soon as possible. But one of ours has to have had the time to answer, and how long is that? The chip
+ *  keeps the question until the program reads it (ESP-IDF v5.5.7, esp_driver_usb_serial_jtag/src/usb_serial_jtag.c l.215: the driver does not clear what has come before), and every program of ours answers before it draws anything. On the simulated board
+ *  (1.2 to 1.5) that is 0.1 s after the press; 0.3 s if a place of the settings, or the list of photos, is in trouble; 1.1 s after a row of crashes, when 1.5 flashes five times first. The port appears 0.15 s after the press or later, on any computer
+ *  (USB 2.0, 7.1.7.3 and 7.1.7.5: a plug has to be there for 100 ms, and the reset takes 50; with the real frame it was about 0.4 s). So the reset comes one second after the port, if that opens in time: SEEN ms after it has appeared, but at least
+ *  ASKED ms after the question, and the lines take 200 more. Whatever arrives until then is heard (flasher.js, _reset). It is asked again after half a second, should a question get lost: that costs no time. */
+const SEEN = 800, ASKED = 400, AGAIN = 500;
 /** Lets go of a frame that was held, and does not mind if that does not work: it ends by itself. */
 export async function release(client) { try { if (client.version >= HOLDS) await client.loader(0); } catch { /* it ends by itself */ } }
 
@@ -42,27 +48,29 @@ export async function release(client) { try { if (client.version >= HOLDS) await
  *  link: a connection that is open already, whose client has said hello. As long as nothing was done to the frame it stays open whatever goes wrong here, and belongs to the caller; any other one is closed.
  *  met(info): the first thing that the frame says. look(evidence): what it says while it is held. Each may throw if this is no frame for this job; then it is let go.
  *  still: what a person has said, see Flasher.open(). It only counts for a frame that says nothing, so that one is asked once more before. hello: so long (ms) the first word may take. busy: see hold().
+ *  came: a clock() that runs since the port has appeared, if that was only just now, after a press of the button: until then the frame has slept. If it says nothing it is reset one second after that (see SEEN); still has to be given as well. It is not
+ *  asked first whether it waits in its loader: that takes half a second, and one that does so is there after the reset, too.
  *  An error says e.waiting and e.leash like those of Flasher.open(), and e.again: what the person has said is used up, so they have to look once more.
  *
  *  The port stays open from the last answer of the frame to the reset (SerialLink.give), so there is nothing in between that could take long. All the same the time is looked at right before the reset (flasher.js): the computer may have been
  *  asleep. And one answer is good for one reset: if the loader does not say a word after it, perhaps the program has started again instead, and that one has promised nothing. In both cases the frame is asked anew, from the beginning, twice at
  *  most. A person is asked again by the page: that needs a screen. */
-export async function enter(port, make, { expect, link: given, still, met = () => {}, look = () => {}, busy, hello = 5000 } = {}) {
+export async function enter(port, make, { expect, link: given, still, came, met = () => {}, look = () => {}, busy, hello = 5000 } = {}) {
   let before = null;         // what an earlier round has left behind, as long as nobody has heard of the frame since
   const open = async how => { const f = make(); try { await f.open(how); return f; } catch (e) { if (f.there) before = null; throw e; } };
   const ready = async job => { for (let k = 0; ; k++) try { return await job(); } catch (e) { if (e.code !== 'in-use' || k === 4) throw e; await sleep(600); } };      // right after the plugging Windows is not always ready
   try {
-    for (let more = 2, link = given; ; more--, link = null) {
-      if (!link) try { return await ready(() => open({ expect })); } catch (e) { if (e.code !== 'silent') throw e; }
-      let running = null; const own = !link; link ??= new SerialLink(port);
+    for (let more = 2, link = given; ; more--, link = came = null) {
+      const own = !link; link ??= new SerialLink(port); let running = null, c = own ? came && await link.open().catch(() => null) : link.client;
+      if (!c) try { return await ready(() => open({ expect })); } catch (e) { if (e.code !== 'silent') throw e; }
       try {
-        const c = own ? await link.open().catch(() => { throw new Gone(); }) : link.client;
-        const info = !own || await (still ? c.info(700) : c.hello(hello)).catch(e => { if (still || e instanceof NoAnswer) return null; throw e; });
+        const soon = c && came; c ||= await link.open().catch(() => { throw new Gone(); });
+        const info = !own || await (soon ? Promise.race([c.info(AGAIN), sleep(Math.max(ASKED, SEEN - came()))]) : still ? c.info(700) : c.hello(hello)).catch(e => { if (still || e instanceof NoAnswer) return null; throw e; });
         if (!info && !still) throw new NoAnswer(); if (own && info) { before = null; met(info); }
         if (info && expect && c.first.mac !== expect) throw new Stop('wrong-frame', `This is another frame (${c.first.mac}) than the one chosen before (${expect}).`, 'Unplug it, and connect the right one.');
         if (info) { running = await hold(c, { busy }); try { look(running); } catch (e) { await release(c); throw e; } }
       } catch (e) { if (own) await link.close(); throw e; }
-      try { return await open(running ? { expect, running, link } : { expect, still, link }); } catch (e) { if (!e.again || !running || !more) throw e; before = e.waiting ? { waiting: true, leash: e.leash } : null; }
+      try { return await open(running ? { expect, running, link } : { expect, still, link }); } catch (e) { if (!e.again || !(running || e.late) || !more) throw e; before = e.waiting ? { waiting: true, leash: e.leash } : null; }
     }
   } catch (e) { throw before ? Object.assign(e, before) : e; }
 }
@@ -71,14 +79,15 @@ export async function enter(port, make, { expect, link: given, still, met = () =
  *  before runs again. 'safe': it has crashed several times. */
 export const became = (i, want) => (i.safe_mode ? 'safe' : want && (+i.partition.slice(-1) !== want.slot || i.build !== want.build) ? 'back' : i.update === 'confirmed' ? 'ok' : 'trial');
 /** Waits for the frame after a job. ports: async () => the ports that may be opened. mac: the frame, any other one is let go. -> { how: see became(), or 'silent': it has said nothing; link, client, info }. Unless how is
- *  'silent' the connection is open, and belongs to the caller. */
+ *  'silent' the connection is open, and belongs to the caller. tried: what the new version has said last while it was on trial. If it goes back, only it knows why: the one from before says how that one is. */
 export async function comesBack(ports, { mac, want, ms = 60000 }) {
+  let tried;
   for (const end = performance.now() + ms; performance.now() < end; await sleep(500)) for (const port of await ports()) {
     const link = new SerialLink(port); let kept = false;
     try {
       const client = await link.open(); let info = await client.hello(Math.min(4000, end - performance.now())); if (info.mac !== mac) continue;
-      while (became(info, want) === 'trial' && performance.now() < end) { await sleep(700); info = await client.info(); }
-      kept = true; return { how: became(info, want), link, client, info };
+      while (became(info, want) === 'trial' && performance.now() < end) { tried = info; await sleep(700); info = await client.info(); }
+      kept = true; return { how: became(info, want), link, client, info, tried };
     } catch { /* not yet, or not a frame */ } finally { if (!kept) await link.close(); }
   }
   return { how: 'silent' };

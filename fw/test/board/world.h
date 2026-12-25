@@ -28,8 +28,9 @@ typedef struct {                       // one waking period: from a start to the
 // `from`), or the picture itself. But whoever sees only the BUSY line has to take it for complete at that time: a panel that is ready again so soon looks like a slow one
 enum { PAGE_INFO, PAGE_BLANK, PAGE_NOTICE, PAGE_WELCOME };
 typedef struct { uint64_t at, from; uint32_t photo; bool host, missed; uint8_t page; uint16_t wrong; } picture_t;
-// What the flash says is not what it holds: only blank cells, something else each time, or an error. LIE_DEAD: nothing can be written or erased there either. LIE_CRASH: the program crashes from what it reads there
-enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR, LIE_DEAD, LIE_CRASH };
+// What the flash says is not what it holds: only blank cells, something else each time, or an error. LIE_DEAD: nothing can be written or erased there either. LIE_CRASH: the program crashes from what it reads there.
+// LIE_DIP: when it reads there the supply breaks down
+enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR, LIE_DEAD, LIE_CRASH, LIE_DIP };
 typedef struct {
     uint64_t from, to; uint32_t at, n; int what;       // in this time, for this part of the flash
     int after;                         // ... but not the first so many times
@@ -63,8 +64,8 @@ typedef struct {
                                        // (measured on the test unit); 1: both; 2: neither
     uint64_t crash_after, crash_from, crash_to; int crash_end;       // every start in this time crashes so many microseconds after the program has begun, or ends like this (END_CUT ...)
     uint64_t usb_from, usb_to;         // in this time the program crashes when it wants to use USB: a normal start and safe mode both do
-    struct { uint64_t from, to; int place, times; bool again, hangs; } trap;     // in this time every start crashes when it comes to this place of the program, but not more often than so many times, if that is not 0. again:
-                                       // only those that come after a crash. hangs: it does not crash there but stands still, and nothing but the last watchdog notices (test_wake.c)
+    struct { uint64_t from, to; int place, times, end; bool again, hangs; } trap;     // in this time every start crashes when it comes to this place of the program, but not more often than so many times, if that is not 0.
+                                       // end: or it ends like this (END_DIP ...). again: only those that come after a crash. hangs: it stands still there, and nothing but the last watchdog notices (test_wake.c)
     uint64_t cut_at, reset_at;         // the battery is taken out for a moment; a hard reset by the USB lines
     struct { uint64_t at; int end; } strike[64]; int strikes;                // more of these (END_CUT, END_RESET, END_CRASH ...), in any order
     uint64_t quick;                    // a computer is there so long after the start of the program, 0 = 0.9 s. It can be sooner than the program looks for it: the USB part of the chip works while the loader is running, too
@@ -81,6 +82,7 @@ typedef struct {
     lie_t lie[8]; int lies;            // more of these, for any place
     uint64_t flip_at; uint32_t flip;   // one wrong bit (its number in the flash chip): at the next read of this place after that time ...
     bool flip_stays;                   // ... or at every read
+    uint32_t dead_cell;                // this cell (its number in the flash chip, 0 = none) is 0 after every erase as well
     int chance_in; uint64_t chance_at; uint32_t chance;    // one wrong bit wherever the next read after that time takes place: 1 in the settings, 2 in the photo index;
                                        // 3: a written bit of the index has changed for good, 4: the same in the settings
     uint64_t dip_from, dip_to; int dip;              // in this time the supply breaks down, 3 ms after the panel has been let out of its reset; dip = 1: the memory for
@@ -139,7 +141,8 @@ void world_other(const char *project); // the name of the program in the other h
 void world_new(void);                  // a frame with our software, confirmed, nothing stored, full battery; it starts at time 0. From 1.4 on with what the installer leaves there
 // What the installer leaves on the frame besides the program (docs/DESIGN.md, sections 3 and 4). For a first installation: the first settings, and its note. For an update: only its note, with what the version
 // before has said last. settings: 104 bytes, or NULL = as they are on the frame, which then has to have the present format. false: the installer would have refused, the frame's settings are not in order
-void install_first(void);
+void install_first(void);              // the settings of a new frame, in the format of the program that is on it, and the note for a first installation
+void install_first_of_14(void);        // the same as version 1.4 had them: for a frame that begins there and has had an update
 bool install_update(uint32_t records, uint32_t photos, uint32_t erasing, const uint8_t *settings);
 void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what);
 void power_on(void);                   // the battery is put in: nothing is left but the flash and what is on the screen
@@ -157,7 +160,7 @@ extern void (*computer)(void);         // what the computer does each time it ha
 extern void (*outside)(void); extern bool (*outside_asleep)(uint64_t wake);
 void line_send(const void *b, uint32_t n);
 bool line_wait(uint64_t until);        // is there something to read? Waits until then
-void hard_reset_now(void); void leave_now(void);
+void hard_reset_now(void); void leave_now(void); void end_now(int end);      // end: this start is over at this moment (END_DIP ...)
 
 // for the computer: one request, its answer in answer[]. The status byte, or -1 without any answer
 extern uint8_t answer[4300]; extern int answer_len;

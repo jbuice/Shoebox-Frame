@@ -139,7 +139,8 @@ void settings_allow(bool on)
 
 bool settings_loaded(void) { return s_loaded; }
 uint32_t settings_generation(void) { return s_loaded ? s_three.now.gen : 0; }
-int settings_places(void) { return s_loaded ? three_places(&s_three) : 0; }
+static bool s_unproven;                                 // on trial: one place has not taken what it should, whatever it still shows. INFO says that until this version goes back, for that is the reason
+int settings_places(void) { const int n = s_loaded ? three_places(&s_three) : 0; return n == 3 && s_unproven ? 2 : n; }
 photos_t settings_photos(void) { return s_loaded ? (photos_t)R.photos : PHOTOS_UNKNOWN; }
 uint8_t settings_crashes(const char *app) { return strncmp(R.app, app, sizeof R.app) ? 0 : R.crashes; }
 
@@ -224,7 +225,8 @@ bool settings_prove(void)
     const bool ok = s_loaded && !memcmp(&before, &s_three.now, sizeof before) && three_prove(&s_three);
     s_proving = false;
     adopt();
-    return ok && s_loaded;
+    s_unproven = !ok || !s_loaded;
+    return !s_unproven;
 }
 
 // ---- what the owner may choose ----

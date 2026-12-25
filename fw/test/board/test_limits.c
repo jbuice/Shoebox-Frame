@@ -15,17 +15,17 @@ static void planned(int part)
     EXPECT(after >= 11 && after <= 13, "%d pictures in the twelve hours after it", after);
 }
 
-// From which moment on is a start counted that comes to grief? Only from then on a row of them ends in a rest (test_wake.c). What ends sooner begins at once again, for as long as the reason lasts: nothing of our
-// program has run by then that could write down anything. And if the supply is gone altogether, the memory for that is gone as well, until the photo memory has counted: right before the panel is let out of its reset
+// From which moment on is a start counted that comes to grief? Only then a row of them ends in a rest. As long as the memory for that stays it is from the first one on (test_wake.c, any_moment). But if the supply is gone altogether, that
+// memory is gone as well, and nobody can count but the photo memory: right before the panel is let out of its reset. What ends sooner than that begins at once again, for as long as the reason lasts
 static void counted(int part)
 {
-    static const struct { const char *what; int end, from; } HOW[] = { { "it crashes", END_CRASH, 10 }, { "the supply breaks down for a moment", END_DIP, 10 }, { "nothing is left of the supply", END_CUT, 160 } };
+    static const struct { const char *what; int end, from; } HOW[] = { { "it crashes", END_CRASH, 0 }, { "the supply breaks down for a moment", END_DIP, 0 }, { "nothing is left of the supply", END_CUT, 160 } };
     static const int MS[] = { 2, 5, 8, 10, 15, 25, 50, 100, 130, 160, 200, 300 }; const uint64_t t = ALONE + 60 * SEC;
     computer = NULL; begin(3, "interval=3600"); run(t); sound(); world_keep(10); W->crash_end = HOW[part].end; SAID("  a picture is due, and in each start %s after\n   ", HOW[part].what);
     for (unsigned i = 0; i < sizeof MS / sizeof *MS; i++) {
         world_back(); const int before = W->starts; W->most = before + 60; W->crash_end = HOW[part].end; W->crash_after = (uint64_t)MS[i] * 1000; W->crash_from = t; W->crash_to = t + 6 * HOUR; run(W->crash_to);
         const bool again = *W->error; const int n = W->starts - before; SAID("%s %d ms: ", i ? "," : "", MS[i]); if (again) SAID("again and again"); else SAID("%d starts in six hours", n);
-        EXPECT(!again || MS[i] < HOW[part].from, "%s %d ms after each start, and it starts again and again", HOW[part].what, MS[i]); EXPECT(again || n <= 16, "%d starts in six hours", n);
+        EXPECT(!again || MS[i] < HOW[part].from, "%s %d ms after each start, and it starts again and again", HOW[part].what, MS[i]); EXPECT(again || n <= 20, "%d starts in six hours", n);
     }
     SAID("\n");
 }

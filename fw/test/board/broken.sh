@@ -88,7 +88,7 @@ spoilt first-is-long main.c "test_wake first_steps" "in the first steps, and the
 spoilt each-dog-is-ours sleep.c "test_wake clock_goes_on" "no picture at 8:00" \
   'K.limit_ms && now < YOUNG_US && now' 'K.limit_ms && now'
 spoilt day-forgotten sleep.c "test_wake clock_twice" "the time of day is lost" \
-  ' || (K.day_us > (int64_t)YOUNG_US && day_us() < (int64_t)YOUNG_US)' ''
+  ' || (K.day_us > (int64_t)YOUNG_US && day_us() - (int64_t)rest < (int64_t)YOUNG_US)' ''
 spoilt one-flash main.c "test_wake at_once" "the light flashes 1 times" \
   'input_flash(5);' 'input_flash(1);'
 spoilt release-is-a-press main.c "test_wake at_once" "crashes after a press" \
@@ -101,7 +101,15 @@ spoilt awake-while-it-draws display.c "1 48" "the processor runs for" \
   'void display_low_power(bool on) { s_low_power = on; }' 'void display_low_power(bool on) { s_low_power = false; }'
 # Crashes that come before the count, and the first start of a new copy (docs/DESIGN.md, sections 4 and 8)
 spoilt nobody-counts guard.c "test_wake trapped_always" "it starts again and again" \
-  'sleep_blind(show_retry_s(B.tries) * 1000000ull, B.presses < BEGUN_PRESSES);' ''
+  'sleep_blind(show_retry_s(B.tries) * 1000000ull, B.presses < BEGUN_PRESSES, again);' ''
+spoilt way-not-told main.c "test_wake any_moment" "and it rests only after" \
+  '    guard_rest();                                                    // from here on a crash is one on the way to rest' ''
+spoilt waits-each-time sleep.c "test_wake any_moment" "it starts again and again" \
+  '    if (!again) esp_rom_delay_us(5000);' '    esp_rom_delay_us(5000);'
+spoilt long-pause-for-ever guard.c "test_wake any_moment" "in the row after that the frame tries again after" \
+  '    if (proven) begun_over();' ''
+spoilt pause-twice main.c "test_wake any_moment" "in the row after that the frame tries again after" \
+  '(rested == WAKE_TIMER || row_due(&P, now))' 'row_due(&P, now)'
 spoilt rest-is-awake sleep.c "test_wake trapped_account" "taken for time awake" \
   '    K.slept_us += rest;' ''
 spoilt hang-forgotten sleep.c "test_wake trapped_hang" "the time of day is wrong" \
