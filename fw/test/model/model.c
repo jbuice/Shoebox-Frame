@@ -29,7 +29,7 @@ enum { BLANK, GOOD, BAD, WEAK, WEAK_BLANK, ZEROS, SPECK, WEAK_SPECK, WEAK_ZEROS 
 enum { UNSEALED, SEALED, WEAK_SEAL };
 typedef struct { uint8_t kind, seal; ent_t e; } page_t;
 static page_t F[3][PG];
-static bool passed[3][PG];                                 // this page has shown nothing good when the place was looked at last
+static bool passed[3][PG + 1];                             // this page has shown nothing good when the place was looked at last; [PG]: but some page has
 static enum { CLEAR, FOGGY, NOTHING_BUT_ZEROS } last[3];   // its last page, which is only for tests, after an erase that was cut off: cells that read differently each time, or none that is not zero
 enum { WORKS, FAILS, LIES, NONSENSE, OLDER, ODD };         // reading: FAILS says so; LIES: it looks blank; OLDER: its last pages do; ODD: one page reads wrongly. Writing, erasing: FAILS has no effect; LIES leaves something else behind
 enum { QUIET = NONSENSE };                                 // writing, erasing: it has worked, and is reported as failed
@@ -97,7 +97,7 @@ static view_t look(int p)
         hole = false; v.free = 0; v.next = PG; end = i + 1; v.ends = g.kind == GOOD; v.at = i; v.end = g.e;
         if (g.kind == ZEROS) { v.spoilt = true; continue; }
         if (g.kind == BAD || g.kind == SPECK) { v.bad++; if (sealed) v.lost = true; continue; }
-        v.good = true;
+        passed[p][PG] = v.good = true;
         if (!i) v.first = g.e.gen;
         if (g.e.gen > v.top) v.top = g.e.gen;
         // What an entry announces itself only counts if it is sealed; or, for this place, if it is the first one here: then it was written into the place that had just been erased
@@ -176,8 +176,10 @@ static bool seal(int p, int at)
     if (tick) tick();
     return !(T[p].on && T[p].rd) && (g->seal == SEALED || !rnd(4));
 }
+static void hands_off(int p);
 static bool zeros(int p)               // all pages that are not blank
 {
+    hands_off(p);
     for (int i = 0; i < PG; i++) {
         page_t *g = &F[p][i];
         if (tick) tick();
@@ -243,7 +245,7 @@ static bool one_in_trouble(void); static void show(const char *what);
 static uint64_t at_seed; static bool say_lost;             // SAY_LOST=1: every life that ends without settings is named, and every erase like that
 static bool pages_alone(int luck)                          // do they know the settings?
 {
-    trouble_t t[3]; bool ps[3][PG];
+    trouble_t t[3]; bool ps[3][PG + 1];
     const uint64_t r1 = rs, r2 = rs2; const uint32_t l = least, tr = tried; void (*const tk)(void) = tick;
     memcpy(t, T, sizeof t); memcpy(ps, passed, sizeof ps); memset(T, 0, sizeof T); least = tried = 0; tick = NULL; lucky = luck;
     judge_t j = { 0 };
@@ -258,6 +260,33 @@ static void could_lose(const char *what, int p, bool chance)
     by_chance += chance;
     risky_one += one;
     if (one || say_lost) printf("%s that could lose the settings%s: %llu, place %d\n", what, one ? ", with one place in trouble" : "", (unsigned long long)at_seed, p);
+}
+// The place has shown nothing good when the rules looked at it last, only because it could not be read, and nobody has given it up: neither the entry in force as the rules see it, nor the one that is really there. Hands off then,
+// unless it has been like that for many starts. flicker: ... and now it can be read again
+static long healthy_gone, flicker;
+static void hands_off(int p)
+{
+    if (passed[p][PG]) return;
+    trouble_t t[3]; bool ps[3][PG + 1], given = false;
+    int many = STARTS_SOME;
+    const uint64_t r1 = rs, r2 = rs2; void (*const tk)(void) = tick;
+    memcpy(t, T, sizeof t); memcpy(ps, passed, sizeof ps); tick = NULL;
+    for (int way = 0; way < 2; way++) {
+        judge_t j = { 0 };
+        for (int q = 0; q < 3; q++) { if (way && q != p) T[q].on = false; j.v[q] = look(q); }
+        weigh(&j);
+        given |= j.known && open_(&j, p);
+        if (j.known == 2 && j.w.sole) many = STARTS_BAD;   // nothing else can be saved as long as only one counts
+    }
+    T[p].on = false;
+    bool healthy = false;
+    for (int i = 0; i < PG; i++) healthy |= F[p][i].kind == GOOD && F[p][i].seal == SEALED;
+    healthy &= look(p).good;                               // (not if an erase of it has begun)
+    memcpy(T, t, sizeof T); memcpy(passed, ps, sizeof ps); tick = tk; rs = r1; rs2 = r2;
+    if (given || !healthy || seen_bad[p] >= many) return;
+    if (!T[p].on || !T[p].rd) flicker++; else healthy_gone++;
+    if (healthy_gone + flicker < 4 || say_lost) printf("a healthy place given up%s: %llu, place %d\n", T[p].on && T[p].rd ? "" : ", that could not be read a moment ago", (unsigned long long)at_seed, p);
+    show("just before that");
 }
 static void in_the_middle(int p)
 {
@@ -280,8 +309,8 @@ static void in_the_middle(int p)
 static void written_over(int p) { spoilt++; could_lose("an entry that went over something", p, pages_alone(1) || pages_alone(2)); show("just after it"); }
 // With one place in trouble there must be none like that. (With places of half the size one in a million: a page that is blank reads as something else for a while, an entry goes behind it, and later it is blank again: a gap, as if
 // something had been lost.) With two places in trouble hardly any
-static bool careless(void) { return risky_one > (PG == 15 ? 0 : 1 + erased / 1000000) || (risky + spoilt) * 10000 > erased; }
-static const char *said_of_erases(void) { static char s[400]; snprintf(s, sizeof s, "of %ld erases %ld could have lost the settings, if the supply had failed right then, and %ld more that make room; and %ld times an entry that went over something (%ld of all these with one place in trouble, %ld only by cells that are between 0 and 1)", erased, risky, roomy, spoilt, risky_one, by_chance); return s; }
+static bool careless(void) { return healthy_gone || risky_one > (PG == 15 ? 0 : 1 + erased / 1000000) || risky * 10000 > erased || spoilt * 5000 > erased; }
+static const char *said_of_erases(void) { static char s[480]; snprintf(s, sizeof s, "of %ld erases %ld could have lost the settings, if the supply had failed right then, and %ld more that make room; and %ld times an entry that went over something (%ld of all these with one place in trouble, %ld only by cells that are between 0 and 1); healthy places given up %ld, and %ld that can be read again", erased, risky, roomy, spoilt, risky_one, by_chance, healthy_gone, flicker); return s; }
 
 // What happens when a person changes a setting: it is saved, and if that did not work it is tried twice more, see `save`
 static judge_t ask(uint16_t c)
@@ -306,7 +335,7 @@ static void trial(void)
     if (j.known != 2 || n - is_clean(&j, V) < (j.w.sole ? 1 : 2) || j.v[V].silent || (!j.v[V].good && !reads(V))) return;
     const ent_t e = j.w;
     by_owner = true;
-    for (int k = 0; k < 2; k++) if (!erase(V) || !blank(V) || !prepare(V, 0, &e) || !seal(V, 0)) break;
+    for (int k = 0; k < 2; k++) { if (!erase(V) || !blank(V) || !prepare(V, 0, &e) || !seal(V, 0)) break; passed[V][PG] = true; }
     by_owner = false;
 }
 static bool powerless;                  // the supply has failed, and since then nobody has known the settings

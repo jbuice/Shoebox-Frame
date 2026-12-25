@@ -24,7 +24,7 @@ enum { BLANK, GOOD, BAD, WEAK, WEAK_BLANK, ZEROS, SPECK, WEAK_SPECK, WEAK_ZEROS,
 enum { UNSEALED, SEALED, WEAK_SEAL, MOST_SEAL };                                                  // MOST_SEAL: enough of it to count, and never all
 typedef struct { uint8_t kind, seal; ent_t e; } page_t;
 static page_t F[3][PG];
-static bool passed[3][PG];
+static bool passed[3][PG + 1];                                                                    // [PG]: the place has shown something good
 static enum { CLEAR, FOGGY, NOTHING_BUT_ZEROS } text[3];                                          // what the last page shows, the one that is only for tests
 // In what way a place is ill. READS_..: what it reads as; LAST, LAST_TWO: from there on it looks blank; ONE_BLANK: that page alone does; ONE_BAD: that one has a wrong bit
 enum { READS = 1, FAILS, AS_BLANK, AS_ZEROS, AS_NONSENSE, A_BIT, LAST, LAST_TWO, ONE_BLANK, ONE_BAD };
@@ -113,7 +113,7 @@ static view_t look(int p)
         hole = false; v.free = 0; v.next = PG; end = i + 1; v.ends = g.kind == GOOD; v.at = i; v.end = g.e;
         if (g.kind == ZEROS) { v.spoilt = true; continue; }
         if (g.kind == BAD) { v.bad++; if (sealed) v.lost = true; continue; }
-        v.good = true;
+        passed[p][PG] = v.good = true;
         if (!i) v.first = g.e.gen;
         if (g.e.gen > v.top) v.top = g.e.gen;
         if ((sealed || !i || g.e.given[p] != g.e.gen) && g.e.given[p] > v.given) v.given = g.e.given[p];
@@ -207,8 +207,10 @@ static bool seal(int p, int at)
     access_('r', p, 0);
     return w != ALL_SAYS_NO && rd(p) == READS && (g->seal == SEALED || flip(3) > 1);
 }
+static void hands_off(int p);
 static bool zeros(int p)
 {
+    hands_off(p);
     for (int i = 0; i < PG; i++) {
         page_t *const g = &F[p][i];
         access_('r', p, 0);
@@ -283,10 +285,10 @@ static void tell(void)
 // last, or something that was asked for later. The same right after an entry has gone into a page that only looked blank. Always, whatever trouble there was, if cells that a power cut has left between 0 and 1 read as they did in this waking period
 // by_chance: ... if they read this way before the erase, and another way after it. roomy: that make room, see rules.h. hidden: an entry that was written a moment ago reads as blank, though the rest of that place can be read, and
 // the next one goes over it: nobody can know that (docs/DESIGN.md, section 10). But if it has just been noticed that nothing was taken there, nothing may be erased
-static bool careless; static long erased, careless_, by_chance, roomy, hidden;
+static bool careless, not_off; static long erased, careless_, by_chance, roomy, hidden, healthy_gone, flicker;
 static bool pages_alone(void)
 {
-    const int was = ill, m = mood; const uint32_t l = least, t = tried, d = dice_; bool ps[3][PG], known = true;
+    const int was = ill, m = mood; const uint32_t l = least, t = tried, d = dice_; bool ps[3][PG + 1], known = true;
     memcpy(ps, passed, sizeof ps);
     only_looking = true; ill = -1; least = tried = 0;
     for (mood = m < 2 ? m : 0; mood <= (m < 2 ? m : 1); mood++) {
@@ -317,6 +319,26 @@ static void could_lose(void)
 {
     if (making_room) roomy++; else if (mood > 1) by_chance++; else if (ill >= 0 && (ILL[how_ill].rd == LAST || ILL[how_ill].rd == LAST_TWO || ILL[how_ill].rd == ONE_BLANK) && !dull[ill]) hidden++; else careless = true;
     if (aloud) puts("      if the supply fails in the middle of this erase, or after this entry, nobody knows the settings any more");
+}
+// The place has shown nothing good when the rules looked at it last, only because it could not be read, and nobody has given it up: hands off then, unless it has been like that for many starts. flicker: ... and now it can be read
+static void hands_off(int p)
+{
+    if (passed[p][PG]) return;
+    const int was = ill; const uint32_t d = dice_; bool ps[3][PG + 1], healthy = false;
+    memcpy(ps, passed, sizeof ps);
+    only_looking = true;
+    judge_t j = { 0 };
+    for (int q = 0; q < 3; q++) j.v[q] = look(q);
+    weigh(&j);
+    ill = -1;
+    for (int i = 0; i < PG; i++) healthy |= F[p][i].kind == GOOD && F[p][i].seal == SEALED;
+    healthy &= look(p).good;
+    only_looking = false; ill = was; dice_ = d;
+    memcpy(passed, ps, sizeof ps);
+    if (!healthy || (j.known && open_(&j, p)) || seen_bad[p] >= (j.known == 2 && j.w.sole ? STARTS_BAD : STARTS_SOME)) return;
+    if (rd(p) == READS) { flicker++; return; }
+    not_off = true;
+    if (aloud) puts("      this place only cannot be read, and nobody has given it up");
 }
 static void adopt(void) { remember(); loaded = J.known == 2; if (loaded && !quiet) tell(); }
 static void right(void) { const bool first = !begun; begun = true; J = put_right(first); }
@@ -394,7 +416,7 @@ static void to_world(const state_t *s)
     ill = s->ill - 1; how_ill = s->how; from = s->from;
     told_last = 1; may_tell = s->may_tell; next_value = most + 1; wrong = NULL;
     for (int i = 1; i < FORMER; i++) if (may_tell >> i & 1 && i + 2 > next_value) next_value = i + 2;
-    accesses = changes = cut_at = cut_how = ill_at = well_at = 0; careless = false;
+    accesses = changes = cut_at = cut_how = ill_at = well_at = 0; careless = not_off = false;
     memset(&J, 0, sizeof J);
 }
 static void no_supply(void) { memset(&kept, 0, sizeof kept); }                                    // it has failed: what the frame remembered is gone
@@ -554,6 +576,7 @@ static void go(uint32_t k, int troubles, const event_t *e)
     state_t to;
     if (!happens(&S[k], e, &to)) { if (wrongs++ < 5) { printf("\n%s\n", wrong); path(k, e); } return; }
     if (careless && careless_++ < 5) { printf("\nAN ERASE, OR AN ENTRY OVER SOMETHING, THAT COULD LOSE THE SETTINGS\n"); path(k, e); }
+    if (not_off && healthy_gone++ < 5) { printf("\nA HEALTHY PLACE GIVEN UP\n"); path(k, e); }
     one_name(&to);
     put_state(&to, k, troubles, e);
 }
@@ -651,5 +674,6 @@ int main(int argc, char **argv)
     }
     for (int stays = 0; stays < 2; stays++) { printf(stays ? "if the ill place stays ill for good:" : "if everything works from then on:"); for (int w = 0; w < ENDS; w++) printf(" %s %ld%s", END[w], end[stays][w], w + 1 < ENDS ? "," : ""); if (!stays) printf(" (and %ld more with nothing but zeros)", known_case); puts(""); }
     printf("if the supply fails in the middle of one of %ld erases, or right after an entry that went over something: from %ld of these waking periods on nobody would know the settings any more; %ld more if a cell between 0 and 1 reads one way before and another way after it, %ld that make room, %ld where an entry that was just written reads as blank for a while\n", erased, careless_, by_chance, roomy, hidden);
-    return wrongs || bad || careless_;
+    printf("if a place shows nothing good only because it cannot be read, and nobody has given it up: erased %ld times (and %ld times when it could be read again)\n", healthy_gone, flicker);
+    return wrongs || bad || careless_ || healthy_gone;
 }

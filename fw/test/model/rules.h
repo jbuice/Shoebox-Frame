@@ -42,6 +42,16 @@ static int state_of(const judge_t *j, const ent_t *W, const bool *live, const ui
     if (O >= 0 && sole_shows && !j->v[O].lost && j->v[O].free) return 1;         // nothing can have been settled since without this place
     return (O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2]);
 }
+// The memory vouches for w, whatever the pages say: nothing later has ever been told. Or w says what was told last, only with an older number, and that is as true. (What was tried after that and refused has another content, and a
+// number below `least`: it is not meant by this)
+static bool remembered(const judge_t *j)
+{
+#ifdef WITHOUT_TOLD_CONTENT
+    return least && j->w.gen >= least;
+#else
+    return least && (j->w.gen >= least || j->w.c == least_c);
+#endif
+}
 static void weigh(judge_t *j)
 {
     j->known = 0; j->recalled = false;
@@ -70,23 +80,16 @@ static void weigh(judge_t *j)
     }
     j->known = best;
 #ifndef WITHOUT_LAST
-    // The pages alone do not say whether something newer has been told. But the frame remembers what it has told last, and w is not older than that. So nothing newer has ever been told, and w may go on
-    if (!j->known && least && j->w.gen >= least) { j->known = 1; j->recalled = true; }
+    // The pages alone do not say whether something newer has been told. But the frame remembers what it has told last, and nothing is newer than w. So w may go on
+    if (!j->known && remembered(j)) { j->known = 1; j->recalled = true; }
 #endif
     int clean = 0;
     for (int p = 0; p < 3; p++) clean += live[p] && is_clean(j, p);
 #ifdef WITHOUT_ALL_THREE
     clean += clean == 2;
 #endif
-#ifdef WITHOUT_TOLD_CONTENT
-    const bool as_told = false;
-#else
-    const bool as_told = j->w.c == least_c;                                      // it says what was told last, only with an older number: that is as true
-#endif
 #ifndef WITHOUT_LEAST
-    if (clean < 3 && j->w.gen < least && !as_told) j->known = 0;                 // something older than what has been told already: the later one is only not to be seen just now. All three together: somebody has put back an older copy
-#else
-    (void)as_told;
+    if (clean < 3 && j->w.gen < least && !remembered(j)) j->known = 0;           // something older than what has been told already: the later one is only not to be seen just now. All three together: somebody has put back an older copy
 #endif
 }
 static judge_t judge(void)
@@ -156,6 +159,9 @@ static uint32_t next_gen(const judge_t *j)
     uint32_t top = 0, more = 0;
     for (int p = 0; p < 3; p++) { if (j->v[p].top > top) top = j->v[p].top; more += j->v[p].silent || !j->v[p].good ? PG + 1 : (uint32_t)j->v[p].bad; }
     top += 16 * more;                                    // what may be hidden there, from before the frame had its power
+#ifndef WITHOUT_ABOVE_LEAST
+    if (top < least) top = least;                        // (something older that says the same as what was told last can be in force)
+#endif
     return 1 + (top > tried ? top : tried);              // ... and since then
 }
 static ent_t next_of(const judge_t *j)                  // the content in force once more
@@ -199,17 +205,13 @@ static judge_t commit(judge_t j, ent_t e, int need, int fresh, int give, bool al
     }
     return judge();
 }
-// The memory vouches for it, whatever the pages say: nothing later has ever been told. So it may be written down, on one place alone if there is no other way: its number will be above everything that has been tried, and
-// what comes to light one day is older than that. This comes before any erase: what only the memory knows has to stand on the pages first
-static bool remembered(const judge_t *j)
-{
-#if !defined WITHOUT_WRITTEN_DOWN && !defined WITHOUT_LAST
-    return least && j->w.gen >= least;
+// What the memory vouches for may be written down, on one place alone if there is no other way: its number will be above everything that has been tried, and what comes to light one day is older than that. This comes before any
+// erase: what only the memory knows has to stand on the pages first
+#if defined WITHOUT_WRITTEN_DOWN || defined WITHOUT_LAST
+#define WRITTEN_DOWN(j) false
 #else
-    (void)j;
-    return false;
+#define WRITTEN_DOWN(j) remembered(j)
 #endif
-}
 static bool barred(const judge_t *j)                    // something later with another content has been prepared somewhere
 {
     for (int p = 0; p < 3; p++) for (int i = 0; i < j->v[p].nlater; i++) if (j->v[p].later[i].gen > j->w.gen && j->v[p].later[i].c != j->w.c) return true;
@@ -222,9 +224,9 @@ static bool may_alone(const judge_t *j, int U, bool unneeded)
     const int O = j->w.sole - 1;
     if (O == U) return true;                             // it counts alone already: that changes nothing
 #ifndef WITHOUT_PROVEN
-    if (remembered(j) && (shows(j, U) || reads(U))) return true;      // on a place that shows w, or that gives back its text: one that only looks blank may still have it
+    if (WRITTEN_DOWN(j) && (shows(j, U) || reads(U))) return true;      // on a place that shows w, or that gives back its text: one that only looks blank may still have it
 #else
-    if (remembered(j)) return true;
+    if (WRITTEN_DOWN(j)) return true;
 #endif
     if (barred(j)) return false;
     if (j->known == 2) return true;
@@ -400,7 +402,7 @@ static judge_t settle(judge_t j, bool start)
     for (int U = 0; U < 3 && j.known == 1; U++) if (!j.v[U].silent && !dull[U] && j.v[U].free && (whole(&j, U) || j.v[U].free == PG)) {        // no second one takes it
         int G = -1;
         for (int p = 0; p < 3; p++) if (p != U && shows(&j, p)) G = p;
-        if (G >= 0 || remembered(&j)) j = alone_on(j, U, j.v[U].free == PG ? U : -1, G, false);
+        if (G >= 0 || WRITTEN_DOWN(&j)) j = alone_on(j, U, j.v[U].free == PG ? U : -1, G, false);
     }
     if (j.known != 1 || next_gen(&j) != before) return j;
     int V = -1;                                                  // no room, or no second place: one that is not needed is erased. But one that shows nothing good, and that nobody has given up, may only read badly: hands off then
@@ -429,7 +431,7 @@ static judge_t settle(judge_t j, bool start)
     return j;
 }
 // Only O counts. Nothing else can be saved as long as that is so, and it is worth more tries than otherwise
-static judge_t find_second(judge_t j, int O)
+static judge_t find_second(judge_t j, int O, bool start)
 {
     const uint32_t before = next_gen(&j), was = j.w.gen;
     const int a = (O + 1) % 3, b = (O + 2) % 3;
@@ -445,6 +447,13 @@ static judge_t find_second(judge_t j, int O)
     int V = j.w.given[a] > j.w.given[b] ? a : b;               // the one that was given up last comes first: with it this began
     for (int k = 0; k < 2; k++, V = a + b - V) {
         if (j.v[V].silent || dull[V]) continue;
+#ifndef WITHOUT_HANDS_OFF
+        // Nobody has given it up, and it shows nothing good: perhaps it only cannot be read just now. (If all of it is zeros, the last page as well, no answer ever comes. Then it is enough that it has been like that for some starts,
+        // or no second place would ever be taken in)
+        if (!open_(&j, V) && !j.v[V].good && !answers(V, start, STARTS_BAD) && !(j.v[V].spoilt && seen_bad[V] >= STARTS_BAD)) continue;
+#else
+        (void)start;
+#endif
         const bool known = announced(&j, V);
         if (!known && j.v[O].free >= 2 && !spent(&j, V)) {
             j = alone_on(j, O, -1, V, false);
@@ -474,7 +483,7 @@ static judge_t put_once(bool start, judge_t j)
     // "Only I count" proves itself. Where that is the last word of a place, and another entry is in force (a later one, or one with the same number), it is written over before anything else is saved
     for (int p = 0; p < 3; p++) if (j.v[p].word && j.v[p].w.sole == p + 1 && !shows(&j, p) && !dull[p]) { if (!zeros(p)) dull[p] = true; return judge(); }
 #endif
-    if (j.w.sole) return find_second(j, j.w.sole - 1);
+    if (j.w.sole) return find_second(j, j.w.sole - 1, start);
     int fullest = -1, odd = -1, begun = -1, n = 0;
     for (int p = 0; p < 3; p++) {
         if (!is_clean(&j, p)) { odd = p; continue; }
