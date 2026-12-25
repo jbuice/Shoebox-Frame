@@ -132,7 +132,8 @@ static void side_by_side(void)
     int kept0[15];
     long erases0[3], in_row0[3], idle0[3];
     const uint64_t rs0 = rs;
-    const uint32_t least0 = least, tried0 = tried;
+    const uint16_t least_c0 = least_c;
+    const uint32_t least0 = least, tried0 = tried, sealing0 = sealing;
     void (*const tick0)(void) = tick;
     memcpy(F0, F, sizeof F); memcpy(T0, T, sizeof T); memcpy(erases0, erases, sizeof erases0); memcpy(in_row0, in_row, sizeof in_row0); memcpy(idle0, idle, sizeof idle0);
     for (int p = 0; p < 3; p++) { kept0[p] = seen_bad[p]; kept0[3 + p] = tired[p]; kept0[6 + p] = rest[p]; kept0[9 + p] = pause_[p]; kept0[12 + p] = (int)last[p]; }
@@ -186,7 +187,7 @@ static void side_by_side(void)
         if (F[p][0].kind == BLANK || (open_end && T[p].wr == FAILS)) { T[p].wr = WORKS; if (last[p] == CLEAR) { memset(fog[p], 0, sizeof fog[p]); text_into(p); } }
     }
     for (int p = 0; p < 3; p++) erases[p] = wear[p] = 0;
-    three_kept_t kept = { .least = least, .from = crc32_update(0, (uint8_t[8]){ 0 }, 8), .tried = tried };            // (all that is drawn here has the same mark, and the model knows none)
+    three_kept_t kept = { .least = least, .from = crc32_update(0, (uint8_t[8]){ 0 }, 8), .sum = crc32_update(0, (uint8_t[THREE_LEN]){ (uint8_t)least_c, (uint8_t)(least_c >> 8) }, THREE_LEN), .sealing = sealing, .tried = tried };            // (all that is drawn here has the same mark, and the model knows none)
     for (int p = 0; p < 3; p++) { kept.seen_bad[p] = (uint8_t)seen_bad[p]; kept.tired[p] = (uint8_t)tired[p]; kept.rest[p] = (uint16_t)rest[p]; kept.pause[p] = (uint16_t)pause_[p]; }
     three_t t = { .f = { rd, wr, er }, .kept = &kept };
     tick = NULL;
@@ -224,7 +225,7 @@ static void side_by_side(void)
     }
     memcpy(F, F0, sizeof F); memcpy(T, T0, sizeof T); memcpy(erases, erases0, sizeof erases0); memcpy(in_row, in_row0, sizeof in_row0); memcpy(idle, idle0, sizeof idle0);
     for (int p = 0; p < 3; p++) { seen_bad[p] = kept0[p]; tired[p] = kept0[3 + p]; rest[p] = kept0[6 + p]; pause_[p] = kept0[9 + p]; last[p] = kept0[12 + p]; }
-    rs = rs0; least = least0; tried = tried0; tick = tick0;
+    rs = rs0; least = least0; least_c = least_c0; tried = tried0; sealing = sealing0; tick = tick0;
 }
 static void one_life(uint64_t seed)
 {

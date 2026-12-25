@@ -38,7 +38,7 @@ static RTC_DATA_ATTR uint32_t s_from;                   // see settings_list_fro
 
 // What was told last, how often a place has looked damaged, and when one that did not work is tried again, see three_kept_t. No crash and no restart begins that anew, only a power failure.
 // It is written down before anything in the flash is changed, and before anything is said
-#define KEPT 0x34545033
+#define KEPT 0x36545033
 static three_kept_t s_kept;
 static RTC_NOINIT_ATTR struct { uint32_t magic; three_kept_t three; uint32_t check; } K;
 static void keep(void) { K.three = s_kept; KEPT_SEAL(K, KEPT); }
