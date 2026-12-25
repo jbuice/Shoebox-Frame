@@ -8,7 +8,7 @@ docs/PROGRESS.md
 docs/REPORT.md
 docs/FIX*_REPORT.md
 docs/evidence/*.txt
-docs/evidence/fix[1-3]/**
+docs/evidence/fix[1-4]/**
 # of the last round only the logs of the version that counts are public, not its failed runs and rehearsals
-docs/evidence/fix4/*/**
+docs/evidence/fix5/*/**
 tools/not_public.txt

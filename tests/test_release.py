@@ -25,9 +25,9 @@ def project():
     sh(["git", "clone", "-q", "--shared", "--no-checkout", ROOT, d], T); git(d, "checkout", "-q", "--detach", git(ROOT, "rev-parse", "HEAD"))
     for f in ("tools/public_copy.sh", "tools/release.sh", "tools/privacy_check.py", "tools/evidence.py", "tools/not_public.txt", "docs/RELEASE.md", "README.md", ".gitignore"):
         if os.path.exists("%s/%s" % (ROOT, f)): shutil.copy("%s/%s" % (ROOT, f), "%s/%s" % (d, f))
-    os.makedirs(d + "/docs/evidence/fix4", exist_ok=True)
+    os.makedirs(d + "/docs/evidence/fix5", exist_ok=True)
     for f in ("MANIFEST.md", "MANIFEST.json"):
-        if not os.path.exists("%s/docs/evidence/fix4/%s" % (d, f)): put(d, "docs/evidence/fix4/" + f, "{}\n")
+        if not os.path.exists("%s/docs/evidence/fix5/%s" % (d, f)): put(d, "docs/evidence/fix5/" + f, "{}\n")
     put(d, "test-frame.local", "mac = %s\ncopy = none\n" % MAC, commit=False)
     if git(d, "tag", "-l", "v" + text(d, "fw/version.txt").strip()): git(d, "tag", "-d", "v" + text(d, "fw/version.txt").strip())       # after the release this test has to go on working
     git(d, "remote", "remove", "origin"); git(d, "add", "-A"); git(d, "commit", "-q", "--allow-empty", "-m", "as it is now")
@@ -64,11 +64,11 @@ try:
     print("a copy: %d of %d files, one commit by nobody, no remote; the project is as it was, and nothing was sent" % (len(files), len(git(P, "ls-files").split("\n"))))
 
     X = T + "/none"; go = ["tools/public_copy.sh", X]
-    log = "docs/evidence/fix4/a.txt"; d = project(); put(d, log, "opened %s\n" % MAC); refuses(d, go, log + ":1: the address of a device", X)
+    log = "docs/evidence/fix5/a.txt"; d = project(); put(d, log, "opened %s\n" % MAC); refuses(d, go, log + ":1: the address of a device", X)
     d = project(); put(d, log, "half of it: %s\n" % MAC[9:]); refuses(d, go, log + ":1: the second half of the test frame's address", X)
     os.unlink(d + "/test-frame.local"); refuses(d, go, "no test-frame.local", X); refuses(d, ["tools/release.sh"], "", d + "/dist")
     d = project(); os.unlink(d + "/test-frame.local"); sh(["tools/public_copy.sh", "--no-test-frame", X], d, SPY); sent_nothing(); shutil.rmtree(X)
-    for f in (NOTE, "docs/" + NOTE, "docs/evidence/fix5/a.txt", "tests/results.txt", "fw/main/notes.md"):
+    for f in (NOTE, "docs/" + NOTE, "docs/evidence/fix6/a.txt", "tests/results.txt", "fw/main/notes.md"):
         d = project(); os.makedirs(os.path.dirname("%s/%s" % (d, f)), exist_ok=True); put(d, f, "nothing\n"); refuses(d, go, "In neither list: %s. In both: none" % f, X)
     d = project(); put(d, "docs/" + NOTE, "nothing\n"); put(d, "tools/not_public.txt", "".join(p + "\n" for p in ["docs/" + NOTE, "README.md", "tools/not_public.txt"] + private)); refuses(d, go, "In neither list: none. In both: README.md", X)
     put(d, "tools/not_public.txt", text(d, "tools/not_public.txt").replace("README.md\n", "", 1)); sh(go, d, SPY); assert not os.path.exists(X + "/docs/" + NOTE) and not os.path.exists(X + "/tools/not_public.txt"); sent_nothing(); shutil.rmtree(X)
@@ -90,7 +90,7 @@ try:
     d = project(); put(d, "docs/" + NOTE, "nothing\n"); before = state(d)          # typed or pasted to the end, although the copy was refused
     out = publish(d, version, stop=""); assert "In neither list" in out and git(hub, "for-each-ref") == "" and state(d) == before and git(d, "remote") == "", out
     publish(P, version, True); assert git(hub, "log", "--format=%s %an", "main") == "Shoebox %s Shoebox" % version and git(hub, "tag") == "v" + version
-    new = "docs/evidence/fix4/new.txt"; d = project(); put(d, "fw/version.txt", "9.8.7\n"); put(d, new, "new\n"); publish(d, "9.8.7")
+    new = "docs/evidence/fix5/new.txt"; d = project(); put(d, "fw/version.txt", "9.8.7\n"); put(d, new, "new\n"); publish(d, "9.8.7")
     assert git(hub, "log", "--format=%s", "main") == "Shoebox 9.8.7\nShoebox " + version and git(hub, "tag") == "v%s\nv9.8.7" % version and git(hub, "show", "main:" + new) == "new", git(hub, "log", "--stat", "main")
     now = sorted(git(hub, "diff", "--name-only", "main~1", "main").split("\n")); assert now == [new, "fw/version.txt"], "the second commit holds what has changed, and nothing else: %s" % now
     publish(d, "9.8.7", commands=re.search(r"`(git [^`]*push origin [^`]*refs/heads/release)`", doc)[1]); assert git(hub, "rev-parse", "release") == git(hub, "rev-parse", "main")

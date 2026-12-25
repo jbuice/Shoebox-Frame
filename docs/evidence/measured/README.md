@@ -2,7 +2,7 @@
 
 `docs/DESIGN.md` depends on a few properties of the chip and of the panel that no data sheet says clearly enough. So they were measured on the test frame, once, with programs that write nothing to its flash.
 They are not to be repeated there: that frame gets one short check for each version and nothing else (`docs/DEVELOPER.md`, "The test frame").
-They are no tests of a version: those are in `../fix4`, and `tools/evidence.py check` compares them with the program and the pages. The remarks at the beginning of each log were written by hand; the output below them is the original one.
+They are no tests of a version: those are in `../fix5`, and `tools/evidence.py check` compares them with the program and the pages. The remarks at the beginning of each log were written by hand; the output below them is the original one.
 
 | Log | Question | Program | What depends on it |
 |---|---|---|---|
