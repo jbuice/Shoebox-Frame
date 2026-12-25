@@ -4,10 +4,10 @@ import { check, log } from './common.mjs';
 import { A, B, frameOf, resets, run } from './frames.mjs';
 import { SimFrame, ourImage, plugIn } from '../helpers/frame.mjs';
 import { stockImage } from '../helpers/sim.mjs';
-const INFO = 1, LOADER = 0x61, BRINGS = '1.4.1', FAST = { brings: BRINGS, fast: 8 }, old = !!process.env.PAGE;      // $PAGE: a page that was reviewed before. It does not know frames of 1.4
+const INFO = 1, LOADER = 0x61, BRINGS = '1.5.1', FAST = { brings: BRINGS, fast: 8 }, old = !!process.env.PAGE;      // $PAGE: a page that was reviewed before. It does not know frames of 1.4
 const until = async (f, ms = 20000) => { for (const end = Date.now() + ms; !await f() && Date.now() < end;) await new Promise(r => setTimeout(r, 50)); return f(); };
 /** A frame with Shoebox of this version in both halves, and so many photos. */
-const shoebox = (mac = A, fw = '1.4.0', photos = 3, more) => { const f = new SimFrame(mac, ourImage(mac, { fw, both: true, ...more })); for (let i = 1; i <= photos; i++) f.app.addPhoto(i); return f; };
+const shoebox = (mac = A, fw = '1.5.0', photos = 3, more) => { const f = new SimFrame(mac, ourImage(mac, { fw, both: true, ...more })); for (let i = 1; i <= photos; i++) f.app.addPhoto(i); return f; };
 /** Somebody presses the button of the frame: the next photo, unless it is held, or has said that it begins nothing now. It takes so long. (A real drawing takes 20 s. With an older page it must not be over before that page pulls the line, also on a busy computer.) */
 const press = (app, ms = old ? 8000 : 1500) => { if (Date.now() < Math.max(app.held, app.calm) || app.info.busy) return; app.holds = true; app.draw(2); setTimeout(() => app.finish(), ms); };
 /** Until the page has just asked the frame how it is, as it does every few seconds. Then the next question is the one that comes with the click, also on a busy computer. */
@@ -16,7 +16,7 @@ const polled = async app => { const n = () => app.log.filter(x => x === INFO).le
 const go = async t => { await t.tab('software'); if (await t.page.locator('#sw-check').count()) await t.page.click('#sw-check'); else await t.page.click('#sw-update', { timeout: 5000 }); };
 /** The job has ended, and something is said about it; or the frame was reset. */
 const ended = (t, l, n = l.length) => until(async () => l.length > n || (!await t.page.isVisible('#sw-progress') && await t.notice()), 60000);
-const FRAMES = old ? ['1.3.0'] : ['1.3.0', '1.4.0'];
+const FRAMES = old ? ['1.3.0'] : ['1.3.0', '1.4.0', '1.5.0'];
 /** The frames of which the page has noted that an update has left them in their loader: only those may be told to start. */
 const noted = t => t.page.evaluate(() => localStorage.getItem('picpak.loader') || '');
 
@@ -63,17 +63,17 @@ const TESTS = {
   },
   async 'an update writes the other half and its start record, and nothing else'(on) {
     for (const fw of FRAMES) {
-      const f = shoebox(A, fw), t = await on([f], FAST), l = resets(f), was = Buffer.from(f.flash.b), from = f.running.slot, there = f.app.photos.map(p => p.id).join(); await t.connect(); f.app.info.name = 'Anna'; f.app.saved(); await t.tab('software'); check(/has Shoebox 1\.\d\.0\. This page brings version 1\.4\.1\./.test(await t.text('#sw-state')), await t.text('#sw-state'));
+      const f = shoebox(A, fw), t = await on([f], FAST), l = resets(f), was = Buffer.from(f.flash.b), from = f.running.slot, there = f.app.photos.map(p => p.id).join(); await t.connect(); f.app.info.name = 'Anna'; f.app.saved(); await t.tab('software'); check(/has Shoebox 1\.\d\.0\. This page brings version 1\.5\.1\./.test(await t.text('#sw-state')), await t.text('#sw-state'));
       await go(t); const n = await t.message(/Updated/, 30000), half = 0x50000 + (1 - from) * 0x180000; check(n === 'Updated. The frame lists 3 photos, as before.' && !await t.isBad(), n); check(f.running.version === BRINGS && f.running.slot === 1 - from && f.app.photos.map(p => p.id).join() === there && f.app.info.name === 'Anna', 'the new version runs, with the photos and the name that it had');
       check(f.written.every(([o, n]) => (o >= half && o + n <= half + 0x180000) || (o >= 0x49000 && o + n <= 0x4B000)), 'written: ' + f.written.map(([o, n]) => `${o.toString(16)}+${n.toString(16)}`).join(' ')); check(f.flash.b.subarray(0, 0x9000).equals(was.subarray(0, 0x9000)), 'loader and partition table are as before'); check(l.length === 2 && l[1].loader, 'it was reset twice: into its loader, and out of it');
       await t.wait(() => /nothing to update/.test(document.querySelector('#sw-state').textContent), null, 9000); check(!await t.page.isVisible('#sw-ours'), await t.text('#sw-state')); await t.browser.close();
     }
   },
   async 'which frame can be updated from here'(on) {
-    const LATER = { settings_places: 3, again_s: -1 }, LIST = [      // what it says about itself (LATER: what every version from 1.5 on has to say, too), what the page says, and is "Update now" offered?
-      [{}, /1\.4\.0\. This page brings version 1\.4\.1\.$/, true], [{ other: 'none' }, /This page brings/, true], [{ other: 'unknown' }, /This page brings/, true], [{ fw: '1.4.1' }, /This page brings/, true], [{ fw: '1.4.2' }, /newer than this page/], [{ fw: '1.10.0', ...LATER }, /newer than this page/], [{ fw: '2.0.0', ...LATER }, /newer than this page/],
+    const LIST = [      // what it says about itself, what the page says, and is "Update now" offered?
+      [{}, /1\.5\.0\. This page brings version 1\.5\.1\.$/, true], [{ fw: '1.4.0', settings_places: undefined, again_s: undefined }, /1\.4\.0\. This page brings version 1\.5\.1\.$/, true], [{ other: 'none' }, /This page brings/, true], [{ other: 'unknown' }, /This page brings/, true], [{ fw: '1.5.1' }, /This page brings/, true], [{ fw: '1.5.2' }, /newer than this page/], [{ fw: '1.10.0' }, /newer than this page/], [{ fw: '2.0.0' }, /newer than this page/],
       [{ other: 'original' }, /original software is still on this frame.*open install\.html/], [{ update: 'trial' }, /not finished checking/], [{ safe_mode: true }, /safe mode/], [{ settings_ok: false }, /first it has to be able to read/], [{ store: 'error' }, /first it has to be able to read/], [{ store: 'new' }, /first it has to be able to read/]];
-    const f = frameOf(A), t = await on([f], { brings: BRINGS, fast: 4 }), healthy = { settings_places: undefined, again_s: undefined, ...f.app.info };
+    const f = frameOf(A), t = await on([f], { brings: BRINGS, fast: 4 }), healthy = { ...f.app.info };
     for (const [says, tells, yes] of LIST) {
       Object.assign(f.app.info, healthy, says); await t.page.click('#connect'); await t.choose(); await t.wait(() => !/Not connected|Connecting/.test(document.querySelector('#status-text').textContent), null, 30000); await t.tab('software'); const n = await t.text('#sw-state'), offered = await t.page.isVisible('#sw-update');
       check(tells.test(n) && offered === !!yes, `${JSON.stringify(says)}: ${n} ${offered ? '["Update now"]' : '[nothing is offered]'}`); if (/install\.html/.test(n)) check(await t.page.getAttribute('#sw-state a', 'href') === 'install.html', 'with the way there'); await t.ctl.unplug(0); await t.wait(() => document.querySelector('#status-text').textContent === 'Not connected'); check(!await t.page.isVisible('#sw-update'), 'without a frame: ' + await t.text('#sw-state')); await t.ctl.plug(0); await t.page.reload(); await t.page.waitForSelector('body[data-ready]');
@@ -93,7 +93,7 @@ const TESTS = {
     const g = shoebox(A, '1.5.0'); t = await on([g], { brings: '1.5.1', fast: 8 }); await t.connect(); await t.tab('software'); check(!/three places/.test(await t.text('#sw-state')), 'all three are in order: not a word'); await go(t); check(/^Updated\. The frame lists 3 photos, as before\.$/.test(await t.message(/Updated/, 60000)), await t.notice());
   },
   async 'R8 an update that does not work'(on) {
-    const f = shoebox(), t = await on([f], { brings: '1.4.1-dead', fast: 8 }); await t.connect(); await go(t); let n = await t.message(/went back/, 60000); check(/^The new version did not work on the frame .*02:00:00:00:00:01.* went back to the one it had before\. Was it unplugged too early\? Then try the update once more\. If it goes back again, leave it with the version that it has\. A new version only stays if it can use all three places where the frame keeps its settings: perhaps one of them is out of order\. The frame lists 3 photos, as before\.$/.test(n) && await t.isBad() && f.running.version === '1.4.0', 'it crashes: ' + n);
+    const f = shoebox(), t = await on([f], { brings: '1.5.1-dead', fast: 8 }); await t.connect(); await go(t); let n = await t.message(/went back/, 60000); check(/^The new version did not work on the frame .*02:00:00:00:00:01.* went back to the one it had before\. Was it unplugged too early\? Then try the update once more\. If it goes back again, leave it with the version that it has\. A new version only stays if it can use all three places where the frame keeps its settings: perhaps one of them is out of order\. The frame lists 3 photos, as before\.$/.test(n) && await t.isBad() && f.running.version === '1.5.0', 'it crashes: ' + n);
     await t.close(); await t.wait(() => !document.querySelector('#sw-ours').hidden); f.after = app => { app.info.build = '0123456ab'; }; await go(t); n = await t.message(/went back/, 60000); check(/did not work/.test(n) && !/Updated/.test(n), 'the frame says that another build runs: ' + n); f.after = null;
     for (const [what, says, tells] of [['safe mode', { safe_mode: true }, /does not work properly.*started in safe mode/], ['its check does not end', { update: 'trial' }, /Leave it plugged in.*not certain.*not finished checking/]]) {
       const f = shoebox(), t = await on([f], FAST); await t.connect(); f.says = says; await go(t); n = await t.message(tells, 60000); check(tells.test(n) && await t.isBad() && !/Updated/.test(n), `${what}: ${n}`); await t.page.waitForTimeout(1500); check(!/Updated/.test(await t.notice()), 'and it stays so'); await t.browser.close();
@@ -124,7 +124,7 @@ const TESTS = {
   },
   async 'S9 two frames are updated, and how the first one ended is told when it is back'(on) {
     for (const both of [false, true]) {
-      const a = shoebox(A, '1.4.0', 10), b = shoebox(B), t = await on([a, b], { ...FAST, present: [0] }); await t.connect(0); a.after = app => { app.photos.length = 3; a.after = null; setTimeout(() => t.ctl.unplug(0), 20); }; await go(t); await t.message(/not been seen again/, 60000); await t.close();
+      const a = shoebox(A, '1.5.0', 10), b = shoebox(B), t = await on([a, b], { ...FAST, present: [0] }); await t.connect(0); a.after = app => { app.photos.length = 3; a.after = null; setTimeout(() => t.ctl.unplug(0), 20); }; await go(t); await t.message(/not been seen again/, 60000); await t.close();
       await t.ctl.plug(1); await t.connect(1); if (both) { await go(t); check(/^Updated\./.test(await t.message(/Updated/, 60000)), 'the second one: ' + await t.notice()); } await t.ctl.unplug(1); await t.wait(() => document.querySelector('#status-text').textContent === 'Not connected'); await t.close();
       await t.ctl.plug(0); await t.connected(20000); const n = await t.message(/frame lists/); check(/lists 3 photos, but it was 10 before/.test(n) && await t.isBad(), `the cable came out when the first one started. Meanwhile another one with 3 photos was ${both ? 'updated' : 'connected'}: ${n || 'nothing is said'}`); await t.browser.close();
     }
@@ -135,7 +135,7 @@ const TESTS = {
       const f = shoebox(), { flash } = f, t = await on([f], { ...FAST, granted: [0] }), l = resets(f); await t.connect(); let at = ''; flash.alarm = flash.steps.length + n + 1;
       flash.ring = () => { const [what, where] = flash.steps.at(-1); at = `${what} at ${where.toString(16)}`; if (power) { flash.left = 0; f.loader = false; f.app.lose = () => true; } t.ctl.unplug(0); };      // on its battery it stays in its loader. Without any power that step is not finished, and it starts when it is plugged in
       await go(t); let m = await t.message(/not certain/, 60000); const waits = f.loader; check(/^The update was not finished, and the frame .* has not been seen again yet, so it is not certain/.test(m) && /plug it in again,? and click "Connect frame"|Unplug it, plug it in again/i.test(m) && await t.isBad() && waits === !power, `step ${n} (${at}), ${power ? 'no power' : 'cable'}: ${m}`);
-      flash.left = Infinity; flash.alarm = 0; if (power) f.boot(); await t.ctl.plug(0); await t.connected(20000); m = await t.message(/finished\. The frame|Updated/); const now = f.running.version; check(now === BRINGS ? /^Updated\. The frame lists 3 photos, as before\.$/.test(m) : now === '1.4.0' && /^The update was not finished\. The frame .* has the version it had before\. The frame lists 3 photos, as before\.$/.test(m) && await t.isBad(), `${waits ? 'it waited, and was told to start' : 'it has started'}, and has ${now}: ${m}`);
+      flash.left = Infinity; flash.alarm = 0; if (power) f.boot(); await t.ctl.plug(0); await t.connected(20000); m = await t.message(/finished\. The frame|Updated/); const now = f.running.version; check(now === BRINGS ? /^Updated\. The frame lists 3 photos, as before\.$/.test(m) : now === '1.5.0' && /^The update was not finished\. The frame .* has the version it had before\. The frame lists 3 photos, as before\.$/.test(m) && await t.isBad(), `${waits ? 'it waited, and was told to start' : 'it has started'}, and has ${now}: ${m}`);
       check(!await noted(t), 'it is not noted as waiting any more'); if (now !== BRINGS) { await t.close(); await t.wait(() => !document.querySelector('#sw-ours').hidden); await go(t); m = await t.message(/Updated/, 30000); check(/^Updated\. The frame lists 3 photos, as before\.$/.test(m) && f.running.version === BRINGS, 'and the second time: ' + m); } check(!l.some(r => r.busy), 'never reset while it drew'); await t.browser.close();
     }
   },
@@ -149,9 +149,9 @@ const TESTS = {
     }
   },
   async 'F2 the cable comes out before a watchdog runs in the loader: what helps is said, and it is so'(on) {
-    // 1.4 has one of its own that runs already. Older versions have none, and then nothing but this page ends that stay
+    // From 1.4 on they have one of their own that runs already. Older versions have none, and then nothing but this page ends that stay
     const tells = /may still be waiting for the computer, and then its button does nothing\. Plug it in again, and click "Connect frame": this page looks for it, and lets it start again\.$/;
-    for (const [fw, seconds] of [['1.4.0', 720], ['1.3.0', 0]]) for (const closed of [false, true]) {
+    for (const [fw, seconds] of [['1.5.0', 720], ['1.4.0', 720], ['1.3.0', 0]]) for (const closed of [false, true]) {
       const f = shoebox(A, fw), t = await on([f], FAST), { command } = f, { page } = t; await t.connect(); let gone; f.command = p => { if (gone) return []; gone = closed ? page.reload() : t.ctl.unplug(0); return []; };
       await go(t); if (!closed) { const n = await t.message(/Nothing was changed/, 60000); check(/^The frame was unplugged\. Plug it in again, then try again\. Nothing was changed\. /.test(n) && tells.test(n) && await t.isBad(), `${fw}: ${n}`); } await until(() => !!gone); await gone; await page.waitForSelector('body[data-ready]'); check(f.loader && f.dog.seconds === seconds && (await noted(t)).includes(A), `${fw}, ${closed ? 'the page is closed' : 'the cable comes out'}: it waits, ${seconds ? 'and its own watchdog runs' : 'and nothing ends that by itself'}. The page has noted which one it is`);
       f.command = command; if (!closed) { await page.reload(); await page.waitForSelector('body[data-ready]'); } await t.connect(); check(!f.loader && f.running.version === fw && !f.touched && !await noted(t), 'plugged in again and connected, also with a new page: it is told to start'); await t.browser.close();
@@ -168,7 +168,7 @@ const TESTS = {
       // The last answer: the one right after it was told to hold still; an older one is only asked, and has to say twice that nothing is going on
       // (Only once, or at each of them, until the page gives up. On a busy computer it may ask more often than that: an answer that takes long is an old one)
       const f = shoebox(A, fw), { app } = f, t = await on([f], FAST), l = resets(f); await t.connect(); await t.quiet(300); await t.tab('software'); let slept = 0, before = 0;
-      app.slow = q => { const last = q.type === INFO && before === (fw === '1.4.0' ? LOADER : INFO); before = last ? 0 : q.type; if (!last || (times === 1 && slept)) return 0; slept++; t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 45000; }); return 50; };
+      app.slow = q => { const last = q.type === INFO && before === (fw > '1.4' ? LOADER : INFO); before = last ? 0 : q.type; if (!last || (times === 1 && slept)) return 0; slept++; t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 45000; }); return 50; };
       await go(t); const n = await t.message(times === 1 ? /Updated/ : /Nothing was changed/, 60000); check(slept >= times && !l.some(r => r.busy) && (times === 1 ? /^Updated\./.test(n) && l.length === 2 : BUSY.test(n) && !l.length), `${fw}, ${times === 1 ? 'once' : 'each time'}: ${l.length ? `reset ${l.length} times, into its loader and out of it` : 'it is not reset'}: ${n}`); await t.browser.close();
     }
   },

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """tools/evidence.py in a small project of its own: a log says how the test ended, whatever has ended it, and nothing that is missing, changed, failed or out of date gets through.
-And a test program that is asked for a test it does not have says so, also beside one that it has: a name with a mistake in it must never look like a test that has passed."""
+And a test program that is asked for a test it does not have says so, also beside one that it has: a name with a mistake in it must never look like a test that has passed.
+Nor must a test that nobody runs: tests/all.sh has to start every one that is in the project, by itself or through another script."""
 import json, os, re, shutil, signal, subprocess, sys, tempfile, time
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools")
-P = tempfile.mkdtemp(prefix="picpak-evidence-"); E = P + "/docs/evidence/fix4"; ID = ["-c", "user.name=test", "-c", "user.email=test@localhost"]
+P = tempfile.mkdtemp(prefix="picpak-evidence-"); E = P + "/docs/evidence/fix5"; ID = ["-c", "user.name=test", "-c", "user.email=test@localhost"]
 
 def put(f, s): os.makedirs(os.path.dirname("%s/%s" % (P, f)), exist_ok=True); open("%s/%s" % (P, f), "w").write(s)
 def git(*a): return subprocess.run(["git", "-C", P, *ID, *a], check=True, capture_output=True, text=True).stdout.strip()
@@ -35,7 +36,8 @@ try:
 
     # however it ends, the log says so, and the code of the command comes through
     for name, cmd, code, say in (("a", ["sh", "-c", "echo x; exit 7"], 7, "FAILED"), ("b", ["sh", "-c", "kill -SEGV $$"], 139, "FAILED, ended by signal SIGSEGV"), ("c", ["/no/such/program"], 127, "FAILED, could not be started"),
-                                 ("d", ["sh", "-c", "echo 'the whole firmware was NOT TESTED'; echo ALL PASSED"], 2, "FAILED, something was not tested"), ("e", ["sh", "-c", "echo NOT RUN; exit 1"], 1, "FAILED")):
+                                 ("d", ["sh", "-c", "echo 'the whole firmware was NOT TESTED'; echo ALL PASSED"], 2, "FAILED, something was not tested"), ("e", ["sh", "-c", "echo NOT RUN; exit 1"], 1, "FAILED"),
+                                 ("f", ["sh", "-c", "echo NOT RUN: there is no compiler; exit 2"], 2, "FAILED, something was not tested")):
         assert log("one.txt", *cmd) == code, name; assert "\nexit code: %d\nresult: %s" % (code, say) in text("one.txt"), text("one.txt"); says(name, "one.txt did not pass")
     t0 = time.time(); assert log("one.txt", "sh", "-c", "echo begin; sleep 60 & sleep 60", LIMIT="1") == 124 and time.time() - t0 < 20; assert "took too long" in text("one.txt") and "\nbegin\n" in text("one.txt"); says("a test that hangs", "took too long")
     t0 = time.time(); assert log("one.txt", "sh", "-c", "echo done; sleep 60 &") == 0 and time.time() - t0 < 20, "something left behind does not hold it up"
@@ -53,6 +55,29 @@ try:
     both(); tool("list"); os.unlink(E + "/MANIFEST.json"); code, out = tool("check"); assert code == 1 and "MANIFEST.json is missing" in out, out
     print("a log that is missing, changed, cut off, empty or the log of something else is noticed, and a list that is missing")
 
+    # a step that needs somebody at the frame may be missing, but never without a word. If its log is there it counts like all others
+    put("tests/frame_back.sh", '[ "$1" = --list ] && echo device-two.txt && echo "device-three.txt*"\n'); git("commit", "-qam", "a step with a person"); both(); note = "device-three.txt was NOT RUN: it needs somebody at the frame (tests/frame_back.sh)"
+    for how in ("list", "check"): code, out = tool(how); assert code == 0 and note in out and "2 logs, all there" in out, out
+    assert note in open(E + "/MANIFEST.md").read(); log("device-three.txt", "echo", "hello", frame="real"); code, out = tool("list"); assert code == 0 and "NOT RUN" not in out and "3 logs" in out, out
+    log("device-three.txt", "false", frame="real"); says("the step with a person has failed", "device-three.txt did not pass"); os.unlink(E + "/device-three.txt")
+    log("reviewer-probes.txt", "echo", "27 of 31 were theirs"); assert tool("list")[0] == 0 and "- reviewer-probes.txt: 27 of 31 were theirs\n" in open(E + "/MANIFEST.md").read(); os.unlink(E + "/reviewer-probes.txt")
+    print("the step that needs a person: the list says when nobody was there; and what the reviewers' programs say at the end stands in the list")
+
+    # docs/REPORT.md: every number of its first table stands in a log that the row names, and nothing is left open
+    row = "## What was tested without a frame\n| What | How | Result | Evidence |\n|---|---|---|---|\n| **%s** | with 77 things | %s | %s |\n\n## Else\n| 555 | 556 | 557 | `two.txt` |\n"
+    log("one.txt", "echo", "hello 12,345 cuts, 7.5 s, 240 lives, lives 100 to 199")
+    for result, logs, say in (("12,345 cuts in 1.2.0, 7.5 s with `x 999`, one of 240, 9 tries", "`one.txt`", None), ("12,346 cuts", "`one.txt`", "says 12346, and none of the logs one.txt does: **"), ("2,345 cuts", "`one.txt`", "says 2345,"), ("7.55 s", "`one.txt`", "says 7.55,"), ("24 lives", "`one.txt`", "says 24,"),
+                              ("240 lives", "`o*.txt`, `three.txt`", "names three.txt, and there is no such log"), ("200 lives", "`one.txt` to `one.txt`", "says 200,"), ("{{240}} lives", "`one.txt`", "has an open place: {{240}}")):
+        put("docs/REPORT.md", row % ("parts", result, logs)); code, out = tool("list"); assert (code == 0 and "all there" in out) if say is None else (code == 1 and say in out), (result, out)
+    # ... and every time in its table of the battery was told by a story that the row names
+    row = "## Battery (amendment 2)\n| Awake because of | It ends after | By | Longest | 24 h | Shown by |\n|---|---|---|---|---|---|\n| press | 77 s | `X` | %s | %s | %s |\n\n## Else\n| a | b | c | 555 s | 556 s | `none` |\n"; put("tests/all.sh", "echo one.txt; echo firmware-parts.txt\n")
+    git("commit", "-qam", "the stories"); log("one.txt", "echo", "awake for 31.5 s"); log("firmware-parts.txt", "printf", "press\\n  awake for 19.3 s, 8643 s in a day\\nhang\\n  awake for 76.3 s, 20 s, 300 s\\nboard: all passed\\n")
+    for longest, day, by, say in (("19.3 s", "8,643 s (24 presses), under 9,000 s", "`press`", None), ("76.3 s", "20 to 300 s, 2 h", "`press`, `hang`", None), ("20 s", "19.3 s", "every one, `boot` in `one.txt`", None), ("31.5 s (`one.txt`)", "-", "`press`", None), ("76.3 s", "-", "`press`", "says 76.3 s, and none of these does"),
+                                  ("19 s", "-", "`press`", "says 19 s,"), ("-", "21 to 300 s", "`hang`", "says 21 s,"), ("-", "20 s", "`hangs`", "names the story hangs, and there is none"), ("1 s (`two.txt`)", "-", "`press`", "names two.txt, and there is no such log: press")):
+        put("docs/REPORT.md", row % (longest, day, by)); code, out = tool("list"); assert (code == 0 and "all there" in out) if say is None else (code == 1 and say in out), (longest, day, by, out)
+    os.unlink(E + "/firmware-parts.txt"); git("revert", "--no-edit", "HEAD"); os.unlink(P + "/docs/REPORT.md"); both(); assert tool("list")[0] == 0
+    print("a number in docs/REPORT.md that stands in no log, a time in its table of the battery that no story has told, a log or a story that is not there and an open place are noticed")
+
     both(); assert tool("list")[0] == 0
     for f, say in (("fw/prebuilt/a.bin", "another program"), ("web/picpak.html", "another page picpak.html"), ("web/install.html", "another page install.html")):
         s = open("%s/%s" % (P, f)).read(); put(f, "new"); says("a new " + f, "belongs to " + say); put(f, s)
@@ -64,9 +89,74 @@ finally: shutil.rmtree(P)
 
 BROWSER, NONE = "web/test/browser/", "no-such-test"
 programs = [["node", BROWSER + "board.mjs", "calm"], ["node", BROWSER + "update.mjs", "Q4"], ["node", BROWSER + "install.mjs", ""], ["bash", BROWSER + "run.sh", "offline"], ["bash", "fw/test/board/broken.sh", "no-watchdog"],
-            ["bash", "tests/reviewer_probes4.sh", "bits"], ["bash", "tests/on_old_code.sh", ""], [sys.executable, "tests/test_port.py", "lock"], [sys.executable, "tests/simulated.py", ""], [sys.executable, "tests/test_device.py", ""]]
+            ["bash", "tests/reviewer_probes4.sh", "bits"], ["bash", "tests/reviewer_probes5.sh", "saving"], ["bash", "tests/on_old_code.sh", ""], ["bash", "tests/whole_life.sh", "plain"], ["bash", "tests/lives.sh", ""], ["bash", "fw/test/run.sh", "store"], [sys.executable, "tests/test_port.py", "lock"], [sys.executable, "tests/simulated.py", ""], [sys.executable, "tests/test_device.py", ""]]
 for *cmd, there in programs:
     for names in [[NONE]] + [[there, NONE]] * bool(there):
         r = subprocess.run(cmd + names, cwd=TOOLS + "/..", capture_output=True, text=True, timeout=100); assert r.returncode, "%s %s: exit code 0\n%s" % (" ".join(cmd), names, (r.stdout + r.stderr)[-400:])
 print("%d test programs: each says so when it is asked for a test that it does not have" % len(programs))
+
+# What tests/all.sh runs in several parts: together they are all of these tests, each of them once. With a node that only writes down what it is asked for, and says which tests a file has
+D = tempfile.mkdtemp(prefix="picpak-parts-"); asked, node = D + "/asked", shutil.which("node"); os.makedirs(D + "/bin")
+with open(D + "/bin/node", "w") as h: h.write("""#!/bin/bash
+if [[ " $* " == *" --list "* ]]; then k=%s/$(tr / _ <<< "$1"); [ -s "$k" ] || "%s" "$@" > "$k"; exec cat "$k"; fi
+echo "$SHARD $*" >> "%s"
+""" % (D + "/list", node, asked))
+os.chmod(D + "/bin/node", 0o755); os.makedirs(D + "/list")
+def run_with(script, part):
+    open(asked, "w").close(); env = {**os.environ, "PATH": D + "/bin:" + os.environ["PATH"], "TMPDIR": D}; env.pop("PART", None)          # TMPDIR: the lock for the browsers is in there, too
+    subprocess.run(["bash", script], cwd=TOOLS + "/..", env={**env, **({"PART": part} if part else {})}, capture_output=True, timeout=100); return sorted(open(asked).read().replace(D, "").split("\n")[:-1])
+try:
+    loops = re.findall(r"(?m)^for i in ([^;]+); do \w+ \S+-\$i\"? +\S+ +env PART=\$i/(\d+) bash (\S+); done$", open(TOOLS + "/../tests/all.sh").read()); assert len(loops) == 2, loops
+    for i, n, script in loops:
+        n = int(n); k = subprocess.run(["bash", "-c", "echo " + i], capture_output=True, text=True).stdout.split(); assert k == [str(x + 1) for x in range(n)], (script, i, n)
+        every, parts = run_with(script, None), [run_with(script, "%s/%d" % (x, n)) for x in k]
+        assert len(every) > 20 and len(set(every)) == len(every) and sorted(sum(parts, [])) == every, "%s: its %d parts are not all of its tests: %s" % (script, n, set(every) ^ set(sum(parts, []))); sizes = list(map(len, parts)); assert max(sizes) - min(sizes) < 2, sizes
+        print("%s: %d tests in %d parts, each of them in one" % (script, len(every), n))
+finally: shutil.rmtree(D)
+
+# And no test is forgotten: tests/all.sh starts every one, or something that it starts does. What it starts is written down by a python3 that does nothing else. (It stands in the place of the one that runs tools/evidence.py)
+os.chdir(TOOLS + "/.."); D = tempfile.mkdtemp(prefix="picpak-started-"); os.makedirs(D + "/bin")
+with open(D + "/bin/python3", "w") as h: h.write("#!/bin/bash\n(IFS=$'\\t'; echo \"$*\") >> '%s/asked'\n" % D)
+os.chmod(D + "/bin/python3", 0o755)
+try:
+    r = subprocess.run(["bash", "tests/all.sh", D + "/logs"], env={**os.environ, "PATH": D + "/bin:" + os.environ["PATH"]}, capture_output=True, text=True, timeout=200); assert r.returncode == 0, r.stdout + r.stderr
+    asked = [l.split("\t")[4:] for l in open(D + "/asked").read().splitlines()]
+finally: shutil.rmtree(D)
+NOBODY = {"tests/all.sh": "", "tests/erases.py": "counts for docs/evidence/device-erases.md", "web/test/make_fixtures.py": "has made web/test/fixtures", "web/test/browser/shots.mjs": "makes pictures for the documents", "web/test/browser/install/shots.mjs": "the same",
+          "tests/measure/loader_watchdog.mjs": "ran once, on the real frame: docs/evidence/measured", "tests/measure/panel_in_loader.mjs": "the same", "tests/measure/sleep_watchdog.py": "the same", "tests/measure/sleep_watchdog/main/probe.c": "the same"}
+# What stands in these is not run by them, or only single parts of it, to see whether they notice a mistake or an old version
+NOT_ALL = ("tests/frame_back.sh", "tests/test_evidence.py", "tests/test_elsewhere.sh", "tests/test_docs.py", "tests/test_release.py", "tests/on_old_code.sh", "tests/reviewer_probes4.sh", "tests/reviewer_probes5.sh", "fw/test/mutants.sh", "fw/test/board/broken.sh")
+files = {os.path.join(d, f) for top in ("fw/test", "tests", "web/test") for d, _, fs in os.walk(top) for f in fs if re.search(r"\.(c|sh|py|mjs)$", f) and not re.search("stubs|node_modules|tests/old", d)}
+near = lambda f: [os.path.normpath(os.path.join(os.path.dirname(f), up)) for up in (".", "..", "../..")] + ["."]
+def code(f):
+    s = open(f, encoding="utf-8").read(); s = re.sub(r'"""[\s\S]*?"""', "", s) if f.endswith(".py") else s
+    return re.sub(r"(?m)(?<!\S)%s.*$" % ("//" if f.endswith((".c", ".mjs")) else "#"), "", s)
+def starts(f, files):
+    """what this file starts, includes or imports, by the names in it; not in a comment. A script may name a test in C without its ending, and many files with a pattern"""
+    s, by_name = code(f), lambda n: [x for x in files if os.path.basename(x) == n]
+    if f.endswith(".c"): return {os.path.normpath(os.path.join(os.path.dirname(f), x)) for x in re.findall(r'(?m)^#include "(.*\.c)"', s)} & files
+    found = {os.path.normpath(os.path.join(d, t.strip("/"))) for t in re.findall(r"[\w./-]+\.(?:c|sh|py|mjs)\b", s) for d in near(f)}; found |= {x[0] for t in found for x in [by_name(os.path.basename(t))] if len(x) == 1}
+    if f.endswith(".py"): found |= {"tests/%s.py" % m for l in re.findall(r"(?m)^\s*(?:import|from) ([\w, ]+)", s) for m in re.split(r"\W+", l)}
+    if f.endswith(".sh"):
+        found |= {x for x in files if x.endswith(".c") for n in [os.path.basename(x)[:-2]] if n.startswith("test_") and re.search(r"\b%s\b" % n, s)}
+        for t in " ".join(re.findall(r"\bfor \w+ in ([^;]*);", s)).split():
+            if re.search(r"[*{].*\.\w+$", t): every = re.compile(re.sub(r"\\\{(.*?)\\\}", lambda m: "(?:%s)" % m[1].replace(",", "|"), re.escape(t)).replace(r"\*", "[^/]*")); found |= {x for x in files for d in near(f) if every.fullmatch(os.path.relpath(x, d))}
+    return found & files
+def forgotten(files):
+    seen, todo = set(), [os.path.normpath(w.split("=")[-1]) for c in asked for w in c]
+    while todo:
+        f = todo.pop()
+        if f in files and f not in seen: seen.add(f); todo += starts(f, files) if f not in NOT_ALL else []
+    return files - seen - set(NOBODY), set(NOBODY) & seen, seen
+def parts(f): s = code(f); t = re.findall(r"PART\[\] = \{(.*?)\};", s, re.S); return re.findall(r'\{ "(\w+)",', t[0]) if t else re.findall(r'!strcmp\(argv\[1\], "(\w+)"\)', s) if f.endswith(".c") else re.findall(r"(?m)^  async (\w+)\(t\)", s) if f.endswith("board.mjs") else re.findall(r"[a-z]\w+", re.search(r"usage: \S+ \[([a-z]\w*(?:\|\w+)+)\]", open(f).read())[1].replace("PART_N", "0"))
+def named(f):
+    """the words with which something is started: in the scripts beside it (without what only "all" runs), or in tests/all.sh"""
+    if not f.endswith(".c"): return {w for c in asked if f in c for w in c}
+    return {w for x in files if x.endswith(".sh") and os.path.dirname(x) in near(f)[:2] and f in starts(x, files) for w in re.findall(r"\w+", re.sub(r'(?ms)^if \[ "\$1" = all \]; then$.*?^fi$', "", code(x)))}
+
+lost, needless, seen = forgotten(files); assert not lost, "nobody starts %s: tests/all.sh does not, and nothing that it starts" % ", ".join(sorted(lost)); assert not needless, needless
+assert forgotten(files | {"fw/test/test_new.c", "web/test/browser/new.mjs"})[0] == {"fw/test/test_new.c", "web/test/browser/new.mjs"}, "a new test that nobody starts was not noticed"
+by_hand = [f for f in sorted(seen) if (f.endswith(".c") and re.search(r"PART\[\] = |!strcmp\(argv\[1\]", code(f))) or f in ("web/test/browser/board.mjs", "tests/test_interrupted.py")]
+for f in by_hand: assert parts(f), f; left = sorted(set(parts(f)) - named(f) - {"broken_0"}); assert not left, "%s has tests that nobody starts: %s" % (f, ", ".join(left)); assert "no_such_part" not in named(f)
+print("%d files with tests and what belongs to them: tests/all.sh starts each of them, and all %d parts of the %d programs whose parts are named by hand" % (len(files), sum(len(parts(f)) for f in by_hand), len(by_hand)))
 print("PASS evidence")

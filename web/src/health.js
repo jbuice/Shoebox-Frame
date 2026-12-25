@@ -44,7 +44,7 @@ export function troubles(i) {
     !knows(i) && UNKNOWN + (i.settings_gen === undefined ? '' : ' Until they can be read, the frame takes no new photos.'),
     i.blocked > 0 && WAITS,
     n > (i.blocked > 0 ? 1 : 0) && `The frame cannot read ${plural(n, 'photo')} in its memory. Open "On the frame": what is marked as damaged there has to be deleted and sent again. If nothing is marked, there is nothing to do.`,
-    i.stuck >= 3 ? 'The screen of the frame has not answered several times. By itself the frame now draws only rarely, or not at all: press its button once, or click "Show next photo". ' + HELP
+    i.stuck >= 3 ? `The screen of the frame has not answered several times. ${i.again_s === undefined ? 'The frame now' : 'As long as the frame is plugged into a computer, it'} draws only when you ask for it: press its button once, or click "Show next photo". ${i.again_s === undefined ? '' : 'Without a computer it also tries that by itself, but only once a day. '}` + HELP      // (since version 1.5; the older ones never draw by themselves then)
       : (i.stuck > 0 || (i.panel?.ever && !i.panel.ok)) && 'The screen of the frame did not finish its last picture. The frame tries it again by itself.',
     i.crashes >= 3 ? `The frame had a problem several times in a row. Now it has started normally and tries whether that works. Leave it plugged in for a few minutes. ${HELP}`      // (a press after a row of crashes leaves 3 of them on the count, guard_core.h; it is over when the frame has run for two minutes at a computer)
       : i.crashes > 0 && 'The frame had a problem a short while ago and started again by itself. Leave it plugged in for a few minutes. ' + HELP,

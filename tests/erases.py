@@ -4,15 +4,17 @@
 has had to bear. Everything here runs on the simulated board (tests/simulated.py), and no port is opened.
 
   erases.py [PART ...]                     parts as in device.py, with the bench program; PART/release: with the release program. Or: page (the photo page), empty and restore (owner.py, with 7 photos),
-                                           foreign (empty, when the original software has been on the frame since the last time), rotation (one picture change), first (the first start of our software)
+                                           foreign (empty, when the original software has been on the frame since the last time), rotation (one picture change), unplugged (the sleep without the cable, with the picture change
+                                           that the person asks for), first (the first start of our software), update (the first start after the version before, with 7 photos)
   JSON=FILE: the numbers of every sector go there as well
 
-What the installer writes is not in here: the board has no loader."""
+What tests/frame_back.sh costs a real frame: erases.py update page rotation unplugged, and what the installer writes. That is not in here: the board has no loader."""
 import concurrent.futures, json, os, runpy, subprocess, sys, tempfile
+BEFORE = "0b73c45"          # 1.4.0, the version that the test frame has before it gets this one
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(ROOT, "tools"))
 REGIONS = {"settings": (0x4C, 3), "receipt": (0x4F, 1), "list": (0x350, 16), "places": (0x360, 404 * 8)}        # first sector, number of sectors (docs/DESIGN.md, section 2)
-OTHERS = "empty restore foreign rotation first".split()
+OTHERS = "empty restore foreign rotation unplugged first update".split()
 BOTH = "storage schedule panel offscreen loader rounds erased".split()
 ALL = ["release/release"] + [p + "/release" for p in BOTH] + ["page"] + OTHERS + BOTH + \
     "failures doubts gate miss arming gone limit wake cable lowbatt stuck crash sleep notice damaged hangs resort shortwakes endless twelve".split()
@@ -20,22 +22,32 @@ ALL = ["release/release"] + [p + "/release" for p in BOTH] + ["page"] + OTHERS +
 def alone(part):
     """in a process of its own: what is not a part of device.py"""
     import simboard
+    if part == "update":                                 # the frame is handed on in a file
+        t = tempfile.TemporaryDirectory(prefix="picpak-"); os.environ.update(WORLD=t.name + "/frame", MAIN=t.name + "/fw/main")
+        subprocess.run("git archive %s fw/main fw/version.txt | tar -x -C %s" % (BEFORE, t.name), shell=True, check=True, cwd=ROOT)
     simboard.start(True); simboard.pretend(); import pp_session
     def connect(): p = pp_session.connect(); p.wait_idle(120); return p
     def owner(job):
         sys.argv = ["owner.py", job, folder]
         try: runpy.run_path(os.path.join(HERE, "owner.py"), run_name="__main__")
         except SystemExit as e: assert not e.code, e.code
-    if part == "first": simboard.count(since=0); connect().close(); return simboard.stop()
+    if part == "first": simboard.count([0] * 4097); connect().close(); return simboard.stop()
     p = connect(); p.settings(interval=7200, daily_at=1111, shuffle=1, battery_mark=0, name="Oma")
     if part != "foreign":                                # a frame that has been emptied before: each place for a photo has been erased
         p.clear()
         while p.info()["erasing"]: simboard.pause(1)
     for k in range(7): p.upload(os.urandom(30000), "Photo %d" % k, added=1000 + k)
-    p.show(p.list()[3]["id"]); p.wait_idle(120); p.close()
+    p.show(p.list()[3]["id"]); i = p.wait_idle(120); p.close()
+    if part == "update":
+        was = simboard.erased(); assert simboard.stop() == 0
+        with open(t.name + "/said", "w") as f: json.dump(i, f, separators=(",", ":"), ensure_ascii=False)          # what the page asks the old version before it installs the new one
+        del os.environ["MAIN"]; os.environ["SAID"] = t.name + "/said"; simboard.start(True); simboard.count(was); simboard.pretend(); p = connect(); j = p.info(); simboard.pause(60); p.close()
+        assert j["update"] == "confirmed" and j["photos"] == 7 and j["settings_ok"] and j["name"] == "Oma", j
+        return simboard.stop()
     with tempfile.TemporaryDirectory(prefix="picpak-") as t:
         folder = t + "/photos"
         if part == "rotation": simboard.count(); p = connect(); p.step(1); p.wait_idle(120); p.close()
+        elif part == "unplugged": import device; device.person = simboard.person; simboard.count(); device.unplugged()
         else:
             owner("save"); part != "restore" and simboard.count(); owner("empty")
             if part == "restore": simboard.count(); owner("restore")

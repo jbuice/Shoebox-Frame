@@ -35,9 +35,12 @@ typedef struct {
 // The end of a waking period that nothing in this program can put off: after so many milliseconds the watchdog that has a clock of its own restarts the chip, also out of
 // light sleep, and that counts as a crash. 0 = never. sleep_watch_again: the same time from now on; only a computer that is there may do that. See awake_core.h
 void sleep_watch(uint32_t ms);
+#define LOADER_MS 9000      // the loader's own watchdog waits for so long (CONFIG_BOOTLOADER_WDT_TIME_MS). In the first steps of the program, until sleep_init is through, this one has to be set to the same: until then nothing
+                            // is written down about this start, and the next one takes whatever has ended it for the loader's
 void sleep_watch_again(void);
 void sleep_init(void);                               // once, at the start
 wake_t sleep_wake_reason(void);
+wake_t sleep_ended_by(void);                         // the chip's own word about that, also before sleep_init: the button (or its release), the timer, or RESET: it was no deep sleep
 bool sleep_was_last_resort(void);                    // it was no wake-up, but the end of the last resort: see sleep_enter
 bool sleep_was_deaf(void);                           // the button could not be switched on for that sleep: whoever has pressed it since has not been heard
 bool sleep_in_order(void);                           // woken up from a sleep that was entered in order, see sleep_enter
@@ -64,3 +67,5 @@ typedef enum { ON_PRESS, ON_RELEASE, AFTER_REST } button_wakes_t;
 // do without the timer, or the timer alone, within an hour, without the button. If neither can, the last resort: three tries of light sleep, which has a way of its own to
 // wake up by the button, then deep sleep with the watchdog as the alarm clock. It restarts the chip every minute; who holds the button for so long gets the frame back.
 void sleep_enter(uint64_t due_us, button_wakes_t button, bool in_order) __attribute__((noreturn));
+// The same with as little as possible, before sleep_init, for a program whose starts crash before anybody can count them (guard_begin). button: a press ends it as well
+void sleep_blind(uint64_t us, bool button) __attribute__((noreturn));

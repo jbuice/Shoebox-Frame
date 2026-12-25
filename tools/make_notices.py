@@ -3,31 +3,42 @@
 """licenses/NOTICES.txt: the original notices of everything that is really in the firmware and the page.
 
 Run it after fw/build.sh. It fails if the firmware contains a library, the page a package or the HEIC decoder a crate that is
-not assigned to a component below, or if a licence text is missing. make_notices.py check: compare only."""
-import json, os, re, sys
+not assigned to a component below, or if a licence text is missing. make_notices.py check: compare only.
+
+The texts come from ESP-IDF, its compiler, Rust and the crates, where docs/DEVELOPER.md says that they are: ~/esp, or IDF_PATH, IDF_TOOLS_PATH, RUSTUP_HOME and
+CARGO_HOME. A computer that does not have all of them can still check everything else. What nobody could compare is then named, as NOT RUN, and the exit code is 2."""
+import glob, json, os, re, sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 ESP = os.path.expanduser("~/esp")
-IDF = ESP + "/esp-idf-v5.5.7"
-GCC = ESP + "/tools/tools/riscv32-esp-elf/esp-14.4.0_20261030/riscv32-esp-elf/share/licenses"
-RUST = ESP + "/rustup/toolchains/1.100.1-x86_64-unknown-linux-gnu/share/doc/rust/licenses"
+IDF = os.environ.get("IDF_PATH") or ESP + "/esp-idf-v5.5.7"
+GCC = (os.environ.get("IDF_TOOLS_PATH") or ESP + "/tools") + "/tools/riscv32-esp-elf/esp-14.4.0_20261030/riscv32-esp-elf/share/licenses"
+RUST = (os.environ.get("RUSTUP_HOME") or ESP + "/rustup") + "/toolchains/1.100.1-x86_64-unknown-linux-gnu/share/doc/rust/licenses"
+CARGO = (os.environ.get("CARGO_HOME") or ESP + "/cargo") + "/registry/src"
+NOT_HERE, not_here = "\0not on this computer\0", []       # takes the place of a text that is not here
+
+
+def whole(p):
+    try: return open(p, encoding="utf8", errors="replace").read()
+    except OSError: not_here.append(p); return NOT_HERE
 
 
 def read(p):
-    p = p if p.startswith("/") else os.path.join(ROOT, p)
-    t = open(p, encoding="utf8", errors="replace").read().strip()
-    if len(t) < 100:
+    t = whole(p if p.startswith("/") else os.path.join(ROOT, p)).strip()
+    if len(t) < 100 and t != NOT_HERE:
         sys.exit("licence text missing: " + p)
     return t
 
 
 def crate(name):
-    base = ESP + "/cargo/registry/src"
-    return os.path.join(base, os.listdir(base)[0], name)
+    return (glob.glob("%s/*/%s" % (CARGO, name)) or ["%s/*/%s" % (CARGO, name)])[0]
 
 
 def head(path):   # the notice at the start of a source file
-    m = re.match(r"\s*(/\*.*?\*/)", open(path, encoding="utf8").read(), re.S)
+    t = whole(path)
+    if t == NOT_HERE:
+        return t
+    m = re.match(r"\s*(/\*.*?\*/)", t, re.S)
     if not m or "opyright" not in m[1]:
         sys.exit("no notice in " + path)
     return m[1]
@@ -85,15 +96,10 @@ def main():
     if set(inside) != set(PACKAGES):
         sys.exit("page packages changed: %s" % sorted(set(inside) ^ set(PACKAGES)))
     for n, v in sorted(inside.items()):
-        if PACKAGES[n]:
-            read("web/node_modules/%s/LICENSE" % n)
-            out.append("%s %s\n%s" % (n, v, PACKAGES[n]))
-        else:
-            f = [x for x in os.listdir(ROOT + "/web/node_modules/" + n) if x.startswith("LICENSE")][0]
-            out.append("%s %s\n\n%s" % (n, v, read("web/node_modules/%s/%s" % (n, f))))
-    zlib = open(ROOT + "/web/node_modules/pako/lib/zlib/deflate.js").read()
-    m = re.search(r"((?:^//.*\n)+)", zlib, re.M)
-    out.append("zlib, contained in pako\n\n" + m[1].strip())
+        text = read((glob.glob("%s/web/node_modules/%s/LICENSE*" % (ROOT, n)) or ["web/node_modules/%s/LICENSE" % n])[0])
+        out.append("%s %s\n%s" % (n, v, PACKAGES[n]) if PACKAGES[n] else "%s %s\n\n%s" % (n, v, text))
+    zlib = whole(ROOT + "/web/node_modules/pako/lib/zlib/deflate.js")
+    out.append("zlib, contained in pako\n\n" + (zlib if zlib == NOT_HERE else re.search(r"((?:^//.*\n)+)", zlib, re.M)[1].strip()))
     out.append("== PART 3: HEIC DECODER IN THE PAGE (WebAssembly) ==")
     crates = dict(re.findall(r'name = "([^"]+)"\nversion = "([^"]+)"', open(ROOT + "/web/heic-wasm/Cargo.lock").read()))
     rest = set(crates) - set(CRATES) - set(NOT_LINKED) - BUILD_ONLY
@@ -111,9 +117,21 @@ def main():
     text = ("\n\n" + "-" * 60 + "\n\n").join(out) + "\n"
     f = ROOT + "/licenses/NOTICES.txt"
     if sys.argv[1:] == ["check"]:
-        if open(f, encoding="utf8").read() != text:
+        # every piece between two texts that are not here has to be there, in this order; with all texts here that is the whole file
+        have, at = open(f, encoding="utf8").read(), 0
+        for k, piece in enumerate(pieces := text.split(NOT_HERE)):
+            at = have.find(piece, at) + len(piece) if have.find(piece, at) >= 0 and (k or have.startswith(piece)) else -1
+            if at < 0:
+                break
+        if at < 0 or not have.endswith(pieces[-1]) or (len(pieces) == 1 and have != text):
             sys.exit("licenses/NOTICES.txt is out of date: run tools/make_notices.py")
+        if not_here:
+            print("NOT RUN: %d of the texts in licenses/NOTICES.txt could not be compared, their originals are not on this computer (docs/DEVELOPER.md says where they come from):" % len(not_here))
+            print("\n".join("  " + p for p in not_here) + "\nEverything else in it is as it should be")
+            sys.exit(2)
         print("licenses/NOTICES.txt is complete and up to date")
+    elif not_here:
+        sys.exit("licenses/NOTICES.txt cannot be written, these texts are not on this computer:\n  " + "\n  ".join(not_here))
     else:
         open(f, "w", encoding="utf8").write(text)
         print(f, len(text), "bytes,", len(libs), "firmware libraries,", len(inside), "packages,", len(crates), "crates")

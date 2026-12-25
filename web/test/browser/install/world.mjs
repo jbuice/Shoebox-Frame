@@ -69,7 +69,7 @@ export function withShoebox(copy, { mac = A, photos = 3, image, both, ...more } 
 /** The page as it is built, with a small made-up Shoebox in it. fw: its version; with "dead" in its name it does not work. The start program of the simulated frames takes the place of the one that the page
  *  knows; strange: it does not, so the page has never met it. */
 const built = mkdtempSync(join(os.tmpdir(), 'picpak-page-')), REAL = 'f2d1da4ca3351d4ffb64afa8b04a263da30f67a81f0f5826bccbef03699a4c48'; process.on('exit', () => rmSync(built, { recursive: true, force: true }));
-export function pageWith({ fw = '1.4.0', size = 40000, strange = false } = {}) {
+export function pageWith({ fw = '1.5.0', size = 40000, strange = false } = {}) {
   const file = join(built, `install_${fw.replace(/\W/g, '_')}${strange ? '_strange' : ''}.html`); if (existsSync(file)) return file;
   if (!existsSync(join(built, 'install.html'))) execFileSync(process.execPath, [at('../../build.mjs'), built, 'install']);
   const app = program('picpak_family', fw, size, 9), manifest = { version: fw.replace(/ .*/, ''), app: { file: 'picpak_family.bin', sha256: sha(app), size: app.length, build: app.subarray(176, 208).toString('hex').slice(0, 9) } };
@@ -89,7 +89,7 @@ export class World extends Person {
   async furnish(page) {
     this.page = page; if (this.deaf) return page.addInitScript(() => { Object.defineProperty(navigator, 'serial', { value: undefined }); }); const { frames } = this; this.ctl = await plugIn(page, frames, { granted: this.granted, present: frames.flatMap((f, i) => (f.there ? [i] : [])) }); this.seen = frames.map(f => f.there);
     frames.forEach((f, i) => { f.show = () => { if (f.there === this.seen[i]) return; this.seen[i] = f.there; this.ctl[f.there ? 'plug' : 'unplug'](i).catch(() => {}); }; });
-    if (this.fast) await page.addInitScript(k => { const later = setTimeout, now = Date.now.bind(Date), t0 = now(); window.setTimeout = (f, n, ...a) => later(f, n > 200 ? Math.max(200, n / k) : n, ...a); Date.now = () => t0 + (now() - t0) * k; }, this.fast);
+    if (this.fast) await page.addInitScript(k => { const later = setTimeout; window.setTimeout = (f, n, ...a) => later(f, n > 200 ? Math.max(200, n / k) : n, ...a); for (const c of [Date, performance]) { const now = c.now.bind(c), t0 = now(); c.now = () => t0 + (now() - t0) * k; } }, this.fast);
     await this.sits(page);
   }
   /** The window is closed, or the browser: whatever ran in it is gone at once. Then the page is opened anew, in the same browser. */

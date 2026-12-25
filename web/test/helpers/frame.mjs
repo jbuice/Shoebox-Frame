@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { FrameParser, buildFrame, crc32 } from '../../src/protocol.js';
-import { CFG, S, SimFlash, SLOTS, USUAL, buildOf, listOf, oldRecord, program, record, release, run, says, settingsRecord, start, stockImage, writeList } from './sim.mjs';
+import { CFG, S, SimFlash, SLOTS, USUAL, buildOf, entry, listOf, oldRecord, place, program, record, release, run, save, says, settingsRecord, start, stockImage, writeList } from './sim.mjs';
 /** The time in which the frames live. It goes on while the computer sleeps, and nobody can set it. A test that has a clock of its own puts it in here (clock.mjs). */
 export const world = { now: () => Date.now(), set: (run, ms) => setTimeout(run, ms), clear: t => clearTimeout(t) };
 const le = (v, n) => Array.from({ length: n }, (_, i) => Math.floor(v / 256 ** i) & 255), txt = s => [...new TextEncoder().encode(s)];
@@ -23,7 +23,7 @@ export const infoOf = (fw, mac) => { const v = release(fw); return { product: 'p
  *  A photo with `dead` cannot be read, one with `headless` has lost its notes; `aside`: 1.3 has given up reading it. restart(): what only the running program knew is gone. */
 export class FakeApp {
   constructor(mac, info = {}) {
-    this.info = { ...infoOf(info.fw || '1.4.0', mac), ...info }; this.version = release(this.info.fw); this.room = 404; this.photos = []; this.id = 0; this.parser = new FrameParser(); this.log = [];
+    this.info = { ...infoOf(info.fw || '1.5.0', mac), ...info }; this.version = release(this.info.fw); this.room = 404; this.photos = []; this.id = 0; this.parser = new FrameParser(); this.log = [];
     this.lose = () => false; this.slow = () => 0; this.twist = (q, a) => a; this.then = () => {}; this.saved = () => {}; this.lost = 0; this.changes = 0; this.holds = false; this.wipes = 8; this.done = []; this.held = this.calm = 0; this.restart();
   }
   restart() { this.up = null; this.doubts = []; this.held = this.calm = 0; }
@@ -110,7 +110,7 @@ export class FakeApp {
 
 const SET = 0x60008090, TIME = 0x60008094, FEED = 0x600080A4, LOCK = 0x600080A8;
 /** The watchdog of the chip that runs on its slow clock (RWDT): a lock, the time in ticks that the chip multiplies as its fuses say, and what its first stage does (rtc_cntl_reg.h and rwdt_ll.h of ESP-IDF for the C3). A reset over
- *  USB does not touch it, and it goes on until its time is over, whatever runs then. speed: so much faster than a real one does it run. clock: which slow clock there is; delay: what the fuses say. takes(at, value): what a register makes of what is written to it.
+ *  USB does not touch it, and it goes on until its time is over, whatever runs then. speed: so much faster than a real one does it run. clock: which slow clock there is (that register says much more, as ESP-IDF leaves it); delay: what the fuses say. takes(at, value): what a register makes of what is written to it.
  *  Its time goes by itself, until a test takes it into its hands: still(). From then on it only goes on in pass(ms). So a job takes no time for it, however busy the computer is that these tests run on. */
 class Watchdog {
   speed = 1; clock = 0; delay = 0; takes = (at, value) => value; fed = -Infinity;
@@ -131,7 +131,7 @@ class Watchdog {
   write(at, value) {
     if (at === LOCK) this.key = value; else if (this.key !== 0x50D83AA1) return; else if (at === FEED) { if (value >>> 31) this.feed(); } else { this[at === SET ? 'set' : 'time'] = this.takes(at, value) >>> 0; this.count(); }
   }
-  read(at) { return { [SET]: this.set, [TIME]: this.time, [LOCK]: this.key, 0x60008070: this.clock * 2 ** 30, 0x60008834: this.delay << 16 }[at]; }
+  read(at) { return { [SET]: this.set, [TIME]: this.time, [LOCK]: this.key, 0x60008070: this.clock * 2 ** 30 + 0xC93218, 0x60008834: this.delay << 16 }[at]; }
 }
 
 /** What the loader in the chip prints with a reset over USB, before anything else (docs/evidence/recovery-stock-boot.txt; the one of the loader as esptool-js looks for it, _connectAttempt in esploader.js). */
@@ -160,10 +160,7 @@ export class SimFrame {
     app.other = () => says(this.flash, this.mac)?.other ?? 'unknown'; app.saved = () => this.keep(); this.guard(); if (was && !now.lost) Object.assign(app, { photos: was.photos, id: was.id, done: was.done }); this.after?.(app);
   }
   /** The settings of the program that runs, into the memory: as its version does it. */
-  keep() {
-    const i = this.app.info, f = this.flash.b, x = Object.fromEntries(Object.keys(USUAL).map(k => [k, i[k]])); if (this.app.version > 1003) { for (let k = 0; k < 3; k++) settingsRecord(i.settings_gen, 2, x).copy(f, CFG + k * S); return; }
-    const seq = Math.max(0, ...[0, 1, 2].map(k => f.readUInt32LE(CFG + k * S + 4)).filter(n => n !== 0xFFFFFFFF)) + 1; f.fill(0xFF, CFG, CFG + 3 * S); oldRecord(seq, x, { version: i.fw }).copy(f, CFG + seq % 3 * S);
-  }
+  keep() { const i = this.app.info, gen = save(this.flash.b, i.fw, { settings: Object.fromEntries(Object.keys(USUAL).map(k => [k, i[k]])) }); if (this.app.version > 1003) i.settings_gen = gen; }
   /** Is the panel held in its reset? By the pin: plain output, low, connected. */
   get quiet() { const r = this.regs, bit = 1 << 10; return r[0x6000457C] === 128 && (r[0x6000902C] >> 12 & 7) === 1 && !!(r.enable & bit) && !(r.out & bit); }
   /** The manual of the chip, tables 30.3-2 and 30.4: without RTS, DTR says whether the loader is wanted; RTS alone is a reset, into the loader if that was wanted; otherwise the program starts when RTS ends. */
@@ -231,9 +228,9 @@ export class SimPort extends EventTarget {
 }
 
 /** The flash of a frame that has our software already, in the second half, beside its original one. both: also in the first half, so the original is gone. */
-export function ourImage(mac, { fw = '1.4.0', both = false } = {}) {
+export function ourImage(mac, { fw = '1.5.0', both = false } = {}) {
   const b = stockImage({ mac }); b.fill(0xFF, SLOTS[1], SLOTS[1] + 0x180000); program('picpak_family', fw, 40000, 3).copy(b, SLOTS[1]); record(4, 2).copy(b, 0x4A000); if (both) { b.fill(0xFF, SLOTS[0], SLOTS[0] + 0x180000); program('picpak_family', '1.2.0', 38000, 4).copy(b, SLOTS[0]); }
-  writeList(b, 1); if (release(fw) > 1003) for (let k = 0; k < 3; k++) settingsRecord(2, 2).copy(b, CFG + k * S); else oldRecord(1, USUAL, { version: fw }).copy(b, CFG + S); return b;
+  writeList(b, 1); const v = release(fw); if (v > 1003) for (let k = 0; k < 3; k++) (v > 1004 ? place(k, entry(1, 1), entry(2, 2)) : settingsRecord(2, 2)).copy(b, CFG + k * S); else oldRecord(1, USUAL, { version: fw }).copy(b, CFG + S); return b;
 }
 /** The note that an installation writes: from which copy the frame can get its original software back. In the words of version 1.3.0, which has written it on the frames that are out there. */
 export function receipt(mac, copy) {

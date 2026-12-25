@@ -36,18 +36,13 @@ upload     | upload-probe.mjs                                                   
 media      | media-probe.mjs                                                                   | third review: many pictures at once
 queue-race | queue-race.mjs                                                                    | third review: the list is cleared while a photo is on its way
 postcheck  | postcheck.mjs                                                                     | third review: "Updated." although photos and settings cannot be read
-zone       | zone-probe.py                                                                     | third review: time zones with and without clock changes
+zone       | zone-probe.py                                                                     | third review: time zones with and without clock changes (the function alone; how it is called today: tests/test_device.py zone)
 health     | health-probe.c                                                                    | third review: crashes while drawing, a silent read fault, a command to a version on trial
 audit      | audit-probe.py audit.json                                                         | third review: what the check for radio code lets pass
 '
 cd "$(dirname "$0")/.." || exit 1
-. fw/test/limits.sh; HERE=$PWD; R3=cb4f887; NAMES=$(sed -n 's/^\([a-z-]*\) *|.*/\1/p' <<< "$TABLE"); bad=0
+. fw/test/limits.sh; . tests/old/probes.sh; HERE=$PWD; R3=cb4f887; WAS=1.3.0; bad=0      # change(), pair(), in_place(), shows() and more are in probes.sh
 
-change() {   # FILE of the copy that runs on this version, SED command, why
-  local f="$T/now/$1"; cp "$f" "$f.was"; sed -i -E "$2" "$f"; cmp -s "$f" "$f.was" && { echo "FAULT IN THIS SCRIPT: nothing to change in $1 ($3)"; exit 1; }; printf '%s\n' "$3" >> "$T/now/$name.why"
-}
-into() { local f=$1; shift; "$@" > "$f.log" 2>&1; echo $? > "$f.rc"; }
-pair() { local how=$1; shift; job into "$T/then/$name" "$how" then "$@"; job into "$T/now/$name" "$how" now "$@"; jobs_done; }      # the same in both folders
 # A program for the simulated board. On 1.3.0 with the reviewer's chip, if it needs one: the reviewer's script that builds it
 built() { if [ "$1" = now ]; then STORY="$T/now/$2" bash fw/test/board/build.sh "$T/now/$name"; elif [ "$3" ]; then TMPDIR="$T/then/tmp" STORY="$T/then/$2" bash "$T/then/verify/$3" "$T/then/$name"; else STORY="$T/then/$2" bash "$T/then/work/fw/test/board/build.sh" "$T/then/$name"; fi; }
 on_board() { built "$@" && (cd "$T/$1" && timeout 900 "./$name" $ARGS); }
@@ -61,26 +56,10 @@ third() {    # now: the command
   sed -n "/^=== $name\$/,/^=== /{/^=== /d;/^exit code /!p}" "$T/then/replay" > "$T/then/$name.log"; sed -n "/^=== $name\$/,/^=== /s/^exit code //p" "$T/then/replay" > "$T/then/$name.rc"
   into "$T/now/$name" "$@"
 }
-in_place() { echo "NOT THE REVIEWER'S PROGRAM: $1. In its place:"; shift; local c; for c; do echo "\$ $c"; (eval "$c") || return 1; done; }
 board() { [ -x "$T/now/board" ] || bash fw/test/board/build.sh "$T/now/board" || return 1; "$T/now/board" "$@"; }
 review4() {  # parts of fw/test/test_review4.c, with the settings and the guard of this version
   [ -x "$T/now/review4" ] || (cd fw/test && . ./parts.sh && parts "$T/now/review4.o" ../main "" -O1 && limited gcc -std=gnu11 -O1 -g -Wall -Istubs test_review4.c "$T/now/review4.o" ../main/proto_core.c -o "$T/now/review4") || return 1
   local p; for p; do timeout 300 "$T/now/review4" "$p" || return 1; done
-}
-
-# What the review found: words that show it on 1.3.0, each in a line of its own. Then words of one of the last lines on this version; the exit code on 1.3.0 if not 0
-shows() {
-  local a="$T/then/$name" b="$T/now/$name" w l
-  echo; echo "== $name: $(sed -n "s/^$name *|[^|]*| *//p" <<< "$TABLE")"
-  if [ "$(wc -l < "$a.log")" = "$(wc -l < "$b.log")" ]; then paste -d '\n' <(sed 's/^/1.3.0 | /' "$a.log") <(sed 's/^/now   | /' "$b.log"); else sed 's/^/1.3.0 | /' "$a.log"; sed 's/^/now   | /' "$b.log"; fi | cut -c1-250
-  [ -f "$b.why" ] && sed 's/^/changed for the run on this version: /' "$b.why"
-  if [ "$(cat "$a.rc")" != "${3:-0}" ]; then echo "-> FAILED: on 1.3.0 it ended with exit code $(cat "$a.rc") and not ${3:-0}"; bad=1; fi
-  if [ "$(cat "$b.rc")" != 0 ]; then echo "-> FAILED: on this version it ended with exit code $(cat "$b.rc")"; bad=1
-  elif ! tail -n 3 "$b.log" | grep -aqE -- "$2"; then echo "-> FAILED: on this version it did not come to its end (/$2/)"; bad=1; else echo "-> on this version it has come to its end"; fi
-  [ -z "$1" ] || while IFS= read -r w; do
-    if ! l=$(grep -aEm1 -- "$w" "$a.log"); then echo "-> FAILED: on 1.3.0 it does not show what the review found (/$w/)"; bad=1; continue; fi; echo "-> 1.3.0 shows it: $(cut -c1-200 <<< "$l")"
-    if l=$(grep -aEm1 -- "$w" "$b.log"); then echo "-> FAILED: this version shows it, too: $(cut -c1-200 <<< "$l")"; bad=1; else echo "   this version does not"; fi
-  done <<< "$1"
 }
 
 # ---- the simulated board: the reviewer's programs as they are ----
@@ -134,7 +113,7 @@ migrate-clear() { moved verify/migrate-clear.c 'mode 1 .* listed=3;' 1; }
 proof() {
   change proof.mjs "s/^import \* as mod from .*/import { Installer as mod } from '.\/work\/web\/src\/installer.js';/" "going back is not in the photo page's part of the library any more"
   change proof.mjs "s/otaSectors,confirmedSlot/otaSectors/" "it is imported, not used, and does not exist any more"
-  change proof.mjs "s/version:v\}/version:{A:'1.4.0','dead-B':'1.4.1-dead',C:'1.4.2'}[v]}/; s/program\('picpak_family',v,/program('picpak_family',{A:'1.4.0','dead-B':'1.4.1-dead',C:'1.4.2'}[v],/" "what a version leaves on the frame, and what it has to find there, depends on its number"
+  change proof.mjs "s/version:v\}/version:{A:'1.5.0','dead-B':'1.5.1-dead',C:'1.5.2'}[v]}/; s/program\('picpak_family',v,/program('picpak_family',{A:'1.5.0','dead-B':'1.5.1-dead',C:'1.5.2'}[v],/" "what a version leaves on the frame, and what it has to find there, depends on its number"
   change proof.mjs "s/\.install\(f\);start\(sim\)\.confirm\(\)/.install(f,undefined,{loader:true});run(sim)/; s/^import \{outcome\}/import {outcome,run}/" "the start program of the simulated frame is a made-up one, and a person has to agree to that; a new version makes its first list before the next one is accepted"
   change proof.mjs "s/pkg\('dead-B'\)\)\)\.update\(undefined,known\)/pkg('dead-B'),{running:known})).update(undefined,image,{loader:true})/" "what the frame has said is given to open(); replacing the original needs the owner's copy"
   change proof.mjs "s/flasherOn\(mod,f,pkg\('C'\)\)/flasherOn(mod,f,pkg('C'),{running:says(f)})/" "the same: what the frame says, if anything on it can say something"
@@ -218,7 +197,7 @@ more() {
 batch() { frame_like_now batch.c; change batch.c 's/assert\(s\.index_seq==j\);//' "the progress of erasing is written down since 1.3.0, so the number of the list changes"; third core now batch.c; shows "" '^back 6: photo 1$'; }
 installer() {
   change installer-probe.mjs "s/^import \* as mod from .*/import { Installer as mod } from '.\/work\/web\/src\/installer.js';/; s/otaSectors,confirmedSlot/otaSectors/" "installing and going back are not in the photo page's part of the library any more"
-  change installer-probe.mjs "s/version:v\}/version:{A:'1.4.0',B:'1.4.1',C:'1.4.2'}[v]}/; s/program\('picpak_family',v,/program('picpak_family',{A:'1.4.0',B:'1.4.1',C:'1.4.2'}[v],/; s/trial\.version,'B'/trial.version,'1.4.1'/" "what a version leaves on the frame depends on its number"
+  change installer-probe.mjs "s/version:v\}/version:{A:'1.5.0',B:'1.5.1',C:'1.5.2'}[v]}/; s/program\('picpak_family',v,/program('picpak_family',{A:'1.5.0',B:'1.5.1',C:'1.5.2'}[v],/; s/trial\.version,'B'/trial.version,'1.5.1'/" "what a version leaves on the frame depends on its number"
   change installer-probe.mjs "s/\.install\(f\);start\(sim\)\.confirm\(\)/.install(f,undefined,{loader:true});run(sim)/; s/^import \{S,/import {run,S,/" "the start program of the simulated frame is a made-up one, and a person has to agree to that"
   change installer-probe.mjs "s/flasherOn\(mod,base,pkg\('B'\)\)/flasherOn(mod,base,pkg('B'),{running:known})/; s/flasherOn\(mod,f,pkg\('C'\)\)/flasherOn(mod,f,pkg('C'),{running:known})/g; s/update\(undefined,known\)/update(undefined,image,{loader:true})/g" "what the frame has said is given to open(); replacing the original needs the owner's copy"
   change installer-probe.mjs "s/const u=(await flasherOn[^;]*);await assert\.rejects\(([^;]*)\);console\.log\('update',state,'refused steps',f\.steps\.length\);/const g=new SimFlash(f.b),u=\1;let how='accepted';try{await \2}catch(e){how='refused'}console.log('update',state,how+', A still valid?',validProgram(g.b.subarray(good,good+SLOT_SIZE))?.version||'no','steps',g.steps.length);/; s/(const g=[^;]*)flasherOn\(mod,f,/\1flasherOn(mod,g,/" \
@@ -227,7 +206,7 @@ installer() {
 }
 receipt() {
   change receipt-probe.mjs "s/^import \* as mod from .*/import { Installer as mod } from '.\/work\/web\/src\/installer.js';/; s/otaSectors,confirmedSlot/otaSectors/" "installing and going back are not in the photo page's part of the library any more"
-  change receipt-probe.mjs "s/version:v\}/version:'1.4.0'}/; s/program\('picpak_family',v,/program('picpak_family','1.4.0',/; s/\.install\(image\)/.install(image,undefined,{loader:true})/" "the version has to be a number, and a person has to agree to a start program that nobody knows"
+  change receipt-probe.mjs "s/version:v\}/version:'1.5.0'}/; s/program\('picpak_family',v,/program('picpak_family','1.5.0',/; s/\.install\(image\)/.install(image,undefined,{loader:true})/" "the version has to be a number, and a person has to agree to a start program that nobody knows"
   change receipt-probe.mjs "s/r\.kind,'damaged\?'/(await r.situation()).state,'damaged?'/" "what is on the frame is a question of its own now"
   third script now receipt-probe.mjs; shows "" '^restore original accepted$'
 }
@@ -252,12 +231,11 @@ audit() {   # it needs the release build in fw/build. On 1.3.0 there is none, an
 }
 
 # ---- telling ----
-for name in $NAMES; do declare -F "$name" > /dev/null || { echo "FAULT IN THIS SCRIPT: nothing runs $name"; exit 1; }; done
-[ "$1" = --list ] && { sed -n 's/^\([a-z-]* *|[^|]*[^| ]\) *|.*/\1/p' <<< "$TABLE"; exit; }
-for name; do grep -qx -- "$name" <<< "$NAMES" || { echo "no such program: $name"; exit 1; }; done
+asked_for "$@"
 PROBES=$(cd "${PROBES:-review_fix3/out}" 2> /dev/null && pwd) && PROBES3=$(cd "${PROBES3:-review_r3/out}" 2> /dev/null && pwd) && [ -f "$PROBES/verify/chip.c" ] && [ -f "$PROBES3/probe.c" ] ||
   { echo "The reviewer's programs are not here (PROBES=FOLDER and PROBES3=FOLDER say where they are). NOT RUN"; exit 2; }
 git cat-file -e "$R3^{commit}" 2> /dev/null || { echo "This copy of the project has no history, so version 1.3.0 is not here. NOT RUN"; exit 2; }
+bash fw/test/nvs_lib.sh > /dev/null || exit                # most of them run on the simulated board
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 # Two folders like the reviewer's: the programs, and beside them "work", the project. The scripts and programs find everything from there
 for t in then now; do mkdir -p "$T/$t/verify" "$T/$t/tmp" && cp "$PROBES"/*.c "$PROBES"/*.mjs "$PROBES"/*.sh "$T/$t/" && cp "$PROBES"/verify/*.c "$PROBES"/verify/*.sh "$T/$t/verify/" && cp -r "$PROBES/verify/prev" "$T/$t/verify/" || exit 1; done
@@ -266,6 +244,4 @@ mkdir "$T/then/work" && git archive $R3 | tar -x -C "$T/then/work" && ln -s "$HE
 mkdir -p fw/build-host && ln -s "$HERE/fw/build-host" "$T/then/work/fw/build-host" || exit 1
 for f in "$PROBES"/*.{c,mjs,sh} "$PROBES"/verify/*.{c,sh} "$PROBES3"/*.{c,h,mjs,py}; do grep -qF " $(basename "$f") " <<< "${TABLE//verify\//}" || { echo "FAILED: the reviewer's program $f belongs to no name in the table"; bad=1; }; done
 
-for name in ${*:-$NAMES}; do "$name"; done
-echo; [ $bad = 0 ] && echo "AS EXPECTED: 1.3.0 shows each of the findings, this version none of them" || echo "NOT AS EXPECTED"
-exit $bad
+set -- ${*:-$(names)}; for name; do "$name"; done; the_end "$@"

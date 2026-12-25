@@ -1051,7 +1051,8 @@ static void retry(void)
         if (i >= SHOW_STUCK_MAX) {                                                                 // three times in a row: nothing by itself any more, a press is one try
             assert(show_gave_up(&w) && !show_wants(&w) && show_pick(&w, buf, &id, &how) == PICK_NOTHING);
             show_next(&w, false); assert(w.rq == RQ_NONE && show_pick(&w, buf, &id, &how) == PICK_NOTHING);
-            press();
+            if (i == 4) { w.once = true; assert(!show_gave_up(&w) && show_wants(&w)); show_settle(&w); }       // ... and so is the time for one by itself, which main.c knows (draw_again in awake_core.h)
+            else press();
         } else assert(show_wants(&w) && show_pending(&w) == 2);
         id = half(); assert(id == 2);
         if (i == 4) boot(CUT_CRASH);                                                               // a crash is no better

@@ -2,7 +2,7 @@
 // The loader's part as it really is, instead of the simple form in board.c: -DBOARD_LOADER='"loader.h"'. The two start records and the two programs are those in the simulated flash, every start goes through
 // the original functions of ESP-IDF, and so does everything that the firmware asks or changes there. The power can fail while they write. loader.py cuts them out of ESP-IDF's sources into idf.inc;
 // web/test/loader.test.mjs compares what the pages believe about them with the same ones. For tests/whole_life.sh.
-// This program plays every version of ours that the installer puts on the frame, as long as it is of the same kind (before 1.4, or from 1.4 on): name, version and build are those in the flash.
+// This program plays every version of ours that the installer puts on the frame, as long as it is of the same kind: name, version and build are those in the flash.
 #include <inttypes.h>
 #include <math.h>
 #include <sys/param.h>
@@ -86,6 +86,8 @@ static const esp_partition_t *find_program(esp_partition_type_t type, esp_partit
 #undef TAG
 #undef esp_partition_find_first
 
+// Before 1.4, 1.4, or from 1.5 on: each of these keeps its settings in a format of its own. (Before 1.4 it needs nothing of what the installer leaves there)
+static int kind(const char *version) { return version[0] > '1' || version[2] > '4' ? 5 : version[2] == '4' ? 4 : 3; }
 /** One start of the chip, up to the program. -> is it this one? If not, W->half says which one starts; -1: nothing does. */
 static bool loader(void)
 {
@@ -95,7 +97,7 @@ static bool loader(void)
         bootloader_utility_load_boot_image(&two, i);
     }
     const char *version = W->half < 0 ? "" : (const char *)in_flash(48);
-    W->chosen = W->half < 0 || memcmp(in_flash(80), "picpak_family", 14) || (version[0] > '1' || version[2] >= '4') != V14;
+    W->chosen = W->half < 0 || memcmp(in_flash(80), "picpak_family", 14) || kind(version) != kind(FW_VERSION);
     W->crash_after = strstr(version, "dead") ? 300000 : 0; W->crash_from = 0; W->crash_to = NEVER;      // a version that never works
     return !W->chosen;
 }

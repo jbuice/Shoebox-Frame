@@ -9,9 +9,9 @@ const [, , dir, ...more] = process.argv, part = /^\d+\/\d+$/.test(more[0]) ? mor
 /** The screens in the order in which a person can meet them; those of the usual way first. Trouble is one screen with many texts: here by its heading. */
 const ALL = ['welcome', 'held', 'pick', 'looking', 'original', 'why', 'work', 'save', 'second', 'sure', 'installed', 'gift', 'ready', 'press-once', 'older', 'newest', 'need-copy', 'sure-back', 'restored', 'bye', 'browser', 'none', 'still', 'hold', 'once', 'two', 'again', 'save-self', 'begun', 'going-back',
   'check', 'second-self', 'no-copy', 'vouch', 'unknown-start', 'starts', 'gave-up', 'twice', 'no-start', 'dead', 'torn', 'no-note', 'newer', 'unwell', 'unknown', 'nothing'];
-const TROUBLE = { 'in-use': /Another window/, 'wrong-frame': /another frame/, 'not-a-frame': /not a PICPAK/, 'safe-mode': /stopped several/, back: /went back to the Shoebox/, cable: /connection to the frame/, write: /not written correctly/, mute: /does not answer/, old: /too old/, backup: /changed since/, useless: /cannot make a good copy/, unclear: /fit together/,
-  trial: /still checking/, busy: /frame is busy/, note: /note on the frame is damaged/, silent: /cannot go on/, 'not-now': /has updated itself/, restore: /original software on the frame has changed/, unsure: /not sure how/, works: /does something after all/ };
-const names = [...ALL, ...Object.keys(TROUBLE).map(k => 'trouble-' + k), 'replaced', 'unclear', 'without', 'older-copy', 'doubt', 'unsaved', 'unread'], wanted = more.length ? more : names, file = n => `install_${String(names.indexOf(n) + 1).padStart(2, '0')}_${n.replace(/-/g, '_')}.png`; let count = 0, failed = 0;
+const TROUBLE = { 'in-use': /Another window/, 'wrong-frame': /another frame/, 'not-a-frame': /not a PICPAK/, 'safe-mode': /stopped several/, back: /went back to the Shoebox/, cable: /connection to the frame is not good/, write: /not written correctly/, mute: /does not answer/, old: /too old/, backup: /changed since/, useless: /cannot make a good copy/, unclear: /fit together/,
+  trial: /still checking/, busy: /frame is busy/, note: /note on the frame is damaged/, silent: /cannot go on/, 'not-now': /has updated itself/, restore: /original software on the frame has changed/, unsure: /not sure how/, works: /does something after all/, loose: /breaks off again/ };
+const names = [...ALL, ...Object.keys(TROUBLE).map(k => 'trouble-' + k), 'replaced', 'unclear', 'without', 'older-copy', 'doubt', 'unsaved', 'unread', 'changed'], wanted = more.length ? more : names, file = n => `install_${String(names.indexOf(n) + 1).padStart(2, '0')}_${n.replace(/-/g, '_')}.png`; let count = 0, failed = 0;
 /** The same picture with 256 colours, as a PNG again: a third of the size. Rare shades at the edges of letters become the nearest one of the frequent shades. */
 function small(png) {
   let w, h, n, o = 8; const parts = []; while (o < png.length) { const len = png.readUInt32BE(o), d = png.subarray(o + 8, o + 8 + len), t = png.toString('latin1', o + 4, o + 8); if (t === 'IHDR') [w, h, n] = [d.readUInt32BE(0), d.readUInt32BE(4), d[9] === 6 ? 4 : 3]; if (t === 'IDAT') parts.push(d); o += 12 + len; }
@@ -59,8 +59,8 @@ await way(begun(copy), 'no-copy', { copy });
 await way(edited(withShoebox(copy, { both: true }), 0x4F000 + 30), 'vouch', { ...mine, other: back });
 await way(S(), 'older-copy', { copy, view, files: [[nameOf(A, older), older]], other: back, before: w => { w.picks.push(w.finds(nameOf(A, older))); } });
 await way(fresh(), 'unknown-start', { fw: { strange: true } });
-await way(fresh(), 'bye', { fast: 8, fw: { fw: '1.4.0 dead' } });
-await way(withShoebox(copy, { fw: '1.4.0 dead', both: 'dead' }), 'need-copy', { ...mine, other: OWNER, fast: 8 });
+await way(fresh(), 'bye', { fast: 8, fw: { fw: '1.5.0 dead' } });
+await way(withShoebox(copy, { fw: '1.5.0 dead', both: 'dead' }), 'need-copy', { ...mine, other: OWNER, fast: 8 });
 await way(blankHalves(begun(copy)), 'need-copy', mine);
 { const f = begun(copy); f.flash.b.fill(0xFF, 0x4F000 + 60, 0x50000); await way(f, 'original', mine); }
 { const f = edited(begun(copy), 0x4F000 + 30); f.flash.b.fill(0x11, 0x4C000, 0x4C040); await way(f, 'need-copy', mine); }
@@ -73,7 +73,7 @@ await way(S(), 'trouble', { ...mine, other: OWNER, before: w => { w.taken = true
 await way([fresh(), fresh(B)], 'trouble', { before: async w => { await two(w); await w.follow('why'); w.frame.pull(); w.hand = 1; } });
 await way(new Unit('02:00:00:00:00:09', copy, { chip: 's3' }), 'trouble');
 await way(says(S(), { says: { safe_mode: true } }), 'trouble', { ...mine, other: OWNER });
-await way(S({ fw: '1.3.0', both: true }), 'trouble', { ...mine, other: OWNER, fw: { fw: '1.4.0 dead' }, fast: 6 });
+await way(S({ fw: '1.3.0', both: true }), 'trouble', { ...mine, other: OWNER, fw: { fw: '1.5.0 dead' }, fast: 6 });
 await way(begun(copy), 'trouble', { ...mine, before: async w => { await w.follow('begun'); w.frame.noise = 3; } });
 await way(says(S({ fw: '1.3.0', both: true }), { worn: 0x52000 }), 'trouble', { ...mine, other: OWNER });
 await way(S({ fw: '1.1.0' }), 'trouble', { ...mine, other: OWNER });
@@ -81,13 +81,15 @@ await way(fresh(), 'trouble', { before: async w => { await w.follow('sure'); w.f
 { const f = fresh(); f.flash.b.writeUInt32LE(1, 0x4A018); f.flash.b.writeUInt32LE(1, 0x49018); await way(f, 'trouble'); }
 await way(says(S(), { says: { build: '0123456ab' } }), 'unclear', { ...mine, other: OWNER });
 await way(S({ fw: '1.3.0', both: true }), 'bye', { ...mine, other: OWNER, before: w => gap(w, w.frame, 0x50000, 0x1D0000, /^Updating/, 99) });
-await way(S({ image: copy, fw: '1.4.0 dead', photos: 0 }), 'without', { copy, other: OWNER, fast: 8 });
+await way(S({ image: copy, fw: '1.5.0 dead', photos: 0 }), 'without', { copy, other: OWNER, fast: 8 });
 await way(S({ fw: '1.3.0', both: true }), 'trouble', { ...mine, other: OWNER, fast: 6, before: async w => { await w.follow('older', { other: OWNER }); w.frame.says = { update: 'trial' }; } });
 await way(says(S(), { slow: 1e8 }), 'trouble', { ...mine, other: OWNER, fast: 12 });
 await way(edited(S({ fw: '1.3.0' }), 0x4F000 + 30), 'trouble', { ...mine, other: OWNER });
 await way(updated(begun(copy)), 'bye', mine);
 await way(fresh(), 'doubt', { before: w => { w.disk.bad = true; } });
+await way(S(), 'changed', { copy, files: [[nameOf(A, copy), edited({ flash: { b: Buffer.from(copy) } }, 0x3A0000).flash.b]], other: back });
+await way(fresh(), 'trouble', { copy, before: w => { let n = 0; w.heads = t => { if (/^Reading the frame/.test(t) && n < 3) { n++; setTimeout(() => { w.frame.pull(); setTimeout(() => w.frame.plug(), 300); }, 500); } }; } });
 await way(fresh(), 'unsaved', { other: { save: 'Stop here, and let' } });
 await way(S({ photos: 1 }), 'trouble', { copy, other: AGREES, before: unheard, fast: 8 });
-await way(S({ image: copy, fw: '1.4.0 dead', photos: 0 }), 'unread', { copy, other: AGREES, before: w => restless(w.frame, 0x700000), fast: 8 });
+await way(S({ image: copy, fw: '1.5.0 dead', photos: 0 }), 'unread', { copy, other: AGREES, before: w => restless(w.frame, 0x700000), fast: 8 });
 const there = readdirSync(dir), missing = wanted.filter(n => !there.includes(file(n))); console.log(missing.length ? 'NO PICTURE OF ' + missing.join(', ') : `a picture of each of the ${wanted.length} screens`); process.exit(failed || (of === 1 && missing.length) ? 1 : 0);

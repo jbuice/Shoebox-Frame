@@ -50,7 +50,7 @@ static bool s_started;           // the store's records about the screen have be
 static bool s_wanted;            // a person or a command wants something drawn: that is done once, also when nothing is drawn by itself any more
 static uint32_t s_over_ms;       // when the last drawing had ended
 static int64_t s_held_us, s_calm_us;     // until then the frame is held for the loader; until then nothing new begins. In 64 bits: at a computer it runs for months, and what is over must not come again
-#define PLAN_MAGIC 0x504C4E38u
+#define PLAN_MAGIC 0x504C4E39u
 typedef struct { plan_t plan; show_keep_t show; } kept_t;
 static RTC_NOINIT_ATTR uint64_t KK[KEPT_TWICE(kept_t)];
 static kept_t K;                 // what is in there
@@ -74,7 +74,7 @@ static void plan_keep(void)
     P.seen_us = now - (now - P.seen_us) % 1000;  // what is left of a millisecond counts the next time
     plan_write();
 }
-// The second thing after a start, and for the same reason as the first one, sleep_init: nothing that may end it changes what was before it. false: the next change has to be planned anew
+// It comes right after sleep_init, and for the same reason: nothing that may end this start changes what was before it. false: the next change has to be planned anew
 static bool plan_recall(void)
 {
     const uint64_t now = sleep_now_us(), slept = sleep_slept_us();
@@ -320,10 +320,10 @@ static void look_back(void)
     recall_end();
     if (!s_show.running && g_store.glass.draw == DRAW_RUNNING) {
         st_cut_t why = CUT_CRASH;
-        switch (esp_reset_reason()) {
+        switch (guard_ended()) {
         case ESP_RST_BROWNOUT: case ESP_RST_POWERON: why = CUT_POWER; break;
-        case ESP_RST_SW: case ESP_RST_USB: why = CUT_RESTART; break;
-        default: if (sleep_wake_reason() != WAKE_RESET) why = CUT_RESTART;       // woken up: it had ended, only the record was missing
+        case ESP_RST_SW: case ESP_RST_USB: case ESP_RST_DEEPSLEEP: why = CUT_RESTART; break;     // DEEPSLEEP: it had ended, only the record was missing. The same in the last resort, where the watchdog is the alarm clock:
+        default: if (sleep_was_last_resort()) why = CUT_RESTART;
         }
         if (st_draw_cut(&g_store, why)) return;  // the store gets mounted again, then once more
         if (why != CUT_RESTART) P.enough = true; // on battery not a second time in a row: a panel or a battery that cannot do it would never let the frame sleep
@@ -356,11 +356,14 @@ static void go_to_sleep(bool over)
     epd_rest();                                  // before anything is counted: if this restarts the chip, the retry is still the same one
     if (!over && !input_idle()) return;          // a panel that does not answer has taken two seconds for that
     const st_glass_t *g = &g_store.glass;
-    unfinished_t u = { .unread = settings_photos() != PHOTOS_IN_USE || settings_waiting() || !store_works(), .screen = show_wants(&s_show) || P.planned, .failed = g->draw != DRAW_IDLE,
+    unfinished_t u = { .unread = settings_photos() != PHOTOS_IN_USE || !store_works(), .screen = show_wants(&s_show) || P.planned, .failed = g->draw != DRAW_IDLE,
                        .stuck = g->stuck, .cut_off = g->cut_off, .erase = g_store.to_scrub, .progress = g_store.to_scrub < before, .tries = P.tries };
     comeback_t c = come_back(&u);
     P.tries = c.tries;
-    P.wake_us = wake_time(sleep_now_us(), P.due_us, c);
+    const uint64_t now = sleep_now_us();
+    P.wake_us = wake_time(now, P.due_us, c);
+    P.draw_us = draw_again(P.draw_us, now, g->stuck);
+    if (P.draw_us && (!P.wake_us || P.draw_us < P.wake_us)) P.wake_us = P.draw_us;
     bench_sleep(&P.due_us, &P.wake_us);
     P.stuck = input_button_stuck();
     ESP_LOGI(TAG, "sleeping, next change in %ld s, next try in %lu s", (long)app_next_change_s(), (unsigned long)c.retry_s);
@@ -412,10 +415,16 @@ static bool store_as_noted(void)
     return n && (store_works() ? g_store.index_seq >= n->records : n->kind == NOTE_FIRST && store_is_new());
 }
 
+// Not the usual answer to a press: something is wrong. Once in each start
+static void five_flashes(void) { static bool done; if (!done) input_flash(5); done = true; }
+
 void app_main(void)
 {
-    sleep_watch(bench_limit(AWAKE_END_MS));      // first of all: whatever happens from here on, this waking period has an end
+    const wake_t rested = guard_begin();         // first of all this start is counted. After a row of them that have come to nothing it goes on only if the button or the timer has ended the rest after that
+    if (rested == WAKE_BUTTON) five_flashes();
+    sleep_watch(LOADER_MS);                      // whatever happens from here on, this waking period has an end
     sleep_init();                                // then, before anything can fail or take long, the account of the time before it: the sleep, ...
+    sleep_watch(bench_limit(AWAKE_END_MS));      // (from now on it is written down how long the watchdog waits)
     s_planned = plan_recall();                   // ... the plan and the allowance
     esp_task_wdt_add(NULL);                      // and nothing keeps the chip busy for more than 15 seconds without ending this start
     epd_start();
@@ -424,14 +433,14 @@ void app_main(void)
     bench_boot(&s_wake);
     sleep_simulate(s_wake);
     const uint64_t now = sleep_now_us();
-    if (!guard_count() && guard_remembers()) row_over(&P);
+    if (!guard_count() && guard_remembers() && P.again_us) { row_over(&P); plan_write(); }      // at once, like the count: or a crash in this start would begin the next row with the pause that the last one had come to
     row_look(&P, now, guard_count(), s_planned);
     const bool gave_up = guard_count() >= GUARD_LIMIT;       // a row of crashes: see rest
     if (gave_up) P.wake_us = P.again_us;
     // Nothing to do: a stuck button came free, the timer fired early (after the clock was put right, or to look at a stuck button), or the button
-    // has been pressed far too often. Sleep on.
+    // has been pressed far too often. Sleep on. (Not after the rest that guard_begin has made: its timer knows nothing of the plan, and maybe there is none yet)
     const bool likely = sleep_computer_likely();
-    bool early = s_wake == WAKE_TIMER && (!bench_battery() || sleep_was_last_resort()) && (!P.wake_us || P.wake_us > now + WAKE_EARLY_US), looked = false;
+    bool early = s_wake == WAKE_TIMER && rested == WAKE_RESET && (!bench_battery() || sleep_was_last_resort()) && (!P.wake_us || P.wake_us > now + WAKE_EARLY_US), looked = false;
     if (s_wake == WAKE_RELEASE || (early && P.stuck && !input_look())) P.stuck = false;
     // But if the button could not wake it, or is held down for good, nothing else ever tells it that somebody is there
     if (early && sleep_was_deaf() && !P.stuck && input_look()) { s_wake = WAKE_BUTTON; looked = true; }
@@ -443,7 +452,7 @@ void app_main(void)
     if (chance) P.waited_us = now;
     if (too_much) input_flash(1);
     if (gave_up && s_wake == WAKE_BUTTON && !too_much) {
-        input_flash(5);                          // not the usual answer to a press: something is wrong
+        five_flashes();
         guard_try(true);
     } else if (gave_up && s_wake == WAKE_TIMER && row_due(&P, now)) {
         row_try(&P, now);                        // counted before it begins
@@ -468,6 +477,7 @@ void app_main(void)
     ESP_LOGI(TAG, "PICPAK family firmware %s, start by %s", esp_app_get_description()->version, app_wake_name());
     show_init(&s_show, &g_store);
     show_kept(&s_show, &K.show);                 // maybe a drawing had ended, and nobody could write that down
+    s_show.once = P.draw_us && now + WAKE_EARLY_US >= P.draw_us;
     if (s_safe) safe_mode();
 
     store_init();

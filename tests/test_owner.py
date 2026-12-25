@@ -29,10 +29,12 @@ def main(old):
         simboard.start(True); simboard.pretend(); p, i = connect(); print("== version %s, build %s" % (i["fw"], i["build"]), flush=True)
         for k in range(23): p.upload(os.urandom(30000), "Größe %d" % k if k % 3 else "", taken=1_600_000_000 + k, orientation=k % 4, added=1_700_000_000 + k)
         p.settings(**SETTINGS); ids = [x["id"] for x in p.list()]; p.reorder(ids[5:] + ids[:5]); p.show(ids[9]); i = p.wait_idle(120); was = state(p, i); assert i["shown"] == ids[9]; p.close()
-        before = i["fw"]; owner("save", folder); owner("empty", folder); p, i = connect(); p.close(); assert simboard.stop() == 0
+        with open(t + "/fw/version.txt") as f: assert i["fw"] == f.read().strip(), i["fw"]
+        owner("save", folder); owner("empty", folder); p, i = connect(); p.close(); assert simboard.stop() == 0
         with open(t + "/said", "w") as f: json.dump(i, f, separators=(",", ":"), ensure_ascii=False)          # what the page asks the old version before it installs the new one
         del os.environ["MAIN"]; os.environ["SAID"] = t + "/said"; simboard.start(True); simboard.pretend(); p, i = connect(); print("== version %s, build %s" % (i["fw"], i["build"]), flush=True)
-        assert i["photos"] == 0 and i["fw"] != before and i["update"] == "confirmed" and {k: i[k] for k in SETTINGS} == SETTINGS, i
+        with open(os.path.join(ROOT, "fw", "version.txt")) as f: now = f.read().strip()
+        assert i["photos"] == 0 and i["fw"] == now and i["update"] == "confirmed" and {k: i[k] for k in SETTINGS} == SETTINGS, i
         p.upload(os.urandom(30000), "of a test"); n = p.list()[0]["id"]; p.delete(n); p.settings(interval=0, name="Test")      # what the tests do to it
         for k in range(2): p.upload(os.urandom(30000), "of a test that failed")
         p.close(); owner("tidy", folder); p, i = connect(); assert p.list() == [] and len(os.listdir(folder + "/left")) == 4, "not tidied up"; p.close()

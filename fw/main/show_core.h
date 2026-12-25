@@ -26,6 +26,7 @@ typedef struct {
     bool running, over, ok;  // a drawing has begun; the panel has finished it; how
     uint32_t flight;         // its id
     uint16_t no;             // and its number, see st_glass_t
+    bool once;               // the time has come for one drawing by itself, although the panel has not ended SHOW_STUCK_MAX of them. main.c says so
     uint8_t failures;        // drawings, or records of them, that failed in a row since the start
     uint8_t waits;           // times in a row that no photo could be read, since the start
     uint32_t now;            // milliseconds since the start, as far as this program has been told
@@ -66,8 +67,8 @@ bool show_wants(const show_t *w);                // the screen is not as it shou
 // Pauses are for a frame at a computer, which never sleeps. On battery there are none: one more try at once or none at all, and then the timer (show_retry_s)
 void show_later(show_t *w, uint32_t now_ms, bool host);      // after PICK_LATER: when may the next try be? 1, 5, then every 15 minutes at a computer
 void show_unplugged(show_t *w, uint32_t now_ms); // the computer has gone, and its pauses with it: one try now. Also while a drawing is running
-// The panel has not ended SHOW_STUCK_MAX drawings in a row. From then on nothing is drawn by itself, not by the timer and not to put the screen in
-// order; a press of the button or a command draws once. A drawing that succeeds ends this.
+// The panel has not ended SHOW_STUCK_MAX drawings in a row. From then on no planned change draws, and the screen is not put in order; a press of the button or a command
+// draws once, and so does the frame by itself after 6 hours, then once a day (draw_again in awake_core.h). A drawing that succeeds ends this.
 #define SHOW_STUCK_MAX 3
 bool show_gave_up(const show_t *w);
 // So many of them in a row. The record counts each one before it begins (st_glass_t); the one that is running does not count here, it may still succeed

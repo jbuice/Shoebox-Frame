@@ -41,7 +41,7 @@ static bool repeat(const show_t *w)
     return id && (st_is_photo(id) ? here(w, id) : id != SHOWN_WELCOME || !w->st->count);
 }
 
-bool show_gave_up(const show_t *w) { return show_stuck(&w->st->glass) >= SHOW_STUCK_MAX; }
+bool show_gave_up(const show_t *w) { return !w->once && show_stuck(&w->st->glass) >= SHOW_STUCK_MAX; }
 
 void show_settle(show_t *w)
 {
@@ -177,7 +177,7 @@ bool show_begin(show_t *w, uint32_t id, st_how_t how, uint32_t now_ms, bool host
     count(w);                                    // recorded together with this drawing
     if (st_draw_begin(w->st, id, how) != ST_OK) { failed(w, now_ms, host); return false; }     // the request stays
     w->rq = RQ_NONE;
-    w->looking = w->asked = false;
+    w->looking = w->asked = w->once = false;
     w->running = true;
     w->over = false;
     w->flight = id;

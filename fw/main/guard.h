@@ -6,10 +6,18 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "guard_core.h"
+#include "sleep.h"
 
 uint32_t guard_app(void);     // a number that stands for this program, and for no other version of it
 uint32_t guard_ran_last(void);// ... the one of the program that ran before this start, as far as anybody can tell. Before guard_early. What is in the memory that outlives a restart may be older (kept_core.h)
-void guard_early(void);       // right after the start, before anything that could crash or hang: counts it
+// The very first thing of a start: writes down that it has begun. After GUARD_DEAD of them in a row that have come neither as far as guard_through nor to a sleep it does not return but rests, with nothing but the button
+// and the timer, later and later: whatever comes after this may be the reason. Each time the button or the timer ends that, one start goes on. -> which of the two it was; RESET: there was no such rest
+wake_t guard_begin(void);
+void guard_through(void);     // this start is past the places where a crash is counted by nobody but guard_begin: guard_boot says so, and the last step before a sleep
+// How has the last start ended that had come past them? An esp_reset_reason_t, the one of the first start after it. What comes after that has crashed before it could do anything, and is not to be taken for the end of a
+// picture change. After guard_begin
+int guard_ended(void);
+void guard_early(void);       // as soon as the account of the time and the plan are settled: counts the crashes. The first start of a new copy begins at 0, whatever has been counted before
 // The row of crashes is not over, but this start goes on as a normal one: somebody has pressed the button, then one more crash brings safe mode back. Or its time has come (awake_core.h, "after a row of crashes"):
 // then the count stays as it is, so that after a crash it rests at once
 void guard_try(bool button);

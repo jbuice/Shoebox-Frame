@@ -1,6 +1,6 @@
 # USB protocol, version 1
 
-As version 1.4.0 of Shoebox speaks it; what older versions do otherwise is said where it matters. The rules behind it, and why they hold, are in [DESIGN.md](DESIGN.md).
+As version 1.5.0 of Shoebox speaks it; what older versions do otherwise is said where it matters. The rules behind it, and why they hold, are in [DESIGN.md](DESIGN.md).
 
 The frame's USB port is the ESP32-C3's built-in USB serial port (VID 303A, PID 1001). The baud rate has no meaning.
 Clients: `web/src/protocol.js` and `approach.js` (both pages), `tools/picpak.py` (command line, test unit only). Frame side: `fw/main/proto_core.c`
@@ -26,9 +26,9 @@ after an error, a short English text follows.
 | 4 | frame is full: no place is free, and none is left that could be erased | | 9 | other protocol version |
 | | | | 10 | "cannot say": the photo memory cannot be read, its list is lost, or it is not certain yet what the next start will find there (nothing is listed and nothing changed then); or UPLOAD_END cannot tell whether a photo is there |
 
-**After status 6 look before you go on** (LIST, INFO). It says "not confirmed", and never "nothing has changed": the list of photos is written twice, the settings three times, and what was written before the
-failure may count at the next start. The frame itself reads the settings again then, and INFO shows what is in force: the old ones, the new ones, or that they are not known. The same goes for a command without an answer. After every other error
-nothing has changed; only UPLOAD_END with status 10 says that it cannot tell.
+**After status 6 look before you go on** (LIST, INFO). It says "not confirmed", and never "nothing has changed": the list of photos is written twice, the settings into two or three places, and what was written before the
+failure may count. The frame itself reads the settings again then, and INFO shows what is in force: the old ones, the new ones, or that they are not known. Whatever INFO says about them stays so, over restarts too, until somebody changes them.
+The same goes for a command without an answer. After every other error nothing has changed; only UPLOAD_END with status 10 says that it cannot tell.
 
 **What the frame says about its photos holds**, whatever happens after it. If a damaged place in the list could make the next start find something else, the frame first writes the list again, and answers UPLOAD_BEGIN, UPLOAD_END,
 LIST, READ and SHOW only when that has succeeded. Otherwise they get status 10. A version on trial must not write, so it can only answer 10 then; that ends when it has confirmed itself. Ask again after a while.
@@ -71,8 +71,9 @@ that block, and every field of INFO that is used must have a possible value (`we
 | 61 | LOADER | seconds u8: 1 to 60, or 0 = let go | (answered when the frame holds still). Not known before 1.4: status 2 |
 
 A photo appears in the list only after UPLOAD_END has succeeded. DATA blocks may be repeated but must not leave gaps. The number (`id`)
-of a photo is never given to another one, not even when its upload failed or the photo was deleted. A new list, the first one of a frame or the one after "delete all" for a lost one, begins with a random number far away from
-those that are known. So a client must not guess an id: it is what UPLOAD_END and LIST say.
+of a photo is not given to another one as long as the frame has its list, not even when its upload failed or the photo was deleted. A new list, the first one of a frame or the one after "delete all" for a lost one, begins with a random number far away from
+those that are known. Then the frame does not know any more which numbers it has given before: that one of them comes again is improbable, but not impossible. So a client must not guess an id, it is what UPLOAD_END and LIST say;
+and before it does something with a number that it has written down in an earlier connection, above all DELETE, it compares the checksum in LIST.
 **Exactly once.** `tx` is a number chosen by the sender (1..65535). With `tx`, `crc` and `added`, UPLOAD_END may be repeated when its
 answer got lost: a photo that is already stored is found again, even after a restart, and never stored twice. A client repeats END, and what the
 answer means is this:
@@ -91,7 +92,7 @@ reason to stop: ask all the same.) The page does the same before "Delete all".
 A photo with an unreadable header does not make later uploads impossible: the frame remembers which photos were there when an upload began, and they cannot be
 that one. Only when it had to answer 10 for these three numbers, UPLOAD_BEGIN with the same ones is refused with 10 as well (for the last four such
 answers since the start). The last eight uploads are in the index itself, so they are found even if their photo cannot be read any more. The page keeps its
-open questions in the browser, also after it has been closed. Before it sends, it compares with the photos in the list, whoever has sent those.
+open questions in the browser, also after it has been closed (`web/src/tickets.js`: the address of the frame, checksum, time and side of the photo and the number of the upload; no picture and no title). Before it sends, it compares with the photos in the list, whoever has sent those.
 
 **Deleting** first records in the index that the slot has to be erased, then marks its header and erases its 32 KiB, and reads them back.
 Only a slot that was found blank is free again. CLEAR writes one new, empty index and erases the slots afterwards. After a power cut the
@@ -128,7 +129,7 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
   come first, also when that first refresh has failed or was cut off.
 - REORDER begins the round anew, in that order, also with `shuffle`; the next round is mixed again. If the first photo of the new list is the one shown last, this counts as its turn, and the second one comes next: not showing a photo
   twice in a row goes first. Which photo comes first is what INFO says in `pending` as soon as somebody asks for the next one.
-- The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of a refresh and its record (that takes about a second, or up to a quarter of an hour if the photo memory does not take the record at first), that photo is drawn once more. If the
+- The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of a refresh and its record (that takes about a second, or up to a quarter of an hour if the photo memory does not take the record at first), or the frame hangs or crashes before it has seen the end of the refresh, that photo is drawn once more. If the
   record fails for another reason, the drawing is remembered in memory that outlives sleep and restarts, and written down before anything else is changed.
 - **A photo whose picture cannot be read** keeps its turn. That is: when it was to be drawn, it was read four times, and its checksum was right in none of them. The others of the round go first, and **the round stays open for it**, however long that
   takes. When it is the only one left, the picture on the screen stays, and `pending` or `blocked` names the photo. It is tried again: with a computer after 1, 5, then every 15 minutes; on battery with the next change or press, or when the timer for
@@ -137,7 +138,8 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
 - INFO names the photo that keeps the round open in `blocked`, and counts all that could not be read in `unreadable`. The owner gets told on the screen as well: the frame draws a page that says so (`shown` 4294967291), once, and not again while it is on
   the screen. It does that when somebody asks for the next photo, when what is on the screen has to go (a deleted photo, a failed refresh), or by itself on the third *occasion*. The first miss of a photo is one, and after that a miss counts once
   in 15 minutes at most, by the clock that runs on in deep sleep (it begins anew if the power was gone). So waking up, restarting or pressing the button many times does not make the number go up. It decides nothing but when this page comes.
-- If the panel does not end a refresh three times in a row (`stuck`), nothing is drawn by itself any more, only by the button or a command, until one succeeds.
+- If the panel does not end a refresh three times in a row (`stuck`; a crash in a refresh counts as well), the button or a command still draws at once, but no planned change does, and the screen is not put in order. By itself the frame then draws
+  once after 6 hours, then once a day, on battery only. (Before 1.5: not at all.) That is over as soon as a refresh succeeds.
 
 ### Settings
 | Key | Values |
@@ -150,12 +152,11 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
 
 The clock runs on in deep sleep, by an oscillator inside the chip. On one frame it was wrong by 0.05 to 0.24 % then, which is one to three and a half minutes a day; TIME puts it right.
 
-The settings are stored in flash and survive restarts, empty batteries and updates. There are three copies, and two that agree are needed. With fewer the settings are **not known**: `settings_ok` is `false`, INFO leaves them out, none
-of them can be changed one by one, nothing is planned anew by them (a change that was planned stays planned), and the frame goes on looking. Only SETTINGS_RESET makes new ones, with the usual values.
-If one of the three places does not answer or takes nothing, that may pass, and until then the two others are all there is. So a change that would have to write over one of them is answered with status 6 and changes nothing, until the frame has
-slept and woken up four times and it is still the same place. It wakes up by itself for that, so it takes about three hours; as long as it is awake at a computer the count stands still, and a restart begins it anew. From then on two places are enough.
-Only the change in which the place turns out to be bad can end in three ways: it is saved; it is refused; or the settings are not known until those four times are over, and then the new ones are in force. SETTINGS_RESET does not wait
-while nobody knows the settings, but then those new ones are gone, too.
+The settings are stored in flash and survive restarts, empty batteries and updates. They are kept in three places, and nothing is said about them before it is certain that every later start finds the same (`DESIGN.md`, section 3).
+- **One place out of order costs nothing:** every change is saved at once, and `settings_ok` stays `true`. The frame puts the place right by itself, if it can. INFO counts in `settings_places` how many are in order.
+- **More than one out of order at the same time:** it can be that the settings are **not known**. Then `settings_ok` is `false`, INFO leaves them out, none of them can be changed one by one, nothing is planned anew by them (a change that was planned stays planned),
+  and the frame goes on looking. That ends when enough of the three can be read again, or with SETTINGS_RESET, which makes new ones with the usual values. Only the owner can ask for that.
+- Before 1.5 a change that would have had to write over one of only two good copies was refused with status 6, for hours or for good, and a change that was answered with status 6 could come into force later.
 
 ### INFO
 | Field | Meaning |
@@ -174,7 +175,8 @@ while nobody knows the settings, but then those new ones are gone, too.
 | `records` | the number of the newest list; every new one has a higher one, a list after CLEAR for a lost one a much higher one |
 | `settings_ok` | `false`: nobody knows the settings. Then the six fields of the next line are left out. Versions before 1.4 sent the usual values in their place |
 | `name`, `interval`, `shuffle`, `battery_mark`, `daily_at`, `zone` | the settings. `zone`: [minutes east of UTC, then for each stored clock change UTC seconds, minutes] |
-| `settings_gen` | the number of the settings in force. Every saving makes it higher, mostly by one; 0 = not known. New in 1.4 |
+| `settings_gen` | the number of the settings in force. Every saving makes it higher, and so does the frame's own work on the three places, by one or by many; 0 = not known. New in 1.4 |
+| `settings_places` | how many of the three places of the settings were in order when the frame looked last: 3 is normal, 0 = the settings are not known. With 2 everything works, but an update to a new version may go back (`DESIGN.md`, section 3). New in 1.5 |
 | `update` | "confirmed", "trial", "unknown" |
 | `other` | what the other half of the flash holds, by the name in it: "shoebox", "original", "none", "unknown". New in 1.4 |
 | `held` | seconds for which the frame still holds still for the loader, 0 = it does not. New in 1.4 |
@@ -184,7 +186,7 @@ while nobody knows the settings, but then those new ones are gone, too.
 | `round` | [photos of this round that have been shown, photos] |
 | `stuck` | refreshes in a row that the panel did not end |
 | `next_change_s`, `time`, `uptime_s` | -1 = no change is planned |
-| `safe_mode`, `crashes`, `again_s`, `reset`, `wake`, `partition`, `heap`, `bad_frames` | `again_s`: after a row of crashes, the seconds until the frame tries a normal start by itself; 0 = as soon as the computer has gone; -1 = there is no such row. `reset`: why the chip started last (power, software, crash, watchdog, sleep, brownout, usb, other); `wake`: what this waking period began with: reset, button, timer, or release (a button that was held down for good has come free, or the five seconds' rest after a bad contact are over) |
+| `safe_mode`, `crashes`, `again_s`, `reset`, `wake`, `partition`, `heap`, `bad_frames` | `crashes`: starts in a row that ended in a crash, a watchdog or a brown-out. From 4 on `safe_mode`, from 8 on the frame rests. A copy of the program that the loader starts for the first time begins with 0 (before 1.5 not if it was the same version). `again_s`: after a row of crashes, the seconds until the frame tries a normal start by itself; 0 = as soon as the computer has gone; -1 = there is no such row. New in 1.5. `reset`: why the chip started last (power, software, crash, watchdog, sleep, brownout, usb, other); `wake`: what this waking period began with: reset, button, timer, or release (a button that was held down for good has come free, or the five seconds' rest after a bad contact are over) |
 | `panel` | the last refresh: `ok`; `power_on_ms`, `refresh_ms` and `total_ms` = how long it took; `count` = refreshes since the power came on, `ever` = there was one; `rev` = what the panel says about its version |
 | `off` | switched off for sleeping: `panel`, `imu` = motion sensor read back, `imu_id`, `wake` = the chip accepted both wake-up sources |
 | `sleep` | `lines` = USB data lines at the last wake-up (0 = a computer holds them low), `lines_driven` = the same with the chip's own pull-up on, `check_us`, `boot_ms`, `wakes`, `arm_fails` = sleeps in a row for which the button or the timer could not be switched on as a wake-up source; `cal_sleep`, `cal_cold`, `fix_ms` = clock correction (`fw/main/clock_core.h`); `log` = the last six waking periods, newest first, each `[started by, start ms, awake ms, of it light sleep ms, refreshes]` |
@@ -196,10 +198,12 @@ An update writes the flash with the help of the loader in the chip, and the USB 
 1. LOADER with 30. Status 7: a picture is being drawn, something is being stored, or the version is still on trial; ask again every half second or second. After each such answer the frame begins nothing new for ten seconds, so it comes to an
    end. Status 0: the panel is off, everything is written down, and for that many seconds nothing begins: no drawing, no erasing, no change; the button and the timer wait. The answer can take some seconds, so allow twelve.
 2. INFO. With `held` above 0 it is the evidence that this program works, on this frame, from this half, in this build, and that it is confirmed. A state in the loader's records does not prove that: it has no checksum.
-3. The reset into the loader, at once, as long as `held` lasts. After the reset the address of the chip is read and compared.
+3. The reset into the loader, at once, with the port left open since that answer. Right before the lines are touched there have to be 5 s left of `held`, also for a second try; if not, ask again from the beginning. One answer is good for one reset.
+4. In the loader, before anything else: the chip's own watchdog (RWDT) is set to 12 minutes and read back. If that is not possible nothing is written, and the frame is started again. It is fed as long as somebody is there, and never switched off: it gets 5 s
+   when the frame is told to start. So a frame that is left alone in there starts by itself. Then the address of the chip is read and compared. (`DESIGN.md`, section 7)
 
 No answer, or not in time: stop, and touch nothing. LOADER with 0 lets go. The hold ends by itself after its time, or when the computer goes. Versions before 1.4 answer with status 2: there two INFO in a row with `busy` false and
-`pending` 0 have to do, each answered at once. A frame that says nothing at all may only be reset after a person has seen that the picture on it stands still.
+`pending` 0 have to do, each answered at once, and that is good for 4 s. A frame that says nothing at all may only be reset after a person has seen that the picture on it stands still.
 
 ### Bench programs
 They (`fw/build.sh bench`) also say `bench: true` and know command 7E for fault injection (`fw/main/bench.c`). A release
