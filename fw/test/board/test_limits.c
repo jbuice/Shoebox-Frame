@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// What this firmware does not promise, on the simulated board. docs/REPORT.md names these limits under "Known limits", and its numbers have to come from somewhere. Nothing here fails because a limit
-// is there; it fails if what follows after it is not as usual again, or if it reaches further than the report says. usage: limits [-v] [STORY ...]
+// What this firmware does not promise, on the simulated board, and how far that reaches, in numbers. Nothing here fails because a limit is there; it fails if what follows after it is not as usual again,
+// or if it reaches further than it says here. usage: limits [-v] [STORY ...]
 #include "story.h"
 
 // The button has a bad contact, and the cable leads to a computer that is switched off, or to a hub without power. How long the frame is awake then is limited (test_promises.c, bad_contact and dead_hub). But do the
