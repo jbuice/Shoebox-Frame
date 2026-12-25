@@ -99,7 +99,9 @@ Nobody is asked before: nobody can know it before the writing, and nothing gets 
 | Going back, until the original program is complete | it still starts our software, but its photos are gone | go on with the same copy |
 | Going back, after that | it starts the original software | go on with the same copy |
 | The rescue | perhaps nothing | the same again, with the same copy |
-| Shoebox once more | it starts its original software, or Shoebox if all of it is there | the same again. The page that is still open goes on where it was; a new one begins with its questions anew |
+| Shoebox once more | it starts its original software, or Shoebox if all of it is there | the same again. The page that is still open goes on where it was; a new one, or one that has not had the frame for more than five minutes, begins with its questions anew |
+
+What somebody has said yes to is good for five minutes after the page had the frame for the last time. If it comes back later, the page that is still open asks once more before it writes: the frame may have been used in between, with new pictures on it.
 
 "Written" is not the same as "works". The page says that an installation or an update has succeeded only after the frame has said so itself. The command line tool ends earlier: it says what is written and
 selected, and `python3 tools/picpak.py info` or `ppflash.mjs bootlog` shows what has become of it. After going back only a person can see whether the original software works: it does not talk to a computer.
