@@ -28,8 +28,10 @@ static bool photo_area(st_flash_t *f)
     if (!p) p = esp_partition_find_first(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, "photos");                   // version 1.0
     if (!p || p->address != PHOTOS_OFFSET || p->size < PHOTOS_SIZE) { ESP_LOGE("store", "no photo partition"); return false; }
     const note_t *n = note_get();
+    uint32_t least = settings_list_from();
+    if (n && n->records > least) least = n->records;
     *f = (st_flash_t){ .read = rd, .write = wr, .erase = er, .ctx = (void *)p, .size = PHOTOS_SIZE,
-                       .none_yet = settings_photos() == PHOTOS_NONE_YET, .at_least = n ? n->records : 0, .random = esp_random };
+                       .none_yet = settings_photos() == PHOTOS_NONE_YET, .at_least = least, .random = esp_random };
     return true;
 }
 
@@ -58,11 +60,12 @@ st_err_t store_init(void)
 void store_recover(void)
 {
     // At once, but not again and again: a flash that takes no record must not be worn out by trying.
+    // (A list that is there, but older than the settings know by now, does not count any more. The right one, or none, is found by one more look)
     int64_t since = esp_timer_get_time() - s_tried;
-    if (g_store.suspect ? since > (s_again ? 5000000 : 0) : !g_store.ready && since > 5000000) { s_again = since < 60000000; store_init(); }
+    if (g_store.suspect ? since > (s_again ? 5000000 : 0) : g_store.ready || since > 5000000) { s_again = since < 60000000; store_init(); }
 }
 
-bool store_works(void) { return g_store.ready && !g_store.suspect; }
+bool store_works(void) { return g_store.ready && !g_store.suspect && g_store.index_seq >= settings_list_from(); }
 bool store_is_new(void) { return !store_works() && s_last == ST_ERR_NEW && settings_photos() == PHOTOS_NONE_YET; }
 bool store_lost(void) { return !store_works() && s_last == ST_ERR_LOST && settings_photos() != PHOTOS_UNKNOWN; }
 
@@ -90,3 +93,10 @@ static st_err_t anew(st_err_t (*how)(store_t *, const st_flash_t *))
 
 st_err_t store_begin(void) { return anew(st_begin); }
 st_err_t store_start_over(void) { return anew(st_start_over); }
+
+void store_keep_number(bool asked)
+{
+    if (!store_works() || !(asked || st_begun_since(&g_store, settings_list_from()))) return;
+    esp_task_wdt_reset();                        // a new list may just have taken its time
+    settings_list_begins(g_store.index_seq, asked);
+}

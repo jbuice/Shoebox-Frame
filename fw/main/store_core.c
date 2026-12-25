@@ -555,14 +555,15 @@ static bool proves_itself(store_t *s, int i)
 
 // Is there an older list in the pairs that are out of use, and would it prove itself if nothing newer could be seen? Pairs that are left out one by one never hold one: at least two of those
 // that it needs have got newer records. But a new list asks all pairs again, and may have got into others than the old one is in (see new_list). Then nothing may be answered yet: those of the
-// old one are in use again, and the next record goes into all pairs. among: pairs that are out of use, and the others have got a newer record since
+// old one are in use again, and the next record goes into all pairs. among: pairs that are out of use, and the others have got a newer record since.
+// One that counts for nobody any more (at_least) is no reason for that. It may have shown up only now, in sectors that take nothing: then the new list would never be settled, and nothing be possible
 static bool left_behind(store_t *s, uint8_t among)
 {
     const uint8_t bad = s->bad;
     const uint32_t base = s->base;
     uint8_t old = 0;
     for (int i = 0; i < ST_INDEX_SECTORS && !old; i++)
-        if ((among >> i / 2 & 1) && R.format[i] == V4 && fetch(s, i) && proves_itself(s, i)) old = among & (uint8_t)~s->bad;
+        if ((among >> i / 2 & 1) && R.format[i] == V4 && R.number[i] >= s->f.at_least && fetch(s, i) && proves_itself(s, i)) old = among & (uint8_t)~s->bad;
     s->bad = bad & (uint8_t)~old;
     s->base = base;
     for (int i = 0; i < ST_INDEX_SECTORS; i++) if (old >> i / 2 & 1) s->relic &= (uint16_t)~(1u << i);
@@ -1104,7 +1105,7 @@ static uint32_t first_id(store_t *s, const uint32_t *next)
 
 // An empty list in all pairs, and then the store is mounted with it. What cannot be read just now may be seen again one day: so its number is far above all others as well. All pairs in use have nearly
 // the same one. But if no more than two show one, these may be out of use and hold what is left of a list before that. Then nobody knows how high the old one's is: the first list of a frame begins at
-// JUMP, and each after it so much higher, so this one begins above a dozen of them
+// JUMP, and each after it so much higher, so this one begins above a dozen of them. In the upper half of the numbers the steps are small: behind the last one no list would ever count again
 static st_err_t new_list(store_t *s, const st_flash_t *f, slot_state_t slots)
 {
     uint32_t next[ST_INDEX_SECTORS] = { 0 }, seq;
@@ -1134,7 +1135,7 @@ static st_err_t new_list(store_t *s, const st_flash_t *f, slot_state_t slots)
     s->next_id = first_id(s, next);
     memset(s->id, 0, sizeof s->id);
     for (int i = 0; i < s->slots; i++) set_state(s, i, slots);
-    s->index_seq += slots == SL_DIRTY && speak <= 2 ? (16 + rnd(s, 16)) * JUMP : JUMP;
+    s->index_seq += slots == SL_DIRTY && speak <= 2 && s->index_seq < UINT32_MAX / 2 ? (16 + rnd(s, 16)) * JUMP : JUMP;
     s->base = UINT32_MAX;                        // while filling, no older record counts, whatever its number
     s->fill = true;
     if (slots == SL_DIRTY) { s->glass.replace = 1; s->glass.n_maybe = ST_MAYBE + 1; }       // whatever is on the screen, it does not belong there any more
@@ -1222,6 +1223,7 @@ bool st_has_work(const store_t *s)
 }
 
 bool st_settled(const store_t *s) { return !s->renew && !s->fill; }
+bool st_begun_since(const store_t *s, uint32_t from) { return st_settled(s) && s->index_seq > from && (!from || s->index_seq - from >= JUMP); }
 
 st_err_t st_settle(store_t *s)
 {
@@ -1435,6 +1437,7 @@ st_err_t st_clear(store_t *s)
     s->due = false;
     memset(s->done, 0, sizeof s->done);
     s->wipe = (uint8_t)good_pairs(s);            // this record included
+    if (s->index_seq < UINT32_MAX / 2) s_number = (s_number > s->index_seq ? s_number : s->index_seq) + JUMP;      // like a new list, see st_begun_since
     e = write_index(s);                          // all or nothing: this one record empties the frame
     // Only two pairs are left, and one of them takes no record: no change is possible any more. This one is: a new list asks all pairs again, also those that were left out
     return e && good_pairs(s) <= 2 ? st_start_over(s, &s->f) : e;
