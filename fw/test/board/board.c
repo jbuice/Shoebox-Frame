@@ -300,7 +300,7 @@ static int fl_between(uint32_t at, uint32_t n, const uint8_t *data)       // som
     }
     return -1;
 }
-static bool fl_worn(uint32_t at) { return W->worn && at / 4096 == W->worn && W->now >= W->worn_from; }
+static bool fl_worn(uint32_t at) { W->cfg_work += at >= CFG_OFFSET && at < CFG_OFFSET + CFG_SIZE; return W->worn && at / 4096 == W->worn && W->now >= W->worn_from; }      // (asked before each command)
 
 void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what) { W->lie[W->lies++] = (lie_t){ .from = from, .to = to, .at = at, .n = n, .what = what }; }
 void sim_abort(void) __attribute__((noreturn));

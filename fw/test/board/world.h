@@ -127,6 +127,7 @@ typedef struct {
     picture_t deemed[64]; int deems;
     bool sleeping;                     // now
     uint32_t wear[0x1000000 / 0x1000];
+    uint32_t cfg_work, notes; uint8_t noted;       // so many commands have written or erased something where the settings are; so often the count of the crashes has been saved there, and what (test_wake.c)
     uint8_t line[1 << 16]; uint32_t line_n;     // what the frame has sent and nobody has read yet (only with `outside`)
     char error[200];                   // something that must never happen, whatever the story is
     _Alignas(16) uint8_t own[65536];                // what a story wants to remember over the starts of the frame
