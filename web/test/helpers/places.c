@@ -2,7 +2,8 @@
 // What the program of the frame makes of its settings: fw/main/three_core.c as it is, on a simulated flash. note.test.mjs compares the pages, and the simulated frames, with it. An area is the three places, 12288 bytes.
 //   places read < AREAS       for each area, right after a start: what is known (0 = nobody knows the settings, 1 = they have to be settled first, 2 = they are settled), and then their generation, their photos and the CRC-32 of the content
 //   places lives FROM N       N lives from number FROM on: the power fails, a place takes nothing, or lies about it, or does not answer, settings are saved, the owner starts over. After each step the same 4 numbers, then the area
-//   places keep < AREA ...    a version starts that has been confirmed, and saves each of the contents, 144 bytes, that come after the area. After each step the area
+//   places keep STEPS [SPARE WITNESS] < AREA CONTENT ...    what a new version does with them, a letter for each step: t = it starts on trial and proves itself, c = it starts and is confirmed, s = it saves the next content, 144 bytes.
+//                             After each step the area. SPARE and WITNESS: it comes after version 1.2 or 1.3, and its note brings the settings, as the first content
 #include "three_core.h"
 #include "proto_core.h"
 #include <setjmp.h>
@@ -45,7 +46,7 @@ static int er(int s)
 
 static three_kept_t kept;
 static three_t t;
-static void start(void) { t = (three_t){ .f = { rd, wr, er }, .kept = &kept }; }
+static void start(const three_old_t *old) { t = (three_t){ .f = { rd, wr, er }, .kept = &kept, .old = old }; }
 static void area(void) { fwrite(chip, 1, sizeof chip, stdout); }
 static void tell(void)                                   // what somebody finds who knows nothing from before
 {
@@ -88,9 +89,9 @@ static void life(uint32_t seed)
         left = rnd(2) ? 1 + (long)rnd(rnd(3) ? 12 : 60) : -1;
         if (!setjmp(cut)) {
             uint8_t c[THREE_LEN] = { 9 };
-            start();
+            start(NULL);
             if (three_put_right(&t, true)) {
-                for (int k = (int)rnd(4); k--;) { tell(); area(); memcpy(c, t.now.content, sizeof c); change(c); three_save(&t, c, rnd(2)); }
+                for (int k = (int)rnd(4); k--;) { tell(); area(); memcpy(c, t.now.content, sizeof c); change(c); three_save(&t, c, rnd(3)); }
                 three_put_right(&t, false);
             } else if (!rnd(4)) { change(c); c[THREE_MARK] = (uint8_t)rnd(2); c[THREE_MARK + 4] = (uint8_t)rnd(256); three_start_over(&t, c); }
         } else if (rnd(2)) memset(&kept, 0, sizeof kept);
@@ -104,10 +105,21 @@ int main(int argc, char **argv)
     const char *what = argc > 1 ? argv[1] : "";
     if (argc == 2 && !strcmp(what, "read")) { while (fread(chip, 1, sizeof chip, stdin) == sizeof chip) tell(); return 0; }
     if (argc == 4 && !strcmp(what, "lives")) { const uint32_t from = (uint32_t)strtoul(argv[2], NULL, 10), n = (uint32_t)strtoul(argv[3], NULL, 10); for (uint32_t s = from; s < from + n; s++) life(s); return 0; }
-    if (argc == 2 && !strcmp(what, "keep") && fread(chip, 1, sizeof chip, stdin) == sizeof chip) {
+    if ((argc == 3 || argc == 5) && !strcmp(what, "keep") && fread(chip, 1, sizeof chip, stdin) == sizeof chip) {
         uint8_t c[THREE_LEN];
-        start(); three_put_right(&t, true); area();
-        while (fread(c, 1, sizeof c, stdin) == sizeof c) { three_save(&t, c, false); three_put_right(&t, false); area(); }
+        three_old_t old = { 0 };
+        const three_old_t *const from = argc == 5 ? &old : NULL;
+        if (from) {
+            if (fread(old.content, 1, THREE_LEN, stdin) != THREE_LEN) return 1;
+            old.spare = (uint8_t)atoi(argv[3]); old.witness = (uint8_t)atoi(argv[4]); old.crc = crc32_update(0, chip[old.witness % 3], THREE_SECTOR);
+        }
+        for (const char *s = argv[2]; *s; s++) {
+            if (*s != 's') start(from);
+            t.trial = *s == 't';
+            if (t.trial) memset(&kept, 0, sizeof kept);  // (settings_allow)
+            if (!(t.trial ? three_read(&t) && three_prove(&t) : *s == 'c' ? three_put_right(&t, true) : fread(c, 1, sizeof c, stdin) == sizeof c && three_save(&t, c, false) && three_put_right(&t, false))) return 2;
+            area();
+        }
         return 0;
     }
     return 1;

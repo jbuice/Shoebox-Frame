@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { SimFrame } from '../web/test/helpers/frame.mjs';
-import { CFG, MAC, S, SLOTS, settingsRecord, stockImage, validProgram } from '../web/test/helpers/sim.mjs';
+import { CFG, MAC, S, SLOTS, entry, place, stockImage, validProgram } from '../web/test/helpers/sim.mjs';
 
 // ---- one clock for both worlds: the time of this program is the time of the simulated frame. Nobody waits for real ----
 const timers = new Map(); let now = Date.UTC(2027, 0, 4, 9), ids = 0, busy = 0;
@@ -230,7 +230,7 @@ async function old() {
 const DAMAGE = {
   'the start program': [f => { f[0x2345] ^= 1; }, /the loader or the partition table is not the original one/],
   'the notes of a photo': [f => { f.fill(0, 0x360000 + 30000, 0x368000); }, /photo \d+ is on the frame 0 times/],
-  'the settings, by others that look right': [f => { for (let k = 0; k < 3; k++) settingsRecord(99, 2).copy(f, CFG + k * S); }, /settings .* instead of/],
+  'the settings, by others that look right': [f => { for (let k = 0; k < 3; k++) place(k, entry(99, 2)).copy(f, CFG + k * S); }, /settings .* instead of/],
   'a photo that nobody has sent': [() => { life.photos.find(p => p.there).there = false; }, /photos that were deleted, or never sent, are in the list/],
   'the program itself': [f => { f[SLOTS[0] + 0x9000] ^= 1; f[SLOTS[1] + 0x9000] ^= 1; }, /after that the frame runs: nothing/],
 };

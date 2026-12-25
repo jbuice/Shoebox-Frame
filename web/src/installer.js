@@ -204,10 +204,10 @@ export class Installer extends Flasher {
   birth(ours) { return makeNote({ kind: 1, mac: this.mac, build: ours.build, gen: 1 }); }
   /** at: the half with the original, which stays. Ours goes into the other one, as on a frame that has never had it. */
   async _first(at, note, ours, progress) {
-    const now = await this.settle(at), first = firstSettings(), all = new Uint8Array(CFG_SIZE), list = [PHOTOS, 16 * SECTOR]; for (let o = 0; o < CFG_SIZE; o += SECTOR) all.set(first, o);
+    const now = await this.settle(at), list = [PHOTOS, 16 * SECTOR];
     // A list of ours from before goes. If it is whole, its photos would be back; if a part of it is missing, the new version would call it lost and never keep itself. Without one the photos of the original stay as they are until ours has proven itself.
     // The settings go before it: settings that have been in use and no list any more, that is what a way back leaves (see _look), and this is none. But it is looked for before that: what is written next shows that the chip has answered
-    this.allow(now, [CFG, CFG_SIZE], list); const had = await this.find(() => this.listed()); await this.write(CFG, all); if (had) await this.write(PHOTOS, blank(list[1]));
+    this.allow(now, [CFG, CFG_SIZE], list); const had = await this.find(() => this.listed()); await this.write(CFG, firstSettings()); if (had) await this.write(PHOTOS, blank(list[1]));
     const { slot } = await this.load(now, ours.app, NEW, p => progress(0.93 + p * 0.06, 'write'), note); progress(1, 'check'); return { slot, build: ours.build };
   }
   /** Shoebox once more, when it does not start any more, or when an installation was cut off, and the copy cannot be found. Nothing here needs a copy: the original in the other half is not written to, and it starts whenever ours cannot,

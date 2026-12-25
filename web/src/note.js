@@ -31,12 +31,13 @@ export function makeNote({ kind, mac, build, records = 0, photos = 0, erasing = 
 /** Is this a note for the frame `mac`? Then an installer has begun to put a program of ours into this half, and nothing of the original is there any more that could start. */
 export const isNote = (s, mac) => u32(s, 0) === MARK && u32(s, 160) === crc32(s.subarray(0, 160)) && Array.from(s.subarray(8, 14), x => x.toString(16).padStart(2, '0')).join(':').toUpperCase() === mac;
 
-/** One sector with the settings of a frame that has never had any: "photos NONE YET", generation 1. All three sectors get it. */
-export function firstSettings() {
-  const s = blank(SECTOR), b = s.subarray(0, 20 + LEN).fill(0), v = view(b); v.setUint32(0, PAST, true); v.setUint32(4, RECORD, true); v.setUint32(8, 1, true); v.setUint16(12, LEN, true);
-  b.set(settingsBytes(FIRST), 16); b[16 + 104] = 1; v.setUint32(16 + LEN, crc32(b.subarray(0, 16 + LEN)), true); return s;
-}
 const sectors = area => [0, 1, 2].map(i => area.subarray(i * SECTOR, (i + 1) * SECTOR)), ones = b => b.reduce((n, x) => { for (; x; x &= x - 1) n++; return n; }, 0);
+/** The settings of a frame that has never had any, in each of its three places: "photos NONE YET", generation 1. And at the end the text by which the frame sees that a place can be read. */
+export function firstSettings() {
+  const area = blank(3 * SECTOR); sectors(area).forEach((s, p) => {
+    const v = view(s.fill(0, 0, 180)); [PAST, ENTRY, 1, LEN].forEach((n, i) => v.setUint32(4 * i, n, true)); s.set(settingsBytes(FIRST), 32); s[136] = 1; v.setUint32(176, crc32(s.subarray(0, 176)), true); s.fill(0, PAGE - 4, PAGE); s.set(text.encode(`This is place ${p + 1}.`), SECTOR - 16); });
+  return area;
+}
 /** What one page says, by the rules of the frame (understand in fw/main/three_core.c): an entry of the log, or the record of 1.4, which counts as one at the beginning of its sector. null: neither. used: has there ever been a list of photos;
  *  mark: where these settings come from; is: another one with the same is the same entry; sealed: for that 24 of the 32 bits are enough, firm: all of them. */
 function entryIn(b, first) {

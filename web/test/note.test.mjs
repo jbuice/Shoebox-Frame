@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
 import { NOTE, firstSettings, isNote, lived, makeNote, oldSettings, settingsIn } from '../src/note.js';
-import { CFG, NOTE as PLACE, S, SLOTS, SLOT_SIZE, USUAL, buildOf, entry, logOf, noteOf, oldRecord, oldSettingsOf, place, program, settingsOf, settingsRecord, writeNote } from './helpers/sim.mjs';
+import { CFG, NOTE as PLACE, S, SLOTS, SLOT_SIZE, USUAL, buildOf, entry, logOf, noteOf, oldRecord, oldSettingsOf, place, program, prove, save, settingsOf, settingsRecord, tidy, writeNote } from './helpers/sim.mjs';
 
 const sector = (bytes, end = '') => { const s = Buffer.alloc(S, 0xFF); Buffer.from(bytes, 'hex').copy(s); s.write(end, S - 16); return s; }, whole = places => new Uint8Array(Buffer.concat(places)), hex = b => Buffer.from(b).toString('hex');
 /** The paragraphs of a file with examples: [the words that each begins with, { key: value }, its bytes; or those of each sector]. */
@@ -27,7 +27,7 @@ test('the note and the first settings are the bytes that the firmware is tested 
     assert.equal(Buffer.from(note).toString('hex'), want.toString('hex'), title); if (of.kind === 1) assert.deepEqual(makeNote({ kind: 1, mac: x.mac, build: x.build, gen: 1 }), note, 'the usual settings are the usual ones');
     assert.ok(isNote(note, x.mac)); assert.ok(!isNote(note, '02:00:00:00:00:09'), 'of another frame'); for (let bit = 0; bit < 164 * 8; bit++) { note[bit >> 3] ^= 1 << (bit & 7); assert.ok(!isNote(note, x.mac), `${title}: bit ${bit} is wrong`); note[bit >> 3] ^= 1 << (bit & 7); }
   }
-  assert.equal(Buffer.from(firstSettings()).toString('hex'), records[0][2][0].toString('hex')); assert.deepEqual(settings(records[0][1]), USUAL);
+  assert.equal(hex(firstSettings()), hex(whole(all.find(([t]) => t === 'area after a first installation')[2]))); assert.deepEqual(settings(records[0][1]), USUAL);
   for (const [title, x, [one]] of records) { const area = new Uint8Array(Buffer.concat([one, one, one])), { gen, used } = settingsIn(area); assert.deepEqual([gen, used, lived(area)], [+x.generation, x.photos !== '1', x.photos !== '1'], title); }
 });
 test('the present format: what the program of the frame has written is read as it says itself', () => {
@@ -179,7 +179,7 @@ test('an entry with one wrong bit, wherever it is, is not told, and nothing olde
   for (let bit = 0; bit < 2048; bit++) { const o = 256 + (bit >> 3), free = o >= 256 + 180 && o < 256 + 252; for (const [a, want] of [[area, free ? 2 : undefined], [full, 2]]) { a[o] ^= 1 << (bit & 7); assert.equal(settingsIn(a)?.gen, want, `bit ${bit}`); a[o] ^= 1 << (bit & 7); } }
 });
 test('has our software been at work here? Only what speaks of photos says so, also if it was never sealed or was about to be erased; the first settings are from an installer', () => {
-  const none = entry(1, 1), used = entry(2, 2), at = (...l) => whole(l.map((pages, p) => place(p, ...pages))), first = whole(examples('formats.txt').find(([t]) => t === 'area after a first installation')[2]); assert.ok(!lived(first)); assert.ok(!lived(at([none], [none], [none]))); assert.ok(!lived(at([], [], [])));
+  const none = entry(1, 1), used = entry(2, 2), at = (...l) => whole(l.map((pages, p) => place(p, ...pages))); assert.ok(!lived(firstSettings())); assert.ok(!lived(at([none], [none], [none]))); assert.ok(!lived(at([], [], [])));
   assert.ok(lived(at([none, used], [none, used], [none, used]))); assert.ok(lived(at([none], [none, entry(2, 2, USUAL, { sealed: false })], [none]))); assert.ok(lived(at([], [], [used, page('0')]))); assert.ok(lived(at([], [page('x'), page('_'), used], []))); assert.ok(!lived(at([page('x')], [page('0')], [none])));
   assert.ok(lived(at([settingsRecord(1, 2)], [], []))); assert.ok(!lived(at([settingsRecord(1, 1)], [settingsRecord(1, 1), none], [none])));
 });
@@ -214,6 +214,19 @@ test(`the page says the same as the program of the frame: in all these cases, in
     for (const area of areas) damage(area, d); asked(areas).forEach((said, i) => look(areas[i], said, `lives from ${from}, moment ${i}, damaged`));
   }
   assert.deepEqual(wrong.slice(0, 5), []); t.diagnostic(`${n} areas compared: ${seen[2]} settled, ${seen[1]} that have to be settled first, ${seen[0]} that nobody knows`); assert.ok(seen.every(k => k > n / 20)); assert.ok(missed > n / 20, 'a reader that only looks for two that are the same would do as well');
+});
+test('the simulated frames of version 1.5 do with their places what its program does, byte for byte: on trial, when they are confirmed, at each saving, with the next start, and when that looks like a trial once more', { skip: !THERE && 'needs the settings program of version 1.5' }, () => {
+  const all = f => Buffer.from(f.subarray(CFG, CFG + AREA)), body = (photos, its, mark) => entry(1, photos, its, { mark }).subarray(32, 176), its = i => ({ ...USUAL, interval: 60 * i, name: 'number ' + i }), SAVED = 40;
+  const old = [['copies of 1.4', [0, 1, 2].map(() => settingsRecord(5, 2, its(0)))], ['the first settings', [0, 1, 2].map(p => place(p, entry(1, 1, USUAL)))], ['a frame in use', [0, 1, 2].map(p => place(p, ...[3, 4, 5, 6, 7, 8, 9].slice(p).map(i => entry(i, 2, its(i)))))],
+    ['one place took nothing for a while', [place(0, entry(3, 2, its(3)), entry(4, 2, its(4))), place(1, entry(3, 2, its(3))), place(2, entry(2, 2, its(2)), entry(3, 2, its(3)), entry(4, 2, its(4)))]],
+    ...[[0, 1], [2, 0], [1, 2]].map(([spare, witness]) => [`version 1.3, sector ${spare} is spare`, [0, 1, 2].map(i => (i === witness ? oldRecord(9, its(0)) : i === spare ? sector('50415354') : oldRecord(8, its(1)))), { spare, witness, settings: its(0), own: 0x12345678 }])];
+  for (const [what, places3, note] of old) {
+    const f = Buffer.alloc(CFG + AREA), steps = []; places3.forEach((s, p) => s.copy(f, CFG + p * S)); const mark = note ? [note.own, 0] : [0, 0], bodies = Array.from({ length: SAVED }, (_, i) => body(2, its(i + 10), mark)), before = all(f); steps.push(['on trial', (prove(f, note), all(f))]);
+    tidy(f, p => p !== note?.witness); steps.push(['confirmed', all(f)]); for (let i = 0; i < SAVED; i++) { save(f, '1.5.0', { settings: its(i + 10) }); steps.push([`saving ${i + 1}`, all(f)]); } tidy(f, () => true); steps.push(['the next start', all(f)]); prove(f, note); steps.push(['on trial again', all(f)]); tidy(f, () => true); steps.push(['confirmed again', all(f)]);
+    const real = places(['keep', 'tc' + 's'.repeat(SAVED) + 'ctc', ...(note ? [note.spare, note.witness] : [])], Buffer.concat([before, ...(note ? [body(2, note.settings, mark)] : []), ...bodies])); assert.equal(real.length, steps.length * AREA);
+    steps.forEach(([when, mine], i) => { if (!mine.equals(real.subarray(AREA * i, AREA * (i + 1)))) assert.fail(`${what}, ${when}: ${[0, 1, 2].map(p => [mine, real.subarray(AREA * i)].map(a => Array.from({ length: 15 }, (_, k) => a.readUInt32LE(S * p + 256 * k + 8)).filter(n => n !== 0xFFFFFFFF).join(' ')).join(' instead of ')).join('; ')}`); });
+    for (const [when, area] of steps) if (!(note && when === 'on trial')) assert.equal(settingsIn(new Uint8Array(area))?.gen, logOf(Buffer.concat([Buffer.alloc(CFG), area]))?.gen, `${what}, ${when}`);
+  }
 });
 test('a note that would make no sense is never written', () => {
   const ok = { kind: 2, mac: '02:00:00:00:00:01', build: '0123456789ab', records: 3, gen: 4, settings: USUAL }; makeNote(ok); for (const bad of [{ gen: 0 }, { spare: 1, witness: 2 }, { gen: 0, spare: 1 }, { gen: 0, witness: 1 }, { build: '' }, { build: 'x'.repeat(17) }]) assert.throws(() => makeNote({ ...ok, ...bad }), /makes no sense/);
