@@ -566,9 +566,9 @@ static void renew(three_t *t, int V, bool two)
         if (t->now.sole != O + 1) return;
     } else if (t->v[a].free && t->v[b].free) {
         commit(t, e, 1, -1, V, false);
-        // One of them shows the entry in force, but takes nothing any more. As long as nobody wants anything it stays like that, for the settings are on two places. But when the owner wants to change them
-        // the other one says it alone, or nothing could ever be saved again
-        if (t->insist && t->known == THREE_SETTLED && t->now.gen == before && !t->dull[V] && t->dull[a] != t->dull[b]) alone_on(t, t->dull[a] ? b : a, -1, V, false);
+        // One of them shows the entry in force, but takes nothing any more. As long as nobody wants anything it stays like that, for the settings are on two places. But if the owner wants to change them, and
+        // there is no other way, the other one says it alone. Else nothing could ever be saved again
+        if (t->no_other_way && t->known == THREE_SETTLED && t->now.gen == before && !t->dull[V] && t->dull[a] != t->dull[b]) alone_on(t, t->dull[a] ? b : a, -1, V, false);
         else if (!is_clean(t, a) || !is_clean(t, b)) return;
     } else if (t->v[a].free || t->v[b].free) alone_on(t, t->v[a].free ? a : b, -1, V, false);        // only one of the others has a page left: it says so alone
     else {                                        // none has one, but both are clean, whatever happens
@@ -705,10 +705,10 @@ static void put_once(three_t *t, bool start)
     }
     if (n < 2) return;
     FOR_ALL(p) if (is_clean(t, p) && t->now.tries[p] && anew(t, p) && t->v[fullest].free > (n == 3 ? 0 : LOW_TWO)) { commit(t, next_of(t), 1, -1, -1, false); return; }     // come to its end, and only
-    if (n == 3) {                                 // this has not been said. All in order: the fullest one that may still be tried; one that has had its tries must not hold up the others
+    if (n == 3) {                                 // this has not been said. All in order: the fullest one that may still be tried; one that has had its tries, or has just failed, must not hold up the others
         int V = -1;
-        FOR_ALL(p) if (free[p] <= LOW && !spent(t, p) && (V < 0 || free[p] < free[V])) V = p;
-        if (V < 0 && begun >= 0 && !spent(t, begun)) V = begun;
+        FOR_ALL(p) if (free[p] <= LOW && !spent(t, p) && !t->dull[p] && (V < 0 || free[p] < free[V])) V = p;
+        if (V < 0 && begun >= 0 && !spent(t, begun) && !t->dull[begun]) V = begun;
         if (V >= 0) renew(t, V, false);
         return;
     }
@@ -719,10 +719,10 @@ static void put_once(three_t *t, bool start)
     if (works && v->ends && !v->alien && same(&v->end, &t->now)) { const three_entry_t now = t->now; once_more(t, odd, v->at, &now); if (is_clean(t, odd) || t->known != THREE_SETTLED) return; }
     if (works && !open_(t, odd) && v->good && v->free >= 2) { copy_to(t, odd); if (is_clean(t, odd) || t->known != THREE_SETTLED) return; }
     if (room <= LOW_TWO && (t->v[3 - odd - fullest].free || v->silent || t->dull[odd])) { renew(t, fullest, true); return; }
-    if (v->silent || t->dull[odd] || (!start && !t->insist && room > LOW_TWO) || spent(t, odd)) return;
+    if (v->silent || t->dull[odd] || (!start && !t->no_other_way && room > LOW_TWO) || spent(t, odd)) return;
     // Hands off one that nobody has given up and that shows nothing good: perhaps it only reads badly. It has to look like that for some time, and then to prove that it can be read
     if (!open_(t, odd) && !v->good) {
-        if (!v->spoilt && kept->seen_bad[odd] < STARTS_BAD) { kept->seen_bad[odd] += !t->insist; return; }
+        if (!v->spoilt && kept->seen_bad[odd] < STARTS_BAD) { kept->seen_bad[odd] += !t->no_other_way; return; }
         if (!reads(t, odd)) return;
     }
     renew(t, odd, false);
@@ -747,14 +747,14 @@ bool three_put_right(three_t *t, bool start)
 
 // ---- what the owner asks for, and the trial ----
 
-bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool insist)
+bool three_save(three_t *t, const uint8_t content[THREE_LEN], three_how_t how)
 {
     const three_entry_t was = t->now;
     int old = 0;
-    t->insist = insist;
-    if (insist) memset(t->kept->rest, 0, sizeof t->kept->rest);
+    if (how) memset(t->kept->rest, 0, sizeof t->kept->rest);
+    t->no_other_way = how == THREE_LAST_WAY;
     three_put_right(t, false);
-    t->insist = false;
+    t->no_other_way = false;
     // Nothing is written next to something that is not what it was taken for
     if (t->known != THREE_SETTLED || !was.gen || !same_content(&t->now, &was)) return false;
     if (!memcmp(t->now.content, content, THREE_LEN)) return true;             // it is there already
