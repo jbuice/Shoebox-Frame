@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Clock } from './helpers/clock.mjs';
 import { world } from './helpers/frame.mjs';
-import { Book, FEED, KINDS, OWN, again, asks, enter, resets, spoils, stays, until14, visit, writesOne } from './helpers/visit.mjs';
+import { Book, FEED, KINDS, OWN, again, asks, enter, isDog, resets, spoils, stays, until14, visit, writesOne } from './helpers/visit.mjs';
 
 test.after(() => Clock.restore());
 
@@ -23,6 +23,17 @@ test('F2 its registers are refused, or lie, or do not answer: once, or from then
     }
   }
   book.close(); t.diagnostic(`${book.runs} moments with a wrong answer: ${JSON.stringify(book.all)}`);
+});
+
+test('F2 one answer comes so late that the next question takes it for its own: none has a number. The time of its watchdog is the one that was meant all the same, or there is no job', async t => {
+  const book = new Book(); for (const kind of ['original', '1.5.0']) for (const [clock, delay] of [[0, 0], [0, 1], [2, 0], [2, 3]]) {
+    const own = f => { Object.assign(f.dog, { clock, delay }); f.dog.count(); }, seen = []; await visit(kind, { prepare: f => { own(f); spoils(f, () => {}, seen); } });
+    for (let n = 0; n < seen.length; n++) for (const ms of [3001, 3104, 3107]) {      // it waits for 3 s, and then for a tenth of a second until nothing comes any more. After that it can only be noticed
+      const where = `${kind}, clock ${clock}, fuses ${delay}, question ${n} (${seen[n]}) is answered after ${ms} ms`; let ran, k = 0; const v = await visit(kind, { prepare: (f, port) => { own(f); port.late = (f, b) => (f.loader && isDog(Buffer.from(b.subarray(1))) && k++ === n ? ms : 0); }, job: async (x, f) => { ran = f.dog.seconds; await writesOne(x); } }), s = await stays(v); book.runs++;
+      book.ok(k > n, 'never came so far', where); book.ok(!v.f.harm.length && s <= 5, 'written to or restarted when it must not be, or stays in its loader', `${where}: ${v.f.harm}, ${s} s`); if (ran === undefined) { book.ok(v.e?.code === 'guard', 'no clear end', `${where}: ${v.e?.message}`); book.count('no job'); } else book.ok(Math.abs(ran - 720) < 1, 'its time is not the one that was meant', `${where}: ${ran} s`);
+    }
+  }
+  book.close(); t.diagnostic(`${book.runs} late answers: ${JSON.stringify(book.all)}`);
 });
 
 test('F3 a port that takes long to open: what the frame has allowed for a time is only used within that time', async t => {

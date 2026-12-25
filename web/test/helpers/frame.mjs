@@ -110,7 +110,7 @@ export class FakeApp {
 
 const SET = 0x60008090, TIME = 0x60008094, FEED = 0x600080A4, LOCK = 0x600080A8;
 /** The watchdog of the chip that runs on its slow clock (RWDT): a lock, the time in ticks that the chip multiplies as its fuses say, and what its first stage does (rtc_cntl_reg.h and rwdt_ll.h of ESP-IDF for the C3). A reset over
- *  USB does not touch it, and it goes on until its time is over, whatever runs then. speed: so much faster than a real one does it run. clock: which slow clock there is; delay: what the fuses say. takes(at, value): what a register makes of what is written to it.
+ *  USB does not touch it, and it goes on until its time is over, whatever runs then. speed: so much faster than a real one does it run. clock: which slow clock there is (that register says much more, as ESP-IDF leaves it); delay: what the fuses say. takes(at, value): what a register makes of what is written to it.
  *  Its time goes by itself, until a test takes it into its hands: still(). From then on it only goes on in pass(ms). So a job takes no time for it, however busy the computer is that these tests run on. */
 class Watchdog {
   speed = 1; clock = 0; delay = 0; takes = (at, value) => value; fed = -Infinity;
@@ -131,7 +131,7 @@ class Watchdog {
   write(at, value) {
     if (at === LOCK) this.key = value; else if (this.key !== 0x50D83AA1) return; else if (at === FEED) { if (value >>> 31) this.feed(); } else { this[at === SET ? 'set' : 'time'] = this.takes(at, value) >>> 0; this.count(); }
   }
-  read(at) { return { [SET]: this.set, [TIME]: this.time, [LOCK]: this.key, 0x60008070: this.clock * 2 ** 30, 0x60008834: this.delay << 16 }[at]; }
+  read(at) { return { [SET]: this.set, [TIME]: this.time, [LOCK]: this.key, 0x60008070: this.clock * 2 ** 30 + 0xC93218, 0x60008834: this.delay << 16 }[at]; }
 }
 
 /** What the loader in the chip prints with a reset over USB, before anything else (docs/evidence/recovery-stock-boot.txt; the one of the loader as esptool-js looks for it, _connectAttempt in esploader.js). */

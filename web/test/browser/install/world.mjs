@@ -89,7 +89,7 @@ export class World extends Person {
   async furnish(page) {
     this.page = page; if (this.deaf) return page.addInitScript(() => { Object.defineProperty(navigator, 'serial', { value: undefined }); }); const { frames } = this; this.ctl = await plugIn(page, frames, { granted: this.granted, present: frames.flatMap((f, i) => (f.there ? [i] : [])) }); this.seen = frames.map(f => f.there);
     frames.forEach((f, i) => { f.show = () => { if (f.there === this.seen[i]) return; this.seen[i] = f.there; this.ctl[f.there ? 'plug' : 'unplug'](i).catch(() => {}); }; });
-    if (this.fast) await page.addInitScript(k => { const later = setTimeout, now = Date.now.bind(Date), t0 = now(); window.setTimeout = (f, n, ...a) => later(f, n > 200 ? Math.max(200, n / k) : n, ...a); Date.now = () => t0 + (now() - t0) * k; }, this.fast);
+    if (this.fast) await page.addInitScript(k => { const later = setTimeout; window.setTimeout = (f, n, ...a) => later(f, n > 200 ? Math.max(200, n / k) : n, ...a); for (const c of [Date, performance]) { const now = c.now.bind(c), t0 = now(); c.now = () => t0 + (now() - t0) * k; } }, this.fast);
     await this.sits(page);
   }
   /** The window is closed, or the browser: whatever ran in it is gone at once. Then the page is opened anew, in the same browser. */
