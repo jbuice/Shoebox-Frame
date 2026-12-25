@@ -67,6 +67,15 @@ test('F2 silence is no sign that it has started: without the 5 seconds only the 
   }
 });
 
+test('F2 the computer falls asleep between the last look and the reset itself, and the loader says nothing after it: that much time is no sign that the frame has started, because its watchdog only runs since the reset', async () => {
+  for (const kind of KINDS) for (const ms of [20000, 900000, 9500000]) for (const counts of [false, true]) {      // counts: the clock that nobody can set goes on meanwhile, as in Windows
+    const { port: { log } } = await visit(kind), at = log.indexOf('signals R1') + 2; assert.equal(log[at], 'signals D0');
+    const v = await visit(kind, { counts, hits: [{ at, when: 'before', what: 'sleep', ms }], drops: false, prepare: (f, port, clock) => resets(f, clock, () => 'mute') }), s = await stays(v); assert.equal(v.e?.code, 'silent', `${kind}, ${ms} ms`);
+    // The chip has said that it is in its loader. One that has no watchdog of its own is started by the lines then. The other ones may have started by themselves meanwhile, for all the page knows, so after a long sleep they are left alone, and it says so
+    if (OWN(kind) && ms > 720000) { assert.deepEqual([v.waiting, v.leash], [true, 720], `${kind}, ${ms} ms: the page says nothing about it`); assert.ok(s > 600 && s <= 720, `${kind}, ${ms} ms: ${s} s`); } else assert.deepEqual([v.waiting, s], [false, 0], `${kind}, ${ms} ms`);
+  }
+});
+
 test('F2 a panel that cannot be held, by its pin: nothing is written, and the frame starts', async () => {
   for (const kind of KINDS) { const v = await visit(kind, { prepare: f => { f.stuckPin = true; }, job: writesOne }); assert.equal(v.e?.code, 'panel', kind); assert.ok(!v.f.marks.some(m => m[0] === 'written') && !v.waiting && !v.f.harm.length, kind); assert.equal(await stays(v), 0, kind); }
 });

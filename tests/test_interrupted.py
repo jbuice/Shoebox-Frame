@@ -6,7 +6,7 @@ usage: test_interrupted.py [updates|original_0|original_1|broken_PART_N|left_alo
   original_N          when it begins, our software runs from half N
   broken_PART_N       the N-th command of the flash tool fails, before (N:before) or after (N:after) it has done its work: whatever state that leaves, the same step has to be possible once more,
                       and what tests/frame_back.sh does after a step that failed, and with "give-back", has to give the owner everything back. PART = updates or original; N = all: one after the other
-  left_alone          tests/left_alone.py: a frame that waits in its loader and that nobody asks anything any more"""
+  left_alone          tests/left_alone.py: a frame that waits in its loader and that nobody asks anything any more, or that is told to start by lines that do nothing"""
 import contextlib, io, json, os, re, subprocess, sys, tempfile, time, types
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, HERE)
@@ -42,15 +42,15 @@ class Frame(test_device.Frame):
 
 class Left(Frame):
     """The same, and when nobody has asked the loader anything for the time that was set in its watchdog, our software starts and knows why"""
-    bitten = 0
+    bitten = bites = 0
     def info(self, timeout=3):
         held = os.environ["SIM_FLASH"] + ".held"
         if os.path.exists(held):
             with open(held) as f: dog = json.load(f)
             end = os.path.getmtime(held) - dog["ago"] / 1000 + dog["seconds"] if dog["seconds"] and dog["ago"] is not None else float("inf")          # never, if nobody has set it
             if time.time() < end: time.sleep(0.05); raise TimeoutError("it is in its loader")
-            os.unlink(held); self.bitten = end
-        i = dict(super().info(timeout), crashes=0, settings_gen=1); return dict(i, uptime_s=time.time() - self.bitten, reset="watchdog", crashes=1, settings_gen=2) if self.bitten else i
+            os.unlink(held); self.bitten = end; self.bites += 1
+        i = dict(super().info(timeout), crashes=self.bites, settings_gen=1 + self.bites); return dict(i, uptime_s=time.time() - self.bitten, reset="watchdog") if self.bitten else i
 
 @contextlib.contextmanager
 def world(kind=Frame):
@@ -62,7 +62,7 @@ def world(kind=Frame):
         interrupted.time = types.SimpleNamespace(sleep=lambda s: None, time=time.time, strftime=time.strftime)        # the simulated chip needs no time
         interrupted.tool("install", stock, "--still"); yield frame, stock, d
 
-def left(held=11, limit=5):
+def left(held=17, limit=8):
     with world(Left) as (frame, stock, d): frame.upload(os.urandom(30000), "a photo"); left_alone.main(held, limit)
 
 def rehearse(part):

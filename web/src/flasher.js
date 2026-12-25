@@ -147,7 +147,8 @@ export class Flasher {
     const other = why => { throw new Stop('not-a-frame', `This is not a PICPAK frame (${why}).`, 'Unplug it, and connect the frame.'); };
     if (l.chip.CHIP_NAME !== 'ESP32-C3') other(l.chip.CHIP_NAME);
     // The very first thing, before its address is read: from here on the frame starts by itself if nobody comes back to it, whatever goes wrong next. With 1.4 and newer its own watchdog has run all the time. The original software, 1.2 and 1.3 have
-    // none: if the cable comes out in the first tenths of a second after the reset, before this is done, such a frame waits until it is plugged in again and a page finds it, or until its battery is empty, and its button does nothing meanwhile
+    // none: if the cable comes out in the first tenths of a second after the reset, before this is done, such a frame waits until it is plugged in again and a page finds it, or until its battery is empty, and its button does nothing meanwhile.
+    // (In a tab in the background it is a second, and those tenths on top: browsers look after timers only once a second there, and _reset() holds the line for 100 ms.) How long exactly: test/leash.test.mjs
     await this._leash();
     const mac = this.seen = await this.readMac(); this.met?.(mac); if ([expect, running?.mac].some(m => m && m !== mac)) throw new Stop('wrong-frame', `This is another frame (${mac}) than the one chosen before (${expect || running.mac}).`, 'Unplug it, and connect the right one.');
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader
@@ -165,8 +166,9 @@ export class Flasher {
     may(250); await t.setRTS(false); await t.setDTR(false); await sleep(100); await t.setDTR(true); await t.setRTS(false); await sleep(100); await t.setRTS(true);
     try { may(0); } catch (e) { await t.setRTS(false); await t.setDTR(false); throw e; }
     this.waiting = true; if (running) this.met?.(this.seen = running.mac);       // at once: from now on the cable may come out any moment
-    this.there = false; t.heard = ''; this.fed = clock(); this.last = clock(Math.min); [this.bite, this.leash] = own ? [OWN * 1000, OWN] : [Infinity, 0];
-    await t.setDTR(false); await t.setRTS(true); await sleep(100); await t.setRTS(false); await t.setDTR(false);
+    this.there = false; t.heard = ''; this.fed = clock(); [this.bite, this.leash] = own ? [OWN * 1000, OWN] : [Infinity, 0];
+    // Should the computer fall asleep in the middle of this, the reset may come as late as the end of it
+    try { await t.setDTR(false); await t.setRTS(true); await sleep(100); await t.setRTS(false); await t.setDTR(false); } finally { this.last = clock(Math.min); }
   }
   /** The loader in the chip has to know how large the memory is. */
   _size() { const p = new Uint8Array(24); [0, FLASH_LIMIT, 65536, SECTOR, 256, 0xFFFF].forEach((n, i) => new DataView(p.buffer).setUint32(4 * i, n, true)); return this.loader.checkCommand('set flash size', 0x0B, p); }
@@ -181,7 +183,7 @@ export class Flasher {
       await l.writeReg(OUT_CLEAR, pin); await l.writeReg(MATRIX, 128); await l.writeReg(MUX, mux); await l.writeReg(ENABLE_SET, pin);
       return await reg(MATRIX) === 128 && await reg(MUX) === mux && !!(await reg(ENABLE) & pin) && !(await reg(OUT) & pin) && !(await reg(IN) & pin);
     });
-    if (!held) throw new Stop('panel', 'This page could not make sure that the screen of the frame stays at rest while it works on the frame. Without that it does not write anything.', 'Please try again. If this happens again, please ask for help.');
+    if (!held) throw new Stop('panel', 'This page could not make sure that the screen of the frame stays at rest while it works on the frame. Without that it does not write anything.', 'Please try again, with another USB cable if you have one. If this happens again, please ask for help.');
     this.calm = true; this.log('The panel is held in its reset.');
   }
 
@@ -193,7 +195,7 @@ export class Flasher {
    *  nobody feeds it any more, and after 12 minutes the frame starts by itself. Nothing else would ever end that stay, and the battery would pay for it. So it is set anew whatever was there before, one that the program had running, too: that one
    *  would restart the frame in the middle of a job. And where it cannot be set there is no job: the frame is let go at once. */
   async _leash() {
-    if (!await this._set(this.limit)) throw new Stop('guard', 'This page could not make sure that the frame starts again by itself if the cable comes out. Without that it does not write anything.', 'Unplug it, plug it in again and press its button once. Then try again. If this happens again, please ask for help.');
+    if (!await this._set(this.limit)) throw new Stop('guard', 'This page could not make sure that the frame starts again by itself if the cable comes out. Without that it does not write anything.', 'Unplug it, plug it in again, with another USB cable if you have one, and press its button once. Then try again. If this happens again, please ask for help.');
     this.dog = true; this.log(`If nobody asks it anything for ${this.limit} seconds, the frame starts by itself.`); this.pulse = Math.min(this.pulse, this.limit * 250);
     this.timer = setInterval(() => { if (this.waiting && !this.asks && !this.feeding) this.feeding = this._feed().finally(() => { this.feeding = null; }); }, this.pulse); this.timer.unref?.();
   }

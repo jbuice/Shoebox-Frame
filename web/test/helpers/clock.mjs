@@ -9,10 +9,10 @@ const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clear
 const settled = () => new Promise(r => immediate(r));
 
 export class Clock {
-  /** counts: performance.now() and the timers go on while the computer sleeps, as in Windows; elsewhere they do not. */
-  constructor({ counts = false } = {}) { this.t = 1.79e12; this.slept = 0; this.off = 0; this.counts = counts; this.jobs = new Set(); this.asleep = 0; this.later = []; }
+  /** counts: performance.now() and the timers go on while the computer sleeps, as in Windows; elsewhere they do not. hidden: the page is in a tab in the background, where browsers only look after its timers once a second. */
+  constructor({ counts = false, hidden = false } = {}) { this.t = 1.79e12; this.slept = 0; this.off = 0; this.counts = counts; this.hidden = hidden; this.jobs = new Set(); this.asleep = 0; this.later = []; }
   /** So many ms after now, in true time: run(). own: by the timers of the computer. every: again and again */
-  at(ms, run, own = false, every = false) { const j = { due: (own ? this.mine : this.t) + Math.max(own ? 1 : 0, ms || 0), run, own, every: every && Math.max(1, ms || 0), unref() { return j; } }; this.jobs.add(j); return j; }
+  at(ms, run, own = false, every = false) { const due = (own ? this.mine : this.t) + Math.max(own ? 1 : 0, ms || 0), j = { due: own && this.hidden ? Math.ceil(due / 1000) * 1000 : due, run, own, every: every && Math.max(1, ms || 0), unref() { return j; } }; this.jobs.add(j); return j; }
   get mine() { return this.counts ? this.t : this.t - this.slept; }
   /** In place of the real clocks, for the frames and for everything else in this process. */
   install() {
@@ -70,7 +70,7 @@ export class Wire extends SimPort {
   open() { const nth = this.tries++; return this._do('open', this.opens(nth), async () => {
     if (this.refuses(nth)) throw new DOMException('Failed to open serial port.', 'NetworkError'); await super.open(); const { ctl } = this, mine = this.writable = new WritableStream({ write: b => this._do(this.frame?.loader ? 'loader' : 'program', this.lag, async n => {
       const f = this.frame; if (!f || this.writable !== mine) throw new DOMException('The device has been lost.', 'NetworkError'); const out = f.handle(b); await this._hit('heard', n); if (!out.length || this.mute?.(f, b)) return;
-      const give = () => { if (this.writable === mine) ctl.enqueue(Uint8Array.from(out)); }, late = this.late?.(f, b); if (late !== undefined) { this.clock.at(late || this.lag, give); return; } await new Promise(r => this.clock.at(this.lag, r)); give();
+      const give = () => { if (this.writable === mine) this.says(Uint8Array.from(out), ctl); }, late = this.late?.(f, b); if (late !== undefined) { this.clock.at(late || this.lag, give); return; } await new Promise(r => this.clock.at(this.lag, r)); give();
     }) });
   }); }
   close() { return this._do('close', 0, () => { if (this.readable?.locked || this.writable?.locked) throw new TypeError('Cannot close a locked port'); return super.close(); }); }
