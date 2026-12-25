@@ -1891,7 +1891,7 @@ static void without(void)
     if (memcmp(before, chip, sizeof chip)) broken("something is written");
     // the button allows one normal start
     calm(); forget(WAKES); why = ESP_RST_DEEPSLEEP; woken = WAKE_BUTTON;
-    guard_early();
+    guard_early(); guard_try(true);                // (as main.c does it)
     if (!guard_settings()) broken("the button does not help");
     settings_init();
     asks = 0; { view_t v = told; v.crashes = GUARD_LIMIT - 1; ask(&v); }

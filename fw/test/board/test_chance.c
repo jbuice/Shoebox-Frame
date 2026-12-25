@@ -7,17 +7,17 @@
 //   - A photo on the panel is the one that was sent, bit by bit, and nobody had deleted it. A page has a reason. After a new order the photos come in that order.
 //   - What was answered is true and stays true: which photos there are, their order, the settings. "Not confirmed" means one of two, and from the next answer on it is that one.
 //   - On battery every waking period ends: 240 seconds after the last press or the last computer, 600 after the start, and then only the picture that is being drawn is finished. After 725 whatever happens.
-//     Much sooner if nobody has pressed the button.
+//     Much sooner if nobody has pressed the button. And in any 24 hours there is a limit for the time in which the processor runs, and one of its own for light sleep (a_day).
 //   - In the quiet time everything works again, first of all the changes that come by themselves, without anybody's help. Nothing is left of a deleted photo, neither on the screen nor in the flash.
-// Where he cannot know what the frame knows (the power fails in the moment in which a picture is complete) he follows both ways, until one of them is impossible.
-// usage: chance [-v] [-only KINDS] FROM TO       the lives with these numbers. KINDS: the letters of what may go wrong (see trouble), "-" = nothing
+// Where he cannot know what the frame knows (the power fails in the moment in which a picture is complete) he follows both ways, until one of them is impossible. The same where the frame cannot know what the
+// panel shows: a panel that was dead for a moment, has not heard the picture or the command to draw it, and then is ready like one that was only slow (docs/DESIGN.md, section 10).
+// usage: chance [-v] [-early] [-only KINDS] FROM TO|NAME|famous       the lives with these numbers, or one that has a name, or all of those (see FAMOUS). KINDS: the letters of what may go wrong (see trouble),
+//   "-" = nothing
+//   -early: moreover one start in two to six comes to grief before a tenth of a second of the program is over, all these two weeks: a crash, a reset, a brown-out, or the loader hangs
 //
-// Three lives are known to fail with version 1.4.0, and no photo is lost in any of them. The first two because of a known limit, the third one because of the judge:
-//   600   The program crashes in the first moment after a long sleep, before its main loop has begun. Then the whole sleep counts as time awake, and for up to two and a half hours the button only flashes.
-//   666   One of the three places of the settings is in trouble for eleven hours. Before the frame wakes up again and can put it right, a bit of a second place changes for good. Now nobody knows the settings,
-//         and the frame says so (docs/DESIGN.md, section 10: two of three are damaged at the same time). at_risk allows that only while something is being saved.
-//   20229 For hours neither timer nor button can be armed, and the chip of this life loses its sleep memory whenever its last watchdog comes. So the frame tries every minute whether light sleep works, until its
-//         allowance is used up: 9051 s in a day, 8798 of them light sleep. The judge allows 9000. The real chip keeps that memory (docs/evidence/measured/watchdog-in-sleep.txt), and then it tries that once.
+// Some lives are known to fail as long as the settings are stored like in version 1.4.0, in three places of which two have to agree, and no photo is lost in them: 666, 3105, 3139, and with -early 311 and 666.
+//   One of the three places is in trouble for hours. Before that is over and the frame can put it right, a second place is damaged as well. Now nobody knows the settings, and the frame says so
+//   (docs/DESIGN.md, section 10: two of three are damaged at the same time). at_risk allows that only while something is being saved.
 #include "story.h"
 #include <stdarg.h>
 
@@ -28,7 +28,7 @@
 #define DRAWS 18500000ull                                        // from the decision for a photo until it is complete, at most: 17.88 s for the refresh, and what comes before ...
 #define REFRESH 17880000ull                                      // ... which nobody can see
 enum { PRESS = 1, BACK = 2, PAGE = 4, NAMED = 8, NEXT = 16, FINGER = 32, MIXED = 64 };      // what somebody has asked for. FINGER: with the button, and if the frame starts in the middle of it, it sees something shorter. MIXED: whether the order is mixed
-enum { NO_LIST = 1, NO_PICTURE = 2, NO_SETTINGS = 4, NO_PANEL = 8, STUCK = 16, OTHER = 32 };           // what did not work
+enum { NO_LIST = 1, NO_PICTURE = 2, NO_SETTINGS = 4, NO_PANEL = 8, STUCK = 16, OTHER = 32, NO_WAY = 64 };           // what did not work. NO_WAY: the timer or the button cannot be set for a deep sleep
 typedef struct { int v[6]; } set_t;                              // interval, shuffle, battery_mark, daily_at, time zone, name
 static const char *const KEY[] = { "interval", "shuffle", "battery_mark", "daily_at" };
 typedef struct {
@@ -97,6 +97,10 @@ static void at_risk(uint64_t to, bool cut)
     O->saving = 0;
 }
 
+// The frame takes something for the picture on the screen that is not there, and it cannot know better: see deemed (world.h)
+static bool mistaken(void) { return W->deems && W->deemed[W->deems - 1].at <= W->now && (!W->pics || W->pic[W->pics - 1].missed || W->pic[W->pics - 1].at < W->deemed[W->deems - 1].at); }
+static bool on_screen(int n) { return W->panel.screen == PHOTO_MARK + (uint32_t)n || (mistaken() && W->deemed[W->deems - 1].photo == PHOTO_MARK + (uint32_t)n); }
+
 // ---- the computer: what the page does, at random ----
 static bool said(const char *text) { return memmem(answer, (size_t)answer_len, text, strlen(text)); }
 static bool there(int n, uint64_t from, uint64_t to) { return O->p[n].sure <= from && O->p[n].doubt > to; }
@@ -152,7 +156,7 @@ static void look_at_info(void)
     } else RULE(!said("\"interval\":"), "the frame does not know its settings, but it names an interval");
     if (said("\"store\":\"ok\"")) RULE(number("photos") >= least && number("photos") <= most, "INFO says that there are %ld photos, it must be %d to %d", number("photos"), least, most);
     const uint32_t shown = (uint32_t)number("shown");
-    if (said("\"busy\":false")) for (int k = 1; k <= O->sent; k++) if (O->p[k].id && O->p[k].id == shown) RULE(W->panel.screen == PHOTO_MARK + (uint32_t)k, "the frame says that photo %d is on the screen, but there is %x", k, (unsigned)W->panel.screen);
+    if (said("\"busy\":false")) for (int k = 1; k <= O->sent; k++) if (O->p[k].id && O->p[k].id == shown) RULE(on_screen(k), "the frame says that photo %d is on the screen, but there is %x", k, (unsigned)W->panel.screen);
 }
 static void settings_become(sure_t s, int which, const set_t *to)
 {
@@ -207,7 +211,7 @@ static void act(void)
         } else if (what < 24) {                                   // another order; often the one on the screen comes first, and it stays there
             for (int a = n - 1; a > 0; a--) { const int c = (int)pick((uint32_t)a + 1), y = no[a]; const uint32_t x = id[a]; id[a] = id[c]; id[c] = x; no[a] = no[c]; no[c] = y; }
             for (int a = 1; pick(2) && a < n; a++) if (W->panel.screen == PHOTO_MARK + (uint32_t)no[a]) { const int y = no[a]; const uint32_t x = id[a]; id[a] = id[0]; id[0] = x; no[a] = no[0]; no[0] = y; }
-            RULE(O->orders < 58 && O->lines < 6, "too many orders"); const bool turn = W->panel.screen == PHOTO_MARK + (uint32_t)no[0] && !(W->panel.done && W->panel.done < W->now);
+            RULE(O->orders < 58 && O->lines < 6, "too many orders"); const bool turn = on_screen(no[0]) && !(W->panel.done && W->panel.done < W->now);
             for (int a = 0; a < n; a++) wr32(b + 4 * a, id[a]);
             const int o = O->orders; O->order[o].from = t; O->order[o].to = t + 50000; O->order[o].n = (uint8_t)n; O->order[o].maybe = true; O->order[o].turn = turn;
             for (int a = 0; a < n; a++) O->order[o].in[a] = O->line[O->lines][a] = (uint8_t)no[a];
@@ -261,9 +265,9 @@ static void visit(void)
 // ---- the judge ----
 typedef struct { uint64_t seen, prev; uint8_t last; bool page, sorted; int rounds; } state_t;     // the photos that had their turn in this round, when the last drawing was decided, the last photo, whether the info page came after it, whether a new order has begun this round
 typedef struct { state_t is, was; } way_t;                        // was: before the last picture. It is that again if the frame does not get to know that this one was complete
-#define WAYS 600
+#define WAYS 8000                                                // each drawing of which nobody can know whether the frame knows it doubles them. The most so far is 1043, in early life 1174
 static way_t now_[WAYS], then_[WAYS]; static int n_now, n_then;
-static struct { int pic, start, order, line; bool inside, written; uint64_t at, blow, ordered; double longest, worst; } J;
+static struct { int pic, deemed, start, order, line; bool inside, written; uint64_t at, before, blow, ordered; double longest, active, light; } J;        // at, before: when the last picture was complete, and the one before it
 
 static bool same(const state_t *a, const state_t *b) { return a->seen == b->seen && a->prev == b->prev && a->last == b->last && a->page == b->page && a->sorted == b->sorted; }
 static void add(state_t is, state_t was)
@@ -275,11 +279,11 @@ static void go(void) { memcpy(now_, then_, sizeof now_[0] * (size_t)n_then); n_n
 static void known(bool lost) { for (int k = 0; k < n_now; k++) { add(now_[k].is, now_[k].is); if (lost) add(now_[k].was, now_[k].was); } go(); }      // from now on the last picture has been, or perhaps not (lost)
 
 static int meant(uint64_t us) { return us < 1500000 || us > 10 * SEC ? PRESS : us < 5 * SEC ? BACK : PAGE; }      // by holding the button so long
-// Did somebody ask for this since the drawing before was decided?
-static bool asked(const state_t *s, int what, int photo, uint64_t t)
+// Did somebody ask for this since the drawing before was decided? told: the panel was told to draw it
+static bool asked(const state_t *s, int what, int photo, uint64_t told)
 {
     for (int i = O->wishes - 1; i >= 0 && O->wish[i].from + 2 * DAY > s->prev; i--) {
-        const uint64_t from = O->wish[i].from, to = O->wish[i].to; int w = O->wish[i].what; if (to < s->prev || from > t - REFRESH) continue;
+        const uint64_t from = O->wish[i].from, to = O->wish[i].to; int w = O->wish[i].what; if (to < s->prev || from > told) continue;
         if (w & FINGER && was_dark(from, to, STUCK)) w |= PRESS | BACK | PAGE;       // its clock stood still: it has measured something shorter
         if (w & FINGER) for (int k = W->starts - 1; k >= 0 && W->start[k].at > from + 330000; k--) if (W->start[k].at < to) w |= meant(to - W->start[k].at) | meant(to - W->start[k].at + 400000);     // it has seen only the rest
         if (w & what && (!(what & NAMED) || O->wish[i].photo == photo)) return true;
@@ -300,32 +304,33 @@ static int in_line(const state_t *s, uint64_t t, int p, int but)
 }
 static void a_picture(const picture_t *c)
 {
-    const uint64_t t = c->at, begun = before_(t, DRAWS); const int p = (c->photo & 0xFF000000u) == PHOTO_MARK ? (int)(c->photo & 0xFFFFFF) : 0; uint64_t all = 0, may = 0; int late = 0;
+    const uint64_t t = c->at, told = c->missed ? c->from : t - REFRESH, begun = before_(told, DRAWS - REFRESH); const int p = (c->photo & 0xFF000000u) == PHOTO_MARK ? (int)(c->photo & 0xFFFFFF) : 0; uint64_t all = 0, may = 0; int late = 0;
     for (int k = 1; k <= O->sent; k++) { if (there(k, before_(begun, 4 * SEC), t)) all |= ONE(k); if (perhaps(k, begun)) may |= ONE(k); }
-    if (p) mark(t, "[%d]", p); else mark(t, "[%s]", (const char *[]){ "info", "?", "notice", "welcome" }[c->page]);
+    if (c->missed) mark(t, "[%d not seen]", p); else if (p) mark(t, "[%d]", p); else mark(t, "[%s]", (const char *[]){ "info", "?", "notice", "welcome" }[c->page]);
     // what holds whatever has happened before
-    for (int i = 0; i < O->helds; i++) RULE(t - REFRESH <= O->held[i].from || t - REFRESH >= O->held[i].to, "a picture change has begun at %.1f s, while the frame was held for the loader", (t - REFRESH) / 1e6);
-    if (p) {
-        RULE(p <= O->sent && O->p[p].sent < t - REFRESH, "photo %d is on the screen, and nobody has sent it", p); RULE(O->p[p].gone > begun, "photo %d is on the screen at %.1f s, and it was not there any more since %.1f s", p, t / 1e6, O->p[p].gone / 1e6);
+    for (int i = 0; i < O->helds; i++) RULE(told <= O->held[i].from || told >= O->held[i].to, "a picture change has begun at %.1f s, while the frame was held for the loader", told / 1e6);
+    if (c->missed) ;                                              // nobody sees it
+    else if (p) {
+        RULE(p <= O->sent && O->p[p].sent < told, "photo %d is on the screen, and nobody has sent it", p); RULE(O->p[p].gone > begun, "photo %d is on the screen at %.1f s, and it was not there any more since %.1f s", p, t / 1e6, O->p[p].gone / 1e6);
         RULE(!c->wrong || (c->wrong < 1500 && was_dark(before_(begun, 90 * SEC), t, OTHER)), "photo %d is on the screen, but %d of its bytes are wrong", p, c->wrong);       // (the mark for a low battery. It was measured up to 90 s before)
         if (O->p[p].sure > t) O->p[p].sure = t;                   // there it is
         if (O->p[p].last < before_(begun, 15 * SEC)) { RULE(O->p[p].gone == NEVER, "photo %d was still there at %.1f s, 15 seconds after somebody wanted to delete it, and then it is gone", p, t / 1e6); O->p[p].doubt = O->p[p].last = NEVER; }
     } else if (c->page == PAGE_WELCOME) RULE(!all, "the page for a frame without photos, at %.1f s, but there are some", t / 1e6);
     else RULE(c->page == PAGE_INFO || c->page == PAGE_NOTICE, "nobody knows this page");
     // The frame may not know that this one is complete: a blow before that, or the panel does not say so, or the program does not look any more
-    const bool lost = J.blow > begun || was_dark(begun, t + 500000, NO_PANEL | STUCK), before = J.ordered > begun;       // before: a new order has come since it was decided
+    const bool lost = c->missed || J.blow > begun || was_dark(begun, t + 500000, NO_PANEL | STUCK), before = J.ordered > begun;       // before: a new order has come since it was decided
     for (int k = 0; k < n_now; k++) {
         const state_t s = now_[k].is; state_t g = s; g.prev = begun; const uint64_t me = ONE(p), left = all & ~s.seen;
         if (!p) {
-            bool right = c->page == PAGE_WELCOME || (c->page == PAGE_INFO && asked(&s, PAGE, 0, t)); g.page = c->page == PAGE_INFO;
+            bool right = c->page == PAGE_WELCOME || (c->page == PAGE_INFO && asked(&s, PAGE, 0, told)); g.page = c->page == PAGE_INFO;
             for (int v = 0; c->page == PAGE_NOTICE && v < 2; v++) {    // the photo that it is about may have been deleted meanwhile, or only perhaps
                 const uint64_t in = v ? may : all, due = in & ~s.seen ? in & ~s.seen : in & ~ONE(s.last) ? in & ~ONE(s.last) : in; bool one = false, other = false;
-                for (int n = 1; n <= O->sent; n++) if (due & ONE(n)) { if (!readable(n, before_(begun, 6 * SEC), t - REFRESH)) one = true; else if (all & ONE(n)) other = true; }
+                for (int n = 1; n <= O->sent; n++) if (due & ONE(n)) { if (!readable(n, before_(begun, 6 * SEC), told)) one = true; else if (all & ONE(n)) other = true; }
                 right |= one && !other;
             }
             if (right) add(g, s);
         } else {
-            const bool back = asked(&s, BACK, 0, t), home = s.page && p == s.last && asked(&s, PRESS | NEXT | BACK, 0, t), wanted = asked(&s, NAMED, p, t) || back || home;
+            const bool back = asked(&s, BACK, 0, told), home = s.page && p == s.last && asked(&s, PRESS | NEXT | BACK, 0, told), wanted = asked(&s, NAMED, p, told) || back || home;
             g.last = (uint8_t)p; g.page = false;
             if (!(s.seen & me)) {
                 const int turn = wanted || before ? 0 : in_line(&s, t, p, 0); const bool stays = turn && turn == s.last && !s.page && in_line(&s, t, p, turn) == p;      // its turn came while it was on the screen
@@ -346,29 +351,71 @@ static void a_picture(const picture_t *c)
         RULE(!q, "photo %d came again at %.1f s before all others had been shown: photo %d is there since %.1f s", p, t / 1e6, q, O->p[q].sure / 1e6);
         RULE(false, "photo %d was the last one of a round, and at %.1f s it is the first one of the next", p, t / 1e6);
     }
-    go(); J.at = t; J.written = false;
+    go(); J.before = J.at; J.at = t; J.written = false;
+}
+// The last picture before a new order, if it may be that its change was still under way when the order came: then that photo counts as shown in the new round (docs/DESIGN.md, section 6). Under way means until the panel
+// has been switched off again. That takes a tenth of a second, and the frame looks a little later; the judge cannot know which of the two came first. Only a panel that is in trouble just then keeps the frame busy for
+// longer, until the watch of the display ends that start, 76 seconds after the photo was decided. Without such trouble, or if a start has ended since, the change is over, and the photo has to come again
+static const picture_t *under_way(uint64_t from, uint64_t to)
+{
+    const picture_t *c = NULL;
+    for (int i = 0; i < J.pic; i++) if (!W->pic[i].missed && W->pic[i].at <= to) c = &W->pic[i];
+    for (int i = 0; i < J.deemed; i++) if (W->deemed[i].at <= to && (!c || W->deemed[i].at > c->at)) c = &W->deemed[i];
+    if (!c || c->at + 300000 > from) return c;
+    return J.inside && W->start[J.start].at < c->at && was_dark(c->at, c->at + 300000, NO_PANEL) && from < (c->missed ? c->from : c->at - REFRESH) + 76 * SEC ? c : NULL;
 }
 static void an_order(int o)
 {
-    const uint64_t from = O->order[o].from, to = O->order[o].to; const int first = O->order[o].in[0]; const picture_t *c = NULL;
-    for (int i = 0; i < J.pic; i++) if (W->pic[i].at + 300000 > from && W->pic[i].at <= to) c = &W->pic[i];       // a picture was complete in this moment. Which of the two came first? The frame looks a little later
-    const bool failed = J.blow > J.at || was_dark(J.at, to, NO_PANEL | STUCK);     // a drawing may have failed since the last picture. Then the frame does not know what is on the screen, and nothing had its turn by that
+    const uint64_t from = O->order[o].from, to = O->order[o].to; const int first = O->order[o].in[0]; const picture_t *c = under_way(from, to);
+    // A drawing may have failed since the last picture, or before it. Then the frame does not know what is on the screen, or what was there until then, and nothing has its turn by that
+    const bool failed = J.blow > J.at || was_dark(J.at, to, NO_PANEL | STUCK), failed_before = J.blow > J.before || was_dark(J.before, J.at, NO_PANEL | STUCK);
     for (int k = 0; k < n_now; k++) {
-        const state_t s = now_[k].is; state_t r = s; r.sorted = true; r.seen = O->order[o].turn && s.last == first ? ONE(first) : 0; add(r, r); if (failed) { r.seen = 0; add(r, r); }
-        if (c) { r.seen = now_[k].was.last == first && !now_[k].was.page ? ONE(first) : 0; add(r, r); if ((c->photo & 0xFF000000u) == PHOTO_MARK) { r.seen |= ONE(s.last); add(r, r); } }
+        const state_t s = now_[k].is; state_t r = s, w = now_[k].was; r.sorted = w.sorted = true; r.seen = O->order[o].turn && s.last == first ? ONE(first) : 0; add(r, r); if (failed) { r.seen = 0; add(r, r); }
+        // Either the order came first: then the one that was on the screen until now is still there, also when a second order comes right after it (early life 1366), and the one that is being drawn has its turn. Or a page
+        // of the frame has already taken the place of the photo
+        for (int v = 0; c && v < (failed_before ? 2 : 1); v++) {
+            r.seen = w.seen = !v && w.last == first && !w.page ? ONE(first) : 0; add(r, w); if ((c->photo & 0xFF000000u) == PHOTO_MARK) { r.seen |= ONE(s.last); add(r, w); } else { r.seen = 0; add(r, r); }
+        }
         if (O->order[o].maybe) add(s, now_[k].was);
     }
     go(); J.ordered = to; J.line = O->order[o].maybe ? -1 : o;
 }
+// The 24 hours up to the end of this start: the time in which the processor runs (25 mA) and light sleep (0.4 mA), each for itself. In one sum an hour of light sleep would count like an hour of work, and nobody
+// would see which of the two it was. The numbers come from docs/DESIGN.md, section 8:
+//   Whoever or whatever keeps it awake, all of it is taken from the allowance: half an hour, and one minute in twelve of the time asleep. 1800 + 86400 / 12 = 9000 s, for both together.
+//   Active, with nobody at the button, and no program that stands still: only the timer starts the frame then. If nothing goes wrong, 2 s for each start, 4 s more if a computer may be there, and the time in which the
+//   flash chip itself is at work, for erasing deleted photos. That is measured by the board, and at most what all 404 places cost: eight sectors of 35 ms each, and the list written up to twice for it, a sector of 35 ms
+//   and 10 ms for its pages each time. 370 ms, so 404 * 0.37 = 150 s, and 10 for all else that is written. If something does go wrong: 24 planned changes an hour apart, 6 s for each, three drawings that the panel does
+//   not end, 76 s and 12 s for writing that down (then it draws nothing any more by itself), and what is to be erased. 144 + 264 + 160 = 568, so 600 s.
+//   Light sleep is for the panel: 17.9 s for a drawing, 76 s if something is wrong with it, or with the clock of the program: then its watch ends it. And one minute, the first time that neither the timer nor the
+//   button can be switched on for deep sleep; from then on the watchdog is the alarm clock, and that is deep sleep. So one minute for each time in which one of the two cannot be set, and one more for each failure
+//   of the supply, after which the frame begins anew. What else happens in between, crashes or the loss of the memory that counts this, makes no difference.
+//   What -early has ended is not in these sums: a loader that hangs takes 9 s each time, however good the program is. The starts that follow from it are.
+static void a_day(const start_t *s, uint64_t e)
+{
+    double all = 0, light = 0, calm = 0, flash = 0; int draws = 0, no_way = 0, anew = 0; const uint64_t from = before_(e, DAY); bool anybody = was_dark(from, e, STUCK), cable = false;
+    for (int i = 0; i < O->darks; i++) no_way += O->dark[i].what & NO_WAY && O->dark[i].from < e && O->dark[i].to > from;
+    for (int i = 0; i < W->cables; i++) cable |= W->cable[i].kind != CHARGER && W->cable[i].from < e && W->cable[i].to > from;
+    for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) if (!q->early) {
+        all += q->alone / 1e6; light += (double)(q->light < q->alone ? q->light : q->alone) / 1e6; draws += q->draws; anew += q->reason == ESP_RST_POWERON; calm += cable ? 6 : 2; flash += (double)q->flash / 1e6;
+    }
+    for (int i = O->wishes - 1; i >= 0; i--) anybody |= O->wish[i].what & FINGER && O->wish[i].from < e && O->wish[i].to + 2 * SEC > from;
+    const double active = all - light; if (active > J.active) J.active = active; if (light > J.light) J.light = light;
+    RULE(light < (was_dark(from, e, NO_PANEL | STUCK) ? 76.5 : 18) * draws + (no_way ? 61 * (no_way + anew) : 0) + 1, "in light sleep for %.0f s in a day, and the panel has drawn %d times", light, draws);
+    RULE(anybody || active < (was_dark(from, e, -1) ? 600 : calm + fmin(flash, 160)), "nobody was there, and the processor runs for %.0f s in a day, %.0f s of that for the flash", active, flash);
+    RULE(all < 9000, "awake on battery for %.0f s in a day, %.0f s of that in light sleep", all, light);
+}
 static void end_of(const start_t *s)
 {
-    const uint64_t e = s->at + s->awake, from = e - s->alone; uint64_t last = from; const double alone = s->alone / 1e6; bool pressed = false, cable = s->host; double day = 0;       // from: the start, or the last computer
+    const uint64_t e = s->at + s->awake, from = e - s->alone; uint64_t last = from; const double alone = s->alone / 1e6; bool pressed = false, cable = s->host;       // from: the start, or the last computer
     if (O->saving && O->saving < e) at_risk(e, true);
     if (s->end != END_SLEEP) { J.blow = e; mark(e, "(%s)", (const char *[])END_NAMES[s->end]); }
     // The last picture has only just been complete. If the power fails now, nobody can know that any more. If the chip only restarts its memory does, a moment later
     const bool gone = s->end == END_CUT || (s->end == END_DIP && W->dip == 2) || (s->end == END_LIMIT && W->limit_takes == 1);
     if (s->end != END_SLEEP && J.at && e < J.at + SEC) { if (!J.written && (gone || e < J.at + SEC / 10)) { known(true); J.written = true; } }
-    else if (J.at && !J.written && e > J.at + SEC / 10 && !was_dark(J.at > s->at ? J.at : s->at, e, NO_LIST | STUCK)) { known(false); J.written = true; }        // it had the time to write it down
+    // It had the time to write it down. If the start that has drawn it could not do that, only one that has written something into the list can have done it: many of them end in their first tenth of a second, and a
+    // program in safe mode leaves the list alone
+    else if (J.at && !J.written && (J.at > s->at ? e > J.at + SEC / 10 : s->listed && e > s->listed + SEC / 10) && !was_dark(J.at > s->at ? J.at : s->at, e, NO_LIST | STUCK)) { known(false); J.written = true; }
     // how long was it awake?
     for (int i = O->wishes - 1; i >= 0 && O->wish[i].from + DAY > s->at; i--)
         if (O->wish[i].what & FINGER && O->wish[i].from < e && O->wish[i].to + 2 * SEC > s->at) { pressed = true; if (O->wish[i].to > last) last = O->wish[i].to < e ? O->wish[i].to : e; }
@@ -376,8 +423,7 @@ static void end_of(const start_t *s)
     // 88: the panel's watch, and 12 s to write down how it ended. 115: two tries with a panel that stays busy, 45.6 s each, and 20 s of erasing. 125: the same after some seconds of waiting for a computer
     const double limit = was_dark(s->at, e, STUCK) ? 725 : pressed ? fmin(600, (last - from) / 1e6 + 240) + 88 : cable ? 125 : was_dark(before_(s->at, SEC), e, -1) ? 115 : 45;
     RULE(alone < limit, "awake on battery for %.1f s, from %.1f s on (at most %.0f s for this one)", alone, s->at / 1e6, limit); if (alone > J.longest) J.longest = alone;
-    for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) day += q->alone / 1e6;
-    RULE(day < 9000, "awake on battery for %.0f s in a day", day); if (day > J.worst) J.worst = day;
+    a_day(s, e);
 }
 static void judge(void)                                           // whatever has happened up to now, in the order of time
 {
@@ -385,8 +431,10 @@ static void judge(void)                                           // whatever ha
     sound();
     for (;;) {
         const start_t *s = J.start < W->starts ? &W->start[J.start] : NULL; const uint64_t a = J.pic < W->pics ? W->pic[J.pic].at : NEVER, b = J.order < O->orders ? O->order[J.order].to : NEVER, c = !s ? NEVER : J.inside ? s->at + s->awake : s->at;
-        if (a == NEVER && b == NEVER && c == NEVER) return;
-        if (a <= b && a <= c) a_picture(&W->pic[J.pic++]);
+        const uint64_t d = J.deemed < W->deems && W->deemed[J.deemed].at <= W->now ? W->deemed[J.deemed].at : NEVER;
+        if (a == NEVER && b == NEVER && c == NEVER && d == NEVER) return;
+        if (a <= b && a <= c && a <= d) { const picture_t *p = &W->pic[J.pic++]; if (p->missed) mark(p->at, "[an old one]"); else a_picture(p); }
+        else if (d <= b && d <= c) a_picture(&W->deemed[J.deemed++]);
         else if (b <= c) an_order(J.order++);
         else if (J.inside) { end_of(s); J.start++; J.inside = false; }
         else {
@@ -417,8 +465,8 @@ static void trouble(uint64_t at, uint64_t done_)
     case 'h': WINDOW(hang, NO_PANEL, "panel hangs"); break;
     case 'd': WINDOW(dead, NO_PANEL, "panel dead"); break;
     // When every start crashes and nothing can wake the chip, there is no way to rest at all. So these do not come together
-    case 't': if (W->crash_to <= from) { W->arm_times = 0; WINDOW(arm, OTHER, "no timer"); } break;
-    case 'f': if (W->crash_to <= from) WINDOW(pin, OTHER, "no button"); break;
+    case 't': if (W->crash_to <= from) { W->arm_times = 0; WINDOW(arm, NO_WAY, "no timer"); } break;
+    case 'f': if (W->crash_to <= from) WINDOW(pin, NO_WAY, "no button"); break;
     case 'n': if (W->crash_to > from) break; if (a % 2) WINDOW(refuse, OTHER, "no light sleep"); else WINDOW(numb, OTHER, "no pin in light sleep"); break;
     case 'a': if (no_way) break; W->crash_after = a % 2 ? 20000 + b % 1000000 : 20000 + b % (100 * SEC); WINDOW(crash, OTHER, "crashes at every start"); break;
     case 'v': if (a % 3) WINDOW(low, OTHER, "battery low"); else { W->mv = 0; O->flat = to; dark(at, to, OTHER); mark(at, "battery unknown %.0f s", l / 1e6); } break;
@@ -459,7 +507,7 @@ static void scene(void)                                           // the frame s
 }
 
 // ---- the quiet time ----
-static void nothing_deleted_to_see(void) { for (int k = 1; k <= O->sent; k++) RULE(W->panel.screen != PHOTO_MARK + (uint32_t)k || perhaps(k, W->now), "photo %d is not on the frame any more, but still on its screen", k); }
+static void nothing_deleted_to_see(void) { for (int k = 1; k <= O->sent; k++) RULE(W->panel.screen != PHOTO_MARK + (uint32_t)k || perhaps(k, W->now) || mistaken(), "photo %d is not on the frame any more, but still on its screen", k); }
 static void all_is_well(void)
 {
     uint32_t id[404]; int no[404]; if (W->step >= 2) return;
@@ -477,7 +525,7 @@ static void all_is_well(void)
     if (!W->step) {
         RULE(n < 2 || !every || asks || O->came >= (int)(O->nobody / every) - 1, "every %ld s another picture, but in %.0f s in which nobody was there and nothing went wrong only %d came", every, O->nobody, O->came);
         const bool worn = W->worn >= PHOTOS_OFFSET / 4096;       // a sector of the list that is broken for good is left out when it has failed two times in a row. So until then one answer may be "not confirmed"
-        for (int i = 0, k; i < n; i++) if (W->panel.screen == PHOTO_MARK + (uint32_t)(k = no[i])) {       // somebody deletes the one that is on the screen
+        for (int i = 0, k; i < n; i++) if (W->panel.screen == PHOTO_MARK + (uint32_t)(k = no[i]) && !mistaken()) {       // somebody deletes the one that is on the screen
             uint8_t b[4]; wr32(b, id[i]); int s = ask(0x30, b, 4); if (s == 6 && worn && (s = ask(0x30, b, 4)) == 3) s = 0;
             RULE(!s, "photo %d cannot be deleted, although nothing goes wrong any more: %d", k, s); O->p[k].doubt = O->p[k].gone = W->now; n--;
             for (int j = 0; j < 120 && !asks && W->panel.screen == PHOTO_MARK + (uint32_t)k; j++) pause_us(SEC / 2);
@@ -510,6 +558,7 @@ static void all_is_well(void)
     RULE(!left, "photo %d is not on the frame any more, but still in its flash", which);
     W->step = 2;
 }
+static bool early;
 static void one(uint32_t seed, const char *kinds)
 {
     world_new(); W->verbose = verbose; W->most = 5900; memset(O, 0, sizeof *O); O->rnd = seed * 2654435761u + 1; O->seed = seed; snprintf(O->kinds, sizeof O->kinds, "%s", kinds); pick(2); pick(2);
@@ -524,9 +573,10 @@ static void one(uint32_t seed, const char *kinds)
     }
     // the beginning: a computer, photos, settings
     computer = visit; plug(20 * SEC, 400 * SEC, COMPUTER); finger(30 * SEC, 200000); run_until_asleep(ALONE, HOUR); judge();
+    if (early) { W->early = 2 + (int)(seed % 5); W->early_rnd = seed * 2246822519u | 1; }
     while (W->now < TROUBLE) scene();
     // from now on nothing goes wrong any more. Somebody presses the button; and once more later, if the button could not be switched on for the last sleep
-    W->strikes = W->lies = W->cables = 0; W->busy_to = W->hang_to = W->dead_to = W->arm_to = W->pin_to = W->refuse_to = W->numb_to = W->frozen_to = W->stuck_to = W->crash_to = W->low_to = W->dip_to = W->bad_to = 0; W->mv = 4000; if (W->chance_in < 3) W->chance_in = 0;
+    W->strikes = W->lies = W->cables = W->early = 0; W->busy_to = W->hang_to = W->dead_to = W->arm_to = W->pin_to = W->refuse_to = W->numb_to = W->frozen_to = W->stuck_to = W->crash_to = W->low_to = W->dip_to = W->bad_to = 0; W->mv = 4000; if (W->chance_in < 3) W->chance_in = 0;
     for (int i = 0; i < O->darks; i++) if (O->dark[i].to > W->now) O->dark[i].to = W->now;
     uint64_t t = W->now; O->quiet = true; mark(t, "QUIET"); finger(t + 60 * SEC, 200000); finger(t + 2 * HOUR, 200000); run_until_asleep(t + 3 * HOUR, t + 4 * HOUR); judge(); RULE(W->sleeping, "nothing goes wrong any more, and it does not sleep");
     int slow = 0; for (int i = 0; i < O->mays; i++) if (O->may[i].v[0] > slow) slow = O->may[i].v[0];
@@ -539,19 +589,41 @@ static void one(uint32_t seed, const char *kinds)
         const int got = pictures(t, W->now); RULE(got >= hours - 1 && got <= hours + 1, "%d pictures in %d quiet hours", got, hours); RULE(after - before >= 2, "%d photos, and in %d quiet hours only %d new rounds have begun", n, hours, after - before);
         t = W->now; plug(t + SEC, t + 200 * SEC, COMPUTER); finger(t + 5 * SEC, 200000); run_until_asleep(t + 260 * SEC, t + HOUR); judge(); RULE(W->step == 2, "it does not answer at the end");
     }
-    char text[100]; snprintf(text, sizeof text, "%u: %d photos of %d, %d visits, %d blows, %d faults", (unsigned)seed, n, O->sent, O->visits, O->blows, O->darks); report(text, sum(ALONE, W->now)); SAID("    worst day %.0f s awake on battery\n", J.worst);
+    char text[100]; snprintf(text, sizeof text, "%u: %d photos of %d, %d visits, %d blows, %d faults", (unsigned)seed, n, O->sent, O->visits, O->blows, O->darks); report(text, sum(ALONE, W->now)); SAID("    the worst days: active for %.0f s, in light sleep for %.0f s\n", J.active, J.light);
+}
+// Lives that have gone wrong once, because of the firmware, or because of the simulated panel and this judge. They keep their names, so that nobody has to know what the numbers stand for
+static const struct { const char *name; uint32_t life; bool early; } FAMOUS[] = {
+    { "crash_after_waking", 600, false },     // 1.4.0: it crashes in the first moment after a long sleep, before its main loop has begun. The whole sleep counted as time awake then, and for hours the button only flashed
+    { "no_way_to_wake", 20229, false },       // 1.4.0: neither timer nor button can be set for hours, and the last watchdog takes the memory with it each time. In each start, once a minute, it tried light sleep again: for 8798 s in a day
+    { "no_way_to_wake_and_crashes", 14, true },      // while 1.5.0 was being made: the same, if each time a crash comes between the watchdog and the next try
+    { "power_on_not_heard", 3127, false },    // the panel is dead for one second, and does not hear that it should switch its power on. When it is told to draw then it does nothing: that is no mistake of the driver, and it notices it
+    { "drawing_not_heard", 3065, false },     // it is dead from the command to draw on, and ready after 32 seconds, like a slow one. The frame counts a photo that nobody has seen
+    { "sorted_while_it_hangs", 3985, false }, // a new order comes while switching the panel off hangs. So the photo that has just come counts in the new round, and the judge did not know that
+    { "sorted_twice_while_it_hangs", 1366, true },   // two of them, one right after the other: for the frame the photo from before is still on the screen, also when the second one comes
+    { "sorted_while_a_page_comes", 1268, true },     // a new order just as a page of the frame takes the place of the photo that is the first one in it. So that photo comes once more
+    { "sorted_after_a_cut", 2592, true },            // the drawing before the last one was cut off, so the frame did not know what was on the screen when the new order came, and the judge took it for the first one in it
+    { "asked_at_once", 1947, true },                 // a computer asks what is on the screen before the frame has looked how its last drawing ended: until 1.4.0 it named the photo from before, but nobody could know
+    { "never_written_down", 185, true },             // the list cannot be read when a photo is complete, and then the memory is gone. No start in between has come as far as writing it down, so that photo comes once more
+    { "erased_twice", 3291, false },          // all places are erased, and many of them need a second try: 153 s in a day in which nobody was there
+};
+static int try_(uint32_t s, const char *kinds)                    // -> 1 if something is wrong in it
+{
+    fflush(stdout); const pid_t p = fork(); int st;
+    if (!p) { one(s, kinds); fflush(stdout); _exit(0); }
+    waitpid(p, &st, 0); if (st) printf("  FAILED: life %u%s\n", (unsigned)s, early ? " (-early)" : ""); return st != 0;
 }
 int main(int n, char **v)
 {
-    int bad = 0, k = 1; const char *kinds = "crxlispqbhdtfnvzkauew";
+    int bad = 0, lives = 0, k = 1; const char *kinds = "crxlispqbhdtfnvzkauew";
     if (k < n && !strcmp(v[k], "-v")) { verbose = true; k++; }
+    if (k < n && !strcmp(v[k], "-early")) { early = true; k++; }
     if (k + 1 < n && !strcmp(v[k], "-only")) { kinds = v[k + 1]; k += 2; }
-    const uint32_t from = k < n ? (uint32_t)atoi(v[k]) : 1, to = k + 1 < n ? (uint32_t)atoi(v[k + 1]) : from;
-    for (uint32_t s = from; s <= to; s++) {
-        fflush(stdout); const pid_t p = fork(); int st;
-        if (!p) { one(s, kinds); fflush(stdout); _exit(0); }
-        waitpid(p, &st, 0); if (st) { bad++; printf("  FAILED: life %u\n", (unsigned)s); }
+    for (size_t i = 0; k < n && i < sizeof FAMOUS / sizeof *FAMOUS; i++) if (!strcmp(v[k], FAMOUS[i].name) || !strcmp(v[k], "famous")) { early = FAMOUS[i].early; bad += try_(FAMOUS[i].life, kinds); lives++; }
+    if (!lives) {
+        const uint32_t from = k < n ? (uint32_t)atoi(v[k]) : 1, to = k + 1 < n ? (uint32_t)atoi(v[k + 1]) : from;
+        if (!from) { printf("no such life: %s\n", v[k]); return 2; }
+        for (uint32_t s = from; s <= to; s++, lives++) bad += try_(s, kinds);
     }
-    printf(bad ? "CHANCE: %d of %u lives FAILED\n" : "chance: %d failures in %u lives of a frame\n", bad, (unsigned)(to - from + 1));
+    printf(bad ? "CHANCE: %d of %d lives FAILED\n" : "chance: %d failures in %d lives of a frame\n", bad, lives);
     return bad != 0;
 }

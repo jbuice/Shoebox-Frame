@@ -17,4 +17,4 @@ bool input_idle(void);                       // not pressed (or stuck), and no e
 bool input_button_stuck(void);               // held for longer than any gesture; ends with the release
 bool input_look(void);                       // is it down at this moment? With the pull-up, also before input_init. Takes some milliseconds
 void led_blink(int times);                   // blocks 200 ms per blink
-void input_flash(void);                      // one short flash, also before input_init
+void input_flash(int times);                 // also before input_init: one short flash, or several clear ones, a fifth of a second for each

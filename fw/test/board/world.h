@@ -5,24 +5,30 @@
 #include "../formats.h"
 
 enum { NOTHING, COMPUTER, HUB, CHARGER };                             // at the other end of the cable; HUB: a hub or computer that never talks to the frame
-enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, END_GO_BACK, END_STORY, END_DIP, END_LIMIT, END_OTHER };     // DIP: the supply has broken down for a moment
-                                                                      // (brown-out). LIMIT: the watchdog that runs on the slow clock and needs nothing of the program. OTHER: loader.h
-#define END_NAMES { "?", "sleep", "restart", "crash", "watchdog", "power cut", "reset", "goes back", "end", "brown-out", "the last watchdog", "another program" }
+enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, END_GO_BACK, END_STORY, END_DIP, END_LIMIT, END_OTHER, END_HANGS };     // DIP: the supply has broken down for a moment
+                                                                      // (brown-out). LIMIT: the watchdog that runs on the slow clock and needs nothing of the program. OTHER: loader.h. HANGS: only for
+                                                                      // `strike`: the loader does not go on from there, until its own watchdog of that kind comes
+#define END_NAMES { "?", "sleep", "restart", "crash", "watchdog", "power cut", "reset", "goes back", "end", "brown-out", "the last watchdog", "another program", "the loader hangs" }
 
 typedef struct {                       // one waking period: from a start to the end of it
     uint64_t at, awake, light, panel;  // when; microseconds awake, of it in light sleep, with the panel's high voltage on
     uint64_t timer, alarm;             // the timer it armed for its deep sleep, 0 = none; when the last watchdog will end that sleep, 0 = it is off
-    uint64_t alone;                    // microseconds awake since a computer was last there
+    uint64_t alone, flash;             // microseconds awake since a computer was last there; in these the flash chip was at work, writing or erasing
+    uint64_t listed;                   // when it has written into the list of photos the last time, 0 = not at all
     uint32_t erased;                   // flash sectors erased
     uint8_t reason, end, draws;        // esp_reset_reason_t, END_*, refreshes begun
+    uint8_t flashes;                   // so often the light has gone on
     bool button, by_button, host;      // armed the button; woke up by it; a computer was there
+    bool early;                        // the chance of the story has ended it in its first tenth of a second (world_t.early)
 } start_t;
 // A completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame. page: the colour of the bar at its top tells which one. wrong: so many of its bytes are not as
 // the computer has sent them
+// missed: the panel was dead for a moment, and has not heard all that it was told. Then the one in pic[] is an old picture once more. And the one in deemed[] nobody has seen: the command to draw it was lost (given at
+// `from`), or the picture itself. But whoever sees only the BUSY line has to take it for complete at that time: a panel that is ready again so soon looks like a slow one
 enum { PAGE_INFO, PAGE_BLANK, PAGE_NOTICE, PAGE_WELCOME };
-typedef struct { uint64_t at; uint32_t photo; bool host; uint8_t page; uint16_t wrong; } picture_t;
-// What the flash says is not what it holds: only blank cells, something else each time, or an error. LIE_DEAD: nothing can be written or erased there either
-enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR, LIE_DEAD };
+typedef struct { uint64_t at, from; uint32_t photo; bool host, missed; uint8_t page; uint16_t wrong; } picture_t;
+// What the flash says is not what it holds: only blank cells, something else each time, or an error. LIE_DEAD: nothing can be written or erased there either. LIE_CRASH: the program crashes from what it reads there
+enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR, LIE_DEAD, LIE_CRASH };
 typedef struct {
     uint64_t from, to; uint32_t at, n; int what;       // in this time, for this part of the flash
     int after;                         // ... but not the first so many times
@@ -53,8 +59,12 @@ typedef struct {
     int limit_takes;                   // what the last watchdog takes with it when it resets the chip. 0: the slow clock, which begins anew, but not the memory for deep sleep
                                        // (measured on the test unit); 1: both; 2: neither
     uint64_t crash_after, crash_from, crash_to;      // every start in this time crashes so many microseconds after the program has begun
+    uint64_t usb_from, usb_to;         // in this time the program crashes when it wants to use USB: a normal start and safe mode both do
     uint64_t cut_at, reset_at;         // the battery is taken out for a moment; a hard reset by the USB lines
-    struct { uint64_t at; int end; } strike[64]; int strikes;                // more of these (END_CUT, END_RESET, END_CRASH), sorted by time
+    struct { uint64_t at; int end; } strike[64]; int strikes;                // more of these (END_CUT, END_RESET, END_CRASH ...), in any order
+    uint64_t quick;                    // a computer is there so long after the start of the program, 0 = 0.9 s. It can be sooner than the program looks for it: the USB part of the chip works while the loader is running, too
+    int early; uint32_t early_rnd;     // one start in so many comes to grief before a tenth of a second of our program is over, 0 = none; where its chance comes from
+    uint64_t early_at; int early_end;  // ... in this start: when and how
     uint64_t low_from, low_to;         // in this time the battery has 3.3 V
     uint64_t deaf;                     // until then the motion sensor takes no orders
     uint64_t bad_from, bad_to;         // in this time ...
@@ -97,13 +107,16 @@ typedef struct {
     struct { uint32_t at, n; uint8_t bits[64]; } weak[16]; uint32_t noise;
     bool firm;                         // ... or only until a 0 has been written there once more. Nobody has measured which of the two it is: the stories have to stand both
     // the panel lives on when the chip restarts
-    struct { bool reset, asleep, powered, hung, dc; uint64_t busy, done; uint32_t data, screen; uint8_t cmd; uint32_t got; uint8_t sent[30000], image[30000]; } panel;
+    struct { bool reset, asleep, powered, hung, dc; uint64_t busy, done; uint32_t data, screen; uint8_t cmd; uint32_t got; uint8_t sent[30000], image[30000];
+        uint8_t told, page; uint32_t meant; bool missed, old; uint64_t when[256]; } panel;       // the last command and the last picture that it was told, whether it has heard them or not; it has missed something since
+                                       // its reset; that picture; when each command was given the last time
     // what has been seen
-    uint64_t light, panel_on, alone, awake_with_host;
-    uint32_t erased, draws;
+    uint64_t light, panel_on, alone, flash_us, awake_with_host;
+    uint32_t erased, draws, flashes;
     bool host;
     start_t start[40000]; int starts, most;    // more starts than `most` are an error: 1000, unless the story says otherwise
     picture_t pic[3000]; int pics;
+    picture_t deemed[64]; int deems;
     bool sleeping;                     // now
     uint32_t wear[0x1000000 / 0x1000];
     uint8_t line[1 << 16]; uint32_t line_n;     // what the frame has sent and nobody has read yet (only with `outside`)
