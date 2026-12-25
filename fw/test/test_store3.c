@@ -1216,6 +1216,47 @@ static void part_proof(void)
     assert(runs > 500 && refused > 100 && out > 100);
 }
 
+// The same when six pairs are out of use, so that these two are all there is, one of the four sectors has been damaged for good, and for a while the pair with that one cannot be read at all. Of
+// two both have to speak: a record that takes away what the good sector there holds, and does not get in, leaves the list in the other pair only, and that proves nothing. It is there twice,
+// whole, and would count as lost for good
+static void part_last_two(void)
+{
+    static const uint8_t KIND[] = { BAD_BLANK, BAD_ZERO, BAD_ERROR, BAD_NOISE };
+    long runs = 0, refused = 0;
+    for (int set = 0; set < 16; set++) {
+        const int one = set % 8, two = (one + 1 + 2 * (set / 8)) % 8;
+        from_the_start();
+        for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+        use_only((uint8_t)(1 << one | 1 << two));
+        keep();
+        for (int c = 0; c < 4 * 3 * 4 * 2; c++) {
+            const int hurt = c % 4, how = c / 4 % 3, kind = c / 12 % 4, change = c / 48;
+            back();
+            forget();
+            assert(!st_mount(&s, &FL) && is_list(&s, &L));
+            const int newest = s.index_sector / 2, p = hurt / 2 ? newest : one + two - newest, x = 2 * p + hurt % 2;
+            if (how == 1) bit((uint32_t)x * ST_SECTOR + 500);
+            if (how == 2) memset(mem + x * ST_SECTOR, 0xFF, ST_SECTOR);              // (0: nothing is damaged)
+            assert(!st_mount(&s, &FL) && is_list(&s, &L));
+            sim_bad.kind = KIND[kind]; sim_bad.from = 0; sim_bad.to = ST_INDEX_BYTES; sim_bad.in = 1; sim_bad.times = 0; sim_bad.set = 3u << 2 * p;
+            for (int i = 0; i < 3 && s.ready; i++) {
+                refused += (change ? st_set_shuffle(&s, !s.shuffle) : st_settle(&s)) != ST_OK;
+                if (s.suspect && st_mount(&s, &FL)) break;
+            }
+            heal();
+            runs++;
+            if (set % 2) forget();
+            assert(!st_mount(&s, &FL) && is_list(&s, &L) && "the list was there twice, and it is lost");
+            for (int i = 0; i < 3; i++) assert(!st_set_shuffle(&s, !s.shuffle) && !st_mount(&s, &FL) && is_list(&s, &L));
+            work_off(&s);
+            assert(only_these(&s) && __builtin_popcount(s.bad) == 6);
+        }
+    }
+    sim_bad.set = 0;
+    printf("  the same %ld times when only two pairs are in use: %ld times nothing could be written, and the list is whole\n", runs, refused);
+    assert(refused > runs / 2);
+}
+
 // ---- the place of a deleted photo cannot be erased ----
 // One of its eight sectors is worn out. Nothing of the photo may stay that can be got rid of, in the other sectors nothing at all; and it is not tried for ever
 static void part_left(void)
@@ -1810,7 +1851,7 @@ int main(int c, char **v)
     static const part_t P[] = {
         STEPPED(damage, part_damage, STEPS, STEPS), STEPPED(cuts, part_cuts, STEPS, 7), STEPPED(weak, part_weak, STEPS, 7), STEPPED(over, part_over, STEPS, STEPS),
         PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(cornered, part_cornered), PART(behind, part_behind), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
-        PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
+        PART(last_two, part_last_two), PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
         PART(asked, part_asked), PART(visible, part_visible), STEPPED(life, part_life, 0, 0) };
     return sim_parts(c, v, P, sizeof P / sizeof *P);
 }

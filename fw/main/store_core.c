@@ -382,6 +382,7 @@ static st_err_t put_record(store_t *s, int sector, uint32_t seq, int from)
         if (!s->f.erase(s->f.ctx, off, ST_SECTOR) && !s->f.write(s->f.ctx, off, &s_rec.v4, sizeof s_rec.v4) && holds_record(s, sector)) {
             s->index_sector = s->good = sector;                    // from here on it is the newest one
             s->index_seq = s->gen[sector] = seq;
+            R.bad = s->bad;
             s->sick &= (uint16_t)~bit;
             s_failed &= (uint16_t)~bit;
             s_dropped &= (uint16_t)~bit;
@@ -447,6 +448,7 @@ static void leave_out(store_t *s, int pair)
 // What memory says becomes the next generation: in both sectors of the next pair, or, to fill the ring, in those of all pairs. Both are looked at just before, for weeks may have passed since
 // the last look. The sector that is worth less goes first. So the other one shows that nothing newer has been here until the new record is complete, and whatever fails or is cut off, no pair
 // becomes silent by our own doing. If neither of them shows anything, the one that would may only be hard to read just now. Then all other pairs have to speak, or it is not the time to write.
+// If there are only two in use, as the newest record says, the next start asks both, and the list in the other one proves nothing without this one: so this is not the time either
 // And if the next start will ask this very pair, it is the last one to be written: with the new record in another one nobody asks it any more
 static st_err_t write_index(store_t *s)
 {
@@ -458,7 +460,7 @@ static st_err_t write_index(store_t *s)
         look_at(s, 2 * p + 1);
         int a = worth(s, 2 * p), b = worth(s, 2 * p + 1), x = 2 * p + (b < a);
         if (!a && !b && s->base != UINT32_MAX) {                   // (in a first list there is nothing to show)
-            if (!others_speak(s, p)) return broken(s, ST_ERR_FLASH);
+            if (bits(R.bad) == PAIRS - 2 || !others_speak(s, p)) return broken(s, ST_ERR_FLASH);
             if (asked) {
                 asked = false;
                 s->fill = true;
