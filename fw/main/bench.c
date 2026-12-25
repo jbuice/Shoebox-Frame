@@ -221,14 +221,14 @@ static bool damage_photos(uint32_t kind, uint32_t pos)
     at = PHOTOS_OFFSET + ST_INDEX_BYTES + g_store.order[pos] * ST_SLOT_BYTES;
     return kind == 4 ? damage(at + 1000, 20000) : damage(at + ST_HDR_OFF + 8, 8);
 }
-// One of the three copies of the settings: so many wrong bits in it, or 0 = it is blank
+// One of the three places of the settings (DESIGN.md, section 3): so many wrong bits in each entry that it holds, or 0 = it is blank. The newest entry can be in any page but the last, so it is no use to damage the first one alone
 static bool damage_settings(uint32_t copy, uint32_t bits)
 {
-    const uint32_t at = CFG_OFFSET + copy * ST_SECTOR;
+    const uint32_t at = CFG_OFFSET + copy * ST_SECTOR; bool any = false;
     if (copy > 2 || bits > 64) return false;
     if (!bits) return blank(at);
-    while (bits && damage(at + 16, 144)) bits--;
-    return !bits;
+    for (uint32_t page = 0; page < 15; page++) for (uint32_t i = 0; i < bits && damage(at + page * 256 + 16, 160); i++) any = true;
+    return any;
 }
 
 // Which spare pins are connected to anything? 0 and 1 are the only wake-up capable ones without a known function.
