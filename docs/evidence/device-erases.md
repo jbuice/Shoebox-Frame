@@ -3,18 +3,18 @@
 The test frame is a gift. On 2026-12-24 the owner decided: no stress test runs on it any more, only one short check for each version, and there is to be a running count of what is erased in its flash memory. This is that count.
 Flash memory wears out by being erased, 4 KB (one sector) at a time. 100,000 times is the usual figure in the data sheets of such chips. It is not a measurement of this one.
 
-## Where it stands: 2026-12-24, 23:17 UTC, with version 1.4.0 on it
+## Where it stands: 2026-12-25, 00:02 UTC, with version 1.4.0 on it, at the end of round 4
 
 | Region | Round 4 | Since the first day | On average for a sector | At most for one sector | Share of 100,000 |
 |---|---|---|---|---|---|
 | Our settings (3 sectors) | 919 | 1,243 | 414 | 468 | 0.47 % |
 | Receipt (1) | 15 | 44 | 44 | 44 | 0.04 % |
-| List of photos (16) | 10,124 | 22,484 | 1,405 | 1,506 | 1.51 % |
+| List of photos (16) | 10,128 | 22,488 | 1,406 | 1,507 | 1.51 % |
 | Places for photos (3,232) | 25,292 | 58,082 | 18 | 246 | 0.25 % |
 | Start records (2) | 113 | 399 | 200 | 302 | 0.30 % |
 | The two halves for programs (768) | 6,916 | 24,697 | 32 | 190 | 0.19 % |
 | Radio data, the original's settings (65) | 18 | 122 | 2 | 30 | 0.03 % |
-| Drawings of the panel | 501 | 1,166 | | | |
+| Drawings of the panel | 502 | 1,167 | | | |
 
 - "At most": the highest number of each run, added up as if it had been the same sector every time. The true figure is between the average and this one.
 - Everything before round 4 is an estimate. How the numbers were found stands below.
@@ -50,8 +50,9 @@ From: **M** = measured on the simulated board with the same test (`tests/erases.
 | 21:22 to 21:53 | Final run: update, `foreign`, six parts, `page`, `rounds`, `erased`, `left-alone` (twice) | 87 (29) | 0 | 1,278 (82) | 3,512 (10) | 3 (3) | 71 (2) | 43 | L, M |
 | 21:53 to 22:58 | Final run: the bench program, seven parts for faults, six for the battery, `rounds`, `notice`, `damaged`, `hangs` | 199 (71) | 0 | 2,008 (136) | 3,826 (23) | 3 (3) | 73 (2) | 121 | L, M |
 | 22:58 to 23:17 | Final run: `resort`, `shortwakes`, `endless` (stopped after 60 %), 7 photos, update through the photo page, the time zone | 27 (9) | 0 | 292 (21) | 144 (3) | 3 (3) | 71 (2) | 35 | M, E |
-|  | **Round 4** | 919 (318) | 15 (15) | 10,124 (678) | 25,292 (105) | 113 (82) | 6,916 (59) | 501 |  |
-|  | **Since the first day** | 1,243 (468) | 44 (44) | 22,484 (1,506) | 58,082 (246) | 399 (302) | 24,697 (190) | 1,166 |  |
+| 23:53 to 00:03 | The change of the picture that the frame had planned itself, observed (`rotation`); nothing was written for the test | 0 | 0 | 4 (1) | 0 | 0 | 0 | 1 | M |
+|  | **Round 4** | 919 (318) | 15 (15) | 10,128 (679) | 25,292 (105) | 113 (82) | 6,916 (59) | 502 |  |
+|  | **Since the first day** | 1,243 (468) | 44 (44) | 22,488 (1,507) | 58,082 (246) | 399 (302) | 24,697 (190) | 1,167 |  |
 
 The logs of rounds 1 to 3 and the folders `rehearsal`, `first-run` and `stopped-runs` in `fix4` are in the working repository of the project only. The regions are the ones above. Not in this table: radio data and the original's settings, 18 in round 4 and 122 in all.
 
@@ -104,7 +105,7 @@ of the two halves, 12 KB of our settings, 4 KB for the receipt, 12 KB of start r
 `tools/ppflash.mjs` uses the same code but prints no amounts; for it the same amounts are taken.
 
 **Estimated (E).**
-- Rounds 1 to 3: which parts ran, and how often, is in their logs. For each part the figures of 1.4.0 were taken and changed by what the older source says: 1.3.0 erased one sector for each saving of the settings, not three; 1.2.0 and older wrote the list once, not twice,
+- Rounds 1 to 3: they were to be measured in the same way, with the old programs on the simulated board. The permission system of the computer refused one command that this needed, so they stay estimates. Which parts ran, and how often, is in their logs. For each part the figures of 1.4.0 were taken and changed by what the older source says: 1.3.0 erased one sector for each saving of the settings, not three; 1.2.0 and older wrote the list once, not twice,
   and saved their settings with the library of ESP-IDF, which hardly ever erases. A full frame: 404 photos sent and deleted.
 - The numbers in the start records show updates that have no log: ten in round 2, six in round 1.
 - Writes that were cut off: what had been written until then, by the place and the share in the log; each cut also counts as a crash, and that is a saving of the settings.
@@ -126,4 +127,4 @@ For each version the test frame gets one short check, once: `owner.py save`, the
 145 sectors in all, and not more than 4 times the same one: 0.004 % of 100,000. If `rotation` sends photos of its own, each of them costs 4 more in the list and 8 in the places.
 
 Whoever runs something on the test frame adds a row here, with the time and what ran, and adds it to the sums. What a part costs: `tests/erases.py PART`, on the simulated board. Whether the row is right: read `records` and `settings_gen` (INFO) before and after.
-At the end of this count they were 2,015,729 and 102.
+At the end of this count they were 2,015,731 and 102. As long as the frame is plugged in it goes on changing its picture every hour, by the owner's own setting. That is its normal work and not counted here: four sectors of the list and one drawing each time.
