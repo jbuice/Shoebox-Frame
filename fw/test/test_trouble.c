@@ -213,7 +213,7 @@ static void outage(void)
 }
 
 // F8. One place takes nothing any more, for good, in any way. The two others are enough: every change is saved at once, and is there after the next start. And that place is erased less and less often, however often the frame starts: four
-// tries, and then one after 8 starts, after 16 more, after 32 and so on. Only a failure of the supply brings one more try each time
+// tries, and then one after 8 starts, after 16 more, after 32 and so on. Only a failure of the supply brings one more try each time. And what a change costs a frame that is in order: each place is erased once in five changes
 static void worn(void)
 {
     static const char *const TAKES[] = { "takes everything", "takes nothing", "takes nothing, though the flash says so", "takes some cells", "takes some cells, though the flash says all", "takes everything, though the flash says no" };
@@ -238,7 +238,15 @@ static void worn(void)
             wear[place], wrong_ ? ", and what was saved is not always there" : "");
         if (wear[place] > most[how == POWER_ON] && !(takes == 5 && !erases)) most[how == POWER_ON] = wear[place];
     }
-    printf("%ld frames with one place that is broken for good: each of %d changes was saved at once, and that place was erased %ld times at most, or %ld times if the supply failed after each change\n", tried, CHANGES, most[0], most[1]);
+    begins(); long usual = 0;
+    for (int i = 0; i < CHANGES; i++) {
+        settings_t next = MINE; next.daily_min = (uint16_t)(100 + i); g_settings = next; if (!settings_save()) reason("F8 worn: everything is in order, and change number %d is not saved", i + 1);
+        starts(WAKES); awake(); if (!settings_loaded() || !same(&g_settings, &next)) reason("F8 worn: everything is in order, and \"saved\" was not true");
+    }
+    for (int i = 0; i < 3; i++) if (wear[i] > usual) usual = wear[i];
+    if (usual > CHANGES / 5 + 3) reason("F8 worn: everything is in order, and in %d changes one place is erased %ld times", CHANGES, usual);
+    printf("%ld frames with one place that is broken for good: each of %d changes was saved at once, and that place was erased %ld times at most, or %ld times if the supply failed after each change. In a frame that is in order: %ld times at most in %d changes, each place\n",
+        tried, CHANGES, most[0], most[1], usual, CHANGES);
 }
 
 int main(int argc, char **argv)
