@@ -18,7 +18,7 @@ job run $O/sched test_schedule.c
 job run $O/clock test_clock.c
 job python3 -I test_radio_check.py
 job python3 ../../tests/test_device.py          # the scripts for the real frame, with a frame in memory
-# The whole firmware on the simulated board: all stories (what goes wrong; what docs/DESIGN.md promises; waking up and crashes), the first random lives (tests/lives.sh has ten times as many), and those that have
+# The whole firmware on the simulated board: all stories (what goes wrong; what docs/DESIGN.md promises; waking up and crashes; the known limits with a number in them), the first random lives (tests/lives.sh has ten times as many), and those that have
 # gone wrong once
 stories() { STORY=$1.c bash board/build.sh $O/$1 && $O/$1; }
 lives() {
@@ -28,7 +28,7 @@ lives() {
   jobs_done
 }
 bash nvs_lib.sh > $O/nvs 2>&1; nvs=$?
-case $nvs in 0) job stories test_board; job stories test_promises; job stories test_wake; job lives ;; 2) ;; *) cat $O/nvs; exit 1 ;; esac
+case $nvs in 0) job stories test_board; job stories test_promises; job stories test_wake; job stories test_limits; job lives ;; 2) ;; *) cat $O/nvs; exit 1 ;; esac
 jobs_done || exit 1
 fi
 [[ $todo != *" store "* ]] || bash run_store.sh || exit 1

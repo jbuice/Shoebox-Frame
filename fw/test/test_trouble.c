@@ -58,7 +58,7 @@ static const char *how_reads(int how)
 // the settings are always known. With two or three it may say that it does not know them. Once everything works again it knows them after AGAIN starts at most (a place that has failed four times in a row waits for eight of them until it
 // is tried once more), or at once if the owner starts over; and then it can be told others
 static struct { int where, how, back; long at; const char *text; bool ok; const settings_t *told; } A;
-enum { AGAIN = 40 };
+enum { AGAIN = 8 };                              // measured: in all 365,675 savings with two or three places in trouble it was 8 at most
 static long failed, silent, late, longest;
 static unsigned every(const settings_t *s) { return (unsigned)s->interval_s; }
 static const char *what_goes_wrong(void)
