@@ -24,20 +24,33 @@ static struct { long from, to; int what, how, where; } wrong, wrong2;       // t
 static int fails_one_in;                           // what writes or erases goes wrong at random, one time in so many, in any way that leaves nothing in between
 static long cut; static int cut_how;               // the power fails in the middle of this access, counted from 1; 0 = never
 static long changes, cut_change;                   // the same, but only what writes or erases is counted
-static struct { int s, bit; } weak[16]; static int weaks;          // cells between 0 and 1, until their sector is erased. All of them say the same in one access:
-static int mood; static long turn;                 // 0: 0. 1: 1. 2, 3: now this, now that. 4: 0 before the access number `turn`, 1 from then on. 5: the other way round
+static struct { int s, bit; } weak[64]; static int weaks;          // cells between 0 and 1, until their sector is erased, or they are written once more. All of them say the same in one access:
+static int mood; static long turn;                 // 0: 0. 1: 1. 2, 3: now this, now that. 4: 0 before the access number `turn`, 1 from then on. 5: the other way round. 6: each one what it likes
+static bool soft;                                  // writing a weak cell once more does not help, only a complete erase does
+static struct { uint32_t at, n; uint8_t bits[64]; } fog[4];        // what an erase that was cut off can leave: of these bytes, up to a whole sector, half of the cells say now this, now that, whatever is written, until the next
+static bool fogs;                                  // complete erase. fogs: it does so, one time in four
+static struct { int s, bit; } stuck1[64]; static int stucks;       // cells that stay 1 for good, whatever is written
+// A place that is ill for some time. shows: 1 it does not answer; 2 it looks blank; 3 all zeros; 4 one wrong bit in every page, always the same one; 5 nonsense, another one each time; 6 nothing arrives.
+// takes: 1 nothing, and it says so; 2 nothing, and it says yes; 3 some of the cells, no; 4 some of the cells, yes; 5 everything, no. erases: the same, 3 and 4 page by page.
+// pages: a bit for each page to which `shows` applies. Whoever uses it decides that in `tick`, which is asked before every access
+static struct { uint8_t shows, takes, erases; uint16_t pages; } ill[4];
+static void (*tick)(int what, int s);
+static uint32_t dice_ = 1;
+static uint32_t dice(uint32_t n) { dice_ ^= dice_ << 13; dice_ ^= dice_ >> 17; dice_ ^= dice_ << 5; return (dice_ >> 7) % n; }       // the same ones for the same start
 static struct { int place, yes, shows; long turn; } dead;          // one sector that is broken for good, counted from 1: it takes nothing any more, and says no, or yes. It shows what it holds; or 1: it does
                                                    // not answer; 2: it looks blank; 3: now this, now that; 4: what it holds before the access `turn`, then blank; 5: the other way round
 static bool is_dead(int s) { return dead.place && s == dead.place - 1; }
-static struct { uint8_t what, where; uint16_t at; } did[2048];     // what each access was
-#define WAYS 7
-#define CUTS 4
+static struct { uint8_t what, where; uint16_t at; } did[8192];     // what each access was
+static struct { int what, s; uint32_t at, n; } last;               // and the last one
+#define WAYS 8
+#define CUTS 5
 static jmp_buf out;
 static enum { RUNS, RESTARTED, WENT_BACK, POWER_CUT } end;         // why a start is over
 static void calm(void) { calls = changes = 0; memset(&wrong, 0, sizeof wrong); memset(&wrong2, 0, sizeof wrong2); cut = cut_change = 0; mood = 0; }
 
 static int fate(int what, int s, uint32_t at)      // -1: nothing special. CUTS or more are ways to go wrong, less than that is a power cut in this access
 {
+    if (tick) tick(what, s);
     if (calls < (long)(sizeof did / sizeof *did)) { did[calls].what = (uint8_t)what; did[calls].where = (uint8_t)s; did[calls].at = (uint16_t)at; }
     calls++;
     if (what & (WRITES | ERASES)) changes++;
@@ -48,23 +61,74 @@ static int fate(int what, int s, uint32_t at)      // -1: nothing special. CUTS 
 }
 static __attribute__((noreturn)) void power_off(void) { end = POWER_CUT; longjmp(out, 1); }
 static void set_bit(int s, int bit, int to) { if (to) chip[s][bit / 8] |= (uint8_t)(1 << bit % 8); else chip[s][bit / 8] &= (uint8_t)~(1 << bit % 8); }
-static void weaken(int s, int bit) { if (weaks == 16) memmove(weak, weak + 1, sizeof weak - sizeof *weak), weaks--; weak[weaks].s = s; weak[weaks++].bit = bit; }
+enum { MOST_WEAK = sizeof weak / sizeof *weak };
+static void weaken(int s, int bit) { if (weaks == MOST_WEAK) memmove(weak, weak + 1, sizeof weak - sizeof *weak), weaks--; weak[weaks].s = s; weak[weaks++].bit = bit; }
+static void firm(int s, uint32_t at, const uint8_t *b, uint32_t n)       // these cells are written, those with a 0 in b (NULL: all of them): they are not weak any more
+{
+    int k = 0;
+    if (b && soft) return;
+    for (int i = 0; i < weaks; i++) { const uint32_t o = (uint32_t)weak[i].bit / 8; if (weak[i].s != s || o < at || o >= at + n || (b && b[o - at] >> weak[i].bit % 8 & 1)) weak[k++] = weak[i]; }
+    weaks = k;
+}
+static int zero_in(int s, uint32_t at, uint32_t n)       // a cell there that is 0 now, -1 = none
+{
+    const uint32_t from = dice(8 * n);
+    for (uint32_t i = 0; i < 8 * n; i++) { const uint32_t o = 8 * at + (from + i) % (8 * n); if (!(chip[s][o / 8] >> o % 8 & 1)) return (int)o; }
+    return -1;
+}
+// Some of the cells that this write changes, and some of these stay between 0 and 1. (A seal has only 32 of them: any number may be there, and any number may be weak)
+static void half_write(int s, uint32_t at, const uint8_t *b, uint32_t n)
+{
+    static const uint8_t PART[] = { 0, 1, 4, 6, 7, 8 };
+    const uint32_t part = n == 4 ? 0 : PART[dice(6)], share = n == 4 ? 0 : dice(3) ? 0 : 60;
+    const uint32_t done = dice(3) ? 16 + dice(17) : dice(33), between = dice(2) ? dice(9) : 0;
+    uint32_t k = 0;
+    for (uint32_t i = 0; i < 8 * n; i++) if (chip[s][at + i / 8] >> i % 8 & 1 && !(b[i / 8] >> i % 8 & 1)) {
+        const bool w = n == 4 ? k >= done && k < done + between : share && !dice(share * 8), yes = n == 4 ? k < done : dice(8) < part;
+        k++;
+        if (w || yes) set_bit(s, (int)(8 * at + i), 0);
+        if (w) weaken(s, (int)(8 * at + i));
+    }
+}
+// An erase that has not come to its end, page by page: as it was; blank; damaged; blank but for one weak cell; as it was but for one weak cell
+static void half_erase(int s)
+{
+    for (uint32_t i = 0; i < 16; i++) {
+        const uint32_t way = dice(5), at = 256 * i;
+        const int cell = zero_in(s, at, 256);
+        if (cell < 0) continue;
+        if (way == 1 || way == 3) { memset(chip[s] + at, 0xFF, 256); firm(s, at, NULL, 256); }
+        if (way == 2) { const uint32_t some = 1 + dice(3); for (uint32_t o = 0; o < 256; o++) if (!dice(some)) chip[s][at + o] |= (uint8_t)dice(256); }
+        if (way == 3) set_bit(s, cell, 0);
+        if (way > 2) weaken(s, cell);
+    }
+    if (!fogs || dice(4)) return;
+    fog[s].n = dice(3) ? 1 + dice(4096) : 1; fog[s].at = dice(4096 - fog[s].n + 1);
+    for (int i = 0; i < 64; i++) fog[s].bits[i] = (uint8_t)dice(256);
+}
 
-// Reading. 0: it says no. 1: all ones, as if it were blank, and says yes, as all of these: 2: all zeros. 3 to 5: one wrong bit, at the beginning, in the middle, at the end. 6: nothing arrives
+// Reading. 0: it says no. 1: all ones, as if it were blank, and says yes, as all of these: 2: all zeros. 3 to 5: one wrong bit, at the beginning, in the middle, at the end. 6: nothing arrives.
+// 7: some wrong bits, anywhere
 static int sim_read(int s, uint32_t at, uint8_t *to, uint32_t n)
 {
+    last.what = READS; last.s = s; last.at = at; last.n = n;
     const int f = fate(READS, s, at);
     assert(at + n <= 4096);
     memset(to, 0xA5, n);                           // whoever uses it without having got anything will be found out
     if (f >= 0 && f < CUTS) power_off();
-    if (f == CUTS || f == CUTS + 6 || (is_dead(s) && dead.shows == 1)) return f == CUTS + 6 ? 0 : -1;
+    const int sick = ill[s].pages >> at / 256 & 1 ? ill[s].shows : 0;
+    if (f == CUTS || f == CUTS + 6 || (is_dead(s) && dead.shows == 1) || sick == 1 || sick == 6) return f == CUTS + 6 || sick == 6 ? 0 : -1;
     memcpy(to, chip[s] + at, n);
     const bool one = mood == 0 ? false : mood == 1 ? true : mood == 2 ? calls & 1 : mood == 3 ? calls >> 1 & 1 : (calls >= turn) == (mood == 4);
     for (int i = 0; i < weaks; i++) {
         const uint32_t o = (uint32_t)weak[i].bit / 8;
         const uint8_t b = (uint8_t)(1 << weak[i].bit % 8);
-        if (weak[i].s == s && o >= at && o < at + n) to[o - at] = one ? to[o - at] | b : to[o - at] & (uint8_t)~b;
+        if (weak[i].s == s && o >= at && o < at + n) to[o - at] = (mood == 6 ? dice(2) : one) ? to[o - at] | b : to[o - at] & (uint8_t)~b;
     }
+    for (uint32_t o = at > fog[s].at ? at : fog[s].at; o < at + n && o < fog[s].at + fog[s].n; o++) to[o - at] ^= fog[s].bits[o % 64] & (uint8_t)dice(256);
+    if (sick == 2 || sick == 3) memset(to, sick == 2 ? 0xFF : 0, n);
+    for (uint32_t i = at / 256; sick == 4 && i <= (at + n - 1) / 256; i++) { const uint32_t o = 256 * i + (7 * i + 30) % 200; if (o >= at && o < at + n) to[o - at] ^= 4; }
+    if (sick == 5 || f == CUTS + 7) for (uint32_t k = 1 + dice(4); k--;) to[dice(n)] ^= (uint8_t)(1 << dice(8));
     if (is_dead(s) && (dead.shows == 2 || (dead.shows == 3 && calls & 1) || (dead.shows > 3 && (calls >= dead.turn) == (dead.shows == 4)))) memset(to, 0xFF, n);
     if (f == CUTS + 1 || f == CUTS + 2) memset(to, f == CUTS + 1 ? 0xFF : 0, n);
     if (f == CUTS + 3) to[0] ^= 1;
@@ -73,43 +137,52 @@ static int sim_read(int s, uint32_t at, uint8_t *to, uint32_t n)
     return 0;
 }
 // Writing. 0: it says no. 1: nothing is written, and it says yes. 2: everything is written, and it says no. 3: half of it, no. 4: one cell does not take, yes. 5: the end is missing, yes.
-// 6: everything, yes, but the last cell stays weak. A power cut: nothing; half; everything, but the last cell is weak; everything
+// 6: everything, yes, but the last cell stays weak. 7: some of the cells, no. A power cut: nothing; half; everything, but the last cell is weak; everything; some of the cells
 static int sim_write(int s, uint32_t at, const uint8_t *b, uint32_t n)
 {
+    last.what = WRITES; last.s = s; last.at = at; last.n = n;
     const int f = fate(WRITES, s, at), how = f - CUTS;
     assert(s != NOTE && at + n <= 4096);
     if (is_dead(s)) { if (f >= 0 && f < CUTS) power_off(); return dead.yes ? 0 : -1; }
+    const int sick = f >= 0 ? 0 : ill[s].takes;
+    if (sick == 1 || sick == 2) return sick == 2 ? 0 : -1;
+    if (f == 4 || how == 7 || sick == 3 || sick == 4) { half_write(s, at, b, n); if (f == 4) power_off(); return sick == 4 ? 0 : -1; }
     int first = -1, last = -1;                     // of the cells that this changes
     for (uint32_t i = 0; (f == 2 || how == 4 || how == 6) && i < 8 * n; i++) if (chip[s][at + i / 8] >> i % 8 & 1 && !(b[i / 8] >> i % 8 & 1)) { last = (int)(8 * at + i); if (first < 0) first = last; }
     const uint32_t m = f == 0 || how == 0 || how == 1 ? 0 : f == 1 || how == 3 ? n / 2 : how == 5 ? n - (n + 3) / 4 : n;
     for (uint32_t i = 0; i < m; i++) chip[s][at + i] &= b[i];
+    if (weaks) firm(s, at, b, m);
+    for (int i = 0; i < stucks; i++) if (stuck1[i].s == s) set_bit(s, stuck1[i].bit, 1);
     if (how == 4 && first >= 0) set_bit(s, first, 1);
     if ((f == 2 || how == 6) && last >= 0) weaken(s, last);
     if (f >= 0 && f < CUTS) power_off();
-    return how == 0 || how == 2 || how == 3 ? -1 : 0;
+    return how == 0 || how == 2 || how == 3 || sick == 5 ? -1 : 0;
 }
 // Erasing. 0: it says no. 1: nothing happens, yes. 2: done, no. 3: half of the cells, no. 4: one cell stays 0, yes. 5: the end of the sector stays, yes. 6: done, yes, but one cell is weak.
-// A power cut: nothing; one cell of what was there is weak; half of the cells; done
+// 7: page by page, no. A power cut: nothing; one cell of what was there is weak; half of the cells; done; page by page, see half_erase
 static int sim_erase(int s)
 {
+    last.what = ERASES; last.s = s; last.at = 0; last.n = 4096;
     const int f = fate(ERASES, s, 0), how = f - CUTS;
     assert(s != NOTE);
     if (is_dead(s)) { wear[s]++; if (f >= 0 && f < CUTS) power_off(); return dead.yes ? 0 : -1; }
+    const int sick = f >= 0 ? 0 : ill[s].erases;
+    if (sick && sick < 5) { wear[s]++; if (sick > 2) half_erase(s); return sick % 2 ? -1 : 0; }
+    if (f == 4 || how == 7) { wear[s]++; half_erase(s); if (f == 4) power_off(); return -1; }
     int cell = -1;                                 // one that is 0 now: near the end of a record, or anywhere
     for (int i = 0; (f == 1 || how == 4 || how == 6) && i < 4096 * 8 && cell < 0; i++) { const int o = (i + 162 * 8) % (4096 * 8); if (!(chip[s][o / 8] >> o % 8 & 1)) cell = o; }
     wear[s]++;
     if (f == -1 || f == 3 || how == 2 || how == 4 || how == 6) {
         memset(chip[s], 0xFF, 4096);
-        int k = 0;
-        for (int i = 0; i < weaks; i++) if (weak[i].s != s) weak[k++] = weak[i];
-        weaks = k;
+        firm(s, 0, NULL, 4096);
+        fog[s].n = 0;
     }
     if (f == 2 || how == 3) for (int i = 0; i < 4096; i++) chip[s][i] |= (uint8_t)(0x5A >> i % 3);
     if (how == 5) memset(chip[s], 0xFF, 3000);
     if (how == 4 && cell >= 0) set_bit(s, cell, 0);
     if ((f == 1 || how == 6) && cell >= 0) weaken(s, cell);
     if (f >= 0 && f < CUTS) power_off();
-    return how == 0 || how == 2 || how == 3 ? -1 : 0;
+    return how == 0 || how == 2 || how == 3 || sick == 5 ? -1 : 0;
 }
 
 // ---- partitions ----
@@ -191,7 +264,7 @@ extern char __start_fw_ram[], __stop_fw_ram[], __start_rtc_data[], __stop_rtc_da
 typedef enum { WAKES, RESTARTS, POWER_ON } start_t;          // from deep sleep: the memory for it survives; everything else: only RTC_NOINIT_ATTR; after a power cut: nothing
 __attribute__((no_sanitize("address"))) static void forget(start_t how)
 {
-    static char first[65536];                      // (the sanitizers keep something there, too)
+    static char first[1 << 19];                    // (2.6 KB are the firmware's; the sanitizers keep a lot there, too)
     static bool known;
     const size_t n = (size_t)(__stop_fw_ram - __start_fw_ram);
     assert(n <= sizeof first);
