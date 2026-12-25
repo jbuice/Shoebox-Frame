@@ -14,6 +14,7 @@ static bool shows(const judge_t *j, int p) { return j->v[p].word && same(&j->v[p
 #endif
 static uint32_t least, tried;                           // in memory that outlives sleep and crashes: the generation that was settled last, and the highest one that has been tried. 0 = the frame has just got its power
 static uint16_t least_c;                                // ... and the content of the one that was settled last
+static uint32_t sealing;                                // ... and the last one with another content than the one in force whose sealing was begun: it may be in force without anybody having been told
 // What the pages alone say about w, the word of one place: 0 nobody knows whether it is in force, 1 it is, but not settled, 2 it is settled
 static int state_of(const judge_t *j, const ent_t *W, const bool *live, const uint32_t *since)
 {
@@ -43,9 +44,12 @@ static int state_of(const judge_t *j, const ent_t *W, const bool *live, const ui
     return (O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2]);
 }
 // The memory vouches for w, whatever the pages say: nothing later has ever been told. Or w says what was told last, only with an older number, and that is as true. (What was tried after that and refused has another content, and a
-// number below `least`: it is not meant by this)
+// number below `least`: it is not meant by this.) But if the sealing of something newer has begun, and nobody has seen how that ended, it may be in force all the same, and come to light: then only the pages can decide
 static bool remembered(const judge_t *j)
 {
+#ifndef WITHOUT_SEALING
+    if (sealing > least && j->w.gen < sealing) return false;
+#endif
 #ifdef WITHOUT_TOLD_CONTENT
     return least && j->w.gen >= least;
 #else
@@ -92,11 +96,13 @@ static void weigh(judge_t *j)
     if (clean < 3 && j->w.gen < least && !remembered(j)) j->known = 0;           // something older than what has been told already: the later one is only not to be seen just now. All three together: somebody has put back an older copy
 #endif
 }
+static ent_t in_force; static bool any_in_force;        // what the last judgement has said. (Only for the check of all erases in model.c and walk.c, like making_room)
 static judge_t judge(void)
 {
     judge_t j = { 0 };
     for (int p = 0; p < 3; p++) j.v[p] = look(p);
     weigh(&j);
+    in_force = j.w; any_in_force = j.known;
 #ifndef WITHOUT_NOT_LOWERED
     if (j.known == 2 && j.w.gen < least && j.w.c == least_c) return j;           // the number stays: what was tried and refused in between must not pass for remembered
 #endif
@@ -130,12 +136,29 @@ static bool anew(const judge_t *j, int p) { return j->v[p].first && j->v[p].firs
 static bool open_(const judge_t *j, int p) { return j->w.tries[p] && !anew(j, p); }                        // its renewal has been announced, and has not come to its end
 static bool whole(const judge_t *j, int p) { return !j->v[p].silent && j->v[p].good && (!j->v[p].gap || j->v[p].top >= j->w.given[p]); }      // no erase has touched it: that would have left zeros
 static bool blank(int p) { const view_t v = look(p); return !v.silent && v.free == PG; }
+// The text in the last page of a place proves what is seen of its other pages. So it has to come back while they are looked at (v.text). If it did not, and does now, they are looked at once more. If they show something good now, and
+// did not before, what was seen was wrong: the place is left alone in this work, and the next one sees it as it is. (Only that is compared: with cells between 0 and 1 two looks are never quite the same)
+static bool proven(const judge_t *j, int p)
+{
+#ifndef WITHOUT_TOGETHER
+    if (j->v[p].text) return true;
+    if (!reads(p)) return false;
+    const view_t v = look(p);
+    const bool more = v.silent || (v.good && !j->v[p].good);
+    dull[p] |= more;
+    return v.text && !more;
+#else
+    (void)j;
+    return reads(p);
+#endif
+}
 // Does a place answer that shows nothing good, and that nobody has given up? The text in its last page has to come back, or its copy may still be good, and only cannot be read. But what an erase has left that was cut off can
 // be there as well, and then no text ever comes back. So after many starts in a row like that (count: this is one) it is enough if zeros in one half of that page can be told from the other half: no place does that which only
 // cannot be read. (If all of it is zeros nobody can tell: then it is left alone for good, and two places have to do)
-static bool answers(int p, bool count, int many)
+static bool answers(const judge_t *j, int p, bool count, int many)
 {
-    if (reads(p)) return true;
+    if (proven(j, p)) return true;
+    if (dull[p]) return false;
 #ifndef WITHOUT_LAST_WAY
     if (seen_bad[p] >= many) return gives_way(p);
     seen_bad[p] += count;
@@ -148,9 +171,9 @@ static bool can_go(const judge_t *j, int p, bool count)
 {
     if (j->v[p].silent || dull[p] || (j->v[p].free && whole(j, p))) return false;
 #ifndef WITHOUT_NOTHING_THERE
-    if (j->recalled) return !j->v[p].good && reads(p);  // the pages alone do not know the settings, so any place may be needed. But not one that shows nothing good and gives back its text: there is nothing in it
+    if (j->recalled) return !j->v[p].good && proven(j, p);  // the pages alone do not know the settings, so any place may be needed. But not one that shows nothing good and gives back its text: there is nothing in it
 #endif
-    return !needed(j, p) && (j->v[p].good || j->v[p].spoilt || open_(j, p) || answers(p, count, STARTS_SOME));
+    return !needed(j, p) && (j->v[p].good || j->v[p].spoilt || open_(j, p) || answers(j, p, count, STARTS_SOME));
 }
 
 // ---- the only way to change anything ----
@@ -200,6 +223,7 @@ static judge_t commit(judge_t j, ent_t e, int need, int fresh, int give, bool al
     }
     if (n >= want && (!must || at[must - 1] >= 0) && (!e.sole || at[e.sole - 1] >= 0)) {
         const int first = must ? must - 1 : e.sole - 1;
+        if (e.c != j.w.c) sealing = e.gen;
         bool go = first < 0 || seal(first, at[first]);
         for (int p = 0; go && p < 3; p++) if (p != first && at[p] >= 0) seal(p, at[p]);
     }
@@ -224,7 +248,7 @@ static bool may_alone(const judge_t *j, int U, bool unneeded)
     const int O = j->w.sole - 1;
     if (O == U) return true;                             // it counts alone already: that changes nothing
 #ifndef WITHOUT_PROVEN
-    if (WRITTEN_DOWN(j) && (shows(j, U) || reads(U))) return true;      // on a place that shows w, or that gives back its text: one that only looks blank may still have it
+    if (WRITTEN_DOWN(j) && (shows(j, U) || proven(j, U))) return true;      // on a place that shows w, or that gives back its text: one that only looks blank may still have it
 #else
     if (WRITTEN_DOWN(j)) return true;
 #endif
@@ -448,9 +472,13 @@ static judge_t find_second(judge_t j, int O, bool start)
     for (int k = 0; k < 2; k++, V = a + b - V) {
         if (j.v[V].silent || dull[V]) continue;
 #ifndef WITHOUT_HANDS_OFF
-        // Nobody has given it up, and it shows nothing good: perhaps it only cannot be read just now. (If all of it is zeros, the last page as well, no answer ever comes. Then it is enough that it has been like that for some starts,
-        // or no second place would ever be taken in)
-        if (!open_(&j, V) && !j.v[V].good && !answers(V, start, STARTS_BAD) && !(j.v[V].spoilt && seen_bad[V] >= STARTS_BAD)) continue;
+        // Nobody has given it up, and it shows nothing good: perhaps it only cannot be read just now. But as long as no second place is taken in nothing can be saved: so it waits for some starts only, and after many of them it has
+        // its turn whatever it shows. (If all of it is zeros no answer ever comes)
+        if (!open_(&j, V) && !j.v[V].good && !proven(&j, V)) {
+            const bool enough = seen_bad[V] >= STARTS_LONG || (seen_bad[V] >= STARTS_BAD && gives_way(V));
+            if (seen_bad[V] < STARTS_LONG) seen_bad[V] += start;
+            if (!enough || dull[V]) continue;
+        }
 #else
         (void)start;
 #endif
@@ -519,7 +547,7 @@ static judge_t put_once(bool start, judge_t j)
     // Hands off one that nobody has given up and that shows nothing good: perhaps it only reads badly. It has to look like that for some time, and then to prove that it can be read
     if (!open_(&j, odd) && !v->good) {
         if (!v->spoilt && seen_bad[odd] < STARTS_BAD) { seen_bad[odd] += !no_other_way; return j; }
-        if (!answers(odd, start, STARTS_LONG)) return j;
+        if (!answers(&j, odd, start, STARTS_LONG)) return j;
     }
     return renew(j, odd, false);
 }
