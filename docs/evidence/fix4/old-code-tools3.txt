@@ -2,14 +2,14 @@
 log: old-code-tools3.txt
 command: bash tests/on_old_code.sh tools3
 frame: simulated
-commit: c009b78b6d36
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
 bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
 bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
-began: 2026-12-24 23:48:16 UTC
+began: 2026-12-25 01:30:30 UTC
 ==========================
 == tools3
 S10 two programs on the port of the test unit
@@ -43,9 +43,9 @@ AS EXPECTED: the tests catch the old code
 tools3: 9 of 9 findings shown, 0 not counted
 AS EXPECTED: the tests catch the old code, each for its reason
 ===== how it ended =====
-ended: 2026-12-24 23:48:22 UTC
+ended: 2026-12-25 01:30:36 UTC
 seconds: 5
 exit code: 0
 result: passed
-sha256 of the lines above this block: 0a0d7a4f5eddd0a54fbf8a7d81e310c6f34bc0736de227be2859e1f13f7b7d0e
+sha256 of the lines above this block: b7d8af3beb4ebf5730f8938216af688aaa88c435230badbe62f7c5c8ce742cb2
 ==========================

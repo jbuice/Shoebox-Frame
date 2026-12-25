@@ -2,36 +2,36 @@
 log: page-photos.txt
 command: env PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos
 frame: simulated
-commit: f6c88cf2c20b
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
 bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
 bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
-began: 2026-12-25 00:35:43 UTC
+began: 2026-12-25 01:43:47 UTC
 ==========================
    0.0 SIMULATED FRAME, no hardware
-   0.0 page SHA-256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f 2026-12-25T00:35:44.090Z
-   2.7 status: Frame · battery 82 % · 0 photos
-   6.4 ok   three photos sent: 3 photos sent and checked. The frame needs about 20 seconds to draw the new photo.
-   6.6 status: Frame · battery 82 % · 3 photos
-   8.3 ok   photo 1 read back from the frame is the preview, all 120000 pixels
-   8.3 ok   photo 2 read back from the frame is the preview, all 120000 pixels
-   8.4 ok   photo 3 read back from the frame is the preview, all 120000 pixels
-   8.4 ok   the 3 × 30,000 packed bytes read from the flash are the bytes that were sent
-   8.4 ok   the first new photo is on its way to the screen
-   8.6 ok   order changed
-  32.8 ok   settings saved: Next change: Friday 02:36 AM.
-  33.0 ok   daily at 18:30 by the clock of this computer: Next change: Friday 06:30 PM.
-  35.6 ok   deleted again
-  35.6 ok   no network requests
-  35.6 ok   no script errors 
+   0.0 page SHA-256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f 2026-12-25T01:43:47.377Z
+   2.8 status: Frame · battery 82 % · 0 photos
+   6.2 ok   three photos sent: 3 photos sent and checked. The frame needs about 20 seconds to draw the new photo.
+   6.5 status: Frame · battery 82 % · 3 photos
+   8.1 ok   photo 1 read back from the frame is the preview, all 120000 pixels
+   8.1 ok   photo 2 read back from the frame is the preview, all 120000 pixels
+   8.2 ok   photo 3 read back from the frame is the preview, all 120000 pixels
+   8.2 ok   the 3 × 30,000 packed bytes read from the flash are the bytes that were sent
+   8.2 ok   the first new photo is on its way to the screen
+   8.3 ok   order changed
+  32.6 ok   settings saved: Next change: Friday 03:44 AM.
+  32.8 ok   daily at 18:30 by the clock of this computer: Next change: Friday 06:30 PM.
+  35.2 ok   deleted again
+  35.2 ok   no network requests
+  35.2 ok   no script errors 
 PAGE WITH A SIMULATED FRAME, no hardware: PASSED (photos)
 ===== how it ended =====
-ended: 2026-12-25 00:36:19 UTC
+ended: 2026-12-25 01:44:22 UTC
 seconds: 35
 exit code: 0
 result: passed
-sha256 of the lines above this block: 84c27f14a9109663aee21e6673af2c7af036fc4bbb96f16f074cfe68e835698c
+sha256 of the lines above this block: af1d0fcc3e57b9b31c12fcda4e5501c013f544a771ad8140040e4eb96bac3d50
 ==========================

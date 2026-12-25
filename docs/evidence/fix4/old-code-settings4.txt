@@ -2,14 +2,14 @@
 log: old-code-settings4.txt
 command: bash tests/on_old_code.sh settings4
 frame: simulated
-commit: c009b78b6d36
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
 bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
 bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
-began: 2026-12-24 23:49:29 UTC
+began: 2026-12-25 01:31:40 UTC
 ==========================
 == settings4
 test_review4 blank
@@ -32,9 +32,9 @@ test_review4 refused
    today    passes
 AS EXPECTED: the tests catch the old code, each for its reason
 ===== how it ended =====
-ended: 2026-12-24 23:49:47 UTC
-seconds: 18
+ended: 2026-12-25 01:31:57 UTC
+seconds: 17
 exit code: 0
 result: passed
-sha256 of the lines above this block: 3d4c130b45443209d20815a0bfdc85dbf4347ff931eaf19dd05703362020cd99
+sha256 of the lines above this block: 5fced77e118a7dbb9fc912be75703ba930b77fa67aabd85af91297142da89043
 ==========================

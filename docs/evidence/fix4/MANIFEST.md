@@ -10,24 +10,24 @@ Written by `tools/evidence.py`; `tools/evidence.py check` compares it with the l
 
 | Log | Command | Frame | Result | Seconds | Began | Commit | SHA-256 of the log |
 |---|---|---|---|---|---|---|---|
-| [backups.txt](backups.txt) | `bash -c 'cd backups/90649Bxxxxxx && ls -l --time-style=long-iso SHA256SUMS stock_backup_1.bin stock_backup_2.bin \| cut -d" " -f1,5- && sha256sum -c SHA256SUMS && echo "files of backups/ in the repository: $(git ls-files . \| wc -l)"'` | none | passed | 0 | 2026-12-24 22:37:13 | e9d31b46 | d6d95c057178 |
-| [battery-estimate.txt](battery-estimate.txt) | `python3 -I tools/battery_estimate.py docs/evidence/fix4/device-battery.txt docs/evidence/fix4/device-release.txt` | none | passed | 0 | 2026-12-24 22:37:51 | 870871d3 | 79aa61d47c36 |
-| [board-battery.txt](board-battery.txt) | `python3 tests/simulated.py wake cable lowbatt stuck crash sleep` | simulated | passed | 4 | 2026-12-24 23:58:35 | c009b78b | 099c94fe3d6f |
-| [board-damaged.txt](board-damaged.txt) | `python3 tests/simulated.py damaged` | simulated | passed | 3 | 2026-12-24 23:58:48 | c009b78b | fa41f2d89a0c |
-| [board-endless.txt](board-endless.txt) | `python3 tests/simulated.py endless` | simulated | passed | 3 | 2026-12-24 23:59:04 | c009b78b | c2b2319e9867 |
-| [board-erased.txt](board-erased.txt) | `python3 tests/simulated.py -release erased` | simulated | passed | 3 | 2026-12-24 23:58:26 | c009b78b | 3fc30c857946 |
-| [board-faults.txt](board-faults.txt) | `python3 tests/simulated.py failures doubts gate miss arming gone limit` | simulated | passed | 4 | 2026-12-24 23:58:30 | c009b78b | c24b22ba319c |
-| [board-full.txt](board-full.txt) | `python3 tests/simulated.py full` | simulated | passed | 5 | 2026-12-24 23:59:12 | c009b78b | e4b82d022cba |
-| [board-hangs.txt](board-hangs.txt) | `python3 tests/simulated.py hangs` | simulated | passed | 4 | 2026-12-24 23:58:51 | c009b78b | 729c08b45fcd |
-| [board-notice.txt](board-notice.txt) | `python3 tests/simulated.py notice` | simulated | passed | 3 | 2026-12-24 23:58:44 | c009b78b | 6cc961b591b4 |
-| [board-release-again.txt](board-release-again.txt) | `python3 tests/simulated.py -release release storage` | simulated | passed | 3 | 2026-12-24 23:59:17 | c009b78b | 0859f6351ee2 |
-| [board-release.txt](board-release.txt) | `python3 tests/simulated.py -release release storage schedule panel offscreen loader` | simulated | passed | 4 | 2026-12-24 23:58:17 | c009b78b | 9f6c4c29881a |
-| [board-resort.txt](board-resort.txt) | `python3 tests/simulated.py resort` | simulated | passed | 4 | 2026-12-24 23:58:56 | c009b78b | 74f302d6cb8f |
-| [board-rotation.txt](board-rotation.txt) | `python3 tests/simulated.py -release rotation` | simulated | passed | 6 | 2026-12-24 23:58:11 | c009b78b | 110775a6a0fe |
-| [board-rounds-release.txt](board-rounds-release.txt) | `python3 tests/simulated.py -release rounds` | simulated | passed | 4 | 2026-12-24 23:58:22 | c009b78b | cc4ad244c209 |
-| [board-rounds.txt](board-rounds.txt) | `python3 tests/simulated.py rounds` | simulated | passed | 4 | 2026-12-24 23:58:39 | c009b78b | 2224838b04af |
-| [board-shortwakes.txt](board-shortwakes.txt) | `python3 tests/simulated.py shortwakes` | simulated | passed | 3 | 2026-12-24 23:59:00 | c009b78b | acba54da383c |
-| [board-twelve.txt](board-twelve.txt) | `python3 tests/simulated.py twelve` | simulated | passed | 4 | 2026-12-24 23:59:08 | c009b78b | 46d3ecfada76 |
+| [backups.txt](backups.txt) | `bash -c 'cd backups/90649Bxxxxxx && ls -l --time-style=long-iso SHA256SUMS stock_backup_1.bin stock_backup_2.bin \| cut -d" " -f1,5- && sha256sum -c SHA256SUMS && echo "files of backups/ in the repository: $(git ls-files . \| wc -l)"'` | none | passed | 0 | 2026-12-25 01:52:56 | 6a69c5cd | fd81a68aa4d8 |
+| [battery-estimate.txt](battery-estimate.txt) | `python3 -I tools/battery_estimate.py docs/evidence/fix4/device-battery.txt docs/evidence/fix4/device-release.txt` | none | passed | 0 | 2026-12-25 01:52:56 | 6a69c5cd | 459b7bc4657f |
+| [board-battery.txt](board-battery.txt) | `python3 tests/simulated.py wake cable lowbatt stuck crash sleep` | simulated | passed | 3 | 2026-12-25 01:40:08 | 6a69c5cd | 86c6cac5b14c |
+| [board-damaged.txt](board-damaged.txt) | `python3 tests/simulated.py damaged` | simulated | passed | 3 | 2026-12-25 01:40:20 | 6a69c5cd | 1f02600da96c |
+| [board-endless.txt](board-endless.txt) | `python3 tests/simulated.py endless` | simulated | passed | 4 | 2026-12-25 01:40:36 | 6a69c5cd | f0893e684441 |
+| [board-erased.txt](board-erased.txt) | `python3 tests/simulated.py -release erased` | simulated | passed | 3 | 2026-12-25 01:39:59 | 6a69c5cd | a4161a7909c5 |
+| [board-faults.txt](board-faults.txt) | `python3 tests/simulated.py failures doubts gate miss arming gone limit` | simulated | passed | 4 | 2026-12-25 01:40:03 | 6a69c5cd | 68fce0dd86ab |
+| [board-full.txt](board-full.txt) | `python3 tests/simulated.py full` | simulated | passed | 5 | 2026-12-25 01:40:45 | 6a69c5cd | 95aac83599f0 |
+| [board-hangs.txt](board-hangs.txt) | `python3 tests/simulated.py hangs` | simulated | passed | 4 | 2026-12-25 01:40:24 | 6a69c5cd | d381d5fcf1b4 |
+| [board-notice.txt](board-notice.txt) | `python3 tests/simulated.py notice` | simulated | passed | 3 | 2026-12-25 01:40:16 | 6a69c5cd | 031c623b4be0 |
+| [board-release-again.txt](board-release-again.txt) | `python3 tests/simulated.py -release release storage` | simulated | passed | 3 | 2026-12-25 01:40:50 | 6a69c5cd | c26418afc969 |
+| [board-release.txt](board-release.txt) | `python3 tests/simulated.py -release release storage schedule panel offscreen loader` | simulated | passed | 4 | 2026-12-25 01:39:51 | 6a69c5cd | 30b70a479fae |
+| [board-resort.txt](board-resort.txt) | `python3 tests/simulated.py resort` | simulated | passed | 3 | 2026-12-25 01:40:28 | 6a69c5cd | 462fb6e2fb81 |
+| [board-rotation.txt](board-rotation.txt) | `python3 tests/simulated.py -release rotation` | simulated | passed | 7 | 2026-12-25 01:39:44 | 6a69c5cd | afafcdcf68a5 |
+| [board-rounds-release.txt](board-rounds-release.txt) | `python3 tests/simulated.py -release rounds` | simulated | passed | 3 | 2026-12-25 01:39:55 | 6a69c5cd | 6317c858e5d0 |
+| [board-rounds.txt](board-rounds.txt) | `python3 tests/simulated.py rounds` | simulated | passed | 4 | 2026-12-25 01:40:12 | 6a69c5cd | 00a3b57949d8 |
+| [board-shortwakes.txt](board-shortwakes.txt) | `python3 tests/simulated.py shortwakes` | simulated | passed | 4 | 2026-12-25 01:40:32 | 6a69c5cd | 6ab38a8e922a |
+| [board-twelve.txt](board-twelve.txt) | `python3 tests/simulated.py twelve` | simulated | passed | 3 | 2026-12-25 01:40:41 | 6a69c5cd | 9cf1b883fa7b |
 | [device-battery.txt](device-battery.txt) | `~/.local/share/espenv/bin/python tests/device.py wake cable lowbatt stuck crash sleep` | real | passed | 794 | 2026-12-24 22:14:48 | 4f15d741 | 1ff82cccdd31 |
 | [device-damaged.txt](device-damaged.txt) | `~/.local/share/espenv/bin/python tests/device.py damaged` | real | passed | 190 | 2026-12-24 22:40:55 | b9f8a756 | f42e007358bc |
 | [device-erased.txt](device-erased.txt) | `~/.local/share/espenv/bin/python tests/device.py erased` | real | passed | 380 | 2026-12-24 21:39:38 | 10a8163c | 4888566c3e4b |
@@ -50,58 +50,58 @@ Written by `tools/evidence.py`; `tools/evidence.py check` compares it with the l
 | [device-rounds.txt](device-rounds.txt) | `~/.local/share/espenv/bin/python tests/device.py rounds` | real | passed | 499 | 2026-12-24 22:28:02 | 8bcb92fa | 31e3c9d47a94 |
 | [device-shortwakes.txt](device-shortwakes.txt) | `~/.local/share/espenv/bin/python tests/device.py shortwakes` | real | passed | 242 | 2026-12-24 22:58:08 | 6d1f2ff7 | 47ebc8829a66 |
 | [device-to-bench.txt](device-to-bench.txt) | `node tools/ppflash.mjs update backups/90649Bxxxxxx/stock_backup_1.bin --app fw/build-bench/picpak_family.bin` | real | passed | 14 | 2026-12-24 21:53:33 | 2a206311 | 5bb587d118a7 |
-| [firmware-build.txt](firmware-build.txt) | `bash fw/build.sh compare` | none | passed | 76 | 2026-12-24 23:50:03 | c009b78b | dbe7bbe293bb |
-| [firmware-lives.txt](firmware-lives.txt) | `bash tests/lives.sh` | simulated | passed | 73 | 2026-12-24 23:43:06 | c009b78b | a5584e4bc0fa |
-| [firmware-parts.txt](firmware-parts.txt) | `bash fw/test/run.sh` | simulated | passed | 412 | 2026-12-24 23:51:19 | c009b78b | 019c6ec887c1 |
-| [interrupted-broken.txt](interrupted-broken.txt) | `python3 tests/test_interrupted.py broken_updates_5:before broken_updates_9:after broken_original_3:before broken_original_8:after` | simulated | passed | 520 | 2026-12-25 00:02:36 | c009b78b | 3de7221225be |
-| [interrupted-left_alone.txt](interrupted-left_alone.txt) | `python3 tests/test_interrupted.py left_alone` | simulated | passed | 24 | 2026-12-25 00:02:19 | c009b78b | 2cadbf2b1a95 |
-| [interrupted-original_0.txt](interrupted-original_0.txt) | `python3 tests/test_interrupted.py original_0` | simulated | passed | 114 | 2026-12-25 00:00:24 | c009b78b | ccbebcb96494 |
-| [interrupted-original_1.txt](interrupted-original_1.txt) | `python3 tests/test_interrupted.py original_1` | simulated | passed | 117 | 2026-12-25 00:00:38 | c009b78b | 39ff3a827e37 |
-| [interrupted-updates.txt](interrupted-updates.txt) | `python3 tests/test_interrupted.py updates` | simulated | passed | 47 | 2026-12-24 23:59:37 | c009b78b | b23ac1bde6c7 |
-| [licences.txt](licences.txt) | `python3 tools/make_notices.py check` | none | passed | 0 | 2026-12-25 00:06:56 | c009b78b | 8b4af00c4560 |
-| [migration-from-1.2.0.txt](migration-from-1.2.0.txt) | `bash tests/migration.sh 4a006b4` | simulated | passed | 33 | 2026-12-25 00:34:36 | f6c88cf2 | d5fdfd19f1ff |
-| [migration-from-1.3.0.txt](migration-from-1.3.0.txt) | `bash tests/migration.sh cb4f887` | simulated | passed | 33 | 2026-12-25 00:35:10 | f6c88cf2 | c3360944b843 |
+| [firmware-build.txt](firmware-build.txt) | `bash fw/build.sh compare` | none | passed | 71 | 2026-12-25 01:32:12 | 6a69c5cd | 993ea0ef4a1c |
+| [firmware-lives.txt](firmware-lives.txt) | `bash tests/lives.sh` | simulated | passed | 84 | 2026-12-25 01:25:31 | 6a69c5cd | e6fd00f0e692 |
+| [firmware-parts.txt](firmware-parts.txt) | `bash fw/test/run.sh` | simulated | passed | 380 | 2026-12-25 01:33:23 | 6a69c5cd | 6316703a129b |
+| [interrupted-broken.txt](interrupted-broken.txt) | `python3 tests/test_interrupted.py broken_updates_5:before broken_updates_9:after broken_original_3:before broken_original_8:after` | simulated | passed | 516 | 2026-12-25 01:44:05 | 6a69c5cd | af18b3aaa2b1 |
+| [interrupted-left_alone.txt](interrupted-left_alone.txt) | `python3 tests/test_interrupted.py left_alone` | simulated | passed | 24 | 2026-12-25 01:43:49 | 6a69c5cd | f1f9a1b7112d |
+| [interrupted-original_0.txt](interrupted-original_0.txt) | `python3 tests/test_interrupted.py original_0` | simulated | passed | 113 | 2026-12-25 01:41:55 | 6a69c5cd | b9b5187602d3 |
+| [interrupted-original_1.txt](interrupted-original_1.txt) | `python3 tests/test_interrupted.py original_1` | simulated | passed | 116 | 2026-12-25 01:42:08 | 6a69c5cd | 4d8b1739b8d1 |
+| [interrupted-updates.txt](interrupted-updates.txt) | `python3 tests/test_interrupted.py updates` | simulated | passed | 46 | 2026-12-25 01:41:08 | 6a69c5cd | a1b729cd4c5f |
+| [licences.txt](licences.txt) | `python3 tools/make_notices.py check` | none | passed | 0 | 2026-12-25 01:48:22 | 6a69c5cd | e7a89b8ce83f |
+| [migration-from-1.2.0.txt](migration-from-1.2.0.txt) | `bash tests/migration.sh 4a006b4` | simulated | passed | 33 | 2026-12-25 01:42:40 | 6a69c5cd | 226bb6c69b04 |
+| [migration-from-1.3.0.txt](migration-from-1.3.0.txt) | `bash tests/migration.sh cb4f887` | simulated | passed | 33 | 2026-12-25 01:43:13 | 6a69c5cd | 0042d4aaafda |
 | [observer-lives.txt](observer-lives.txt) | `bash fw/test/board/observer.sh lives 241 2400 tttwwppd` | simulated | passed | 994 | 2026-12-24 22:06:14 | f3256664 | 0778b9eec3cf |
-| [observer.txt](observer.txt) | `bash fw/test/board/observer.sh` | simulated | passed | 194 | 2026-12-24 23:43:06 | c009b78b | 9657fd88340a |
-| [old-code-board3.txt](old-code-board3.txt) | `bash tests/on_old_code.sh board3` | simulated | passed | 32 | 2026-12-24 23:47:32 | c009b78b | 0cc71147c0ad |
-| [old-code-board4.txt](old-code-board4.txt) | `bash tests/on_old_code.sh board4` | simulated | passed | 220 | 2026-12-24 23:48:22 | c009b78b | 7b5428ce608e |
-| [old-code-firmware.txt](old-code-firmware.txt) | `bash tests/on_old_code.sh firmware` | simulated | passed | 21 | 2026-12-24 23:46:20 | c009b78b | 2a7d2b063700 |
-| [old-code-firmware2.txt](old-code-firmware2.txt) | `bash tests/on_old_code.sh firmware2` | simulated | passed | 22 | 2026-12-24 23:46:52 | c009b78b | 36b2da1e562f |
-| [old-code-installer.txt](old-code-installer.txt) | `bash tests/on_old_code.sh installer` | simulated | passed | 9 | 2026-12-24 23:46:42 | c009b78b | 861e8a8e26bb |
-| [old-code-installer3.txt](old-code-installer3.txt) | `bash tests/on_old_code.sh installer3` | simulated | passed | 11 | 2026-12-24 23:48:04 | c009b78b | 4d29e13b5a72 |
-| [old-code-installer4.txt](old-code-installer4.txt) | `bash tests/on_old_code.sh installer4` | simulated | passed | 30 | 2026-12-24 23:48:58 | c009b78b | 19ff0ab29be8 |
-| [old-code-page.txt](old-code-page.txt) | `bash tests/on_old_code.sh page` | simulated | passed | 24 | 2026-12-25 00:25:19 | f6c88cf2 | beace042300c |
-| [old-code-page2.txt](old-code-page2.txt) | `bash tests/on_old_code.sh page2` | simulated | passed | 131 | 2026-12-25 00:25:43 | f6c88cf2 | 7a45a525a6fd |
-| [old-code-page3.txt](old-code-page3.txt) | `bash tests/on_old_code.sh page3` | simulated | passed | 255 | 2026-12-25 00:27:55 | f6c88cf2 | 6d50fdc81911 |
-| [old-code-page4.txt](old-code-page4.txt) | `bash tests/on_old_code.sh page4` | simulated | passed | 145 | 2026-12-25 00:32:10 | f6c88cf2 | a56c8c60f0da |
-| [old-code-settings3.txt](old-code-settings3.txt) | `bash tests/on_old_code.sh settings3` | simulated | passed | 92 | 2026-12-24 23:47:25 | c009b78b | d9be65259180 |
-| [old-code-settings4.txt](old-code-settings4.txt) | `bash tests/on_old_code.sh settings4` | simulated | passed | 18 | 2026-12-24 23:49:29 | c009b78b | 78a463503146 |
-| [old-code-store3.txt](old-code-store3.txt) | `bash tests/on_old_code.sh store3` | simulated | passed | 8 | 2026-12-24 23:47:17 | c009b78b | 534d2958016e |
-| [old-code-store4.txt](old-code-store4.txt) | `bash tests/on_old_code.sh store4` | simulated | passed | 2 | 2026-12-24 23:49:47 | c009b78b | bc4ae171a763 |
-| [old-code-tests2.txt](old-code-tests2.txt) | `bash tests/on_old_code.sh tests2` | simulated | passed | 2 | 2026-12-24 23:47:14 | c009b78b | 15dd00ab28dc |
-| [old-code-tools3.txt](old-code-tools3.txt) | `bash tests/on_old_code.sh tools3` | simulated | passed | 5 | 2026-12-24 23:48:16 | c009b78b | 90022a5d3817 |
-| [old-code-tools4.txt](old-code-tools4.txt) | `bash tests/on_old_code.sh tools4` | simulated | passed | 12 | 2026-12-24 23:49:50 | c009b78b | 7583bdbdd27e |
-| [owner-from-1.2.0.txt](owner-from-1.2.0.txt) | `python3 tests/test_owner.py 4a006b4` | simulated | passed | 8 | 2026-12-24 23:59:21 | c009b78b | 26ef040a3f76 |
-| [owner-from-1.3.0.txt](owner-from-1.3.0.txt) | `python3 tests/test_owner.py cb4f887` | simulated | passed | 8 | 2026-12-24 23:59:29 | c009b78b | db68adbc9307 |
+| [observer.txt](observer.txt) | `bash fw/test/board/observer.sh` | simulated | passed | 200 | 2026-12-25 01:25:31 | 6a69c5cd | c3bf987a98c9 |
+| [old-code-board3.txt](old-code-board3.txt) | `bash tests/on_old_code.sh board3` | simulated | passed | 26 | 2026-12-25 01:29:53 | 6a69c5cd | 26e4f40aa75b |
+| [old-code-board4.txt](old-code-board4.txt) | `bash tests/on_old_code.sh board4` | simulated | passed | 204 | 2026-12-25 01:30:36 | 6a69c5cd | 31caab9354f2 |
+| [old-code-firmware.txt](old-code-firmware.txt) | `bash tests/on_old_code.sh firmware` | simulated | passed | 19 | 2026-12-25 01:28:51 | 6a69c5cd | 08ce8241dece |
+| [old-code-firmware2.txt](old-code-firmware2.txt) | `bash tests/on_old_code.sh firmware2` | simulated | passed | 21 | 2026-12-25 01:29:18 | 6a69c5cd | fc7b58dbc800 |
+| [old-code-installer.txt](old-code-installer.txt) | `bash tests/on_old_code.sh installer` | simulated | passed | 7 | 2026-12-25 01:29:10 | 6a69c5cd | abc0c45f21b1 |
+| [old-code-installer3.txt](old-code-installer3.txt) | `bash tests/on_old_code.sh installer3` | simulated | passed | 10 | 2026-12-25 01:30:20 | 6a69c5cd | 08512bbed5a0 |
+| [old-code-installer4.txt](old-code-installer4.txt) | `bash tests/on_old_code.sh installer4` | simulated | passed | 29 | 2026-12-25 01:31:10 | 6a69c5cd | 0561392cf940 |
+| [old-code-page.txt](old-code-page.txt) | `bash tests/on_old_code.sh page` | simulated | passed | 36 | 2026-12-25 01:32:45 | 6a69c5cd | 6d1c57d2a678 |
+| [old-code-page2.txt](old-code-page2.txt) | `bash tests/on_old_code.sh page2` | simulated | passed | 136 | 2026-12-25 01:33:21 | 6a69c5cd | 7bb219f5d6d3 |
+| [old-code-page3.txt](old-code-page3.txt) | `bash tests/on_old_code.sh page3` | simulated | passed | 273 | 2026-12-25 01:35:38 | 6a69c5cd | 5699b66d8efb |
+| [old-code-page4.txt](old-code-page4.txt) | `bash tests/on_old_code.sh page4` | simulated | passed | 147 | 2026-12-25 01:40:11 | 6a69c5cd | 77399270a990 |
+| [old-code-settings3.txt](old-code-settings3.txt) | `bash tests/on_old_code.sh settings3` | simulated | passed | 81 | 2026-12-25 01:29:48 | 6a69c5cd | 3399d54d344b |
+| [old-code-settings4.txt](old-code-settings4.txt) | `bash tests/on_old_code.sh settings4` | simulated | passed | 17 | 2026-12-25 01:31:40 | 6a69c5cd | 54a6ac93d426 |
+| [old-code-store3.txt](old-code-store3.txt) | `bash tests/on_old_code.sh store3` | simulated | passed | 7 | 2026-12-25 01:29:41 | 6a69c5cd | 4f36ab4c1089 |
+| [old-code-store4.txt](old-code-store4.txt) | `bash tests/on_old_code.sh store4` | simulated | passed | 2 | 2026-12-25 01:31:57 | 6a69c5cd | d916f1cd221b |
+| [old-code-tests2.txt](old-code-tests2.txt) | `bash tests/on_old_code.sh tests2` | simulated | passed | 2 | 2026-12-25 01:29:39 | 6a69c5cd | 1bee869b090d |
+| [old-code-tools3.txt](old-code-tools3.txt) | `bash tests/on_old_code.sh tools3` | simulated | passed | 5 | 2026-12-25 01:30:30 | 6a69c5cd | 3c6a60bd941d |
+| [old-code-tools4.txt](old-code-tools4.txt) | `bash tests/on_old_code.sh tools4` | simulated | passed | 11 | 2026-12-25 01:32:00 | 6a69c5cd | 042f57c2f7b4 |
+| [owner-from-1.2.0.txt](owner-from-1.2.0.txt) | `python3 tests/test_owner.py 4a006b4` | simulated | passed | 7 | 2026-12-25 01:40:54 | 6a69c5cd | 5c5ecc9ce6d7 |
+| [owner-from-1.3.0.txt](owner-from-1.3.0.txt) | `python3 tests/test_owner.py cb4f887` | simulated | passed | 6 | 2026-12-25 01:41:01 | 6a69c5cd | 8d339d00d003 |
 | [page-browser.txt](page-browser.txt) | `bash web/test/browser/run.sh` | simulated | passed | 2185 | 2026-12-24 23:43:06 | c009b78b | 50ed8288cf79 |
 | [page-parts-long.txt](page-parts-long.txt) | `env LONG=1 bash web/test/run.sh` | simulated | passed | 1021 | 2026-12-24 22:36:46 | e9d31b46 | 86f39b7e82f9 |
-| [page-parts.txt](page-parts.txt) | `bash web/test/run.sh` | simulated | passed | 515 | 2026-12-24 23:52:02 | c009b78b | 4a1fc923001a |
-| [page-photos-sides.txt](page-photos-sides.txt) | `env PY=tests/simulated_bridge.py UPRIGHT=1,3 node web/test/browser/device.mjs photos` | simulated | passed | 35 | 2026-12-25 00:36:19 | f6c88cf2 | 54b460bbdd34 |
-| [page-photos.txt](page-photos.txt) | `env PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos` | simulated | passed | 35 | 2026-12-25 00:35:43 | f6c88cf2 | 41ffbd6657ea |
-| [page-served.txt](page-served.txt) | `node tests/served.mjs` | none | passed | 3 | 2026-12-25 00:40:01 | f6c88cf2 | d12ec7d50ba0 |
-| [page-trouble-1.txt](page-trouble-1.txt) | `node web/test/browser/board.mjs calm lost settings` | simulated | passed | 49 | 2026-12-25 00:37:02 | f6c88cf2 | e176c8891100 |
-| [page-trouble-2.txt](page-trouble-2.txt) | `node web/test/browser/board.mjs picture cable erase` | simulated | passed | 73 | 2026-12-25 00:37:51 | f6c88cf2 | 6d1e6e005ea9 |
-| [page-trouble-3.txt](page-trouble-3.txt) | `env SLOWFLASH=1 node web/test/browser/board.mjs lost` | simulated | passed | 56 | 2026-12-25 00:39:05 | f6c88cf2 | ef4f3e42e43f |
-| [page-update.txt](page-update.txt) | `node web/test/browser/device.mjs rehearsal` | simulated | passed | 6 | 2026-12-25 00:36:55 | f6c88cf2 | 648d10e83044 |
-| [privacy.txt](privacy.txt) | `python3 tools/privacy_check.py` | none | passed | 3 | 2026-12-25 00:06:53 | c009b78b | 350e7fd9fea9 |
-| [reviewer-probes.txt](reviewer-probes.txt) | `bash tests/reviewer_probes4.sh` | simulated | passed | 347 | 2026-12-25 00:19:32 | f6c88cf2 | 252538dc7dba |
-| [tools-device.txt](tools-device.txt) | `python3 tests/test_device.py` | none | passed | 1 | 2026-12-25 00:02:49 | c009b78b | 0d379ce6e2cc |
-| [tools-docs.txt](tools-docs.txt) | `python3 tests/test_docs.py` | none | passed | 0 | 2026-12-25 00:03:58 | c009b78b | 2671b3f7b4b7 |
-| [tools-evidence.txt](tools-evidence.txt) | `python3 tests/test_evidence.py` | none | passed | 10 | 2026-12-25 00:02:50 | c009b78b | e2a51264997b |
-| [tools-judge-lives.txt](tools-judge-lives.txt) | `bash fw/test/board/broken.sh` | simulated | passed | 60 | 2026-12-25 00:04:01 | c009b78b | 14520eeb61e0 |
-| [tools-judge-store.txt](tools-judge-store.txt) | `bash fw/test/mutants.sh` | simulated | passed | 110 | 2026-12-25 00:05:02 | c009b78b | ea84fa8fb09c |
-| [tools-judge.txt](tools-judge.txt) | `bash tests/test_judge.sh` | none | passed | 2 | 2026-12-25 00:03:59 | c009b78b | 0f83ceba9af2 |
-| [tools-port.txt](tools-port.txt) | `python3 tests/test_port.py` | none | passed | 5 | 2026-12-25 00:02:43 | c009b78b | f677cbe84989 |
-| [tools-privacy.txt](tools-privacy.txt) | `python3 tests/test_privacy.py` | none | passed | 4 | 2026-12-25 00:03:01 | c009b78b | 2853a3e215f2 |
-| [tools-release.txt](tools-release.txt) | `python3 tests/test_release.py` | none | passed | 51 | 2026-12-25 00:03:06 | c009b78b | c2bdc7aed30e |
-| [whole-life.txt](whole-life.txt) | `bash tests/whole_life.sh` | simulated | passed | 192 | 2026-12-24 23:44:19 | c009b78b | 493284c8310f |
+| [page-parts.txt](page-parts.txt) | `bash web/test/run.sh` | simulated | passed | 487 | 2026-12-25 01:34:01 | 6a69c5cd | a77159069544 |
+| [page-photos-sides.txt](page-photos-sides.txt) | `env PY=tests/simulated_bridge.py UPRIGHT=1,3 node web/test/browser/device.mjs photos` | simulated | passed | 35 | 2026-12-25 01:44:22 | 6a69c5cd | dec81b50ae44 |
+| [page-photos.txt](page-photos.txt) | `env PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos` | simulated | passed | 35 | 2026-12-25 01:43:47 | 6a69c5cd | 29cc2f0df143 |
+| [page-served.txt](page-served.txt) | `node tests/served.mjs` | none | passed | 3 | 2026-12-25 01:48:14 | 6a69c5cd | 44f88b52f824 |
+| [page-trouble-1.txt](page-trouble-1.txt) | `node web/test/browser/board.mjs calm lost settings` | simulated | passed | 54 | 2026-12-25 01:45:04 | 6a69c5cd | e647440f55bd |
+| [page-trouble-2.txt](page-trouble-2.txt) | `node web/test/browser/board.mjs picture cable erase` | simulated | passed | 78 | 2026-12-25 01:45:59 | 6a69c5cd | 84759307509f |
+| [page-trouble-3.txt](page-trouble-3.txt) | `env SLOWFLASH=1 node web/test/browser/board.mjs lost` | simulated | passed | 56 | 2026-12-25 01:47:17 | 6a69c5cd | 0d2c3c15fc0a |
+| [page-update.txt](page-update.txt) | `node web/test/browser/device.mjs rehearsal` | simulated | passed | 6 | 2026-12-25 01:44:58 | 6a69c5cd | aad06c7bd9f7 |
+| [privacy.txt](privacy.txt) | `python3 tools/privacy_check.py` | none | passed | 4 | 2026-12-25 01:48:17 | 6a69c5cd | 8a2aefd95d40 |
+| [reviewer-probes.txt](reviewer-probes.txt) | `bash tests/reviewer_probes4.sh` | simulated | passed | 434 | 2026-12-25 01:25:31 | 6a69c5cd | c5023133426c |
+| [tools-device.txt](tools-device.txt) | `python3 tests/test_device.py` | none | passed | 0 | 2026-12-25 01:44:19 | 6a69c5cd | 61b0ee8430af |
+| [tools-docs.txt](tools-docs.txt) | `python3 tests/test_docs.py` | none | passed | 0 | 2026-12-25 01:45:38 | 6a69c5cd | c284809e35ea |
+| [tools-evidence.txt](tools-evidence.txt) | `python3 tests/test_evidence.py` | none | passed | 14 | 2026-12-25 01:44:20 | 6a69c5cd | 361cb03df9d0 |
+| [tools-judge-lives.txt](tools-judge-lives.txt) | `bash fw/test/board/broken.sh` | simulated | passed | 64 | 2026-12-25 01:45:42 | 6a69c5cd | 51afc81bec13 |
+| [tools-judge-store.txt](tools-judge-store.txt) | `bash fw/test/mutants.sh` | simulated | passed | 104 | 2026-12-25 01:46:46 | 6a69c5cd | b17216c4957d |
+| [tools-judge.txt](tools-judge.txt) | `bash tests/test_judge.sh` | none | passed | 2 | 2026-12-25 01:45:39 | 6a69c5cd | 78d2668e2830 |
+| [tools-port.txt](tools-port.txt) | `python3 tests/test_port.py` | none | passed | 5 | 2026-12-25 01:44:13 | 6a69c5cd | cbaa77db27aa |
+| [tools-privacy.txt](tools-privacy.txt) | `python3 tests/test_privacy.py` | none | passed | 4 | 2026-12-25 01:44:35 | 6a69c5cd | a406be2c00d6 |
+| [tools-release.txt](tools-release.txt) | `python3 tests/test_release.py` | none | passed | 58 | 2026-12-25 01:44:39 | 6a69c5cd | 15cbb31b9f87 |
+| [whole-life.txt](whole-life.txt) | `bash tests/whole_life.sh` | simulated | passed | 178 | 2026-12-25 01:26:55 | 6a69c5cd | b6035666af7d |

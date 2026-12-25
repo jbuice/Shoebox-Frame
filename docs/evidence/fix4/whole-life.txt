@@ -2,14 +2,14 @@
 log: whole-life.txt
 command: bash tests/whole_life.sh
 frame: simulated
-commit: c009b78b6d36
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
 bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
 bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
-began: 2026-12-24 23:44:19 UTC
+began: 2026-12-25 01:26:55 UTC
 ==========================
 == plain
   the original software starts
@@ -32,7 +32,7 @@ began: 2026-12-24 23:44:19 UTC
   2 days on battery
   shoebox: restore
   the original software is back, byte for byte
-one life without accidents: 15 s, 3184 sectors erased or written in the loader
+one life without accidents: 16 s, 3184 sectors erased or written in the loader
 OK
 == damage
   original: backup, install
@@ -70,11 +70,11 @@ OK
 a life that begins with version 1.3.0: 23 s, 2340 sectors erased or written in the loader
 OK
 == 1-5
-life 1: 26 s, 4956 sectors erased or written in the loader
-life 2: 42 s, 3458 sectors erased or written in the loader
-life 3: 57 s, 3156 sectors erased or written in the loader
-life 4: 67 s, 1560 sectors erased or written in the loader
-life 5: 88 s, 4628 sectors erased or written in the loader
+life 1: 28 s, 4956 sectors erased or written in the loader
+life 2: 43 s, 3458 sectors erased or written in the loader
+life 3: 56 s, 3156 sectors erased or written in the loader
+life 4: 65 s, 1560 sectors erased or written in the loader
+life 5: 86 s, 4628 sectors erased or written in the loader
   backup, install: ok: 6
   backup, install: silent: 1
   begins with 1.3.0: 2
@@ -92,10 +92,10 @@ life 5: 88 s, 4628 sectors erased or written in the loader
 OK
 == 6-10
 life 6: 16 s, 3139 sectors erased or written in the loader
-life 7: 34 s, 4022 sectors erased or written in the loader
-life 8: 61 s, 4921 sectors erased or written in the loader
-life 9: 72 s, 2494 sectors erased or written in the loader
-life 10: 89 s, 3556 sectors erased or written in the loader
+life 7: 32 s, 4022 sectors erased or written in the loader
+life 8: 58 s, 4921 sectors erased or written in the loader
+life 9: 69 s, 2494 sectors erased or written in the loader
+life 10: 85 s, 3556 sectors erased or written in the loader
   backup, install: ok: 6
   begins with 1.3.0: 1
   cut while erasing a note: 1
@@ -114,11 +114,11 @@ life 10: 89 s, 3556 sectors erased or written in the loader
   update: ok: 6
 OK
 == 11-15
-life 11: 28 s, 6658 sectors erased or written in the loader
-life 12: 40 s, 2622 sectors erased or written in the loader
-life 13: 65 s, 4477 sectors erased or written in the loader
-life 14: 82 s, 3896 sectors erased or written in the loader
-life 15: 106 s, 5663 sectors erased or written in the loader
+life 11: 27 s, 6658 sectors erased or written in the loader
+life 12: 38 s, 2622 sectors erased or written in the loader
+life 13: 61 s, 4477 sectors erased or written in the loader
+life 14: 77 s, 3896 sectors erased or written in the loader
+life 15: 97 s, 5663 sectors erased or written in the loader
   backup, install: ok: 9
   begins with 1.3.0: 2
   cut while erasing a note: 1
@@ -136,11 +136,11 @@ life 15: 106 s, 5663 sectors erased or written in the loader
   update: ok: 3
 OK
 == 16-20
-life 16: 26 s, 5464 sectors erased or written in the loader
-life 17: 46 s, 4539 sectors erased or written in the loader
-life 18: 58 s, 1775 sectors erased or written in the loader
-life 19: 76 s, 3891 sectors erased or written in the loader
-life 20: 93 s, 4514 sectors erased or written in the loader
+life 16: 25 s, 5464 sectors erased or written in the loader
+life 17: 44 s, 4539 sectors erased or written in the loader
+life 18: 55 s, 1775 sectors erased or written in the loader
+life 19: 71 s, 3891 sectors erased or written in the loader
+life 20: 86 s, 4514 sectors erased or written in the loader
   backup, install: ok: 6
   backup, install: silent: 1
   begins with 1.3.0: 2
@@ -157,11 +157,11 @@ life 20: 93 s, 4514 sectors erased or written in the loader
   update: ok: 4
 OK
 == 21-25
-life 21: 24 s, 4661 sectors erased or written in the loader
-life 22: 40 s, 4489 sectors erased or written in the loader
-life 23: 57 s, 5393 sectors erased or written in the loader
-life 24: 64 s, 2222 sectors erased or written in the loader
-life 25: 76 s, 4514 sectors erased or written in the loader
+life 21: 20 s, 4661 sectors erased or written in the loader
+life 22: 33 s, 4489 sectors erased or written in the loader
+life 23: 48 s, 5393 sectors erased or written in the loader
+life 24: 55 s, 2222 sectors erased or written in the loader
+life 25: 65 s, 4514 sectors erased or written in the loader
   backup, install: ok: 4
   begins with 1.3.0: 2
   cut while erasing a note: 2
@@ -182,11 +182,11 @@ life 25: 76 s, 4514 sectors erased or written in the loader
   update: ok: 5
 OK
 == 26-30
-life 26: 20 s, 4699 sectors erased or written in the loader
-life 27: 31 s, 3073 sectors erased or written in the loader
-life 28: 39 s, 2350 sectors erased or written in the loader
-life 29: 58 s, 6341 sectors erased or written in the loader
-life 30: 79 s, 7677 sectors erased or written in the loader
+life 26: 15 s, 4699 sectors erased or written in the loader
+life 27: 25 s, 3073 sectors erased or written in the loader
+life 28: 32 s, 2350 sectors erased or written in the loader
+life 29: 49 s, 6341 sectors erased or written in the loader
+life 30: 67 s, 7677 sectors erased or written in the loader
   backup, install: ok: 6
   backup, install: silent: 1
   begins with 1.3.0: 2
@@ -236,9 +236,9 @@ OK
   update: ok: 24
 OK
 ===== how it ended =====
-ended: 2026-12-24 23:47:31 UTC
-seconds: 192
+ended: 2026-12-25 01:29:53 UTC
+seconds: 178
 exit code: 0
 result: passed
-sha256 of the lines above this block: dd8456f7875c278b3c19868d96cf4bd620e9c2ac96499129244373047aebdae5
+sha256 of the lines above this block: 6cb848ce8669e9cd69c3e96d901e3c8106335e9e3d6a920e83117106e606811c
 ==========================

@@ -2,12 +2,12 @@
 log: battery-estimate.txt
 command: python3 -I tools/battery_estimate.py docs/evidence/fix4/device-battery.txt docs/evidence/fix4/device-release.txt
 frame: none
-commit: 870871d31f01
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
-began: 2026-12-24 22:37:51 UTC
+began: 2026-12-25 01:52:56 UTC
 ==========================
 Logs:
 - docs/evidence/fix4/device-battery.txt, SHA-256 1ff82cccdd31a94a20be4b669042fcbd8f973c7c7dd5797d73db9be2933d2512
@@ -46,9 +46,9 @@ What it costs when something goes wrong and the program does what it is meant to
 | all 404 places for photos have to be erased, 20 s at a time | about 135 s, once | 0.9 |
 | neither timer nor button can wake it: deep sleep, and a look at the button every minute | 1440 x 0.045 s a day | 0.5 |
 ===== how it ended =====
-ended: 2026-12-24 22:37:51 UTC
+ended: 2026-12-25 01:52:56 UTC
 seconds: 0
 exit code: 0
 result: passed
-sha256 of the lines above this block: c7fa7ae6ffa65063ced957bb70c1d07465e9e1119e4c1d6bb90eec664abf3afb
+sha256 of the lines above this block: 058d93f2fb9328cd49f0eecd5973c07901a04354a09f15d0cc110d292a2b3299
 ==========================

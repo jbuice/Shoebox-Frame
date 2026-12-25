@@ -2,12 +2,12 @@
 log: tools-device.txt
 command: python3 tests/test_device.py
 frame: none
-commit: c009b78b6d36
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
-began: 2026-12-25 00:02:49 UTC
+began: 2026-12-25 01:44:19 UTC
 ==========================
 zone: put back and compared, with and without clock changes; a lost one is noticed, an unknown one is said to be unknown
 gone: settings and an empty list are made anew when a part has destroyed them; a list with photos is not
@@ -16,9 +16,9 @@ parts: frame_back.sh names all 33 parts of device.py, and only page and rotation
 present: a real frame gets page and rotation; the 31 other parts, writes that are cut off, the wait in the loader and the way back through the page are refused before a port is opened
 device scripts: all tests passed
 ===== how it ended =====
-ended: 2026-12-25 00:02:50 UTC
-seconds: 1
+ended: 2026-12-25 01:44:20 UTC
+seconds: 0
 exit code: 0
 result: passed
-sha256 of the lines above this block: feb3fe00ef24b4fea1b6de54cabfd6ea2e7526211459adf0145db1da07fd6f5f
+sha256 of the lines above this block: a1a64711bba4c1995911597b6d41e95adafac0f58500ee52d11fd0304283f52d
 ==========================

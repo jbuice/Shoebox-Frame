@@ -2,21 +2,22 @@
 log: tools-evidence.txt
 command: python3 tests/test_evidence.py
 frame: none
-commit: c009b78b6d36
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
-began: 2026-12-25 00:02:50 UTC
+began: 2026-12-25 01:44:20 UTC
 ==========================
 a log says how it ended: normally, with an error, by a signal, too late, not started, stopped, or with something left out; if nobody could write that, it is noticed
 a log that is missing, changed, cut off, empty or the log of something else is noticed, and a list that is missing
 a log of another program, other pages, another branch or of changes that nobody has committed is noticed
+10 test programs: each says so when it is asked for a test that it does not have
 PASS evidence
 ===== how it ended =====
-ended: 2026-12-25 00:03:01 UTC
-seconds: 10
+ended: 2026-12-25 01:44:35 UTC
+seconds: 14
 exit code: 0
 result: passed
-sha256 of the lines above this block: 0ba7dbf35dcc9d80e00afb9a5aa4b67a979a800d12e48ed00f7e5907d2c975b3
+sha256 of the lines above this block: 280dc46157b5cdb0dc573d26b427470ce304b7dea1daf3d5f860c1bff9af95ab
 ==========================

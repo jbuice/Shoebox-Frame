@@ -2,18 +2,18 @@
 log: interrupted-left_alone.txt
 command: python3 tests/test_interrupted.py left_alone
 frame: simulated
-commit: c009b78b6d36
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
 bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
 bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
-began: 2026-12-25 00:02:19 UTC
+began: 2026-12-25 01:43:49 UTC
 ==========================
-   0.1 $ ppflash.mjs install ../../../../../tmp/picpak-fg_zh_9f/original.bin --still
+   0.1 $ ppflash.mjs install ../../../../../tmp/picpak-4vbhmum3/original.bin --still
           written, checked and selected: 1.4.0 9eb103cd1 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or boo
-   7.2 ok   our software is on the frame, 1.4.0, build 9eb103cd1, and all is well
+   7.1 ok   our software is on the frame, 1.4.0, build 9eb103cd1, and all is well
   19.3 ok   with a limit of 5 s it is still in its loader after 11 s, because it is held
   24.4 ok   left alone it starts by itself
   24.4 ok   after 5 s (the watchdog runs on a clock of the chip that is not exact)
@@ -23,9 +23,9 @@ began: 2026-12-25 00:02:19 UTC
 LEFT ALONE: PASSED
 INTERRUPTED WRITES ON A SIMULATED CHIP, no hardware: PASSED (left_alone)
 ===== how it ended =====
-ended: 2026-12-25 00:02:43 UTC
+ended: 2026-12-25 01:44:13 UTC
 seconds: 24
 exit code: 0
 result: passed
-sha256 of the lines above this block: 088046a15f9f1b8efa9845871b8a735302d67daad644942540e86209579eb825
+sha256 of the lines above this block: 08569fcf8eee965fd6bfecea44a793db49df79702c0d7ce7063f5511391fce62
 ==========================

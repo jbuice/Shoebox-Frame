@@ -2,21 +2,21 @@
 log: firmware-build.txt
 command: bash fw/build.sh compare
 frame: none
-commit: c009b78b6d36
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
-began: 2026-12-24 23:50:03 UTC
+began: 2026-12-25 01:32:12 UTC
 ==========================
 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1  one/build/picpak_family.bin
 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1  two/build/picpak_family.bin
 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1  prebuilt/picpak_family.bin
 two independent clean builds are identical to prebuilt/
 ===== how it ended =====
-ended: 2026-12-24 23:51:19 UTC
-seconds: 76
+ended: 2026-12-25 01:33:23 UTC
+seconds: 71
 exit code: 0
 result: passed
-sha256 of the lines above this block: 09d5322868af7f9d16d8cea782a1bc3e1b1559b8a984d24634c1ac6c1c9f0752
+sha256 of the lines above this block: 5a39a4e09fa408805ba0796b85bb7d7edd067a53c2d99bd0f9588732e03a9eec
 ==========================

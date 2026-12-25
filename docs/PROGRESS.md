@@ -52,7 +52,7 @@ original software.
 ## Next
 Fifth independent review, with the installer page as the main point. No other frame before it. After a GO: the page made prettier, as a round of its own, and the first release (`RELEASE.md`).
 
-For the next version of the program: the one line for a crash right after waking up (`FIX4_REPORT.md`, section 11, item 6), with its long test; and after a saving that was cut off the copy that was written last should be written once more.
+For the next version of the program: the one line for a crash right after waking up (`FIX4_REPORT.md`, section 11, item 6), with its long test; after a saving that was cut off the copy that was written last should be written once more; and a start that only the chip's last watchdog has ended should also count if the next one sleeps as it should (section 6, row 13).
 
 ## Later, not started
 Optional home WiFi picture server (`DEVELOPER.md`, "Adding the home WiFi picture server later").

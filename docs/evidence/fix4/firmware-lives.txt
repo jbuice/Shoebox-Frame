@@ -2,14 +2,14 @@
 log: firmware-lives.txt
 command: bash tests/lives.sh
 frame: simulated
-commit: c009b78b6d36
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
 bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
 bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
-began: 2026-12-24 23:43:06 UTC
+began: 2026-12-25 01:25:31 UTC
 ==========================
   1: 9 photos of 29, 16 visits, 23 blows, 29 faults                    92 starts,  43 refreshes, 18 crashes; per day    135 s awake,  1.70 mAh; longest  25.5 s
     worst day 490 s awake on battery
@@ -505,9 +505,9 @@ chance: 0 failures in 20 lives of a frame
 chance: 0 failures in 20 lives of a frame
 ALL 240 LIVES ENDED WELL
 ===== how it ended =====
-ended: 2026-12-24 23:44:19 UTC
-seconds: 73
+ended: 2026-12-25 01:26:55 UTC
+seconds: 84
 exit code: 0
 result: passed
-sha256 of the lines above this block: ffceb3f34e0436f8000ccb61bddc27e4c7d46a3cbe5170f18aa3cd88f2824d47
+sha256 of the lines above this block: 32efb3c88638f361a70520202ce538c1c06d055ec44bc8c35d80d2780d12cfe9
 ==========================

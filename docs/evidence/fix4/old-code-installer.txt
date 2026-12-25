@@ -2,14 +2,14 @@
 log: old-code-installer.txt
 command: bash tests/on_old_code.sh installer
 frame: simulated
-commit: c009b78b6d36
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
 bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
 bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
-began: 2026-12-24 23:46:42 UTC
+began: 2026-12-25 01:29:10 UTC
 ==========================
 == installer
 B3 first installation, cut at any moment \(original in half 0
@@ -43,9 +43,9 @@ AS EXPECTED: the tests catch the old code
 installer: 9 of 9 findings shown, 0 not counted
 AS EXPECTED: the tests catch the old code, each for its reason
 ===== how it ended =====
-ended: 2026-12-24 23:46:52 UTC
-seconds: 9
+ended: 2026-12-25 01:29:18 UTC
+seconds: 7
 exit code: 0
 result: passed
-sha256 of the lines above this block: 30934fa13750e28732023b2a25c1ca5e6ca1ab0f44e5728e18ff0aaeab808888
+sha256 of the lines above this block: a5c921c870b1bf4f0ec8bd64f87d2d833c05728376167d625bd7b9b30ac685a1
 ==========================

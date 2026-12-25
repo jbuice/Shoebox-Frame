@@ -2,14 +2,14 @@
 log: tools-judge-store.txt
 command: bash fw/test/mutants.sh
 frame: simulated
-commit: c009b78b6d36
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
 bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
 bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
-began: 2026-12-25 00:05:02 UTC
+began: 2026-12-25 01:46:46 UTC
 ==========================
   a list that cannot be seen has never been there: BROKEN seed 0c event 1: with sectors ffff of the list disturbed a start would say that there has never been one
   silent pairs prove nothing: BROKEN seed 2w event 1: a sector takes nothing any more, and its pair is never left out
@@ -51,9 +51,9 @@ began: 2026-12-25 00:05:02 UTC
   a photo from before a new order is repeated: BROKEN seed 103w event 160: the frame says that 1 photos have had their turn, but 0 have had their turn
 ALL 38 MISTAKES NOTICED
 ===== how it ended =====
-ended: 2026-12-25 00:06:53 UTC
-seconds: 110
+ended: 2026-12-25 01:48:31 UTC
+seconds: 104
 exit code: 0
 result: passed
-sha256 of the lines above this block: 539f313bba42a49e2d98d11679eab33a9f413b91d38adffe5708bc31077f93aa
+sha256 of the lines above this block: 30b5a8d4f48475ce0faaf00e03810510923215b7f2e31db6e54c7bc9f48bbe21
 ==========================

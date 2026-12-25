@@ -2,14 +2,14 @@
 log: old-code-board4.txt
 command: bash tests/on_old_code.sh board4
 frame: simulated
-commit: c009b78b6d36
+commit: 6a69c5cd22f6
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
 bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
 bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
-began: 2026-12-24 23:48:22 UTC
+began: 2026-12-25 01:30:36 UTC
 ==========================
 == board4
 -- 1.3.0
@@ -42,11 +42,11 @@ uncounted
 dead_hub
   fails as it should, 3 parts of it (0 for other reasons): it starts again and again (19369.0 s after the beginning, 0.095 s after the start)   [story.h:92: !*W->error]
 plays
-  fails as it should, 6 parts of it (0 for other reasons): somebody has played with the frame for 30 minutes, and afterwards the first press does not connect it to the computer   [test_promises.c:438: took < (part < 3 ? 8000 : 130000)]
+  fails as it should, 6 parts of it (0 for other reasons): somebody has played with the frame for 30 minutes, and afterwards the first press does not connect it to the computer   [test_promises.c:457: took < (part < 3 ? 8000 : 130000)]
 looks
-  fails as it should, 2 parts of it (0 for other reasons): a computer is there for two hours, and the frame never answers   [test_promises.c:447: W->step >= 1000]
+  fails as it should, 2 parts of it (0 for other reasons): a computer is there for two hours, and the frame never answers   [test_promises.c:466: W->step >= 1000]
 hold
-  fails as it should, 35 parts of it (1 for other reasons): the frame does not know LOADER: nothing keeps it from drawing while it is being taken into its loader   [test_promises.c:521: s != 2]
+  fails as it should, 35 parts of it (1 for other reasons): the frame does not know LOADER: nothing keeps it from drawing while it is being taken into its loader   [test_promises.c:550: s != 2]
 board: the old version fails in all these stories, for the right reasons
 -- this version
 board: all stories passed
@@ -56,9 +56,9 @@ Q1 update from 1.2, the list reads as blank for a moment
 Q1 update from 1.3, the list reads as blank for a moment: this version passes
 AS EXPECTED: the tests catch the old code, each for its reason
 ===== how it ended =====
-ended: 2026-12-24 23:52:02 UTC
-seconds: 220
+ended: 2026-12-25 01:34:01 UTC
+seconds: 204
 exit code: 0
 result: passed
-sha256 of the lines above this block: cdf1b11fee2ddf9a5768f1d4344677e8bd4725c3a9ee653b09ff9a88fed4761f
+sha256 of the lines above this block: 37c9b0350c92698bc2e8285c1fefe1556aa7c943d61f2c74fa1405838e0434bf
 ==========================
