@@ -22,7 +22,7 @@ if [ ! $LIST ]; then
 fi
 one() {   # name of the log, what it ran on, command
   local log=$1 on=$2 t=$SECONDS rc s; shift 2; nice -n ${NICE:-10} python3 tools/evidence.py run "$on" "$OUT/$log.txt" "$@"; rc=$?
-  case $rc in 0) s=passed ;; 2) s="NOT RUN" ;; *) s=FAILED ;; esac; echo "$s" > "$T/$log"; printf '%-34s %-8s %5d s\n' "$log.txt" "$s" $((SECONDS - t))
+  case $rc in 0) s=passed ;; *) s=FAILED; ! grep -q '^result: FAILED, something was not tested$' "$OUT/$log.txt" || s="NOT RUN" ;; esac; echo "$s" > "$T/$log"; printf '%-34s %-8s %5d s\n' "$log.txt" "$s" $((SECONDS - t))
 }
 names=() pages=() others=()
 part() { local -n list=$1; shift; if [ $LIST ]; then echo "$1.txt"; elif [[ $1 =~ $ONLY ]]; then names+=("$1"); list+=("$(printf '%q ' one "$@")"); fi; }
@@ -62,6 +62,7 @@ page page-served          none  node tests/served.mjs
 # The tools, and what belongs to a public project
 for t in port device evidence privacy release docs; do go "tools-$t" none python3 tests/test_$t.py; done
 go tools-judge            none  bash tests/test_judge.sh
+go tools-elsewhere        $SIM  bash tests/test_elsewhere.sh
 go tools-judge-lives      $SIM  bash fw/test/board/broken.sh
 go tools-judge-store      $SIM  bash fw/test/mutants.sh
 go privacy                none  python3 tools/privacy_check.py
