@@ -17,7 +17,12 @@ job python3 ../../tests/test_port.py            # its port: one program at a tim
 # The whole firmware on the simulated board: all stories (what goes wrong; what docs/DESIGN.md promises; waking up and crashes), the first random lives (tests/lives.sh has ten times as many), and those that have
 # gone wrong once
 stories() { STORY=$1.c bash board/build.sh $O/$1 && $O/$1; }
-lives() { pids=(); STORY=test_chance.c bash board/build.sh $O/chance && for i in 0 1 2 3; do job $O/chance $((i * 6 + 1)) $((i * 6 + 6)); done && job $O/chance crash_after_waking && job $O/chance no_way_to_wake && jobs_done; }
+lives() {
+  pids=(); STORY=test_chance.c bash board/build.sh $O/chance || return 1
+  for i in 0 1 2 3; do job $O/chance $((i * 6 + 1)) $((i * 6 + 6)); done
+  for l in crash_after_waking no_way_to_wake power_on_not_heard drawing_not_heard sorted_while_it_hangs; do job $O/chance $l; done
+  jobs_done
+}
 bash nvs_lib.sh > $O/nvs 2>&1; nvs=$?
 case $nvs in 0) job stories test_board; job stories test_promises; job stories test_wake; job lives ;; 2) ;; *) cat $O/nvs; exit 1 ;; esac
 jobs_done && bash run_store.sh && bash settings.sh || exit 1

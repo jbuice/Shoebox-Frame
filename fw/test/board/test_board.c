@@ -484,6 +484,50 @@ static void dead(int part)
     }
     SAID("  the panel is dead, a press at %d moments of the last five seconds awake: with the cable it connects, without it the next try comes no later for it\n", n);
 }
+// The panel is dead for a moment in a picture change, and hears nothing in it: a register, the picture, "power on", the command to draw. Before each of them the driver looks whether it is ready, so that takes a moment
+// just before one of them, or the middle of the picture. Mostly the driver notices it, and tries once more at once, then after an hour. But if the panel is ready again in time it looks like a slow one, and the frame has
+// to take the picture for shown (docs/DESIGN.md, section 10). Then that photo has had its turn, and that is all: no other one is left out, none comes twice, and the next change comes at its time
+static void unheard(int part)
+{
+    static const double FOR[] = { 3, 200, 300, 1200, 4000, 30000 }; static const uint8_t JUST[] = { 0x10, 0x04, 0x12 }; int count = 0, slower = 0, later = 0, nobody = 0, old = 0;
+    begin(5, "interval=3600"); run_until_asleep(2 * HOUR + HOUR / 2, 4 * HOUR); sound(); const uint64_t t = W->wake_timer; world_keep(8); run(t + 100 * SEC); sound(); uint64_t when[3]; for (int i = 0; i < 3; i++) when[i] = W->panel.when[JUST[i]];
+    for (int m = 0; m < 140 + 3 * 40; m++, count++) {              // every 5 ms; then every microsecond before those three commands
+        world_back(); W->dead_from = m < 140 ? t + (30 + (uint64_t)m * 5) * 1000 : when[(m - 140) / 40] - (uint64_t)((m - 140) % 40); W->dead_to = W->dead_from + (uint64_t)(FOR[part] * 1000); run(t + 5 * HOUR - 60 * SEC); sound(); round_t r = { .there = ALL(5) }; int n = 0; uint64_t first = 0;
+        for (int i = 0, d = 0; i < W->pics || d < W->deems;) {
+            const bool seen = d == W->deems || (i < W->pics && W->pic[i].at < W->deemed[d].at); const picture_t *p = seen ? &W->pic[i++] : &W->deemed[d++]; if (seen ? p->missed : p->at - p->from < SEC) continue;     // ready at once: that is no picture change
+            if (p->at > t) { n++; if (!first) first = p->at; if (!seen) nobody++; }
+            if ((p->photo & 0xFF000000u) == PHOTO_MARK) turn(&r, (int)(p->photo & 0xFFFFFF), false);
+        }
+        for (int i = 0; i < W->pics; i++) old += W->pic[i].missed;
+        const double at = (W->dead_from - t) / 1e3, wait = (double)(first - t) / 1e6; if (wait > 600) later++; else slower += wait > 18.6; EXPECT(wait < (FOR[part] > 8000 ? HOUR / SEC + 60 : 45), "dead for %g ms, %.3f ms after the start, and the picture comes after %.0f s", FOR[part], at, wait);
+        EXPECT(n == (wait > 600 ? 4 : 5), "dead for %g ms, %.3f ms after the start, and %d pictures in five hours", FOR[part], at, n);
+    }
+    SAID("  the panel is dead for %5g ms, at %d moments of a picture change: %3d times the picture comes some seconds later, %3d times after an hour; %3d times the frame cannot know that nobody has seen it, %2d of them with an old one in its place\n", FOR[part], count, slower, later, nobody, old);
+}
+// A new order from the page, one and a half seconds after photo 3 is complete. Usually that change is over by then: photo 3 counts as shown in the new round only if it is the first one. But if switching the panel off hangs
+// it is still under way, and then it counts (docs/DESIGN.md, section 6), also over the restart by which the watch of the display ends it. In each case every photo comes once in a round, in the new order
+static int order_[5]; static bool hangs_;
+static void sorts(void)
+{
+    if (W->now < ALONE) { load(); return; }
+    if (W->step >= 1000) return;
+    uint8_t b[20] = { 0 }; uint32_t id[5]; for (int i = 0; i < 5; i++) id[i] = id_of(i + 1);
+    wr32(b + 1, id[2]); EXPECT(!ask(0x40, b, 5), "SHOW is refused"); while (!W->panel.done) pause_us(10000);
+    const uint64_t done = W->panel.done; if (hangs_) { W->hang_from = done - SEC; W->hang_to = done + 30 * SEC; }
+    pause_us(done + 1500000 - W->now); for (int i = 0; i < 5; i++) wr32(b + 4 * i, id[order_[i] - 1]); EXPECT(!ask(0x31, b, 20), "REORDER is refused"); W->step = 1000; W->crash_from = W->now;     // (when that was)
+}
+static void sorted_late(int part)
+{
+    static const int NEW[2][5] = { { 4, 5, 3, 1, 2 }, { 3, 4, 5, 1, 2 } }; const bool first = part % 2, counts = first || part < 2; memcpy(order_, NEW[first], sizeof order_); hangs_ = part < 2;
+    begin(5, "interval=3600"); run_until_asleep(2 * HOUR + HOUR / 2, 4 * HOUR); sound(); const uint64_t t = W->now + 600 * SEC; computer = sorts; plug(t, t + 60 * SEC, COMPUTER); press(t + SEC, 200000); run(t + 30 * HOUR); sound();
+    const uint64_t at = W->crash_from; EXPECT(W->step == 1000 && sum(t, t + HOUR).crashes == hangs_, "%d restarts", sum(t, t + HOUR).crashes); int k = 0;       // k: the place in the new order
+    for (int i = 0, round = 0; i < W->pics; i++) if (W->pic[i].at > at) {
+        while (!round && counts && order_[k] == 3) k++;            // it has had its turn
+        EXPECT(PHOTO(i) == order_[k], "photo %d comes, but it is the turn of photo %d", PHOTO(i), order_[k]); if (++k == 5) k = 0, round++;
+        if (!round && counts && order_[k] == 3) k++;
+    }
+    SAID("  a new order just after photo 3, in which it is %s, and switching the panel off %s: it %s in the new round, and then all come in the new order\n", first ? "the first one" : "the third one", hangs_ ? "hangs until a restart" : "takes no time", counts ? "has had its turn" : "comes once more");
+}
 // A new version on trial meets a fault: either it goes back without having changed anything, or it confirms itself and everything is in order
 static uint32_t crc_of_all(void) { return crc32_update(crc32_update(0, W->flash + CFG_OFFSET, CFG_SIZE), W->flash + PHOTOS_OFFSET, 0x10000 + 8 * 0x8000); }
 static void trial(int k)
@@ -850,6 +894,6 @@ static void one_place(int part)
 static const story_t STORY[] = {
     TOLD(rotation, 2), TOLD(hang, 3), TOLD(timer, 2), TOLD(deaf, 2), TOLD(unknown, 2), TOLD(crash, 15), TOLD(dip, 10), TOLD(erase, 4),
     TOLD(worn, 32), TOLD(impatient, 4), TOLD(lowbatt, 3), TOLD(fidget, 6), TOLD(chatter, 3), TOLD(unseen, 2), TOLD(daily, 14), TOLD(days, 7), TOLD(misread, 4),
-    TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(one_place, 18), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 6),
+    TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(unheard, 6), TOLD(sorted_late, 4), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(one_place, 18), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 6),
     TOLD(undecided, 2), TOLD(update, 4), TOLD(ticket, 1), TOLD(late, 5), TOLD(doubt, 24), TOLD(sensor, 1), TOLD(calm, 1), TOLD(months, 4), TOLD(opening, 2) };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }

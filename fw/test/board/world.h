@@ -14,6 +14,7 @@ typedef struct {                       // one waking period: from a start to the
     uint64_t at, awake, light, panel;  // when; microseconds awake, of it in light sleep, with the panel's high voltage on
     uint64_t timer, alarm;             // the timer it armed for its deep sleep, 0 = none; when the last watchdog will end that sleep, 0 = it is off
     uint64_t alone;                    // microseconds awake since a computer was last there
+    uint64_t listed;                   // when it has written into the list of photos the last time, 0 = not at all
     uint32_t erased;                   // flash sectors erased
     uint8_t reason, end, draws;        // esp_reset_reason_t, END_*, refreshes begun
     uint8_t flashes;                   // so often the light has gone on
@@ -21,8 +22,10 @@ typedef struct {                       // one waking period: from a start to the
 } start_t;
 // A completed refresh. photo: number in the picture's first bytes, 0 = a page of the frame. page: the colour of the bar at its top tells which one. wrong: so many of its bytes are not as
 // the computer has sent them
+// missed: the panel was dead for a moment, and has not heard all that it was told. Then the one in pic[] is an old picture once more. And the one in deemed[] nobody has seen: the command to draw it was lost (given at
+// `from`), or the picture itself. But whoever sees only the BUSY line has to take it for complete at that time: a panel that is ready again so soon looks like a slow one
 enum { PAGE_INFO, PAGE_BLANK, PAGE_NOTICE, PAGE_WELCOME };
-typedef struct { uint64_t at; uint32_t photo; bool host; uint8_t page; uint16_t wrong; } picture_t;
+typedef struct { uint64_t at, from; uint32_t photo; bool host, missed; uint8_t page; uint16_t wrong; } picture_t;
 // What the flash says is not what it holds: only blank cells, something else each time, or an error. LIE_DEAD: nothing can be written or erased there either. LIE_CRASH: the program crashes from what it reads there
 enum { LIE_BLANK = 1, LIE_NOISE, LIE_ERROR, LIE_DEAD, LIE_CRASH };
 typedef struct {
@@ -102,13 +105,16 @@ typedef struct {
     struct { uint32_t at, n; uint8_t bits[64]; } weak[16]; uint32_t noise;
     bool firm;                         // ... or only until a 0 has been written there once more. Nobody has measured which of the two it is: the stories have to stand both
     // the panel lives on when the chip restarts
-    struct { bool reset, asleep, powered, hung, dc; uint64_t busy, done; uint32_t data, screen; uint8_t cmd; uint32_t got; uint8_t sent[30000], image[30000]; } panel;
+    struct { bool reset, asleep, powered, hung, dc; uint64_t busy, done; uint32_t data, screen; uint8_t cmd; uint32_t got; uint8_t sent[30000], image[30000];
+        uint8_t told, page; uint32_t meant; bool missed, old; uint64_t when[256]; } panel;       // the last command and the last picture that it was told, whether it has heard them or not; it has missed something since
+                                       // its reset; that picture; when each command was given the last time
     // what has been seen
     uint64_t light, panel_on, alone, awake_with_host;
     uint32_t erased, draws, flashes;
     bool host;
     start_t start[40000]; int starts, most;    // more starts than `most` are an error: 1000, unless the story says otherwise
     picture_t pic[3000]; int pics;
+    picture_t deemed[64]; int deems;
     bool sleeping;                     // now
     uint32_t wear[0x1000000 / 0x1000];
     uint8_t line[1 << 16]; uint32_t line_n;     // what the frame has sent and nobody has read yet (only with `outside`)
