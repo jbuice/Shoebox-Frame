@@ -60,7 +60,9 @@ document.addEventListener('click', e => {
 // The window for choosing stays open while the page goes on, for example because the frame came out for the stick with the copy. A file only answers a screen that asks for one.
 $('#file').onchange = () => { const [f] = $('#file').files; if (f && $('.screen:not([hidden]) [data-say=choose]')) settle('yes', f); };
 $('#stop').onclick = () => settle('no', new Leave());
-serial?.addEventListener('connect', e => { if (waiting?.port && ours(e.target)) settle('yes', e.target); });
+/** Since when has a port been there? Only of those that this page has seen coming */
+const came = new WeakMap();
+serial?.addEventListener('connect', e => { came.set(e.target, clock()); if (waiting?.port && ours(e.target)) settle('yes', e.target); });
 setInterval(async () => { const w = waiting; if (w?.port !== true) return; const [p] = await ports(); if (p && waiting === w) settle('yes', p); }, 1000);      // it may have come just before the screen did
 serial?.addEventListener('disconnect', e => { if (frame?.port !== e.target) return; frame.gone = true; $('#leash').hidden = true; if (!waiting?.alone) settle('no', GONE()); });
 
@@ -95,11 +97,11 @@ addEventListener('beforeunload', e => { if (working || (frame && !frame.gone) ||
 async function only() { for (;;) { const p = await ports(); if (p.length < 2) return p[0] || null; await ask('two'); } }
 /** The frame may wait in its loader where this page cannot reach it any more. Its watchdog should start it then (flasher.js), if it runs already (task.leash), but nobody is told to wait for that. To come back with it helps in both cases: this page finds it, and lets it go. */
 const WAITS = 'Perhaps the frame is still waiting for this page, and then its button does nothing.', LETS = 'As soon as this page has found it, click “Stop here, and let the frame start again”.';
-/** Say how to connect the frame. -> its port, from the browser's own list or because the page knows it and it has just appeared; null: none was chosen */
-async function reach(way) {
+/** Say how to connect the frame. held: so often this page has asked for its button to be held down before; anew: it is there, but only one that comes from now on counts. -> its port, from the browser's own list or because the page knows it and it has just appeared; null: none was chosen */
+async function reach(way, held, anew) {
   // One that still waits is there as soon as the cable is in, and its button does nothing. So the button only helps if it is not there although the cable is
   const more = task.told !== false ? { slow: 'Then press the round button on the frame once.' } : { slow: 'Look whether the cable sits firmly at both ends. If it does, the frame does not wait any more, but sleeps: press the round button on it once.', stop: `Do you want to stop here? ${WAITS} So plug it in all the same. ${LETS}` };
-  const port = await ask(way, way === 'again' ? { ...task.again, ...more } : {}, { port: true }); if (port !== 'find') return port; show('pick');
+  const port = await ask(way, way === 'again' ? { ...task.again, ...more } : { missed: MISSED(held) }, { port: anew ? 'new' : true }); if (port !== 'find') return port; show('pick');
   try { return await serial.requestPort({ filters: USB_FILTER }); } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
 }
 /** Take the frame at this port in hand: it waits in its loader already, or Shoebox answers and lets itself be held, or a person has said that the picture on it stands still (still: a clock that runs since then).
@@ -117,20 +119,30 @@ async function take(port, still) {
     throw Object.assign(mute ? new NoAnswer() : said && e.again && e.code === 'silent' ? new Stop('cable', e.message) : e, { again, waiting, leash });
   }
 }
-/** Until a frame is in the hand of this page. One that says nothing has the original software, or does not work. It must not be interrupted while its picture changes, and only the
- *  person can see that. Then first the way in which no program runs on it at all, with the button held down while it is plugged in; after that right after a press of its button.
- *  What the person has said is good for one minute, and for one restart. The minute begins with their click. After "now press the button once" it begins when the frame appears: it slept until then. If the minute was over before anything
- *  was done, or the restart has led nowhere, the person is asked again, twice at most. If the frame may be waiting in its loader now, that is kept in the task until this page has it in its hand, or has heard of it. */
+/** The ways to a frame that says nothing, one after the other. With its button held down while it is plugged in no program runs on it at all, and no picture is interrupted. That is easy to get wrong, so it comes twice, with what goes wrong easily.
+ *  "once", right after a press of its button, is the one exception from the rule that no picture is interrupted (docs/DESIGN.md, F-D and section 9): the original software begins to draw at each press, and switches its socket off long before it
+ *  has finished. So this comes only when the other way has led nowhere, and the screen says before what happens. The frame is restarted within SOON ms after its port has appeared, or not at all. */
+const WAYS = ['hold', 'hold', 'once', 'hold', 'once', 'hold'], SOON = 4000;
+/** What the screen "hold" says first. n: so often this page has asked before to hold the button down. It has seen the frame since then, and that one did not wait */
+const MISSED = n => (n > 1 ? 'That has not worked this time either. Please try this way once more.' : n ? 'This page has seen your frame, but the frame was not waiting for it. Perhaps it was one of the mistakes below. So please try it once more, slowly.' : '');
+/** Until a frame is in the hand of this page. One that says nothing has the original software, or does not work. It must not be interrupted while its picture changes, and only the person can see that. So they are asked each time, and then comes the
+ *  next one of the WAYS. When there is none left this page stops, and says what else can help.
+ *  What the person has said is good for one minute, for one restart, and only for a frame that was there when they were asked: one that has appeared since then has just been started, and may be drawing, whatever they have seen before. If the
+ *  minute was over before anything was done, or the restart has led nowhere, they are asked again, twice at most. If the frame may be waiting in its loader now, that is kept in the task until this page has it in its hand, or has heard of it. */
 async function connect() {
-  let way = task.again ? 'again' : task.way, held = way === 'held' || way === 'hold', still = task.still ? clock() : null, more = 2; task.still = false;
+  let way = task.again ? 'again' : task.way, still = task.still ? clock() : null, anew = false, more = 2, n = 0, held = 0; task.still = false;
   for (;;) {
-    const port = await only() || await reach(way); if (!port) { way = 'none'; still = null; continue; }
-    try { return await take(port, still === 'now' ? clock() : still); } catch (e) {
-      note(`${e.code}: ${e.message}`); if (e.waiting) Object.assign(task, { told: false, leash: e.leash, again: LOST() }); if (e.again && !more--) throw new Stop('mute', '');
-      if (e.waiting && ['silent', 'gone'].includes(e.code)) { way = 'again'; still = null; continue; } if (e.code !== 'silent' && !(e.again && still)) throw e;
+    let port = anew ? null : await only(), word = still; still = null;
+    if (!port) {
+      if (way === WAYS[n]) n++; port = await reach(way, held, anew); anew = false; if (way === 'held' || way === 'hold') held++; if (!port) { way = 'none'; continue; }
+      const since = way === 'once' && came.get(port); word = since ? () => (since() < SOON ? 0 : Infinity) : null;
     }
-    still = await ask('still') === 'go' ? clock() : null; if (await only()) continue;
-    way = held ? 'once' : 'hold'; still = held ? 'now' : null; held = !held;
+    try { return await take(port, word); } catch (e) {
+      note(`${e.code}: ${e.message}`); if (e.waiting) Object.assign(task, { told: false, leash: e.leash, again: LOST() }); if (e.again && !more--) throw new Stop('mute', '');
+      if (e.waiting && ['silent', 'gone'].includes(e.code)) { way = 'again'; continue; } if (e.code !== 'silent' && !(e.again && word)) throw e;
+    }
+    const asked = clock(); await ask('still'); const there = await only(); if (there && !(came.get(there)?.() <= asked())) { still = clock(); continue; }
+    anew = !!there; way = WAYS[n]; if (!way) throw new Stop('mute', '');
   }
 }
 /** It has gone just after it went into its loader. Whether its watchdog runs already (task.leash) makes no difference for what helps, and that is said. */
