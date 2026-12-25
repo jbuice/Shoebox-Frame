@@ -56,7 +56,7 @@ typedef struct {                      // what a place says, as far as two readin
 } three_view_t;
 
 typedef struct {                      // for the memory that outlives sleep and crashes, all zeros after power-on
-    uint32_t least;                   // the generation that was settled last
+    uint32_t least, tried;            // the generation that was settled last, and the highest one that was tried
     uint16_t rest[3], pause[3];       // a place that has had its tries gets another one after so many starts; and how long this pause is, each time twice as long as the one before
     uint8_t seen_bad[3], tired[3], zero[2];        // for so many starts in a row a place has shown nothing good; and so many erases of it could not be written down anywhere
 } three_kept_t;
@@ -72,7 +72,6 @@ typedef struct {
     enum { THREE_NOBODY, THREE_OPEN, THREE_SETTLED } known;      // nobody knows it; it is right, but has to be settled before it may be told; it may be told
     three_entry_t now;                // the entry in force, all zeros if nobody knows it
     three_view_t v[3];
-    uint32_t tried;                   // the highest generation that was used since the start
     bool dull[3], told[3];            // during one work: this place did not take an entry, or let itself be erased, and is not asked again. And this work has just announced that it is given up
     bool no_other_way;                // see THREE_LAST_WAY
     bool text[3], holds[3], flaky[3]; // the last page is as it was left, with the text by which a place shows that it can be read. There is an entry in it, or something like one. And its reading fails now and then, see wavers

@@ -215,7 +215,7 @@ static void weigh(three_t *t)
 {
     three_view_t *const v = t->v;
     uint32_t since[3] = { 0 };
-    bool live[3], may[3], alone[3] = { false }, sole_clean = false, sole_shows = false, mixed = false;
+    bool live[3], may[3], alone[3] = { false }, sole_clean = false, sole_shows = false, mixed = false, gone = false;         // gone: something newer than w was sealed, and it is not there any more
     int two = -1, hi = -1, clean = 0, newer = 0;
     t->known = THREE_NOBODY;
     memset(&t->now, 0, sizeof t->now);
@@ -238,8 +238,8 @@ static void weigh(three_t *t)
     FOR_ALL(p) {
         const bool it = live[p] && same(&v[p].w, w);
         if (live[p] && v[p].w.gen == w->gen && !it) return;                                // two different ones of the same generation
-        if (v[p].proof > w->gen && (two < 0 || v[p].proven == v[two].from)) return;        // something newer was sealed here, though the place does not count any more
-        if (v[p].first && v[p].given > w->gen && v[p].given != v[p].first && !v[p].alien) return;         // given up by an entry later than w, and begun anew since: not before that was settled
+        gone |= v[p].proof > w->gen && (two < 0 || v[p].proven == v[two].from);            // something newer was sealed here, though the place does not count any more
+        gone |= v[p].first && v[p].given > w->gen && v[p].given != v[p].first && !v[p].alien;             // given up by an entry later than w, and begun anew since: not before that was settled
         clean += it && v[p].clean;
         if (w->sole == p + 1) { sole_shows = it; sole_clean = it && v[p].clean; }
         // It may know something newer: it does not answer, has lost something, was given up after w, or has no word and does not show by itself since when it has been begun anew
@@ -249,9 +249,12 @@ static void weigh(three_t *t)
         for (int i = 0; i < v[p].laters && !v[p].alien; i++) if (v[p].later[i].gen > w->gen && v[p].later[i].sole && v[p].later[i].sum != sum) alone[v[p].later[i].sole - 1] = true;
     }
     const int O = w->sole - 1;
-    if (clean >= 2 || sole_clean) t->known = THREE_SETTLED;
+    if (gone) ;
+    else if (clean >= 2 || sole_clean) t->known = THREE_SETTLED;
     else if (O >= 0 && sole_shows && !v[O].lost && v[O].free) t->known = THREE_OPEN;       // nothing can have been settled since without this place
     else if ((O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2])) t->known = THREE_OPEN;
+    // The pages alone do not say whether something newer has been told. But the frame remembers what it has told last, and this is not older. So nothing newer has ever been told, and this may go on
+    if (!t->known && t->kept->least && w->gen >= t->kept->least) t->known = THREE_OPEN;
     // This is older than what has been told already: the later one is only not to be seen just now. All three together are believed: then somebody has put back an older copy of all of them
     if (clean < 3 && w->gen < t->kept->least) t->known = THREE_NOBODY;
     if (t->known) t->now = *w;
@@ -282,12 +285,14 @@ static bool witness_there(const three_t *t)
     return false;
 }
 
-// Above everything that is there or that this start has tried, and by so much more that nothing can reach it that comes to light later: from a damaged page, or a place that does not answer
+// Above everything that is there, and by so much more that nothing can reach it that comes to light later: from a damaged page, or a place that does not answer. And above everything that was tried since the
+// frame has got its power
 static uint32_t next_gen(const three_t *t)
 {
-    uint32_t top = t->tried, more = 0;
+    uint32_t top = 0, more = 0;
     FOR_ALL(p) { if (t->v[p].top > top) top = t->v[p].top; more += t->v[p].silent || !t->v[p].good ? THREE_PAGES + 1 : t->v[p].bad; }
-    return top + 1 + 16 * more;
+    top += 16 * more;
+    return 1 + (top > t->kept->tried ? top : t->kept->tried);
 }
 
 bool three_read(three_t *t)
@@ -524,7 +529,7 @@ static void commit(three_t *t, three_entry_t e, int need, int fresh, int give, b
         can += may[p];
     }
     if (can < want || (must && !may[must - 1]) || (e.sole && !may[e.sole - 1])) return;             // nothing is begun that cannot be finished
-    t->tried = e.gen;
+    t->kept->tried = e.gen;
     to_page(b, &e);
     // The one that is needed least comes first, and as soon as two cannot be had any more no page is used up for it
     for (int turn = 0; turn < 4; turn++) FOR_ALL(p) {
@@ -626,7 +631,7 @@ static void lone(three_t *t, int U, bool fresh)
     t->v[U] = was;
     weigh(t);
     if (!helps || !sure) return;
-    t->tried = e.gen;
+    t->kept->tried = e.gen;
     to_page(b, &e);
     if (i >= THREE_PAGES || !prepare(t, U, i, b, &still) || !seal(t, U, i)) t->dull[U] = true;
     three_read(t);
@@ -938,9 +943,8 @@ bool three_start_over(three_t *t, const uint8_t content[THREE_LEN])
         FOR_ALL(p) more |= t->v[p].good && t->v[p].from == origin(&e);
         if (more) wr32(times, rd32(times) + 1);
     }
-    *t->kept = (three_kept_t){ .least = t->kept->least };
-    if (t->tried < t->kept->least) t->tried = t->kept->least;
-    e.gen = t->tried = next_gen(t);
+    *t->kept = (three_kept_t){ .least = t->kept->least, .tried = t->kept->tried > t->kept->least ? t->kept->tried : t->kept->least };
+    e.gen = t->kept->tried = next_gen(t);
     FOR_ALL(p) e.given[p] = e.gen;                // whatever is there, and whatever comes to light later
     to_page(b, &e);
     // The one that has least to lose comes first
