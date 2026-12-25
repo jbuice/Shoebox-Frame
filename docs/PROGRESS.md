@@ -1,9 +1,10 @@
 # Progress
 
-State of 2026-12-24, after fix round 3 (`FIX3_BRIEF.md`). What became of each finding of the third review: `FIX3_REPORT.md`. Details and evidence: `REPORT.md`.
+State of 2026-12-25, in the night (UTC), after fix round 4 (`FIX4_BRIEF.md`). What became of each finding of the fourth review: `FIX4_REPORT.md`. Details and evidence: `REPORT.md`. The rules that the software has to keep, and why it does: `DESIGN.md`.
 
-**Version 1.3.0 is finished, and all its tests have run on the real frame** (90:64:9B:xx:xx:xx, back since 19:44 UTC; `REPORT.md`, "What was tested on the real frame"). The owner's photos and settings were saved before that and put
-back afterwards. The whole run can be repeated with `bash tests/frame_back.sh`; it takes a good two hours.
+**Version 1.4.0 is finished.** Most of its tests have run on the real frame (the test unit), until its owner decided on the evening of 2026-12-24 that no test that wears it runs there any more; which ones did not run with the final version stands in `REPORT.md`, "What was tested on the real frame". The owner's photos and settings were
+saved before, and put back and compared afterwards. From now on the frame gets one short check for each version, `tests/frame_back.sh` (two minutes, or as long as it takes until the next change of the picture). Everything without a frame: `tests/all.sh docs/evidence/fix4`.
+What the tests have cost the frame is counted in `evidence/device-erases.md`, and that count goes on.
 
 ## Done
 1. **Version 1.0** (2026-12-22/23): firmware, page, installer, tests, guides. First review: NO-GO, 4 blockers.
@@ -31,12 +32,27 @@ back afterwards. The whole run can be repeated with `bash tests/frame_back.sh`; 
      run on the real frame, which had found no fault of the new program. What they found is fixed, with a test each, or stands under "Known limits" (section 6 of the report); after that everything ran again, on the computer and on the frame
    - every test on the real frame (`tests/frame_back.sh`): update from 1.2.0, faults, battery, rounds, erasing, a full frame, the clock, interrupted updates and installations, going back to the original software and forth
 
+6. **Fix round 4**, version 1.4.0 (fourth review: NO-GO, 2 blockers):
+   - the rules first (`DESIGN.md`), then every place where 1.3 could break them; what could not follow from the design was rebuilt, not patched
+   - a photo gets into the list only by an upload; an empty list needs positive evidence; everything else is "lost" or "cannot be read" (Q1, Q11)
+   - a round stays open until each of its photos has been shown or deleted; a page on the screen says so once (Q2); a new order begins the round anew, mixed or not (Q10)
+   - settings: three complete copies, two must agree; "unknown" is a state of its own up to the page (Q5, Q6, Q7)
+   - what proves that a program works: its own word while it is held, or the original byte for byte. Nothing in the loader's record (Q3)
+   - the command LOADER: the frame says itself that it holds still; in the loader its panel is held in reset (Q4)
+   - every waking period on battery ends, enforced by the chip's own watchdog, also in the chip's loader (Q8)
+   - two pages: the photo page for the family, and the installer page for everybody, with `INSTALL.md`; `RELEASE.md`, and a public copy without history
+   - an independent observer over whole simulated lives, random lives of board and pages, a walk from one state of the settings to the next with every kind of failure (not to its end); and four agents that had written nothing of it and only tried to break it. What they found is in `FIX4_REPORT.md`, section 7
+   - on the real frame: the update from 1.3.0 through the installer page with the owner's photos on it, faults, battery, rounds, erasing. Cut-off installations, the way back to the original software and forth, and the long limits: with earlier builds of the same day
+   - amendment 2 of the brief: the frame is a gift. The long run was stopped, the scripts for the real frame are a short check now, and a count of its erases was begun
+
 ## Waiting for J.T. (NEEDS_JT.md)
-A look at the frame: are the photos and settings back? Then: the real button, also with the cable unplugged; real photos on the screen; which side is up for upright photos; current measurements against the original
-software. (The page in Chrome on Windows: passed, 2026-12-23.)
+A look at the frame: are the photos and settings back? A decision before the project becomes public (its old history). Then: the frame without its cable, the real button, real photos on the screen, which side is up for upright photos, the installer page on Windows, current measurements against the
+original software.
 
 ## Next
-Fourth independent review. No other frame before it. After a GO: the page made prettier, and the new name, as a round of its own.
+Fifth independent review, with the installer page as the main point. No other frame before it. After a GO: the page made prettier, as a round of its own, and the first release (`RELEASE.md`).
+
+For the next version of the program: the one line for a crash right after waking up (`FIX4_REPORT.md`, section 11, item 6), with its long test; and after a saving that was cut off the copy that was written last should be written once more.
 
 ## Later, not started
 Optional home WiFi picture server (`DEVELOPER.md`, "Adding the home WiFi picture server later").

@@ -4,36 +4,59 @@ This page is for version 1.4.0 (fix round 4, 2026-12-24). Please write the answe
 **Items 1 and 2 matter most:** one decision before the project becomes public, and one test without the cable that nobody here can do.
 
 ## 0. The test frame
-**Thank you for the button press: the frame is back (2026-12-24, 19:34 UTC), and nothing more is needed now.** It is being tested with version 1.4.0. Please leave it plugged in, and do not press its button, until this line says that it is free. That will be around 01:00 UTC.
-Your seven photos, their order, your settings and the time zone are saved in `owner-photos-fix4`, compared byte for byte, and come back at the end. Item 1 can be answered at any time; everything else is for afterwards.
+It is yours again. **Version 1.4.0 runs on it** (build `9eb103cd1`), with your seven photos in your order, your settings, your time zone and the right time. All of that was compared with what I had saved before the tests, every byte, on 2026-12-25 at 00:02 UTC, after the last change of the picture that was watched (`device-owner-back.txt`).
 1. Please look at it: are your photos there, in your order, and your settings?
-2. If so, the copies of your photos on this computer are no longer needed. In the project folder:
+2. **No stress test runs on it any more**, as you asked (your note of 23:01 UTC is at the end of this page). I saw it six minutes late, and stopped the last one at 23:08. The scripts for the real frame contain only a short check now, and refuse everything else. What all tests since the first day have cost
+   its memory is counted in `docs/evidence/device-erases.md`: the most used place of it has used up about 1.5 % of what such a chip usually bears. From now on each version costs less than a hundredth of one percent: 145 erasures, on about 110 of its 4,096 places, and none of them more than four times.
+3. If all is there, the copies of your photos on this computer are no longer needed. In the project folder:
    `~/.local/share/espenv/bin/python tests/owner.py forget owner-photos-fix4` (it deletes the folder only if the frame has everything that is in it), then `rm -r owner-photos-first owner-photos-raw` (from the round before; the second one is
    a copy of the whole memory of the frame of 2026-12-23, with your photos in it).
-3. **Please do not install on other frames yet**, not before the next review has said yes.
+4. **Please do not install on other frames yet**, not before the next review has said yes.
 
 ## 1. Before the project becomes public: a decision
-The files of today are clean: no photo of your room, no address of your frame, no name of a computer or folder (`tools/privacy_check.py` looks for that). **But git keeps every old version, and in the old versions all of that is still there**: `docs/jt_photo_bars.jpg` and
-`docs/jt_photo_welcome.jpg`, which show your room, and the address of the test frame in about a hundred files. Both are also in what was pushed to GitHub (remote `github`, up to commit `b05fcf3`). I have not looked whether other people can see it there, and I have
-pushed nothing.
+What belongs into a public copy is clean today: no photo of your room, no address of your frame, no name of a computer or folder (`tools/privacy_check.py` looks for that). Six documents of yours still have the address of the test frame in full, and stay out of such a copy: `BRIEF.md`, the four `FIX*_BRIEF.md`, and this page.
+**And git keeps every old version, and in the old versions all of that is still there**: `docs/jt_photo_bars.jpg` and `docs/jt_photo_welcome.jpg`, which show your room, and the address of the test frame in about a hundred files. Both are also in what was pushed to GitHub (remote `github`). The last push was on 2026-12-24 at 19:02 UTC,
+up to commit `863ecca`. It came neither from me nor from one of my helpers; I have pushed nothing. I have not looked whether other people can see it there.
 
-`docs/RELEASE.md`, section 1, has the two ways with all commands. In short:
-- **A, recommended:** a new, empty repository on GitHub gets a clean copy without the history. The old one stays private, or you delete it. It must never be made public, not even after new commits.
-- **B:** the old one becomes public as it is, with everything in it, for good.
+| | A. A clean copy in a new repository (recommended) | B. The old repository as it is |
+|---|---|---|
+| Others see | the files of today without the notes between us, as one commit; later one commit for each release | every version of every file since the first day, with all of the above, for good |
+| The old repository | stays private with its history (some tests need it), or you delete it on GitHub | is the public one |
+
+**A.** In the project folder:
+```
+tools/public_copy.sh ~/shoebox            # a new folder with one commit. It stops if the privacy check finds anything, or if a file is new and nobody has decided about it
+git -C ~/shoebox show --stat | less       # which files; and please open every picture in docs/ once: no program can see what a picture shows
+```
+On github.com: New repository → a name → Public → without README, .gitignore and licence → Create. Then, with your account and that name:
+```
+git -C ~/shoebox remote add origin git@github.com:ACCOUNT/NAME.git
+git -C ~/shoebox push -u origin main
+```
+(Please keep the `git -C ~/shoebox`: without it the same command, typed in the project folder, would publish the whole history.) Or do it together with the first release: `RELEASE.md`, section 3.
+
+The commit is by "Shoebox <shoebox@localhost>", which is nobody. If it shall have your name: `GIT_AUTHOR_NAME="..." GIT_AUTHOR_EMAIL="..." tools/public_copy.sh ~/shoebox` (GitHub gives you an address for this that says nothing: Settings → Emails).
+**Do not make the old repository public instead, not even after new commits:** GitHub shows old commits to everybody who has their number, also after a forced push. If it was public at some time, delete it (Settings → General → Danger Zone).
+
+**B.** `git push github master:main`, then on github.com: the repository → Settings → General → Danger Zone → Change visibility → Public.
+
+Your name stands in the file `LICENSE`, as the one who has the copyright; that is usual, and has been so since the first version. If you would rather have another name there, say which one.
 
 Please tell me A or B, or do it yourself. Until then: is the old repository on GitHub private? (On github.com it says so next to its name.)
 
 ## 2. The frame without its cable (2 minutes of work, then an hour and a quarter of waiting)
-Every test here runs with the cable in, because the tests need it. A test program can pretend that there is no computer, and with that the frame is asleep again right after each picture change. What nobody has seen yet with 1.4.0 is the same with the cable really out. The frame
+This is the last part of the short check, "one sleep and one waking up": the program does not sleep while a computer is connected, so only you can do it. Every test here runs with the cable in, because the tests need it. A test program can pretend that there is no computer, and with that the frame is asleep again right after each picture change. What nobody has seen yet with 1.4.0 is the same with the cable really out. The frame
 writes down how long it was awake, so you only have to press:
-1. On the photo page, choose "every hour".
+1. On the photo page, look whether "every hour" is still chosen.
 2. Pull out the cable. Wait half a minute. Press the button once, short: the picture changes, that takes about 20 seconds.
 3. Wait two minutes, press once more.
-4. Leave it without the cable for an hour and a quarter. The picture should change once by itself.
-5. Plug it in, press the button once, and on this computer, in the project folder: `~/.local/share/espenv/bin/python tools/picpak.py info`. Or just tell me, and I read it.
-
-At `"sleep"`, `"log"` stand the last six times it was awake, the newest first. Good are lines like `["button", 30, 19500, 17900, 1]` and `["timer", 30, 19500, 17900, 1]`: the third number is the time awake in thousandths of a second. **If the third number is above 25000 in a line
-that begins with "button" or "timer" and was without the cable, please tell me.** (The line from step 5 itself is longer, that is the computer.)
+4. Leave it without the cable for an hour and a quarter. The picture should change once or twice by itself.
+5. Plug it in, press the button once, and on this computer, in the project folder (or just tell me, and I read it):
+```
+~/.local/share/espenv/bin/python tools/picpak.py info | python3 -c "import json, sys; [print(*x) for x in json.load(sys.stdin)['sleep']['log']]"
+```
+That prints the last six times it was awake, one line for each, the newest first, for example `timer 33 18700 17900 1` and `button 33 19500 17900 1`. The second number is the time awake in thousandths of a second: 19500 are 19.5 seconds. The first three or four lines are the ones without the cable: one or two with `timer`, then two
+with `button`. **If the second number is above 25000 in one of these, please tell me.** (The line after them may be much longer: that was step 1, with the computer. What the frame does since step 5 is not in the list yet.)
 
 If you can leave the cable out for a week with "once a day": does the picture change at the right time, and how many minutes is it off?
 
@@ -47,19 +70,19 @@ Cable out. Does each of these happen?
 - press once, plug the cable into the PC *while the screen flickers*, and press again: Windows notices the frame within a second or two, and the photo that is being drawn stays
 
 ## 4. Is the picture right?
-Your two photos of 2026-12-23 settled the main points: right way up, not mirrored, colours in the right places. Still open:
+Your two photos of 2026-12-22 settled the main points: right way up, not mirrored, colours in the right places. Still open:
 - Send one or two real photos and compare them with the preview: brightness and colours about the same?
 - In the preview, the cream edge shows what the case covers. Does the same part of the photo disappear on the frame?
 - **Upright photos:** send `web/test/fixtures/turned.jpg`. The page assumes that an upright frame stands with its **right** side on top. Is that so when you stand it up the natural way? If not: change it in the page under Settings, and tell me, so that it becomes the default.
 
-## 5. The way in when a frame says nothing at all
-The installer page has a last way to a frame that does not start any more: *cable out, hold the button, plug the cable in while you hold it.* Other owners of this kind of frame have written that it then waits in the start program of the chip. I could not try that, it needs a hand. If you
-try it: the picture stays as it is, and the button does nothing. Then open `web/install.html`, connect, and choose "Stop here": the frame starts again. Did the page find it without a restart of the frame? If it does not work that way, the page still has its other ways, but
-`docs/INSTALL.md` should not promise this one.
+## 5. The way in with the button held down
+This is the first thing that the installer page and `docs/INSTALL.md` ask a new owner to do: *cable out, hold the button, plug the cable in while you hold it, count to three, let go.* Other owners of this kind of frame have written that it then waits in the start program of the chip. I could not try that, it needs a hand. If you try it: the
+picture stays as it is, and the button does nothing. Then open `web/install.html`, click "Put Shoebox on my frame", let the page find it, and choose "Stop here…": the frame starts again. Did the page find it at once? If this way does not work, the page has two others and goes on with them; but then it should not begin with this one, so please tell me.
+**Do not leave the frame like that:** if no page has found it, it stays awake, with a dead button, until its battery is empty. As soon as a page has spoken to it, it starts again by itself after twelve minutes at the latest.
 
 ## 6. The installer page on Windows (after the next review has said yes)
 On a Windows computer, in Chrome and once in Edge, with both files from a download folder:
-1. The test frame: update it with the same version once more ("for someone else").
+1. The test frame: only look. The page finds the newest version on it and has nothing to do.
 2. One frame that still has its original software: save the copy, install, send photos, and once go all the way back to the original and install again. **After that, and not before,** the other four.
 3. Was there any sentence that you had to read twice? Those are the ones that a stranger gets stuck on.
 
@@ -76,8 +99,13 @@ This decides whether "battery life at least as good as the original" is true. Un
 - The file **`web/picpak.html`** (the photo page) and `docs/USER_GUIDE.md`, or a print of it. The photo page cannot install anything on a new frame and cannot bring the original back: you do that, with `web/install.html`.
 - **Not** the project folder: `backups/` and the `owner-photos` folders contain what was on your frame. None of them has ever been in the repository.
 
+## 9. For the next version: may one long test run?
+If the program crashes in the first twentieth of a second after it has woken up, the button may only make the light flash for up to two and a half hours. No such crash is known; a simulation that provokes crashes has found it. One line cures it.
+That line is **not** in 1.4.0, because it could not be tested: on 2026-12-24 at 21:16 UTC the permission system of this computer refused the command that would have started its long test (eight processes in the background, on this computer only, nothing on the frame). It gave no reason, nobody could be asked, and I have not
+run it in another way. **May the next round run such a test, and with how many processes at a time?**
+
 ## Done
-- **Button press on the test frame** (asked 2026-12-23): the frame was back at 03:54 UTC. No button press was needed in fix rounds 2, 3 and 4.
+- **Button press on the test frame** (asked 2026-12-23): the frame was back at 03:54 UTC. None was needed in rounds 2 and 3. One was needed in round 4 (asked 2026-12-24, 19:18 UTC; pressed at 19:34): between two test runs a script of mine had let the frame start its original software, which switches USB off after some seconds. Nothing was lost.
 - **The photo page on Windows** (2026-12-23, version 1.2.0): "The page worked well." See your note below. Making it prettier comes in a round of its own.
 
 ## OWNER NOTE (relayed by Avery, 2026-12-23T13:16 UTC)
