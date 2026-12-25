@@ -58,9 +58,11 @@ export class Wire extends SimPort {
   async _hit(when, n) {
     for (const h of this.hits.filter(h => h.at === n && h.when === when && !h.done)) {
       Object.assign(h, { done: true, t: this.clock.t, step: this.log[n] }); this.struck?.(h);
-      if (h.what === 'sleep') { await this.clock.nap(h.ms); h.until = this.clock.t; } else if (h.what === 'cable') { this.out = true; this.unplug(); } else { this.closed = true; this.clock.forget(); await super.close(); this.end(); await new Promise(() => {}); }
+      if (h.what === 'sleep') { this.alone(); await this.clock.nap(h.ms); h.until = this.clock.t; } else if (h.what === 'cable') { this.out = true; this.unplug(); } else { this.closed = true; this.clock.forget(); await super.close(); this.end(); await new Promise(() => {}); }
     }
   }
+  /** A computer that sleeps has gone, for the frame: from 1.4 on one that is held lets go by itself after 3 s of that (HOST_LOST_MS in fw/main/power_core.h, and the main loop), and what was put off begins. */
+  alone() { const { app } = this.frame ?? {}, { clock } = this; clock.at(3000, () => { if (app?.held > clock.t && clock.asleep) app.held = clock.t; }); }
   /** One step: something that the computer does with the port, and what the chip makes of it. */
   async _do(what, ms, effect) {
     if (this.closed) await new Promise(() => {}); const n = this.log.push(what) - 1; await this._hit('before', n); if (ms) await new Promise(r => this.clock.at(ms, r)); const out = await effect(n); await this._hit('after', n); return out;

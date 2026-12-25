@@ -35,7 +35,7 @@ test('one frame through its whole life: saved, installed, the same version again
 const cases = {}; for (const fw of ['1.4.0', '1.3.0', '1.2.0']) Object.assign(cases, {
   [`${fw}: what it says is what the tests of the installer take for it`]: async () => {
     const x = ours(fw), e = await held(x.port), s = says(x.f.flash); for (const k of ['mac', 'slot', 'build', 'version', 'release', 'confirmed', 'safe', 'records', 'photos', 'erasing', 'settings', 'settings_gen', 'store', 'lost', ...fw > '1.4' ? ['other'] : []]) assert.deepEqual(e[k], s[k], k);
-    assert.equal(x.lines, 0); assert.ok(e.until > Date.now() + (fw > '1.4' ? 20000 : 1000)); if (fw > '1.4') assert.ok(e.info.held > 20);
+    assert.equal(x.lines, 0); assert.ok(e.until > Date.now() + (fw > '1.4' ? 5000 : 1000)); if (fw > '1.4') assert.ok(e.info.held > 20 && e.until < Date.now() + 8000, 'it is held for longer, but not without its computer');
   },
   [`${fw}: it draws, and draws, and is not touched`]: async () => { const x = ours(fw), seen = []; x.f.app.holds = true; x.f.app.draw(7); const e = await no(() => held(x.port, { ms: 4000, busy: i => seen.push(i.busy) }), 'busy'); assert.ok(e.what && seen.length >= 2 && seen.every(Boolean)); assert.equal(x.lines, 0); assert.ok(x.f.app.info.busy); },
   [`${fw}: a drawing comes to its end first`]: async () => { const x = ours(fw); x.f.app.holds = true; x.f.app.draw(7); setTimeout(() => x.f.app.finish(), 1200); const from = Date.now(), e = await held(x.port); assert.ok(Date.now() - from > 1100 && !e.info.busy && !e.info.pending); assert.equal(x.lines, 0); },

@@ -24,7 +24,8 @@ export async function hold(client, { seconds = 30, ms = 100000, busy = () => {} 
   while ((await client.info()).update === 'trial') await wait(trial);
   if (client.version >= HOLDS) for (;;) {
     try { await client.loader(seconds); } catch (e) { if (!(e instanceof FrameRefused && e.status === S.STATE)) throw e; await wait(drawing); continue; }
-    try { const asked = Date.now(), since = clock(), i = await client.info(); if (i.held && !i.busy) return evidence(i, client, (i.held - 2) * 1000, asked, since); } catch (e) { await release(client); throw e; }
+    // It lets go by itself as soon as its computer has been gone for 3 s (HOST_LOST_MS in fw/main/power_core.h), and one that sleeps has gone. So what it says is only good for 2.5 s, however long it wants to hold still: 7.5, of which 5 have to be left at the reset
+    try { const asked = Date.now(), since = clock(), i = await client.info(); if (i.held && !i.busy) return evidence(i, client, Math.min(i.held - 2, 7.5) * 1000, asked, since); } catch (e) { await release(client); throw e; }
     await wait(drawing);
   }
   if (!client.first.safe_mode) await client.drop();      // an upload whose end never came
