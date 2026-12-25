@@ -404,7 +404,10 @@ static void end_of(const start_t *s)
         if (O->wish[i].what & FINGER && O->wish[i].from < e && O->wish[i].to + 2 * SEC > s->at) { pressed = true; if (O->wish[i].to > last) last = O->wish[i].to < e ? O->wish[i].to : e; }
     for (int i = 0; i < W->cables; i++) cable |= W->cable[i].kind != CHARGER && W->cable[i].from < e && W->cable[i].to > s->at;
     // 88: the panel's watch, and 12 s to write down how it ended. 115: two tries with a panel that stays busy, 45.6 s each, and 20 s of erasing. 125: the same after some seconds of waiting for a computer
-    const double limit = was_dark(s->at, e, STUCK) ? 725 : pressed ? fmin(600, (last - from) / 1e6 + 240) + 88 : cable ? 125 : was_dark(before_(s->at, SEC), e, -1) ? 115 : 45;
+    // 45: a drawing, and 20 s of erasing. 64: two of them, if nothing goes wrong and nobody is there. A picture has to be made good, because its photo was deleted or its drawing had failed, and the time of the planned change
+    // comes while that is drawn (life 31223): then both come, for nothing but the settings moves the plan. There is no reason for a third one
+    const bool calm = !was_dark(before_(s->at, SEC), e, -1); RULE(pressed || cable || !calm || s->draws < 3, "nothing goes wrong, nobody is there, and it has drawn %d times", s->draws);
+    const double limit = was_dark(s->at, e, STUCK) ? 725 : pressed ? fmin(600, (last - from) / 1e6 + 240) + 88 : cable ? 125 : !calm ? 115 : s->draws > 1 ? 64 : 45;
     RULE(alone < limit, "awake on battery for %.1f s, from %.1f s on (at most %.0f s for this one)", alone, s->at / 1e6, limit); if (alone > J.longest) J.longest = alone;
     a_day(s, e);
 }

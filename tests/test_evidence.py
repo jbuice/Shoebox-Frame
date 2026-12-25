@@ -131,7 +131,7 @@ finally: shutil.rmtree(D)
 NOBODY = {"tests/all.sh": "", "tests/erases.py": "counts for docs/evidence/device-erases.md", "web/test/make_fixtures.py": "has made web/test/fixtures", "web/test/browser/shots.mjs": "makes pictures for the documents", "web/test/browser/install/shots.mjs": "the same",
           "tests/measure/loader_watchdog.mjs": "ran once, on the real frame: docs/evidence/measured", "tests/measure/panel_in_loader.mjs": "the same", "tests/measure/sleep_watchdog.py": "the same", "tests/measure/sleep_watchdog/main/probe.c": "the same"}
 # What stands in these is not run by them, or only single parts of it, to see whether they notice a mistake or an old version
-NOT_ALL = ("tests/frame_back.sh", "tests/test_evidence.py", "tests/test_elsewhere.sh", "tests/test_docs.py", "tests/test_release.py", "tests/on_old_code.sh", "tests/reviewer_probes4.sh", "tests/reviewer_probes5.sh", "fw/test/mutants.sh", "fw/test/board/broken.sh")
+NOT_ALL = ("tests/frame_back.sh", "tests/test_evidence.py", "tests/test_elsewhere.sh", "tests/test_docs.py", "tests/test_release.py", "tests/on_old_code.sh", "tests/reviewer_probes4.sh", "tests/reviewer_probes5.sh", "fw/test/mutants.sh", "fw/test/settings_mutants.sh", "fw/test/board/broken.sh")
 files = {os.path.join(d, f) for top in ("fw/test", "tests", "web/test") for d, _, fs in os.walk(top) for f in fs if re.search(r"\.(c|sh|py|mjs)$", f) and not re.search("stubs|node_modules|tests/old", d)}
 near = lambda f: [os.path.normpath(os.path.join(os.path.dirname(f), up)) for up in (".", "..", "../..")] + ["."]
 def code(f):

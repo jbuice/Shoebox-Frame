@@ -68,7 +68,7 @@ At every press the light flashes once, very briefly. That only means that the fr
 If it flashes **five times** at once instead, something went wrong several times in a row, and the frame was resting because of that. With this press it tries to start as always. Give it a minute, then see [below](#when-something-does-not-work).
 
 **Plugged into a computer**, the first press only wakes the frame and connects it; the photo stays. Every further press works as in the
-table. If something presses on the button all the time (in a bag, for example), the frame ignores it after 10 seconds and sleeps on.
+table. If something presses on the button all the time (in a bag, for example), the frame ignores it after 10 seconds and sleeps on. As long as that lasts its picture does not change, not by itself either.
 
 **No repeats:** the frame shows every photo once before it shows any photo again, whether you press the button or let it change by itself. With
 "Mix the photos (random order)" each round has a new order. New photos are shown in the running round. If you change the order yourself, a new round begins with the first photo of
