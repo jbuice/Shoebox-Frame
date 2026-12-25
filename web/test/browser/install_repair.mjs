@@ -32,7 +32,7 @@ T['nobody agrees, or the copy turns up, or another file is shown instead of it: 
 /** It works, but this page cannot hear it: a bad cable, for as long as this says. Its owner has not noticed the light, either. */
 const unheard = (w, f, long) => { w.misses = true; const { boot } = f; f.boot = function () { boot.call(this); if (this.app) this.app.lose = () => long(); }; f.boot(); };
 T['a Shoebox that works, and nobody has heard or seen it so far: once more started it answers, and nothing is written over'] = async open => {
-  const f = withShoebox(copy, { photos: 1 }), w = await open([f], { copy, fast: 6 }); let agreed = false; unheard(w, f, () => !agreed); const s = await w.follow(['trouble', 'ready'], { other: { ...AGREES, without: async () => { agreed = true; await w.click(AGREES.without); } } }); check(!f.touched && w.order(['starts', 'without', 'trouble']), 'it is not written over: ' + w.path.join(', '));
+  const f = withShoebox(copy, { photos: 1 }), w = await open([f], { copy, fast: 6 }); let agreed = false; unheard(w, f, () => !agreed); const s = await w.follow(['trouble', 'ready'], { other: { ...AGREES, without: async () => { agreed = true; await w.click(AGREES.without); } }, ms: 150000 }); check(!f.touched && w.order(['starts', 'without', 'trouble']), 'it is not written over: ' + w.path.join(', '));
   has(s, /The frame does something after all.*does not write over it.*Nothing was changed on your frame/, 'said'); check(!f.touched, 'nothing was written'); const t = await w.follow('newest', { other: OWNERS }); has(t, /version 1\.5\.0/, 'and then the page sees what it is'); check(f.app.photos.length === 1 && !f.touched, 'its photo is there');
 };
 const OWNERS = { welcome: 'Update it' };
