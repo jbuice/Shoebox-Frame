@@ -97,7 +97,9 @@ async function only() { for (;;) { const p = await ports(); if (p.length < 2) re
 const WAITS = 'Perhaps the frame is still waiting for this page, and then its button does nothing.', LETS = 'As soon as this page has found it, click “Stop here, and let the frame start again”.';
 /** Say how to connect the frame. -> its port, from the browser's own list or because the page knows it and it has just appeared; null: none was chosen */
 async function reach(way) {
-  const port = await ask(way, way === 'again' ? { ...task.again, stop: task.told === false ? `Do you want to stop here? ${WAITS} So plug it in all the same. ${LETS}` : '' } : {}, { port: true }); if (port !== 'find') return port; show('pick');
+  // One that still waits is there as soon as the cable is in, and its button does nothing. So the button only helps if it is not there although the cable is
+  const more = task.told !== false ? { slow: 'Then press the round button on the frame once.' } : { slow: 'Look whether the cable sits firmly at both ends. If it does, the frame does not wait any more, but sleeps: press the round button on it once.', stop: `Do you want to stop here? ${WAITS} So plug it in all the same. ${LETS}` };
+  const port = await ask(way, way === 'again' ? { ...task.again, ...more } : {}, { port: true }); if (port !== 'find') return port; show('pick');
   try { return await serial.requestPort({ filters: USB_FILTER }); } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
 }
 /** Take the frame at this port in hand: it waits in its loader already, or Shoebox answers and lets itself be held, or a person has said that the picture on it stands still (still: a clock that runs since then).
