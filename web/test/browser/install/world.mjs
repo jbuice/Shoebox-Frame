@@ -114,6 +114,8 @@ export class World extends Person {
   hand = 0; get frame() { return this.frames[this.hand]; }
   /** The screens of the page in their order, all of them; and how many pictures it has interrupted since it began to look for this frame. */
   screens = []; cut = 0;
+  /** What a screen should have said, and did not. That fails at the end of the story, not in the middle of it: an older page says less, and has to get as far as the trouble that a story is about. */
+  unsaid = [];
   shows(id) { this.screens.push(id); if (!LOOKS.includes(id)) this.cut = 0; }
   /** The one exception from the rule that no picture is interrupted (docs/DESIGN.md, F-D): the original software, after a press on the screen "once", so long after its port has appeared, and so often until the page stops. A reset takes a moment on its
    *  way to a simulated frame, and longer on a busy computer. -> what was wrong this time, or '' */
@@ -165,9 +167,9 @@ export class World extends Person {
     // helps. That waiting helps is not promised to anybody
     const lost = /cannot reach your frame any more/.test(s.text), waits = f.loader && !(f.dog.seconds && f.dog.seconds < 6); if (lost && f.loader && !f.dog.seconds && !this.loose) no('nothing lets it start');
     // On the way on which a picture is interrupted that has to be said, before anybody presses the button; and nowhere that it does no harm
-    if (s.id === 'once' && !/begins to change its picture.*this page stops that, in the middle of the picture.*half changed, until the next one is drawn/.test(s.text)) no('it does not say what happens'); if (/(no|any) harm|harmless/.test(s.text.replace('Nobody has measured whether that does the screen any harm', ''))) no('nobody has measured that');
+    if (s.id === 'once' && !/begins to change its picture.*this page stops that, in the middle of the picture.*half changed, until the next one is drawn/.test(s.text)) this.unsaid.push('once: it does not say what happens'); if (/(no|any) harm|harmless/.test(s.text.replace('Nobody has measured whether that does the screen any harm', ''))) no('nobody has measured that');
     // Its button was held down, and the cable carries no data: this page cannot see it, and nothing but a page lets it start. Whoever gives up here has to know that
-    if (s.id === 'none' && f.loader && !f.dog.seconds && !/may be waiting for this page now, and as long as it does that its button does nothing/.test(s.text)) no('the frame waits for good, and that is not said');
+    if (s.id === 'none' && f.loader && !f.dog.seconds && !/may be waiting for this page now, and as long as it does that its button does nothing/.test(s.text)) this.unsaid.push('none: the frame waits for good, and that is not said');
     if (/quarter of an hour|(starts?|stops? waiting) by itself in|does not end by itself/.test(s.text)) no('it promises that waiting helps, or that it does not');
     // Told to start, one whose button was held when it was plugged in does so a moment later, by its watchdog
     if (waits && f.cable && !f.pulled && !s.leash && !lost && !['welcome', 'nothing', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
@@ -190,7 +192,7 @@ export class World extends Person {
   kept(copy, f = this.frame) {
     const o = SLOTS.find(o => copy.subarray(o + 80, o + 86).toString() === 'PicPak' && copy[o] === 0xE9), part = copy.subarray(o, o + SLOT_SIZE); return SLOTS.some(o => f.flash.b.subarray(o, o + SLOT_SIZE).equals(part)) || this.saved(copy);
   }
-  fine() { check(!this.spoiled.length, 'the page has not deleted, emptied or replaced a file ' + this.spoiled.join()); check(this.requests.every(u => u.startsWith('file://')), 'no network requests'); check(!this.errors.length, 'no script errors ' + this.errors.join()); for (const f of this.frames) check(!f.harm.length, 'the panel was left in peace ' + f.harm.join()); }
+  fine() { check(!this.unsaid.length, 'every screen has said what it has to say ' + this.unsaid.join('; ')); check(!this.spoiled.length, 'the page has not deleted, emptied or replaced a file ' + this.spoiled.join()); check(this.requests.every(u => u.startsWith('file://')), 'no network requests'); check(!this.errors.length, 'no script errors ' + this.errors.join()); for (const f of this.frames) check(!f.harm.length, 'the panel was left in peace ' + f.harm.join()); }
 }
 
 /** Somebody who presses the button only when the cable is in already, so many times: then the frame wakes up in the usual way, and runs its own program. After that they do it right. */
