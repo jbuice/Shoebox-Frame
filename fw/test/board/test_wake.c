@@ -226,6 +226,18 @@ static void visitor(int part)
     SAID("  a computer %-46s again_s says when it will be tried, first %ld s, then %ld s; when it has gone %s, and the next try comes %.0f s later\n", p.what, v[0], v[4], n ? "it is tried at once" : "it rests", (double)(back - end) / 1e6);
 }
 
+// ---- nothing can wake it, and it cannot count ----
+// For a day neither the timer nor the button can be set, the last watchdog, which is the alarm clock then, takes the memory with it each time, and one start in two, three or six crashes in its first moments. So nobody
+// knows how often it has been tried whether a restart or light sleep helps. That is no reason to try it again each minute
+static void each_minute(int part)
+{
+    static const int ONE_IN[] = { 2, 3, 6 }; asleep_for_days(5, "interval=7200"); W->most = 20000; const uint64_t t = W->now + SEC, end = t + DAY; W->limit_takes = 1; W->arm_from = W->pin_from = t; W->arm_to = W->pin_to = end; press(t, 200000);
+    W->early = ONE_IN[part]; W->early_rnd = 4711; run(end); sound(); W->early = 0; const sum_t s = sum(t, end); double loader = 0; for (int i = 0; i < W->starts; i++) if (W->start[i].at >= t && W->start[i].awake > 8 * SEC && W->start[i].awake < 10 * SEC) loader += W->start[i].awake / 1e6;       // (one of these crashes in eight is a loader that hangs)
+    run(end + 2 * DAY); sound(); const int after = pictures(end + DAY, end + 2 * DAY);
+    SAID("  nothing can wake it for a day, the watchdog takes the memory with it, and one start in %d crashes at once: %4d starts, %3d crashes; active for %3.0f s, and %4.0f s in a loader that hangs, in light sleep for %3.0f s; %d pictures on the second day after it\n", ONE_IN[part], s.starts, s.crashes, s.awake - s.light - loader, loader, s.light, after);
+    EXPECT(s.light < 62, "in light sleep for %.0f s on this day", s.light); EXPECT(s.awake - s.light - loader < 300 && s.longest < 62, "awake for %.0f s, %.0f s at a time", s.awake - s.light - loader, s.longest); EXPECT(after >= 11, "%d pictures on the second day after it", after);
+}
+
 // ---- a computer comes when the allowance is used up, and nobody presses the button ----
 // Three hangs, one press after the other, and during the last one somebody connects the frame to see what is wrong with it. The last watchdog ends that one as well, and the start after it is by nobody's finger.
 // The computer gets its seconds all the same, and then nothing is counted any more
@@ -239,5 +251,5 @@ static void plugged_in(int part)
 }
 
 static const story_t STORY[] = { FAILS(one_failure, HOWS, "a press does not bring a picture"), FAILS(one_failure_due, HOWS, "the picture that was due does not come"), FAILS(allowance, 7, "s of the allowance"), FAILS(review, 2, "one minute later brings no picture"), TOLD(hang, 6),
-    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame") };
+    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(each_minute, 3, "in light sleep for") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof *STORY)); }

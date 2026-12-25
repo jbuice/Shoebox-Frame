@@ -52,6 +52,7 @@ typedef struct {
     uint64_t asleep_us;        // the same by sleep_now_us()
     uint64_t slept_us;         // all the time asleep so far
     bool in_order, proof;      // that sleep was entered in order; one like that is over, and guard.c has not taken that down yet
+    bool lost;                 // nobody knows how often they have failed: what was here before is gone, and not because somebody has put the battery in. Until both can be switched on
 } kept_t;
 static RTC_NOINIT_ATTR uint64_t KK[KEPT_TWICE(kept_t)];
 static kept_t K;
@@ -156,7 +157,7 @@ static int64_t settle(void)          // -> by how much the clock has been put ri
     const uint64_t now = esp_rtc_get_time_us();
     const uint32_t cal = esp_clk_slowclk_cal_get();           // measured by the start-up code, some milliseconds after the start
     s_remembers = r != ESP_RST_POWERON && kept_get(KK, SLEEP_MAGIC, guard_ran_last(), &K, sizeof K);
-    if (!s_remembers) memset(&K, 0, sizeof K);
+    if (!s_remembers) { memset(&K, 0, sizeof K); K.lost = r != ESP_RST_POWERON; }
     const bool slept = K.asleep_ticks, woke = slept && s_woke.check == WOKE_CHECK && s_woke.ticks > K.asleep_ticks;
     // The clock of the chip begins anew when a watchdog like this one has come, and with failures of the supply. Half of the time is far enough from both cases: it can also be some thousandths behind,
     // if a reset has hit ESP-IDF while it was writing its own memory about that (esp_clk.c, esp_rtc_get_time_us)
@@ -290,8 +291,8 @@ static void __attribute__((noreturn)) deep(bool in_order)
 // to be done the frame comes back here. Light sleep has a way of its own to wake up by the button, so before the first of these sleeps that gets three tries, within the same minute.
 static void __attribute__((noreturn)) last_resort(bool stuck)
 {
-    // A start that the watchdog has made is never the first one, whatever the count says: if its memory were gone each time, the frame would be in light sleep for all of these minutes
-    bool first = (K.fails[0] == 2 || K.fails[1] == 2) && esp_reset_reason() != ESP_RST_WDT;
+    // A start that the watchdog has made is never the first one, whatever the count says. Nor is it if nobody knows the count: if this memory were gone each time, the frame would be in light sleep for all of these minutes
+    bool first = !K.lost && (K.fails[0] == 2 || K.fails[1] == 2) && esp_reset_reason() != ESP_RST_WDT;
     K.alarm = stuck ? ALARM_STUCK : ALARM;
     sleep_watch(bench_alarm(ALARM_MS));          // writes K down as well
     for (int i = 0; first && !stuck && i < 3; i++) {
@@ -342,11 +343,12 @@ void sleep_enter(uint64_t due_us, button_wakes_t by, bool in_order)
     if ((s_await_release || !button || epd_waits()) && (!wake_us || wake_us > now + LOOK_US)) wake_us = now + LOOK_US;
     bool needed = !s_rest && wake_us, timer = !needed || arm_timer(now, wake_us);
     s_info.wake_ok = button && timer;
+    if (button && timer) K.lost = false;
     keep();
     s_info.arm_fails = arm_fails();
-    // The first time in a row a restart may help. After that it sleeps with the one that works, however often: more restarts would only end in safe mode. (Not after a start that the watchdog has made:
-    // that was a restart, and if K were gone each time, there would be one more every minute)
-    if (((!button && K.fails[0] == 1) || (!timer && K.fails[1] == 1)) && esp_reset_reason() != ESP_RST_WDT) abort();
+    // The first time in a row a restart may help. After that it sleeps with the one that works, however often: more restarts would only end in safe mode. (Not after a start that the watchdog has made, that was a
+    // restart; and not if nobody knows whether it is the first time: if K were gone each time, there would be one more every minute)
+    if (((!button && K.fails[0] == 1) || (!timer && K.fails[1] == 1)) && !K.lost && esp_reset_reason() != ESP_RST_WDT) abort();
     if (!button && !timer) last_resort(by == ON_RELEASE);
     deep(in_order);                              // also if only one of the two works: the program has come to its end, and K.fails counts the rest
 }
