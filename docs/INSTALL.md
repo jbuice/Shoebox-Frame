@@ -323,6 +323,6 @@ reason, and this page cannot help.
 ## Privacy
 
 The page works on your computer only. A rule inside the file forbids your browser to load anything for it or to send anything. Nothing leaves your computer: not your pictures, not the copy, and nobody counts who uses the page.
-One thing stays in your browser: which copy it was, and how many files for it the page has named, so that the next one gets a name of its own.
+One thing stays in your browser: which copy it was, and how many files for it the page has named, so that the next one gets a name of its own. That goes away when you delete the data of websites (cookies) in the settings of your browser, for the longest time that it offers there.
 
 Shoebox is not made by PICPAK, and has nothing to do with that company. It is free, and comes without any warranty. The licences are at the bottom of the page.

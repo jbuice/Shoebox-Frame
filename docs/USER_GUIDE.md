@@ -32,6 +32,10 @@ stored a second time.
 
 **6. Unplug the cable.** Done. The photo stays on the screen even without power.
 
+**What the page keeps in your browser:** no photos. It only notes which frames you have connected here: their number and name, which side of them is up, and whether an update of them was cut off. If a photo was
+sent and the frame could not say any more that it has arrived, the page also notes a few numbers for it, so that it is not stored twice. That note goes away as soon as the frame has said what became of the photo; the page
+asks for that when you send photos to this frame the next time. All of it goes away when you delete the data of websites (cookies) in the settings of your browser, for the longest time that it offers there.
+
 ### Change the crop or the colours
 Click a photo in the list.
 
