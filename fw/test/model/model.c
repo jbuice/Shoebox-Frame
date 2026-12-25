@@ -165,8 +165,10 @@ static void begin(void)
     const ent_t e = { .gen = 1, .c = 1 };
     memset(F, 0, sizeof F); memset(T, 0, sizeof T); memset(erases, 0, sizeof erases); memset(in_row, 0, sizeof in_row); memset(seen_bad, 0, sizeof seen_bad); memset(tired, 0, sizeof tired);
     for (int p = 0; p < 3; p++) F[p][0] = (page_t){ GOOD, SEALED, e };
-    cut = -1; torn = -1; tried = 0;
+    cut = -1; torn = -1; tried = least = 0;
 }
+// The supply has failed: the memory that outlives sleep and crashes is gone as well
+static void forget(void) { memset(seen_bad, 0, sizeof seen_bad); memset(tired, 0, sizeof tired); least = 0; }
 static void show(const char *what)
 {
     if (!show_it) return;
@@ -253,6 +255,7 @@ static void life(uint64_t seed)
         trying = 0;
         if (setjmp(off)) {
             cut = -1;
+            if ((seed ^ (uint64_t)step) % 3 == 0) forget();           // (the others were crashes)
             if (trying) allowed[trying] = true;
             if (torn >= 0) { if (suspect >= 0 && suspect != torn && !several) break; suspect = torn; torn = -1; }        // a place that was torn is the one in trouble until it is right again
             show("the power is gone");
@@ -277,7 +280,7 @@ static void life(uint64_t seed)
 }
 
 // ---- one place dead for good ----
-typedef struct { page_t F[3][PG]; int seen[3], tired[3]; } kept_t;
+typedef struct { page_t F[3][PG]; int seen[3], tired[3]; uint32_t least; } kept_t;
 static uint16_t said, trying_now;
 static bool told_right(const judge_t *j) { if (j->known != 2) return true; if (j->w.c != said && j->w.c != trying_now) return false; said = j->w.c; trying_now = 0; return true; }
 static bool two_savings(int n)         // a start and n savings. false: cut off
@@ -303,17 +306,19 @@ static int dead(int B, int D, int cuts, int step)
     static long cases, refuses, nobody, for_ever, most; static volatile long a, b; static volatile bool over;
     begin(); sow(1); said = 1; trying_now = 0; tick = NULL;
     two_savings(B);
-    memcpy(k0.F, F, sizeof F); memcpy(k0.seen, seen_bad, sizeof seen_bad); memcpy(k0.tired, tired, sizeof tired); said0 = said;
+    memcpy(k0.F, F, sizeof F); memcpy(k0.seen, seen_bad, sizeof seen_bad); memcpy(k0.tired, tired, sizeof tired); k0.least = least; said0 = said;
     for (int t = 1; t < 36; t++) for (over = false, a = 0; !over; a += step) for (b = 0; ; b += step) {
-        memcpy(F, k0.F, sizeof F); memcpy(seen_bad, k0.seen, sizeof seen_bad); memcpy(tired, k0.tired, sizeof tired); memset(erases, 0, sizeof erases); memset(T, 0, sizeof T);
+        memcpy(F, k0.F, sizeof F); memcpy(seen_bad, k0.seen, sizeof seen_bad); memcpy(tired, k0.tired, sizeof tired); least = k0.least; memset(erases, 0, sizeof erases); memset(T, 0, sizeof T);
         said = said0; trying_now = 0; torn = -1;
         T[D] = (trouble_t){ true, (uint8_t)(t / 9), (uint8_t)(t / 3 % 3), (uint8_t)(t % 3) };
         sow((uint64_t)a * 1000003 + (uint64_t)b * 7919 + (uint64_t)t * 104729 + (uint64_t)(D * 31 + B));
         const uint32_t more = rnd(1u << 30);
         cut = a;
         if (two_savings(2)) { over = true; break; }              // there are not so many steps
+        if (more >> 28 & 1) forget();
         cut = b;
         const bool all = two_savings(2);
+        if (more >> 29 & 1) forget();
         for (int c = 2; c < cuts; c++) { cut = (long)((more >> c) % 41); two_savings(2); }
         cut = -1; cases++;
         int good = 0; long before = 0;                           // from now on this place is dead, and nothing else happens
