@@ -1,10 +1,34 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# The whole firmware in random lives of a frame, with every kind of trouble (fw/test/board/test_chance.c says which): tests/lives.sh [HOW MANY, 240 if nothing is said]
-# Always the same lives, so a failure can be looked at again: the program says how. fw/test/run.sh has the first 24 of them.
+# The whole firmware in random lives of a frame, with every kind of trouble (fw/test/board/test_chance.c says which): tests/lives.sh [HOW MANY, 240 if nothing is said | named]
+# Always the same lives, so a failure can be looked at again: the program says how. fw/test/run.sh has the first 24 of them. After them, or alone with "named": the lives that a review has named.
 cd "$(dirname "$0")/.." || exit 1
-. fw/test/limits.sh; N=${1:-240}; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+# How each of these has to end on this version. Every other end is a failure, a better one as well: then the table does not say any more what is so. In 1.4.0 all six of them failed, and that is what stands behind them.
+#   well       nothing that was promised is broken
+#   unknown    at the end nobody knows the settings any more, and the frame says so. Everything else is well
+# A number is the same life only as long as the frame answers the same. So what a life has shown is in a test of its own, too, which does not depend on chance: tests/old/round5_*.sh names it
+NAMED='
+600    well      the program crashes at every start for a while, and nobody presses the button: no picture came any more
+666    well      one place of the settings cannot be read for hours, then a bit of another one changes: nobody knew the settings
+1038   unknown   the same with trouble in all three places, partly at the same time
+1311   well      a saving was answered with "not saved", and it had taken place
+1334   well      one place takes nothing any more: no settings could be saved, days later
+20229  well      awake on battery for 9051 s in a day, most of them in light sleep
+'
+. fw/test/limits.sh; [[ ${1:-240} =~ ^([0-9]+|named)$ ]] || { echo "tests/lives.sh [HOW MANY | named]"; exit 1; }; N=${1:-240}; [ "$N" != named ] || N=0; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; rc=0
 STORY=test_chance.c bash fw/test/board/build.sh "$T/chance" || exit 1
 into() { "$T/chance" "$2" "$3" > "$T/$1" 2>&1; }
-for i in {10..21}; do job into "$i" $(((i - 10) * N / 12 + 1)) $(((i - 9) * N / 12)); done
-jobs_done; rc=$?; cat "$T"/[12][0-9]; [ $rc = 0 ] && echo "ALL $N LIVES ENDED WELL" || echo "NOT ALL OF THE $N LIVES ENDED WELL"; exit $rc
+if [ "$N" != 0 ]; then
+  for i in {10..21}; do job into "$i" $(((i - 10) * N / 12 + 1)) $(((i - 9) * N / 12)); done
+  jobs_done; rc=$?; cat "$T"/[12][0-9]; [ $rc = 0 ] && echo "ALL $N LIVES ENDED WELL" || echo "NOT ALL OF THE $N LIVES ENDED WELL"
+fi
+while read -r n _; do [ -z "$n" ] || job into "n$n" "$n" "$n"; done <<< "$NAMED"; jobs_done; bad=0
+while read -r n want what; do
+  [ -n "$n" ] || continue
+  if ! grep -qE '^CHANCE: |^chance: 0 failures in 1 lives' "$T/n$n"; then is="without a result"          # it has died, or does not say how it ended
+  elif grep -q '^chance: 0 failures' "$T/n$n"; then is=well
+  elif grep -a REASON "$T/n$n" | grep -avE 'REASON the program itself died: status 256,' | grep -avqE 'not all is well: .*"settings_ok":false'; then is=failed; else is=unknown; fi
+  [ $is = "$want" ] && echo "life $n: $is, as it has to be ($what)" || { echo "life $n: $is, and it has to be: $want ($what)"; grep -aE 'REASON|CHANCE' "$T/n$n" | cut -c1-300; bad=1; }
+done <<< "$NAMED"
+[ $bad = 0 ] && echo "THE LIVES THAT A REVIEW HAS NAMED ENDED AS THEY HAVE TO" || { echo "NOT ALL OF THE NAMED LIVES ENDED AS THEY HAVE TO"; rc=1; }
+exit $rc
