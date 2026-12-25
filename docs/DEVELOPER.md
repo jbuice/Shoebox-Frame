@@ -47,7 +47,7 @@ tests/all.sh [FOLDER [PATTERN]]           everything, or the parts whose name fi
 fw/test/run.sh [PART ...]                 parts: those of the firmware that need no hardware, with address and undefined-behaviour checks, and the whole firmware on the simulated board. store, settings, trouble: the three below. --list
 fw/test/run_store.sh                      the photo list, places, rounds. run_store.sh lives FROM TO: more random lives of these alone (test_invariants.c)
 fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 48 ways, and a test has to fail for each of them
-fw/test/settings_mutants.sh [WORD]        the same for the tests of the settings, in 26 ways: how an entry, an undecided cell and a reading that fails are told apart, and what the frame remembers
+fw/test/settings_mutants.sh [WORD]        the same for the tests of the settings, in 32 ways: how an entry, an undecided cell and a reading that fails are told apart, and what the frame remembers
 fw/test/settings.sh [all]                 settings, trial and confirmation: part by part, random lives, and the program beside the model of its rules. all: takes hours
 fw/test/trouble.sh [all]                  the settings with one of their three places in trouble, or two, or all: at each access, in every way, for a while or for good
 fw/test/model/run.sh [long]               the rules of the settings log alone (`DESIGN.md`, section 3), on a flash memory that is only a drawing of one: random lives, one place dead or hardly readable, and each of its rules left out once. Nothing of our program is in it
