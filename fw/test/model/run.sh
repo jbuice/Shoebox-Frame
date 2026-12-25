@@ -50,9 +50,9 @@ needs() {      # needs RULE full|short|pages|pages_long|power|bare|long ARGUMENT
 job needs STALE     power lives 41113583 41113584
 job needs PROOF     power lives 3064887 3064888
 job needs GIVEN_UP  bare  lives 41043183 41043184
-job needs MAY_ALONE bare  older 100000883 100000884
+job needs MAY_ALONE bare  older 1320003343 1320003344
 job needs ZEROS     short lives 57006969 57006970
-job needs LEAST     short soft older 1200132607 1200132608
+job needs LEAST     short soft older 1340003075 1340003076
 job needs ALL_THREE short older 930048011 930048012
 job needs BEGUN     long  older 1779 1780
 job needs SPECKS    full  specks 1 2001
