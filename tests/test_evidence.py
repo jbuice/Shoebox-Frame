@@ -82,6 +82,8 @@ try:
     for f, say in (("fw/prebuilt/a.bin", "another program"), ("web/picpak.html", "another page picpak.html"), ("web/install.html", "another page install.html")):
         s = open("%s/%s" % (P, f)).read(); put(f, "new"); says("a new " + f, "belongs to " + say); put(f, s)
     assert tool("list")[0] == 0; put("tests/new.py", "x"); both(); says("not committed", "with changes that are not committed: tests/new.py"); os.unlink(P + "/tests/new.py")
+    with open(P + "/.git/index", "rb") as h: index = h.read()
+    open(P + "/.git/index", "wb").write(b"broken"); both(); says("git cannot say what was changed", "not committed: nobody knows: git status has ended with "); open(P + "/.git/index", "wb").write(index)
     git("checkout", "-q", "-b", "side"); git("commit", "-q", "--allow-empty", "-m", "side"); both(); git("checkout", "-q", "-"); says("made with another branch", "not part of this version")
     both(); put("tests/all.sh", "exit 1\n"); says("a script that does not know its logs", "tests/all.sh does not say which logs it writes")
     print("a log of another program, other pages, another branch or of changes that nobody has committed is noticed")

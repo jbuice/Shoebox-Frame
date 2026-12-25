@@ -25,6 +25,10 @@ now = lambda: time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
 def sha(f):
     with open(os.path.join(ROOT, f), "rb") as h: return hashlib.sha256(h.read()).hexdigest()
 def git(*args): return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True).stdout.strip()
+def not_committed():
+    """What is not committed here. If git cannot say that, it has not said 'nothing'"""
+    r = subprocess.run(["git", "-C", ROOT, "status", "--porcelain", "--", "fw", "web", "tools", "tests"], capture_output=True, text=True)
+    return "nobody knows: git status has ended with %d" % r.returncode if r.returncode else ", ".join(re.sub(r"^\s*\S+\s+", "", l) for l in r.stdout.split("\n") if l) or "nothing"
 
 def tested():
     """-> the program and the pages that are in the project now, and the two programs for tests if they are built"""
@@ -35,10 +39,10 @@ def tested():
 
 def run(frame, log, cmd):
     if frame not in ("none", "simulated", "real") or not cmd: sys.exit(__doc__)
-    clean = mask.Mask(); changed = [re.sub(r"^\s*\S+\s+", "", l) for l in git("status", "--porcelain", "--", "fw", "web", "tools", "tests").split("\n") if l]
+    clean = mask.Mask()
     text = lambda s: clean(s.replace(ROOT + "/", "").replace(ROOT, "."))
     head = {"log": os.path.basename(log), "command": " ".join(map(shlex.quote, cmd)), "frame": frame, "commit": git("rev-parse", "--short=12", "HEAD") or "none",
-            "not committed": ", ".join(changed) or "nothing", **tested()}
+            "not committed": not_committed(), **tested()}
     for name in ("bench", "bad"):
         f = "fw/build-%s/picpak_family.bin" % name
         if frame != "none" and os.path.exists(os.path.join(ROOT, f)): head[name + " program"] = "sha256 " + sha(f)
