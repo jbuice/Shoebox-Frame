@@ -1,0 +1,11 @@
+TRACE 558.000 Serial port done
+TRACE 597.000 readLoop exited
+running now: {"slot":0,"build":"e2a627e07","confirmed":true,"safe":false,"version":"1.4.0"}
+MAC checked: 90:64:9B:xx:xx:xx
+  0 %  10.0 s
+  100 %  16.6 s
+written, checked and selected: 1.4.0-bench1 795de85dd in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)
+update: finished, 16.6 s
+TRACE 15719.000 Serial port done
+TRACE 15719.000 readLoop exited
+exit 0

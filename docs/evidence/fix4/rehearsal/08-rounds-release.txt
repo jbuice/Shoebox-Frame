@@ -1,0 +1,16 @@
+   0.0 commit , tests/device.py 2bd654fa7fe4 2026-12-24 16:26 UTC
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.4.0, build e2a627e07, runs from ota_0
+   0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 c2d62b6fce71301ac4a65996c724b0d4bc8d5201397322236c806be1d4a0474a
+   0.0 == rounds
+   0.1 ok   MAC is the test unit
+   0.1 ok   photo memory and settings in order, version confirmed
+   0.1 ok   frame is empty
+ 154.7 ok   photo added in the middle of a round is shown in this round, the deleted one never
+ 198.4 ok   reset while photo A is being drawn
+ 217.5 ok   after the start it is drawn again, no other one instead
+ 350.9 ok   a new order while mixed: the round began anew, in that order
+ 426.4 ok   22 pictures over 3 turns of the round, none twice in a round: A(usb) B(usb) C(usb) D(usb) | A(usb) -B+E C(usb) D(usb) E(usb) | new order mixed: D(usb, then two quick ones) C(usb, then two quick ones) A(again after the reset) | C(usb) D(usb) A(usb) | new order while mixed C(usb) A(usb) E(usb) D(usb) | A(usb) E(usb) C(usb) D(usb)
+ 426.4 changes of the list of photos so far (each writes two of its sectors in turn): 371
+ 464.7 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: rounds
+exit 0

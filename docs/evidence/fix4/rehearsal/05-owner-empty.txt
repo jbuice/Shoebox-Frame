@@ -1,0 +1,6 @@
+   0.0 ok   the test unit, version confirmed
+   0.0 ok   the folder holds a complete copy, and only this user can read it
+   0.4 ok   all 7 photos on the frame are in the folder
+  22.0 ok   what was deleted is erased
+  22.0 ok   the frame is empty
+OWNER'S PHOTOS: empty done

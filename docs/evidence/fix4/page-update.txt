@@ -1,0 +1,32 @@
+===== what is tested =====
+log: page-update.txt
+command: node web/test/browser/device.mjs rehearsal
+frame: simulated
+commit: f6c88cf2c20b
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-25 00:36:55 UTC
+==========================
+   0.0 SIMULATED FRAME, no hardware
+   0.0 page SHA-256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f 2026-12-25T00:36:56.576Z
+   0.5 status: Frame · battery 80 % · 3 photos
+   0.5 The frame has Shoebox 1.3.0. This page brings version 1.4.0.
+   0.5 ok   the page offers its version
+   5.5 ok   Updated. The frame lists 3 photos, as before. (5 s)
+   5.5 ok   The frame has Shoebox 1.4.0, the same version as this page. There is nothing to update.
+   5.5 ok   no network requests
+   5.5 ok   no script errors 
+PAGE WITH A SIMULATED FRAME, no hardware: PASSED (update)
+   6.0 ok   the simulated frame starts shoebox 1.4.0, the page brings 1.4.0
+REHEARSAL PASSED, no hardware
+===== how it ended =====
+ended: 2026-12-25 00:37:02 UTC
+seconds: 6
+exit code: 0
+result: passed
+sha256 of the lines above this block: 615ad132c5f5ca83e3280b0ea6b37cd5c288fe353d7bc4b1538b76b3d75a53e1
+==========================

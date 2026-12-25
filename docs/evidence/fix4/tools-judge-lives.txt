@@ -1,0 +1,35 @@
+===== what is tested =====
+log: tools-judge-lives.txt
+command: bash fw/test/board/broken.sh
+frame: simulated
+commit: c009b78b6d36
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-25 00:04:01 UTC
+==========================
+unreadable-counts    life 4: photo 29 came again at 576733.1 s before all others had been shown: photo 28 is there since 476895.5 s
+older-list           life 4: the frame says that photo 7 is on the screen, but there is ffffffff
+end-forgotten        just_ended: photo 2 came again before all others had been shown (at 28851 s)
+no-watchdog          life 2: awake on battery for more than twelve minutes (500872.6 s after the beginning, 18000.602 s after the start)
+order-ignored        life 1: photo 2 came again at 344897.2 s before all others had been shown: photo 15 is there since 294290.1 s
+loader-not-held      life 1: the frame is held for the loader, and it answers a change with 0
+settings-not-saved   life 1: the frame names other settings than the ones that were confirmed: interval 86400 shuffle 0 mark 1 daily 480 zone 0 name N-1
+deletion-not-done    late: status 0, and 4 photos in the list
+deleted-stays        life 1: photo 24 was deleted a minute ago, and it is still on the screen
+planned-by-computer  life 2: every 3600 s another picture, but in 10800 s in which nobody was there and nothing went wrong only 0 came
+gives-up-for-good    life 137: the frame draws only when it is asked to, and 50 seconds after that there is no photo
+panel-let-out        uncounted: it starts again and again (5722.9 s after the beginning, 0.054 s after the start)
+restart-is-no-sleep  uncounted: it starts again and again (5997.6 s after the beginning, 0.140 s after the start)
+hour-forgotten       put_in: the battery has been put in, and the panel stands by for 2880 minutes of the next two days
+the judge notices all of them
+===== how it ended =====
+ended: 2026-12-25 00:05:02 UTC
+seconds: 60
+exit code: 0
+result: passed
+sha256 of the lines above this block: f6bbf37cb3066d232b497c64ab78c60c96fda56a95f2eab8994a2ddfd632b3a4
+==========================

@@ -1,0 +1,55 @@
+===== what is tested =====
+log: device-migration-130-140.txt
+command: node web/test/browser/install_device.mjs update backups/90649Bxxxxxx/stock_backup_1.bin
+frame: real
+commit: 3895432d1862
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 21:22:56 UTC
+==========================
+   0.0 update. Page SHA-256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4 2026-12-24T21:22:56.742Z
+   0.1 the frame says before: Shoebox 1.3.0 (2fb687f68) in half 0, confirmed, 7 photos, store ok
+   0.1 ok   Shoebox runs on it
+   0.6 the page brings Shoebox 1.4.0 (9eb103cd1)
+   0.6 screen welcome: Shoebox for your PICPAK frame
+   0.6      0.1 s
+   0.6 screen press-once: Connect your frame
+   0.7      0.0 s
+   0.7 screen pick: Choose the frame in the small window
+   0.8      0.1 s
+   0.8 screen looking: Looking at your frame…
+   9.4      8.7 s
+   9.4 screen older: There is a newer Shoebox for your frame
+   9.5      0.0 s
+   9.5 screen work: Updating Shoebox…
+   9.5      after 0 s it says: This takes about 1 minute.
+  13.6      after 4 s it says: About one minute left.
+  14.2      after 5 s it says: Less than a minute left.
+  19.5      after 10 s it says: Checking everything once more…
+  19.9      10.4 s
+  19.9 screen work: The new Shoebox starts…
+  20.6      0.8 s
+  20.6 screen ready: The update is done
+  20.6      0.0 s
+  20.6 ok   The update is done. The update is done The frame has said so itself: Shoebox 1.4.0 is running, and its 7 photos are there. What comes next? Put photos on the frame, with the photo page picpak.html. You got it from the same place as this page. Put both into the same folder. Keep your copy of the original software in two safe places. Keep this page, too. You need it to bring the original software back one day. Open the photo page Connect another frame
+  20.7 ok   what went over the cable: half 1 284 KB, start records 4 KB
+  20.7 ok   no network requests
+  20.7 ok   no script errors 
+  20.7 screens: welcome > press-once > (list of ports) > pick > looking > older > work > ready
+  20.7 seconds: welcome 0.1, press-once 0.0, pick 0.1, looking 8.7, older 0.0, work 10.4, work 0.8, ready 0.0
+  21.3 the frame says after: Shoebox 1.4.0 (9eb103cd1) in half 1, confirmed, 7 photos, store ok, other half: shoebox
+  21.3 ok   the version of the page runs, and is confirmed
+  21.3 ok   from the other half, with the same photos and settings
+  21.3 ok   the other half: shoebox
+INSTALLER PAGE WITH THE REAL FRAME: PASSED (update)
+===== how it ended =====
+ended: 2026-12-24 21:23:18 UTC
+seconds: 21
+exit code: 0
+result: passed
+sha256 of the lines above this block: 94bb472d007d40bd82303a8feed9386d7d1cad40aaa8705a720bcd30f5a4c75c
+==========================

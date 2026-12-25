@@ -1,0 +1,244 @@
+===== what is tested =====
+log: whole-life.txt
+command: bash tests/whole_life.sh
+frame: simulated
+commit: c009b78b6d36
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 23:44:19 UTC
+==========================
+== plain
+  the original software starts
+  original: backup, install
+  it comes back: ok
+  4 photos and the settings are on the frame
+  5 days on battery
+  the photos have changed by themselves
+  Shoebox is damaged, and the copy is lost
+  going-back: repair
+  it comes back: ok
+  Shoebox is there again without the copy, and it takes photos
+  the photo page leaves the update to the installer: The original software is still on this frame, next to Shoebox. Only the installer page may replace it, because it checks your saved copy first. Please use the installer page for this update.
+  shoebox: update
+  it comes back: ok
+  version 1.4.1 has the photos and the settings
+  update to 1.4.1-dead on the photo page: back
+  a version that does not work: the one before is back, with everything
+  update to 1.4.0 on the photo page: ok
+  2 days on battery
+  shoebox: restore
+  the original software is back, byte for byte
+one life without accidents: 15 s, 3184 sectors erased or written in the loader
+OK
+== damage
+  original: backup, install
+  it comes back: ok
+  the start program: the loader or the partition table is not the original one
+  original: backup, install
+  it comes back: ok
+  the notes of a photo: photo 1 is on the frame 0 times
+  original: backup, install
+  it comes back: ok
+  the settings, by others that look right: settings {"interval":86400,"shuffle":0,"battery_mark":1,"name":"","daily_at":480} instead of [{"interval":86400,"shuffle":1,"battery_mark":0,"name":"(its name)","daily_at":70}]
+  original: backup, install
+  it comes back: ok
+  a photo that nobody has sent: photos that were deleted, or never sent, are in the list
+  original: backup, install
+  it comes back: ok
+  the program itself: after that the frame runs: nothing
+what is damaged on the way is noticed: 15 s, 152 sectors erased or written in the loader
+OK
+== old
+  version 1.3.0 is on the frame, with 4 photos and settings
+  2 days on battery
+  shoebox: update
+  it comes back: ok
+  version 1.4.0 has the photos and the settings
+  2 days on battery
+  shoebox: restore
+  the original software is back, byte for byte
+  version 1.3.0 is in both halves
+  update to 1.4.0 on the photo page: ok
+  the photo page has brought the new version, the photos and the settings are there
+  both programs are damaged, nothing starts any more
+  dead: rescue
+  the original software is back, byte for byte
+a life that begins with version 1.3.0: 23 s, 2340 sectors erased or written in the loader
+OK
+== 1-5
+life 1: 26 s, 4956 sectors erased or written in the loader
+life 2: 42 s, 3458 sectors erased or written in the loader
+life 3: 57 s, 3156 sectors erased or written in the loader
+life 4: 67 s, 1560 sectors erased or written in the loader
+life 5: 88 s, 4628 sectors erased or written in the loader
+  backup, install: ok: 6
+  backup, install: silent: 1
+  begins with 1.3.0: 2
+  cut while erasing a note: 1
+  cut while erasing a program: 1
+  cut while erasing the first sector of a program: 2
+  cut while writing the first sector of a program: 5
+  damaged: 1
+  damaged, the copy is lost: 6
+  install: ok: 1
+  repair: ok: 5
+  the page cut off: 2
+  update: back: 1
+  update: ok: 2
+OK
+== 6-10
+life 6: 16 s, 3139 sectors erased or written in the loader
+life 7: 34 s, 4022 sectors erased or written in the loader
+life 8: 61 s, 4921 sectors erased or written in the loader
+life 9: 72 s, 2494 sectors erased or written in the loader
+life 10: 89 s, 3556 sectors erased or written in the loader
+  backup, install: ok: 6
+  begins with 1.3.0: 1
+  cut while erasing a note: 1
+  cut while erasing a program: 1
+  cut while erasing a start record: 1
+  cut while erasing photos: 2
+  cut while erasing the first sector of a program: 3
+  cut while erasing the settings: 1
+  cut while writing a start record: 1
+  cut while writing the settings: 2
+  install: ok: 1
+  photo page, update: back: 1
+  photo page, update: ok: 6
+  the page cut off: 1
+  update: back: 1
+  update: ok: 6
+OK
+== 11-15
+life 11: 28 s, 6658 sectors erased or written in the loader
+life 12: 40 s, 2622 sectors erased or written in the loader
+life 13: 65 s, 4477 sectors erased or written in the loader
+life 14: 82 s, 3896 sectors erased or written in the loader
+life 15: 106 s, 5663 sectors erased or written in the loader
+  backup, install: ok: 9
+  begins with 1.3.0: 2
+  cut while erasing a note: 1
+  cut while writing the first sector of a program: 2
+  cut while writing the receipt: 1
+  cut while writing the settings: 1
+  damaged: 2
+  damaged, the copy is lost: 2
+  install: ok: 1
+  install: silent: 1
+  photo page, update: back: 3
+  photo page, update: ok: 1
+  repair: ok: 2
+  the page cut off: 2
+  update: ok: 3
+OK
+== 16-20
+life 16: 26 s, 5464 sectors erased or written in the loader
+life 17: 46 s, 4539 sectors erased or written in the loader
+life 18: 58 s, 1775 sectors erased or written in the loader
+life 19: 76 s, 3891 sectors erased or written in the loader
+life 20: 93 s, 4514 sectors erased or written in the loader
+  backup, install: ok: 6
+  backup, install: silent: 1
+  begins with 1.3.0: 2
+  cut while erasing a note: 1
+  cut while erasing a program: 2
+  cut while erasing the first sector of a program: 1
+  cut while writing a note: 1
+  cut while writing the first sector of a program: 2
+  damaged, the copy is lost: 1
+  install: ok: 1
+  photo page, update: ok: 1
+  repair: ok: 1
+  the page cut off: 3
+  update: ok: 4
+OK
+== 21-25
+life 21: 24 s, 4661 sectors erased or written in the loader
+life 22: 40 s, 4489 sectors erased or written in the loader
+life 23: 57 s, 5393 sectors erased or written in the loader
+life 24: 64 s, 2222 sectors erased or written in the loader
+life 25: 76 s, 4514 sectors erased or written in the loader
+  backup, install: ok: 4
+  begins with 1.3.0: 2
+  cut while erasing a note: 2
+  cut while erasing a program: 2
+  cut while erasing a start record: 2
+  cut while erasing photos: 2
+  cut while erasing the first sector of a program: 3
+  cut while writing the first sector of a program: 2
+  cut while writing the settings: 3
+  damaged: 2
+  damaged, the copy is lost: 4
+  install: ok: 4
+  install: silent: 1
+  photo page, update: back: 2
+  repair: ok: 4
+  the page cut off: 5
+  update: back: 1
+  update: ok: 5
+OK
+== 26-30
+life 26: 20 s, 4699 sectors erased or written in the loader
+life 27: 31 s, 3073 sectors erased or written in the loader
+life 28: 39 s, 2350 sectors erased or written in the loader
+life 29: 58 s, 6341 sectors erased or written in the loader
+life 30: 79 s, 7677 sectors erased or written in the loader
+  backup, install: ok: 6
+  backup, install: silent: 1
+  begins with 1.3.0: 2
+  cut while erasing a note: 1
+  cut while erasing a program: 3
+  cut while erasing a start record: 2
+  cut while erasing photos: 1
+  cut while erasing the first sector of a program: 1
+  cut while erasing the settings: 1
+  cut while writing a program: 1
+  cut while writing a start record: 2
+  cut while writing the first sector of a program: 2
+  damaged: 1
+  damaged, the copy is lost: 1
+  install: ok: 3
+  install: silent: 1
+  photo page, update: ok: 2
+  repair: ok: 1
+  the page cut off: 2
+  update: ok: 4
+OK
+== together
+  backup, install: ok: 37
+  backup, install: silent: 3
+  begins with 1.3.0: 11
+  cut while erasing a note: 7
+  cut while erasing a program: 9
+  cut while erasing a start record: 5
+  cut while erasing photos: 5
+  cut while erasing the first sector of a program: 10
+  cut while erasing the settings: 2
+  cut while writing a note: 1
+  cut while writing a program: 1
+  cut while writing a start record: 3
+  cut while writing the first sector of a program: 13
+  cut while writing the receipt: 1
+  cut while writing the settings: 6
+  damaged: 6
+  damaged, the copy is lost: 14
+  install: ok: 11
+  install: silent: 3
+  photo page, update: back: 6
+  photo page, update: ok: 10
+  repair: ok: 13
+  the page cut off: 15
+  update: back: 3
+  update: ok: 24
+OK
+===== how it ended =====
+ended: 2026-12-24 23:47:31 UTC
+seconds: 192
+exit code: 0
+result: passed
+sha256 of the lines above this block: dd8456f7875c278b3c19868d96cf4bd620e9c2ac96499129244373047aebdae5
+==========================

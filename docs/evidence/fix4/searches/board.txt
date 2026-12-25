@@ -1,0 +1,40 @@
+observer 2561 40 wp exit 0 21:25:36
+chance 20001 12 exit 0 21:26:14
+observer 2601 40 wp exit 0 21:28:35
+chance 20013 12 exit 0 21:28:47
+observer 2641 40 wp exit 0 21:30:44
+chance 20025 12 exit 0 21:31:05
+observer 2681 40 wp exit 0 21:33:26
+chance 20037 12 exit 0 21:33:51
+observer 2721 40 wp exit 0 21:36:20
+chance 20049 12 exit 0 21:36:40
+observer 2761 40 wp exit 0 21:38:33
+chance 20061 12 exit 0 21:38:52
+observer 2801 40 wp exit 0 21:41:18
+chance 20073 12 exit 0 21:41:56
+observer 2841 40 wp exit 0 21:44:20
+chance 20085 12 exit 0 21:44:46
+observer 2881 40 wp exit 0 21:46:41
+chance 20097 12 exit 0 21:46:52
+observer 2921 40 wp exit 0 21:47:50
+chance 20109 12 exit 0 21:47:57
+observer 2961 40 wp exit 0 21:48:48
+chance 20121 12 exit 0 21:48:53
+observer 3001 40 wp exit 0 21:49:42
+chance 20133 12 exit 0 21:49:49
+observer 3041 40 wp exit 0 21:50:42
+chance 20145 12 exit 0 21:50:49
+observer 3081 40 wp exit 0 21:54:03
+chance 20157 12 exit 0 21:54:09
+observer 3121 40 wp exit 0 21:55:24
+chance 20169 12 exit 0 21:55:30
+observer 3161 40 wp exit 0 21:56:28
+chance 20181 12 exit 0 21:56:34
+observer 3201 40 wp exit 0 21:57:27
+chance 20193 12 exit 0 21:57:36
+observer 3241 40 wp exit 0 22:02:25
+chance 20205 12 exit 0 22:02:33
+observer 3281 40 wp exit 0 22:03:30
+chance 20217 12 exit 0 22:03:42
+observer 3321 40 wp exit 0 22:04:49
+chance 20229 12 exit 1 22:05:01

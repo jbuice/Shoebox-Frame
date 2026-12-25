@@ -1,0 +1,18 @@
+   0.0 == life 1039.
+   1.0       repair with 1.4.0
+   1.0      sees welcome - Shoebox for your PICPAK frame
+   1.1      sees held - Connect your frame
+   7.3      sees pick - Choose the frame in the small window
+   7.4      sees looking - Looking at your frame…
+   8.8      sees dead - Nothing starts on this frame any more
+   8.8       the page is closed
+   9.1      sees welcome - Shoebox for your PICPAK frame
+   9.1       clicks "Repair it" on welcome
+   9.2      sees nothing - Your frame does nothing any more?
+FAILED life 1039.: nothing: no way to stop. "Your frame does nothing any more?. Your frame does nothing any more? Nearly always only its battery is empty. So please try this first: Charge the frame for two hours, with a cable that has charged it before. Press its round button once, and look at its screen for one minute. If nothing changes there, this page finds out what is wrong. Nearly everything can be repaired. For that you need your copy of the original software, the file" [repair with 1.4.0, the page is closed, clicks "Repair it" on welcome]
+Error: nothing: no way to stop. "Your frame does nothing any more?. Your frame does nothing any more? Nearly always only its battery is empty. So please try this first: Charge the frame for two hours, with a cable that has charged it before. Press its round button once, and look at its screen for one minute. If nothing changes there, this page finds out what is wrong. Nearly everything can be repaired. For that you need your copy of the original software, the file" [repair with 1.4.0, the page is closed, clicks "Repair it" on welcome]
+    at file://~/workspace/projects/picpak/web/test/browser/install_cuts.mjs:50:195
+    at async Object.life 1039. (file://~/workspace/projects/picpak/web/test/browser/install_cuts.mjs:50:102)
+    at async run (file://~/workspace/projects/picpak/web/test/browser/install/world.mjs:180:11)
+   9.2 seen: welcome, held, (list of ports), pick, looking, dead, welcome, nothing
+1 FAILED

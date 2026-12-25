@@ -1,0 +1,37 @@
+===== what is tested =====
+log: device-rounds.txt
+command: ~/.local/share/espenv/bin/python tests/device.py rounds
+frame: real
+commit: 8bcb92fad698
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 22:28:02 UTC
+==========================
+   0.0 commit 8bcb92f, tests/device.py f6a26ce9c3bd 2026-12-24 22:28 UTC
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.4.0-bench1, build bbcc5eee5, runs from ota_0, BENCH PROGRAM
+   0.0 that is fw/build-bench/picpak_family.bin, SHA-256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+   0.0 == rounds
+   0.1 ok   MAC is the test unit
+   0.1 ok   photo memory and settings in order, version confirmed
+   0.1 ok   frame is empty
+  48.8 ok   one picture change as on battery, the next one is being drawn
+ 164.4 ok   photo added in the middle of a round is shown in this round, the deleted one never
+ 208.1 ok   reset while photo D is being drawn
+ 227.2 ok   after the start it is drawn again, no other one instead
+ 255.2 ok   one picture change as on battery, the next one is being drawn
+ 386.4 ok   a new order while mixed: the round began anew, in that order
+ 461.8 ok   23 pictures over 3 turns of the round, none twice in a round: A(usb) B(battery) C(timer) D(button) | A(usb) -B+E C(button) D(button) E(button) | new order mixed: C(usb, then two quick ones) A(usb, then two quick ones) D(again after the reset) | C(battery) A(timer) D(button) E(usb) | new order while mixed C(usb) A(usb) E(usb) D(usb) | E(usb) A(usb) D(usb) C(usb)
+ 461.8 changes of the list of photos so far (each writes two of its sectors in turn): 11012
+ 499.8 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: rounds
+===== how it ended =====
+ended: 2026-12-24 22:36:22 UTC
+seconds: 499
+exit code: 0
+result: passed
+sha256 of the lines above this block: 53fc6698644749b8cab2d9f69b793ca02ea38706f0c6f29debbad048b8f884d9
+==========================

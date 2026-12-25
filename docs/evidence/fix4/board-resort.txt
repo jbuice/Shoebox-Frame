@@ -1,0 +1,39 @@
+===== what is tested =====
+log: board-resort.txt
+command: python3 tests/simulated.py resort
+frame: simulated
+commit: c009b78b6d36
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 23:58:56 UTC
+==========================
+SIMULATED BOARD, no hardware
+  20.2 commit c009b78, tests/device.py a67231e4d8e2 2026-12-24 23:59 UTC
+  20.2 frame 02:00:00:00:00:01, firmware 1.4.0, build 0123456789abcdef, runs from ota_0, BENCH PROGRAM
+  20.2 that is /tmp/picpak-gs04u21w/program.bin, SHA-256 18eb61df7e68d14cf9efa94c2e9f925ec9bd816548092dc7805386ebf894281a
+  20.2 == resort
+  20.2 ok   MAC is the test unit
+  20.2 ok   photo memory and settings in order, version confirmed
+ 143.2 ok   8 waking periods as on battery: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.20 s, 0 refreshes, cut off; timer after last: 0.01 s, 0 refreshes, asleep, but not in order; timer after last: 0.01 s, 0 refreshes, asleep, but not in order; timer after last: 18.58 s, 1 refresh, asleep, but not in order; timer after last: 0.01 s, 0 refreshes, asleep, but not in order; timer after last: 0.01 s, 0 refreshes, asleep, but not in order; timer after last: 18.58 s, 1 refresh, asleep, but not in order
+ 143.2 ok   one restart, and a light sleep that the watchdog ends: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.20 s, 0 refreshes, cut off
+ 143.2 ok   from then on deep sleep, the watchdog wakes it, and it sleeps again within moments: timer after last: 0.01 s, 0 refreshes, asleep, but not in order; timer after last: 0.01 s, 0 refreshes, asleep, but not in order; timer after last: 0.01 s, 0 refreshes, asleep, but not in order; timer after last: 0.01 s, 0 refreshes, asleep, but not in order
+ 143.2 ok   every 13 s a picture change is planned: it comes with the next look at the clock, 2 of them
+ 163.1 ok   back to normal
+ 266.3 ok   6 waking periods as on battery: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.20 s, 0 refreshes, cut off; timer after last: 0.01 s, 0 refreshes, asleep, but not in order; timer after last: 0.01 s, 0 refreshes, asleep, but not in order; button after last: 26.10 s, 1 refresh, asleep, but not in order; timer after last: 0.01 s, 0 refreshes, asleep, but not in order
+ 266.3 ok   one restart, and a light sleep that the watchdog ends: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.20 s, 0 refreshes, cut off
+ 266.3 ok   a finger that holds the button is noticed when the watchdog wakes it next: the next picture: timer after last: 0.01 s, 0 refreshes, asleep, but not in order; timer after last: 0.01 s, 0 refreshes, asleep, but not in order; button after last: 26.10 s, 1 refresh, asleep, but not in order; timer after last: 0.01 s, 0 refreshes, asleep, but not in order
+ 346.3 ok   2 waking periods as on battery: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.17 s, 0 refreshes, asleep, wants to wake up in 12 s
+ 346.3 ok   with the timer alone broken the button is enough: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.17 s, 0 refreshes, asleep, wants to wake up in 12 s
+ 383.7 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: resort
+===== how it ended =====
+ended: 2026-12-24 23:59:00 UTC
+seconds: 4
+exit code: 0
+result: passed
+sha256 of the lines above this block: d4656096baf907b8f21031fff28e167a03610a646011d20360a8f762005cbc6b
+==========================

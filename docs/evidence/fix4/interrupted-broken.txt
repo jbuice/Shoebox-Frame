@@ -1,0 +1,28 @@
+===== what is tested =====
+log: interrupted-broken.txt
+command: python3 tests/test_interrupted.py broken_updates_5:before broken_updates_9:after broken_original_3:before broken_original_8:after
+frame: simulated
+commit: c009b78b6d36
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-25 00:02:36 UTC
+==========================
+command 5 of updates failed before its work: the step was repeated, and the owner got everything back
+INTERRUPTED WRITES ON A SIMULATED CHIP, no hardware: PASSED (broken_updates_5:before)
+command 9 of updates failed after its work: the step was repeated, and the owner got everything back
+INTERRUPTED WRITES ON A SIMULATED CHIP, no hardware: PASSED (broken_updates_9:after)
+command 3 of original failed before its work: the step was repeated, and the owner got everything back
+INTERRUPTED WRITES ON A SIMULATED CHIP, no hardware: PASSED (broken_original_3:before)
+command 8 of original failed after its work: the step was repeated, and the owner got everything back
+INTERRUPTED WRITES ON A SIMULATED CHIP, no hardware: PASSED (broken_original_8:after)
+===== how it ended =====
+ended: 2026-12-25 00:11:16 UTC
+seconds: 520
+exit code: 0
+result: passed
+sha256 of the lines above this block: d67acb75e5415a78066eaca8be69a51d35d13d6740eba0c40da73d499609cb9b
+==========================

@@ -1,0 +1,23 @@
+===== what is tested =====
+log: tools-privacy.txt
+command: python3 tests/test_privacy.py
+frame: none
+commit: c009b78b6d36
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+began: 2026-12-25 00:03:01 UTC
+==========================
+42 things that must not be there: each is found, none is repeated
+12 of them can get into a log, and the names of the account and the computer: mask.py takes each of them out
+only the owner's documents are left out; what git has, what is here and what is new are looked at, what git ignores is not
+with the owner's things beside it: the names of the files, and the address of the test frame however it is written
+PASS privacy
+===== how it ended =====
+ended: 2026-12-25 00:03:06 UTC
+seconds: 4
+exit code: 0
+result: passed
+sha256 of the lines above this block: e5a88a13e684c77bc67110ff359961500771759859bb8e12133ea4261d26908c
+==========================

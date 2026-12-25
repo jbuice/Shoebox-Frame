@@ -1,0 +1,892 @@
+===== what is tested =====
+log: firmware-parts.txt
+command: bash fw/test/run.sh
+frame: simulated
+commit: c009b78b6d36
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 23:51:19 UTC
+==========================
+proto ok
+rules ok
+clock ok
+zone: put back and compared, with and without clock changes; a lost one is noticed, an unknown one is said to be unknown
+gone: settings and an empty list are made anew when a part has destroyed them; a list with photos is not
+owner: saved, emptied, restored after an interruption, forgotten; nothing is deleted that is not safe elsewhere, and a save that was broken off is no copy
+parts: frame_back.sh names all 33 parts of device.py, and only page and rotation for the real frame
+present: a real frame gets page and rotation; the 31 other parts, writes that are cut off, the wait in the loader and the way back through the page are refused before a port is opened
+device scripts: all tests passed
+awake: every waking period and every row of retries has an end
+daily: 135198 changes, the clock put right 44802 times (782 times over the moment of a change): one for each day, none twice
+radio check ok: 71 cases
+lock: picpak.py and bridge.py keep each other out; closing and dying both free the port
+foreign: refused by the system while the port is in use
+verified: the open port is looked at, and closed at once if it is the wrong one; bridge.py says whose it is
+silent: no answer, port closed again
+named: only test-frame.local names the test frame; 15 files that are not exactly right name none, and then no port is opened; no other program here opens one
+port ok
+the clock was lost, and a computer tells the time: 73920 times this day had had its change, 74075 times it was still to come, 48875 times the chosen time had gone by
+schedule ok
+  13: 3 photos of 15, 6 visits, 5 blows, 30 faults                     77 starts,  33 refreshes,  6 crashes; per day     68 s awake,  1.29 mAh; longest  54.2 s
+    worst day 168 s awake on battery
+  1: 9 photos of 29, 16 visits, 23 blows, 29 faults                    92 starts,  43 refreshes, 18 crashes; per day    135 s awake,  1.70 mAh; longest  25.5 s
+    worst day 490 s awake on battery
+  19: 8 photos of 30, 25 visits, 39 blows, 35 faults                  142 starts,  75 refreshes,  3 crashes; per day    177 s awake,  1.97 mAh; longest 718.4 s
+    worst day 802 s awake on battery
+  7: 3 photos of 47, 24 visits, 32 blows, 82 faults                   275 starts, 138 refreshes, 16 crashes; per day    321 s awake,  2.66 mAh; longest  93.3 s
+    worst day 795 s awake on battery
+  14: 8 photos of 26, 23 visits, 32 blows, 53 faults                  393 starts, 111 refreshes, 122 crashes; per day    550 s awake,  2.08 mAh; longest  60.5 s
+    worst day 5687 s awake on battery
+  20: 4 photos of 30, 17 visits, 19 blows, 41 faults                  115 starts,  39 refreshes,  4 crashes; per day    141 s awake,  1.80 mAh; longest  71.1 s
+    worst day 509 s awake on battery
+  21: 3 photos of 5, 7 visits, 23 blows, 17 faults                     84 starts,  58 refreshes,  6 crashes; per day    125 s awake,  1.57 mAh; longest  76.3 s
+    worst day 488 s awake on battery
+  8: 8 photos of 32, 33 visits, 51 blows, 66 faults                   282 starts, 186 refreshes, 15 crashes; per day    306 s awake,  2.47 mAh; longest  76.5 s
+    worst day 512 s awake on battery
+  2: 4 photos of 29, 19 visits, 38 blows, 60 faults                  1450 starts, 137 refreshes, 12 crashes; per day    352 s awake,  2.72 mAh; longest 721.2 s
+    worst day 1238 s awake on battery
+  3: 8 photos of 27, 14 visits, 33 blows, 55 faults                   185 starts,  59 refreshes,  5 crashes; per day    104 s awake,  1.46 mAh; longest  91.5 s
+    worst day 335 s awake on battery
+  22: 8 photos of 45, 26 visits, 26 blows, 46 faults                  443 starts, 192 refreshes, 95 crashes; per day    336 s awake,  2.43 mAh; longest  91.6 s
+    worst day 566 s awake on battery
+  9: 9 photos of 40, 20 visits, 30 blows, 50 faults                   299 starts, 176 refreshes, 27 crashes; per day    377 s awake,  2.78 mAh; longest  85.2 s
+    worst day 695 s awake on battery
+  4: 2 photos of 63, 38 visits, 48 blows, 47 faults                   344 starts, 194 refreshes, 25 crashes; per day    414 s awake,  2.94 mAh; longest  83.1 s
+    worst day 567 s awake on battery
+  23: 6 photos of 27, 14 visits, 13 blows, 26 faults                  134 starts,  89 refreshes, 11 crashes; per day    167 s awake,  1.89 mAh; longest  56.4 s
+    worst day 527 s awake on battery
+  24: 6 photos of 12, 10 visits, 26 blows, 43 faults                   80 starts,  49 refreshes,  6 crashes; per day    102 s awake,  1.50 mAh; longest  54.9 s
+    worst day 279 s awake on battery
+chance: 0 failures in 6 lives of a frame
+  15: 6 photos of 44, 26 visits, 52 blows, 67 faults                  441 starts, 102 refreshes, 25 crashes; per day    304 s awake,  2.69 mAh; longest 718.9 s
+    worst day 1144 s awake on battery
+  10: 6 photos of 50, 24 visits, 21 blows, 38 faults                  172 starts, 117 refreshes, 23 crashes; per day    251 s awake,  2.30 mAh; longest  35.5 s
+    worst day 485 s awake on battery
+  16: 3 photos of 4, 3 visits, 8 blows, 19 faults                      54 starts,  32 refreshes,  0 crashes; per day    117 s awake,  1.64 mAh; longest 722.0 s
+    worst day 820 s awake on battery
+  17: 8 photos of 27, 11 visits, 6 blows, 48 faults                    93 starts,  55 refreshes,  5 crashes; per day    134 s awake,  1.61 mAh; longest  91.6 s
+    worst day 421 s awake on battery
+  11: 6 photos of 26, 12 visits, 34 blows, 57 faults                  170 starts,  82 refreshes, 28 crashes; per day    239 s awake,  2.34 mAh; longest  78.5 s
+    worst day 864 s awake on battery
+  18: 8 photos of 12, 7 visits, 18 blows, 37 faults                   105 starts,  57 refreshes, 25 crashes; per day    106 s awake,  1.49 mAh; longest  91.6 s
+    worst day 354 s awake on battery
+chance: 0 failures in 6 lives of a frame
+  12: 6 photos of 26, 21 visits, 41 blows, 48 faults                  159 starts, 102 refreshes,  8 crashes; per day    197 s awake,  2.05 mAh; longest  79.1 s
+    worst day 372 s awake on battery
+chance: 0 failures in 6 lives of a frame
+  5: 7 photos of 42, 31 visits, 37 blows, 88 faults                   355 starts, 206 refreshes, 38 crashes; per day    436 s awake,  3.18 mAh; longest  91.6 s
+    worst day 791 s awake on battery
+  6: 10 photos of 40, 28 visits, 38 blows, 69 faults                  296 starts, 132 refreshes, 45 crashes; per day    311 s awake,  2.68 mAh; longest 718.1 s
+    worst day 796 s awake on battery
+chance: 0 failures in 6 lives of a frame
+rotation
+  a new picture every hour, nothing goes wrong                        119 starts, 119 refreshes,  0 crashes; per day    443 s awake,  2.30 mAh; longest  18.6 s
+  rotation off                                                          0 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+hang
+  the panel driver never comes back: first day                          7 starts,   0 refreshes,  4 crashes; per day    246 s awake,  2.65 mAh; longest  76.3 s
+  ... the nine days after                                               0 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+  the panel stays busy for good: after the first day                    0 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+  the panel stays busy, and the timer cannot be switched on either      2 starts,   3 refreshes,  1 crashes; per day     69 s awake,  1.61 mAh; longest  91.5 s
+timer
+  the timer cannot be armed for five hours, a press                     2 starts,   1 refreshes,  0 crashes; per day     80 s awake,  1.70 mAh; longest  19.3 s
+  ... another press an hour after that, until the next day             19 starts,  19 refreshes,  0 crashes; per day    471 s awake,  2.39 mAh; longest  19.3 s
+  the timer cannot be armed once                                       24 starts,  23 refreshes,  1 crashes; per day    446 s awake,  2.44 mAh; longest  18.7 s
+deaf
+  the button cannot be switched on for the wake-up for three days     120 starts, 119 refreshes,  0 crashes; per day    443 s awake,  2.30 mAh; longest  18.7 s
+  ... and the battery falls out every five hours                      144 starts, 119 refreshes, 12 crashes; per day    406 s awake,  2.19 mAh; longest  18.7 s
+unknown
+  settings unreadable for twelve hours, a new picture every two hours   12 starts,   2 refreshes,  0 crashes; per day     77 s awake,  1.19 mAh; longest  19.3 s
+  settings unreadable for twelve hours, rotation off                   10 starts,   1 refreshes,  0 crashes; per day     40 s awake,  1.07 mAh; longest  19.3 s
+crash
+  a crash 1 s after every start                                         6 starts,   3 refreshes,  3 crashes; per day      2 s awake,  0.95 mAh; longest   1.0 s
+  a crash 19 s after every start                                        6 starts,   3 refreshes,  3 crashes; per day     29 s awake,  1.03 mAh; longest  19.0 s
+  a crash 21 s after every start                                        6 starts,   3 refreshes,  3 crashes; per day     32 s awake,  1.04 mAh; longest  21.0 s
+  a crash 50 s after every start                                        3 starts,   3 refreshes,  1 crashes; per day     48 s awake,  1.09 mAh; longest  50.0 s
+  a crash 77 s after every start                                        3 starts,   3 refreshes,  1 crashes; per day     62 s awake,  1.13 mAh; longest  77.0 s
+  a crash 119 s after every start                                       2 starts,   3 refreshes,  0 crashes; per day     69 s awake,  1.15 mAh; longest  91.6 s
+  a crash 200 s after every start                                       2 starts,   3 refreshes,  0 crashes; per day     69 s awake,  1.15 mAh; longest  91.6 s
+  a crash 0.012 s after every start                                     5 starts,   0 refreshes,  4 crashes; per day      0 s awake,  0.94 mAh; longest   0.3 s
+  a crash 0.03 s after every start                                      5 starts,   0 refreshes,  4 crashes; per day      0 s awake,  0.94 mAh; longest   0.3 s
+  a crash 0.07 s after every start                                      5 starts,   0 refreshes,  4 crashes; per day      0 s awake,  0.94 mAh; longest   0.4 s
+  a crash 0.15 s after every start                                      6 starts,   0 refreshes,  5 crashes; per day      0 s awake,  0.94 mAh; longest   0.5 s
+  a crash 0.07 s after every start, on a dead cable                    17 starts,   0 refreshes, 16 crashes; per day      1 s awake,  0.94 mAh; longest   0.4 s
+  a crash 1 s after every start, on a dead cable                       17 starts,   0 refreshes, 16 crashes; per day      8 s awake,  1.00 mAh; longest   1.3 s
+  a crash 21 s after every start, on a dead cable                       6 starts,   3 refreshes,  3 crashes; per day     38 s awake,  1.10 mAh; longest  21.0 s
+  a crash 119 s after every start, on a dead cable                      2 starts,   3 refreshes,  0 crashes; per day     73 s awake,  1.17 mAh; longest  95.6 s
+dip
+  the panel starts: a brown-out; the first day                          9 starts,   0 refreshes,  5 crashes; per day      2 s awake,  0.95 mAh; longest   0.6 s
+  ... a press, the second day                                           2 starts,   0 refreshes,  1 crashes; per day      1 s awake,  0.95 mAh; longest   0.9 s
+  ... charged, a press, the second day after it                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  the panel starts: a brown-out, the memory is lost; the first day     21 starts,   0 refreshes, 11 crashes; per day      3 s awake,  0.96 mAh; longest   0.6 s
+  ... a press, the second day                                          12 starts,   0 refreshes,  6 crashes; per day      2 s awake,  0.95 mAh; longest   0.8 s
+  ... charged, a press, the second day after it                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  the panel starts: a crash; the first day                              7 starts,   0 refreshes,  4 crashes; per day      2 s awake,  0.95 mAh; longest   0.6 s
+  ... a press, the second day                                           2 starts,   0 refreshes,  1 crashes; per day      1 s awake,  0.95 mAh; longest   0.9 s
+  ... charged, a press, the second day after it                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  the panel starts: no supply at all: a power-on; the first day        69 starts,   0 refreshes,  0 crashes; per day      7 s awake,  0.99 mAh; longest   0.5 s
+  ... a press, the second day                                          71 starts,   0 refreshes,  0 crashes; per day      8 s awake,  0.99 mAh; longest   0.9 s
+  ... charged, a press, the second day after it                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  the panel starts: 2 and 4 in turn; the first day                     57 starts,   0 refreshes, 17 crashes; per day      7 s awake,  0.99 mAh; longest   0.6 s
+  ... a press, the second day                                          56 starts,   0 refreshes, 16 crashes; per day      6 s awake,  0.98 mAh; longest   0.6 s
+  ... charged, a press, the second day after it                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  the panel starts: 1 and 4 in turn; the first day                     19 starts,   0 refreshes,  6 crashes; per day      3 s awake,  0.96 mAh; longest   0.6 s
+  ... a press, the second day                                           4 starts,   0 refreshes,  1 crashes; per day      1 s awake,  0.95 mAh; longest   0.8 s
+  ... charged, a press, the second day after it                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  the panel starts: 4 and 3 in turn; the first day                     11 starts,   0 refreshes,  4 crashes; per day      2 s awake,  0.95 mAh; longest   0.6 s
+  ... a press, the second day                                           4 starts,   0 refreshes,  1 crashes; per day      1 s awake,  0.95 mAh; longest   0.8 s
+  ... charged, a press, the second day after it                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  the panel starts: 1, 1, 2 and 4 in turn; the first day               16 starts,   0 refreshes,  7 crashes; per day      3 s awake,  0.96 mAh; longest   0.6 s
+  ... a press, the second day                                           2 starts,   0 refreshes,  1 crashes; per day      1 s awake,  0.95 mAh; longest   0.8 s
+  ... charged, a press, the second day after it                        24 starts,  24 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  the panel starts: 4, no automatic change; the first day              45 starts,   0 refreshes,  0 crashes; per day      1 s awake,  0.95 mAh; longest   0.4 s
+  ... a press, the second day                                          72 starts,   0 refreshes,  0 crashes; per day      8 s awake,  1.00 mAh; longest   0.9 s
+  ... charged, a press, the second day after it                         0 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+  the panel starts: 1 and 4, no automatic change; the first day         3 starts,   0 refreshes,  1 crashes; per day      0 s awake,  0.94 mAh; longest   0.5 s
+  ... a press, the second day                                          17 starts,   0 refreshes,  5 crashes; per day      3 s awake,  0.96 mAh; longest   0.9 s
+  ... charged, a press, the second day after it                         0 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+erase
+  150 photos deleted, cable out at once (interval=3600)               103 starts,   1 refreshes,  0 crashes; per day     38 s awake,  1.32 mAh; longest  20.4 s
+  150 photos deleted, cable out at once (interval=0)                    9 starts,   1 refreshes,  0 crashes; per day     36 s awake,  1.31 mAh; longest  20.4 s
+  404 photos deleted, cable out at once (interval=3600)               103 starts,   1 refreshes,  0 crashes; per day     38 s awake,  1.45 mAh; longest  20.4 s
+  404 photos deleted, cable out at once (interval=0)                    9 starts,   1 refreshes,  0 crashes; per day     36 s awake,  1.44 mAh; longest  20.4 s
+worn
+  each of the 16 index sectors worn out, so that it stays blank, when everything is deleted, and the cable pulled at once: all of it is erased
+  each of the 16 index sectors worn out, so that it cannot even be erased, when everything is deleted, and the cable pulled at once: all of it is erased
+impatient
+  one press, and 1 more while the picture is being drawn: the next photo, never a page
+  one press, and 2 more while the picture is being drawn: the next photo, never a page
+  one press, and 3 more while the picture is being drawn: the next photo, never a page
+  one press, and 4 more while the picture is being drawn: the next photo, never a page
+lowbatt
+  battery at 3.3 V for 24 hours, 0 presses                             24 starts,   0 refreshes,  0 crashes; per day      2 s awake,  0.95 mAh; longest   0.1 s
+    awake for 1.6 s in these 24 hours, 0.1 s at most at a time
+  battery at 3.3 V for 24 hours, 24 presses                            48 starts,   0 refreshes,  0 crashes; per day     34 s awake,  1.18 mAh; longest   1.4 s
+    awake for 33.9 s in these 24 hours, 1.4 s at most at a time
+  battery at 3.3 V for 24 hours, 48 presses                            72 starts,   0 refreshes,  0 crashes; per day     66 s awake,  1.40 mAh; longest   1.4 s
+    awake for 66.2 s in these 24 hours, 1.4 s at most at a time
+fidget
+  a press every 0.7 s for 47 min                                      369 starts,   1 refreshes,  0 crashes; per day  57644 s awake, 399.02 mAh; longest 600.0 s
+     1868 s awake in this time, 1 refreshes
+  a press every 3 s for 180 min                                      2830 starts, 125 refreshes,  0 crashes; per day  19079 s awake, 75.19 mAh; longest 615.5 s
+     2385 s awake in this time, 125 refreshes
+  a press of 2 s every 5 s for 180 min                               2481 starts,  20 refreshes,  0 crashes; per day  19279 s awake, 130.46 mAh; longest  40.6 s
+     2410 s awake in this time, 20 refreshes
+  a press of 6 s every 8 s for 180 min                               2101 starts, 103 refreshes,  0 crashes; per day  19458 s awake, 146.85 mAh; longest 600.6 s
+     2432 s awake in this time, 103 refreshes
+  a press of 12 s every 14 s for 180 min                             1485 starts,  30 refreshes,  0 crashes; per day  19359 s awake, 134.52 mAh; longest  19.2 s
+     2422 s awake in this time, 30 refreshes
+  a press every 21 s for 180 min                                      904 starts, 126 refreshes,  0 crashes; per day  19497 s awake, 63.80 mAh; longest  19.3 s
+     2441 s awake in this time, 126 refreshes
+chatter
+  nothing is left of the allowance, and the contact closes for 50 ms every 100 ms: 488 starts in 1300 s; the chip runs for 6.4% of the time, that would be 39 mAh a day
+  nothing is left of the allowance, and the contact closes for 100 ms every 1000 ms: 447 starts in 1300 s; the chip runs for 7.4% of the time, that would be 31 mAh a day
+  nothing is left of the allowance, and the contact closes for 5100 ms every 5200 ms: 467 starts in 1300 s; the chip runs for 8.5% of the time, that would be 65 mAh a day
+unseen
+  a release nobody notices, rotation off                                1 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+  a release nobody notices, a new picture every hour                   20 starts,  20 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+daily
+  daily at 08:00, slow clock  +500 ppm, clock wrong by     +0 s until 00:00 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock  -500 ppm, clock wrong by     +0 s until 00:00 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock +5000 ppm, clock wrong by     +0 s until 07:58 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock -5000 ppm, clock wrong by     +0 s until 07:58 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   +300 s until 07:55 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   +300 s until 07:58 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   +300 s until 08:01 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   -300 s until 07:58 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   -300 s until 08:01 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by   -300 s until 08:05 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock  +500 ppm, clock wrong by  +5000 s until 07:00 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock  +500 ppm, clock wrong by  -5000 s until 08:53 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by +20000 s until 04:00 on day 3: one picture on each of 12 days
+  daily at 08:00, slow clock    +0 ppm, clock wrong by -20000 s until 12:00 on day 3: one picture on each of 12 days
+days
+  daily at 08:00; charged at 07:00, a computer comes two days later at 07:30: one picture a day
+  daily at 08:00; charged at 07:00, a computer comes two days later at 06:30: one picture a day
+  daily at 08:00; charged at 07:00, a computer comes at 07:30: one picture a day
+  daily at 20:00; a computer comes at 19:30, the settings cannot be read before 21:00: one picture a day
+  daily at 20:00; charged at 07:00, a computer comes the next day at 19:30, and the settings cannot be read before 19:31: one picture a day
+  daily at 08:00; five days at a computer, the clock of the plan is fast: one picture a day
+  daily at 08:00; five days at a computer, the clock of the plan is slow: one picture a day
+misread
+  a crash, and one of four bits of the loader's record is read wrong once after it: the confirmed version stays
+cables
+  at a charger                                                         99 starts,  99 refreshes,  0 crashes; per day    465 s awake,  2.37 mAh; longest  19.3 s
+  at a hub or computer that never talks                                99 starts,  99 refreshes,  0 crashes; per day    565 s awake,  3.06 mAh; longest  23.1 s
+joins
+  the cable comes while a picture is drawn, changed by the timer, a short press: 1 picture, the computer has its answer 1.2 s after the press
+  the cable comes while a picture is drawn, changed by a press, a short press: 1 picture, the computer has its answer 1.2 s after the press
+  the cable comes while a picture is drawn, changed by the timer, a long press: 1 picture, the computer has its answer 1.2 s after the press
+  the cable comes while a picture is drawn, the computer slept, and wakes up: 1 picture, the computer has its answer 1.2 s after the press
+  the cable comes while a picture is drawn, a hub, where nobody answers: 2 pictures
+  the cable comes while a picture is drawn, no cable at all: 2 pictures
+  a long press wakes the frame at the cable of a computer that is switched off: the photo before
+dead
+  the panel is dead, a press at 49 moments of the last five seconds awake: with the cable it connects, without it the next try comes no later for it
+  the panel does not answer at one start, rotation off: the next one sends it to sleep
+  the panel is dead, and a contact closes every 2.6 s for three hours 3236 starts,   0 refreshes,  0 crashes; per day  19313 s awake, 135.06 mAh; longest  12.0 s
+trial
+  nothing                                confirmed
+  the settings cannot be read            goes back to the version before
+  one photo cannot be read               confirmed
+  the panel stays busy                   confirmed
+  the panel driver hangs                 confirmed
+  no timer                               confirmed
+  no button                              confirmed
+  neither timer nor button               confirmed
+  it crashes after 0.3 s                 goes back to the version before
+  it crashes after 3 s                   confirmed
+  it crashes after 30 s                  confirmed
+  battery low                            confirmed
+  the battery falls out after 0.4 s      goes back to the version before
+torn
+  its record has the state 0xffffffff, nothing else is wrong            confirmed after 1 start
+  its record has the state 0xffffffff, the settings cannot be read      goes back after 1 start
+  its record has the state 0xffffffff, it crashes after 0.4 s           goes back after 2 starts
+  its record has the state 0xffffffff, it crashes after 20 ms           goes back after 2 starts
+  its record has the state 0x5, nothing else is wrong            confirmed after 1 start
+  its record has the state 0x5, the settings cannot be read      goes back after 1 start
+  its record has the state 0x5, it crashes after 0.4 s           goes back after 2 starts
+  its record has the state 0x5, it crashes after 20 ms           goes back after 2 starts
+  its record has the state 0x401, nothing else is wrong            confirmed after 1 start
+  its record has the state 0x401, the settings cannot be read      goes back after 1 start
+  its record has the state 0x401, it crashes after 0.4 s           goes back after 2 starts
+  its record has the state 0x401, it crashes after 20 ms           goes back after 2 starts
+  its record has the state 0x7fff0002, nothing else is wrong            confirmed after 1 start
+  its record has the state 0x7fff0002, the settings cannot be read      goes back after 1 start
+  its record has the state 0x7fff0002, it crashes after 0.4 s           goes back after 2 starts
+  its record has the state 0x7fff0002, it crashes after 20 ms           goes back after 2 starts
+refused
+  136 commands to a version that is not confirmed: nothing was changed
+  136 commands to a version that is not confirmed: nothing was changed
+blind
+  the settings look erased; in use, for twelve hours             said so, nothing changed, and they are back afterwards
+  the settings look erased; a new version on trial               goes back to the version before
+  the settings look erased; a first installation, repeated       stays, with the usual settings and our list of photos
+one_place
+  place 0 of the settings is blank for good, no automatic change     : a change is refused for three hours; starts without a picture: 4 in three hours, 0 in the three days after them, 0 in two more
+  place 1 of the settings is blank for good, no automatic change     : for three hours nobody knows the settings; starts without a picture: 4 in three hours, 0 in the three days after them, 0 in two more
+  place 2 of the settings is blank for good, no automatic change     : a change is refused for three hours; starts without a picture: 4 in three hours, 0 in the three days after them, 0 in two more
+  place 0 of the settings is blank for good, a new picture every day : a change is refused for three hours; starts without a picture: 4 in three hours, 0 in the three days after them, 0 in two more
+  place 1 of the settings is blank for good, a new picture every day : for three hours nobody knows the settings; starts without a picture: 4 in three hours, 0 in the three days after them, 0 in two more
+  place 2 of the settings is blank for good, a new picture every day : a change is refused for three hours; starts without a picture: 4 in three hours, 0 in the three days after them, 0 in two more
+  place 0 of the settings is blank for good, a new picture every hour: a change is refused for three hours; starts without a picture: 1 in three hours, 0 in the three days after them, 0 in two more
+  place 1 of the settings is blank for good, a new picture every hour: for three hours nobody knows the settings; starts without a picture: 3 in three hours, 0 in the three days after them, 0 in two more
+  place 2 of the settings is blank for good, a new picture every hour: a change is refused for three hours; starts without a picture: 1 in three hours, 0 in the three days after them, 0 in two more
+  place 0 of the settings keeps what it has, no automatic change     : each change is saved; starts without a picture: 0 in three hours, 4 in the three days after them, 0 in two more
+  place 1 of the settings keeps what it has, no automatic change     : each change is saved; starts without a picture: 0 in three hours, 4 in the three days after them, 0 in two more
+  place 2 of the settings keeps what it has, no automatic change     : each change is saved; starts without a picture: 0 in three hours, 4 in the three days after them, 0 in two more
+  place 0 of the settings keeps what it has, a new picture every day : each change is saved; starts without a picture: 0 in three hours, 4 in the three days after them, 0 in two more
+  place 1 of the settings keeps what it has, a new picture every day : each change is saved; starts without a picture: 0 in three hours, 4 in the three days after them, 0 in two more
+  place 2 of the settings keeps what it has, a new picture every day : each change is saved; starts without a picture: 0 in three hours, 4 in the three days after them, 0 in two more
+  place 0 of the settings keeps what it has, a new picture every hour: each change is saved; starts without a picture: 1 in three hours, 0 in the three days after them, 0 in two more
+  place 1 of the settings keeps what it has, a new picture every hour: each change is saved; starts without a picture: 1 in three hours, 0 in the three days after them, 0 in two more
+  place 2 of the settings keeps what it has, a new picture every hour: each change is saved; starts without a picture: 1 in three hours, 0 in the three days after them, 0 in two more
+lost
+  all copies (2) of the newest list damaged: noticed, no old list used, and Delete all makes a new frame of it
+bit
+  294 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 98 confirmed, 0 went back)
+  294 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 98 confirmed, 0 went back)
+  294 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 98 confirmed, 0 went back)
+  296 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 99 confirmed, 0 went back)
+  297 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 99 confirmed, 0 went back)
+  297 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 99 confirmed, 0 went back)
+  296 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 99 confirmed, 0 went back)
+  294 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 98 confirmed, 0 went back)
+stuckbit
+  a cell of the settings stays 0, in copy 0: 26 erasures in a week at a new picture every hour, and 10 in the next one
+  a cell of the settings stays 0, in copy 1: 26 erasures in a week at a new picture every hour, and 10 in the next one
+  a cell of the settings stays 0, in copy 2: 26 erasures in a week at a new picture every hour, and 10 in the next one
+  a cell of the settings stays 0, behind copy 0: 0 erasures in a week at a new picture every hour, and 0 in the next one
+  a cell of the settings stays 0, behind copy 1: 0 erasures in a week at a new picture every hour, and 0 in the next one
+  a cell of the settings stays 0, behind copy 2: 0 erasures in a week at a new picture every hour, and 0 in the next one
+undecided
+  the power fails at 251 moments of the 115 ms in which new settings are saved: the new ones 168 times, the old ones 83 times, and that holds
+  the power fails at 250 moments of the 115 ms in which new settings are saved: the new ones 168 times, the old ones 82 times, and that holds
+update
+  before the update: 5 pictures so far, 8 slots of the photo memory are not blank
+  after it: photos, order, settings and the round go on as before
+  before the update: 5 pictures so far, 95 slots of the photo memory are not blank
+  after it: what was deleted before has been erased, the two new photos are there
+  before the update: 5 pictures so far, 8 slots of the photo memory are not blank
+  after it: something goes wrong in 120 ways while it is on trial; it goes back 45 times, and nothing has changed, and stays 75 times, and everything is there
+  before the update: 5 pictures so far, 150 slots of the photo memory are not blank
+  after it: something goes wrong in 120 ways while it is on trial; it goes back 45 times, and nothing has changed, and stays 75 times, and everything is there
+ticket
+  asked for photos while headers cannot be read: found, "cannot say" or "no", and only the truth; new ones are taken; nothing is stored twice
+late
+  a deletion that does not get into the list at once, and "Delete all" while a photo is being sent: what the frame says then holds, also on another day
+doubt
+  the power fails at 24 moments while a photo is being stored, then its header is read wrong: "yes", "cannot say", or "no", and that holds. It is never there twice
+sensor
+  the motion sensor takes no orders for five hours                     23 starts,  23 refreshes,  0 crashes; per day    430 s awake,  2.26 mAh; longest  18.6 s
+calm
+  asked how it is all the time, 1025 times while it was drawing: nothing to complain about
+months
+  a new picture every day, for 60 days at a computer: 60 pictures
+  somebody asks for the next photo now and then, for 60 days at a computer: 7 pictures
+  a new picture every day, and once it was held for the loader, for 60 days at a computer: 60 pictures
+  a new picture every day, and once it could not be held for the loader, for 60 days at a computer: 61 pictures
+opening
+  the first picture of a new round fails, then five photos are added (in order): they come first, then a round of all
+  the first picture of a new round fails, then five photos are added (random order): they come first, then a round of all
+board: all stories passed
+deleted
+  all photos were deleted, and after a reset the flash hides the list, the settings or both, in 45 ways: nothing comes back, nothing is lost
+  photo 2 was deleted, and after a reset the flash hides the list, the settings or both, in 45 ways: nothing comes back, nothing is lost
+  the photo on the screen was deleted, and after a reset the flash hides the list, the settings or both, in 45 ways: nothing comes back, nothing is lost
+  a new order was made, and after a reset the flash hides the list, the settings or both, in 45 ways: nothing comes back, nothing is lost
+first
+  a first installation; the power fails at 160 moments: it goes back 50 times, else it begins with an empty list
+  a first installation; it is reset at 160 moments: it goes back 50 times, else it begins with an empty list
+  a first installation; the flash reads as blank, as noise, not at all, or takes nothing, in 48 ways: it goes back 34 times, else it begins with an empty list
+  a first installation; one place of the settings is broken for good, in 6 ways: it goes back 0 times, else it begins with an empty list
+two_bits
+  120 pairs of wrong bits in the settings: the owner's 5 times, "cannot read them" 60 times, back to the version before 55 times, never others
+  120 pairs of wrong bits in the settings: the owner's 10 times, "cannot read them" 60 times, back to the version before 50 times, never others
+  120 pairs of wrong bits in the settings: the owner's 7 times, "cannot read them" 60 times, back to the version before 53 times, never others
+  120 pairs of wrong bits in the settings: the owner's 8 times, "cannot read them" 60 times, back to the version before 52 times, never others
+disturbed
+  SETTINGS, and the storage fails after 0 to 81 steps: what the frame says after that is what the next start finds
+  TIME, and the storage fails after 0 to 81 steps: what the frame says after that is what the next start finds
+  SETTINGS_RESET, and the storage fails after 0 to 81 steps: what the frame says after that is what the next start finds
+quick
+  photo 3 cannot be read for 1 to 10 s, and somebody presses three times, 3 s apart: it comes before any other comes again
+  photo 3 cannot be read for 1 to 10 s, and somebody presses three times, 1 s apart: it comes before any other comes again
+  photo 3 cannot be read for 1 to 10 s, and somebody presses three times, 1 s apart, random order: it comes before any other comes again
+waits
+  one of four photos cannot be read for an hour                         1 starts,   1 refreshes,  0 crashes; per day    446 s awake,  2.31 mAh; longest  18.6 s
+  one of four photos cannot be read for four hours                      4 starts,   3 refreshes,  0 crashes; per day    336 s awake,  1.97 mAh; longest  18.6 s
+  one of four photos cannot be read for a day                          25 starts,   4 refreshes,  0 crashes; per day     76 s awake,  1.18 mAh; longest  18.6 s
+  one of four photos cannot be read any more, and then it is deleted   48 starts,   4 refreshes,  0 crashes; per day     39 s awake,  1.07 mAh; longest  18.6 s
+  one of four photos cannot be read for four hours, random order        4 starts,   3 refreshes,  0 crashes; per day    336 s awake,  1.97 mAh; longest  18.6 s
+  one of four photos cannot be read for four hours, and another one for eight    5 starts,   3 refreshes,  0 crashes; per day    337 s awake,  1.98 mAh; longest  18.7 s
+  one of four photos cannot be read for a day, and somebody presses now and then   42 starts,   4 refreshes,  0 crashes; per day     95 s awake,  1.31 mAh; longest  19.3 s
+  one of four photos cannot be read for a day, and the battery falls out now and then   32 starts,   4 refreshes,  0 crashes; per day     77 s awake,  1.19 mAh; longest  18.6 s
+new_order
+  a new order in the middle of a round (in order; first in it: another photo than the one on the screen): the round begins anew, just in this order
+  a new order in the middle of a round (random order; first in it: another photo than the one on the screen): the round begins anew, just in this order
+  a new order in the middle of a round (in order; first in it: the photo on the screen): the round begins anew, just in this order
+  a new order in the middle of a round (random order; first in it: the photo on the screen): the round begins anew, just in this order
+unrecorded
+  the list cannot be read for a minute, from 51 moments around the end of a drawing on: no photo comes twice. Awake for 30.5 s at most, 568 s a day
+  the list cannot be read for a minute, and somebody presses the button, from 51 moments around the end of a drawing on: no photo comes twice. Awake for 30.5 s at most, 691 s a day
+  the list cannot be read for three hours, from 51 moments around the end of a drawing on: no photo comes twice. Awake for 30.5 s at most, 507 s a day
+  the list cannot be read for two days, from 51 moments around the end of a drawing on: no photo comes twice. Awake for 37.9 s at most, 341 s a day
+  the list cannot be read for a minute, and it seems to be blank, from 51 moments around the end of a drawing on: no photo comes twice. Awake for 30.5 s at most, 691 s a day
+  the list cannot be read for a minute, and it says something else each time, from 51 moments around the end of a drawing on: no photo comes twice. Awake for 30.5 s at most, 568 s a day
+  the list cannot be read for a minute, and the program crashes, from 51 moments around the end of a drawing on: no photo comes twice. Awake for 30.5 s at most, 580 s a day
+  the list cannot be read for a minute, and somebody resets the frame, from 51 moments around the end of a drawing on: no photo comes twice. Awake for 30.5 s at most, 704 s a day
+  the list cannot be read for a minute, and the last watchdog ends that start, from 51 moments around the end of a drawing on: no photo comes twice. Awake for 30.5 s at most, 580 s a day
+  the list cannot be read for a minute, from 51 moments around the end of a drawing on (random order): no photo comes twice. Awake for 30.5 s at most, 568 s a day
+  the list cannot be read for a minute, and somebody presses the button, from 51 moments around the end of a drawing on (random order): no photo comes twice. Awake for 30.5 s at most, 691 s a day
+  the list cannot be read for three hours, from 51 moments around the end of a drawing on (random order): no photo comes twice. Awake for 30.5 s at most, 507 s a day
+  the list cannot be read for two days, from 51 moments around the end of a drawing on (random order): no photo comes twice. Awake for 37.9 s at most, 341 s a day
+  the list cannot be read for a minute, and it seems to be blank, from 51 moments around the end of a drawing on (random order): no photo comes twice. Awake for 30.5 s at most, 691 s a day
+  the list cannot be read for a minute, and it says something else each time, from 51 moments around the end of a drawing on (random order): no photo comes twice. Awake for 30.5 s at most, 568 s a day
+  the list cannot be read for a minute, and the program crashes, from 51 moments around the end of a drawing on (random order): no photo comes twice. Awake for 30.5 s at most, 580 s a day
+  the list cannot be read for a minute, and somebody resets the frame, from 51 moments around the end of a drawing on (random order): no photo comes twice. Awake for 30.5 s at most, 704 s a day
+  the list cannot be read for a minute, and the last watchdog ends that start, from 51 moments around the end of a drawing on (random order): no photo comes twice. Awake for 30.5 s at most, 580 s a day
+just_ended
+  the computer resets it at 40 moments of the first second after a picture is complete: no photo comes twice
+  it crashes at 40 moments of the first second after a picture is complete: no photo comes twice
+  the last watchdog ends that start at 40 moments of the first second after a picture is complete: no photo comes twice
+  the computer resets it at 40 moments of the first second after a picture is complete, with the slowest flash there is: no photo comes twice
+  it crashes at 40 moments of the first second after a picture is complete, with the slowest flash there is: no photo comes twice
+  the last watchdog ends that start at 40 moments of the first second after a picture is complete, with the slowest flash there is: no photo comes twice
+  the computer resets it at 39 moments of the first second after a picture is complete, at a computer: no photo comes twice
+  it crashes at 39 moments of the first second after a picture is complete, at a computer: no photo comes twice
+  the last watchdog ends that start at 39 moments of the first second after a picture is complete, at a computer: no photo comes twice
+unplugged
+  the computer goes at 3640 s, a photo that is due cannot be read     asleep  10.4 s later
+  the computer goes at 3700 s, a photo that is due cannot be read     asleep   0.1 s later
+  the computer goes at 4010 s, a photo that is due cannot be read     asleep   0.1 s later
+  the computer goes at 7240 s, a photo that is due cannot be read     asleep   0.1 s later
+  the computer goes at 7300 s, a photo that is due cannot be read     asleep   0.1 s later
+  the computer goes at 7310 s, a photo that is due cannot be read     asleep   0.1 s later
+  the computer goes at 7300 s, it could not be read, but can again    asleep  18.6 s later
+  the computer goes at 3650 s, the panel stays busy                   asleep  74.1 s later
+  the computer goes at 3656 s, the panel stays busy                   asleep  68.1 s later
+  the computer goes at 3700 s, the panel stays busy                   asleep  28.4 s later
+  the computer goes at 7300 s, the panel stays busy                   asleep   0.1 s later
+  the computer goes at 7300 s, the battery cannot be measured then    asleep   0.1 s later
+unarmed
+  neither timer nor button for a day, light sleep works        the watchdog takes the clock                 1416 starts, longest 60.5 s,  947 s in all with the loader's part, 22 pictures
+  neither timer nor button for a day, light sleep is refused   the watchdog takes the clock                 1416 starts, longest 37.7 s,  887 s in all with the loader's part, 22 pictures
+  neither timer nor button for a day, no pin ends light sleep  the watchdog takes the clock                 1416 starts, longest 37.7 s,  887 s in all with the loader's part, 22 pictures
+  neither timer nor button for a day, light sleep works        the watchdog takes the clock and the memory  2831 starts, longest 60.5 s, 85859 s in all with the loader's part, 0 pictures
+  neither timer nor button for a day, light sleep is refused   the watchdog takes the clock and the memory  2831 starts, longest  0.6 s, 1111 s in all with the loader's part, 0 pictures
+  neither timer nor button for a day, no pin ends light sleep  the watchdog takes the clock and the memory  2831 starts, longest  0.6 s, 1111 s in all with the loader's part, 0 pictures
+  neither timer nor button for a day, light sleep works        the watchdog takes nothing                   1416 starts, longest 60.5 s,  947 s in all with the loader's part, 22 pictures
+  neither timer nor button for a day, light sleep is refused   the watchdog takes nothing                   1416 starts, longest 37.7 s,  887 s in all with the loader's part, 22 pictures
+  neither timer nor button for a day, no pin ends light sleep  the watchdog takes nothing                   1416 starts, longest 37.7 s,  887 s in all with the loader's part, 22 pictures
+at_eight
+  daily at 08:00, and the last watchdog has restarted the chip 4287 times: the picture comes, at most 73 s from its time
+  daily at 08:00, and the last watchdog has restarted the chip 1 times: the picture comes, at most 20 s from its time
+stands_still
+  at a hub                                                             50 starts,   0 refreshes,  0 crashes; per day   7286 s awake, 51.54 mAh; longest 720.3 s
+  the button is held down                                              25 starts,   3 refreshes,  0 crashes; per day   3561 s awake, 25.56 mAh; longest 720.3 s
+  a picture change by the timer                                         2 starts,   3 refreshes,  0 crashes; per day     28 s awake,  1.03 mAh; longest  37.1 s
+  the computer goes                                                     3 starts,   3 refreshes,  0 crashes; per day     28 s awake,  1.03 mAh; longest  37.3 s
+paths
+  | Awake on battery                                     | what ends it                               |  at most |   in 24 h |
+  | nothing to do, nobody there                          | does not wake up                           |    0.0 s |       0 s |
+  | a planned picture, every hour                        | the end of the drawing                     |   18.6 s |     446 s |
+  | a press every hour                                   | the end of the drawing                     |   19.3 s |     463 s |
+  | three quick presses, every hour                      | the end of the drawing                     |   19.9 s |     476 s |
+  | next photo, photo before, every hour in turns        | the end of the drawing                     |   20.6 s |     956 s |
+  | a press of 6 s: the info page                        | the end of the drawing                     |   24.6 s |     589 s |
+  | the button is held for a day                         | 10 s, then it does not count               |    9.9 s |      10 s |
+  | ... and a look at it every hour                      | main loop, at once                         |    0.0 s |       0 s |
+  | a press every 21 s, for twelve hours                 | 600 s and the last drawing; the allowance  |   19.3 s |    4778 s |
+  | a bad contact, 10 times a second                     | the allowance                              |  600.0 s |    1619 s |
+  | the battery has 3.3 V, a press every hour            | no drawing                                 |    1.4 s |      34 s |
+  | the battery cannot be measured, a press every hour   | 3 s                                        |    1.9 s |      46 s |
+  | the panel never ends a drawing                       | 2 x 76 s, then from hour to hour           |   91.6 s |     137 s |
+  | the driver of the panel hangs                        | 76 s, 15 s; safe mode                      |   76.3 s |     245 s |
+  | the panel does not answer                            | 2 tries; after 15 min, 1 h, 6 h            |   10.8 s |      17 s |
+  | the end of a drawing cannot be written down          | 12 s                                       |   30.5 s |     411 s |
+  | the list of photos cannot be read                    | main loop, at once                         |    0.2 s |       5 s |
+  | the settings cannot be read                          | main loop, at once                         |   18.6 s |      20 s |
+  | one place of the settings takes nothing, one press   | main loop, at once; four times             |   19.3 s |      19 s |
+  | one of three photos cannot be read                   | main loop, at once                         |   18.6 s |      58 s |
+  | no photo can be read                                 | main loop, at once                         |   18.6 s |      20 s |
+  | 404 photos are to be erased                          | 20 s, again after 15 min                   |   20.1 s |     135 s |
+  | the battery falls out every hour                     | the end of the drawing                     |    0.4 s |       1 s |
+  | the battery is too weak for the panel                | crashes; 15 min, 1 h, 6 h                  |    0.6 s |       2 s |
+  | a new version, all is well                           | half a second, then as usual               |   18.6 s |     447 s |
+  | a new version that cannot decide                     | 10 s, then it goes back                    |   10.3 s |      10 s |
+  | the loader's record cannot be read, a press every hour | 10 s; from the fourth time on safe mode    |   10.3 s |     270 s |
+  | at a charger, every hour a picture                   | as without a cable                         |   18.6 s |     446 s |
+  | at a hub, every hour a picture                       | 4 s, then as without a cable               |   22.6 s |     542 s |
+  | at a hub, a press every hour                         | 4 s, then as without a cable               |   23.1 s |     554 s |
+  | the computer goes                                    | main loop, at once                         |    0.1 s |           |
+  | the computer goes in the middle of a drawing         | the end of the drawing                     |   16.3 s |           |
+  | it goes, and the photo that is due cannot be read    | one try                                    |    0.1 s |           |
+  | it goes, and the panel stays busy                    | 76 s, one more try                         |   74.1 s |           |
+  | it crashes 1 s after every start                     | eight crashes, then the button             |    1.0 s |       4 s |
+  | ... at a hub                                         | sixteen crashes, then the button           |    1.3 s |      16 s |
+  | safe mode, at a hub                                  | 4 s, then the button                       |    4.3 s |       5 s |
+  | the timer cannot be set                              | the button alone                           |   18.6 s |      19 s |
+  | the button cannot be set                             | the timer alone                            |   18.7 s |     446 s |
+  | neither can be set                                   | 60 s of light sleep, then RWDT as the clock |   60.5 s |     521 s |
+  | ... and light sleep is refused                       | RWDT as the clock                          |   18.9 s |     461 s |
+  | the main program hangs at its work, a press an hour  | 15 s, task watchdog                        |   15.6 s |     377 s |
+  | ... and the task watchdog with it                    | 720 s, RWDT; the allowance                 |  720.0 s |    8643 s |
+  | the program's clock stands still, at a hub           | 720 s, RWDT; the allowance                 |  720.3 s |    8238 s |
+cold
+  a drawing takes 47 s                                                  2 starts,   3 refreshes,  0 crashes; per day    335 s awake,  1.94 mAh; longest  91.6 s
+  a drawing takes 47 s, a press every hour                              9 starts,  10 refreshes,  0 crashes; per day   1132 s awake,  4.36 mAh; longest  91.6 s
+uncounted
+  brown-outs, the settings look erased                                 48 starts,   0 refreshes, 24 crashes; per day      7 s awake,  0.99 mAh; longest   0.5 s
+  brown-outs, the settings take nothing                                48 starts,   0 refreshes, 24 crashes; per day      7 s awake,  0.99 mAh; longest   0.5 s
+  brown-outs, one place of them says nothing                            2 starts,   0 refreshes,  1 crashes; per day      1 s awake,  0.95 mAh; longest   0.8 s
+  power failures, the settings look erased                             48 starts,   0 refreshes,  0 crashes; per day      7 s awake,  0.99 mAh; longest   0.5 s
+  power failures, the settings take nothing                            48 starts,   0 refreshes,  0 crashes; per day      7 s awake,  0.99 mAh; longest   0.5 s
+  power failures, one place of them says nothing                       48 starts,   0 refreshes,  0 crashes; per day      8 s awake,  0.99 mAh; longest   0.9 s
+  brown-outs, no button, the settings look erased                      70 starts,   0 refreshes, 46 crashes; per day      8 s awake,  1.00 mAh; longest   0.5 s
+  brown-outs, no button, the settings take nothing                     70 starts,   0 refreshes, 46 crashes; per day      8 s awake,  1.00 mAh; longest   0.5 s
+  brown-outs, no button, one place of them says nothing                24 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+  power failures, no button, the settings look erased                  70 starts,   0 refreshes, 23 crashes; per day      8 s awake,  1.00 mAh; longest   0.5 s
+  power failures, no button, the settings take nothing                 70 starts,   0 refreshes, 23 crashes; per day      8 s awake,  1.00 mAh; longest   0.5 s
+  power failures, no button, one place of them says nothing            72 starts,   0 refreshes, 24 crashes; per day      2 s awake,  0.95 mAh; longest   0.4 s
+bad_contact
+  the contact closes every  0.35 s for 0.05 s, without a cable: 30503 starts in 24 hours, awake for  8112 s, 600.1 s at most at a time,  57 mAh
+  the contact closes every  0.07 s for 0.02 s, without a cable: 31324 starts in 24 hours, awake for  8164 s, 606.2 s at most at a time,  63 mAh
+  the contact closes every  1.10 s for 0.10 s, without a cable: 29057 starts in 24 hours, awake for  8106 s, 617.6 s at most at a time,  37 mAh
+  the contact closes every 10.00 s for 0.20 s, without a cable: 15869 starts in 24 hours, awake for  8201 s, 613.4 s at most at a time,  30 mAh
+  the contact closes every 30.00 s for 3.00 s, without a cable:  3233 starts in 24 hours, awake for  8260 s,   3.3 s at most at a time,  58 mAh
+dead_hub
+  the contact closes every  0.35 s for 0.05 s, at a dead hub  : 30391 starts in 24 hours, awake for  8128 s, 600.1 s at most at a time,  57 mAh
+  the contact closes every  0.07 s for 0.02 s, at a dead hub  : 31255 starts in 24 hours, awake for  8148 s,  28.6 s at most at a time,  61 mAh
+  the contact closes every  1.10 s for 0.10 s, at a dead hub  : 29165 starts in 24 hours, awake for  8135 s, 600.0 s at most at a time,  54 mAh
+  the contact closes every 10.00 s for 0.20 s, at a dead hub  : 15612 starts in 24 hours, awake for  8214 s, 617.8 s at most at a time,  47 mAh
+  the contact closes every 30.00 s for 3.00 s, at a dead hub  :  3840 starts in 24 hours, awake for  8278 s,   4.3 s at most at a time,  58 mAh
+plays
+  a press every  1.5 s for 20 to 90 minutes, 36 times: afterwards the first press connects the frame to a computer, within 2.7 s
+  a press every  3.0 s for 20 to 90 minutes, 36 times: afterwards the first press connects the frame to a computer, within 1.2 s
+  a press every 10.0 s for 20 to 90 minutes, 36 times: afterwards the first press connects the frame to a computer, within 1.1 s
+  a press every  1.5 s for 20 to 90 minutes at a dead hub, 36 times: afterwards a press connects the frame to a computer, within 91.1 s
+  a press every  3.0 s for 20 to 90 minutes at a dead hub, 36 times: afterwards a press connects the frame to a computer, within 26.2 s
+  a press every 10.0 s for 20 to 90 minutes at a dead hub, 36 times: afterwards a press connects the frame to a computer, within 31.1 s
+looks
+  the button cannot be switched on, no automatic change: it answers a computer within an hour
+  the button cannot be switched on, no automatic change: whoever holds the button down until the light comes on gets the next photo
+each_minute
+  neither timer nor button, without a cable                          1422 starts,   0 refreshes,  0 crashes; per day     16 s awake,  1.05 mAh; longest   0.3 s
+  neither timer nor button, at a hub without power                   1422 starts,   0 refreshes,  0 crashes; per day     16 s awake,  1.05 mAh; longest   0.3 s
+  neither timer nor button, at a hub without power, and the panel does not answer 1422 starts,   0 refreshes,  0 crashes; per day     16 s awake,  1.05 mAh; longest   0.3 s
+visited
+  no automatic change, the page has had it in the loader: the panel sleeps whenever the chip does
+  no automatic change, the page has left it in the loader, and the watchdog starts it: the panel sleeps whenever the chip does
+  a change once a day, the page has had it in the loader: the panel sleeps whenever the chip does
+  a change once a day, the page has left it in the loader, and the watchdog starts it: the panel sleeps whenever the chip does
+put_in
+  the battery is put in, no automatic change: after 60 minutes the panel sleeps
+  the battery is put in, no automatic change, the contact bounces: after 60 minutes the panel sleeps
+  the battery is put in, a change once a day, the contact bounces: after 60 minutes the panel sleeps
+  the battery is put in, one place of the settings is broken: after 60 minutes the panel sleeps
+  the battery is put in, in the middle of a picture change: after 15 minutes the panel sleeps
+  the battery is put in, somebody presses the button at once: after 1 minutes the panel sleeps
+  the battery is put in, in the middle of a picture change, and somebody presses the button at once: after 1 minutes the panel sleeps
+  the battery is put in, and breaks down until the frame is in safe mode: after 60 minutes the panel sleeps
+  the battery is put in, it is empty, a press every ten minutes: after 10 minutes the panel sleeps
+  the battery is put in, no photos, a press every ten minutes: after 10 minutes the panel sleeps
+hold
+  LOADER: a press and the planned change come right after "ready"
+  LOADER: the computer goes
+  LOADER: in the middle of a picture change
+  LOADER: while deleted photos are erased
+  LOADER: a version on trial
+  LOADER: safe mode
+  LOADER: senseless requests, half a photo
+  LOADER: the panel does not answer
+  LOADER at 28 moments of a picture change: never ready while the panel is at work
+board: all stories passed
+repeated ok
+basics ok
+  wear after 240 times upload, empty, restart: slots 20..21 erases
+restart ok
+  wear after 600 uploads: slots 49..52 erases, index 224..225
+wear ok
+  1964 power cuts survived
+cuts ok
+  2378 power cuts survived
+cuts ok
+  3732 power cuts survived
+cuts ok
+  steps 0 to 48: 1176 times one copy damaged: nothing changes. 7056 times both: 4800 times noticed as lost, never an older list. 8575 times both copies of an old record: no false alarm
+damage ok
+  1964 power cuts survived
+cuts ok
+  steps 0 to 6: 759 power cuts, each time done or not done, never lost; 9108 times a damaged sector on top: the same, or noticed as lost (918)
+cuts ok
+  steps 7 to 13: 889 power cuts, each time done or not done, never lost; 10668 times a damaged sector on top: the same, or noticed as lost (814)
+cuts ok
+  steps 14 to 20: 746 power cuts, each time done or not done, never lost; 8952 times a damaged sector on top: the same, or noticed as lost (813)
+cuts ok
+  steps 42 to 48: 396 power cuts, each time done or not done, never lost; 4752 times a damaged sector on top: the same, or noticed as lost (307)
+cuts ok
+  steps 35 to 41: 1065 power cuts, each time done or not done, never lost; 12780 times a damaged sector on top: the same, or noticed as lost (505)
+cuts ok
+  steps 28 to 34: 1401 power cuts, each time done or not done, never lost; 16812 times a damaged sector on top: the same, or noticed as lost (992)
+cuts ok
+  steps 21 to 27: 1361 power cuts, each time done or not done, never lost; 16332 times a damaged sector on top: the same, or noticed as lost (792)
+cuts ok
+  steps 14 to 20: 16136 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  steps 0 to 6: 18016 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  steps 7 to 13: 17182 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  steps 21 to 27: 22162 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  delete everything, in order: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  delete everything, lost: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  delete everything, version 1.0: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  delete everything, version 1.1: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  delete everything, version 1.2: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  delete everything, lost, version 1.2: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  delete everything, headers only: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+over ok
+  steps 42 to 48: 13556 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  steps 35 to 41: 16938 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  each of the 16 index sectors once, one that cannot be erased, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  each of the 16 index sectors once, one that is not erased and does not say so, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  each of the 16 index sectors once, one that cannot be written, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  each of the 16 index sectors once, one that has a byte that stays 0, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  each of the 16 index sectors once, one that takes nothing at all any more, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  a sector that fails now and then, and takes a record in between: one error each time, and its pair stays in use
+  never a list before, and that is known: 3843 power cuts while the first one is written: it is begun again, or complete (1020 times). 114 remains of older lists, whole and damaged: lost, never new; 1000 remains of a first list with zeros over any part of it: new
+new ok
+  each index sector dead once, its old list stays in it: 100 starts erase 0 times at most, and 1 times after a power failure
+dead ok
+  59 times two to eight of them: the same. All of them: no change is possible, and nothing is lost
+  steps 28 to 34: 24656 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  six pairs out of use and one of the last two worn out: 3198 changes refused, the photos stay; deleting them all works, at most at attempt 1, and then all healthy pairs are in use
+cornered ok
+  each index sector with a cell that loses its charge after 1 to 6 starts: 100 starts erase 32 sectors at most, 0 of all these in the second half; 64 of 64 times its pair was left out. 198 times such a loss that does not come again at once: no pair is left out
+  such a cell in every pair: 4 pairs are left out. Then a sector of another one takes no records any more: 1 errors, 5 pairs are left out, and 20 changes later the list is whole
+drift ok
+  version 1.2: list, round and screen are taken over; 201 times the newest records read as blank: lost, never an older list; 12795 single wrong bits in the newest record noticed; 1027 power cuts during the change, 5477 times with a damaged sector; 4031 records or erasings that the old version did not finish: no loss, but 1 times, when only the last word was not finished; 4200 power cuts in the new version on top of that: nothing lost, and it opens
+old ok
+  792 changes whose record could not be read back in one place, 744 of them reported as failed: afterwards the list says what it had said then (0 times the change had been made all the same)
+late ok
+  one sector of a pair damaged or cut off, a start, then the other one: 4124 times, and the ring has come round to them. Nobody has noticed
+aged ok
+  one sector of a deleted photo cannot be erased: 24 times, nothing of the photo is left, and its place is left alone in the end
+  one sector of a deleted photo is not erased and does not say so: 24 times, nothing of the photo is left, and its place is left alone in the end
+  one sector of a deleted photo cannot be written: 24 times, nothing of the photo is left, and its place is left alone in the end
+  11300 power cuts while a pair is taken out of use: done or not done, never lost
+worn ok
+  one sector of a deleted photo has a byte that stays 0: 24 times, nothing of the photo is left, and its place is left alone in the end
+  every erasing and writing is refused, at one to eight starts: 108 photos refused meanwhile, never as if the frame were full. 0 places given up
+  nothing is erased or written, and nobody is told, at one to eight starts: 108 photos refused meanwhile, never as if the frame were full. 0 places given up
+  one sector of a deleted photo takes nothing at all any more: 24 times, nothing of the photo is left but this, and its place is left alone in the end
+left ok
+  12 photos deleted, one step each: erased after 12 waking periods, each sector 1 times at most
+  12 photos deleted, one step each, and a record before sleeping: erased after 12 waking periods, each sector 1 times at most
+  12 photos deleted, one of them cannot be erased: erased after 14 waking periods, each sector 1 times at most
+  12 photos deleted, every second one ended by a power cut: erased after 32 waking periods, each sector 3 times at most
+short ok
+  reading reports errors, at one to eight starts: 108 photos refused meanwhile, never as if the frame were full. 0 places given up
+  neither sector of the next pair can be read for a while, a change, then both can: 1728 times, 1116 of them after a change that did not get in there. The list is whole; 1212 times the pair was left out
+proof ok
+  it reads as zeros, at one to eight starts: 108 photos refused meanwhile, never as if the frame were full. 0 places given up
+  every reading has wrong bits, at one to eight starts: 108 photos refused meanwhile, never as if the frame were full. 0 places given up
+  every second erasing or writing is refused, at one to eight starts: 0 photos refused meanwhile, never as if the frame were full. 0 places given up
+  every tenth reading has a wrong bit, at one to eight starts: 0 photos refused meanwhile, never as if the frame were full. 0 places given up
+  three to eight sectors of one place broken for good: tried again with each start, three times at most. All other places can be used
+blame ok
+  200 uploads were cut off, and 103 times it looked blank there, with cells that are not firm: 0 times a photo that was put there later was lost
+  200 times the erasing of a place that had failed before was cut off, and 123 times it looked blank there, with cells that are not firm: 0 times a photo that was put there later was lost
+begun ok
+  the pairs that hold the list take nothing while everything is deleted, 2628 times: reported as done 747 times, as failed 5886 times (627 times for good, with dead sectors). Then 125600 looks at it with some sectors hidden: never a photo of before
+behind ok
+  12 places are to be erased, 12 of them refuse, 0 others are free: the first upload tries to erase 3 and says -1, the second one 3 and -1
+  12 places are to be erased, 4 of them refuse, 0 others are free: the first upload tries to erase 3 and says -1, the second one 2 and 0
+  11 places are to be erased, 11 of them refuse, 1 other is free: the first upload tries to erase 3 and says 0, the second one 3 and -1
+  2 places are to be erased, 2 of them refuse, 0 others are free: the first upload tries to erase 2 and says -2, the second one 0 and -2
+refuse ok
+  is it stored already? 1872 questions with one unreadable header: always right, or "cannot say" (24 times for a photo that is not there)
+asked ok
+  the erasing of one sector reports an error, but it looks blank, and then the power is cut off, 4824 times: 908 times the whole place looked blank, and 0 times it counted as blank in the end with cells that are not firm
+refused ok
+  6039 times the power fails during an upload, then its place is read wrong at one to three starts: 1189 photos were in the list, and stay there. 1121 others were complete but for the record: they are erased like those that were not. 2419 senders tried once more. 0 times the place is not used any more, because it could not be found blank at three starts
+doubt ok
+  seed 1: 8000 changes, 507 power cuts, 126 errors, 498 times one copy of the list damaged, 13 index sectors worn out, 1550 starts, 12 times the list lost: what was done is done, and nothing else
+life ok
+  seed 2: 8000 changes, 558 power cuts, 153 errors, 499 times one copy of the list damaged, 9 index sectors worn out, 1569 starts, 11 times the list lost: what was done is done, and nothing else
+life ok
+  16800 times looked whether a deleted photo may still be on the e-paper: 6003 times yes, and the store says so each time, over restarts too; never without a reason (267 times it had lost count of more than four)
+visible ok
+  18 times damaged after "delete all" and 0 to 0 steps of erasing: no deleted photo came back, and the frame can be used
+cleared ok
+  seed 3: 8000 changes, 499 power cuts, 147 errors, 525 times one copy of the list damaged, 9 index sectors worn out, 1530 starts, 3 times the list lost: what was done is done, and nothing else
+life ok
+  54 times damaged after one of three photos was deleted: it did not come back, and the others are untouched
+deleted ok
+  72 times damaged after "delete all" and 1 to 4 steps of erasing: no deleted photo came back, and the frame can be used
+erasing ok
+  the whole index gone: nothing is taken for a photo, and the frame can be used after "delete everything"
+gone ok
+  one damaged record after a drawing: the frame knows what is on its screen
+drawn ok
+  252 times damaged after a photo was stored, with a header that was read wrong at the next start: no byte of the picture was erased
+stored ok
+  128 rounds with a last photo that is read wrong up to 32 times: it was never left out
+in_order_timer ok
+  128 rounds with a last photo that is read wrong up to 32 times: it was never left out
+in_order_button ok
+  128 rounds with a last photo that is read wrong up to 32 times: it was never left out
+mixed_timer ok
+  two quick presses while the second photo from here cannot be read: the first one comes, and the other one keeps its turn
+presses ok
+  12 deleted photos, eight steps in each waking period: all blank after 2 periods, each sector erased once, those of the index at most 2 times
+  12 deleted photos, eight steps in each waking period, then written down: all blank after 2 periods, each sector erased once, those of the index at most 2 times
+progress ok
+  a drawing that does not succeed, then one of the two photos deleted: the warning is there, also after a restart, until another photo is drawn
+visible ok
+  is it stored already? With a header that is read wrong: 208 times yes, 208 times "cannot tell", never no
+question ok
+  every drawing ends with a crash: after 3 of them the frame rests until somebody presses the button
+crashes ok
+  128 rounds with a last photo that is read wrong up to 32 times: it was never left out
+mixed_button ok
+  the flash does not answer for 1 to 200 readings while photos are deleted, 4394 times: 0 times the remains of one stay in a place that counts as blank. 0 times a pair of the index was left out
+moment ok
+  seed 4: 8000 changes, 522 power cuts, 163 errors, 498 times one copy of the list damaged, 11 index sectors worn out, 1530 starts, 13 times the list lost: what was done is done, and nothing else
+life ok
+  all deleted, and at one start the list reads as blank: the next one finds an empty list, and everything gets erased
+cleared ok
+  three quick presses while the last photo of the round cannot be read, and then it can: it comes next
+quick ok
+  the same with the newest list of version 1.2: never an older one
+cleared_12 ok
+  mixed rounds, and a new order: it is shown in this order
+order ok
+  a list of version 1.1, and a photo that is not in it: nothing is erased before the owner has everything deleted
+header ok
+  three times a lost list and a new beginning: the photos have different numbers
+number ok
+  404 deleted photos, eight steps in each waking period: all blank after 51 periods, each sector erased once, those of the index at most 51 times
+  the review's probes (1,2,1 - 1,3,1 twice - reorder) and the rules for button, page and info page
+probes ok
+  82 times one of four photos could not be read (every place, both orders, one to three presses, with a restart): it keeps its turn, one page says so, and nothing comes twice before it
+  404 deleted photos, eight steps in each waking period, then written down: all blank after 51 periods, each sector erased once, those of the index at most 51 times
+progress ok
+  the pauses at a computer: 1, 5, 15 minutes, over at once when a photo can come (deleted, sent, sorted) or when the computer has gone
+pausing ok
+  unreadable for weeks: the notice comes on the third occasion (15 minutes apart, over any number of short waking periods), or when somebody asks. The photo keeps its turn, and nothing comes twice
+  no photo can be read, or the one that is due gets deleted: nothing is searched for ever
+  a drawing was cut off, and none of those left can be read (one or two of them, both orders, with restarts, presses, another power cut), 60 times: no photo comes twice, and then those
+  a deleted photo, and none of those left can be read (one or two of them, both orders, with restarts, presses, another power cut), 60 times: no photo comes twice, and then those
+  the info page, and the timer, and none of those left can be read (one or two of them, both orders, with restarts, presses, another power cut), 60 times: no photo comes twice, and then those
+damaged ok
+  wear: 1600 picture changes erased each of the 16 index sectors 400..400 times and the photos 0 times.
+  One change every hour for 10 years: 21900 erasures per sector (the chip is rated for 100,000)
+wear ok
+  12 photos, all but one or two unreadable: 2 calls at most for one search, each with at most 24 readings of a picture; the last one is found, and none is lost
+many ok
+  240 times the first drawing of a new round did not succeed (both orders; panel, power, crash, restart): photos that are added then come first
+  48 times the first photo of a new round was deleted while it was being drawn, and others were added: that round has begun, and each one comes once
+  a deleted photo on the screen, a failing panel and a failing record: remembered over restarts until a drawing has succeeded
+retry ok
+  864 times the photos were sorted (rounds in order and mixed; while a drawing is running, after three presses, before some sleep): they come in just this order, once. The next round is mixed again
+orders ok
+  seed 1: 1673 drawings in 215 rounds, 88 by name or again; 675 uploads, 559 deletions, 138 orders (1144 of these changes while a photo was being drawn), 2732 starts, 245 power cuts (9 between the end of a drawing and its record), 67 panel failures, 70 crashes, 57 times at rest because of them; 66 times on battery; 24 times the end of a drawing could be recorded only much later; 123 reading faults: 258 pauses, 75 times the page that says so; 129 times one copy of the list damaged, 4 index sectors worn out, 4 times no record could be written, 0 times never again without that
+life ok
+  seed 2: 2001 drawings in 220 rounds, 134 by name or again; 815 uploads, 596 deletions, 180 orders (1333 of these changes while a photo was being drawn), 2632 starts, 296 power cuts (11 between the end of a drawing and its record), 104 panel failures, 74 crashes, 89 times at rest because of them; 61 times on battery; 18 times the end of a drawing could be recorded only much later; 137 reading faults: 268 pauses, 96 times the page that says so; 120 times one copy of the list damaged, 4 index sectors worn out, 4 times no record could be written, 0 times never again without that
+life ok
+  seed 3: 1717 drawings in 191 rounds, 86 by name or again; 738 uploads, 559 deletions, 149 orders (1293 of these changes while a photo was being drawn), 2300 starts, 298 power cuts (11 between the end of a drawing and its record), 86 panel failures, 72 crashes, 88 times at rest because of them; 72 times on battery; 11 times the end of a drawing could be recorded only much later; 117 reading faults: 192 pauses, 68 times the page that says so; 110 times one copy of the list damaged, 3 index sectors worn out, 3 times no record could be written, 0 times never again without that
+life ok
+  seed 4: 1743 drawings in 171 rounds, 88 by name or again; 707 uploads, 533 deletions, 175 orders (1228 of these changes while a photo was being drawn), 2351 starts, 276 power cuts (9 between the end of a drawing and its record), 94 panel failures, 64 crashes, 71 times at rest because of them; 61 times on battery; 19 times the end of a drawing could be recorded only much later; 114 reading faults: 281 pauses, 73 times the page that says so; 130 times one copy of the list damaged, 4 index sectors worn out, 1 times no record could be written, 0 times never again without that
+life ok
+  seed 5: 1723 drawings in 184 rounds, 91 by name or again; 732 uploads, 565 deletions, 147 orders (1218 of these changes while a photo was being drawn), 2919 starts, 283 power cuts (6 between the end of a drawing and its record), 102 panel failures, 81 crashes, 214 times at rest because of them; 70 times on battery; 14 times the end of a drawing could be recorded only much later; 126 reading faults: 277 pauses, 96 times the page that says so; 120 times one copy of the list damaged, 4 index sectors worn out, 2 times no record could be written, 1 times never again without that
+life ok
+  404 photos, all but one or two unreadable: 68 calls at most for one search, each with at most 24 readings of a picture; the last one is found, and none is lost
+many ok
+  seed 6: 2078 drawings in 182 rounds, 115 by name or again; 842 uploads, 671 deletions, 214 orders (1507 of these changes while a photo was being drawn), 2621 starts, 287 power cuts (13 between the end of a drawing and its record), 94 panel failures, 91 crashes, 68 times at rest because of them; 68 times on battery; 21 times the end of a drawing could be recorded only much later; 114 reading faults: 306 pauses, 94 times the page that says so; 114 times one copy of the list damaged, 2 index sectors worn out, 0 times no record could be written, 0 times never again without that
+life ok
+  seed 7: 1838 drawings in 170 rounds, 101 by name or again; 772 uploads, 560 deletions, 172 orders (1302 of these changes while a photo was being drawn), 2577 starts, 255 power cuts (12 between the end of a drawing and its record), 81 panel failures, 58 crashes, 40 times at rest because of them; 70 times on battery; 11 times the end of a drawing could be recorded only much later; 131 reading faults: 279 pauses, 93 times the page that says so; 133 times one copy of the list damaged, 4 index sectors worn out, 5 times no record could be written, 0 times never again without that
+life ok
+  1920 times the flash did not work when a drawing had just ended (next photo, first of a round, previous, by name, info page; in order and mixed; eight kinds of trouble, over up to three times of sleep): what was completed counts, and nothing else
+kept ok
+  seed 8: 1407 drawings in 165 rounds, 74 by name or again; 618 uploads, 491 deletions, 101 orders (979 of these changes while a photo was being drawn), 2258 starts, 229 power cuts (10 between the end of a drawing and its record), 78 panel failures, 62 crashes, 75 times at rest because of them; 64 times on battery; 11 times the end of a drawing could be recorded only much later; 99 reading faults: 142 pauses, 34 times the page that says so; 132 times one copy of the list damaged, 3 index sectors worn out, 5 times no record could be written, 0 times never again without that
+life ok
+  22 reads of the start-up scan failed one at a time: 0 mounts refused, no photo lost
+mount ok
+  22 reads of the start-up scan disturbed one at a time: 0 mounts refused, no photo lost
+disturbed ok
+  a deleted photo leaves no bytes behind, its neighbours are untouched
+erased ok
+  201 uploads with one failed reading, deleted, restarted: no copy left behind
+copies ok
+  erasing cut off at any sector, header damaged in three ways: erased to the last byte after the restart, or not deleted at all
+half ok
+  170 headers with a bit that is always read wrong, frame full: nothing erased, nothing overwritten
+lasting ok
+  deleting that fails at any step: ids are never used twice
+ids ok
+  seed 192: 1682 drawings in 126 rounds, 81 by name or again; 702 uploads, 526 deletions, 127 orders (1164 of these changes while a photo was being drawn), 2423 starts, 268 power cuts (3 between the end of a drawing and its record), 85 panel failures, 72 crashes, 67 times at rest because of them; 71 times on battery; 10 times the end of a drawing could be recorded only much later; 109 reading faults: 231 pauses, 76 times the page that says so; 121 times one copy of the list damaged, 4 index sectors worn out, 2 times no record could be written, 0 times never again without that
+life ok
+  seed 108: 2027 drawings in 241 rounds, 112 by name or again; 826 uploads, 605 deletions, 200 orders (1470 of these changes while a photo was being drawn), 2500 starts, 328 power cuts (14 between the end of a drawing and its record), 100 panel failures, 73 crashes, 86 times at rest because of them; 74 times on battery; 21 times the end of a drawing could be recorded only much later; 98 reading faults: 230 pauses, 87 times the page that says so; 112 times one copy of the list damaged, 4 index sectors worn out, 4 times no record could be written, 0 times never again without that
+life ok
+  839 runs with one failing flash access each, or three in a row: nothing lost, nothing half cleared
+live ok
+  lives 100 to 149: 1448 photos stored, 650 deleted, 541 new orders; 929 power cuts, 1669 faults; 4798 lists and all their photos asked for, 90 times no answer, 7 times it was lost, 0 times it took no change any more, and 0 times not even after deleting everything;
+  5448 pictures drawn, 38 times the page that says that one cannot be read; 15200 starts looked at from aside, 45443 with a part of the list hidden
+lives ok
+  lives 50 to 99: 1519 photos stored, 688 deleted, 497 new orders; 941 power cuts, 1669 faults; 4778 lists and all their photos asked for, 107 times no answer, 11 times it was lost, 0 times it took no change any more, and 0 times not even after deleting everything;
+  5476 pictures drawn, 30 times the page that says that one cannot be read; 15200 starts looked at from aside, 45439 with a part of the list hidden
+lives ok
+  lives 0 to 49: 1537 photos stored, 653 deleted, 498 new orders; 920 power cuts, 1586 faults; 4872 lists and all their photos asked for, 105 times no answer, 14 times it was lost, 0 times it took no change any more, and 0 times not even after deleting everything;
+  5881 pictures drawn, 33 times the page that says that one cannot be read; 15200 starts looked at from aside, 45444 with a part of the list hidden
+lives ok
+  lives 150 to 199: 1471 photos stored, 662 deleted, 524 new orders; 1004 power cuts, 1643 faults; 4890 lists and all their photos asked for, 79 times no answer, 5 times it was lost, 0 times it took no change any more, and 0 times not even after deleting everything;
+  5737 pictures drawn, 58 times the page that says that one cannot be read; 15200 starts looked at from aside, 45447 with a part of the list hidden
+lives ok
+ALL TESTS OF THE PHOTO STORE PASSED
+it says that it does not know
+a storage that cannot erase is no storage: the version goes back
+what comes after 10 seconds comes too late
+formats ok
+years ok
+notes ok
+270 trials with a fault: half a second without one each time
+176 savings failed, 126 times the frame said that it does not know: whatever it showed was right
+without ok
+loader ok
+crashes ok
+wear ok
+again ok
+values ok
+528 frames, 3006 changes refused at first
+owner ok
+9207 frames, after 4224 of the power cuts nobody knows the settings
+begun ok
+2568 frames
+later ok
+table ok
+7200 frames, 10956 savings done at once, 10644 refused, 804 of them left settings that nobody knew for four wake-ups; 1000 wake-ups erase the broken sector at most 72 times, and no other one
+dead ok
+bits ok
+319920 frames. A single sector was found 24 times by one of the later changes
+overlap ok
+9597 frames, after at most 14 more wake-ups everything is in order again
+moment ok
+1109 states, 9 of them with a dead sector, 275089 runs
+search ok
+308880 trials
+trial ok
+1591 states, 8 of them with a dead sector, 286241 runs
+search ok
+80152 starts of versions that were confirmed just before: never an older choice, or a lower generation
+floor ok
+80152 starts of versions that were confirmed just before: never an older choice, or a lower generation
+floor ok
+7152 starts of versions that were confirmed just before: never an older choice, or a lower generation
+floor ok
+7764 starts of versions that were confirmed just before: never an older choice, or a lower generation
+floor ok
+1448 states, 8 of them with a dead sector, 272077 runs
+search ok
+500 lives: 15000 starts, 769 of them without knowing the settings; 13056 savings done, 1348 refused; 1311 new versions kept, 722 went back; 2312 power cuts, 1691 resets, 35462 times damage; 45271 looks ahead, 1309 quiet times
+life ok
+500 lives: 15000 starts, 764 of them without knowing the settings; 13026 savings done, 1339 refused; 1308 new versions kept, 686 went back; 2329 power cuts, 1782 resets, 35579 times damage; 45269 looks ahead, 1337 quiet times
+life ok
+500 lives: 15000 starts, 664 of them without knowing the settings; 13251 savings done, 1287 refused; 1329 new versions kept, 738 went back; 2345 power cuts, 1721 resets, 35284 times damage; 45293 looks ahead, 1321 quiet times
+life ok
+500 lives: 15000 starts, 759 of them without knowing the settings; 13107 savings done, 1325 refused; 1289 new versions kept, 728 went back; 2397 power cuts, 1669 resets, 35576 times damage; 45312 looks ahead, 1330 quiet times
+life ok
+0 times nobody knew them, because two places had a cell between 0 and 1
+5000 lives, 300000 starts, 36886 power cuts, 59361 times a sector was silent; after 111380 starts there were newer settings, after 138867 the same, and after 12867 nobody knew them for the moment
+silent_lives ok
+0 times nobody knew them, because two places had a cell between 0 and 1
+5000 lives, 300000 starts, 36836 power cuts, 59377 times a sector was silent; after 111657 starts there were newer settings, after 138500 the same, and after 13007 nobody knew them for the moment
+silent_lives ok
+0 times nobody knew them, because two places had a cell between 0 and 1
+5000 lives, 300000 starts, 36975 power cuts, 59450 times a sector was silent; after 112107 starts there were newer settings, after 137862 the same, and after 13056 nobody knew them for the moment
+silent_lives ok
+1 times nobody knew them, because two places had a cell between 0 and 1
+1 lives, 60 starts, 10 power cuts, 8 times a sector was silent; after 27 starts there were newer settings, after 23 the same, and after 0 nobody knew them for the moment
+silent_lives ok
+0 times nobody knew them, because two places had a cell between 0 and 1
+1 lives, 60 starts, 12 power cuts, 13 times a sector was silent; after 17 starts there were newer settings, after 28 the same, and after 3 nobody knew them for the moment
+silent_lives ok
+1 lives: 30 starts, 1 of them without knowing the settings; 19 savings done, 3 refused; 5 new versions kept, 1 went back; 8 power cuts, 3 resets, 49 times damage; 73 looks ahead, 0 quiet times
+life ok
+0 times nobody knew them, because two places had a cell between 0 and 1
+5000 lives, 300000 starts, 36457 power cuts, 59450 times a sector was silent; after 111668 starts there were newer settings, after 138913 the same, and after 12962 nobody knew them for the moment
+silent_lives ok
+1052733 frames, up to 392 accesses
+3220 times a sector was silent again right after it had got its copy back
+silent ok
+479040 pairs of wrong bits: never other settings
+12544 pairs of wrong bits after the settings had been told: never an earlier choice. 12544 times the update went back
+  1.2.0, first settings                    1 sectors in use, 2 ways to choose spare and witness, 3312 trials with a fault or a power cut, 914 times the version before came back and found everything
+  1.2.0, three times other settings        1 sectors in use, 2 ways to choose spare and witness, 3312 trials with a fault or a power cut, 914 times the version before came back and found everything
+  1.2.0, its first sector is full          2 sectors in use, 2 ways to choose spare and witness, 3312 trials with a fault or a power cut, 914 times the version before came back and found everything
+  1.2.0, after years                       2 sectors in use, 2 ways to choose spare and witness, 3312 trials with a fault or a power cut, 914 times the version before came back and found everything
+  1.3.0, first settings                    1 sectors in use, 2 ways to choose spare and witness, 3312 trials with a fault or a power cut, 914 times the version before came back and found everything
+  1.3.0, other settings                    1 sectors in use, 2 ways to choose spare and witness, 3312 trials with a fault or a power cut, 914 times the version before came back and found everything
+  1.3.0, other settings twice              1 sectors in use, 2 ways to choose spare and witness, 3312 trials with a fault or a power cut, 914 times the version before came back and found everything
+  1.3.0 after 1.2.0, nothing chosen since  1 sectors in use, 2 ways to choose spare and witness, 3312 trials with a fault or a power cut, 914 times the version before came back and found everything
+  1.3.0 after 1.2.0, other settings        1 sectors in use, 2 ways to choose spare and witness, 3312 trials with a fault or a power cut, 914 times the version before came back and found everything
+  1.3.0, other settings, and no restart since 1 sectors in use, 2 ways to choose spare and witness, 3312 trials with a fault or a power cut, 914 times the version before came back and found everything
+back ok
+ALL TESTS OF THE SETTINGS PASSED
+ALL HOST TESTS PASSED
+===== how it ended =====
+ended: 2026-12-24 23:58:11 UTC
+seconds: 412
+exit code: 0
+result: passed
+sha256 of the lines above this block: 7eb1b4f86261a6c74c7e160ca1f1e0e84f0d2def16f7cbee54f6bff1cabee95d
+==========================

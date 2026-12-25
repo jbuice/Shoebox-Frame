@@ -1,0 +1,154 @@
+   0.0 ok   our software 6a9100e60 runs from ota_0
+   0.0 commit 93b098a, tests/device.py f6a26ce9c3bd 2026-12-24 20:05 UTC
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.4.0, build 6a9100e60, runs from ota_0
+   0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 1df805884c77d331e37ffb65467d93b00b144b610fddff384237cdf65637f781
+   0.2 backup 1d7ce718...
+   0.2 ok   our software 6a9100e60 runs from ota_0
+   0.2 ok   no photos on the frame that could be lost
+   7.0 $ ppflash.mjs update backups/90649Bxxxxxx/stock_backup_1.bin --app fw/build-bad/picpak_family.bin
+          running now: {"slot":0,"build":"6a9100e60","confirmed":true,"safe":false,"version":"1.4.0"}
+          written, checked and selected: 1.4.0-bench2 181c94186 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info,
+  25.6 ok   photos of this test in the photo area, a program that crashes at once in the other half; build 6a9100e60 runs from ota_0
+  25.6 ---- going back, cut off in the photo area, then while a program is written, then when that program is let in
+  25.6 $ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x400000:0.5
+          running now: {"slot":0,"build":"6a9100e60","confirmed":true,"safe":false,"version":"1.4.0"}
+            RESET while 0x400000 is written (0.5), 64.0 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (72) boot: Loaded app from partition at offset 0x50000
+          I (81) app_init: Project name:     picpak_family
+          I (81) app_init: App version:      1.4.0
+          I (81) app_init: ELF file SHA256:  6a9100e60...
+          W (87) guard: 3 crash(es) in a row
+          I (88) app: PICPAK family firmware 1.4.0, start by reset
+          E (285) store: the photo list cannot be read (-7): nothing will be changed
+          USB and loader reachable: {"records":[{"state":2,"sector":0,"kind":"record","seq":7,"slot":0},{"state":4,"sector":1,"kind":"record","seq":8,"slot":1}]}
+  92.6 ok   cut at 0x400000:0.5: our software still starts, USB and loader reachable
+  92.6 $ ppflash.mjs run
+  94.1 $ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:0.5
+          running now: {"slot":0,"build":"6a9100e60","confirmed":true,"safe":false,"version":"1.4.0"}
+            RESET while 0x1d0000 is written (0.5), 147.0 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (72) boot: Loaded app from partition at offset 0x50000
+          I (81) app_init: Project name:     picpak_family
+          I (82) app_init: App version:      1.4.0
+          I (82) app_init: ELF file SHA256:  6a9100e60...
+          W (87) guard: 3 crash(es) in a row
+          I (88) app: PICPAK family firmware 1.4.0, start by reset
+          E (285) store: the photo list cannot be read (-7): nothing will be changed
+          USB and loader reachable: {"records":[{"state":2,"sector":0,"kind":"record","seq":7,"slot":0},{"state":4,"sector":1,"kind":"record","seq":8,"slot":1}]}
+ 244.5 ok   cut at 0x1d0000:0.5: our software still starts, USB and loader reachable
+ 244.5 $ ppflash.mjs run
+ 245.4 $ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:start
+          running now: {"slot":0,"build":"6a9100e60","confirmed":true,"safe":false,"version":"1.4.0"}
+            RESET while 0x1d0000 is written (start), 133.6 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (73) boot: Loaded app from partition at offset 0x50000
+          I (82) app_init: Project name:     picpak_family
+          I (82) app_init: App version:      1.4.0
+          I (82) app_init: ELF file SHA256:  6a9100e60...
+          W (88) guard: 3 crash(es) in a row
+          I (89) app: PICPAK family firmware 1.4.0, start by reset
+          E (286) store: the photo list cannot be read (-7): nothing will be changed
+          USB and loader reachable: {"records":[{"state":2,"sector":0,"kind":"record","seq":7,"slot":0},{"state":2,"sector":1,"kind":"record","seq":8,"slot":1}]}
+ 382.0 ok   cut at 0x1d0000:start: our software still starts, USB and loader reachable
+ 382.0 $ ppflash.mjs run
+ 382.9 ---- to the end
+ 382.9 $ ppflash.mjs restore-stock backups/90649Bxxxxxx/stock_backup_1.bin --stay
+          running now: {"slot":0,"build":"6a9100e60","confirmed":true,"safe":false,"version":"1.4.0"}
+          written and compared: the memory is the same as the copy, byte for byte
+ 621.1 $ ppflash.mjs compare backups/90649Bxxxxxx/stock_backup_1.bin --stay
+          IDENTICAL, all 16 MiB 56.7 s
+ 678.2 ok   the whole memory is the backup
+ 678.2 ---- first installation of a program that crashes at once
+ 678.2 $ ppflash.mjs info --stay
+ 684.2 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --app fw/build-bad/picpak_family.bin --stay
+          written, checked and selected: 1.4.0-bench2 181c94186 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info,
+ 776.0 $ ppflash.mjs bootlog 3
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (93) boot: Loaded app from partition at offset 0x1d0000
+          I (102) app_init: Project name:     picpak_family
+          I (102) app_init: App version:      1.4.0-bench2
+          I (102) app_init: ELF file SHA256:  181c94186...
+          bench: a bad update, crashes before it is confirmed
+          abort() was called at PC 0x42007465 on core 0
+          rst:0xc (RTC_SW_CPU_RST),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (297) boot: Loaded app from partition at offset 0x50000
+          I (362) app_init: Project name:     PicPak
+          I (362) app_init: App version:      V1.1.21
+          I (362) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"records":[{"state":2,"sector":0,"kind":"record","seq":3,"slot":0},{"state":4,"sector":1,"kind":"record","seq":4,"slot":1}]}
+ 780.7 ok   one try, then the loader started the original software by itself
+ 780.7 ---- first installation cut off
+ 780.7 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x34f000:erase
+            RESET while 0x34f000 is written (erase), 32.6 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (276) boot: Loaded app from partition at offset 0x50000
+          I (341) app_init: Project name:     PicPak
+          I (341) app_init: App version:      V1.1.21
+          I (341) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"records":[{"state":2,"sector":0,"kind":"record","seq":3,"slot":0},{"state":4,"sector":1,"kind":"record","seq":4,"slot":1}]}
+ 816.2 ok   cut at 0x34f000:erase: USB and loader reachable
+ 816.2 ok   the original software started
+ 816.2 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:erase
+            RESET while 0x1d0000 is written (erase), 32.4 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (270) boot: Loaded app from partition at offset 0x50000
+          I (334) app_init: Project name:     PicPak
+          I (334) app_init: App version:      V1.1.21
+          I (335) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"records":[{"state":2,"sector":0,"kind":"record","seq":3,"slot":0},{"state":4,"sector":1,"kind":"record","seq":4,"slot":1}]}
+ 851.4 ok   cut at 0x1d0000:erase: USB and loader reachable
+ 851.4 ok   the original software started
+ 851.4 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:0.5
+            RESET while 0x1d0000 is written (0.5), 37.2 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (268) boot: Loaded app from partition at offset 0x50000
+          I (332) app_init: Project name:     PicPak
+          I (332) app_init: App version:      V1.1.21
+          I (332) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"records":[{"state":2,"sector":0,"kind":"record","seq":3,"slot":0},{"state":4,"sector":1,"kind":"record","seq":4,"slot":1}]}
+ 891.4 ok   cut at 0x1d0000:0.5: USB and loader reachable
+ 891.4 ok   the original software started
+ 891.4 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:0.9
+            RESET while 0x1d0000 is written (0.9), 37.6 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (268) boot: Loaded app from partition at offset 0x50000
+          I (332) app_init: Project name:     PicPak
+          I (332) app_init: App version:      V1.1.21
+          I (332) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"records":[{"state":2,"sector":0,"kind":"record","seq":3,"slot":0},{"state":4,"sector":1,"kind":"record","seq":4,"slot":1}]}
+ 931.8 ok   cut at 0x1d0000:0.9: USB and loader reachable
+ 931.8 ok   the original software started
+ 931.8 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x4a000:erase
+            RESET while 0x4a000 is written (erase), 38.8 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (271) boot: Loaded app from partition at offset 0x50000
+          I (335) app_init: Project name:     PicPak
+          I (335) app_init: App version:      V1.1.21
+          I (335) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"records":[{"state":2,"sector":0,"kind":"record","seq":3,"slot":0},{"state":null,"sector":1,"kind":"blank"}]}
+ 973.4 ok   cut at 0x4a000:erase: USB and loader reachable
+ 973.4 ok   the original software started
+ 973.4 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin --cut 0x1d0000:start
+            RESET while 0x1d0000 is written (start), 33.5 s
+          rst:0x15 (USB_UART_CHIP_RESET),boot:0xd (SPI_FAST_FLASH_BOOT)
+          I (304) boot: Loaded app from partition at offset 0x50000
+          I (368) app_init: Project name:     PicPak
+          I (368) app_init: App version:      V1.1.21
+          I (369) app_init: ELF file SHA256:  26624528d...
+          USB and loader reachable: {"records":[{"state":2,"sector":0,"kind":"record","seq":3,"slot":0},{"state":2,"sector":1,"kind":"record","seq":4,"slot":1}]}
+1009.8 ok   cut at 0x1d0000:start: USB and loader reachable
+1009.8 ok   the original software started
+1009.8 ---- the real installation
+1009.8 $ ppflash.mjs install backups/90649Bxxxxxx/stock_backup_1.bin
+          written, checked and selected: 1.4.0 6a9100e60 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or boo
+1065.5 ok   build 6a9100e60 runs from ota_1, confirmed
+1065.5 $ ppflash.mjs read 0x50000 0x180000 ../../../../../tmp/picpak-x7dkinp1/x50000
+          running now: {"slot":1,"build":"6a9100e60","confirmed":true,"safe":false,"version":"1.4.0"}
+1089.5 ok   the original program in the other half: every byte as in the backup
+1089.5 $ ppflash.mjs read 0x0 0x9000 ../../../../../tmp/picpak-x7dkinp1/x0
+          running now: {"slot":1,"build":"6a9100e60","confirmed":true,"safe":false,"version":"1.4.0"}
+1091.7 ok   loader and partition table: every byte as in the backup
+1091.8 ok   the backup file is unchanged
+INTERRUPTED WRITES: PASSED (original)
+exit 0

@@ -1,0 +1,54 @@
+===== what is tested =====
+log: battery-estimate.txt
+command: python3 -I tools/battery_estimate.py docs/evidence/fix4/device-battery.txt docs/evidence/fix4/device-release.txt
+frame: none
+commit: 870871d31f01
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+began: 2026-12-24 22:37:51 UTC
+==========================
+Logs:
+- docs/evidence/fix4/device-battery.txt, SHA-256 1ff82cccdd31a94a20be4b669042fcbd8f973c7c7dd5797d73db9be2933d2512
+  commit 4f15d74, tests/device.py f6a26ce9c3bd 2026-12-24 22:14 UTC
+  frame 90:64:9B:xx:xx:xx, firmware 1.4.0-bench1, build bbcc5eee5, runs from ota_0, BENCH PROGRAM
+- docs/evidence/fix4/device-release.txt, SHA-256 a6ae4b373578515218c743df519f552c6545ae69764ace80e188023b905f5bd9
+  commit 738d30d, tests/device.py f6a26ce9c3bd 2026-12-24 21:25 UTC
+  frame 90:64:9B:xx:xx:xx, firmware 1.4.0, build 9eb103cd1, runs from ota_1
+Measured, in milliseconds, for one planned picture change on battery:
+- chip in light sleep: 17889   (docs/evidence/fix4/device-battery.txt)
+- processor running, from the wake-up on: 877   (docs/evidence/fix4/device-battery.txt)
+- panel refreshing: 17895   (docs/evidence/fix4/device-release.txt)
+Assumed: deep sleep 39.18 uA, processor 25 mA, light sleep 0.4 mA, panel 5 / 10 / 20 mA while it refreshes, 400 mAh usable, no self-discharge
+
+One change: 0.033 / 0.058 / 0.107 mAh at a panel current of 5 / 10 / 20 mA
+
+| Rotation | mAh per day at 5 / 10 / 20 mA | Days at 5 / 10 / 20 mA |
+|---|---|---|
+| Off | 0.94 / 0.94 / 0.94 | 425 / 425 / 425 |
+| Daily | 0.97 / 1.00 / 1.05 | 411 / 401 / 382 |
+| 6 h | 1.07 / 1.17 / 1.37 | 373 / 341 / 292 |
+| 4 h | 1.14 / 1.29 / 1.59 | 352 / 311 / 252 |
+| 2 h | 1.34 / 1.63 / 2.23 | 300 / 245 / 179 |
+| 1 h | 1.73 / 2.33 / 3.52 | 231 / 172 / 114 |
+
+What it costs when something goes wrong and the program does what it is meant to do (times from fw/main/*.h; panel at 20 mA; estimates, no limits, except the first line):
+
+| What | Awake | mAh |
+|---|---|---|
+| one waking period in which the program does nothing right any more: a watchdog of the chip ends it | 720 s, once | 9.0 |
+| nobody presses any more, and something keeps it awake | 240 s, once | 1.7 |
+| somebody goes on pressing, and a drawing is under way at the end of the time for that | 676 s, once | 5.1 |
+| the button is pressed all the time: the allowance, processor and panel at work | 1800 s, once | 22.5 |
+| ... and what grows again, as long as that goes on | 7200 s a day | 90.0 |
+| the panel hangs at every drawing, until the frame gives up | 3 x 76 s, once | 2.9 |
+| all 404 places for photos have to be erased, 20 s at a time | about 135 s, once | 0.9 |
+| neither timer nor button can wake it: deep sleep, and a look at the button every minute | 1440 x 0.045 s a day | 0.5 |
+===== how it ended =====
+ended: 2026-12-24 22:37:51 UTC
+seconds: 0
+exit code: 0
+result: passed
+sha256 of the lines above this block: c7fa7ae6ffa65063ced957bb70c1d07465e9e1119e4c1d6bb90eec664abf3afb
+==========================

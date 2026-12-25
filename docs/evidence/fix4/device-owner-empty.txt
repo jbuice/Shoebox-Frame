@@ -1,0 +1,26 @@
+===== what is tested =====
+log: device-owner-empty.txt
+command: ~/.local/share/espenv/bin/python tests/owner.py empty owner-photos-fix4
+frame: real
+commit: 3895432d1862
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 21:23:18 UTC
+==========================
+   0.0 ok   the test unit, version confirmed
+   0.0 ok   the folder holds a complete copy, and only this user can read it
+   0.4 ok   all 7 photos on the frame are in the folder
+ 140.6 ok   what was deleted is erased
+ 140.6 ok   the frame is empty
+OWNER'S PHOTOS: empty done
+===== how it ended =====
+ended: 2026-12-24 21:25:39 UTC
+seconds: 140
+exit code: 0
+result: passed
+sha256 of the lines above this block: 7fb9dcd102e56c2be0e98bc9907832bc14e332008a2d17f4c9277d3814869db8
+==========================

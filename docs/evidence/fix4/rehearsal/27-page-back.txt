@@ -1,0 +1,67 @@
+   0.1 back. Page SHA-256 95a565be7da63d57c799f809f71cd0a5396421f7a1cbb8b4e99017c3764e54e9 2026-12-24T19:01:51.635Z
+   0.2 the frame says before: Shoebox 1.4.0 (ae8bfeb11) in half 1, confirmed, 0 photos, store ok, other half: shoebox
+   0.2 ok   Shoebox runs on it
+   0.2 ok   no photos on it that would be lost (tests/owner.py save, empty)
+   0.8 the page brings Shoebox 1.4.0 (ae8bfeb11)
+   0.8 screen welcome: Shoebox for your PICPAK frame
+   0.9      0.1 s
+   0.9 screen press-once: Connect your frame
+   0.9      0.0 s
+   0.9 screen pick: Choose the frame in the small window
+   1.0      0.1 s
+   1.0 screen looking: Looking at your frame…
+  13.3      12.3 s
+  13.3 screen newest: Your frame has the Shoebox that this page brings
+  13.3      0.0 s
+  13.3 screen need-copy: Show this page your copy of the original software
+  13.6      0.2 s
+  13.6 screen work: Checking your copy…
+  13.8      0.3 s
+  13.8 screen sure-back: Bring the original software back now?
+  13.9      0.1 s
+  13.9 screen work: Opening your copy once more…
+  14.0      0.1 s
+  14.0 screen work: Bringing the original software back…
+  14.0      after 0 s it says: This takes about 4 minutes.
+  57.5      after 43 s it says: About 23 minutes left.
+  57.7      after 44 s it says: About 22 minutes left.
+  58.3      after 44 s it says: About 21 minutes left.
+  61.1      after 47 s it says: About 22 minutes left.
+  69.4      after 55 s it says: About 25 minutes left.
+  69.5      after 56 s it says: About 24 minutes left.
+  69.6      after 56 s it says: About 23 minutes left.
+  69.9      after 56 s it says: About 22 minutes left.
+  70.0      after 56 s it says: About 21 minutes left.
+  70.4      after 56 s it says: About 20 minutes left.
+  70.6      after 57 s it says: About 19 minutes left.
+  71.0      after 57 s it says: About 18 minutes left.
+  71.4      after 57 s it says: About 17 minutes left.
+  71.8      after 58 s it says: About 16 minutes left.
+  72.2      after 58 s it says: About 15 minutes left.
+  72.8      after 59 s it says: About 14 minutes left.
+  73.4      after 59 s it says: About 13 minutes left.
+  74.0      after 60 s it says: About 12 minutes left.
+  75.1      after 61 s it says: About 11 minutes left.
+  79.0      after 65 s it says: About 12 minutes left.
+  86.1      after 72 s it says: About 8 minutes left.
+  89.5      after 76 s it says: About 6 minutes left.
+  93.0      after 79 s it says: About 4 minutes left.
+  96.6      after 83 s it says: About 3 minutes left.
+ 103.5      after 90 s it says: About 2 minutes left.
+ 113.9      after 100 s it says: About one minute left.
+ 212.8      after 199 s it says: Checking everything once more.
+ 265.5      after 251 s it says: Checking everything once more…
+ 265.6      251.6 s
+ 265.6 screen restored: The original software is back
+ 265.6      0.0 s
+ 265.6 ok   The original software is back. The original software is back This page has compared the whole memory of the frame with your copy. It is the same, byte for byte. Now unplug the frame, and press its button once. After some seconds the picture changes. Only you can see that: the original software does not talk to this page. Please keep the copy all the same. Should the original software ever stop working, this page can repair it with this file. Nothing changes on the frame? Then charge it for two hours, and press its button agai
+ 265.6 ok   the page has compared all of it with the copy; the restart was held back by this test
+ 265.7 ok   what went over the cable: photos 1728 KB, radio 4 KB, half 0 1032 KB, start records 12 KB, half 1 1540 KB, our settings 12 KB, our note 4 KB
+ 265.7 ok   no network requests
+ 265.7 ok   no script errors 
+ 265.7 screens: welcome > press-once > (list of ports) > pick > looking > newest > need-copy > (which file) > work > sure-back > work > restored
+ 265.7 seconds: welcome 0.1, press-once 0.0, pick 0.1, looking 12.3, newest 0.0, need-copy 0.2, work 0.3, sure-back 0.1, work 0.1, work 251.6, restored 0.0
+ 271.1 the frame says after: nothing: it waits in its loader, sleeps, or has its original software
+ 271.1 ok   it waits in its loader
+INSTALLER PAGE WITH THE REAL FRAME: PASSED (back)
+exit 0

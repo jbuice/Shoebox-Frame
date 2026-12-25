@@ -1,0 +1,48 @@
+===== what is tested =====
+log: migration-from-1.3.0.txt
+command: bash tests/migration.sh cb4f887
+frame: simulated
+commit: f6c88cf2c20b
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-25 00:35:10 UTC
+==========================
+== version 1.3.0
+update
+  before the update: 5 pictures so far, 8 slots of the photo memory are not blank
+  before the update: 5 pictures so far, 81 slots of the photo memory are not blank
+  before the update: 5 pictures so far, 8 slots of the photo memory are not blank
+  before the update: 5 pictures so far, 150 slots of the photo memory are not blank
+board: all stories passed
+== version 1.4.0
+update
+  after it: photos, order, settings and the round go on as before
+  after it: what was deleted before has been erased, the two new photos are there
+  after it: something goes wrong in 120 ways while it is on trial; it goes back 45 times, and nothing has changed, and stays 75 times, and everything is there
+  after it: something goes wrong in 120 ways while it is on trial; it goes back 45 times, and nothing has changed, and stays 75 times, and everything is there
+board: all stories passed
+== this page (1f0cf2bbb8d1) with version 1.3.0
+   0.0 == calm
+  25.9 ok   5 messages, none of them complains
+  25.9 ok   no script errors 
+  25.9 ok   no network requests
+PAGE AND FIRMWARE ON THE SIMULATED BOARD: PASSED (calm)
+   0.0 == cable
+   8.1 cable out 150 ms after the click: No clear answer yet. Click "Send" again: if it has arrived, it is not stored twice. | Ready to send | Ready to send -> TEST SOFTWARE · Frame · battery 82 % · 1 photo
+  11.3 cable out 400 ms after the click: ✓ Sent to the frame | No clear answer yet. Click "Send" again: if it has arrived, it is not stored twice. | Ready to send -> TEST SOFTWARE · Frame · battery 82 % · 2 photos
+  14.8 cable out 700 ms after the click: ✓ Sent to the frame | ✓ Sent to the frame | ✓ Sent to the frame -> TEST SOFTWARE · Frame · battery 82 % · 3 photos
+  15.0 ok   three photos on the frame, none twice: The frame was disconnected. To connect again, plug it in and press its button once.
+  15.0 ok   no script errors 
+  15.0 ok   no network requests
+PAGE AND FIRMWARE ON THE SIMULATED BOARD: PASSED (cable)
+===== how it ended =====
+ended: 2026-12-25 00:35:43 UTC
+seconds: 33
+exit code: 0
+result: passed
+sha256 of the lines above this block: ffb25234af9e87f20d32d85ace8f8a7ab24823e35fc4221ca2fddf9fc3237f47
+==========================

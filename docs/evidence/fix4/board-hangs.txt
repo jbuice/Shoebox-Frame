@@ -1,0 +1,34 @@
+===== what is tested =====
+log: board-hangs.txt
+command: python3 tests/simulated.py hangs
+frame: simulated
+commit: c009b78b6d36
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 23:58:51 UTC
+==========================
+SIMULATED BOARD, no hardware
+  20.2 commit c009b78, tests/device.py a67231e4d8e2 2026-12-24 23:58 UTC
+  20.2 frame 02:00:00:00:00:01, firmware 1.4.0, build 0123456789abcdef, runs from ota_0, BENCH PROGRAM
+  20.2 that is /tmp/picpak-w4k1mi9q/program.bin, SHA-256 18eb61df7e68d14cf9efa94c2e9f925ec9bd816548092dc7805386ebf894281a
+  20.2 == hangs
+  20.2 ok   MAC is the test unit
+  20.2 ok   photo memory and settings in order, version confirmed
+ 330.6 ok   7 waking periods as on battery: timer after sleep: 76.10 s, 1 refresh, cut off; reset after crash: 0.26 s, 0 refreshes, asleep, wants to wake up in 900 s; timer after sleep: 76.25 s, 1 refresh, cut off; reset after crash: 0.26 s, 0 refreshes, asleep, wants to wake up in 3600 s; timer after sleep: 76.25 s, 1 refresh, cut off; reset after crash: 0.26 s, 0 refreshes, asleep, no wake-up planned; timer after sleep: 0.17 s, 0 refreshes, asleep, no wake-up planned
+ 330.6 ok   three drawings that the watch had to end, never two in one waking period, then none any more
+ 330.6 ok   it says that the panel has not answered three times, and nothing is waiting to be drawn
+ 350.6 ok   with a computer it does not try by itself either, and answers everything
+ 369.3 ok   a command draws once; that works again, and the count is over
+ 388.7 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: hangs
+===== how it ended =====
+ended: 2026-12-24 23:58:56 UTC
+seconds: 4
+exit code: 0
+result: passed
+sha256 of the lines above this block: acb38fe9517f38c3ab6cc7d7e6581dcb795cca86744e1980bc20345956511a8b
+==========================

@@ -1,0 +1,1018 @@
+===== what is tested =====
+log: reviewer-probes.txt
+command: bash tests/reviewer_probes4.sh
+frame: simulated
+commit: d614cbb3e0a1
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 22:03:07 UTC
+==========================
+
+== hold: the computer goes while a photo cannot be read (Q8)
+1.3.0 | case=0 unplug=7240.000 bad=1778384898 busy=0 started=3 pics= 0@19.426 1@3650.193
+1.3.0 | start 30.030 end 7291.882 alone=51.884 light=0.000 hv=17.989 draws=1 reason=1
+1.3.0 | start 8191.909 end 8192.112 alone=0.233 light=0.000 hv=0.000 draws=0 reason=1
+1.3.0 | case=1 unplug=7300.000 bad=1778384898 busy=0 started=2 pics= 0@19.426 1@3650.193
+1.3.0 | start 30.030 end 7540.009 alone=240.017 light=0.000 hv=17.989 draws=1 reason=1
+1.3.0 | case=2 unplug=7310.000 bad=1778384898 busy=0 started=2 pics= 0@19.426 1@3650.193
+1.3.0 | start 30.030 end 7550.014 alone=240.017 light=0.000 hv=17.989 draws=1 reason=1
+1.3.0 | case=3 unplug=3650.000 bad=0 busy=0 started=3 pics= 0@19.426 1@3650.193 2@7250.286
+1.3.0 | start 30.030 end 3650.353 alone=0.362 light=0.113 hv=17.983 draws=1 reason=1
+1.3.0 | start 7231.846 end 7250.440 alone=18.624 light=17.856 hv=17.983 draws=1 reason=1
+1.3.0 | case=4 unplug=3656.000 bad=0 busy=1 started=3 pics= 0@19.426 1@7353.522
+1.3.0 | start 30.030 end 3735.056 alone=79.063 light=67.000 hv=91.066 draws=2 reason=1
+1.3.0 | start 7335.082 end 7353.676 alone=18.624 light=17.856 hv=17.983 draws=1 reason=1
+1.3.0 | case=5 unplug=3700.000 bad=0 busy=1 started=3 pics= 0@19.426 1@7356.836
+1.3.0 | start 30.030 end 3738.370 alone=38.374 light=33.000 hv=90.403 draws=2 reason=1
+1.3.0 | start 7338.396 end 7356.990 alone=18.624 light=17.856 hv=17.983 draws=1 reason=1
+now   | case=0 unplug=7240.000 bad=1778384898 busy=0 started=3 pics= 0@19.699 1@3650.228
+now   | start 30.030 end 7240.117 alone=0.124 light=0.000 hv=17.991 draws=1 reason=1
+now   | start 8140.143 end 8140.327 alone=0.214 light=0.000 hv=0.000 draws=0 reason=1
+now   | case=1 unplug=7300.000 bad=1778384898 busy=0 started=3 pics= 0@19.699 1@3650.228
+now   | start 30.030 end 7300.122 alone=0.129 light=0.000 hv=17.991 draws=1 reason=1
+now   | start 8200.148 end 8200.332 alone=0.214 light=0.000 hv=0.000 draws=0 reason=1
+now   | case=2 unplug=7310.000 bad=1778384898 busy=0 started=3 pics= 0@19.699 1@3650.228
+now   | start 30.030 end 7310.128 alone=0.129 light=0.000 hv=17.991 draws=1 reason=1
+now   | start 8210.154 end 8210.337 alone=0.214 light=0.000 hv=0.000 draws=0 reason=1
+now   | case=3 unplug=3650.000 bad=0 busy=0 started=3 pics= 0@19.699 1@3650.228 2@7250.301
+now   | start 30.030 end 3650.388 alone=0.391 light=0.131 hv=17.983 draws=1 reason=1
+now   | start 7231.881 end 7250.455 alone=18.604 light=17.856 hv=17.983 draws=1 reason=1
+now   | case=4 unplug=3656.000 bad=0 busy=1 started=3 pics= 0@19.699 1@7342.549
+now   | start 30.030 end 3724.103 alone=68.113 light=67.000 hv=91.072 draws=2 reason=1
+now   | start 7324.129 end 7342.703 alone=18.604 light=17.856 hv=17.983 draws=1 reason=1
+now   | case=5 unplug=3700.000 bad=0 busy=1 started=3 pics= 0@19.699 1@7346.804
+now   | start 30.030 end 3728.357 alone=28.361 light=28.000 hv=90.399 draws=2 reason=1
+now   | start 7328.383 end 7346.957 alone=18.604 light=17.856 hv=17.983 draws=1 reason=1
+-> on this version it has come to its end
+-> 1.3.0 shows it: start 30.030 end 7291.882 alone=51.884 light=0.000 hv=17.989 draws=1 reason=1
+   this version does not
+
+== unplug: the computer goes earlier, or while the panel hangs: he had nothing to say against that
+1.3.0 | case=0 unplug=3640.000 bad=1778384898 busy=0 started=2 pics= 0@19.426 1@3650.193
+now   | case=0 unplug=3640.000 bad=1778384898 busy=0 started=2 pics= 0@19.699 1@3650.228
+1.3.0 | start 30.030 end 3650.339 alone=10.340 light=10.083 hv=17.983 draws=1 reason=1
+now   | start 30.030 end 3650.374 alone=10.381 light=10.123 hv=17.983 draws=1 reason=1
+1.3.0 | case=1 unplug=3700.000 bad=1778384898 busy=0 started=2 pics= 0@19.426 1@3650.193
+now   | case=1 unplug=3700.000 bad=1778384898 busy=0 started=2 pics= 0@19.699 1@3650.228
+1.3.0 | start 30.030 end 3700.103 alone=0.107 light=0.000 hv=17.989 draws=1 reason=1
+now   | start 30.030 end 3700.104 alone=0.107 light=0.000 hv=17.991 draws=1 reason=1
+1.3.0 | case=2 unplug=4010.000 bad=1778384898 busy=0 started=2 pics= 0@19.426 1@3650.193
+now   | case=2 unplug=4010.000 bad=1778384898 busy=0 started=2 pics= 0@19.699 1@3650.228
+1.3.0 | start 30.030 end 4010.102 alone=0.107 light=0.000 hv=17.989 draws=1 reason=1
+now   | start 30.030 end 4010.094 alone=0.097 light=0.000 hv=17.991 draws=1 reason=1
+1.3.0 | case=3 unplug=3650.000 bad=0 busy=0 started=2 pics= 0@19.426 1@3650.193
+now   | case=3 unplug=3650.000 bad=0 busy=0 started=2 pics= 0@19.699 1@3650.228
+1.3.0 | start 30.030 end 3650.353 alone=0.362 light=0.113 hv=17.983 draws=1 reason=1
+now   | start 30.030 end 3650.388 alone=0.391 light=0.131 hv=17.983 draws=1 reason=1
+1.3.0 | case=4 unplug=3656.000 bad=0 busy=1 started=2 pics= 0@19.426
+now   | case=4 unplug=3656.000 bad=0 busy=1 started=2 pics= 0@19.699
+1.3.0 | start 30.030 end 3735.056 alone=79.063 light=67.000 hv=91.066 draws=2 reason=1
+now   | start 30.030 end 3724.103 alone=68.113 light=67.000 hv=91.072 draws=2 reason=1
+1.3.0 | case=5 unplug=3700.000 bad=0 busy=1 started=2 pics= 0@19.426
+now   | case=5 unplug=3700.000 bad=0 busy=1 started=2 pics= 0@19.699
+1.3.0 | start 30.030 end 3738.370 alone=38.374 light=33.000 hv=90.403 draws=2 reason=1
+now   | start 30.030 end 3728.357 alone=28.361 light=28.000 hv=90.399 draws=2 reason=1
+-> on this version it has come to its end
+
+== idle: how long it is awake after the computer has gone (Q8)
+1.3.0 | test=0 t=7300.0 missed_read=0 healed_before_detach=0
+now   | test=0 t=7300.0 missed_read=0 healed_before_detach=0
+1.3.0 | after unplug: 0.093 s; light sleep 0.000 s in whole start; ended by 1; timer 10831.816 s
+now   | after unplug: 0.094 s; light sleep 0.000 s in whole start; ended by 1; timer 10831.851 s
+1.3.0 | completed photos: 0@19.426 1@3650.193 2@7250.204 1@10850.286
+now   | completed photos: 0@19.699 1@3650.228 2@7250.238 1@10850.301
+1.3.0 | test=1 t=7240.0 missed_read=1 healed_before_detach=0
+now   | test=1 t=7240.0 missed_read=1 healed_before_detach=0
+1.3.0 | after unplug: 51.882 s; light sleep 0.000 s in whole start; ended by 1; timer 8191.878 s
+now   | after unplug: 0.117 s; light sleep 0.000 s in whole start; ended by 1; timer 8140.113 s
+1.3.0 | completed photos: 0@19.426 1@3650.193 2@10850.286
+now   | completed photos: 0@19.699 1@3650.228 2@10850.301
+1.3.0 | test=2 t=7300.0 missed_read=1 healed_before_detach=0
+now   | test=2 t=7300.0 missed_read=1 healed_before_detach=0
+1.3.0 | after unplug: 240.009 s; light sleep 0.000 s in whole start; ended by 1; timer 8440.005 s
+now   | after unplug: 0.122 s; light sleep 0.000 s in whole start; ended by 1; timer 8200.118 s
+1.3.0 | completed photos: 0@19.426 1@3650.193 2@10850.286
+now   | completed photos: 0@19.699 1@3650.228 2@10850.301
+1.3.0 | test=3 t=7310.0 missed_read=1 healed_before_detach=0
+now   | test=3 t=7310.0 missed_read=1 healed_before_detach=0
+1.3.0 | after unplug: 240.014 s; light sleep 0.000 s in whole start; ended by 1; timer 8450.010 s
+now   | after unplug: 0.128 s; light sleep 0.000 s in whole start; ended by 1; timer 8210.124 s
+1.3.0 | completed photos: 0@19.426 1@3650.193 2@10850.286
+now   | completed photos: 0@19.699 1@3650.228 2@10850.301
+1.3.0 | test=4 t=7300.0 missed_read=1 healed_before_detach=1
+now   | test=4 t=7300.0 missed_read=1 healed_before_detach=1
+1.3.0 | after unplug: 240.009 s; light sleep 0.000 s in whole start; ended by 1; timer 8440.005 s
+now   | after unplug: 18.638 s; light sleep 17.856 s in whole start; ended by 1; timer 10831.851 s
+1.3.0 | completed photos: 0@19.426 1@3650.193 2@8458.475 1@10850.286
+now   | completed photos: 0@19.699 1@3650.228 2@7318.483 1@10850.301
+-> on this version it has come to its end
+-> 1.3.0 shows it: after unplug: 51.882 s; light sleep 0.000 s in whole start; ended by 1; timer 8191.878 s
+   this version does not
+
+== rapid: a photo comes again before all others, after three quick presses (Q2)
+1.3.0 | presses 3 s apart, read outage of 5 s at t=710:  0@19.426 1@649.089 2@689.089 3@735.089 1@774.089; wake times: 630.030 670.030 710.030 713.030 716.030 755.030
+now   | presses 3 s apart, read outage of 5 s at t=710:  0@19.699 1@649.109 2@689.109 0@729.118 3@747.664 1@774.109; wake times: 630.030 670.030 710.030 755.030
+1.3.0 | presses 3 s apart, read outage of 6 s at t=710:  0@19.426 1@649.089 2@689.089 3@735.089 1@774.089; wake times: 630.030 670.030 710.030 713.030 716.030 755.030
+now   | presses 3 s apart, read outage of 6 s at t=710:  0@19.699 1@649.109 2@689.109 0@729.118 3@747.664 1@774.109; wake times: 630.030 670.030 710.030 755.030
+1.3.0 | presses 3 s apart, read outage of 7 s at t=710:  0@19.426 1@649.089 2@689.089 1@735.101 2@774.089; wake times: 630.030 670.030 710.030 713.030 716.030 755.030
+now   | presses 3 s apart, read outage of 7 s at t=710:  0@19.699 1@649.109 2@689.109 0@729.118 3@747.664 1@774.109; wake times: 630.030 670.030 710.030 755.030
+1.3.0 | presses 3 s apart, read outage of 8 s at t=710:  0@19.426 1@649.089 2@689.089 1@735.101 2@774.089; wake times: 630.030 670.030 710.030 713.030 716.030 755.030
+now   | presses 3 s apart, read outage of 8 s at t=710:  0@19.699 1@649.109 2@689.109 0@729.118 3@747.664 1@774.109; wake times: 630.030 670.030 710.030 755.030
+1.3.0 | presses 3 s apart, read outage of 9 s at t=710:  0@19.426 1@649.089 2@689.089 1@735.101 2@774.089; wake times: 630.030 670.030 710.030 713.030 716.030 755.030
+now   | presses 3 s apart, read outage of 9 s at t=710:  0@19.699 1@649.109 2@689.109 0@729.118 3@747.664 1@774.109; wake times: 630.030 670.030 710.030 755.030
+1.3.0 | presses 3 s apart, read outage of 10 s at t=710:  0@19.426 1@649.089 2@689.089 1@735.101 2@774.089; wake times: 630.030 670.030 710.030 713.030 716.030 755.030
+now   | presses 3 s apart, read outage of 10 s at t=710:  0@19.699 1@649.109 2@689.109 0@729.118 3@747.664 1@774.109; wake times: 630.030 670.030 710.030 755.030
+-> on this version it has come to its end
+-> 1.3.0 shows it: presses 3 s apart, read outage of 7 s at t=710:  0@19.426 1@649.089 2@689.089 1@735.101 2@774.089; wake times: 630.030 670.030 710.030 713.030 716.030 755.030
+   this version does not
+
+== extended: 404 photos deleted, and quick presses in one wake: he had nothing to say against that
+1.3.0 | 404 uploaded; clear; interval=0; unplug=154.843; 4d: nonblank slots=0; peak photo-sector erasures=1; starts=8
+1.3.0 |   end 175.179, awake after detach 20.336, erases 2181, exit 1
+1.3.0 |   end 1095.423, awake after detach 20.218, erases 546, exit 1
+1.3.0 |   end 2015.669, awake after detach 20.219, erases 546, exit 1
+1.3.0 |   end 2935.915, awake after detach 20.220, erases 546, exit 1
+1.3.0 |   end 3856.162, awake after detach 20.221, erases 546, exit 1
+1.3.0 |   end 4776.411, awake after detach 20.222, erases 546, exit 1
+1.3.0 |   end 5678.370, awake after detach 1.933, erases 50, exit 1
+1.3.0 | 404 uploaded; clear; interval=3600; unplug=154.843; 4d: nonblank slots=0; peak photo-sector erasures=1; starts=102
+1.3.0 |   end 175.179, awake after detach 20.336, erases 2181, exit 1
+1.3.0 |   end 1095.423, awake after detach 20.218, erases 546, exit 1
+1.3.0 |   end 2015.669, awake after detach 20.219, erases 546, exit 1
+1.3.0 |   end 2935.915, awake after detach 20.220, erases 546, exit 1
+1.3.0 |   end 3774.503, awake after detach 20.221, erases 546, exit 1
+1.3.0 |   end 4694.751, awake after detach 20.222, erases 546, exit 1
+1.3.0 |   end 5596.712, awake after detach 1.935, erases 50, exit 1
+1.3.0 | three quick separate wakes, read outage of 1 s at t=710:  0@19.426 1@649.089 2@689.089 3@730.111 1@748.648 2@774.089; wake times: 630.030 670.030 710.030 755.030
+1.3.0 | three quick separate wakes, read outage of 2 s at t=710:  0@19.426 1@649.089 2@689.089 3@731.134 1@774.089; wake times: 630.030 670.030 710.030 755.030
+1.3.0 | three quick separate wakes, read outage of 3 s at t=710:  0@19.426 1@649.089 2@689.089 3@774.089; wake times: 630.030 670.030 710.030 755.030
+1.3.0 | three quick separate wakes, read outage of 4 s at t=710:  0@19.426 1@649.089 2@689.089 3@774.089; wake times: 630.030 670.030 710.030 755.030
+now   | 404 uploaded; clear; interval=0; unplug=154.884; 4d: nonblank slots=0; peak photo-sector erasures=1; starts=9
+now   |   end 175.300, awake after detach 20.416, erases 2161, exit 1
+now   |   end 1095.425, awake after detach 20.099, erases 520, exit 1
+now   |   end 2015.552, awake after detach 20.101, erases 520, exit 1
+now   |   end 2935.681, awake after detach 20.103, erases 520, exit 1
+now   |   end 3855.811, awake after detach 20.104, erases 520, exit 1
+now   |   end 4775.943, awake after detach 20.106, erases 520, exit 1
+now   |   end 5696.077, awake after detach 20.107, erases 520, exit 1
+now   |   end 6610.817, awake after detach 14.714, erases 380, exit 1
+now   | 404 uploaded; clear; interval=3600; unplug=154.884; 4d: nonblank slots=0; peak photo-sector erasures=1; starts=103
+now   |   end 175.300, awake after detach 20.416, erases 2161, exit 1
+now   |   end 1095.425, awake after detach 20.099, erases 520, exit 1
+now   |   end 2015.552, awake after detach 20.101, erases 520, exit 1
+now   |   end 2935.681, awake after detach 20.103, erases 520, exit 1
+now   |   end 3774.427, awake after detach 20.104, erases 520, exit 1
+now   |   end 4694.558, awake after detach 20.106, erases 520, exit 1
+now   |   end 5614.692, awake after detach 20.107, erases 520, exit 1
+now   |   end 6529.434, awake after detach 14.716, erases 380, exit 1
+now   | three quick separate wakes, read outage of 1 s at t=710:  0@19.699 1@649.109 2@689.109 0@729.118 3@747.655 1@774.109; wake times: 630.030 670.030 710.030 755.030
+now   | three quick separate wakes, read outage of 2 s at t=710:  0@19.699 1@649.109 2@689.109 0@729.118 3@747.655 1@774.109; wake times: 630.030 670.030 710.030 755.030
+now   | three quick separate wakes, read outage of 3 s at t=710:  0@19.699 1@649.109 2@689.109 0@729.118 3@747.655 1@774.109; wake times: 630.030 670.030 710.030 755.030
+now   | three quick separate wakes, read outage of 4 s at t=710:  0@19.699 1@649.109 2@689.109 0@729.118 3@747.655 1@774.109; wake times: 630.030 670.030 710.030 755.030
+-> on this version it has come to its end
+
+== low: 3.3 V, a day with 0, 24 and 48 presses: the documents promised less than that (15 s a day)
+1.3.0 | 3.3V, 24h hourly rotation, 0 button presses: 24 starts, 2.093 s awake, 0.000 s light, 0 draws
+now   | 3.3V, 24h hourly rotation, 0 button presses: 24 starts, 1.621 s awake, 0.000 s light, 0 draws
+1.3.0 | 3.3V, 24h hourly rotation, 24 button presses: 48 starts, 33.917 s awake, 0.000 s light, 0 draws
+now   | 3.3V, 24h hourly rotation, 24 button presses: 48 starts, 33.934 s awake, 0.000 s light, 0 draws
+1.3.0 | 3.3V, 24h hourly rotation, 48 button presses: 72 starts, 65.740 s awake, 0.000 s light, 0 draws
+now   | 3.3V, 24h hourly rotation, 48 button presses: 72 starts, 66.247 s awake, 0.000 s light, 0 draws
+-> on this version it has come to its end
+
+== readback: deleted photos are back when the list reads as blank (Q1); a frame that cannot arm its wake-ups is awake for good (Q8)
+1.3.0 | mode 0 reset 1 after CLEAR ack: hidden cfg/index reads 0/0; store_ok=1 photos=0 erasing=356 LIST_status=0 listed=0; raw_non_blank=0
+1.3.0 | mode 0 reset 2 after CLEAR ack: hidden cfg/index reads 0/0; store_ok=1 photos=0 erasing=292 LIST_status=0 listed=0; raw_non_blank=0
+1.3.0 | mode 1 reset 1 after CLEAR ack: hidden cfg/index reads 0/112; store_ok=0 photos=0 erasing=0 LIST_status=10 listed=-1; raw_non_blank=3
+1.3.0 | mode 1 reset 2 after CLEAR ack: hidden cfg/index reads 0/112; store_ok=1 photos=0 erasing=356 LIST_status=0 listed=0; raw_non_blank=0
+1.3.0 | mode 2 reset 1 after CLEAR ack: hidden cfg/index reads 135/0; store_ok=1 photos=0 erasing=356 LIST_status=0 listed=0; raw_non_blank=0
+1.3.0 | mode 2 reset 2 after CLEAR ack: hidden cfg/index reads 135/0; store_ok=1 photos=0 erasing=292 LIST_status=0 listed=0; raw_non_blank=0
+1.3.0 | mode 3 reset 1 after CLEAR ack: hidden cfg/index reads 86/48; store_ok=1 photos=2 erasing=0 LIST_status=0 listed=2; raw_non_blank=3
+1.3.0 |   id 2 READ: all 30000 bytes match uploaded photo 2
+1.3.0 |   id 3 READ: all 30000 bytes match uploaded photo 3
+1.3.0 | mode 3 reset 2 after CLEAR ack: hidden cfg/index reads 86/48; store_ok=1 photos=2 erasing=0 LIST_status=0 listed=2; raw_non_blank=3
+1.3.0 |   id 2 READ: all 30000 bytes match uploaded photo 2
+1.3.0 |   id 3 READ: all 30000 bytes match uploaded photo 3
+1.3.0 | both deep wakes out, light_sleep_failure=0: total starts=6, final start at 601.705 s, awake=3598.295 light=3598.221 exit=8 (8=end of observation)
+1.3.0 | both deep wakes out, light_sleep_failure=1: total starts=6, final start at 601.705 s, awake=3598.295 light=0.000 exit=8 (8=end of observation)
+now   | mode 0 reset 1 after CLEAR ack: store_ok=1 photos=0 erasing=396 LIST_status=0 listed=0; raw_non_blank=1
+now   | mode 0 reset 2 after CLEAR ack: store_ok=1 photos=0 erasing=387 LIST_status=0 listed=0; raw_non_blank=1
+now   | mode 1 reset 1 after CLEAR ack: store_ok=0 photos=0 erasing=0 LIST_status=10 listed=-1; raw_non_blank=3
+now   | mode 1 reset 2 after CLEAR ack: store_ok=0 photos=0 erasing=0 LIST_status=10 listed=-1; raw_non_blank=3
+now   | mode 2 reset 1 after CLEAR ack: store_ok=1 photos=0 erasing=396 LIST_status=0 listed=0; raw_non_blank=1
+now   | mode 2 reset 2 after CLEAR ack: store_ok=1 photos=0 erasing=387 LIST_status=0 listed=0; raw_non_blank=1
+now   | mode 3 reset 1 after CLEAR ack: store_ok=0 photos=0 erasing=0 LIST_status=10 listed=-1; raw_non_blank=3
+now   | mode 3 reset 2 after CLEAR ack: store_ok=0 photos=0 erasing=0 LIST_status=10 listed=-1; raw_non_blank=3
+now   | both deep wakes out, light_sleep_failure=0: total starts=62, final start at 4177.477 s, awake=0.011 light=0.000 exit=1 (8=end of observation)
+now   | both deep wakes out, light_sleep_failure=1: total starts=62, final start at 4177.477 s, awake=0.011 light=0.000 exit=1 (8=end of observation)
+changed for the run on this version: what looks blank until the first photo is read (the list, the settings, both) was a change to the chip of 1.3.0. The board can do that itself now
+changed for the run on this version: his chip counted those readings; the board does not
+changed for the run on this version: the refused light sleep was a change to the chip, too
+-> on this version it has come to its end
+-> 1.3.0 shows it: mode 3 reset 1 after CLEAR ack: hidden cfg/index reads 86/48; store_ok=1 photos=2 erasing=0 LIST_status=0 listed=2; raw_non_blank=3
+   this version does not
+-> 1.3.0 shows it:   id 2 READ: all 30000 bytes match uploaded photo 2
+   this version does not
+-> 1.3.0 shows it: both deep wakes out, light_sleep_failure=1: total starts=6, final start at 601.705 s, awake=3598.295 light=0.000 exit=8 (8=end of observation)
+   this version does not
+
+== bits: two wrong bits: other settings than the ones of the owner, and the frame says that they are in order (Q5)
+1.3.0 | before trial mode 0: live settings index at 4c100, state 4c021.4 key 4c108.2
+1.3.0 | mode 0 startup 1: interval=7200, settings_ok=1 confirmed=1
+1.3.0 | mode 0 startup 2: interval=7200, settings_ok=1 confirmed=1
+1.3.0 | before trial mode 1: live settings index at 4c100, state 4c021.4 key 4c108.2
+1.3.0 | mode 1 startup 1: interval=7200, settings_ok=1 confirmed=1
+1.3.0 | mode 1 startup 2: interval=7200, settings_ok=1 confirmed=1
+1.3.0 | before trial mode 2: live settings index at 4c100, state 4c021.4 key 4c108.2
+1.3.0 | mode 2 startup 1: interval=7200, settings_ok=1 confirmed=1
+1.3.0 | mode 2 startup 2: interval=7200, settings_ok=1 confirmed=1
+1.3.0 | before trial mode 3: live settings index at 4c100, state 4c021.4 key 4c108.2
+1.3.0 | mode 3 startup 1: interval=86400, settings_ok=1 confirmed=1
+1.3.0 | mode 3 startup 2: interval=86400, settings_ok=1 confirmed=1
+now   | mode 0 startup 1: interval=7200, settings_ok=1 confirmed=1
+now   | mode 0 startup 2: interval=7200, settings_ok=1 confirmed=1
+now   | mode 0: trial state 2
+now   | mode 1 startup 1: interval=7200, settings_ok=1 confirmed=1
+now   | mode 1 startup 2: interval=7200, settings_ok=1 confirmed=1
+now   | mode 1: trial state 2
+now   | mode 2 startup 1: interval=7200, settings_ok=1 confirmed=1
+now   | mode 2 startup 2: interval=7200, settings_ok=1 confirmed=1
+now   | mode 2: trial state 2
+now   | mode 3 startup 1: interval=-999, settings_ok=0 confirmed=0
+now   | mode 3: trial state 4
+changed for the run on this version: his chip began the trial at this reset, and changed two bits of the entry in ESP-IDF's format, which is gone. Now the installer leaves its note, as in every update, and the bits are in two of the three copies
+changed for the run on this version: a frame that does not know its settings leaves them out, and says settings_ok false (printed: -999)
+changed for the run on this version: a version on trial that does not know the settings is not kept: then there is no second start of it
+-> on this version it has come to its end
+-> 1.3.0 shows it: mode 3 startup 1: interval=86400, settings_ok=1 confirmed=1
+   this version does not
+
+== migration: everything was deleted under 1.2.0. After the update, with a list that reads as blank, the photos are back (Q1)
+1.3.0 | 1.2 CLEAR returned 0; nonblank slots 3
+1.3.0 | 1.3 trial: previous newest PPI3 sector 8 seq 9, mode 0 (0 normal 1 reads-FF 2 persistent single bit)
+1.3.0 | mode 0 reset 1 after CLEAR ack: hidden cfg/index reads 0/0; store_ok=1 photos=0 erasing=372 LIST_status=0 listed=0; raw_non_blank=0
+1.3.0 | mode 0 reset 2 after CLEAR ack: hidden cfg/index reads 0/0; store_ok=1 photos=0 erasing=308 LIST_status=0 listed=0; raw_non_blank=0
+1.3.0 | trial state 2 step 103
+1.3.0 | 1.3 trial: previous newest PPI3 sector 8 seq 9, mode 1 (0 normal 1 reads-FF 2 persistent single bit)
+1.3.0 | mode 1 reset 1 after CLEAR ack: hidden cfg/index reads 0/4; store_ok=1 photos=3 erasing=0 LIST_status=0 listed=3; raw_non_blank=3
+1.3.0 |   id 1 READ: no exact match, 0 leading FF bytes
+1.3.0 |   id 2 READ: all 30000 bytes match uploaded photo 2
+1.3.0 |   id 3 READ: all 30000 bytes match uploaded photo 3
+1.3.0 | mode 1 reset 2 after CLEAR ack: hidden cfg/index reads 0/4; store_ok=1 photos=3 erasing=0 LIST_status=0 listed=3; raw_non_blank=3
+1.3.0 |   id 1 READ: no exact match, 0 leading FF bytes
+1.3.0 |   id 2 READ: all 30000 bytes match uploaded photo 2
+1.3.0 |   id 3 READ: all 30000 bytes match uploaded photo 3
+1.3.0 | trial state 2 step 103
+1.3.0 | 1.3 trial: previous newest PPI3 sector 8 seq 9, mode 2 (0 normal 1 reads-FF 2 persistent single bit)
+1.3.0 | mode 2 reset 1 after CLEAR ack: hidden cfg/index reads 0/0; store_ok=0 photos=0 erasing=0 LIST_status=10 listed=-1; raw_non_blank=3
+1.3.0 | trial state 4 step 102
+now   | 1.2 CLEAR returned 0; nonblank slots 1
+now   | 1.3 trial: previous newest PPI3 sector 8 seq 9, mode 0 (0 normal 1 reads-FF 2 persistent single bit)
+now   | mode 0 reset 1 after CLEAR ack: store_ok=1 photos=0 erasing=398 LIST_status=0 listed=0; raw_non_blank=0
+now   | mode 0 reset 2 after CLEAR ack: store_ok=1 photos=0 erasing=389 LIST_status=0 listed=0; raw_non_blank=1
+now   | trial state 2 step 103
+now   | 1.3 trial: previous newest PPI3 sector 8 seq 9, mode 1 (0 normal 1 reads-FF 2 persistent single bit)
+now   | mode 1 reset 1 after CLEAR ack: store_ok=0 photos=0 erasing=0 LIST_status=10 listed=-1; raw_non_blank=1
+now   | trial state 4 step 102
+now   | 1.3 trial: previous newest PPI3 sector 8 seq 9, mode 2 (0 normal 1 reads-FF 2 persistent single bit)
+now   | mode 2 reset 1 after CLEAR ack: store_ok=0 photos=0 erasing=0 LIST_status=10 listed=-1; raw_non_blank=1
+now   | trial state 4 step 102
+changed for the run on this version: the installer asks the version before (here 1.2.0) for its settings and photos and leaves the answer in its note; without one no version is kept
+changed for the run on this version: the newest list that reads as blank was a change to his chip
+changed for the run on this version: his chip counted those readings; the board does not
+-> on this version it has come to its end
+-> 1.3.0 shows it: mode 1 reset 1 after CLEAR ack: hidden cfg/index reads 0/4; store_ok=1 photos=3 erasing=0 LIST_status=0 listed=3; raw_non_blank=3
+   this version does not
+-> 1.3.0 shows it:   id 1 READ: no exact match, 0 leading FF bytes
+   this version does not
+
+== drafts: combined.c is the beginning of readback.c; board-settings.c is cfg-info.c, but does not ask for INFO before it reads it; migrate-clear.c is mig-read.c with a check of its own that was wrong. NOT RUN
+
+== proof: a start record is taken for the proof that a program works, and the only good one is erased (Q3)
+1.3.0 | proved A { slot: 1, build: 'b67721feb', confirmed: true } NEW B { sector: 0, kind: 'record', seq: 5, state: 0, slot: 0 } control rollback [ [ 'dead-B', false ], [ 'A', true ] ]
+1.3.0 | NEW read as 0 before [ [ 'dead-B', false ], [ 'A', true ] ]
+1.3.0 | restore An update has not finished yet. Let the frame start, wait a minute, then try again. Nothing was changed. A valid? A boot [ [ 'dead-B', false ], [ 'A', true ] ] steps 0 cut false
+1.3.0 | VALID read as 2 before [
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ]
+1.3.0 | ]
+1.3.0 | restore power lost: write at 0x1d0000 A valid? no boot [
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ]
+1.3.0 | ] steps 2 cut true
+1.3.0 | INVALID read as 2 before [
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ]
+1.3.0 | ]
+1.3.0 | restore power lost: write at 0x1d0000 A valid? no boot [
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ],
+1.3.0 |   [ 'dead-B', false ]
+1.3.0 | ] steps 2 cut true
+1.3.0 | ABORTED read as 4 before [ [ 'A', true ] ]
+1.3.0 | restore power lost: write at 0x1d0000 A valid? no boot [ [ 'V9.9.0', true ] ] steps 520 cut true
+now   | proved A {
+now   |   mac: '02:00:00:00:00:01',
+now   |   slot: 1,
+now   |   build: 'be05bee6b',
+now   |   version: '1.4.0',
+now   |   release: 1004,
+now   |   confirmed: true,
+now   |   safe: false,
+now   |   records: 1,
+now   |   photos: 0,
+now   |   erasing: 0,
+now   |   settings: {
+now   |     interval: 86400,
+now   |     shuffle: 0,
+now   |     battery_mark: 1,
+now   |     name: '',
+now   |     daily_at: 480,
+now   |     zone: [ 0 ]
+now   |   },
+now   |   settings_gen: 2,
+now   |   store: 'ok',
+now   |   lost: false,
+now   |   other: 'original',
+now   |   info: { fw: '1.4.0' },
+now   |   until: Infinity
+now   | } NEW B { sector: 0, kind: 'record', seq: 5, state: 0, slot: 0 } control rollback [ [ '1.4.1-dead', false ], [ '1.4.0', true ] ]
+now   | NEW read as 0 before [ [ '1.4.1-dead', false ], [ '1.4.0', true ] ]
+now   | restore What the frame says about its program and what is in its memory do not agree. Let the frame start, wait a minute, then try again. If that changes nothing, the installer page can bring the original software back. A valid? 1.4.0 boot [ 
+now   | VALID read as 2 before [
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ]
+now   | ]
+now   | restore Nobody can say whether the program on this frame works: it has not said so itself. Let the frame start, wait a minute, then try again. A valid? 1.4.0 boot [
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ]
+now   | ] steps 0 cut false
+now   | INVALID read as 2 before [
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ]
+now   | ]
+now   | restore Nobody can say whether the program on this frame works: it has not said so itself. Let the frame start, wait a minute, then try again. A valid? 1.4.0 boot [
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ],
+now   |   [ '1.4.1-dead', false ]
+now   | ] steps 0 cut false
+now   | ABORTED read as 4 before [ [ '1.4.0', true ] ]
+now   | restore power lost: write at 0x1d0000 Please try again. If this happens again, please ask for help. A valid? no boot [ [ 'V9.9.0', true ] ] steps 1128 cut true
+changed for the run on this version: going back is not in the photo page's part of the library any more
+changed for the run on this version: it is imported, not used, and does not exist any more
+changed for the run on this version: what a version leaves on the frame, and what it has to find there, depends on its number
+changed for the run on this version: the start program of the simulated frame is a made-up one, and a person has to agree to that; a new version makes its first list before the next one is accepted
+changed for the run on this version: what the frame has said is given to open(); replacing the original needs the owner's copy
+changed for the run on this version: the same: what the frame says, if anything on it can say something
+-> on this version it has come to its end
+-> 1.3.0 shows it: restore power lost: write at 0x1d0000 A valid? no boot [
+   this version does not
+
+== settings: other settings than the ones of the owner, the proof of a new version, a saving that fails (Q5, Q6, Q7)
+1.3.0 | new mode=0 state@22.2 key@168.0 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | new mode=1 state@22.2 key@168.0 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | new mode=2 state@22.2 key@168.0 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | new mode=3 state@22.2 key@168.0 before: status=1 loaded=1 interval=86400; trial confirmed=1 loaded=1 interval=86400 raw_changed=1; reboot loaded=1 interval=86400 name=''
+1.3.0 | new mode=4 state@22.2 key@168.2 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | new mode=5 state@22.2 key@168.2 before: status=1 loaded=1 interval=86400; trial confirmed=1 loaded=1 interval=86400 raw_changed=1; reboot loaded=1 interval=86400 name=''
+1.3.0 | saved by version 1.2 mode=0 state@23.0 key@1c8.0 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | saved by version 1.2 mode=1 state@23.0 key@1c8.0 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | saved by version 1.2 mode=2 state@23.0 key@1c8.0 before: status=2 loaded=0 interval=86400; trial confirmed=0 loaded=0 interval=86400 raw_changed=0; reboot loaded=0 interval=86400 name=''
+1.3.0 | saved by version 1.2 mode=3 state@23.0 key@1c8.0 before: status=1 loaded=1 interval=86400; trial confirmed=1 loaded=1 interval=86400 raw_changed=1; reboot loaded=1 interval=86400 name=''
+1.3.0 | saved by version 1.2 mode=4 state@23.0 key@1c8.2 before: status=2 loaded=0 interval=86400; trial confirmed=0 loaded=0 interval=86400 raw_changed=0; reboot loaded=0 interval=86400 name=''
+1.3.0 | saved by version 1.2 mode=5 state@23.0 key@1c8.2 before: status=1 loaded=1 interval=86400; trial confirmed=1 loaded=1 interval=86400 raw_changed=1; reboot loaded=1 interval=86400 name=''
+1.3.0 | saved by version 1.0 mode=0 state@22.4 key@188.0 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | saved by version 1.0 mode=1 state@22.4 key@188.0 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | saved by version 1.0 mode=2 state@22.4 key@188.0 before: status=2 loaded=0 interval=86400; trial confirmed=0 loaded=0 interval=86400 raw_changed=0; reboot loaded=0 interval=86400 name=''
+1.3.0 | saved by version 1.0 mode=3 state@22.4 key@188.0 before: status=1 loaded=1 interval=86400; trial confirmed=1 loaded=1 interval=86400 raw_changed=1; reboot loaded=1 interval=86400 name=''
+1.3.0 | saved by version 1.0 mode=4 state@22.4 key@188.2 before: status=2 loaded=0 interval=86400; trial confirmed=0 loaded=0 interval=86400 raw_changed=0; reboot loaded=0 interval=86400 name=''
+1.3.0 | saved by version 1.0 mode=5 state@22.4 key@188.2 before: status=1 loaded=1 interval=86400; trial confirmed=1 loaded=1 interval=86400 raw_changed=1; reboot loaded=1 interval=86400 name=''
+1.3.0 | often changed mode=0 state@33.4 key@a08.0 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | often changed mode=1 state@33.4 key@a08.0 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | often changed mode=2 state@33.4 key@a08.0 before: status=2 loaded=0 interval=86400; trial confirmed=0 loaded=0 interval=86400 raw_changed=0; reboot loaded=0 interval=86400 name=''
+1.3.0 | often changed mode=3 state@33.4 key@a08.0 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | often changed mode=4 state@33.4 key@a08.2 before: status=2 loaded=0 interval=86400; trial confirmed=0 loaded=0 interval=86400 raw_changed=0; reboot loaded=0 interval=86400 name=''
+1.3.0 | often changed mode=5 state@33.4 key@a08.2 before: status=0 loaded=1 interval=7200; trial confirmed=1 loaded=1 interval=7200 raw_changed=1; reboot loaded=1 interval=7200 name='Grandma'
+1.3.0 | 9 good checks 300..460 ms; 500 ms OTA unreadable and store unhealthy; first healthy check at 810 ms confirmed=1
+1.3.0 | 9 good checks 300..460 ms; 500 ms OTA unreadable and store unhealthy; first healthy check at 10001 ms confirmed=1
+1.3.0 | 20 ms loop, 300..780 ms good, 800 ms OTA unreadable and store unhealthy, 820 ms healthy again: confirmed=1
+1.3.0 | new all erase calls fail: confirmed=0 loaded=1 successful changes=0/5
+1.3.0 | saved by version 1.0 all erase calls fail: confirmed=1 loaded=1 successful changes=0/5
+1.3.0 | never saved with 1.2 all erase calls fail: confirmed=1 loaded=1 successful changes=0/5
+1.3.0 | never used all erase calls fail: confirmed=1 loaded=1 successful changes=1/5
+1.3.0 | 1.2 with app, crashes, store, proof but no user settings; all cfg erases fail: confirmed=1 settings_ok=1 saved=0/5
+1.3.0 | All cfg accesses fail from #71: settings_save=false, settings_ok=0, requested 7200->3600, restored RAM to 7200 as commands.c does; after restart loaded=1 interval=3600
+1.3.0 | 1.2 latest index state+key damaged, earlier settings exist: confirmed=1 settings_ok=1 daily_min=3 (was 555)
+1.3.0 | 84 of 84 commands to a version that is not confirmed were refused and changed nothing
+1.3.0 | health ok
+1.3.0 |   one wrong reading, 2448 times: 2448 confirmed, always with the owner's settings
+1.3.0 | health ok
+1.3.0 |   health that comes and goes never confirms, whichever of the four things it is; half a second without a break does
+1.3.0 | health ok
+1.3.0 |   loader record unreadable, odd or torn, confirming fails, photo memory broken: never taken for confirmed
+1.3.0 | health ok
+1.3.0 |   before the version is confirmed neither saving nor resetting nor counting changes a byte
+1.3.0 | health ok
+1.3.0 |   settings that make no sense are neither corrected nor written over nor confirmed, until the owner resets them
+1.3.0 | health ok
+1.3.0 |   a new frame and one without saved settings start with the usual ones; lost or unreadable settings are never taken for "never saved"
+1.3.0 | health ok
+1.3.0 |   the power failed at 3600 moments of trials, savings and resets: afterwards the old settings or the new ones (0 times between two old sectors)
+1.3.0 | health ok
+1.3.0 |   the library was cut off at 1010 moments: all values were found and taken over (44 times the new one of a small value; 1 times version 1.2 had lost the settings itself)
+1.3.0 | health ok
+1.3.0 |   a saving that fails or is silently lost is noticed (1569 done, 1336 refused, 1304 of them not sure), and the old settings stay; unreadable ones are never written over (0 times it stopped between two old sectors)
+1.3.0 | health ok
+now   | NOT HIS PROGRAM: the settings are not in the format of ESP-IDF's storage any more, and nothing reads them from there. In its place:
+now   | $ review4 bits streak late proof refused
+now   | 479040 pairs of wrong bits: never other settings
+now   | 270 trials with a fault: half a second without one each time
+now   | what comes after 10 seconds comes too late
+now   | a storage that cannot erase is no storage: the version goes back
+now   | 176 savings failed, 126 times the frame said that it does not know: whatever it showed was right
+now   | $ board refused
+now   | refused
+now   |   136 commands to a version that is not confirmed: nothing was changed
+now   |   136 commands to a version that is not confirmed: nothing was changed
+now   | board: all stories passed
+-> on this version it has come to its end
+-> 1.3.0 shows it: saved by version 1.2 mode=3 state@23.0 key@1c8.0 before: status=1 loaded=1 interval=86400; trial confirmed=1 loaded=1 interval=86400 raw_changed=1; reboot loaded=1 interval=86400 name=''
+   this version does not
+-> 1.3.0 shows it: 20 ms loop, 300..780 ms good, 800 ms OTA unreadable and store unhealthy, 820 ms healthy again: confirmed=1
+   this version does not
+-> 1.3.0 shows it: 9 good checks 300..460 ms; 500 ms OTA unreadable and store unhealthy; first healthy check at 10001 ms confirmed=1
+   this version does not
+-> 1.3.0 shows it: 1.2 with app, crashes, store, proof but no user settings; all cfg erases fail: confirmed=1 settings_ok=1 saved=0/5
+   this version does not
+-> 1.3.0 shows it: All cfg accesses fail from #71: settings_save=false, settings_ok=0, requested 7200->3600, restored RAM to 7200 as commands.c does; after restart loaded=1 interval=3600
+   this version does not
+
+== store: a list that is inferred, an older one that takes the place of the newest, a number given twice (Q1, Q11)
+1.3.0 | PPI4 clear OK: count=0; all index reads FF, used=1 lost; used=0 count=2 first=1; healed + settled + remounted count=2 both byte-exact
+now   | PPI4 clear OK: count=0; all index reads FF: error -7 both times, listed: 0
+1.3.0 | PPI3 clear before migration: count=0; newest sector blank: count=6; healed + settled + remounted count=6 all byte-exact
+now   | PPI3 clear before migration: count=0; newest sector blank: error -7, listed: 0
+1.3.0 | PPI2 migration, scrub active: count=5 last unlisted id=5 intact; only that header reads FF at mount: count=4; healed + scrubbed + remounted count=4 slot5_blank=1
+now   | list of version 1.1: error -7, listed: 0, slot5_blank=0
+1.3.0 | lost list recovery 1 issued id=1000001 to seed 1
+now   | lost list recovery 1 issued id=723471716 to seed 1
+1.3.0 | lost list recovery 2 issued id=1000001 to seed 2
+now   | lost list recovery 2 issued id=351883259 to seed 2
+1.3.0 | A3 wake1 draw=1 miss3=0 seen=1 id3_now_readable=1
+now   | A3 wake1 draw=1 miss3=0 seen=1 id3_now_readable=1
+1.3.0 | A3 wake2 draw=2 miss3=0 seen=2 id3_now_readable=1
+now   | A3 wake2 draw=2 miss3=0 seen=2 id3_now_readable=1
+1.3.0 | A3 wake3 draw=0 miss3=1 seen=2 id3_now_readable=1
+now   | A3 wake3 draw=4294967291 miss3=1 seen=2 id3_now_readable=1
+1.3.0 | A3 wake4 draw=0 miss3=2 seen=2 id3_now_readable=1
+now   | A3 wake4 draw=0 miss3=1 seen=2 id3_now_readable=1
+1.3.0 | A3 wake5 draw=1 miss3=3 seen=1 id3_now_readable=1
+now   | A3 wake5 draw=0 miss3=1 seen=2 id3_now_readable=1
+changed for the run on this version: nobody can tell the store any more that there was a list: it never infers that there was none
+changed for the run on this version: a field of the store that is gone
+changed for the run on this version: he demands that a list is found. Where there is none now, the program says so and goes on
+changed for the run on this version: the installer tells which number the newest list of the version before has; without that no list of 1.2.0 counts
+-> on this version it has come to its end
+-> 1.3.0 shows it: PPI4 clear OK: count=0; all index reads FF, used=1 lost; used=0 count=2 first=1; healed + settled + remounted count=2 both byte-exact
+   this version does not
+-> 1.3.0 shows it: PPI3 clear before migration: count=0; newest sector blank: count=6; healed + settled + remounted count=6 all byte-exact
+   this version does not
+-> 1.3.0 shows it: PPI2 migration, scrub active: count=5 last unlisted id=5 intact; only that header reads FF at mount: count=4; healed + scrubbed + remounted count=4 slot5_blank=1
+   this version does not
+-> 1.3.0 shows it: lost list recovery 2 issued id=1000001 to seed 2
+   this version does not
+-> 1.3.0 shows it: A3 wake5 draw=1 miss3=3 seen=1 id3_now_readable=1
+   this version does not
+
+== orders: a new order while the photos are mixed does not begin with its first one (Q10)
+1.3.0 | shuffle shown 1 2; remaining 3 4; requested list 4 3 2 1
+now   | shuffle shown 1 2; remaining 3 4; requested list 4 3 2 1
+1.3.0 | remount: list first=4 seen=2 next=3
+now   | remount: list first=4 seen=0 next=4
+changed for the run on this version: he took fresh() and work() from the test of the rounds, which is another one now. These two do the same: photos 1 to n on a new frame; draw what is due
+-> on this version it has come to its end
+-> 1.3.0 shows it: remount: list first=4 seen=2 next=3
+   this version does not
+
+== turns: the same picture sent upright is called sent, and is not on the frame (Q9)
+1.3.0 |    0.0 == normal delivery
+now   |    0.0 == normal delivery
+1.3.0 | {"lost":false,"stored":[[1,0,1191078988],[2,1,1191078988]],"cards":[{"name":"(its name)","ok":true,"text":"✓ Sent to the frame"}],"begins":2,"notice":"1 photo sent and checked. The frame needs about 20 seconds to draw the new photo."}
+now   | {"lost":false,"stored":[[1,0,1191078988],[2,1,1191078988]],"cards":[{"name":"(its name)","ok":true,"bad":false,"text":"✓ Sent to the frame"}],"begins":2,"notice":"1 photo sent and checked. The frame needs about 20 seconds to draw the new photo.
+1.3.0 |    5.2 ok   no network requests
+now   |    5.2 ok   no network requests
+1.3.0 |    5.2 ok   no script errors 
+now   |    5.2 ok   no script errors 
+1.3.0 |    5.2 == missing END response
+now   |    5.3 == missing END response
+1.3.0 | {"lost":true,"stored":[[1,0,1191078988]],"cards":[{"name":"(its name)","ok":true,"text":"✓ Sent to the frame"}],"begins":1,"notice":"1 photo was on the frame already. The title there stays as it was: to change it, delete the photo on the frame 
+now   | {"lost":true,"stored":[[1,0,1191078988],[2,1,1191078988]],"cards":[{"name":"(its name)","ok":true,"bad":false,"text":"✓ Sent to the frame"}],"begins":2,"notice":"1 photo sent and checked. 1 photo was on the frame already. The frame needs about 
+1.3.0 |   11.5 ok   no network requests
+now   |   11.6 ok   no network requests
+1.3.0 |   11.5 ok   no script errors 
+now   |   11.6 ok   no script errors 
+1.3.0 | Observed same physical pixels with two orientations
+now   | Observed same physical pixels with two orientations
+-> on this version it has come to its end
+-> 1.3.0 shows it: {"lost":true,"stored":[[1,0,1191078988]],"cards":[{"name":"(its name)","ok":true,"text":"✓ Sent to the frame"}],"begins":1,"notice":"1 photo was on the frame already. The title there stays as it was: to
+   this version does not
+
+== drawcheck: the page resets a frame that draws (Q4)
+1.3.0 |    0.0 == control
+1.3.0 | control [{"drawing":false,"lost":0,"ms":2254}] app.busy false written false
+1.3.0 |    4.4 ok   no network requests
+1.3.0 |    4.4 ok   no script errors 
+1.3.0 |    4.5 == lost status
+1.3.0 | lost status [{"drawing":true,"lost":2,"ms":5230}] app.busy true written false
+1.3.0 |   11.7 ok   no network requests
+1.3.0 |   11.7 ok   no script errors 
+1.3.0 |   11.8 == continuous drawing
+1.3.0 | continuous drawing [{"drawing":true,"lost":0,"ms":70410}] app.busy true written false
+1.3.0 |   84.4 ok   no network requests
+1.3.0 |   84.4 ok   no script errors 
+1.3.0 | Observations complete (not safety assertions)
+now   |    0.0 == control
+now   |    0.3 ok   the page has its data fw-manifest
+now   |    0.3 ok   the page has its data fw-app
+now   | control [{"drawing":false,"lost":0,"ms":2683}] app.busy false written false
+now   |    4.9 ok   no network requests
+now   |    4.9 ok   no script errors 
+now   |    5.0 == lost status
+now   |    5.1 ok   the page has its data fw-manifest
+now   |    5.1 ok   the page has its data fw-app
+now   | lost status [] app.busy true written false
+now   |   84.8 ok   no network requests
+now   |   84.8 ok   no script errors 
+now   |   84.8 == continuous drawing
+now   |   84.9 ok   the page has its data fw-manifest
+now   |   84.9 ok   the page has its data fw-app
+now   | continuous drawing [] app.busy true written false
+now   |  164.6 ok   no network requests
+now   |  164.6 ok   no script errors 
+now   | Observations complete (not safety assertions)
+changed for the run on this version: another name in the helpers of the tests
+changed for the run on this version: the button "Check the frame" is gone. The only thing left on the photo page that takes a frame into its loader is an update, and it is offered only if the page has a newer version
+changed for the run on this version: and only if the original software is not on the frame any more: where it still is, the page sends people to the installer page
+-> on this version it has come to its end
+-> 1.3.0 shows it: lost status [{"drawing":true,"lost":2,"ms":5230}] app.busy true written false
+   this version does not
+-> 1.3.0 shows it: continuous drawing [{"drawing":true,"lost":0,"ms":70410}] app.busy true written false
+   this version does not
+
+== battery: what the limits of the program come to was called the most that can happen
+1.3.0 | Logs:
+1.3.0 | - ../../../..docs/evidence/fix3/device-battery.txt, SHA-256 d3945028897522ec608a98e2d93750fb847f5638b91be6c1f7f8d272321f80f7
+1.3.0 |   commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 05:10 UTC
+1.3.0 |   frame 90:64:9B:xx:xx:xx, firmware 1.3.0-bench1, build f04c7196d, runs from ota_1, BENCH PROGRAM
+1.3.0 | - ../../../..docs/evidence/fix3/device-release.txt, SHA-256 152c62e901336eac56cee07d6a5d9694245c39c53dda6b9f5f790ebb1931d280
+1.3.0 |   commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 04:38 UTC
+1.3.0 |   frame 90:64:9B:xx:xx:xx, firmware 1.3.0, build 2fb687f68, runs from ota_0
+1.3.0 | Measured, in milliseconds, for one planned picture change on battery:
+1.3.0 | - chip in light sleep: 17881   (../../../..docs/evidence/fix3/device-battery.txt)
+1.3.0 | - processor running, from the wake-up on: 895   (../../../..docs/evidence/fix3/device-battery.txt)
+1.3.0 | - panel refreshing: 17888   (../../../..docs/evidence/fix3/device-release.txt)
+1.3.0 | Assumed: deep sleep 39.18 uA, processor 25 mA, light sleep 0.4 mA, panel 5 / 10 / 20 mA while it refreshes, 400 mAh usable, no self-discharge
+1.3.0 | 
+1.3.0 | One change: 0.033 / 0.058 / 0.108 mAh at a panel current of 5 / 10 / 20 mA
+1.3.0 | 
+1.3.0 | | Rotation | mAh per day at 5 / 10 / 20 mA | Days at 5 / 10 / 20 mA |
+1.3.0 | |---|---|---|
+1.3.0 | | Off | 0.94 / 0.94 / 0.94 | 425 / 425 / 425 |
+1.3.0 | | Daily | 0.97 / 1.00 / 1.05 | 411 / 401 / 382 |
+1.3.0 | | 6 h | 1.07 / 1.17 / 1.37 | 373 / 341 / 292 |
+1.3.0 | | 4 h | 1.14 / 1.29 / 1.59 | 351 / 311 / 252 |
+1.3.0 | | 2 h | 1.34 / 1.64 / 2.23 | 299 / 245 / 179 |
+1.3.0 | | 1 h | 1.73 / 2.33 / 3.52 | 231 / 172 / 114 |
+1.3.0 | 
+1.3.0 | What the limits allow at most when something goes wrong (from fw/main/*.h; panel at 20 mA):
+1.3.0 | 
+1.3.0 | | What | Awake | mAh |
+1.3.0 | |---|---|---|
+1.3.0 | | nobody presses any more, and something keeps it awake | 240 s, once | 1.7 |
+1.3.0 | | one waking period, whatever happens in it (a drawing under way still ends) | 676 s, once | 5.1 |
+1.3.0 | | the button is pressed all the time: the allowance, processor and panel at work | 1800 s, once | 22.5 |
+1.3.0 | | ... and what grows again, as long as that goes on | 7200 s a day | 90.0 |
+1.3.0 | | the panel hangs at every drawing, until the frame gives up | 3 x 76 s, once | 2.9 |
+1.3.0 | | all 404 places for photos have to be erased, 20 s at a time | about 125 s, once | 0.9 |
+1.3.0 | | neither timer nor button can wake it: light sleep until the button is pressed | all day | 9.6 |
+now   | Logs:
+now   | - docs/evidence/fix3/device-battery.txt, SHA-256 d3945028897522ec608a98e2d93750fb847f5638b91be6c1f7f8d272321f80f7
+now   |   commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 05:10 UTC
+now   |   frame 90:64:9B:xx:xx:xx, firmware 1.3.0-bench1, build f04c7196d, runs from ota_1, BENCH PROGRAM
+now   | - docs/evidence/fix3/device-release.txt, SHA-256 152c62e901336eac56cee07d6a5d9694245c39c53dda6b9f5f790ebb1931d280
+now   |   commit cb4f887, tests/device.py 1bf694715a9c 2026-12-24 04:38 UTC
+now   |   frame 90:64:9B:xx:xx:xx, firmware 1.3.0, build 2fb687f68, runs from ota_0
+now   | Measured, in milliseconds, for one planned picture change on battery:
+now   | - chip in light sleep: 17881   (docs/evidence/fix3/device-battery.txt)
+now   | - processor running, from the wake-up on: 895   (docs/evidence/fix3/device-battery.txt)
+now   | - panel refreshing: 17888   (docs/evidence/fix3/device-release.txt)
+now   | Assumed: deep sleep 39.18 uA, processor 25 mA, light sleep 0.4 mA, panel 5 / 10 / 20 mA while it refreshes, 400 mAh usable, no self-discharge
+now   | 
+now   | One change: 0.033 / 0.058 / 0.108 mAh at a panel current of 5 / 10 / 20 mA
+now   | 
+now   | | Rotation | mAh per day at 5 / 10 / 20 mA | Days at 5 / 10 / 20 mA |
+now   | |---|---|---|
+now   | | Off | 0.94 / 0.94 / 0.94 | 425 / 425 / 425 |
+now   | | Daily | 0.97 / 1.00 / 1.05 | 411 / 401 / 382 |
+now   | | 6 h | 1.07 / 1.17 / 1.37 | 373 / 341 / 292 |
+now   | | 4 h | 1.14 / 1.29 / 1.59 | 351 / 311 / 252 |
+now   | | 2 h | 1.34 / 1.64 / 2.23 | 299 / 245 / 179 |
+now   | | 1 h | 1.73 / 2.33 / 3.52 | 231 / 172 / 114 |
+now   | 
+now   | What it costs when something goes wrong and the program does what it is meant to do (times from fw/main/*.h; panel at 20 mA; estimates, no limits, except the first line):
+now   | 
+now   | | What | Awake | mAh |
+now   | |---|---|---|
+now   | | one waking period in which the program does nothing right any more: a watchdog of the chip ends it | 720 s, once | 9.0 |
+now   | | nobody presses any more, and something keeps it awake | 240 s, once | 1.7 |
+now   | | somebody goes on pressing, and a drawing is under way at the end of the time for that | 676 s, once | 5.1 |
+now   | | the button is pressed all the time: the allowance, processor and panel at work | 1800 s, once | 22.5 |
+now   | | ... and what grows again, as long as that goes on | 7200 s a day | 90.0 |
+now   | | the panel hangs at every drawing, until the frame gives up | 3 x 76 s, once | 2.9 |
+now   | | all 404 places for photos have to be erased, 20 s at a time | about 125 s, once | 0.9 |
+now   | | neither timer nor button can wake it: light sleep until the button is pressed | all day | 9.6 |
+-> on this version it has come to its end
+-> 1.3.0 shows it: What the limits allow at most when something goes wrong (from fw/main/*.h; panel at 20 mA):
+   this version does not
+
+== rotation: third review: rounds, unreadable photos, damaged lists
+1.3.0 | ordered complete 1000/1000; boundary repeats 0
+now   | ordered complete 1000/1000; boundary repeats 0
+1.3.0 | shuffle complete 1000/1000; boundary repeats 0
+now   | shuffle complete 1000/1000; boundary repeats 0
+1.3.0 | two presses 1,3,2
+now   | two presses 1,3,2
+1.3.0 | show now 1,3,2
+now   | show now 1,3,2
+1.3.0 | reorder 3/1/2 -> 3
+now   | reorder 3/1/2 -> 3
+1.3.0 | header fault: count=12 damaged=1 add=-2 erases=0 raw1 intact=1
+now   | header fault: count=12 damaged=1 add=-2 erases=0 raw1 intact=1
+1.3.0 | bounded scrub wake 1: dirty 12->9; first sector erase count 1, last intact=1
+now   | bounded scrub wake 1: dirty 12->9; first sector erase count 1, last intact=1
+1.3.0 | bounded scrub wake 2: dirty 12->6; first sector erase count 1, last intact=1
+now   | bounded scrub wake 2: dirty 9->6; first sector erase count 1, last intact=1
+1.3.0 | bounded scrub wake 3: dirty 12->4; first sector erase count 1, last intact=1
+now   | bounded scrub wake 3: dirty 6->3; first sector erase count 1, last intact=1
+1.3.0 | bounded scrub wake 4: dirty 4->1; first sector erase count 1, last intact=1
+now   | bounded scrub wake 4: dirty 3->0; first sector erase count 1, last intact=0
+1.3.0 | bounded scrub wake 5: dirty 4->0; first sector erase count 1, last intact=0
+now   | bounded scrub wake 5: dirty 0->0; first sector erase count 1, last intact=0
+1.3.0 | bounded scrub wake 6: dirty 0->0; first sector erase count 1, last intact=0
+now   | bounded scrub wake 6: dirty 0->0; first sector erase count 1, last intact=0
+1.3.0 | clear acknowledged; one persistent index bit wrong (2 flips) -> ready=1 count=0 dirty=12 raw1=1
+now   | clear acknowledged; one persistent index bit wrong (2 flips) -> ready=1 count=0 dirty=12 raw1=1
+1.3.0 | clear acknowledged; index absent used=1 -> mount=-7 count=0 dirty=0 first=0
+now   | clear acknowledged; index absent used=1 -> mount=-7 count=0 dirty=0 first=0
+1.3.0 | last photo two bad reads during one step: 1,2,0; 3 readable again, seen=2
+now   | last photo two bad reads during one step: 1,2,0; 3 readable again, seen=2
+1.3.0 | double-press pick=1 (nothing=0) third unreadable, double press: 1,2 seen=1 next=2
+now   | double-press pick=1 (nothing=0) third unreadable, double press: 1,2 seen=1 next=2
+1.3.0 | clear with prefix erased, latest index bit error: count=0 damaged=0 dirty=12; readable id3=0
+now   | clear with prefix erased, latest index bit error: count=0 damaged=0 dirty=11; readable id3=0
+1.3.0 | latest completed draw index bit error: shown=2 draw=0 flight=0; after reboot draws 0 again
+now   | latest completed draw index bit error: shown=2 draw=0 flight=0; after reboot draws 0 again
+1.3.0 | draw 1 ok, draw 2 fails before replacing, then delete 1: shown=0 last=1 replacing=1 wants=1
+now   | draw 1 ok, draw 2 fails before replacing, then delete 1: shown=0 last=1 replacing=1 wants=1
+1.3.0 | uncertain upload with header read wrong twice: find=1 error=0; after retry count=2 identical payloads=1
+now   | uncertain upload with header read wrong twice: find=1 error=0; after retry count=2 identical payloads=1
+changed for the run on this version: since 1.3.0 a photo that cannot be read keeps its turn, and nothing else is drawn: draw() says 0
+changed for the run on this version: nobody can tell the store any more that there was a list: it never infers that there was none
+changed for the run on this version: the first list is made only when it is certain that there has never been one, and the numbers of the photos do not begin with 1 unless somebody says so
+-> on this version it has come to its end
+
+== more: third review: the same, continued
+1.3.0 | Exactly two temporary bad data reads: 1,2,3; remaining faults 0. ID 3 now reads completely.
+now   | Exactly two temporary bad data reads: 1,2,3; remaining faults 0. ID 3 now reads completely.
+1.3.0 | reorder with shuffle 3/1/2 after 1: next 3
+now   | reorder with shuffle 3/1/2 after 1: next 3
+1.3.0 | ordered 1/3/2 after 1: next 3
+now   | ordered 1/3/2 after 1: next 3
+1.3.0 | before previous seen=1; previous=3 now seen=2
+now   | before previous seen=1; previous=3 now seen=2
+1.3.0 | single physical bit error in newest index, after first scrub; ready=1, listed=0, dirty=12
+now   | single physical bit error in newest index, after first scrub; ready=1, listed=0, dirty=11
+1.3.0 | Not one of them is listed.
+now   | Not one of them is listed.
+1.3.0 | failed draw of 2, delete 1, remount: warning=1, retry=1, last=1
+now   | failed draw of 2, delete 1, remount: warning=1, retry=1, last=1
+1.3.0 | post PANIC 1 flight=2 cut_off=0 wants=1 failures=0
+now   | post PANIC 1 flight=2 cut_off=0 wants=1 failures=0
+1.3.0 | post PANIC 2 flight=2 cut_off=0 wants=1 failures=0
+now   | post PANIC 2 flight=2 cut_off=0 wants=1 failures=0
+1.3.0 | post PANIC 3 flight=2 cut_off=0 wants=0 failures=0
+now   | post PANIC 3 flight=2 cut_off=0 wants=0 failures=0
+1.3.0 | after 3 crashes: nothing is drawn by itself any more, stuck=3
+now   | after 3 crashes: nothing is drawn by itself any more, stuck=3
+changed for the run on this version: the deleted photos 2 and 3 were there again, whole. Now only if they are listed
+changed for the run on this version: since 1.3.0 nothing is drawn by itself after three crashes
+-> on this version it has come to its end
+
+== batch: third review: a full frame, "previous" six times
+1.3.0 | wake 1 index 814, pending 404 -> 396 first sector erases 1 slot404 intact 1
+now   | wake 1 index 1000814, pending 404 -> 396 first sector erases 1 slot404 intact 1
+1.3.0 | wake 2 index 814, pending 404 -> 389 first sector erases 1 slot404 intact 1
+now   | wake 2 index 1000822, pending 396 -> 388 first sector erases 1 slot404 intact 1
+1.3.0 | wake 3 index 815, pending 396 -> 382 first sector erases 1 slot404 intact 1
+now   | wake 3 index 1000830, pending 388 -> 380 first sector erases 1 slot404 intact 1
+1.3.0 | wake 4 index 816, pending 388 -> 375 first sector erases 1 slot404 intact 1
+now   | wake 4 index 1000838, pending 380 -> 372 first sector erases 1 slot404 intact 1
+1.3.0 | wake 5 index 817, pending 380 -> 368 first sector erases 1 slot404 intact 1
+now   | wake 5 index 1000846, pending 372 -> 364 first sector erases 1 slot404 intact 1
+1.3.0 | wake 6 index 818, pending 372 -> 361 first sector erases 1 slot404 intact 1
+now   | wake 6 index 1000854, pending 364 -> 356 first sector erases 1 slot404 intact 1
+1.3.0 | continuous scrub: all blank, pending 0
+now   | continuous scrub: all blank, pending 0
+1.3.0 | newest commit damaged + bad header during mount, previous=allocation: count=1 dirty=0 intact=1; after scrub: blank=0 listed=1
+now   | newest commit damaged + bad header during mount, previous=allocation: count=1 dirty=0 intact=1; after scrub: blank=0 listed=1
+1.3.0 | back 1: photo 3
+now   | back 1: photo 3
+1.3.0 | back 2: photo 2
+now   | back 2: photo 2
+1.3.0 | back 3: photo 1
+now   | back 3: photo 1
+1.3.0 | back 4: photo 3
+now   | back 4: photo 3
+1.3.0 | back 5: photo 2
+now   | back 5: photo 2
+1.3.0 | back 6: photo 1
+now   | back 6: photo 1
+changed for the run on this version: since 1.3.0 a photo that cannot be read keeps its turn, and nothing else is drawn: draw() says 0
+changed for the run on this version: nobody can tell the store any more that there was a list: it never infers that there was none
+changed for the run on this version: the first list is made only when it is certain that there has never been one, and the numbers of the photos do not begin with 1 unless somebody says so
+changed for the run on this version: the progress of erasing is written down since 1.3.0, so the number of the list changes
+-> on this version it has come to its end
+
+== installer: third review: damaged copies, start records that say nothing
+1.3.0 | install bad original refused, steps 0
+now   | install bad original refused, steps 0
+1.3.0 | restore bad original refused, steps 0
+now   | restore bad original refused, steps 0
+1.3.0 | update 1 refused steps 0
+now   | update 1 accepted, A still valid? 1.4.0 steps 26
+1.3.0 | restore 1 An update has not finished yet. Let the frame start, wait a minute, then try again. Nothing was changed. A still valid? A selected A steps 0 cut false
+now   | restore 1 power lost: write at 0x1d0000 Please try again. If this happens again, please ask for help. A still valid? no selected V9.9.0 steps 1128 cut true
+1.3.0 | update 5 refused steps 0
+now   | update 5 refused, A still valid? 1.4.0 steps 0
+1.3.0 | restore 5 The frame does not say clearly which of its programs works (one of its two start records has the unknown state 5). Let the frame start, wait a minute, then try again. Does that change nothing? Please ask for help (docs/RESTORE.md). 
+now   | restore 5 What the frame says about its program and what is in its memory do not agree. Let the frame start, wait a minute, then try again. If that changes nothing, the installer page can bring the original software back. A still valid? 1.4.0
+1.3.0 | update 4294967295 refused steps 0
+now   | update 4294967295 refused, A still valid? 1.4.0 steps 0
+1.3.0 | restore 4294967295 The frame does not say clearly which of its programs works (one of its two start records has the unknown state 4294967295). Let the frame start, wait a minute, then try again. Does that change nothing? Please ask for help (
+now   | restore 4294967295 What the frame says about its program and what is in its memory do not agree. Let the frame start, wait a minute, then try again. If that changes nothing, the installer page can bring the original software back. A still val
+1.3.0 | update missing refused steps 0
+now   | update missing refused, A still valid? 1.4.0 steps 0
+1.3.0 | restore missing The frame does not say clearly which of its programs works (both start records are lost). Let the frame start, wait a minute, then try again. Does that change nothing? Please ask for help (docs/RESTORE.md). Nothing was changed
+now   | restore missing What the frame says about its program and what is in its memory do not agree. Let the frame start, wait a minute, then try again. If that changes nothing, the installer page can bring the original software back. A still valid?
+1.3.0 | same slot rejected The frame does not say clearly which of its programs works (both start records name the same one). Please ask for help (docs/RESTORE.md). Nothing was changed.
+now   | same slot rejected What the frame says about its program and what is in its memory do not agree. Let the frame start, wait a minute, then try again. If that changes nothing, the installer page can bring the original software back.
+1.3.0 | tied valid/aborted rejected The frame does not say clearly which of its programs works (both start records have the same number). Please ask for help (docs/RESTORE.md). Nothing was changed.
+now   | tied valid/aborted rejected What the frame says about its program and what is in its memory do not agree. Let the frame start, wait a minute, then try again. If that changes nothing, the installer page can bring the original software back.
+1.3.0 | sequence limit rejected The frame does not say clearly which of its programs works (the numbers of its start records are used up). Please ask for help (docs/RESTORE.md). Nothing was changed.
+now   | sequence limit rejected What the frame says about its program and what is in its memory do not agree. Let the frame start, wait a minute, then try again. If that changes nothing, the installer page can bring the original software back.
+changed for the run on this version: installing and going back are not in the photo page's part of the library any more
+changed for the run on this version: what a version leaves on the frame depends on its number
+changed for the run on this version: the start program of the simulated frame is a made-up one, and a person has to agree to that
+changed for the run on this version: what the frame has said is given to open(); replacing the original needs the owner's copy
+changed for the run on this version: he demands that every update is refused. One that has begun, and of which the frame says that the version before runs, may be begun again: that one has to stay whole
+-> on this version it has come to its end
+
+== receipt: third review: the note about the copy is torn
+1.3.0 | after torn receipt and a subsequent stock data change: stock damaged? true
+now   | after torn receipt and a subsequent stock data change: damaged-note damaged? true
+1.3.0 | original file The copy is not the same as the memory of the frame now. First remove the damaged note from the frame, then save a new copy. Nothing was changed. steps 0
+now   | original file The frame is not as it was when this copy was made. Remove the damaged note from the frame, then save a new copy. steps 0
+1.3.0 | new file This copy was made after our software had been on the frame, or after its installation had begun. Please use the one from before that. steps 0
+now   | new file This file is not a complete copy of a frame's original software (it was made when Shoebox was on the frame already, or when its installation had begun). Please choose another file. steps 0
+1.3.0 | restore original This frame has its original software already, so nothing has to be taken back. It has changed since this copy was made, and without a complete note on the frame nobody can say whether the copy is the right one. Nothing was ch
+now   | restore original accepted
+changed for the run on this version: installing and going back are not in the photo page's part of the library any more
+changed for the run on this version: the version has to be a number, and a person has to agree to a start program that nobody knows
+changed for the run on this version: what is on the frame is a question of its own now
+-> on this version it has come to its end
+
+== upload: third review: answers that get lost or make no sense
+1.3.0 | Error committed 1 uncertain true
+now   | Error committed 1 uncertain true
+1.3.0 | reconciled 1 commands [ 19, 18 ] count 1
+now   | reconciled 1 commands [ 19, 18 ] count 1
+1.3.0 | malformed The frame sent an answer that cannot be right (upload position 4294967295 instead of 4096). Unplug it, plug it in again and press its button once. If this message stays, ask the person who gave you the frame. stored 0
+now   | malformed The frame sent an answer that cannot be right (upload position 4294967295 instead of 4096). Unplug it, plug it in again and press its button once. If this message stays, ask for help where you got this page. stored 0
+1.3.0 | rejected { interval: 17 }
+now   | rejected { interval: 17 }
+1.3.0 | rejected { photos: 404, free: 404 }
+now   | rejected { photos: 404, free: 404 }
+1.3.0 | rejected { fw: '1.2.0', store: undefined, update: undefined }
+now   | rejected { fw: '1.2.0', store: undefined, update: undefined }
+changed for the run on this version: his stand-in for the frame leaves out some things that a real one with 1.2.0 says, and the page does not trust a frame that does
+changed for the run on this version: ... and it does not know the command that drops an upload
+-> on this version it has come to its end
+
+== media: third review: many pictures at once
+1.3.0 | empty list: Delete all disabled? false
+now   | empty list: Delete all disabled? false
+1.3.0 | four drops { peak: 1, big: 4, most: 1, cards: 4 }
+now   | four drops { peak: 1, big: 4, most: 1, cards: 4 }
+1.3.0 | double click { enabled: false }
+now   | double click { enabled: false }
+1.3.0 | BEGINs 1 stored 1 1 photo sent and checked. The frame needs about 20 seconds to draw the new photo. ✓ Sent to the frame
+now   | BEGINs 1 stored 1 1 photo sent and checked. The frame needs about 20 seconds to draw the new photo. ✓ Sent to the frame
+1.3.0 | size accounting test: simulated blob sizes 600 MB per photo
+now   | size accounting test: simulated blob sizes 600 MB per photo
+1.3.0 | retained 1 rejected 2 requests 1 errors 0
+now   | retained 1 rejected 2 requests 1 errors 0
+-> on this version it has come to its end
+
+== queue-race: third review: the list is cleared while a photo is on its way
+1.3.0 | empty list: Delete all disabled? false
+1.3.0 | clear button enabled while waiting? false
+1.3.0 | node:internal/modules/run_main:123
+1.3.0 |     triggerUncaughtException(
+1.3.0 |     ^
+1.3.0 | 
+1.3.0 | page.click: Timeout 120ms exceeded.
+1.3.0 | Call log:
+1.3.0 |   - waiting for locator('#clear-queue')
+1.3.0 |     - locator resolved to <button disabled id="clear-queue">Clear list</button>
+1.3.0 |   - attempting click action
+1.3.0 |     2 × waiting for element to be visible, enabled and stable
+1.3.0 |       - element is not enabled
+1.3.0 |     - retrying click action
+1.3.0 |     - waiting 20ms
+1.3.0 |     - waiting for element to be visible, enabled and stable
+1.3.0 |     - element is not enabled
+1.3.0 |   - retrying click action
+1.3.0 |     - waiting 100ms
+1.3.0 | 
+1.3.0 |     at /tmp/tmp.4Wnglq82bS/queue-race.mjs:36:144 {
+1.3.0 |   log: [
+1.3.0 |     "  - waiting for locator('#clear-queue')",
+1.3.0 |     '    - locator resolved to <button disabled id="clear-queue">Clear list</button>',
+1.3.0 |     '  - attempting click action',
+1.3.0 |     '    2 × waiting for element to be visible, enabled and stable',
+1.3.0 |     '      - element is not enabled',
+1.3.0 |     '    - retrying click action',
+1.3.0 |     '    - waiting 20ms',
+1.3.0 |     '    - waiting for element to be visible, enabled and stable',
+1.3.0 |     '    - element is not enabled',
+1.3.0 |     '  - retrying click action',
+1.3.0 |     '    - waiting 100ms'
+1.3.0 |   ],
+1.3.0 |   name: 'TimeoutError'
+1.3.0 | }
+1.3.0 | 
+1.3.0 | Node.js v22.23.5
+now   | empty list: Delete all disabled? false
+now   | clear button enabled while waiting? false
+now   | cards immediately 1
+now   | cards after 1 stored 1 1 photo sent and checked. The frame needs about 20 seconds to draw the new photo. [ 'file://web/picpak.html' ] []
+changed for the run on this version: the button is switched off while a photo is on its way. His program waited in vain until it can be clicked, and ended there; now it clicks all the same and goes on to look at the list
+-> on this version it has come to its end
+
+== postcheck: third review: "Updated." although photos and settings cannot be read
+1.3.0 |    5.0 ok   without the tick for the second copy nothing can be installed
+1.3.0 |    9.9 ok   installed: Installed. The frame now draws its welcome page, which takes about 20 seconds.
+1.3.0 | after reconnect {"store":"error","settings_ok":false} Frame · battery 80 % · photos cannot be read The new software runs on the frame 02:00:00:00:00:01. But there is a problem: The photo memory of the frame cannot be read at the moment. Not
+now   | NOT HIS PROGRAM: the button "Check the frame" and the installation are gone from the photo page. In its place:
+now   | $ node web/test/browser/update.mjs 'S9 after an update something is not as it was'
+now   |    0.0 == S9 after an update something is not as it was
+now   |    0.2 ok   the page has its data fw-manifest
+now   |    0.2 ok   the page has its data fw-app
+now   |    2.0 ok   photos and settings cannot be read: The new version runs on the frame 02:00:00:00:00:01. But there is a problem: The photo memory of the frame cannot be read at the moment. Nothing is deleted because of that, and nothing will be w
+now   |    3.7 ok   the list of photos is lost: The new version runs on the frame 02:00:00:00:00:01. But there is a problem: The list of photos on the frame is damaged or cannot be read now. Nothing is deleted because of that: the frame shows no othe
+now   |    5.2 ok   one cannot be read, and the screen hangs: The new version runs on the frame 02:00:00:00:00:01. The frame lists 3 photos, as before. But there is a problem: The frame cannot read 1 photo in its memory. Open "On the frame": what is 
+now   |    6.6 ok   fewer photos: The new version runs on the frame 02:00:00:00:00:01. The frame lists 2 photos, but it was 3 before. Please look at the page "On the frame".
+now   |    8.1 ok   more photos: The new version runs on the frame 02:00:00:00:00:01. The frame lists 4 photos, but it was 3 before. Please look at the page "On the frame".
+now   |    9.6 ok   another name: The new version runs on the frame "Ben" (02:00:00:00:00:01). The frame lists 3 photos, as before. Its settings are not the same as before: please look at the Settings page.
+now   |   11.4 ok   another time: The new version runs on the frame 02:00:00:00:00:01. The frame lists 3 photos, as before. Its settings are not the same as before: please look at the Settings page.
+now   |   11.5 ok   no network requests
+now   |   11.5 ok   no script errors 
+now   | UPDATES: PASSED
+-> on this version it has come to its end
+
+== zone: third review: time zones with and without clock changes
+1.3.0 | snapshot None
+now   | snapshot None
+1.3.0 | type 81 offset -360 changes [(1805011200, -300), (1825570800, -360), (1836460800, -300), (1857020400, -360), (1867910400, -300), (1888470000, -360), (1899360000, -300), (1919919600, -360)]
+now   | type 81 offset -360 changes [(1805011200, -300), (1825570800, -360), (1836460800, -300), (1857020400, -360), (1867910400, -300), (1888470000, -360), (1899360000, -300), (1919919600, -360)]
+1.3.0 | snapshot [330]
+now   | snapshot [330]
+1.3.0 | type 81 offset -360 changes [(1805011200, -300), (1825570800, -360), (1836460800, -300), (1857020400, -360), (1867910400, -300), (1888470000, -360), (1899360000, -300), (1919919600, -360)]
+now   | type 81 offset -360 changes [(1805011200, -300), (1825570800, -360), (1836460800, -300), (1857020400, -360), (1867910400, -300), (1888470000, -360), (1899360000, -300), (1919919600, -360)]
+1.3.0 | snapshot [330, 1800000000, 390]
+now   | snapshot [330, 1800000000, 390]
+1.3.0 | type 81 offset 330 changes [(1800000000, 390)]
+now   | type 81 offset 330 changes [(1800000000, 390)]
+-> on this version it has come to its end
+
+== health: third review: crashes while drawing, a silent read fault, a command to a version on trial
+1.3.0 | prior: unreadable settings + OTA lookup cases refused
+1.3.0 | watch abort boot 1 count=1 safe=0 at >20s still drawing: count=1 before 76s abort
+1.3.0 | watch abort boot 2 count=2 safe=0 at >20s still drawing: count=2 before 76s abort
+1.3.0 | watch abort boot 3 count=3 safe=0 at >20s still drawing: count=3 before 76s abort
+1.3.0 | watch abort boot 4 count=4 safe=1 at >20s still drawing: count=4 before 76s abort
+1.3.0 | watch abort boot 5 count=5 safe=1 at >20s still drawing: count=5 before 76s abort
+1.3.0 | watch abort boot 6 count=6 safe=1 at >20s still drawing: count=6 before 76s abort
+1.3.0 | watch abort boot 7 count=7 safe=1 at >20s still drawing: count=7 before 76s abort
+1.3.0 | SETTINGS_RESET state=trial confirmed=0 status=6 old interval=7200 now=7200 old app key=5
+1.3.0 | SETTINGS_RESET state=unknown confirmed=0 status=6 old interval=7200 now=7200 old app key=5
+now   | NOT HIS PROGRAM: it includes the test of the settings of 1.3.0, whose format is gone. In its place:
+now   | $ board hang crash bit trial refused
+now   | hang
+now   |   the panel driver never comes back: first day                          7 starts,   0 refreshes,  4 crashes; per day    246 s awake,  2.65 mAh; longest  76.3 s
+now   |   ... the nine days after                                               0 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+now   |   the panel stays busy for good: after the first day                    0 starts,   0 refreshes,  0 crashes; per day      0 s awake,  0.94 mAh; longest   0.0 s
+now   |   the panel stays busy, and the timer cannot be switched on either      2 starts,   3 refreshes,  1 crashes; per day     69 s awake,  1.61 mAh; longest  91.5 s
+now   | crash
+now   |   a crash 1 s after every start                                         6 starts,   3 refreshes,  3 crashes; per day      2 s awake,  0.95 mAh; longest   1.0 s
+now   |   a crash 19 s after every start                                        6 starts,   3 refreshes,  3 crashes; per day     29 s awake,  1.03 mAh; longest  19.0 s
+now   |   a crash 21 s after every start                                        6 starts,   3 refreshes,  3 crashes; per day     32 s awake,  1.04 mAh; longest  21.0 s
+now   |   a crash 50 s after every start                                        3 starts,   3 refreshes,  1 crashes; per day     48 s awake,  1.09 mAh; longest  50.0 s
+now   |   a crash 77 s after every start                                        3 starts,   3 refreshes,  1 crashes; per day     62 s awake,  1.13 mAh; longest  77.0 s
+now   |   a crash 119 s after every start                                       2 starts,   3 refreshes,  0 crashes; per day     69 s awake,  1.15 mAh; longest  91.6 s
+now   |   a crash 200 s after every start                                       2 starts,   3 refreshes,  0 crashes; per day     69 s awake,  1.15 mAh; longest  91.6 s
+now   |   a crash 0.012 s after every start                                     5 starts,   0 refreshes,  4 crashes; per day      0 s awake,  0.94 mAh; longest   0.3 s
+now   |   a crash 0.03 s after every start                                      5 starts,   0 refreshes,  4 crashes; per day      0 s awake,  0.94 mAh; longest   0.3 s
+now   |   a crash 0.07 s after every start                                      5 starts,   0 refreshes,  4 crashes; per day      0 s awake,  0.94 mAh; longest   0.4 s
+now   |   a crash 0.15 s after every start                                      6 starts,   0 refreshes,  5 crashes; per day      0 s awake,  0.94 mAh; longest   0.5 s
+now   |   a crash 0.07 s after every start, on a dead cable                    17 starts,   0 refreshes, 16 crashes; per day      1 s awake,  0.94 mAh; longest   0.4 s
+now   |   a crash 1 s after every start, on a dead cable                       17 starts,   0 refreshes, 16 crashes; per day      8 s awake,  1.00 mAh; longest   1.3 s
+now   |   a crash 21 s after every start, on a dead cable                       6 starts,   3 refreshes,  3 crashes; per day     38 s awake,  1.10 mAh; longest  21.0 s
+now   |   a crash 119 s after every start, on a dead cable                      2 starts,   3 refreshes,  0 crashes; per day     73 s awake,  1.17 mAh; longest  95.6 s
+now   | trial
+now   |   nothing                                confirmed
+now   |   the settings cannot be read            goes back to the version before
+now   |   one photo cannot be read               confirmed
+now   |   the panel stays busy                   confirmed
+now   |   the panel driver hangs                 confirmed
+now   |   no timer                               confirmed
+now   |   no button                              confirmed
+now   |   neither timer nor button               confirmed
+now   |   it crashes after 0.3 s                 goes back to the version before
+now   |   it crashes after 3 s                   confirmed
+now   |   it crashes after 30 s                  confirmed
+now   |   battery low                            confirmed
+now   |   the battery falls out after 0.4 s      goes back to the version before
+now   | refused
+now   |   136 commands to a version that is not confirmed: nothing was changed
+now   |   136 commands to a version that is not confirmed: nothing was changed
+now   | bit
+now   |   294 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 98 confirmed, 0 went back)
+now   |   294 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 98 confirmed, 0 went back)
+now   |   294 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 98 confirmed, 0 went back)
+now   |   296 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 99 confirmed, 0 went back)
+now   |   297 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 99 confirmed, 0 went back)
+now   |   297 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 99 confirmed, 0 went back)
+now   |   296 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 99 confirmed, 0 went back)
+now   |   294 single wrong bits in the settings storage: the owner's settings are in force afterwards (new versions: 98 confirmed, 0 went back)
+now   | board: all stories passed
+-> on this version it has come to its end
+
+== audit: third review: what the check for radio code lets pass
+1.3.0 | no release build in fw/build
+now   | libraries that 1.2.0 did not have: none
+now   | ELF, map, image digests and contributions match shipped audit
+now   | complete PASS
+now   | ELF 90% refused RADIO CHECK FAILED: the ELF file is cut off or damaged
+now   | map 90% refused RADIO CHECK FAILED: the map file is cut off
+now   | map minus last whole line refused RADIO CHECK FAILED: the end of the map is missing
+now   | image first 208 bytes refused RADIO CHECK FAILED: the program for the frame is cut off or damaged
+now   | image minus last byte refused RADIO CHECK FAILED: the program for the frame is cut off or damaged
+now   | bench command handler in ELF? False
+changed for the run on this version: it demanded the list of libraries of 1.2.0
+-> on this version it has come to its end
+
+AS EXPECTED: 1.3.0 shows each of the findings, this version none of them
+===== how it ended =====
+ended: 2026-12-24 22:09:43 UTC
+seconds: 396
+exit code: 2
+result: FAILED, something was not tested
+sha256 of the lines above this block: b451178b45ce7791eef8aa766e609190ebabfc9a1dd9d9b06d188ba11e9fce59
+==========================

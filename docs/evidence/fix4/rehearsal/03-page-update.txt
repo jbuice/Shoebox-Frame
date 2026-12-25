@@ -1,0 +1,39 @@
+   0.0 update. Page SHA-256 0b069fce4339295d44635e38ff4780965caf94bc4464a944a576cdfb28f76a02 2026-12-24T16:17:18.640Z
+   0.1 the frame says before: Shoebox 1.3.0 (2fb687f68) in half 1, confirmed, 7 photos, store ok
+   0.1 ok   Shoebox runs on it
+   0.3 the page brings Shoebox 1.4.0 (e2a627e07)
+   0.3 screen welcome: Shoebox for your PICPAK frame
+   0.4      0.0 s
+   0.4 screen press-once: Connect your frame
+   0.4      0.0 s
+   0.4 screen pick: Choose the frame in the small window
+   0.5      0.1 s
+   0.5 screen looking: Looking at your frame…
+   7.4      6.9 s
+   7.4 screen older: There is a newer Shoebox for your frame
+   7.4      0.0 s
+   7.4 screen need-copy: Show this page your copy of the original software
+   7.6      0.1 s
+   7.6 screen work: Checking your copy…
+   7.8      0.2 s
+   7.8 screen work: Updating Shoebox…
+   7.8      after 0 s it says: This takes about 1 minute.
+  11.8      after 4 s it says: About one minute left.
+  11.9      after 4 s it says: Less than a minute left.
+  16.9      after 9 s it says: Checking everything once more…
+  17.0      9.2 s
+  17.0 screen work: The new Shoebox starts…
+  17.8      0.7 s
+  17.8 screen ready: Shoebox is up to date
+  17.8      0.0 s
+  17.8 ok   Shoebox is up to date. Shoebox is up to date The frame has said so itself: Shoebox 1.4.0 is running, and its 7 photos are there. What comes next? Put photos on the frame, with the photo page picpak.html. You got it from the same place as this page. Put both into the same folder. Keep your copy of the original software in two safe places. It is the file picpak-original-(address and sum).bin Keep this page, too. You need it to bring the original software back one day. Open the photo page Connect another fram
+  17.8 ok   what went over the cable: half 0 280 KB, start records 4 KB
+  17.8 ok   no network requests
+  17.8 ok   no script errors 
+  17.8 screens: welcome > press-once > (list of ports) > pick > looking > older > need-copy > (which file) > work > ready
+  17.8 seconds: welcome 0.0, press-once 0.0, pick 0.1, looking 6.9, older 0.0, need-copy 0.1, work 0.2, work 9.2, work 0.7, ready 0.0
+  18.4 the frame says after: Shoebox 1.4.0 (e2a627e07) in half 0, confirmed, 7 photos, store ok, other half: shoebox
+  18.4 ok   the version of the page runs, and is confirmed
+  18.4 ok   from the other half, with the same photos and settings
+  18.4 ok   the other half: shoebox
+INSTALLER PAGE WITH THE REAL FRAME: PASSED (update)

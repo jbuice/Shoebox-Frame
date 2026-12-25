@@ -1,0 +1,136 @@
+===== what is tested =====
+log: board-release.txt
+command: python3 tests/simulated.py -release release storage schedule panel offscreen loader
+frame: simulated
+commit: c009b78b6d36
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 23:58:17 UTC
+==========================
+SIMULATED BOARD, no hardware
+  20.2 commit c009b78, tests/device.py a67231e4d8e2 2026-12-24 23:58 UTC
+  20.2 frame 02:00:00:00:00:01, firmware 1.4.0, build 0123456789abcdef, runs from ota_0
+  20.2 that is /tmp/picpak-6jwawx_6/program.bin, SHA-256 18eb61df7e68d14cf9efa94c2e9f925ec9bd816548092dc7805386ebf894281a
+  20.2 == release
+  20.2 ok   MAC is the test unit
+  20.2 ok   photo memory and settings in order, version confirmed
+  20.2 ok   not a bench program
+  20.2 ok   all 32 test commands with the right token: unknown command, and the frame runs on
+  20.2 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+  20.2 == storage
+  20.2 ok   MAC is the test unit
+  20.2 ok   photo memory and settings in order, version confirmed
+  20.5 ok   delete everything without the token refused (bad request: confirmation missing)
+  21.0 ok   delete everything empties the frame (0.5 s)
+  70.7 12 uploads in 49.7 s
+ 108.0 ok   all read back byte for byte
+ 108.4 ok   list: title, date, orientation, CRC
+ 109.2 ok   reorder
+ 114.5 ok   END repeated three times: the same photo each time
+ 118.8 ok   the whole upload repeated: still stored only once
+ 119.2 ok   wrong size refused (bad request: bad upload header)
+ 119.5 ok   bad orientation refused (bad request: bad upload header)
+ 119.9 ok   title length beyond the packet refused (bad request: bad upload header)
+ 120.7 ok   gap in the upload refused (bad request: block out of place)
+ 121.1 ok   commit of a half upload refused (wrong state: upload incomplete)
+ 124.6 ok   write past the end refused (bad request: block out of place)
+ 125.0 ok   upload with a wrong CRC refused (data check failed: picture arrived damaged)
+ 125.3 ok   read of a missing photo refused (not found: no such photo)
+ 125.7 ok   read past the end refused (bad request: bad argument)
+ 126.1 ok   unknown command refused (unknown command: unknown command)
+ 126.5 ok   test command without the token refused (unknown command: unknown command)
+ 128.1 ok   still answers after garbage
+ 128.6 ok   all five settings stored
+ 131.4 ok   settings survive a restart
+ 172.2 ok   photos and order survive a restart, all 13 byte for byte
+ 172.5 ok   END repeated after a restart: still the same photo
+ 182.1 ok   delete; the other photos untouched
+ 183.7 info {'heap': 100000, 'bad_frames': 0, 'crashes': 0, 'erasing': 8}
+ 187.4 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 187.4 == schedule
+ 187.4 ok   MAC is the test unit
+ 187.4 ok   photo memory and settings in order, version confirmed
+ 187.4 ok   interval '7' refused (bad request: unknown setting or value)
+ 187.4 ok   interval '300' refused (bad request: unknown setting or value)
+ 187.4 ok   interval '1800' refused (bad request: unknown setting or value)
+ 187.4 ok   interval '10800' refused (bad request: unknown setting or value)
+ 187.4 ok   interval '43200' refused (bad request: unknown setting or value)
+ 187.4 ok   interval '172800' refused (bad request: unknown setting or value)
+ 187.4 ok   interval '-3600' refused (bad request: unknown setting or value)
+ 187.4 ok   interval '3600x' refused (bad request: unknown setting or value)
+ 187.4 ok   interval '' refused (bad request: unknown setting or value)
+ 187.4 ok   daily_at '1440' refused (bad request: unknown setting or value)
+ 187.4 ok   daily_at '-1' refused (bad request: unknown setting or value)
+ 187.4 ok   daily_at '8:00' refused (bad request: unknown setting or value)
+ 188.9 ok   interval 0 stored and kept over a restart
+ 190.4 ok   interval 3600 stored and kept over a restart
+ 191.9 ok   interval 7200 stored and kept over a restart
+ 193.4 ok   interval 14400 stored and kept over a restart
+ 195.0 ok   interval 21600 stored and kept over a restart
+ 196.5 ok   interval 86400 stored and kept over a restart
+ 196.5 ok   time in 1970 refused (bad request: bad time)
+ 196.5 ok   impossible time zone refused (bad request: bad time)
+ 196.5 ok   nine clock changes refused (bad request: bad time)
+ 196.7 ok   daily at 08:00, told it is 07:58:20: next change in 99 s
+ 196.8 ok   daily at 07:57: tomorrow (86319 s)
+ 196.9 ok   daylight saving change in between is taken into account (82719 s)
+ 197.1 ok   the same with four changes stored: the right one counts (82719 s)
+ 198.5 ok   clock changes and plan survive a restart (82718 s)
+ 198.6 clock was off by 1839401 s (set to the real time again)
+ 217.6 ok   choosing a photo does not move the plan (3599 -> 3581)
+ 236.5 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 236.5 == panel
+ 236.5 ok   MAC is the test unit
+ 236.5 ok   photo memory and settings in order, version confirmed
+ 238.1 ok   refresh running, USB still answers
+ 238.4 ok   upload during a refresh (0.30 s)
+ 238.8 ok   restart during a refresh refused (wrong state: picture change in progress)
+ 255.7 {'ever': True, 'ok': True, 'count': 3, 'power_on_ms': 100, 'refresh_ms': 17885, 'total_ms': 18333, 'rev': '010203'} {'panel': True, 'imu': True, 'imu_id': 106, 'wake': True}
+ 255.7 ok   bars shown
+ 255.7 ok   panel confirmed that it switched its power off
+ 255.7 ok   motion sensor (id 0x6a) read back as switched off
+ 256.2 ok   same photo is not drawn again
+ 274.8 ok   next
+ 294.4 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 294.4 == offscreen
+ 294.4 ok   MAC is the test unit
+ 294.4 ok   photo memory and settings in order, version confirmed
+ 333.3 ok   photo deleted while shown: the next one is drawn in its place
+ 335.6 ok   photo deleted while it is being drawn: INFO says that a deleted photo is on the screen
+ 337.9 ok   hard reset at that moment
+ 356.1 ok   after the start the frame replaces it by itself (one refresh since the reset)
+ 375.2 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 375.2 == loader
+ 375.2 ok   MAC is the test unit
+ 375.2 ok   photo memory and settings in order, version confirmed
+ 396.7 ok   a picture is being drawn
+ 396.7 ok   holding it for the loader meanwhile refused (wrong state: picture change in progress)
+ 413.3 ok   held 17 s later: the drawing has been finished and written down before
+ 413.3 ok   an upload refused (wrong state: held for the loader)
+ 413.3 ok   deleting a photo refused (wrong state: held for the loader)
+ 413.3 ok   a new order refused (wrong state: held for the loader)
+ 413.3 ok   deleting everything refused (wrong state: held for the loader)
+ 413.3 ok   another photo refused (wrong state: held for the loader)
+ 413.3 ok   a setting refused (wrong state: held for the loader)
+ 413.3 ok   the time refused (wrong state: held for the loader)
+ 413.3 ok   resetting the settings refused (wrong state: held for the loader)
+ 413.3 ok   a restart refused (wrong state: held for the loader)
+ 413.3 ok   photos can still be listed and read
+ 418.3 ok   4 s, and it is over by itself: nothing has been drawn
+ 437.0 ok   and everything works again
+ 455.7 ok   let go before its time
+ 457.9 ok   a reset ends it, too
+ 457.9 ok   nothing had to be drawn again
+ 495.5 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: release storage schedule panel offscreen loader
+===== how it ended =====
+ended: 2026-12-24 23:58:22 UTC
+seconds: 4
+exit code: 0
+result: passed
+sha256 of the lines above this block: 484a832475172a28f56ae5862bbb23eec4cc49cbd894bf341dedb8b61befad2e
+==========================

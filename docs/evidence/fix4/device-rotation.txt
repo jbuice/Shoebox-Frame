@@ -1,0 +1,34 @@
+===== what is tested =====
+log: device-rotation.txt
+command: ~/.local/share/espenv/bin/python tests/device.py rotation
+frame: real
+commit: c009b78b6d36
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 23:52:45 UTC
+==========================
+   0.0 commit c009b78, tests/device.py a67231e4d8e2 2026-12-24 23:52 UTC
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.4.0, build 9eb103cd1, runs from ota_1
+   0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+   0.0 == rotation
+   0.0 ok   the test unit; photo memory and settings in order, version confirmed
+   0.4 1 of 7 photos of this round have been shown; the frame itself will change the picture in 569 s
+ 570.6 ok   it has begun by itself, when it was due
+ 589.3 ok   one refresh, in order, after 18.5 s of drawing
+ 589.3 ok   another photo is on the screen
+ 589.3 ok   it is photo 2 of 7 of its round
+ 589.3 ok   the next change comes in 3581 s
+ 589.6 ok   all 7 photos are there, in their order, every byte; settings and time zone as before, and nothing of them was written
+ 589.6 changes of the list of photos: 2 (each writes two of its sectors in turn)
+DEVICE TESTS PASSED: rotation
+===== how it ended =====
+ended: 2026-12-25 00:02:35 UTC
+seconds: 589
+exit code: 0
+result: passed
+sha256 of the lines above this block: f738aaae4778bcd333c0d5af7cfa7eb99b31ddbaca762e17c23bd25a08c06600
+==========================

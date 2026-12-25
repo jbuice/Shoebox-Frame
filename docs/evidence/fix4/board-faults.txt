@@ -1,0 +1,139 @@
+===== what is tested =====
+log: board-faults.txt
+command: python3 tests/simulated.py failures doubts gate miss arming gone limit
+frame: simulated
+commit: c009b78b6d36
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 23:58:30 UTC
+==========================
+SIMULATED BOARD, no hardware
+  20.2 commit c009b78, tests/device.py a67231e4d8e2 2026-12-24 23:58 UTC
+  20.2 frame 02:00:00:00:00:01, firmware 1.4.0, build 0123456789abcdef, runs from ota_0, BENCH PROGRAM
+  20.2 that is /tmp/picpak-x9ljz7_n/program.bin, SHA-256 18eb61df7e68d14cf9efa94c2e9f925ec9bd816548092dc7805386ebf894281a
+  20.2 == failures
+  20.2 ok   MAC is the test unit
+  20.2 ok   photo memory and settings in order, version confirmed
+  29.6 ok   one failed read while mounting (number 1, 2, 17, 18, 19, 200): tried again, all photos there
+  31.1 {'store': 'error', 'photos': 0, 'pending': 0, 'shown': 0, 'busy': False}
+  31.1 ok   every read fails for 9 s: the frame says that the photo memory cannot be read
+  31.1 ok   list (no empty list instead) refused (photo memory: photo memory cannot be read)
+  31.1 ok   upload refused (photo memory: photo memory cannot be read)
+  31.1 ok   delete refused (photo memory: photo memory cannot be read)
+  31.1 ok   reorder refused (photo memory: photo memory cannot be read)
+  31.1 ok   next refused (photo memory: photo memory cannot be read)
+  40.2 ok   it came back by itself after 9 s
+  40.3 ok   all photos, their order and their data are unchanged
+  40.3 ok   settings that cannot be stored (no false "Saved") refused (flash error: not confirmed: the settings could not be saved)
+  40.3 ok   the old settings stay in force, and nobody is told to give them up
+  40.4 ok   works again
+  41.7 panel in sleep: {'reacts_awake': True, 'reacts_asleep': False}
+  41.7 ok   the panel obeys a command when awake and ignores the same command in its sleep
+  41.8 spare pins: {"gpio0": {"pull_up": 1, "pull_down": 1, "adc_raw": 2758}, "gpio1": {"pull_up": 1, "pull_down": 1, "adc_raw": 2758}, "gpio5": {"pull_up": 1, "pull_down": 1, "adc_raw": -1}, "usb_line_held": true}
+  61.2 ok   short press while connected: next photo
+  98.8 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+  98.8 == doubts
+  98.8 ok   MAC is the test unit
+  98.8 ok   photo memory and settings in order, version confirmed
+ 137.1 ok   the panel reports a failed refresh: what is on the screen counts as unknown, and the photo is still to be drawn
+ 160.4 ok   drawn at the next try, 41 s later
+ 220.4 ok   the panel never answers: after 60 s the frame still answers and does not call the photo shown
+ 238.4 ok   it switched the panel off and started again 78 s after the request
+ 256.5 ok   then the photo was drawn
+ 279.2 ok   12 restarts while the list of photos was written: afterwards the old order (6 times) or the new one (6), every photo whole
+ 297.8 ok   12 restarts while the settings were saved: afterwards the old ones (5 times) or the new ones (7), never others and never none
+ 298.7 ok   one write of the list fails: tried again at once, the new order is there
+ 298.7 ok   a new order that could not be written, three times in a row refused (flash error: flash error)
+ 298.9 ok   the memory is looked at again by itself, everything is there
+ 302.1 ok   restart in the middle of erasing a deleted photo
+ 302.2 ok   it went on erasing by itself; the photo stays deleted, the others are whole
+ 303.7 ok   settings cannot be read for 9 s after the start: the frame says so, and no values
+ 303.7 ok   changing settings that nobody knows refused (wrong state: the settings cannot be read)
+ 303.7 ok   another time zone refused (flash error: clock set, time zone not confirmed: it could not be saved)
+ 312.8 ok   read again by itself: the owner's settings, not the usual ones
+ 314.3 ok   the state of this version cannot be found out: it is not called confirmed
+ 314.3 ok   deleting a photo meanwhile refused (wrong state: still starting, try again in a few seconds)
+ 318.4 ok   confirmed when the records could be read
+ 356.0 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 356.0 == gate
+ 356.0 ok   MAC is the test unit
+ 356.0 ok   photo memory and settings in order, version confirmed
+ 377.0 ok   for 8 s the frame cannot find out whether its version is on trial
+ 377.0 ok   resetting the settings refused (wrong state: still starting, try again in a few seconds)
+ 377.0 ok   another setting refused (wrong state: still starting, try again in a few seconds)
+ 377.0 ok   another time zone refused (wrong state: still starting, try again in a few seconds)
+ 377.0 ok   an upload refused (wrong state: still starting, try again in a few seconds)
+ 377.0 ok   deleting a photo refused (wrong state: still starting, try again in a few seconds)
+ 377.0 ok   a new order refused (wrong state: still starting, try again in a few seconds)
+ 377.0 ok   deleting everything refused (wrong state: still starting, try again in a few seconds)
+ 377.0 ok   the next photo refused (wrong state: still starting, try again in a few seconds)
+ 377.0 ok   all of that before it knew, and nothing was written or drawn
+ 383.9 ok   confirmed when the records could be read: photos and settings as before
+ 385.4 ok   and after a restart
+ 423.0 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 423.0 == miss
+ 423.0 ok   MAC is the test unit
+ 423.0 ok   photo memory and settings in order, version confirmed
+ 423.0 ok   frame is empty
+ 442.6 ok   photo 1 of 3
+ 461.2 ok   photo 2 of 3
+ 479.7 ok   two bad reads of the third one: it is drawn all the same
+ 498.3 ok   photo 1 of 3
+ 516.8 ok   photo 2 of 3
+ 553.9 ok   four bad reads, and somebody has asked for it: a page says so, then it is drawn by itself: ['b', 'page', 'c']
+ 572.5 ok   photo 1 of 3
+ 591.0 ok   photo 2 of 3
+ 601.0 ok   the same on battery, by the timer: nothing drawn, asleep after 0.2 s
+ 616.7 ok   drawn in the next waking period, before any other photo came again
+ 636.7 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 636.7 == arming
+ 636.7 ok   MAC is the test unit
+ 636.7 ok   photo memory and settings in order, version confirmed
+ 667.3 ok   2 waking periods as on battery: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.17 s, 0 refreshes, asleep, wants to wake up in 7 s
+ 667.3 ok   cannot be switched on: the timer, once: one restart, then asleep: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.17 s, 0 refreshes, asleep, wants to wake up in 7 s
+ 686.3 ok   back to normal
+ 716.3 ok   2 waking periods as on battery: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.17 s, 0 refreshes, asleep, wants to wake up in 7 s
+ 716.3 ok   cannot be switched on: the timer, for good: one restart, then asleep: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.17 s, 0 refreshes, asleep, wants to wake up in 7 s
+ 735.3 ok   back to normal
+ 765.3 ok   2 waking periods as on battery: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.17 s, 0 refreshes, asleep, wants to wake up in 7 s
+ 765.3 ok   cannot be switched on: the button, once: one restart, then asleep: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.17 s, 0 refreshes, asleep, wants to wake up in 7 s
+ 784.3 ok   back to normal
+ 814.3 ok   2 waking periods as on battery: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.17 s, 0 refreshes, asleep, wants to wake up in 7 s
+ 814.3 ok   cannot be switched on: the button, for good: one restart, then asleep: timer after sleep: 18.57 s, 1 refresh, cut off; reset after crash: 0.17 s, 0 refreshes, asleep, wants to wake up in 7 s
+ 833.3 ok   back to normal
+ 870.9 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+ 870.9 == gone
+ 870.9 ok   MAC is the test unit
+ 870.9 ok   photo memory and settings in order, version confirmed
+ 901.4 ok   1 waking period as on battery: gone after software: 0.09 s, 0 refreshes, asleep, wants to wake up in 14380 s
+ 901.4 ok   nothing to do: gone after software: 0.09 s, 0 refreshes, asleep, wants to wake up in 14380 s
+ 920.0 ok   a picture is being drawn
+ 946.6 ok   1 waking period as on battery: gone after sleep: 15.53 s, 0 refreshes, asleep, wants to wake up in 14361 s
+ 946.6 ok   it goes now: the drawing is finished first: gone after sleep: 15.53 s, 0 refreshes, asleep, wants to wake up in 14361 s
+ 984.6 ok   the panel has reported an error, the next try is still to come
+1013.7 ok   1 waking period as on battery: gone after sleep: 18.62 s, 1 refresh, asleep, wants to wake up in 3600 s
+1013.7 ok   one more try at most, then the timer: gone after sleep: 18.62 s, 1 refresh, asleep, wants to wake up in 3600 s
+1031.8 ok   drawn in the next waking period, when the panel works again
+1069.4 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+1069.4 == limit
+1069.4 ok   MAC is the test unit
+1069.4 ok   photo memory and settings in order, version confirmed
+1115.0 ok   2 waking periods as on battery: timer after sleep: 29.97 s, 1 refresh, cut off; reset after last: 0.27 s, 0 refreshes, asleep, wants to wake up in 7169 s
+1115.0 ok   the program goes on and on: timer after sleep: 29.97 s, 1 refresh, cut off; reset after last: 0.27 s, 0 refreshes, asleep, wants to wake up in 7169 s
+1115.0 ok   then everything is in order
+1172.1 ok   2 waking periods as on battery: timer after sleep: 29.97 s, 1 refresh, cut off; reset after last: 0.27 s, 0 refreshes, asleep, wants to wake up in 7169 s
+1172.1 ok   the program stands still, and the other watchdogs with it: timer after sleep: 29.97 s, 1 refresh, cut off; reset after last: 0.27 s, 0 refreshes, asleep, wants to wake up in 7169 s
+1172.1 ok   then everything is in order
+1203.8 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: failures doubts gate miss arming gone limit
+===== how it ended =====
+ended: 2026-12-24 23:58:34 UTC
+seconds: 4
+exit code: 0
+result: passed
+sha256 of the lines above this block: 72fbf0d9926899e8d231f18a0ee27ca75b53cb002bb9569a0d8ca020b10d907b
+==========================

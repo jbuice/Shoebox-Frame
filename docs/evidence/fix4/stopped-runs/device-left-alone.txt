@@ -1,0 +1,36 @@
+===== what is tested =====
+log: device-left-alone.txt
+command: ~/.local/share/espenv/bin/python tests/left_alone.py
+frame: real
+commit: d5c805207761
+not committed: nothing
+program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
+picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
+install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
+bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
+bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
+began: 2026-12-24 21:45:59 UTC
+==========================
+   0.0 ok   our software is on the frame, 1.4.0, build 9eb103cd1, and all is well
+ 106.7 ok   with a limit of 40 s it is still in its loader after 100 s, because it is held
+ 144.6 ok   left alone it starts by itself
+ 144.6 ok   after 38 s (the watchdog runs on a clock of the chip that is not exact)
+ 144.6 ok   and it knows why: reset watchdog, crashes in a row 1
+ 144.6 FAIL not as before: {'settings_gen': (26, 27)}
+Traceback (most recent call last):
+  File "tests/left_alone.py", line 38, in <module>
+    if __name__ == "__main__": main()
+                               ~~~~^^
+  File "tests/left_alone.py", line 34, in main
+    other = {k: (before.get(k), now.get(k)) for k in SAME if before.get(k) != now.get(k)}; check(not other, "everything is as it was: %d photos, the settings" % now["photos"] if not other else "not as before: %s" % other)
+                                                                                           ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "tests/device.py", line 43, in check
+    raise Failed(what)
+device.Failed: not as before: {'settings_gen': (26, 27)}
+===== how it ended =====
+ended: 2026-12-24 21:48:24 UTC
+seconds: 144
+exit code: 1
+result: FAILED
+sha256 of the lines above this block: 1b9bdcca938272d963d621a50a673662a188738537d631b67eae0b0029a12e40
+==========================

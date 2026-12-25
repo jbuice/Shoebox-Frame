@@ -1,0 +1,62 @@
+/dev/ttyACM0
+== the original software back, and stay in the loader
+TRACE 545.000 Serial port done
+TRACE 546.000 readLoop exited
+running now: {"slot":1,"build":"6a9100e60","confirmed":true,"safe":false,"version":"1.4.0"}
+MAC checked: 90:64:9B:xx:xx:xx
+  0 %  18.5 s
+  3 %  29.1 s
+  19 %  39.6 s
+  34 %  50.0 s
+  49 %  60.5 s
+  64 %  70.9 s
+  70 %  88.5 s
+  73 %  104.6 s
+  77 %  114.6 s
+  78 %  124.6 s
+  89 %  135.1 s
+  91 %  145.5 s
+  93 %  156.0 s
+  95 %  166.4 s
+  97 %  176.8 s
+  99 %  187.2 s
+  100 %  188.6 s
+written and compared: the memory is the same as the copy, byte for byte
+restore-stock: finished, 188.6 s
+TRACE 187799.000 Serial port done
+TRACE 187799.000 readLoop exited
+== 1.3.0 next to it, with its own tools
+MAC checked: 90:64:9B:xx:xx:xx · stock · stock
+  1 %  9.4 s
+  5 %  19.8 s
+  9 %  30.2 s
+  13 %  40.6 s
+  16 %  51.0 s
+  20 %  61.4 s
+  100 %  69.6 s
+written, checked and selected: 1.3.0 2fb687f68 in half 1. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)
+install: finished, 69.6 s
+TRACE 69713.000 Serial port done
+TRACE 69713.000 readLoop exited
+"fw": "1.3.0"
+"update": "confirmed"
+== and in the other half, too
+running now: {"slot":1,"build":"2fb687f68","confirmed":true,"version":"1.3.0"}
+MAC checked: 90:64:9B:xx:xx:xx · ours · stock
+  0 %  11.3 s
+  100 %  17.1 s
+written, checked and selected: 1.3.0 2fb687f68 in half 0. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)
+update: finished, 17.1 s
+TRACE 17164.000 Serial port done
+TRACE 17165.000 readLoop exited
+== the owner's photos and settings
+  11.2 ok   the test unit, version confirmed
+  11.2 ok   the folder holds a complete copy, and only this user can read it
+  11.2 ok   it is the same frame
+  11.2 0 of 7 photos are there already
+  34.1 ok   all 7 photos are on the frame, in their order, every byte
+  34.1 ok   all settings are the owner's
+  34.1 ok   the time zone and its clock changes are the owner's
+OWNER'S PHOTOS: restore done
+"fw": "1.3.0" "photos": 7 "store": "ok" "settings_ok": true "update": "confirmed" 
+exit 0
