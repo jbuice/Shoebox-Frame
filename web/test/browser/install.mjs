@@ -120,6 +120,18 @@ T['the list of frames is empty: cancelled, then with help'] = async open => {
   const w = await open([fresh()]), lists = w.lists; let n = 0; w.lists = async function () { return n++ ? lists.call(this) : -1; }; w.moves = async () => false; const s = await w.follow('none'); has(s, /Press the button on the frame.*Take another cable.*another USB socket.*Charge.*Did no list open at all\? Then this browser may not be allowed to use USB devices.*Take another computer/, 'four things to try, and what it is if there is no list');
   delete w.moves; await w.follow('original'); check(w.path.includes('none'), 'and after a press of the button it is there: ' + w.path.join(', '));
 };
+T['a cable that can only charge, and the button was held down: the frame waits, with a button that does nothing. That is said, and with another cable the page finds it, and lets it go'] = async open => {
+  const f = fresh(), w = await open([f]); Object.defineProperty(f, 'there', { get: () => false, configurable: true }); const s = await w.follow('none'), { boots } = f; f.press(); check(f.loader && !f.dog.seconds && f.boots === boots, 'it waits for good, and its button does nothing');
+  has(s, /Have you held the button down while the cable went in\? Then the frame may be waiting for this page now, and as long as it does that its button does nothing\. It is not broken, but waiting costs battery\. So do not leave it like that: plug it in with a cable that carries data\./, 'and that is said');
+  delete f.there; f.pull(); f.plug(); await w.follow('original'); check(f.dog.seconds > 0 && !f.cuts.length, 'with another cable it is found: ' + w.path.join(', ')); await w.click('Stop here, and let'); await w.follow('bye'); check(await w.started() && !f.touched, 'and let go');
+};
+T['what the frame says cannot be right, also after somebody has said that its picture stands still: it is not taken for one that says nothing'] = async open => {
+  for (const mute of [false, true]) {
+    const copy = stockImage(), f = withShoebox(copy), w = await open([f], mine(copy)), { handle, signals } = f; let hears = !mute, lines = 0; f.after = app => { app.info.interval = 17; }; f.handle = function (b) { const out = handle.call(this, b); return hears || this.loader ? out : []; }; f.signals = function (...a) { lines++; return signals.apply(this, a); };
+    const other = { ...OWNER, still: async () => { hears = true; await w.click('The picture stands still'); } }, s = await w.follow('trouble', { other }); check(!mute || w.path.includes('still'), w.path.join(', ')); has(s, /That did not work.*sent an answer that cannot be right.*press its button once\. If this message stays, ask for help where you got this page.*Nothing was changed on your frame/, 'said'); check(!f.loader && !lines && !f.touched, 'it is left alone');
+    f.after = null; f.pull(); f.plug(); f.press(); await w.follow('newest', { other }); check(f.app.photos.length === 3, 'done as it says, and what it says is right now: the page goes on. ' + w.path.slice(-4).join(', '));
+  }
+};
 T['the original software says nothing: the person looks at the picture first'] = async open => {
   const f = fresh(), w = await open([f]), { moves } = w; w.moves = async s => (s.id === 'held' ? false : moves.call(w, s));      // the button is only pressed, not held down
   const s = await w.follow('still'); has(s, /is its picture still changing\?.*Wait until nothing moves/, 'the question'); check(!f.loader, 'until then it is left alone'); await w.follow('original'); check(!f.drawing || f.loader, 'then the page takes it in hand: ' + w.path.join(', '));

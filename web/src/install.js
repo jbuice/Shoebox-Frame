@@ -60,8 +60,9 @@ document.addEventListener('click', e => {
 // The window for choosing stays open while the page goes on, for example because the frame came out for the stick with the copy. A file only answers a screen that asks for one.
 $('#file').onchange = () => { const [f] = $('#file').files; if (f && $('.screen:not([hidden]) [data-say=choose]')) settle('yes', f); };
 $('#stop').onclick = () => settle('no', new Leave());
-/** Since when has a port been there? Only of those that this page has seen coming */
-const came = new WeakMap();
+/** Since when has a port been there? Only of those that this page has seen coming: a few. It holds them on purpose. Chrome and Edge keep the object of a port only as long as somebody holds it, and make a new one the next time. Nobody else does while the
+ *  person looks at the picture (screen "still"), and then a frame that has just been started would count as one that was there before. No test shows that: the simulated ports are always held. */
+const came = new Map();
 serial?.addEventListener('connect', e => { came.set(e.target, clock()); if (waiting?.port && ours(e.target)) settle('yes', e.target); });
 setInterval(async () => { const w = waiting; if (w?.port !== true) return; const [p] = await ports(); if (p && waiting === w) settle('yes', p); }, 1000);      // it may have come just before the screen did
 serial?.addEventListener('disconnect', e => { if (frame?.port !== e.target) return; frame.gone = true; $('#leash').hidden = true; if (!waiting?.alone) settle('no', GONE()); });

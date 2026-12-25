@@ -166,6 +166,8 @@ export class World extends Person {
     const lost = /cannot reach your frame any more/.test(s.text), waits = f.loader && !(f.dog.seconds && f.dog.seconds < 6); if (lost && f.loader && !f.dog.seconds && !this.loose) no('nothing lets it start');
     // On the way on which a picture is interrupted that has to be said, before anybody presses the button; and nowhere that it does no harm
     if (s.id === 'once' && !/begins to change its picture.*this page stops that, in the middle of the picture.*half changed, until the next one is drawn/.test(s.text)) no('it does not say what happens'); if (/(no|any) harm|harmless/.test(s.text.replace('Nobody has measured whether that does the screen any harm', ''))) no('nobody has measured that');
+    // Its button was held down, and the cable carries no data: this page cannot see it, and nothing but a page lets it start. Whoever gives up here has to know that
+    if (s.id === 'none' && f.loader && !f.dog.seconds && !/may be waiting for this page now, and as long as it does that its button does nothing/.test(s.text)) no('the frame waits for good, and that is not said');
     if (/quarter of an hour|(starts?|stops? waiting) by itself in|does not end by itself/.test(s.text)) no('it promises that waiting helps, or that it does not');
     // Told to start, one whose button was held when it was plugged in does so a moment later, by its watchdog
     if (waits && f.cable && !f.pulled && !s.leash && !lost && !['welcome', 'nothing', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
