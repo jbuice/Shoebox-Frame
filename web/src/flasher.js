@@ -49,9 +49,10 @@ const OWN = 720, WORD = 60000;
 /** esptool-js looks for new data with 1 ms timers, which browsers slow down to 4 ms, or to a second and more when the
  *  window is in the background. This version is woken by the data itself. */
 class EventTransport extends Transport {
-  heard = ''; link = null;
-  /** Goes on with a port that is open already (SerialLink.give): no byte is lost, no line changes, and nothing is waited for. */
-  take(link) { this.link = link; this.baudrate = 115200; link.give(b => { this.buffer = this.appendArray(this.buffer, b); }); }
+  heard = ''; link = null; parser = null; late = false;
+  /** Goes on with a port that is open already (SerialLink.give): no byte is lost, no line changes, and nothing is waited for. late: a whole message of our software has come since then, perhaps begun before: the answer to what was asked last. That is
+   *  looked for until the frame is reset. */
+  take(link) { this.link = link; this.parser = link.client.parser; this.baudrate = 115200; link.give(b => { this.late ||= !!this.parser?.feed(b).length; this.buffer = this.appendArray(this.buffer, b); }); }
   /** Whatever arrives comes through here. What it was since the last reset is kept, the beginning of it: the first thing that the chip says is where it has started, in its loader (DOWNLOAD) or in the flash (SPI_FAST_FLASH_BOOT). */
   appendArray(a, b) { if (this.heard.length < 4096) this.heard += new TextDecoder('latin1').decode(b.subarray(0, 4096)); return super.appendArray(a, b); }
   get began() { return [...this.heard.matchAll(/boot:0x[0-9a-f]+ \((DOWNLOAD|SPI)/g)].at(-1)?.[1]; }
@@ -164,8 +165,8 @@ export class Flasher {
     const may = ms => { if (!(left() >= spare + ms)) throw Object.assign(running ? new Stop('busy', 'This took too long, and the frame has gone on with its own work.', 'Please try again.')
       : new Stop('busy', 'It took too long since somebody has looked at the frame.', 'Look at its picture once more, then try again.'), { again: true }); };
     may(250); await t.setRTS(false); await t.setDTR(false); await sleep(100); await t.setDTR(true); await t.setRTS(false); await sleep(100); await t.setRTS(true);
-    try { may(0); } catch (e) { await t.setRTS(false); await t.setDTR(false); throw e; }
-    this.waiting = true; if (running) this.met?.(this.seen = running.mac);       // at once: from now on the cable may come out any moment
+    try { may(0); if (!running && t.late) throw Object.assign(new Stop('busy', 'The frame has just begun to answer.', 'Please try again.'), { again: true, late: true }); } catch (e) { await t.setRTS(false); await t.setDTR(false); throw e; }
+    t.parser = null; this.waiting = true; if (running) this.met?.(this.seen = running.mac);       // at once: from now on the cable may come out any moment
     this.there = false; t.heard = ''; this.fed = clock(); [this.bite, this.leash] = own ? [OWN * 1000, OWN] : [Infinity, 0];
     // Should the computer fall asleep in the middle of this, the reset may come as late as the end of it
     try { await t.setDTR(false); await t.setRTS(true); await sleep(100); await t.setRTS(false); await t.setDTR(false); } finally { this.last = clock(Math.min); }
