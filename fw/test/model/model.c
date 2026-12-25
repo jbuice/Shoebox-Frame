@@ -3,6 +3,7 @@
 // It finds mistakes in the rules. Mistakes in the program are found by the tests of the real one (test_settings.c, test_lives.c).
 //   model lives FROM TO [show]        random lives: trouble that comes and goes at any access, in one place or in several, and power cuts at any step
 //   model dead B D CUTS [STEP]        one place D stops working for good after B savings, in every way there is, and the power is cut at every step of the next two starts (CUTS = 2; else at chance ones), then never again
+//   model older FROM TO [show]        the same as lives, but a place that is in trouble can also look as it did some time ago: its first pages read well, and the later ones look blank
 //   model blind B                     after B savings each place in turn only reads badly for 40 starts, with savings in between: it is never erased, and takes part again as soon as it can be read
 // Exit code: 0 = as docs/DESIGN.md promises, 1 = not.
 #include <setjmp.h>
@@ -23,8 +24,8 @@ enum { BLANK, GOOD, BAD, WEAK, WEAK_BLANK, ZEROS };        // WEAK, WEAK_BLANK: 
 enum { UNSEALED, SEALED, WEAK_SEAL };
 typedef struct { uint8_t kind, seal; ent_t e; } page_t;
 static page_t F[3][PG];
-enum { WORKS, FAILS, LIES, NONSENSE };                     // reading: FAILS says so; LIES: it looks blank. Writing, erasing: FAILS has no effect; LIES leaves something else behind
-typedef struct { bool on; uint8_t rd, wr, er; } trouble_t;
+enum { WORKS, FAILS, LIES, NONSENSE, OLDER };              // reading: FAILS says so; LIES: it looks blank; OLDER: its last pages do. Writing, erasing: FAILS has no effect; LIES leaves something else behind
+typedef struct { bool on; uint8_t rd, wr, er, from; } trouble_t;      // from: with OLDER the pages from here on look blank
 static trouble_t T[3];
 static jmp_buf off;
 static long cut = -1, erases[3], in_row[3], most_in_row;   // cut: so many steps until the power goes, -1 = it does not
@@ -53,6 +54,7 @@ static view_t look(int p)
     bool firm = false;
     for (int i = 0; i < PG; i++) {
         page_t g = F[p][i];
+        if (rd == OLDER && i >= T[p].from) break;
         if (g.kind == WEAK) g.kind = rnd(2) ? GOOD : BAD;
         if (g.kind == WEAK_BLANK) { g.kind = rnd(4) ? BLANK : BAD; g.seal = UNSEALED; }
         const bool full = g.seal == SEALED, sealed = full || (g.seal == WEAK_SEAL && rnd(2));
@@ -197,7 +199,8 @@ static bool nothing_left(int p)        // seen from outside: it was being renewe
     for (int i = 0; i < PG; i++) { if (F[p][i].kind == WEAK_BLANK || F[p][i].kind == WEAK) return true; any |= F[p][i].kind == GOOD && F[p][i].seal == SEALED; }
     return !any;
 }
-static void new_trouble(int p) { T[p] = (trouble_t){ true, (uint8_t)(rnd(2) ? 0 : 1 + rnd(3)), (uint8_t)rnd(3), (uint8_t)rnd(3) }; }
+static bool older;                     // reading can also show an older state of a place
+static void new_trouble(int p) { T[p] = (trouble_t){ true, (uint8_t)(rnd(2) ? 0 : 1 + rnd(older ? 4 : 3)), (uint8_t)rnd(3), (uint8_t)rnd(3), (uint8_t)(older ? rnd(PG) : 0) }; }
 static void trouble(void)
 {
     if (trouble_at < 0) {
@@ -310,7 +313,7 @@ static int dead(int B, int D, int cuts, int step)
     for (int t = 1; t < 36; t++) for (over = false, a = 0; !over; a += step) for (b = 0; ; b += step) {
         memcpy(F, k0.F, sizeof F); memcpy(seen_bad, k0.seen, sizeof seen_bad); memcpy(tired, k0.tired, sizeof tired); least = k0.least; memset(erases, 0, sizeof erases); memset(T, 0, sizeof T);
         said = said0; trying_now = 0; torn = -1;
-        T[D] = (trouble_t){ true, (uint8_t)(t / 9), (uint8_t)(t / 3 % 3), (uint8_t)(t % 3) };
+        T[D] = (trouble_t){ true, (uint8_t)(t / 9), (uint8_t)(t / 3 % 3), (uint8_t)(t % 3), 0 };
         sow((uint64_t)a * 1000003 + (uint64_t)b * 7919 + (uint64_t)t * 104729 + (uint64_t)(D * 31 + B));
         const uint32_t more = rnd(1u << 30);
         cut = a;
@@ -353,7 +356,7 @@ static int blind(int B)
         begin(); sow((uint64_t)(B * 9 + D * 3 + rd)); said = 1; trying_now = 0; tick = NULL;
         two_savings(B);
         const long before = erases[D];
-        T[D] = (trouble_t){ true, (uint8_t)rd, WORKS, WORKS };
+        T[D] = (trouble_t){ true, (uint8_t)rd, WORKS, WORKS, 0 };
         for (int k = 0; k < 40; k++) two_savings(k % 3 == 0);
         const long touched = erases[D] - before;
         T[D].on = false;
@@ -370,7 +373,8 @@ int main(int argc, char **argv)
 {
     if (argc == 3 && !strcmp(argv[1], "blind")) return blind(atoi(argv[2]));
     if (argc >= 5 && !strcmp(argv[1], "dead")) return dead(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), argc > 5 ? atoi(argv[5]) : 1);
-    if (argc < 4 || strcmp(argv[1], "lives")) return 2;
+    older = argc >= 4 && !strcmp(argv[1], "older");
+    if (argc < 4 || (!older && strcmp(argv[1], "lives"))) return 2;
     show_it = argc > 4;
     for (uint64_t s = strtoull(argv[2], NULL, 0); s < strtoull(argv[3], NULL, 0); s++, lives++) life(s);
     printf("%ld lives, %ld savings: wrong %ld; refused without any trouble %ld; nobody knows though only one place was in trouble %ld; in the end, with all well again: nobody knows %ld, known but nothing can be saved %ld; failed erases in a row at most %ld\n",

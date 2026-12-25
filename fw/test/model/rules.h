@@ -29,6 +29,9 @@ static void weigh(judge_t *j)
 #ifndef WITHOUT_PROOF
         if (v->proof > w.gen) return;                                             // something newer was sealed here, though the place does not count any more
 #endif
+#ifndef WITHOUT_BEGUN
+        if (v->first && v->given > w.gen && v->given != v->first) return;         // given up by an entry later than w, and begun anew since: nobody does that before such an entry is settled
+#endif
         clean += it && v->clean;
         if (w.sole == p + 1) { sole_shows = it; sole_clean = it && v->clean; }
         // It may know something newer: it does not answer, has lost something, was given up after w, or has no word and does not show by itself since when it has been begun anew
@@ -42,7 +45,7 @@ static void weigh(judge_t *j)
     else if (O >= 0 && sole_shows && !j->v[O].lost && j->v[O].free) j->known = 1;            // nothing can have been settled since without this place
     else if ((O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2])) j->known = 1;
 #ifndef WITHOUT_LEAST
-    if (clean < 2 && w.gen < least) j->known = 0;                                // one place alone says something older than what has been told already: the later one is only not to be seen just now
+    if (clean < 3 && w.gen < least) j->known = 0;                                // something older than what has been told already: the later one is only not to be seen just now. All three together: somebody has put back an older copy
 #endif
 }
 static judge_t judge(void)
