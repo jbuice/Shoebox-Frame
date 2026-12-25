@@ -127,7 +127,8 @@ int bench_adc(int mv)
     return B.adc_mv ? B.adc_mv : mv;
 }
 static bool early(uint32_t ms) { return esp_timer_get_time() < ms * 1000ll; }
-bool bench_ota_fails(void) { return early(s_ota_ms); }
+// (The first statements of a start ask this already, before bench_boot has taken over what it is meant to do)
+bool bench_ota_fails(void) { return early(s_booted ? s_ota_ms : B.magic == MAGIC ? B.ota_ms : 0); }
 int bench_panel(void)
 {
     if (s_battery) NOW.draws++;
