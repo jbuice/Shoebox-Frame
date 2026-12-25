@@ -40,13 +40,13 @@
 //
 // usage: observer [-v] [-class LETTERS] FROM TO      seeds. The class of a seed is LETTERS[seed % length], without LETTERS "tttwwppd":
 //        t = disturbed readings   w = writes that fail as well   p = one place damaged for good as well   d = two to four such places
-//   OBSERVED = 12, 13, 14: the version that is being watched (build.sh in this folder with -DOBSERVED=..., see observer.sh)
+//   OBSERVED = 12, 13, 14, 15: the version that is being watched, 15 is this one (build.sh in this folder with -DOBSERVED=..., see observer.sh)
 #include "story.h"
 #undef EXPECT
 #define EXPECT(ok, ...) do { if (!(ok)) { printf("REASON "); printf(__VA_ARGS__); printf("   [%d: %s]\n", __LINE__, #ok); fflush(stdout); _exit(1); } } while (0)
 #include "esp_partition.h"
 #ifndef OBSERVED
-#define OBSERVED 14
+#define OBSERVED 15
 #endif
 
 #define TROUBLE (4 * DAY)
@@ -457,18 +457,20 @@ static bool leave_note(bool present)                                        // f
 }
 static void update(void)
 {
-    // not now, or a version that does not know the command
-    uint8_t s = 30; long held = 0;
+    // not now, or a version that does not know the command. An older version only gets this one: leave
+    uint8_t s = 30; long held = 0; if (O->old && OBSERVED >= 14) return;
     if (ask(0x61, &s, 1) || ask(1, NULL, 0) || !value("held", &held) || held <= 0) return;
     if (!leave_note(true)) { s = 0; ask(0x61, &s, 1); return; }
     // it goes into the half where the old version was
     O->updates++; O->before_is_old = false; event(UPDATE, 0, 1, W->now); W->ota = ESP_OTA_IMG_NEW; hard_reset_now();
 }
-// a version before 1.4: it does not know how to be held, so the installer asks twice whether it is idle
+// 1.4 is held, and its settings are there in a format that this version reads. A version before it does not know how to be held, so the installer asks twice whether it is idle
 static void leave(void)
 {
-    for (int k = 0; k < 2; k++) { if (ask(1, NULL, 0) || !shows("\"busy\":false") || !shows("\"pending\":0,")) return; pause_us(SEC); }
-    if (ask(1, NULL, 0) || !leave_note(false)) return;
+    const bool holds = OBSERVED >= 14; uint8_t s = 30;
+    if (holds && ask(0x61, &s, 1)) return;
+    for (int k = 0; k < 2 && !holds; k++) { if (ask(1, NULL, 0) || !shows("\"busy\":false") || !shows("\"pending\":0,")) return; pause_us(SEC); }
+    if (ask(1, NULL, 0) || !leave_note(holds)) { s = 0; if (holds) ask(0x61, &s, 1); return; }
     O->updates++; O->leaving = true; event(UPDATE, 0, 1, W->now); W->ota = ESP_OTA_IMG_PENDING_VERIFY; hard_reset_now();
 }
 static void old_ones(void)                                                  // a photo that was deleted: cannot be read
