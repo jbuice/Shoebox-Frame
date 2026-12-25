@@ -96,7 +96,7 @@ function ask(title, text, yes, no) {
   const d = $('#ask'); if (d.open) return Promise.resolve(null);      // what somebody is reading right now must not become another question under their finger
   d.querySelector('h2').textContent = title; d.querySelector('p').textContent = text;
   d.querySelector('[value=yes]').textContent = yes; d.querySelector('[value=no]').textContent = no;
-  return new Promise(res => { d.returnValue = ''; askEnd = () => { if (d.open) d.close(''); }; d.onclose = () => { askEnd = null; res(d.returnValue ? d.returnValue === 'yes' : null); }; d.querySelectorAll('button').forEach(x => { x.onclick = () => d.close(x.value); }); d.showModal(); });
+  return new Promise(res => { d.returnValue = ''; askEnd = () => { if (d.open) d.close(''); }; d.onclose = () => { askEnd = null; res(d.returnValue ? d.returnValue === 'yes' : null); }; d.querySelectorAll('button').forEach(x => { x.onclick = e => { if (e.detail < 2) d.close(x.value); }; }); d.showModal(); });
 }
 /** A question about one particular frame. `target()` names the live connection it is about; a yes only counts while that is
  *  still the same one, and the question disappears by itself when the frame does. */

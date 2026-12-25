@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Fifth review, the installer page and the photo page in a browser (what they say about F2 to F8, and the repair without the owner's copy, for which the review has no number); to be sourced by tests/on_old_code.sh.
+# Fifth review, the installer page and the photo page in a browser (what they say about F2 to F8; the repair without the owner's copy, and a double click, for which the review has no number); to be sourced by tests/on_old_code.sh.
 # The tests in web/test/browser/FILE.mjs. The photo page of 1.4.0 takes the place of today's (PAGE). The tests of the installer page make that page themselves, of the sources beside them: they run in a folder of 1.4.0
 # that has the tests of today. In each line of the table: the finding, FILE: the name of the test or its beginning, and what it has to say on 1.4.0.
 page5() {
@@ -22,5 +22,7 @@ repair|install_repair: the whole way|what is lost: Put Shoebox on the frame once
 repair|install_repair: a Shoebox that works, and nobody has heard or seen it so far|trouble / ready not reached; .*Shoebox starts for the first time
 repair|install_repair: another frame is plugged in after the restart|it is started once more before anything is written
 repair|install_repair: the frame is not as it was when somebody agreed|it is started once more before anything is written
+click|install: a double click: the second click does not begin|FAILED a double click: .*: nothing begins before somebody has seen what it means
+click|clicks: a double click on "Delete all"|FAILED a double click on .*: the question is still there, and so are the photos
 E
 }

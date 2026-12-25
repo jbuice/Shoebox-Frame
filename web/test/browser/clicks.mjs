@@ -17,6 +17,11 @@ const TESTS = {
     for (let i = 0; i < 60; i++) { const now = await question(t); if (now !== was) check(false, 'it has become: ' + now); await page.waitForTimeout(100); }
     await t.yes(); await t.quiet(); check(f.app.photos.length === 5, 'after "yes" one photo is gone, not all of them'); await page.click('#gallery .item:nth-child(1) .danger'); await page.waitForSelector('#ask[open]'); await page.click('#ask [value=no]'); await t.quiet(); check(f.app.photos.length === 5, 'and the buttons still work');
   },
+  async 'a double click on "Delete all" does not answer the question that it brings'(on) {
+    const f = frameOf(A, {}, 3), t = await on([f]), { page } = t; await t.connect(); await t.tab('frame'); await page.waitForSelector('#gallery .item:nth-child(3)'); await t.quiet(); await page.click('#clear'); await page.waitForSelector('#ask[open]');
+    const b = await page.locator('#ask [value=yes]').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down({ clickCount: 2 }); await page.mouse.up({ clickCount: 2 }); await page.waitForTimeout(500);
+    check(await open(t, '#ask') && f.app.photos.length === 3, 'the question is still there, and so are the photos'); await t.yes(); check(await until(() => !f.app.photos.length), 'a click of its own is an answer');
+  },
   async 'the Tab key only passes the time'(on) {
     const f = frameOf(A, { interval: 3600 }, 2), t = await on([f]), { page } = t; await t.connect(); await t.tab('settings'); const chosen = () => page.$eval('#settings', x => x.elements.interval.value); await page.focus('#settings [name=interval]:checked');
     for (let i = 0; i < 8 && !await page.evaluate(() => document.activeElement?.name === 'daily_at'); i++) await page.keyboard.press('Tab'); check(await page.evaluate(() => document.activeElement?.name === 'daily_at') && await chosen() === '3600', 'every hour is still chosen');

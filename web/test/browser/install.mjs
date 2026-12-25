@@ -502,6 +502,14 @@ T['the bar only ever goes on, and the page says when it compares'] = async open 
 T['with the keyboard only'] = async open => {
   const w = await open([fresh()]); w.keys = true; await w.follow('ready'); check(w.runs().startsWith('shoebox'), 'every button can be reached and pressed');
 };
+/** The second click of a double click, on what the first one has brought under the finger. Returns the screen after that */
+const second = async (w, css) => { const b = await w.page.locator(css).boundingBox(); await w.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await w.page.mouse.down({ clickCount: 2 }); await w.page.mouse.up({ clickCount: 2 }); await sleep(500); return (await w.see()).id; };
+T['a double click: the second click does not throw away the copy that is not saved yet'] = async open => {
+  const w = await open([fresh()]); await w.follow('save'); await w.click('Stop here, and let'); await w.follow('unsaved'); check(await second(w, '#stop') === 'unsaved', 'the question is still there'); await w.follow('ready'); check(w.runs().startsWith('shoebox'), 'and the way goes on');
+};
+T['a double click: the second click does not begin the installation'] = async open => {
+  const w = await open([fresh()]); await w.follow('sure'); const n = steps(w); check(await second(w, '#sure .primary') === 'sure', 'nothing begins before somebody has seen what it means'); same(w, n); await w.follow('ready'); check(w.runs().startsWith('shoebox'), 'a click of its own is an answer');
+};
 T['the text for somebody who helps'] = async open => { const f = fresh(), w = await open([f]); w.taken = true; f.plug({ button: true }); w.granted.push(0); await w.reopens(); await w.follow('trouble'); const log = await w.page.evaluate(() => document.querySelector('[data-fill=log]').textContent); check(/in-use/.test(log) && /screen: welcome/.test(log) && log.length < 20000, `it says what has happened (${log.length} characters)`); check(!/password|token|key/i.test(log), 'and nothing private'); };
 
 run(T, 'INSTALLER PAGE TESTS PASSED');
