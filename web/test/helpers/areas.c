@@ -84,12 +84,13 @@ static void moment(void)
 {
     if (d(every)) return;
     static page_t F0[3][PG];
-    static bool passed0[3][PG];
+    static __typeof__(passed) passed0;
     trouble_t T0[3];
     const uint32_t least0 = least;
+    const int dip0 = dip;
     void (*const tick0)(void) = tick;
     memcpy(F0, F, sizeof F); memcpy(T0, T, sizeof T); memcpy(passed0, passed, sizeof passed);
-    memset(T, 0, sizeof T); tick = NULL; least = 0;        // a frame that reads well, and knows nothing from before
+    memset(T, 0, sizeof T); tick = NULL; dip = 0; least = 0;        // a frame that reads well, and knows nothing from before
     memset(A, 0xFF, sizeof A);
     judge_t j = { 0 };
     for (int p = 0; p < 3; p++) {
@@ -112,7 +113,7 @@ static void moment(void)
     uint32_t a[8] = { 0, 0, 0, 0, (uint32_t)j.known };
     if (j.known) { uint8_t c[THREE_LEN]; content(j.w.c, c); a[5] = j.w.gen; a[6] = c[104]; a[7] = crc32_update(0, c, THREE_LEN); }
     write_out(a, false);
-    memcpy(F, F0, sizeof F); memcpy(T, T0, sizeof T); memcpy(passed, passed0, sizeof passed); tick = tick0; least = least0;
+    memcpy(F, F0, sizeof F); memcpy(T, T0, sizeof T); memcpy(passed, passed0, sizeof passed); tick = tick0; dip = dip0; least = least0;
 }
 #endif
 
