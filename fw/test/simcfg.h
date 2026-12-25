@@ -27,13 +27,14 @@ static long changes, cut_change;                   // the same, but only what wr
 static struct { int s, bit; } weak[64]; static int weaks;          // cells between 0 and 1, until their sector is erased, or they are written once more. All of them say the same in one access:
 static int mood; static long turn;                 // 0: 0. 1: 1. 2, 3: now this, now that. 4: 0 before the access number `turn`, 1 from then on. 5: the other way round. 6: each one what it likes
 static bool soft;                                  // writing a weak cell once more does not help, only a complete erase does
-static struct { uint32_t at, n; uint8_t bits[64]; } fog[4];        // what an erase that was cut off can leave: of these bytes, up to a whole sector, half of the cells say now this, now that, whatever is written, until the next
-static bool fogs;                                  // complete erase. fogs: it does so, one time in four
+static uint8_t fog[4][4096]; static bool foggy[4]; // what an erase that was cut off can leave: cells, a bit for each, that say now this, now that, whatever is written, until the next complete erase. So several of them add up
+static bool fogs;                                  // it does so, one time in four
 static struct { int s, bit; } stuck1[64]; static int stucks;       // cells that stay 1 for good, whatever is written
-// A place that is ill for some time. shows: 1 it does not answer; 2 it looks blank; 3 all zeros; 4 one wrong bit in every page, always the same one; 5 nonsense, another one each time; 6 nothing arrives.
+// A place that is ill for some time. shows: 1 it does not answer; 2 it looks blank; 3 all zeros; 4 one wrong bit in every page, always the same one; 5 some wrong bits, others each time; 6 nothing arrives; 7 noise;
+// 8 so many of 100000 bits are wrong, others each time (much); 9 one bit of each byte sticks (much: which one, + 8: it is always 1).
 // takes: 1 nothing, and it says so; 2 nothing, and it says yes; 3 some of the cells, no; 4 some of the cells, yes; 5 everything, no. erases: the same, 3 and 4 page by page.
 // pages: a bit for each page to which `shows` applies. Whoever uses it decides that in `tick`, which is asked before every access
-static struct { uint8_t shows, takes, erases; uint16_t pages; } ill[4];
+static struct { uint8_t shows, takes, erases; uint16_t pages, much; } ill[4];
 static void (*tick)(int what, int s);
 static uint32_t dice_ = 1;
 static uint32_t dice(uint32_t n) { dice_ ^= dice_ << 13; dice_ ^= dice_ >> 17; dice_ ^= dice_ << 5; return (dice_ >> 7) % n; }       // the same ones for the same start
@@ -70,6 +71,13 @@ static void firm(int s, uint32_t at, const uint8_t *b, uint32_t n)       // thes
     for (int i = 0; i < weaks; i++) { const uint32_t o = (uint32_t)weak[i].bit / 8; if (weak[i].s != s || o < at || o >= at + n || (b && b[o - at] >> weak[i].bit % 8 & 1)) weak[k++] = weak[i]; }
     weaks = k;
 }
+static void undecide(int s, uint32_t at, uint32_t n)     // half of the cells there, in a pattern of 64 bytes
+{
+    uint8_t bits[64];
+    for (int i = 0; i < 64; i++) bits[i] = (uint8_t)dice(256);
+    for (uint32_t i = at; i < at + n; i++) fog[s][i] |= bits[i % 64];
+    foggy[s] = true;
+}
 static int zero_in(int s, uint32_t at, uint32_t n)       // a cell there that is 0 now, -1 = none
 {
     const uint32_t from = dice(8 * n);
@@ -103,8 +111,18 @@ static void half_erase(int s)
         if (way > 2) weaken(s, cell);
     }
     if (!fogs || dice(4)) return;
-    fog[s].n = dice(3) ? 1 + dice(4096) : 1; fog[s].at = dice(4096 - fog[s].n + 1);
-    for (int i = 0; i < 64; i++) fog[s].bits[i] = (uint8_t)dice(256);
+    const uint32_t n = dice(3) ? 1 + dice(4096) : 1;
+    undecide(s, dice(4096 - n + 1), n);
+}
+// The same as the simulated board does it (board/board.c): some of the cells of each byte are done. Or none, but the chip has begun with programming all of them to 0, and has come so far with that. And some are undecided
+static void half_erase_too(int s)
+{
+    const uint32_t far = dice(8), first = dice(4) ? 0 : 1 + dice(1020), n = dice(3) ? 1 + dice(4096) : 1;
+    for (uint32_t i = 0; i < 4096; i++) {
+        const uint8_t a = (uint8_t)dice(256), b = (uint8_t)dice(256), c = (uint8_t)dice(256), part[] = { 0, a & b & c, a & b, a, a, a | b, a | b | c, 255 };
+        if (!first) chip[s][i] |= part[far]; else if (i / 4 < first) chip[s][i] = 0;
+    }
+    undecide(s, dice(4096 - n + 1), n);
 }
 
 // Reading. 0: it says no. 1: all ones, as if it were blank, and says yes, as all of these: 2: all zeros. 3 to 5: one wrong bit, at the beginning, in the middle, at the end. 6: nothing arrives.
@@ -125,10 +143,16 @@ static int sim_read(int s, uint32_t at, uint8_t *to, uint32_t n)
         const uint8_t b = (uint8_t)(1 << weak[i].bit % 8);
         if (weak[i].s == s && o >= at && o < at + n) to[o - at] = (mood == 6 ? dice(2) : one) ? to[o - at] | b : to[o - at] & (uint8_t)~b;
     }
-    for (uint32_t o = at > fog[s].at ? at : fog[s].at; o < at + n && o < fog[s].at + fog[s].n; o++) to[o - at] ^= fog[s].bits[o % 64] & (uint8_t)dice(256);
+    for (uint32_t i = 0; foggy[s] && i < n; i++) if (fog[s][at + i]) to[i] ^= fog[s][at + i] & (uint8_t)dice(256);
     if (sick == 2 || sick == 3) memset(to, sick == 2 ? 0xFF : 0, n);
     for (uint32_t i = at / 256; sick == 4 && i <= (at + n - 1) / 256; i++) { const uint32_t o = 256 * i + (7 * i + 30) % 200; if (o >= at && o < at + n) to[o - at] ^= 4; }
     if (sick == 5 || f == CUTS + 7) for (uint32_t k = 1 + dice(4); k--;) to[dice(n)] ^= (uint8_t)(1 << dice(8));
+    for (uint32_t i = 0; sick > 6 && i < n; i++) {
+        const uint8_t bit = (uint8_t)(1 << (ill[s].much & 7));
+        if (sick == 7) to[i] = (uint8_t)dice(256);
+        if (sick == 8) for (int k = 0; k < 8; k++) to[i] ^= (uint8_t)((dice(100000) < ill[s].much) << k);
+        if (sick == 9) to[i] = ill[s].much > 7 ? to[i] | bit : to[i] & (uint8_t)~bit;
+    }
     if (is_dead(s) && (dead.shows == 2 || (dead.shows == 3 && calls & 1) || (dead.shows > 3 && (calls >= dead.turn) == (dead.shows == 4)))) memset(to, 0xFF, n);
     if (f == CUTS + 1 || f == CUTS + 2) memset(to, f == CUTS + 1 ? 0xFF : 0, n);
     if (f == CUTS + 3) to[0] ^= 1;
@@ -175,7 +199,7 @@ static int sim_erase(int s)
     if (f == -1 || f == 3 || how == 2 || how == 4 || how == 6) {
         memset(chip[s], 0xFF, 4096);
         firm(s, 0, NULL, 4096);
-        fog[s].n = 0;
+        memset(fog[s], 0, sizeof fog[s]); foggy[s] = false;
     }
     if (f == 2 || how == 3) for (int i = 0; i < 4096; i++) chip[s][i] |= (uint8_t)(0x5A >> i % 3);
     if (how == 5) memset(chip[s], 0xFF, 3000);
