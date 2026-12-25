@@ -7,8 +7,8 @@ black/white/red/yellow), and two web pages that are one file each: `install.html
 sends photos to it over USB, from Chrome or Edge (Web Serial). **No phone, no app, no account, no Wi-Fi, no
 Bluetooth.** The program on the frame has no code for a radio or a network, so nothing in it can phone home.
 
-> **⚠️ Not ready to install yet.** This is work in progress. The last independent review, of version 1.5.0, said "go,
-> with fixes". Version 1.5.1 has these fixes, and they have not been reviewed again yet. Do not flash a frame you care
+> **⚠️ Not ready to install yet.** This is work in progress. The last independent review, of version 1.5.1, said "go,
+> with fixes". Version 1.5.2 has these fixes, and they have not been reviewed again yet. Do not flash a frame you care
 > about until a release is tagged as ready. Always keep a full copy of your frame's original software.
 
 ## Install
@@ -134,6 +134,12 @@ browser or the computer stops, the frame is full, a photo is odd or huge, a part
 More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-limits).
 
 ## Versions
+- `v1.5.2`: three small fixes after the final review. The program on the frame does the same as in 1.5.1.
+  - Both pages: "Do not unplug the frame" stands above the ring that shows the progress, and is seen without scrolling in a
+    low window, too. The ring no longer says 100 % while the page is still checking.
+  - Photo page: a half-typed time beside "Daily" no longer keeps you from saving "Off" or a change every few hours. The time
+    that the frame has comes back.
+  - Two documents promised too much: a frame that a page has left waiting may not start again by itself.
 - `v1.5.1`: the small findings of the sixth independent review.
   - `install.html` takes a frame with the original software only into its loader while the page is in front, and says before
     that the page has to stay there and the computer awake. No document names a time any more that nobody has measured.

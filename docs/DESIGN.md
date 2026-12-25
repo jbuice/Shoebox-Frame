@@ -9,7 +9,8 @@ The frame: ESP32-C3, 4.2" four-colour e-ink panel, 400×300, a button, a battery
 3. **Power.** On battery every waking period ends by itself, by a watchdog in the chip, also if the program hangs. Work that cannot be done now waits for the timer. After a row of crashes or failed drawings the frame tries again later and later.
 4. **Programs.** At every moment something that is proven to work can start, or the job can be begun again from the loader in the chip. Proven is: our program that has just said so over USB, or the original one, byte for byte as in the owner's copy.
    Loader and partition table are never written, the original program is only written over when that copy has been checked again, and nothing above 16 MiB is touched. Never `erase-flash`.
-5. **The cable.** The page asks the frame to hold still before it takes it into its loader, so that no drawing is interrupted. While it is there a watchdog of 12 minutes lets it start again if nobody comes back.
+5. **The cable.** The page asks the frame to hold still before it takes it into its loader, so that no drawing is interrupted. While it is there a watchdog of 12 minutes should let it start again if nobody comes back.
+   Nobody should rely on that: it only counts once the page has set it and read it back. If the cable comes out or the page is closed before (original software, Shoebox 1.2 and 1.3), or the button was held down while plugging in and the page never finds the frame, the frame waits until its battery is empty. What helps is to connect it again right away.
    One exception, the installer's last way to a frame with the original software ("Now press the button on the frame once"): that one can only be reached while it draws. The page says so before.
 6. **Files.** A file that the owner has saved is never deleted, emptied or replaced.
 

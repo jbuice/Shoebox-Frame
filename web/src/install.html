@@ -17,11 +17,12 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
 .go { clear: both; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 34px; } .go .big { min-height: 54px; padding: 8px 32px; font-size: 1.12rem; } .go + .hint { margin: 16px 0 0; }
 .other { margin-top: 34px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--soft); font-size: .97rem; } .other button { background: none; padding: 6px 14px; margin: 0 0 0 -14px; text-align: left; } .other button:hover { background: var(--tint); } .other p { margin: 0 0 4px; } .other p button, .other:not(:has(> button:first-child)) > button { margin-left: 0; } .other button + button { margin-left: 4px; } .other:not(:has(:not(button[hidden]))) { display: none; }
 .pic { float: right; width: 270px; margin: 4px 0 18px 36px; padding: 22px; border-radius: 22px; background: var(--page); } .pic svg { display: block; width: 100%; height: auto; } .file { font-weight: 600; overflow-wrap: anywhere; } .screen .notice { margin: 20px 0; padding: 16px 20px; background: var(--page); box-shadow: none; } .screen .notice.bad { background: var(--bad-tint); box-shadow: inset 0 0 0 1px rgba(201, 0, 15, .22); }
-.hands { display: flex; align-items: center; gap: 22px; margin: 36px 0 0; text-align: left; } .hands svg { flex: none; width: 52px; } .hands b { display: block; font-size: 1.4rem; font-weight: 600; line-height: 1.25; letter-spacing: -.018em; }
+.hands { display: flex; align-items: center; gap: 22px; margin: 24px 0 0; text-align: left; } .hands svg { flex: none; width: 52px; } .hands b { display: block; font-size: 1.4rem; font-weight: 600; line-height: 1.25; letter-spacing: -.018em; }
 /* looks like the window of the browser */
 .window { max-width: 430px; margin: 24px 0; padding: 18px 20px; border-radius: 14px; background: var(--card); box-shadow: var(--lift), inset 0 0 0 1px var(--line); font-size: .92rem; } .window .line { margin: 14px 0 46px; padding: 10px 14px; border-radius: 8px; background: var(--tint2); font-weight: 600; } .window .ends { display: flex; justify-content: flex-end; gap: 10px; } .window .ends span { padding: 6px 18px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--track); } .window .ends span:first-child { background: #0b57d0; box-shadow: none; color: #fff; }
-#work { text-align: center; } #work .ring { margin: 34px auto 20px; } #left { min-height: 1.5em; margin: 0; font-size: 1.3rem; font-weight: 600; letter-spacing: -.015em; } #leash { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 18px 28px; color: var(--soft); font-size: .94rem; }
+#work { text-align: center; } #work .ring { margin: 30px auto 20px; } #left { min-height: 1.5em; margin: 0; font-size: 1.3rem; font-weight: 600; letter-spacing: -.015em; } #leash { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 18px 28px; color: var(--soft); font-size: .94rem; }
 @media (max-width: 720px) { header { grid-template-columns: 1fr; } #steps { justify-self: start; gap: 4px 16px; } .pic { float: none; margin: 0 auto 22px; } .screen { padding: 30px 22px; } .screen h2 { font-size: 1.85rem; } }
+@media (max-height: 760px) { #work { padding-top: 32px; padding-bottom: 32px; } #work .ring { margin: 20px auto 12px; } }
 </style>
 </head>
 <body>
@@ -527,9 +528,9 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
 <section id="work" class="screen" hidden>
   <h2 data-fill="title"></h2>
   <p data-fill="about"></p>
+  <div class="hands"><svg viewBox="0 0 60 60" aria-hidden="true"><use href="#hand"/></svg><div><b>Do not unplug the frame.</b> Leave this window open, and the computer switched on, with its lid open.</div></div>
   <div class="ring"><progress id="bar" max="1" value="0" aria-label="Progress"></progress></div>
   <p id="left" role="status"></p>
-  <div class="hands"><svg viewBox="0 0 60 60" aria-hidden="true"><use href="#hand"/></svg><div><b>Do not unplug the frame.</b> Leave this window open, and the computer switched on, with its lid open.</div></div>
 </section>
 
 <!-- the end -->

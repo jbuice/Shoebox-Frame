@@ -100,10 +100,11 @@ progress { appearance: none; display: block; width: 100%; height: 6px; border: 0
 .ring progress::-webkit-progress-bar, .ring progress::-webkit-progress-value, progress:indeterminate::-webkit-progress-bar { background: none; } .ring::after { content: counter(pct) " %"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 2.7rem; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; } .ring:has(:indeterminate)::after { content: none; }
 progress:indeterminate { width: 44px; margin: 22px 0; background: conic-gradient(transparent 12%, var(--accent)); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); animation: spin 1s linear infinite; } .ring progress:indeterminate { width: 100%; margin: 0; }
 @keyframes spin { to { transform: rotate(1turn); } } @keyframes breathe { 50% { opacity: .45; } }
-#sw-progress { padding: 16px 0 8px; text-align: center; } #sw-step { margin: 0; font-size: 1.35rem; font-weight: 600; letter-spacing: -.016em; } #sw-progress .hint { margin-top: 22px; color: var(--ink); font-size: 1.06rem; } #tab-software:has(#sw-progress:not([hidden])) #sw-ours, #tab-software:has(#sw-progress:not([hidden])) #sw-state { opacity: .5; }
+#sw-progress { padding: 16px 0 8px; text-align: center; } #sw-step { margin: 0; font-size: 1.35rem; font-weight: 600; letter-spacing: -.016em; } #sw-progress .hint { margin: 0; color: var(--ink); font-size: 1.06rem; } #tab-software:has(#sw-progress:not([hidden])) #sw-ours, #tab-software:has(#sw-progress:not([hidden])) #sw-state { opacity: .5; }
 
-/* do not unplug the frame: calm, but nobody can miss it */
+/* do not unplug the frame: calm, but nobody can miss it. It stands above the ring, so that it is seen without scrolling, and in a low window the ring is smaller */
 .hands, #sw-progress .hint { padding: 22px 26px; border-radius: 20px; background: var(--care); box-shadow: inset 0 0 0 2px var(--care-line); }
+@media (max-height: 760px) { .ring { width: 150px; } .ring::after { font-size: 2rem; } .hands, #sw-progress .hint { padding: 16px 22px; } }
 
 /* what will be sent */
 #sendbar { position: fixed; inset: auto 24px 20px; z-index: 3; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; max-width: 1132px; margin: 0 auto; padding: 12px 12px 12px 26px; border-radius: 28px; background: var(--glass); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); box-shadow: var(--lift), inset 0 0 0 1px var(--line); animation: rise .22s ease-out; }

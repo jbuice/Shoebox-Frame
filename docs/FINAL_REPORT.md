@@ -91,3 +91,23 @@ The check cost the frame's memory 148 erased sectors, none of them more than 4 t
 3. The battery, with a meter (R9).
 4. Both pages by hand on Windows. The installer with its new look has not been used on a real frame either.
 5. The part "Overlay" of the publishing script, above.
+
+# Last small round: version 1.5.2 (2026-12-25)
+The final review of 1.5.1 said "go with fixes" and named three. These three, and nothing else. No frame was touched.
+
+| | Finding | Now |
+|---|---|---|
+| 1 | At 1280 x 640 the warning "Do not unplug" was below the window during an update and an installation, and the installer could say 100 % while it was still checking | On both pages the amber warning is above the ring, and in a low window the ring is smaller. Measured all the way through an update and an installation at 1280 x 640, not scrolled: the whole warning is always in the window. Ring and window title stop at 99 %; when the check is done, the next screen comes |
+| 2 | A half-typed time kept "Off" and the changes every few hours from being saved | Whoever leaves "Daily" with an incomplete time gets the saved one back, and can save. "Daily" with an incomplete or empty time is still refused |
+| 3 | OWNER_GUIDE and DESIGN promised a restart after 12 minutes without conditions | Both say now, like INSTALL, when that clock is not running yet, that such a frame waits until its battery is empty, and that it has to be connected again right away |
+
+- **The program on the frame** has the same sources as 1.5.1; only the version number is new, and with it the build number and the checksum.
+- **Tests:** two new browser tests for the low window, one for each page, and the one for the time beside "Daily" goes further. With the photo page of 1.5.1 both tests of that page fail, as they should; the one of the installer was not tried with the old page. `tests/all.sh`: ALL TESTS PASSED, with 32 browser tests, and two more clean builds that give the same program.
+- **Pictures:** three are new, the work screen and the two that name the version (`install_07_work.png`, `install_11_installed.png`, `install_13_ready.png`). The other eight of the installer came out byte for byte as before. No picture of the photo page shows what has changed, so those were not taken again.
+
+```
+f5c95f4382f664b30996c839c9ef3c6f410a5c0a139cbfc6186d9c95ea9da596  fw/prebuilt/picpak_family.bin   (build 7fa69bf37, 300,464 bytes)
+dc0013352d0af4bcbf4aa4d24df1eb7a6845ddcbad81b5210dbdf0443e60b35e  web/picpak.html
+3de2fe0bcc09d1746c9e516bb1d7992a19f4762ccdc7fd7ec615c7517e2d91be  web/install.html
+```
+**Still open:** the test frame has 1.5.1, and the short check has not run with 1.5.2. The rest of "Still open" above has not changed: the step without the cable, the battery with a meter, both pages by hand on Windows, and the part "Overlay" of the publishing script. README.md still says "Not ready to install yet"; that this goes is your decision.

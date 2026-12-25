@@ -577,6 +577,7 @@ const form = $('#settings'), field = form.elements, KEPT = ['name', 'interval', 
 const settingsNow = () => (frame.client && frame.sure && knows(frame.info) ? Object.fromEntries(KEPT.map(k => [k, frame.info[k]])) : null);
 /** What somebody has typed for a frame and not saved, while its settings are not known: address -> { on: the settings that it had then, typed }. outdated: it could not be used any more. */
 const drafts = new Map(); let outdated = false;
+const clockTime = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const inForm = () => ({ name: field.name.value, interval: field.interval.value, daily_at: field.daily_at.value, shuffle: field.shuffle.checked, battery_mark: field.battery_mark.checked });
 function intoForm(v) { for (const k of ['name', 'interval', 'daily_at']) field[k].value = v[k]; for (const k of ['shuffle', 'battery_mark']) field[k].checked = v[k]; }
 /** The form shows what the frame has, and nothing where nobody knows that. What somebody is typing stays as long as the frame says the same as before, and comes back with it if the frame was gone meanwhile; after "Save" (`filled` is empty then) it goes, whatever has become of it. */
@@ -586,19 +587,19 @@ function fillSettings() {
   const old = frame.info?.settings_places === undefined, note = s ? places(frame.info) : ''; $('#settings-wait').hidden = !old; $('#settings-now').hidden = $('#settings-worn').hidden = old; $('#settings-places').textContent = note; $('#settings-places').hidden = !note;
   if (now !== filled) {
     if (filled && filled !== 'null' && differs(wanted(), JSON.parse(filled))) drafts.set(frame.mac, { on: filled, typed: inForm() });
-    filled = now; field.name.value = s?.name ?? ''; field.name.placeholder = s ? NAMES : ''; field.interval.forEach(r => { r.checked = !!s && +r.value === s.interval; }); field.daily_at.value = s ? `${String(Math.floor(s.daily_at / 60)).padStart(2, '0')}:${String(s.daily_at % 60).padStart(2, '0')}` : '';
+    filled = now; field.name.value = s?.name ?? ''; field.name.placeholder = s ? NAMES : ''; field.interval.forEach(r => { r.checked = !!s && +r.value === s.interval; }); field.daily_at.value = s ? clockTime(s.daily_at) : '';
     for (const k of ['shuffle', 'battery_mark']) { field[k].checked = !!s?.[k]; field[k].indeterminate = !s; }
     const d = s && drafts.get(frame.mac); if (d) { drafts.delete(frame.mac); if (d.on === now) intoForm(d.typed); else outdated = true; }
   }
   typed();
 }
 const NAMES = field.name.placeholder;
-/** The time of the daily change counts only for "Daily", and only there it has to be filled in. Otherwise an empty one means the one that the frame has. */
+/** The time of the daily change counts only for "Daily", and only there it has to be filled in. With anything else an empty or half-typed one becomes the one that the frame has: half a time would keep the browser from saving. */
 const minute = () => { const [h, m] = field.daily_at.value.split(':'); return field.daily_at.value ? +h * 60 + +m : settingsNow()?.daily_at ?? 480; };
 const wanted = () => ({ name: clipText(field.name.value, 31), interval: +field.interval.value, daily_at: minute(), shuffle: +field.shuffle.checked, battery_mark: +field.battery_mark.checked });
 const differs = (a, b) => KEPT.some(k => a[k] !== b[k]);
 /** What only stands in the form is not on the frame. */
-function typed() { const s = settingsNow(); field.daily_at.required = field.interval.value === '86400'; $('#unsaved').hidden = !s || !differs(wanted(), s); }
+function typed() { const s = settingsNow(), daily = field.interval.value === '86400'; field.daily_at.required = daily; if (s && !daily && !field.daily_at.value) field.daily_at.value = clockTime(s.daily_at); $('#unsaved').hidden = !s || !differs(wanted(), s); }
 form.oninput = typed;
 field.daily_at.onpointerdown = field.daily_at.oninput = () => { field.interval.value = '86400'; typed(); };      // not onfocus: the Tab key only passes by
 /** The frame has not confirmed them. Its memory may have taken them all the same, so it was asked: what is in force now, if anybody knows? If not, it complains about that by itself, and the card on this page says what to do. */
@@ -647,7 +648,8 @@ function showSoftware() {
 /** The update. Into the loader it goes by one way only (approach.js): the frame itself has to say that it draws nothing and waits for that. If it says anything else, or nothing, the job ends there, and nothing has been done to the frame. */
 $('#sw-update').onclick = guard(async () => {
   const c = live(), was = await sure(c), { mac } = was, { port } = frame.link; if (sending || flashing || !offer(was)[1]) return;
-  const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, reach = p => { bar.value = p; bar.parentNode.style.setProperty('--p', p); bar.parentNode.style.setProperty('--pct', Math.floor(100 * p)); }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }, rests = x => { parked = !!x.waiting; }; let f = null, error = null;
+  // The ring never says 100 %: at the end the page is still checking, and when that is done, the ring is gone
+  const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, reach = p => { p = Math.min(p, 0.99); bar.value = p; bar.parentNode.style.setProperty('--p', p); bar.parentNode.style.setProperty('--pct', Math.floor(100 * p)); }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }, rests = x => { parked = !!x.waiting; }; let f = null, error = null;
   hush(); run++; clicks++; flashing = true; parked = false; $('#sw-update').disabled = true; box.hidden = false; reach(0); step('Waiting until the frame has nothing to do…'); showStatus();
   try {
     // As long as the frame only answers, it stays connected, and nothing was done to it. The first met: at once, the cable may come out any moment from then on. The second one: a first try led nowhere, and it has spoken again, so it does not wait

@@ -22,7 +22,8 @@ Give them `web/picpak.html` and `docs/USER_GUIDE.md`. That page cannot install o
 **The copies of the original software** (`picpak-original-....bin`, `backups/`) belong to one frame each and can never be made again. Keep each one in two places. They are private.
 
 ## When a frame needs help
-Open `web/install.html`, connect the frame, and follow it: it finds out what is on the frame, and offers going on, going back, or the rescue of a frame that does nothing any more. [INSTALL.md](INSTALL.md#when-something-goes-wrong) has all its messages. If a page has left a frame in its loader it starts again by itself after 12 minutes.
+Open `web/install.html`, connect the frame, and follow it: it finds out what is on the frame, and offers going on, going back, or the rescue of a frame that does nothing any more. [INSTALL.md](INSTALL.md#when-something-goes-wrong) has all its messages. If a page has left a frame in its loader, a clock in the chip should start it again after about 12 minutes. **Do not rely on it, and do not just wait:** plug the frame in again right away, and let the page start it.
+That clock is not running yet if the cable comes out, or the page is closed, before the page has set it and read it back (with the original software, and Shoebox 1.2 and 1.3), nor if the button was held down while the frame was plugged in and the page never found it. Such a frame waits until its battery is empty.
 Never run `esptool erase-flash`: it fails half way and leaves the frame half wiped. Do not write a copy with plain `esptool` either.
 
 On the command line `tools/ppflash.mjs` does the same with the same code, but only for the test frame: `node tools/ppflash.mjs info`, `backup FILE`, `compare COPY.bin`, `update`, `restore-stock COPY.bin`, `rescue COPY.bin --dead`.

@@ -2,7 +2,7 @@
 // The installer page with a person who only does what is on the screen (install/world.mjs): the four jobs from beginning to end, and everything that can go wrong on the way: install.mjs [name...]
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { at, check } from './common.mjs';
+import { at, check, watchRing } from './common.mjs';
 import { A, B, Unit, begun, dead, fresh, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 260)}`);
@@ -20,6 +20,10 @@ T['install, from the first screen to the last'] = async open => {
   const { asked, locks, kept } = await w.page.evaluate(() => ({ asked: window.__asked, locks: window.__locks, kept: Object.entries(localStorage).join() })); check(asked >= 4 && locks === 0, `the computer was kept awake for each piece of work (${asked}), and not longer`); check(/^picpak\.copies\.picpak-original-020000000001-[0-9a-f]{16},2$/.test(kept), 'the browser keeps how many files were named for this copy, and nothing else: ' + kept);
   await w.page.close({ runBeforeUnload: true }); await sleep(600); check(!w.dialogs && w.page.isClosed(), 'the page can be closed without a question');
   check(w.order(['welcome', 'held', '(list of ports)', 'looking', 'original', 'why', 'work', 'save', '(where to save)', 'work', 'second', '(where to save)', 'work', 'sure', 'work', 'installed', 'gift', 'ready']), 'one step after the other: ' + w.path.join(', '));
+};
+T['in a low window the warning is seen above the ring, and the ring never says 100 %'] = async open => {
+  const copy = stockImage(), w = await open([fresh()], { copy }), look = await watchRing(w.page, '#work', '.hands'); await w.follow('ready'); const { n, hidden, most, low } = await look();
+  check(n > 10 && !hidden, `seen every time (${n}), the ring ends at ${low}. ${hidden}`); check(most > 90 && most < 100, `at most ${most} %`);
 };
 T['update: one button, and no copy is needed when both halves hold Shoebox'] = async open => {
   for (const [fw, brings] of [['1.3.0', '1.5.0'], ['1.4.0', '1.5.0'], ['1.5.0', '1.5.1']]) {

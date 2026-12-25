@@ -31,6 +31,19 @@ export async function openPage(init, { file = 'picpak.html', edit, inside, ...op
   return o;
 }
 
+/** In a window of 1280 x 640, not scrolled: is the warning `care` in `box` seen, whole and above the ring, all the time that the ring is there? And what is the most that the ring or the title of the window has said? -> look() gives { n, hidden, most } */
+export const watchRing = async (page, box, care) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.evaluate(([box, care]) => {
+    const w = window.__ring = { n: 0, hidden: '', most: 0, low: 0 }, at = e => e.getBoundingClientRect(); setInterval(() => {
+      const b = document.querySelector(box), ring = b.querySelector('.ring'), c = at(b.querySelector(care)), r = at(ring); if (!r.height) return; w.n++; w.low = Math.max(w.low, Math.round(r.bottom));
+      if (scrollY || c.top < at(document.querySelector('header')).bottom || c.bottom > innerHeight || c.bottom > r.top) w.hidden = `the warning from ${c.top} to ${c.bottom}, the ring from ${r.top}, scrolled by ${scrollY}`;
+      w.most = Math.max(w.most, +getComputedStyle(ring).getPropertyValue('--pct'), 100 * ring.querySelector('progress').getAttribute('value'), parseInt(document.title) || 0);
+    }, 20);
+  }, [box, care]);
+  return () => page.evaluate(() => window.__ring);
+};
+
 /** navigator.serial backed by the real unit (tools/bridge.py). */
 export async function realSerial(page) {
   const traffic = { out: [], in: [] };
