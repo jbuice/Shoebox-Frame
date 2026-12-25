@@ -46,11 +46,11 @@ tests/all.sh [FOLDER [PATTERN]]           everything, or the parts whose name fi
 fw/test/run.sh [PART ...]                 parts: those of the firmware that need no hardware, with address and undefined-behaviour checks, and the whole firmware on the simulated board. store, settings, trouble: the three below. --list
 fw/test/run_store.sh                      the photo list, places, rounds. run_store.sh lives FROM TO: more random lives of these alone (test_invariants.c)
 fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 42 ways, and a test has to fail for each of them
-fw/test/settings.sh                       settings, trial and confirmation
+fw/test/settings.sh [all]                 settings, trial and confirmation: part by part, random lives, and the program beside the model of its rules. all: takes hours
 fw/test/trouble.sh [all]                  the settings with one of their three places in trouble, or two, or all: at each access, in every way, for a while or for good
 fw/test/model/run.sh [long]               the rules of the settings log alone (`DESIGN.md`, section 3), on a flash memory that is only a drawing of one: random lives, one place dead or hardly readable, and each of its rules left out once. Nothing of our program is in it
 fw/test/board/build.sh PROGRAM            the simulated board as a program: PROGRAM tells all stories, PROGRAM NAME one of them. STORY=test_promises.c: another file with stories
-fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0 or 1.3.0, and lives of 1.3.0, in which it has to find something
+fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0, 1.3.0 or 1.4.0, and lives of 1.3.0, in which it has to find something
 fw/test/board/versions.sh [COMMIT]        this version, 1.4.0 and this one again, one after the other on the same frame: what does each of them make of the memory that outlives a restart? (test_versions.c)
 tests/lives.sh [HOW MANY|FROM-TO|named] [early]   more random lives (fw/test/board/test_chance.c), 240 if nothing is said; and those that a review has named, each with the end that it has to have. early: many starts come to grief in their first tenth of a second
 fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 41 ways, and the judge or a story has to find each of them
@@ -226,7 +226,7 @@ What is easy to break:
 and timer are corrected. After that it was wrong by 0.05 to 0.24 % in our measurements (`tests/device.py drift`), which is one to three and a half minutes a day. Why it is not less is not known.
 
 **Wear.** A change of the list erases 2 of its 16 sectors, a picture change makes two such changes (`test_round wear` counts them). For a change every hour over ten years that makes 21,900 erasures for each of these sectors, without uploads, deletions, other changes
-and sectors that are out of use. A change of the settings erases each of their three sectors once (`test_settings wear`). These are calculations. How much the chip of a frame endures nobody has measured.
+and sectors that are out of use. A change of the settings is written behind the last one, and each of their three places is erased once in about five changes (`test_settings wear`). These are calculations. How much the chip of a frame endures nobody has measured.
 
 **No WiFi or Bluetooth code is linked.** `fw/check_no_radio.py` reads the linker's map and the symbols in the ELF file itself. It passes only if exactly the libraries in `libraries.txt` are linked (a list reviewed by hand; a new one stops the build), and no symbol or
 reference has a radio or network name. The program for the frame is compared with the ELF file byte by byte, and the map has to be complete: it ends with the name `zzzz_end_of_the_map`, which `main.c` defines for this purpose only, because the linker sorts the names.
