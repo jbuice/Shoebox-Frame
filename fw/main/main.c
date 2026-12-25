@@ -435,8 +435,8 @@ void app_main(void)
     if (early && sleep_was_deaf() && !P.stuck && input_look()) { s_wake = WAKE_BUTTON; looked = true; }
     // A computer that may be there gets its seconds, or a frame that does not hear its button could not be connected. But not each minute: in the last resort there has to be a finger on the button
     if ((likely && !sleep_was_last_resort()) || looked) early = false;
-    // The same with the allowance used up, now and then; also after a rest, in which nobody has heard the button
-    const bool spent = s_wake == WAKE_BUTTON && P.allow_ms < ALLOW_NEED_MS, chance = (spent || s_wake == WAKE_RELEASE) && likely && may_wait_for_it(now, P.waited_us);
+    // The same with the allowance used up, now and then; also after a rest, in which nobody has heard the button, and after a reset, for which nobody has pressed it: maybe an installer has made that and looks for the frame
+    const bool little = P.allow_ms < ALLOW_NEED_MS, spent = little && s_wake == WAKE_BUTTON, chance = (little || s_wake == WAKE_RELEASE) && likely && may_wait_for_it(now, P.waited_us);
     const bool too_much = spent && !chance, sleep_on = (s_wake == WAKE_RELEASE && !chance) || early || too_much;
     if (chance) P.waited_us = now;
     if (too_much) input_flash(1);

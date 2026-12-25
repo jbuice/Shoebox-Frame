@@ -224,6 +224,18 @@ static void visitor(int part)
     SAID("  a computer %-46s again_s says when it will be tried, first %ld s, then %ld s; when it has gone %s, and the next try comes %.0f s later\n", p.what, v[0], v[4], n ? "it is tried at once" : "it rests", (double)(back - end) / 1e6);
 }
 
+// ---- a computer comes when the allowance is used up, and nobody presses the button ----
+// Three hangs, one press after the other, and during the last one somebody connects the frame to see what is wrong with it. The last watchdog ends that one as well, and the start after it is by nobody's finger.
+// The computer gets its seconds all the same, and then nothing is counted any more
+static void it_is_seen(void) { if (W->now < 1000 * SEC) load(); else if (shows("\"safe_mode\":false")) W->step = 1; }       // (a program that hangs does not answer)
+static void plugged_in(int part)
+{
+    asleep_for_days(5, "interval=0"); W->step = part; computer = it_is_seen; const uint64_t t = W->now + HOUR, end = t + 2600 * SEC; W->stuck_from = t; W->stuck_to = t + 1501 * SEC; W->stuck_dog = true; for (int i = 0; i < 3; i++) press(t + (uint64_t)i * 750 * SEC, 200000);
+    plug(t + 1800 * SEC, end, COMPUTER); press(end + 60 * SEC, 200000); run(end + 100 * SEC); sound(); int hangs = 0; for (int i = 0; i < W->starts; i++) hangs += W->start[i].at >= t && W->start[i].end == END_LIMIT; EXPECT(hangs == 3, "%d hangs", hangs);
+    EXPECT(W->step == 1, "the allowance is used up, the last watchdog comes, and the computer that is there does not see the frame"); EXPECT(pictures(end + 60 * SEC, end + 90 * SEC) == 1, "after that a press brings no picture");
+    SAID("  three hangs use up the allowance, and in the last one a computer comes: after the watchdog it sees the frame, and when it has gone a press brings a picture\n");
+}
+
 static const story_t STORY[] = { FAILS(one_failure, HOWS, "a press does not bring a picture"), FAILS(one_failure_due, HOWS, "the picture that was due does not come"), FAILS(allowance, 7, "s of the allowance"), FAILS(review, 2, "one minute later brings no picture"), TOLD(hang, 6),
-    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s") };
+    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof *STORY)); }
