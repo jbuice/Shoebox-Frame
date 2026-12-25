@@ -41,6 +41,9 @@ mutant() {                                       # NAME OLD NEW PROGRAM [ARGUMEN
   job caught "$d" "$1" "${@:4}"
 }
 WORD=$1
+# ---- whose settings they are: the mark, another one whenever the owner starts over ----
+mutant "a copy that never got its seal says whose settings a place has" 'if (q->sealed || !v->word) v->from = q->from;' 'v->from = q->from;' settings later now
+mutant "what was said before the owner started over is laid beside the numbers of now" 'if (q->sealed && v->good && q->from != v->from) { v->given = v->proof = 0; memset(v->since, 0, sizeof v->since); }' '' settings later now
 # ---- a reading that fails, and cells that are undecided ----
 export PLACE=1 STARTS=300 EVERY=8 FROM=1
 mutant "a reading that fails now and then is not told from undecided cells" 't->flaky[p] = differs && t->holds[p] && !(open & no) && wavers(t, p);' 't->flaky[p] = false;' settings blind
