@@ -1342,6 +1342,33 @@ static void part_unseen(void)
     assert(blind > 100);
 }
 
+// After the update from version 1.2 all pairs get their first record of the present format. The old list had n records, so there may be places that have never been written: they prove that nothing newer has
+// been there, but only as long as none of the old records is missing. One pair is worn out for writing, and hard to read: now one of its sectors shows nothing, now the other one, now both. Whatever
+// it shows, it must not lose both by our own doing: the list is in all the others then, and lost all the same
+static void part_unwritten(void)
+{
+    static const uint32_t RECORDS[] = { 1, 2, 5, 8, 12, 14, 15, 16, 17 };
+    long tries = 0, waits = 0;
+    for (unsigned r = 0; r < sizeof RECORDS / sizeof RECORDS[0]; r++) for (int q = 0; q < 8 && 2 * q < (int)RECORDS[r]; q++) for (int looks = 0; looks < 16; looks++) {
+        old_frame(3, RECORDS[r], true);
+        forget();
+        sim_worn[2 * q] = sim_worn[2 * q + 1] = WORN_WRITE;
+        for (int k = 0; k < 5; k++) {                         // which of the two cannot be read at the first and at the second try. After that it goes better
+            assert(!st_mount(&t, &FL) && is_list(&t, &L) && "the list is in all the others, and lost");
+            const int now = looks >> 2 * k & 3;
+            for (int i = 0; i < 2; i++) if (now >> i & 1) sim_fault[i] = (sim_fault_t){ .at = (uint32_t)(2 * q + i) * ST_SECTOR, .n = ST_SECTOR, .times = -1, .error = true };
+            const st_err_t e = st_settle(&t);
+            memset(sim_fault, 0, sizeof sim_fault);
+            tries++;
+            waits += e != ST_OK;
+        }
+        assert(!st_mount(&t, &FL) && is_list(&t, &L) && st_settled(&t) && t.bad == 1 << q);
+        work_off(&t);
+        assert(!st_mount(&t, &FL) && is_list(&t, &L));
+    }
+    printf("  the first records after version 1.2, and one pair takes none and shows nothing now and then: %ld tries, %ld in vain. The list is there, and the pair is left out in the end\n", tries, waits);
+}
+
 // ---- the place of a deleted photo cannot be erased ----
 // One of its eight sectors is worn out. Nothing of the photo may stay that can be got rid of, in the other sectors nothing at all; and it is not tried for ever
 static void part_left(void)
@@ -1936,7 +1963,7 @@ int main(int c, char **v)
     static const part_t P[] = {
         STEPPED(damage, part_damage, STEPS, STEPS), STEPPED(cuts, part_cuts, STEPS, 7), STEPPED(weak, part_weak, STEPS, 7), STEPPED(over, part_over, STEPS, STEPS),
         PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(cornered, part_cornered), PART(behind, part_behind), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
-        PART(last_two, part_last_two), PART(half, part_half), PART(unseen, part_unseen), PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
+        PART(last_two, part_last_two), PART(half, part_half), PART(unseen, part_unseen), PART(unwritten, part_unwritten), PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
         PART(asked, part_asked), PART(visible, part_visible), STEPPED(life, part_life, 0, 0) };
     return sim_parts(c, v, P, sizeof P / sizeof *P);
 }

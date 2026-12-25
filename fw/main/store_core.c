@@ -419,10 +419,11 @@ static int silent_pairs(const store_t *s, uint32_t g, uint8_t but)
     }
     return silent ? silent + unwritten : 0;
 }
-static bool others_speak(store_t *s, int pair)   // now, all of them
+// Do all others speak now? If this one never does again, it is the one that is missing, and then places that have never been written prove nothing any more: so there must not be any
+static bool others_speak(store_t *s, int pair)
 {
     for (int i = 0; i < ST_INDEX_SECTORS; i++) if (i / 2 != pair) look_at(s, i);
-    return !silent_pairs(s, s->index_seq, (uint8_t)(1u << pair));
+    return !silent_pairs(s, s->index_seq, (uint8_t)(1u << pair)) && silent_pairs(s, s->index_seq, 0) <= 1;
 }
 
 // The list in a pair that is out of use must never be taken for the newest one. If it cannot be erased, writing may still spoil it.

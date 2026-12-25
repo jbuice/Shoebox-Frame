@@ -45,7 +45,7 @@ tests/all.sh [FOLDER [PATTERN]]           everything, or the parts whose name fi
 
 fw/test/run.sh                            the parts of the firmware that need no hardware, with address and undefined-behaviour checks; then the whole firmware on the simulated board
 fw/test/run_store.sh                      a part of it: the photo list, places, rounds. run_store.sh lives FROM TO: more random lives of these alone (test_invariants.c)
-fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 38 ways, and a test has to fail for each of them
+fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 42 ways, and a test has to fail for each of them
 fw/test/settings.sh                       the last part of it: settings, trial and confirmation
 fw/test/board/build.sh PROGRAM            the simulated board as a program: PROGRAM tells all stories, PROGRAM NAME one of them. STORY=test_promises.c: another file with stories
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0 or 1.3.0, and lives of 1.3.0, in which it has to find something
