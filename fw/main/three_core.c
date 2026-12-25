@@ -592,11 +592,12 @@ static bool barred(const three_t *t)              // something later with anothe
     return false;
 }
 // May the same content be sealed on U alone? Only if nobody can ever tell anything else, whatever happens to U. unneeded: the answer is the same without U, and U has just been erased
-static bool may_alone(const three_t *t, int U, bool unneeded)
+static bool may_alone(three_t *t, int U, bool unneeded)
 {
     const int O = t->now.sole - 1;
     if (O == U) return true;                      // it does so already: whatever came later would have been sealed there first
-    if (remembered(t, &t->now)) return true;         // nothing later has ever been told, and whatever comes to light of it is older than the new entry
+    // Nothing later has ever been told, and whatever comes to light of it is older than the new entry. But only on a place that shows this one, or that is proven to be blank: one that only looks blank may still have it
+    if (remembered(t, &t->now) && (shows(t, U) || (t->v[U].free == THREE_PAGES && reads(t, U)))) return true;
     if (barred(t)) return false;
     if (t->known == THREE_SETTLED) return true;
     // The only one that counts is full. Whatever came later would have been sealed there first, and it was not
@@ -794,6 +795,8 @@ static void find_second(three_t *t, int O)
         if (t->v[O].free) commit(t, next_of(t), 1, -1, -1, false); else alone_on(t, p, -1, O, false);
         if (next_gen(t) != before) return;
     }
+    // It has just taken nothing, though it seems to have a blank page: so it may show an older state of itself, and without it nothing can be taken in anyway. Then nothing is erased, not even what was announced
+    if (t->dull[O]) return;
     int V = t->now.given[a] > t->now.given[b] ? a : b;               // the one that was given up last comes first: with it this began
     for (int k = 0; k < 2; k++, V = a + b - V) {
         if (t->v[V].silent || t->dull[V]) continue;

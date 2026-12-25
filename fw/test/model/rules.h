@@ -222,7 +222,7 @@ static bool may_alone(const judge_t *j, int U, bool unneeded)
     const int O = j->w.sole - 1;
     if (O == U) return true;                             // it counts alone already: that changes nothing
 #ifndef WITHOUT_PROVEN
-    if (remembered(j) && (shows(j, U) || reads(U))) return true;
+    if (remembered(j) && (shows(j, U) || reads(U))) return true;      // on a place that shows w, or that gives back its text: one that only looks blank may still have it
 #else
     if (remembered(j)) return true;
 #endif
