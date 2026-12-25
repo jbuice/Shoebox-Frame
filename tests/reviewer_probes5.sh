@@ -40,7 +40,11 @@ built() { local t; for t in then now; do STORY="$T/$t/$1" bash "$(root $t)/fw/te
 on_board() { (cd "$T/$1" && limited timeout 300 "./$name"); }
 script() { (cd "$T/$1" && timeout 400 node "$2"); }
 
-saving() { pair core saving.c; shows 'sector0 offline from call 2[6-9]; .* save=0 known=1 says=7200 gen=4; clean restart known=1 says=0 gen=5' '.'; }
+saving() {
+  change saving.c 's/^static void test\(/static long all;\n&/; s/const long total=calls;/& if(!at)all=total;/; s/for\(int a=0;a<=120;a\+\+\)test\(a\);/for(long a=0;a<=all+1;a++)test(a);printf("tried at each of %ld accesses\\n",all);/' \
+    "saving.c: a saving reads everything twice now, and has far more than 120 accesses. It is tried at each of them, and the program says that it has come to its end"
+  pair core saving.c; shows 'sector0 offline from call 2[6-9]; .* save=0 known=1 says=7200 gen=4; clean restart known=1 says=0 gen=5' '^tried at each of [0-9]{3,} accesses$'
+}
 quorum() {
   pair core quorum.c; shows '^absent=0 all_erases_fail=1 .* kept=1 .* saves=0/5
 ^absent=1 all_erases_fail=1 .* kept=1 .* saves=0/5
@@ -49,6 +53,7 @@ quorum() {
   demand '^absent=.* all_erases_fail=0 .* kept=1 .* saves=5/5 loaded=1' 4 "a version that can erase stays, whichever sector is missing, and then takes settings"
 }
 readgap() {
+  change readgap.c 's/if\(bit\)chip\[0\]\[0x4e\]\^=32;/if(bit){int k=14;while(k\&\&chip[0][256*k]==0xff)k--;chip[0][256*k+0x4e]^=32;}/' "readgap.c: a place holds a log of 15 pages now, and the last one that is written is what counts. The wrong bit goes into that one"
   pair core readgap.c; shows '^read_mode=0 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
 ^read_mode=1 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
 ^read_mode=2 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
@@ -58,14 +63,19 @@ readgap() {
   demand '^read_mode=.* final_ok=1 ' 18 "the settings are known in each of these cases"
 }
 lasting() {
+  change lasting.c 's/if\(ok\)break;/if(ok){int no=0;for(int k=0;k<40;k++){forget(cold?RESTARTS:WAKES);boot();g_settings.interval_s=k%2?3600:7200;no+=!settings_save();}printf("cold=%d then 40 more starts, each with a saving: %d refused, sector0_erases=%ld\\n",cold,no,wear[0]);break;}/' \
+    "lasting.c: the first saving succeeds now, and that would be the end. So 40 more starts follow, each with a saving, to see what becomes of that sector"
   pair core lasting.c; shows '^cold=0 later_starts=3 saved=0 loaded=1 interval=7200 sector0_erases=36
 ^cold=1 later_starts=7 saved=0 loaded=1 interval=7200 sector0_erases=106' '^cold=1 '
   demand '^cold=[01] later_starts=0 saved=1 loaded=1 interval=3600 ' 2 "with two sectors that work everything is saved at once, whether the starts are cold or not"
+  demand '^cold=[01] then 40 more starts, each with a saving: 0 refused, sector0_erases=[0-5]$' 2 "it stays like that, and the sector that takes nothing is erased five times at most"
 }
 wake() {
   built wake.c && pair on_board; shows '^crash_mode=2 extras=0 draws=0 from 3400s through 46600s
 ^crash_mode=2 extras=1 draws=0 from 3400s through 46600s
  0\.34:0:7232\.1 60\.03:0:3465\.1 65\.09:0:7232\.1' '^ 0\.03:'
+  demand '^crash_mode=2 extras=[01] draws=[1-9]' 2 "after a row of crashes the pictures go on by themselves"
+  demand '^ 0\.03:.* 60\.03:1:' 3 "a press one minute after the start brings a picture, whatever has happened to that start"
 }
 held() {
   built held.c && pair on_board; SAME="a frame that is asked to hold still does so for 30 s, and then goes on with its own work. That the page takes it into its loader only within that time is what \"timing\" shows" \
@@ -76,12 +86,20 @@ savecheck() {
   pair told savecheck.mjs; shows "cause: 'cannot-reopen', closed: true, removed: true, identicalAtRemove: true, accepted: 0
 cause: 'cannot-read', closed: true, removed: true, identicalAtRemove: true, accepted: 0
 cause: 'write-refused', closed: false, removed: true" "cause: 'write-refused'"
+  demand 'removed: false' 4 "no file is removed, whatever goes wrong"
+  demand "cause: 'normal', closed: true, removed: false, .* accepted: 1" 1 "a copy that can be read back counts"
+  demand 'accepted: 0' 3 "one that cannot does not"
 }
 timing() {
+  change timing.mjs "s/^  await x\.open\(\{running\}\); /  try { await x.open({running}); } catch (e) { console.log(kind,'was not taken:',e.message); }\n  /" "timing.mjs: a frame whose watchdog cannot be set, or whose time is over, is refused now, and open() says so with an error"
+  change timing.mjs 's/if\(port\.frame \&\& f\.loader \&\& f\.dog\.seconds===0\)/if(port.frame \&\& f.loader)/' "timing.mjs: the watchdog is never off in the loader now. So the cable comes out right before the first line is touched"
   pair script timing.mjs; shows '^refused The watchdog of the chip could not be set\. It is off\. Going on\.
 ^refused after 2160 simulated s, loader true timer seconds 0 bites 0
 ^finish-gap after 2160 simulated s, loader true timer seconds 0 bites 0
-^late-open .*"leaseRemaining":-[0-9]+,"heldRemaining":-[0-9]+,"drawing":true\},"loader":true' '.'
+^late-open .*"leaseRemaining":-[0-9]+,"heldRemaining":-[0-9]+,"drawing":true\},"loader":true' '^late-open '
+  demand '^(control|finish-gap) after 2160 simulated s, loader false .* bites 1$' 2 "a frame that is left in its loader starts by itself, also if the cable comes out right before the page starts it"
+  demand '^refused after 2160 simulated s, loader false ' 1 "a frame whose watchdog cannot be set is started again"
+  demand '^late-open .*"loader":false' 1 "a frame whose 30 s are over is not taken into its loader"
 }
 
 # The lives. What they say in the end is enough here
