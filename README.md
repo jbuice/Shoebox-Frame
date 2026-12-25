@@ -7,9 +7,10 @@ black/white/red/yellow), and two web pages that are one file each: `install.html
 sends photos to it over USB, from Chrome or Edge (Web Serial). **No phone, no app, no account, no Wi-Fi, no
 Bluetooth.** The program on the frame has no code for a radio or a network, so nothing in it can phone home.
 
-> **⚠️ Not ready to install yet.** This is work in progress. The last independent review, of version 1.5.1, said "go,
-> with fixes". Version 1.5.2 has these fixes, and they have not been reviewed again yet. Do not flash a frame you care
-> about until a release is tagged as ready. Always keep a full copy of your frame's original software.
+> **⚠️ Early release.** Version 1.5.2 passed its independent review ("GO", 25 December 2026) and has been tested on
+> one real frame so far. Battery life compared with the original software has not been measured yet. There is no
+> published release yet: if you try it, follow [INSTALL.md](docs/INSTALL.md) exactly and always keep a full copy of
+> your frame's original software, in two places.
 
 ## Install
 You need a computer with Chrome or Edge, and a USB cable that carries data (some can only charge).
