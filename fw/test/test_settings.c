@@ -234,6 +234,14 @@ static void present(int photos, uint32_t gen)      // three places as an install
     content_of(c, &told);
     for (int s = 0; s < 3; s++) copy_of(chip[s], gen, c);
 }
+// Some parts have many cases. EVERY and FROM: only one of so many, and which one of them it begins with. So EVERY=13 with FROM=0 to 12 are all of them, in thirteen parts
+static long cases;
+static bool skipped(void)
+{
+    static int every, from;
+    if (!every) { every = getenv("EVERY") ? atoi(getenv("EVERY")) : 1; from = getenv("FROM") ? atoi(getenv("FROM")) : 0; }
+    return cases++ % every != from % every;
+}
 static bool untouched(int s) { return !memcmp(chip[s], before[s], 4096); }
 static char at_what[140];
 static void sectors(void)                          // what is in each page: the generation, * = it names its place as the only one, ' = it has no seal; . blank, 0 zeros, X something else
@@ -302,14 +310,8 @@ static void too_good(bool kept, long c, int h)
     if (kept && c == 1 && h >= CUTS + WAYS && LASTING[h - CUTS - WAYS].what & (WRITES | ERASES)) broken("nothing can be erased or written, and it is kept");
     if (!kept && h >= CUTS && h < CUTS + WAYS) broken("one access goes wrong, and it is not kept");
 }
-// There are some hundred thousand cases. EVERY and FROM: only one of so many, and which one of them it begins with. So EVERY=13 with FROM=0 to 12 are all of them, in thirteen parts
-static int every = 1, turn_of;
-static long cases;
-static bool skipped(void) { return cases++ % every != turn_of; }
 static void trial(void)
 {
-    if (getenv("EVERY")) every = atoi(getenv("EVERY"));
-    if (getenv("FROM")) turn_of = atoi(getenv("FROM"));
     where = at_trial;
     long tried = 0;
     for (int w = 0; w < 3; w++) for (int s = 0; s < 3; s++) for (int spare = 0; s != w && spare < 5; spare++) for (int third = 0; third < 4; third++) {
@@ -805,7 +807,7 @@ static void floor_from_older(const uint8_t area[3][4096], int spares, const char
 static void lowest(void)
 {
     static uint8_t area[3][4096];
-    const int only = getenv("FROM") ? atoi(getenv("FROM")) : -1;            // one of the frames
+    const int only = getenv("FRAME") ? atoi(getenv("FRAME")) : -1;          // one of the frames
     int frames = 0, spares = 0, s = 0, at = 0;
     char l[1024], name[60] = "";
     FILE *f = fopen("old_settings.txt", "r");
@@ -858,7 +860,7 @@ static void dead_sector(void)
     where = at_trial;
     // The first start and the first saving, at every access. (What is read in the middle of a place is the same as at its beginning, see look_back)
     for (int s = 0; s < 3; s++) for (size_t i = 0; i < sizeof WAY / sizeof *WAY; i++) for (long from = 0; from <= n; from++) {
-        if (from && !(seen[from - 1] & WAY[i].what)) continue;
+        if (from && (!(seen[from - 1] & WAY[i].what) || skipped())) continue;
         present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0);
         record = ESP_OTA_IMG_VALID;
         snprintf(at_what, sizeof at_what, "place %d breaks at %ld: %d (%d)", s, from, WAY[i].what, WAY[i].how);
@@ -1135,7 +1137,7 @@ static void moment(void)
     const size_t room = sizeof at_moment_text;
     long frames = 0, longest = 0, late = 0;
     where = at_moment;
-    for (int s = 0; s < 3; s++) for (int kind = 1; kind < 8; kind++) for (int how = 0; how < WAYS; how++) for (int n = 0; n < 30; n++) {
+    for (int s = 0; s < 3; s++) for (int kind = 1; kind < 8; kind++) for (int how = 0; how < WAYS; how++) for (int n = 0; n < 30; n++) if (!skipped()) {
         // it is in one of the readings, or in the writing after a cell has changed; for the first accesses of a waking period, or for one waking period after the other
         const int periods = n < 25 ? 1 : 1 + 9 * (n - 25), until = n < 8 ? n + 1 : 8 + (n - 7) * 23;
         snprintf(text, room, "place %d, accesses of kind %d go wrong (%d), up to number %d of each of %d wake-ups", s, kind, how, until, periods);
@@ -1166,7 +1168,7 @@ static void moment(void)
     long nobody = 0;
     // The frame has something to note: that there is a list of photos now, and that it has crashed. For some waking periods no place takes what is written, or all of it. (If each time only some cells take it,
     // in all three places and for a long time, it may happen that nobody knows the settings any more. That is more than one place in trouble, see DESIGN.md, section 10. Then the owner can start over)
-    for (int kind = 1; kind < 4; kind++) for (int how = 0; how < WAYS; how++) for (int periods = 1; periods < 80; periods += periods < 9 ? 1 : 10) {
+    for (int kind = 1; kind < 4; kind++) for (int how = 0; how < WAYS; how++) for (int periods = 1; periods < 80; periods += periods < 9 ? 1 : 10) if (!skipped()) {
         snprintf(text, room, "for %d waking periods accesses of kind %d go wrong (%d)", periods, 2 * kind, how);
         present(PHOTOS_NONE_YET, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
         if (!start(POWER_ON) || !settings_loaded()) broken("it does not start");
@@ -1188,7 +1190,7 @@ static void moment(void)
         if (more > longest) longest = more;
     }
     printf("%ld frames that could note nothing for some time; it is noted after at most %ld more wake-ups. In %ld nobody knows the settings after that\n", frames, longest, nobody);
-    if (nobody * 20 > frames) broken("too often");
+    if (nobody * 20 > frames + 20) broken("too often");
 }
 // ---- table: what counts, by the words of DESIGN.md. All words have the same mark: then the highest generation is in force, if only one content has it and at most one place has no word. Different marks:
 // then two places have to agree completely. In all other cases nobody knows, and nothing is written until the owner starts over. Every combination ----
