@@ -134,6 +134,7 @@ static void put(const world_t *w)
     for (int s = 0; s < 3; s++) if (w->foggy[s]) memcpy(fog[s], w->fog[s], 4096); else if (foggy[s]) memset(fog[s], 0, 4096);
     memcpy(foggy, w->foggy, sizeof w->foggy); memcpy(chip, w->chip, sizeof w->chip); memcpy(weak, w->weak, sizeof weak); weaks = w->weaks;
     W = *w;
+    if (w->id) dice_ = (uint32_t)(w->id >> 32) | 1;                             // so the same state meets with the same luck, whatever has been looked at before it
     memory(W.memory, true);
 }
 static int version(void) { return W.half[W.active].version; }
@@ -369,7 +370,7 @@ esp_err_t esp_partition_write(const esp_partition_t *p, size_t o, const void *b,
     }
     const int e = flash_write(p, o, b, n);
     if (show > 1) diary("      access %ld, %ld of place %d: %zu bytes are written at %u%s", calls, touched[s], s, n, at, e ? ", and it says no" : "");
-    if (proof[s].stage == 1 && at < 256) { if (has_it(s)) proof[s].stage = 2; else if (page(s, 0).is == ZERO) proof[s].stage = 0; }
+    if ((proof[s].stage == 1 || proof[s].stage == 2) && at < 256) proof[s].stage = has_it(s) ? 2 : proof[s].stage == 1 && page(s, 0).is != ZERO;       // (what is written over before anybody has read it does not count)
     return e;
 }
 esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t o, size_t n)
@@ -516,12 +517,12 @@ static void new_version(int v)                     // an installer puts it into 
 static void calm_world(void) { calm(); limit = -1; T = after = NONE; for (int s = 0; s < 4; s++) ill[s].shows = 0; memset(touched, 0, sizeof touched); memset(proof, 0, sizeof proof); leaves = then = NULL; wish.pass = -1; }
 
 // ---- frames as they are before the new version comes, written by the programs themselves ----
-enum { AILING = 2, NEW_FRAME = 8, PRESENT, LONGER, OLD_ONES, PASTS = OLD_ONES + 9 };                  // from this number on: with one place that is ill; nothing of ours; 1.5.0 itself; 1.2.0 and 1.3.0
+enum { AILING = 2, NEW_FRAME = 8, PRESENT, LONGER, OLD_ONES, WORN = OLD_ONES + 9, PASTS };             // from this number on: with one place that is ill; nothing of ours; 1.5.0 itself; 1.2.0 and 1.3.0; 1.5.0 with one that is ill
 static const char *const PAST[PASTS] = {
     "1.4.0, as an installer has left it", "1.4.0, after some savings", "1.4.0, one place is blank", "1.4.0, one place is damaged", "1.4.0, one place has died, and shows an older copy",
     "1.4.0, one place has died while it was written", "1.4.0, one place cannot be read", "1.4.0, one place cannot be erased, and shows the right copy", "a first installation", "1.5.0 itself",
     "1.5.0 itself, after a later version with longer records", "1.2.0, first settings", "1.2.0, some savings", "1.2.0, its first sector is full", "1.2.0, after years", "1.3.0, first settings", "1.3.0, other settings",
-    "1.3.0, other settings twice", "1.3.0 after 1.2.0, nothing chosen since", "1.3.0 after 1.2.0, other settings" };
+    "1.3.0, other settings twice", "1.3.0 after 1.2.0, nothing chosen since", "1.3.0 after 1.2.0, other settings", "1.5.0 itself, one place takes nothing any more" };
 static const struct { int from, saves, then; } OLD_ONE[] = { { V12, 1, 0 }, { V12, 4, 0 }, { V12, 25, 0 }, { V12, 333, 0 }, { V13, 1, 0 }, { V13, 2, 0 }, { V13, 3, 0 }, { V12, 3, 1 }, { V12, 25, 2 } };
 static trouble_t ailing;                           // what does not work on it any more
 static void begin_with(int v, int told, uint32_t gen, bool begun)                     // this version is there and confirmed, nothing in the other half
@@ -533,7 +534,7 @@ static void past(int h, int d)                     // d: this place, or how full
 {
     calm_world(); weaks = 0; memset(fog, 0, sizeof fog); memset(foggy, 0, sizeof foggy); memset(chip, 0xFF, sizeof chip); memset(&W, 0, sizeof W);
     ailing = NONE;
-    if (h >= OLD_ONES) {
+    if (h >= OLD_ONES && h < WORN) {
         begin_with(OLD_ONE[h - OLD_ONES].from, 0, 0, false);
         if (!period(POWER_ON, false)) broken("the past cannot begin");
         for (int i = 0; i < OLD_ONE[h - OLD_ONES].saves; i++) if (!period(RESTARTS, true)) broken("the past cannot begin");
@@ -556,11 +557,12 @@ static void past(int h, int d)                     // d: this place, or how full
     if (h == 3) for (int i = 0; i < 160; i += 7) chip[d][i] ^= 0x11;
     if (h == 6) ailing = (trouble_t){ .place = d + 1, .from = 1, .reads = 1, .writes = 1, .erases = 1 };
     if (h == 7) ailing = (trouble_t){ .place = d + 1, .from = 1, .writes = 1, .erases = 1 };
-    if (h == PRESENT || h == LONGER) {
+    if (h == PRESENT || h == LONGER || h == WORN) {
         new_version(V15);
         if (live(RESTARTS, 4) != RUNS || version() != V15) broken("the past cannot go on");
         W.half[0] = W.half[1]; W.half[1].version = ORIGINAL; W.active = 0;
-        for (int i = 0; i < d; i++) if (!period(i % 3 ? WAKES : POWER_ON, true)) broken("the past cannot go on");
+        if (h == WORN) ailing = T = (trouble_t){ .place = d + 1, .from = 1, .writes = 1, .erases = 1 };
+        for (int i = 0; i < (h == WORN ? 15 : d); i++) if (!period(i % 3 ? WAKES : POWER_ON, true)) broken("the past cannot go on");
     }
     // The last entry of each place once more, with 40 bytes behind what 1.5.0 knows, as the first one that a later version has written
     if (h == LONGER) for (int s = 0; s < 3; s++) for (int i = 14; i >= 0; i--) if (page(s, i).is == ENTRY) {
@@ -580,7 +582,7 @@ static int share = 1, frames = 1;                  // without `more`: one kind o
 static int times = 1;                              // see TIMES
 static int env(const char *name, int otherwise) { const char *s = getenv(name); return s ? atoi(s) : otherwise; }
 static uint32_t luck;                              // chance, but always the same one for the same case
-static void begin_case(const long *c, size_t n) { luck = (uint32_t)hash(salt, c, n) | 1; }
+static void begin_case(const long *c, size_t n) { dice_ = luck = (uint32_t)hash(salt, c, n) | 1; }
 static int any(int n) { luck ^= luck << 13; luck ^= luck >> 17; luck ^= luck << 5; return (int)((luck >> 7) % (uint32_t)n); }
 static bool pick(int one_in) { return any(one_in) < times || more; }
 // The same for one of the states that a case leaves behind: it does not depend on how many others there were before it
@@ -626,9 +628,9 @@ static old_t old_says(int starts, int m)
 static void old_is_back(const world_t *w, const trouble_t *on, const old_t *was)
 {
     const int old = w->half[0].version;
-    const char *const name = PROGRAMS[old].name;
     count.states++;
     if (old == ORIGINAL) return;
+    const char *const name = PROGRAMS[old].name;
     if (on && (on->reads == 8 || on->reads == 13) && odd(w)) return;                  // (some wrong bits, others each time, and other cells that say now this, now that: what it finds then is chance)
     // 1.2.0 with trouble where its own settings are: with one wrong bit it says that nobody has ever chosen anything, or it does not. That is chance, also without a trial (finding Q5 of an earlier review)
     for (int i = 0; on && old == V12 && i < 4096; i++) if (Past.chip[on->place - 1][i] != 0xFF) return;
@@ -732,10 +734,10 @@ static long one_trial(const world_t *before, const trouble_t *t, const old_t *wa
 typedef void part_t(const world_t *before, int h, int d);
 static void each_past(int from, int to, part_t *part)                                 // the same with each of these frames
 {
-    for (int h = from; h <= to; h++) for (int d = 0, n = h == PRESENT || h == LONGER ? 24 : h >= AILING && h < NEW_FRAME ? 3 : 1; d < n; d += n > 3 && !more && !getenv("DEAD") ? 1 + rand() % 12 : 1) {
+    for (int h = from; h <= to; h++) for (int d = 0, n = h == PRESENT || h == LONGER ? 24 : (h >= AILING && h < NEW_FRAME) || h == WORN ? 3 : 1; d < n; d += n > 3 && !more && !getenv("DEAD") ? 1 + rand() % 12 : 1) {
         if (h != env("PAST", h) || d != env("DEAD", d)) continue;
         begin_case((long[]){ h, d }, 2 * sizeof(long));
-        if (!getenv("PAST") && !pick(frames)) continue;
+        if (!pick(frames) && !getenv("PAST")) continue;                          // (asked in this order everywhere, or the same case alone would have other luck)
         memset(&count, 0, sizeof count); said.limit = 0; forget_seen();
         begins = NULL;
         at_what[0] = 0;
@@ -763,7 +765,7 @@ static void each_trouble(int d, long f(const world_t *before, const trouble_t *t
     for (int p = 0; p < 3; p++) for (int k = 0; k < KINDS_; k++) for (size_t l = 0; l < sizeof LENGTH / sizeof *LENGTH; l++) {
         if ((d >= 0 && p != d) || p != env("PLACE", p) || k != env("KIND", k) || LENGTH[l] != env("LENGTH", (int)LENGTH[l])) continue;
         begin_case((long[]){ Past.half[0].version, d, wished, p, k, LENGTH[l] }, 6 * sizeof(long));
-        if (!getenv("KIND") && !pick(share * (Past.half[0].version == V15 ? 5 : 1))) continue;              // (1.5.0 looks at all of every place, and that takes longer)
+        if (!pick(share * (Past.half[0].version == V15 ? 5 : 1)) && !getenv("KIND")) continue;              // (1.5.0 looks at all of every place, and that takes longer)
         trouble_t t = KINDS[k];
         t.place = p + 1; t.n = LENGTH[l];
         for (long n = 1 << 30, from = env("FROM", more ? 1 : 1 + rand() % step); from <= n; from += more ? 1 : 1 + rand() % step) {
@@ -783,12 +785,12 @@ static void on_trial(const world_t *before, int h, int d)
     const old_t now = old_says(6, 0);
     begin_case((long[]){ h, d }, 2 * sizeof(long));
     if (ours && !now.known[5]) return;             // two places are out of order, and it does not know its own settings
-    if (ailing.place) { one_trial(before, &ailing, &now, true); if (count.kept && h < 7) broken("a place does not work, and 1.5.0 stays"); return; }
+    if (ailing.place) { one_trial(before, &ailing, &now, true); if (count.kept && h != 7) broken("a place does not work, and 1.5.0 stays"); return; }
     for (int p = 0; p < 3; p++) for (int k = 0; ours && k < KINDS_; k++) { put(before); calm_world(); T = KINDS[k]; T.place = p + 1; Was[p][k] = old_says(6, 0); }
     if (env("KIND", -1) < 0) { one_trial(before, &NONE, NULL, true); if (!count.kept) broken("everything works, and 1.5.0 does not stay"); }
     each_trouble(h >= AILING && h < NEW_FRAME ? d : -1, with_trouble, before, 150 / times + 1);                 // (else two places would be out of order)
 }
-static void trial(void) { each_past(0, LONGER, on_trial); }
+static void trial(void) { each_past(0, LONGER, on_trial); each_past(WORN, WORN, on_trial); }
 
 // One cell takes no zero any more: each one of the record. Or the place dies right then, and takes nothing any more
 static void one_cell(const world_t *before, int h, int d)
@@ -796,7 +798,7 @@ static void one_cell(const world_t *before, int h, int d)
     const size_t frame = strlen(at_what);
     for (int dies = 0; dies < 3; dies++) for (int k = 0; k < 8 * 164; k++) if (k == env("CELL", k) && dies == env("DIES", dies) && !(before->chip[(d + 1) % 3][k / 8] >> k % 8 & 1)) {
         begin_case((long[]){ d, k, dies }, 3 * sizeof(long));
-        if (!getenv("CELL") && !pick(share)) continue;
+        if (!pick(share) && !getenv("CELL")) continue;
         const trouble_t t = { .place = d + 1, .from = 1, .cell = k + 1, .dies = dies };
         put(before); calm_world(); T = t;
         if (dies) T = (trouble_t){ .place = d + 1, .from = 1, .writes = 1, .erases = 1 };
@@ -859,7 +861,7 @@ static void staying(const world_t *before, int h, int d)
 }
 static void kept(void) { each_past(0, 3, staying); each_past(NEW_FRAME, LONGER, staying); }
 #ifdef OLDER
-static void older(void) { each_past(OLD_ONES, PASTS - 1, on_trial); each_past(OLD_ONES, PASTS - 1, staying); }
+static void older(void) { each_past(OLD_ONES, WORN - 1, on_trial); each_past(OLD_ONES, WORN - 1, staying); }
 #endif
 
 // ---- there and back ----
@@ -869,7 +871,7 @@ enum { NOTHING, NOTHING_LONG, SAVES, SAVES_TWICE, ANEW, CUT_OFF, DEEDS };
 static const char *const DEED[DEEDS] = { "nothing", "nothing for a while", "saves", "saves twice", "starts over and saves", "saves, and the power fails" };
 static bool cut_soon(int n) { cut_change = changes + 1 + any(n); cut_how = any(CUTS); return true; }
 static void saves(int most) { for (int i = 0; i < most && !period(WAKES, true); i++) { } }                      // the owner tries that several times
-static struct { long all, back_by_itself, knew, same; } back_;
+static struct { long all, back_by_itself, knew, trials, cut, anew; } back_;
 #define CASES (2L * 7 * DEEDS * 4 * 2)
 static void there_and_back(const world_t *w, long c)                                  // c: which one of the cases
 {
@@ -878,6 +880,7 @@ static void there_and_back(const world_t *w, long c)                            
     const trouble_t t = d ? (trouble_t){ .place = 1 + (d - 1) % 3, .from = 1, .reads = d > 3, .writes = 1, .erases = 1 } : NONE;
     if (on && !d) return;
     put(w); calm_world(); begins = w; back_.all++;
+    dice_ = luck;                                  // (another one for each case of the same state)
     if (odd(w)) mood = MOOD[any(4)];
     diary("  1.4.0 %s, %s; %s", page ? "is installed" : "starts instead of 1.5.0", DEED[deed], in_words(&t));
     if (page) { if (!period(POWER_ON, false)) return; new_version(V14); } else W.active = 0;
@@ -902,11 +905,15 @@ static void there_and_back(const world_t *w, long c)                            
         if (it ? !knew : !running()->loaded()) return;             // (then the page does not install anything)
         new_version(V15);
         if (!any(3)) again = cut_soon(60);
+        back_.trials++;
         live(RESTARTS, 4); loader();
         cut_change = 0;
         if (running() != &PROGRAMS[V15]) {
+            back_.cut += again;
             for (int i = 0; i < 6 && !period(WAKES, false); i++) { }
-            if (!running()->loaded()) broken("1.4.0 is back once more, and does not know its settings");
+            // Another four things together: the loader has taken 1.4.0 before anything was saved, that one could not put its third place in order because this takes nothing or does not answer, 1.5.0 is installed
+            // once more, and the power fails while it proves the storage on one of the two places that 1.4.0 has left
+            if (!running()->loaded()) { if (page || !d || !again) broken("1.4.0 is back once more, and does not know its settings"); back_.anew++; all_works(); choose_anew(); }
             all_works();
             if (!period(WAKES, true)) saves(8);
             new_version(V15); live(RESTARTS, 4);
@@ -940,13 +947,14 @@ static void came_and_went(const world_t *before, int h, int d)
         for (int i = 0; i < first.n; i++) for (long c = 0; c < CASES; c++) {
             if (i != env("STATE", i) || c != env("CASE", (int)c)) continue;
             begin_case((long[]){ wished, i, c }, 3 * sizeof(long));
-            if (!getenv("CASE") && !pick(share)) continue;
+            if (!pick(share) && !getenv("CASE")) continue;
             add_what(add_what(add_what(frame, "WISH", wished), "STATE", i), "CASE", c);
             there_and_back(&first.w[i], c);
         }
     }
     at_what[frame] = 0;
-    printf("  %ld times 1.4.0 has run once more, %ld times it went back by itself, %ld times it knew the settings; %ld times 1.5.0 told what it had left itself (a known limit)\n", back_.all, back_.back_by_itself, back_.knew, said.limit);
+    printf("  %ld times 1.4.0 has run once more, %ld times it went back by itself, %ld times it knew the settings; %ld trials of 1.5.0 after that, %ld of them cut off. Known limits: %ld times 1.5.0 told what it had left itself, %ld times 1.4.0 had to be told the settings anew\n",
+           back_.all, back_.back_by_itself, back_.knew, back_.trials, back_.cut, said.limit, back_.anew);
 }
 static void back(void) { each_past(0, 1, came_and_went); }
 
