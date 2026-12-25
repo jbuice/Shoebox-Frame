@@ -69,8 +69,14 @@ try:
     for result, logs, say in (("12,345 cuts in 1.2.0, 7.5 s with `x 999`, one of 240, 9 tries", "`one.txt`", None), ("12,346 cuts", "`one.txt`", "says 12346, and none of the logs one.txt does: **"), ("2,345 cuts", "`one.txt`", "says 2345,"), ("7.55 s", "`one.txt`", "says 7.55,"), ("24 lives", "`one.txt`", "says 24,"),
                               ("240 lives", "`o*.txt`, `three.txt`", "names three.txt, and there is no such log"), ("200 lives", "`one.txt` to `one.txt`", "says 200,"), ("{{240}} lives", "`one.txt`", "has an open place: {{240}}")):
         put("docs/REPORT.md", row % ("parts", result, logs)); code, out = tool("list"); assert (code == 0 and "all there" in out) if say is None else (code == 1 and say in out), (result, out)
-    os.unlink(P + "/docs/REPORT.md"); assert tool("list")[0] == 0
-    print("a number in docs/REPORT.md that stands in no log, a log that is not there and an open place are noticed")
+    # ... and every time in its table of the battery was told by a story that the row names
+    row = "## Battery (amendment 2)\n| Awake because of | It ends after | By | Longest | 24 h | Shown by |\n|---|---|---|---|---|---|\n| press | 77 s | `X` | %s | %s | %s |\n\n## Else\n| a | b | c | 555 s | 556 s | `none` |\n"; put("tests/all.sh", "echo one.txt; echo firmware-parts.txt\n")
+    git("commit", "-qam", "the stories"); log("one.txt", "echo", "awake for 31.5 s"); log("firmware-parts.txt", "printf", "press\\n  awake for 19.3 s, 8643 s in a day\\nhang\\n  awake for 76.3 s, 20 s, 300 s\\nboard: all passed\\n")
+    for longest, day, by, say in (("19.3 s", "8,643 s (24 presses), under 9,000 s", "`press`", None), ("76.3 s", "20 to 300 s, 2 h", "`press`, `hang`", None), ("20 s", "19.3 s", "every one, `boot` in `one.txt`", None), ("31.5 s (`one.txt`)", "-", "`press`", None), ("76.3 s", "-", "`press`", "says 76.3 s, and none of these does"),
+                                  ("19 s", "-", "`press`", "says 19 s,"), ("-", "21 to 300 s", "`hang`", "says 21 s,"), ("-", "20 s", "`hangs`", "names the story hangs, and there is none"), ("1 s (`two.txt`)", "-", "`press`", "names two.txt, and there is no such log: press")):
+        put("docs/REPORT.md", row % (longest, day, by)); code, out = tool("list"); assert (code == 0 and "all there" in out) if say is None else (code == 1 and say in out), (longest, day, by, out)
+    os.unlink(E + "/firmware-parts.txt"); git("revert", "--no-edit", "HEAD"); os.unlink(P + "/docs/REPORT.md"); both(); assert tool("list")[0] == 0
+    print("a number in docs/REPORT.md that stands in no log, a time in its table of the battery that no story has told, a log or a story that is not there and an open place are noticed")
 
     both(); assert tool("list")[0] == 0
     for f, say in (("fw/prebuilt/a.bin", "another program"), ("web/picpak.html", "another page picpak.html"), ("web/install.html", "another page install.html")):

@@ -10,7 +10,8 @@
 
 Both of the last two fail, and say why, if a log is missing that tests/all.sh or tests/frame_back.sh writes, if one was changed after it was written, does not say how it
 ended, did not pass, was made with changes that nobody has committed, or belongs to another program or other pages than the ones that are in the project now. So they do if
-docs/REPORT.md still has an open place, {{like this}}, or if its table of what was tested without a frame has a number that stands in none of the logs that its row names.
+docs/REPORT.md still has an open place, {{like this}}, or if its table of what was tested without a frame has a number that stands in none of the logs that its row names,
+or its table of the battery a time that none of the stories of the simulated board that its row names has told.
 A step that needs somebody at the frame (tests/frame_back.sh names it with a *) may be missing. Then both say that it was NOT RUN.
 What goes into a log has been through tools/mask.py: nothing of a real frame, its owner or this computer."""
 import fnmatch, hashlib, json, os, re, shlex, signal, subprocess, sys, threading, time
@@ -109,14 +110,34 @@ def claims(folder, here):
         with open(os.path.join(ROOT, "docs/REPORT.md"), encoding="utf-8") as h: t = h.read()
     except FileNotFoundError: return []
     whole = lambda s: re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", s); wrong = ["docs/REPORT.md has an open place: " + x for x in dict.fromkeys(re.findall(r"\{\{.*?\}\}", t))]
-    for row in re.findall(r"(?m)^\| .*\|$", (re.findall(r"(?ms)^## What was tested without a frame$.*?(?=^## )", t) or [""])[0]):
-        cells = row.strip("| ").split(" | "); names = [re.sub(r"-\d+\.txt$", "-*.txt", n) if " to `" in cells[-1] else n for n in re.findall(r"`([^` ]+\.txt)`", cells[-1])]
-        logs = [f for f in here if any(fnmatch.fnmatch(f, n) for n in names)]; wrong += ["docs/REPORT.md names %s, and there is no such log" % n for n in names if not fnmatch.filter(here, n)]; said = ""
-        for f in logs:
-            with open(os.path.join(folder, f), encoding="utf-8", errors="replace") as h: said += whole(h.read().partition("\n" + LINE + "\n")[2].rpartition("\n" + END + "\n")[0]) + "\n"        # without head and end: a time of day proves nothing
+    table = lambda title: [r.strip("| ").split(" | ") for r in re.findall(r"(?m)^\| .*\|$", (re.findall(r"(?ms)^## %s.*?$.*?(?=^## )" % title, t) or [""])[0])]
+    def body(path):                                   # without head and end: a time of day proves nothing
+        with open(path, encoding="utf-8", errors="replace") as h: s = whole(h.read())
+        return s.partition("\n" + LINE + "\n")[2].rpartition("\n" + END + "\n")[0] + "\n" if s.startswith(BEGIN) else s
+    there = lambda n, said: re.search(r"(?<![\d.])%s(?!\d|\.\d)" % re.escape(n), said)
+    for cells in table("What was tested without a frame"):
+        names = [re.sub(r"-\d+\.txt$", "-*.txt", n) if " to `" in cells[-1] else n for n in re.findall(r"`([^` ]+\.txt)`", cells[-1])]
+        logs = [f for f in here if any(fnmatch.fnmatch(f, n) for n in names)]; wrong += ["docs/REPORT.md names %s, and there is no such log" % n for n in names if not fnmatch.filter(here, n)]
+        said = "".join(body(os.path.join(folder, f)) for f in logs)
         # `names`, **words** and versions are no numbers of a test
         for n in dict.fromkeys(re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.]*\d)", whole(re.sub(r"`[^`]*`|\b\d+\.\d+\.\d+\b", "", " | ".join(cells[2:-1]))))):
-            if len(n) > 1 and not re.search(r"(?<![\d.])%s(?!\d|\.\d)" % re.escape(n), said): wrong.append("docs/REPORT.md says %s, and none of the logs %s does: %s" % (n, ", ".join(names), cells[0][:60]))
+            if len(n) > 1 and not there(n, said): wrong.append("docs/REPORT.md says %s, and none of the logs %s does: %s" % (n, ", ".join(names), cells[0][:60]))
+    # The table of the battery: `story`, or a log by its name, in the last column; the times are in the two before it. A story begins with its name, alone on a line. No name at all: any story will do
+    parts, told, story = os.path.join(folder, "firmware-parts.txt"), {}, None
+    for line in body(parts).split("\n") if os.path.exists(parts) else []:
+        if re.fullmatch(r"[a-z][a-z0-9_]*", line): story = line; told.setdefault(story, "")
+        elif story and line.startswith("  "): told[story] += line + "\n"
+        else: story = None
+    for cells in table(r"Battery") if told else []:
+        if len(cells) != 6 or cells[5] == "Shown by": continue
+        names = re.findall(r"`([a-z][a-z0-9_]*)`(?! in `)", cells[5]); wrong += ["docs/REPORT.md names the story %s, and there is none: %s" % (n, cells[0][:60]) for n in names if n not in told]
+        said = "".join(told[n] for n in names if n in told) if names else "".join(told.values())
+        for f in re.findall(r"`([^` ]+\.txt)`", cells[3] + cells[5]):
+            f = next((g for g in (os.path.join(folder, f), os.path.join(ROOT, f), os.path.join(ROOT, "docs", f)) if os.path.exists(g)), f)
+            if os.path.exists(f): said += body(f)
+            else: wrong.append("docs/REPORT.md names %s, and there is no such log: %s" % (f, cells[0][:60]))
+        for n in dict.fromkeys(re.findall(r"(?<!under )(?<![\d.])\d+(?:\.\d+)?(?= s\b| to \d+(?:\.\d+)? s\b)", whole(cells[3] + " | " + cells[4]))):
+            if not there(n, said): wrong.append("docs/REPORT.md says %s s, and none of these does (%s): %s" % (n, cells[5][:80], cells[0][:60]))
     return wrong
 
 def look(folder):
