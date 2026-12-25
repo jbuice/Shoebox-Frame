@@ -66,7 +66,7 @@ spoilt deleted-stays show_core.c "1 48" "still on (its|the) screen" \
   'else if (g->draw != DRAW_IDLE || g->replace || !g->shown || g->shown == SHOWN_NOTICE || (st_is_photo(g->shown) && !here(w, g->shown)))' 'else if (!g->shown)'
 spoilt planned-by-computer main.c "1 48" "another picture, but in" \
   'else if (P.every == PLAN_OPEN ||' 'else if ((P.every == PLAN_OPEN && host_now()) ||'
-spoilt gives-up-for-good main.c "137 137" "draws only when it is asked to" \
+spoilt gives-up-for-good main.c "test_wake without_end" "a press, the reason is gone, and" \
   '(s_wanted || by_itself)' 'by_itself'
 spoilt panel-let-out epd.c "test_promises uncounted" "again and again" \
   'if (s_dip && !K.mute) note(PANEL_LATER);' 'if (0) {}'
