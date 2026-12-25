@@ -243,7 +243,8 @@ static void act(void)
             RULE(s >= 7 || s < 0 || was_dark(t, W->now, STUCK), "the frame is held for the loader, and it answers a change with %d", s);       // 8: safe mode. STUCK: its clock may jump
              pause_us(span(100000, 2 * SEC));
         }
-        if (O->helds < 40 && !was_dark(t, W->now, STUCK)) { O->held[O->helds].from = t; O->held[O->helds++].to = W->now < to ? W->now : to; }
+        uint64_t until = W->now < to ? W->now : to; for (int i = 0; i < W->cables; i++) if (W->cable[i].from <= t && W->cable[i].to > t && W->cable[i].to < until) until = W->cable[i].to;       // whoever leaves ends it, also in the pause just now
+        if (O->helds < 40 && !was_dark(t, W->now, STUCK)) { O->held[O->helds].from = t; O->held[O->helds++].to = until; }
         b[0] = 0; if (lets_go) ask(0x61, b, 1);
     } else if (pick(2)) { b[0] = 0; mark(t, "restart"); ask(0x60, b, 1); }
 }
