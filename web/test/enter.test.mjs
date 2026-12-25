@@ -10,7 +10,7 @@ import { Flasher, KINDS, OWN, SerialLink, approach, enter, frame, resets } from 
 const TALK = KINDS.slice(1), OTHER = '02:00:00:00:00:02'; test.after(() => Clock.restore());
 /** A frame at a port. way(how): enter() at it, with what() a page would say. asked: how often it was asked to hold still. all: every flasher that was made. link(): a connection that is open already. */
 function at(kind, how = {}) {
-  const clock = new Clock().install(), f = frame(clock, kind), port = new Wire(clock, f, how), x = { clock, f, port, all: [], held: 0, met: [], make: () => { const y = new Flasher(port, {}, () => {}); x.all.push(y); return y; }, way: more => enter(port, x.make, { expect: MAC, met: i => x.met.push(i.mac), ...more }),
+  const clock = new Clock({ counts: how.counts }).install(), f = frame(clock, kind), port = new Wire(clock, f, how), x = { clock, f, port, all: [], held: 0, met: [], make: () => { const y = new Flasher(port, {}, () => {}); x.all.push(y); return y; }, way: more => enter(port, x.make, { expect: MAC, met: i => x.met.push(i.mac), ...more }),
     async link() { const l = new SerialLink(port), c = await l.open(); await c.hello(5000); return l; }, async run(job) { const { value, error, stuck } = await clock.run(job); if (stuck) throw new Error('nothing goes on'); if (error) throw error; return value; } };
   if (f.app) { const { then } = f.app; f.app.then = q => { then(q); if (q.type === 0x61 && q.payload[0]) x.held++; }; } return x;
 }
@@ -61,6 +61,14 @@ test('something cannot be written, and the port stays open all the same: that is
       const y = await x.way({ still: kind === 'original' || undefined }), good = x.port.writable; x.port.writable = new WritableStream({ write() { x.port.writable = good; throw new DOMException('An unknown system error has occurred.', 'UnknownError'); } });
       const e = await fails(() => y._job(() => y.read(0x8000, 64)), 'cable', /another USB cable/); assert.deepEqual([e.waiting, e.leash], [true, 720], kind); assert.equal(await y.finish(), true, kind);
     }); assert.deepEqual([x.f.harm, x.f.loader], [[], false], kind);
+  }
+});
+test('the computer sleeps for a minute while the frame in its loader is looked at, and its timers go on, as in Windows: the watchdog is not fed in the middle of a question, and it goes on as if nothing had been', async () => {
+  for (const kind of KINDS) {
+    const goes = async x => { x.f.word = x.clock.t; x.port.late = () => 0; let y, e; await x.run(async () => { try { y = await x.way({ still: kind === 'original' || undefined }); } catch (z) { e = z; } }); return { y, e }; }, clean = at(kind); await goes(clean); const { log } = clean.port, from = log.findLastIndex(s => s.startsWith('signals')) + 1;
+    for (let n = from; n < log.length; n++) for (const when of ['before', 'heard', 'after']) {
+      const x = at(kind, { counts: true, hits: [{ at: n, when, what: 'sleep', ms: 61000 }] }), { y, e } = await goes(x), what = `${kind}, step ${n - from} of ${log.length - from}, ${when}`; assert.ok(y && !e, `${what}: ${e?.code} ${e?.message}`); assert.ok(y.dog && y.calm && Math.abs(x.f.dog.seconds - 720) < 1, what); await x.run(async () => { assert.equal(await y.finish(), true, what); }); assert.deepEqual([x.f.harm, x.f.loader], [[], false], what);
+    }
   }
 });
 test('how long somebody waits for a frame does not hang on the clock of the computer: it is set, back or forward, while the frame draws, says nothing, or starts again', async () => {

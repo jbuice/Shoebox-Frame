@@ -129,7 +129,7 @@ export class Flasher {
    *  was too short, and no line was touched; or one reset was made, and the loader did not say a word. */
   async open({ expect, running = null, still = false, link = null } = {}) {
     const word = still === true ? clock() : still || null;
-    try { await this._enter(expect, running, word, link); return { mac: this.mac }; } catch (e) { const s = this._told(e); await this.finish(); throw Object.assign(s, { waiting: this.waiting, leash: this.leash }); }
+    try { await this._ask(() => this._enter(expect, running, word, link)); return { mac: this.mac }; } catch (e) { const s = this._told(e); await this.finish(); throw Object.assign(s, { waiting: this.waiting, leash: this.leash }); }
   }
   async _enter(expect, running, word, link) {
     const t = this.transport = new EventTransport(this.port, false), l = this.loader = new ESPLoader({ transport: t, baudrate: 115200, romBaudrate: 115200, terminal: { clean() {}, writeLine: s => this.log(s), write: s => this.log(s) } });
@@ -229,7 +229,7 @@ export class Flasher {
     if (!this.there) return !this.leash && this.fed() < 1000; if (!this.away) return true;
     const since = clock(); return await this.loader._connectAttempt('no_reset', null) === 'success' && since() < 1000;
   }
-  /** Whatever asks the chip for something does it in here. So the timer never comes between a question and its answer. */
+  /** Whatever asks the chip for something does it in here, the way in as a whole. So the timer never comes between a question and its answer: not even when the computer wakes up in between, and the timer is long due. */
   async _ask(run) { this.asks++; try { await this.feeding; return await run(); } finally { this.asks--; } }
 
   /** One job. Whatever ends it says whether anything on the frame was changed, and whether the frame still waits in its loader: then finish() lets it start. */
