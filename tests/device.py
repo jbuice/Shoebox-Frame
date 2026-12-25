@@ -3,6 +3,7 @@
 """The short check on the real test frame, once for each version, as tests/frame_back.sh calls it. Only the frame named in tools/ttycheck.py is ever opened: its USB serial number is
 checked on the open port, and its address again in what it says. It is somebody's present, so this is all that it gets.
 
+  device.py update       the version of the photo page (needs Playwright), if the frame has another one (1 min)
   device.py page         three photos through the real page (needs Playwright), which are deleted again (1 min)
   device.py rotation     one change of the picture (1 min; if the frame has planned one for the next ten minutes, that one)
   device.py unplugged    one sleep and one waking up without the cable (4 min). It says what somebody has to do; NOT RUN, and exit code 2, if nobody comes in WAIT seconds, 300
@@ -38,10 +39,10 @@ def ready(p):
     check(i["mac"] == ttycheck.ALLOWED_MAC and i["store"] == "ok" and i["settings_ok"] and i["update"] == "confirmed", "the test frame, version %s, build %s; photo memory and settings in order" % (i["fw"], i["build"]))
     return i
 
-def page():
-    """photos and settings through the real page. Whatever it leaves behind when it fails is removed here"""
+def through_page(job):
+    """something through the real page, which gives the frame the clock and the time zone of this computer. Whatever it leaves behind, also when it fails, is removed here"""
     p = pp_session.connect(); i = ready(p); was = theirs(p); zone = i["zone"]; p.close()
-    r = subprocess.run(["node", os.path.join(ROOT, "web/test/browser/device.mjs"), "photos"])
+    r = subprocess.run(["node", os.path.join(ROOT, "web/test/browser/device.mjs"), job])
     p = pp_session.connect()
     try:
         p.wait_idle(120); old = [x["id"] for x in was[0]]
@@ -50,10 +51,12 @@ def page():
         if old and [x["id"] for x in p.list()] != old: p.reorder(old)
         if {k: p.info()[k] for k in SETTINGS} != was[2]: p.settings(**was[2])
         p.set_time(zone=zone)
-        if i["shown"] in old: p.show(i["shown"])
+        if i["shown"] in old and p.info()["shown"] != i["shown"]: p.show(i["shown"])
         p.wait_idle(120); check(theirs(p) == was, "as before: %d photos, their order and every byte, the settings and the time zone" % len(old))
     finally: p.close()
-    check(r.returncode == 0, "photos through the page")
+    check(r.returncode == 0, "through the page: " + job)
+def update(): through_page("update")
+def page(): through_page("photos")
 
 def two(p):
     """a change of the picture needs two photos: those that had to be sent for it"""
@@ -104,7 +107,7 @@ def unplugged():
         finally: p.close()
 
 if __name__ == "__main__":
-    parts = {f.__name__: f for f in (page, rotation, unplugged)}
+    parts = {f.__name__: f for f in (update, page, rotation, unplugged)}
     if len(sys.argv) != 2 or sys.argv[1] not in parts: sys.exit(__doc__)
     try: parts[sys.argv[1]]()
     except NotRun as e: print("NOT RUN:", e); sys.exit(2)

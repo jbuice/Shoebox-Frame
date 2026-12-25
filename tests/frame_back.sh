@@ -21,7 +21,7 @@ give-back) step $PY tests/owner.py restore "$OWNER"; exit ;;
 esac
 step $PY tests/owner.py save "$OWNER"
 new=$(sed -n 's/.*"build": "\(.*\)".*/\1/p' fw/prebuilt/manifest.json)
-if $PY tools/picpak.py info | grep -q "\"build\": *\"$new\""; then echo "This version is on the frame already"; else step node web/test/browser/device.mjs update; fi
+if $PY tools/picpak.py info | grep -q "\"build\": *\"$new\""; then echo "This version is on the frame already"; else step $PY tests/device.py update; fi
 step $PY tests/owner.py save "$OWNER"                # the folder is there now, so this compares the frame with it
 step $PY tests/device.py page
 step $PY tests/device.py rotation
