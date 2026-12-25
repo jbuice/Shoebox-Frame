@@ -234,6 +234,9 @@ static void lives(void)
     printf("%u lives from %u on, %d pages: %ld starts, %ld power cuts, %ld savings: %ld done, %ld refused (%ld of them without any trouble); %ld erases, at most %ld of a place in one waking period; nobody knew the settings: %ld times with one place in "
            "trouble, %ld times when another one was just being renewed, %ld times when the trouble had moved; a place that only could not be read: %ld times, written to %ld times; in the end %ld lost for good, %ld where nothing can be saved\n",
            many, from, THREE_PAGES, T.starts, T.cuts, T.saves, T.saved, T.refused, T.calm, T.erases, T.worst, T.unknown, T.excused, T.more, T.kept, T.touched, T.lost, T.stuck);
+    // Several power cuts in a row use up pages, and then there may be no way out with one more place in trouble (docs/DESIGN.md, section 10). That has to stay rare; places with fewer pages have it more often
+    const long rare = many / (THREE_PAGES > 11 ? 1000 : 50) + 2;
+    if (T.calm || T.touched || T.stuck || T.unknown > rare || T.lost > rare) { puts("FAILED: that must not be, or not so often"); exit(1); }
 }
 
 int main(int argc, char **argv)

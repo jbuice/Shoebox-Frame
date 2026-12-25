@@ -159,7 +159,8 @@ static bool saved(bool ok)
 static bool save(const record_t *r, bool owner)            // owner: somebody has asked for it, and gets the best that is possible
 {
     if (!s_loaded || !s_allowed || !settings_usable(&r->settings)) { adopt(); return false; }
-    return saved(three_save(&s_three, (const uint8_t *)r, false)) || (owner && s_loaded && saved(three_save(&s_three, (const uint8_t *)r, true)));
+    for (three_how_t how = THREE_USUAL; s_loaded && how <= (owner ? THREE_LAST_WAY : THREE_USUAL); how++) if (saved(three_save(&s_three, (const uint8_t *)r, how))) return true;
+    return false;
 }
 
 bool settings_save(void)
@@ -205,7 +206,7 @@ bool settings_reset(void)
     const bool open = !s_loaded && s_three.known == THREE_OPEN && sensible();          // right, only not settled: then all places get one more try before they are given up
     if (open) memcpy(&r, s_three.now.content, sizeof r);
     r.settings = (settings_t)USUAL;
-    if (open && saved(three_save(&s_three, (const uint8_t *)&r, true))) return true;
+    if (open && saved(three_save(&s_three, (const uint8_t *)&r, THREE_INSIST))) return true;
     if (s_loaded) return save(&r, true);
     const note_t *n = note_get();
     r.photos = PHOTOS_IN_USE;                           // nobody knows any more, so there may have been a list

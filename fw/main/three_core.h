@@ -48,7 +48,8 @@ typedef struct {                      // what a place says, as far as two readin
     bool old, alien;                  // it begins with a record of version 1.4. Its word has another mark than the one that counts
     bool text;                        // the text in its last page is there, by which it shows that it can be read
     uint8_t free, bad, at, laters;    // blank pages behind the last one that counts; damaged ones
-    uint16_t blank, faint;            // a bit for each of the blank ones behind it. And for each that is as good as blank, but has some zeros somewhere: nothing can be written there
+    uint16_t blank, faint;            // a bit for each of the blank ones behind it. And for each that is as good as blank, but has some zeros somewhere, or has read as something else once: nothing can be
+                                      // written there
     uint32_t top, proof, first;       // the highest generation; the highest one that is sealed, also in a place that was about to be erased; and that of page 0: since when it has been begun anew
     uint32_t given, since[3];         // the same, by its own words; and what its entries say of all three: given up since
     uint32_t from, proven;            // stand for the mark, of the word and of `proof`
@@ -68,20 +69,24 @@ typedef struct {
     three_flash_t f;
     three_kept_t *kept;
     const three_old_t *old;           // what the note says about the format of 1.2 and 1.3, NULL = there was none, or there is no note
-    bool trial;                       // the running version is on trial: then only the note has the settings of such a version, as long as the witness, a sector with its own values, is what it says
+    bool trial;                       // the running version is on trial: then nothing is changed but by three_prove. And only the note has the settings of such a version, as long as the witness, a sector
+    bool by_note;                     // with its own values, is what it says: by_note
     enum { THREE_NOBODY, THREE_OPEN, THREE_SETTLED } known;      // nobody knows it; it is right, but has to be settled before it may be told; it may be told
     three_entry_t now;                // the entry in force, all zeros if nobody knows it
     three_view_t v[3];
     uint32_t tried;                   // the highest generation that was used since the start
     bool dull[3], told[3];            // during one work: this place did not take an entry, or let itself be erased, and is not asked again. And this work has just announced that it is given up
+    bool no_other_way;                // see THREE_LAST_WAY
     uint8_t asked;                    // a bit for each place: since the start its text was missing, and has been written
 } three_t;
 
 // All of these read everything again at the end: whatever has happened, `now` and `known` are what a restart would find
 bool three_read(three_t *t);          // changes nothing. true: the record may be told
 bool three_put_right(three_t *t, bool start);                // settles what is in force, and renews what has to be renewed. start: the first time since the frame has started. true: it may be told
-bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool insist);   // true: it is settled. false: `now` may be the old record, the new one, or none. insist: the owner has asked for it, and
-                                                                              // it could not be done: places that rest get their next try at once
+// true: it is settled. false: `now` may be the old record, the new one, or none. If somebody has asked for it and it could not be done, INSIST: places that rest get their next try at once. And then LAST_WAY:
+// one place shows what is in force and takes nothing any more, another one is out of order, and the third one has to be enough while that one is renewed
+typedef enum { THREE_USUAL, THREE_INSIST, THREE_LAST_WAY } three_how_t;
+bool three_save(three_t *t, const uint8_t content[THREE_LEN], three_how_t how);
 bool three_prove(three_t *t);         // the storage takes something and gives it back: one place, twice. What stands there then is the entry in force, byte for byte
 bool three_start_over(three_t *t, const uint8_t content[THREE_LEN]);          // the owner gives up what nobody knows. With a mark that no place has, as far as they can be read: the second number
                                                                               // is counted up until that is so

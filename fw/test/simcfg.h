@@ -40,7 +40,7 @@ static uint32_t dice(uint32_t n) { dice_ ^= dice_ << 13; dice_ ^= dice_ >> 17; d
 static struct { int place, yes, shows; long turn; } dead;          // one sector that is broken for good, counted from 1: it takes nothing any more, and says no, or yes. It shows what it holds; or 1: it does
                                                    // not answer; 2: it looks blank; 3: now this, now that; 4: what it holds before the access `turn`, then blank; 5: the other way round
 static bool is_dead(int s) { return dead.place && s == dead.place - 1; }
-static struct { uint8_t what, where; uint16_t at; } did[2048];     // what each access was
+static struct { uint8_t what, where; uint16_t at; } did[8192];     // what each access was
 static struct { int what, s; uint32_t at, n; } last;               // and the last one
 #define WAYS 8
 #define CUTS 5
@@ -262,7 +262,7 @@ extern char __start_fw_ram[], __stop_fw_ram[], __start_rtc_data[], __stop_rtc_da
 typedef enum { WAKES, RESTARTS, POWER_ON } start_t;          // from deep sleep: the memory for it survives; everything else: only RTC_NOINIT_ATTR; after a power cut: nothing
 __attribute__((no_sanitize("address"))) static void forget(start_t how)
 {
-    static char first[65536];                      // (the sanitizers keep something there, too)
+    static char first[1 << 19];                    // (2.6 KB are the firmware's; the sanitizers keep a lot there, too)
     static bool known;
     const size_t n = (size_t)(__stop_fw_ram - __start_fw_ram);
     assert(n <= sizeof first);
