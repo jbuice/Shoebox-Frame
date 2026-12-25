@@ -13,6 +13,7 @@ static bool shows(const judge_t *j, int p) { return j->v[p].word && same(&j->v[p
 #define LATER_COUNTS(l) ((l).c != w.c)
 #endif
 static uint32_t least, tried;                           // in memory that outlives sleep and crashes: the generation that was settled last, and the highest one that has been tried. 0 = the frame has just got its power
+static uint16_t least_c;                                // ... and the content of the one that was settled last
 // What the pages alone say about w, the word of one place: 0 nobody knows whether it is in force, 1 it is, but not settled, 2 it is settled
 static int state_of(const judge_t *j, const ent_t *W, const bool *live, const uint32_t *since)
 {
@@ -77,8 +78,15 @@ static void weigh(judge_t *j)
 #ifdef WITHOUT_ALL_THREE
     clean += clean == 2;
 #endif
+#ifdef WITHOUT_TOLD_CONTENT
+    const bool as_told = false;
+#else
+    const bool as_told = j->w.c == least_c;                                      // it says what was told last, only with an older number: that is as true
+#endif
 #ifndef WITHOUT_LEAST
-    if (clean < 3 && j->w.gen < least) j->known = 0;                             // something older than what has been told already: the later one is only not to be seen just now. All three together: somebody has put back an older copy
+    if (clean < 3 && j->w.gen < least && !as_told) j->known = 0;                 // something older than what has been told already: the later one is only not to be seen just now. All three together: somebody has put back an older copy
+#else
+    (void)as_told;
 #endif
 }
 static judge_t judge(void)
@@ -86,7 +94,10 @@ static judge_t judge(void)
     judge_t j = { 0 };
     for (int p = 0; p < 3; p++) j.v[p] = look(p);
     weigh(&j);
-    if (j.known == 2) least = j.w.gen;
+#ifndef WITHOUT_NOT_LOWERED
+    if (j.known == 2 && j.w.gen < least && j.w.c == least_c) return j;           // the number stays: what was tried and refused in between must not pass for remembered
+#endif
+    if (j.known == 2) { least = j.w.gen; least_c = j.w.c; }
     return j;
 }
 // Would the answer be another one if this place showed nothing? What only the memory knows is no answer then: a failure of the supply clears that, and it can come in the middle of the erase
@@ -210,7 +221,11 @@ static bool may_alone(const judge_t *j, int U, bool unneeded)
 #ifndef WITHOUT_MAY_ALONE
     const int O = j->w.sole - 1;
     if (O == U) return true;                             // it counts alone already: that changes nothing
+#ifndef WITHOUT_PROVEN
+    if (remembered(j) && (shows(j, U) || reads(U))) return true;
+#else
     if (remembered(j)) return true;
+#endif
     if (barred(j)) return false;
     if (j->known == 2) return true;
     // The only one that counts is full. Whatever came later would have been sealed there first, and it was not

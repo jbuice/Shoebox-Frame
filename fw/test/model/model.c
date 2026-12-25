@@ -55,6 +55,7 @@ static void power(void) { if (cut >= 0 && cut-- == 0) longjmp(off, 1); }
 // free: the blank pages behind the last one that is not; next: the first of them. word: there is a good sealed entry, w is the last one. clean: nothing follows it. good: there is a good entry, sealed or not. lost: something sealed after the word cannot be read, or there is a gap behind it. gap: there is one anywhere. ends: the last thing here is a good entry, end.
 // top: the highest generation; proof: the highest one that is sealed, also in a place that was about to be erased. first: the one of page 0. given: since when it has been begun anew, by its own words. since: what its good entries say about each place. later: good entries behind the word, never sealed
 typedef struct { bool silent, word, good, clean, lost, spoilt, gap, ends; int free, next, bad, at, nlater; ent_t w, end, later[PG]; uint32_t top, proof, given, first, since[3]; } view_t;
+static int lucky;                                          // cells between 0 and 1: 0 by chance, 1 and 2 as good as they can be, with each half of a seal taken for a whole one, or for none
 static view_t look(int p)
 {
     if (tick) tick();
@@ -75,6 +76,10 @@ static view_t look(int p)
             if (r < 2 && g.kind == BLANK) g.kind = SPECK;
             if (r == 2) { g.kind = BAD; g.seal = (uint8_t)rnd(3); }
             if (r == 3) g.kind = BLANK;
+        }
+        if (lucky) {                                       // see pages_alone
+            if (g.seal == WEAK_SEAL) g.seal = lucky == 1 ? SEALED : UNSEALED;
+            if (g.kind >= WEAK) g.kind = (uint8_t[]){ [WEAK] = GOOD, [WEAK_BLANK] = BLANK, [ZEROS] = ZEROS, [SPECK] = SPECK, [WEAK_SPECK] = SPECK, [WEAK_ZEROS] = ZEROS }[g.kind];
         }
         if (g.kind == WEAK) g.kind = rnd(2) ? GOOD : BAD;
         if (g.kind == WEAK_BLANK) { g.kind = rnd(4) ? BLANK : BAD; g.seal = UNSEALED; }
@@ -122,7 +127,7 @@ static bool looks_blank(int p, int at)
     if (rd == ODD && at == T[p].from) { const uint32_t r = rnd2(4); if (r > 1) return r == 2; }
     return g->kind == BLANK || (g->kind == WEAK_BLANK && rnd2(4)) || (g->kind == WEAK_SPECK && rnd2(2));
 }
-static bool prepare(int p, int at, const ent_t *e)
+static bool write_entry(int p, int at, const ent_t *e)
 {
     if (tick) tick();
     page_t *g = &F[p][at];
@@ -133,11 +138,19 @@ static bool prepare(int p, int at, const ent_t *e)
     power();
     if (T[p].on && T[p].wr == FAILS) return false;
     if (T[p].on && T[p].wr == LIES) { *g = (page_t){ BAD, rnd(4) ? UNSEALED : WEAK_SEAL, *e }; return false; }
-    if (g->kind != BLANK) { *g = (page_t){ BAD, UNSEALED, *e }; return false; }
+    if (g->kind != BLANK) { *g = (page_t){ BAD, g->kind == GOOD || g->kind == BAD || g->kind == WEAK ? g->seal : UNSEALED, *e }; return false; }      // a seal that is there stays there
     *g = (page_t){ GOOD, UNSEALED, *e };
     if (T[p].on && T[p].wr == QUIET) return false;
     if (tick) tick();
     return !(T[p].on && T[p].rd);
+}
+static bool pages_alone(int luck); static void written_over(int p);
+static bool prepare(int p, int at, const ent_t *e)         // ... and is something lost if the page only looks blank?
+{
+    const bool blank = F[p][at].kind == BLANK || F[p][at].kind == WEAK_BLANK || F[p][at].kind == SPECK || F[p][at].kind == WEAK_SPECK, knew = !blank && pages_alone(0);
+    const bool ok = write_entry(p, at, e);
+    if (knew && !pages_alone(0)) written_over(p);
+    return ok;
 }
 static bool again(int p, int at, const ent_t *e)
 {
@@ -219,44 +232,56 @@ static bool erase(int p)
 
 #include "rules.h"
 
-// ---- if the supply fails in the middle of an erase ----
-// Then the frame remembers nothing, and all trouble may end just then. If the pages alone knew the settings before that erase, they have to know them then as well: what was told last, or something that was asked for later. With two
-// places in trouble that cannot always be so (a page that is read well this time, and not the next time), but nearly
+// ---- if the supply fails in the middle of an erase, or after an entry has gone over something ----
+// Then the frame remembers nothing, and all trouble may end just then. If the pages alone knew the settings before that, they have to know them then as well: what was told last, or something that was asked for later. With two places
+// in trouble that cannot always be so (a page that is read well this time, and not the next time), but nearly
 static bool allowed[16384];             // what the frame may answer: what was told last, and what has been tried since
 static uint16_t said, trying_now; static bool by_said;     // the same for the cases with one dead place, which count in another way
-static long erased, risky, risky_one, roomy;               // erases; those in which that is not so; those of them with only one place in trouble; those that make room (see rules.h, `settle`) are counted apart
+static long erased, risky, risky_one, roomy, spoilt, by_chance;       // erases; those in which that is not so; those of them with only one place in trouble; those that make room (see rules.h, `settle`) are counted apart. spoilt: entries that went over something. by_chance: only because cells between 0 and 1 read one
+// way before it and another way after it: that is one more trouble
 static bool one_in_trouble(void); static void show(const char *what);
-static bool pages_alone(void)                              // do they know the settings?
+static uint64_t at_seed; static bool say_lost;             // SAY_LOST=1: every life that ends without settings is named, and every erase like that
+static bool pages_alone(int luck)                          // do they know the settings?
 {
     trouble_t t[3]; bool ps[3][PG];
     const uint64_t r1 = rs, r2 = rs2; const uint32_t l = least, tr = tried; void (*const tk)(void) = tick;
-    memcpy(t, T, sizeof t); memcpy(ps, passed, sizeof ps); memset(T, 0, sizeof T); least = tried = 0; tick = NULL;
+    memcpy(t, T, sizeof t); memcpy(ps, passed, sizeof ps); memset(T, 0, sizeof T); least = tried = 0; tick = NULL; lucky = luck;
     judge_t j = { 0 };
     for (int p = 0; p < 3; p++) j.v[p] = look(p);
     weigh(&j);
-    memcpy(T, t, sizeof T); memcpy(passed, ps, sizeof ps); least = l; tried = tr; tick = tk; rs = r1; rs2 = r2;
+    memcpy(T, t, sizeof T); memcpy(passed, ps, sizeof ps); least = l; tried = tr; tick = tk; rs = r1; rs2 = r2; lucky = 0;
     return j.known && (by_said ? j.w.c == said || j.w.c == trying_now : j.w.c >= sizeof allowed || allowed[j.w.c]);          // (test_model.c has contents of its own, above these)
+}
+static void could_lose(const char *what, int p, bool chance)
+{
+    const bool one = one_in_trouble() && !chance;
+    by_chance += chance;
+    risky_one += one;
+    if (one || say_lost) printf("%s that could lose the settings%s: %llu, place %d\n", what, one ? ", with one place in trouble" : "", (unsigned long long)at_seed, p);
 }
 static void in_the_middle(int p)
 {
     erased++;
-    if (!pages_alone()) return;
-    page_t was[PG]; const int l = last[p]; bool ok = true;
+    if (!pages_alone(0)) return;
+    page_t was[PG]; const int l = last[p]; bool ok = true, luck = true;
     memcpy(was, F[p], sizeof was); last[p] = CLEAR;
     for (int way = 0; way < 3; way++) {                    // only zeros; blank; something is left that nobody can read, and that has a seal
         for (int i = 0; i < PG; i++) F[p][i] = (page_t){ .kind = way ? BLANK : ZEROS };
         if (way == 2) F[p][0] = (page_t){ .kind = BAD, .seal = SEALED };
-        ok &= pages_alone();
+        if (!pages_alone(0)) { ok = false; luck &= pages_alone(1) || pages_alone(2); }
     }
     memcpy(F[p], was, sizeof was); last[p] = l;
     if (ok) return;
     if (making_room) { roomy++; return; }
     risky++;
-    if (one_in_trouble() && !risky_one++) { printf("AN ERASE THAT COULD LOSE THE SETTINGS: place %d\n", p); show("just before it"); }
+    could_lose("an erase", p, luck);
+    show("just before it");
 }
-// With one place in trouble there must be none like that. With two of them hardly any
-static bool careless(void) { return risky_one || risky * 10000 > erased; }
-static const char *said_of_erases(void) { static char s[160]; snprintf(s, sizeof s, "of %ld erases %ld could have lost the settings, if the supply had failed right then, and %ld more that make room", erased, risky, roomy); return s; }
+static void written_over(int p) { spoilt++; could_lose("an entry that went over something", p, pages_alone(1) || pages_alone(2)); show("just after it"); }
+// With one place in trouble there must be none like that. (With places of half the size one in a million: a page that is blank reads as something else for a while, an entry goes behind it, and later it is blank again: a gap, as if
+// something had been lost.) With two places in trouble hardly any
+static bool careless(void) { return risky_one > (PG == 15 ? 0 : 1 + erased / 1000000) || (risky + spoilt) * 10000 > erased; }
+static const char *said_of_erases(void) { static char s[400]; snprintf(s, sizeof s, "of %ld erases %ld could have lost the settings, if the supply had failed right then, and %ld more that make room; and %ld times an entry that went over something (%ld of all these with one place in trouble, %ld only by cells that are between 0 and 1)", erased, risky, roomy, spoilt, risky_one, by_chance); return s; }
 
 // What happens when a person changes a setting: it is saved, and if that did not work it is tried twice more, see `save`
 static judge_t ask(uint16_t c)
@@ -354,8 +379,7 @@ static void trouble(void)
     if (!for_good && !rnd(lasting)) { T[trouble_at].on = false; trouble_at = too; too = -1; }
     else if (!rnd(for_good || twin ? 200 : 10)) { new_trouble(trouble_at); if (twin && rnd(2)) quiet(trouble_at); }
 }
-static long wrong, unknown, refused, saved, lives, stuck, crippled, lost, lost_one, lost_told;      // lost_one: ... though never more than one place was in trouble, and all three had the settings at the beginning. lost_told: ... though the frame has told something since it got its power
-static bool say_lost;
+static long wrong, older_told, unknown, refused, saved, lives, stuck, crippled, lost, lost_one, lost_told;      // lost_one: ... though never more than one place was in trouble, and all three had the settings at the beginning. lost_told: ... though the frame has told something since it got its power
 static bool one_in_trouble(void) { return by_said || (!several && !excused && !soft); }       // (a cell that no writing makes firm is one more trouble)
 static int patience(void) { return 24 + (last[0] || last[1] || last[2] ? STARTS_LONG : 0); }          // so many starts, when all is well again
 // All is well again, and something could be saved. Then every place comes back by itself. (After the longest pause: here it is over at once)
@@ -371,6 +395,7 @@ static void only(uint16_t c) { memset(allowed, 0, sizeof allowed); allowed[c] = 
 static bool as_allowed(const judge_t *j, uint64_t seed)
 {
     if (allowed[j->w.c]) return true;
+    if (powerless && (several || excused)) { if (older_told++ < 3) printf("older settings: seed %llu told %u: two places in trouble, and a failure of the supply (docs/DESIGN.md, section 10)\n", (unsigned long long)seed, j->w.c); return false; }
     if (wrong++ < 5) printf("WRONG: seed %llu told %u%s\n", (unsigned long long)seed, j->w.c, powerless ? ", after a failure of the supply (docs/DESIGN.md, section 10)" : "");
     return false;
 }
@@ -417,7 +442,7 @@ static void updated(void)
 static void life(uint64_t seed)
 {
     static uint16_t next; static volatile uint16_t trying; static volatile int step; static int steps;
-    begin(); sow(seed);
+    begin(); sow(seed); at_seed = seed;
     if (odd && seed & 4) updated();
     trouble_at = suspect = too = -1; excused = false; several = twin || seed % 4 == 3; for_good = seed % 4 == 2;
     rare = (uint32_t[]){ 15, 60, 200, 1000 }[rnd(4)]; lasting = (uint32_t[]){ 10, 40, 200, 2000 }[rnd(4)]; specks = speckled ? (uint32_t[]){ 100, 400, 2000 }[seed / 4 % 3] : 0;
@@ -454,7 +479,7 @@ static void life(uint64_t seed)
 }
 
 // ---- one place dead for good ----
-typedef struct { page_t F[3][PG]; int last[3]; int seen[3], tired[3], rest[3], pause_[3]; uint32_t least, tried; } kept_t;
+typedef struct { page_t F[3][PG]; int last[3]; int seen[3], tired[3], rest[3], pause_[3]; uint32_t least, tried; uint16_t least_c; } kept_t;
 static bool told_right(const judge_t *j) { if (j->known != 2) return true; if (j->w.c != said && j->w.c != trying_now) return false; said = j->w.c; trying_now = 0; return true; }
 static bool two_savings(int n)         // a start and n savings. false: cut off
 {
@@ -478,9 +503,9 @@ static int dead(int B, int D, int cuts, int step)
     static long cases, refuses, nobody, for_ever, most, healthy; static volatile long a, b; static volatile bool over;
     begin(); sow(1); said = 1; trying_now = 0; tick = NULL; by_said = true;
     two_savings(B);
-    memcpy(k0.F, F, sizeof F); memcpy(k0.last, last, sizeof last); memcpy(k0.seen, seen_bad, sizeof seen_bad); memcpy(k0.tired, tired, sizeof tired); memcpy(k0.rest, rest, sizeof rest); memcpy(k0.pause_, pause_, sizeof pause_); k0.least = least; k0.tried = tried; said0 = said;
+    memcpy(k0.F, F, sizeof F); memcpy(k0.last, last, sizeof last); memcpy(k0.seen, seen_bad, sizeof seen_bad); memcpy(k0.tired, tired, sizeof tired); memcpy(k0.rest, rest, sizeof rest); memcpy(k0.pause_, pause_, sizeof pause_); k0.least = least; k0.tried = tried; k0.least_c = least_c; said0 = said;
     for (int t = 1; t < 36; t++) for (over = false, a = 0; !over; a += step) for (b = 0; ; b += step) {
-        memcpy(F, k0.F, sizeof F); memcpy(last, k0.last, sizeof last); memcpy(seen_bad, k0.seen, sizeof seen_bad); memcpy(tired, k0.tired, sizeof tired); memcpy(rest, k0.rest, sizeof rest); memcpy(pause_, k0.pause_, sizeof pause_); least = k0.least; tried = k0.tried; memset(erases, 0, sizeof erases); memset(T, 0, sizeof T);
+        memcpy(F, k0.F, sizeof F); memcpy(last, k0.last, sizeof last); memcpy(seen_bad, k0.seen, sizeof seen_bad); memcpy(tired, k0.tired, sizeof tired); memcpy(rest, k0.rest, sizeof rest); memcpy(pause_, k0.pause_, sizeof pause_); least = k0.least; tried = k0.tried; least_c = k0.least_c; memset(erases, 0, sizeof erases); memset(T, 0, sizeof T);
         said = said0; trying_now = 0; torn = -1;
         T[D] = (trouble_t){ true, (uint8_t)(t / 9), (uint8_t)(t / 3 % 3), (uint8_t)(t % 3), 0 };
         sow((uint64_t)a * 1000003 + (uint64_t)b * 7919 + (uint64_t)t * 104729 + (uint64_t)(D * 31 + B));
@@ -547,7 +572,7 @@ static int pair(uint64_t from, uint64_t to)
 {
     long n = 0, gone = 0, never = 0, out_of_order = 0;
     for (uint64_t s = from; s < to; s++, n++) {
-        begin(); sow(s); tick = NULL; said = 1; trying_now = 0; torn = -1; by_said = several = true;
+        begin(); sow(s); at_seed = s; tick = NULL; said = 1; trying_now = 0; torn = -1; by_said = several = true;
         const int B = (int)rnd(2 * PG), first = (int)rnd(3), second = (first + 1 + (int)rnd(2)) % 3, starts = (int[]){ 1, 2, 5, 20, 60 }[rnd(5)];
         two_savings(B);
         only(said); by_said = false;
@@ -580,7 +605,7 @@ static int pair(uint64_t from, uint64_t to)
 }
 int main(int argc, char **argv)
 {
-    say_lost = getenv("SAY_LOST");                         // every life that ends without settings is named
+    say_lost = getenv("SAY_LOST");
     if (argc > 1 && !strcmp(argv[1], "soft")) { soft = true; argv++; argc--; }
     if (argc >= 4 && !strcmp(argv[1], "pair")) { show_it = argc > 4; return pair(strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0)); }
     if (argc == 3 && !strcmp(argv[1], "blind")) return blind(atoi(argv[2]));
@@ -589,10 +614,10 @@ int main(int argc, char **argv)
     if (argc < 4 || (!older && !speckled && !odd && !twin && strcmp(argv[1], "lives"))) return 2;
     show_it = argc > 4;
     for (uint64_t s = strtoull(argv[2], NULL, 0); s < strtoull(argv[3], NULL, 0); s++, lives++) life(s);
-    printf("%ld lives, %ld savings: wrong %ld; refused without any trouble %ld; nobody knows though only one place was in trouble %ld; in the end, with all well again: nobody knows %ld (%ld of them though only one place was in trouble, %ld though the frame had told something since it got its power), known but nothing can be saved %ld, a place stays out of order %ld (and %ld more with nothing but zeros); failed erases in a row at most %ld, for nothing %ld; %s\n",
-           lives, saved, wrong, refused, unknown, lost, lost_one, lost_told, stuck, crippled, alone_for_good, most_in_row, most_idle, said_of_erases());
+    printf("%ld lives, %ld savings: wrong %ld; older settings after a failure of the supply, with two places in trouble %ld; refused without any trouble %ld; nobody knows though only one place was in trouble %ld; in the end, with all well again: nobody knows %ld (%ld of them though only one place was in trouble, %ld though the frame had told something since it got its power), known but nothing can be saved %ld, a place stays out of order %ld (and %ld more with nothing but zeros); failed erases in a row at most %ld, for nothing %ld; %s\n",
+           lives, saved, wrong, older_told, refused, unknown, lost, lost_one, lost_told, stuck, crippled, alone_for_good, most_in_row, most_idle, said_of_erases());
 #ifndef WITHOUT_LAST
     if (lost_told) return 1;                               // whatever has happened, and in however many places: the frame knows what it has told last, and finds that again
 #endif
-    return careless() || wrong || (speckled && lost > lives / (PG == 15 ? 100 : 50)) || (odd && lost > lives / (PG == 15 ? 80 : 50)) || lost_one > lives / 2000 || stuck || crippled || most_in_row > (twin ? 3 * TRIES : 2 * TRIES + 1) || most_idle > (twin ? 3 * TRIES : 2 * TRIES + 1) || refused > (PG == 15 ? 0 : lives / 2000);       // (with places so small the tries can be used up by erasing alone, but hardly ever)
+    return careless() || wrong || older_told * 10000 > lives || (speckled && lost > lives / (PG == 15 ? 100 : 50)) || (odd && lost > lives / (PG == 15 ? 80 : 50)) || lost_one > lives / 2000 || stuck || crippled || most_in_row > (twin ? 3 * TRIES : 2 * TRIES + 1) || most_idle > (twin ? 3 * TRIES : 2 * TRIES + 1) || refused > (PG == 15 ? 0 : lives / 2000);       // (with places so small the tries can be used up by erasing alone, but hardly ever)
 }
