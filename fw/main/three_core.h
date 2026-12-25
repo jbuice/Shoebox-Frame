@@ -40,16 +40,14 @@ typedef struct {
 
 typedef struct {                      // what a place says, as far as two readings of different kind agree
     bool silent;                      // the flash says that it cannot be read
-    bool word, clean;                 // there is a good sealed entry, w is the last one of them. clean: nothing is behind it or missing before it, and its seal is complete
+    bool word, clean;                 // there is a good sealed entry, w is the last one of them. clean: nothing is behind it, and its seal is complete
     bool good;                        // there is a good entry, sealed or not
-    bool lost, gap;                   // something sealed behind the word cannot be read, or a page is missing (gap): it may have known something newer
+    bool lost, gap;                   // something sealed behind the word cannot be read, or is missing: it may have known something newer. gap: a page is missing anywhere
     bool spoilt;                      // it was about to be erased: nothing in it counts
     bool ends;                        // the very last thing in it is a good entry, `end`, in page `at`, sealed or not
     bool old, alien;                  // it begins with a record of version 1.4. Its word has another mark than the one that counts
-    bool text;                        // the text in its last page is there, by which it shows that it can be read
     uint8_t free, bad, at, laters;    // blank pages behind the last one that counts; damaged ones
-    uint16_t blank, faint;            // a bit for each of the blank ones behind it. And for each that is as good as blank, but has some zeros somewhere, or has read as something else once: nothing can be
-                                      // written there
+    uint16_t blank, passed;           // a bit for each of the blank ones behind it. And for each page that has not shown a good entry in any reading
     uint32_t top, proof, first;       // the highest generation; the highest one that is sealed, also in a place that was about to be erased; and that of page 0: since when it has been begun anew
     uint32_t given, since[3];         // the same, by its own words; and what its entries say of all three: given up since
     uint32_t from, proven;            // stand for the mark, of the word and of `proof`
@@ -77,7 +75,8 @@ typedef struct {
     uint32_t tried;                   // the highest generation that was used since the start
     bool dull[3], told[3];            // during one work: this place did not take an entry, or let itself be erased, and is not asked again. And this work has just announced that it is given up
     bool no_other_way;                // see THREE_LAST_WAY
-    uint8_t asked;                    // a bit for each place: since the start its text was missing, and has been written
+    bool text[3];                     // the text in its last page is there, by which a place shows that it can be read
+    uint8_t asked;                    // a bit for each place: since the start its text was missing, and has been written. From bit 4 on: and so have zeros, see gives_way
 } three_t;
 
 // All of these read everything again at the end: whatever has happened, `now` and `known` are what a restart would find
