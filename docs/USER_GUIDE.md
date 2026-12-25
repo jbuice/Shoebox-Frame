@@ -120,7 +120,7 @@ If something goes wrong with the frame, it does not try for ever, because that w
 most. After a problem that comes again and again it tries a normal start by itself after a quarter of an hour, then after an hour, after six hours, and then once a day (from version 1.5 on). A press of its button does the same at once. If its screen does not answer three times in a row, it draws only when you press the button.
 
 ## When something does not work
-Most often this helps: unplug the frame, wait a minute, plug it in again, press its button once, and click "Connect frame". The photos on the frame do
+Try this first: unplug the frame, wait a minute, plug it in again, press its button once, and click "Connect frame". The photos on the frame do
 not get lost by that.
 
 **"The frame has not confirmed …"** means: nobody knows whether what you wanted has happened. The page has asked the frame again and shows how it is now; with settings it says whether yours are in force. Look there, and do it once more

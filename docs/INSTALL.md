@@ -109,15 +109,15 @@ computer switched on, with its lid open. It never takes longer than a few minute
 
 ![Do not unplug the frame](screenshots/install_07_work.png)
 
-**And if it happens all the same?** Somebody trips over the cable, the computer goes to sleep, the power fails. Your frame does not break by that, and nothing is lost:
+**And if it happens all the same?** Somebody trips over the cable, the computer goes to sleep, the power fails. Your frame does not break by that, and you can go on afterwards:
 
 | What the page was doing | How your frame is then | What to do |
 |---|---|---|
-| Reading the frame, or saving the copy | As before. Nothing has been written to it. | Plug it in again. |
-| Installing Shoebox | The original software is still there, and it is what starts. | Plug it in again. The page goes on, and asks for your copy once more. |
+| Reading the frame, or saving the copy | As before. Nothing has been written to it. | Plug it in again. If you have closed the window before the copy was saved, the page reads the frame once more. |
+| Installing Shoebox | The original software is still there, and it is what starts. | Plug it in again. The page goes on. If you have closed the window, it asks for your copy once more. |
 | Updating Shoebox | It starts with the Shoebox that it had, or with the new one. The photos are still there. | Plug it in again, and look at what the page says. |
 | Putting Shoebox on the frame once more, without your copy | The original software is there as it was, and it is what starts. Your photos are only in the file that you have saved right before. | Plug it in again. As long as the window is open, the page goes on where it was. |
-| Bringing the original software back | It starts with Shoebox, but without your photos, or with the original software. If nothing worked on it before either, perhaps nothing starts. Everything is still in your copy. | Plug it in again, choose your copy, and let the page finish. You can repeat that as often as necessary. |
+| Bringing the original software back | It starts with Shoebox, but without your photos, or with the original software. If nothing worked on it before either, perhaps nothing starts. Everything is still in your copy. | Plug it in again, and let the page finish. If you have closed the window, it asks for your copy once more. You can repeat that as often as necessary. |
 
 The reason: the memory of the frame has two halves for software. The page always writes into the half that is not in use, and the frame changes over only when
 all of it is there and checked. What talks to this page when nothing else starts is built into the chip, and cannot be changed or broken.
