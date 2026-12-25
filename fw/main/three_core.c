@@ -497,14 +497,41 @@ static void begin_anew(three_t *t, int V, bool as_it_is)
     else copy_to(t, V);
 }
 static void told(three_t *t, int V) { t->told[V] = true; if (t->now.tries[V] >= THREE_TRIES) longer(t, V); }         // the entry in force says that V is given up
-static void unsaid(three_t *t, int V, int G)      // nobody has a page to say it. G >= 0: the new one counts alone, and G is next. Else it does so only if no second one takes the entry
+// The entry in force once more on U alone: nobody else has a page, and it must not be told by U alone, see may_alone. So it does not say that it is enough, and settles nothing. But with U as the latest
+// one of the others is not needed any more, and can be erased. Only if that is so, or it would use up pages for nothing. fresh: U is blank
+// And only if the entry in force is shown by a place that has not failed just now: one that seems to have blank pages, and takes nothing there, may show an older state of itself. (A page more does not
+// heal a place with a gap)
+static void lone(three_t *t, int U, bool fresh)
+{
+    const three_view_t was = t->v[U];
+    const int i = next(t, U, 0);
+    three_entry_t e = next_of(t);
+    uint8_t b[THREE_PAGE];
+    bool helps = false, sure = false, still;
+    e.gen = next_gen(t);
+    if (fresh) e.given[U] = e.gen;
+    FOR_ALL(p) sure |= shows(t, p) && !t->dull[p];
+    t->v[U] = (three_view_t){ .word = true, .good = true, .clean = !was.gap, .gap = was.gap, .lost = was.gap, .free = 1, .first = e.gen, .from = origin(&e), .w = e };
+    weigh(t);
+    for (int p = 0; p < 3 && t->known; p++) helps |= p != U && !t->v[p].silent && !t->dull[p] && (!t->v[p].free || !whole(t, p)) && !needed(t, p);
+    t->v[U] = was;
+    weigh(t);
+    if (!helps || !sure) return;
+    t->tried = e.gen;
+    to_page(b, &e);
+    if (i >= THREE_PAGES || !prepare(t, U, i, b, &still) || !seal(t, U, i)) t->dull[U] = true;
+    three_read(t);
+}
+// Nobody has a page to say it. G >= 0: the new one counts alone, and G is next. Else it does so only if no second one takes the entry. unneeded: the answer is the same without V
+static void unsaid(three_t *t, int V, int G, bool unneeded)
 {
     const bool as_it_is = worn_out(t, V);
     if (as_it_is && t->v[V].free < THREE_PAGES) return;
     if (!as_it_is) count(t, V);
     if (!emptied(t, V, as_it_is)) return;
     if (G < 0) commit(t, next_of(t), 1, V, V, false);
-    if (G >= 0 || (t->known == THREE_OPEN && !t->dull[V] && is_blank(t, V))) alone_on(t, V, V, G, true);
+    if (G >= 0 || (t->known == THREE_OPEN && !t->dull[V] && is_blank(t, V))) alone_on(t, V, V, G, unneeded);
+    if (t->known == THREE_OPEN && !t->dull[V] && is_blank(t, V)) lone(t, V, true);
 }
 // Says that V is given up, then erases it. two: only V and O are in order, so from now on O counts alone
 static void renew(three_t *t, int V, bool two)
@@ -524,7 +551,7 @@ static void renew(three_t *t, int V, bool two)
         if (!is_clean(t, a) || !is_clean(t, b)) return;
     } else if (t->v[a].free || t->v[b].free) alone_on(t, t->v[a].free ? a : b, -1, V, false);        // only one of the others has a page left: it says so alone
     else {                                        // none has one, but both are clean, whatever happens
-        if (is_clean(t, a) && is_clean(t, b)) unsaid(t, V, a);
+        if (is_clean(t, a) && is_clean(t, b)) unsaid(t, V, a, true);
         return;
     }
     if (t->known != THREE_SETTLED || t->now.gen <= before || t->now.given[V] != t->now.gen) return;
@@ -592,8 +619,22 @@ static void settle(three_t *t)
     if (t->known != THREE_OPEN || next_gen(t) != before) return;
     // No room, or no second place: one that is not needed is erased. But one that shows nothing good, and that nobody has given up, has to prove first that it does not only read badly
     FOR_ALL(p) if (!t->v[p].silent && !t->dull[p] && (!t->v[p].free || !whole(t, p)) && !needed(t, p) && (t->v[p].good || t->v[p].spoilt || open_(t, p) || reads(t, p))) V = p;
+    const bool unneeded = V >= 0;
     const int O = t->now.sole - 1;
-    if (V >= 0) unsaid(t, V, O >= 0 && O != V && !t->v[O].free ? O : -1);
+    if (!unneeded) {
+        for (int U = 0; U < 3 && next_gen(t) == before; U++) if (!t->v[U].silent && !t->dull[U] && t->v[U].free && whole(t, U)) lone(t, U, false);
+        if (t->known != THREE_OPEN || next_gen(t) != before) return;
+        // Nobody has a page, and each of them seems to be needed: only one shows it, and that one has lost something. So the one that shows the oldest entry makes room. (If the power fails right then
+        // nobody knows the settings any more)
+        int shown = 0;
+        FOR_ALL(p) {
+            if (t->v[p].silent || t->dull[p] || (t->v[p].free && whole(t, p))) return;
+            if (shows(t, p)) shown++; else if (t->v[p].word && (V < 0 || t->v[p].w.gen < t->v[V].w.gen)) V = p;
+        }
+        if (!shown || V < 0) return;
+    }
+    if (t->kept->rest[V] > 8) t->kept->rest[V] = 8;                  // as long as nobody is told the settings it is worth more tries than otherwise
+    unsaid(t, V, unneeded && O >= 0 && O != V && !t->v[O].free ? O : -1, unneeded);
 }
 // Only O counts. Nothing else can be saved as long as that is so, and it is worth more tries than otherwise
 static void find_second(three_t *t, int O)
@@ -717,11 +758,12 @@ bool three_prove(three_t *t)
     int V = -1, n = 0;
     if (!three_read(t) || !same(&t->now, &was)) return false;
     if (t->old) {
-        // Only the spare sector is free: the version before needs the two others. It gets the first entry, and that says that it alone counts. The witness is the last one that is erased for this
+        // Only the spare sector is free: the version before needs the two others. It gets the first entry, and that says that it alone counts, and that the two others are about to be renewed: so that is
+        // done as soon as this version is confirmed, the witness last
         three_entry_t first = { .gen = was.gen, .sole = (uint8_t)(t->old->spare + 1) };
         V = t->old->spare;
         memcpy(first.content, was.content, THREE_LEN);
-        FOR_ALL(p) if (p != V) first.given[p] = first.gen - (p == t->old->witness);
+        FOR_ALL(p) if (p != V) { first.given[p] = first.gen - (p == t->old->witness); first.tries[p] = 1; }
         to_page(e, &first);
         memset(e + SEAL, 0, 4);
     } else {

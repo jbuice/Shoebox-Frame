@@ -201,8 +201,11 @@ bool settings_note_crashes(const char *app, uint8_t n)
 bool settings_reset(void)
 {
     record_t r = R;
-    r.settings = (settings_t)USUAL;
     if (!s_allowed || !s_part) return false;
+    const bool open = !s_loaded && s_three.known == THREE_OPEN && sensible();          // right, only not settled: then all places get one more try before they are given up
+    if (open) memcpy(&r, s_three.now.content, sizeof r);
+    r.settings = (settings_t)USUAL;
+    if (open && saved(three_save(&s_three, (const uint8_t *)&r, true))) return true;
     if (s_loaded) return save(&r, true);
     const note_t *n = note_get();
     r.photos = PHOTOS_IN_USE;                           // nobody knows any more, so there may have been a list
