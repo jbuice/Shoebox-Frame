@@ -59,7 +59,7 @@ static judge_t judge(void)
 static bool needed(const judge_t *j, int V)             // would the answer be another one if this place showed nothing?
 {
     judge_t k = *j;
-    k.v[V] = (view_t){ .bad = 1, .lost = true };
+    k.v[V] = (view_t){ .bad = 1, .lost = true, .next = PG };
     weigh(&k);
     return !(k.known && same(&k.w, &j->w));
 }
@@ -111,7 +111,7 @@ static judge_t commit(judge_t j, ent_t e, int need, int fresh, int give, bool al
     for (int turn = 0; turn < 4; turn++) for (int p = 0; p < 3; p++) {
         if (!may[p] || turn != (must == p + 1 ? 3 : is_clean(&j, p) ? 2 : shows(&j, p) ? 1 : 0)) continue;
         if (n + can < want) return judge();
-        for (int k = 0, i = PG - j.v[p].free; k < 2 && at[p] < 0 && i < PG; k++) { if (prepare(p, i, &e)) at[p] = i; else i += !untouched(p, i); }
+        for (int k = 0, i = j.v[p].next; k < 2 && at[p] < 0 && i < PG; k++) { if (prepare(p, i, &e)) at[p] = i; else while (i < PG && !untouched(p, i)) i++; }
         n += at[p] >= 0; can--;
         dull[p] = at[p] < 0;
     }
@@ -312,7 +312,7 @@ static judge_t put_once(bool start, judge_t j)
     const bool works = !v->silent && !dull[odd];
     if (works && v->ends && same(&v->end, &j.w)) return once_more(odd, v->at, &j.w);
     if (works && !open_(&j, odd) && v->good && v->free >= 2) {
-        const int at = PG - v->free;
+        const int at = v->next;
         if (prepare(odd, at, &j.w)) seal(odd, at); else dull[odd] = true;
         j = judge();
         if (is_clean(&j, odd) || j.known != 2) return j;

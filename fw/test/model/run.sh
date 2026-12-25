@@ -15,6 +15,8 @@ for i in 0 1 2 3; do
   job to full  "lives-full-$i"  lives $((1 + i * 30000 * MANY)) $((1 + (i + 1) * 30000 * MANY))
   job to short "lives-short-$i" lives $((9000001 + i * 50000 * MANY)) $((9000001 + (i + 1) * 50000 * MANY))
   job to full  "lives-older-$i" older $((5000001 + i * 30000 * MANY)) $((5000001 + (i + 1) * 30000 * MANY))
+  job to full  "lives-specks-$i" specks $((1 + i * 10000 * MANY)) $((1 + (i + 1) * 10000 * MANY))
+  job to short "lives-specks-short-$i" specks $((1 + i * 15000 * MANY)) $((1 + (i + 1) * 15000 * MANY))
 done
 job to short life-two-agree older 920757035 920757036      # two places agree on something older than what was told; only the remembered generation knows better
 if [ $MANY = 1 ]; then saved=(0 5 8 9 10 11 12 17); else saved=($(seq 0 26)); fi
@@ -37,6 +39,7 @@ job needs MAY_ALONE bare  lives 41159239 41159240
 job needs ZEROS     short lives 56146476 56146477
 job needs LEAST     short lives 901878507 901878508
 job needs BEGUN     long  older 246487 246488
+job needs SPECKS    full  specks 1 2001
 job needs CLOSING   full  blind 12
 job needs COUNT     full  dead 7 1 5 2
 jobs_done || bad=1
