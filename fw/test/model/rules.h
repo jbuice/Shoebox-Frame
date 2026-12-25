@@ -382,10 +382,10 @@ static judge_t put_once(bool start, judge_t j)
     if (n < 2) return j;
     const int room = j.v[fullest].free;
     for (int p = 0; p < 3; p++) if (is_clean(&j, p) && j.w.tries[p] && anew(&j, p) && room > (n == 3 ? 0 : LOW_TWO)) return commit(j, next_of(&j), 1, -1, -1, false);      // come to its end, and only this has not been said
-    if (n == 3) {                                                // all in order: the fullest one that may still be tried; one that has had its tries must not hold up the others
+    if (n == 3) {                                                // all in order: the fullest one that may still be tried; one that has had its tries, or has just failed, must not hold up the others
         int V = -1;
-        for (int p = 0; p < 3; p++) if (j.v[p].free <= LOW && !spent(&j, p) && (V < 0 || j.v[p].free < j.v[V].free)) V = p;
-        if (V < 0 && begun >= 0 && !spent(&j, begun)) V = begun;
+        for (int p = 0; p < 3; p++) if (j.v[p].free <= LOW && !spent(&j, p) && !dull[p] && (V < 0 || j.v[p].free < j.v[V].free)) V = p;
+        if (V < 0 && begun >= 0 && !spent(&j, begun) && !dull[begun]) V = begun;
         return V >= 0 ? renew(j, V, false) : j;
     }
     // One is not as it should be. First what takes nothing away; then the two others must not run out of pages; then it is renewed
