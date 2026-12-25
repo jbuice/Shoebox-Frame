@@ -237,7 +237,7 @@ export class Flasher {
   _told(e) {
     const asleep = this.dog && this.bite && this.away, out = !this.port.readable || !this.port.writable || e.name === 'NetworkError', guess = ['silent', 'guard', 'panel'].includes(e.code) && (asleep || out);      // that it says nothing, or that something could not be made sure, has a simpler reason then
     const s = e instanceof Stop && !guess ? e : asleep ? new Stop('gone', 'The computer was asleep for so long that the frame may have started by itself.', 'Plug it in again, then try again.', { cause: e }) : out ? new Stop('gone', 'The frame was unplugged.', 'Plug it in again, then try again.', { cause: e })
-      : e instanceof ESPError || e.name === 'DOMException' ? new Stop('cable', 'The connection to the frame is not reliable.', 'Try another USB cable or another socket.', { cause: e })
+      : e instanceof ESPError || e instanceof DOMException ? new Stop('cable', 'The connection to the frame is not reliable.', 'Try another USB cable or another socket.', { cause: e })
         : new Stop('internal', e.message, 'Please try again. If this happens again, please ask for help.', { cause: e });
     return Object.assign(s, { changed: this.changed, waiting: this.waiting, leash: this.leash });
   }

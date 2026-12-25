@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Web Serial connection to a frame that runs our firmware.
-import { FrameClient } from './protocol.js';
+import { FrameClient, Gone } from './protocol.js';
 
 export const USB_FILTER = [{ usbVendorId: 0x303A, usbProductId: 0x1001 }];
 
@@ -10,7 +10,8 @@ export class SerialLink {
     await this.port.open({ baudRate: 115200, bufferSize: 65536 });
     // The control lines are left as the system sets them: changing them one after the other can restart the frame.
     this.writer = this.port.writable.getWriter();
-    this.client = new FrameClient(b => this.writer.write(b));
+    // Who writes may hear before the reader that the frame has gone, and then only in the words of the browser
+    this.client = new FrameClient(b => this.writer.write(b).catch(() => { throw new Gone(); }));
     this.loop = this._read();
     return this.client;
   }

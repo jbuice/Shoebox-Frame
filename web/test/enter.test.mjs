@@ -49,6 +49,20 @@ test('what a person has said only counts for a frame that says nothing: one that
 test('a port that somebody else has: it is tried again for a moment, and then that is said', async () => {
   for (const n of [1, 3, 9]) { const x = at('1.5.0', { refuses: k => k < n }); await x.run(async () => { if (n < 5) await (await x.way()).finish(); else await fails(() => x.way(), 'in-use'); }); assert.equal(x.port.lines > 0, n < 5); assert.equal(x.f.harm.length, 0); }
 });
+test('the cable comes out, and who writes hears of it before who reads does: it is said that the frame is gone, in our words and not in those of the browser', async () => {
+  for (const kind of KINDS) {
+    const goes = async (x, n) => { const { port, clock } = x, { _hit } = port; let e; port._hit = function (when, k) { if (when === 'before' && k === n && port.frame) { x.step = port.log[n]; port.frame = null; clock.at(50, () => port.unplug()); } return _hit.call(this, when, k); }; await x.run(async () => { try { await x.way({ still: kind === 'original' || undefined }); } catch (y) { e = y; } }); return e; };
+    const clean = at(kind); clean.f.word = clean.clock.t; assert.ok(!await goes(clean, Infinity)); for (let n = 0; n < clean.port.log.length; n++) { const x = at(kind); x.f.word = x.clock.t; const e = await goes(x, n); assert.ok(['gone', 'silent', 'in-use'].includes(e?.code) && /plug/i.test(e.message), `${kind}, step ${n} (${x.step}): ${e?.name} ${e?.code} ${e?.message}`); assert.deepEqual(x.f.harm, []); }
+  }
+});
+test('something cannot be written, and the port stays open all the same: that is a bad connection, and no mistake of the page', async () => {
+  for (const kind of KINDS) {
+    const x = at(kind); x.f.word = x.clock.t; await x.run(async () => {
+      const y = await x.way({ still: kind === 'original' || undefined }), good = x.port.writable; x.port.writable = new WritableStream({ write() { x.port.writable = good; throw new DOMException('An unknown system error has occurred.', 'UnknownError'); } });
+      const e = await fails(() => y._job(() => y.read(0x8000, 64)), 'cable', /another USB cable/); assert.deepEqual([e.waiting, e.leash], [true, 720], kind); assert.equal(await y.finish(), true, kind);
+    }); assert.deepEqual([x.f.harm, x.f.loader], [[], false], kind);
+  }
+});
 test('how long somebody waits for a frame does not hang on the clock of the computer: it is set, back or forward, while the frame draws, says nothing, or starts again', async () => {
   const H = 3600000, says = async (x, job, ms) => { const from = x.clock.t, out = await x.run(job); return [out, Math.round((x.clock.t - from) / 1000), ms / 1000]; }, near = ([out, s, want], what, how) => { assert.equal(out, how, `${what}: ${out} after ${s} s`); assert.ok(Math.abs(s - want) <= 2, `${what}: ${out} after ${s} s, not ${want}`); };
   for (const kind of ['1.3.0', '1.5.0']) for (const by of [0, 60000, H, 10 * H, -60000, -H, -10 * H]) {
