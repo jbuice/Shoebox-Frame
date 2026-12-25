@@ -10,6 +10,15 @@ loader5() {
     (cd "$dir" && SRC=$src timeout 600 node --test-reporter=tap --test-name-pattern="^${2#*: }" "$f") > "$said" 2>&1; rc=$?; cat "$said"; [ $rc != 0 ] || grep -q '^# pass [1-9]' "$said" || return 3; return $rc
   }
   judged5 loader_test <<'E'
+F2|leash: F2 F3 every step, from the first change of a line to the end of finish|the watchdog is off, though it has run before
+F2|leash_wrong: F2 its registers are refused, or lie, or do not answer|written to without a watchdog
+F2|leash_wrong: F2 silence is no sign that it has started|the page says nothing about it
+F2|leash_wrong: F2 a panel that cannot be held, by its pin|^ *- 'panel'
+F2|leash_wrong: F2 somebody has held its button|original: Infinity s
+F3|leash_random: random mixtures|restarted while it draws or may draw
+F3|leash_wrong: F3 a port that takes long to open|restarted while it may draw, [0-9]+ ms after its time was over
+F3|leash_wrong: F3 a reset that leads nowhere|restarted while it may draw, nobody has asked it
+F3|enter: the port stays open from the last answer to the reset|program,close,open,signals
 F6|copy: the browser does not allow to read it again|a file of the person was deleted, emptied or replaced by the page
 F6|copy: the stick is unplugged before it is read back|a file of the person was deleted, emptied or replaced by the page
 F6|copy: another program has the file|a file of the person was deleted, emptied or replaced by the page
