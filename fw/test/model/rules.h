@@ -456,7 +456,9 @@ static judge_t put_right(bool start)                     // at the start, and be
         const uint32_t before = next_gen(&j);
         const view_t was[3] = { j.v[0], j.v[1], j.v[2] };
         const int d = dull[0] + dull[1] + dull[2];
-        j = put_once(start && !k, j);
+        const bool alone = j.known == 2 && j.w.sole;
+        j = put_once(start, j);
+        start &= alone;                                  // only one counted, and a second one was looked for: the third one has not had its turn yet
         if (next_gen(&j) == before && !memcmp(was, j.v, sizeof was) && d == dull[0] + dull[1] + dull[2]) break;      // (if only `dull` has changed, the next place gets its turn)
     }
     return j;
