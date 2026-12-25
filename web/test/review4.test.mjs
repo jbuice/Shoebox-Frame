@@ -6,12 +6,12 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { CFG, Cut, DEAD, MAC, S, SLOTS, SLOT_SIZE, SimFlash, USUAL, flasherOn, look, noteOf, outcome, program, run, says, settingsOf, stockImage, validProgram } from './helpers/sim.mjs';
+import { CFG, Cut, DEAD, MAC, S, SLOTS, SLOT_SIZE, SimFlash, USUAL, flasherOn, logOf, look, noteOf, outcome, program, run, says, stockImage, validProgram } from './helpers/sim.mjs';
 import { FakeApp, SimFrame, SimPort, ourImage } from './helpers/frame.mjs';
 // The page's own MD5 is tested in protocol.test.mjs. Here it would take most of the time
 registerHooks({ load: (url, ctx, next) => (url.endsWith('/src/md5.js') ? { format: 'module', shortCircuit: true, source: "import { createHash } from 'node:crypto'; export const md5 = b => createHash('md5').update(b).digest('hex');" } : next(url, ctx)) });
 const SRC = process.env.SRC || new URL('../src', import.meta.url).pathname, OLD = !existsSync(SRC + '/installer.js'), { Flasher } = await import(SRC + '/flasher.js'), { Installer = Flasher, KNOWN_LOADERS } = OLD ? {} : await import(SRC + '/installer.js'), { FrameClient } = await import(SRC + '/protocol.js');
-const V = OLD ? '1.3.' : '1.4.', quiet = () => {}, pkg = (version, fill, size = 40000) => ({ manifest: { version, app: { file: 'app' } }, files: { app: new Uint8Array(program('picpak_family', version, size, fill)) } }), A = pkg(V + '1', 1), BAD = pkg(V + '2 ' + DEAD, 2, 16000), image = stockImage();
+const V = OLD ? '1.3.' : '1.5.', quiet = () => {}, pkg = (version, fill, size = 40000) => ({ manifest: { version, app: { file: 'app' } }, files: { app: new Uint8Array(program('picpak_family', version, size, fill)) } }), A = pkg(V + '1', 1), BAD = pkg(V + '2 ' + DEAD, 2, 16000), image = stockImage();
 KNOWN_LOADERS?.add(createHash('sha256').update(image.subarray(0, 0x8000)).digest('hex'));
 
 /** The page at a frame that has just started and is taken into its loader, with what it has said before that. */
@@ -43,7 +43,7 @@ test('Q9 R6 M5 the answer that a photo has arrived gets lost, then the same dots
   const id = await c.upload(dots, { ticket, turns: 1 }).catch(() => 0); assert.ok(!id || app.photos.find(p => p.id === id).turns === 1, `photo ${id} is reported as sent upright, and that one lies on its side`);
 });
 test('Q1 the installer says that a frame is new: nobody has to guess it from an area that looks blank', async () => {
-  const f = new SimFlash(image); await install(f, A); assert.ok(!f.b.subarray(CFG, CFG + 3 * S).every(v => v === 0xFF), 'its settings look exactly like settings that cannot be read'); const now = settingsOf(f.b); assert.deepEqual([now.photos, now.settings], [1, USUAL]);
+  const f = new SimFlash(image); await install(f, A); assert.ok(!f.b.subarray(CFG, CFG + 3 * S).every(v => v === 0xFF), 'its settings look exactly like settings that cannot be read'); const now = logOf(f.b); assert.deepEqual([now.photos, now.settings], [1, USUAL]);
 });
 test('Q1 Q5 an update hands over what the version before has said last: its list of photos and its settings', async () => {
   const f = new SimFlash(image); await install(f, A); run(f); const was = says(f), { slot } = await update(f, pkg(V + '3', 3)), n = noteOf(f.b, slot); assert.ok(n, 'the new version is told nothing about them'); assert.deepEqual([n.records, n.settings], [was.records, was.settings]);

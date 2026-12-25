@@ -113,7 +113,7 @@ migrate-clear() { moved verify/migrate-clear.c 'mode 1 .* listed=3;' 1; }
 proof() {
   change proof.mjs "s/^import \* as mod from .*/import { Installer as mod } from '.\/work\/web\/src\/installer.js';/" "going back is not in the photo page's part of the library any more"
   change proof.mjs "s/otaSectors,confirmedSlot/otaSectors/" "it is imported, not used, and does not exist any more"
-  change proof.mjs "s/version:v\}/version:{A:'1.4.0','dead-B':'1.4.1-dead',C:'1.4.2'}[v]}/; s/program\('picpak_family',v,/program('picpak_family',{A:'1.4.0','dead-B':'1.4.1-dead',C:'1.4.2'}[v],/" "what a version leaves on the frame, and what it has to find there, depends on its number"
+  change proof.mjs "s/version:v\}/version:{A:'1.5.0','dead-B':'1.5.1-dead',C:'1.5.2'}[v]}/; s/program\('picpak_family',v,/program('picpak_family',{A:'1.5.0','dead-B':'1.5.1-dead',C:'1.5.2'}[v],/" "what a version leaves on the frame, and what it has to find there, depends on its number"
   change proof.mjs "s/\.install\(f\);start\(sim\)\.confirm\(\)/.install(f,undefined,{loader:true});run(sim)/; s/^import \{outcome\}/import {outcome,run}/" "the start program of the simulated frame is a made-up one, and a person has to agree to that; a new version makes its first list before the next one is accepted"
   change proof.mjs "s/pkg\('dead-B'\)\)\)\.update\(undefined,known\)/pkg('dead-B'),{running:known})).update(undefined,image,{loader:true})/" "what the frame has said is given to open(); replacing the original needs the owner's copy"
   change proof.mjs "s/flasherOn\(mod,f,pkg\('C'\)\)/flasherOn(mod,f,pkg('C'),{running:says(f)})/" "the same: what the frame says, if anything on it can say something"
@@ -197,7 +197,7 @@ more() {
 batch() { frame_like_now batch.c; change batch.c 's/assert\(s\.index_seq==j\);//' "the progress of erasing is written down since 1.3.0, so the number of the list changes"; third core now batch.c; shows "" '^back 6: photo 1$'; }
 installer() {
   change installer-probe.mjs "s/^import \* as mod from .*/import { Installer as mod } from '.\/work\/web\/src\/installer.js';/; s/otaSectors,confirmedSlot/otaSectors/" "installing and going back are not in the photo page's part of the library any more"
-  change installer-probe.mjs "s/version:v\}/version:{A:'1.4.0',B:'1.4.1',C:'1.4.2'}[v]}/; s/program\('picpak_family',v,/program('picpak_family',{A:'1.4.0',B:'1.4.1',C:'1.4.2'}[v],/; s/trial\.version,'B'/trial.version,'1.4.1'/" "what a version leaves on the frame depends on its number"
+  change installer-probe.mjs "s/version:v\}/version:{A:'1.5.0',B:'1.5.1',C:'1.5.2'}[v]}/; s/program\('picpak_family',v,/program('picpak_family',{A:'1.5.0',B:'1.5.1',C:'1.5.2'}[v],/; s/trial\.version,'B'/trial.version,'1.5.1'/" "what a version leaves on the frame depends on its number"
   change installer-probe.mjs "s/\.install\(f\);start\(sim\)\.confirm\(\)/.install(f,undefined,{loader:true});run(sim)/; s/^import \{S,/import {run,S,/" "the start program of the simulated frame is a made-up one, and a person has to agree to that"
   change installer-probe.mjs "s/flasherOn\(mod,base,pkg\('B'\)\)/flasherOn(mod,base,pkg('B'),{running:known})/; s/flasherOn\(mod,f,pkg\('C'\)\)/flasherOn(mod,f,pkg('C'),{running:known})/g; s/update\(undefined,known\)/update(undefined,image,{loader:true})/g" "what the frame has said is given to open(); replacing the original needs the owner's copy"
   change installer-probe.mjs "s/const u=(await flasherOn[^;]*);await assert\.rejects\(([^;]*)\);console\.log\('update',state,'refused steps',f\.steps\.length\);/const g=new SimFlash(f.b),u=\1;let how='accepted';try{await \2}catch(e){how='refused'}console.log('update',state,how+', A still valid?',validProgram(g.b.subarray(good,good+SLOT_SIZE))?.version||'no','steps',g.steps.length);/; s/(const g=[^;]*)flasherOn\(mod,f,/\1flasherOn(mod,g,/" \
@@ -206,7 +206,7 @@ installer() {
 }
 receipt() {
   change receipt-probe.mjs "s/^import \* as mod from .*/import { Installer as mod } from '.\/work\/web\/src\/installer.js';/; s/otaSectors,confirmedSlot/otaSectors/" "installing and going back are not in the photo page's part of the library any more"
-  change receipt-probe.mjs "s/version:v\}/version:'1.4.0'}/; s/program\('picpak_family',v,/program('picpak_family','1.4.0',/; s/\.install\(image\)/.install(image,undefined,{loader:true})/" "the version has to be a number, and a person has to agree to a start program that nobody knows"
+  change receipt-probe.mjs "s/version:v\}/version:'1.5.0'}/; s/program\('picpak_family',v,/program('picpak_family','1.5.0',/; s/\.install\(image\)/.install(image,undefined,{loader:true})/" "the version has to be a number, and a person has to agree to a start program that nobody knows"
   change receipt-probe.mjs "s/r\.kind,'damaged\?'/(await r.situation()).state,'damaged?'/" "what is on the frame is a question of its own now"
   third script now receipt-probe.mjs; shows "" '^restore original accepted$'
 }
