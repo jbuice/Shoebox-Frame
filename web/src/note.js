@@ -32,7 +32,8 @@ export function makeNote({ kind, mac, build, records = 0, photos = 0, erasing = 
 export const isNote = (s, mac) => u32(s, 0) === MARK && u32(s, 160) === crc32(s.subarray(0, 160)) && Array.from(s.subarray(8, 14), x => x.toString(16).padStart(2, '0')).join(':').toUpperCase() === mac;
 
 const sectors = area => [0, 1, 2].map(i => area.subarray(i * SECTOR, (i + 1) * SECTOR)), ones = b => b.reduce((n, x) => { for (; x; x &= x - 1) n++; return n; }, 0);
-/** The settings of a frame that has never had any, in each of its three places: "photos NONE YET", generation 1. And at the end the text by which the frame sees that a place can be read. */
+/** The settings of a frame that has never had any, in each of its three places: "photos NONE YET", generation 1. Nobody knows of a list of photos, so the number from which on one counts (list_from, bytes 136 to 139 of the content) is 0: the
+ *  frame writes that down itself. And at the end the text by which the frame sees that a place can be read. */
 export function firstSettings() {
   const area = blank(3 * SECTOR); sectors(area).forEach((s, p) => {
     const v = view(s.fill(0, 0, 180)); [PAST, ENTRY, 1, LEN].forEach((n, i) => v.setUint32(4 * i, n, true)); s.set(settingsBytes(FIRST), 32); s[136] = 1; v.setUint32(176, crc32(s.subarray(0, 176)), true); s.fill(0, PAGE - 4, PAGE); s.set(text.encode(`This is place ${p + 1}.`), SECTOR - 16); });

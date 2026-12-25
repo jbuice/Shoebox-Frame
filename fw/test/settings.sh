@@ -38,7 +38,7 @@ if [ "$1" = all ]; then
 fi
 for p in blank bits streak late proof refused; do job part careful/test_review4 $p; done
 for p in saving quorum readgap lasting; do job part careful/test_review5 $p; done
-both careful formats years notes values without loader crashes again
+both careful formats years notes values without loader crashes again listed
 both fast bits later owner wear table begun
 for f in 0 1 2; do EVERY=3 FROM=$f both fast dead moment; done
 for f in 7 31; do EVERY=61 FROM=$f both fast trial; done

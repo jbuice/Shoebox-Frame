@@ -86,8 +86,9 @@ Three sectors of 4 KiB, called *places*: 0x4C000, 0x4D000, 0x4E000. Each has 16 
 
 What is between the CRC and the seal stays blank, so each piece of 16 bytes is programmed only once.
 
-Content, as in 1.4: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 = NONE YET, no list of photos has ever been begun on this frame; 2 = IN USE); 105 crashes in a row (1 byte); 106 two bytes 0; 108 `app`, 16 characters of the program's SHA-256 that counted them, and a zero (20 bytes); 128 the **mark**,
-two numbers of 4 bytes that say where these settings come from; 136 eight bytes 0. The first number is the checksum of the note (its bytes 160 to 163) with which they were taken over from 1.2 or 1.3, or 0: they began with three copies from an installer. `0xFFFFFFFF`: the owner has started over, and no note could be read. The second one is 0, or a
+Content, as in 1.4 but for `list_from`: 0 `settings_t` as in `settings.h` (104 bytes); 104 `photos` (1 byte: 1 = NONE YET, no list of photos has ever been begun on this frame; 2 = IN USE); 105 crashes in a row (1 byte); 106 two bytes 0; 108 `app`, 16 characters of the program's SHA-256 that counted them, and a zero (20 bytes); 128 the **mark**,
+two numbers of 4 bytes that say where these settings come from; 136 `list_from` (4 bytes): from which number on a list of photos counts (section 5), 0 = not known, as it always is up to 1.4 and from an installer; 140 four bytes 0.
+The first number of the mark is the checksum of the note (its bytes 160 to 163) with which they were taken over from 1.2 or 1.3, or 0: they began with three copies from an installer. `0xFFFFFFFF`: the owner has started over, and no note could be read. The second one is 0, or a
 random number, a new one each time the owner starts over. Every saving and every update takes the mark over as it is.
 
 **The format of 1.4** (`0x31535050`, "PPS1", one record at the beginning of the sector: 0 "PAST", 4 "PPS1", 8 generation, 12 L, 14 two bytes 0, 16 content, 16 + L CRC-32) is read as a sealed entry in page 0 with `sole`, `given` and `tries` 0. It is only written on trial, see section 4.

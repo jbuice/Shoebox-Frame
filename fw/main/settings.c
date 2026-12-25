@@ -19,9 +19,11 @@ typedef struct {                                        // the record. The insta
     uint8_t crashes, zero[2];
     char app[20];                                       // the program that has counted them, up to 16 characters of its SHA-256
     uint32_t begins, times;                             // the mark, see THREE_MARK: the checksum of the note that it began with; and which time the owner has started over
-    uint8_t later[8];
+    uint32_t list_from;                                 // see settings_list_from. Up to version 1.4, and from an installer, it is always 0
+    uint8_t later[4];
 } record_t;
-_Static_assert(sizeof(record_t) == THREE_LEN && offsetof(record_t, photos) == 104 && offsetof(record_t, app) == 108 && offsetof(record_t, begins) == THREE_MARK, "DESIGN.md, section 3");
+_Static_assert(sizeof(record_t) == THREE_LEN && offsetof(record_t, photos) == 104 && offsetof(record_t, app) == 108 && offsetof(record_t, begins) == THREE_MARK && offsetof(record_t, list_from) == 136,
+               "DESIGN.md, section 3");
 _Static_assert(CFG_SIZE == 3 * THREE_SECTOR, "one sector for each place");
 
 settings_t g_settings;
@@ -31,6 +33,8 @@ static bool s_noted;                                    // the installer's note 
 static uint32_t s_least;                                // the version before had this generation already, 0 = not known
 static bool s_begun;                                    // since the start they have been put right once
 static bool s_untidy;                                   // since the last look something may have to be put right
+static RTC_DATA_ATTR uint32_t s_from;                   // see settings_list_from. The store keeps the number of its last record in the same kind of memory: so an older list that went on while nobody
+                                                        // knows the settings would get higher numbers than the one that counts, and be the newest one for good
 
 // What was told last, how often a place has looked damaged, and when one that did not work is tried again, see three_kept_t. No crash and no restart begins that anew, only a power failure.
 // It is written down before each erase, and before anything is said
@@ -78,6 +82,7 @@ static void adopt(void)
     keep();
     s_loaded = s_three.known == THREE_SETTLED && sensible();
     if (s_loaded) memcpy(&R, s_three.now.content, sizeof R); else memset(&R, 0, sizeof R);
+    if (s_loaded) s_from = R.list_from;
     g_settings = R.settings;
 }
 
@@ -185,6 +190,18 @@ bool settings_photos_begun(void)
     return save(&r, false);
 }
 
+uint32_t settings_list_from(void) { return s_from; }
+bool settings_list_begins(uint32_t number, bool asked)
+{
+    static uint8_t tries;                               // main.c asks every few seconds
+    record_t r = R;
+    if (!s_loaded || !s_allowed) return false;
+    if (number <= R.list_from) return true;
+    if (asked) tries = 0; else if (tries > 2) return false; else tries++;
+    r.list_from = number;
+    return save(&r, asked);
+}
+
 bool settings_note_crashes(const char *app, uint8_t n)
 {
     record_t r = R;
@@ -210,6 +227,7 @@ bool settings_reset(void)
     if (s_loaded) return save(&r, true);
     const note_t *n = note_get();
     r.photos = PHOTOS_IN_USE;                           // nobody knows any more, so there may have been a list
+    if (r.list_from < s_from) r.list_from = s_from;     // that is not given up with the settings. 0: nobody knows it any more, and main.c has it noted again
     r.begins = !n ? THREE_ANY : n->witness != NOTE_NOWHERE ? n->sum : 0;
     r.times = esp_random();
     return saved(three_start_over(&s_three, (const uint8_t *)&r));

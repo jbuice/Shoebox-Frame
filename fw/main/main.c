@@ -554,9 +554,10 @@ void app_main(void)
         }
         if (s_confirmed) { guard_adopt(); store_allow(true); }
         // No list of photos has ever been begun on this frame: the installer has written that down. No photo is taken before the settings say something else (DESIGN.md, section 5)
-        if (s_confirmed && settings_photos() == PHOTOS_NONE_YET && up_ms() - begun > 5000) {
+        if (s_confirmed && up_ms() - begun > 5000) {
             begun = up_ms();
-            if (store_works() || (store_is_new() && store_begin() == ST_OK)) settings_photos_begun();
+            if (settings_photos() == PHOTOS_NONE_YET && (store_works() || (store_is_new() && store_begin() == ST_OK))) settings_photos_begun();
+            store_keep_number(false);
         }
         if (s_confirmed && guard_proven(false, host, up_ms(), s_show.running)) { guard_healthy(); row_over(&P); }
         if (!s_started) look_back();

@@ -15,6 +15,8 @@
 // it is, so also a damaged one can prove that it is an old one. After a loss nothing is listed or changed until the owner has everything deleted
 // (st_start_over). The new list may then get into other pairs than the old one is in. As long as that one would prove itself without the new one, nothing is
 // reported as done, and each new record tries to get into its pairs as well.
+// But no ring can know what it cannot see just now, and may show again one day. So the settings remember, in another part of the flash, from which number on a list counts
+// (at_least). For that a list that begins, and also one that the owner has emptied, is so far above everything before it that it can be told by its number (st_begun_since).
 //
 // So every sector has to prove what it holds. One that does not may be harmless now, and later cost all photos, or bring a change to life that was reported as failed:
 // its record could not be read back then, but can be read again one day. That is looked at with every start, and put right with a new record (st_settle), in all
@@ -27,7 +29,7 @@
 //
 // Nobody infers a list from what is, or is not, to be seen in the flash. Finding none means that it is lost. That there has never been one has to be known for certain
 // from elsewhere (none_yet: the settings), and then st_begin writes the first one. A list of version 1.2 was written once per change, so nothing in it shows
-// whether a newer one has been there: it counts only if somebody else knows how new it has to be (at_least: the installer's note).
+// whether a newer one has been there: it counts only if somebody else knows how new it has to be (at_least: the installer's note, or the settings).
 // Photos get into the list by an upload and in no other way. Whatever the slots hold, nothing is ever concluded from it about the list.
 //
 // Slots are
@@ -188,6 +190,9 @@ st_err_t st_delete(store_t *s, uint32_t id);                         // ST_OK = 
 // one after it is mixed again. If its first photo is the one on the screen, or was there until the drawing that is running, that was its turn.
 st_err_t st_reorder(store_t *s, const uint32_t *ids, uint32_t n);
 st_err_t st_clear(store_t *s);                                       // empty at once; the erasing is left to st_scrub_step
+// Has this list begun, or been emptied, after the one that began with this number, and is it settled? 0 = nobody knows of any: then it has. If so its own number, index_seq, is
+// the one to be remembered for at_least
+bool st_begun_since(const store_t *s, uint32_t from);
 int st_free(const store_t *s);                                       // room for so many more photos
 // Unfinished work, in small steps: per call at most one slot is erased, and that written down, about half a second. So short waking periods get to the end, too: each one with a
 // single step brings it nearer.

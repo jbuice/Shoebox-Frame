@@ -642,8 +642,84 @@ static void unrecorded(int part)
     SAID("  the list cannot be read %s, from 51 moments around the end of a drawing on%s: no photo comes twice. Awake for %.1f s at most, %.0f s a day\n", P[p].what, part < 9 ? "" : " (random order)", longest, day);
 }
 
+// ---- S-A: after "delete all" no list of before counts ever again ----
+// Somebody has all photos deleted, from a list that works or from one that is lost, and at some moment of that, or soon after it, the power fails. If the frame has said that it is done, or says later that it has no photos, then none
+// of them may come back, whatever can be read one day. Here the list of before stands in the flash again, as if that had taken nothing since; or it stands in some of the eight pairs. The ring alone cannot know then that there
+// has been a newer one: the settings do. After that the new list is there again, and has to work
+typedef struct { int asked, said, n; bool at_once; uint64_t from, to; } empty_t;
+static uint8_t list_before[0x10000];             // the sixteen sectors, as they were
+static const uint8_t *list_from(void)            // the number in the newest entry of the settings, in whichever place; NULL: they have still the format of 1.4
+{
+    const uint8_t *best = NULL;
+    for (int i = 0; i < 48; i++) { const uint8_t *e = W->flash + CFG_OFFSET + 256 * i; if (i % 16 < 15 && rd32(e + 4) == 0x32535050 && !rd32(e + 252) && crc32_update(0, e, 176) == rd32(e + 176) && (!best || rd32(e + 8) >= rd32(best + 8))) best = e; }
+    return best ? best + 32 + 136 : NULL;
+}
+static void empties(void)
+{
+    empty_t *d = OWN(empty_t); uint32_t id[404]; int no[404];
+    if (W->now < ALONE) { load(); return; }
+    if (!d->asked) {
+        d->asked = 1; d->from = W->now; d->said = !ask(0x32, "ERASE-ALL-PHOTOS", 16); d->to = W->now;
+        if (d->at_once) { EXPECT(d->said, "\"delete all\" is refused"); memcpy(W->flash + PHOTOS_OFFSET, list_before, sizeof list_before); hard_reset_now(); }
+    }
+    if (d->asked == 3) { EXPECT(!upload(9) && list(id, no) == 1 && no[0] == 9, "the new list does not work: %d photos", list(id, no)); d->asked = 4; return; }
+    while (W->now < W->cable[W->cables - 1].from + 25 * SEC) pause_us(500000);           // (the settings may have come back by then)
+    d->n = list(id, no);
+}
+static void visit(void) { plug(W->now + 10 * SEC, W->now + 45 * SEC, COMPUTER); press(W->now + 12 * SEC, 200000); run(W->now + 120 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now"); }
+static void emptied(int part)
+{
+    static const char *const WAY[] = { "a list that works", "a lost list", "a list that works, while nobody knows the settings", "a lost list, while nobody knows the settings" };
+    static uint8_t new[sizeof list_before]; uint8_t *const old = list_before; const int way = part % 4, turn = part / 4; const bool lost = way % 2, unknown = way / 2;
+    begin(4, "interval=0\nname=Oma"); uint8_t *const ring = W->flash + PHOTOS_OFFSET; empty_t *const d = OWN(empty_t);
+    run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now"); memcpy(old, ring, sizeof new); const uint32_t last = newest_list();
+    if (lost) { const uint32_t g = newest_list(); for (int i = 0; i < 16; i++) if (rd32(ring + i * 4096 + 4) == g) ring[i * 4096 + 40] ^= 4; }      // (`old` has it as it was: one day it can be read again)
+    memset(d, 0, sizeof *d); d->n = -2; computer = empties; world_keep(10);
+    if (!unknown) {                              // "done", and the very next start finds the list of before. (While nobody knows the settings they cannot be told, and that is a limit of the design)
+        d->at_once = true; visit(); EXPECT(d->said && d->n == -1, "\"done\", and at the next start the photos of before are back: %d of them", d->n);
+    }
+    int cuts = 0, done = 0, none = 0, before = 0, looks = 0, stands = 0; uint64_t from = 0, step = 0;
+    for (int k = -1; k < 30; k++) {              // first without a cut, to see how long it takes. Then so many of them, up to half as long again
+        world_back(); if (unknown) { W->cfg_from = W->now; W->cfg_to = W->now + 30 * SEC; }
+        if (k >= 0) { W->cut_at = from + step * (uint64_t)(8 * k + 2 * turn); cuts++; }
+        visit(); const empty_t was = *d; EXPECT(was.asked == 1, "the frame did not answer");
+        if (k < 0) { EXPECT(was.said && !was.n, "\"delete all\": %s, and then %d photos", was.said ? "done" : "refused", was.n); from = was.from; step = (was.to - was.from) * 3 / 2 / 240 + 1; }
+        done += was.said; none += was.n < 0; before += was.n > 0; EXPECT(!was.said || !was.n, "it was done, and after a power failure there are %d photos", was.n); EXPECT(was.n < 0 ? lost : !was.n || (was.n == 4 && !lost), "%d photos after a power failure", was.n);
+        if (was.n) continue;
+        const uint8_t *number = list_from(); EXPECT(number && rd32(number) > last && rd32(number) <= newest_list(), "the settings do not know the new list: %u, the one before had %u, and now it is %u", number ? rd32(number) : 0, last, newest_list());
+        memcpy(new, ring, sizeof new);
+        for (int v = 0; v < 3; v++) {            // the whole list of before, and two mixtures
+            const uint32_t some = v ? (uint32_t)(k + 2) * 2654435761u >> 8 * v : 0xFFFF; int was_old = 0;
+            for (int i = 0; i < 16; i++) { const bool o = some >> (v == 1 ? i / 2 : i) & 1; memcpy(ring + 4096 * i, (o ? old : new) + 4096 * i, 4096); was_old += o; }
+            d->asked = 2; d->n = -2; visit(); looks++; EXPECT(d->n == -1 || !d->n, "the photos of before are back: %d of them, with %d sectors of the old list. \"Delete all\" was %s", d->n, was_old, was.said ? "done" : "cut off, and there were no photos any more"); stands += !d->n;
+        }
+        memcpy(ring, new, sizeof new); d->asked = 3; visit(); EXPECT(d->asked == 4, "the frame did not answer");
+    }
+    SAID("  \"delete all\", %s: %d power cuts, about %.0f ms apart. %d times it had said \"done\", %d times nothing had happened, %d times the list was still lost. Then %d looks with sectors of the old list: never a photo of before, %d times the new list counts\n",
+         WAY[way], cuts, (double)(8 * step) / 1000, done - 1, before, none, looks, stands);
+    EXPECT(cuts == 30 && done > 5 && looks > 45, "that proves nothing");
+}
+
+// The settings are told the number of a list once: on a new frame when that has got its list, on one that comes from 1.4 after the update. Then the frame changes its photo 300 times, and not one byte more is written into them
+static void told_once(int part)
+{
+    begin(3, "interval=3600\nname=Oma"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now"); uint8_t *const cfg = W->flash + CFG_OFFSET;
+    if (part) {
+        const fmt_record_t r = { .generation = 41, .photos = 2, .settings = { .interval = 3600, .battery_mark = 1, .daily_at = 480, .name = "Oma" } };
+        for (int k = 0; k < 3; k++) format_settings(cfg + 4096 * k, &r);
+        on_trial(); run_until_asleep(W->now + 30 * SEC, W->now + HOUR); sound(); EXPECT(W->sleeping && W->ota == ESP_OTA_IMG_VALID, "the new version did not stay");
+        run(W->now + 2 * HOUR); sound();         // (its first starts take the settings over, place by place)
+    }
+    const uint8_t *number = list_from(); EXPECT(number && rd32(number) && rd32(number) <= newest_list(), "the settings do not know from which number on the list counts");
+    const uint32_t knows = rd32(number), was = crc32_update(0, cfg, CFG_SIZE), worn = settings_worn(); const uint64_t from = W->now; const uint32_t list = newest_list();
+    run(from + 300 * HOUR + 60 * SEC); sound(); const int n = pictures(from, W->now); number = list_from();
+    EXPECT(n >= 300, "only %d pictures", n); EXPECT(rd32(number) == knows && crc32_update(0, cfg, CFG_SIZE) == was && settings_worn() == worn, "something was written into the settings during %d picture changes", n);
+    SAID("  %s: the settings know that the list counts from number %u on. %d picture changes later it is at %u, and nothing was written into them\n", part ? "a frame of 1.4 after the update" : "a new frame", knows, n, newest_list()); EXPECT(newest_list() > list + 300, "no records");
+}
+
 static const story_t STORY[] = {
     FAILS(deleted, 4, "but it was deleted"), TOLD(first, 4), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
     FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"), FAILS(just_ended, 9, "came again before all others"),
+    TOLD(emptied, 16), TOLD(told_once, 2),
     FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(each_time, 4), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 12, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), TOLD(each_minute, 3), TOLD(visited, 4), TOLD(put_in, 10), TOLD(no_hour, 2), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }
