@@ -41,7 +41,7 @@ static void end_of_start(int end)
     memcpy(W->rtc_noinit, __start_rtc_noinit, (size_t)(__stop_rtc_noinit - __start_rtc_noinit));
     start_t *s = &W->start[W->starts];
     s->end = (uint8_t)end; s->awake = W->now - W->boot; s->light = W->light + (light_from ? W->now - light_from : 0); s->panel = W->panel_on; s->draws = (uint8_t)W->draws; s->erased = W->erased;
-    s->host = W->host; s->alone = W->now - W->alone; s->flashes = (uint8_t)W->flashes;
+    s->host = W->host; s->alone = W->now - W->alone; s->flash = W->flash_us; s->flashes = (uint8_t)W->flashes;
     if (end == END_SLEEP) { s->timer = W->wake_timer; s->button = W->wake_pin; s->alarm = W->last.on && !W->last.stands ? W->last.at : 0; }
     if (++W->starts >= W->most) wrong("it starts again and again");
     fflush(stdout);
@@ -111,7 +111,7 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
         if (W->crash_after && !loading && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, END_CRASH);
         W->now = stop; W->start[W->starts].early = end && stop == W->early_at;
         if (end == END_HANGS) { if (!loading) continue; W->now = W->boot + 9 * SEC; end = END_LIMIT; }      // CONFIG_BOOTLOADER_WDT_TIME_MS
-        if (cable_now() == COMPUTER && W->now - W->boot > there_after()) { W->host = true; W->alone = W->now; }
+        if (cable_now() == COMPUTER && W->now - W->boot > there_after()) { W->host = true; W->alone = W->now; W->flash_us = 0; }
         if (V14 && W->now - W->alone > 725 * SEC) wrong("awake on battery for more than twelve minutes");       // whatever the story is. (Older versions: the stories say what they expect)
         if (W->verbose && end) printf("%12.3f  -- %s\n", W->now / 1e6, (const char *[])END_NAMES[end]);
         if (end) end_of_start(end);
@@ -340,6 +340,7 @@ static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
 static uint64_t fl_from, fl_to;
 static void fl_command(uint64_t us)
 {
+    W->flash_us += us;
     if (loading) { burn(us); return; }          // the loader has no tasks
     if (W->now >= fl_to + 1000) fl_from = W->now;
     else if (W->now >= fl_from + 20000) { vTaskDelay(1); fl_from = W->now; }
@@ -758,7 +759,7 @@ static void one_start(void)
     memcpy(__start_rtc_noinit, W->rtc_noinit, (size_t)(__stop_rtc_noinit - __start_rtc_noinit));
     bool slept = W->reason == ESP_RST_DEEPSLEEP;
     if (slept) memcpy(__start_rtc_data, W->rtc_data, (size_t)(__stop_rtc_data - __start_rtc_data));
-    W->boot = W->now; W->light = W->panel_on = 0; W->erased = W->draws = W->flashes = W->line_n = 0; W->host = false; W->alone = W->now;
+    W->boot = W->now; W->light = W->panel_on = 0; W->erased = W->draws = W->flashes = W->line_n = 0; W->host = false; W->alone = W->now; W->flash_us = 0;
     W->last.on = false;
     start_t *s = &W->start[W->starts]; memset(s, 0, sizeof *s);
     s->at = W->boot; s->reason = (uint8_t)W->reason; s->by_button = slept && !(W->causes & BIT(ESP_SLEEP_WAKEUP_TIMER));      // before the loader: it may not get further than that

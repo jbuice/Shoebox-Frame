@@ -13,7 +13,7 @@ enum { END_SLEEP = 1, END_RESTART, END_CRASH, END_WATCHDOG, END_CUT, END_RESET, 
 typedef struct {                       // one waking period: from a start to the end of it
     uint64_t at, awake, light, panel;  // when; microseconds awake, of it in light sleep, with the panel's high voltage on
     uint64_t timer, alarm;             // the timer it armed for its deep sleep, 0 = none; when the last watchdog will end that sleep, 0 = it is off
-    uint64_t alone;                    // microseconds awake since a computer was last there
+    uint64_t alone, flash;             // microseconds awake since a computer was last there; in these the flash chip was at work, writing or erasing
     uint64_t listed;                   // when it has written into the list of photos the last time, 0 = not at all
     uint32_t erased;                   // flash sectors erased
     uint8_t reason, end, draws;        // esp_reset_reason_t, END_*, refreshes begun
@@ -111,7 +111,7 @@ typedef struct {
         uint8_t told, page; uint32_t meant; bool missed, old; uint64_t when[256]; } panel;       // the last command and the last picture that it was told, whether it has heard them or not; it has missed something since
                                        // its reset; that picture; when each command was given the last time
     // what has been seen
-    uint64_t light, panel_on, alone, awake_with_host;
+    uint64_t light, panel_on, alone, flash_us, awake_with_host;
     uint32_t erased, draws, flashes;
     bool host;
     start_t start[40000]; int starts, most;    // more starts than `most` are an error: 1000, unless the story says otherwise

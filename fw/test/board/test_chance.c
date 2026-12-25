@@ -383,25 +383,26 @@ static void an_order(int o)
 // The 24 hours up to the end of this start: the time in which the processor runs (25 mA) and light sleep (0.4 mA), each for itself. In one sum an hour of light sleep would count like an hour of work, and nobody
 // would see which of the two it was. The numbers come from docs/DESIGN.md, section 8:
 //   Whoever or whatever keeps it awake, all of it is taken from the allowance: half an hour, and one minute in twelve of the time asleep. 1800 + 86400 / 12 = 9000 s, for both together.
-//   Active, with nobody at the button, and no program that stands still: only the timer starts the frame then. If nothing goes wrong, 2 s for each start, 4 s more if a computer may be there, and 160 s for erasing
-//   all 404 places of deleted photos: 0.33 s for each, 0.39 s for those that could not be erased the first time (life 3291). If something does: 24 planned changes an hour apart, 6 s for each, three drawings that the
-//   panel does not end, 76 s and 12 s for writing that down (then it draws nothing any more by itself), and what is to be erased. 144 + 264 + 160 = 568, so 600 s.
+//   Active, with nobody at the button, and no program that stands still: only the timer starts the frame then. If nothing goes wrong, 2 s for each start, 4 s more if a computer may be there, and the time in which the
+//   flash chip itself is at work, for erasing deleted photos. That is measured by the board, and at most what all 404 places cost: eight sectors of 35 ms each, and the list written up to twice for it, a sector of 35 ms
+//   and 10 ms for its pages each time. 370 ms, so 404 * 0.37 = 150 s, and 10 for all else that is written. If something does go wrong: 24 planned changes an hour apart, 6 s for each, three drawings that the panel does
+//   not end, 76 s and 12 s for writing that down (then it draws nothing any more by itself), and what is to be erased. 144 + 264 + 160 = 568, so 600 s.
 //   Light sleep is for the panel: 17.9 s for a drawing, 76 s if something is wrong with it, or with the clock of the program: then its watch ends it. And one minute, the first time that neither the timer nor the
 //   button can be switched on for deep sleep; from then on the watchdog is the alarm clock, and that is deep sleep. So one minute for each time in which one of the two cannot be set, and one more for each failure
 //   of the supply, after which the frame begins anew. What else happens in between, crashes or the loss of the memory that counts this, makes no difference.
 //   What -early has ended is not in these sums: a loader that hangs takes 9 s each time, however good the program is. The starts that follow from it are.
 static void a_day(const start_t *s, uint64_t e)
 {
-    double all = 0, light = 0, calm = 160; int draws = 0, no_way = 0, anew = 0; const uint64_t from = before_(e, DAY); bool anybody = was_dark(from, e, STUCK), cable = false;
+    double all = 0, light = 0, calm = 0, flash = 0; int draws = 0, no_way = 0, anew = 0; const uint64_t from = before_(e, DAY); bool anybody = was_dark(from, e, STUCK), cable = false;
     for (int i = 0; i < O->darks; i++) no_way += O->dark[i].what & NO_WAY && O->dark[i].from < e && O->dark[i].to > from;
     for (int i = 0; i < W->cables; i++) cable |= W->cable[i].kind != CHARGER && W->cable[i].from < e && W->cable[i].to > from;
     for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) if (!q->early) {
-        all += q->alone / 1e6; light += (double)(q->light < q->alone ? q->light : q->alone) / 1e6; draws += q->draws; anew += q->reason == ESP_RST_POWERON; calm += cable ? 6 : 2;
+        all += q->alone / 1e6; light += (double)(q->light < q->alone ? q->light : q->alone) / 1e6; draws += q->draws; anew += q->reason == ESP_RST_POWERON; calm += cable ? 6 : 2; flash += (double)q->flash / 1e6;
     }
     for (int i = O->wishes - 1; i >= 0; i--) anybody |= O->wish[i].what & FINGER && O->wish[i].from < e && O->wish[i].to + 2 * SEC > from;
     const double active = all - light; if (active > J.active) J.active = active; if (light > J.light) J.light = light;
     RULE(light < (was_dark(from, e, NO_PANEL | STUCK) ? 76.5 : 18) * draws + (no_way ? 61 * (no_way + anew) : 0) + 1, "in light sleep for %.0f s in a day, and the panel has drawn %d times", light, draws);
-    RULE(anybody || active < (was_dark(from, e, -1) ? 600 : calm), "nobody was there, and the processor runs for %.0f s in a day", active);
+    RULE(anybody || active < (was_dark(from, e, -1) ? 600 : calm + fmin(flash, 160)), "nobody was there, and the processor runs for %.0f s in a day, %.0f s of that for the flash", active, flash);
     RULE(all < 9000, "awake on battery for %.0f s in a day, %.0f s of that in light sleep", all, light);
 }
 static void end_of(const start_t *s)
