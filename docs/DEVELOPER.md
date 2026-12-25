@@ -65,7 +65,7 @@ tests/erases.py [PART ...]                how many sectors of the flash each par
 PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the photo page in Chromium with the whole firmware
 node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, settings, picture, cable, erase
 
-tests/on_old_code.sh [PART ...]           the tests for the findings of four reviews: each has to fail on the version that was reviewed, for the reason of the finding, and to pass today. --list
+tests/on_old_code.sh [PART ...]           the tests for the findings of four reviews: each has to fail on the version that was reviewed, for the reason of the finding. Those of the fourth review have to pass on today's code, those of the first three on 1.3.0, which answered them. --list
 tests/reviewer_probes4.sh [NAME ...]      the reviewer's own programs, on 1.3.0 and today, both results side by side. They are not in the project: PROBES and PROBES3 name the folders. --list
 tests/test_*.py, tests/test_judge.sh      the tools and scripts themselves: which port may be opened, the logs, the privacy check, a release, this documentation, what counts as "fails on the old code"
 ```
