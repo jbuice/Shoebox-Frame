@@ -26,9 +26,11 @@ Then the question is whether it is *the* copy of this frame:
 - **Afterwards** only the copy with exactly the checksum in the note is accepted to finish an installation, and for the update that goes over the original program.
 - **For going back and for the rescue** that is the one to take, too. If the file is lost, an older complete copy of this very frame will do, for example the one from before an earlier installation. It has to name this frame itself: one that
   names none is refused as long as the note names another one. The installer says which file the note names, and asks before it goes on (`vouch`). Then the frame is as on the day when that copy was made, and the note is gone.
-  Nothing checks every byte of such an older file: its start program, partition table, original program and settings have checksums, its pictures have none.
+  Nothing in such an older file checks every byte: its start program, partition table, original program and settings have checksums, its pictures have none. But the page has put the beginning of the file's SHA-256 into its name. The installer page
+  compares the two, also if the note cannot be read any more. If they do not agree, something in the file has changed since it was saved: the page says so, and asks for a second copy of it first. The command line does not look at the name.
 - **If the note cannot be read any more**, a copy still counts for going back if it names this frame, and the frame has the original program byte for byte where the copy has it. (If it names no frame: only if
   the whole memory is the same.) Otherwise the page asks "Is this the copy from before Shoebox?", and a person has to answer for it.
+  It does not ask if the copy names no frame and the name of the file is the one of another frame: that file it refuses.
 - Loader and partition table are never written. If those on the frame are not the ones in the copy, the installer refuses.
 
 ## What counts as proven
@@ -123,6 +125,7 @@ INSTALL.md says what everybody can try; this is what is behind it. The code is i
 | `guard`, `panel` | the watchdog of the chip, which lets the frame start again if the cable comes out, could not be set and read back; or the panel could not be held in its reset. Nothing is written without both | plug the frame in again, with another cable, and repeat: a line that loses answers looks the same. If it happens every time, it needs help: nothing on it was changed |
 | `write`, `cable` | what was read back is not what was written, or something got lost on the way | another cable, another socket, then the same again. If going back ends like this every time, and only at the very end: look whether the original works. One place of our settings that takes nothing any more is enough for that. The original does not use it, and is back |
 | `gone`, `in-use`, `not-a-frame`, `wrong-frame` | unplugged, or the computer was asleep; another window or program has it open; something else has the same name in the list; another frame than the one from before | what the message says |
+| `loose` | the connection has broken off three times while the page was at work, and each time that work had to begin again from the start | another cable, another socket, and the frame lies still. Then it goes on where it can |
 | `internal` | a mistake in the page itself | try again. If it comes back, it belongs into a report, with the notes of the page |
 | `old` | our version 1.0 or 1.1 is on it | go back with the copy, then install. No frame is known that still has one of them |
 
@@ -132,8 +135,8 @@ that it does nothing. From the command line it is `rescue COPY.bin --dead`.
 - It writes the whole original back, as in going back. What may still work is kept as long as possible: a program of ours that has said anything at all. If none has, the original goes first where no complete program is, and if
   both halves have one, over the one that the loader starts: just that one has been seen not to work.
 - It can be repeated until it is through. The photos that are on the frame go away by it in any case.
-- What it does not relax: the copy has to be complete and startable, it must not name another frame, loader and table on the frame have to be the ones in the copy, and if there is a complete note, it has to name this copy.
-  But on such a frame the note may be gone as well. Then somebody has to answer for the copy: it must be the one from right before the last installation.
+- What it does not relax: the copy has to be complete and startable, it must not name another frame, and loader and table on the frame have to be the ones in the copy. If there is a complete note and it names another copy,
+  this one has to name this very frame, and somebody has to say yes to it, as for going back (`vouch`). And if the note is gone as well, somebody has to answer for the copy: it must be the one from right before the last installation.
 
 **If the computer does not see the frame at all:** the loader in the chip is in ROM and cannot be damaged. Unplug USB, hold the button, plug USB in while holding, count to three and let go. The frame then waits for the
 installer, awake, and nothing in it would end that by itself: so do not leave it like that on battery. If that does not help, try another cable, another socket and another computer. After that it is not a matter of software.

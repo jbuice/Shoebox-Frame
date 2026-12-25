@@ -171,6 +171,7 @@ first update. Then the page asks "Put Shoebox on the frame once more, without yo
 
 If you agree, the page starts the frame once more and asks it who it is. If it answers, or if you see that it does something, nothing is written. If not, the page reads everything that is on the frame, and you save that in a file whose name begins with
 `picpak-before-repair`. Only after that it writes Shoebox. The page cannot bring that file back by itself, but keep it: your photos are in it, and somebody who helps you may need it one day.
+If the frame still does nothing after that, the page says so. It does not write once more unless you agree once more.
 
 ## If you are giving the frame to someone else
 
@@ -199,6 +200,7 @@ The page says what has happened, what is still there, and what to do next. The b
 | "This is not a PICPAK frame" | Something else has the same name in the list. Unplug it, and plug in your frame. |
 | "Another window or program is using the frame" | Close the photo page, other windows with the installer page, and every other program that uses the frame. |
 | "The connection to the frame is not good" | Try again. If it happens once more, unplug the frame, and plug it in again with another cable, or into another USB socket of this computer. |
+| "The connection to the frame breaks off again and again" | Each time the page has to begin the same work from the start. If nobody has pulled the cable, it is loose or damaged: take another one, or another USB socket of this computer, and let the frame lie still. Then click "Go on". |
 | "The frame is busy" | Wait until its picture stands still, then try again. |
 
 **What the page finds on the frame**
@@ -238,6 +240,7 @@ The page says what has happened, what is still there, and what to do next. The b
 | "This page cannot make a good copy of this frame" | Perhaps the original software is just updating itself. Let the frame start, leave it alone for some minutes, then try again. If it stays like this, Shoebox cannot be installed on this frame. |
 | "The frame has changed since the copy was made" | The original software has written something in the meantime. The page reads the frame once more, and you save the new copy. |
 | "This is not the right file" | The page says why, and how the right file is called. The copy of another frame never counts. |
+| "This file is not as it was when it was saved" | Its name says what was in it, and that does not fit any more: something in the file has changed or is damaged, perhaps only in one picture. Do you have the same file in a second place? Then click "Choose the other file…", and take that one. If there is no other one, you can still use this one: the original software in it is complete. |
 | "This is an older copy of your frame" | A newer copy was saved before Shoebox came on the frame the last time, and the page shows you its name. If you still have it, choose that one. If not, click "It is gone: use this older copy". Your frame will be as it was on the day when that copy was made. |
 | "Is this the copy from before Shoebox?" | The note on the frame that would say so is damaged, so only you can know. If you have several copies of this frame, take the newest one. If you are not sure that the file is from this frame, click "No, choose another file…". |
 | "This page cannot open …" | The file is only in your cloud. Open the cloud folder first, and let the file be downloaded. |
@@ -247,7 +250,7 @@ The page says what has happened, what is still there, and what to do next. The b
 
 | What you see | What to do |
 |---|---|
-| "Your frame went back to its original software" | Shoebox did not report in time that all is well, so the frame took the reserve. Perhaps it was only unplugged too early. Try once more, and leave it plugged in. |
+| "Your frame went back to its original software" | Shoebox did not report in time that all is well, so the frame took the reserve. Perhaps it was only unplugged too early. Try once more, and leave it plugged in. If you do that on another day, the page asks you first: what has come on the frame after your copy was saved, for example new pictures, is not in that copy. |
 | "The frame went back to the Shoebox that it had" | The same after an update. The photos are still there. The page may also say that not all of the three places for the settings are in order. A new version only stays if it can use them all, so to try it again at once does not help. The frame goes on with the version that it has. Try the update again another day. |
 | "Shoebox does not start properly on your frame" | It has happened twice. Leave the frame with its original software. Perhaps a later version of Shoebox suits it. |
 | "Please look at the frame: does it do anything?" | The frame does not say anything to the page, but perhaps it works. Press its button three times, look at its small light (it flashes only very briefly) and at its picture, and tell the page what you have seen. Five flashes in a row have a button of their own: with them a frame says since version 1.5 that Shoebox has stopped several times. |
