@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { FrameParser, buildFrame, crc32 } from '../../src/protocol.js';
 import { CFG, S, SimFlash, SLOTS, USUAL, buildOf, listOf, oldRecord, program, record, release, run, says, settingsRecord, start, stockImage, writeList } from './sim.mjs';
+/** The time in which the frames live. It goes on while the computer sleeps, and nobody can set it. A test that has a clock of its own puts it in here (clock.mjs). */
+export const world = { now: () => Date.now(), set: (run, ms) => setTimeout(run, ms), clear: t => clearTimeout(t) };
 const le = (v, n) => Array.from({ length: n }, (_, i) => Math.floor(v / 256 ** i) & 255), txt = s => [...new TextEncoder().encode(s)];
 
 /** What a version of our software says about itself: every field of it that the pages look at (fw/main/commands.c of that version). */
@@ -12,7 +14,7 @@ export const infoOf = (fw, mac) => { const v = release(fw); return { product: 'p
   shown: 0, pending: 0, busy: false, ...USUAL, next_change_s: 40000, safe_mode: false, crashes: 0, partition: 'ota_0', panel: { ever: true, ok: true }, sleep: { wakes: 0, ...(v > 1002 && { arm_fails: 0 }) },
   store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed', replacing: false, damaged: 0, round: [0, 0], records: 1, ...(v > 1002 && { lost: false, foreign: 0, unreadable: 0, stuck: 0 }), ...(v > 1003 && { held: 0, other: 'shoebox', blocked: 0, settings_gen: 2 }), ...(v > 1004 && { settings_places: 3, again_s: -1 }) }; };
 
-/** Our firmware as seen over USB. info: what it says differently, `fw` chooses the version it behaves like (1.4.0, 1.3.0 or 1.2.0).
+/** Our firmware as seen over USB. info: what it says differently, `fw` chooses the version it behaves like (1.5.0, 1.4.0, 1.3.0 or 1.2.0).
  *  lose(q, 'in' | 'out'): this request or its answer gets lost. slow(q): so many ms until the answer. twist(q, answer): another answer. then(q): something happens
  *  right after this request was answered. holds: a drawing goes on until finish(). wipes: so many slots are erased between two answers to INFO.
  *  noSave: a saving fails. 'kept': what was sent is in force all the same, 'lost': the old values are, and the frame says so (1.4); true: like 1.3, which knows nothing any more.
@@ -43,7 +45,7 @@ export class FakeApp {
   says() {
     const f = this, i = f.info, now = { ...i, photos: f.photos.length, free: Math.max(0, f.room - f.photos.length) }, count = k => f.photos.filter(x => x[k]).length;
     now.damaged += count('headless'); if (i.unreadable !== undefined) now.unreadable += count('aside'); if (i.safe_mode) now.store = 'error';
-    if (f.version > 1003) { now.held = Math.max(0, Math.ceil((f.held - Date.now()) / 1000)); now.other = f.other?.() ?? i.other; if (!i.settings_ok) { for (const k of Object.keys(USUAL)) delete now[k]; now.settings_gen = 0; } }
+    if (f.version > 1003) { now.held = Math.max(0, Math.ceil((f.held - world.now()) / 1000)); now.other = f.other?.() ?? i.other; if (!i.settings_ok) { for (const k of Object.keys(USUAL)) delete now[k]; now.settings_gen = 0; } }
     if (now.store !== 'error') { if (i.erasing) i.erasing = Math.max(0, i.erasing - f.wipes); return now; }
     for (const k of ['photos', 'slots', 'free', 'erasing', 'damaged', 'foreign', 'unreadable']) if (k in now) now[k] = 0; return now;
   }
@@ -57,9 +59,9 @@ export class FakeApp {
     const f = this, i = f.info, p = q.payload, v = new DataView(p.buffer), no = (s, t) => [s, ...txt(t)], json = () => [0, ...txt(JSON.stringify(f.says()))], v3 = f.version > 1002, v4 = f.version > 1003;
     if (v4 && q.type === 0x61) {
       if (p.length !== 1 || p[0] > 60) return no(1, 'bad loader request'); f.held = 0; if (!p[0]) return [0]; if (i.update === 'trial') return no(7, 'still starting, try again in a few seconds');
-      if (i.busy) { f.calm = Date.now() + 10000; return no(7, 'picture change in progress'); } f.held = Date.now() + 1000 * p[0]; f.up = null; return [0];
+      if (i.busy) { f.calm = world.now() + 10000; return no(7, 'picture change in progress'); } f.held = world.now() + 1000 * p[0]; f.up = null; return [0];
     }
-    if (i.safe_mode && q.type !== 1) return no(8, 'safe mode: only info and reboot'); if (f.held > Date.now() && ![1, 0x20, 0x21].includes(q.type)) return no(7, 'held for the loader');
+    if (i.safe_mode && q.type !== 1) return no(8, 'safe mode: only info and reboot'); if (f.held > world.now() && ![1, 0x20, 0x21].includes(q.type)) return no(7, 'held for the loader');
     if ([0x12, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52].includes(q.type)) f.changes++;
     if (i.update !== 'confirmed' && [0x10, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52, ...(v3 ? [0x40] : [])].includes(q.type)) return no(7, 'still starting, try again in a few seconds');
     if (i.store === 'new' && [0x10, 0x12, 0x30, 0x31, 0x32].includes(q.type)) return no(7, 'still starting, try again in a few seconds');
@@ -108,7 +110,7 @@ export class FakeApp {
 
 const SET = 0x60008090, TIME = 0x60008094, FEED = 0x600080A4, LOCK = 0x600080A8;
 /** The watchdog of the chip that runs on its slow clock (RWDT): a lock, the time in ticks that the chip multiplies as its fuses say, and what its first stage does (rtc_cntl_reg.h and rwdt_ll.h of ESP-IDF for the C3). A reset over
- *  USB does not touch it. speed: so much faster than a real one does it run. clock: which slow clock there is; delay: what the fuses say. takes(at, value): what a register makes of what is written to it.
+ *  USB does not touch it, and it goes on until its time is over, whatever runs then. speed: so much faster than a real one does it run. clock: which slow clock there is; delay: what the fuses say. takes(at, value): what a register makes of what is written to it.
  *  Its time goes by itself, until a test takes it into its hands: still(). From then on it only goes on in pass(ms). So a job takes no time for it, however busy the computer is that these tests run on. */
 class Watchdog {
   speed = 1; clock = 0; delay = 0; takes = (at, value) => value; fed = -Infinity;
@@ -116,13 +118,13 @@ class Watchdog {
   reset() { this.set = 0x13214; this.time = 200000; this.key = 0x50D83AA1; this.count(); }
   /** After so many seconds without food it restarts the system and the RTC part; 0: it does not. */
   get seconds() { return this.set >>> 31 && (this.set >>> 28 & 7) === 4 ? this.time * 2 ** (1 + this.delay) / [136000, 32768, 68359][this.clock] : 0; }
-  get now() { return this.own ?? Date.now(); }
+  get now() { return this.own ?? world.now(); }
   still() { this.own = this.now; this.count(); }
   async pass(ms) { const step = this.own ? 5 : ms; for (let t = 0; t < ms; t += step) { await new Promise(r => setTimeout(r, step)); if (this.own) { this.own += step; if (this.left <= 0) this.bite(); } } }
   /** So many ms until it bites, if nobody feeds it. */
   get left() { return this.seconds ? this.fed + this.seconds * 1000 / this.speed - this.now : Infinity; }
   bite() { this.reset(); this.bites(); }
-  count() { clearTimeout(this.timer); if (this.seconds && !this.own) { this.timer = setTimeout(() => this.bite(), Math.max(0, this.left)); this.timer.unref?.(); } }
+  count() { world.clear(this.timer); if (this.seconds && !this.own) { this.timer = world.set(() => this.bite(), Math.max(0, this.left)); this.timer.unref?.(); } }
   feed() { this.fed = this.now; this.count(); }
   /** What a program does that knows it: version 1.4. */
   arm(seconds) { this.time = seconds * [136000, 32768, 68359][this.clock] / 2 ** (1 + this.delay); this.set = 0xC007E800; this.feed(); }
@@ -132,20 +134,27 @@ class Watchdog {
   read(at) { return { [SET]: this.set, [TIME]: this.time, [LOCK]: this.key, 0x60008070: this.clock * 2 ** 30, 0x60008834: this.delay << 16 }[at]; }
 }
 
+/** What the loader in the chip prints with a reset over USB, before anything else (docs/evidence/recovery-stock-boot.txt; the one of the loader as esptool-js looks for it, _connectAttempt in esploader.js). */
+const ROM = loader => `ESP-ROM:esp32c3-api1-20210207\r\nBuild:Feb  7 2021\r\nrst:0x15 (USB_UART_CHIP_RESET),boot:${loader ? '0x5 (DOWNLOAD(USB/UART0/1))\r\nwaiting for download' : '0xd (SPI_FAST_FLASH_BOOT)'}\r\n`;
+
 /** A whole frame on a USB port. `says`: what its program answers differently after the next start; `after(app)`: what else is different then. Photos survive a new version, and what our programs keep in the memory is
  *  really there: their settings, the generation of the list. So an update of 1.4 finds what its note says, or goes back.
  *  image: its flash; without one it is just the app. chip: 'c3' or something else. build: what its program says, if not the truth. pin: what the loader has made of the panel's reset line, see quiet.
- *  dog: its watchdog. bitten: so often that one has ended a stay in the loader. */
+ *  dog: its watchdog. bitten: so often that one has ended a stay in the loader.
+ *  strapped: its button was held when it got its power, so it is in its loader, and a reset over USB leads there again: only a reset of the whole chip looks at the button once more. finger: it is held down right now.
+ *  tells(text): the port hears what the loader in the chip prints with a reset over USB. restarted(): the whole chip was reset, so its USB is gone for a moment. */
 export class SimFrame {
   constructor(mac, image, { chip = 'c3', app } = {}) {
-    this.mac = mac; this.chip = chip; this.flash = image && new SimFlash(image); this.app = app || null; this.loader = false; this.slip = []; this.regWrites = 0; this.boots = 0; this.bitten = 0; this.lines = { dtr: true, rts: true }; this.regs = {};
-    this.dog = new Watchdog(() => { if (!this.loader) { this.guard(); return; } this.bitten++; this.job = null; this.boot(); }); if (!this.app && image) this.boot();
+    this.mac = mac; this.chip = chip; this.flash = image && (image instanceof SimFlash ? image : new SimFlash(image)); this.app = app || null; this.loader = false; this.slip = []; this.regWrites = 0; this.boots = 0; this.bitten = 0; this.lines = { dtr: true, rts: true }; this.regs = {};
+    this.dog = new Watchdog(() => { if (!this.loader && !this.starts) { this.guard(); return; } this.bitten++; this.job = null; this.starts = false; if ((this.strapped = !!this.finger)) { this.loader = true; this.regs = {}; this.slip = []; } else this.boot(); this.restarted?.(); });
+    if (!this.app && image) this.boot();
   }
-  /** Our program: ESP-IDF switches the watchdog off before it begins, and 1.4 has it running as long as it is awake. Whether the original knows it nobody can say. */
-  guard() { if (!this.app) return; if (this.app.version > 1003) this.dog.arm(720); else { this.dog.set = 0; this.dog.count(); } }
+  /** What every start makes of it: the loader in the flash sets it for 9 s, that of the original software, too (ESP-IDF, bootloader_init.c), and it is switched off before a program begins (startup_funcs.c). From 1.4 on ours has it running as
+   *  long as it is awake. */
+  guard() { if (this.app?.version > 1003) this.dog.arm(720); else { this.dog.set = 0; this.dog.count(); } }
   boot() {
-    this.boots++; this.loader = false; this.regs = {}; const was = this.app, f = this.flash.b, open = this.says?.update === 'trial';      // it has not decided yet, and its record says so
-    const p = this.running = open ? start(this.flash) : run(this.flash, this.mac); if (p?.project !== 'picpak_family') { this.app = null; return; }            // the original does not talk
+    this.boots++; this.loader = this.strapped = false; this.regs = {}; const was = this.app, f = this.flash.b, open = this.says?.update === 'trial';      // it has not decided yet, and its record says so
+    const p = this.running = open ? start(this.flash) : run(this.flash, this.mac); if (p?.project !== 'picpak_family') { this.app = null; this.guard(); return; }            // the original does not talk
     const now = open ? { records: listOf(f), settings: USUAL, settings_gen: 1 } : says(this.flash, this.mac), v = release(p.version), app = this.app = new FakeApp(this.mac, { fw: v ? p.version.replace(/ .*/, '') : '1.3.0', build: this.build || buildOf(f, p.slot), partition: 'ota_' + p.slot,
       records: now.records, ...(now.settings ? { ...now.settings, ...(v > 1003 && { settings_gen: now.settings_gen }) } : { settings_ok: false }), ...(now.lost && { store: 'error', lost: true }), ...(now.safe && { safe_mode: true, update: 'unknown' }), ...this.says });
     app.other = () => says(this.flash, this.mac)?.other ?? 'unknown'; app.saved = () => this.keep(); this.guard(); if (was && !now.lost) Object.assign(app, { photos: was.photos, id: was.id, done: was.done }); this.after?.(app);
@@ -160,7 +169,7 @@ export class SimFrame {
   /** The manual of the chip, tables 30.3-2 and 30.4: without RTS, DTR says whether the loader is wanted; RTS alone is a reset, into the loader if that was wanted; otherwise the program starts when RTS ends. */
   signals({ dtr, rts }) {
     const l = this.lines, was = l.rts && !l.dtr; l.dtr = dtr ?? l.dtr; l.rts = rts ?? l.rts; const reset = l.rts && !l.dtr; if (!l.rts) this.wantLoader = l.dtr;
-    if (reset && !was) { if (this.wantLoader) { if (!this.loader) this.guard(); this.loader = true; this.slip = []; } else this.starts = true; } else if (!l.rts && this.starts) { this.starts = false; if (this.flash) this.boot(); }
+    if (reset && !was) { if (this.wantLoader || this.strapped) { if (!this.loader) this.guard(); this.loader = true; this.slip = []; this.tells?.(ROM(true)); } else this.starts = true; } else if (!l.rts && this.starts) { this.starts = false; if (this.flash) { this.boot(); this.tells?.(ROM(false)); } }
   }
   handle(bytes) {
     if (!this.loader) return this.app ? this.app.handle(Uint8Array.from(bytes)) : [];
@@ -203,19 +212,21 @@ export class SimFrame {
 }
 
 /** A Web Serial port for Node.js with a simulated frame at it. unplug(), plug(frame): the cable. pace(frame): ms to wait after bytes from the computer, for tests that need time to pass.
- *  silent: nothing comes back for what was written last, and nothing will. */
+ *  silent: nothing comes back for what was written last, and nothing will. Opening raises both lines of the port at once, and closing or unplugging drops them: that restarts nothing, but it ends a reset that was begun. */
 export class SimPort extends EventTarget {
   constructor(frame) { super(); this.frame = frame; this.readable = this.writable = null; }
   getInfo() { return { usbVendorId: 0x303A, usbProductId: 0x1001 }; }
+  /** Something from the chip arrives. If nobody reads any more, because the page is just closing the port, it is lost. */
+  says(bytes, ctl = this.ctl) { try { ctl.enqueue(bytes); } catch { /* closed */ } }
   async open() {
     if (!this.frame) throw new DOMException('Failed to open serial port.', 'NetworkError'); if (this.readable) throw new DOMException('The port is already open.', 'InvalidStateError');
-    this.readable = new ReadableStream({ start: c => { this.ctl = c; } }); const mine = this.writable = new WritableStream({ write: async b => {
+    this.readable = new ReadableStream({ start: c => { this.ctl = c; } }); this.frame.tells = text => { if (this.readable) this.says(new TextEncoder().encode(text)); }; this.frame.signals({ dtr: true, rts: true }); const mine = this.writable = new WritableStream({ write: async b => {
       const f = this.frame; if (!f || this.writable !== mine) throw new DOMException('The device has been lost.', 'NetworkError'); const out = f.handle(b), { boots } = f, ms = (this.pace?.(f) ?? 0) + (!f.loader && f.app?.wait || 0);
-      this.silent = !out.length; if (ms) await f.dog.pass(ms); if (out.length && boots === f.boots && this.writable === mine) this.ctl.enqueue(Uint8Array.from(out)); } });
+      this.silent = !out.length; if (ms) await f.dog.pass(ms); if (out.length && boots === f.boots && this.writable === mine) this.says(Uint8Array.from(out)); } });
   }
-  async close() { this.readable = this.writable = null; }
+  async close() { if (this.readable) this.frame?.signals({ dtr: false, rts: false }); this.readable = this.writable = null; }
   async setSignals(s) { if (!this.frame) throw new DOMException('gone', 'NetworkError'); if (!this.writable) throw new DOMException('The port is closed.', 'InvalidStateError'); this.frame.signals({ dtr: s.dataTerminalReady, rts: s.requestToSend }); }
-  unplug() { const c = this.ctl; this.frame = null; this.readable = this.writable = null; try { c.error(new DOMException('The device has been lost.', 'NetworkError')); } catch { /* closed */ } }
+  unplug() { const c = this.ctl; if (this.readable) this.frame?.signals({ dtr: false, rts: false }); this.frame = null; this.readable = this.writable = null; try { c.error(new DOMException('The device has been lost.', 'NetworkError')); } catch { /* closed */ } }
   plug(frame) { this.frame = frame; }
 }
 
@@ -235,6 +246,7 @@ export function installed(mac, copy, photos = 0, more) { const f = new SimFrame(
 /** Puts the frames on the page's navigator.serial. Returns control over plugging and choosing. */
 export async function plugIn(page, frames, { granted = [], present = frames.map((_, i) => i) } = {}) {
   const push = async (i, out) => { if (out.length) await page.evaluate(([i, s]) => window.__rx(i, s), [i, Buffer.from(out).toString('base64')]).catch(() => {}); };
+  frames.forEach((f, i) => { f.tells = text => push(i, text); f.restarted = () => { page.evaluate(i => window.__blink(i), i).catch(() => {}); }; });
   await page.exposeFunction('__tx', async (i, s) => { const f = frames[i], out = f.handle(Buffer.from(s, 'base64')), ms = !f.loader && f.app?.wait; if (ms) await new Promise(r => setTimeout(r, ms)); await push(i, out); }); await page.exposeFunction('__sig', (i, s) => { frames[i].signals(s); });
   await page.addInitScript(([n, granted, present]) => {
     const enc = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }, dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -245,8 +257,9 @@ export async function plugIn(page, frames, { granted = [], present = frames.map(
       async close() { if (p.readable?.locked || p.writable?.locked) throw new TypeError('Cannot close a locked port'); p.readable = p.writable = null; },
       async setSignals(s) { window.__signals = true; if (!here.has(i)) throw new DOMException('gone', 'NetworkError'); if (!p.writable) throw new DOMException('The port is closed.', 'InvalidStateError'); await __sig(i, { dtr: s.dataTerminalReady, rts: s.requestToSend }); } }); return p; });
     window.__rx = (i, s) => { try { ctl[i].enqueue(dec(s)); } catch { /* closed */ } }; window.__pick = 0;
-    window.__unplug = i => { here.delete(i); const p = ports[i], c = ctl[i]; if (p.readable) { p.readable = p.writable = null; try { c.error(new DOMException('The device has been lost.', 'NetworkError')); } catch { /* closed */ } } const e = new Event('disconnect'); Object.defineProperty(e, 'target', { value: p }); serial.dispatchEvent(e); };
-    window.__plug = i => { here.add(i); if (ok.has(i)) { const e = new Event('connect'); Object.defineProperty(e, 'target', { value: ports[i] }); serial.dispatchEvent(e); } };
+    const blinks = []; window.__blink = i => { if (!here.has(i)) return; __unplug(i); blinks[i] = setTimeout(() => __plug(i), 100); };      // the whole chip was reset, and its USB with it
+    window.__unplug = i => { clearTimeout(blinks[i]); here.delete(i); const p = ports[i], c = ctl[i]; if (p.readable) { p.readable = p.writable = null; try { c.error(new DOMException('The device has been lost.', 'NetworkError')); } catch { /* closed */ } } const e = new Event('disconnect'); Object.defineProperty(e, 'target', { value: p }); serial.dispatchEvent(e); };
+    window.__plug = i => { clearTimeout(blinks[i]); here.add(i); if (ok.has(i)) { const e = new Event('connect'); Object.defineProperty(e, 'target', { value: ports[i] }); serial.dispatchEvent(e); } };
     serial.getPorts = async () => ports.filter((_, i) => ok.has(i) && here.has(i)); serial.requestPort = async () => { const i = window.__pick; if (!here.has(i)) throw new DOMException('No port selected by the user.', 'NotFoundError'); ok.add(i); return ports[i]; };
     Object.defineProperty(navigator, 'serial', { value: serial });
   }, [frames.length, granted, present]);

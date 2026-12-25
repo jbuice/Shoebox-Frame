@@ -90,6 +90,16 @@ test('ppflash.mjs on a simulated frame', { concurrency: 3 }, async t => {
     const f = frame('limit', image), r = await f.run('info', '--still', '--stay', '--limit', '5', '--wait', '9'); assert.equal(r.code, 0, r.out); assert.match(r.out, /^still in its loader after 9 s of waiting/m); assert.ok(r.dog); waits(r, 5); for (const x of [['--limit', '900'], ['--limit', 'x'], ['--wait', '-1']]) assert.equal((await f.run('info', ...x)).code, 2);
     waits(ok(await f.run('read', '0x8000', '0xC00', `${dir}/table.bin`, '--stay'))); ok(await f.run('run')); assert.ok(!f.waits);
   });
+  part('bench: after a restart a real frame is asked, and one that says nothing is left alone, whatever it does', async () => {
+    const REAL = '00:00:5E:00:53:01', env = { SIM_MAC: REAL, SIM_PORT: REAL }, f = frame('real-silent', stockImage({ mac: REAL, size: 24000 }), env), g = frame('real-ours', ourImage(REAL, { both: true }), env);
+    ok(await f.run('bootlog', '1', '--still'), /Project name: +PicPak$/m, /^It says nothing now, so it was left alone\./m); assert.ok(!f.waits, 'taken into its loader, and nobody has looked at it'); ok(await g.run('bootlog', '1'), /Project name: +picpak_family$/m, /^USB and loader reachable/m); assert.ok(g.waits);
+  });
+  part('its watchdog cannot be set: nothing is written, and it starts again. If the lines of the port do nothing either, the last line says that nothing ends its waiting, and what does', async () => {
+    for (const [name, b, how] of [['original', image, ['--still']], ['ours', ourImage(MAC, { fw: '1.3.0', both: true }), []]]) {
+      const f = frame('unguarded-' + name, b, { SIM_BAD: 'dog' }), r = await no(f, ['info', ...how], /could not make sure that the frame starts again by itself/); assert.ok(!f.waits); assert.doesNotMatch(r.out, /may still wait/);
+      const g = frame('stuck-' + name, b, { SIM_BAD: 'dog,lines' }), was = g.b, s = await g.run('info', ...how); assert.equal(s.code, 1); assert.match(s.out, /^FAILED: .*Nothing was changed\.\nThe frame may still wait in its loader, and nothing ends that by itself\. It starts with: ppflash\.mjs run$/m); assert.ok(g.waits && g.b.equals(was)); g.env = {}; ok(await g.run('run')); assert.ok(!g.waits);
+    }
+  });
   part('it draws: whoever wants to do something waits until it has finished', async () => { const f = frame('busy', ourImage(MAC, { both: true }), { SIM_BUSY: 2500 }), from = Date.now(); ok(await f.run('update', '--app', A), /waiting: the frame is busy/, /^written, checked and selected/m); assert.ok(Date.now() - from > 2500); assert.equal(runs(f.b), 'picpak_family 1.4.0 a'); });
   part('what is no command says how it goes, and touches nothing', async () => { const f = frame('usage', image), was = f.b; for (const c of [[], ['erase'], ['install'], ['read', '0', '16'], ['update', 'a', 'b'], ['info', '--force']]) { const r = await f.run(...c); assert.equal(r.code, 2); assert.match(r.out, /ppflash\.mjs restore-stock/); } assert.ok(f.b.equals(was)); });
   await Promise.all(parts);

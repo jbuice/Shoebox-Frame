@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+// enter() in approach.js, the one way into the loader of a frame for both pages and the tool: who is asked, what stays open, when it is asked anew, and what is never touched. In simulated time, with the real esptool-js (helpers/visit.mjs).
+// What must never happen to a frame, at whatever step it is cut off: leash.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MAC } from './helpers/sim.mjs';
+import { Clock, Wire } from './helpers/clock.mjs';
+import { Flasher, KINDS, OWN, SerialLink, enter, frame, resets } from './helpers/visit.mjs';
+
+const TALK = KINDS.slice(1), OTHER = '02:00:00:00:00:02'; test.after(() => Clock.restore());
+/** A frame at a port. way(how): enter() at it, with what() a page would say. asked: how often it was asked to hold still. all: every flasher that was made. link(): a connection that is open already. */
+function at(kind, how = {}) {
+  const clock = new Clock().install(), f = frame(clock, kind), port = new Wire(clock, f, how), x = { clock, f, port, all: [], held: 0, met: [], make: () => { const y = new Flasher(port, {}, () => {}); x.all.push(y); return y; }, way: more => enter(port, x.make, { expect: MAC, met: i => x.met.push(i.mac), ...more }),
+    async link() { const l = new SerialLink(port), c = await l.open(); await c.hello(5000); return l; }, async run(job) { const { value, error, stuck } = await clock.run(job); if (stuck) throw new Error('nothing goes on'); if (error) throw error; return value; } };
+  if (f.app) { const { then } = f.app; f.app.then = q => { then(q); if (q.type === 0x61 && q.payload[0]) x.held++; }; } return x;
+}
+const fails = async (job, code, words = /./) => { let e; try { await job(); } catch (x) { e = x; } assert.ok(e, `accepted, instead of ${code}`); assert.equal(e.code, code, e.stack); assert.match(e.message, words); return e; };
+
+test('the port stays open from the last answer to the reset: nothing in between can take long, and no line changes', async () => {
+  for (const kind of TALK) for (const photo of [false, true]) {
+    const x = at(kind); await x.run(async () => { const link = photo ? await x.link() : undefined, y = await x.way({ link }); await y.finish(); }); const { log } = x.port, last = log.lastIndexOf('program', log.findIndex(s => s.startsWith('signals')));
+    assert.equal(x.port.tries, photo ? 1 : 2, `${kind}: opened`); assert.match(log[last + 1], /^signals/, `${kind}: ${log.slice(last, last + 4)}`); assert.deepEqual([x.f.harm, x.f.loader], [[], false]); assert.equal(x.port.readable, null, 'the port is free again');
+  }
+});
+test('a connection that is open already stays open, and nothing was done to the frame, as long as it only answers: this is no frame for the job, it draws and draws, or it is another one', async () => {
+  for (const kind of TALK) {
+    const x = at(kind); await x.run(async () => {
+      const link = await x.link(), untouched = async what => { const i = await link.client.info(); assert.equal(i.held ?? 0, 0, `${kind}, ${what}: not let go`); assert.deepEqual([x.port.lines, x.port.tries, x.all.length, x.f.boots], [0, 1, 0, 1], `${kind}, ${what}`); };
+      await assert.rejects(x.way({ link, look: r => { assert.equal(r.mac, MAC); throw new Error('not this one'); } }), /not this one/); await untouched('look() says no');
+      await fails(() => x.way({ link, expect: OTHER }), 'wrong-frame', new RegExp(`${MAC}.*${OTHER}`)); await untouched('another frame'); x.f.app.holds = true; x.f.app.draw(7); await fails(() => x.way({ link }), 'busy'); await untouched('it draws'); x.f.app.finish();
+      await (await x.way({ link })).finish(); assert.equal(x.f.harm.length, 0);
+    });
+  }
+});
+test('its own connection is closed when it goes no further, and no line was touched: another frame, one that says nothing, or somebody says no', async () => {
+  for (const kind of TALK) { const x = at(kind); await x.run(async () => { await fails(() => x.way({ expect: OTHER }), 'wrong-frame'); await assert.rejects(x.way({ met: () => { throw new Error('not this one'); } }), /not this one/); }); assert.deepEqual([x.port.lines, x.port.readable, x.held], [0, null, 0], kind); }
+  const x = at('original'), e = await x.run(() => fails(() => x.way(), 'silent')); assert.deepEqual([x.port.lines, x.port.readable, !!e.again, !!e.waiting], [0, null, false, false]);
+});
+test('a reset that leads nowhere: the frame is asked anew each time, from the beginning, and after the third one it ends', async () => {
+  for (const kind of TALK) for (const often of [0, 1, 2, 3, 9]) for (const how of ['nothing', 'program']) {
+    const x = at(kind), what = `${kind}, ${often} times ${how}`; resets(x.f, x.clock, n => n < often && how); let e; await x.run(async () => { try { await (await x.way()).finish(); } catch (y) { e = y; } }); assert.deepEqual([x.f.harm, x.f.tried, x.met.length], [[], Math.min(3, often + 1), Math.min(3, often + 1)], what); if (OWN(kind) && how === 'nothing') assert.equal(x.held, x.f.tried, what);
+    if (often < 3) assert.ok(!e, what); else assert.deepEqual([e.code, e.again], ['silent', true], what); assert.equal(x.port.readable, null);
+  }
+});
+test('what a person has said only counts for a frame that says nothing: one that answers is asked itself, and it draws to its end first', async () => {
+  for (const kind of TALK) { const x = at(kind), { app } = x.f; app.holds = true; app.draw(7); x.clock.at(30000, () => app.finish()); await x.run(async () => { await (await x.way({ still: true })).finish(); }); assert.deepEqual([x.f.harm, x.f.boots], [[], 2], kind); assert.ok(x.clock.t - 1.79e12 > 30000); }
+  const x = at('original'); x.f.word = x.clock.t; await x.run(async () => { await (await x.way({ still: true })).finish(); }); assert.deepEqual([x.f.harm, x.f.boots], [[], 2]);
+});
+test('a port that somebody else has: it is tried again for a moment, and then that is said', async () => {
+  for (const n of [1, 3, 9]) { const x = at('1.5.0', { refuses: k => k < n }); await x.run(async () => { if (n < 5) await (await x.way()).finish(); else await fails(() => x.way(), 'in-use'); }); assert.equal(x.port.lines > 0, n < 5); assert.equal(x.f.harm.length, 0); }
+});
+test('one that waits in its loader already is taken as it is, and nobody is asked: no line is touched', async () => {
+  for (const kind of KINDS) { const x = at(kind); x.f.loader = true; x.f.dog.set = 0; x.f.dog.count(); let y; await x.run(async () => { y = await x.way(); }); assert.deepEqual([x.port.lines, x.met.length, y.mac, y.leash], [0, 0, MAC, 720], kind); assert.ok(Math.abs(x.f.dog.seconds - 720) < 1 && x.f.quiet); await x.run(() => y.finish()); assert.ok(!x.f.loader); }
+});

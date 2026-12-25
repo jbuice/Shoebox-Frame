@@ -22,7 +22,7 @@ const DRAWS = 6500, SOCKET = 3500, OURS = 1200, RECEIPT = 0x4F000;
 export class Unit extends SimFrame {
   cable = false; awake = false; until = 0; pressed = 0; harm = []; pace = 1;
   constructor(mac, image, more) {
-    super(mac, image, more); this.set = true; const { flash } = this, write = flash.write.bind(flash);
+    super(mac, image, more); this.set = true; this.dog.speed = 4; const { flash } = this, write = flash.write.bind(flash);
     flash.write = (at, data) => { try { write(at, data); if (at <= this.worn && at + data.length > this.worn) flash.b[this.worn] ^= 1; } catch (e) { if (e instanceof Cut) { flash.left = Infinity; this.cut?.(); } throw e; } };
   }
   boot() { super.boot(); if (this.set) this.wakes(); }
@@ -37,9 +37,9 @@ export class Unit extends SimFrame {
   /** Does a computer see it? */
   get there() { return this.cable && (this.loader || this.awake); }
   press() { if (this.loader || this.dark) return; this.pressed = Date.now(); this.boot(); }
-  /** With the button held down it comes up in the loader in the chip, and no program runs. */
+  /** With the button held down it comes up in the loader in the chip, and no program runs. The lines of the port do not lead out of there any more: only its watchdog does. */
   plug({ button = false } = {}) { this.cable = true; if (button) this.enters(); else if (this.dark) this.boot(); this.dark = false; this.show?.(); }
-  enters() { clearTimeout(this.timer); this.loader = true; this.slip = []; this.regs = {}; this.until = 0; }
+  enters() { clearTimeout(this.timer); this.loader = this.strapped = true; this.slip = []; this.regs = {}; this.until = 0; }
   /** What waits in its loader goes on waiting, on battery. Ours goes to sleep. The next connection finds the two lines of the cable as every new one does. */
   pull() { this.pulled = true; this.cable = false; this.job = null; this.lines = { dtr: true, rts: true }; if (this.app && !this.loader) { clearTimeout(this.timer); this.awake = false; this.app.holds = false; this.app.finish(); } this.show?.(); }
   /** More than 12 minutes without a word from the page: the watchdog that the page has set lets it start. One that was put into its loader with the button, and that no page has met yet, waits on. */
@@ -148,9 +148,12 @@ export class World extends Person {
     const no = t => { throw new Error(`${s.id}: ${t}. "${s.title}. ${s.text.slice(0, 400)}"`); }, first = s.buttons.filter(b => b.first), alone = ['looking', 'work', 'pick', 'again', 'hold', 'once', 'bye', 'browser'], f = this.frame;
     if (first.length !== (alone.includes(s.id) ? 0 : 1)) no(`${first.length} recommended buttons (${first.map(b => b.text)})`); if (!s.focus) no('the heading does not have the focus'); if (/undefined|null|NaN|\[object/.test(s.title + s.text)) no('something is missing in its text'); if (!f) return;
     // The page holds the frame: then there is a button that lets it go, on every screen where somebody can stop to think. (On the first ones it has not looked for a frame yet: if one waits in its loader there, another page has left it so.)
-    // If it says that it cannot reach the frame any more, it had it in its hands, and the watchdog has to be set. (Whose cable comes out in the first moment has none; there, too, the page says what helps.) That waiting helps is not promised to anybody
-    const lost = /cannot reach your frame any more/.test(s.text); if (lost && f.loader && !f.dog.seconds) no('nothing lets it start'); if (/quarter of an hour|(starts?|stops? waiting) by itself in/.test(s.text)) no('it promises that waiting helps');
-    if (f.loader && f.cable && !f.pulled && !s.leash && !lost && !['welcome', 'nothing', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
+    // If it says that it cannot reach the frame any more, it had it in its hands, and the watchdog has to be set, unless a test has spoiled that (loose). Whose cable comes out in the first moment has none, either; everywhere the page only says what
+    // helps. That waiting helps is not promised to anybody
+    const lost = /cannot reach your frame any more/.test(s.text), waits = f.loader && !(f.dog.seconds && f.dog.seconds < 6); if (lost && f.loader && !f.dog.seconds && !this.loose) no('nothing lets it start');
+    if (/quarter of an hour|(starts?|stops? waiting) by itself in|does not end by itself/.test(s.text)) no('it promises that waiting helps, or that it does not');
+    // Told to start, one whose button was held when it was plugged in does so a moment later, by its watchdog
+    if (waits && f.cable && !f.pulled && !s.leash && !lost && !['welcome', 'nothing', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
     const steps = f.flash.steps.length, p = outcome(f.flash, f.mac).at(-1), whole = o => validProgram(f.flash.b.subarray(o, o + SLOT_SIZE)); if (['welcome', 'gift'].includes(s.id)) { this.before = steps; this.had = p && { o: SLOTS[p.slot], sum: sha(f.flash.b.subarray(SLOTS[p.slot], SLOTS[p.slot] + SLOT_SIZE)) }; }
     if (s.id === 'welcome') this.told = false; if (/(photos|pictures)\b.{0,90}go away|also its photos/.test(s.text)) this.told = true;
     if (/Nothing was changed/.test(s.title + s.text) && steps !== this.before) no(`${steps - this.before} steps were written`); if (/[Nn]othing is lost/.test(s.text) && this.gone) no('the photos that were on the frame are gone'); if (/[Nn]othing is lost|original software is not lost/.test(s.text) && this.copy && !this.kept(this.copy)) no('the original is neither on the frame nor in a file');
@@ -158,8 +161,10 @@ export class World extends Person {
     if (/Shoebox that was on the frame is still there/.test(s.text) && (!this.had || sha(f.flash.b.subarray(this.had.o, this.had.o + SLOT_SIZE)) !== this.had.sum)) no('it is not'); if (/Everything is written already/.test(s.text) && !p?.works) no('it is not');
     if (/it is what starts (on the frame|there)/.test(s.text) && p?.project !== 'PicPak') no('it is not');
     if (/original software is only in your copy/.test(s.text) && SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is on the frame, too'); if (/original software itself is still on your frame/.test(s.text) && !SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is not');
-    if (/goes on (with its original software|working as it is|as before)|frame goes on with the Shoebox/.test(s.text) && !p?.works) no('nothing starts'); if (/[Uu]nplug the frame and close this page/.test(s.text) && f.loader && f.cable) no('it still waits in its loader');
+    if (/goes on (with its original software|working as it is|as before)|frame goes on with the Shoebox/.test(s.text) && !p?.works) no('nothing starts'); if (/[Uu]nplug the frame and close this page/.test(s.text) && waits && f.cable) no('it still waits in its loader');
   }
+  /** It was told to start, and does. One whose button was held when it was plugged in needs a moment for that: only its watchdog leads out of its loader. */
+  async started(f = this.frame) { for (let i = 0; i < 60 && f.loader; i++) await sleep(50); return !f.loader; }
   /** What starts on this frame, in the end? */
   runs(f = this.frame) { const p = outcome(f.flash, f.mac).at(-1); return p?.works ? { picpak_family: 'shoebox ' + buildOf(f.flash.b, p.slot), PicPak: 'original' }[p.project] : 'nothing'; }
   /** Is the original software safe: complete on the frame, or in a file that is really there? */

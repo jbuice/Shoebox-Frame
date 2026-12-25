@@ -18,13 +18,15 @@ export class SerialLink {
     try {
       while (this.port.readable && !this.closing) {
         this.reader = this.port.readable.getReader();
-        try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; this.client.receive(value); } }
+        try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; this.to ? this.to(value) : this.client.receive(value); } }
         catch (e) { if (!/^(BufferOverrun|Framing|Break|Parity)Error$/.test(e.name)) throw e; }   // those can be continued after
         finally { this.reader.releaseLock(); }
       }
     } catch { /* unplugged */ }
     if (!this.closing) { this.close(); this.onLost?.(this); }
   }
+  /** Somebody else goes on with this open port, and gets what arrives from now on: to(bytes). Closing it and opening it again would take time, and nobody knows how much; it would lose what arrives meanwhile, and both lines of the port would change. */
+  give(to) { this.onLost = null; this.to = to; this.client.close(); this.writer.releaseLock(); }
   async close() {
     if (this.closing) return this.closing;
     return this.closing = (async () => {
