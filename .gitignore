@@ -26,6 +26,6 @@ owner-photos*/
 docs/*.jpg
 review_*/
 chain_*.sh
-chain_*.status
+chain_*.status*
 fix*_*.json
 fix*_*.stderr

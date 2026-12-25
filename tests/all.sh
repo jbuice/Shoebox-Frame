@@ -30,6 +30,8 @@ go() { part others "$@"; }; page() { part pages "$@"; }       # page: it opens b
 in_line() { local c NICE=0; [ "$PICPAK_JOBS" -le 3 ] || PICPAK_JOBS=3; for c; do eval "$c"; done; }
 SIM=simulated BOARD=tests/simulated_bridge.py
 
+# Before all others: both pages contain the notices. If those still belong to the program before, the pages will change, and with them every log
+go licences               none  python3 tools/make_notices.py check
 # The long ones first, so that nothing is left to wait for at the end
 for i in {1..9}; do page "page-browser-$i" $SIM env PART=$i/9 bash web/test/browser/run.sh; done
 go firmware-lives         $SIM  bash tests/lives.sh
@@ -71,7 +73,6 @@ go tools-judge-lives      $SIM  bash fw/test/board/broken.sh
 go tools-judge-store      $SIM  bash fw/test/mutants.sh
 go tools-judge-settings   $SIM  bash fw/test/settings_mutants.sh
 go privacy                none  python3 tools/privacy_check.py
-go licences               none  python3 tools/make_notices.py check
 [ ! $LIST ] || exit 0
 
 for ((k = 0; k < ROWS; k++)); do row=(); for ((i = k; i < ${#pages[@]}; i += ROWS)); do row+=("${pages[i]}"); done; [ ${#row[@]} = 0 ] || job in_line "${row[@]}"; done
