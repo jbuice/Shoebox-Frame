@@ -176,13 +176,13 @@ The tool asks the program on the frame first. If that says nothing, it does noth
 ## An older version of our software
 The installer never installs an older version than its own, and none comes by itself: a new version that fails its trial has not changed anything of the photos and settings, so the one before it finds everything as it was. But the photo
 pages of 1.2 and 1.3 do not notice that a frame has a newer version than they have, and offer theirs as an update. If somebody clicks on that in such an old `picpak.html`, this happens to the photos and settings (tried with both
-programs on the same simulated flash):
+programs on the same simulated flash). The pages of 1.4 do notice it, so 1.4 gets onto a frame with 1.5 only from the command line.
 
 | From → to | What happens |
 |---|---|
-| 1.4 → 1.3 | 1.3 does not know the settings of 1.4, so it does not confirm itself, and after ten seconds 1.4 is back. Photos and settings are as before |
-| 1.4 → 1.2 | 1.2 stays. All photos are there, in the order in which they were sent, and a new round begins. The settings are the usual ones. **Photos that were deleted and not erased yet are there again** (after "Delete all", unplugged at once) |
-| 1.4 → 1.2 → 1.4 | 1.4 goes on with the list and the settings of 1.2 |
+| 1.5 → 1.4, 1.5 → 1.3, 1.4 → 1.3 | The older version does not know the settings of the newer one. So it changes nothing and does not confirm itself, and after ten seconds the frame goes back by itself to the version that it had before. Photos and settings are as before |
+| 1.5 → 1.2, 1.4 → 1.2 | 1.2 stays. All photos are there, in the order in which they were sent, and a new round begins. The settings are the usual ones. **Photos that were deleted and not erased yet are there again** (after "Delete all", unplugged at once) |
+| 1.5 → 1.2 → 1.5, 1.4 → 1.2 → 1.4 | The newer version goes on with the list and the settings of 1.2 |
 
 Whatever was in the other half before is gone then. If that was the original program, it is only in the owner's copy from then on.
 
