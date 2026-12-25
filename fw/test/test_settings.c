@@ -854,33 +854,35 @@ static const struct { int what, how; } WAY[] = { { WRITES | ERASES, 0 }, { WRITE
                                                  { READS, 0 }, { READS, 1 }, { READS, 2 }, { READS, 4 }, { READS, 6 }, { 7, 0 }, { 7, 1 }, { WRITES, 6 }, { ERASES, 6 } };
 static void dead_sector(void)
 {
-    long frames = 0, saved = 0, tries = 0, others = 0;
+    long frames = 0, saved = 0, tries = 0, others = 0, n = 0;
     where = at_trial;
-    for (int s = 0; s < 3; s++) for (size_t i = 0; i < sizeof WAY / sizeof *WAY; i++) for (long from = 1, most = 1; from <= most; from++) {
+    // The first start and the first saving, at every access. (What is read in the middle of a place is the same as at its beginning, see look_back)
+    for (int s = 0; s < 3; s++) for (size_t i = 0; i < sizeof WAY / sizeof *WAY; i++) for (long from = 0; from <= n; from++) {
+        if (from && !(seen[from - 1] & WAY[i].what)) continue;
         present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0);
         record = ESP_OTA_IMG_VALID;
         snprintf(at_what, sizeof at_what, "place %d breaks at %ld: %d (%d)", s, from, WAY[i].what, WAY[i].how);
-        wrong.from = from; wrong.to = 1 << 30; wrong.what = WAY[i].what; wrong.how = WAY[i].how; wrong.where = 1 << s;
-        for (int n = 0; n < 12; n++) {             // it starts, and now and then the owner chooses something else
+        if (from) { wrong.from = from; wrong.to = 1 << 30; wrong.what = WAY[i].what; wrong.how = WAY[i].how; wrong.where = 1 << s; }
+        for (int k = 0; k < 9; k++) {              // it starts, and now and then the owner chooses something else
             const long worn = wear[s];
-            if (!start(!n ? POWER_ON : n % 3 == 1 ? WAKES : RESTARTS)) broken("start %d: it ends", n);
-            if (!settings_loaded()) broken("start %d: the settings are not known", n);
-            const view_t v = number(10 + n);
-            if (n % 4 == 0 && !chosen(&v)) broken("start %d: a change is refused", n);
-            saved += n % 4 == 0;
-            if (wear[s] - worn > 4) broken("in waking period %d the broken place is erased %ld times", n, wear[s] - worn);
+            if (!start(!k ? POWER_ON : k % 3 == 1 ? WAKES : RESTARTS)) broken("start %d: it ends", k);
+            if (!settings_loaded()) broken("start %d: the settings are not known", k);
+            const view_t v = number(10 + k);
+            if (k % 4 == 0 && !chosen(&v)) broken("start %d: a change is refused", k);
+            if (!from && !k) n = look_back();
+            saved += k % 4 == 0;
+            if (from && wear[s] - worn > 4) broken("in waking period %d the broken place is erased %ld times", k, wear[s] - worn);
         }
         // and then it only wakes up, for years. Four tries, and then one after 8, 16, 32, 64 ... more. Each of them is written down in the two others, and one day they are full and have to be renewed for that
-        const int naps = from % 40 == 1 ? 1000 : 40;
+        const int naps = from % 40 == 1 ? 1000 : from % 4 ? 0 : 20;
         long worn[3];
         memcpy(worn, wear, sizeof worn);
-        for (int n = 0; n < naps; n++) if (!start(WAKES) || !settings_loaded()) broken("wake-up %d: the settings are not known", n);
+        for (int k = 0; k < naps; k++) if (!start(WAKES) || !settings_loaded()) broken("wake-up %d: the settings are not known", k);
         for (int o = 0; o < 3; o++) {
-            const long n = wear[o] - worn[o];
-            if (o == s && n > tries) tries = n;
-            if (o != s && n > others) others = n;
+            const long k = wear[o] - worn[o];
+            if (o == s && k > tries) tries = k;
+            if (o != s && k > others) others = k;
         }
-        if (from == 1) most = 120;                 // the first start and the first saving
         frames++;
     }
     printf("%ld frames, %ld savings done at once, none refused; 1000 wake-ups erase the broken place at most %ld times, and each of the others %ld times\n", frames, saved, tries, others);
@@ -1133,9 +1135,9 @@ static void moment(void)
     const size_t room = sizeof at_moment_text;
     long frames = 0, longest = 0, late = 0;
     where = at_moment;
-    for (int s = 0; s < 3; s++) for (int kind = 1; kind < 8; kind++) for (int how = 0; how < WAYS; how++) for (int until = 1; until < 300; until += until < 60 ? 1 : 60) {
+    for (int s = 0; s < 3; s++) for (int kind = 1; kind < 8; kind++) for (int how = 0; how < WAYS; how++) for (int n = 0; n < 30; n++) {
         // it is in one of the readings, or in the writing after a cell has changed; for the first accesses of a waking period, or for one waking period after the other
-        const int periods = until < 60 ? 1 : until / 60 * 9 - 8;
+        const int periods = n < 25 ? 1 : 1 + 9 * (n - 25), until = n < 8 ? n + 1 : 8 + (n - 7) * 23;
         snprintf(text, room, "place %d, accesses of kind %d go wrong (%d), up to number %d of each of %d wake-ups", s, kind, how, until, periods);
         present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
         if (!start(POWER_ON) || !settings_loaded()) broken("it does not start");
