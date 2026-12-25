@@ -31,7 +31,7 @@ export class Unit extends SimFrame {
     super(mac, image, more); this.set = true; this.dog.speed = 4; const { flash } = this, write = flash.write.bind(flash);
     flash.write = (at, data) => { try { write(at, data); if (at <= this.worn && at + data.length > this.worn) flash.b[this.worn] ^= 1; } catch (e) { if (e instanceof Cut) { flash.left = Infinity; this.cut?.(); } throw e; } };
   }
-  boot() { super.boot(); if (this.set) this.wakes(); }
+  boot() { super.boot(); this.met = false; if (this.set) this.wakes(); }
   /** The program that starts draws its picture. The original one switches its socket off soon, ours stays awake as long as there is a computer; where nothing starts the chip tries for ever. */
   wakes() {
     clearTimeout(this.timer); this.awake = true; const { app } = this;
@@ -45,7 +45,7 @@ export class Unit extends SimFrame {
   press() { if (this.loader || this.dark) return; this.boot(); }
   /** With the button held down it comes up in the loader in the chip, and no program runs. The lines of the port do not lead out of there any more: only its watchdog does. */
   plug({ button = false } = {}) { this.cable = true; if (button) this.enters(); else if (this.dark) this.boot(); this.dark = false; this.show?.(); }
-  enters() { clearTimeout(this.timer); this.loader = this.strapped = true; this.slip = []; this.regs = {}; this.until = 0; }
+  enters() { clearTimeout(this.timer); this.met = false; this.loader = this.strapped = true; this.slip = []; this.regs = {}; this.until = 0; }
   /** What waits in its loader goes on waiting, on battery. Ours goes to sleep. The next connection finds the two lines of the cable as every new one does. */
   pull() { this.pulled = true; this.cable = false; this.job = null; this.lines = { dtr: true, rts: true }; if (this.app && !this.loader) { clearTimeout(this.timer); this.awake = false; this.app.holds = false; this.app.finish(); } this.show?.(); }
   /** More than 12 minutes without a word from the page: the watchdog that the page has set lets it start. One that was put into its loader with the button, and that no page has met yet, waits on. */
@@ -53,7 +53,9 @@ export class Unit extends SimFrame {
   /** The battery is empty. As soon as it gets power again it starts. */
   dies() { this.pull(); clearTimeout(this.timer); this.dark = true; this.loader = this.awake = false; this.until = 0; this.show?.(); }
   /** noise: one answer of the loader in so many gets lost. worn: what is written there does not stay */
-  handle(b) { const out = super.handle(b); return this.noise && this.loader && out.length > 20 && (this.answers = (this.answers || 0) + 1) % this.noise === 0 ? [] : out; }
+  handle(b) { const out = super.handle(b), lost = this.noise && this.loader && out.length > 20 && (this.answers = (this.answers || 0) + 1) % this.noise === 0; if (this.loader && out.length && !lost) this.met = true; return lost ? [] : out; }
+  /** Has its loader answered the page that is open now, in this stay? Then the page knows that it is there. */
+  met = false;
   /** Never into the loader while the panel draws, but for one exception. ms: how long its port has been there */
   signals(s, ms) {
     const { loader, drawing } = this; super.signals(s); if (loader || !this.loader) return; clearTimeout(this.timer); this.until = 0; if (!drawing) return;
@@ -93,7 +95,7 @@ export class World extends Person {
   }
   /** Everything outside of the page, for one tab. */
   async furnish(page) {
-    this.page = page; if (this.deaf) return page.addInitScript(() => { Object.defineProperty(navigator, 'serial', { value: undefined }); }); const { frames } = this; this.ctl = await plugIn(page, frames, { granted: this.granted, present: frames.flatMap((f, i) => (f.there ? [i] : [])) }); this.seen = frames.map(f => f.there);
+    this.page = page; for (const f of this.frames) f.met = false; if (this.deaf) return page.addInitScript(() => { Object.defineProperty(navigator, 'serial', { value: undefined }); }); const { frames } = this; this.ctl = await plugIn(page, frames, { granted: this.granted, present: frames.flatMap((f, i) => (f.there ? [i] : [])) }); this.seen = frames.map(f => f.there);
     frames.forEach((f, i) => { f.show = () => { if (f.there === this.seen[i]) return; this.seen[i] = f.there; this.ctl[f.there ? 'plug' : 'unplug'](i).catch(() => {}); }; });
     if (this.fast) await page.addInitScript(k => { const later = setTimeout; window.setTimeout = (f, n, ...a) => later(f, n > 200 ? Math.max(200, n / k) : n, ...a); for (const c of [Date, performance]) { const now = c.now.bind(c), t0 = now(); c.now = () => t0 + (now() - t0) * k; } }, this.fast);
     await this.sits(page);
@@ -170,6 +172,8 @@ export class World extends Person {
     if (s.id === 'once' && !/begins to change its picture.*this page stops that, in the middle of the picture.*half changed, until the next one is drawn/.test(s.text)) this.unsaid.push('once: it does not say what happens'); if (/(no|any) harm|harmless/.test(s.text.replace('Nobody has measured whether that does the screen any harm', ''))) no('nobody has measured that');
     // Its button was held down, and the cable carries no data: this page cannot see it, and nothing but a page lets it start. Whoever gives up here has to know that
     if (s.id === 'none' && f.loader && !f.dog.seconds && !/may be waiting for this page now, and as long as it does that its button does nothing/.test(s.text)) this.unsaid.push('none: the frame waits for good, and that is not said');
+    // Its loader has answered this page, and no watchdog runs: whatever has gone wrong, and wherever somebody goes from there, also back to the first screen, it says so. (While it is still looking or writing it has the frame in its hands.)
+    if (f.loader && f.met && !f.dog.seconds && !['looking', 'work', 'pick'].includes(s.id) && !/Perhaps the frame is still waiting for this page, and then its button does nothing\./.test(s.text)) this.unsaid.push(`${s.id}: the frame waits for good, and that is not said`);
     if (/quarter of an hour|(starts?|stops? waiting) by itself in|does not end by itself/.test(s.text)) no('it promises that waiting helps, or that it does not');
     // Told to start, one whose button was held when it was plugged in does so a moment later, by its watchdog
     if (waits && f.cable && !f.pulled && !s.leash && !lost && !['welcome', 'nothing', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
