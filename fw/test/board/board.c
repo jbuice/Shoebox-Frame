@@ -312,6 +312,7 @@ static esp_err_t fl_lie(uint32_t at, uint8_t *b, uint32_t n)      // b NULL: wri
         if (l->after) { l->after--; continue; }
         if (l->times && !--l->times) l->to = W->now;
         if (l->what == LIE_CRASH) sim_abort();
+        if (l->what == LIE_DIP) end_of_start(END_DIP);
         if (l->what >= LIE_ERROR) return ESP_FAIL;
         for (uint32_t i = l->at > at ? l->at : at; i < at + n && i < l->at + l->n; i++) b[i - at] = l->what == LIE_BLANK ? 0xFF : b[i - at] ^ (uint8_t)(noise() & noise() & noise());
     }
@@ -675,6 +676,7 @@ void line_send(const void *b, uint32_t n) { if (rx_n + n <= sizeof rx) { memcpy(
 bool line_wait(uint64_t until) { if (!W->line_n) wait_for(W->line, until); return W->line_n; }
 void hard_reset_now(void) { W->line_n = 0; end_of_start(END_RESET); }
 void leave_now(void) { W->now = W->until; end_of_start(END_STORY); }
+void end_now(int end) { end_of_start(end); }
 int ask(uint8_t type, const void *payload, int len)
 {
     static uint8_t f[PROTO_MAX_FRAME];

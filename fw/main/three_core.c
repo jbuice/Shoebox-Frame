@@ -781,7 +781,9 @@ bool three_put_right(three_t *t, bool start)
     for (int k = 0; k < 8; k++) {
         const uint32_t before = next_gen(t), views = crc32_update(0, t->v, sizeof t->v);
         const int dull = t->dull[0] + t->dull[1] + t->dull[2];
-        put_once(t, start && !k);
+        const bool alone = t->known == THREE_SETTLED && t->now.sole;
+        put_once(t, start);
+        start &= alone;                           // only one counted, and a second one was looked for: the third one has not had its turn yet. After an update from 1.3 it still shows the older settings
         if (next_gen(t) == before && crc32_update(0, t->v, sizeof t->v) == views && dull == t->dull[0] + t->dull[1] + t->dull[2]) break;       // (if only `dull` has changed, the next place gets its turn)
     }
     // A place that is in order and has no text to prove it by gets it now: later it may be too late
