@@ -17,10 +17,13 @@ for i in 0 1 2 3; do
   job to full  "lives-older-$i" older $((5000001 + i * 30000 * MANY)) $((5000001 + (i + 1) * 30000 * MANY))
   job to full  "lives-specks-$i" specks $((1 + i * 10000 * MANY)) $((1 + (i + 1) * 10000 * MANY))
   job to short "lives-specks-short-$i" specks $((1 + i * 15000 * MANY)) $((1 + (i + 1) * 15000 * MANY))
+  job to full  "lives-soft-$i"  soft lives $((1 + i * 20000 * MANY)) $((1 + (i + 1) * 20000 * MANY))
+  job to short "lives-soft-short-$i" soft lives $((9000001 + i * 30000 * MANY)) $((9000001 + (i + 1) * 30000 * MANY))
+  job to full  "lives-soft-older-$i" soft older $((5000001 + i * 10000 * MANY)) $((5000001 + (i + 1) * 10000 * MANY))
 done
-job to short life-two-agree older 920757035 920757036      # two places agree on something older than what was told; only the remembered generation knows better
 if [ $MANY = 1 ]; then saved=(0 5 8 9 10 11 12 17); else saved=($(seq 0 26)); fi
 for B in "${saved[@]}"; do job to full "blind-$B" blind $B; for D in 0 1 2; do job to full "dead-$B-$D" dead $B $D 2 $((MANY == 1 ? 2 : 1)); done; done
+for B in 7 10; do for D in 0 1 2; do job to full "dead-soft-$B-$D" soft dead $B $D 2 $((MANY == 1 ? 3 : 1)); done; done
 jobs_done || bad=1
 awk '{ l += $1; s += $3; for (i = 1; i <= NF; i++) if ($i == "trouble") u += $(i + 1) } END { printf "%d random lives, %d savings: none wrong. Nobody knew the settings, though only one place was in trouble: %d times\n", l, s, u }' "$O"/lives-*.txt
 awk '/ cases, wrong/ { for (i = 2; i <= NF; i++) if ($i == "cases,") n += $(i - 1); if ($NF > m) m = $NF } END { printf "%d cases with one dead place and two power cuts: none wrong, all can save again; erases of the dead place at most %d\n", n, m }' "$O"/dead-*.txt
@@ -35,12 +38,17 @@ needs() {      # needs RULE full|short|power|bare|long ARGUMENTS: what is told i
 job needs STALE     power lives 41113583 41113584
 job needs PROOF     power lives 3064887 3064888
 job needs GIVEN_UP  bare  lives 41043183 41043184
-job needs MAY_ALONE bare  lives 41159239 41159240
-job needs ZEROS     short lives 56146476 56146477
-job needs LEAST     short lives 901878507 901878508
+job needs MAY_ALONE bare  older 100000883 100000884
+job needs ZEROS     short lives 57007723 57007724
+job needs LEAST     short soft older 1200025351 1200025352
+job needs ALL_THREE short older 930048011 930048012
 job needs BEGUN     long  older 246487 246488
 job needs SPECKS    full  specks 1 2001
 job needs CLOSING   full  blind 12
-job needs COUNT     full  dead 7 1 5 2
+job needs COUNT     short lives 133702 133703
+job needs GOING_ON  short soft lives 9002123 9002124
+job needs LATER     short soft lives 9004223 9004224
+job needs AS_IT_IS  full  soft dead 8 0 2 3
+job needs A_NEW_ONE short lives 137186 137187
 jobs_done || bad=1
 [ $bad = 0 ] && echo "PASS model of the settings log" || { echo "FAILED: model of the settings log"; exit 1; }

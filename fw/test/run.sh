@@ -1,9 +1,10 @@
 #!/bin/bash
 # Host tests: the hardware-independent parts of the firmware, with address and undefined-behaviour checks; the scripts for the real frame; and, if ESP-IDF is here, the
 # whole firmware on the simulated board (board/). tests/all.sh runs this and everything else that needs no frame.
-#   run.sh [PART...]     parts (everything that is short, all stories on the board, the first random lives), store (run_store.sh), settings (settings.sh); all three if nothing is said. --list: their names
+#   run.sh [PART...]     parts (everything that is short, all stories on the board, the first random lives), store (run_store.sh), settings (settings.sh), versions (board/versions.sh); all of them if nothing is
+#   said. --list: their names
 cd "$(dirname "$0")" || exit 1
-KNOWN="parts store settings"; [ "$1" != --list ] || { printf '%s\n' $KNOWN; exit; }
+KNOWN="parts store settings versions"; [ "$1" != --list ] || { printf '%s\n' $KNOWN; exit; }
 for p; do [[ " $KNOWN " == *" $p "* ]] || { echo "there is no part $p. There are: $KNOWN"; exit 1; }; done; todo=" ${*:-$KNOWN} "
 . ./limits.sh
 O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
@@ -17,15 +18,24 @@ job run $O/sched test_schedule.c
 job run $O/clock test_clock.c
 job python3 -I test_radio_check.py
 job python3 ../../tests/test_device.py          # the scripts for the real frame, with a frame in memory
-# The whole firmware on the simulated board: all stories (what goes wrong; what docs/DESIGN.md promises), and the first random lives (tests/lives.sh has ten times as many)
+# The whole firmware on the simulated board: all stories (what goes wrong; what docs/DESIGN.md promises; waking up and crashes), the first random lives (tests/lives.sh has ten times as many), and those that have
+# gone wrong once
 stories() { STORY=$1.c bash board/build.sh $O/$1 && $O/$1; }
-lives() { pids=(); STORY=test_chance.c bash board/build.sh $O/chance && for i in 0 1 2 3; do job $O/chance $((i * 6 + 1)) $((i * 6 + 6)); done && jobs_done; }
+lives() {
+  pids=(); STORY=test_chance.c bash board/build.sh $O/chance || return 1
+  for i in 0 1 2 3; do job $O/chance $((i * 6 + 1)) $((i * 6 + 6)); done
+  job $O/chance famous
+  jobs_done
+}
 bash nvs_lib.sh > $O/nvs 2>&1; nvs=$?
-case $nvs in 0) job stories test_board; job stories test_promises; job lives ;; 2) ;; *) cat $O/nvs; exit 1 ;; esac
+case $nvs in 0) job stories test_board; job stories test_promises; job stories test_wake; job lives ;; 2) ;; *) cat $O/nvs; exit 1 ;; esac
 jobs_done || exit 1
 fi
 [[ $todo != *" store "* ]] || bash run_store.sh || exit 1
 [[ $todo != *" settings "* ]] || bash settings.sh || exit 1
+[[ $todo != *" versions "* ]] || bash board/versions.sh || { [ $? = 2 ] && missing=1 || exit 1; }          # 2: something that it needs is not here, and it has said what
 [ "$todo" = " $KNOWN " ] && all="ALL HOST TESTS" || all="THESE HOST TESTS (${todo// /})"
-[ ${nvs:-0} = 0 ] && echo "$all PASSED" && exit
-cat $O/nvs; echo "THE WHOLE FIRMWARE WAS NOT TESTED. All other host tests passed"; exit 2
+[ ${nvs:-0} = 0 ] && [ -z "$missing" ] && echo "$all PASSED" && exit
+[ ${nvs:-0} = 0 ] || { cat $O/nvs; echo "THE WHOLE FIRMWARE WAS NOT TESTED"; }
+[ -z "$missing" ] || echo "THE CHANGE FROM VERSION 1.4.0 TO THIS ONE AND BACK WAS NOT TESTED"
+echo "All other host tests passed"; exit 2

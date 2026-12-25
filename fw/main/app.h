@@ -10,9 +10,11 @@ void app_step(int n);                      // +1 next, -1 previous
 void app_photos_changed(void);             // after delete, clear
 void app_record(void);                     // if a drawing has just ended, that is written down now
 void app_plan(bool clock);                 // other settings may be in force now, clock: or another time. The next automatic change follows them
-uint32_t app_pending(void);                // being drawn or waiting for it: photo id or SHOWN_*, 0 = none
+uint32_t app_shown(void);                  // on the screen: photo id or SHOWN_*, 0 = not known for sure
+uint32_t app_pending(void);                // being drawn or waiting for it: the same, 0 = none
 bool app_drawing(void);                    // begun and not yet recorded as ended
 int32_t app_next_change_s(void);           // seconds to the next automatic change, -1 = off
+int32_t app_again_s(void);                 // after a row of crashes: seconds until the frame tries a normal start by itself, -1 = there is no such row
 bool app_safe_mode(void);
 const char *app_wake_name(void);
 int app_battery_mv(void);

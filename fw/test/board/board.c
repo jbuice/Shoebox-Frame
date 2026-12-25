@@ -41,7 +41,7 @@ static void end_of_start(int end)
     memcpy(W->rtc_noinit, __start_rtc_noinit, (size_t)(__stop_rtc_noinit - __start_rtc_noinit));
     start_t *s = &W->start[W->starts];
     s->end = (uint8_t)end; s->awake = W->now - W->boot; s->light = W->light + (light_from ? W->now - light_from : 0); s->panel = W->panel_on; s->draws = (uint8_t)W->draws; s->erased = W->erased;
-    s->host = W->host; s->alone = W->now - W->alone;
+    s->host = W->host; s->alone = W->now - W->alone; s->flash = W->flash_us; s->flashes = (uint8_t)W->flashes;
     if (end == END_SLEEP) { s->timer = W->wake_timer; s->button = W->wake_pin; s->alarm = W->last.on && !W->last.stands ? W->last.at : 0; }
     if (++W->starts >= W->most) wrong("it starts again and again");
     fflush(stdout);
@@ -64,7 +64,8 @@ static uint64_t wdt_fed, idle_at;
 
 static int cable_now(void) { for (int i = 0; i < W->cables; i++) if (W->now >= W->cable[i].from && W->now < W->cable[i].to) return W->cable[i].kind; return NOTHING; }
 static uint64_t light_until;
-bool connected(void) { return cable_now() == COMPUTER && W->now - W->boot > 900000 && W->now > light_until + 900000; }
+static uint64_t there_after(void) { return W->quick ? W->quick : 900000; }
+bool connected(void) { return cable_now() == COMPUTER && W->now - W->boot > there_after() && W->now > light_until + 900000; }
 static uint64_t contact_next(uint64_t t, int level)    // like button_next, but only the bad contact
 {
     if (!W->contact_every || t >= W->contact_to) return level ? t : NEVER;
@@ -104,11 +105,13 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
         EARLIER(W->cut_at, END_CUT);
         EARLIER(W->reset_at, END_RESET);
         for (int i = 0; i < W->strikes; i++) EARLIER(W->strike[i].at, W->strike[i].end);
+        EARLIER(W->early_at, W->early_end);
         if (wdt_on) { EARLIER(wdt_fed + WDT_US, END_WATCHDOG); EARLIER(idle_at + WDT_US, END_WATCHDOG); }
         if (W->last.on && !loading) EARLIER(W->last.at, END_LIMIT);
         if (W->crash_after && !loading && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, END_CRASH);
-        W->now = stop;
-        if (cable_now() == COMPUTER && W->now - W->boot > 900000) { W->host = true; W->alone = W->now; }
+        W->now = stop; W->start[W->starts].early = end && stop == W->early_at;
+        if (end == END_HANGS) { if (!loading) continue; W->now = W->boot + 9 * SEC; end = END_LIMIT; }      // CONFIG_BOOTLOADER_WDT_TIME_MS
+        if (cable_now() == COMPUTER && W->now - W->boot > there_after()) { W->host = true; W->alone = W->now; W->flash_us = 0; }
         if (V14 && W->now - W->alone > 725 * SEC) wrong("awake on battery for more than twelve minutes");       // whatever the story is. (Older versions: the stories say what they expect)
         if (W->verbose && end) printf("%12.3f  -- %s\n", W->now / 1e6, (const char *[])END_NAMES[end]);
         if (end) end_of_start(end);
@@ -297,6 +300,7 @@ static int fl_between(uint32_t at, uint32_t n, const uint8_t *data)       // som
 static bool fl_worn(uint32_t at) { return W->worn && at / 4096 == W->worn && W->now >= W->worn_from; }
 
 void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what) { W->lie[W->lies++] = (lie_t){ .from = from, .to = to, .at = at, .n = n, .what = what }; }
+void sim_abort(void) __attribute__((noreturn));
 static esp_err_t fl_lie(uint32_t at, uint8_t *b, uint32_t n)      // b NULL: writing, erasing
 {
     for (lie_t *l = W->lie; l < W->lie + W->lies; l++) {
@@ -304,6 +308,7 @@ static esp_err_t fl_lie(uint32_t at, uint8_t *b, uint32_t n)      // b NULL: wri
         if (W->now < l->from || W->now >= l->to || at >= l->at + l->n || at + n <= l->at || (!b && l->what != LIE_DEAD)) continue;
         if (l->after) { l->after--; continue; }
         if (l->times && !--l->times) l->to = W->now;
+        if (l->what == LIE_CRASH) sim_abort();
         if (l->what >= LIE_ERROR) return ESP_FAIL;
         for (uint32_t i = l->at > at ? l->at : at; i < at + n && i < l->at + l->n; i++) b[i - at] = l->what == LIE_BLANK ? 0xFF : b[i - at] ^ (uint8_t)(noise() & noise() & noise());
     }
@@ -335,6 +340,7 @@ static esp_err_t fl_read(uint32_t at, uint8_t *b, uint32_t n)
 static uint64_t fl_from, fl_to;
 static void fl_command(uint64_t us)
 {
+    W->flash_us += us;
     if (loading) { burn(us); return; }          // the loader has no tasks
     if (W->now >= fl_to + 1000) fl_from = W->now;
     else if (W->now >= fl_from + 20000) { vTaskDelay(1); fl_from = W->now; }
@@ -358,6 +364,7 @@ static esp_err_t fl_write(uint32_t at, const uint8_t *b, uint32_t n)
         for (k = 0; k < WEAK; k++) if (W->firm && W->weak[k].n && W->weak[k].n <= 64)
             for (uint32_t i = W->weak[k].at > o ? W->weak[k].at : o; i < end && i < W->weak[k].at + W->weak[k].n; i++) W->weak[k].bits[i % 64] &= b[i - at];
     }
+    if (at >= PHOTOS_OFFSET && at < PHOTOS_OFFSET + 0x10000) W->start[W->starts].listed = W->now;
     return ESP_OK;
 }
 static esp_err_t fl_erase(uint32_t at, uint32_t n)
@@ -416,7 +423,10 @@ uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *b, uint32_t n) { return c
 #include BOARD_LOADER                  // a real one: tests/whole_life.sh
 #else
 const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { FW_VERSION, "picpak_family" }; return &d; }
-int esp_app_get_elf_sha256(char *dst, size_t size) { snprintf(dst, size, "%s", "0123456789abcdef"); return (int)strlen(dst); }
+#ifndef BUILD
+#define BUILD "0123456789abcdef"       // no two programs have the same one: where another one follows (test_versions.c) it needs its own
+#endif
+int esp_app_get_elf_sha256(char *dst, size_t size) { snprintf(dst, size, "%s", BUILD); return (int)strlen(dst); }
 static const esp_partition_t *half(int h)
 {
     static const esp_partition_t p[2] = { { .type = ESP_PARTITION_TYPE_APP, .subtype = ESP_PARTITION_SUBTYPE_APP_OTA_0, .address = HALF(0), .size = 0x180000, .erase_size = 4096, .label = "ota_0" },
@@ -473,7 +483,7 @@ static void panel_until(uint64_t t)    // a refresh is over when its time has pa
     W->panel.screen = W->panel.data; memcpy(W->panel.image, W->panel.sent, sizeof W->panel.image);
     int wrong = 0; static uint8_t sent[30000];
     if ((W->panel.data & 0xFF000000u) == PHOTO_MARK) { picture(W->panel.data - PHOTO_MARK, sent); for (int i = 0; i < 30000; i++) wrong += sent[i] != W->panel.image[i]; }
-    if (W->pics < 3000) W->pic[W->pics++] = (picture_t){ .at = W->panel.done, .photo = W->panel.data, .host = connected(), .page = W->panel.image[299 * 100] >> 6, .wrong = (uint16_t)wrong };     // the bottom row comes first
+    if (W->pics < 3000) W->pic[W->pics++] = (picture_t){ .at = W->panel.done, .photo = W->panel.data, .host = connected(), .page = W->panel.image[299 * 100] >> 6, .wrong = (uint16_t)wrong, .missed = W->panel.old };     // the bottom row comes first
     if (W->verbose) printf("%12.3f  == on the screen: %u\n", W->panel.done / 1e6, W->panel.data);
     W->panel.done = 0;
 }
@@ -482,23 +492,27 @@ static bool panel_busy(void) { panel_until(W->now); return panel_dead() || !W->p
 static void panel_reset(int level)
 {
     panel_until(W->now);
-    if (!level) { if (W->panel.done) W->panel.screen = UINT32_MAX; W->panel.done = 0; W->panel.asleep = W->panel.powered = W->panel.hung = false; }     // in the middle of a refresh: nobody knows what is visible
+    if (!level) { if (W->panel.done) W->panel.screen = UINT32_MAX; W->panel.done = 0; W->panel.asleep = W->panel.powered = W->panel.hung = W->panel.missed = false; }     // in the middle of a refresh: nobody knows what is visible
     else if (!W->panel.reset) W->panel.busy = W->now + 5000;
     W->panel.reset = level;
 }
+static void deem(uint64_t at) { if (W->deems < 64) W->deemed[W->deems++] = (picture_t){ .at = at, .from = W->now, .photo = W->panel.meant, .page = W->panel.page, .missed = true }; }
 static void panel_bytes(const uint8_t *b, uint32_t n)
 {
     panel_until(W->now);
+    const bool data = W->panel.dc, dead = panel_dead();
+    if (dead) W->panel.missed = true;            // what a dead panel is told is lost, and nobody hears that from it
+    if (!data) W->panel.when[W->panel.told = b[0]] = W->now; else if (W->panel.told == 0x10 && n == sizeof W->panel.sent) { memcpy(&W->panel.meant, b, 4); W->panel.page = b[299 * 100] >> 6; W->panel.old = panel_busy() || W->panel.cmd != 0x10; }
+    if (!data && b[0] == 0x12) { W->draws++; if (dead && W->dead_to < W->now + 46000000) deem(W->dead_to); }      // (the driver waits for 45 seconds)
     if (panel_busy()) return;                    // the controller takes nothing before it is ready again. What follows a command (its parameters) is not looked at here
     if (W->panel.dc) { if (W->panel.cmd == 0x10) { if (!W->panel.got) memcpy(&W->panel.data, b, 4); if (W->panel.got + n <= sizeof W->panel.sent) memcpy(W->panel.sent + W->panel.got, b, n); W->panel.got += n; } return; }
     W->panel.cmd = b[0]; W->panel.got = 0;
     switch (b[0]) {
     case 0x04: W->panel.powered = true; W->panel.busy = W->now + 100000; break;
     case 0x12:
-        W->draws++;
-        if (!W->panel.powered) { wrong("refresh without power"); break; }
+        if (!W->panel.powered) { if (!W->panel.missed) wrong("refresh without power"); break; }                 // if it has not heard that it should switch its power on it does nothing
         if (W->now >= W->busy_from && W->now < W->busy_to) W->panel.hung = true;
-        else W->panel.busy = W->panel.done = W->now + (W->now >= W->cold_from && W->now < W->cold_to ? 47000000 : 17880000);
+        else { W->panel.busy = W->panel.done = W->now + (W->now >= W->cold_from && W->now < W->cold_to ? 47000000 : 17880000); if (W->panel.old) deem(W->panel.done); }
         break;
     case 0x02: W->panel.powered = false; W->panel.busy = W->now + 40000; break;
     case 0x07: break;
@@ -550,6 +564,7 @@ esp_err_t gpio_set_direction(int pin, gpio_mode_t m) { is_out[pin] = m >= GPIO_M
 esp_err_t gpio_set_level(int pin, uint32_t level)
 {
     if (pin == PIN_EPD_RST && level && is_out[pin] && !W->panel.reset && W->now >= W->dip_from && W->now < W->dip_to) { burn(3000); W->dips = W->dips > 9 ? W->dips / 10 : W->dip; end_of_start(W->dips % 10 == 4 ? END_CUT : W->dips % 10 == 3 ? END_CRASH : END_DIP); }
+    W->flashes += pin == PIN_LED && level && !out[pin];
     out[pin] = level != 0; if (pin == PIN_EPD_DC) W->panel.dc = level; if (pin == PIN_EPD_RST && is_out[pin]) panel_reset((int)level);
     return ESP_OK;
 }
@@ -609,7 +624,7 @@ void (*computer)(void), (*outside)(void); bool (*outside_asleep)(uint64_t wake);
 uint8_t answer[4300]; int answer_len;
 static int answer_status = -1; static uint16_t answer_seq;
 bool usb_serial_jtag_is_connected(void) { return connected() || W->now < W->boot + 4000; }       // as ESP-IDF does: yes, until it is sure of the opposite
-esp_err_t usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t *c) { (void)c; return ESP_OK; }
+esp_err_t usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t *c) { (void)c; if (W->now >= W->usb_from && W->now < W->usb_to) sim_abort(); return ESP_OK; }
 esp_err_t usb_serial_jtag_wait_tx_done(TickType_t wait) { (void)wait; return ESP_OK; }
 int usb_serial_jtag_read_bytes(void *b, uint32_t n, TickType_t wait)
 {
@@ -677,7 +692,7 @@ int upload_data(uint32_t number)
 }
 int upload(uint32_t number) { int s = upload_begin(number); if (!s) s = upload_data(number); return s ? s : upload_end(number); }
 static void outside_task(void *arg) { (void)arg; outside(); }
-static void computer_task(void *arg) { (void)arg; do { while (!connected()) pause_us(100000); pause_us(200000); } while (!connected()); if (computer) computer(); }
+static void computer_task(void *arg) { (void)arg; do { while (!connected()) pause_us(W->quick ? 1000 : 100000); pause_us(W->quick ? 1000 : 200000); } while (!connected()); if (computer) computer(); }
 
 // ---- sleep ----
 
@@ -701,7 +716,7 @@ esp_err_t esp_light_sleep_start(void)
 {
     if (W->now >= W->refuse_from && W->now < W->refuse_to) return ESP_FAIL;
     uint64_t t = timer_us ? W->now + timer_us : NEVER;
-    if (light_wake[PIN_EPD_BUSY] == 2 && !(panel_dead() || W->panel.asleep || W->panel.hung || !W->panel.reset)) { uint64_t r = W->panel.busy > W->now ? W->panel.busy : W->now; if (r < t) t = r; }
+    if (light_wake[PIN_EPD_BUSY] == 2 && !(W->panel.asleep || W->panel.hung || !W->panel.reset)) { uint64_t r = W->panel.busy > W->now ? W->panel.busy : W->now; if (r >= W->dead_from && r < W->dead_to) r = W->dead_to; if (r < t) t = r; }
     if (light_wake[PIN_BUTTON]) { uint64_t r = button_next(W->now, light_wake[PIN_BUTTON] - 1); if (r < t) t = r; }
     if (t == NEVER) { if (!light_wake[PIN_BUTTON]) wrong("light sleep, and nothing ends it"); t = W->until; }
     W->causes = timer_us && t == W->now + timer_us ? BIT(ESP_SLEEP_WAKEUP_TIMER) : BIT(ESP_SLEEP_WAKEUP_GPIO);
@@ -718,7 +733,7 @@ void esp_set_deep_sleep_wake_stub(void (*f)(void)) { stub = f; }
 void esp_deep_sleep_start(void)
 {
     panel_until(W->now);
-    if (W->panel.powered && W->panel.reset) wrong("deep sleep while the panel's high voltage is on");
+    if (W->panel.powered && W->panel.reset && !W->panel.missed) wrong("deep sleep while the panel's high voltage is on");
     if (W->last.on && !W->last.stands && !W->last.whole) wrong("a watchdog that would reset only a part of the chip that has no power");
     if (!timer_us && !pin_on && !(W->last.on && !W->last.stands)) wrong("deep sleep without any way to wake up");
     if (W->sensing && W->now > W->deaf) wrong("deep sleep with the motion sensor running");
@@ -730,6 +745,7 @@ void esp_deep_sleep_start(void)
 // ---- the story ----
 
 static void main_task(void *arg) { (void)arg; app_main(); }
+static uint32_t early(void) { uint32_t x = W->early_rnd; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return W->early_rnd = x; }
 static void one_start(void)
 {
     fflush(stdout);
@@ -743,13 +759,18 @@ static void one_start(void)
     memcpy(__start_rtc_noinit, W->rtc_noinit, (size_t)(__stop_rtc_noinit - __start_rtc_noinit));
     bool slept = W->reason == ESP_RST_DEEPSLEEP;
     if (slept) memcpy(__start_rtc_data, W->rtc_data, (size_t)(__stop_rtc_data - __start_rtc_data));
-    W->boot = W->now; W->light = W->panel_on = 0; W->erased = W->draws = W->line_n = 0; W->host = false; W->alone = W->now;
+    W->boot = W->now; W->light = W->panel_on = 0; W->erased = W->draws = W->flashes = W->line_n = 0; W->host = false; W->alone = W->now; W->flash_us = 0;
     W->last.on = false;
-    if (slept && W->stub) W->stub();
-    srand((unsigned)(W->now / 1000) + 7);
     start_t *s = &W->start[W->starts]; memset(s, 0, sizeof *s);
     s->at = W->boot; s->reason = (uint8_t)W->reason; s->by_button = slept && !(W->causes & BIT(ESP_SLEEP_WAKEUP_TIMER));      // before the loader: it may not get further than that
-    loading = true; pass(W->now + (slept ? 30000 : 300000));        // loader and system start
+    W->early_at = 0;
+    if (W->early && early() % (unsigned)W->early == 0) {
+        static const int HOW[] = { END_CRASH, END_CRASH, END_CRASH, END_CRASH, END_WATCHDOG, END_RESET, END_DIP, END_HANGS };
+        W->early_at = W->now + 1 + early() % (slept ? 130000 : 400000); W->early_end = HOW[early() % 8]; if (W->early_end == END_DIP) W->dips = 1;
+    }
+    loading = true; if (slept && W->stub) W->stub();
+    srand((unsigned)(W->now / 1000) + 7);
+    pass(W->now + (slept ? 30000 : 300000));        // loader and system start
 #ifdef BOARD_LOADER
     if (!loader()) end_of_start(END_OTHER);
 #endif
@@ -795,7 +816,7 @@ void power_on(void)
     for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand();
     W->power = W->now; W->clock = 0; W->reason = ESP_RST_POWERON;
     if (W->panel.done) W->panel.screen = UINT32_MAX;
-    W->panel.done = 0; W->panel.powered = W->panel.asleep = W->panel.hung = false; W->panel.reset = true;
+    W->panel.done = 0; W->panel.powered = W->panel.asleep = W->panel.hung = W->panel.missed = false; W->panel.reset = true;
 }
 
 static void limit_reached(void)        // the whole chip is reset, but nothing has lost its power

@@ -33,6 +33,7 @@ SIM=simulated BOARD=tests/simulated_bridge.py
 # The long ones first, so that nothing is left to wait for at the end
 for i in {1..9}; do page "page-browser-$i" $SIM env PART=$i/9 bash web/test/browser/run.sh; done
 go firmware-lives         $SIM  bash tests/lives.sh
+go firmware-lives-early   $SIM  bash tests/lives.sh 240 early
 go observer               $SIM  bash fw/test/board/observer.sh
 go whole-life             $SIM  bash tests/whole_life.sh plain damage old13 old14 1-10
 go whole-life-more        $SIM  bash tests/whole_life.sh 11-30

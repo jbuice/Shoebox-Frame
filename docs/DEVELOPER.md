@@ -50,8 +50,9 @@ fw/test/settings.sh                       settings, trial and confirmation
 fw/test/model/run.sh [long]               the rules of the settings log alone (`DESIGN.md`, section 3), on a flash memory that is only a drawing of one: random lives, one place dead or hardly readable, and each of its rules left out once. Nothing of our program is in it
 fw/test/board/build.sh PROGRAM            the simulated board as a program: PROGRAM tells all stories, PROGRAM NAME one of them. STORY=test_promises.c: another file with stories
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0 or 1.3.0, and lives of 1.3.0, in which it has to find something
-tests/lives.sh [HOW MANY | named]         more random lives (fw/test/board/test_chance.c), and those that a review has named, each with the end that it has to have
-fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in fourteen ways, and the judge or a story has to find each of them
+fw/test/board/versions.sh [COMMIT]        this version, 1.4.0 and this one again, one after the other on the same frame: what does each of them make of the memory that outlives a restart? (test_versions.c)
+tests/lives.sh [HOW MANY|named] [early]   more random lives (fw/test/board/test_chance.c), 240 if nothing is said, or FROM-TO; and those that a review has named, each with the end that it has to have. early: many starts come to grief in their first tenth of a second
+fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 26 ways, and the judge or a story has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
 web/test/browser/run.sh [NAME ...]        both pages in Chromium with simulated frames. fake.mjs, install.mjs, install_cuts.mjs, luck.mjs, chance.mjs, update.mjs and so on: each says at its top what it is for
@@ -101,7 +102,7 @@ The random lives are there to find mistakes. They have far more trouble in two w
 deep sleep (`board.c`). Time is simulated, so a day takes a moment.
 - The flash is as unkind as a real one: a write or an erasing that a power cut ends in the middle leaves some bits done, some not, and cells that read differently each time; a worn sector refuses erasing, too. What nobody has measured is
   tried in both ways: whether a cell that was programmed only half is firm after it has been programmed once more.
-- `test_board.c`: stories, each with one thing that goes wrong. `test_promises.c`: the rules of `DESIGN.md`, told so that they also run on 1.3.0. `test_observer.c` and `test_chance.c`: random lives.
+- `test_board.c`: stories, each with one thing that goes wrong. `test_promises.c`: the rules of `DESIGN.md`, told so that they also run on 1.3.0. `test_wake.c`: waking up, crashes and time awake; they also run on 1.4.0, which fails in them. `test_observer.c` and `test_chance.c`: random lives.
 - `serve.c` with `tests/simboard.py` puts it behind a simulated serial port, for `tests/simulated.py`, and for a real browser (`tests/simulated_bridge.py` in the place of `tools/bridge.py`).
 - `loader.h`: the start records and both halves of the flash as they really are, with the functions of ESP-IDF that the loader consists of. Only `tests/whole_life.sh` uses it; otherwise the loader is a few lines in `board.c`.
 
@@ -189,12 +190,13 @@ Our program runs under the **original** loader and partition table, which are ne
 | `main.c` | the loop: button, computer, timer; what happens next, and when to sleep | 8 | the simulated board |
 | `store_core.c`, `store.c` | photos: slots, the list with its generations, rounds, what is on the screen. The top of `store_core.h` explains states and order | 5, 6 | `test_store.c`, `test_store3.c`, `test_faults.c`, `test_invariants.c` (random lives, with an observer who knows only the rules), `test_store_review3.c`, `test_store_review4.c` |
 | `show_core.c` | what to draw next, and what became of it | 6 | `test_round.c`, `test_invariants.c` |
-| `three_core.c`, `settings.c` | the settings: one record in three sectors, two must agree | 3 | `test_settings.c`, `test_back.c` |
+| `three_core.c`, `settings.c` | the settings: a log in three places. Nothing is said before it is certain that every later start finds the same | 3 | `test_settings.c`, `test_trouble.c`, `test_back.c` |
 | `note.c` | reads the installer's note | 4 | `test_settings.c` |
 | `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7 | `test_settings.c`, `test_review4.c`, `test_back.c`, `test_rules.c` |
 | `awake_core.h`, `power_core.h` | how long it stays awake, and when it comes back; battery limits, waiting for a computer, a button that is stuck | 8 | `test_awake.c`, `test_rules.c` |
 | `schedule_core.h`, `clock_core.h` | when the picture changes; the clock in deep sleep | | `test_schedule.c`, `test_clock.c` |
-| `sleep.c` | deep sleep, its two ways to wake up, the watchdog, the last resort | 8 | the simulated board, the test frame |
+| `sleep.c` | deep sleep, its two ways to wake up, the account of the time asleep, the watchdog, the last resort | 8 | the simulated board (`test_wake.c`), the test frame |
+| `kept_core.h` | memory that outlives a crash, twice | 8 | `test_awake.c`, the simulated board (`test_wake.c`, `test_versions.c`) |
 | `display.c`, `epd.c` | the panel: a task with a watch of its own, and the driver | | the simulated board, the test frame |
 | `commands.c`, `proto_core.c`, `transport.c` | USB | 9 | `test_proto.c`, the simulated board |
 | `input.c`, `battery.c`, `imu.c`, `draw.c` | button and light; voltage; the motion sensor is switched off; the pages that the frame draws itself | | the simulated board, the test frame |
@@ -205,6 +207,8 @@ What is easy to break:
 - **Nothing on trial writes.** Until a version is confirmed not only the commands refuse: `store_allow` and `settings_allow` keep the functions that write to the flash from doing it.
 - **An answer holds.** What could change with the next start is put right before anything is said about it (`st_settle`, `three_put_right`).
 - **Nothing keeps the frame awake on battery but what `awake_core.h` lists.** Work that has to wait goes to the timer (`come_back`). A new reason belongs there, and in `test_awake.c`.
+- **Asleep or awake is written down, not concluded.** `sleep_init` and `plan_recall` are the first things after the watchdog, and nothing that may fail comes before them: a crash there would turn the sleep into time awake.
+- **What outlives a restart outlives an update as well** (`RTC_NOINIT_ATTR`). Another layout, or another meaning of a field, needs another magic number. Where it lies changes with the program, so a version can also find there what it has left itself, long ago.
 - **A drawing is recorded before it begins and when it has ended.** Three in a row that the panel did not end: nothing is drawn by itself any more. The count goes up before a drawing begins, so that a crash forgets nothing.
 - **On battery every refresh needs a voltage measured right now,** with the button released. Below 3.35 V no picture change until 3.45 V; after two refreshes that ended in a power failure, not below 3.70 V until one has succeeded.
 - **After a failure of the supply** only a picture change lets the panel out of its reset, for the panel may be what makes the supply fail, each time, and nothing would count that. If there is none, the next start out of a sleep sends it to its own sleep, within an hour (`epd_waits`); until then it stands by.

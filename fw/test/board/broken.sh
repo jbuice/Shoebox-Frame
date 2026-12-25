@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Does the judge of the random lives (test_chance.c) notice it when a promise is broken? Each time one line of the firmware is spoilt, in a copy, and then it has to find something in one of
 # these lives, and say it with these words. Where the lives come upon it only by luck, so that any change of the timing may hide it, a story has to notice it instead (test_board.c,
-# test_promises.c). A line that is not there any more is a failure, too: then this file is out of date.
+# test_promises.c, test_wake.c). A line that is not there any more is a failure, too: then this file is out of date.
 #   broken.sh [NAME ...]
 cd "$(dirname "$0")" || exit 1
 . ../limits.sh
@@ -44,6 +44,8 @@ spoilt no-watchdog sleep.c "1 48" "awake on battery" \
   '    if (ms) wdt_hal_init(&w, WDT_RWDT, 0, false);' '    ms = 0;'
 spoilt order-ignored store_core.c "1 48" "by the order that was confirmed|came again|first one of the next" \
   'memcpy(s->round, s->order, k * sizeof s->order[0]);' ''
+spoilt last-one-counts store_core.c "1 48" "came again|the turn of|first one of the next" \
+  'if (s->glass.draw != DRAW_IDLE) s->glass.how = HOW_ONCE;' '{ const int on = find_slot(s, s->glass.shown); if (on >= 0) round_saw(s, on); }'
 spoilt loader-not-held commands.c "1 48" "held for the loader" \
   'if (app_held() && !way_out && f->type != CMD_LIST && f->type != CMD_READ) { fail(RSP_STATE, "held for the loader"); return; }' ''
 spoilt settings-not-saved commands.c "1 48" "other settings than the ones that were confirmed|it takes no settings" \
@@ -62,8 +64,32 @@ spoilt restart-is-no-sleep epd.c "test_promises uncounted" "again and again" \
   ' || (epd_waits() && r != ESP_RST_DEEPSLEEP && !sleep_was_last_resort())' ''
 spoilt hour-forgotten sleep.c "test_promises put_in" "the panel stands by for" \
   ' || !button || epd_waits())' ' || !button)'
+# Asleep or awake is written down, and a row of crashes is no end (docs/DESIGN.md, section 8)
+spoilt sleep-not-told sleep.c "test_wake one_failure" "does not bring a picture" \
+  '    K.asleep_ticks = rtc_time_get();' '    K.asleep_ticks = 0;'
+spoilt awake-not-told sleep.c "test_wake hang" "too early or too late" \
+  '    limit_set();                                              // app_main has set the watchdog a moment ago' ''
+spoilt one-copy kept_core.h "test_wake one_bit" "of the memory is wrong" \
+  'for (int i = 0, k = newest == 0; i < 2; i++, k = !k) {' 'for (int i = 0, k = newest == 0; i < 1; i++, k = !k) {'
+spoilt rests-for-ever main.c "test_wake later" "the frame gives up" \
+  'P.wake_us = bench_battery() ? 0 : P.again_us;' 'P.wake_us = 0;'
+spoilt try-not-counted main.c "test_wake later" "try 2 comes|it starts again and again" \
+  '        row_try(&P, now);                        // counted before it begins' ''
+spoilt row-goes-on main.c "test_wake recovers" "after the next row of" \
+  'if (!guard_count() && guard_remembers()) row_over(&P);' ''
+spoilt one-flash main.c "test_wake at_once" "the light flashes 1 times" \
+  'input_flash(5);' 'input_flash(1);'
+spoilt release-is-a-press main.c "test_wake at_once" "crashes after a press" \
+  'if (by == ON_PRESS && s_wake == WAKE_RESET && input_look()) by = ON_RELEASE;' ''
+spoilt reset-is-nobody main.c "test_wake plugged_in" "does not see the frame" \
+  'chance = (little || s_wake == WAKE_RELEASE)' 'chance = (spent || s_wake == WAKE_RELEASE)'
+spoilt unknown-is-first sleep.c "test_wake each_minute" "in light sleep for" \
+  'K.lost = r != ESP_RST_POWERON;' ''
+spoilt awake-while-it-draws display.c "1 48" "the processor runs for" \
+  'void display_low_power(bool on) { s_low_power = on; }' 'void display_low_power(bool on) { s_low_power = false; }'
 # Not in this list: guard_remembers() (guard.c), by which a frame whose starts nobody can count sleeps once before it draws by itself. A start after a failure of the supply leaves the panel alone
 # (epd_start), and since then that is a second lock behind the first one. With "return true;" in it all stories of test_board.c and test_promises.c and the lives 1 to 240 pass as well: no test shows it on its own.
+# The same with the two questions for ESP_RST_WDT in sleep.c (last_resort, sleep_enter): they are a second lock behind K.lost, which knows that this memory has been gone.
 jobs_done
 for name in "${names[@]}"; do
   if [ -s "$T/$name/where" ]; then printf '%-20s %s: %s\n' "$name" "$(sed 's/^[0-9]/life &/' "$T/$name/where")" "$(head -1 "$T/$name/found" | sed 's/^REASON //; s/   \[.*//' | cut -c1-170)"
