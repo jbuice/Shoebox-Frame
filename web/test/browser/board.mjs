@@ -81,7 +81,7 @@ const TESTS = {
   },
 };
 
-const names = process.argv.slice(2);
+const names = process.argv.slice(2), none = names.filter(n => !Object.hasOwn(TESTS, n)); if (none.length) { console.log('FAILED: there is no such test: ' + none.join(', ')); process.exit(1); }
 for (const [name, f] of Object.entries(TESTS)) {
   if (names.length && !names.includes(name)) continue;
   log('==', name); const t = await setup(name);

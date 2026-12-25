@@ -115,7 +115,8 @@ def named():
     print("named: only test-frame.local names the test frame; 15 files that are not exactly right name none, and then no port is opened; no other program here opens one")
 
 if __name__ == "__main__":
-    jobs = (lock, foreign, verified, silent, named)
+    jobs = (lock, foreign, verified, silent, named); none = set(sys.argv[1:]) - {j.__name__ for j in jobs}
+    if none: sys.exit("there is no such test: " + " ".join(sorted(none)))
     for j in jobs:
         if len(sys.argv) < 2 or j.__name__ in sys.argv[1:]: j()
     print("port ok")

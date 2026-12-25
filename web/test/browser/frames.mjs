@@ -65,7 +65,8 @@ async function setup(frames, { granted, present, brings, fast, inside, ...more }
  *  folder $KEEP. Exit code 2: not the page has failed, but the browser. */
 export async function run(tests, passed, kit) {
   if (process.argv[2] === '--list') { console.log(Object.keys(tests).join('\n')); process.exit(0); }
-  const want = process.argv.slice(2), names = Object.keys(tests).filter(n => !want.length || want.some(w => n.includes(w))); let failed = names.length ? 0 : 1, broken = 0; if (failed) console.log('FAILED: there is no such test');
+  const want = process.argv.slice(2), all = Object.keys(tests), none = want.filter(w => !all.some(n => n.includes(w))), names = all.filter(n => !want.length || want.some(w => n.includes(w))); let failed = 0, broken = 0;
+  if (none.length || !names.length) { console.log('FAILED: there is no such test: ' + none.join(', ')); process.exit(1); }
   for (const name of names) {
     let t; log('== ' + name);
     try { await tests[name](async (...a) => (t = await setup(a[0], a[1], kit))); check(t.requests.every(u => u.startsWith('file://')), 'no network requests'); if (!process.env.PAGE) check(!t.errors.length, 'no script errors ' + t.errors.join()); }

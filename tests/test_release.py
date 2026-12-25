@@ -56,7 +56,7 @@ try:
     for f in ("web/picpak.html", "fw/prebuilt/picpak_family.bin", "fw/main/main.c", "README.md", "LICENSE", "docs/USER_GUIDE.md", "docs/evidence/README.md", "tests/all.sh"): assert f in have, f
     private = [l.strip().lstrip("!") for l in text(P, "tools/not_public.txt").split("\n") if l and l[0] != "#"] if os.path.exists(P + "/tools/not_public.txt") else []
     left = set(git(P, "ls-files", "--", *(":(glob)" + p for p in private)).split("\n")) if private else set(); every = set(git(P, "ls-files").split("\n"))
-    assert have | left == every and not have & left, "what is not in the copy is on the list: %s" % ((every - have) ^ left); bad = [f for f in files if re.search(r"^docs/.*\.jpe?g$|\.local$|(^|/)(backups|owner-photos)", f)]; assert not bad, bad
+    assert have | left == every and not have & left, "what is not in the copy is on the list: %s" % ((every - have) ^ left); bad = [f for f in files if re.search(r"^docs/.*\.jpe?g$|\.local$|(^|/)(backups|owner-photos[^/]*)/", f)]; assert not bad, bad
     for f in files: assert open("%s/%s" % (C, f), "rb").read() == open("%s/%s" % (P, f), "rb").read(), f
     sh([sys.executable, "tests/test_docs.py"], C)                              # and its documents name nothing that is not in it
     print("a copy: %d of %d files, one commit by nobody, no remote; the project is as it was, and nothing was sent" % (len(files), len(git(P, "ls-files").split("\n"))))

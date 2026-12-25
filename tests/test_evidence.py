@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""tools/evidence.py in a small project of its own: a log says how the test ended, whatever has ended it, and nothing that is missing, changed, failed or out of date gets through."""
+"""tools/evidence.py in a small project of its own: a log says how the test ended, whatever has ended it, and nothing that is missing, changed, failed or out of date gets through.
+And a test program that is asked for a test it does not have says so, also beside one that it has: a name with a mistake in it must never look like a test that has passed."""
 import json, os, re, shutil, signal, subprocess, sys, tempfile, time
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools")
 P = tempfile.mkdtemp(prefix="picpak-evidence-"); E = P + "/docs/evidence/fix4"; ID = ["-c", "user.name=test", "-c", "user.email=test@localhost"]
@@ -60,4 +61,12 @@ try:
     both(); put("tests/all.sh", "exit 1\n"); says("a script that does not know its logs", "tests/all.sh does not say which logs it writes")
     print("a log of another program, other pages, another branch or of changes that nobody has committed is noticed")
 finally: shutil.rmtree(P)
+
+BROWSER, NONE = "web/test/browser/", "no-such-test"
+programs = [["node", BROWSER + "board.mjs", "calm"], ["node", BROWSER + "update.mjs", "Q4"], ["node", BROWSER + "install.mjs", ""], ["bash", BROWSER + "run.sh", "offline"], ["bash", "fw/test/board/broken.sh", "no-watchdog"],
+            ["bash", "tests/reviewer_probes4.sh", "bits"], ["bash", "tests/on_old_code.sh", ""], [sys.executable, "tests/test_port.py", "lock"], [sys.executable, "tests/simulated.py", ""], [sys.executable, "tests/test_device.py", ""]]
+for *cmd, there in programs:
+    for names in [[NONE]] + [[there, NONE]] * bool(there):
+        r = subprocess.run(cmd + names, cwd=TOOLS + "/..", capture_output=True, text=True, timeout=100); assert r.returncode, "%s %s: exit code 0\n%s" % (" ".join(cmd), names, (r.stdout + r.stderr)[-400:])
+print("%d test programs: each says so when it is asked for a test that it does not have" % len(programs))
 print("PASS evidence")

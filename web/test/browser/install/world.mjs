@@ -175,7 +175,8 @@ export const gap = (w, f, from, to, title, times = 1) => {
 /** Run the tests that are named on the command line, or all, each in a world of its own. --list: only print their names, for run.sh. Exit code 2: the browser has failed, not the page. */
 export async function run(tests, passed) {
   if (process.argv[2] === '--list') { console.log(Object.keys(tests).join('\n')); process.exit(0); }
-  const want = process.argv.slice(2), names = Object.keys(tests).filter(n => !want.length || want.some(w => n.includes(w))); let failed = names.length ? 0 : 1, broken = 0; if (failed) console.log('FAILED: there is no such test');
+  const want = process.argv.slice(2), every = Object.keys(tests), none = want.filter(w => !every.some(n => n.includes(w))), names = every.filter(n => !want.length || want.some(w => n.includes(w))); let failed = 0, broken = 0;
+  if (none.length || !names.length) { console.log('FAILED: there is no such test: ' + none.join(', ')); process.exit(1); }
   for (const name of names) {
     const all = []; log('== ' + name);
     try { await tests[name](async (...a) => { const w = await World.make(...a); all.push(w); return w; }); for (const w of all) w.fine(); }

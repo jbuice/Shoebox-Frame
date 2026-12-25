@@ -4,6 +4,8 @@
 # and a test that ran out of time are told apart from a page that did something wrong; the run has not passed with any of them.
 cd "$(dirname "$0")/../.." || exit 1
 . ../fw/test/limits.sh
+known=" fake many offline "; for f in test/browser/install*.mjs test/browser/{luck,update,trouble,clicks,doubt,sides,chance}.mjs; do [ ! -e "$f" ] || known+="$(basename "$f" .mjs) "; done
+for n; do [[ $known == *" $n "* ]] || { echo "FAILED: there are no tests with the name $n. There are:$known"; exit 1; }; done
 alone browser          # a second run on this computer waits until the first one has ended
 T=$(mktemp -d "${TMPDIR:-/tmp}/picpak-browser.XXXXXX"); names=()
 LIMIT=600              # seconds for one test. The longest ones wait four minutes for time that passes on the frame, and more than that when the computer has other things to do
