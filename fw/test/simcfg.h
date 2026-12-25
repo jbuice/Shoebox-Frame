@@ -115,7 +115,7 @@ static void half_erase(int s)
     undecide(s, dice(4096 - n + 1), n);
 }
 // The same as the simulated board does it (board/board.c): some of the cells of each byte are done. Or none, but the chip has begun with programming all of them to 0, and has come so far with that. And some are undecided
-static void half_erase_too(int s)
+static __attribute__((unused)) void half_erase_too(int s)
 {
     const uint32_t far = dice(8), first = dice(4) ? 0 : 1 + dice(1020), n = dice(3) ? 1 + dice(4096) : 1;
     for (uint32_t i = 0; i < 4096; i++) {
