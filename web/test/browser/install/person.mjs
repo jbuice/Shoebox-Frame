@@ -27,10 +27,10 @@ const windows = () => {
   let last = ''; new MutationObserver(() => { const h = head(), t = h?.textContent; if (t && t !== last) __heads(last = t, h.closest('.screen').id); }).observe(document, { subtree: true, childList: true, attributeFilter: ['hidden'] });
   window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { window.__asked = (window.__asked || 0) + 1; window.__locks++; let on = true; return { release: async () => { if (on) window.__locks--; on = false; } }; } } });
 };
-/** What can be seen on the page now. n: how often a screen was put up so far, for the same one can come twice. */
+/** What can be seen on the page now. n: how often a screen was put up so far, for the same one can come twice. text: also what stands above every screen as long as a frame may still be waiting; an older page does not have that. */
 const look = () => {
-  const s = [...document.querySelectorAll('.screen')].find(x => !x.hidden), seen = e => e.checkVisibility(); if (!s) return null;
-  return { n: window.__shown, id: s.id, title: s.querySelector('h2').textContent, text: s.innerText.replace(/\s+/g, ' '), focus: window.__clicked && window.__clicked === window.__shown ? window.__headed : document.activeElement === s.querySelector('h2'), buttons: [...s.querySelectorAll('button, a.button')].filter(seen).map(b => ({ text: b.textContent.trim(), first: b.classList.contains('primary') })), leash: seen(document.querySelector('#leash')) };
+  const s = [...document.querySelectorAll('.screen')].find(x => !x.hidden), seen = e => !!e?.checkVisibility(), waits = document.querySelector('#waits'); if (!s) return null;
+  return { n: window.__shown, id: s.id, title: s.querySelector('h2').textContent, text: (s.innerText + (seen(waits) ? ' ' + waits.innerText : '')).replace(/\s+/g, ' '), focus: window.__clicked && window.__clicked === window.__shown ? window.__headed : document.activeElement === s.querySelector('h2'), buttons: [...s.querySelectorAll('button, a.button')].filter(seen).map(b => ({ text: b.textContent.trim(), first: b.classList.contains('primary') })), leash: seen(document.querySelector('#leash')) };
 };
 
 export class Person {

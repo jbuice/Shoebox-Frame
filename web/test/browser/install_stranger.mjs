@@ -81,6 +81,11 @@ for (const minutes of [10, 1]) {
     const s = await w.follow(['sure', 'twice'], { other: { 'gave-up': 'Try once more' } }); check(asks ? s.id === 'sure' && u.silent() && u.its() : s.id === 'twice', `${s.id}: ${w.path.slice(u.from).join(', ')}`); if (asks) has(s, /new pictures, is not in that copy/, 'what is lost');
   };
 }
+T['going back was complete, only the start was missing, and the original software was used for ten minutes since then: the page that is still open writes nothing any more, and says that it is done'] = async open => {
+  const copy = stockImage(), f = withShoebox(copy), w = await open([f], { copy, files: [[nameOf(A, copy), copy]], fast: 6 }), { signals } = f; let out = false;
+  f.signals = function (...a) { if (out || !this.loader || !this.flash.b.equals(copy)) return signals.apply(this, a); out = true; this.pull(); };      // the cable comes out in the moment in which the frame is told to start
+  await w.follow([], { other: BACK, till: () => out }); const u = await used(w, f, 10), s = await w.follow(['restored', 'sure-back'], { other: BACK }); check(s.id === 'restored' && u.silent() && u.its() && await w.started(), `${s.id}: ${w.path.slice(u.from).join(', ')}`);
+};
 T['a repair without the copy was cut off, and the original software was used for ten minutes since then: that yes is over, and nothing is written'] = async open => {
   const copy = stockImage(), f = withShoebox(copy, { image: copy, fw: '1.5.0 dead', photos: 0 }), w = await open([f], { copy: null, fast: 6 }); let n = 0; await w.follow([], { other: REPAIR, till: cutWhen(f, () => ++n > 12) }); const u = await used(w, f, 10);
   const s = await w.follow(['need-copy', 'without', 'ready', 'starts'], { other: REPAIR }); check(s.id === 'need-copy' && u.silent(), `${s.id}: ${w.path.slice(u.from).join(', ')}`); const t = await w.follow(['trouble', 'ready'], { other: REPAIR }); check(t.id === 'trouble' && u.silent() && u.its(), `asked for the copy, and what is lost is said once more. Then the frame is started, and it does something: ${w.path.slice(u.from).join(', ')}`); has(t, /does something after all/, 'and so it is left alone');
