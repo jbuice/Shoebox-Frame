@@ -128,7 +128,7 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
   come first, also when that first refresh has failed or was cut off.
 - REORDER begins the round anew, in that order, also with `shuffle`; the next round is mixed again. If the first photo of the new list is the one shown last, this counts as its turn, and the second one comes next: not showing a photo
   twice in a row goes first. Which photo comes first is what INFO says in `pending` as soon as somebody asks for the next one.
-- The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of a refresh and its record (that takes about a second, or up to a quarter of an hour if the photo memory does not take the record at first), that photo is drawn once more. If the
+- The round survives sleep, restarts, updates and an empty battery. One exception is unavoidable: if the power goes between the end of a refresh and its record (that takes about a second, or up to a quarter of an hour if the photo memory does not take the record at first), or the frame hangs or crashes before it has seen the end of the refresh, that photo is drawn once more. If the
   record fails for another reason, the drawing is remembered in memory that outlives sleep and restarts, and written down before anything else is changed.
 - **A photo whose picture cannot be read** keeps its turn. That is: when it was to be drawn, it was read four times, and its checksum was right in none of them. The others of the round go first, and **the round stays open for it**, however long that
   takes. When it is the only one left, the picture on the screen stays, and `pending` or `blocked` names the photo. It is tried again: with a computer after 1, 5, then every 15 minutes; on battery with the next change or press, or when the timer for
@@ -137,7 +137,8 @@ In order, a round follows the list; with `shuffle` every round is mixed anew by 
 - INFO names the photo that keeps the round open in `blocked`, and counts all that could not be read in `unreadable`. The owner gets told on the screen as well: the frame draws a page that says so (`shown` 4294967291), once, and not again while it is on
   the screen. It does that when somebody asks for the next photo, when what is on the screen has to go (a deleted photo, a failed refresh), or by itself on the third *occasion*. The first miss of a photo is one, and after that a miss counts once
   in 15 minutes at most, by the clock that runs on in deep sleep (it begins anew if the power was gone). So waking up, restarting or pressing the button many times does not make the number go up. It decides nothing but when this page comes.
-- If the panel does not end a refresh three times in a row (`stuck`), nothing is drawn by itself any more, only by the button or a command, until one succeeds.
+- If the panel does not end a refresh three times in a row (`stuck`; a crash in a refresh counts as well), the button or a command still draws at once, but no planned change does, and the screen is not put in order. By itself the frame then draws
+  once after 6 hours, then once a day, on battery only. (Before 1.5: not at all.) That is over as soon as a refresh succeeds.
 
 ### Settings
 | Key | Values |
