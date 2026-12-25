@@ -160,7 +160,7 @@ export class Installer extends Flasher {
    *  The receipt names the copy. Without one the copy has to name this frame, and the original on the frame has to be the same as in it. If it does not name any, all of the memory has to be the same: many frames have the same
    *  original program. vouched: a person says that it is the right one, although nothing of this does.
    *  back: it is only for going back or for the rescue. Then a copy of this very frame will do that the receipt does not name, one from before the last installation: it has to name this frame itself, and a person has to agree.
-   *  Otherwise somebody who has lost the named file could not go back with a good one in his hand. The error is 'vouch' then, too, and `named` is the file that the receipt names. */
+   *  Otherwise somebody who has lost the named file could not go back with a good one in their hand. The error is 'vouch' then, too, and `named` is the file that the receipt names. */
   belongs(image, { vouched = false, back = false } = {}) { return this._job(() => this._belongs(image, vouched, back)); }
   async _belongs(image, vouched, back) {
     const copy = await verifyCopy(image, this.mac); await this.find(async () => { await this.paper(); return this.receipt; }); const { receipt } = this;
