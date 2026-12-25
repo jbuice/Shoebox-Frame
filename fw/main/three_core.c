@@ -266,8 +266,20 @@ static bool needed(three_t *t, int V)
 
 // ---- what a place may be used for ----
 
+// After four tries in a row that failed a place rests, for more and more starts. `spent`: the tries were announced in entries; `worn_out`: nobody could write them down there, see unsaid
+static void longer(const three_t *t, int p)
+{
+    uint16_t *const pause = &t->kept->pause[p];
+    *pause = !*pause ? 8 : *pause < 1024 ? (uint16_t)(2 * *pause) : 1024;
+    t->kept->rest[p] = *pause;
+}
+static bool spent(const three_t *t, int p) { return t->now.tries[p] >= THREE_TRIES && t->kept->rest[p]; }
+static bool worn_out(const three_t *t, int p) { return t->kept->tired[p] >= THREE_TRIES && t->kept->rest[p]; }
+static void count(const three_t *t, int p) { if (t->kept->tired[p] < THREE_TRIES) t->kept->tired[p]++; if (t->kept->tired[p] >= THREE_TRIES) longer(t, p); }
+
 static bool anew(const three_t *t, int p) { return t->v[p].first && t->v[p].first >= t->now.given[p]; }     // it shows that it was begun anew after it had been given up
 static bool open_(const three_t *t, int p) { return t->now.tries[p] && !anew(t, p); }                     // its renewal has been announced, and has not come to its end
+static bool announced(const three_t *t, int p) { return open_(t, p) && t->now.given[p] == t->now.gen && (t->told[p] || (t->v[p].good && !t->v[p].gap)); }       // ... by the entry in force, and visibly not begun
 static bool whole(const three_t *t, int p) { const three_view_t *v = &t->v[p]; return !v->silent && v->good && (!v->gap || v->top >= t->now.given[p]); }     // no erase has touched it: that would
                                                                                                                                                            // have left zeros
 static bool is_blank(three_t *t, int p) { look(t, p); return !t->v[p].silent && t->v[p].free == THREE_PAGES; }
@@ -297,24 +309,35 @@ static bool reads(three_t *t, int p)
 }
 
 // Every page of the place that is not blank is written over with zeros, the first one first. After that nothing in it counts any more, whatever an erase that fails or is cut off leaves behind:
-// never an older entry that looks right, whole and last. (If it is not certain that the place answers, what looks blank may only look like that: then all of them, and that comes to light)
-static bool zeros(three_t *t, int p)
+// never an older entry that looks right, whole and last. (If it is not certain that the place answers, what looks blank may only look like that: then all of them, and that comes to light.) proof: all of
+// them in any case, and each has to take the zeros
+static bool zeros(three_t *t, int p, bool proof)
 {
     uint8_t b[THREE_PAGE];
-    const bool sure = reads(t, p);
+    three_entry_t e;
+    const bool sure = !proof && reads(t, p);
     for (int i = 0; i < TEST; i++) {
-        bool empty = sure;
-        for (int k = 0; k < 2; k++) { if (!fetch(t, p, i, k, b)) return false; empty &= blank(b, sizeof b); }
+        bool empty = sure, entry = proof;
+        for (int k = 0; k < 2; k++) {
+            if (!fetch(t, p, i, k, b)) return false;
+            empty &= blank(b, sizeof b);
+            entry |= understand(b, 0, !i, &e).is == GOOD;
+        }
         if (empty) continue;
         put(t, p, (uint32_t)i * THREE_PAGE, NOTHING, sizeof NOTHING);
-        for (int k = 0; k < 2; k++) if (!fetch(t, p, i, k, b) || ones(b, sizeof b) > FEW) return false;
+        // What an erase that was cut off has left can read differently each time, zeros or not, until the next one has come to its end. That must not keep the place from ever being erased again: it will do
+        // if there was no entry in this page, there is none now, and five of eight cells that are blank in every entry have become zero. (Of pure nonsense it is four)
+        for (int k = 0; k < 2; k++) {
+            if (!fetch(t, p, i, k, b)) return false;
+            if (ones(b, sizeof b) > FEW && (entry || understand(b, 0, !i, &e).is == GOOD || ones(b + ENTRY, SEAL - ENTRY) > 3 * (SEAL - ENTRY))) return false;
+        }
     }
     return true;
 }
-static bool erase(three_t *t, int p)              // the only way to erase
+static bool clear(three_t *t, int p)              // the only way to erase, after zeros
 {
     uint8_t text[16];
-    if (!zeros(t, p) || t->f.erase(p)) return false;
+    if (t->f.erase(p)) return false;
     text_of(p, text);
     put(t, p, TEST * THREE_PAGE + TEXT, text, sizeof text);
     return is_blank(t, p);
@@ -350,12 +373,10 @@ static bool prepare(three_t *t, int p, int i, const uint8_t e[THREE_PAGE], bool 
     if (!*still) t->v[p].faint |= (uint16_t)(1u << i);             // (perhaps. Whatever is there now, it was blank before)
     return ok && back && !memcmp(b, e, sizeof b);
 }
-static bool seal(const three_t *t, int p, int i, bool *bad)        // bad: it counts, but a cell of it does not take a zero. Then another page has to do
+static bool seal(const three_t *t, int p, int i)
 {
     uint8_t b[THREE_PAGE];
-    const bool ok = put(t, p, (uint32_t)i * THREE_PAGE + SEAL, NOTHING, 4) && twice(t, p, i, b);
-    if (bad) *bad = ok && rd32(b + SEAL) && ones(b + SEAL, 4) <= 8;
-    return ok && !rd32(b + SEAL);
+    return put(t, p, (uint32_t)i * THREE_PAGE + SEAL, NOTHING, 4) && twice(t, p, i, b) && !rd32(b + SEAL);
 }
 // The same bytes once more over themselves: that changes nothing but cells that have only half taken it. Such ones read now this way, now that way; one reading with the right checksum is enough
 static bool again(const three_t *t, int p, int i, const three_entry_t *e)
@@ -412,8 +433,8 @@ static void commit(three_t *t, three_entry_t e, int need, int fresh, int give, b
     }
     if (n >= want && (!must || at[must - 1] >= 0) && (!e.sole || at[e.sole - 1] >= 0)) {
         const int first = must ? must - 1 : e.sole - 1;
-        const bool go = first < 0 || seal(t, first, at[first], NULL);
-        FOR_ALL(p) if (go && p != first && at[p] >= 0) seal(t, p, at[p], NULL);
+        const bool go = first < 0 || seal(t, first, at[first]);
+        FOR_ALL(p) if (go && p != first && at[p] >= 0) seal(t, p, at[p]);
     }
     three_read(t);
 }
@@ -423,7 +444,7 @@ static void copy_to(three_t *t, int p)            // the entry in force once mor
     bool still;
     const int i = next(t, p, 0);
     to_page(b, &t->now);
-    if (i < THREE_PAGES && prepare(t, p, i, b, &still)) seal(t, p, i, NULL); else t->dull[p] = true;
+    if (i < THREE_PAGES && prepare(t, p, i, b, &still)) seal(t, p, i); else t->dull[p] = true;
     three_read(t);
 }
 
@@ -450,21 +471,23 @@ static void alone_on(three_t *t, int U, int fresh, int give, bool unneeded)
     if (give >= 0 && e.tries[give] < THREE_TRIES) e.tries[give]++;
     commit(t, e, 1, fresh, give, true);
 }
-static void once_more(three_t *t, int p, int at, const three_entry_t *e)
-{
-    bool bad = false;
-    if (!again(t, p, at, e) || (!seal(t, p, at, &bad) && !bad)) t->dull[p] = true;
-    three_read(t);
-}
+static void once_more(three_t *t, int p, int at, const three_entry_t *e) { if (again(t, p, at, e)) seal(t, p, at); three_read(t); }       // (if that does not help another page has to do)
 
 // ---- the only way to erase ----
 
-// V has been given up by the entry in force. Erase it, and take it in again; the entry that does that closes the renewal: no tries are open. as_it_is: it is blank already, and there are no more
-// erases for it
+// as_it_is: there is no erase for it just now. But if it is blank already it needs none
+static bool emptied(three_t *t, int V, bool as_it_is)
+{
+    if (as_it_is ? is_blank(t, V) : zeros(t, V, false) && clear(t, V)) return true;
+    t->dull[V] = true;
+    three_read(t);
+    return false;
+}
+// V has been given up by the entry in force. Erase it, and take it in again; the entry that does that closes the renewal: no tries are open
 static void begin_anew(three_t *t, int V, bool as_it_is)
 {
     t->told[V] = false;
-    if (as_it_is ? !is_blank(t, V) : !erase(t, V)) { t->dull[V] = true; three_read(t); return; }
+    if (!emptied(t, V, as_it_is)) return;
     const int a = (V + 1) % 3, b = (V + 2) % 3, O = t->now.sole - 1;
     if (O >= 0 ? t->v[O].free > 0 : t->v[a].free || t->v[b].free) {
         three_entry_t e = next_of(t);
@@ -473,11 +496,13 @@ static void begin_anew(three_t *t, int V, bool as_it_is)
     } else if (O >= 0) alone_on(t, V, V, O, false);                  // the only one that counts has no page left: from now on it is this one, and the other one is next
     else copy_to(t, V);
 }
+static void told(three_t *t, int V) { t->told[V] = true; if (t->now.tries[V] >= THREE_TRIES) longer(t, V); }         // the entry in force says that V is given up
 static void unsaid(three_t *t, int V, int G)      // nobody has a page to say it. G >= 0: the new one counts alone, and G is next. Else it does so only if no second one takes the entry
 {
-    if (t->kept->tired[V] >= THREE_TRIES) return;
-    t->kept->tired[V]++;
-    if (!erase(t, V)) { t->dull[V] = true; three_read(t); return; }
+    const bool as_it_is = worn_out(t, V);
+    if (as_it_is && t->v[V].free < THREE_PAGES) return;
+    if (!as_it_is) count(t, V);
+    if (!emptied(t, V, as_it_is)) return;
     if (G < 0) commit(t, next_of(t), 1, V, V, false);
     if (G >= 0 || (t->known == THREE_OPEN && !t->dull[V] && is_blank(t, V))) alone_on(t, V, V, G, true);
 }
@@ -487,7 +512,8 @@ static void renew(three_t *t, int V, bool two)
     const uint32_t before = t->now.gen;
     const int a = (V + 1) % 3, b = (V + 2) % 3, O = is_clean(t, a) ? a : b;
     three_entry_t e = next_of(t);
-    e.tries[V] = (uint8_t)(t->now.tries[V] + 1);
+    if (!two && announced(t, V) && is_clean(t, a) && is_clean(t, b)) { begin_anew(t, V, false); return; }       // it was cut off after that: this counts for the erase that it has announced
+    if (e.tries[V] < THREE_TRIES) e.tries[V]++;
     if (two) {
         e.sole = (uint8_t)(O + 1);
         if (t->v[V].free && t->v[O].free) commit(t, e, 1, -1, V, false);
@@ -502,7 +528,7 @@ static void renew(three_t *t, int V, bool two)
         return;
     }
     if (t->known != THREE_SETTLED || t->now.gen <= before || t->now.given[V] != t->now.gen) return;
-    t->told[V] = true;
+    told(t, V);
     begin_anew(t, V, false);
 }
 
@@ -526,9 +552,9 @@ static bool cut_off(three_t *t)
         if (!same_content(&e, &t->now) || e.gen < t->now.gen || t->v[3 - U - X].top > e.gen) continue;
         if (e.sole ? e.sole != U + 1 : O >= 0 && O != U) continue;                         // U first: the one that counts
         if (O >= 0 && O != U && O != X) continue;
-        for (int k = 0; k < 2; k++) if (!is_clean(t, two[k]) && !again(t, two[k], t->v[two[k]].at, &e)) { t->dull[two[k]] = true; three_read(t); return true; }
-        bool bad = false;
-        for (int k = 0; k < 2; k++) if (!is_clean(t, two[k]) && !seal(t, two[k], t->v[two[k]].at, &bad) && !bad) { t->dull[two[k]] = true; break; }
+        bool go = true;
+        for (int k = 0; k < 2; k++) go = go && (is_clean(t, two[k]) || again(t, two[k], t->v[two[k]].at, &e));
+        for (int k = 0; k < 2; k++) go = go && (is_clean(t, two[k]) || seal(t, two[k], t->v[two[k]].at));
         three_read(t);
         return true;
     }
@@ -538,15 +564,22 @@ static void settle(three_t *t)
 {
     const uint32_t before = next_gen(t);
     if (cut_off(t) && t->known != THREE_OPEN) return;
+    // It announces that a place is given up, and its seal has stayed between 0 and 1: the same once more. Settled first and announced again it would cost two pages, and here there are only few left
+    for (int p = 0; p < 3 && t->known == THREE_OPEN; p++) if (t->now.sole != p + 1 && t->now.tries[p] && t->now.given[p] == t->now.gen) {
+        three_entry_t e = next_of(t);
+        e.sole = t->now.sole;
+        commit(t, e, 1, -1, p, false);
+        if (t->known != THREE_OPEN) return;
+    }
     // Only two show it, and one of them (a) is at its last pages: then the entry that settles it announces the renewal of that one as well
     int a = -1, b = -1, n = 0, V = -1;
     FOR_ALL(p) if (!t->dull[p] && whole(t, p) && t->v[p].free && shows(t, p)) { n++; if (a < 0 || t->v[p].free < t->v[a].free) { b = a; a = p; } else b = p; }
-    if (n == 2 && t->v[a].free <= 2 && !t->now.sole && t->now.tries[a] < THREE_TRIES) {
+    if (n == 2 && t->v[a].free <= 2 && !t->now.sole && !spent(t, a)) {
         three_entry_t e = next_of(t);
         e.sole = (uint8_t)(b + 1);
-        e.tries[a] = (uint8_t)(t->now.tries[a] + 1);
+        if (e.tries[a] < THREE_TRIES) e.tries[a]++;
         commit(t, e, 1, -1, a, false);
-        if (t->known == THREE_SETTLED && t->now.sole == b + 1 && t->now.given[a] == t->now.gen) { t->told[a] = true; begin_anew(t, a, false); return; }
+        if (t->known == THREE_SETTLED && t->now.sole == b + 1 && t->now.given[a] == t->now.gen) { told(t, a); begin_anew(t, a, false); return; }
         if (t->known != THREE_OPEN) return;
     }
     commit(t, next_of(t), 1, -1, -1, false);
@@ -576,16 +609,18 @@ static void find_second(three_t *t, int O)
     int V = t->now.given[a] > t->now.given[b] ? a : b;               // the one that was given up last comes first: with it this began
     for (int k = 0; k < 2; k++, V = a + b - V) {
         if (t->v[V].silent || t->dull[V]) continue;
-        const bool said = open_(t, V) && t->now.given[V] == t->now.gen && (t->told[V] || (t->v[V].good && !t->v[V].gap));             // announced, and visibly not begun
-        if (!said && t->v[O].free >= 2 && t->now.tries[V] < THREE_TRIES) {
-            alone_on(t, O, -1, V, false);
-            if (t->known != THREE_SETTLED || t->now.gen <= was || t->now.given[V] != t->now.gen) return;      // (nothing is erased that has not been counted)
-            t->told[V] = true;
-        } else if (!said && t->kept->tired[V] >= THREE_TRIES) {
-            if (t->v[V].free < THREE_PAGES) continue;
-            begin_anew(t, V, true);
-            return;
-        } else if (!said) t->kept->tired[V]++;
+        if (!announced(t, V)) {
+            if (t->v[O].free >= 2 && !spent(t, V)) {
+                alone_on(t, O, -1, V, false);
+                // If that could not be written down nothing is erased, or it would be done again at every start, and counted nowhere
+                if (t->known != THREE_SETTLED || t->now.gen <= was || t->now.given[V] != t->now.gen) return;
+                told(t, V);
+            } else if (worn_out(t, V)) {
+                if (t->v[V].free < THREE_PAGES) continue;
+                begin_anew(t, V, true);
+                return;
+            } else count(t, V);
+        }
         begin_anew(t, V, false);
         return;
     }
@@ -595,23 +630,23 @@ static void put_once(three_t *t, bool start)
     if (t->known == THREE_OPEN) { settle(t); return; }
     if (t->known != THREE_SETTLED) return;
     // "Only I count" proves itself. Where that is the last word of a place, and something later is in force elsewhere, it is written over before anything else is saved
-    FOR_ALL(p) if (t->v[p].word && t->v[p].w.sole == p + 1 && (t->v[p].alien || t->v[p].w.gen < t->now.gen) && !t->dull[p]) { if (!zeros(t, p)) t->dull[p] = true; three_read(t); return; }
+    FOR_ALL(p) if (t->v[p].word && t->v[p].w.sole == p + 1 && (t->v[p].alien || t->v[p].w.gen < t->now.gen) && !t->dull[p]) { if (!zeros(t, p, false)) t->dull[p] = true; three_read(t); return; }
     if (t->now.sole) { find_second(t, t->now.sole - 1); return; }
-    uint8_t *const seen_bad = t->kept->seen_bad;
+    three_kept_t *const kept = t->kept;
     int free[3], fullest = -1, odd = -1, begun = -1, n = 0;
     FOR_ALL(p) {
         free[p] = t->v[p].old ? 0 : t->v[p].free;                    // (one that begins with a record of 1.4 is always due)
         if (!is_clean(t, p)) { odd = p; continue; }
         n++;
-        if (open_(t, p)) begun = p; else seen_bad[p] = t->kept->tired[p] = 0;
+        if (open_(t, p)) begun = p; else kept->seen_bad[p] = kept->tired[p] = 0, kept->rest[p] = kept->pause[p] = 0;
         if (fullest < 0 || free[p] < free[fullest]) fullest = p;
     }
     if (n < 2) return;
     FOR_ALL(p) if (is_clean(t, p) && t->now.tries[p] && anew(t, p) && t->v[fullest].free > (n == 3 ? 0 : LOW_TWO)) { commit(t, next_of(t), 1, -1, -1, false); return; }     // come to its end, and only
     if (n == 3) {                                 // this has not been said. All in order: the fullest one that may still be tried; one that has had its tries must not hold up the others
         int V = -1;
-        FOR_ALL(p) if (free[p] <= LOW && t->now.tries[p] < THREE_TRIES && (V < 0 || free[p] < free[V])) V = p;
-        if (V < 0 && begun >= 0 && t->now.tries[begun] < THREE_TRIES) V = begun;
+        FOR_ALL(p) if (free[p] <= LOW && !spent(t, p) && (V < 0 || free[p] < free[V])) V = p;
+        if (V < 0 && begun >= 0 && !spent(t, begun)) V = begun;
         if (V >= 0) renew(t, V, false);
         return;
     }
@@ -619,14 +654,14 @@ static void put_once(three_t *t, bool start)
     const three_view_t *const v = &t->v[odd];
     const int room = free[fullest];
     const bool works = !v->silent && !t->dull[odd];
-    if (works && v->ends && !v->alien && same(&v->end, &t->now)) { const three_entry_t now = t->now; once_more(t, odd, v->at, &now); if (t->dull[odd] || is_clean(t, odd) || t->known != THREE_SETTLED) return; }
+    if (works && v->ends && !v->alien && same(&v->end, &t->now)) { const three_entry_t now = t->now; once_more(t, odd, v->at, &now); if (is_clean(t, odd) || t->known != THREE_SETTLED) return; }
     if (works && !open_(t, odd) && v->good && v->free >= 2) { copy_to(t, odd); if (is_clean(t, odd) || t->known != THREE_SETTLED) return; }
     if (room <= LOW_TWO && (t->v[3 - odd - fullest].free || v->silent || t->dull[odd])) { renew(t, fullest, true); return; }
-    if (v->silent || t->dull[odd] || (!start && room > LOW_TWO) || t->now.tries[odd] >= THREE_TRIES) return;
+    if (v->silent || t->dull[odd] || (!start && room > LOW_TWO) || spent(t, odd)) return;
     // Hands off one that nobody has given up and that shows nothing good: perhaps it only reads badly. It has to look like that for some time, and then to prove that it can be read
     if (!open_(t, odd) && !v->good) {
-        if (!v->spoilt && seen_bad[odd] < UINT8_MAX) seen_bad[odd]++;
-        if ((!v->spoilt && seen_bad[odd] <= STARTS_BAD) || !reads(t, odd)) return;
+        if (!v->spoilt && kept->seen_bad[odd] < STARTS_BAD) { kept->seen_bad[odd]++; return; }
+        if (!reads(t, odd)) return;
     }
     renew(t, odd, false);
 }
@@ -634,6 +669,7 @@ bool three_put_right(three_t *t, bool start)
 {
     memset(t->dull, 0, sizeof t->dull);
     memset(t->told, 0, sizeof t->told);
+    FOR_ALL(p) if (start && t->kept->rest[p]) t->kept->rest[p]--;
     three_read(t);
     if (t->old && t->trial) return t->known == THREE_SETTLED;
     for (int k = 0; k < 8; k++) {
@@ -649,11 +685,11 @@ bool three_put_right(three_t *t, bool start)
 
 // ---- what the owner asks for, and the trial ----
 
-bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool anew)
+bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool insist)
 {
     const three_entry_t was = t->now;
     int old = 0;
-    if (anew) memset(t->kept->tired, 0, sizeof t->kept->tired);
+    if (insist) memset(t->kept->rest, 0, sizeof t->kept->rest);
     three_put_right(t, false);
     // Nothing is written next to something that is not what it was taken for
     if (t->known != THREE_SETTLED || t->now.sole || !was.gen || !same_content(&t->now, &was)) return false;
@@ -661,7 +697,6 @@ bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool anew)
     if (old > 1) return false;                    // version 1.4 must never find two of its records with something older
     three_entry_t e = next_of(t);
     memcpy(e.content, content, THREE_LEN);
-    if (anew) memset(e.tries, 0, sizeof e.tries);
     commit(t, e, KEEP + 1, -1, -1, false);
     if (t->known == THREE_OPEN) three_put_right(t, false);
     return t->known == THREE_SETTLED && t->now.gen > was.gen && !memcmp(t->now.content, content, THREE_LEN);
@@ -696,8 +731,12 @@ bool three_prove(three_t *t)
         FOR_ALL(p) if (p != V && is_clean(t, p)) from = p;
         if (n < 2 || t->v[V].silent || (!t->v[V].good && !reads(t, V)) || !twice(t, from, t->v[from].at, e)) return false;
     }
+    // Every page has to take the zeros, and is blank after that. (What an erase that was cut off has left undecided gets one more erase before, or it would keep every update away)
     bool ok = true;
-    for (int k = 0; ok && k < 2; k++) ok = erase(t, V) && put(t, V, 0, e, sizeof e) && twice(t, V, 0, b) && !memcmp(b, e, sizeof b);
+    for (int k = 0; ok && k < 2; k++) {
+        ok = zeros(t, V, true) || (!k && zeros(t, V, false) && clear(t, V) && zeros(t, V, true));
+        ok = ok && clear(t, V) && put(t, V, 0, e, sizeof e) && twice(t, V, 0, b) && !memcmp(b, e, sizeof b);
+    }
     three_read(t);
     return ok && t->known == THREE_SETTLED && same(&t->now, &was) && (t->old || is_clean(t, V));
 }
@@ -729,10 +768,9 @@ bool three_start_over(three_t *t, const uint8_t content[THREE_LEN])
         FOR_ALL(p) if (!((done | dumb) >> p & 1) && (V < 0 || t->v[p].good < t->v[V].good || (t->v[p].good == t->v[V].good && t->v[p].top < t->v[V].top))) V = p;
         if (V < 0) break;
         done |= 1u << V;
-        erase(t, V);
-        if (is_blank(t, V) && prepare(t, V, 0, b, &still)) n++; else dumb |= 1u << V;
+        if (((zeros(t, V, false) && clear(t, V)) || is_blank(t, V)) && prepare(t, V, 0, b, &still)) n++; else dumb |= 1u << V;
     }
-    FOR_ALL(p) if (n > 1 && !(dumb >> p & 1)) seal(t, p, 0, NULL);
+    FOR_ALL(p) if (n > 1 && !(dumb >> p & 1)) seal(t, p, 0);
     three_read(t);
     return t->known == THREE_SETTLED && same(&t->now, &e);
 }

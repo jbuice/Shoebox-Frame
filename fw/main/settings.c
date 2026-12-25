@@ -32,9 +32,9 @@ static uint32_t s_least;                                // the version before ha
 static bool s_begun;                                    // since the start they have been put right once
 static bool s_untidy;                                   // since the last look something may have to be put right
 
-// What was told last, how often a place has looked damaged, and how many erases could not be written down, see three_kept_t. No crash and no restart begins that anew, only a power failure.
+// What was told last, how often a place has looked damaged, and when one that did not work is tried again, see three_kept_t. No crash and no restart begins that anew, only a power failure.
 // It is written down before each erase, and before anything is said
-#define KEPT 0x33545032
+#define KEPT 0x33545033
 static three_kept_t s_kept;
 static RTC_NOINIT_ATTR struct { uint32_t magic; three_kept_t three; uint32_t check; } K;
 static void keep(void) { K.three = s_kept; KEPT_SEAL(K, KEPT); }
@@ -81,6 +81,7 @@ static void adopt(void)
     g_settings = R.settings;
 }
 
+static void put_right(void) { const bool first = !s_begun; s_begun = true; three_put_right(&s_three, first); }
 static void load(void)
 {
     static three_old_t old;
@@ -100,7 +101,7 @@ static void load(void)
     s_three.trial = !s_allowed;
     s_noted = n;
     three_read(&s_three);
-    if (s_allowed && sensible() && s_three.known == THREE_OPEN) three_put_right(&s_three, false);          // before anything is said about it
+    if (s_allowed && sensible() && s_three.known == THREE_OPEN) put_right();          // before anything is said about it
     adopt();
     s_untidy = true;
 }
@@ -124,8 +125,7 @@ void settings_allow(bool on)
         // all the time
         if (on && s_loaded && s_untidy) {
             s_untidy = false;
-            three_put_right(&s_three, !s_begun);
-            s_begun = true;
+            put_right();
             adopt();
         }
         return;
@@ -156,17 +156,17 @@ static bool saved(bool ok)
     if (ok) s_note = 0; else ESP_LOGE("cfg", "not saved");
     return ok;
 }
-static bool save(const record_t *r, bool owner)
+static bool save(const record_t *r, bool owner)            // owner: somebody has asked for it, and gets the best that is possible
 {
     if (!s_loaded || !s_allowed || !settings_usable(&r->settings)) { adopt(); return false; }
-    return saved(three_save(&s_three, (const uint8_t *)r, owner));
+    return saved(three_save(&s_three, (const uint8_t *)r, false)) || (owner && s_loaded && saved(three_save(&s_three, (const uint8_t *)r, true)));
 }
 
 bool settings_save(void)
 {
     record_t r = R;
     r.settings = g_settings;
-    return save(&r, false);
+    return save(&r, true);
 }
 
 static bool s_wanted;

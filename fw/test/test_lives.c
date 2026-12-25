@@ -2,7 +2,8 @@
 // The settings live through everything that a flash can do to them (docs/DESIGN.md, section 3). settings.c and three_core.c as they are, in the world of simcfg.h; the ledger knows nothing of
 // how they work: it remembers what the frame has said, and what somebody has asked for without getting an answer. Something else must never come out of it.
 //   test_lives random    lives by chance, LIVES of them from SEED on. seed % 4: 0, 1 = one place at a time is in trouble, and that comes and goes at any access; 2 = it stays; 3 = it may move to
-//                        another place at any time. The power fails at any access, and leaves cells that are between 0 and 1. SHOW=1: the diary of the first one
+//                        another place at any time. The power fails at any access, and leaves cells that are between 0 and 1; in every second group of four seeds they stay so until the next complete
+//                        erase, and in every second pair of groups an erase that is cut off can leave a whole region of them. SHOW=1: the diary of the first one
 #include "simcfg.h"
 #include "formats.h"
 #include "../main/settings.h"
@@ -38,7 +39,7 @@ static page_t page(int s, int i)
     p.n = c.daily_min + 1440 * c.local.offset_min;
     return p;
 }
-static bool weak_in(int s) { for (int i = 0; i < weaks; i++) if (weak[i].s == s) return true; return false; }
+static bool weak_in(int s) { if (fog[s].n) return true; for (int i = 0; i < weaks; i++) if (weak[i].s == s) return true; return false; }
 static int last_of(int s) { int k = -1; for (int i = 0; i < THREE_PAGES; i++) if (page(s, i).is != NOTHING) k = i; return k; }
 static page_t newest(void) { page_t w = { 0 }; for (int s = 0; s < 3; s++) for (int i = 0; i < THREE_PAGES; i++) { const page_t p = page(s, i); if (p.is == ENTRY && p.seal == 32 && p.gen > w.gen) w = p; } return w; }
 
@@ -57,6 +58,7 @@ static void diary(const char *what)
             else if (p.is == ENTRY) { printf(" %u%s=%d", p.gen, p.seal == 32 ? "" : p.seal > 23 ? "'" : p.seal ? "\"" : "?", p.n); if (p.sole) printf("s%d", p.sole); if (p.tries[0] + p.tries[1] + p.tries[2]) printf("t%d%d%d", p.tries[0], p.tries[1], p.tries[2]); if (w) printf("~"); }
             else printf(" %s%s", p.is == ZEROS ? "0" : "XX", w ? "~" : "");
         }
+        if (fog[s].n) printf("   fog from %u, %u bytes", fog[s].at, fog[s].n);
         printf("%s\n", ill[s].shows || ill[s].takes || ill[s].erases ? "   (ill)" : "");
     }
 }
@@ -126,7 +128,7 @@ static bool checks(const char *when)               // the frame says what it kno
         const view_t v = view();
         if (!may_say(v)) wrong_answer(when);
         told = v; asks = 0; T.told++;
-        if (settings_places() == 3 && sick < 0 && !weaks) { suspect = stucks ? stuck1[0].s : -1; excused = false; }
+        if (settings_places() == 3 && sick < 0 && !weaks && !fog[0].n && !fog[1].n && !fog[2].n) { suspect = stucks ? stuck1[0].s : -1; excused = false; }
         return true;
     }
     for (int p = 0; p < 3; p++) excused |= p != suspect && !whole(p);          // then it is two places after all
@@ -139,7 +141,7 @@ static bool checks(const char *when)               // the frame says what it kno
 static void begins(start_t how) { forget(how); settings_init(); settings_allow(true); }
 static void world(void)                            // a frame as an installer leaves it, or as 1.4 has left it
 {
-    calm(); weaks = stucks = 0; memset(ill, 0, sizeof ill); memset(chip, 0xFF, sizeof chip); memset(wear, 0, sizeof wear); memset(row, 0, sizeof row);
+    calm(); weaks = stucks = 0; memset(fog, 0, sizeof fog); memset(ill, 0, sizeof ill); memset(chip, 0xFF, sizeof chip); memset(wear, 0, sizeof wear); memset(row, 0, sizeof row);
     const settings_t c = choice(0);
     fmt_record_t r = { .generation = 1 + rnd(3), .photos = 2, .settings = { .interval = c.interval_s, .name = "" } };
     const bool old = !rnd(5);
@@ -158,6 +160,7 @@ static void one_life(void)
     dice_ = rnd(0x1000000) | 1; srand(seed);
     moves = seed % 4 == 3; stays = seed % 4 == 2;
     comes = (uint32_t[]){ 60, 200, 700, 3000 }[rnd(4)]; goes = (uint32_t[]){ 30, 150, 700, 7000 }[rnd(4)];
+    soft = seed / 4 % 2; fogs = seed / 4 % 4 > 1;
     tick = NULL; world(); mood = 6; tick = weather;
     next = 1; how = POWER_ON;
     const int steps = 20 + (int)rnd(40);
@@ -204,7 +207,7 @@ static void one_life(void)
         how = rnd(2) ? WAKES : rnd(2) ? RESTARTS : POWER_ON;
     }
     // Everything works again: then the settings are there, and can be changed
-    tick = NULL; memset(ill, 0, sizeof ill); sick = -1; mood = (int)rnd(2);
+    tick = NULL; memset(ill, 0, sizeof ill); sick = -1; mood = rnd(2) ? 6 : (int)rnd(2);
     bool known = false, ok = false;
     if (setjmp(out)) abort();
     for (int i = 0; i < 24 && !ok; i++) {

@@ -20,7 +20,7 @@
 #ifndef THREE_PAGES
 #define THREE_PAGES  15               // so many pages of a place hold entries, the last one is for tests of the place. (The tests that go through every case take fewer)
 #endif
-#define THREE_TRIES  4                // so often in a row a renewal may fail, for good
+#define THREE_TRIES  4                // so often in a row a renewal may fail, then the next try comes later and later
 #define THREE_LEN    144              // the content that this version knows. Later ones may append something: such entries are good, and the rest is ignored
 #define THREE_MARK   128              // the place of the mark in it, two numbers that say where the record comes from: the note that it began with, 0 = it began with three entries from the
                                       // installer. And which time the owner has started over, a number that is a new one each time, 0 = never
@@ -58,6 +58,7 @@ typedef struct {                      // what a place says, as far as two readin
 
 typedef struct {                      // for the memory that outlives sleep and crashes, all zeros after power-on
     uint32_t least;                   // the generation that was settled last
+    uint16_t rest[3], pause[3];       // a place that has had its tries gets another one after so many starts; and how long this pause is, each time twice as long as the one before
     uint8_t seen_bad[3], tired[3], zero[2];        // for so many starts in a row a place has shown nothing good; and so many erases of it could not be written down anywhere
 } three_kept_t;
 
@@ -79,8 +80,8 @@ typedef struct {
 // All of these read everything again at the end: whatever has happened, `now` and `known` are what a restart would find
 bool three_read(three_t *t);          // changes nothing. true: the record may be told
 bool three_put_right(three_t *t, bool start);                // settles what is in force, and renews what has to be renewed. start: the first time since the frame has started. true: it may be told
-bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool anew);     // true: it is settled. false: `now` may be the old record, the new one, or none. anew: places that were given up for good
-                                                                              // get another chance, because the owner has asked
+bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool insist);   // true: it is settled. false: `now` may be the old record, the new one, or none. insist: the owner has asked for it, and
+                                                                              // it could not be done: places that rest get their next try at once
 bool three_prove(three_t *t);         // the storage takes something and gives it back: one place, twice. What stands there then is the entry in force, byte for byte
 bool three_start_over(three_t *t, const uint8_t content[THREE_LEN]);          // the owner gives up what nobody knows. With a mark that no place has, as far as they can be read: the second number
                                                                               // is counted up until that is so

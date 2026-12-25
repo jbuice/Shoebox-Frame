@@ -72,7 +72,7 @@ static long compared, with_trouble;
 static page_t G[3][PG], H[3][PG];                          // what both have begun with: this step, and all of it
 static void both(const char *what)
 {
-    static const char *KIND[] = { "blank", "", "BAD", "weak", "weak-blank", "ZEROS", "speck", "weak-speck" };
+    static const char *KIND[] = { "blank", "", "BAD", "weak", "weak-blank", "ZEROS", "speck", "weak-speck", "weak-zeros" };
     printf("  %s:\n", what);
     for (int p = 0; p < 3; p++) for (int w = 0; w < 3; w++) {
         printf("   %d %s:", p, w == 0 ? "before " : w == 1 ? "model  " : "program");
@@ -99,14 +99,15 @@ static int alike(const char *what, const judge_t *j, const three_t *t)
             if (!like(&a, &b)) no = "a page";
         }
         if (erases[p] != wear[p]) no = "the number of erases";
-        if (seen_bad[p] != t->kept->seen_bad[p] || (tired[p] < TRIES ? tired[p] : TRIES) != t->kept->tired[p]) no = "what is kept in memory";
+        if ((seen_bad[p] < STARTS_BAD ? seen_bad[p] : STARTS_BAD) != t->kept->seen_bad[p] || tired[p] != t->kept->tired[p] || rest[p] != t->kept->rest[p] || pause_[p] != t->kept->pause[p]) no = "what is kept in memory";
     }
     if (least != t->kept->least) no = "the generation that was settled last";
     if (j->known != (int)t->known || (j->known && (j->w.gen != t->now.gen || j->w.c != (t->now.content[0] | t->now.content[1] << 8)))) no = "what is in force";
     compared++;
     if (!no) return 0;
     printf("NOT ALIKE: life %llu, %s: %s. Model: known %d, generation %u; program: known %d, generation %u\n", (unsigned long long)life_no, what, no, j->known, j->w.gen, t->known, t->now.gen);
-    for (int p = 0; p < 3; p++) printf("  place %d in the model: %ld erases, bad for %d starts, tired %d; in the program: %ld, %d, %d\n", p, erases[p], seen_bad[p], tired[p], wear[p], t->kept->seen_bad[p], t->kept->tired[p]);
+    for (int p = 0; p < 3; p++) printf("  place %d in the model: %ld erases, bad for %d starts, tired %d, rests %d of %d; in the program: %ld, %d, %d, %d of %d\n", p, erases[p], seen_bad[p], tired[p], rest[p], pause_[p], wear[p],
+                                       t->kept->seen_bad[p], t->kept->tired[p], t->kept->rest[p], t->kept->pause[p]);
     both("the pages");
     exit(1);
 }
@@ -115,16 +116,18 @@ static void side_by_side(void)
 {
     static page_t F0[3][PG];
     trouble_t T0[3];
-    int seen0[3], tired0[3];
-    long erases0[3], in_row0[3];
+    int kept0[12];
+    long erases0[3], in_row0[3], idle0[3];
     const uint64_t rs0 = rs;
     const uint32_t least0 = least;
     void (*const tick0)(void) = tick;
-    memcpy(F0, F, sizeof F); memcpy(T0, T, sizeof T); memcpy(seen0, seen_bad, sizeof seen0); memcpy(tired0, tired, sizeof tired0); memcpy(erases0, erases, sizeof erases0); memcpy(in_row0, in_row, sizeof in_row0);
+    memcpy(F0, F, sizeof F); memcpy(T0, T, sizeof T); memcpy(erases0, erases, sizeof erases0); memcpy(in_row0, in_row, sizeof in_row0); memcpy(idle0, idle, sizeof idle0);
+    for (int p = 0; p < 3; p++) { kept0[p] = seen_bad[p]; kept0[3 + p] = tired[p]; kept0[6 + p] = rest[p]; kept0[9 + p] = pause_[p]; }
     // What reads now this way, now that way, is one of the two here. And what does not work does so in a way that both can know
     for (int p = 0; p < 3; p++) for (int i = 0; i < PG; i++) {
         page_t *const g = &F[p][i];
         if (g->kind == WEAK) g->kind = rnd(2) ? GOOD : BAD;
+        if (g->kind == WEAK_ZEROS) { g->kind = rnd(2) ? ZEROS : BAD; g->seal = (uint8_t)rnd(3); }
         if (g->kind == WEAK_BLANK) *g = (page_t){ .kind = rnd(2) ? BLANK : BAD };
         if (g->kind == WEAK_SPECK) g->kind = rnd(2) ? BLANK : SPECK;
         if (g->kind == SPECK) *g = (page_t){ .kind = SPECK, .e = { .gen = rnd(252), .c = (uint16_t)rnd(60) } };
@@ -148,7 +151,7 @@ static void side_by_side(void)
     }
     for (int p = 0; p < 3; p++) erases[p] = wear[p] = 0;
     three_kept_t kept = { .least = least };
-    for (int p = 0; p < 3; p++) { if (tired[p] > TRIES) tired[p] = TRIES; kept.seen_bad[p] = (uint8_t)seen_bad[p]; kept.tired[p] = (uint8_t)tired[p]; }
+    for (int p = 0; p < 3; p++) { kept.seen_bad[p] = (uint8_t)(seen_bad[p] < STARTS_BAD ? seen_bad[p] : STARTS_BAD); kept.tired[p] = (uint8_t)tired[p]; kept.rest[p] = (uint16_t)rest[p]; kept.pause[p] = (uint16_t)pause_[p]; }
     three_t t = { .f = { rd, wr, er }, .kept = &kept };
     tick = NULL; tried = 0;
     judge_t j = put_right(true);
@@ -157,16 +160,18 @@ static void side_by_side(void)
     for (int k = 0; k < 2 && j.known == 2; k++) {
         uint8_t c[THREE_LEN] = { (uint8_t)(20000 + k), (uint8_t)((20000 + k) >> 8) };
         memcpy(G, F, sizeof F);
-        j = save((uint16_t)(20000 + k));
+        const bool insist = rnd(3) == 0;
+        j = save((uint16_t)(20000 + k), insist);
         if (j.known == 1) j = put_right(false);
-        three_save(&t, c, false);
+        three_save(&t, c, insist);
         alike("a saving", &j, &t);
         memcpy(G, F, sizeof F);
         j = put_right(false);
         three_put_right(&t, false);
         alike("after a saving", &j, &t);
     }
-    memcpy(F, F0, sizeof F); memcpy(T, T0, sizeof T); memcpy(seen_bad, seen0, sizeof seen0); memcpy(tired, tired0, sizeof tired0); memcpy(erases, erases0, sizeof erases0); memcpy(in_row, in_row0, sizeof in_row0);
+    memcpy(F, F0, sizeof F); memcpy(T, T0, sizeof T); memcpy(erases, erases0, sizeof erases0); memcpy(in_row, in_row0, sizeof in_row0); memcpy(idle, idle0, sizeof idle0);
+    for (int p = 0; p < 3; p++) { seen_bad[p] = kept0[p]; tired[p] = kept0[3 + p]; rest[p] = kept0[6 + p]; pause_[p] = kept0[9 + p]; }
     rs = rs0; least = least0; tick = tick0;
 }
 static void one_life(uint64_t seed)
@@ -174,7 +179,7 @@ static void one_life(uint64_t seed)
     static volatile int step;
     static uint16_t next;
     begin(); sow(seed);
-    trouble_at = suspect = -1; excused = false; several = seed % 2; for_good = seed % 4 == 2; older = true;
+    trouble_at = suspect = -1; excused = false; several = seed % 2; for_good = seed % 4 == 2; older = true; soft = seed / 16 % 2;
     rare = (uint32_t[]){ 15, 60, 200, 1000 }[rnd(4)]; lasting = (uint32_t[]){ 10, 40, 200, 2000 }[rnd(4)]; specks = (uint32_t[]){ 0, 0, 200, 2000 }[seed / 4 % 4];
     next = 2; tick = trouble;
     const int steps = 30 + (int)rnd(60);
@@ -184,7 +189,7 @@ static void one_life(uint64_t seed)
         else {
             tried = 0;
             judge_t j = put_right(true);
-            for (int k = 0; k < 5; k++) { if (j.known == 2) save(next++); j = put_right(false); }
+            for (int k = 0; k < 5; k++) { if (j.known == 2) ask(next++); j = put_right(false); }
         }
         cut = -1;
         side_by_side();
