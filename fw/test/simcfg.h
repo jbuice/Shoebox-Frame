@@ -36,7 +36,7 @@ static struct { int s, bit; } stuck1[64]; static int stucks;       // cells that
 // pages: a bit for each page to which `shows` applies. Whoever uses it decides that in `tick`, which is asked before every access
 static struct { uint8_t shows, takes, erases; uint16_t pages, much; } ill[4];
 static void (*tick)(int what, int s);
-static void (*observer)(int what, int s, uint32_t at);             // is told of each page of zeros and of each erase, before anything happens, and touches nothing (see watch.h)
+static void (*observer)(int what, int s, uint32_t at, const uint8_t *b, uint32_t n);         // is told of each write and of each erase, before anything happens, and touches nothing (see watch.h)
 static uint32_t dice_ = 1;
 static uint32_t dice(uint32_t n) { dice_ ^= dice_ << 13; dice_ ^= dice_ >> 17; dice_ ^= dice_ << 5; return (dice_ >> 7) % n; }       // the same ones for the same start
 static struct { int place, yes, shows; long turn; } dead;          // one sector that is broken for good, counted from 1: it takes nothing any more, and says no, or yes. It shows what it holds; or 1: it does
@@ -166,7 +166,7 @@ static int sim_read(int s, uint32_t at, uint8_t *to, uint32_t n)
 static int sim_write(int s, uint32_t at, const uint8_t *b, uint32_t n)
 {
     last.what = WRITES; last.s = s; last.at = at; last.n = n;
-    if (observer && n == 256 && !b[0] && !memcmp(b, b + 1, 255)) observer(WRITES, s, at);
+    if (observer) observer(WRITES, s, at, b, n);
     const int f = fate(WRITES, s, at), how = f - CUTS;
     assert(s != NOTE && at + n <= 4096);
     if (is_dead(s)) { if (f >= 0 && f < CUTS) power_off(); return dead.yes ? 0 : -1; }
@@ -189,7 +189,7 @@ static int sim_write(int s, uint32_t at, const uint8_t *b, uint32_t n)
 static int sim_erase(int s)
 {
     last.what = ERASES; last.s = s; last.at = 0; last.n = 4096;
-    if (observer) observer(ERASES, s, 0);
+    if (observer) observer(ERASES, s, 0, NULL, 4096);
     const int f = fate(ERASES, s, 0), how = f - CUTS;
     assert(s != NOTE);
     if (is_dead(s)) { wear[s]++; if (f >= 0 && f < CUTS) power_off(); return dead.yes ? 0 : -1; }
