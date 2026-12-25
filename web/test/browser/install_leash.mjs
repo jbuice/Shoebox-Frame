@@ -14,7 +14,7 @@ const asleep = (w, ms) => w.page.evaluate(ms => { const now = Date.now; Date.now
 /** what: [a frame, how the person goes on, does its loader have a watchdog by itself, the first screen with the frame in hand] */
 const FRAMES = copy => ({
   'the original software, its button held down': [fresh(), () => {}, 0, 'original'], 'the original software, right after a press of its button': [fresh(), pressesOnly, 0, 'original'],
-  'Shoebox 1.3.0': [withShoebox(copy, { fw: '1.3.0' }), () => {}, 0, 'older'], 'Shoebox 1.4.0': [withShoebox(copy), () => {}, 720, 'newest'],
+  'Shoebox 1.3.0': [withShoebox(copy, { fw: '1.3.0' }), () => {}, 0, 'older'], 'Shoebox 1.4.0': [withShoebox(copy, { fw: '1.4.0' }), () => {}, 720, 'older'], 'Shoebox 1.5.0': [withShoebox(copy), () => {}, 720, 'newest'],
 });
 
 T['F2 the cable comes out before a watchdog runs: what becomes of the frame is said, and plugged in again it goes on'] = async open => {
@@ -34,7 +34,7 @@ T['F2 the page is closed before a watchdog runs: the next one finds the frame, a
 T['F2 its watchdog, or its panel, cannot be made sure of: nothing is written, and the frame goes on'] = async open => {
   const copy = stockImage();
   for (const [what, spoil, title, tells] of [['watchdog', f => { f.dog.takes = () => 0; }, 'The frame could not be made ready', /starts again by itself if the cable comes out\. Without that it does not write anything.*Nothing was changed.*press its button once/], ['panel', f => { f.stuckPin = true; }, 'The screen of the frame could not be made ready', /stays at rest while it works on the frame\. Without that it does not write anything.*Nothing was changed/]]) {
-    for (const [frame, f, other, next] of [['the original software', fresh(), {}, 'original'], ['Shoebox 1.3.0', withShoebox(copy, { fw: '1.3.0' }), OWNER, 'older'], ['Shoebox 1.4.0', withShoebox(copy), OWNER, 'newest']]) {
+    for (const [frame, f, other, next] of [['the original software', fresh(), {}, 'original'], ['Shoebox 1.3.0', withShoebox(copy, { fw: '1.3.0' }), OWNER, 'older'], ['Shoebox 1.4.0', withShoebox(copy, { fw: '1.4.0' }), OWNER, 'older'], ['Shoebox 1.5.0', withShoebox(copy), OWNER, 'newest']]) {
       const w = await open([f], { copy, files: [[nameOf(A, copy), copy]] }), { takes } = f.dog; if (!f.app) pressesOnly(w); spoil(f); const s = await w.follow('trouble', { other }); check(s.title === title, `${what}, ${frame}: ${s.title}`); has(s, tells, 'why, and what to do'); check(!f.touched && !f.loader && w.runs() !== 'nothing', 'nothing was written, and it runs again: ' + w.runs());
       f.dog.takes = takes; f.stuckPin = false; await w.follow(next, { other }); check(true, 'the next time it works: ' + w.path.slice(-5).join(', '));
     }
