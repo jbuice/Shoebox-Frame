@@ -57,7 +57,7 @@ stands still: its panel must not be interrupted while it draws. In the loader th
 | `silent` | ours would start, but it has not said that it works | let it start and ask it. If somebody has seen that it does nothing: the rescue |
 | `unclear` | our program has just spoken, and the memory does not agree with it; or the frame looked different the second time | let it start, and look again. If it stays like this: go back, if the original is still there. If somebody has seen that the frame does nothing: the rescue |
 | `dead` | there is no complete program any more | the rescue |
-| `damaged-note` | the original starts, and there is a note that cannot be read | remove it, if nothing else of ours is there; otherwise go back with the copy |
+| `damaged-note` | the original starts, and there is a note that cannot be read, or something else of ours without a note | remove it, if nothing else of ours is there; otherwise go back with the copy. If going back has said at its end that something of ours could not be erased, this is that, and nothing has to be done |
 | `unknown` | another program, or another division of the memory | go back, if the original is still in the other half. Otherwise nothing |
 
 That something is *not* there proves nothing at first: a memory chip that does not answer for a moment reads as blank, without any error, and even its checksum is wrong in the same way. So whatever follows from a gap is looked at
@@ -78,6 +78,13 @@ When an installation is begun again, or Shoebox is written once more without the
 
 **Going back:** the start record of the program that stays; the photo area; settings and calibration of the original; the original program into the half that does not run, then into its own half if that is
 another one; the start records and the other half as in the copy; a comparison of everything; our settings; and last the note. As long as the note is there, the same copy is accepted again.
+
+**Worn-out places do not hold up going back, or the rescue, where the original can start without them.** Everything else has to be as in the copy, byte for byte, or it stops with `write`.
+- **The memory for its pictures** (from 0x350000 on, almost 13 MB). A piece that is not right after it was written is written once more, and then sector by sector, 4 KB each. A sector that is still wrong is noted, and the work goes on. When the original can start again, each of them is tried once more. Only those that are still wrong then are left out of the comparison at the end.
+  The page says how many there are, `ppflash.mjs` says where. One of the original's pictures may be damaged by that, and what was there before may still be there, for example a part of a photo. More than 64 of them are no wear, but a memory that takes nothing: then it stops.
+- **Our settings and the note** are erased last, when the original is complete. The original does not use this part. If one of these four sectors cannot be erased, that is said at the end, and the original is back all the same. Whoever connects the frame again finds what was left over: `damaged-note` if it is a place of the settings, `begun` if it is the note, `going-back` if it is all of them. It can stay as it is.
+
+Nobody is asked before: nobody can know it before the writing, and nothing gets better by stopping. This was tried on a simulated memory (`web/test/worn.test.mjs`), never seen on a frame.
 
 | When it is cut off | What the frame does | What to do |
 |---|---|---|
@@ -123,7 +130,7 @@ INSTALL.md says what everybody can try; this is what is behind it. The code is i
 | `works` | somebody has agreed to write Shoebox once more without the copy, and then the frame has answered, or has shown that it does something | nothing was written. Another cable or socket, and look again |
 | `no-repair` | Shoebox can only be written once more without the copy if the complete original is in one half and ours is in the other | look for the copy: here it is the only way |
 | `guard`, `panel` | the watchdog of the chip, which lets the frame start again if the cable comes out, could not be set and read back; or the panel could not be held in its reset. Nothing is written without both | plug the frame in again, with another cable, and repeat: a line that loses answers looks the same. If it happens every time, it needs help: nothing on it was changed |
-| `write`, `cable` | what was read back is not what was written, or something got lost on the way | another cable, another socket, then the same again. If going back ends like this every time, and only at the very end: look whether the original works. One place of our settings that takes nothing any more is enough for that. The original does not use it, and is back |
+| `write`, `cable` | what was read back is not what was written, or something got lost on the way | another cable, another socket, then the same again. A few worn-out places among the pictures of the original, or one in our settings, are not the reason when going back ends like this: see [above](#in-which-order-it-writes). If it ends like this every time, something that the original needs does not take what is written |
 | `gone`, `in-use`, `not-a-frame`, `wrong-frame` | unplugged, or the computer was asleep; another window or program has it open; something else has the same name in the list; another frame than the one from before | what the message says |
 | `loose` | the connection has broken off three times while the page was at work, and each time that work had to begin again from the start | another cable, another socket, and the frame lies still. Then it goes on where it can |
 | `internal` | a mistake in the page itself | try again. If it comes back, it belongs into a report, with the notes of the page |
