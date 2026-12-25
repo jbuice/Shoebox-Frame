@@ -172,7 +172,7 @@ The settings are stored in flash and survive restarts, empty batteries and updat
 | `foreign` | slots with bytes that belong to no photo in the list, for example of the original software; CLEAR erases them |
 | `erasing` | slots still to be erased |
 | `unreadable`, `blocked` | photos whose picture could not be read when it was their turn; the one of them that keeps the round open, 0 = none. `blocked` is new in 1.4 |
-| `records` | the number of the newest list; every new one has a higher one, a list after CLEAR for a lost one a much higher one |
+| `records` | the number of the newest list; every new one has a higher one, the empty list after CLEAR a much higher one |
 | `settings_ok` | `false`: nobody knows the settings. Then the six fields of the next line are left out. Versions before 1.4 sent the usual values in their place |
 | `name`, `interval`, `shuffle`, `battery_mark`, `daily_at`, `zone` | the settings. `zone`: [minutes east of UTC, then for each stored clock change UTC seconds, minutes] |
 | `settings_gen` | the number of the settings in force. Every saving makes it higher, and so does the frame's own work on the three places, by one or by many; 0 = not known. New in 1.4 |

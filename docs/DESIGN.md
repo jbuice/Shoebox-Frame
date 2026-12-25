@@ -229,16 +229,25 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
 
 | Found | Then |
 |---|---|
-| a list that proves to be the newest (ring of pairs) | it counts |
-| a list of 1.2 (PPI3) whose number is at least the note's `records`, and nothing newer in the place after it | it counts, and is written anew in the present format before any change is reported as done |
+| a list that proves to be the newest (ring of pairs), and has at least the number that the settings (`list_from`) and the note (`records`) name | it counts |
+| a list of 1.2 (PPI3), if one of the two names a number and it has at least that one, and nothing newer in the place after it | it counts, and is written anew in the present format before any change is reported as done |
 | no list that proves itself, and the settings say **NONE YET** | the store may begin an empty one, once the version is confirmed. When it is complete the settings say IN USE; before that no photo is accepted. Slots are FOREIGN: bytes of the original software |
 | anything else, whatever it looks like | the list is LOST (or the flash does not answer). Nothing is listed, written or erased. It is read again every few seconds. Only the owner's "delete all" ends it |
 
 - Photos are never put into the list from what the slots hold. The only way into the list is an upload.
 - Every change is a whole new list, written twice, into the two sectors of the next of eight pairs. A pair that does not take its record two times in a row is left out from then on, and all others are filled anew. Two pairs always stay in use.
+- Both sectors of a pair are read once more before it is written over. If neither of them shows a valid older record, the new one goes into the other pairs first, and then into all. If they show nothing at all, and only two pairs are in use or another one is silent as well, nothing is written:
+  the next start could not tell any more which list is the newest. For the same reason a silent pair is not written over as long as there are places that have never been written, that is until all pairs have had their first record after an update from 1.2.
+- Every list has a higher number than the one before. The empty one after "delete all", and the first one of a frame, is even a million above everything that can be read and that the settings or the note name. If a lost list is given up, and no more than two pairs show a number, these may be left from a list long before it: then it is 16 to 31 millions.
+  In the upper half of the numbers the steps are small, so that nobody comes to their end by deleting everything again and again (tested 400 times in a row with a list that nobody can see, and 400 times near the end).
 - A place for a photo is given up only for its own fault: at three starts one or two of its sectors could not be erased, three times in a row each time, while the one beside them could. If the whole memory takes nothing for a while no place is
   given up. After three places in a row the others are left for the next start, and an upload is answered with a flash error, not with "full".
 - "Delete all" is only reported as done when no older list could prove itself any more, even if the new one could not be read one day. That matters when the new list has got into other pairs than the old one is in.
+- The ring cannot know what nobody can see just then and what can be read again one day. So **the settings remember from which number on a list counts** (`list_from`). After "delete all" the number of the empty list is saved before the answer, and it never goes down. From then on nothing with a lower number counts, whatever can be read,
+  and it does not keep the new list from being settled either.
+  - If the settings do not take it the answer is "done" all the same: what the owner has asked for has happened, the ring's own rule holds, and a frame whose settings are broken must not lose its only way out of a list that is lost.
+  - That is made good, and so is a power cut between the list and the settings: every five seconds, but not more than three times in a waking period, if the settings know no number, or one that is a million or more below that of the list, and the list is settled. A frame that comes from 1.4 gets it in the same way. So it is one entry in the settings in the life of a list, and none for its changes.
+  - While nobody knows the settings, what they have said last holds as long as the frame only sleeps and wakes up. Starting over with the settings takes it along. If they are known again and name a higher number than the list that was found without them, that one does not count any more, and the frame looks once more.
 - After "delete all" of a lost list, and for a first list, photo numbers begin at a random place far away from all known ones. If nothing is left of the list, not even that proves that a number is new; it is only very unlikely to come twice.
 
 ## 6. Rounds
@@ -248,7 +257,7 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
 - INFO names the photo that keeps the round open (`blocked`), and the page shows it.
 - The record that a photo was shown is written after its drawing. Until it is there, the drawing is remembered in memory that outlives sleep, crashes and resets: its end from the moment on in which the panel says that the picture is complete, before the panel is switched off. It is written down before any command that changes
   the list. In two cases the photo comes once more, because nobody can know then that it was shown. The power fails before the record is there: that is about a second, or up to a quarter of an hour if the photo memory did not take the record (it is tried for twelve seconds, then at the next wake-up).
-  Or the program is stopped before it has seen the panel's word: by a crash or a reset in the few thousandths of a second after it, or by a hang during the refresh, which the panel brings to its end alone.
+  Or the program is stopped before it has seen the panel's word: by a crash or a reset in the last third of a second before it (the panel comes to its end alone while the chip starts again), or in the few thousandths of a second after it; or by a hang during the refresh, after which the panel comes to its end alone as well.
 - A new order from the page begins the round anew in that order, mixed or not. If its first photo is the one on the screen, that was its turn.
   A photo whose picture change is still under way when the new order comes counts as shown in the new round. Under way means: until the panel has been switched off again, which takes a moment, or longer with a panel that does not answer.
 
@@ -364,6 +373,12 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 - If both copies of the newest photo list are damaged for good, or both sectors of the pair after it, which have to show that nothing newer was there, the list is lost, and the photos have to be sent again.
 - If six of the eight pairs of the list are out of use, and then a sector of the last two wears out, the frame keeps its picture, takes no change any more, and mostly cannot list its photos. "Delete all" makes it work again, though sometimes not at the first try.
 - If the only pairs of the list that are left in use break for good at the same time and keep what they hold, "delete all" is never reported as done.
+- A pair can be left out although nothing is broken: if the whole photo memory takes nothing for a while, and that ends in the middle of an attempt, it has been in vain two times in a row for some pairs, and for others not. In the simulation, with five kinds of such trouble that ended after 1 to 1,499 accesses, all eight pairs stayed in use
+  in 34 of 100 cases, and only two in 4 of 100; the list was never lost. As long as the list works and takes changes, nobody asks these pairs again. "Delete all" asks all eight if the list is lost, or if one of the last two takes no record any more; a list that works is emptied in the pairs that it is in.
+  What that means is wear. A change of the picture writes two records, so with eight pairs each of their sectors is erased once in four changes, with two pairs at every change. With a picture every hour that is 87,600 times in ten years instead of 21,900 (the usual figure in data sheets is 100,000), with one a day 3,650 times.
+- Photos from before a "delete all" can still come back if all of this comes together: the pairs that hold their list could neither be read nor written just then; the settings do not know the number of the new list, because they have not taken it since then, or because nobody has known them since a failure of the supply; and at a later start the old pairs can be read again
+  and the new ones cannot.
+- If nobody knows the settings after a failure of the supply, and just then nothing can be read of a list that is given up, the new one can get a lower number than the one in the settings. When they are known again the frame says that the list is lost, and "delete all" once more ends that. No photo is lost by it: without the settings the frame has not taken any.
 - A place for a photo with three or more sectors that are broken for good is never given up, because that looks like a memory that takes nothing just now. It is tried again at each start, and the page goes on saying that something is still to be erased.
 - A panel that loses the command to draw and is ready again within the time that the driver waits (45 s) looks like a slow one, as it is in a cold room: that photo counts as shown, and comes again only in the next round.
 - A photo that can never be read again stops the automatic change until somebody deletes it. That follows from R-B. The notice on the screen says so.
