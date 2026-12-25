@@ -37,7 +37,7 @@ static RTC_DATA_ATTR uint32_t s_from;                   // see settings_list_fro
                                                         // knows the settings would get higher numbers than the one that counts, and be the newest one for good
 
 // What was told last, how often a place has looked damaged, and when one that did not work is tried again, see three_kept_t. No crash and no restart begins that anew, only a power failure.
-// It is written down before each erase, and before anything is said
+// It is written down before anything in the flash is changed, and before anything is said
 #define KEPT 0x33545033
 static three_kept_t s_kept;
 static RTC_NOINIT_ATTR struct { uint32_t magic; three_kept_t three; uint32_t check; } K;
@@ -53,7 +53,7 @@ static bool due(uint8_t since, uint8_t tries) { const int n = since - 1; return 
 static const esp_partition_t *s_part;
 static bool may_write(void) { return s_part && (s_allowed || s_proving) && !bench_nvs_fails(true); }
 static int rd(int s, uint32_t at, void *to, uint32_t n) { return s_part && !bench_nvs_fails(false) ? esp_partition_read(s_part, (uint32_t)s * THREE_SECTOR + at, to, n) : -1; }
-static int wr(int s, uint32_t at, const void *from, uint32_t n) { return may_write() ? esp_partition_write(s_part, (uint32_t)s * THREE_SECTOR + at, from, n) : -1; }
+static int wr(int s, uint32_t at, const void *from, uint32_t n) { keep(); return may_write() ? esp_partition_write(s_part, (uint32_t)s * THREE_SECTOR + at, from, n) : -1; }
 static int er(int s) { keep(); return may_write() ? esp_partition_erase_range(s_part, (uint32_t)s * THREE_SECTOR, THREE_SECTOR) : -1; }
 static three_t s_three = { .f = { .read = rd, .write = wr, .erase = er }, .kept = &s_kept };
 

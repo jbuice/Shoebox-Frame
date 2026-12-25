@@ -114,6 +114,12 @@ spoilt long-pause-for-ever guard.c "test_wake any_moment" "in the row after that
   '    if (proven) begun_over();' ''
 spoilt pause-twice main.c "test_wake any_moment" "in the row after that the frame tries again after" \
   '(rested == WAKE_TIMER || row_due(&P, now))' 'row_due(&P, now)'
+spoilt each-count-saved guard_core.h "test_wake chatters" "the count of the crashes is saved" \
+  '    if (n > noted && (lost || n > 1)) return n;' '    return count;'
+spoilt no-calm-day guard.c "test_wake reserve" "is noted afterwards" \
+  'now - S.us >= GUARD_CALM_US' 'true'
+spoilt noted-for-ever guard.c "test_wake reserve" "is noted after 26 h" \
+  'now - S.us >= GUARD_CALM_US' 'false'
 spoilt rest-is-awake sleep.c "test_wake trapped_account" "taken for time awake" \
   '    K.slept_us += rest;' ''
 spoilt hang-forgotten sleep.c "test_wake trapped_hang" "the time of day is wrong" \
