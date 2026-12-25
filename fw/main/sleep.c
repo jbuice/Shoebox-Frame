@@ -59,6 +59,9 @@ static kept_t K;
 // When the last deep sleep was over: wake_stub says that, before the loader begins. If the loader or the first steps of this program come to grief, the next start still knows it, also when the clock has begun anew
 static RTC_NOINIT_ATTR struct { uint64_t ticks; uint32_t cal, check; } s_woke;
 #define WOKE_CHECK ((uint32_t)s_woke.ticks ^ (uint32_t)(s_woke.ticks >> 32) ^ s_woke.cal ^ 0x574F4B45u)      // (the stub may not call anything that is in the flash)
+// Asleep since then, by both clocks of the chip, in a rest that K knows nothing of: sleep_blind. settle takes it down, and until then it stays: the starts in between have not come so far
+#define BLIND_MAGIC 0x424C4E31u
+static RTC_NOINIT_ATTR struct { uint32_t magic, none; uint64_t ticks, us; uint32_t check; } s_blind;
 static bool s_remembers, s_settled;                          // K was there after this start; it has been settled
 static bool s_last_resort, s_deaf;                           // the last start ended in last_resort; see sleep_was_deaf
 static uint32_t s_limit_ms, s_alarm;                         // the time of the watchdog in this start; K.alarm as it was before it
@@ -158,6 +161,8 @@ static int64_t settle(void)          // -> by how much the clock has been put ri
     const uint32_t cal = esp_clk_slowclk_cal_get();           // measured by the start-up code, some milliseconds after the start
     s_remembers = r != ESP_RST_POWERON && kept_get(KK, SLEEP_MAGIC, guard_ran_last(), &K, sizeof K);
     if (!s_remembers) { memset(&K, 0, sizeof K); K.lost = r != ESP_RST_POWERON; }
+    // Awake is the last word in K, and then the frame has rested all the same. (If the last word is asleep, all the time since then counts as sleep: sleep_blind has seen to that)
+    else if (!K.asleep_ticks && KEPT_OK(s_blind, BLIND_MAGIC) && s_blind.us > K.set_us && s_blind.us < now) { K.asleep_ticks = s_blind.ticks; K.asleep_us = s_blind.us + (uint64_t)K.fix_us; K.in_order = false; }
     const bool slept = K.asleep_ticks, woke = slept && s_woke.check == WOKE_CHECK && s_woke.ticks > K.asleep_ticks;
     // The clock of the chip begins anew when a watchdog like this one has come, and with failures of the supply. Half of the time is far enough from both cases: it can also be some thousandths behind,
     // if a reset has hit ESP-IDF while it was writing its own memory about that (esp_clk.c, esp_rtc_get_time_us)
@@ -189,6 +194,7 @@ static int64_t settle(void)          // -> by how much the clock has been put ri
     if (s_remembers && anew) set_day((int64_t)now + K.fix_us + K.day_us); else if (fix) set_day(day_us() + fix);
     s_settled = true;
     limit_set();                                              // app_main has set the watchdog a moment ago
+    s_blind.magic = 0;
     return fix;
 }
 void sleep_init(void)
@@ -203,9 +209,11 @@ void sleep_init(void)
         // A release after a button that was merely pressed at the moment of falling asleep counts as that press.
         bool timer = esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER);
         s_why = s_rest ? WAKE_RELEASE : timer ? WAKE_TIMER : s_await_release && s_was_stuck ? WAKE_RELEASE : WAKE_BUTTON;
-        s_info.cal_sleep = s_woke.cal;
         s_info.cal_cold = esp_clk_slowclk_cal_get();
-        s_info.boot_ms = (uint32_t)(rtc_time_slowclk_to_us(rtc_time_get() - s_woke.ticks, s_info.cal_cold) / 1000);
+        if (s_info.check_us) {                                // (after sleep_blind wake_stub has not run)
+            s_info.cal_sleep = s_woke.cal;
+            s_info.boot_ms = (uint32_t)(rtc_time_slowclk_to_us(rtc_time_get() - s_woke.ticks, s_info.cal_cold) / 1000);
+        }
         s_info.wakes++;
         s_info.fix_ms = (int32_t)(fix / 1000);
     }
@@ -214,6 +222,7 @@ void sleep_init(void)
 }
 
 wake_t sleep_wake_reason(void) { return s_why; }
+wake_t sleep_ended_by(void) { return esp_reset_reason() != ESP_RST_DEEPSLEEP ? WAKE_RESET : esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER) ? WAKE_TIMER : WAKE_BUTTON; }
 bool sleep_was_last_resort(void) { return s_last_resort; }
 bool sleep_was_deaf(void) { return s_deaf; }
 bool sleep_in_order(void) { return s_slept_in_order; }
@@ -243,7 +252,7 @@ bool sleep_usb_line_held(void)
 bool sleep_computer_likely(void)
 {
     if (bench_battery()) return false;
-    return esp_reset_reason() == ESP_RST_DEEPSLEEP ? s_info.lines == 0 : sleep_usb_line_held();       // only after a deep sleep has wake_stub looked at them
+    return esp_reset_reason() == ESP_RST_DEEPSLEEP && s_info.check_us ? s_info.lines == 0 : sleep_usb_line_held();       // only after a deep sleep has wake_stub looked at them, and not after sleep_blind
 }
 
 static bool light(void)                         // false = the chip has refused to sleep
@@ -281,6 +290,7 @@ static void __attribute__((noreturn)) deep(bool in_order)
     K.asleep_ticks = rtc_time_get();
     if (K.alarm == NO_ALARM) sleep_watch(0);     // the last word: it writes all that down. The interrupt watchdog has an eye on the few steps that are left
     else keep();
+    guard_through();
     // Not esp_deep_sleep_try_to_start: that refuses when the button moves at this very moment. This one sleeps, wakes up at once
     // for that reason, and so neither the press nor the plan of the next picture change gets lost.
     esp_deep_sleep_start();
@@ -351,4 +361,23 @@ void sleep_enter(uint64_t due_us, button_wakes_t by, bool in_order)
     if (((!button && K.fails[0] == 1) || (!timer && K.fails[1] == 1)) && !K.lost && esp_reset_reason() != ESP_RST_WDT) abort();
     if (!button && !timer) last_resort(by == ON_RELEASE);
     deep(in_order);                              // also if only one of the two works: the program has come to its end, and K.fails counts the rest
+}
+
+// Whatever a start does may be the reason, so nothing of it is used here: not the flash, not K, not the panel, and no wake_stub at the end of it. Only the panel's reset pin, because it may still be at work, and then its
+// high voltage would stay on for all of the rest
+void sleep_blind(uint64_t us, bool button)
+{
+    const uint64_t now = esp_rtc_get_time_us();
+    s_woke.check = ~WOKE_CHECK;                  // that was the sleep before
+    if (!KEPT_OK(s_blind, BLIND_MAGIC) || s_blind.us > now) { s_blind.none = 0; s_blind.ticks = rtc_time_get(); s_blind.us = now; KEPT_SEAL(s_blind, BLIND_MAGIC); }
+    epd_blind_off();
+    gpio_config(&(gpio_config_t){ .pin_bit_mask = 1ULL << PIN_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE });
+    esp_rom_delay_us(5000);
+    const bool down = gpio_get_level(PIN_BUTTON) == 0;                   // then its release, as in sleep_enter
+    if (down) gpio_set_pull_mode(PIN_BUTTON, GPIO_FLOATING);
+    const bool timer = !esp_sleep_enable_timer_wakeup(us);
+    button = (button || !timer) && !esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_BUTTON, down ? ESP_GPIO_WAKEUP_GPIO_HIGH : ESP_GPIO_WAKEUP_GPIO_LOW);
+    if (!timer && !button) sleep_watch(ALARM_MS);                        // as in last_resort: it restarts the chip every minute, and then this is tried again
+    esp_deep_sleep_start();
+    abort();
 }
