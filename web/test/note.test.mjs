@@ -123,7 +123,13 @@ const CASES = {
     1 2 x        | 1 2          | 1            | - |
     1 x 2        | 1 2          | 1            | 2 | that was before it
     1 _ 2        | 1 2          | 1 2          | 2 |
-    1 _ 2        | 1 2          | 1            | - | a page is missing: this place has been torn
+    1 _ 2        | 1 2          | 1            | 2 | a page is missing before it: whatever that was, it was older
+    1 x _ 2      | 1 2          | 1            | 2 |
+    1 _ _ 2/1    | 1            | 1            | 2 |
+    1 2 _ x      | 1 2          | 1            | - | behind it: that may have been something newer
+    1 2 _ 3?     | 1 2          | 1            | - |
+    1 2 _ 3?     | 1 2          | 1 2          | 2 |
+    1 _ 3        | 1 2          | 1 2          | - | and what is behind a gap counts like anything else
     1 ~ 2        | 1 2          | 1            | 2 | some cells that do not hold are no entry
     1 2 ~        | 1 2          | 1            | 2 |
     1 2 0        | 1 2          | 1 2          | 2 | zeros: it was about to be erased, and nothing in it counts
@@ -219,13 +225,17 @@ test('the simulated frames of version 1.5 do with their places what its program 
   const all = f => Buffer.from(f.subarray(CFG, CFG + AREA)), body = (photos, its, mark) => entry(1, photos, its, { mark }).subarray(32, 176), its = i => ({ ...USUAL, interval: 60 * i, name: 'number ' + i }), SAVED = 40;
   const old = [['copies of 1.4', [0, 1, 2].map(() => settingsRecord(5, 2, its(0)))], ['the first settings', [0, 1, 2].map(p => place(p, entry(1, 1, USUAL)))], ['a frame in use', [0, 1, 2].map(p => place(p, ...[3, 4, 5, 6, 7, 8, 9].slice(p).map(i => entry(i, 2, its(i)))))],
     ['one place took nothing for a while', [place(0, entry(3, 2, its(3)), entry(4, 2, its(4))), place(1, entry(3, 2, its(3))), place(2, entry(2, 2, its(2)), entry(3, 2, its(3)), entry(4, 2, its(4)))]],
+    ['the fullest place is enough alone', [0, 1, 2].map(p => place(p, ...[3, 4, 5].slice(p).map(i => entry(i, 2, its(i))), entry(9, 2, its(9), { sole: 1 })))],
     ...[[0, 1], [2, 0], [1, 2]].map(([spare, witness]) => [`version 1.3, sector ${spare} is spare`, [0, 1, 2].map(i => (i === witness ? oldRecord(9, its(0)) : i === spare ? sector('50415354') : oldRecord(8, its(1)))), { spare, witness, settings: its(0), own: 0x12345678 }])];
-  for (const [what, places3, note] of old) {
-    const f = Buffer.alloc(CFG + AREA), steps = []; places3.forEach((s, p) => s.copy(f, CFG + p * S)); const mark = note ? [note.own, 0] : [0, 0], bodies = Array.from({ length: SAVED }, (_, i) => body(2, its(i + 10), mark)), before = all(f); steps.push(['on trial', (prove(f, note), all(f))]);
-    tidy(f, p => p !== note?.witness); steps.push(['confirmed', all(f)]); for (let i = 0; i < SAVED; i++) { save(f, '1.5.0', { settings: its(i + 10) }); steps.push([`saving ${i + 1}`, all(f)]); } tidy(f, () => true); steps.push(['the next start', all(f)]); prove(f, note); steps.push(['on trial again', all(f)]); tidy(f, () => true); steps.push(['confirmed again', all(f)]);
-    const real = places(['keep', 'tc' + 's'.repeat(SAVED) + 'ctc', ...(note ? [note.spare, note.witness] : [])], Buffer.concat([before, ...(note ? [body(2, note.settings, mark)] : []), ...bodies])); assert.equal(real.length, steps.length * AREA);
-    steps.forEach(([when, mine], i) => { if (!mine.equals(real.subarray(AREA * i, AREA * (i + 1)))) assert.fail(`${what}, ${when}: ${[0, 1, 2].map(p => [mine, real.subarray(AREA * i)].map(a => Array.from({ length: 15 }, (_, k) => a.readUInt32LE(S * p + 256 * k + 8)).filter(n => n !== 0xFFFFFFFF).join(' ')).join(' instead of ')).join('; ')}`); });
-    for (const [when, area] of steps) if (!(note && when === 'on trial')) assert.equal(settingsIn(new Uint8Array(area))?.gen, logOf(Buffer.concat([Buffer.alloc(CFG), area]))?.gen, `${what}, ${when}`);
+  // t = on trial, c = confirmed, s = something is saved, n = the next start; T, N = the same for the version after that, whose note says nothing of 1.2 or 1.3
+  for (const [what, places3, note] of old) for (const steps of ['tc' + 's'.repeat(SAVED) + 'ntn', 'tcTNssTN']) {
+    const f = Buffer.alloc(CFG + AREA), mark = [note?.own ?? 0, 0], before = Buffer.concat(places3), saved = []; before.copy(f, CFG);
+    const mine = Array.from(steps, l => { if (/t/i.test(l)) prove(f, l === 't' ? note : undefined); else if (l === 's') { const it = its(10 + saved.length); saved.push(body(2, it, mark)); save(f, '1.5.0', { settings: it }); } else tidy(f, p => l !== 'c' || p !== note?.witness); return all(f); });
+    const real = places(['keep', steps, ...(note ? [note.spare, note.witness] : [])], Buffer.concat([before, ...(note ? [body(2, note.settings, mark)] : []), ...saved])); assert.equal(real.length, steps.length * AREA);
+    mine.forEach((area, i) => {
+      const is = real.subarray(AREA * i, AREA * (i + 1)), when = `${what}, after ${steps.slice(0, i + 1).replace(/s{4,}/, a => `${a.length} times s `)}`, gens = a => [0, 1, 2].map(p => Array.from({ length: 15 }, (_, k) => a.readUInt32LE(S * p + 256 * k + 8)).filter(n => n !== 0xFFFFFFFF).join(' ')).join(' | ');
+      if (!area.equals(is)) assert.fail(`${when}: ${gens(area)}, and the program has ${gens(is)}`); if (!(note && !i)) assert.equal(settingsIn(new Uint8Array(area))?.gen, logOf(Buffer.concat([Buffer.alloc(CFG), area]))?.gen, when);
+    });
   }
 });
 test('a note that would make no sense is never written', () => {
