@@ -56,6 +56,7 @@ tests/lives.sh [HOW MANY|FROM-TO|named] [early]   more random lives (fw/test/boa
 fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 41 ways, and the judge or a story has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
+web/test/settings.sh [TIMES]              do the pages read the settings as the frame does? `note.js` beside `three_core.c` and beside the model of its rules, at moments by chance in random lives: 130000 areas, or TIMES as many
 web/test/browser/run.sh [NAME ...]        both pages in Chromium with simulated frames. fake.mjs, install.mjs, install_cuts.mjs, luck.mjs, chance.mjs, update.mjs and so on: each says at its top what it is for
                                           PART=2/9 before one of these two: every ninth test, beginning with the second one. tests/all.sh runs them in such parts
 node tests/served.mjs                     both pages from a web server, as on GitHub Pages: they ask for nothing but themselves
@@ -109,7 +110,7 @@ deep sleep (`board.c`). Time is simulated, so a day takes a moment.
 
 **The simulated chip** (`web/test/helpers/sim.mjs`) is the other side: the flash with the rules of the loader, and ESP-IDF's own functions as the judge of that (`web/test/loader.test.mjs`). `simport.mjs` is the port to it, on which `tools/ppflash.mjs` runs unchanged, and in the
 browser tests both pages talk to it. The program on it is a stand-in that answers like ours, and keeps its settings in the format of its version. For 1.5 `web/test/note.test.mjs` compares that with `fw/main/three_core.c`, byte for byte,
-and what `note.js` reads with what the program says, also in places that were damaged by chance.
+and what `note.js` reads with what the program says, also in places that were damaged by chance; `web/test/settings.sh` does the latter with many more of them.
 
 ## The test frame
 Everything that opens a real port works with one frame only: the one that is named in the file `test-frame.local` in the project folder.

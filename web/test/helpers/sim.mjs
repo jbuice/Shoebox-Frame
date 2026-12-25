@@ -168,7 +168,7 @@ export const logOf = f => { const w = inLog(f); return w && { gen: w.gen, photos
 // What the program of 1.5 does with its places, as long as nothing goes wrong: byte for byte the same as fw/main/three_core.c, see note.test.mjs
 const erase = (f, p, ...pages) => place(p, ...pages).copy(f, CFG + p * S), next = all => 1 + Math.max(0, ...all.flat().map(e => e?.gen ?? 0)) + 256 * all.filter(l => !l.some(Boolean)).length;
 /** One more entry, in each place that has one, and in `also`. change(its generation) -> what is different from the one in force */
-function commit(f, change, also) { const all = pagesOf(f), w = inLog(f), gen = next(all), { body, ...more } = { ...w, sealed: true, ...change(gen) }; all.forEach((l, p) => { if (l.some(Boolean) || p === also) sheet(gen, body, more).copy(f, CFG + p * S + 256 * l.length); }); }
+function commit(f, change, also) { const all = pagesOf(f), w = inLog(f), gen = next(all), { body, ...more } = { ...w, sealed: true, sole: 0, ...change(gen) }; all.forEach((l, p) => { if (l.some(Boolean) || p === also) sheet(gen, body, more).copy(f, CFG + p * S + 256 * l.length); }); }
 /** A place is given up, erased, and takes part again. If only one other shows the entry in force, that one is enough alone meanwhile. */
 export function renew(f, p) {
   const w = inLog(f), put = (l, v) => l.map((x, i) => (i === p ? v : x)), rest = pagesOf(f).flatMap((l, q) => (q !== p && l.at(-1)?.all === w.all ? [q] : [])); let given;
@@ -177,15 +177,18 @@ export function renew(f, p) {
 /** That is the turn of each place that still begins with a record of 1.4, or has only five free pages (four, if only two are there): the fullest first. And of one that has been given up before and not begun anew, if turn(place): it can wait for the next start */
 export function tidy(f, turn = () => false) {
   for (;;) {
-    const all = pagesOf(f), { tries } = inLog(f), full = all.every(l => l.some(Boolean)) ? 9 : 10, [p] = [0, 1, 2].filter(p => all[p][0]?.old || all[p].length > full || (tries[p] && turn(p))).sort((a, b) => all[b].length - all[a].length); if (p === undefined) return; renew(f, p);
+    const all = pagesOf(f), { tries, given, sole, all: word } = inLog(f), has = all.map(l => l.at(-1)?.all === word), done = all.map((l, p) => has[p] && l[0]?.gen >= given[p]);
+    // It is said that one place is enough alone, and two have it; or that one is given up, and it has been begun anew by a trial: this need not be said any more
+    if ((sole && has.filter(Boolean).length > 1) || tries.some((n, p) => n && done[p])) { commit(f, () => ({ tries: tries.map((n, p) => (done[p] ? 0 : n)) })); continue; }
+    const full = all.every(l => l.some(Boolean)) ? 9 : 10, [p] = [0, 1, 2].filter(p => all[p][0]?.old || all[p].length > full || (tries[p] && turn(p))).sort((a, b) => all[b].length - all[a].length); if (p === undefined) return; renew(f, p);
   }
 }
 /** After 1.2 and 1.3 only the note has the settings. A trial leaves nothing but a first entry, in the spare place: with more of that origin this version was confirmed before, and its places speak for themselves */
 const byNote = (f, { spare = 255, own } = {}) => spare < 3 && !pagesOf(f).some((l, p) => l.some(e => e?.body.readUInt32LE(128) === own && (p !== spare || e.sole !== p + 1)));
-/** On trial: the fullest place is erased and gets the entry in force once more, as it stands in another one. From 1.2 or 1.3 the spare one gets the first entry of all, with what the note says, and gives up the two others: first the one that is not the witness. */
+/** On trial: the fullest place, but never one that is enough alone, is erased and gets the entry in force once more, as it stands in another one. From 1.2 or 1.3 the spare one gets the first entry of all, with what the note says, and gives up the two others: first the one that is not the witness. */
 export function prove(f, note) {
   const all = pagesOf(f); if (byNote(f, note)) { const { spare, witness, settings, own } = note, third = 3 - spare - witness, gen = 769 + Math.max(0, ...all.flat().map(e => e?.gen ?? 0)), each = (a, b) => [0, 1, 2].map(p => (p === third ? a : p === witness ? b : 0)); erase(f, spare, sheet(gen, content(2, settings, { mark: [own, 0] }), { sole: spare + 1, given: each(gen, gen - 1), tries: each(1, 1) })); return; }
-  const { all: word } = inLog(f), [p] = [0, 1, 2].sort((a, b) => (all[a].at(-1)?.all === word) - (all[b].at(-1)?.all === word) || all[b].length - all[a].length); erase(f, p, all.find((l, q) => q !== p && l.at(-1)?.all === word).at(-1).page);
+  const { all: word, sole } = inLog(f), [p] = [0, 1, 2].filter(p => p + 1 !== sole).sort((a, b) => (all[a].at(-1)?.all === word) - (all[b].at(-1)?.all === word) || all[b].length - all[a].length); erase(f, p, all.find((l, q) => q !== p && l.at(-1)?.all === word).at(-1).page);
 }
 
 /** One sector as 1.2 (ESP-IDF's NVS) and 1.3 write it: the header, the marks of its entries, and the values in our own shorthand. state: FFFFFFFE = in use, FFFFFFFC = full */
