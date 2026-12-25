@@ -270,11 +270,11 @@ static void unplugged(int part)
 // ---- P-A: every waking period on battery has an end that does not depend on the main program ----
 // Neither the timer nor the button can be switched on as a way to wake up. The chip also refuses to sleep lightly, or no pin can wake it from that, or that works. And what the last watchdog takes with it when
 // it restarts the chip: the clock (that has been measured), the clock and the memory, or nothing. The pictures go on, somebody holds the button, and in the end everything works again. Without the memory
-// every minute is a start of its own, and a crash: then it is only sure that it sleeps, until a press after the end of it
+// every minute is a start of its own, and a crash: then it is only sure that it sleeps, and that it tries again by itself within a day after the end of it
 static void unarmed(int part)
 {
     static const char *const LIGHT[] = { "light sleep works", "light sleep is refused", "no pin ends light sleep" }, *const TAKES[] = { "the clock", "the clock and the memory", "nothing" };
-    const uint64_t from = 500 * SEC, to = DAY; begin(3, "interval=3600"); W->most = 5900; W->limit_takes = part / 3; const bool forgets = W->limit_takes == 1; if (forgets) press(to + HOUR, 200000);
+    const uint64_t from = 500 * SEC, to = DAY; begin(3, "interval=3600"); W->most = 5900; W->limit_takes = part / 3; const bool forgets = W->limit_takes == 1;
     W->arm_from = W->pin_from = from; W->arm_to = W->pin_to = to;
     if (part % 3 == 1) { W->refuse_from = from; W->refuse_to = to; }
     if (part % 3 == 2) { W->numb_from = from; W->numb_to = to; }
@@ -283,8 +283,8 @@ static void unarmed(int part)
     sum_t s = sum(ALONE, to); const int n = pictures(ALONE + HOUR, to), h = pictures(held, held + 100 * SEC); double first = 0; for (int i = 0; i < W->starts; i++) if (W->start[i].at < ALONE + 60 * SEC) first = (double)W->start[i].alone / 1e6;
     SAID("  neither timer nor button for a day, %-24s the watchdog takes %-25s %4d starts, longest %4.1f s, %4.0f s in all with the loader's part, %d pictures\n", LIGHT[part % 3], TAKES[part / 3], s.starts, s.longest, s.awake + 0.3 * s.starts, n);
     EXPECT(s.longest < 725 && first < 725, "awake for %.0f s in one piece, and nothing ends it", s.longest > first ? s.longest : first);
-    EXPECT(s.longest < 61, "awake for %.0f s in one piece", s.longest); EXPECT(forgets || h >= 1, "the button is held for a minute, and nothing happens"); EXPECT(forgets || n >= 20, "%d planned pictures in a day", n);
-    EXPECT(pictures(2 * DAY, 3 * DAY) >= 23, "%d pictures on the day after it", pictures(2 * DAY, 3 * DAY)); strict(0, NEVER, ALL(3));
+    EXPECT(s.longest < 61 && s.awake < 900, "awake for %.0f s in one piece, %.0f s in all", s.longest, s.awake); EXPECT(forgets || h >= 1, "the button is held for a minute, and nothing happens"); EXPECT(forgets || n >= 20, "%d planned pictures in a day", n);
+    EXPECT(pictures(2 * DAY, 3 * DAY) >= (forgets ? 22 : 23), "%d pictures on the day after it", pictures(2 * DAY, 3 * DAY)); strict(0, NEVER, ALL(3));
 }
 
 // Every day at 8:00, and the last watchdog has restarted the chip: as an alarm clock, every minute for days; or as the end of a waking period that did not come to one by itself, at a hub at 5:00. It takes the
@@ -335,9 +335,9 @@ static void each_time(int part)
     EXPECT(part == 1 || pictures(t, to) >= 70, "only %d pictures in three days", pictures(t, to)); EXPECT(pictures(to + HOUR, to + DAY) >= 20, "only %d pictures on the day after it", pictures(to + HOUR, to + DAY));
 }
 
-// All ways to be awake on battery: what ends each of them, the longest waking period, and how long it was awake in 24 hours. The time at a computer does not count
+// All ways to be awake on battery: what ends each of them, the longest waking period, and how long it was awake in 24 hours, and in light sleep, which costs a sixtieth of that. The time at a computer does not count
 enum { PLAIN, PICTURE, PRESS, QUICK3, LONG_PRESS, INFO_PAGE, HELD, LOOKS, CHILD, CONTACT, EMPTY, UNMEASURED, BUSY, DRIVER, DEAD_PANEL, NO_RECORD, NO_LIST, NO_SETTINGS, ONE_PLACE, NO_PHOTO, NO_PHOTOS, ERASING, CUTS, DIPS, TRIAL, UNDECIDED, UNKNOWN,
-    AT_CHARGER, AT_HUB, HUB_PRESS, GOES, GOES_DRAWING, GOES_PHOTO, GOES_BUSY, CRASHES, CRASHES_HUB, SAFE_HUB, NO_TIMER, NO_BUTTON, NEITHER, NEITHER_LIGHT, HANGS, HANGS_ALL, NO_CLOCK, WAYS };
+    AT_CHARGER, AT_HUB, HUB_PRESS, GOES, GOES_DRAWING, GOES_PHOTO, GOES_BUSY, CRASHES, SAFE, SAFE_HUB, NOT_SAFE, NOT_SAFE_HUB, NO_TIMER, NO_BUTTON, NEITHER, NEITHER_LIGHT, HANGS, HANGS_ALL, NO_CLOCK, WAYS };
 static const struct { const char *what, *ends; double most, a_day; } WAY[WAYS] = {
     [PLAIN] = { "nothing to do, nobody there", "does not wake up", 0, 0 }, [LOOKS] = { "... and a look at it every hour", "main loop, at once", 0.5, 5 }, [PICTURE] = { "a planned picture, every hour", "the end of the drawing", 25, 600 },
     [PRESS] = { "a press every hour", "the end of the drawing", 25, 600 }, [QUICK3] = { "three quick presses, every hour", "the end of the drawing", 25, 600 }, [LONG_PRESS] = { "next photo, photo before, every hour in turns", "the end of the drawing", 25, 1200 },
@@ -348,17 +348,18 @@ static const struct { const char *what, *ends; double most, a_day; } WAY[WAYS] =
     [ONE_PLACE] = { "one place of the settings takes nothing, one press", "main loop, at once; four times", 25, 25 },
     [NO_PHOTO] = { "one of three photos cannot be read", "main loop, at once", 25, 150 }, [NO_PHOTOS] = { "no photo can be read", "main loop, at once", 25, 100 }, [ERASING] = { "404 photos are to be erased", "20 s, again after 15 min", 22, 500 },
     [CUTS] = { "the battery falls out every hour", "the end of the drawing", 25, 100 }, [DIPS] = { "the battery is too weak for the panel", "crashes; 15 min, 1 h, 6 h", 5, 100 }, [TRIAL] = { "a new version, all is well", "half a second, then as usual", 25, 600 },
-    [UNDECIDED] = { "a new version that cannot decide", "10 s, then it goes back", 11, 11 }, [UNKNOWN] = { "the loader's record cannot be read, a press every hour", "10 s; from the fourth time on safe mode", 11, 300 }, [AT_CHARGER] = { "at a charger, every hour a picture", "as without a cable", 25, 600 }, [AT_HUB] = { "at a hub, every hour a picture", "4 s, then as without a cable", 30, 700 },
+    [UNDECIDED] = { "a new version that cannot decide", "10 s, then it goes back", 11, 11 }, [UNKNOWN] = { "the loader's record cannot be read, a press every hour", "10 s; from the fourth time on safe mode", 11, 340 }, [AT_CHARGER] = { "at a charger, every hour a picture", "as without a cable", 25, 600 }, [AT_HUB] = { "at a hub, every hour a picture", "4 s, then as without a cable", 30, 700 },
     [HUB_PRESS] = { "at a hub, a press every hour", "4 s, then as without a cable", 30, 700 }, [GOES] = { "the computer goes", "main loop, at once", 0.5, 600 }, [GOES_DRAWING] = { "the computer goes in the middle of a drawing", "the end of the drawing", 25, 600 },
-    [GOES_PHOTO] = { "it goes, and the photo that is due cannot be read", "one try", 5, 150 }, [GOES_BUSY] = { "it goes, and the panel stays busy", "76 s, one more try", 170, 1000 }, [CRASHES] = { "it crashes 1 s after every start", "eight crashes, then the button", 2, 60 },
-    [CRASHES_HUB] = { "... at a hub", "sixteen crashes, then the button", 2, 60 }, [SAFE_HUB] = { "safe mode, at a hub", "4 s, then the button", 6, 60 }, [NO_TIMER] = { "the timer cannot be set", "the button alone", 25, 60 }, [NO_BUTTON] = { "the button cannot be set", "the timer alone", 25, 600 },
+    [GOES_PHOTO] = { "it goes, and the photo that is due cannot be read", "one try", 5, 150 }, [GOES_BUSY] = { "it goes, and the panel stays busy", "76 s, one more try", 170, 1000 }, [CRASHES] = { "it crashes 1 s after every start, a picture is due", "three times; after that no picture by itself", 2, 60 },
+    [SAFE] = { "every start crashes, only safe mode works", "4 crashes; tries after 15 min, 1 h, 6 h", 2, 60 }, [SAFE_HUB] = { "... at a hub", "4 s each time; tries after 15 min, 1 h, 6 h", 6, 60 },
+    [NOT_SAFE] = { "every start crashes, safe mode as well", "8 crashes; tries after 15 min, 1 h, 6 h", 2, 60 }, [NOT_SAFE_HUB] = { "... at a hub", "16 crashes; tries after 15 min, 1 h, 6 h", 2, 60 }, [NO_TIMER] = { "the timer cannot be set", "the button alone", 25, 60 }, [NO_BUTTON] = { "the button cannot be set", "the timer alone", 25, 600 },
     [NEITHER] = { "neither can be set", "60 s of light sleep, then RWDT as the clock", 61, 1000 }, [NEITHER_LIGHT] = { "... and light sleep is refused", "RWDT as the clock", 61, 1000 }, [HANGS] = { "the main program hangs at its work, a press an hour", "15 s, task watchdog", 20, 600 },
     [HANGS_ALL] = { "... and the task watchdog with it", "720 s, RWDT; the allowance", 721, 9000 }, [NO_CLOCK] = { "the program's clock stands still, at a hub", "720 s, RWDT; the allowance", 721, 9000 } };
 static void clear_and_out(void) { if (W->step >= 1000) return; load(); W->step = 1000; EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16), "not deleted"); W->cable[0].to = W->now + 500000; }
 static void paths(int way)
 {
     static const bool ROTATES[WAYS] = { [PICTURE] = 1, [EMPTY] = 1, [BUSY] = 1, [DRIVER] = 1, [DEAD_PANEL] = 1, [NO_RECORD] = 1, [NO_LIST] = 1, [NO_SETTINGS] = 1, [NO_PHOTO] = 1, [NO_PHOTOS] = 1, [CUTS] = 1, [DIPS] = 1, [TRIAL] = 1, [UNDECIDED] = 1, [UNKNOWN] = 1, [AT_CHARGER] = 1,
-        [AT_HUB] = 1, [GOES] = 1, [GOES_DRAWING] = 1, [GOES_PHOTO] = 1, [GOES_BUSY] = 1, [CRASHES] = 1, [CRASHES_HUB] = 1, [NO_TIMER] = 1, [NO_BUTTON] = 1, [NEITHER] = 1, [NEITHER_LIGHT] = 1, [NO_CLOCK] = 1 };
+        [AT_HUB] = 1, [GOES] = 1, [GOES_DRAWING] = 1, [GOES_PHOTO] = 1, [GOES_BUSY] = 1, [CRASHES] = 1, [SAFE] = 1, [SAFE_HUB] = 1, [NOT_SAFE] = 1, [NOT_SAFE_HUB] = 1, [NO_TIMER] = 1, [NO_BUTTON] = 1, [NEITHER] = 1, [NEITHER_LIGHT] = 1, [NO_CLOCK] = 1 };
     const uint64_t t = ALONE + 60 * SEC, to = t + DAY; const bool goes = way == GOES || way == GOES_DRAWING || way == GOES_PHOTO || way == GOES_BUSY; computer = NULL;
     begin(way == ERASING ? 404 : 3, ROTATES[way] ? "interval=3600" : "interval=0"); if (way == ERASING) computer = clear_and_out; if (!goes) { run(t); sound(); }
     const uint64_t held = way == LONG_PRESS ? 2 * SEC : way == INFO_PAGE ? 6 * SEC : way == HELD || way == LOOKS ? DAY : 200000, every = way == CHILD ? 21 * SEC : way == CONTACT ? 100000 : HOUR;
@@ -367,8 +368,8 @@ static void paths(int way)
             if (way == LONG_PRESS) press(at - 300 * SEC, 200000);
             for (int i = 0; i < (way == QUICK3 ? 3 : 1); i++) press(at + (uint64_t)i * 300000, way == CONTACT ? 50000 : held);
         }
-    if (way == AT_CHARGER || way == AT_HUB || way == HUB_PRESS || way == CRASHES_HUB || way == SAFE_HUB || way == NO_CLOCK) plug(t, to, way == AT_CHARGER ? CHARGER : HUB);
-    if (way == SAFE_HUB || way == NO_CLOCK || way == CRASHES_HUB) press(t + 600 * SEC, 200000);
+    if (way == AT_CHARGER || way == AT_HUB || way == HUB_PRESS || way == NOT_SAFE_HUB || way == SAFE_HUB || way == NO_CLOCK) plug(t, to, way == AT_CHARGER ? CHARGER : HUB);
+    if (way == NO_CLOCK) press(t + 600 * SEC, 200000);
     switch (way) {
     case EMPTY: W->low_from = t; W->low_to = to; break;
     case UNMEASURED: W->mv = 0; break;
@@ -386,8 +387,9 @@ static void paths(int way)
     case TRIAL: on_trial(); break;
     case UNKNOWN: W->no_records = true; break;
     case UNDECIDED: on_trial(); world_lie(t, to, CFG_OFFSET, CFG_SIZE, LIE_ERROR); break;
-    case CRASHES: case CRASHES_HUB: W->crash_after = SEC; W->crash_from = t; W->crash_to = to; W->busy_from = t; W->busy_to = to; break;
-    case SAFE_HUB: W->crash_after = 300000; W->crash_from = t; W->crash_to = t + 602400000; break;
+    case CRASHES: W->crash_after = SEC; W->crash_from = t; W->crash_to = to; break;
+    case SAFE: case SAFE_HUB: world_lie(t, to, PHOTOS_OFFSET, 0x10000, LIE_CRASH); break;
+    case NOT_SAFE: case NOT_SAFE_HUB: W->usb_from = t; W->usb_to = to; break;
     case NO_TIMER: W->arm_from = t; W->arm_to = to; break;
     case NO_BUTTON: W->pin_from = t; W->pin_to = to; break;
     case NEITHER: case NEITHER_LIGHT: W->arm_from = W->pin_from = t; W->arm_to = W->pin_to = to; if (way == NEITHER_LIGHT) { W->refuse_from = t; W->refuse_to = to; } break;
@@ -399,8 +401,8 @@ static void paths(int way)
     W->most = 5900; run(to); sound(); sum_t s = sum(t, to); double all = goes ? 0 : s.awake;
     if (goes) for (int i = 0; i < W->starts; i++) if (W->start[i].at < W->cable[0].to && W->start[i].at + W->start[i].awake >= W->cable[0].to) s.longest = (double)W->start[i].alone / 1e6;
     if (way == LOOKS) { s = sum(t + HOUR, to); all = s.awake; }
-    if (!way) SAID("  | %-52s | %-42s | %8s | %9s |\n", "Awake on battery", "what ends it", "at most", "in 24 h");
-    SAID("  | %-52s | %-42s | %6.1f s |", WAY[way].what, WAY[way].ends, s.longest); if (goes) SAID("           |\n"); else SAID(" %7.0f s |\n", all);
+    if (!way) SAID("  | %-52s | %-42s | %8s | %9s | %11s |\n", "Awake on battery", "what ends it", "at most", "in 24 h", "light sleep");       // (the last column: so much of the one before it)
+    SAID("  | %-52s | %-42s | %6.1f s |", WAY[way].what, WAY[way].ends, s.longest); if (goes) SAID("           |             |\n"); else SAID(" %7.0f s | %9.0f s |\n", all, s.light);
     EXPECT(s.longest <= WAY[way].most && all <= WAY[way].a_day, "%s: %.1f s at a time, %.0f s a day, but the limits are %.1f s and %.0f s", WAY[way].what, s.longest, all, WAY[way].most, WAY[way].a_day);
 }
 
@@ -514,7 +516,10 @@ static void put_in(int part)
     run(t + 60 * SEC); sound(); if (P[part].press) EXPECT(pictures(0, W->now) == n + 1 && W->panel.asleep, "%d pictures after a press, and the panel %s", pictures(0, W->now) - n, W->panel.asleep ? "sleeps" : "stands by");
     int minutes = 0; for (int m = 1; m <= 2880; m++) { run(t + (uint64_t)m * 60 * SEC + 30 * SEC); sound(); if (W->sleeping && !W->panel.asleep) minutes++; }        // (never in the middle of a start)
     EXPECT(minutes <= (often ? 10 : 60), "the battery has been put in, and the panel stands by for %d minutes of the next two days", minutes);
-    if (how == IN_SAFE_MODE || often) EXPECT(!pictures(first, W->now), "a picture where there should be none"); // that it has been in safe mode, or that no press has drawn
+    if (often) EXPECT(!pictures(first, W->now), "a picture where there should be none");       // no press has drawn
+    if (how == IN_SAFE_MODE) {                   // so many crashes in a row, that is safe mode. And nobody has to press the button: it tries again by itself
+        const sum_t s = sum(first, first + HOUR); EXPECT(s.crashes == 4, "%d crashes", s.crashes); EXPECT(!pictures(first, first + 890 * SEC) && pictures(first, W->now) >= 46, "%d pictures in two days", pictures(first, W->now));
+    }
     if (how != ONE_BROKEN && how != IN_SAFE_MODE) EXPECT(settings_worn() == worn, "the battery has been put in, and that costs %u erasures of the settings", (unsigned)(settings_worn() - worn));
     SAID("  the battery is put in, %s: after %d minutes the panel sleeps\n", P[part].what, minutes + 1);
 }

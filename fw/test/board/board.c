@@ -41,7 +41,7 @@ static void end_of_start(int end)
     memcpy(W->rtc_noinit, __start_rtc_noinit, (size_t)(__stop_rtc_noinit - __start_rtc_noinit));
     start_t *s = &W->start[W->starts];
     s->end = (uint8_t)end; s->awake = W->now - W->boot; s->light = W->light + (light_from ? W->now - light_from : 0); s->panel = W->panel_on; s->draws = (uint8_t)W->draws; s->erased = W->erased;
-    s->host = W->host; s->alone = W->now - W->alone;
+    s->host = W->host; s->alone = W->now - W->alone; s->flashes = (uint8_t)W->flashes;
     if (end == END_SLEEP) { s->timer = W->wake_timer; s->button = W->wake_pin; s->alarm = W->last.on && !W->last.stands ? W->last.at : 0; }
     if (++W->starts >= W->most) wrong("it starts again and again");
     fflush(stdout);
@@ -104,10 +104,12 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
         EARLIER(W->cut_at, END_CUT);
         EARLIER(W->reset_at, END_RESET);
         for (int i = 0; i < W->strikes; i++) EARLIER(W->strike[i].at, W->strike[i].end);
+        EARLIER(W->early_at, W->early_end);
         if (wdt_on) { EARLIER(wdt_fed + WDT_US, END_WATCHDOG); EARLIER(idle_at + WDT_US, END_WATCHDOG); }
         if (W->last.on && !loading) EARLIER(W->last.at, END_LIMIT);
         if (W->crash_after && !loading && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, END_CRASH);
         W->now = stop;
+        if (end == END_HANGS) { if (!loading) continue; W->now = W->boot + 9 * SEC; end = END_LIMIT; }      // CONFIG_BOOTLOADER_WDT_TIME_MS
         if (cable_now() == COMPUTER && W->now - W->boot > 900000) { W->host = true; W->alone = W->now; }
         if (V14 && W->now - W->alone > 725 * SEC) wrong("awake on battery for more than twelve minutes");       // whatever the story is. (Older versions: the stories say what they expect)
         if (W->verbose && end) printf("%12.3f  -- %s\n", W->now / 1e6, (const char *[])END_NAMES[end]);
@@ -297,6 +299,7 @@ static int fl_between(uint32_t at, uint32_t n, const uint8_t *data)       // som
 static bool fl_worn(uint32_t at) { return W->worn && at / 4096 == W->worn && W->now >= W->worn_from; }
 
 void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what) { W->lie[W->lies++] = (lie_t){ .from = from, .to = to, .at = at, .n = n, .what = what }; }
+void sim_abort(void) __attribute__((noreturn));
 static esp_err_t fl_lie(uint32_t at, uint8_t *b, uint32_t n)      // b NULL: writing, erasing
 {
     for (lie_t *l = W->lie; l < W->lie + W->lies; l++) {
@@ -304,6 +307,7 @@ static esp_err_t fl_lie(uint32_t at, uint8_t *b, uint32_t n)      // b NULL: wri
         if (W->now < l->from || W->now >= l->to || at >= l->at + l->n || at + n <= l->at || (!b && l->what != LIE_DEAD)) continue;
         if (l->after) { l->after--; continue; }
         if (l->times && !--l->times) l->to = W->now;
+        if (l->what == LIE_CRASH) sim_abort();
         if (l->what >= LIE_ERROR) return ESP_FAIL;
         for (uint32_t i = l->at > at ? l->at : at; i < at + n && i < l->at + l->n; i++) b[i - at] = l->what == LIE_BLANK ? 0xFF : b[i - at] ^ (uint8_t)(noise() & noise() & noise());
     }
@@ -550,6 +554,7 @@ esp_err_t gpio_set_direction(int pin, gpio_mode_t m) { is_out[pin] = m >= GPIO_M
 esp_err_t gpio_set_level(int pin, uint32_t level)
 {
     if (pin == PIN_EPD_RST && level && is_out[pin] && !W->panel.reset && W->now >= W->dip_from && W->now < W->dip_to) { burn(3000); W->dips = W->dips > 9 ? W->dips / 10 : W->dip; end_of_start(W->dips % 10 == 4 ? END_CUT : W->dips % 10 == 3 ? END_CRASH : END_DIP); }
+    W->flashes += pin == PIN_LED && level && !out[pin];
     out[pin] = level != 0; if (pin == PIN_EPD_DC) W->panel.dc = level; if (pin == PIN_EPD_RST && is_out[pin]) panel_reset((int)level);
     return ESP_OK;
 }
@@ -609,7 +614,7 @@ void (*computer)(void), (*outside)(void); bool (*outside_asleep)(uint64_t wake);
 uint8_t answer[4300]; int answer_len;
 static int answer_status = -1; static uint16_t answer_seq;
 bool usb_serial_jtag_is_connected(void) { return connected() || W->now < W->boot + 4000; }       // as ESP-IDF does: yes, until it is sure of the opposite
-esp_err_t usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t *c) { (void)c; return ESP_OK; }
+esp_err_t usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t *c) { (void)c; if (W->now >= W->usb_from && W->now < W->usb_to) sim_abort(); return ESP_OK; }
 esp_err_t usb_serial_jtag_wait_tx_done(TickType_t wait) { (void)wait; return ESP_OK; }
 int usb_serial_jtag_read_bytes(void *b, uint32_t n, TickType_t wait)
 {
@@ -730,6 +735,7 @@ void esp_deep_sleep_start(void)
 // ---- the story ----
 
 static void main_task(void *arg) { (void)arg; app_main(); }
+static uint32_t early(void) { uint32_t x = W->early_rnd; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return W->early_rnd = x; }
 static void one_start(void)
 {
     fflush(stdout);
@@ -743,13 +749,18 @@ static void one_start(void)
     memcpy(__start_rtc_noinit, W->rtc_noinit, (size_t)(__stop_rtc_noinit - __start_rtc_noinit));
     bool slept = W->reason == ESP_RST_DEEPSLEEP;
     if (slept) memcpy(__start_rtc_data, W->rtc_data, (size_t)(__stop_rtc_data - __start_rtc_data));
-    W->boot = W->now; W->light = W->panel_on = 0; W->erased = W->draws = W->line_n = 0; W->host = false; W->alone = W->now;
+    W->boot = W->now; W->light = W->panel_on = 0; W->erased = W->draws = W->flashes = W->line_n = 0; W->host = false; W->alone = W->now;
     W->last.on = false;
-    if (slept && W->stub) W->stub();
-    srand((unsigned)(W->now / 1000) + 7);
     start_t *s = &W->start[W->starts]; memset(s, 0, sizeof *s);
     s->at = W->boot; s->reason = (uint8_t)W->reason; s->by_button = slept && !(W->causes & BIT(ESP_SLEEP_WAKEUP_TIMER));      // before the loader: it may not get further than that
-    loading = true; pass(W->now + (slept ? 30000 : 300000));        // loader and system start
+    W->early_at = 0;
+    if (W->early && early() % (unsigned)W->early == 0) {
+        static const int HOW[] = { END_CRASH, END_CRASH, END_CRASH, END_CRASH, END_WATCHDOG, END_RESET, END_DIP, END_HANGS };
+        W->early_at = W->now + 1 + early() % (slept ? 130000 : 400000); W->early_end = HOW[early() % 8]; if (W->early_end == END_DIP) W->dips = 1;
+    }
+    loading = true; if (slept && W->stub) W->stub();
+    srand((unsigned)(W->now / 1000) + 7);
+    pass(W->now + (slept ? 30000 : 300000));        // loader and system start
 #ifdef BOARD_LOADER
     if (!loader()) end_of_start(END_OTHER);
 #endif

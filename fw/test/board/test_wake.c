@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: MIT
+// Waking up, crashes and time awake on battery, with the whole firmware (docs/DESIGN.md, section 8). What ends a start must not change what was before it: sleep does not become time awake, the plan stays, and
+// what was due comes. After a row of crashes the frame tries again by itself, later and later, and a press does the same at once.
+// usage: test_wake [-v] [-old] [STORY ...]. The words behind FAILS are what version 1.4.0 (0b73c45) does wrong in that story; with -old the program has to be made of its sources: build.sh OUTPUT MAIN
+#include "story.h"
+
+#define NEVER UINT64_MAX
+#define MS 1000ull
+#define CHILD (21 * SEC)                                          // somebody presses so often: each time just after a picture
+static const start_t *from_(uint64_t t) { for (int i = 0; i < W->starts; i++) if (W->start[i].at >= t) return &W->start[i]; return NULL; }       // the first start from then on
+static int starts(uint64_t from, uint64_t to) { int n = 0; for (int i = 0; i < W->starts; i++) n += W->start[i].at >= from && W->start[i].at < to; return n; }
+static int crashes(uint64_t from, uint64_t to) { return sum(from, to).crashes; }
+static void strike(uint64_t at, int end) { W->strike[W->strikes].at = at; W->strike[W->strikes++].end = end; }
+static uint64_t next_after(uint64_t t)                             // the first picture that comes from then on, by whatever: when it is complete
+{
+    for (int i = 0; i < W->pics; i++) if (PHOTO(i) && W->pic[i].at >= t) return W->pic[i].at;
+    return NEVER;
+}
+static double off(uint64_t a, uint64_t b) { return a == NEVER || b == NEVER ? 1e9 : fabs((double)a - (double)b) / 1e6; }
+
+// ---- one failure just after waking up ----
+// The moments, counted from the wake-up. Our program begins after 30 ms; what a start does before that is the loader's
+static const double MOMENT[] = { 0.001, 1, 10, 20, 29.999, 30.0001, 30.001, 30.01, 30.05, 30.1, 30.2, 30.5, 31, 32, 33, 34, 35, 37, 40, 45, 50, 60, 70, 80, 100, 130, 160, 200, 250, 300, 500, 1000, 3000, 9000, 17000 };
+enum { MOMENTS = sizeof MOMENT / sizeof MOMENT[0] };
+static const struct { const char *what; int end, dips; } HOW[] = { { "it crashes", END_CRASH, 0 }, { "the task watchdog comes", END_WATCHDOG, 0 }, { "the supply breaks down for a moment", END_DIP, 1 }, { "a reset by the USB lines", END_RESET, 0 },
+    { "the loader hangs, until its own watchdog comes", END_HANGS, 0 } };
+enum { HOWS = sizeof HOW / sizeof HOW[0] };
+static uint64_t N;                                                 // the next planned change
+static void asleep_for_days(int n, const char *set)              // ... and nothing is due in the next hour
+{
+    begin(n, set); run_until_asleep(2 * DAY, 3 * DAY); if (W->wake_timer && W->wake_timer < W->now + HOUR) run_until_asleep(W->wake_timer + SEC, 3 * DAY);
+    sound(); EXPECT(W->sleeping && (!W->wake_timer || W->wake_timer > W->now + HOUR), "the frame should sleep now"); N = W->wake_timer;
+}
+
+// Somebody presses the button after more than an hour of sleep, and that start comes to grief at once. One minute later they press again: the picture has to come. The next planned change comes at its time
+static void one_failure(int how)
+{
+    asleep_for_days(5, "interval=7200"); world_keep(8); const uint64_t t = N - 1200 * SEC; double worst = 0; int bad = 0;
+    for (int m = 0; m < MOMENTS && (how < 4 || MOMENT[m] < 30); m++) {          // (a watchdog that waits for twelve minutes is another story: hang)
+        world_back(); press(t, 200000); W->dips = HOW[how].dips; strike(t + (uint64_t)(MOMENT[m] * 1000), HOW[how].end); press(t + 60 * SEC, 200000); run(N + 2 * HOUR + 100 * SEC); sound();
+        const int second = pictures(t + 60 * SEC, t + 85 * SEC), planned = pictures(N, N + 25 * SEC); const start_t *s = from_(N - 10 * SEC); const double late = s ? off(s->at, N + 30 * MS) : 1e9; if (late > worst) worst = late;
+        bad += second != 1; EXPECT(W->strike[0].at < W->now && from_(t)->end == (how == 4 ? END_LIMIT : HOW[how].end), "nothing has happened after %g ms: that start began %.6f s after the press and ends with %d", MOMENT[m], (double)(from_(t)->at - t) / 1e6, from_(t)->end);
+        EXPECT(second == 1, "%s %g ms after waking up, and one minute later a press does not bring a picture", HOW[how].what, MOMENT[m]);
+        EXPECT(planned == 1 && late < 1.5 && pictures(N + 2 * HOUR, N + 2 * HOUR + 25 * SEC) == 1, "%s %g ms after waking up, and the planned change comes %.0f s too early or too late", HOW[how].what, MOMENT[m], late); strict(0, NEVER, ALL(5));
+    }
+    SAID("  a press, and %s, at %d moments of the start: the next press brings a picture, the planned change is %.1f s off at most\n", HOW[how].what, how < 4 ? MOMENTS : 5, worst);
+}
+// The same in a start by the timer, with a change that is due, and the allowance used up before by somebody who has played with the button. That start has the time for one picture. It comes, and only once
+static void one_failure_due(int how)
+{
+    asleep_for_days(5, "interval=7200"); world_keep(8); double worst = 0; const int played = 40 * 60 / 4;
+    for (int m = 0; m < MOMENTS && (how < 4 || MOMENT[m] < 30); m++) {
+        world_back(); const uint64_t t = N + (uint64_t)(MOMENT[m] * 1000); for (int i = 0; i < played; i++) press(N - (uint64_t)(played - i) * 4 * SEC - 60 * SEC, 200000);
+        W->dips = HOW[how].dips; strike(t, HOW[how].end); run(N + 4 * HOUR + 100 * SEC); sound(); EXPECT(!pictures(N - 90 * SEC, N), "the allowance is not used up");
+        const uint64_t at = next_after(N); const double wait = at == NEVER ? 1e9 : (double)(at - N) / 1e6; if (wait > worst) worst = wait;
+        // After a tenth of a second the drawing has begun. It is not begun again at once then: on battery it comes after 15 minutes
+        EXPECT(wait < (MOMENT[m] >= 130 ? 1000 : how == 4 ? 35 : 25), "%s %g ms after waking up, and the picture that was due does not come: %.0f s", HOW[how].what, MOMENT[m], wait); EXPECT(pictures(N, N + HOUR) == 1, "%d pictures for one change", pictures(N, N + HOUR));
+        for (int k = 1; k < 3; k++) EXPECT(pictures(N + (uint64_t)k * 2 * HOUR, N + (uint64_t)k * 2 * HOUR + 25 * SEC) == 1, "%s %g ms after waking up, and the change after it does not come at its time", HOW[how].what, MOMENT[m]);
+        strict(0, NEVER, ALL(5));
+    }
+    SAID("  a change is due, and %s, at %d moments of the start: it comes once, after %.0f s at most, and the next ones at their time\n", HOW[how].what, how < 4 ? MOMENTS : 5, worst);
+}
+
+// ---- the allowance loses the time awake, and nothing else ----
+// How many pictures does somebody get who presses every 21 seconds, until the light only flashes? Without the failures it is all that half an hour is good for
+static int played(uint64_t from) { for (int i = 0; i < 130; i++) press(from + (uint64_t)i * CHILD, 200000); run(from + 130 * CHILD); sound(); int n = 0; while (pictures(from + (uint64_t)n * CHILD, from + (uint64_t)(n + 1) * CHILD) == 1) n++; return n; }
+static void allowance(int part)
+{
+    static const struct { double ms; int end, times; double awake; const char *what; } P[] = { { 5, END_CRASH, 1, 0.3, "one crash in the loader" }, { 30.001, END_CRASH, 1, 0.3, "one crash in the first moment of our program" }, { 45, END_CRASH, 1, 0.3, "one crash after 15 ms" },
+        { 30.5, END_CRASH, 3, 1, "three crashes in a row, each in the first moment" }, { 12, END_HANGS, 1, 9, "the loader hangs, until its watchdog comes" }, { 0, END_LIMIT, 1, 720, "the program hangs, until the last watchdog comes" }, { 0, END_LIMIT, 2, 1440, "... twice, one press after the other" } };
+    const typeof(P[0]) p = P[part]; asleep_for_days(5, "interval=0"); world_keep(8);
+    const uint64_t t = W->now + HOUR, after = t + 1600 * SEC; const int all = played(after);      // (nothing is planned here: only presses)
+    world_back(); press(t, 200000);
+    if (p.ms) for (int i = 0; i < p.times; i++) strike(t + (uint64_t)(p.ms * 1000) + (uint64_t)i * 330 * MS, p.end); else { W->stuck_from = t; W->stuck_to = t + (uint64_t)(p.times - 1) * 750 * SEC + SEC; W->stuck_dog = true; if (p.times > 1) press(t + 750 * SEC, 200000); }
+    const int n = played(after); const double lost = (all - n) * 18.6 + (1600 - p.awake) / 12;      // (in the meantime some of it has grown again)
+    int hangs = 0; for (int i = 0; i < W->starts; i++) hangs += W->start[i].at >= t && W->start[i].end == (p.end == END_HANGS ? END_LIMIT : p.end); EXPECT(hangs == p.times, "it has happened %d times", hangs);
+    SAID("  %-52s somebody who plays with it afterwards gets %3d pictures, without that %3d\n", p.what, n, all); EXPECT(all > 90, "only %d pictures", all);
+    EXPECT(n >= all - 2 - (int)(p.awake / 18), "%s, and it costs %.0f s of the allowance, for %.0f s awake", p.what, lost, p.awake); EXPECT(p.awake < 100 || n < all - (int)(p.awake / 18.6 - 1600 / 12 / 18.6) + 4, "%.0f s awake, and they cost nothing", p.awake);
+}
+
+// ---- a row of crashes: later and later ----
+// What makes a start crash? The list of photos: safe mode does without it. Or switching on USB: then safe mode crashes as well
+enum { BY_LIST, BY_USB };
+static const struct { const char *what; int by, cable, first; } ROW[] = { { "every start crashes, only safe mode works", BY_LIST, NOTHING, 4 }, { "every start crashes, safe mode as well", BY_USB, NOTHING, 8 },
+    { "only safe mode works, at a hub", BY_LIST, HUB, 4 }, { "safe mode crashes as well, at a hub", BY_USB, HUB, 16 } };
+enum { ROWS = sizeof ROW / sizeof ROW[0] };
+static uint64_t B;                                                 // the row has begun: the first crash
+static void broken_until(int row, uint64_t to) { if (ROW[row].by == BY_LIST) { for (int i = 0; i < W->lies; i++) W->lie[i].to = to; } else W->usb_to = to; }
+static void row_of(int row, const char *set)                      // the frame sleeps, and from its next start on each one crashes
+{
+    begin(3, set); run(DAY); sound(); EXPECT(W->sleeping, "the frame should sleep now"); const uint64_t t = W->now + SEC;
+    if (ROW[row].by == BY_LIST) world_lie(t, NEVER, PHOTOS_OFFSET, 0x10000, LIE_CRASH); else { W->usb_from = t; W->usb_to = NEVER; }
+    if (ROW[row].cable) plug(t, 400 * DAY, ROW[row].cable);
+    B = W->wake_timer; if (!B) { B = t + 10 * SEC; press(B, 200000); }
+}
+// Nobody is there, and the reason stays for two weeks, then it is gone. How often it is tried, and that the frame comes back
+static const double TRY[] = { 900, 4500, 26100, 112500, 198900, 285300, 371700, 458100, 544500, 630900, 717300, 803700, 890100, 976500, 1062900, 1149300 };       // 15 minutes, 1 hour, 6 hours, then a day, one after the other
+static void later(int row)
+{
+    row_of(row, "interval=3600"); const uint64_t end = B + 14 * DAY; broken_until(row, end); run(end + 2 * DAY); sound();
+    EXPECT(crashes(B, B + 600 * SEC) == ROW[row].first, "%d crashes at first", crashes(B, B + 600 * SEC)); int week = starts(B, B + 7 * DAY), k = 0; uint64_t at = 0; const sum_t s = sum(B, end), day = sum(B, B + DAY);
+    for (int i = 0; i < W->starts; i++) {                         // each try is one crash, and there is no other one
+        const start_t *t = &W->start[i]; if (t->at < B + 600 * SEC || t->at >= end || t->end != END_CRASH) continue;
+        const double is = (double)(t->at - B) / 1e6; EXPECT(k < 16 && fabs(is - TRY[k]) < 60 + is / 1000, "try %d comes %.0f s after the first crash, it should be %.0f s", k + 1, is, k < 16 ? TRY[k] : 0); k++;
+    }
+    for (int i = 0; i < W->pics && !at; i++) if (PHOTO(i) && W->pic[i].at > end) at = W->pic[i].at;
+    SAID("  %-46s %2d crashes, then %2d tries in 14 days, %3d starts in the first week; awake %4.1f s at most, %4.1f s on the first day, %5.1f s in all; works again: %4.1f h later a picture\n", ROW[row].what, ROW[row].first, k, week, s.longest, day.awake, s.awake, at ? (double)(at - end) / 3.6e9 : 999.0);
+    EXPECT(k >= 15, "only %d tries in 14 days, and the frame gives up", k); EXPECT(week <= ROW[row].first + 21, "%d starts in a week", week); EXPECT(s.longest < 6 && day.awake < 60, "awake for %.0f s at a time, %.0f s on the first day", s.longest, day.awake);
+    EXPECT(at && at < end + DAY + 60 * SEC && pictures(at, at + 23 * HOUR) >= 22, "the reason is gone, and the frame does not go on as before: %d pictures", pictures(end, end + 2 * DAY)); strict(0, NEVER, ALL(3));
+}
+// The reason is gone after some minutes, hours or days. The next try ends the row, and everything is as before: the next row begins with 15 minutes again
+static void recovers(int row)
+{
+    static const double GONE[] = { 60, 1000, 5000, 30000, 200000 };
+    for (int g = 0; g < 5; g++) {
+        row_of(row, "interval=3600"); const uint64_t gone = B + (uint64_t)(GONE[g] * 1e6); broken_until(row, gone); int k = 0; while (TRY[k] < GONE[g]) k++;
+        const uint64_t back = B + (uint64_t)(TRY[k] * 1e6), again = back + 10 * HOUR; run(again); sound(); const uint64_t first = next_after(gone);
+        EXPECT(off(first, back) < 60 + TRY[k] / 1000, "gone after %.0f s, and the first picture comes at %.0f s, not at %.0f s", GONE[g], first == NEVER ? -1 : (double)(first - B) / 1e6, TRY[k]); EXPECT(crashes(gone, W->now) == 0 && pictures(gone, W->now) >= 10, "%d pictures", pictures(gone, W->now));
+        run_until_asleep(W->now, W->now + HOUR); const uint64_t t = W->wake_timer; if (ROW[row].by == BY_LIST) W->lie[0].from = t - SEC, W->lie[0].to = t + 600 * SEC; else W->usb_from = t - SEC, W->usb_to = t + 600 * SEC;
+        run(t + 2 * HOUR); sound(); EXPECT(crashes(t, t + 600 * SEC) == ROW[row].first && off(next_after(t), t + 900 * SEC) < 60, "after the next row of %d crashes the first picture comes at %.0f s", crashes(t, t + 600 * SEC), next_after(t) == NEVER ? -1 : (double)(next_after(t) - t) / 1e6);
+    }
+    SAID("  %-46s the reason is gone after 1 min to 55 h: the next try brings a picture, and the next row begins with 15 minutes again\n", ROW[row].what);
+}
+// A press during the rest: five flashes, so that it is no usual answer, and a normal start at once. If it still crashes the next try by the timer comes when it would have come. If not, everything goes on
+static void at_once(int row)
+{
+    static const double PRESS[] = { 30, 3000, 20000, 90000 }; const bool safe = ROW[row].by == BY_LIST;
+    for (int k = 0; k < 4; k++) for (int gone = 0; gone < 2; gone++) for (int held = 0; held < 2; held++) {
+        row_of(row, "interval=3600"); const uint64_t t = B + (uint64_t)(PRESS[k] * 1e6); press(t, held ? 2 * SEC : 200000); int n = 0; while (TRY[n] < PRESS[k]) n++;
+        broken_until(row, gone ? t : B + (uint64_t)(TRY[n] * 1e6) - 60 * SEC); run(B + 3 * DAY); sound(); const start_t *s = from_(t); EXPECT(s && s->at < t + SEC && (s->flashes == 5 || (held && gone && s->flashes == 6)), "a press %.0f s after the beginning of a row, and the light flashes %d times", PRESS[k], s ? s->flashes : -1);
+        if (gone) EXPECT(off(next_after(t), t) < 25 && crashes(t, W->now) == 0 && W->pics && pictures(t, W->now) >= 40, "a press %.0f s after the beginning of a row, the reason is gone, and the picture comes at %.0f s", PRESS[k], next_after(t) == NEVER ? -1 : (double)(next_after(t) - t) / 1e6);
+        else {
+            const int c = crashes(t, t + 20 * SEC); EXPECT(c == (safe ? 1 : ROW[row].cable ? 13 : 5), "%d crashes after a press", c);
+            EXPECT(off(next_after(t), B + (uint64_t)(TRY[n] * 1e6)) < 60 + TRY[n] / 1000, "a press %.0f s after the beginning of a row, and the next try comes at %.0f s, not at %.0f s", PRESS[k], next_after(t) == NEVER ? -1 : (double)(next_after(t) - B) / 1e6, TRY[n]);
+        }
+    }
+    SAID("  %-46s a press during the rest: five flashes and a normal start at once; the next try by the timer stays where it was\n", ROW[row].what);
+}
+
+// ---- the two cases of the review of 1.4.0 (its probe wake.c) ----
+// Presses after most of an hour of sleep, a minute later and two hours later. The first start crashes after 10 ms; or each start does that for seven seconds
+static void review(int part)
+{
+    begin(3, "interval=7200"); const uint64_t t = 3400 * SEC; press(t, 200000); press(t + 60 * SEC, 200000); press(t + 2 * HOUR, 200000);
+    W->crash_after = 10000; W->crash_from = t; W->crash_to = t + (part ? 7000000 : 100000); run(t + 12 * HOUR); sound(); const int n = crashes(t, W->now), got = pictures(t, W->now);
+    SAID("  %-46s %d crash%s, and %d pictures in the twelve hours after it, of 9 without that\n", part ? "every start crashes for seven seconds" : "one crash after 10 ms", n, n == 1 ? "" : "es", got);
+    EXPECT(n == (part ? 4 : 1), "%d crashes", n); EXPECT(pictures(t + 60 * SEC, t + 90 * SEC) == 1, "%s, and a press one minute later brings no picture", part ? "a row of crashes" : "one crash"); EXPECT(got == 8, "only %d pictures", got);
+}
+
+// ---- a hang that nothing but the last watchdog ends ----
+// Twelve minutes awake, in a start by a press or by the timer; the watchdog takes nothing with it, the clock, or the clock and the memory. A press after that brings a picture, and the change that was due comes
+static void hang(int part)
+{
+    const bool timer = part % 2; const int takes = part / 2; static const char *const TAKES[] = { "the clock", "the clock and the memory", "nothing" };
+    asleep_for_days(5, "interval=7200"); W->limit_takes = takes; const uint64_t t = timer ? N : N - HOUR; W->stuck_from = t; W->stuck_to = t + SEC; W->stuck_dog = true; if (!timer) press(t, 200000); press(t + 800 * SEC, 200000); run(t + DAY); sound();
+    const start_t *s = from_(t); EXPECT(s && s->end == END_LIMIT && fabs(s->awake / 1e6 - 720) < 4, "it does not hang for 720 s");
+    const uint64_t back = next_after(t), next = N + (timer ? 2 * HOUR : 0); const double late = off(next_after(next - 60 * SEC), next + 18480 * MS); const sum_t day = sum(t, t + DAY);
+    SAID("  a hang in a start by the %s, and the last watchdog takes %-24s the first picture %4.0f s after the start, the next planned change %.0f s off; on this day %d starts, awake for %.0f s\n", timer ? "timer:" : "button:", TAKES[takes], (double)(back - t) / 1e6, late, day.starts, day.awake);
+    EXPECT(timer || takes == 1 || !pictures(t, t + 790 * SEC), "a picture that nobody has asked for"); EXPECT(!timer || back < t + 760 * SEC, "the picture that was due does not come"); EXPECT(pictures(t + 800 * SEC, t + 830 * SEC) == 1, "a press after that brings no picture");
+    EXPECT(takes == 1 ? pictures(next, next + 2 * HOUR + 800 * SEC) >= 1 : late < 10, "the next planned change comes %.0f s too early or too late", late); EXPECT(pictures(t, t + DAY) >= 11 && day.awake < 1100, "%d pictures on this day, awake for %.0f s", pictures(t, t + DAY), day.awake); if (!timer || takes != 1) strict(0, NEVER, ALL(5));      // (with the memory gone nobody can say that this picture has been complete)
+}
+
+// ---- the memory that outlives a crash is lost ----
+// At any point of a row: while it still sleeps as usual, after the first crash, while it rests, just after a try. The battery is out for a moment, the supply breaks down, or the memory says anything. Nobody
+// knows then how long it has slept, how often it has crashed, or when it is to try again, except what the settings say. That must not be the end, nor a beginning anew each time
+static const struct { const char *what; int end, dips; } LOSS[] = { { "the battery is out for a moment", END_CUT, 0 }, { "the supply breaks down, and the memory is lost", END_DIP, 2 }, { "the memory says anything", 0, 0 } };
+static void any_memory(void) { for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); }
+static void forgets(int part)
+{
+    const int row = part % ROWS, loss = part / ROWS; static const double AT[] = { -5, 0.1, 0.45, 1.5, 100, 899.5, 901, 5000, 30000 }; double slowest = 0; int most = 0;
+    for (int a = 0; a < 9; a++) for (int gone = 0; gone < 2; gone++) {
+        row_of(row, "interval=3600"); const uint64_t t = (uint64_t)((double)B + AT[a] * 1e6), end = gone ? t + 200 * SEC : t + 7 * DAY; broken_until(row, end);
+        if (LOSS[loss].end) { run(t - 100 * MS); if (W->sleeping && LOSS[loss].end == END_DIP) press(t - 60 * MS, 1000); strike(t, LOSS[loss].end); W->dips = LOSS[loss].dips; } else { run_until_asleep(t, t + 60 * SEC); any_memory(); }
+        const uint64_t at_most = (loss == 2 ? 2 : 1) * DAY + HOUR + 700 * SEC;      // (its timer was set for a day, and when it comes nobody knows any more what for)
+        run(end + at_most + 100 * SEC); sound(); const int n = starts(t, t + 7 * DAY); const uint64_t back = next_after(end); const double wait = back == NEVER ? 1e9 : (double)(back - end) / 1e6; if (wait > slowest) slowest = wait; if (!gone && n > most) most = n;
+        EXPECT(gone || n <= 60, "%s %.1f s after the beginning of a row, and then there are %d starts in a week", LOSS[loss].what, AT[a], n);
+        EXPECT(wait < at_most / 1e6, "%s %.1f s after the beginning of a row, the reason is gone after %.0f h, and the frame does not come back", LOSS[loss].what, AT[a], (double)(end - t) / 3.6e9);
+        EXPECT(pictures(back, back + 100 * SEC) == 1 && (pictures(back, back + HOUR + 100 * SEC) >= 2 || back + HOUR + 100 * SEC > W->now), "it does not go on");
+    }
+    SAID("  %-46s %-48s %2d starts in a week at most; after the reason is gone the first picture comes after %4.1f h at most\n", ROW[row].what, LOSS[loss].what, most, slowest / 3600);
+}
+// One wrong bit in it while the frame rests, any one: nothing of what a crash needs is lost, because it is there twice. The next try comes when it would have come, and the next change as well
+extern char __start_rtc_noinit[], __stop_rtc_noinit[];
+static void one_bit(int part)
+{
+    const bool rests = part / 8; const int bits = (int)(__stop_rtc_noinit - __start_rtc_noinit) * 8; int n = 0;
+    if (rests) { row_of(BY_LIST, "interval=3600"); run_until_asleep(B + 30 * SEC, B + 60 * SEC); } else asleep_for_days(3, "interval=7200");
+    EXPECT(W->sleeping, "it should sleep now"); world_keep(8); const uint64_t next = rests ? B + 900 * SEC : N;
+    for (int b = part % 8; b < bits; b += 8, n++) {
+        world_back(); W->rtc_noinit[b / 8] ^= (uint8_t)(1 << b % 8); if (rests) broken_until(0, next - 60 * SEC); run(next + 30 * SEC); sound(); const uint64_t back = next_after(W->now - 600 * SEC);
+        EXPECT(off(back, next + 18500 * MS) < 10 && pictures(0, W->now) == pictures(0, next) + 1, "bit %d of the memory is wrong, and the next picture comes %.0f s too early or too late", b, off(back, next));
+    }
+    SAID("  %d single wrong bits in the memory while the frame %s: the next picture comes in time\n", n, rests ? "rests after four crashes" : "sleeps");
+}
+
+// ---- the button while it rests ----
+enum { BAD_CONTACT, HELD, DEAF, NO_TIMER, NEITHER };
+static void finger(int part)
+{
+    static const char *const WHAT[] = { "a bad contact, down for 50 ms every 3 s, for 10 hours", "the button is held down for two days", "the button cannot wake it up, for two days", "the timer cannot, for two days, and a press ends that", "neither of them can, for two days" };
+    const int row = part / 5 ? BY_USB : BY_LIST, k = part % 5; row_of(row, "interval=3600"); W->most = 20000; const uint64_t t = B + 300 * SEC, end = t + (k == BAD_CONTACT ? 10 * HOUR : 2 * DAY); run_until_asleep(B + 200 * SEC, t); EXPECT(W->sleeping, "it should sleep now");
+    if (k == BAD_CONTACT) { W->contact_from = t; W->contact_to = end; W->contact_every = 3 * SEC; W->contact_for = 50 * MS; } else if (k == HELD) press(t, 2 * DAY);
+    if (k == DEAF || k == NEITHER) { W->pin_from = t; W->pin_to = end; } if (k == NO_TIMER || k == NEITHER) { W->arm_from = t; W->arm_to = end; }
+    if (k == DEAF || k == NO_TIMER || k == NEITHER) press(t - 10 * SEC, 200000);       // (it has to try once more to go to sleep to find out)
+    broken_until(row, end); if (k == NO_TIMER) press(end + SEC, 200000); run(end + 26 * HOUR); sound();
+    const sum_t s = sum(t, end), day = sum(t, t + (k == BAD_CONTACT ? 10 * HOUR : DAY)); int tried = 0; for (int i = 0; i < W->starts; i++) tried += W->start[i].at >= t && W->start[i].at < end && W->start[i].end == END_CRASH; const uint64_t back = next_after(end);
+    SAID("  %-26s %-56s %4d starts, %4d of them crash; awake %4.1f s at most, %4.0f s on the first day, %3.0f s of it light sleep; when that is over the first picture after %4.1f h\n", row ? "safe mode crashes as well," : "safe mode works,", WHAT[k], s.starts, tried, s.longest, day.awake, day.light, back == NEVER ? 999 : (double)(back - end) / 3.6e9);
+    EXPECT(day.awake - day.light < (k == BAD_CONTACT ? 1800 + 1800 * 1.0 / 12 * 20 : 60) && s.longest < (k == NEITHER ? 62 : 5), "awake for %.0f s, %.1f s at a time", day.awake, s.longest); EXPECT(k == BAD_CONTACT || tried <= 14, "%d tries in two days", tried);
+    EXPECT(back < end + DAY + 700 * SEC && pictures(back, W->now) >= (int)((W->now - back) / HOUR), "when that is over the first picture comes after %.1f h, and then %d of them", back == NEVER ? 999 : (double)(back - end) / 3.6e9, pictures(back, W->now));
+}
+
+// ---- a computer comes while it rests ----
+// It is in safe mode there for as long as the computer stays, and says when it will try again. A try that is overdue comes when the computer has gone. Then again after a press
+static long said_[8][2]; static int asked_;
+static void ask_again_s(void) { if (W->now < 1000 * SEC) { load(); return; } for (int i = 0; i < 2; i++) { ask(1, NULL, 0); long *v = (long *)(void *)(W->own + 32 * (size_t)W->step); v[0] = number("again_s"); v[1] = shows("\"safe_mode\":true"); v[2] = number("crashes"); v[3] = (long)(W->now / SEC); W->step++; if (!i) pause_us(600 * SEC); } }
+static void visitor(int part)
+{
+    static const struct { double from, to; const char *what; } P[] = { { 100, 1500, "for 20 minutes, and its time comes meanwhile" }, { 1000, 4000, "for 50 minutes, and its time does not come" }, { 100, 90000, "for a day" } }; const typeof(P[0]) p = P[part]; (void)said_; (void)asked_;
+    row_of(BY_LIST, "interval=3600"); run_until_asleep(B + 20 * SEC, B + 60 * SEC); const uint64_t t = B + (uint64_t)(p.from * 1e6), end = B + (uint64_t)(p.to * 1e6); W->step = 0; computer = ask_again_s; plug(t, end, COMPUTER); press(t + SEC, 200000); int k = 0; while (TRY[k] < p.from) k++;
+    broken_until(BY_LIST, NEVER); run(end + 100 * SEC); sound(); const long *v = (const long *)(const void *)W->own; EXPECT(W->step == 2, "the computer has got %d answers", W->step); const double left = B / 1e6 + TRY[k];
+    EXPECT(v[1] == 1 && v[2] == 4 && fabs((double)(v[3] + v[0]) - left) < 30, "at a computer: again_s %ld, safe_mode %ld, crashes %ld", v[0], v[1], v[2]); EXPECT(v[5] == 1 && fabs((double)v[4] - fmax(0, left - (double)v[7])) < 30, "ten minutes later: again_s %ld", v[4]);
+    const int n = crashes(end, end + 100 * SEC); const bool over = TRY[k] < p.to; EXPECT(n == over, "after the computer has gone it is tried %d times", n); const uint64_t next = over ? end + (uint64_t)((TRY[k + 1] - TRY[k]) * 1e6) : B + (uint64_t)(TRY[k] * 1e6);
+    broken_until(BY_LIST, end + 200 * SEC); run(next + 2 * HOUR); sound(); const uint64_t back = next_after(end); EXPECT(off(back, next) < 60 + TRY[k + 1] / 1000, "the next try comes %.0f s after the computer has gone, it should be %.0f s", (double)(back - end) / 1e6, (double)(next - end) / 1e6);
+    SAID("  a computer %-46s again_s says when it will be tried, first %ld s, then %ld s; when it has gone %s, and the next try comes %.0f s later\n", p.what, v[0], v[4], n ? "it is tried at once" : "it rests", (double)(back - end) / 1e6);
+}
+
+static const story_t STORY[] = { FAILS(one_failure, HOWS, "a press does not bring a picture"), FAILS(one_failure_due, HOWS, "the picture that was due does not come"), FAILS(allowance, 7, "s of the allowance"), FAILS(review, 2, "one minute later brings no picture"), TOLD(hang, 6),
+    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s") };
+int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof *STORY)); }
