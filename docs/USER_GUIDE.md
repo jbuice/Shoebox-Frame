@@ -121,7 +121,7 @@ When the battery is nearly empty, the frame keeps the last photo and stops chang
 times if you press the button then.
 
 If something goes wrong with the frame, it does not try for ever, because that would empty the battery: it waits longer and longer between the tries, a day at
-most. After a problem that comes again and again it tries a normal start by itself after a quarter of an hour, then after an hour, after six hours, and then once a day (from version 1.5 on), but not while it is plugged into a computer. A press of its button does the same at once. If it is plugged into a computer, unplug it before that, and wait a minute. If its screen does not answer three times in a row, it tries that by itself after six hours, and then once a day (before version 1.5: not at all), also only without a computer. When you press the button, it tries at once.
+most. After a problem that comes again and again it tries a normal start by itself after a quarter of an hour, then after an hour, after six hours, and then once a day (from version 1.5 on), but not while it is plugged into a computer. A press of its button does the same at once. If it is plugged into a computer, unplug it before that, and wait a minute. If its screen does not answer three times in a row, the frame draws when you press its button. By itself it then tries only after six hours, and after that once a day (before version 1.5 not at all), and only while it is not plugged into a computer.
 
 ## When something does not work
 Try this first: unplug the frame, wait a minute, plug it in again, press its button once, and click "Connect frame". The photos on the frame do

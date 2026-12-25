@@ -314,9 +314,9 @@ reason, and this page cannot help.
   away and the window closed at every screen, in the middle of the writing, and at random moments. Each time a newly opened page had to lead to a frame that works, and the original software had to be on the frame or in the file.
 - **In which browser:** all of that ran in Chromium on Linux. Nobody has tried this page by hand on Windows yet. That a file keeps what it had until all of the new one is written was measured in the same browser. That a file is empty as soon as somebody
   agrees to replace it is what the rules of Chrome and Edge say.
-- **On a real frame** (one, its original software was V1.1.21), with this page: the update from 1.3.0 to this version, with seven photos on the frame (half a minute; photos, order and settings were the same afterwards). With earlier builds of 1.4.0, on the
-  same day: the first update after an installation, which asks for the copy; going back to the original software (four and a half minutes); and a first installation with a new copy (about seven minutes; the frame was waiting for the page
-  already when that began). With the final build these three ran with simulated frames only. A program clicked there, not a person.
+- **On a real frame** (one, its original software was V1.1.21), with this page: the update from 1.4.0 to 1.5.0; photos, order and settings were the same afterwards. With the page of version 1.4.0: the update from 1.3.0, with seven photos on the frame (half a minute). With
+  earlier builds of 1.4.0: the first update after an installation, which asks for the copy; going back to the original software (four and a half minutes); and a first installation with a new copy (about seven minutes; the frame was waiting
+  for the page already when that began). With version 1.5.0 these ran with simulated frames only. A program clicked there, not a person.
 - **Not yet:** this page by hand on Windows; steps 3 and 4 on a real frame whose original software is running, with the button held down or without; Shoebox once more on a frame where it does not start any more; "Install Shoebox again…";
   any other frame, and any other version of the original software.
 
