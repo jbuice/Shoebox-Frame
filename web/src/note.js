@@ -6,7 +6,7 @@ import { SECTOR, SLOT_SIZE, blank, isBlank, view } from './stock.js';
 
 /** Where the note is in a half: its last sector. So a program must be shorter than this. */
 export const NOTE = SLOT_SIZE - SECTOR;
-const NOWHERE = 255, MARK = 0x31555050, PAST = 0x54534150, RECORD = 0x31535050, LEN = 144, u32 = (b, o) => view(b).getUint32(o, true), text = new TextEncoder();      // "PPU1", "PAST", "PPS1"
+const NOWHERE = 255, MARK = 0x31555050, PAST = 0x54534150, RECORD = 0x31535050, ENTRY = 0x32535050, LEN = 144, PAGE = 256, u32 = (b, o) => view(b).getUint32(o, true), text = new TextEncoder();      // "PPU1", "PAST", "PPS1", "PPS2"
 /** What a frame has before anybody has chosen anything (fw/main/settings.c, USUAL). */
 const FIRST = { interval: 86400, shuffle: 0, battery_mark: 1, name: '', daily_at: 480, zone: [0] };
 
@@ -36,22 +36,40 @@ export function firstSettings() {
   const s = blank(SECTOR), b = s.subarray(0, 20 + LEN).fill(0), v = view(b); v.setUint32(0, PAST, true); v.setUint32(4, RECORD, true); v.setUint32(8, 1, true); v.setUint16(12, LEN, true);
   b.set(settingsBytes(FIRST), 16); b[16 + 104] = 1; v.setUint32(16 + LEN, crc32(b.subarray(0, 16 + LEN)), true); return s;
 }
-/** The record in one sector: { gen, used: has there ever been a list of photos, bytes, mark: where these settings come from }, or null. */
-function copyIn(s) {
-  const end = 16 + (u32(s, 12) & 0xFFFF); if (u32(s, 0) !== PAST || u32(s, 4) !== RECORD || !u32(s, 8) || end < 16 + LEN || end > SECTOR - 260 || crc32(s.subarray(0, end)) !== u32(s, end)) return null;
-  return { gen: u32(s, 8), used: s[16 + 104] !== 1, bytes: s.slice(16, 16 + LEN).join(), mark: s.slice(16 + 128, 16 + 136).join() };
+const sectors = area => [0, 1, 2].map(i => area.subarray(i * SECTOR, (i + 1) * SECTOR)), ones = b => b.reduce((n, x) => { for (; x; x &= x - 1) n++; return n; }, 0);
+/** What one page says, by the rules of the frame (understand in fw/main/three_core.c): an entry of the log, or the record of 1.4, which counts as one at the beginning of its sector. null: neither. used: has there ever been a list of photos;
+ *  mark: where these settings come from; is: another one with the same is the same entry; sealed: for that 24 of the 32 bits are enough, firm: all of them. */
+function entryIn(b, first) {
+  const old = first && u32(b, 4) === RECORD, head = old ? 16 : 32, end = head + (u32(b, 12) & 0xFFFF), left = ones(b.subarray(PAGE - 4));
+  if (u32(b, 0) !== PAST || !(old || u32(b, 4) === ENTRY) || !u32(b, 8) || end < head + LEN || end > 236 || crc32(b.subarray(0, end)) !== u32(b, end) || !(old || b[14] < 4)) return null;
+  const c = b.subarray(head, head + LEN), of = old ? new Uint8Array(32) : b, gen = u32(b, 8);
+  return { gen, content: c, sole: of[14], given: [16, 20, 24].map(o => u32(of, o)), used: c[104] !== 1, mark: c.subarray(128, 136).join(), is: [gen, of[14], ...of.subarray(16, 31), ...c].join(), sealed: old || left < 9, firm: old || !left };
 }
-const sectors = area => [0, 1, 2].map(i => area.subarray(i * SECTOR, (i + 1) * SECTOR));
-/** The settings in force in the present format, by the rule of the frame (in_force in fw/main/three_core.c): two of three copies have to be good and have the same mark, and the newest of these must not contradict each other. One with another
- *  mark is from before a reset, or from an earlier trial, and says nothing. -> { gen, used } or null: nobody knows. */
+/** What one of the three places says (look, there). all: every entry in it, in the order of time. word: the last one with its seal; clean: nothing is behind it or missing before it; mark: that of the last one of all. top: the newest one with a seal; since: with which generation the
+ *  older content of each place was given up. A page with only a few zeros is as good as blank, and one with only a few ones says that all of this place was about to be erased: then nothing in it counts, only `top` still shows what there was. */
+function placeIn(s, p) {
+  const all = [], most = l => Math.max(0, ...l); let hole = false, gap = false, zeros = false, last;
+  for (let i = 0; i < 15; i++) {
+    const b = s.subarray(i * PAGE, (i + 1) * PAGE), n = ones(b), e = entryIn(b, !i); if (n > 1983) { hole ||= n === 2048; continue; }
+    gap ||= hole; zeros ||= n < 65; last = e; if (e) all.push({ ...e, i });
+  }
+  // What an entry announces itself has only happened if it was sealed
+  const sealed = all.filter(e => e.sealed), given = (q, own) => most(all.filter(e => e.sealed || e.given[q] !== e.gen || (own && !e.i)).map(e => e.given[q])), top = sealed.reduce((a, e) => (a?.gen >= e.gen ? a : e), null), mine = given(p, true);
+  if (zeros) return { p, all, top, since: [0, 0, 0] }; return { p, all, top, word: sealed.at(-1), mark: all.at(-1)?.mark, clean: !gap && !!last?.firm, since: [0, 1, 2].map(q => given(q)), anew: all[0]?.i === 0 && mine !== all[0].gen ? mine : 0 };
+}
+/** The settings in force, if the frame itself would tell them: by its own rule (weigh, there). Two places have them as their last word, or the one that they name themselves, and nothing anywhere speaks of anything later. -> { gen, used, content }, or null: nobody
+ *  knows them, or, as after a power cut in the middle of a saving, the frame has to settle them first. The copies of 1.4 count in the same way, also beside entries: in its first seconds 1.5 renews one place after the other. */
 export function settingsIn(area) {
-  const good = sectors(area).map(copyIn).filter(Boolean), kin = (a, b) => a !== b && a.mark === b.mark, top = good.filter(a => good.some(b => kin(a, b))).sort((a, b) => b.gen - a.gen)[0];
-  return !top || good.some(b => kin(top, b) && b.gen === top.gen && b.bytes !== top.bytes) ? null : top;
+  const v = sectors(area).map(placeIn), words = v.filter(x => x.word), two = words.find((a, k) => a.clean && words.some((b, i) => i > k && b.clean && b.word.is === a.word.is))?.word;
+  // With another mark they are from before a reset, or from an earlier trial. Then two that agree win, and without two nobody knows
+  if (!two && words.some(x => x.mark !== words[0].mark)) return null; const ours = e => !two || e.mark === two.mark, kin = v.filter(x => !x.word || ours(x)), since = q => Math.max(...kin.map(x => x.since[q]));
+  const live = kin.filter(x => x.word?.gen >= since(x.p)), w = live.map(x => x.word).sort((a, b) => b.gen - a.gen)[0]; if (!w || live.some(x => x.word.gen === w.gen && x.word.is !== w.is) || v.some(x => x.top?.gen > w.gen && ours(x.top)) || kin.some(x => x.anew > w.gen)) return null;
+  const told = live.filter(x => x.clean && x.word.is === w.is); return told.length > 1 || told.some(x => x.p === w.sole - 1) ? w : null;
 }
 /** ESP-IDF's format, which versions 1.2 and 1.3 use: is this sector in use? Only with a right header and one of three states. */
 const inUse = s => [0xFFFFFFFE, 0xFFFFFFFC, 0xFFFFFFF8].includes(u32(s, 0)) && crc32(s.subarray(4, 28), 0xFFFFFFFF) === u32(s, 28);
 /** Has our software been at work on this frame? Positively: a record of ours that speaks of photos, or settings of an older version. The first settings alone come from an installer. */
-export const lived = area => sectors(area).some(s => copyIn(s)?.used || inUse(s));
+export const lived = area => sectors(area).some((s, p) => inUse(s) || placeIn(s, p).all.some(e => e.used));
 /** The new version does not read the settings of 1.2 and 1.3; it gets them with the note. But it needs a sector that the version before can do without (spare): a blank one, or one that says itself that it does not count
  *  any more. And one that shows that nothing has been saved since (witness): the one that was written last. -> { spare, witness, sum: CRC-32 of the witness }, or null: there are none. */
 export function oldSettings(area) {
