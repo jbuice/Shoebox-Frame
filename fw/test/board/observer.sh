@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Random lives of a frame with faults, watched from outside. test_observer.c says what a life is, what has to hold, and what the judge allows.
 #
-#   observer.sh                                     a round of all of them, about two minutes
+#   observer.sh                                     a round of all of them: 460 lives, some minutes
 #   observer.sh lives [FROM TO [LETTERS]]           this version
 #   observer.sh moves 14|13|12 [FROM TO [LETTERS]]  lives that begin in 1.4.0, 1.3.0 or 1.2.0 and are updated to this version (which can go back again)
 #   observer.sh old [FROM TO [LETTERS]]             1.3.0 with the same faults. Passes if the observer finds something in one life of three at least
