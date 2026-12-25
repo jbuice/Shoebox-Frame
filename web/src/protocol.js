@@ -138,7 +138,7 @@ export class FrameClient {
   }
   async info(timeout) { return this._json(await this.request(C.INFO, undefined, timeout)); }
   /** Try for `ms` milliseconds: the frame may just be starting. */
-  async hello(ms = 5000) { const end = Date.now() + ms; for (;;) try { return await this.info(700); } catch (e) { if (!(e instanceof NoAnswer) || Date.now() > end) throw e; } }
+  async hello(ms = 5000) { const end = performance.now() + ms; for (;;) try { return await this.info(700); } catch (e) { if (!(e instanceof NoAnswer) || performance.now() > end) throw e; } }
   /** A request whose answer has nothing in it but "done". */
   async _do(type, payload, timeout) { need(await this.request(type, payload, timeout), 0, 'answer'); }
   /** The number of one upload. It belongs to one picture, one frame and one attempt of the user's, and has to be kept until it is known what

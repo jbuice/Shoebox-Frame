@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAC } from './helpers/sim.mjs';
 import { Clock, Wire } from './helpers/clock.mjs';
-import { Flasher, KINDS, OWN, SerialLink, enter, frame, resets } from './helpers/visit.mjs';
+import { Flasher, KINDS, OWN, SerialLink, approach, enter, frame, resets } from './helpers/visit.mjs';
 
 const TALK = KINDS.slice(1), OTHER = '02:00:00:00:00:02'; test.after(() => Clock.restore());
 /** A frame at a port. way(how): enter() at it, with what() a page would say. asked: how often it was asked to hold still. all: every flasher that was made. link(): a connection that is open already. */
@@ -48,6 +48,15 @@ test('what a person has said only counts for a frame that says nothing: one that
 });
 test('a port that somebody else has: it is tried again for a moment, and then that is said', async () => {
   for (const n of [1, 3, 9]) { const x = at('1.5.0', { refuses: k => k < n }); await x.run(async () => { if (n < 5) await (await x.way()).finish(); else await fails(() => x.way(), 'in-use'); }); assert.equal(x.port.lines > 0, n < 5); assert.equal(x.f.harm.length, 0); }
+});
+test('how long somebody waits for a frame does not hang on the clock of the computer: it is set, back or forward, while the frame draws, says nothing, or starts again', async () => {
+  const H = 3600000, says = async (x, job, ms) => { const from = x.clock.t, out = await x.run(job); return [out, Math.round((x.clock.t - from) / 1000), ms / 1000]; }, near = ([out, s, want], what, how) => { assert.equal(out, how, `${what}: ${out} after ${s} s`); assert.ok(Math.abs(s - want) <= 2, `${what}: ${out} after ${s} s, not ${want}`); };
+  for (const kind of ['1.3.0', '1.5.0']) for (const by of [0, 60000, H, 10 * H, -60000, -H, -10 * H]) {
+    const set = x => x.clock.at(3000, () => { x.clock.off += by; }), what = `${kind}, set by ${by / 1000} s, `, draws = (x, ms) => { x.f.app.holds = true; x.f.app.draw(7); if (ms) x.clock.at(ms, () => x.f.app.finish()); set(x); }, takes = x => async () => { try { await (await x.way()).finish(); return 'taken'; } catch (e) { return e.code; } };
+    let x = at(kind); draws(x, 20000); near(await says(x, takes(x), 20000), what + 'draws for 20 s', 'taken'); assert.deepEqual(x.f.harm, []); x = at(kind); draws(x); near(await says(x, takes(x), 100000), what + 'draws for good', 'busy');
+    const back = y => async () => (await approach.comesBack(async () => [y.port], { mac: MAC })).how; x = at(kind); x.f.app.lose = () => true; set(x); near(await says(x, back(x), 60000), what + 'never says anything again', 'silent');
+    x = at(kind); x.f.app.lose = () => true; x.clock.at(30000, () => { x.f.app.lose = () => false; }); set(x); near(await says(x, back(x), 30000), what + 'is back after 30 s', 'ok');
+  }
 });
 test('one that waits in its loader already is taken as it is, and nobody is asked: no line is touched', async () => {
   for (const kind of KINDS) { const x = at(kind); x.f.loader = true; x.f.dog.set = 0; x.f.dog.count(); let y; await x.run(async () => { y = await x.way(); }); assert.deepEqual([x.port.lines, x.met.length, y.mac, y.leash], [0, 0, MAC, 720], kind); assert.ok(Math.abs(x.f.dog.seconds - 720) < 1 && x.f.quiet); await x.run(() => y.finish()); assert.ok(!x.f.loader); }

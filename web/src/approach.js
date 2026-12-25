@@ -15,10 +15,10 @@ const evidence = (i, client, ms, asked, since) => ({ mac: i.mac, slot: +i.partit
 
 /** Gets a frame that runs our software to hold still. client: a FrameClient that has said hello. -> the evidence, for one reset right now. enter() does all of it.
  *  seconds: so long the frame is held (from 1.4 on; it ends by itself, or with release()). Older versions cannot be held: there two answers in a row have to say that nothing is going on, and the time is short.
- *  ms: so long it may take. A picture change takes about 20 seconds, and up to 90 if something is wrong with the panel. busy(info): called now and then while there is something to wait for.
+ *  ms: so long it may take, by the clock that nobody can set. A picture change takes about 20 seconds, and up to 90 if something is wrong with the panel. busy(info): called now and then while there is something to wait for.
  *  Any error, also "no answer", means: stop, nothing was done to the frame. That it says nothing is never taken for "it has nothing to do". */
 export async function hold(client, { seconds = 30, ms = 100000, busy = () => {} } = {}) {
-  const end = Date.now() + ms, wait = async why => { const i = await client.info(); if (Date.now() > end) throw why(i); busy(i); await sleep(800); };
+  const end = performance.now() + ms, wait = async why => { const i = await client.info(); if (performance.now() > end) throw why(i); busy(i); await sleep(800); };
   const trial = () => new Stop('trial', 'The last update of this frame has not finished yet.', 'Wait a minute, then try again.');
   const drawing = i => new Stop('busy', i.blocked || i.unreadable || i.pending ? 'The frame still wants to change its picture, and cannot.' : 'The frame is still busy.', 'Connect it on the photo page and look what it says. Then try again.');
   while ((await client.info()).update === 'trial') await wait(trial);
@@ -73,11 +73,11 @@ export const became = (i, want) => (i.safe_mode ? 'safe' : want && (+i.partition
 /** Waits for the frame after a job. ports: async () => the ports that may be opened. mac: the frame, any other one is let go. -> { how: see became(), or 'silent': it has said nothing; link, client, info }. Unless how is
  *  'silent' the connection is open, and belongs to the caller. */
 export async function comesBack(ports, { mac, want, ms = 60000 }) {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) for (const port of await ports()) {
+  for (const end = performance.now() + ms; performance.now() < end; await sleep(500)) for (const port of await ports()) {
     const link = new SerialLink(port); let kept = false;
     try {
-      const client = await link.open(); let info = await client.hello(Math.min(4000, end - Date.now())); if (info.mac !== mac) continue;
-      while (became(info, want) === 'trial' && Date.now() < end) { await sleep(700); info = await client.info(); }
+      const client = await link.open(); let info = await client.hello(Math.min(4000, end - performance.now())); if (info.mac !== mac) continue;
+      while (became(info, want) === 'trial' && performance.now() < end) { await sleep(700); info = await client.info(); }
       kept = true; return { how: became(info, want), link, client, info };
     } catch { /* not yet, or not a frame */ } finally { if (!kept) await link.close(); }
   }
