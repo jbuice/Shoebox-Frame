@@ -5,18 +5,21 @@
   evidence.py run FRAME LOG COMMAND ...   runs the command and writes the log. FRAME: none, simulated or real. Exits as the command does; with 2 if that has ended well,
                                           but has said NOT RUN or NOT TESTED: what leaves something out has not passed.
                                           SHOW=1: also on the screen. LIMIT=seconds: a test that hangs is ended, and has failed (default: 3 hours)
-  evidence.py list [FOLDER]               writes MANIFEST.json and MANIFEST.md for the logs in the folder (docs/evidence/fix4)
+  evidence.py list [FOLDER]               writes MANIFEST.json and MANIFEST.md for the logs in the folder (docs/evidence/fix5)
   evidence.py check [FOLDER]              compares the folder with its list, and changes nothing
 
 Both of the last two fail, and say why, if a log is missing that tests/all.sh or tests/frame_back.sh writes, if one was changed after it was written, does not say how it
-ended, did not pass, was made with changes that nobody has committed, or belongs to another program or other pages than the ones that are in the project now.
+ended, did not pass, was made with changes that nobody has committed, or belongs to another program or other pages than the ones that are in the project now. So they do if
+docs/REPORT.md still has an open place, {{like this}}, or if its table of what was tested without a frame has a number that stands in none of the logs that its row names,
+or its table of the battery a time that none of the stories of the simulated board that its row names has told.
+A step that needs somebody at the frame (tests/frame_back.sh names it with a *) may be missing. Then both say that it was NOT RUN.
 What goes into a log has been through tools/mask.py: nothing of a real frame, its owner or this computer."""
-import hashlib, json, os, re, shlex, signal, subprocess, sys, threading, time
+import fnmatch, hashlib, json, os, re, shlex, signal, subprocess, sys, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import mask
 
-FOLDER, BEGIN, END = "docs/evidence/fix4", "===== what is tested =====", "===== how it ended ====="
+FOLDER, BEGIN, END = "docs/evidence/fix5", "===== what is tested =====", "===== how it ended ====="
 LINE = "=" * len(BEGIN)
 now = lambda: time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
 def sha(f):
@@ -72,7 +75,7 @@ def run(frame, log, cmd):
             except ProcessLookupError: pass
             reader.join(3)
             if last[0] and not last[0].endswith("\n"): write("\n")
-            if code == 0 and left_out: code, why = 2, "something was not tested"
+            if code in (0, 2) and left_out: code, why = 2, "something was not tested"
         if code < 0: code, why = 128 - code, "ended by signal %s" % signal.Signals(-code).name
         with lock:
             tail = "\n".join([END, "ended: " + now(), "seconds: %d" % (time.time() - t), "exit code: %d" % code, "result: " + ("passed" if code == 0 else "FAILED" + (", " + why if why else "")),
@@ -101,25 +104,71 @@ def read(path):
     tail.pop("sha256 of the lines above this block", None)
     return {**head, **tail, "sha256": hashlib.sha256(raw).hexdigest()}, wrong
 
+def claims(folder, here):
+    """-> what docs/REPORT.md says and these logs do not show. (It is about the present version only, and in no public copy)"""
+    try:
+        with open(os.path.join(ROOT, "docs/REPORT.md"), encoding="utf-8") as h: t = h.read()
+    except FileNotFoundError: return []
+    whole = lambda s: re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", s); wrong = ["docs/REPORT.md has an open place: " + x for x in dict.fromkeys(re.findall(r"\{\{.*?\}\}", t))]
+    table = lambda title: [r.strip("| ").split(" | ") for r in re.findall(r"(?m)^\| .*\|$", (re.findall(r"(?ms)^## %s.*?$.*?(?=^## )" % title, t) or [""])[0])]
+    def body(path):                                   # without head and end: a time of day proves nothing
+        with open(path, encoding="utf-8", errors="replace") as h: s = whole(h.read())
+        return s.partition("\n" + LINE + "\n")[2].rpartition("\n" + END + "\n")[0] + "\n" if s.startswith(BEGIN) else s
+    there = lambda n, said: re.search(r"(?<![\d.])%s(?!\d|\.\d)" % re.escape(n), said)
+    for cells in table("What was tested without a frame"):
+        names = [re.sub(r"-\d+\.txt$", "-*.txt", n) if " to `" in cells[-1] else n for n in re.findall(r"`([^` ]+\.txt)`", cells[-1])]
+        logs = [f for f in here if any(fnmatch.fnmatch(f, n) for n in names)]; wrong += ["docs/REPORT.md names %s, and there is no such log" % n for n in names if not fnmatch.filter(here, n)]
+        said = "".join(body(os.path.join(folder, f)) for f in logs)
+        # `names`, **words** and versions are no numbers of a test
+        for n in dict.fromkeys(re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.]*\d)", whole(re.sub(r"`[^`]*`|\b\d+\.\d+\.\d+\b", "", " | ".join(cells[2:-1]))))):
+            if len(n) > 1 and not there(n, said): wrong.append("docs/REPORT.md says %s, and none of the logs %s does: %s" % (n, ", ".join(names), cells[0][:60]))
+    # The table of the battery: `story`, or a log by its name, in the last column; the times are in the two before it. A story begins with its name, alone on a line. No name at all: any story will do
+    parts, told, story = os.path.join(folder, "firmware-parts.txt"), {}, None
+    for line in body(parts).split("\n") if os.path.exists(parts) else []:
+        if re.fullmatch(r"[a-z][a-z0-9_]*", line): story = line; told.setdefault(story, "")
+        elif story and line.startswith("  "): told[story] += line + "\n"
+        else: story = None
+    for cells in table(r"Battery") if told else []:
+        if len(cells) != 6 or cells[5] == "Shown by": continue
+        names = re.findall(r"`([a-z][a-z0-9_]*)`(?! in `)", cells[5]); wrong += ["docs/REPORT.md names the story %s, and there is none: %s" % (n, cells[0][:60]) for n in names if n not in told]
+        said = "".join(told[n] for n in names if n in told) if names else "".join(told.values())
+        for f in re.findall(r"`([^` ]+\.txt)`", cells[3] + cells[5]):
+            f = next((g for g in (os.path.join(folder, f), os.path.join(ROOT, f), os.path.join(ROOT, "docs", f)) if os.path.exists(g)), f)
+            if os.path.exists(f): said += body(f)
+            else: wrong.append("docs/REPORT.md names %s, and there is no such log: %s" % (f, cells[0][:60]))
+        for n in dict.fromkeys(re.findall(r"(?<!under )(?<![\d.])\d+(?:\.\d+)?(?= s\b| to \d+(?:\.\d+)? s\b)", whole(cells[3] + " | " + cells[4]))):
+            if not there(n, said): wrong.append("docs/REPORT.md says %s s, and none of these does (%s): %s" % (n, cells[5][:80], cells[0][:60]))
+    return wrong
+
 def look(folder):
-    """-> the logs, and everything that is wrong"""
-    here = sorted(f for f in os.listdir(folder) if f.endswith(".txt")); logs, wrong = [], []
+    """-> the logs, everything that is wrong, and what nobody was there for"""
+    here = sorted(f for f in os.listdir(folder) if f.endswith(".txt")); logs, wrong, nobody = [], [], []
     for f in here: entry, w = read(os.path.join(folder, f)); logs.append({"log": f, **entry}); wrong += ["%s %s" % (f, x) for x in w]
     for script in ("tests/all.sh", "tests/frame_back.sh"):
         r = subprocess.run(["bash", os.path.join(ROOT, script), "--list"], capture_output=True, text=True); names = r.stdout.split()
         if r.returncode or not names: wrong.append("%s does not say which logs it writes" % script)
-        wrong += ["%s is missing (%s)" % (f, script) for f in names if f not in here]
-    return logs, wrong
+        wrong += ["%s is missing (%s)" % (f, script) for f in names if f[-1] != "*" and f not in here]
+        nobody += ["%s was NOT RUN: it needs somebody at the frame (%s)" % (f[:-1], script) for f in names if f[-1] == "*" and f[:-1] not in here]
+    if os.path.realpath(folder) == os.path.realpath(os.path.join(ROOT, FOLDER)): wrong += claims(folder, here)
+    return logs, wrong, nobody
 
-def readable(logs, wrong):
+def last(folder, log):
+    """the last line that the program itself has written"""
+    with open(os.path.join(folder, log), encoding="utf-8", errors="replace") as h: t = h.read()
+    return (t[:max(t.rfind("\n" + END + "\n"), 0)].rstrip().split("\n") or [""])[-1]
+
+def readable(folder, logs, wrong, nobody):
     cell = lambda s: str(s).replace("|", "\\|"); short = lambda s: re.sub(r"sha256 ([0-9a-f]{8})[0-9a-f]+", r"\1", s)
     real = sum(l.get("frame") == "real" for l in logs)
-    out = ["# The logs of this version", "", "Written by `tools/evidence.py`; `tools/evidence.py check` compares it with the logs. `MANIFEST.json` has the same with all checksums in full.", "",
-           "%d logs, %d of them from the real test frame. %s" % (len(logs), real, "Every one has passed." if not wrong else "**%d things are wrong:**" % len(wrong)), ""] + ["- " + w for w in wrong] + [""] * bool(wrong)
+    out = ["# The logs of this version", "", "Written by `tools/evidence.py`; `tools/evidence.py check` compares it with the logs. `MANIFEST.json` has the same with all checksums in full.",
+           "It says of each log that the command has passed with this program and these pages. What the command tests, and what not, stands at its beginning and in `README.md`.", "",
+           "%d logs, %d of them from the real test frame. %s" % (len(logs), real, "Every one has passed." if not wrong else "**%d things are wrong:**" % len(wrong)), ""] + ["- " + w for w in wrong + nobody] + [""] * bool(wrong + nobody)
     for k, v in tested().items(): out.append("- %s: %s" % (k, v))
     out += ["", "| Log | Command | Frame | Result | Seconds | Began | Commit | SHA-256 of the log |", "|---|---|---|---|---|---|---|---|"]
     out += ["| [%s](%s) | `%s` | %s | %s | %s | %s | %s | %s |" % (l["log"], l["log"], cell(l.get("command", "?")), l.get("frame", "?"), cell(l.get("result", "?")), l.get("seconds", "?"), l.get("began", "?").replace(" UTC", ""),
             l.get("commit", "?")[:8], l["sha256"][:12]) for l in logs]
+    theirs = [l["log"] for l in logs if l["log"].startswith("reviewer-")]          # not each of them is still the program that the reviewer has written, and their last line says which
+    out += ["", "What the runs of the reviewers' programs say at the end:", ""] * bool(theirs) + ["- %s: %s" % (f, last(folder, f)) for f in theirs]
     return "\n".join(out) + "\n"
 
 def main(args):
@@ -127,18 +176,18 @@ def main(args):
     if args[:1] not in (["list"], ["check"]) or len(args) > 2: sys.exit(__doc__)
     folder = args[1] if len(args) > 1 else os.path.join(ROOT, FOLDER)
     if not os.path.isdir(folder): sys.exit("evidence: there is no folder " + folder)
-    logs, wrong = look(folder); js, md = os.path.join(folder, "MANIFEST.json"), os.path.join(folder, "MANIFEST.md")
+    logs, wrong, nobody = look(folder); js, md = os.path.join(folder, "MANIFEST.json"), os.path.join(folder, "MANIFEST.md")
     as_json = json.dumps({"tested": tested(), "logs": logs}, indent=1, ensure_ascii=False) + "\n"
     if args[0] == "list":
         with open(js, "w", encoding="utf-8") as h: h.write(as_json)
-        with open(md, "w", encoding="utf-8") as h: h.write(readable(logs, wrong))
+        with open(md, "w", encoding="utf-8") as h: h.write(readable(folder, logs, wrong, nobody))
     else:
         try:
             with open(js, encoding="utf-8") as h: listed = {l["log"]: l["sha256"] for l in json.load(h)["logs"]}
         except (OSError, ValueError, KeyError): listed = {}; wrong.append("MANIFEST.json is missing or cannot be read: tools/evidence.py list")
         found = {l["log"]: l["sha256"] for l in logs}
         wrong += ["%s is in the list, but not in the folder" % f for f in listed if f not in found] + ["%s is not the one in the list" % f for f in found if listed and listed.get(f) != found[f]]
-    print("\n".join("evidence: " + w for w in wrong) + "\n" * bool(wrong) + "evidence: %d logs, %s" % (len(logs), "%d things are wrong" % len(wrong) if wrong else "all there, unchanged and passed"))
+    print("\n".join("evidence: " + w for w in wrong + nobody) + "\n" * bool(wrong + nobody) + "evidence: %d logs, %s" % (len(logs), "%d things are wrong" % len(wrong) if wrong else "all there, unchanged and passed"))
     return 1 if wrong else 0
 
 if __name__ == "__main__": sys.exit(main(sys.argv[1:]))

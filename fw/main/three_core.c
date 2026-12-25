@@ -11,7 +11,7 @@ enum { LOW = 5, LOW_TWO = 4, KEEP = 3 };          // so few free pages or fewer,
 #else
 enum { LOW = 4, LOW_TWO = 3, KEEP = 1 };
 #endif
-enum { STARTS_BAD = 3 };                          // for so many starts in a row nothing is done to a place that shows nothing good
+enum { STARTS_BAD = 3, STARTS_SOME = 8, STARTS_LONG = 64 };       // for so many starts in a row nothing is done to a place that shows nothing good; and so many until less is enough for a proof, see answers
 #define LOOKS 5                                   // readings of a page at most, until two in a row say the same
 #define FEW   64                                  // a page of zeros may have so many ones, and one that is as good as blank so many zeros: a cell that sticks, or some, must not cost the place
 #define FOR_ALL(p) for (int p = 0; p < 3; p++)
@@ -88,6 +88,7 @@ static void look(three_t *t, int p)
     int word = -1, last = -1;
     memset(v, 0, sizeof *v);
     memset(g, 0, sizeof g);
+    t->text[p] = false;
     // All of it in one way, then all of it in the other one, and so on, until two readings in a row say the same of a page
     for (int k = 0; k < LOOKS && open; k++) for (int i = 0; i <= TEST; i++) {
         const uint32_t bit = 1u << i;
@@ -97,7 +98,7 @@ static void look(three_t *t, int p)
         const uint32_t s = crc32_update(0, b, SEAL), x = rd32(b + SEAL);
         const bool before = had & bit, agree = before && s == sum[i];
         if (before && x == seal[i]) { known |= bit; sure[i] = x; }
-        if (i == TEST && agree && x == seal[i]) v->text = text_at(p, b, false) >= 0;
+        if (i == TEST && agree && x == seal[i]) t->text[p] = text_at(p, b, false) >= 0;
         else if (i != TEST && !blank(b, sizeof b)) {
             three_entry_t e;
             const page_t q = understand(b, agree ? x | seal[i] : x, !i, &e);
@@ -110,28 +111,30 @@ static void look(three_t *t, int p)
             if (agree && q.is == GOOD && e.gen > v->top) v->top = e.gen;
             if (agree && ours && q.sealed && i > word) { word = i; v->w = e; }
             if (agree && ours && i > last) { last = i; v->end = e; }
-        } else if (agree) g[i].is = BLANK;
+        } else if (agree && i != TEST) g[i].is = BLANK;
         if (agree && (i != TEST || x == seal[i])) open &= ~bit;
         sum[i] = s; seal[i] = x; had |= bit;
     }
     if (open & no) {                                                 // it does not answer: so nothing that it may have shown counts
-        *v = (three_view_t){ .silent = true, .text = v->text, .top = v->top };
+        *v = (three_view_t){ .silent = true, .top = v->top };
         return;
     }
     int end = 0;                                                     // the page behind the last one that counts
-    bool firm = false, hole = false;
+    bool firm = false, hole = false, torn = false;                   // torn: a gap, and nothing sealed behind it
     for (int i = 0; i < THREE_PAGES; i++) {
         page_t *const q = &g[i];
         uint8_t s[4];
         // Something was there a moment ago: then it is not blank now, but its reading has begun to fail, or a power cut has left cells between 0 and 1. A checksum does not come out right by chance:
         // so if there was an entry, it is lost, whatever the last two readings say
         const uint16_t bit = (uint16_t)(1u << i);
-        if (q->is == BLANK && some & bit) { q->is = NONSENSE; v->faint |= bit & (uint16_t)~entry; }
+        if (q->is == BLANK && some & bit) q->is = NONSENSE;
         // Some wrong bits, or what a write that was cut off right at its beginning has left: no entry is as empty as that. It is as good as blank, only nothing can be written there
         if (some & ~much & bit) q->is = FAINT;
-        if (q->is == FAINT) { v->faint |= bit; continue; }
+        if (!(entry & bit)) v->passed |= bit;
+        if (q->is == FAINT) continue;
         if (q->is == BLANK) { v->blank |= bit; hole = true; continue; }
-        v->gap |= hole;
+        if (hole) v->gap = torn = true;
+        hole = false;
         end = i + 1;
         v->at = (uint8_t)i;
         v->ends = q->is == GOOD;
@@ -150,17 +153,17 @@ static void look(three_t *t, int p)
             if ((q->sealed || !i || q->given[p] != q->gen) && q->given[p] > v->given) v->given = q->given[p];
             FOR_ALL(o) if ((q->sealed || q->given[o] != q->gen) && q->given[o] > v->since[o]) v->since[o] = q->given[o];             // (what an entry that was never sealed announces itself did not happen)
             if (q->sealed && q->gen > v->proof) { v->proof = q->gen; v->proven = q->from; }
-            if (q->sealed) { firm = q->firm; v->word = true; v->lost = false; v->laters = 0; }
+            if (q->sealed) { firm = q->firm; v->word = true; v->lost = torn = false; v->laters = 0; }           // whatever is missing or damaged before it was older
             else { v->later[v->laters].gen = q->gen; v->later[v->laters].sum = q->sum; v->later[v->laters++].sole = q->sole; }
         }
     }
     v->blank &= (uint16_t)~((1u << end) - 1);
     v->free = (uint8_t)__builtin_popcount(v->blank);
-    v->clean = v->word && word == end - 1 && !v->gap && firm;
-    if (v->gap) { v->lost = true; v->ends = false; }                 // pages are filled in order: this place has been torn, and nobody knows what it had last
+    v->clean = v->word && word == end - 1 && firm;
+    if (torn) { v->lost = true; v->ends = false; }                   // pages are filled in order: something is missing here, and nobody knows what it was
     if (v->spoilt) {                                                 // it was about to be erased: nothing in it counts
         const three_view_t was = *v;
-        *v = (three_view_t){ .spoilt = true, .lost = true, .text = was.text, .bad = THREE_PAGES, .top = was.top, .proof = was.proof, .proven = was.proven };
+        *v = (three_view_t){ .spoilt = true, .lost = true, .bad = THREE_PAGES, .top = was.top, .proof = was.proof, .proven = was.proven };
     }
 }
 
@@ -195,6 +198,7 @@ static void weigh(three_t *t)
     }
     if (hi < 0) return;
     const three_entry_t *const w = &v[hi].w;
+    const uint32_t sum = sum_of(w);
     FOR_ALL(p) {
         const bool it = live[p] && same(&v[p].w, w);
         if (live[p] && v[p].w.gen == w->gen && !it) return;                                // two different ones of the same generation
@@ -205,7 +209,8 @@ static void weigh(three_t *t)
         // It may know something newer: it does not answer, has lost something, was given up after w, or has no word and does not show by itself since when it has been begun anew
         const bool dated = v[p].good && v[p].first && (v[p].first <= w->gen || (v[p].given && v[p].given == w->given[p]));
         newer += may[p] = v[p].silent || v[p].lost || (v[p].word && !live[p] && since[p] > w->gen) || (!v[p].word && !dated);
-        for (int i = 0; i < v[p].laters && !v[p].alien; i++) if (v[p].later[i].gen > w->gen && v[p].later[i].sole) alone[v[p].later[i].sole - 1] = true;    // ... and that alone may have been enough
+        // ... and that alone may have been enough. (With the same content it makes no difference whether it was)
+        for (int i = 0; i < v[p].laters && !v[p].alien; i++) if (v[p].later[i].gen > w->gen && v[p].later[i].sole && v[p].later[i].sum != sum) alone[v[p].later[i].sole - 1] = true;
     }
     const int O = w->sole - 1;
     if (clean >= 2 || sole_clean) t->known = THREE_SETTLED;
@@ -314,14 +319,47 @@ static const uint8_t NOTHING[THREE_PAGE];
 static bool reads(three_t *t, int p)
 {
     uint8_t b[THREE_PAGE], c[THREE_PAGE], text[16];
-    if (t->v[p].text) return true;
+    if (t->text[p]) return true;
     if (t->asked >> p & 1 || !twice(t, p, TEST, b)) return false;
     const int at = text_at(p, b, true);
     if (at < 0) return false;
     t->asked |= (uint8_t)(1u << p);
     text_of(p, text);
     for (int i = 0; i < 16; i++) b[at + i] &= text[i];
-    return t->v[p].text = put(t, p, TEST * THREE_PAGE + (uint32_t)at, text, sizeof text) && twice(t, p, TEST, c) && !memcmp(b, c, sizeof c);
+    return t->text[p] = put(t, p, TEST * THREE_PAGE + (uint32_t)at, text, sizeof text) && twice(t, p, TEST, c) && !memcmp(b, c, sizeof c);
+}
+
+// Zeros in the first half of the last page, and none in the second one, as far as that can be said of cells that are undecided: at most three of eight ones, and more than that. No place shows this that only
+// reads wrongly, be it blank, all zeros or nonsense. And the text, at the end, stays
+static bool half(const three_t *t, int p)
+{
+    uint8_t b[THREE_PAGE];
+    const int n = THREE_PAGE / 2;
+    for (int k = 0; k < 2; k++) if (!fetch(t, p, TEST, k, b) || ones(b, (uint32_t)n) > 3 * n || ones(b + n, (uint32_t)n) <= 3 * n) return false;
+    return true;
+}
+static bool gives_way(three_t *t, int p)
+{
+    if (half(t, p)) return true;
+    if (!(t->asked >> p & 16)) put(t, p, TEST * THREE_PAGE, NOTHING, THREE_PAGE / 2);
+    t->asked |= (uint8_t)(16u << p);
+    return half(t, p);
+}
+// Does a place answer that shows nothing good, and that nobody has given up? The text has to come back, for its copy may still be good, and only cannot be read. But an erase that was cut off may have left the
+// last page undecided as well, and then no text ever comes back. So after many starts in a row like that it is enough if this page takes zeros
+static bool answers(three_t *t, int p, bool start, int many)
+{
+    uint8_t *const n = &t->kept->seen_bad[p];
+    if (reads(t, p)) return true;
+    if (*n >= many) return gives_way(t, p);
+    *n = (uint8_t)(*n + start);
+    return false;
+}
+// Can it be erased while the entry in force is not settled? It takes no entry, nobody needs it, and it is no riddle
+static bool can_go(three_t *t, int p, bool start)
+{
+    const three_view_t *const v = &t->v[p];
+    return !v->silent && !t->dull[p] && (!v->free || !whole(t, p)) && !needed(t, p) && (v->good || v->spoilt || open_(t, p) || answers(t, p, start, STARTS_SOME));
 }
 
 // Every page of the place that is not blank is written over with zeros, the first one first. After that nothing in it counts any more, whatever an erase that fails or is cut off leaves behind:
@@ -340,7 +378,7 @@ static bool zeros(three_t *t, int p, bool proof)
             entry |= understand(b, 0, !i, &e).is == GOOD;
         }
         if (empty) continue;
-        put(t, p, (uint32_t)i * THREE_PAGE, NOTHING, sizeof NOTHING);
+        if (!put(t, p, (uint32_t)i * THREE_PAGE, NOTHING, sizeof NOTHING)) return false;
         // What an erase that was cut off has left can read differently each time, zeros or not, until the next one has come to its end. That must not keep the place from ever being erased again: it will do
         // if there was no entry in this page, there is none now, and five of eight cells that are blank in every entry have become zero. (Of pure nonsense it is four)
         for (int k = 0; k < 2; k++) {
@@ -353,7 +391,7 @@ static bool zeros(three_t *t, int p, bool proof)
 static bool clear(three_t *t, int p)              // the only way to erase, after zeros
 {
     uint8_t text[16];
-    t->asked &= (uint8_t)~(1u << p);              // whatever comes of it: nothing of what was there is there now
+    t->asked &= (uint8_t)~(17u << p);             // whatever comes of it: nothing of what was there is there now
     if (t->f.erase(p)) return false;
     text_of(p, text);
     put(t, p, TEST * THREE_PAGE + TEXT, text, sizeof text);
@@ -378,17 +416,16 @@ static bool faint(const three_t *t, int p, int i)               // only a few ce
     return true;
 }
 // The two steps. Into a page that is blank, looked at right before: what was read as blank a moment ago may have been a fault of reading, and there may be an entry
-static bool prepare(three_t *t, int p, int i, const uint8_t e[THREE_PAGE], bool *still)
+static bool prepare(const three_t *t, int p, int i, const uint8_t e[THREE_PAGE], bool *still)
 {
     uint8_t b[THREE_PAGE];
     *still = twice(t, p, i, b) && blank(b, sizeof b);
-    if (!*still) { if (faint(t, p, i)) t->v[p].faint |= (uint16_t)(1u << i); return false; }
-    // Pages right before it that are as good as blank, or that only a wrong reading has made look damaged, may look really blank one day. That would be a gap then, and a gap stands for something lost. So
-    // they get some zeros. (Only these: when the reading of a place fails, an entry in it may look blank as well)
-    for (int j = i - 1; j >= 0 && t->v[p].faint >> j & 1; j--) if (faint(t, p, j)) put(t, p, (uint32_t)j * THREE_PAGE, NOTHING, 16);
+    if (!*still) return false;
+    // Pages right before it that have shown nothing good, and are blank now or as good as that: one day they would be a gap, and a gap stands for something lost. So they get some zeros. (Only these: when
+    // the reading of a place begins to fail, an entry in it may look blank as well)
+    for (int j = i - 1; j >= 0 && t->v[p].passed >> j & 1; j--) if (faint(t, p, j)) put(t, p, (uint32_t)j * THREE_PAGE, NOTHING, 16);
     const bool ok = put(t, p, (uint32_t)i * THREE_PAGE, e, ENTRY), back = twice(t, p, i, b);
     *still = back && blank(b, sizeof b);
-    if (!*still) t->v[p].faint |= (uint16_t)(1u << i);             // (perhaps. Whatever is there now, it was blank before)
     return ok && back && !memcmp(b, e, sizeof b);
 }
 static bool seal(const three_t *t, int p, int i)
@@ -466,13 +503,19 @@ static void copy_to(three_t *t, int p)            // the entry in force once mor
     three_read(t);
 }
 
+static bool barred(const three_t *t)              // something later with another content has been prepared somewhere
+{
+    const uint32_t sum = sum_of(&t->now);
+    FOR_ALL(p) for (int i = 0; i < t->v[p].laters && !t->v[p].alien; i++) if (t->v[p].later[i].gen > t->now.gen && t->v[p].later[i].sum != sum) return true;
+    return false;
+}
 // May the same content be sealed on U alone? Only if nobody can ever tell anything else, whatever happens to U. unneeded: the answer is the same without U, and U has just been erased
 static bool may_alone(const three_t *t, int U, bool unneeded)
 {
     const int O = t->now.sole - 1;
-    const uint32_t sum = sum_of(&t->now);
-    FOR_ALL(p) for (int i = 0; i < t->v[p].laters && !t->v[p].alien; i++) if (t->v[p].later[i].gen > t->now.gen && t->v[p].later[i].sum != sum) return false;
-    if (O == U || t->known == THREE_SETTLED) return true;
+    if (O == U) return true;                      // it does so already: whatever came later would have been sealed there first
+    if (barred(t)) return false;
+    if (t->known == THREE_SETTLED) return true;
     // The only one that counts is full. Whatever came later would have been sealed there first, and it was not
     if (O >= 0) return shows(t, O) && !t->v[O].lost && !t->v[O].free;
     if (unneeded) return true;
@@ -517,8 +560,7 @@ static void begin_anew(three_t *t, int V, bool as_it_is)
 static void told(three_t *t, int V) { t->told[V] = true; if (t->now.tries[V] >= THREE_TRIES) longer(t, V); }         // the entry in force says that V is given up
 // The entry in force once more on U alone: nobody else has a page, and it must not be told by U alone, see may_alone. So it does not say that it is enough, and settles nothing. But with U as the latest
 // one of the others is not needed any more, and can be erased. Only if that is so, or it would use up pages for nothing. fresh: U is blank
-// And only if the entry in force is shown by a place that has not failed just now: one that seems to have blank pages, and takes nothing there, may show an older state of itself. (A page more does not
-// heal a place with a gap)
+// And only if the entry in force is shown by a place that has not failed just now: one that seems to have blank pages, and takes nothing there, may show an older state of itself
 static void lone(three_t *t, int U, bool fresh)
 {
     const three_view_t was = t->v[U];
@@ -529,9 +571,9 @@ static void lone(three_t *t, int U, bool fresh)
     e.gen = next_gen(t);
     if (fresh) e.given[U] = e.gen;
     FOR_ALL(p) sure |= shows(t, p) && !t->dull[p];
-    t->v[U] = (three_view_t){ .word = true, .good = true, .clean = !was.gap, .gap = was.gap, .lost = was.gap, .free = 1, .first = e.gen, .from = origin(&e), .w = e };
+    t->v[U] = (three_view_t){ .word = true, .good = true, .clean = true, .gap = was.gap, .free = 1, .first = e.gen, .from = origin(&e), .w = e };
     weigh(t);
-    for (int p = 0; p < 3 && t->known; p++) helps |= p != U && !t->v[p].silent && !t->dull[p] && (!t->v[p].free || !whole(t, p)) && !needed(t, p);
+    for (int p = 0; p < 3 && t->known; p++) helps |= p != U && can_go(t, p, false);
     t->v[U] = was;
     weigh(t);
     if (!helps || !sure) return;
@@ -608,17 +650,10 @@ static bool cut_off(three_t *t)
     }
     return false;
 }
-static void settle(three_t *t)
+static void settle(three_t *t, bool start)
 {
     const uint32_t before = next_gen(t);
     if (cut_off(t) && t->known != THREE_OPEN) return;
-    // It announces that a place is given up, and its seal has stayed between 0 and 1: the same once more. Settled first and announced again it would cost two pages, and here there are only few left
-    for (int p = 0; p < 3 && t->known == THREE_OPEN; p++) if (t->now.sole != p + 1 && t->now.tries[p] && t->now.given[p] == t->now.gen) {
-        three_entry_t e = next_of(t);
-        e.sole = t->now.sole;
-        commit(t, e, 1, -1, p, false);
-        if (t->known != THREE_OPEN) return;
-    }
     // Only two show it, and one of them (a) is at its last pages: then the entry that settles it announces the renewal of that one as well
     int a = -1, b = -1, n = 0, V = -1;
     FOR_ALL(p) if (!t->dull[p] && whole(t, p) && t->v[p].free && shows(t, p)) { n++; if (a < 0 || t->v[p].free < t->v[a].free) { b = a; a = p; } else b = p; }
@@ -630,6 +665,13 @@ static void settle(three_t *t)
         if (t->known == THREE_SETTLED && t->now.sole == b + 1 && t->now.given[a] == t->now.gen) { told(t, a); begin_anew(t, a, false); return; }
         if (t->known != THREE_OPEN) return;
     }
+    // It announces that a place is given up, and its seal has stayed between 0 and 1: the same once more. Settled first and announced again it would cost two pages, and here there are only few left
+    for (int p = 0; p < 3 && t->known == THREE_OPEN; p++) if (t->now.sole != p + 1 && t->now.tries[p] && t->now.given[p] == t->now.gen) {
+        three_entry_t e = next_of(t);
+        e.sole = t->now.sole;
+        commit(t, e, 1, -1, p, false);
+        if (t->known != THREE_OPEN) return;
+    }
     commit(t, next_of(t), 1, -1, -1, false);
     if (t->known == THREE_OPEN && t->now.sole && !t->dull[t->now.sole - 1] && t->v[t->now.sole - 1].free) alone_on(t, t->now.sole - 1, -1, -1, false);
     for (int U = 0; U < 3 && t->known == THREE_OPEN; U++) if (!t->v[U].silent && !t->dull[U] && t->v[U].free && (whole(t, U) || t->v[U].free == THREE_PAGES)) {     // no second one takes it
@@ -638,18 +680,18 @@ static void settle(three_t *t)
         if (G >= 0) alone_on(t, U, t->v[U].free == THREE_PAGES ? U : -1, G, false);
     }
     if (t->known != THREE_OPEN || next_gen(t) != before) return;
-    // No room, or no second place: one that is not needed is erased. But one that shows nothing good, and that nobody has given up, has to prove first that it does not only read badly
-    FOR_ALL(p) if (!t->v[p].silent && !t->dull[p] && (!t->v[p].free || !whole(t, p)) && !needed(t, p) && (t->v[p].good || t->v[p].spoilt || open_(t, p) || reads(t, p))) V = p;
+    // No room, or no second place: one that is not needed is erased
+    FOR_ALL(p) if (can_go(t, p, start)) V = p;
     const bool unneeded = V >= 0;
     const int O = t->now.sole - 1;
     if (!unneeded) {
         for (int U = 0; U < 3 && next_gen(t) == before; U++) if (!t->v[U].silent && !t->dull[U] && t->v[U].free && whole(t, U)) lone(t, U, false);
         if (t->known != THREE_OPEN || next_gen(t) != before) return;
-        // Nobody has a page, and each of them seems to be needed: only one shows it, and that one has lost something. So the one that shows the oldest entry makes room. (If the power fails right then
-        // nobody knows the settings any more)
+        // Nobody has a page, and each of them seems to be needed, though all three show something good: only one shows it, and that one has lost something. So the one that shows the oldest entry makes room.
+        // (If the power fails right then nobody knows the settings any more)
         int shown = 0;
         FOR_ALL(p) {
-            if (t->v[p].silent || t->dull[p] || (t->v[p].free && whole(t, p))) return;
+            if (t->v[p].silent || t->dull[p] || !t->v[p].good || (t->v[p].free && whole(t, p))) return;
             if (shows(t, p)) shown++; else if (t->v[p].word && (V < 0 || t->v[p].w.gen < t->v[V].w.gen)) V = p;
         }
         if (!shown || V < 0) return;
@@ -689,7 +731,7 @@ static void find_second(three_t *t, int O)
 }
 static void put_once(three_t *t, bool start)
 {
-    if (t->known == THREE_OPEN) { settle(t); return; }
+    if (t->known == THREE_OPEN) { settle(t, start); return; }
     if (t->known != THREE_SETTLED) return;
     // "Only I count" proves itself. Where that is the last word of a place, and something later is in force elsewhere, it is written over before anything else is saved
     FOR_ALL(p) if (t->v[p].word && t->v[p].w.sole == p + 1 && (t->v[p].alien || t->v[p].w.gen < t->now.gen) && !t->dull[p]) { if (!zeros(t, p, false)) t->dull[p] = true; three_read(t); return; }
@@ -714,16 +756,18 @@ static void put_once(three_t *t, bool start)
     }
     // One is not as it should be. First what takes nothing away; then the two others must not run out of pages; then it is renewed
     const three_view_t *const v = &t->v[odd];
-    const int room = free[fullest];
+    const int room = free[fullest], other = 3 - odd - fullest;
     const bool works = !v->silent && !t->dull[odd];
     if (works && v->ends && !v->alien && same(&v->end, &t->now)) { const three_entry_t now = t->now; once_more(t, odd, v->at, &now); if (is_clean(t, odd) || t->known != THREE_SETTLED) return; }
     if (works && !open_(t, odd) && v->good && v->free >= 2) { copy_to(t, odd); if (is_clean(t, odd) || t->known != THREE_SETTLED) return; }
-    if (room <= LOW_TWO && (t->v[3 - odd - fullest].free || v->silent || t->dull[odd])) { renew(t, fullest, true); return; }
+    // One of the two others has no page left, and none may speak alone, because of something later that was prepared and never sealed. So the third one goes, without a word: both others have what is in force
+    if (works && (!t->v[fullest].free || !t->v[other].free) && barred(t)) { unsaid(t, odd, t->v[fullest].free || t->v[other].free ? -1 : other, true); return; }
+    if (room <= LOW_TWO && (t->v[other].free || v->silent || t->dull[odd])) { renew(t, fullest, true); return; }
     if (v->silent || t->dull[odd] || (!start && !t->no_other_way && room > LOW_TWO) || spent(t, odd)) return;
     // Hands off one that nobody has given up and that shows nothing good: perhaps it only reads badly. It has to look like that for some time, and then to prove that it can be read
     if (!open_(t, odd) && !v->good) {
         if (!v->spoilt && kept->seen_bad[odd] < STARTS_BAD) { kept->seen_bad[odd] += !t->no_other_way; return; }
-        if (!reads(t, odd)) return;
+        if (!answers(t, odd, start, STARTS_LONG)) return;
     }
     renew(t, odd, false);
 }
@@ -794,9 +838,9 @@ bool three_prove(three_t *t)
         to_page(e, &first);
         memset(e + SEAL, 0, 4);
     } else {
-        // The one that is not in order, else the fullest one. The two others have to have what is in force: from one of them come the bytes, as the version before knows them
+        // The one that is not in order, else the fullest one, and never one that counts alone. The two others have to have what is in force: from one of them come the bytes, as the version before knows them
         int from = -1;
-        FOR_ALL(p) { n += is_clean(t, p); if (V < 0 || (is_clean(t, V) && (!is_clean(t, p) || t->v[p].free < t->v[V].free))) V = p; }
+        FOR_ALL(p) { n += is_clean(t, p); if (p + 1 != t->now.sole && (V < 0 || (is_clean(t, V) && (!is_clean(t, p) || t->v[p].free < t->v[V].free)))) V = p; }
         FOR_ALL(p) if (p != V && is_clean(t, p)) from = p;
         if (n < 2 || t->v[V].silent || (!t->v[V].good && !reads(t, V)) || !twice(t, from, t->v[from].at, e)) return false;
         // And they have to be that. If this place begins just now to read wrongly, always in the same way, a wrong copy would be written over a good one, and then two are gone

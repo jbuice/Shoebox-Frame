@@ -160,7 +160,7 @@ const TESTS = {
     await t.tab('photos'); await t.close(); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); check(a.app.photos.length === 1, 'then it is sent, and is there once: ' + await t.message(/sent/));
   },
   async 'S8 what is marked as sent is on the frame, whatever was done with it'(on) {
-    const a = new SimFrame(A, ourImage(A, { both: true })), t = await on([a], { brings: '1.4.1' }), marked = async () => (await t.cards()).filter(c => c.ok).map(c => c.name).join() || 'none', until = async want => { await t.quiet(300); for (let k = 0; k < 50 && await marked() !== want; k++) await t.page.waitForTimeout(100); return await marked() === want; };
+    const a = new SimFrame(A, ourImage(A, { both: true })), t = await on([a], { brings: '1.5.1' }), marked = async () => (await t.cards()).filter(c => c.ok).map(c => c.name).join() || 'none', until = async want => { await t.quiet(300); for (let k = 0; k < 50 && await marked() !== want; k++) await t.page.waitForTimeout(100); return await marked() === want; };
     await t.connect(); await t.add('tree', 'house'); await t.page.click('#send'); await t.message(/2 photos sent/, 20000); check(await until('tree,house'), 'marked as sent: ' + await marked());
     await t.tab('software'); a.after = app => { app.photos.pop(); a.after = null; }; await t.page.click('#sw-update'); const n = await t.message(/2 before/, 60000); check(/lists 1 photo, but it was 2 before/.test(n) && await until('tree'), `after an update: ${n} Marked as sent: ${await marked()}`);
     await t.ctl.unplug(0); a.app.photos = []; a.app.id = 0; a.app.addPhoto(1); a.app.addPhoto(2); await t.ctl.plug(0); await t.connected(); check(await until('none'), 'another computer has replaced them, and the numbers are the same again. Marked as sent: ' + await marked());
@@ -176,7 +176,7 @@ const TESTS = {
     a.app.then = () => {}; if (!(await t.cards())[0].ok) { await t.ctl.plug(0); await t.connected(); await t.close(); await t.page.click('#send'); await t.quiet(); } check(a.app.photos.length === 1, `the answer is not forgotten, it is not stored again (${a.app.photos.length}): ` + await t.notice());
   },
   async 'S8 the photo memory does not work when the frame is asked'(on) {
-    for (const fw of ['1.2.0', '1.3.0', '1.4.0']) {
+    for (const fw of ['1.2.0', '1.3.0', '1.4.0', '1.5.0']) {
       const a = frameOf(A, { fw }), t = await on([a]); await t.connect(); const mute = a.app.answer.bind(a.app); if (fw === '1.2.0') a.app.answer = q => (q.type === END && a.app.info.store === 'error' ? [7] : mute(q));      // "no upload running", because it knows of nothing
       // It fails with the first question after the click, not before: a page that knows of it does not offer "Send"
       const n = await unheard(t, a, 'version ' + fw, () => { a.app.lose = q => { if (q.type !== INFO) a.app.info.store = 'error'; return false; }; }); a.app.lose = () => false; check(n === 1 && !(await t.cards()).some(c => c.ok), 'nothing is concluded from that: ' + await t.notice());
@@ -202,7 +202,7 @@ const TESTS = {
   },
   async 'every version of our software: send, look, delete'(on) {
     for (const fw of ['1.0.0', '1.1.0']) { const a = frameOf(A, { fw }), t = await on([a]); await t.page.click('#connect'); await t.choose(); const n = await t.message(/very old/, 20000); check(/very old version of Shoebox/.test(n) && /open install\.html/.test(n) && !a.app.changes && await t.text('#status-text') === 'Not connected', `${fw}: ${n}`); await t.browser.close(); }
-    for (const fw of ['1.2.0', '1.3.0', '1.4.0']) {
+    for (const fw of ['1.2.0', '1.3.0', '1.4.0', '1.5.0']) {
       const a = frameOf(A, { fw }), t = await on([a]); await t.connect(); await t.add('one', 'two', 'three'); await t.page.click('#send'); let s = await t.message(/3 photos/, 20000); check(/3 photos sent and checked/.test(s) && !await t.isBad() && a.app.photos.length === 3, `${fw}: ${s}`);
       await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 3); await t.page.click('#gallery .item:last-child .danger'); await t.page.waitForSelector('#ask[open]'); await t.yes(); await t.wait(() => document.querySelectorAll('#gallery .item').length === 2); await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); s = await t.text('#ask p'); await t.yes(); s += ' -> ' + await t.message(/out of the list|erased/); check(!a.app.photos.length && !/All photos are deleted/.test(s) && !await t.isBad(), s); await t.browser.close();
     }

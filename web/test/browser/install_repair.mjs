@@ -11,7 +11,7 @@ const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, w
 /** What somebody clicks who has no copy and wants it all the same. Everything else is the recommended button. */
 const NOTHING = { welcome: 'Repair it' }, AGREES = { ...NOTHING, without: /put Shoebox on the frame once more/i };
 /** Next to the original, with a version that does not work. photos: what is left of its own */
-const broken = (more = {}) => withShoebox(copy, { image: copy, fw: '1.4.0 dead', photos: 0, ...more }), beside = f => f.flash.b.subarray(SLOTS[0], SLOTS[0] + SLOT_SIZE).equals(copy.subarray(SLOTS[0], SLOTS[0] + SLOT_SIZE));
+const broken = (more = {}) => withShoebox(copy, { image: copy, fw: '1.5.0 dead', photos: 0, ...more }), beside = f => f.flash.b.subarray(SLOTS[0], SLOTS[0] + SLOT_SIZE).equals(copy.subarray(SLOTS[0], SLOTS[0] + SLOT_SIZE));
 /** The file with what was on the frame before the repair */
 const saved = w => w.files().filter(f => basename(f).startsWith('picpak-before-repair-020000000001-'));
 
@@ -20,7 +20,7 @@ T['the whole way: what is lost is said first, the frame is started and asked onc
   has(s, /first you have to know what you lose:.*photos that are on the frame, and the settings of Shoebox.*cannot bring them back.*Perhaps the way back to the original software, for good.*still on the frame.*does not write there.*complete, but not whether it still works.*only your copy could bring it back/, 'what is lost');
   has(s, /goes back to its original software by itself.*look for your copy once more.*picpak-original-020000000001.*search box of Windows.*first starts the frame once more, to see whether it really does nothing.*save that in a file.*Only after that Shoebox is written/, 'what helps, and what happens then'); check(s.buttons.find(b => b.first).text === 'Leave the frame as it is, and look for my copy', 'and to agree is not what is recommended'); check(!f.touched, 'nothing was written so far');
   const from = w.path.length, t = await w.follow(['save', 'ready'], { other: AGREES }); check(!f.touched && w.path.slice(from).filter(p => p === 'starts').length === 1, 'started once more, and looked at once more: ' + w.path.slice(from).join(', ')); has(t, /Before this page writes anything, everything that is on the frame now goes into a file: the photos.*original software as it is.*cannot bring it back by itself/, 'what the file is good for');
-  const r = await w.follow('ready', { other: AGREES }); has(r, /Your frame is ready.*1\.4\.0 is running.*Go on looking for your copy.*picpak-original-020000000001.*And keep “picpak-before-repair-020000000001-[0-9a-f]{16}\.bin”: in it is what was on the frame before/, 'it works');
+  const r = await w.follow('ready', { other: AGREES }); has(r, /Your frame is ready.*1\.5\.0 is running.*Go on looking for your copy.*picpak-original-020000000001.*And keep “picpak-before-repair-020000000001-[0-9a-f]{16}\.bin”: in it is what was on the frame before/, 'it works');
   check(saved(w).length === 1 && readFileSync(saved(w)[0]).subarray(0x50000).equals(was.subarray(0x50000)), 'all of the memory as it was is in that file'); check(beside(f) && w.runs().startsWith('shoebox') && !w.path.includes('installed'), 'and the original is as it was: ' + w.path.join(', '));
 };
 T['nobody agrees, or the copy turns up, or another file is shown instead of it: nothing is written'] = async open => {
@@ -33,7 +33,7 @@ T['nobody agrees, or the copy turns up, or another file is shown instead of it: 
 const unheard = (w, f, long) => { w.misses = true; const { boot } = f; f.boot = function () { boot.call(this); if (this.app) this.app.lose = () => long(); }; f.boot(); };
 T['a Shoebox that works, and nobody has heard or seen it so far: once more started it answers, and nothing is written over'] = async open => {
   const f = withShoebox(copy, { photos: 1 }), w = await open([f], { copy, fast: 6 }); let agreed = false; unheard(w, f, () => !agreed); const s = await w.follow(['trouble', 'ready'], { other: { ...AGREES, without: async () => { agreed = true; await w.click(AGREES.without); } } }); check(!f.touched && w.order(['starts', 'without', 'trouble']), 'it is not written over: ' + w.path.join(', '));
-  has(s, /The frame does something after all.*does not write over it.*Nothing was changed on your frame/, 'said'); check(!f.touched, 'nothing was written'); const t = await w.follow('newest', { other: OWNERS }); has(t, /version 1\.4\.0/, 'and then the page sees what it is'); check(f.app.photos.length === 1 && !f.touched, 'its photo is there');
+  has(s, /The frame does something after all.*does not write over it.*Nothing was changed on your frame/, 'said'); check(!f.touched, 'nothing was written'); const t = await w.follow('newest', { other: OWNERS }); has(t, /version 1\.5\.0/, 'and then the page sees what it is'); check(f.app.photos.length === 1 && !f.touched, 'its photo is there');
 };
 const OWNERS = { welcome: 'Update it' };
 T['the same, and it is not heard after that either, but the person sees its light now: nothing is written over'] = async open => {
@@ -81,7 +81,7 @@ T['what is on the frame cannot be saved, or not be read: nothing is written befo
   await v.follow('bye'); check(!g.touched, 'to stop is recommended'); await v.reopens(); await v.follow('ready', { other: { ...AGREES, unread: 'Put Shoebox on the frame all the same' }, ms: 150000 }); check(v.runs().startsWith('shoebox') && beside(g) && !saved(v).length, 'or it is done without that file');
 };
 T['the new Shoebox does not start either: the original runs, and nobody is promised that it goes on without the copy'] = async open => {
-  const f = broken(), w = await open([f], { copy, fast: 6, fw: { fw: '1.4.0 dead' } }); await w.follow('gave-up', { other: AGREES }); check(w.runs() === 'original' && beside(f), 'the original runs'); const t = await w.follow('bye'); has(t, /What starts there is its original software\. If that works, you can use the frame like that\..*needs your copy/, 'said'); check(!/where it stopped/.test(t.text), w.path.slice(-5).join(', '));
+  const f = broken(), w = await open([f], { copy, fast: 6, fw: { fw: '1.5.0 dead' } }); await w.follow('gave-up', { other: AGREES }); check(w.runs() === 'original' && beside(f), 'the original runs'); const t = await w.follow('bye'); has(t, /What starts there is its original software\. If that works, you can use the frame like that\..*needs your copy/, 'said'); check(!/where it stopped/.test(t.text), w.path.slice(-5).join(', '));
 };
 T['Shoebox says itself that it has crashed again and again, and the copy is lost: that agrees with what the person says'] = async open => {
   const f = withShoebox(copy, { image: copy, photos: 2 }), sick = f.app.info.build, was = Buffer.from(f.flash.b), w = await open([f], { copy, fast: 4 }); f.says = { safe_mode: true }; f.after = a => { if (a.info.build !== sick) a.info.safe_mode = false; };

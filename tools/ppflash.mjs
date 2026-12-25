@@ -107,7 +107,7 @@ try {
       if (!c?.hit()) throw e;
       await sleep(cmd === 'update' ? 2500 : 1500); c.end(); await f.leave(); await port.close().catch(() => {}); await seize(); port.bridge.stop(); process.exit(0);
     }
-    if (wait) { await sleep(1000 * wait); if (await f.readMac() !== f.mac) throw new Error('The frame is not there any more.'); say(`still in its loader after ${wait} s of waiting, ${secs()}`); }
+    if (wait) { await sleep(1000 * wait); if (await f._ask(() => f.readMac()) !== f.mac) throw new Error('The frame is not there any more.'); say(`still in its loader after ${wait} s of waiting, ${secs()}`); }
     if (stay) await f.leave(); else await f.finish();
   }
 } catch (e) { say('FAILED:', e.message.replace(/[^.!?]$/, '$&.') + (f.mac && HERE[e.code] ? ` (Here: ${HERE[e.code]})` : ''), f.changed ? 'Something was written before that: do the same once more, or go back to the original software with your copy.' : 'Nothing was changed.'); failed = 1; if (process.env.VERBOSE) console.error(e);

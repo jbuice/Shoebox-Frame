@@ -35,6 +35,7 @@ export async function openPage(init, { file = 'picpak.html', edit, inside, ...op
 export async function realSerial(page) {
   const traffic = { out: [], in: [] };
   const { call, stop } = bridge(m => { if (m.event === 'data') traffic.in.push(Buffer.from(m.data, 'base64')); page.evaluate(m => window.__serial(m), m).catch(() => {}); });
+  call('present').catch(e => { if (/exit code 2$/.test(e.message)) process.exit(2); });      // tests/simulated_bridge.py without the sources of ESP-IDF: NOT RUN, and it has said why
   await page.exposeFunction('__bridge', (op, more) => { if (op === 'write') traffic.out.push(Buffer.from(more.data, 'base64')); return call(op, more); });
   await page.addInitScript(() => {
     const enc = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }, dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));

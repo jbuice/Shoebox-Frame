@@ -48,7 +48,7 @@ export class Clock {
 }
 
 /** A port at which every step takes a moment (lag: ms there, and back). hits: { at, when, what, ms }: with step number `at`, before the chip has heard of it, when it has done it but its answer is still on the way, or after that (when: 'before', 'heard', 'after'), the cable comes out ('cable'), the page is closed
- *  ('page') or the computer sleeps for so many ms ('sleep'). opens(n): so many ms it takes to open the port for the nth time; refuses(n): then that fails, somebody else has it. deaf(s): true = the lines do nothing this time. mute(f, b): true = nothing comes back for this. log: the steps so far. over: resolves when the page is closed.
+ *  ('page') or the computer sleeps for so many ms ('sleep'). opens(n): so many ms it takes to open the port for the nth time; refuses(n): then that fails, somebody else has it. deaf(s): true = the lines do nothing this time. mute(f, b): true = nothing comes back for this. late(f, b): so many ms until it does (0: as always), and with this the computer goes on as soon as its bytes are out, as a real one does. log: the steps so far. over: resolves when the page is closed.
  *  drops: when the whole chip is reset its USB is gone for a moment, as on a real one: the open port is lost, and it can be opened again after that. */
 export class Wire extends SimPort {
   constructor(clock, frame, { lag = 1, opens = () => 0, refuses = () => false, hits = [], drops = true } = {}) {
@@ -58,9 +58,11 @@ export class Wire extends SimPort {
   async _hit(when, n) {
     for (const h of this.hits.filter(h => h.at === n && h.when === when && !h.done)) {
       Object.assign(h, { done: true, t: this.clock.t, step: this.log[n] }); this.struck?.(h);
-      if (h.what === 'sleep') { await this.clock.nap(h.ms); h.until = this.clock.t; } else if (h.what === 'cable') { this.out = true; this.unplug(); } else { this.closed = true; this.clock.forget(); await super.close(); this.end(); await new Promise(() => {}); }
+      if (h.what === 'sleep') { this.alone(); await this.clock.nap(h.ms); h.until = this.clock.t; } else if (h.what === 'cable') { this.out = true; this.unplug(); } else { this.closed = true; this.clock.forget(); await super.close(); this.end(); await new Promise(() => {}); }
     }
   }
+  /** A computer that sleeps has gone, for the frame: from 1.4 on one that is held lets go by itself after 3 s of that (HOST_LOST_MS in fw/main/power_core.h, and the main loop), and what was put off begins. */
+  alone() { const { app } = this.frame ?? {}, { clock } = this; clock.at(3000, () => { if (app?.held > clock.t && clock.asleep) app.held = clock.t; }); }
   /** One step: something that the computer does with the port, and what the chip makes of it. */
   async _do(what, ms, effect) {
     if (this.closed) await new Promise(() => {}); const n = this.log.push(what) - 1; await this._hit('before', n); if (ms) await new Promise(r => this.clock.at(ms, r)); const out = await effect(n); await this._hit('after', n); return out;
@@ -68,7 +70,7 @@ export class Wire extends SimPort {
   open() { const nth = this.tries++; return this._do('open', this.opens(nth), async () => {
     if (this.refuses(nth)) throw new DOMException('Failed to open serial port.', 'NetworkError'); await super.open(); const { ctl } = this, mine = this.writable = new WritableStream({ write: b => this._do(this.frame?.loader ? 'loader' : 'program', this.lag, async n => {
       const f = this.frame; if (!f || this.writable !== mine) throw new DOMException('The device has been lost.', 'NetworkError'); const out = f.handle(b); await this._hit('heard', n); if (!out.length || this.mute?.(f, b)) return;
-      await new Promise(r => this.clock.at(this.lag, r)); if (this.writable === mine) this.says(Uint8Array.from(out), ctl);
+      const give = () => { if (this.writable === mine) this.says(Uint8Array.from(out), ctl); }, late = this.late?.(f, b); if (late !== undefined) { this.clock.at(late || this.lag, give); return; } await new Promise(r => this.clock.at(this.lag, r)); give();
     }) });
   }); }
   close() { return this._do('close', 0, () => { if (this.readable?.locked || this.writable?.locked) throw new TypeError('Cannot close a locked port'); return super.close(); }); }

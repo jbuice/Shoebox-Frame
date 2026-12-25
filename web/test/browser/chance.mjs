@@ -10,7 +10,7 @@ const INFO = 1, BEGIN = 0x10, DATA = 0x11, END = 0x12, ABORT = 0x13, LIST = 0x20
 
 const life = seed => async on => {
   let x = Math.imul(seed + 1, 2654435761) >>> 0; const rnd = n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }, one = l => l[rnd(l.length)], wrong = [], story = [], did = { ended: 0, pulled: 0, unheard: 0, unread: 0 }, once = seed >> 2 & 1; let n = 0; const name = () => (once ? 'photo ' + ++n : one(NAMES));
-  const frames = [frameOf(A, { fw: ['1.4.0', '1.3.0', '1.2.0'][seed % 3] }), frameOf(B, { name: 'Ben' })], apps = frames.map(f => f.app), titles = a => a.photos.map(p => new TextDecoder().decode(Uint8Array.from(p.title)));
+  const frames = [frameOf(A, { fw: ['1.5.0', '1.4.0', '1.3.0', '1.2.0'][seed % 4] }), frameOf(B, { name: 'Ben' })], apps = frames.map(f => f.app), titles = a => a.photos.map(p => new TextDecoder().decode(Uint8Array.from(p.title)));
   const t = await on(frames, { granted: [0, 1], present: [0] }), { page, ctl } = t; page.on('dialog', d => d.accept().catch(() => {}));
   // here: which frame is plugged in, or -1. One thing at a time happens to the cable and the page; opening the page again finds the first frame plugged in.
   let here = 0, turn = Promise.resolve(), trap = null; const next = f => { const run = turn.then(f); turn = run.catch(() => {}); return run; };

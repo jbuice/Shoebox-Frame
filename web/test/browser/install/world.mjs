@@ -69,7 +69,7 @@ export function withShoebox(copy, { mac = A, photos = 3, image, both, ...more } 
 /** The page as it is built, with a small made-up Shoebox in it. fw: its version; with "dead" in its name it does not work. The start program of the simulated frames takes the place of the one that the page
  *  knows; strange: it does not, so the page has never met it. */
 const built = mkdtempSync(join(os.tmpdir(), 'picpak-page-')), REAL = 'f2d1da4ca3351d4ffb64afa8b04a263da30f67a81f0f5826bccbef03699a4c48'; process.on('exit', () => rmSync(built, { recursive: true, force: true }));
-export function pageWith({ fw = '1.4.0', size = 40000, strange = false } = {}) {
+export function pageWith({ fw = '1.5.0', size = 40000, strange = false } = {}) {
   const file = join(built, `install_${fw.replace(/\W/g, '_')}${strange ? '_strange' : ''}.html`); if (existsSync(file)) return file;
   if (!existsSync(join(built, 'install.html'))) execFileSync(process.execPath, [at('../../build.mjs'), built, 'install']);
   const app = program('picpak_family', fw, size, 9), manifest = { version: fw.replace(/ .*/, ''), app: { file: 'picpak_family.bin', sha256: sha(app), size: app.length, build: app.subarray(176, 208).toString('hex').slice(0, 9) } };
@@ -89,7 +89,7 @@ export class World extends Person {
   async furnish(page) {
     this.page = page; if (this.deaf) return page.addInitScript(() => { Object.defineProperty(navigator, 'serial', { value: undefined }); }); const { frames } = this; this.ctl = await plugIn(page, frames, { granted: this.granted, present: frames.flatMap((f, i) => (f.there ? [i] : [])) }); this.seen = frames.map(f => f.there);
     frames.forEach((f, i) => { f.show = () => { if (f.there === this.seen[i]) return; this.seen[i] = f.there; this.ctl[f.there ? 'plug' : 'unplug'](i).catch(() => {}); }; });
-    if (this.fast) await page.addInitScript(k => { const later = setTimeout, now = Date.now.bind(Date), t0 = now(); window.setTimeout = (f, n, ...a) => later(f, n > 200 ? Math.max(200, n / k) : n, ...a); Date.now = () => t0 + (now() - t0) * k; }, this.fast);
+    if (this.fast) await page.addInitScript(k => { const later = setTimeout; window.setTimeout = (f, n, ...a) => later(f, n > 200 ? Math.max(200, n / k) : n, ...a); for (const c of [Date, performance]) { const now = c.now.bind(c), t0 = now(); c.now = () => t0 + (now() - t0) * k; } }, this.fast);
     await this.sits(page);
   }
   /** The window is closed, or the browser: whatever ran in it is gone at once. Then the page is opened anew, in the same browser. */
@@ -162,6 +162,8 @@ export class World extends Person {
     if (/it is what starts (on the frame|there)/.test(s.text) && p?.project !== 'PicPak') no('it is not');
     if (/original software is only in your copy/.test(s.text) && SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is on the frame, too'); if (/original software itself is still on your frame/.test(s.text) && !SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is not');
     if (/goes on (with its original software|working as it is|as before)|frame goes on with the Shoebox/.test(s.text) && !p?.works) no('nothing starts'); if (/[Uu]nplug the frame and close this page/.test(s.text) && waits && f.cable) no('it still waits in its loader');
+    // It waits for good, as far as it knows: only this page, or the next one, leads it out of there. Its button does nothing, and whoever unplugs it and goes away leaves it so until its battery is empty
+    if (f.loader && !f.dog.seconds && /[Uu]nplug the frame and close this page|ten seconds\? Then press the round button/.test(s.text)) no('nothing but this page lets it start');
   }
   /** It was told to start, and does. One whose button was held when it was plugged in needs a moment for that: only its watchdog leads out of its loader. */
   async started(f = this.frame) { for (let i = 0; i < 60 && f.loader; i++) await sleep(50); return !f.loader; }

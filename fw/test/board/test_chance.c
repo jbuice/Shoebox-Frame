@@ -15,9 +15,8 @@
 //   "-" = nothing
 //   -early: moreover one start in two to six comes to grief before a tenth of a second of the program is over, all these two weeks: a crash, a reset, a brown-out, or the loader hangs
 //
-// Some lives are known to fail as long as the settings are stored like in version 1.4.0, in three places of which two have to agree, and no photo is lost in them: 666, 3105, 3139, and with -early 311 and 666.
-//   One of the three places is in trouble for hours. Before that is over and the frame can put it right, a second place is damaged as well. Now nobody knows the settings, and the frame says so
-//   (docs/DESIGN.md, section 10: two of three are damaged at the same time). at_risk allows that only while something is being saved.
+// While something is wrong with the storage of the settings the frame may say that nobody knows them. In the quiet time it has to know them again, by itself. (Until 1.4.0 somebody had to choose them once more if two of the
+//   three places had been in trouble one after the other: that is how 666, 3105 and 3139 ended, and 311 and 666 with -early. No photo was lost in them.)
 #include "story.h"
 #include <stdarg.h>
 
@@ -33,7 +32,6 @@ typedef struct { int v[6]; } set_t;                              // interval, sh
 static const char *const KEY[] = { "interval", "shuffle", "battery_mark", "daily_at" };
 typedef struct {
     uint32_t rnd, seed; char kinds[40]; bool told, quiet;
-    uint64_t saving; bool risked;                                // the settings are being saved since then, 0 = not. risked: see at_risk
     struct { uint32_t id; uint64_t sent, sure, doubt, last, gone; } p[MOST]; int sent;     // perhaps there from `sent` on, certainly from `sure` to `doubt`, certainly not from `gone` on. last: when it was last to be deleted
     struct { uint64_t from, to; uint8_t what, photo; } wish[1000]; int wishes;
     struct { uint64_t from, to; uint8_t n, in[MOST]; bool maybe, turn; } order[60]; int orders;       // turn: the first one was on the screen
@@ -81,20 +79,6 @@ static void flash_lies(char kind, uint64_t from, uint64_t to)     // i: the list
     if (W->lies == 8) return;
     world_lie(from, to, at, n, what); W->lie[W->lies - 1].after = after; W->lie[W->lies - 1].times = times; dark(from, to, kind == 'i' ? NO_LIST : kind == 's' ? NO_SETTINGS : NO_PICTURE);
     mark(from, "%c %s %x+%x %.0fs %d/%d", kind, (const char *[]){ "blank", "noise", "error", "dead" }[what - 1], (unsigned)at, (unsigned)n, (to - from) / 1e6, after, times);
-}
-
-// The settings are in three places, and two have to agree. The only way to lose them (docs/DESIGN.md, section 10): one place is in trouble, somebody saves some settings, and just then there is a second one in
-// trouble, or the saving is cut off. That counts until the frame names its settings again
-static void at_risk(uint64_t to, bool cut)
-{
-    int before = 0, during = cut;
-    for (uint32_t at = CFG_OFFSET; at < CFG_OFFSET + CFG_SIZE; at += 4096) {
-        uint64_t since = at / 4096 == W->worn ? W->worn_from : NEVER;
-        for (int i = 0; i < W->lies; i++) if (W->lie[i].from < since && W->lie[i].to > O->saving && W->lie[i].at < at + 4096 && W->lie[i].at + W->lie[i].n > at) since = W->lie[i].from;
-        before += since < O->saving; during += since < to;
-    }
-    if (before && during > 1) { O->risked = true; mark(O->saving, "settings at risk"); }
-    O->saving = 0;
 }
 
 // The frame takes something for the picture on the screen that is not there, and it cannot know better: see deemed (world.h)
@@ -152,7 +136,7 @@ static void look_at_info(void)
         int k = 0; while (k < O->mays && memcmp(&O->may[k], &is, sizeof is)) k++;
         if (k == O->mays && k) for (int i = 0; i < k; i++) { const int *v = O->may[i].v; printf("  may be: interval %d shuffle %d mark %d daily %d zone %d name N%d\n", v[0], v[1], v[2], v[3], v[4], v[5]); }
         RULE(k < O->mays || !O->mays, "the frame names other settings than the ones that were confirmed: interval %d shuffle %d mark %d daily %d zone %d name N%d", is.v[0], is.v[1], is.v[2], is.v[3], is.v[4], is.v[5]);
-        O->may[0] = is; O->mays = 1; O->risked = false;
+        O->may[0] = is; O->mays = 1;
     } else RULE(!said("\"interval\":"), "the frame does not know its settings, but it names an interval");
     if (said("\"store\":\"ok\"")) RULE(number("photos") >= least && number("photos") <= most, "INFO says that there are %ld photos, it must be %d to %d", number("photos"), least, most);
     const uint32_t shown = (uint32_t)number("shown");
@@ -232,14 +216,14 @@ static void act(void)
         risk(400000); if (!connected()) return;
         t = W->now; wr32(b, (uint32_t)(MIDNIGHT + t / SEC)); wr16(b + 4, (uint16_t)to.v[4]);
         set_t old[16]; const int olds = O->mays; memcpy(old, O->may, sizeof old); if (which & 2) ask_for(t, t + 12 * SEC, MIXED, 0);
-        settings_become(PERHAPS, which, &to); O->saving = t; s = which == 16 ? ask(0x51, b, 12) : ask(0x50, text, l); at_risk(W->now, false); mark(t, "%s %d", which == 16 ? "time" : "settings", s);
+        settings_become(PERHAPS, which, &to); s = which == 16 ? ask(0x51, b, 12) : ask(0x50, text, l); mark(t, "%s %d", which == 16 ? "time" : "settings", s);
         const sure_t is = done(s, true, "SETTINGS"); if (is != PERHAPS) { memcpy(O->may, old, sizeof old); O->mays = olds; settings_become(is, which, &to); }
     } else if (what == 37) {                                      // the installer wants to go into the loader. Nothing changes in this time
         b[0] = (uint8_t)(1 + pick(20)); if (ask(0x61, b, 1)) return;
         t = W->now; const uint64_t to = t + b[0] * SEC; const bool lets_go = pick(3) == 0; mark(t, "held %d s", b[0]);
         for (int k = 0; connected() && W->now + 500000 < to && !(lets_go && k == 2); k++) {
-            const bool next = pick(2); memset(b, 0, 5); b[0] = 1; if (!next) O->saving = W->now;
-            s = next ? ask(0x40, b, 5) : ask(0x50, "interval=0", 10); if (!next) at_risk(W->now, false); if (!s && next) ask_for(t, W->now, NEXT, 0); else if (!s) settings_become(YES, 1, &(set_t){ { 0 } });
+            const bool next = pick(2); memset(b, 0, 5); b[0] = 1;
+            s = next ? ask(0x40, b, 5) : ask(0x50, "interval=0", 10); if (!s && next) ask_for(t, W->now, NEXT, 0); else if (!s) settings_become(YES, 1, &(set_t){ { 0 } });
             RULE(s >= 7 || s < 0 || was_dark(t, W->now, STUCK), "the frame is held for the loader, and it answers a change with %d", s);       // 8: safe mode. STUCK: its clock may jump
              pause_us(span(100000, 2 * SEC));
         }
@@ -408,7 +392,6 @@ static void a_day(const start_t *s, uint64_t e)
 static void end_of(const start_t *s)
 {
     const uint64_t e = s->at + s->awake, from = e - s->alone; uint64_t last = from; const double alone = s->alone / 1e6; bool pressed = false, cable = s->host;       // from: the start, or the last computer
-    if (O->saving && O->saving < e) at_risk(e, true);
     if (s->end != END_SLEEP) { J.blow = e; mark(e, "(%s)", (const char *[])END_NAMES[s->end]); }
     // The last picture has only just been complete. If the power fails now, nobody can know that any more. If the chip only restarts its memory does, a moment later
     const bool gone = s->end == END_CUT || (s->end == END_DIP && W->dip == 2) || (s->end == END_LIMIT && W->limit_takes == 1);
@@ -512,11 +495,8 @@ static void all_is_well(void)
 {
     uint32_t id[404]; int no[404]; if (W->step >= 2) return;
     wait_idle(); look_at_info(); const long every = said("\"settings_ok\":true") ? number("interval") : 0;
-    if (said("\"settings_ok\":false") && O->risked) {             // somebody has to choose them again
-        const int s = ask(0x52, "RESET-SETTINGS", 14); RULE(!s, "the settings are gone, and they cannot be chosen again: %d", s); O->mays = 0; mark(W->now, "settings anew"); look_at_info();
-    }
     RULE(said("\"store\":\"ok\"") && said("\"settings_ok\":true") && said("\"safe_mode\":false") && said("\"lost\":false"), "nothing goes wrong any more, but not all is well: %.*s", answer_len, answer);
-    // The panel did not end three drawings in a row, for instance because the last watchdog came each time. From then on the frame draws only when it is asked to, and the page says that, and that a deleted
+    // The panel did not end three drawings in a row, for instance because the last watchdog came each time. From then on the frame draws once a day at most, or when it is asked to, and the page says that, and that a deleted
     // photo may still be on the screen (web/src/health.js). Mostly one of the presses in the quiet time has done it already, but none of them counts if the frame has been awake for too long before. So as soon
     // as there are photos somebody clicks what the page tells him to, and from then on everything has to be as always
     const bool asks = !W->step && number("stuck") >= 3;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The memory that outlives a restart outlives an update as well, and the way back. This version, the one before it, and this one again, one after the other on the same frame: what does each of them make of what
 // the other one has left there? What it does not know it must not take for "never", nor for something else (docs/DESIGN.md, S-C): no photo comes twice, none is left out, the changes go on, and a press works.
+// (Once this version has stayed the settings have a format that the one before does not know. So if somebody puts that one back it cannot stay: it has its ten seconds, and must leave everything as it is.)
 // Each step is a program of its own, made of the sources of that version; versions.sh calls them one after the other: test_versions [-v] FRAME STEP WHAT HOW PLACE. FRAME: the file in which the frame waits meanwhile
 //
 // Where in this memory a program keeps something depends on its size and on the order in which it was linked. So PLACE is what the next version finds at the places where it looks:
@@ -13,7 +14,7 @@ enum { ASLEEP, SPENT, NOT_RECORDED, CRASHED, ROW, WHATS };         // WHAT: how 
 static const char *const WHAT[] = { "it sleeps as usual", "somebody has used up the allowance", "a picture has just been complete, and that is not written down", "it has crashed three times in a row", "a row of crashes, and it rests" };
 _Static_assert(sizeof(((world_t *)0)->rtc_noinit) == 4096, "mine");
 enum { STAYS, GOES_BACK, CRASHES, HANGS, HOWS };                   // HOW: what becomes of the new version, the first time
-static const char *const HOW[] = { "the new one stays, and then the old one is put back", "the new one cannot read the settings, and goes back", "the new one crashes at once", "the new one hangs, until the last watchdog comes" };
+static const char *const HOW[] = { "the new one stays, and then somebody puts the old one there", "the new one cannot read the settings, and goes back", "the new one crashes at once", "the new one hangs, until the last watchdog comes" };
 typedef struct { uint8_t settings[104]; long photos; uint64_t from[4]; int what, how; bool told, seen, has[2]; uint8_t mine[2][4096]; } own_t;       // from: when the steps began
 #define O ((own_t *)(void *)W->own)
 static void visit(void)
@@ -29,10 +30,13 @@ static void goes_on(uint64_t from, uint64_t to, const char *who)      // nobody 
     const int hours = (int)((to - from) / HOUR), n = pictures(from, to); EXPECT(n >= hours - 1 && n <= hours + 1, "%s: %d pictures in %d hours", who, n, hours);
     EXPECT(next_after(from) < from + HOUR + 60 * SEC, "%s: the first change comes after %.0f s", who, (double)(next_after(from) - from) / 1e6); const sum_t s = sum(from, to); EXPECT(s.longest < 60 && !s.crashes, "%s: awake for %.0f s, %d crashes", who, s.longest, s.crashes);
 }
+static void begins(esp_ota_img_states_t record, esp_reset_reason_t why)       // another program starts now
+{
+    W->stub = NULL; W->ota = record; W->sleeping = false; W->reason = why; W->causes = 0; W->last.on = false; W->strikes = W->presses = W->cables = W->lies = 0; W->stuck_to = 0;
+}
 static void installed(void)                                       // from now on the present program is on trial, and a computer looks
 {
-    EXPECT(install_update(newest_list(), (uint32_t)O->photos, 0, O->settings), "the installer would refuse this frame");
-    W->stub = NULL; W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; W->last.on = false; W->strikes = W->presses = W->cables = W->lies = 0; O->seen = false;
+    EXPECT(install_update(newest_list(), (uint32_t)O->photos, 0, O->settings), "the installer would refuse this frame"); begins(ESP_OTA_IMG_PENDING_VERIFY, ESP_RST_USB); O->seen = false;
 }
 static uint64_t alone(uint64_t t)                                 // it stays: the computer goes, somebody presses the button, and a picture has to come. Then a day passes
 {
@@ -55,8 +59,13 @@ static void the_old_one(int what)
 // The old program comes back: after a failed trial by itself, or because somebody has put it there. It does what it always does, and nobody can change that any more. This has to be enough
 static void the_old_one_again(int place)
 {
-    const uint64_t t = W->now; W->stub = NULL; W->ota = ESP_OTA_IMG_VALID; W->sleeping = false; W->causes = 0; W->last.on = false; W->reason = O->how == STAYS ? ESP_RST_USB : O->how == GOES_BACK ? ESP_RST_SW : ESP_RST_PANIC; W->strikes = W->presses = W->cables = W->lies = 0; W->stuck_to = 0;
-    press(t + 100 * SEC, 200000); run(t + DAY + 200 * SEC); sound(); const sum_t s = sum(t + 200 * SEC, W->now);
+    const uint64_t t = W->now;
+    if (O->how == STAYS) {
+        static uint8_t cfg[CFG_SIZE]; memcpy(cfg, W->flash + CFG_OFFSET, CFG_SIZE); const int pics = W->pics; begins(ESP_OTA_IMG_PENDING_VERIFY, ESP_RST_USB); plug(t, t + 60 * SEC, COMPUTER); computer = NULL; run(t + 60 * SEC); sound(); computer = visit;
+        const start_t *s = &W->start[W->starts - 1]; EXPECT(s->end == END_GO_BACK && s->awake < 11 * SEC, "the old version stays, although it does not know the settings"); EXPECT(W->pics == pics, "the old version draws, although it is on trial");
+        EXPECT(!memcmp(cfg, W->flash + CFG_OFFSET, CFG_SIZE), "the old version has changed the settings that it does not know"); SAID("    the old version is put there: it does not know the settings, and goes back after %.1f s\n", s->awake / 1e6); return;
+    }
+    begins(ESP_OTA_IMG_VALID, O->how == GOES_BACK ? ESP_RST_SW : ESP_RST_PANIC); press(t + 100 * SEC, 200000); run(t + DAY + 200 * SEC); sound(); const sum_t s = sum(t + 200 * SEC, W->now);
     // If it finds its own memory again, it goes on resting, and it takes all the time since for time awake: then not even a press helps for some hours. That is what is wrong with it, and it cannot be put right any more
     if (O->what == ROW && place == APART) { SAID("    the old version again: it rests as before, %d pictures in a day\n", pictures(t, W->now)); return; }
     if (O->what == ROW) EXPECT(pictures(t + 100 * SEC, t + 130 * SEC) == 1, "the old version rested before, and now a press does not bring a picture");
@@ -64,7 +73,8 @@ static void the_old_one_again(int place)
 }
 static void the_new_one(int how, bool again)
 {
-    const uint64_t t = W->now; installed(); O->how = again ? O->how : how;
+    const uint64_t t = W->now; if (!again) O->how = how;
+    if (again && O->how == STAYS) { begins(ESP_OTA_IMG_VALID, ESP_RST_SW); O->seen = false; } else installed();       // it is still there, in the other half, and has been confirmed long ago
     if (again || how == STAYS) {
         const int before = W->pics; alone(t); SAID("    %s: a press brings a picture, then %d in a day\n", again ? "the new version once more" : "the new version stays", pictures(t + 200 * SEC, W->now)); EXPECT(W->pics > before, "no picture");
         if (!again) for (int i = 0; i < 700; i++) press(W->now + (uint64_t)i * 4 * SEC, 200000);       // ... and somebody plays with it, so that there is a debt in the memory

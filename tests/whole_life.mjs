@@ -3,17 +3,18 @@
 // (fw/test/board/loader.h); the whole firmware runs on the simulated board with that very flash, so its trial, its first list and what it finds of the installer's note are real; the page's client sends
 // photos and settings; then come an update, a version that does not work, and the way back to the original software. Between these parts nothing is handed over but the flash itself.
 //   whole_life.mjs plain        one life without any accident, step by step
-//   whole_life.mjs old          the same for a frame that has version 1.3.0, installed by the library of 1.3.0; and at the end both programs are damaged
+//   whole_life.mjs old13        the same for a frame that has version 1.3.0, installed by the library of 1.3.0; and at the end both programs are damaged
+//   whole_life.mjs old14        ... version 1.4.0, installed by the library of 1.4.0
 //   whole_life.mjs damage       would it be noticed? Each time something else is damaged on the way, and the life has to fail there
 //   whole_life.mjs FROM-TO      lives by chance, one for each number: the owner does something, and in the middle of it the battery is taken out, the cable comes off, or the frame is reset
-// NEW_BOARD, APP: the simulated board and the program for the frame. OLD_BOARD, OLD_APP, OLD_SRC: the same of 1.3.0. See whole_life.sh. LOG=1: everything that the frame says.
+// NEW_BOARD, APP: the simulated board and the program for the frame. OLD13_BOARD, OLD13_APP, OLD13_SRC: the same of 1.3.0, and OLD14_... of 1.4.0. See whole_life.sh. LOG=1: everything that the frame says.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { SimFrame } from '../web/test/helpers/frame.mjs';
-import { CFG, MAC, S, SLOTS, settingsRecord, stockImage, validProgram } from '../web/test/helpers/sim.mjs';
+import { CFG, MAC, S, SLOTS, entry, place, stockImage, validProgram } from '../web/test/helpers/sim.mjs';
 
 // ---- one clock for both worlds: the time of this program is the time of the simulated frame. Nobody waits for real ----
 const timers = new Map(); let now = Date.UTC(2027, 0, 4, 9), ids = 0, busy = 0;
@@ -47,9 +48,12 @@ function renamed(app, version) {
   let o = 24, x = 0xEF; for (let i = 0; i < b[1]; i++) { const n = b.readUInt32LE(o + 4); for (o += 8; n && o < b.length;) { for (let k = 0; k < n; k++) x ^= b[o + k]; o += n; break; } }
   const end = (o + 16) & ~15; b[end - 1] = x; createHash('sha256').update(b.subarray(0, end)).digest().copy(b, end); return b;
 }
-const versionOf = b => validProgram(Buffer.concat([b, Buffer.alloc(96, 0xFF)]))?.version, pack = b => ({ manifest: { version: versionOf(b), app: { file: 'app' } }, files: { app: new Uint8Array(b) } }), before14 = v => /^1\.[0-3]\./.test(v);
-const { NEW_BOARD: BOARD, APP, OLD_BOARD, OLD_APP, OLD_SRC } = process.env, app = readFileSync(APP), OURS = process.env.VERSION, NEXT = OURS.replace(/\d+$/, n => +n + 1), DEAD = NEXT + '-dead';
+const versionOf = b => validProgram(Buffer.concat([b, Buffer.alloc(96, 0xFF)]))?.version, pack = b => ({ manifest: { version: versionOf(b), app: { file: 'app' } }, files: { app: new Uint8Array(b) } });
+const { NEW_BOARD: BOARD, APP } = process.env, app = readFileSync(APP), OURS = process.env.VERSION, NEXT = OURS.replace(/\d+$/, n => +n + 1), DEAD = NEXT + '-dead';
 const PROGRAM = Object.fromEntries([OURS, NEXT, DEAD].map(v => [v, v === versionOf(app) ? app : renamed(app, v)]));
+/** The older versions that this frame can have, and the board that plays each of them. */
+const OLD = Object.fromEntries(['13', '14'].filter(k => process.env[`OLD${k}_BOARD`]).map(k => { const [board, file, src] = ['BOARD', 'APP', 'SRC'].map(x => process.env[`OLD${k}_${x}`]), app = readFileSync(file); return [k, { board, app, src, version: versionOf(app) }]; }));
+const player = v => (v in PROGRAM ? BOARD : Object.values(OLD).find(o => o.version === v)?.board);
 
 // ---- the frame ----
 const dir = mkdtempSync(tmpdir() + '/picpak-'); process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
@@ -83,7 +87,7 @@ class Frame extends EventTarget {
   async _ended() {
     const code = await real(this.over); this._gone(); if (code !== 3) throw new Error('the simulated board: ' + (this.said.match(/THE SIMULATED BOARD.*/)?.[0] || `exit code ${code}: ${this.said.slice(-300)}`)); this._file(false);
     const half = +this.said.match(/has chosen half (-?\d+) at \d+\n$/)[1], p = half < 0 ? null : validProgram(this.flash.b.subarray(SLOTS[half], SLOTS[half] + 0x180000));
-    if (p?.project === 'picpak_family') { const file = before14(p.version) ? OLD_BOARD : BOARD; assert.ok(file, `version ${p.version} starts, and nobody can play it`); return this.start('chosen', file); } this.who = p ? 'original' : 'nothing';
+    if (p?.project === 'picpak_family') { const file = player(p.version); assert.ok(file, `version ${p.version} starts, and nobody can play it`); return this.start('chosen', file); } this.who = p ? 'original' : 'nothing';
   }
   /** Into the loader in the chip: whatever the program is doing ends now. */
   async _stop() { if (!this.p) return; this.p.stdin.end(); const code = await real(this.over); if (code) throw new Error('the simulated board: ' + this.said.slice(-300)); this._file(false); }
@@ -211,17 +215,29 @@ async function broken(lost, version = OURS, risk = 0) {
 async function begin(image = stockImage({ size: 40000 })) { frame = new Frame(image); life.start = Buffer.from(frame.flash.b.subarray(0, 0x9000)); life.next = 1; life.copy = null; forget(); await frame.start('power'); }
 
 // ---- the lives ----
-/** The frame gets version 1.3.0 by the library of that time; it still has the original in its other half, or, if `twice`, 1.3.0 in both. */
-async function begin13(twice) {
-  const { Flasher: Flasher13 } = await import(OLD_SRC + '/flasher.js'), bring = async run => { const f = new Flasher13(frame, pack(readFileSync(OLD_APP))); await f.open(MAC); try { return await run(f); } finally { await f.finish(); } };
-  await begin(); life.copy = await bring(f => f.backup(() => {})); await bring(f => f.install(life.copy)); await sleep(5000); assert.equal(frame.who, 'shoebox');
-  if (twice) { const running = await page(async (c, i) => ({ slot: +i.partition.slice(-1), build: i.build, confirmed: i.update === 'confirmed' })); await bring(f => f.update(undefined, running)); await sleep(5000); }
-  await page(async (c, i) => { assert.equal(i.fw, versionOf(readFileSync(OLD_APP))); for (let k = 0; k < 5; k++) await DO.send(c); await DO.settings(c); await DO.remove(c); await DO.order(c); });
+/** The frame gets an older version by the library of that time; it still has the original in its other half, or, if `twice`, that version in both. */
+const LIBRARY = {
+  async 13({ src, app }) {
+    const { Flasher } = await import(src + '/flasher.js'), bring = async run => { const f = new Flasher(frame, pack(app)); await f.open(MAC); try { return await run(f); } finally { await f.finish(); } };
+    return { backup: () => bring(f => f.backup(() => {})), install: copy => bring(f => f.install(copy)),
+      again: async () => { const running = await page(async (c, i) => ({ slot: +i.partition.slice(-1), build: i.build, confirmed: i.update === 'confirmed' })); await bring(f => f.update(undefined, running)); } };
+  },
+  async 14({ src, app }) {
+    const { Installer } = await import(src + '/installer.js'), { hold } = await import(src + '/approach.js');
+    const bring = async (run, running) => { const f = new Installer(frame, pack(app)); await f.open(running ? { expect: MAC, running } : { expect: MAC, still: true }); try { return await run(f); } finally { await f.finish(); } };
+    return { backup: () => bring(f => f.backup()), install: copy => bring(f => f.install(copy, undefined, { loader: true })),
+      again: async copy => { await sleep(60000); const running = await page(c => hold(c)); await bring(f => f.update(undefined, copy, { loader: true }), running); } };
+  },
+};
+async function beginWith(k, twice) {
+  const { backup, install, again } = await LIBRARY[k](OLD[k]);
+  await begin(); life.copy = await backup(); await install(life.copy); await sleep(5000); assert.equal(frame.who, 'shoebox'); if (twice) { await again(life.copy); await sleep(5000); }
+  await page(async (c, i) => { assert.equal(i.fw, OLD[k].version); if (k !== '13') assert.equal(i.other, twice ? 'shoebox' : 'original'); for (let k = 0; k < 5; k++) await DO.send(c); await DO.settings(c); await DO.remove(c); await DO.order(c); });
 }
-async function old() {
-  await begin13(false); say('version 1.3.0 is on the frame, with 4 photos and settings'); await shelf(2); await installer('shoebox'); await page(async (c, i) => { assert.deepEqual([i.fw, i.photos, i.other], [OURS, 4, 'shoebox']); await DO.send(c); await DO.settings(c); say(`version ${OURS} has the photos and the settings`); });
+async function old(k) {
+  const { version } = OLD[k]; await beginWith(k, false); say(`version ${version} is on the frame, with 4 photos and settings`); await shelf(2); await installer('shoebox'); await page(async (c, i) => { assert.deepEqual([i.fw, i.photos, i.other], [OURS, 4, 'shoebox']); await DO.send(c); await DO.settings(c); say(`version ${OURS} has the photos and the settings`); });
   await shelf(2); await page(async (c, i) => assert.equal(i.photos, 5)); await installer('original'); assert.ok(frame.flash.b.equals(Buffer.from(life.copy)), 'the original software is back, byte for byte'); say('the original software is back, byte for byte');
-  await begin13(true); say('version 1.3.0 is in both halves'); assert.equal(await update(OURS), 'ok'); await page(async (c, i) => { assert.deepEqual([i.fw, i.photos], [OURS, 4]); say('the photo page has brought the new version, the photos and the settings are there'); });
+  await beginWith(k, true); say(`version ${version} is in both halves`); assert.equal(await update(OURS), 'ok'); await page(async (c, i) => { assert.deepEqual([i.fw, i.photos], [OURS, 4]); say('the photo page has brought the new version, the photos and the settings are there'); });
   // Both programs damaged: nothing starts any more. The loader in the chip is still there, and the owner's copy
   await frame.cut(); await frame.p.stdin.end(); await real(frame.over); frame._file(false); for (const o of SLOTS) frame.flash.b[o + 0x9000] ^= 1; await frame.start('power'); assert.equal(frame.who, 'nothing'); life.silent = true; say('both programs are damaged, nothing starts any more');
   await installer('original'); assert.ok(frame.flash.b.equals(Buffer.from(life.copy)), 'the original software is back, byte for byte'); say('the original software is back, byte for byte');
@@ -230,7 +246,7 @@ async function old() {
 const DAMAGE = {
   'the start program': [f => { f[0x2345] ^= 1; }, /the loader or the partition table is not the original one/],
   'the notes of a photo': [f => { f.fill(0, 0x360000 + 30000, 0x368000); }, /photo \d+ is on the frame 0 times/],
-  'the settings, by others that look right': [f => { for (let k = 0; k < 3; k++) settingsRecord(99, 2).copy(f, CFG + k * S); }, /settings .* instead of/],
+  'the settings, by others that look right': [f => { for (let k = 0; k < 3; k++) place(k, entry(99, 2)).copy(f, CFG + k * S); }, /settings .* instead of/],
   'a photo that nobody has sent': [() => { life.photos.find(p => p.there).there = false; }, /photos that were deleted, or never sent, are in the list/],
   'the program itself': [f => { f[SLOTS[0] + 0x9000] ^= 1; f[SLOTS[1] + 0x9000] ^= 1; }, /after that the frame runs: nothing/],
 };
@@ -255,7 +271,7 @@ async function plain() {
 /** What the original software does with its memory while it runs: its own settings, its own photos. */
 function original() { const f = frame.flash.b; for (let i = 0; i < 3; i++) f[0xA000 + below(0x3F000)] = below(256); f.fill(below(256), 0x360000 + S * below(500), 0x360000 + S * 500); }
 async function byChance(seed) {
-  dice = Math.imul(seed, 2654435761); if (OLD_BOARD && chance(0.4)) { await begin13(chance(0.4)); say('begins with 1.3.0'); count('begins with 1.3.0'); } else await begin(); const risk = one([0.2, 0.4, 0.6]);
+  dice = Math.imul(seed, 2654435761); if (Object.keys(OLD).length && chance(0.4)) { const k = one(Object.keys(OLD)), what = `begins with ${OLD[k].version}`; await beginWith(k, chance(0.4)); say(what); count(what); } else await begin(); const risk = one([0.2, 0.4, 0.6]);
   for (let k = 0; k < 9; k++) {
     if (frame.who === 'original') { original(); await frame.start('power'); assert.equal(frame.who, 'original'); await installer('shoebox', one([OURS, OURS, NEXT]), risk); continue; }
     const what = one(['page', 'page', 'page', 'shelf', 'update', 'update', 'installer', 'restore', ...(SLOTS.some(o => validProgram(frame.flash.b.subarray(o, o + 0x180000))?.project === 'PicPak') ? ['broken'] : [])]);
@@ -274,6 +290,6 @@ async function byChance(seed) {
 // ---- which of them ----
 const [what = 'plain'] = process.argv.slice(2), began = performance.now(), m = /^(\d+)-(\d+)$/.exec(what); let bad = 0;
 const job = async (name, run) => { log.length = 0; try { await live(run()); console.log(`${name}: ${(performance.now() - began) / 1000 | 0} s, ${frame.flash.steps.length} sectors erased or written in the loader`); } catch (e) { bad++; console.log(`FAIL ${name}: ${e.message}\n${m ? log.map(s => '  ' + s).join('\n') + '\n' : ''}${e.stack.split('\n').slice(1, 8).join('\n')}\n  ${frame?.said?.slice(-600)}`); } if (frame?.p) frame.p.kill(); timers.clear(); };
-if (m) { quiet = !process.env.LOG && !process.env.SAY; for (let s = +m[1]; s <= +m[2]; s++) await job('life ' + s, () => byChance(s)); } else await job({ plain: 'one life without accidents', old: 'a life that begins with version 1.3.0', damage: 'what is damaged on the way is noticed' }[what], { plain, old, damage }[what]);
+if (m) { quiet = !process.env.LOG && !process.env.SAY; for (let s = +m[1]; s <= +m[2]; s++) await job('life ' + s, () => byChance(s)); } else await job({ plain: 'one life without accidents', old13: 'a life that begins with version 1.3.0', old14: 'a life that begins with version 1.4.0', damage: 'what is damaged on the way is noticed' }[what], { plain, old13: () => old('13'), old14: () => old('14'), damage }[what]);
 if (m) for (const k of Object.keys(often).sort()) console.log(`  ${k}: ${often[k]}`);
 console.log(bad ? `NOT OK: ${bad}` : 'OK'); process.exitCode = bad ? 1 : 0;

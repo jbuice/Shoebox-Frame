@@ -253,6 +253,8 @@ esp_reset_reason_t esp_reset_reason(void) { return why; }
 wake_t sleep_wake_reason(void) { return woken; }
 bool sleep_proven(void) { return false; }                                           // (the end of a row of crashes is in board/test_wake.c)
 void sleep_proof_taken(void) { }
+wake_t sleep_ended_by(void) { return woken; }
+void sleep_blind(uint64_t us, bool button) { (void)us; (void)button; abort(); }     // (starts that crash before they are counted are in board/test_wake.c, too)
 int64_t esp_timer_get_time(void) { return now_us; }
 static int stuck; static uint32_t stuck_at;        // the source of random numbers gives the same one each time
 uint32_t esp_random(void) { return stuck ? stuck_at : (uint32_t)rand() * 2654435761u; }
