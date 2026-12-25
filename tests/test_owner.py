@@ -22,6 +22,7 @@ def connect():
 def state(p, i): return [tuple(x[k] for k in META) for x in p.list()], [p.read(x["id"]) for x in p.list()], {k: i[k] for k in SETTINGS}
 
 def main(old):
+    if subprocess.run(["git", "cat-file", "-e", old + "^{commit}"], cwd=ROOT, stderr=subprocess.DEVNULL).returncode: print("This copy of the project has no history, so the old version is not here. NOT RUN"); sys.exit(2)
     with tempfile.TemporaryDirectory(prefix="picpak-") as t:
         subprocess.run("git archive %s fw/main fw/version.txt | tar -x -C %s" % (old, t), shell=True, check=True, cwd=ROOT)
         os.environ.update(WORLD=t + "/frame", MAIN=t + "/fw/main"); folder = t + "/owner-photos"
