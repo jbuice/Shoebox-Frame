@@ -185,8 +185,9 @@ export class Flasher {
     this.calm = true; this.log('The panel is held in its reset.');
   }
 
-  /** An answer can get lost, and then nobody knows whether the chip has done what it was told. Or what is read back is not what was meant. So all of it is done once more. -> what came out, or something falsy: it failed twice */
-  async _twice(run) { for (let i = 0; i < 2; i++) try { const out = await run(); if (out) return out; } catch (e) { this.log(e.message); } }
+  /** An answer can get lost, and then nobody knows whether the chip has done what it was told. Or what is read back is not what was meant. So all of it is done once more. An answer can also just be late, and none has a number: whatever still comes is
+   *  thrown away before, or the first question would take it for its own, and each one after it that of the question before. -> what came out, or something falsy: it failed twice */
+  async _twice(run) { for (let i = 0; i < 2; i++) try { if (i) await this.loader.transport.drainInput(); const out = await run(); if (out) return out; } catch (e) { this.log(e.message); } }
 
   /** As long as this page holds the frame the watchdog is fed, with everything that is read, summed or written, and by a timer while the frame only waits for somebody. When the page is closed, the cable comes out or the computer goes to sleep,
    *  nobody feeds it any more, and after 12 minutes the frame starts by itself. Nothing else would ever end that stay, and the battery would pay for it. So it is set anew whatever was there before, one that the program had running, too: that one
@@ -204,9 +205,10 @@ export class Flasher {
   async _set(seconds) {
     let from, wrong = false; const { over } = this;
     const on = await this._twice(async () => {
-      // The time is counted in ticks of the slow clock that the program has chosen (soc/clk_tree_defs.h l.40-42), and the chip doubles it, or more. That is read twice: one wrong answer would make another time of it
-      const reg = async a => await this.loader.readReg(a) >>> 0, ticks = async () => Math.floor(seconds * ([136000, 32768, 68359][await reg(DOG.clock) >>> 30] ?? 136000) / 2 ** (1 + (await reg(DOG.fuses) >>> 16 & 3))), time = await ticks();
-      if (await ticks() !== time) return false; from = clock(); this.bite = 0; await this._dog([DOG.feed, FEED], [DOG.time, time], [DOG.set, ON], [DOG.feed, FEED]); return !(wrong = await reg(DOG.set) !== ON || await reg(DOG.time) !== time);
+      // The time is counted in ticks of the slow clock that the program has chosen (soc/clk_tree_defs.h l.40-42), and the chip doubles it, or more. That is read twice: one wrong answer would make another time of it. And the second time the other
+      // way round: if an answer from before still comes in between, all of them are off by one, and then the two never agree
+      const reg = async a => await this.loader.readReg(a) >>> 0, clk = await reg(DOG.clock), fuses = await reg(DOG.fuses), time = Math.floor(seconds * ([136000, 32768, 68359][clk >>> 30] ?? 136000) / 2 ** (1 + (fuses >>> 16 & 3)));
+      if (await reg(DOG.fuses) !== fuses || await reg(DOG.clock) !== clk) return false; from = clock(); this.bite = 0; await this._dog([DOG.feed, FEED], [DOG.time, time], [DOG.set, ON], [DOG.feed, FEED]); return !(wrong = await reg(DOG.set) !== ON || await reg(DOG.time) !== time);
     });
     if (on || !over) this.last = clock(Math.min); if (on) { this.fed = from; this.bite = seconds * 1000; this.leash = seconds; } else if (wrong) this.leash = 0;
     return !!on;
