@@ -58,6 +58,7 @@ try:
     left = set(git(P, "ls-files", "--", *(":(glob)" + p for p in private)).split("\n")) if private else set(); every = set(git(P, "ls-files").split("\n"))
     assert have | left == every and not have & left, "what is not in the copy is on the list: %s" % ((every - have) ^ left); bad = [f for f in files if re.search(r"^docs/.*\.jpe?g$|\.local$|(^|/)(backups|owner-photos)", f)]; assert not bad, bad
     for f in files: assert open("%s/%s" % (C, f), "rb").read() == open("%s/%s" % (P, f), "rb").read(), f
+    sh([sys.executable, "tests/test_docs.py"], C)                              # and its documents name nothing that is not in it
     print("a copy: %d of %d files, one commit by nobody, no remote; the project is as it was, and nothing was sent" % (len(files), len(git(P, "ls-files").split("\n"))))
 
     X = T + "/none"; go = ["tools/public_copy.sh", X]

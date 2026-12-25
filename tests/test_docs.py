@@ -8,7 +8,8 @@ files = set(f for f in subprocess.run(["git", "ls-files", "-co", "--exclude-stan
 names = {os.path.basename(f) for f in files}; text = lambda f: open(f, encoding="utf-8").read()
 private = [l.strip().lstrip("!") for l in text("tools/not_public.txt").split("\n") if l and l[0] != "#"] if os.path.exists("tools/not_public.txt") else []
 docs = sorted(f for f in files if re.fullmatch(r"README\.md|docs/[^/]+\.md|docs/evidence/(\w+/)?README\.md", f) and not any(fnmatch.fnmatch(f, p) for p in private))
-MADE = ("docs/evidence/fix4/MANIFEST.md", "docs/evidence/fix4/MANIFEST.json")                              # by tools/evidence.py, from the logs, when all tests have run
+MADE = ("docs/evidence/fix4/MANIFEST.md", "docs/evidence/fix4/MANIFEST.json",                              # by tools/evidence.py, from the logs, when all tests have run
+        "tools/not_public.txt")                              # only the working repository has it: docs/RELEASE.md says so, also in a public copy
 def wrong(f, at, what): bad.append("%s:%s: %s" % (f, at if isinstance(at, int) else text(f)[:at.start()].count("\n") + 1, what))
 
 def anchors(f):
