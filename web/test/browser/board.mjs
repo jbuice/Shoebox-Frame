@@ -44,6 +44,13 @@ const TESTS = {
     await t.page.click('#clear'); check(true, 'the question: ' + await t.yes()); await t.status('0 photos'); await t.says('out of the list|no picture is left'); check(!/damaged|cannot be read/.test(await t.notice()), 'afterwards: ' + await t.notice());
     await t.send(); await t.status('3 photos'); check(true, 'the photos can be sent again: ' + await t.notice());
   },
+  /** The photo memory does not answer for a while. The program cannot say then whether its list is lost, so "Delete all" is offered as the last way out; but the fault passes, and a yes to a question from before that deletes nothing. */
+  async unread(t) {
+    await t.connect(); await t.add(); await t.send(); await t.idle(); await t.bench(12, 0, 200000); await t.gone(); await t.connect('photos cannot be read'); await t.says('cannot be read at the moment'); const said = await t.notice();
+    await t.tab('photos'); check(await t.page.isDisabled('#send'), 'nothing can be sent meanwhile'); await t.tab('frame'); check(await t.items() === 0 && await t.page.isEnabled('#clear'), 'no photos are listed, "Delete all" is offered: ' + said); check(/Only if that does not help either: "Delete all"/.test(said), 'and named last'); await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]');
+    const q = await t.text('#ask p'); check(/That may pass, and then all photos are there again/.test(q), 'the question: ' + q); await t.status('3 photos', 150000); check(await t.page.isVisible('#ask'), 'it can read them again, and the question is still there'); await t.yes(); await t.says('can read its photos again. Nothing was deleted');
+    await t.page.waitForTimeout(2000); check(await t.items() === 3 && /3 photos/.test(await t.text('#status-text')), 'all of them are there: ' + await t.notice());
+  },
   /** S5, Q5, Q7: a saving that fails is no reason to give anything up, and the form then shows what is in force. Settings that nobody can read any more: none are shown, none are replaced without asking, and the photos stay. */
   async settings(t) {
     const save = async name => { await t.page.fill('[name=name]', name); await t.page.click('#settings [type=submit]'); }, name = () => t.page.inputValue('[name=name]');

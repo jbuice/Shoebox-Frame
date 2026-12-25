@@ -47,6 +47,7 @@ go firmware-build         none  bash fw/build.sh compare
 for p in $(bash fw/test/run.sh --list); do go "firmware-$p" $SIM bash fw/test/run.sh "$p"; done
 go firmware-model         none  bash fw/test/model/run.sh         # the rules of the settings log alone. Nothing of our program is in it, not even on a simulated frame
 for i in 1 2 3; do go "page-parts-$i" $SIM env PART=$i/3 bash web/test/run.sh; done
+go page-settings          $SIM  bash web/test/settings.sh          # what the pages read, beside the program and beside the model of its rules
 # On the simulated board: what tests/frame_back.sh does with the real frame, and everything that a real frame does not get (board_only there), in that order. This board has no loader and no real clock
 program=-release
 while read -r what name parts; do
@@ -59,7 +60,7 @@ page page-photos          $SIM  env PY=$BOARD node web/test/browser/device.mjs p
 page page-photos-sides    $SIM  env PY=$BOARD UPRIGHT=1,3 node web/test/browser/device.mjs photos       # upright photos for both sides are there already: the page has a question
 page page-update          $SIM  node web/test/browser/device.mjs rehearsal
 page page-trouble-1       $SIM  node web/test/browser/board.mjs calm lost settings row
-page page-trouble-2       $SIM  node web/test/browser/board.mjs picture cable erase
+page page-trouble-2       $SIM  node web/test/browser/board.mjs picture cable erase unread
 page page-trouble-3       $SIM  env SLOWFLASH=1 node web/test/browser/board.mjs lost
 page page-served          none  node tests/served.mjs
 # The tools, and what belongs to a public project

@@ -28,11 +28,18 @@ export const knows = i => i.settings_ok !== false;
 /** It takes new photos now. Since version 1.4 it does not as long as nobody knows its settings. */
 export const takes = i => works(i) && settled(i) && (knows(i) || i.settings_gen === undefined);
 
+/** The frame cannot read its photo memory, and does not say that its list is lost. That may pass. But for a list of which too many places are worn out it does not (docs/DESIGN.md, section 10), and then "Delete all" is the only way out here, too: from version 1.3 on the
+ *  program starts over with an empty list, whatever is there (cmd_clear in fw/main/commands.c). 1.2 refuses that, and so does a version on trial or in safe mode. And as long as nobody knows the settings the frame cannot tell a lost list from another fault: they come first. */
+const startsOver = i => i.store === 'error' && i.lost === false && !i.safe_mode && settled(i) && knows(i);
+/** May "Delete all" be clicked? For a memory that cannot be read not while the frame draws: such a fault may come from just that, and pass with it. */
+export const clears = i => works(i) || !!i.lost || (startsOver(i) && !i.busy);
+const unread = i => (startsOver(i) ? `${UNREADABLE} If this message is still there after that, try it once more on another day. Only if that does not help either: ${LOST.slice(LOST.indexOf('"Delete all"'))}` : UNREADABLE);
+
 /** Everything that is wrong with the frame, the worst first, each with what to do about it. Only if this is empty may anything be called a success. */
 export function troubles(i) {
   if (i.safe_mode) return [safeMode(i)];
   const n = Math.max(i.unreadable ?? 0, i.damaged ?? 0); return [
-    i.lost ? LOST : i.store === 'error' && UNREADABLE,
+    i.lost ? LOST : i.store === 'error' && unread(i),
     !settled(i) ? CHECKING : i.store === 'new' && NEW,
     !knows(i) && UNKNOWN + (i.settings_gen === undefined ? '' : ' Until they can be read, the frame takes no new photos.'),
     i.blocked > 0 && WAITS,
@@ -53,12 +60,13 @@ export function leftover(i) {
 }
 /** Only then no picture is left in its memory, and only the frame itself can say so. */
 export const clean = i => works(i) && i.photos === 0 && i.erasing === 0 && i.foreign === 0 && i.damaged === 0;
-/** The question before "Delete all". It is also the way to get rid of what is left when the list is empty, and the last way out of a lost list. */
+/** The question before "Delete all". It is also the way to get rid of what is left when the list is empty, and the last way out if the list is lost or cannot be read. Then it says first that this may pass: whoever goes on loses photos that perhaps would have been there again tomorrow. */
 export function everything(i, name) {
-  const all = i.lost ? `The list of photos on ${name} is damaged or cannot be read now. Have you unplugged the frame, waited a minute, plugged it in again and pressed its button? If it can read the list then, all photos are there again. If you go on here, everything in its photo memory is erased, and you have to send your photos again.`
+  const anew = !works(i), on = 'If you go on here, everything in its photo memory is erased, and you have to send your photos again.', all = i.lost ? `The list of photos on ${name} is damaged or cannot be read now. Have you unplugged the frame, waited a minute, plugged it in again and pressed its button? If it can read the list then, all photos are there again. ${on}`
+    : anew ? `The photo memory of ${name} cannot be read at the moment. That may pass, and then all photos are there again. So first unplug the frame, wait a minute, plug it in again and press its button. If that does not help, try it once more on another day. ${on}`
     : i.photos ? `${i.photos === 1 ? 'The photo' : `All ${i.photos} photos`} on ${name} will be deleted${i.foreign ? ', together with the old data that is still in its memory, for example photos from its original software' : ''}.`
     : `The list of ${name} is empty${i.foreign ? ', but its memory still holds old data, for example photos from its original software. All of it will be erased.' : clean(i) ? ', and the frame says that no picture is left in its memory. It will go through all of it once more.' : '. Whatever is left in its photo memory will be erased.'}`;
-  return { title: i.lost ? 'Start over with an empty frame?' : i.photos ? 'Delete all photos?' : 'Erase the photo memory?', yes: i.photos || i.lost ? 'Delete all' : 'Erase', text: all + ' This cannot be undone. The picture on the screen stays until the frame has drawn the next one.' };
+  return { title: anew ? 'Start over with an empty frame?' : i.photos ? 'Delete all photos?' : 'Erase the photo memory?', yes: i.photos || anew ? 'Delete all' : 'Erase', text: all + ' This cannot be undone. The picture on the screen stays until the frame has drawn the next one.' };
 }
 /** What is on its screen although it was deleted, or ''. Only a completed drawing changes the screen. */
 export const ghost = i => !i.replacing ? '' : i.busy ? 'A deleted photo is being replaced on the screen now. That takes about 20 seconds.'

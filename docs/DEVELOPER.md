@@ -56,6 +56,7 @@ tests/lives.sh [HOW MANY|FROM-TO|named] [early]   more random lives (fw/test/boa
 fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 41 ways, and the judge or a story has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
+web/test/settings.sh [TIMES]              do the pages read the settings as the frame does? `note.js` beside `three_core.c` and beside the model of its rules, at moments by chance in random lives: 130000 areas, or TIMES as many
 web/test/browser/run.sh [NAME ...]        both pages in Chromium with simulated frames. fake.mjs, install.mjs, install_cuts.mjs, luck.mjs, chance.mjs, update.mjs and so on: each says at its top what it is for
                                           PART=2/9 before one of these two: every ninth test, beginning with the second one. tests/all.sh runs them in such parts
 node tests/served.mjs                     both pages from a web server, as on GitHub Pages: they ask for nothing but themselves
@@ -67,7 +68,7 @@ tests/test_owner.py [COMMIT]              tests/owner.py on the simulated board:
 tests/test_interrupted.py [PART]          tests/interrupted.py and tests/left_alone.py on the simulated chip; broken_updates_N and broken_original_N let the N-th command to the frame fail
 tests/erases.py [PART ...]                how many sectors of the flash the short check of a frame erases, part by part, counted by the simulated board
 PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the photo page in Chromium with the whole firmware
-node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, settings, picture, cable, erase, row
+node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, unread, settings, picture, cable, erase, row
 
 tests/on_old_code.sh [PART ...]           the tests for the findings of five reviews: each has to fail on the version that was reviewed, for the reason of the finding. Those of the fifth review have to pass on today's code, those of the fourth on 1.4.0 and those of the first three on 1.3.0, which answered them. --list
 tests/reviewer_probes4.sh [NAME ...]      the programs of the fourth review, on 1.3.0 and today, both results side by side. They are not in the project: PROBES and PROBES3 name the folders. --list. The last line names those for which a test of this project stands in
@@ -109,7 +110,7 @@ deep sleep (`board.c`). Time is simulated, so a day takes a moment.
 
 **The simulated chip** (`web/test/helpers/sim.mjs`) is the other side: the flash with the rules of the loader, and ESP-IDF's own functions as the judge of that (`web/test/loader.test.mjs`). `simport.mjs` is the port to it, on which `tools/ppflash.mjs` runs unchanged, and in the
 browser tests both pages talk to it. The program on it is a stand-in that answers like ours, and keeps its settings in the format of its version. For 1.5 `web/test/note.test.mjs` compares that with `fw/main/three_core.c`, byte for byte,
-and what `note.js` reads with what the program says, also in places that were damaged by chance.
+and what `note.js` reads with what the program says, also in places that were damaged by chance; `web/test/settings.sh` does the latter with many more of them.
 
 ## The test frame
 Everything that opens a real port works with one frame only: the one that is named in the file `test-frame.local` in the project folder.
