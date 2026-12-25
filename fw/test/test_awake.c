@@ -156,13 +156,18 @@ int main(void)
         for (; t < 30 * 86400 && starts < 100; starts++) { c = come_back(&u); u.tries = c.tries; assert(c.retry_s >= 900); t += c.retry_s; }
         assert(starts <= (u.unread ? 100 : 34) && (!u.unread || c.retry_s == READ_AGAIN_S));
     }
-    // A panel that hangs: tried again after 15 minutes and 1 hour, then only on request. The planned changes do not drive it either
+    // A panel that hangs: tried again after 15 minutes and 1 hour. The planned changes do not drive it, nor does anything here from the third time on: then it has a time of its own (draw_again)
     uint8_t tries = 0; uint64_t day = 86400 * 1000000ull, due = 3600 * 1000000ull, wakes[4];
     for (int n = 1; n <= 4; n++) {
         c = come_back(&(unfinished_t){ .screen = true, .failed = true, .stuck = (uint8_t)n, .tries = tries });
         tries = c.tries; wakes[n - 1] = wake_time(0, due, c); assert(c.only);
     }
     assert(wakes[0] == 900 * 1000000ull && wakes[1] == 3600 * 1000000ull && !wakes[2] && !wakes[3]);
+    assert(!draw_again(0, day, 0) && !draw_again(day + due, day, SHOW_STUCK_MAX - 1));         // (a drawing has succeeded, or there have been only two)
+    uint64_t next = 0, clock = day;
+    for (unsigned n = SHOW_STUCK_MAX; n < 600; n++) {                                           // after 6 hours, then once a day, however many it have been: the count ends at 255. It stays until its time is over
+        const uint8_t stuck = (uint8_t)(n < 255 ? n : 255); next = draw_again(next, clock, stuck); assert(next == clock + (n == SHOW_STUCK_MAX ? day / 4 : day)); assert(draw_again(next, clock + due, stuck) == next && draw_again(next, next - 1, 255) == next); clock = next;
+    }
     // ... also when the count of tries was lost with the power
     c = come_back(&(unfinished_t){ .screen = true, .failed = true, .cut_off = 4 }); assert(c.retry_s == 86400);
     // The settings cannot be read as well: that is looked after without driving the panel
@@ -178,6 +183,7 @@ int main(void)
     p = q; assert(plan_check(&p, 1000) && p.due_us == 1000 + due && p.wake_us == 1000 + 900 * 1000000ull && p.made_us == 1000 - 60 * 1000000);
     p = q; p.made_us = 0; assert(plan_check(&p, 1000) && !p.made_us); p.made_us = 2000; assert(!plan_check(&p, 1500));        // no change so far; one in the future
     p = q; p.due_us = day - 5; assert(plan_check(&p, 1000) && p.due_us == 1000);              // overdue stays due
+    p = q; p.draw_us = day + due; assert(plan_check(&p, 1000) && p.draw_us == 1000 + due); p.draw_us = p.seen_us - 5; assert(plan_check(&p, 500) && p.draw_us == 500); p.draw_us = 30 * day; assert(!plan_check(&p, 600));
     p = q; p.due_us = day + 30 * day; assert(!plan_check(&p, day));                           // senseless: planned anew
     p = q; p.allow_ms = ALLOW_MOST_MS + 1; assert(!plan_check(&p, day)); p.allow_ms = ALLOW_LEAST_MS - 1; assert(!plan_check(&p, day)); p.allow_ms = ALLOW_LEAST_MS; assert(plan_check(&p, day));
     // ... and one wrong bit anywhere in it is noticed

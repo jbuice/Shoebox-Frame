@@ -35,6 +35,8 @@ typedef struct {
 // The end of a waking period that nothing in this program can put off: after so many milliseconds the watchdog that has a clock of its own restarts the chip, also out of
 // light sleep, and that counts as a crash. 0 = never. sleep_watch_again: the same time from now on; only a computer that is there may do that. See awake_core.h
 void sleep_watch(uint32_t ms);
+#define LOADER_MS 9000      // the loader's own watchdog waits for so long (CONFIG_BOOTLOADER_WDT_TIME_MS). In the first steps of the program, until sleep_init is through, this one has to be set to the same: until then nothing
+                            // is written down about this start, and the next one takes whatever has ended it for the loader's
 void sleep_watch_again(void);
 void sleep_init(void);                               // once, at the start
 wake_t sleep_wake_reason(void);

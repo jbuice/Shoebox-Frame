@@ -55,7 +55,8 @@ for what, awake, mah in (
     ("somebody goes on pressing, and a drawing is under way at the end of the time for that", "%d s, once" % (most + watch), cost(most + watch, 0, watch)[-1]),
     ("the button is pressed all the time: the allowance, processor and panel at work", "%d s, once" % allow, cost(allow, 0, allow)[-1]),
     ("... and what grows again, as long as that goes on", "%d s a day" % (86400 / grows), cost(86400 / grows, 0, 86400 / grows)[-1]),
-    ("the panel hangs at every drawing, until the frame gives up", "%d x %d s, once" % (stuck, watch), cost(stuck * watch, 0, stuck * watch)[-1]),
+    ("the panel hangs at every drawing: the first ones", "%d x %d s, once" % (stuck, watch), cost(stuck * watch, 0, stuck * watch)[-1]),
+    ("... and then one more each day", "%d s a day" % watch, cost(watch, 0, watch)[-1]),
     ("all 404 places for photos have to be erased, %d s at a time" % scrub, "about 135 s, once", cost(135, 0, 0)[-1]),          # with 404 photos on the simulated board
     ("neither timer nor button can wake it: deep sleep, and a look at the button every minute", "%d x %.3f s a day" % (looks, look), cost(looks * look, 0, 0)[-1])):
     print("| %s | %s | %.1f |" % (what, awake, mah))

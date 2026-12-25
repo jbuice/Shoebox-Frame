@@ -676,7 +676,7 @@ def gone():
         x = f.goes(1000); check(x.end == "asleep" and x.draws == 0 and x.ms < 4500 and 14000 < x.wants <= 14400, "nothing to do: " + told([x])); f.wait_idle()
         n = next(x for x in (a, b) if x != f.info()["shown"]); f.show(n); time.sleep(1); check(f.info()["busy"], "a picture is being drawn"); x = f.goes(2000); i = f.info()
         check(x.end == "asleep" and x.draws == 0 and 5000 < x.ms < 35000 and i["shown"] == n, "it goes now: the drawing is finished first: " + told([x])); f.wait_idle()
-        # drawings fail: at a computer the next tries come after 5 s, then 30 s. (After the third failure in a row nothing is drawn by itself any more: see hangs)
+        # drawings fail: at a computer the next tries come after 5 s, then 30 s. (After the third failure in a row nothing is drawn by itself for six hours: see hangs)
         n = next(x for x in (a, b) if x != f.info()["shown"]); f.test(16, 1, 2); t = time.time(); tries = f.info()["panel"]["count"]; f.show(n)
         while f.info()["panel"]["count"] == tries and time.time() - t < 60: time.sleep(0.2)
         time.sleep(1); i = f.info(); check(not i["busy"] and i["pending"] == n and not i["panel"]["ok"], "the panel has reported an error, the next try is still to come")
@@ -698,11 +698,11 @@ def limit():
 # ---- long ones ----
 
 def hangs():
-    """a panel that hangs at every drawing: after the third one nothing is drawn by itself any more, until a drawing succeeds (S3)"""
+    """a panel that hangs at every drawing: after the third one nothing is drawn by itself for six hours, then once a day, until a drawing succeeds (S3)"""
     with Frame() as f:
         a, b = f.add(pattern("bars"), "hang 1"), f.add(pattern("check"), "hang 2"); f.show(a); f.wait_idle(); f.settings(interval=3600)
         h = f.series(TIMER, 5, 6, 3 * 85 + 6 * 6, before=(20, 99))
-        check([x.draws for x in h] == [1, 0, 1, 0, 1, 0, 0] and all(x.ms < 80000 for x in h), "three drawings that the watch had to end, never two in one waking period, then none any more")
+        check([x.draws for x in h] == [1, 0, 1, 0, 1, 0, 0] and all(x.ms < 80000 for x in h), "three drawings that the watch had to end, never two in one waking period, then none for the next hours")
         i = f.info(); check(i["stuck"] == 3 and not i["busy"] and i["pending"] == 0, "it says that the panel has not answered three times, and nothing is waiting to be drawn")
         time.sleep(20); i = f.info(); check(not i["busy"] and not i["safe_mode"] and i["store"] == "ok", "with a computer it does not try by itself either, and answers everything")
         f.test(20, 0); f.show(b); i = f.wait_idle(); check(i["shown"] == b and i["stuck"] == 0, "a command draws once; that works again, and the count is over")

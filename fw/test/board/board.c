@@ -227,7 +227,7 @@ esp_err_t esp_task_wdt_reset(void)
 
 void sim_abort(void) { if (W->verbose) printf("%12.3f  -- abort()\n", W->now / 1e6); end_of_start(END_CRASH); }
 void esp_restart(void) { end_of_start(END_RESTART); }
-esp_reset_reason_t esp_reset_reason(void) { return (esp_reset_reason_t)W->reason; }
+esp_reset_reason_t esp_reset_reason(void) { if (W->last.on && W->now >= W->first_from && W->now < W->first_to) { wdt_on = false; wait_for(NULL, NEVER); } return (esp_reset_reason_t)W->reason; }
 uint32_t esp_get_minimum_free_heap_size(void) { return 100000; }
 uint32_t esp_get_free_heap_size(void) { return 100000; }
 #define MADE_UP_MAC "\x02\x00\x00\x00\x00\x01"          // no real frame can have this address
@@ -863,7 +863,7 @@ void run(uint64_t until)
         case END_OTHER: return;
         case END_GO_BACK: W->now = until; return;             // the version before is back: not this story's any more
         case END_CUT: power_on(); break;
-        case END_DIP: W->reason = ESP_RST_BROWNOUT; if (W->dips % 10 == 2) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); break;
+        case END_DIP: W->reason = ESP_RST_BROWNOUT; if (W->dips % 10 == 5) { W->power = W->now; W->clock = 0; } if (W->dips % 10 == 2) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); break;
         default: W->reason = ESP_RST_PANIC;
         }
     }
