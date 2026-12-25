@@ -172,7 +172,7 @@ async function makeCopy() {
 }
 /** 16 MiB that this page has in its memory, and that have to be in a file before anything is written. base: how the names of its files begin. files: those from which all of it was read back. doubt: [{ file, why }], those that should have it, and that could
  *  not be read or are something else: they stay as they are, and do not count. places: so many files it takes. n: so many names were given out. fails: so often a place has not taken it. read: what the person hears about it.
- *  bent: by its name something in the file has changed since it was saved; right: what the last question says about it, if it is not certainly the right one */
+ *  bent: by its name something in the file has changed since it was saved. right, own: what the last question says about it, if it is not certainly the right one: what this page has seen, and what the person has to answer for */
 const whole = (image, sum, base, more) => ({ image, sum, base, files: [], doubt: [], places: 2, n: 0, fails: 0, tries: 0, done: false, ...more });
 /** Something that is in this page only: then it is not left without a question. */
 const unsaved = () => [task?.copy, task?.now].some(c => c && !c.files.length);
@@ -304,7 +304,8 @@ async function findCopy() {
       if (!await vouch(image, facts.named, f.name)) { task.wrong = ANOTHER; continue; } task.vouched = true; facts = await onFrame('Checking your copy…', 'Is all of it there, and is it from this frame?', 0, check);
     } else if (bent && !named && task.job !== 'install' && await ask('changed') !== 'go') { task.wrong = ANOTHER; continue; }
     // Only what the note on the frame names, or what is on the frame byte for byte, is known to be the right one, and complete
-    task.copy = whole(image, now, begins(now), { files: [f], done: true, bent: bent && !named, right: named ? '' : bent ? 'Something in this file has changed since it was saved, and you have chosen to use it all the same. The original software in it is complete.' : asked && nameless ? 'You have said that this copy is from this frame. The original software in it is complete.' : 'This copy is from this very frame, and the original software in it is complete.' });
+    task.copy = whole(image, now, begins(now), { files: [f], done: true, bent: bent && !named, right: named ? '' : 'This copy is from this very frame, and the original software in it is complete.',
+      own: named ? '' : bent ? 'Something in this file has changed since it was saved, and you have chosen to use it all the same. The original software in it is complete.' : asked && nameless ? 'You have said that this copy is from this frame. The original software in it is complete.' : '' });
   }
   return true;
 }
@@ -327,7 +328,7 @@ const DO = {
     const info = await listen('The new Shoebox starts…', FIRST); if (info) await finished(info);
   },
   async restore() {
-    step(1); if (!await findCopy()) { Object.assign(task, { agreed: spot(), proven: false }); return DO.repair(); } step(2); await sure('sure-back', { right: task.copy.right || 'This is the right copy, and it is complete.' }); const read = await keep(), dead = task.job === 'rescue'; if (frame.gone) throw GONE();
+    step(1); if (!await findCopy()) { Object.assign(task, { agreed: spot(), proven: false }); return DO.repair(); } step(2); await sure('sure-back', task.copy.own ? { own: task.copy.own } : { right: task.copy.right || 'This is the right copy, and it is complete.' }); const read = await keep(), dead = task.job === 'rescue'; if (frame.gone) throw GONE();
     await onFrame('Bringing the original software back…', 'Everything is written and compared, so this takes its time.' + read, 4, p => (dead ? frame.rescue(task.copy.image, p, { vouched: task.vouched, dead }) : frame.restore(task.copy.image, p, { vouched: task.vouched })));
     task.want = 'original'; if (!await letGo()) throw GONE(); await finished(null);
   },
@@ -386,8 +387,9 @@ async function choose() {
   const wants = task.nothing ? 'rescue' : task.way === 'press-once' ? 'restore' : 'install', [first, second] = Object.keys(BOTH).filter(can).sort((a, b) => (b === wants) - (a === wants));
   const { state, receipt, running, refused, other, fixable } = here, has = running?.version, brings = manifest.version;
   const id = state === 'gave-up' && task.times.back > 1 ? 'twice' : state === 'shoebox' ? (refused ? 'unwell' : newer(has, brings) ? 'newer' : here.newest || has === brings ? 'newest' : 'older') : { 'damaged-note': fixable ? 'torn' : 'no-note', silent: 'no-start' }[state] || state;
+  // stuck: there is no button for a frame that does not work, so the person has to hear what else there is. Without the table of the original nothing can be written, and nobody but another program can have taken that away
   // "Try once more" needs no question right after this page has tried it. On another day it does: the frame has gone on with its original software since then
-  let say = await ask(id, { has, brings, anew: task.times.anew ? 'This page has just put Shoebox on the frame anew, without your copy, and the frame still does nothing. So it hardly helps to do the same once more.' : '', safe: safe(state), tried: can('restore') || can('rescue') ? '' : 'It does nothing any more: bring the original software back…', first: BOTH[first], second: BOTH[second], why: refused?.why, what: refused?.what, places: running ? places(running.info) : '', file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
+  let say = await ask(id, { has, brings, anew: task.times.anew ? 'This page has just put Shoebox on the frame anew, without your copy, and the frame still does nothing. So it hardly helps to do the same once more.' : '', safe: safe(state), stuck: can('restore') || can('rescue') ? '' : task.nothing || task.tried ? 'If it does not work, this page cannot help it: something else than Shoebox or the original software has changed its memory. Please ask for help where you got this page.' : 'If it does nothing any more, begin again, and click “Repair it” on the first screen.', tried: can('restore') || can('rescue') ? '' : 'It does nothing any more: bring the original software back…', first: BOTH[first], second: BOTH[second], why: refused?.why, what: refused?.what, places: running ? places(running.info) : '', file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
   if (say === 'done') throw new Leave(); if (say === 'tried') { Object.assign(task, { tried: true, sure: false }); here = null; return 'rescue'; } say = { first, second }[say] || say;
   Object.assign(task, { gift: id === 'newest' && say === 'update' && other !== 'shoebox', sure: say === 'install' ? state === 'gave-up' && task.times.back > 0 : state === 'dead' }); return say;
 }

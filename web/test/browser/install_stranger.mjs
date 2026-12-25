@@ -2,7 +2,7 @@
 // What random lives of a stranger with one frame and some files have shown on the installer page (fifth fix round): install_stranger.mjs [name...]
 // Files of which only the name says that something is the matter with them, one that comes slowly, what the page says at the end, and what stays as it is, however often somebody tries: a loose cable, a frame that is never heard.
 import { check } from './common.mjs';
-import { A, B, fresh, nameOf, run, stockImage, withShoebox } from './install/world.mjs';
+import { A, B, Unit, fresh, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 330)}`), not = (s, re, what) => check(!re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 330)}`);
 const BACK = { welcome: 'Update it', newest: 'Bring the original', older: 'Bring the original' }, torn = f => { f.flash.b[0x4F000 + 30] ^= 1; return f; };      // the note on the frame cannot be read any more
@@ -56,6 +56,10 @@ for (const [what, misses] of [['sees now that it does something', false], ['stil
 T['the frame went back by itself, and was used for months with new pictures: "Try once more" says that they go, and that the copy does not have them'] = async open => {
   const copy = stockImage(), w = await open([fresh()], { copy, fast: 6, fw: { fw: '1.4.0 dead' } }), f = w.frame; await w.follow('gave-up'); await w.follow('twice'); check(w.path.filter(p => p === 'sure').length === 1, 'right after the first try the second one asks nothing: ' + w.path.join(', ')); await w.follow('bye'); await w.reopens();
   f.flash.b.fill(0x5A, 0x3A0000, 0x3A8000); const n = f.flash.steps.length, s = await w.follow(['sure', 'installed', 'starts', 'twice'], { other: { 'gave-up': 'Try once more' } }); check(s.id === 'sure' && f.flash.steps.length === n, `asked before anything is written: ${s.id}, ${f.flash.steps.length - n} steps`); has(s, /pictures that the frame shows now go away.*new pictures, is not in that copy/, 'what is lost');
+};
+T['a memory that the page does not know, and no button that could help: it says what to do if the frame does not work'] = async open => {
+  const b = stockImage(); for (const o of [0x50000, 0x1D0000]) { b.fill(0xFF, o, o + 0x180000); program('SomethingElse', '7', 50000, 30).copy(b, o); } let w = await open([new Unit(A, b)]), s = await w.follow('unknown'); has(s, /does nothing any more, begin again, and click .Repair it/, 'another program in both halves'); await w.click('Leave the frame as it is'); await w.follow('need-copy', { other: { bye: 'Begin again', welcome: 'Repair it', unknown: 'It does nothing any more' } }); check(w.path.filter(p => p === 'unknown').length === 2, 'and there the button is: ' + w.path.join(', '));
+  w = await open([new Unit(A, Buffer.alloc(0x1000000, 0xFF))]); s = await w.follow('unknown', { other: { welcome: 'Repair it' } }); has(s, /this page cannot help it.*ask for help where you got this page/, 'nothing at all in it, not even the start program');
 };
 
 await run(T, 'WHAT RANDOM LIVES HAVE SHOWN: PASSED');
