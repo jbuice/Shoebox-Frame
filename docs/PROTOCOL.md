@@ -203,7 +203,7 @@ An update writes the flash with the help of the loader in the chip, and the USB 
    when the frame is told to start. So a frame that is left alone in there starts by itself. Then the address of the chip is read and compared. (`DESIGN.md`, section 7)
 
 No answer, or not in time: stop, and touch nothing. LOADER with 0 lets go. The hold ends by itself after its time, or when the computer goes. Versions before 1.4 answer with status 2: there two INFO in a row with `busy` false and
-`pending` 0 have to do, each answered at once, and that is good for 4 s. A frame that says nothing at all may only be reset after a person has seen that the picture on it stands still.
+`pending` 0 have to do, each answered at once, and that is good for 4 s. A frame that says nothing at all may only be reset after a person has seen that the picture on it stands still (one exception, for the original software: `DESIGN.md`, section 9).
 
 ### Bench programs
 They (`fw/build.sh bench`) also say `bench: true` and know command 7E for fault injection (`fw/main/bench.c`). A release

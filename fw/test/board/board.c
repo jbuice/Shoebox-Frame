@@ -312,6 +312,7 @@ static esp_err_t fl_lie(uint32_t at, uint8_t *b, uint32_t n)      // b NULL: wri
         if (l->after) { l->after--; continue; }
         if (l->times && !--l->times) l->to = W->now;
         if (l->what == LIE_CRASH) sim_abort();
+        if (l->what == LIE_DIP) end_of_start(END_DIP);
         if (l->what >= LIE_ERROR) return ESP_FAIL;
         for (uint32_t i = l->at > at ? l->at : at; i < at + n && i < l->at + l->n; i++) b[i - at] = l->what == LIE_BLANK ? 0xFF : b[i - at] ^ (uint8_t)(noise() & noise() & noise());
     }
@@ -383,6 +384,7 @@ static esp_err_t fl_erase(uint32_t at, uint32_t n)
         fl_between(s, 4096, NULL);
         fl_command(fl_time(35000, 400000));
         memset(W->flash + s, 0xFF, 4096);
+        if (W->dead_cell && W->dead_cell / 8 / 4096 == s / 4096) W->flash[W->dead_cell / 8] &= (uint8_t)~(1 << W->dead_cell % 8);
         for (int k = 0; k < WEAK; k++) if (W->weak[k].n && W->weak[k].at / 4096 == s / 4096) W->weak[k].n = 0;
     }
     return ESP_OK;
@@ -453,24 +455,42 @@ static void leave_note(fmt_note_t *n)
     char build[17] = ""; esp_app_get_elf_sha256(build, sizeof build);
     n->build = build; memcpy(n->mac, MADE_UP_MAC, 6); format_note(W->flash + HALF(W->half) + NOTE_AT, n);
 }
-void install_first(void)
+// The settings of a new frame: in the format in which this program keeps them. Or as version 1.4 had them, for a frame that comes from there
+static void first_settings(bool as_log)
 {
     const fmt_record_t r = { .generation = 1, .photos = 1, .settings = FMT_USUAL };
-    for (int k = 0; k < 3; k++) format_settings(W->flash + CFG_OFFSET + 4096 * k, &r);
+    for (int k = 0; k < 3; k++) if (as_log) format_place(W->flash + CFG_OFFSET + 4096 * k, k, &r); else format_settings(W->flash + CFG_OFFSET + 4096 * k, &r);
     leave_note(&(fmt_note_t){ .kind = 1, .spare = 255, .witness = 255, .settings_gen = 1, .settings = FMT_USUAL });
+}
+#ifdef SETTINGS_LOG
+void install_first(void) { first_settings(true); }
+#else
+void install_first(void) { first_settings(false); }
+#endif
+void install_first_of_14(void) { if (V14) first_settings(false); }
+// The newest entry of the log that has its seal, in whatever place, and its settings. (The real installer hears both from the frame. In the first moments after an update from 1.4 the places differ)
+static const uint8_t *newest_entry(uint32_t *gen)
+{
+    const uint8_t *settings = NULL;
+    for (int i = 0; i < 3 * 16; i++) {
+        const uint8_t *p = W->flash + CFG_OFFSET + 256 * i;
+        if (i % 16 < 15 && rd32(p) == 0x54534150 && rd32(p + 4) == 0x32535050 && !rd32(p + 252) && crc32_update(0, p, 176) == rd32(p + 176) && rd32(p + 8) > *gen) { *gen = rd32(p + 8); settings = p + 32; }
+    }
+    return settings;
 }
 bool install_update(uint32_t records, uint32_t photos, uint32_t erasing, const uint8_t *settings)
 {
     fmt_note_t n = { .kind = 2, .spare = 255, .witness = 255, .records = records, .photos = photos, .erasing = erasing }; uint8_t *note = W->flash + HALF(W->half) + NOTE_AT; uint32_t last = 0;
+    const uint8_t *there = newest_entry(&n.settings_gen);
     for (int k = 0; k < 3; k++) {
         const uint8_t *p = W->flash + CFG_OFFSET + 4096 * k; const uint32_t state = rd32(p);
-        if (state == 0x54534150 && rd32(p + 4) == 0x31535050) { if (rd32(p + 8) > n.settings_gen) { n.settings_gen = rd32(p + 8); if (!settings) last = (uint32_t)k; } }      // the present format
+        if (state == 0x54534150 && rd32(p + 4) == 0x31535050) { if (rd32(p + 8) > n.settings_gen) { n.settings_gen = rd32(p + 8); there = p + 16; } }      // the format of 1.4
         else if (state == UINT32_MAX || state == 0x54534150) { if (n.spare == 255) n.spare = k; }                                                     // not used by the version before
         else if ((state == 0xFFFFFFFE || state == 0xFFFFFFFC || state == 0xFFFFFFF8) && crc32_update(UINT32_MAX, p + 4, 24) == rd32(p + 28) && (n.witness == 255 || rd32(p + 4) >= last)) { n.witness = k; last = rd32(p + 4); }       // ESP-IDF's
     }
     if (n.settings_gen) n.spare = n.witness = 255; else if (n.spare == 255 || n.witness == 255 || !settings) return false;
     else n.witness_crc = crc32_update(0, W->flash + CFG_OFFSET + 4096 * n.witness, 4096);
-    leave_note(&n); memcpy(note + 56, settings ? settings : W->flash + CFG_OFFSET + 4096 * last + 16, 104); wr32(note + 160, crc32_update(0, note, 160));
+    leave_note(&n); memcpy(note + 56, settings ? settings : there, 104); wr32(note + 160, crc32_update(0, note, 160));
     return true;
 }
 
@@ -656,6 +676,7 @@ void line_send(const void *b, uint32_t n) { if (rx_n + n <= sizeof rx) { memcpy(
 bool line_wait(uint64_t until) { if (!W->line_n) wait_for(W->line, until); return W->line_n; }
 void hard_reset_now(void) { W->line_n = 0; end_of_start(END_RESET); }
 void leave_now(void) { W->now = W->until; end_of_start(END_STORY); }
+void end_now(int end) { end_of_start(end); }
 int ask(uint8_t type, const void *payload, int len)
 {
     static uint8_t f[PROTO_MAX_FRAME];

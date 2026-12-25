@@ -42,7 +42,8 @@ At every moment of every job a program that is *proven to work* can start, or th
 A start record proves nothing, whatever it says: its state has no checksum. That a program looks complete proves nothing either.
 
 So the installer always asks the frame first. One that says nothing (the original software cannot, a program that does not work does not) is only taken into its loader after a person has said that the picture on it
-stands still: its panel must not be interrupted while it draws. In the loader the panel is held in its reset.
+stands still: its panel must not be interrupted while it draws. In the loader the panel is held in its reset. (The page has one exception, as its last way to a frame with the original software: the screen "Now press the button
+on the frame once" says what happens there, and `DESIGN.md`, section 9, what bounds it.)
 
 ## What the installer finds, and what it offers
 `node tools/ppflash.mjs info` prints it as `situation`. The installer page notes it as `found: …` under "For somebody who helps you".

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Waking up, crashes and time awake on battery, with the whole firmware (docs/DESIGN.md, section 8). What ends a start must not change what was before it: sleep does not become time awake, the plan stays, and
 // what was due comes. After a row of crashes the frame tries again by itself, later and later, and a press does the same at once.
-// link with: -Wl,--wrap=sleep_watch -Wl,--wrap=sleep_init -Wl,--wrap=sleep_slept_us -Wl,--wrap=epd_start -Wl,--wrap=sleep_computer_likely -Wl,--wrap=epd_pins_sleep
+// link with: -Wl,--wrap=sleep_watch -Wl,--wrap=sleep_init -Wl,--wrap=sleep_slept_us -Wl,--wrap=epd_start -Wl,--wrap=sleep_computer_likely -Wl,--wrap=epd_pins_sleep -Wl,--wrap=store_init -Wl,--wrap=input_init
 // usage: test_wake [-v] [-old] [STORY ...]. The words behind FAILS are what version 1.4.0 (0b73c45) does wrong in that story; with -old the program has to be made of its sources: build.sh OUTPUT MAIN
 #include "story.h"
 
@@ -18,6 +18,32 @@ static uint64_t next_after(uint64_t t)                             // the first 
     return NEVER;
 }
 static double off(uint64_t a, uint64_t b) { return a == NEVER || b == NEVER ? 1e9 : fabs((double)a - (double)b) / 1e6; }
+
+// ---- the places of a start ----
+// Where a start comes to grief is given by what the program is doing, not by a number of milliseconds: how long it takes to a certain place changes with everything that is done before. The functions that are called there go
+// through here (see "link with" above), and W->trap says which of them ends the start, and when. The last two are places that only a normal start comes to, safe mode does without them
+enum { NOWHERE, WATCH, ACCOUNT, PLAN, PANEL, CABLE, TO_SLEEP, PLACES = TO_SLEEP, LIST, WORK };
+static const char *const PLACE[] = { "", "before the watchdog is set,", "before the account of the time is settled,", "while the plan is recalled,", "at the panel's reset pin,", "after the count, at the look at the data lines,", "as the last thing before each sleep,",
+    "when it looks for the list of photos,", "when it is about to go to work," };
+static void trapped(int place)
+{
+    if (W->trap.place != place || W->now < W->trap.from || W->now >= W->trap.to || (W->trap.again && (W->reason == ESP_RST_DEEPSLEEP || W->reason == ESP_RST_POWERON))) return;
+    if (W->trap.times && !--W->trap.times) W->trap.place = NOWHERE;
+    if (W->verbose) printf("%12.3f  -- the trap: %s\n", (double)W->now / 1e6, PLACE[place]);
+    if (W->trap.hangs) { esp_task_wdt_delete(NULL); vTaskDelay(portMAX_DELAY); }
+    if (W->trap.end) end_now(W->trap.end);
+    sim_abort();
+}
+#define HOOK(type, name, args, place, ...) extern type __real_##name args __attribute__((weak)); type __wrap_##name args; type __wrap_##name args { trapped(place); return __real_##name(__VA_ARGS__); }      // (weak: 1.4.0 has not got them all)
+HOOK(void, sleep_watch, (uint32_t ms), WATCH, ms)
+HOOK(void, sleep_init, (void), ACCOUNT)
+HOOK(uint64_t, sleep_slept_us, (void), PLAN)
+HOOK(void, epd_start, (void), PANEL)
+HOOK(bool, sleep_computer_likely, (void), CABLE)
+HOOK(void, epd_pins_sleep, (void), TO_SLEEP)
+HOOK(int, store_init, (void), LIST)
+HOOK(bool, input_init, (bool a, bool b, bool c), WORK, a, b, c)
+static void trap(int place, uint64_t from, uint64_t to, int times) { memset(&W->trap, 0, sizeof W->trap); W->trap.place = place; W->trap.from = from; W->trap.to = to; W->trap.times = times; }
 
 // ---- one failure just after waking up ----
 // The moments, counted from the wake-up. Our program begins after 30 ms; what a start does before that is the loader's
@@ -141,9 +167,32 @@ static void at_once(int row)
 // A row that has come to its pause of a day, then one good start by a press, and the one after it crashes before it has come far. That is a new row, and it begins with 15 minutes
 static void new_row(int part)
 {
-    begin(3, "interval=3600"); run(DAY); sound(); const uint64_t t = W->wake_timer, good = t + 26 * HOUR; W->crash_after = part ? 100 * MS : 50 * MS; W->crash_from = t; W->crash_to = good; press(good + 60 * SEC, 200000); run(good + 120 * SEC); sound();
-    EXPECT(pictures(good, W->now) >= 1 && W->sleeping, "the reason is gone, and a press brings no picture"); const uint64_t again = W->wake_timer; W->crash_from = again; W->crash_to = again + 600 * SEC; run(again + 26 * HOUR); sound(); const double at = off(next_after(again), again);
-    SAID("  a row of crashes for a day, one good start, and the next one crashes after %d ms: a new row, and the first picture after %.0f minutes\n", part ? 100 : 50, at / 60); EXPECT(crashes(again, again + 600 * SEC) == 4 && at > 900 && at < 960, "%d crashes, and the frame tries again after %.0f s", crashes(again, again + 600 * SEC), at); strict(0, NEVER, ALL(3));
+    const int place = part ? WORK : LIST; begin(3, "interval=3600"); run(DAY); sound(); const uint64_t t = W->wake_timer, good = t + 26 * HOUR; trap(place, t, good, 0); press(good + 60 * SEC, 200000); run(good + 120 * SEC); sound();
+    EXPECT(pictures(good, W->now) >= 1 && W->sleeping, "the reason is gone, and a press brings no picture"); const uint64_t again = W->wake_timer; trap(place, again, again + 600 * SEC, 0); run(again + 26 * HOUR); sound(); const double at = off(next_after(again), again);
+    SAID("  a row of crashes for a day, one good start, and the next one crashes %-37s a new row, and the first picture after %.0f minutes\n", PLACE[place], at / 60); EXPECT(crashes(again, again + 600 * SEC) == 4 && at > 900 && at < 960, "%d crashes, and the frame tries again after %.0f s", crashes(again, again + 600 * SEC), at); strict(0, NEVER, ALL(3));
+}
+
+// Every start comes to grief so many milliseconds after our program has begun, whatever it is doing then, and that for a week. Wherever it hits it, the row is counted and has an end. From 10 ms on safe mode comes to its sleep before
+// that, after 4 crashes; or after 5, if one of them has hit it while it was saving. Before that its way to the rest is cut off as well. So there are eight, and three more: for the rest as usual, for the one that leaves the panel alone,
+// and for the last one, which waits for nothing when it is tried once more. At a computer safe mode is tried 16 times. Then the pauses: those after a row, and before them, from 165 ms on, those after a picture change that has come to
+// nothing. A new row begins with 15 minutes again. (0 is a hundredth of a millisecond here: what ends sooner than that has done nothing yet)
+static void any_moment(int part)
+{
+    static const struct { const char *what; int end; bool hub; } P[] = { { "it crashes", END_CRASH, false }, { "the supply breaks down", END_DIP, false }, { "it crashes, at a hub,", END_CRASH, true } }; const typeof(P[0]) p = P[part];
+    begin(3, "interval=3600"); run(DAY); sound(); EXPECT(W->sleeping && W->wake_timer, "the frame should sleep now"); world_keep(4); const uint64_t t = W->wake_timer, end = t + 7 * DAY; int few = 0, many = 0, first_day = 0, a_day = 0; double awake = 0;
+    for (int m = 0; m <= 85; m++) {
+        const double ms = m <= 50 ? m * 0.5 : 25 + (m - 50) * 5; world_back(); W->crash_after = m ? (uint64_t)(ms * 1000) : 10; W->crash_end = p.end; W->crash_from = t - SEC; W->crash_to = end; if (p.hub) plug(t - SEC, 400 * DAY, HUB);
+        run(end + 2 * DAY); sound(); const int first = crashes(t - SEC, t + 600 * SEC), most = (p.hub ? 16 : ms < 10 ? 8 : 5) + (ms < 10 ? 3 : 0), day = starts(t - SEC, t + DAY); const sum_t s = sum(t - SEC, end); const uint64_t back = next_after(end);
+        if (ms < 10) { if (first > many) many = first; } else if (first > few) few = first;
+        if (day > first_day) first_day = day;
+        if (s.awake > awake) awake = s.awake;
+        for (int d = 1; d < 7; d++) { const int n = starts(t + (uint64_t)d * DAY, t + (uint64_t)(d + 1) * DAY); if (n > a_day) a_day = n; EXPECT(n <= 5, "%s %g ms after each start, and there are %d starts on day %d", p.what, ms, n, d + 1); }
+        EXPECT(first <= most, "%s %g ms after each start, and it rests only after %d of them", p.what, ms, first); EXPECT(day <= (p.hub ? 34 : 26) && s.awake < 8, "%s %g ms after each start: %d starts on the first day, awake for %.0f s in the week", p.what, ms, day, s.awake);
+        EXPECT(back < end + DAY + 100 * SEC && pictures(back, end + 2 * DAY) >= (int)((end + 2 * DAY - back) / HOUR) - 1, "%s %g ms after each start, and when the reason is gone the frame does not go on as before", p.what, ms);
+        run_until_asleep(W->now, W->now + HOUR); const uint64_t again = W->wake_timer; W->crash_from = again - SEC; W->crash_to = again + 600 * SEC; run(again + 2 * HOUR); sound(); const double at = off(next_after(again), again);
+        EXPECT(at > 890 && at < 960, "%s %g ms after each start, and in the row after that the frame tries again after %.0f s", p.what, ms, at); strict(0, NEVER, ALL(3));
+    }
+    SAID("  %-22s 0 to 200 ms after each start, for a week: %2d of them at most before it rests, %d from 10 ms on; %d starts at most on the first day, %d on every other one, awake for %.1f s at most in the week\n", p.what, many, few, first_day, a_day, awake);
 }
 
 // ---- drawings without an end ----
@@ -283,11 +332,13 @@ static void clock_goes_on(int part)
     begin(5, "interval=0"); W->limit_takes = 2; press(t, 200000); strike(t + WHEN[part], END_LIMIT); run(t + 60 * SEC); const int n = played(t + 60 * SEC); EXPECT(n >= 85, "somebody presses and presses, and gets only %d pictures", n);
     SAID("  a watchdog that leaves the clock alone, %4.1f s after a press on the fourth day: a picture at 8:00 each day, and %d for somebody who plays with the button\n", (double)WHEN[part] / 1e6, n);
 }
-// The supply fails two times in a row, and each time the clock of the chip begins anew, and with it the time of day; the memory stays. The second one comes while that clock says next to nothing, so it cannot be told by it
+// The supply fails two times in a row, and each time the clock of the chip begins anew, and with it the time of day; the memory stays. The second one comes while that clock says next to nothing, so it cannot be told by it: when the
+// start after the first one looks for the list of photos, or as its last thing before it sleeps, or in the picture change of somebody who has pressed once more at once
 static void clock_twice(int part)
 {
-    static const uint64_t THEN[] = { 100 * MS, 200 * MS, 5 * SEC }; const uint64_t t = AT(3, 5, 0); begin(5, "interval=86400\ndaily_at=480"); computer = tells_the_time; W->dips = 5; press(t, 200000); if (part == 2) press(t + 5400 * MS, 400 * MS);      // (whoever presses once more at once)
-    strike(t + 5 * SEC, END_DIP); strike(t + 5300 * MS + THEN[part], END_DIP); run(AT(5, 20, 0)); sound(); const start_t *s = from_(t); EXPECT(s->end == END_DIP && s[1].end == END_DIP, "nothing has happened");
+    const uint64_t t = AT(3, 5, 0); begin(5, "interval=86400\ndaily_at=480"); computer = tells_the_time; W->dips = 5; press(t, 200000); strike(t + 5 * SEC, END_DIP);
+    if (part < 2) { trap(part ? TO_SLEEP : LIST, t + 5 * SEC, NEVER, 1); W->trap.end = END_DIP; } else { press(t + 5400 * MS, 400 * MS); strike(t + 10300 * MS, END_DIP); }
+    run(AT(5, 20, 0)); sound(); const start_t *s = from_(t); EXPECT(s->end == END_DIP && s[1].end == END_DIP, "nothing has happened");
     for (int d = 1; d < 6; d++) EXPECT(pictures(AT(d, 8, 0), AT(d, 8, 2)) == 1, "day %d: no picture at 8:00", d);
     const double wrong = (double)((int64_t)(W->now - W->power) + W->clock - (int64_t)W->now) / 1e6 - MIDNIGHT; EXPECT(wrong > -20 && wrong < 1, "the time of day is lost: it is wrong by %.0f s", wrong);
     SAID("  the clock begins anew two times, %.1f s after each other: a picture at 8:00 each day, and the time of day is %.1f s behind\n", (double)(s[1].at + s[1].awake - s->at - s->awake) / 1e6, -wrong);
@@ -330,26 +381,7 @@ static void plugged_in(int part)
 }
 
 // ---- crashes that nobody has counted ----
-// The count of the crashes comes only after the watchdog, the account of the time, the plan and the panel's pin. What if a start crashes in one of these places, or after the count, on its way to the rest? The functions of the
-// program that are called there go through here (see "link with" above), and W->trap says which of them crashes, and when
-enum { NOWHERE, WATCH, ACCOUNT, PLAN, PANEL, CABLE, TO_SLEEP, PLACES = TO_SLEEP };
-static const char *const PLACE[] = { "", "before the watchdog is set,", "before the account of the time is settled,", "while the plan is recalled,", "at the panel's reset pin,", "after the count, at the look at the data lines,", "as the last thing before each sleep," };
-static void trapped(int place)
-{
-    if (W->trap.place != place || W->now < W->trap.from || W->now >= W->trap.to || (W->trap.again && (W->reason == ESP_RST_DEEPSLEEP || W->reason == ESP_RST_POWERON))) return;
-    if (W->trap.times && !--W->trap.times) W->trap.place = NOWHERE;
-    if (W->verbose) printf("%12.3f  -- the trap: %s\n", (double)W->now / 1e6, PLACE[place]);
-    if (W->trap.hangs) { esp_task_wdt_delete(NULL); vTaskDelay(portMAX_DELAY); }
-    sim_abort();
-}
-#define HOOK(type, name, args, place, ...) extern type __real_##name args __attribute__((weak)); type __wrap_##name args; type __wrap_##name args { trapped(place); return __real_##name(__VA_ARGS__); }      // (weak: 1.4.0 has not got them all)
-HOOK(void, sleep_watch, (uint32_t ms), WATCH, ms)
-HOOK(void, sleep_init, (void), ACCOUNT)
-HOOK(uint64_t, sleep_slept_us, (void), PLAN)
-HOOK(void, epd_start, (void), PANEL)
-HOOK(bool, sleep_computer_likely, (void), CABLE)
-HOOK(void, epd_pins_sleep, (void), TO_SLEEP)
-static void trap(int place, uint64_t from, uint64_t to, int times) { W->trap.place = place; W->trap.from = from; W->trap.to = to; W->trap.times = times; }
+// The count of the crashes comes only after the watchdog, the account of the time, the plan and the panel's pin. What if a start crashes in one of these places, or after the count, on its way to the rest?
 
 // One such crash alone changes nothing: after a press the next one brings a picture, a change that is due comes, and the planned ones come at their time
 static void trapped_once(int part)
@@ -370,7 +402,7 @@ static void trapped_always(int part)
     for (int d = 1; d < 7; d++) { const int n = starts(N + (uint64_t)d * DAY, N + (uint64_t)(d + 1) * DAY); if (n > most) most = n; }
     SAID("  every start crashes %-50s %2d starts at first, %2d on the first day, then %2d a day at most, %3d in a week; our program runs for %4.1f s on the first day, %4.1f s in the week, %4.1f s at a time; works again: %4.1f h later a picture\n", PLACE[place], first,
         starts(N - SEC, N + DAY), most, week, day.awake, all.awake, all.longest, back == NEVER ? 999.0 : (double)(back - end) / 3.6e9);
-    EXPECT(first <= (place == TO_SLEEP ? 20 : 9), "%d starts before it rests", first); EXPECT(most <= (place == TO_SLEEP ? 40 : 2) && week <= (place == TO_SLEEP ? 200 : 30), "%d starts on one day, %d in a week", most, week);
+    EXPECT(first <= (place == TO_SLEEP ? 11 : 9), "%d starts before it rests", first); EXPECT(most <= (place == TO_SLEEP ? 5 : 2) && week <= (place == TO_SLEEP ? 60 : 30), "%d starts on one day, %d in a week", most, week);
     EXPECT(place == TO_SLEEP || (day.awake < 8 && all.awake < 16), "awake for %.0f s on the first day, %.0f s in the week", day.awake, all.awake);
     EXPECT(back < end + DAY + 100 * SEC && pictures(back, back + DAY) >= 12, "the reason is gone, and the frame does not go on as before: the next picture after %.1f h, and %d on the next day", back == NEVER ? 999.0 : (double)(back - end) / 3.6e9, pictures(back, back + DAY)); strict(0, NEVER, ALL(5));
 }
@@ -460,6 +492,6 @@ static void bad_copy(int part)
 }
 
 static const story_t STORY[] = { FAILS(one_failure, HOWS, "a press does not bring a picture"), FAILS(one_failure_due, HOWS, "the picture that was due does not come"), FAILS(allowance, 7, "s of the allowance"), FAILS(review, 2, "one minute later brings no picture"), TOLD(hang, 6),
-    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(new_row, 2, "the frame tries again after"), FAILS(without_end, 4, "the frame gives up"), FAILS(first_steps, 2, "in the first steps, and the next changes come"), FAILS(clock_goes_on, 3, "no picture at 8:00"), FAILS(clock_twice, 3, "the time of day is lost"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(asked_at_once, 2, "the frame says that photo"), FAILS(each_minute, 3, "in light sleep for"),
+    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(new_row, 2, "the frame tries again after"), FAILS(any_moment, 3, "it starts again and again"), FAILS(without_end, 4, "the frame gives up"), FAILS(first_steps, 2, "in the first steps, and the next changes come"), FAILS(clock_goes_on, 3, "no picture at 8:00"), FAILS(clock_twice, 3, "the time of day is lost"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(asked_at_once, 2, "the frame says that photo"), FAILS(each_minute, 3, "in light sleep for"),
     FAILS(trapped_once, PLACES, "one crash"), FAILS(trapped_always, PLACES, "it starts again and again"), FAILS(trapped_account, PLACES, "it starts again and again"), FAILS(trapped_hang, 4, "eight starts stand still"), FAILS(trapped_press, PLACES, "it starts again and again"), FAILS(trapped_worse, 4 * WORSE, "it starts again and again"), FAILS(trapped_between, 4, "it starts again and again"), FAILS(new_copy, 6, "the same program once more"), TOLD(bad_copy, 5) };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof *STORY)); }

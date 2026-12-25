@@ -71,14 +71,15 @@ export async function enter(port, make, { expect, link: given, still, met = () =
  *  before runs again. 'safe': it has crashed several times. */
 export const became = (i, want) => (i.safe_mode ? 'safe' : want && (+i.partition.slice(-1) !== want.slot || i.build !== want.build) ? 'back' : i.update === 'confirmed' ? 'ok' : 'trial');
 /** Waits for the frame after a job. ports: async () => the ports that may be opened. mac: the frame, any other one is let go. -> { how: see became(), or 'silent': it has said nothing; link, client, info }. Unless how is
- *  'silent' the connection is open, and belongs to the caller. */
+ *  'silent' the connection is open, and belongs to the caller. tried: what the new version has said last while it was on trial. If it goes back, only it knows why: the one from before says how that one is. */
 export async function comesBack(ports, { mac, want, ms = 60000 }) {
+  let tried;
   for (const end = performance.now() + ms; performance.now() < end; await sleep(500)) for (const port of await ports()) {
     const link = new SerialLink(port); let kept = false;
     try {
       const client = await link.open(); let info = await client.hello(Math.min(4000, end - performance.now())); if (info.mac !== mac) continue;
-      while (became(info, want) === 'trial' && performance.now() < end) { await sleep(700); info = await client.info(); }
-      kept = true; return { how: became(info, want), link, client, info };
+      while (became(info, want) === 'trial' && performance.now() < end) { tried = info; await sleep(700); info = await client.info(); }
+      kept = true; return { how: became(info, want), link, client, info, tried };
     } catch { /* not yet, or not a frame */ } finally { if (!kept) await link.close(); }
   }
   return { how: 'silent' };

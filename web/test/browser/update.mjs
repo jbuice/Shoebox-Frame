@@ -2,7 +2,7 @@
 // The only thing that this page does with the software of a frame: an update. When may the frame be reset for that, how has it ended, and what is left to the installer page: update.mjs [name...]
 import { check, log } from './common.mjs';
 import { A, B, frameOf, resets, run } from './frames.mjs';
-import { SimFrame, ourImage, plugIn } from '../helpers/frame.mjs';
+import { SimFrame, givesUp, ourImage, plugIn } from '../helpers/frame.mjs';
 import { stockImage } from '../helpers/sim.mjs';
 const INFO = 1, LOADER = 0x61, BRINGS = '1.5.1', FAST = { brings: BRINGS, fast: 8 }, old = !!process.env.PAGE;      // $PAGE: a page that was reviewed before. It does not know frames of 1.4
 const until = async (f, ms = 20000) => { for (const end = Date.now() + ms; !await f() && Date.now() < end;) await new Promise(r => setTimeout(r, 50)); return f(); };
@@ -90,7 +90,10 @@ const TESTS = {
     const f = shoebox(A, '1.5.0'), sick = { settings_places: 2 }; f.says = sick; f.boot(); let t = await on([f], { brings: '1.5.1-dead', fast: 8 }); await t.connect(); check(!await t.notice(), 'it is no complaint: ' + await t.notice()); await t.tab('software');
     const s = await t.text('#sw-state'); check(/three places, and one of them is out of order just now\. Everything works all the same.*an update may fail.*goes back by itself to the version that it has now/.test(s) && await t.page.isEnabled('#sw-update'), 'said before: ' + s);
     await go(t); const n = await t.message(/went back/, 60000); check(/went back to the one it had before\. It keeps its settings in three places, and not all of them are in order\. A new version only stays if it can use them all\. With the version that it has the frame goes on as before.*another day\. The frame lists 3 photos, as before\.$/.test(n) && !/unplugged too early/.test(n) && await t.isBad() && f.running.version === '1.5.0', 'and that is the reason: ' + n); await t.browser.close();
-    const g = shoebox(A, '1.5.0'); t = await on([g], { brings: '1.5.1', fast: 8 }); await t.connect(); await t.tab('software'); check(!/three places/.test(await t.text('#sw-state')), 'all three are in order: not a word'); await go(t); check(/^Updated\. The frame lists 3 photos, as before\.$/.test(await t.message(/Updated/, 60000)), await t.notice());
+    const g = shoebox(A, '1.5.0'); t = await on([g], { brings: '1.5.1', fast: 8 }); await t.connect(); await t.tab('software'); check(!/three places/.test(await t.text('#sw-state')), 'all three are in order: not a word'); await go(t); check(/^Updated\. The frame lists 3 photos, as before\.$/.test(await t.message(/Updated/, 60000)), await t.notice()); await t.browser.close();
+    // The update that everybody does: 1.4 knows nothing about its places. Only the new version has said it, while it was on trial
+    const h = shoebox(A, '1.4.0'); t = await on([h], { brings: '1.5.1', fast: 8 }); await t.connect(); givesUp(h, { settings_places: 2 }, 3000); await go(t); const m = await t.message(/went back/, 60000);
+    check(/went back to the one it had before\. It keeps its settings in three places, and not all of them are in order\. A new version only stays if it can use them all/.test(m) && !/unplugged too early/.test(m) && h.running.version === '1.4.0' && h.app.info.settings_places === undefined, 'from 1.4: ' + m);
   },
   async 'R8 an update that does not work'(on) {
     const f = shoebox(), t = await on([f], { brings: '1.5.1-dead', fast: 8 }); await t.connect(); await go(t); let n = await t.message(/went back/, 60000); check(/^The new version did not work on the frame .*02:00:00:00:00:01.* went back to the one it had before\. Was it unplugged too early\? Then try the update once more\. If it goes back again, leave it with the version that it has\. A new version only stays if it can use all three places where the frame keeps its settings: perhaps one of them is out of order\. The frame lists 3 photos, as before\.$/.test(n) && await t.isBad() && f.running.version === '1.5.0', 'it crashes: ' + n);

@@ -156,13 +156,14 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="still" class="screen" hidden>
   <h2>Please look at the frame: is its picture still changing?</h2>
   <p>Your frame does not answer. With the original software that is normal: it cannot talk to a computer. So this page needs your eyes.</p>
-  <p>After a press of the button the picture flickers and changes for about 20 seconds. <b>Wait until nothing moves any more.</b> It is not good for the screen to be interrupted in the middle of a picture.</p>
+  <p>After a press of the button the picture flickers and changes for about 20 seconds. <b>Wait until nothing moves any more.</b> Then this page does not interrupt it in the middle of a picture.</p>
   <div class="go"><button data-say="go" class="primary big">The picture stands still</button></div>
 </section>
 
 <section id="hold" class="screen" hidden>
   <h2>Plug the frame in again, with its button held down</h2>
   <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="Hold the round button at the bottom left of the frame down while you plug the cable in."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
+  <p data-fill="missed"></p>
   <p>In this way the frame wakes up and waits for this page:</p>
   <ol>
     <li><b>Pull the cable</b> out of the frame.</li>
@@ -170,6 +171,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
     <li><b>Plug the cable in</b> right away, while you go on pressing.</li>
     <li><b>Count to three,</b> and let the button go.</li>
   </ol>
+  <p><b>What goes wrong easily:</b> the cable is in before the button is down, or the button is let go before the cable is in. It is easier if somebody helps you, and plugs in the cable.</p>
   <p>This page notices it and goes on by itself.</p>
   <progress aria-label="Waiting for the frame"></progress>
   <div class="other">Has nothing happened after ten seconds? <button data-say="find">Find my frame</button></div>
@@ -178,10 +180,16 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="once" class="screen" hidden>
   <h2>Now press the button on the frame once</h2>
   <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="The round button is at the bottom left of the frame."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
-  <p>Leave the frame plugged in, press its button <b>once</b>, and let it go at once.</p>
-  <p>This page notices it and goes on by itself.</p>
+  <p>The other way has not worked, so here is the last one. Please read first what happens:</p>
+  <ul>
+    <li>With the press your frame wakes up, and <b>begins to change its picture.</b></li>
+    <li>A few seconds later <b>this page stops that,</b> in the middle of the picture. It has to be so early: soon after that the original software switches the connection off.</li>
+    <li>So the picture can look half changed, until the next one is drawn. Nobody has measured whether that does the screen any harm. That is why this page does it only now.</li>
+  </ul>
+  <p>Leave the frame plugged in, press its button <b>once</b>, and let it go at once. This page notices it and goes on by itself.</p>
   <progress aria-label="Waiting for the frame"></progress>
   <div class="other">Has nothing happened after ten seconds? <button data-say="find">Find my frame</button></div>
+  <p class="hint">Would you rather not do that? Then try the way from before once more, with the button held down while the cable goes in. This page notices that, too.</p>
 </section>
 
 <!-- what is on this frame -->

@@ -541,7 +541,8 @@ static void all_is_well(void)
 static bool early;
 static void one(uint32_t seed, const char *kinds)
 {
-    world_new(); W->verbose = verbose; W->most = 5900; memset(O, 0, sizeof *O); O->rnd = seed * 2654435761u + 1; O->seed = seed; snprintf(O->kinds, sizeof O->kinds, "%s", kinds); pick(2); pick(2);
+    world_new(); install_first_of_14();     // a frame that comes from 1.4, so that a life stays the life with this number. The ones of test_observer.c begin with the settings of a new frame
+    W->verbose = verbose; W->most = 5900; memset(O, 0, sizeof *O); O->rnd = seed * 2654435761u + 1; O->seed = seed; snprintf(O->kinds, sizeof O->kinds, "%s", kinds); pick(2); pick(2);
     for (int k = 0; k < MOST; k++) O->p[k].sent = O->p[k].sure = O->p[k].doubt = O->p[k].last = O->p[k].gone = NEVER;
     memset(&J, 0, sizeof J); J.line = -1; memset(now_, 0, sizeof now_[0]); n_now = 1; n_then = 0; J.written = true;
     // what stays for this whole life: how exactly the clocks run, what a cell between 0 and 1 is like, what the last watchdog takes with it. And one place that is broken for good

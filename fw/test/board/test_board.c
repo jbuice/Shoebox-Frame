@@ -227,21 +227,32 @@ static void undecided(int part)
     for (uint64_t at = 1 + (uint64_t)part * step / 2; at < took; at += step, n++) { world_back(); W->firm = part; W->noise += (uint32_t)at * 7919; cut[0] = at; run(7 * HOUR); sound(); EXPECT(W->step > 1000, "the frame did not answer"); taken += W->step == 1002; }
     SAID("  the power fails at %d moments of the %.0f ms in which new settings are saved: the new ones %d times, the old ones %d times, and that holds\n", n, (double)took / 1e3, taken, n - taken);
 }
-// One cell of the settings stays 0 for good: in one of the three copies, or in the blank part behind one, where it does no harm. A copy that cannot be put right is not given up, for it may have been only a
-// bad moment, or the next damage would be one too many. But it must not be erased at every wake-up either. There are 168 a week, a try erases twice, and it is tried three times at once, then after 1, 2, 4, 8,
-// 16, 32 and every further 32 waking periods (DESIGN.md, section 3): 26 erasures in the first week, 10 in each one after that
+// One cell of the settings stays 0 for good: in the newest entry of one of the three places, in the page after it, which is the next one to be used, or in the text by which that place shows that it can be read. None of that
+// costs anything as long as that place is not erased. The entry comes once more behind the damage, a page with a cell like that is left out, and nothing is erased for it, neither at once nor later (there are 168 wake-ups a week).
+// After two weeks all three places are in order. Then somebody changes the settings sixty times, so the places are erased and begun anew. After that a cell among the entries keeps its place from ever being blank again, and
+// that one is out of use. The two others are enough: every change is saved at once
 static long settings_erased(void) { long n = 0; for (uint32_t o = CFG_OFFSET; o < CFG_OFFSET + CFG_SIZE; o += 4096) n += W->wear[o / 4096]; return n; }
+static void sixty_changes(void)
+{
+    if (W->now < ALONE) { load(); return; }
+    if (W->step == 1000) return;
+    look_at_it(); W->own[0] = (uint8_t)number("settings_places");
+    for (int i = 1; i <= 60; i++) { char t[40]; snprintf(t, sizeof t, "name=%d", i); EXPECT(!ask(0x50, t, (int)strlen(t)), "change %d of the settings is not saved", i); snprintf(t, sizeof t, "\"name\":\"%d\"", i); EXPECT(shows(t), "change %d is saved, and the frame says something else: %.600s", i, answer); }
+    W->own[1] = (uint8_t)number("settings_places"); W->step = 1000;
+}
 static void stuckbit(int part)
 {
-    begin(3, "interval=3600"); run(2 * HOUR); sound(); uint8_t *p = W->flash + CFG_OFFSET + part % 3 * 4096; long week[3] = { settings_erased() };
-    uint32_t i = 100, bit = 0; if (part < 3) { while (p[i] == 0xFF || !p[i]) i--; while (!(p[i] >> bit & 1)) bit++; } else i = 4000;       // one that is still 1, there is no way back
-    W->flip = (uint32_t)(p + i - W->flash) * 8 + bit; W->flip_at = W->now; W->flip_stays = true;
-    for (int k = 1; k < 3; k++) { run_until_asleep(k * 7 * DAY, k * 7 * DAY + HOUR); sound(); week[k] = settings_erased(); }
-    and_look(14 * DAY + HOUR); run(14 * DAY + 2 * HOUR); sound(); looked();
-    const long first = week[1] - week[0], second = week[2] - week[1];
-    SAID("  a cell of the settings stays 0, %s %d: %ld erasures in a week at a new picture every hour, and %ld in the next one\n", part < 3 ? "in copy" : "behind copy", part % 3, first, second);
-    if (part < 3) EXPECT(first > 0 && second > 0, "a copy of the settings is damaged, and after some time nobody tries to put it right any more (%ld erasures in a week, %ld in the next one)", first, second);
-    EXPECT(part < 3 ? first <= 26 && second <= 12 : !first && !second, "the settings are erased %ld times in a week and %ld times in the next one, although nobody changes them", first, second);
+    static const char *const WHERE[] = { "in the newest entry", "in the next page", "in the text at the end" };
+    begin(3, "interval=3600"); run(2 * HOUR); sound(); uint8_t *const p = W->flash + CFG_OFFSET + part % 3 * 4096; int page = 14; long n[4] = { settings_erased() };
+    while (page && rd32(p + 256 * page) == UINT32_MAX) page--;
+    uint8_t *cell = part / 3 == 2 ? p + 4090 : p + 256 * (page + part / 3) + 100; int bit = 0; while (!(*cell >> bit & 1)) if (++bit == 8) bit = 0, cell++;       // one that is still 1: there is no way back
+    *cell &= (uint8_t)~(1 << bit); W->dead_cell = (uint32_t)(cell - W->flash) * 8 + (uint32_t)bit;
+    for (int k = 1; k < 3; k++) { run_until_asleep(k * 7 * DAY, k * 7 * DAY + HOUR); sound(); n[k] = settings_erased(); }
+    and_look(14 * DAY + HOUR); computer = sixty_changes; run(14 * DAY + 2 * HOUR); sound(); looked(); n[3] = settings_erased();
+    SAID("  a cell of the settings stays 0, %s of place %d: %ld erasures in a week at a new picture every hour, and %ld in the next one; then 60 changes, all saved, %ld erasures of the three places, and %d of them in order\n", WHERE[part / 3], part % 3, n[1] - n[0], n[2] - n[1], n[3] - n[2], W->own[1]);
+    EXPECT(n[2] == n[0], "the settings are erased %ld times in a week and %ld times in the next one, although nobody changes them", n[1] - n[0], n[2] - n[1]);
+    EXPECT(W->own[0] == 3 && W->own[1] >= (part / 3 == 2 ? 3 : 2), "one cell is damaged, and after two weeks %d places are in order, after sixty changes %d", W->own[0], W->own[1]);
+    EXPECT(n[3] - n[2] <= 45, "%ld erasures for sixty changes", n[3] - n[2]);
 }
 
 // Somebody presses again while the first picture is still being drawn (the screen takes 18 s, so everybody does). What the button did during light sleep
@@ -860,10 +871,8 @@ static void update(int part)
     SAID("  after it: %s\n", part ? "what was deleted before has been erased, the two new photos are there" : "photos, order, settings and the round go on as before");
 }
 
-// One of the three places of the settings takes nothing any more, and somebody chooses something. If that place is the last one to be written the change is saved, for two have it. If not it is refused, for the two others are all
-// there is, and it may be a fault that passes; and if one of the two has the new settings already, nobody knows which ones count. The frame comes back for it four times, after 15 minutes and then every hour, whatever the interval
-// is. Then the place is taken for broken, and each change is saved again; and the frame never comes back for it any more. If the place still shows an older copy nothing is refused at all
-static bool shows_old;
+// One of the three places of the settings takes nothing any more, and somebody chooses something: at once, three hours later, after three days and after five. It can still be erased, so that it is blank for good, or it keeps what
+// it has. The two others are enough, and nobody has to wait for anything: each change is saved at once, and the frame never comes back for that place by itself
 static void two_names(void)
 {
     if (W->now < ALONE) { load(); return; }
@@ -871,29 +880,29 @@ static void two_names(void)
     W->step = 1000; wait_idle(); const int hour = (int)(W->now / HOUR);
     for (int i = 0; i < 2; i++) {
         char t[40]; snprintf(t, sizeof t, "name=%d, %d", hour, i); const int s = ask(0x50, t, (int)strlen(t)); snprintf(t, sizeof t, "\"name\":\"%d, %d\"", hour, i);
-        EXPECT(s ? !hour && !shows_old : shows(t), "change %d after %.1f hours is answered with %d. %.700s", i, (double)W->now / HOUR, s, answer);
-        if (s) W->step = shows("\"settings_ok\":true") ? 1001 : 1002;
+        EXPECT(!s && shows(t), "change %d after %.1f hours is answered with %d. %.700s", i, (double)W->now / HOUR, s, answer);
     }
-    EXPECT(W->step > 1000 || hour || shows_old, "nothing is refused with two places, and nobody knows yet whether that passes");
+    W->own[W->own[0]++ + 1] = (uint8_t)number("settings_places");
 }
 static void one_place(int part)
 {
     static const struct { const char *set, *what; } EVERY[] = { { "interval=0", "no automatic change" }, { "interval=86400", "a new picture every day" }, { "interval=3600", "a new picture every hour" } };
-    const int place = part % 3; int extra[3], said = 0; shows_old = part > 8;
-    begin(3, EVERY[part / 3 % 3].set); W->worn = CFG_OFFSET / 4096 + (uint32_t)place; W->worn_erases = !shows_old; W->worn_from = ALONE + 60 * SEC; computer = two_names;
+    const int place = part % 3; const bool keeps = part > 8; int extra[3];
+    begin(3, EVERY[part / 3 % 3].set); W->worn = CFG_OFFSET / 4096 + (uint32_t)place; W->worn_erases = !keeps; W->worn_from = ALONE + 60 * SEC; computer = two_names;
     const uint64_t first = ALONE + 200 * SEC, visit[] = { first, first + 3 * HOUR + 1200 * SEC, 3 * DAY, 5 * DAY };
     for (int i = 0; i < 4; i++) {
         run(visit[i] - 10 * SEC); sound(); if (i) extra[i - 1] = sum(visit[i - 1] + 61 * SEC, W->now).starts - pictures(visit[i - 1] + 61 * SEC, W->now);
-        W->step = photos + 1; press(visit[i], 200000); plug(visit[i] - 5 * SEC, visit[i] + 60 * SEC, COMPUTER); run(visit[i] + 61 * SEC); sound(); EXPECT(W->step >= 1000, "the frame did not answer"); if (!i) said = W->step - 1000;
+        W->step = photos + 1; press(visit[i], 200000); plug(visit[i] - 5 * SEC, visit[i] + 60 * SEC, COMPUTER); run(visit[i] + 61 * SEC); sound(); EXPECT(W->step >= 1000, "the frame did not answer");
     }
-    SAID("  place %d of the settings %s, %-24s: %s; starts without a picture: %d in three hours, %d in the three days after them, %d in two more\n", place, shows_old ? "keeps what it has" : "is blank for good", EVERY[part / 3 % 3].what,
-         (const char *[]){ "each change is saved", "a change is refused for three hours", "for three hours nobody knows the settings" }[said], extra[0], extra[1], extra[2]);
-    EXPECT(extra[0] + extra[1] <= 4 && !extra[2], "it comes back again and again: %d, %d, %d times", extra[0], extra[1], extra[2]);
+    SAID("  place %d of the settings %s, %-24s: each change is saved at once; places in order after each of the four visits: %d, %d, %d, %d; starts without a picture: %d in three hours, %d in the three days after them, %d in two more\n",
+         place, keeps ? "keeps what it has" : "can only be erased", EVERY[part / 3 % 3].what, W->own[1], W->own[2], W->own[3], W->own[4], extra[0], extra[1], extra[2]);
+    EXPECT(!extra[0] && !extra[1] && !extra[2], "it comes back for a place that takes nothing: %d, %d, %d times", extra[0], extra[1], extra[2]);
+    for (int i = 1; i < 5; i++) EXPECT(W->own[i] == 2, "one place takes nothing, and the frame says that %d of them are in order", W->own[i]);
 }
 
 static const story_t STORY[] = {
     TOLD(rotation, 2), TOLD(hang, 3), TOLD(timer, 2), TOLD(deaf, 2), TOLD(unknown, 2), TOLD(crash, 15), TOLD(dip, 10), TOLD(erase, 4),
     TOLD(worn, 32), TOLD(impatient, 4), TOLD(lowbatt, 3), TOLD(fidget, 6), TOLD(chatter, 3), TOLD(unseen, 2), TOLD(daily, 14), TOLD(days, 7), TOLD(misread, 4),
-    TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(unheard, 6), TOLD(sorted_late, 4), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(one_place, 18), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 6),
+    TOLD(cables, 2), TOLD(joins, 7), TOLD(dead, 3), TOLD(unheard, 6), TOLD(sorted_late, 4), TOLD(trial, 13), TOLD(torn, 16), TOLD(refused, 2), TOLD(blind, 3), TOLD(one_place, 18), TOLD(lost, 1), TOLD(bit, 8), TOLD(stuckbit, 9),
     TOLD(undecided, 2), TOLD(update, 4), TOLD(ticket, 1), TOLD(late, 5), TOLD(doubt, 24), TOLD(sensor, 1), TOLD(calm, 1), TOLD(months, 4), TOLD(opening, 2) };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }
