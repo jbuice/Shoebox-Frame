@@ -16,6 +16,7 @@ lasting   | lasting.c                                                | one secto
 wake      | wake.c                                                   | a crash after a long sleep makes time awake of it, and after a row of crashes no picture comes any more (F7)
 held      | held.c                                                   | when the 30 s are over that a frame holds still, it draws (F3, seen from the frame)
 savecheck | savecheck.mjs                                            | the owner'"'"'s copy is deleted when it cannot be opened, read or compared at once (F6)
+savelater | (ours: tests/old/savelater.mjs)                          | the same, when something goes wrong only after the copy was written: savecheck.mjs does not get that far any more (F6)
 timing    | timing.mjs                                               | in its loader without a watchdog: refused, or switched off before the reset (F2); taken there after its 30 s are over (F3)
 life-600  | (life 600 of fw/test/board/test_chance.c)                | crashes at every start for some seconds, and nobody at the button: no picture comes any more (F7)
 life-666  | (life 666)                                               | one sector could not be read for hours, then one wrong bit in another one: nobody knows the settings (F5)
@@ -89,6 +90,14 @@ cause: 'write-refused', closed: false, removed: true" "cause: 'write-refused'"
   demand 'removed: false' 4 "no file is removed, whatever goes wrong"
   demand "cause: 'normal', closed: true, removed: false, .* accepted: 1" 1 "a copy that can be read back counts"
   demand 'accepted: 0' 3 "one that cannot does not"
+  echo '   But "cannot-reopen" says nothing about F6 any more: this version opens the file before it writes, so that case ends earlier. What goes wrong after the writing: savelater, and the whole class in web/test/copy.test.mjs'
+}
+savelater() {
+  local t; for t in then now; do cp tests/old/savelater.mjs "$T/$t/"; done
+  pair script savelater.mjs; shows '^WRONG the file cannot be opened any more: removed 1, .* on the disk NOTHING
+^WRONG the file cannot be read: removed 1, .* on the disk NOTHING
+^WRONG one bit of it is wrong: removed 1, .* on the disk NOTHING' '^nothing was removed, emptied or written over$' 1
+  demand '^ok ' 9 "in none of these nine cases the copy is gone, and it counts only if it could be read back"
 }
 timing() {
   change timing.mjs "s/^  await x\.open\(\{running\}\); /  try { await x.open({running}); } catch (e) { console.log(kind,'was not taken:',e.message); }\n  /" "timing.mjs: a frame whose watchdog cannot be set, or whose time is over, is refused now, and open() says so with an error"
