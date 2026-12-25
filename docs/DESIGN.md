@@ -158,7 +158,7 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
   a person has said that the named one is gone: it is the original software as it was on another day. A copy that names no frame, or another one, never takes the place of the one in the receipt.
 
 ## 8. Awake on battery
-One place decides (`awake_core.h`), and the watchdog of the chip that runs on its own clock (RWDT) enforces it. It is set with the start and at the loss of the computer, and runs on in light sleep. When it ends the waking period, that counts as a crash, and after eight of those the frame sleeps at once.
+One place decides (`awake_core.h`), and the watchdog of the chip that runs on its own clock (RWDT) enforces it. It is set with the start and at the loss of the computer, and runs on in light sleep. When it ends the waking period, that counts as a crash, and after eight of those in a row the frame sleeps at once. A start that goes to sleep as it should ends such a row. So a program that hung at every planned picture, together with the watchdog of ESP-IDF, would be tried again at each picture: with one an hour up to 5.2 hours awake in a day, twelve minutes at a time (story `each_time`). No fault like that is known.
 
 | Limit | Value | Enforced by |
 |---|---|---|

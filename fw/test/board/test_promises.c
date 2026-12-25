@@ -316,6 +316,25 @@ static void stands_still(int part)
     EXPECT(pictures(to + 3 * HOUR, to + DAY) >= 18, "only %d pictures on the day after it", pictures(to + 3 * HOUR, to + DAY));
 }
 
+// Two things fail at once, and again at every planned picture: the main program stops, and so does the watchdog that ESP-IDF has for that (3: only the program). The last watchdog ends each such start after twelve minutes. The one after it
+// goes to sleep as it should, and that counts as health (guard_proven), so the frame does not give up, and comes back for the next picture. Each waking period has its end, but the sum of a day goes by the number of pictures then: twelve
+// minutes for each, and the allowance for presses. The simulated program stops when its main loop has gone round twenty times. At a hub that is before the picture, while it waits for a computer; else the picture is complete by then
+static void each_time(int part)
+{
+    static const char *const WHAT[] = { "the program and its watchdog stop, a picture every hour", "... at a hub", "... and a press every ten minutes", "the program stops, its watchdog works, a picture every hour" };
+    begin(3, "interval=3600"); W->most = 5900; run(ALONE + 60 * SEC); sound(); const uint64_t t = W->now, to = t + 3 * DAY; W->stuck_from = t; W->stuck_to = to; W->stuck_dog = part < 3;
+    if (part == 1) plug(t, to, HUB);
+    if (part == 2) for (uint64_t p = t + 60 * SEC; p < to; p += 600 * SEC) press(p, 200000);
+    run(to + DAY); sound(); const sum_t s = sum(t, to); double most = 0; report(WHAT[part], s);
+    for (int i = 0; i < W->starts; i++) if (W->start[i].at >= t && W->start[i].at < to) {
+        double day = 0; for (int k = i; k >= 0 && W->start[k].at + DAY > W->start[i].at + W->start[i].awake; k--) day += (double)W->start[k].alone / 1e6;
+        if (day > most) most = day;
+    }
+    SAID("      in any 24 hours at most %.0f s; %d pictures in three days\n", most, pictures(t, to));
+    EXPECT(s.longest < (part < 3 ? 725 : 45), "awake for %.0f s in one piece, and nothing ends it", s.longest); EXPECT(most < (part < 3 ? 20000 : 1200), "awake for %.0f s in 24 hours", most);
+    EXPECT(part == 1 || pictures(t, to) >= 70, "only %d pictures in three days", pictures(t, to)); EXPECT(pictures(to + HOUR, to + DAY) >= 20, "only %d pictures on the day after it", pictures(to + HOUR, to + DAY));
+}
+
 // All ways to be awake on battery: what ends each of them, the longest waking period, and how long it was awake in 24 hours. The time at a computer does not count
 enum { PLAIN, PICTURE, PRESS, QUICK3, LONG_PRESS, INFO_PAGE, HELD, LOOKS, CHILD, CONTACT, EMPTY, UNMEASURED, BUSY, DRIVER, DEAD_PANEL, NO_RECORD, NO_LIST, NO_SETTINGS, ONE_PLACE, NO_PHOTO, NO_PHOTOS, ERASING, CUTS, DIPS, TRIAL, UNDECIDED, UNKNOWN,
     AT_CHARGER, AT_HUB, HUB_PRESS, GOES, GOES_DRAWING, GOES_PHOTO, GOES_BUSY, CRASHES, CRASHES_HUB, SAFE_HUB, NO_TIMER, NO_BUTTON, NEITHER, NEITHER_LIGHT, HANGS, HANGS_ALL, NO_CLOCK, WAYS };
@@ -500,6 +519,16 @@ static void put_in(int part)
     SAID("  the battery is put in, %s: after %d minutes the panel sleeps\n", P[part].what, minutes + 1);
 }
 
+// The same when the timer cannot be armed: then nothing comes after an hour, and only a press sends the panel to sleep. (A planned picture cannot come either)
+static void no_hour(int part)
+{
+    computer = NULL; begin(3, "interval=0"); if (part) { W->arm_from = HOUR; W->arm_to = 9 * DAY; }
+    W->cut_at = 2 * HOUR; run(2 * HOUR + 60 * SEC); sound(); int minutes = 0; for (int m = 1; m <= 2880; m++) { run(2 * HOUR + (uint64_t)m * 60 * SEC + 30 * SEC); sound(); minutes += W->sleeping && !W->panel.asleep; }
+    double longest = 0; int starts = 0; for (int i = 0; i < W->starts; i++) if (W->start[i].at > 2 * HOUR + 60 * SEC) { starts++; if (W->start[i].alone / 1e6 > longest) longest = W->start[i].alone / 1e6; }      // the ones that come by themselves
+    SAID("  the battery is put in, %s: the panel stands by for %d of 2880 minutes; %d starts since then, the longest %.2f s\n", part ? "and the timer cannot be armed" : "and the timer works", minutes, starts, longest); EXPECT(part || minutes <= 60, "the panel stands by for %d minutes", minutes);
+    const int n = W->pics; press(W->now + 600 * SEC, 200000); run(W->now + 1200 * SEC); sound(); EXPECT(W->pics == n + 1 && W->panel.asleep, "%d pictures after a press, and the panel %s", W->pics - n, W->panel.asleep ? "sleeps" : "stands by");
+}
+
 // ---- S-C, P-A: how often it has crashed is not known. That is not "never" ----
 // Whenever the panel starts the supply breaks down, so far that the memory for deep sleep is lost. The number of crashes could only be in the settings, and just then they cannot be read, or take nothing
 static void uncounted(int part)
@@ -508,7 +537,7 @@ static void uncounted(int part)
     if (deaf) { W->pin_from = ALONE; W->pin_to = 2 * DAY; }              // the first time in a row the program restarts for that: a start that no failure of the supply has begun
     if (part < 2) world_lie(ALONE + 60 * SEC, 2 * DAY, CFG_OFFSET, CFG_SIZE, part ? LIE_DEAD : LIE_BLANK); else world_lie(DAY + 500000, 2 * DAY, CFG_OFFSET + 0x1000, 0x1000, LIE_DEAD);      // 2: the press has just made it 3 crashes in a row, and now nobody can raise that
     W->most = 5900; press(DAY, 200000); press(2 * DAY + HOUR, 200000); run(4 * DAY); sound(); const sum_t a = sum(ALONE, DAY), b = sum(DAY, 2 * DAY);
-    char t[90]; snprintf(t, sizeof t, "%s%s, %s", gone ? "power failures" : "brown-outs", deaf ? ", no button" : "", (const char *[]){ "the settings look erased", "the settings take nothing", "one place of them says nothing" }[part]); report(t, part == 2 ? b : a);          // (with 2 the settings are fine on the first day)
+    char t[90]; snprintf(t, sizeof t, "%s%s, %s", gone ? "power failures" : "brown-outs", deaf ? ", no button" : "", (const char *[]){ "the settings look erased", "the settings take nothing", "one place of them says nothing" }[part]); report(t, a); report("... the second day", b);          // (with 2 the settings are fine on the first day)
     EXPECT(a.starts < 250 && b.starts < 250 && a.awake < 300 && b.awake < 300, "%d and %d starts a day, awake for %.0f and %.0f s", a.starts, b.starts, a.awake, b.awake);
     EXPECT(pictures(3 * DAY, 4 * DAY) >= 23, "%d pictures on the second day after it", pictures(3 * DAY, 4 * DAY)); rounds_complete(3 * DAY, 3);
 }
@@ -609,5 +638,5 @@ static void unrecorded(int part)
 static const story_t STORY[] = {
     FAILS(deleted, 4, "but it was deleted"), TOLD(first, 4), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
     FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"), FAILS(just_ended, 9, "came again before all others"),
-    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 12, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), TOLD(each_minute, 3), TOLD(visited, 4), TOLD(put_in, 10), FAILS(hold, 36, "does not know LOADER") };
+    FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(each_time, 4), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 12, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), TOLD(each_minute, 3), TOLD(visited, 4), TOLD(put_in, 10), TOLD(no_hour, 2), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }
