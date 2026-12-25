@@ -58,8 +58,10 @@ static const char *how_reads(int how)
 // the settings are always known. With two or three it may say that it does not know them. Once everything works again it knows them after AGAIN starts at most (a place that has failed four times in a row waits for eight of them until it
 // is tried once more), or at once if the owner starts over; and then it can be told others
 static struct { int where, how, back; long at; const char *text; bool ok; const settings_t *told; } A;
-enum { AGAIN = 8 };                              // measured: in all 365,675 savings with two or three places in trouble it was 8 at most
-static long failed, silent, late, longest;
+#ifndef AGAIN                                      // (-DAGAIN=2000: how many are there really?)
+#define AGAIN 8                                    // measured: in all 365,675 savings with two or three places in trouble it was 8 at most
+#endif
+static long tried, failed, silent, late, longest;
 static unsigned every(const settings_t *s) { return (unsigned)s->interval_s; }
 static const char *what_goes_wrong(void)
 {
@@ -99,23 +101,39 @@ static long one_saving(int what, start_t how, bool mixed)
     starts(how); awake(); if (!settings_loaded() || !same(&g_settings, &next)) reason("F1 saving: \"saved\" was not true after %s", START[how]);
     return used;
 }
+static const struct { int what; const char *text; } W[] = { { READS | WRITES | ERASES, "no answer" }, { READS, "nothing can be read there" }, { WRITES | ERASES, "nothing is taken there" } };
+static const int PLACES[] = { 1, 2, 4, 3, 5, 6, 7 };       // a bit for each place
+static bool wanted(int places) { const char *only = getenv("WHERE"); return !only || strchr(only, '0' + places); }
+static long good(void) { A.at = 1 << 29; A.text = "nothing goes wrong"; return one_saving(0, RESTARTS, false); }          // so many accesses has a saving
+static void told(void)
+{
+    printf("%ld savings in which something stops working, %ld of them not confirmed, %ld times with the answer that nobody knows the settings now. Whatever the frame has said was so after every start; and once everything worked again they were known, %ld times only after more than three starts, %ld at most\n", tried, failed, silent, late, longest);
+}
 static void saving(void)                           // WHERE=124: only these places, each figure a bit for each place (1, 2, 4: one of them; 3, 5, 6: two; 7: all). EVERY=n: only each nth access, for each way of failing others
 {
-    static const struct { int what; const char *text; } W[] = { { READS | WRITES | ERASES, "no answer" }, { READS, "nothing can be read there" }, { WRITES | ERASES, "nothing is taken there" } };
-    static const int BACK[] = { 0, 1, 5 }, WHERE[] = { 1, 2, 4, 3, 5, 6, 7 };         // it is over before the first start, after the first one, after five
-    const char *const only = getenv("WHERE"); const int every_ = getenv("EVERY") ? atoi(getenv("EVERY")) : 1; long tried = 0;
-    A.at = 1 << 29; A.text = "nothing goes wrong"; const long good = one_saving(0, RESTARTS, false);              // so many accesses has a saving
-    for (int p = 0; p < 7; p++) for (int w = 0; w < 3 && (!only || strchr(only, '0' + WHERE[p])); w++) for (int how = 0; how < WAYS; how++) {
-        long most = good;
+    static const int BACK[] = { 0, 1, 5 };         // it is over before the first start, after the first one, after five
+    const int every_ = getenv("EVERY") ? atoi(getenv("EVERY")) : 1; const long usual = good();
+    for (int p = 0; p < 7; p++) for (int w = 0; w < 3 && wanted(PLACES[p]); w++) for (int how = 0; how < WAYS; how++) {
+        long most = usual;
         for (long at = 1 + (p + w + how) % every_; at <= most + 1; at += every_) for (int k = 0; k < (how ? 1 : 9); k++) {      // the plain failure with every kind of start and every end of it, the others with one of them each time
             const int m = how ? (int)(at + how + p) % 9 : k;
-            A.where = WHERE[p]; A.how = how; A.back = BACK[m / 3]; A.at = at; A.text = W[w].text; tried++;
+            A.where = PLACES[p]; A.how = how; A.back = BACK[m / 3]; A.at = at; A.text = W[w].text; tried++;
             const long used = one_saving(W[w].what, (start_t[]){ RESTARTS, WAKES, POWER_ON }[m % 3], at % 2);
             if (used > most) most = used;
         }
-        if (getenv("SHOW")) printf("places %d: %s, %d: %ld accesses, %ld savings so far, %ld not confirmed, %ld times nobody knew, %ld of them for longer, %ld starts at most\n", WHERE[p], W[w].text, how, most, tried, failed, silent, late, longest), fflush(stdout);
+        if (getenv("SHOW")) printf("places %d: %s, %d: %ld accesses, %ld savings so far, %ld not confirmed, %ld times nobody knew, %ld of them for longer, %ld starts at most\n", PLACES[p], W[w].text, how, most, tried, failed, silent, late, longest), fflush(stdout);
     }
-    printf("%ld savings in which something stops working, %ld of them not confirmed, %ld times with the answer that nobody knows the settings now. Whatever the frame has said was so after every start; and once everything worked again they were known, %ld times only after more than three starts, %ld at most\n", tried, failed, silent, late, longest);
+    told();
+}
+// ... and it goes on for days or weeks. Then a place has had its four tries long ago, and the next one is only made now and then. Whoever waits for the settings does not wait longer for that
+static void weeks(void)
+{
+    static const int BACK[] = { 20, 100, 400 }; const long usual = good();
+    for (int p = 0; p < 7; p++) for (int w = 0; w < 3 && wanted(PLACES[p]); w++) for (int how = 0; how < WAYS; how++) for (int b = 0; b < 3; b++) for (int k = 0; k < 3; k++) {
+        A.where = PLACES[p]; A.how = how; A.back = BACK[b]; A.at = 1 + (k * usual + (p * 7 + w * 3 + how + b) % usual) / 3; A.text = W[w].text; tried++;
+        one_saving(W[w].what, (start_t[]){ RESTARTS, WAKES, POWER_ON }[(p + w + how + b + k) % 3], k == 1);
+    }
+    told();
 }
 
 // F4. A new version proves that the storage takes something and gives it back. If no place can be erased, or none takes anything, it goes back in time, whether all three places are in order at the beginning or one of them is blank.
@@ -172,7 +190,6 @@ static void outage(void)
     static const int N[] = { 1, 2, 5, 14 };
     static const int BITS[] = { 0, 8 * 8 + 1, 0x4e * 8 + 5, 130 * 8 + 6, 161 * 8, 178 * 8 + 2, 253 * 8 + 4, 700 * 8, 4095 * 8 + 7 };
     static uint8_t after[4][4096];
-    long tried = 0;
     for (size_t n = 0; n < sizeof N / sizeof *N; n++) for (int place = 0; place < 3; place++) for (int how = 0; how < WAYS; how++) for (int k = 0; k < 3; k++) {
         begins(); memcpy(was, chip, sizeof was);
         wrong.from = 1; wrong.to = 1 << 30; wrong.what = READS; wrong.how = how; wrong.where = 1 << place;
@@ -201,11 +218,10 @@ static void worn(void)
 {
     static const char *const TAKES[] = { "takes everything", "takes nothing", "takes nothing, though the flash says so", "takes some cells", "takes some cells, though the flash says all", "takes everything, though the flash says no" };
     enum { CHANGES = 300 };
-    const char *const only = getenv("WHERE");     // as above
-    long tried = 0, most[2] = { 0 };
+    long most[2] = { 0 };
     for (int x = 0; x < 36; x++) for (int place = 0; place < 3; place++) for (int k = 0; k < 3; k++) {
         const int w = x < 6 ? 6 + x : x < 12 ? x - 6 : x, takes = w / 6, erases = w % 6; const start_t how = (start_t[]){ RESTARTS, WAKES, POWER_ON }[k];       // first what the reviewer has tried: it takes nothing, but it can be erased
-        if (!w || (only && !strchr(only, '0' + (1 << place)))) continue;
+        if (!w || !wanted(1 << place)) continue;
         begins(); mood = 6; ill[place].takes = (uint8_t)takes; ill[place].erases = (uint8_t)erases; tried++;
         int saved = 0, wrong_ = 0; long may = 4, pause = 8, next_try = 8; settings_t is = MINE;
         for (int i = 0; i < CHANGES; i++) {
@@ -227,7 +243,7 @@ static void worn(void)
 
 int main(int argc, char **argv)
 {
-    static const struct { const char *name; void (*run)(void); } PART[] = { { "saving", saving }, { "trial", trial }, { "outage", outage }, { "worn", worn } };
+    static const struct { const char *name; void (*run)(void); } PART[] = { { "saving", saving }, { "weeks", weeks }, { "trial", trial }, { "outage", outage }, { "worn", worn } };
     for (size_t i = 0; argc == 2 && i < sizeof PART / sizeof *PART; i++) if (!strcmp(argv[1], PART[i].name)) { PART[i].run(); return 0; }
     puts("no such part");
     return 2;
