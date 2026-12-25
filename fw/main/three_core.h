@@ -62,7 +62,7 @@ typedef struct {                      // what a place says, as far as two readin
 } three_view_t;
 
 typedef struct {                      // for the memory that outlives sleep and crashes, all zeros after power-on
-    uint32_t least, tried;            // the generation that was settled last, and the highest one that was tried
+    uint32_t least, from, tried;      // the generation that was settled last, and what stands for its mark; and the highest generation that was tried
     uint16_t rest[3], pause[3];       // a place that has had its tries gets another one after so many starts; and how long this pause is, each time twice as long as the one before
     uint8_t seen_bad[3], tired[3], zero[2];        // for so many starts in a row a place has shown nothing good; and so many erases of it could not be written down anywhere
 } three_kept_t;
@@ -76,6 +76,7 @@ typedef struct {
     bool trial;                       // the running version is on trial: then nothing is changed but by three_prove. And only the note has the settings of such a version, as long as the witness, a sector
     bool by_note;                     // with its own values, is what it says: by_note
     enum { THREE_NOBODY, THREE_OPEN, THREE_SETTLED } known;      // nobody knows it; it is right, but has to be settled before it may be told; it may be told
+    bool recalled;                    // OPEN, but the pages alone do not say so: only the memory does, and that is gone after a failure of the supply
     three_entry_t now;                // the entry in force, all zeros if nobody knows it
     three_view_t v[3];
     bool dull[3], told[3];            // during one work: this place did not take an entry, or let itself be erased, and is not asked again. And this work has just announced that it is given up

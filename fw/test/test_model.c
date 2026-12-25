@@ -186,7 +186,7 @@ static void side_by_side(void)
         if (F[p][0].kind == BLANK || (open_end && T[p].wr == FAILS)) { T[p].wr = WORKS; if (last[p] == CLEAR) { memset(fog[p], 0, sizeof fog[p]); text_into(p); } }
     }
     for (int p = 0; p < 3; p++) erases[p] = wear[p] = 0;
-    three_kept_t kept = { .least = least, .tried = tried };
+    three_kept_t kept = { .least = least, .from = crc32_update(0, (uint8_t[8]){ 0 }, 8), .tried = tried };            // (all that is drawn here has the same mark, and the model knows none)
     for (int p = 0; p < 3; p++) { kept.seen_bad[p] = (uint8_t)seen_bad[p]; kept.tired[p] = (uint8_t)tired[p]; kept.rest[p] = (uint16_t)rest[p]; kept.pause[p] = (uint16_t)pause_[p]; }
     three_t t = { .f = { rd, wr, er }, .kept = &kept };
     tick = NULL;
