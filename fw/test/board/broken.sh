@@ -117,9 +117,11 @@ spoilt pause-twice main.c "test_wake any_moment" "in the row after that the fram
 spoilt each-count-saved guard_core.h "test_wake chatters" "the count of the crashes is saved" \
   '    if (n > noted && (lost || n > 1)) return n;' '    return count;'
 spoilt no-calm-day guard.c "test_wake reserve" "is noted afterwards" \
-  'now - S.us >= GUARD_CALM_US' 'true'
+  'guard_calm(now - S.us, S.lost)' 'true'
 spoilt noted-for-ever guard.c "test_wake reserve" "is noted after 26 h" \
-  'now - S.us >= GUARD_CALM_US' 'false'
+  'guard_calm(now - S.us, S.lost)' 'false'
+spoilt adds-up guard_core.h "test_wake now_and_then" "if the memory is lost each time" \
+  '(lost ? GUARD_CALM_NEW_US : GUARD_CALM_US)' 'GUARD_CALM_US'
 spoilt rest-is-awake sleep.c "test_wake trapped_account" "taken for time awake" \
   '    K.slept_us += rest;' ''
 spoilt hang-forgotten sleep.c "test_wake trapped_hang" "the time of day is wrong" \
