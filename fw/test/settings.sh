@@ -23,14 +23,16 @@ older() {   # test_back: four versions in one program
   version v1.2.0 "$O/v12" && version cb4f887 "$O/v13" && version 0b73c45 "$O/v14" && for v in 12 13 14; do parts "$O/v$v.o" "$O/v$v/fw/main" v${v}_ -O2 || return 1; done && parts "$O/now.o" ../main "" -O2 &&
     sum "$O/back" -O2 && limited gcc $CF -O2 -c test_back.c -o "$O/back.o" && limited g++ -g "$O"/v1[234].o "$O"/now.o "$O"/back*.o "$1" -o "$O/test_back"
 }
-part() { "$O/$1" "${@:2}" || { echo "FAILED: ${EVERY:+EVERY=$EVERY }${FROM:+FROM=$FROM }${FRAME:+FRAME=$FRAME }${MOST:+MOST=$MOST }${SEED:+SEED=$SEED }${LIVES:+LIVES=$LIVES }${1#*/} ${*:2} (${1%/*})"; return 1; }; }
+part() { "$O/$1" "${@:2}" || { echo "FAILED: ${EVERY:+EVERY=$EVERY }${FROM:+FROM=$FROM }${PLACE:+PLACE=$PLACE }${STARTS:+STARTS=$STARTS }${FRAME:+FRAME=$FRAME }${MOST:+MOST=$MOST }${SEED:+SEED=$SEED }${LIVES:+LIVES=$LIVES }${1#*/} ${*:2} (${1%/*})"; return 1; }; }
 both() { local p; for p in "${@:2}"; do job part "$1/test_settings" "$p"; job part "$1/test_settings" "$p" now; done; }                       # with a frame of 1.4, and with one that has the present format
-job build "$O/careful" "test_settings test_review4 test_review5" -O1 -fsanitize=address,undefined -fno-sanitize-recover=all; job build "$O/fast" "test_settings test_lives" -O2
-job build "$O/small" test_lives -O2 -DTHREE_PAGES=8; job beside model; job beside model_small -DSHORT -DTHREE_PAGES=8; jobs_done || exit 1
+SAN="-O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
+job build "$O/careful" "test_settings test_review4 test_review5 test_lives" $SAN; job build "$O/fast" "test_settings test_lives" -O2
+job build "$O/small" test_lives -O2 -DTHREE_PAGES=8; job beside model; job beside model_small -DSHORT -DTHREE_PAGES=8; job beside model_careful $SAN; jobs_done || exit 1
 
 if [ "$1" = all ]; then
   for f in {0..12}; do EVERY=13 FROM=$f both fast trial; done
   for f in {0..22}; do FRAME=$f MOST=60 job part fast/test_settings floor; done
+  for p in 0 1 2; do PLACE=$p both fast blind; done; both fast undecided halted
   for ((s = 1; s <= 20000; s += 2500)); do SEED=$s LIVES=2500 both fast life; done
   for ((s = 1; s <= 100000; s += 5000)); do SEED=$s LIVES=5000 job part fast/test_lives random; SEED=$s LIVES=5000 job part small/test_lives random; done
   for ((s = 1; s <= 10000; s += 1000)); do job part model $s $((s + 1000)); job part model_small $((2400000000 + s)) $((2400000000 + s + 1000)); done
@@ -38,14 +40,18 @@ if [ "$1" = all ]; then
 fi
 for p in blank bits streak late proof refused; do job part careful/test_review4 $p; done
 for p in saving quorum readgap lasting; do job part careful/test_review5 $p; done
-both careful formats years notes values without loader crashes again
-both fast bits later owner wear table begun
+both careful formats years notes values without loader crashes again ends
+for f in 3 11; do EVERY=24 FROM=$f both careful undecided halted; done
+both fast bits later owner wear table begun cost
+for f in 0 5; do EVERY=8 FROM=$f both fast undecided halted; done
+for p in 0 1 2; do PLACE=$p STARTS=300 both fast blind; done
 for f in 0 1 2; do EVERY=3 FROM=$f both fast dead moment; done
 for f in 7 31; do EVERY=61 FROM=$f both fast trial; done
 for f in 1 4 7 10 12 15 17 20; do FRAME=$f MOST=6 job part fast/test_settings floor; done
 for s in 1 401 801; do SEED=$s LIVES=400 both fast life; done
 for s in 1 601 1201; do SEED=$s LIVES=600 job part fast/test_lives random; SEED=$s LIVES=600 job part small/test_lives random; done
 for s in 1 101; do job part model $s $((s + 100)); job part model_small $((2400003200 + s)) $((2400003300 + s)); done
+job part model_careful 401 440; SEED=3001 LIVES=60 job part careful/test_lives random
 jobs_done || exit 1
 "$O/careful/test_settings" examples | cmp - <(sed -n '/^# From here on/,$p' formats.txt) || { echo "FAILED: test_settings examples does not write the last part of formats.txt"; exit 1; }
 if LIB=$(bash nvs_lib.sh 2> "$O/no") && git cat-file -e cb4f887^{commit} 2>> "$O/no"; then
