@@ -744,9 +744,53 @@ static void told_once(int part)
     SAID("  %s: the settings know that the list counts from number %u on. %d picture changes later it is at %u, and nothing was written into them\n", part ? "a frame of 1.4 after the update" : "a new frame", knows, n, newest_list()); EXPECT(newest_list() > list + 300, "no records");
 }
 
+// ---- the slowest flash there is: 0.4 s for each sector that is erased, and one sector of the list takes nothing any more ----
+// "Delete all" of a lost list, or the first list on a new frame, then erases more sectors in a row than fit into the time of the watchdog that has an eye on the tasks (15 s). It must not end the start in the middle of that: the
+// computer would get no answer, and a new version could seem to crash. And the list that is there then has to work
+typedef struct { bool new; int s; uint64_t from, longest; uint32_t before, most; } slow_t;
+static int asks(uint8_t type, const char *text)  // ... and how long the frame has said nothing, however often it was asked
+{
+    slow_t *d = OWN(slow_t); if (!d->from) { d->from = W->now; d->before = W->erased; }
+    const int s = ask(type, text, (int)strlen(text)); if (s < 0) return s;
+    if (W->now - d->from > d->longest) { d->longest = W->now - d->from; d->most = W->erased - d->before; }
+    d->from = 0; return s;
+}
+static void begins_a_list(void)
+{
+    slow_t *d = OWN(slow_t); uint32_t id[404]; int no[404], s = 7;
+    if (W->now < ALONE) { load(); return; }
+    if (W->step == 101) { EXPECT(list(id, no) == 1 && no[0] == 9, "the new list does not work: %d photos", list(id, no)); W->step = 102; }
+    if (W->step > 100) return;
+    if (W->step < 100 && !d->new) { EXPECT(shows("\"lost\":true"), "the list is not lost"); s = asks(0x32, "ERASE-ALL-PHOTOS"); EXPECT(s <= 0, "\"delete all\" is refused: %d", s); }
+    W->step = 100;                               // (only once: it has to work the first time)
+    while (connected() && (asks(1, "") || !memmem(answer, (size_t)answer_len, "\"store\":\"ok\"", 12))) pause_us(100000);
+    if (!connected()) return;
+    EXPECT(!number("photos"), "%ld photos in a new list", number("photos"));
+    for (int i = 0; i < 20 && (s = upload(9)) == 7; i++) pause_us(SEC);
+    EXPECT(!s, "the new list takes no photo: %d", s); W->step = 101; hard_reset_now();
+}
+static void slow_list(int part)
+{
+    const bool new = part / 2; uint64_t longest = 0; uint32_t most = 0; setenv("SLOWFLASH", "1", 1);
+    begin(3, "interval=0"); run(ALONE + 60 * SEC); sound(); EXPECT(W->sleeping, "the frame should sleep now");
+    if (new) { memset(W->flash + PHOTOS_OFFSET, 0xFF, 0x10000); install_first(); W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; }
+    else for (int i = 0; i < 0x10000; i++) W->flash[PHOTOS_OFFSET + i] ^= (uint8_t)(0x55 >> i % 3);
+    computer = begins_a_list; W->step = 0; world_keep(12);
+    for (uint32_t k = 0; k < 16; k++) {
+        world_back(); slow_t *d = OWN(slow_t); memset(d, 0, sizeof *d); d->new = new;
+        const uint64_t t = W->now; W->worn = PHOTOS_OFFSET / 4096 + k; W->worn_from = t; W->worn_erases = part % 2; plug(t + (new ? 0 : 10 * SEC), t + 200 * SEC, COMPUTER); if (!new) press(t + 12 * SEC, 200000);
+        run(t + 300 * SEC); sound();
+        for (int i = 0; i < W->starts; i++) EXPECT(W->start[i].at < t || (W->start[i].end != END_WATCHDOG && W->start[i].end != END_CRASH), "a new list, and the watchdog has ended the start in the middle of it (sector %u)", k);
+        EXPECT(W->step == 102 && W->ota == ESP_OTA_IMG_VALID, "no list has been begun (sector %u, step %d)", k, W->step);
+        if (d->longest > longest) { longest = d->longest; most = d->most; }
+    }
+    SAID("  %s with the slowest flash, and each of the 16 sectors of the list in turn %s: up to %u erases in a row, the computer waits for up to %.1f s, and the list works\n",
+         new ? "the first list on a new frame" : "\"delete all\" of a lost list", part % 2 ? "can be erased, and takes nothing else" : "keeps what it holds", most, (double)longest / 1e6);
+}
+
 static const story_t STORY[] = {
     FAILS(deleted, 4, "but it was deleted"), TOLD(first, 3), TOLD(broken_place, 6), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
     FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"), FAILS(just_ended, 9, "came again before all others"),
-    TOLD(emptied, 16), TOLD(told_once, 2),
+    TOLD(emptied, 16), TOLD(told_once, 2), TOLD(slow_list, 4),
     FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(each_time, 4), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 12, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), TOLD(each_minute, 3), TOLD(visited, 4), TOLD(put_in, 10), TOLD(no_hour, 2), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }
