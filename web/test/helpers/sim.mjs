@@ -141,6 +141,23 @@ export function settingsOf(f) {
   }
   return !best || clash === gen(best) ? null : { gen: gen(best), photos: best[120], settings: unpacked(best.subarray(16, 120)) };
 }
+/** One entry in the log of 1.5: a page of 256 bytes. given: with which generation the older content of each place was given up; tries: so often in a row its renewal has been begun; sole: the place that is enough alone, counted from 1. sealed: or it was only prepared */
+export function entry(gen, photos, settings = USUAL, { mark = [0, 0], sole = 0, given = [0, 0, 0], tries = [0, 0, 0], crashes = 0, app = '', sealed = true } = {}) {
+  const b = Buffer.alloc(256, 0xFF).fill(0, 0, 176), put = (o, ...l) => l.forEach((n, i) => b.writeUInt32LE(n, o + 4 * i)); put(0, 0x54534150, 0x32535050, gen); b.writeUInt16LE(144, 12); b[14] = sole; put(16, ...given); b.set(tries, 28);
+  packed(settings).copy(b, 32); b[136] = photos; b[137] = crashes; b.write(app, 140); put(160, ...mark); put(176, crc32(b.subarray(0, 176))); if (sealed) put(252, 0); return b;
+}
+/** One place of it, a sector: its pages from the first one on, and in the last one the text by which the program sees that it can be read. A record of 1.4 at its beginning takes the first page. */
+export function place(p, ...pages) { const s = Buffer.alloc(S, 0xFF); pages.forEach((b, i) => b.copy(s, 256 * i, 0, 256)); s.write(`This is place ${p + 1}.`, S - 16); return s; }
+/** The settings of 1.5 in force: what the last entry says that two places have, or the one place that it names itself; unless another place says something of the same origin that is newer, or as new. A record of 1.4 counts as an entry. This is enough for
+ *  what simulated programs and installers leave. For places that are damaged the page is compared with the program itself, in note.test.mjs. -> { gen, photos, settings } or null */
+export function logOf(f) {
+  const words = [0, 1, 2].flatMap(p => {
+    const s = sector(f, p); let i = 14; while (i && s.subarray(256 * i, 256 * i + 256).every(v => v === 0xFF)) i--;
+    const b = s.subarray(256 * i, 256 * i + 256), u = o => b.readUInt32LE(o), h = !i && u(4) === 0x31535050 ? 16 : 32; return u(0) === 0x54534150 && (h < 32 || (u(4) === 0x32535050 && !u(252))) && u(h + 144) === crc32(b.subarray(0, h + 144)) ? { gen: u(8), alone: h > 16 && b[14] === p + 1, body: b.subarray(h, h + 144), all: (h > 16 ? b : Buffer.alloc(32)).toString('hex', 14, 32) + b.toString('hex', h, h + 144) } : [];
+  });
+  const twice = w => words.filter(x => x.gen === w.gen && x.all === w.all).length > 1, origin = w => w.body.toString('latin1', 128, 136), two = words.find(twice), kin = words.filter(w => !two || origin(w) === origin(two)), top = Math.max(...kin.map(w => w.gen)), [w, ...more] = kin.filter(w => w.gen === top);
+  return w && (two || kin.every(x => origin(x) === origin(w))) && more.every(x => x.all === w.all) && (more.length || w.alone) ? { gen: w.gen, photos: w.body[104], settings: unpacked(w.body) } : null;
+}
 /** One sector as 1.2 (ESP-IDF's NVS) and 1.3 write it: the header, the marks of its entries, and the values in our own shorthand. state: FFFFFFFE = in use, FFFFFFFC = full */
 export function oldRecord(seq, settings = USUAL, { version = '1.3.0', state = 0xFFFFFFFE } = {}) {
   const s = Buffer.alloc(S, 0xFF); s.writeUInt32LE(state, 0); s.writeUInt32LE(seq, 4); s[8] = 0xFE; if (release(version) > 1002) s.writeUInt32LE(0x31435050, 12); s.writeUInt32LE(idfcrc(s.subarray(4, 28)), 28); s.fill(0xAA, 32, 38); packed(settings).copy(s, 128); return s;
