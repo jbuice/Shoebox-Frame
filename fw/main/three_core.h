@@ -15,12 +15,18 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define THREE_SECTOR 4096
 #define THREE_PAGE   256
-#ifndef THREE_PAGES
-#define THREE_PAGES  15               // so many pages of a place hold entries, the last one is for tests of the place. (The tests that go through every case take fewer)
+#ifndef THREE_PAGES                   // (the tests that go through every case take less of everything in here: fw/test/test_walk.c)
+#define THREE_PAGES  15               // so many pages of a place hold entries, the last one is for tests of the place
 #endif
-#define THREE_TRIES  4                // so often in a row a renewal may fail, then the next try comes later and later
+#ifndef THREE_SECTOR
+#define THREE_SECTOR 4096
+#endif
+#ifndef THREE_TRIES
+#define THREE_TRIES  4                // so often in a row a renewal may fail, then the next try comes later and later: after THREE_PAUSE starts, then after twice as many, up to THREE_LONGEST
+#define THREE_PAUSE  8
+#define THREE_LONGEST 1024
+#endif
 #define THREE_LEN    144              // the content that this version knows. Later ones may append something: such entries are good, and the rest is ignored
 #define THREE_MARK   128              // the place of the mark in it, two numbers that say where the record comes from: the note that it began with, 0 = it began with three entries from the
                                       // installer. And which time the owner has started over, a number that is a new one each time, 0 = never
@@ -56,7 +62,7 @@ typedef struct {                      // what a place says, as far as two readin
 } three_view_t;
 
 typedef struct {                      // for the memory that outlives sleep and crashes, all zeros after power-on
-    uint32_t least;                   // the generation that was settled last
+    uint32_t least, tried;            // the generation that was settled last, and the highest one that was tried
     uint16_t rest[3], pause[3];       // a place that has had its tries gets another one after so many starts; and how long this pause is, each time twice as long as the one before
     uint8_t seen_bad[3], tired[3], zero[2];        // for so many starts in a row a place has shown nothing good; and so many erases of it could not be written down anywhere
 } three_kept_t;
@@ -72,7 +78,6 @@ typedef struct {
     enum { THREE_NOBODY, THREE_OPEN, THREE_SETTLED } known;      // nobody knows it; it is right, but has to be settled before it may be told; it may be told
     three_entry_t now;                // the entry in force, all zeros if nobody knows it
     three_view_t v[3];
-    uint32_t tried;                   // the highest generation that was used since the start
     bool dull[3], told[3];            // during one work: this place did not take an entry, or let itself be erased, and is not asked again. And this work has just announced that it is given up
     bool no_other_way;                // see THREE_LAST_WAY
     bool text[3], holds[3], flaky[3]; // the last page is as it was left, with the text by which a place shows that it can be read. There is an entry in it, or something like one. And its reading fails now and then, see wavers
