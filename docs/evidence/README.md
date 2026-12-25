@@ -2,7 +2,7 @@
 
 Logs of the tests. The folder `fix5/` belongs to version 1.5. [fix5/MANIFEST.md](fix5/MANIFEST.md) lists its logs: what was run, with which program and which pages, how it ended, and the checksum of each log.
 `tools/evidence.py` writes that list and checks it; every log begins and ends with the same block, so that it can speak for itself. "Frame: real" is the test frame, on the cable of a computer. "Frame: simulated" is the whole program on a
-simulated board (`fw/test/board`), or the installer on a simulated chip (`web/test/helpers/sim.mjs`). A log says only what is in it: a test on the simulated board is no test of the real frame.
+simulated board (`fw/test/board`), or the installer on a simulated chip (`web/test/helpers/sim.mjs`). "Frame: none" is neither of them; so `firmware-model.txt` tries out the rules by which the settings are kept (`docs/DESIGN.md`, section 3) without the program that keeps them. A log says only what is in it: a test on the simulated board is no test of the real frame.
 The logs of the real frame (`device-*.txt`) are those of the short check that it gets once for each version (`tests/frame_back.sh`): the update, a few photos, one change of the picture, one sleep and one waking up without the cable. For the last one somebody has to be there who pulls the cable out; if nobody was, the list says that it was not run.
 Everything else ran on this frame only with older versions, until its owner put an end to tests that wear it, or never.
 

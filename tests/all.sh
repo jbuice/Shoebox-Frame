@@ -44,6 +44,7 @@ page reviewer-probes-5    $SIM  bash tests/reviewer_probes5.sh
 for p in $(bash tests/on_old_code.sh --list); do case $p in page*) how=page ;; *) how=go ;; esac; $how "old-code-$p" $SIM bash tests/on_old_code.sh "$p"; done
 go firmware-build         none  bash fw/build.sh compare
 for p in $(bash fw/test/run.sh --list); do go "firmware-$p" $SIM bash fw/test/run.sh "$p"; done
+go firmware-model         none  bash fw/test/model/run.sh         # the rules of the settings log alone. Nothing of our program is in it, not even on a simulated frame
 for i in 1 2 3; do go "page-parts-$i" $SIM env PART=$i/3 bash web/test/run.sh; done
 # On the simulated board: what tests/frame_back.sh does with the real frame, and everything that a real frame does not get (board_only there), in that order. This board has no loader and no real clock
 program=-release

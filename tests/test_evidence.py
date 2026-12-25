@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """tools/evidence.py in a small project of its own: a log says how the test ended, whatever has ended it, and nothing that is missing, changed, failed or out of date gets through.
-And a test program that is asked for a test it does not have says so, also beside one that it has: a name with a mistake in it must never look like a test that has passed."""
+And a test program that is asked for a test it does not have says so, also beside one that it has: a name with a mistake in it must never look like a test that has passed.
+Nor must a test that nobody runs: tests/all.sh has to start every one that is in the project, by itself or through another script."""
 import json, os, re, shutil, signal, subprocess, sys, tempfile, time
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools")
 P = tempfile.mkdtemp(prefix="picpak-evidence-"); E = P + "/docs/evidence/fix5"; ID = ["-c", "user.name=test", "-c", "user.email=test@localhost"]
@@ -97,4 +98,50 @@ try:
         assert len(every) > 20 and len(set(every)) == len(every) and sorted(sum(parts, [])) == every, "%s: its %d parts are not all of its tests: %s" % (script, n, set(every) ^ set(sum(parts, []))); sizes = list(map(len, parts)); assert max(sizes) - min(sizes) < 2, sizes
         print("%s: %d tests in %d parts, each of them in one" % (script, len(every), n))
 finally: shutil.rmtree(D)
+
+# And no test is forgotten: tests/all.sh starts every one, or something that it starts does. What it starts is written down by a python3 that does nothing else. (It stands in the place of the one that runs tools/evidence.py)
+os.chdir(TOOLS + "/.."); D = tempfile.mkdtemp(prefix="picpak-started-"); os.makedirs(D + "/bin")
+with open(D + "/bin/python3", "w") as h: h.write("#!/bin/bash\n(IFS=$'\\t'; echo \"$*\") >> '%s/asked'\n" % D)
+os.chmod(D + "/bin/python3", 0o755)
+try:
+    r = subprocess.run(["bash", "tests/all.sh", D + "/logs"], env={**os.environ, "PATH": D + "/bin:" + os.environ["PATH"]}, capture_output=True, text=True, timeout=200); assert r.returncode == 0, r.stdout + r.stderr
+    asked = [l.split("\t")[4:] for l in open(D + "/asked").read().splitlines()]
+finally: shutil.rmtree(D)
+NOBODY = {"tests/all.sh": "", "tests/erases.py": "counts for docs/evidence/device-erases.md", "web/test/make_fixtures.py": "has made web/test/fixtures", "web/test/browser/shots.mjs": "makes pictures for the documents", "web/test/browser/install/shots.mjs": "the same",
+          "tests/measure/loader_watchdog.mjs": "ran once, on the real frame: docs/evidence/measured", "tests/measure/panel_in_loader.mjs": "the same", "tests/measure/sleep_watchdog.py": "the same", "tests/measure/sleep_watchdog/main/probe.c": "the same"}
+# What stands in these is not run by them, or only single parts of it, to see whether they notice a mistake or an old version
+NOT_ALL = ("tests/frame_back.sh", "tests/test_evidence.py", "tests/test_elsewhere.sh", "tests/test_docs.py", "tests/test_release.py", "tests/on_old_code.sh", "tests/reviewer_probes4.sh", "tests/reviewer_probes5.sh", "fw/test/mutants.sh", "fw/test/board/broken.sh")
+files = {os.path.join(d, f) for top in ("fw/test", "tests", "web/test") for d, _, fs in os.walk(top) for f in fs if re.search(r"\.(c|sh|py|mjs)$", f) and not re.search("stubs|node_modules|tests/old", d)}
+near = lambda f: [os.path.normpath(os.path.join(os.path.dirname(f), up)) for up in (".", "..", "../..")] + ["."]
+def code(f):
+    s = open(f, encoding="utf-8").read(); s = re.sub(r'"""[\s\S]*?"""', "", s) if f.endswith(".py") else s
+    return re.sub(r"(?m)(?<!\S)%s.*$" % ("//" if f.endswith((".c", ".mjs")) else "#"), "", s)
+def starts(f, files):
+    """what this file starts, includes or imports, by the names in it; not in a comment. A script may name a test in C without its ending, and many files with a pattern"""
+    s, by_name = code(f), lambda n: [x for x in files if os.path.basename(x) == n]
+    if f.endswith(".c"): return {os.path.normpath(os.path.join(os.path.dirname(f), x)) for x in re.findall(r'(?m)^#include "(.*\.c)"', s)} & files
+    found = {os.path.normpath(os.path.join(d, t.strip("/"))) for t in re.findall(r"[\w./-]+\.(?:c|sh|py|mjs)\b", s) for d in near(f)}; found |= {x[0] for t in found for x in [by_name(os.path.basename(t))] if len(x) == 1}
+    if f.endswith(".py"): found |= {"tests/%s.py" % m for l in re.findall(r"(?m)^\s*(?:import|from) ([\w, ]+)", s) for m in re.split(r"\W+", l)}
+    if f.endswith(".sh"):
+        found |= {x for x in files if x.endswith(".c") for n in [os.path.basename(x)[:-2]] if n.startswith("test_") and re.search(r"\b%s\b" % n, s)}
+        for t in " ".join(re.findall(r"\bfor \w+ in ([^;]*);", s)).split():
+            if re.search(r"[*{].*\.\w+$", t): every = re.compile(re.sub(r"\\\{(.*?)\\\}", lambda m: "(?:%s)" % m[1].replace(",", "|"), re.escape(t)).replace(r"\*", "[^/]*")); found |= {x for x in files for d in near(f) if every.fullmatch(os.path.relpath(x, d))}
+    return found & files
+def forgotten(files):
+    seen, todo = set(), [os.path.normpath(w.split("=")[-1]) for c in asked for w in c]
+    while todo:
+        f = todo.pop()
+        if f in files and f not in seen: seen.add(f); todo += starts(f, files) if f not in NOT_ALL else []
+    return files - seen - set(NOBODY), set(NOBODY) & seen, seen
+def parts(f): s = code(f); t = re.findall(r"PART\[\] = \{(.*?)\};", s, re.S); return re.findall(r'\{ "(\w+)",', t[0]) if t else re.findall(r'!strcmp\(argv\[1\], "(\w+)"\)', s) if f.endswith(".c") else re.findall(r"(?m)^  async (\w+)\(t\)", s) if f.endswith("board.mjs") else re.findall(r"[a-z]\w+", re.search(r"usage: \S+ \[([a-z]\w*(?:\|\w+)+)\]", open(f).read())[1].replace("PART_N", "0"))
+def named(f):
+    """the words with which something is started: in the scripts beside it (without what only "all" runs), or in tests/all.sh"""
+    if not f.endswith(".c"): return {w for c in asked if f in c for w in c}
+    return {w for x in files if x.endswith(".sh") and os.path.dirname(x) in near(f)[:2] and f in starts(x, files) for w in re.findall(r"\w+", re.sub(r'(?ms)^if \[ "\$1" = all \]; then$.*?^fi$', "", code(x)))}
+
+lost, needless, seen = forgotten(files); assert not lost, "nobody starts %s: tests/all.sh does not, and nothing that it starts" % ", ".join(sorted(lost)); assert not needless, needless
+assert forgotten(files | {"fw/test/test_new.c", "web/test/browser/new.mjs"})[0] == {"fw/test/test_new.c", "web/test/browser/new.mjs"}, "a new test that nobody starts was not noticed"
+by_hand = [f for f in sorted(seen) if (f.endswith(".c") and re.search(r"PART\[\] = |!strcmp\(argv\[1\]", code(f))) or f in ("web/test/browser/board.mjs", "tests/test_interrupted.py")]
+for f in by_hand: assert parts(f), f; left = sorted(set(parts(f)) - named(f) - {"broken_0"}); assert not left, "%s has tests that nobody starts: %s" % (f, ", ".join(left)); assert "no_such_part" not in named(f)
+print("%d files with tests and what belongs to them: tests/all.sh starts each of them, and all %d parts of the %d programs whose parts are named by hand" % (len(files), sum(len(parts(f)) for f in by_hand), len(by_hand)))
 print("PASS evidence")

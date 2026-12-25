@@ -47,6 +47,7 @@ fw/test/run.sh [PART ...]                 parts: those of the firmware that need
 fw/test/run_store.sh                      the photo list, places, rounds. run_store.sh lives FROM TO: more random lives of these alone (test_invariants.c)
 fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 38 ways, and a test has to fail for each of them
 fw/test/settings.sh                       settings, trial and confirmation
+fw/test/model/run.sh [long]               the rules of the settings log alone (`DESIGN.md`, section 3), on a flash memory that is only a drawing of one: random lives, one place dead or hardly readable, and each of six rules left out once. Nothing of our program is in it
 fw/test/board/build.sh PROGRAM            the simulated board as a program: PROGRAM tells all stories, PROGRAM NAME one of them. STORY=test_promises.c: another file with stories
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0 or 1.3.0, and lives of 1.3.0, in which it has to find something
 tests/lives.sh [HOW MANY | named]         more random lives (fw/test/board/test_chance.c), and those that a review has named, each with the end that it has to have
@@ -73,7 +74,8 @@ tests/test_*.py, tests/test_judge.sh      the tools and scripts themselves: whic
 tests/test_elsewhere.sh                   what they say on a computer that lacks something: pyserial, ESP-IDF, the history of the project, the reviewer's programs
 ```
 - **A test that has not run is not a test that has passed.** Without the history of the project, the reviewer's folders or the sources of ESP-IDF a script says "NOT RUN" or "NOT TESTED", and `tools/evidence.py` takes that for no success, however the script ends.
-- **On old code** a crash or the time limit shows nothing: `tests/old/judge.sh` wants the words of the finding, from `tests/old/earlier.txt`, `tests/old/round5_*.sh` and, for the fourth review, from the tables of version 1.4.0. `tests/reason.py` takes them out of a report of Node.js.
+- **On old code** a crash or the time limit shows nothing: `tests/old/judge.sh` wants the words of the finding, from `tests/old/earlier.txt`, `tests/old/round5_*.sh` and, for the fourth review, from the tables of version 1.4.0.
+- **A test that nobody starts has not passed either.** `tests/all.sh` has to start every one, by itself or through another script; `tests/test_evidence.py` looks for new files and new parts that are left out.
 - **Random tests** print the seed of a life that failed, and the same seed gives the same life. What each of them allows and what it watches is at the top of its file.
 - `SLOWFLASH=1`: the simulated flash chip is as slow as the data sheets of such chips allow at most (0.4 s to erase a sector instead of 35 ms).
 - **Pictures:** `web/test/browser/install/shots.mjs FOLDER [NAME ...]` makes one of every screen of the installer page, `web/test/browser/shots.mjs FOLDER PHOTO ...` those of the photo page for README.md and USER_GUIDE.md. In `docs/` are only the ones that a document shows.
