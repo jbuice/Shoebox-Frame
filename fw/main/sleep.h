@@ -41,6 +41,11 @@ wake_t sleep_wake_reason(void);
 bool sleep_was_last_resort(void);                    // it was no wake-up, but the end of the last resort: see sleep_enter
 bool sleep_was_deaf(void);                           // the button could not be switched on for that sleep: whoever has pressed it since has not been heard
 bool sleep_in_order(void);                           // woken up from a sleep that was entered in order, see sleep_enter
+// The account of the time asleep. It is settled as the first thing after the start, and outlives whatever ends this start (sleep.c, settle)
+bool sleep_remembers(void);                          // false: the memory about that is gone. How long the chip was away, and whether it slept, nobody knows
+uint64_t sleep_slept_us(void);                       // all the deep sleep since the last failure of the supply, up to this start
+bool sleep_proven(void);                             // since the last sleep_proof_taken a sleep has ended that was entered in order: also if the start after it came to grief at once
+void sleep_proof_taken(void);
 void sleep_simulate(wake_t why);                     // bench only
 bool sleep_computer_likely(void);                    // at the start: is there a reason to wait for a computer?
 bool sleep_usb_line_held(void);                      // right now: does a computer or hub hold the data line low?

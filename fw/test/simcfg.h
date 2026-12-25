@@ -178,6 +178,8 @@ int esp_app_get_elf_sha256(char *d, size_t n) { const size_t l = strlen(build) <
 esp_err_t esp_efuse_mac_get_default(uint8_t *m) { memcpy(m, mac, 6); return 0; }
 esp_reset_reason_t esp_reset_reason(void) { return why; }
 wake_t sleep_wake_reason(void) { return woken; }
+bool sleep_proven(void) { return false; }                                           // (the end of a row of crashes is in board/test_wake.c)
+void sleep_proof_taken(void) { }
 int64_t esp_timer_get_time(void) { return now_us; }
 static int stuck; static uint32_t stuck_at;        // the source of random numbers gives the same one each time
 uint32_t esp_random(void) { return stuck ? stuck_at : (uint32_t)rand() * 2654435761u; }

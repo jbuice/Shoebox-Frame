@@ -66,7 +66,7 @@ headers, our reader and writer for ESP-IDF's settings format. None of our frames
 The rest are repairs of the same design. Settings of 1.2, 1.3 and 1.4 are taken over (section 4).
 
 ## 3. Settings: a log in three places
-Three sectors of 4 KiB, called *places*: 0x4C000, 0x4D000, 0x4E000. Each has 16 pages of 256 bytes. Pages 0 to 14 hold **entries**, one in each, in the order of time and without a gap. Page 15 never belongs to an entry (it is for tests of the place). Nothing in a place is ever written over: a saving appends, and only a renewal erases.
+Three sectors of 4 KiB, called *places*: 0x4C000, 0x4D000, 0x4E000. Each has 16 pages of 256 bytes. Pages 0 to 14 hold **entries**, one in each, in the order of time and without a gap. Page 15 never belongs to an entry (it is for tests of the place). A saving only appends. Nothing is written over or erased except by a renewal.
 
 | Offset in the page | Size | Content |
 |---|---|---|
@@ -77,7 +77,7 @@ Three sectors of 4 KiB, called *places*: 0x4C000, 0x4D000, 0x4E000. Each has 16 
 | 14 | 1 | `sole`: 0, or 1 to 3: the word of this place alone is enough (see "Only two places left") |
 | 15 | 1 | 0 |
 | 16 | 12 | `given`: for each place 4 bytes: the generation with which its older content was given up. 0 = never |
-| 28 | 3 | `tries`: for each place, how often in a row a renewal of it has been begun and not come to its end |
+| 28 | 3 | `tries`: for each place, how often in a row a renewal of it has been begun and not come to its end. 0 = none is open |
 | 31 | 1 | 0 |
 | 32 | L | content, as below |
 | 32 + L | 4 | CRC-32 (as zlib) of bytes 0 to 31 + L |
@@ -93,48 +93,78 @@ random number, a new one each time the owner starts over. Every saving and every
 
 ### What a place says
 - It is read completely, twice, in two different ways (pieces of different size and position), and up to three times more. Only what two readings of different kind have in common counts. If there is no such agreement, or the flash reports an error, the place is **silent**.
+- A page that has read as anything but blank once is not blank, and a good sealed entry that could be read once and then no more is lost, not gone. Otherwise a disturbance that begins in the middle of all this would make an older, orderly state of the place: its first pages read well, and the later ones are blank.
 - Its **word** is the last good sealed entry, by position. It is **clean** if nothing follows it, there is no gap before it, and its seal is complete. A prepared entry or a piece of one behind the word was never told to anybody.
 - Something sealed behind the word that cannot be read, or a gap (a blank page before one that is not): the place **has lost** something.
-- A place **may know something newer** than an entry w if it is silent, or has lost something, or has no word of its own; except in this last case if it shows by itself since when it has been begun anew: its page 0 is a good entry that is not newer than w, or w and its own entries name the same `given` for it.
+- **A few wrong bits in the blank part cost nothing.** A page with at most 64 zeros among its 2048 bits has never been an entry (each has far more, also without its seal). It is as good as blank, only nothing can be written there: it does not count as free, it is no gap, and the place stays clean. Before an entry goes behind such a page something is written into it, or it could look blank one day.
+- A page of 0 to 14 that is all zeros (at most 64 of its 2048 bits are ones: an entry has more than 500, and a single cell that sticks must not cost the place) says: this place was about to be erased (see "Renewal"). Then nothing in it counts, it has no word, and it has lost something.
+- **What has been given up stays given up.** If any good entry, in whatever place, names a `given` for a place that is newer than the word of that place, this word does not count: not as the newest one, not as one of two, not as `sole`. An entry that is only prepared counts for this as well, except for what it announces itself (a `given` equal to its own generation).
+- A place **may know something newer** than an entry w if it is silent, or has lost something, or its word does not count and was given up after w, or it has no word of its own; except in this last case if it shows by itself since when it has been begun anew: its page 0 is a good entry that is not newer than w, or w and its own entries name the same `given` for it.
 
 ### Which entry is in force
-Let w be the newest word of all places.
+Let w be the newest word that counts, of all places. If a sealed entry newer than w can be read anywhere, also in a place that does not count any more, w is an old one, whatever it says about itself: then nobody knows the settings (3).
+The same if a place says by its own words that it was given up by an entry later than w and has been begun anew since: nobody does that before such an entry is settled.
 1. **Settled**: w is the clean word of two places, or of the one that it names as `sole`. Then it may be told, and is what a restart finds.
-2. **In force, but not settled**: otherwise, if at most one place may know something newer, no two words have the same generation and different content, the place that w names as `sole` shows it, and no place that may know something newer is named as `sole` by a later entry that was only prepared. Then w is right, but it has to be settled first:
-   a commit of the same content, with a higher generation. Only a confirmed version does that, before anything is said about the settings. Until it has worked nobody knows them.
+2. **In force, but not settled**: otherwise, if at most one place may know something newer, no two words have the same generation and different content, the place that w names as `sole` shows it, and no place that may know something newer is named as `sole` by a later entry that was only prepared.
+   Also if w names a place as `sole` that shows it, has lost nothing and still has a free page: nothing can have been settled since without this place, whatever the others look like. Then w is right, but it has to be settled first, see "Settling".
+   Only a confirmed version does that, before anything is said about the settings. Until it has worked nobody knows them.
 3. Otherwise nobody knows the settings. Nothing is written, and it is tried again later.
 
 Words with different marks: two places that agree win over one with another mark; without two that agree nobody knows. As long as the note is there that brought settings of 1.2 or 1.3, only entries with its mark count (or `0xFFFFFFFF`).
 
+**Never older than what was told.** The generation that was settled last is kept in the memory that outlives sleep and crashes. If something older than that seems to be in force, nobody knows the settings (3): what is newer is only not to be seen just now. Only when all three places agree on it, each with a clean word, are they believed: then somebody has put back an older copy of all of them.
+(When the owner starts over, or an update brings its settings, the new generation is above the remembered one anyway.) This is for an "only I count" that has outlived its time (see "Renewal") because its place took nothing, not even zeros, when both others cannot be seen; and for a place that does not show its last pages just then, when another one had not taken them and the third is being erased.
+The flash looks then as it does with one dead place and a renewal that was cut off, and only this memory knows the difference.
+
 *Why this is right:* something is only told when it is settled. So the newest entry ever told is on two places, or on the one that it names. Whoever does not see it any more has lost both, and then two places may know something newer, or the one that is named: nobody knows, and nothing is told. **No number of restarts or tries stands for a proof**, as it did in 1.4.
 
 ### Commit: the only way to change anything
-1. Read everything anew. The members are all places that answer, have a free page, and show an entry that is not older than their `given`; at least two, and the one named as `sole` always. Fewer: nothing is begun.
+1. Read everything anew. The members are all places that answer, have a free page, and show something good without a gap and without a page of zeros; at least two, and the one named as `sole` always. Fewer: nothing is begun. A place that was given up may be a member as long as no erase has touched it (its old word still does not count),
+   but not the second carrier of the entry that ends the state "only one counts": it is about to be erased.
 2. The generation is above everything that is there or that this start has tried, and by so much more (16 for each damaged page, 256 for each place that does not answer or shows nothing good) that nothing which might come to light can reach it.
-3. **Prepare**: the entry without its seal goes behind the last page that is not blank, on one member after the other, the one that is needed least first, and is read back. A second try goes into the next page, or into the same one if that is still blank. Fewer than two have it: nothing is sealed, and the saving has not happened.
+3. **Prepare**: the entry without its seal goes behind the last page that is not blank, on one member after the other, and is read back. The one that is needed least comes first: one that does not show the entry in force, then one that shows it, then one that shows it as a clean word, last the one that counts alone. A second try goes into the next page, or into the same one if that is still blank.
+   As soon as two cannot be had any more it stops, so that no page is used up for nothing. Fewer than two have it: nothing is sealed, and the saving has not happened. A place that did not take an entry is not asked again in the same work.
 4. **Seal**: the `sole` one first, then the others; read back.
 5. Read everything anew. The answer is "saved" only if the entry that is settled now is this one. If the old one is settled: "not saved", and it stays so. If neither: what is in force is settled first, by another commit, and only then something is said; until then the settings are unknown, also for the plan of the next picture change and for INFO.
+
+**Settling** what is in force, one after the other, until something works:
+- *Finish*: if the same prepared entry, with the content in force, is the very last thing on two places (or on the only one that counts, naming itself), and nothing anywhere is later, the same bytes are programmed once more over themselves, read back and sealed. That costs no page. It may not work: nobody has measured whether a cell that a power cut has left between 0 and 1 becomes firm when it is programmed once more. Then it is left as it is, and a new entry goes behind it, as below; the place is as good as before for that.
+- If w announces a renewal itself and only its seal has stayed undecided, the same announcement once more. (Settled first and announced again it would cost two pages.)
+- A commit of the same content. If only two places show it and one of them has 2 free pages or fewer, this entry announces the renewal of that one as well.
+- *On one place alone*, which the entry then names as `sole`. Only if whatever happens to this place, nobody can ever tell anything else: no good entry anywhere that is later than w has another content; and this place counts alone already, or it shows w and another one does too, or the answer was the same without it and it has just been erased,
+  or the only one that counted is full and nothing behind its word was ever sealed (anything later would have been sealed there first).
+- One place that is not needed (the answer would be the same without it) and cannot take an entry is erased and taken in. If it shows nothing good and nobody has given it up, it has to give back its text first, see "Hands off".
+- *Once more on one place alone, without saying that it is enough*: if nobody else has a free page, the entry goes on the one that has, and is sealed there. That settles nothing, and nothing is told by it. But if that place shows it as the latest, one of the others may not be needed any more, and then that one can be erased and taken in. It is only done if that is so.
 
 A place that fails in the middle of this does not matter: the two others are enough, at once and without waiting. If it comes back with whatever it has, its generation is below the one that is settled.
 
 ### Renewal: the only way to erase
 A place is renewed when it has 5 free pages or fewer (an ordinary saving needs 4 on two places), when it still has the format of 1.4, or when it is damaged.
-- **Announce, erase, take in.** First a commit of the same content that says so: `tries` of this place one higher, `given` = the generation of this commit. The place itself is a member too, if it can be. Only when that is settled, and both others are clean with it, the place is erased, found blank, and gets the entry in force. `tries` goes back to 0 with the next commit after it is clean.
-  If it is cut off, the place shows that it was begun (`given` is newer than its page 0), and it is done once more.
-- One at a time, the fullest first, before it is needed. A place without a free page is erased without a word before, if both others are clean; what came of it is written down after.
-- **After four tries in a row that failed** a place is left alone for good: until the owner starts over, or an update proves the storage with it. The number is in the entries, so no restart begins it anew. The tries are spread: one in a waking period, then after 2, 4 and 8 more; that is counted in memory that a restart clears, which only makes them rarer.
+- **Announce, erase, take in, close.** First a commit of the same content that says so: `tries` of this place one higher, `given` = the generation of this commit. The place itself is a member too, if it can be. Only when that is settled, and both others are clean with it, the place is erased and found blank.
+  Then one more commit takes it in again, with it as the first member, and closes the renewal: its `tries` are 0. So `tries` above 0 says: begun, and not come to its end. If it was cut off it is done once more.
+- **Written over before it is erased.** Before every erase, whatever the reason, all pages 0 to 14 of the place that are not blank are programmed to zeros, the first one first, and read back. A page that does not take the zeros keeps the place from being erased. So an erase that fails or is cut off can leave anything behind, but never an older entry that looks right, whole and last. (It costs no wear and a few hundredths of a second.)
+  Up to 64 bits of a page may stay as they are. More than that is allowed only where there was no good entry before and there is none now, and at least half of what is always blank in an entry has become zero: after an erase that was cut off, a large part of the sector can read differently each time, zeros or not, until the next erase has come to its end. A stricter rule would keep a healthy place from ever being erased again.
+- One at a time, before it is needed: the fullest first. One that has had four tries in a row and waits for the next one does not hold up the others.
+- **Every erase is counted, once.** One that was announced and has visibly not begun (the place is whole) needs no second announcement; every other one does. If only one of the two others has a free page, it announces alone and is the `sole` one from then on. If none has one, but both are clean, the place is erased without a word before.
+  Such an erase, which nobody can write down, is counted in the memory that outlives sleep and crashes. If an announcement was needed and could not be written, nothing is erased.
+- **After four tries in a row that failed** the next one comes after 8 starts of the frame, then after 16, 32 and so on, at most 1024. A restart does not begin that anew: the four tries are counted in the entries, or for an erase that nobody can write down in the memory that outlives sleep and crashes, and there the pauses are as well. A failure of the supply clears that memory: then a place whose four tries stand in the entries gets one more, an erase that nobody could write down gets its four again, and the pauses begin with 8.
+  So a place that is broken for good is erased less and less often (with a new picture every hour, in the end about every six weeks), and one that was only in trouble for a while comes back by itself. As long as nobody is told the settings no place waits longer than 8 starts for its next try: the frame comes back at least once an hour then. If the owner changes a setting and it cannot be saved, the places that wait get their next try at once, and it is saved after all if one of them has recovered. A place that waits but is blank needs no erase, and is taken in as it is.
 - **Only two places left.** If the third one is out of order when one of the two has 4 free pages or fewer, that one is renewed all the same, both being clean: the announcement also names the other one as `sole`. It is sealed there first; from then on this place takes part in every commit, until one without `sole` is sealed on it. So one place alone is enough for that moment, and a power cut in it loses nothing.
-- When something has to be settled and the last pages are short, the same commit can be the announcement.
+  As long as only one counts nothing else can be saved. So a second one is looked for at once: one that is in order; else the one that was given up last; else the other one, with the same count and the same pauses. One that is blank needs no erase and is taken in as it is.
+- **"Only I count" must not outlive its time.** That word proves itself, so nothing else may be saved while it stands somewhere and something later is in force elsewhere. The place that it names takes part in every commit, so normally it is told. If it has no page left for that, the entry in force moves to the new place, which counts alone from then on, and the old one is written over with zeros before anything else is saved.
 
 ### Hands off
 - **A place that is silent is not written to and not erased**, whatever else happens. It is looked at again with each start and before each commit.
 - One that answers and is only behind (or has a prepared entry or a piece of one at its end) gets the entry in force appended. That takes nothing away.
-- One that is blank, nonsense or damaged, without an announcement: it may be a fault of reading, and its copy may still be good. Nothing is done to it in the first three waking periods in a row in which it looks like that. If it looks blank, a random word is then written into its page 15 and has to come back: otherwise it does not answer, and is left as it is. Then it is renewed as above.
+- One that shows nothing good (blank, nonsense), without an open renewal: it may be a fault of reading, and its copy may still be good. Nothing is done to it in the first three waking periods in a row in which it looks like that (one with a page of zeros needs no waiting: that was our own doing). Then a random word is written into its page 15 and has to come back in both ways of reading: otherwise it does not answer, and is left as it is. Then it is renewed as above.
 - Nothing here waits for a wake-up: with one place out of order everything can be saved at once.
 
 INFO says how many places are in order (`settings_places`, 0 to 3).
 
-*Checked before it was built:* a model of these rules alone, without our program, lived through half a million lives with trouble that comes and goes at every access, and with power cuts at every step, without one wrong answer. The program is tested in the same way, on a simulated flash.
+*Checked before it was built:* the rules alone, without our program, are in `fw/test/model/rules.h`, and `fw/test/model/run.sh` lets them live on a flash memory that is only a drawing of one: trouble comes and goes at every access and may move to another place, and the power is cut at every step. Then one place is dead for good, in all 35 ways,
+with two power cuts at every step of what follows; and one can only not be read. A cell that a power cut has left between 0 and 1 becomes firm when it is written once more in one part of these lives, and in the other part it does not. The run also leaves out seventeen of the rules, one after the other: each time something wrong is told then, or nothing can be saved any more, or a place is erased again and again for nothing, or one that could only not be read, or many more lives end with settings that nobody knows.
+The last large run of it (1.5 million lives as they are, 3 million with places of half the size, 87 million savings in all): nothing wrong was told. In one life of 1,400, with one bad place and power cuts, nobody knew the settings for a while. And 1.19 million cases with one dead place and two power cuts: always known, always saved again, and the dead place erased five times at most.
+The program is tested in the same way, on a simulated flash.
 
 ### The storage proves itself (on trial)
 A new version has to erase, write and read back **one place, twice**, or it does not stay. It takes the one that is not in order, else the fullest one. The two others must be clean with the entry in force before; and a place that looks blank must first give back a random word. What it writes there is that entry, byte for byte, as the version before knows it, so that nothing is different for that one if it comes back.
@@ -163,6 +193,8 @@ Every program that an installer puts on a frame brings a note in the last sector
 | 56 | 104 | `settings_t`, from that INFO |
 | 160 | 4 | CRC-32 of bytes 0 to 159 |
 
+**A copy that its loader starts for the first time has not crashed yet**, whatever is left in the memory that outlives resets, or in the settings: also not if it is the same version as the one before (a repair, or installed once more), and not if the watchdog of the loader has started it. If its record says PENDING_VERIFY this is always the first start: the loader never starts such a copy twice, not even if it cannot write that down (ESP-IDF v5.5.7, component bootloader_support, where the program to start is selected). With any other record on trial, one that is torn or still says NEW, a crash before counts.
+
 **A version on trial keeps itself only if** it finds its note (this frame, this build), and everything is at least as new as the note says: the settings are in force; the photo list proves itself and has a generation of at least `records` (first installation: the settings say NONE YET, and the
 flash answers); USB and tasks work; and the storage has proven itself (below). Otherwise it goes back within ten seconds. So an update can never go on with an older list or older settings than the version before had.
 
@@ -188,7 +220,7 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
 - A place for a photo is given up only for its own fault: at three starts one or two of its sectors could not be erased, three times in a row each time, while the one beside them could. If the whole memory takes nothing for a while no place is
   given up. After three places in a row the others are left for the next start, and an upload is answered with a flash error, not with "full".
 - "Delete all" is only reported as done when no older list could prove itself any more, even if the new one could not be read one day. That matters when the new list has got into other pairs than the old one is in.
-- After "delete all" of a lost list, and for a first list, photo numbers begin at a random place far away from all known ones, so a number is not given twice.
+- After "delete all" of a lost list, and for a first list, photo numbers begin at a random place far away from all known ones. If nothing is left of the list, not even that proves that a number is new; it is only very unlikely to come twice.
 
 ## 6. Rounds
 - A photo that cannot be read goes behind the others of the round, and **the round stays open for it**. When it is the last one, the picture on the screen stays, and the frame tries again at the next change or press, or when its timer for that ends. There is no number of misses after which it is given up.
@@ -198,6 +230,7 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
 - The record that a photo was shown is written after its drawing. Until it is there, the drawing is remembered in memory that outlives sleep, crashes and resets: its end from the moment on in which the panel says that the picture is complete, before the panel is switched off. It is written down before any command that changes
   the list. Only when the power fails in that moment the photo comes once more: nobody can know then that it was shown. That is about a second, or up to a quarter of an hour if the photo memory did not take the record: it is tried for twelve seconds, then at the next wake-up.
 - A new order from the page begins the round anew in that order, mixed or not. If its first photo is the one on the screen, that was its turn.
+  A photo whose picture change is still under way when the new order comes counts as shown in the new round. Under way means: until the panel has been switched off again, which takes a moment, or longer with a panel that does not answer.
 
 ## 7. Programs: what is proven
 - `running` evidence: INFO of the frame, taken while it is held for the loader (section 9): address, half, build, "confirmed", not in safe mode. Update and going back need it. It has to agree with the loader's records and with the program found in that half.
@@ -213,8 +246,8 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
   - *Meanwhile* it is fed with everything that is read or written, and by a timer while the page waits for somebody.
   - *Out:* it is **never switched off**. It is set to 5 s and read back, and then the lines of the port start the frame. If the cable is out by then, or the lines do nothing, the frame starts by itself after these 5 s. If the short time cannot be set the 720 s go on. Every program made with ESP-IDF sets this watchdog anew in the first tenth of a second of its start.
   - The panel is held in its reset, and that is read back, before the first write. If it cannot be held nothing is written.
-  - *What is left:* the original software, 1.2 and 1.3 have no watchdog running. If the cable comes out in the first half second after the reset, before the page has set one, the frame waits in its loader with a dead button. The page says what helps: plug it in again and open the page. It finds the frame waiting, sets the watchdog, and starts it.
-- **The time that the frame has allowed.** From 1.4 on it holds still for 30 s; older versions have just said twice that nothing is going on, and that is good for 4 s; a person's "the picture stands still" for 60 s. The port stays open from the last answer to the reset if the browser allows it. Right before *each* reset, also a repeated one, there have to be 5 s left (older versions: 1 s).
+  - *What is left:* the original software, 1.2 and 1.3 have no watchdog running. If the cable comes out in the first tenths of a second after the reset, before the page has set one (up to half a second, and 1.3 s if the page is in a tab in the background, where browsers look after timers only once a second), the frame waits in its loader with a dead button. The page says what helps: plug it in again and open the page. It finds the frame waiting, sets the watchdog, and starts it.
+- **The time that the frame has allowed.** From 1.4 on it holds still for 30 s, but lets go 3 s after the last sign of life of its computer, as when that one falls asleep: so an answer is good for 2.5 s. Older versions have just said twice that nothing is going on, and that is good for 4 s; a person's "the picture stands still" for 60 s. The port stays open from the last answer to the reset if the browser allows it. Right before *each* reset, also a repeated one, there have to be 5 s left (older versions: 1 s).
   If not, no line is touched: the frame is asked to hold still once more, or the person is asked again, twice at most.
   (A command with which the frame goes into its loader by itself would need no such time. It is not used: it depends on a bit of the chip that nobody has tried on such a frame, which could keep it in the loader; and trying that out is no work for a frame that is a gift.)
 - **The owner's copy is a file that nobody can make again.** The page never deletes, empties or replaces one. Each saving gets a name of its own, with a number if there may be one already, and the page says to choose a new name if the browser asks about replacing. If the file cannot be read back, or is not the same, the page says so, leaves it as it is, and offers to read it once more, or to save under
@@ -270,16 +303,20 @@ One place decides (`awake_core.h`), and the watchdog of the chip that runs on it
 - If the power fails in the tenth of a second in which a place is renewed (about once in three savings), and one of the two others does not answer at the next start, nobody knows the settings until it does. The same after several power failures in a row, each of them in the few thousandths of a second of a commit: they use up pages, and a place without a free page cannot help
   out for one that fails just then.
 - A frame with a place that is broken for good keeps the version that it has: a new one cannot prove the storage, and goes back. Everything else goes on with the two others.
+- Older settings can be told in one case that is known: the supply fails in the tenth of a second in which one place is erased, and at the next start the second one cannot be read, or not to its end, and the third one shows an older state of itself, or an "only I count" that has outlived its time, because the place had taken nothing before. As long as the frame has power it remembers that it knew better, and says "unknown".
 - If the owner has started over while one place did not answer, and later both others fail at the same time while that one comes back, it can show the settings from before.
 - With a settings sector that takes nothing any more, but still shows something, going back to the original software never says that it is done, although the original is back and works: the check at the end finds that sector different.
 - The mark that settings get when the owner starts over is a random number of the chip. If it gave the same number twice, and one sector showed nonsense from before the second time until after it, the older settings could come back.
 - An update of 1.2 or 1.3 goes back if the spare sector takes nothing. In the tenth of a second after its confirmation only one place has the settings.
-- The original software, 1.2 and 1.3: the cable must not come out in the first half second after the reset into the loader (section 7).
+- The original software, 1.2 and 1.3: the cable must not come out in the first tenths of a second after the reset into the loader (section 7).
+- If the computer falls asleep between the last look at the time and the reset itself, a few thousandths of a second, nothing can notice it.
+- If the watchdog of the loader has started the frame, its clock can be wrong by up to 12 minutes until a page connects and sets it.
 - If somebody holds the button down in the very moment in which the watchdog ends the stay in the loader, the chip goes into its loader once more, and no watchdog runs then. The same as a frame that was put there by hand: a page finds it and starts it.
 - If both copies of the newest photo list are damaged for good, or both sectors of the pair after it, which have to show that nothing newer was there, the list is lost, and the photos have to be sent again.
 - If six of the eight pairs of the list are out of use, and then a sector of the last two wears out, the frame keeps its picture, takes no change any more, and mostly cannot list its photos. "Delete all" makes it work again, though sometimes not at the first try.
 - If the only pairs of the list that are left in use break for good at the same time and keep what they hold, "delete all" is never reported as done.
 - A place for a photo with three or more sectors that are broken for good is never given up, because that looks like a memory that takes nothing just now. It is tried again at each start, and the page goes on saying that something is still to be erased.
+- A panel that loses the command to draw and is ready again within the time that the driver waits (45 s) looks like a slow one, as it is in a cold room: that photo counts as shown, and comes again only in the next round.
 - A photo that can never be read again stops the automatic change until somebody deletes it. That follows from R-B. The notice on the screen says so.
 - Whether the original program works is known from the time before the installation only: it ran, and the copy was made from it.
 - After a failure of the supply, for instance when the battery is put in, the panel can stand by for up to an hour before it is sent to sleep. (What it takes then has not been measured.)

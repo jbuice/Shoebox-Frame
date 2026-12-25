@@ -17,7 +17,7 @@ export class Jobs {
     const w = this.start(), me = this.worker = { w, wait: null };
     const end = e => { if (this.worker === me) this.worker = null; w.terminate(); me.dead = e; me.wait?.no(e); me.wait = null; };
     me.end = end; w.onerror = e => { e.preventDefault?.(); end(new Error('The photo could not be processed.')); }; w.onmessageerror = () => end(new Error('The photo could not be processed.'));
-    w.onmessage = ({ data: m }) => { const j = me.wait; if (!j || m.id !== j.id) return; me.wait = null; m.error ? j.no(new Error(m.error)) : j.yes(m.ok); };
+    w.onmessage = ({ data: m }) => { const j = me.wait; if (!j || m.id !== j.id) return; me.wait = null; m.error ? j.no(Object.assign(new Error(m.error), { inside: true })) : j.yes(m.ok); };
     return me;
   }
   _wait(me, id, ms, send) {
@@ -33,7 +33,8 @@ export class Jobs {
     });
     this.last = job.catch(() => {}); return job;
   }
-  /** Its worker ends with it: only that gives the decoder's memory back at once, up to half a gigabyte, before the next photo wants as much. */
-  async heic(file) { try { return await this.run({ type: 'heic', file }, [file.buffer]); } catch (e) { throw new Error('This iPhone photo could not be opened (' + e.message + ').'); } finally { this.last.then(() => this.worker?.end(new Error('This was stopped.'))); } }
+  /** Its worker ends with it: only that gives the decoder's memory back at once, up to half a gigabyte, before the next photo wants as much. What the decoder says about a file it cannot read
+   *  helps nobody who looks at the page, so that goes to the console. */
+  async heic(file) { try { return await this.run({ type: 'heic', file }, [file.buffer]); } catch (e) { if (e.inside) console.warn(e); throw new Error(e.inside ? 'This iPhone photo is damaged, or of a kind that cannot be opened here.' : 'This iPhone photo could not be opened. ' + e.message); } finally { this.last.then(() => this.worker?.end(new Error('This was stopped.'))); } }
   faces(rgba, w, h) { return this.run({ type: 'faces', rgba, w, h }); }
 }

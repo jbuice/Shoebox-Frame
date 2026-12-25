@@ -72,18 +72,9 @@ static st_err_t step(store_t *x, int k, list_t *l)
     if (x->ready && x->next_id > top + 1) top = x->next_id - 1;
     return e;
 }
-// Without power the chip keeps nothing but the flash. What the store remembers beside store_t is overwritten here by the work of another one, on a small flash without a fault:
-// its first record goes into all index sectors
-static uint8_t clean[ST_INDEX_BYTES + ST_SLOT_BYTES];
-static int clean_read(void *c, uint32_t o, void *b, uint32_t n) { (void)c; memcpy(b, clean + o, n); return 0; }
-static int clean_write(void *c, uint32_t o, const void *b, uint32_t n) { (void)c; memcpy(clean + o, b, n); return 0; }
-static int clean_erase(void *c, uint32_t o, uint32_t n) { (void)c; memset(clean + o, 0xFF, n); return 0; }
-static void forget(void)
-{
-    static store_t other;
-    memset(clean, 0xFF, sizeof clean);
-    assert(!sim_first_on(&other, (st_flash_t){ .read = clean_read, .write = clean_write, .erase = clean_erase, .size = sizeof clean }) && st_settled(&other));
-}
+// Without power the chip keeps nothing but the flash
+extern uint8_t __start_rtc[], __stop_rtc[];
+static void forget(void) { memset(__start_rtc, 0, (size_t)(__stop_rtc - __start_rtc)); }
 static void from_the_start(void)
 {
     heal();
@@ -1216,6 +1207,168 @@ static void part_proof(void)
     assert(runs > 500 && refused > 100 && out > 100);
 }
 
+// The same when six pairs are out of use, so that these two are all there is, one of the four sectors has been damaged for good, and for a while the pair with that one cannot be read at all. Of
+// two both have to speak: a record that takes away what the good sector there holds, and does not get in, leaves the list in the other pair only, and that proves nothing. It is there twice,
+// whole, and would count as lost for good
+static void part_last_two(void)
+{
+    static const uint8_t KIND[] = { BAD_BLANK, BAD_ZERO, BAD_ERROR, BAD_NOISE };
+    long runs = 0, refused = 0;
+    for (int set = 0; set < 16; set++) {
+        const int one = set % 8, two = (one + 1 + 2 * (set / 8)) % 8;
+        from_the_start();
+        for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+        use_only((uint8_t)(1 << one | 1 << two));
+        keep();
+        for (int c = 0; c < 4 * 3 * 4 * 2; c++) {
+            const int hurt = c % 4, how = c / 4 % 3, kind = c / 12 % 4, change = c / 48;
+            back();
+            forget();
+            assert(!st_mount(&s, &FL) && is_list(&s, &L));
+            const int newest = s.index_sector / 2, p = hurt / 2 ? newest : one + two - newest, x = 2 * p + hurt % 2;
+            if (how == 1) bit((uint32_t)x * ST_SECTOR + 500);
+            if (how == 2) memset(mem + x * ST_SECTOR, 0xFF, ST_SECTOR);              // (0: nothing is damaged)
+            assert(!st_mount(&s, &FL) && is_list(&s, &L));
+            sim_bad.kind = KIND[kind]; sim_bad.from = 0; sim_bad.to = ST_INDEX_BYTES; sim_bad.in = 1; sim_bad.times = 0; sim_bad.set = 3u << 2 * p;
+            for (int i = 0; i < 3 && s.ready; i++) {
+                refused += (change ? st_set_shuffle(&s, !s.shuffle) : st_settle(&s)) != ST_OK;
+                if (s.suspect && st_mount(&s, &FL)) break;
+            }
+            heal();
+            runs++;
+            if (set % 2) forget();
+            assert(!st_mount(&s, &FL) && is_list(&s, &L) && "the list was there twice, and it is lost");
+            for (int i = 0; i < 3; i++) assert(!st_set_shuffle(&s, !s.shuffle) && !st_mount(&s, &FL) && is_list(&s, &L));
+            work_off(&s);
+            assert(only_these(&s) && __builtin_popcount(s.bad) == 6);
+        }
+    }
+    sim_bad.set = 0;
+    printf("  the same %ld times when only two pairs are in use: %ld times nothing could be written, and the list is whole\n", runs, refused);
+    assert(refused > runs / 2);
+}
+
+// Only one pair is in trouble. A change got into one of its sectors. In the other one the erasing was not complete, and nobody said so: there is the beginning of the new record, and the end of the
+// old one. When the frame starts again, for a while the good sector cannot be read, nor that beginning. So the pair shows its older number, and the list of before counts. But what is damaged may say
+// something else at the next start: if the frame begins with this pair now, and the power fails there, the list is whole, twice, in the pair before, and nothing proves it any more
+static void half_a_pair(int x, int kind)
+{
+    static const uint8_t KIND[] = { BAD_BLANK, BAD_ZERO, BAD_ERROR, BAD_NOISE };
+    back();
+    forget();
+    sim_bad.kind = KIND[kind]; sim_bad.from = 0; sim_bad.to = ST_INDEX_BYTES; sim_bad.in = 1; sim_bad.times = 0; sim_bad.set = 1u << x;
+    sim_fault[0] = (sim_fault_t){ .at = (uint32_t)(x ^ 1) * ST_SECTOR + 5, .n = 1, .bits = 4, .times = -1 };
+    assert(!st_mount(&t, &FL) && is_list(&t, &L) && !st_settled(&t));
+}
+static void part_half(void)
+{
+    long runs = 0;
+    from_the_start();
+    for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+    for (int c = 0; c < 4 * 8; c++) {                         // four times round the ring
+        const int x = (s.index_sector / 2 + 1) % 8 * 2 + c / 8 % 2, kind = (c + c / 8) % 4;
+        uint8_t was[ST_SECTOR];
+        memcpy(was, mem + (x ^ 1) * ST_SECTOR, ST_SECTOR);
+        assert(!st_set_shuffle(&s, !s.shuffle));
+        memcpy(mem + (x ^ 1) * ST_SECTOR + 256, was + 256, ST_SECTOR - 256);
+        keep();
+        half_a_pair(x, kind);
+        sim_spent = sim_marks = 0;
+        st_settle(&t);
+        const int n = sim_marks;
+        static long mark[257];
+        memcpy(mark, sim_mark, sizeof sim_mark);
+        mark[n] = sim_spent;
+        for (int i = c / 16; i < 2 * n; i += 2) {             // the beginning or the middle of every access
+            half_a_pair(x, kind);
+            sim_erased = rand() % 101;
+            budget = i % 2 ? (mark[i / 2] + mark[i / 2 + 1]) / 2 : mark[i / 2];
+            st_settle(&t);
+            heal();
+            forget();
+            runs++;
+            assert(!st_mount(&t, &FL) && is_list(&t, &L) && "the list was there twice, and it is lost");
+            work_off(&t);
+            assert(!st_mount(&t, &FL) && is_list(&t, &L) && only_these(&t));
+        }
+        back();
+        heal();
+        assert(!st_mount(&s, &FL) && is_list(&s, &L));
+        work_off(&s);
+    }
+    sim_bad.set = 0;
+    printf("  half a pair shows an older number, as long as the other half cannot be read: %ld power cuts while the next record is written, and the list is whole\n", runs);
+    assert(runs > 2000);
+}
+
+// Nothing at all of the old list can be read when its owner gives it up, so nobody knows its number. While the new one is being written the memory answers again. But not one of the last pairs of the
+// old list: that takes nothing either, and is left out. Some day it can be read again, and then the old list must not be the newer one. The deleted photos would be back, and what has been sent since
+// would be gone
+static void part_unseen(void)
+{
+    static const uint8_t KIND[] = { BAD_BLANK, BAD_ZERO, BAD_ERROR };
+    long runs = 0, blind = 0;
+    from_the_start();
+    for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+    for (int c = 0; c < 24; c++) {
+        do assert(!st_set_shuffle(&s, !s.shuffle)); while (s.index_sector / 2 != c % 8);
+        keep();
+        const int pair = 2 * ((c + 8 - c / 8) % 8);           // the newest one, or one of the two before it
+        for (int n = 1; n < 120; n += 1 + n / 60) {           // so many times nothing can be read
+            back();
+            heal();
+            forget();
+            sim_bad.kind = KIND[c % 3]; sim_bad.from = 0; sim_bad.to = ST_INDEX_BYTES; sim_bad.in = 1; sim_bad.times = n; sim_bad.set = 0;
+            sim_fault[0] = (sim_fault_t){ .at = (uint32_t)pair * ST_SECTOR, .n = 2 * ST_SECTOR, .times = -1, .error = true };
+            sim_worn[pair] = sim_worn[pair + 1] = WORN_DEAD;
+            runs++;
+            if (st_start_over(&t, &FL)) continue;             // nobody has said that it was done
+            uint32_t id;
+            st_meta_t m = meta(77);
+            blind += sim_bad.kind == BAD_NOT && t.index_seq > 16000000;
+            assert(!t.count && t.bad == 1 << pair / 2 && !st_add(&t, &m, frame(77), &id));
+            heal();
+            forget();
+            assert(!st_mount(&t, &FL) && t.count == 1 && st_id_at(&t, 0) == id && "the old list is back");
+            work_off(&t);
+            assert(!st_mount(&t, &FL) && t.count == 1 && !an_older_list(s.index_seq + 1));
+        }
+        back();
+        heal();
+        forget();
+        assert(!st_mount(&s, &FL) && is_list(&s, &L));
+    }
+    printf("  \"delete all\" while nothing of the old list can be read, and one of its newest pairs takes nothing: %ld times, %ld of them without knowing its number. It never counts again\n", runs, blind);
+    assert(blind > 100);
+}
+
+// After the update from version 1.2 all pairs get their first record of the present format. The old list had n records, so there may be places that have never been written: they prove that nothing newer has
+// been there, but only as long as none of the old records is missing. One pair is worn out for writing, and hard to read: now one of its sectors shows nothing, now the other one, now both. Whatever
+// it shows, it must not lose both by our own doing: the list is in all the others then, and lost all the same
+static void part_unwritten(void)
+{
+    static const uint32_t RECORDS[] = { 1, 2, 5, 8, 12, 14, 15, 16, 17 };
+    long tries = 0, waits = 0;
+    for (unsigned r = 0; r < sizeof RECORDS / sizeof RECORDS[0]; r++) for (int q = 0; q < 8 && 2 * q < (int)RECORDS[r]; q++) for (int looks = 0; looks < 16; looks++) {
+        old_frame(3, RECORDS[r], true);
+        forget();
+        sim_worn[2 * q] = sim_worn[2 * q + 1] = WORN_WRITE;
+        for (int k = 0; k < 5; k++) {                         // which of the two cannot be read at the first and at the second try. After that it goes better
+            assert(!st_mount(&t, &FL) && is_list(&t, &L) && "the list is in all the others, and lost");
+            const int now = looks >> 2 * k & 3;
+            for (int i = 0; i < 2; i++) if (now >> i & 1) sim_fault[i] = (sim_fault_t){ .at = (uint32_t)(2 * q + i) * ST_SECTOR, .n = ST_SECTOR, .times = -1, .error = true };
+            const st_err_t e = st_settle(&t);
+            memset(sim_fault, 0, sizeof sim_fault);
+            tries++;
+            waits += e != ST_OK;
+        }
+        assert(!st_mount(&t, &FL) && is_list(&t, &L) && st_settled(&t) && t.bad == 1 << q);
+        work_off(&t);
+        assert(!st_mount(&t, &FL) && is_list(&t, &L));
+    }
+    printf("  the first records after version 1.2, and one pair takes none and shows nothing now and then: %ld tries, %ld in vain. The list is there, and the pair is left out in the end\n", tries, waits);
+}
+
 // ---- the place of a deleted photo cannot be erased ----
 // One of its eight sectors is worn out. Nothing of the photo may stay that can be got rid of, in the other sectors nothing at all; and it is not tried for ever
 static void part_left(void)
@@ -1810,7 +1963,7 @@ int main(int c, char **v)
     static const part_t P[] = {
         STEPPED(damage, part_damage, STEPS, STEPS), STEPPED(cuts, part_cuts, STEPS, 7), STEPPED(weak, part_weak, STEPS, 7), STEPPED(over, part_over, STEPS, STEPS),
         PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(cornered, part_cornered), PART(behind, part_behind), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
-        PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
+        PART(last_two, part_last_two), PART(half, part_half), PART(unseen, part_unseen), PART(unwritten, part_unwritten), PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
         PART(asked, part_asked), PART(visible, part_visible), STEPPED(life, part_life, 0, 0) };
     return sim_parts(c, v, P, sizeof P / sizeof *P);
 }

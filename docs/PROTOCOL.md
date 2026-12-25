@@ -34,7 +34,8 @@ nothing has changed; only UPLOAD_END with status 10 says that it cannot tell.
 LIST, READ and SHOW only when that has succeeded. Otherwise they get status 10. A version on trial must not write, so it can only answer 10 then; that ends when it has confirmed itself. Ask again after a while.
 
 The frame also prints log text on the same port, never inside an answer. Receivers skip everything that is not a valid
-frame. A damaged request gets no answer: repeat it after a timeout. The frame drops a half received request after 1 s.
+frame. A damaged request gets no answer: repeat it after a timeout, longer than 1 s. The frame drops a half received request when nothing
+has come for 1 s; until then it takes whatever comes for the rest of it.
 
 A client must check version, type, `seq`, the status byte and the exact length of every answer; an answer without a status byte is
 an error, never a success. "Done" has nothing after the status byte, the position answered to a DATA block must be exactly the end of
@@ -183,7 +184,7 @@ while nobody knows the settings, but then those new ones are gone, too.
 | `round` | [photos of this round that have been shown, photos] |
 | `stuck` | refreshes in a row that the panel did not end |
 | `next_change_s`, `time`, `uptime_s` | -1 = no change is planned |
-| `safe_mode`, `crashes`, `reset`, `wake`, `partition`, `heap`, `bad_frames` | `reset`: why the chip started last (power, software, crash, watchdog, sleep, brownout, usb, other); `wake`: what this waking period began with: reset, button, timer, or release (a button that was held down for good has come free, or the five seconds' rest after a bad contact are over) |
+| `safe_mode`, `crashes`, `again_s`, `reset`, `wake`, `partition`, `heap`, `bad_frames` | `again_s`: after a row of crashes, the seconds until the frame tries a normal start by itself; 0 = as soon as the computer has gone; -1 = there is no such row. `reset`: why the chip started last (power, software, crash, watchdog, sleep, brownout, usb, other); `wake`: what this waking period began with: reset, button, timer, or release (a button that was held down for good has come free, or the five seconds' rest after a bad contact are over) |
 | `panel` | the last refresh: `ok`; `power_on_ms`, `refresh_ms` and `total_ms` = how long it took; `count` = refreshes since the power came on, `ever` = there was one; `rev` = what the panel says about its version |
 | `off` | switched off for sleeping: `panel`, `imu` = motion sensor read back, `imu_id`, `wake` = the chip accepted both wake-up sources |
 | `sleep` | `lines` = USB data lines at the last wake-up (0 = a computer holds them low), `lines_driven` = the same with the chip's own pull-up on, `check_us`, `boot_ms`, `wakes`, `arm_fails` = sleeps in a row for which the button or the timer could not be switched on as a wake-up source; `cal_sleep`, `cal_cold`, `fix_ms` = clock correction (`fw/main/clock_core.h`); `log` = the last six waking periods, newest first, each `[started by, start ms, awake ms, of it light sleep ms, refreshes]` |

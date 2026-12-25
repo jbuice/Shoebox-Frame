@@ -6,6 +6,10 @@ State of 2026-12-25, in the night (UTC), after fix round 4 (`FIX4_BRIEF.md`). Wh
 saved before, and put back and compared afterwards. From now on the frame gets one short check for each version, `tests/frame_back.sh` (two minutes, or as long as it takes until the next change of the picture). Everything without a frame: `tests/all.sh docs/evidence/fix4`.
 What the tests have cost the frame is counted in `evidence/device-erases.md`, and that count goes on.
 
+**Fix round 5 is under way** (`FIX5_BRIEF.md`; to become version 1.5.0). For whoever goes on with it: the rules are written (`DESIGN.md`, sections 1, 3, 7, 8 and 9; commits 1cb10bb and eb37d6f) and are binding. Five parts are built at the same time, each on a branch of its own in `.claude/worktrees` (`git worktree list`, those begun from 1cb10bb):
+settings storage; waking up and battery; the way into and out of the loader; installer page and texts; tests against the old version, tools and claims. Then: all of it into `master`, checks by agents that have written nothing of it, version 1.5.0, everything from `tests/all.sh`, the short check on the test frame once, and the reports.
+`FIX5_REPORT.md` is written last: as long as it is missing, the round is not finished.
+
 ## Done
 1. **Version 1.0** (2026-12-22/23): firmware, page, installer, tests, guides. First review: NO-GO, 4 blockers.
 2. **Fix round 1**, version 1.1.0: original loader and table stay, updates never touch the confirmed version, deleting erases, no waiting without evidence of a

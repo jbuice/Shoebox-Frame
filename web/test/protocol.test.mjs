@@ -74,6 +74,14 @@ test('upload, read back, refusal, lost connection', async () => {
   await assert.rejects(mute(1).request(0x40, Uint8Array.of(1, 0, 0, 0, 0)), NoAnswer);                                                                       // but not one that would act twice
   const g = mute(9), s = g.request(1); setTimeout(() => g.close()); await assert.rejects(s, /disconnected/); await assert.rejects(g.request(1), /disconnected/);
 });
+test('a page that was closed in the middle of a block and is there again at once is heard', async () => {
+  // As the frame does it (fw/main/transport.c, proto_core.c): what has come of a request is only dropped when nothing at all has come for one second. Until then a question counts as the rest of it
+  for (const half of [3000, 9]) {
+    let asked = 0, last = Date.now(), parser = new FrameParser(); parser.feed(buildFrame(0x11, 7, new Uint8Array(4100)).subarray(0, half));
+    const c = new FrameClient(async f => { const now = Date.now(); if (now - last > 1000) parser = new FrameParser(); last = now; asked++; for (const q of parser.feed(f)) c.receive(buildFrame(q.type | 0x80, q.seq, Uint8Array.from([0, ...new TextEncoder().encode(JSON.stringify(infoOf('1.4.0', MAC)))]))); });
+    assert.equal((await c.hello(6000)).mac, MAC); assert.equal(asked, 2);
+  }
+});
 test('M2 every photo arrives exactly once, whatever gets lost', async () => {
   for (const lost of ['in', 'out']) for (const type of [0x10, 0x11, 0x12]) for (const times of [1, 2]) {      // up to two in a row
     let n = 0; const { c, store } = fake({ lose: (q, w) => w === lost && q.type === type && ++n <= times }); await c.info();

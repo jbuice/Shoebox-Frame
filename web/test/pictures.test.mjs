@@ -72,6 +72,15 @@ test('M7 slow jobs: ready first, one at a time, stopped when they hang, then a n
   assert.equal(early, 0, 'a job was sent before the worker was ready, or two at once'); assert.equal(made, 3); assert.equal(killed, 2);
   const never = new Jobs(() => ({ terminate() {}, postMessage() {} }), { ready: 30 }); await assert.rejects(never.faces('x', 1, 1), /too long/);
 });
+test('an iPhone photo that cannot be opened: plain words on the page, and what the decoder says goes to the console', async () => {
+  const says = error => new Jobs(() => { const w = { terminate() {}, postMessage(m) { if (error) setTimeout(() => w.onmessage({ data: { id: m.id, error } })); } }; setTimeout(() => w.onmessage({ data: { id: 0, ok: true } })); return w; }, { heic: 40 }), technical = 'HEVC: invalid bitstream: end_of_subset_one_bit must be 1';
+  const warn = console.warn, heard = []; console.warn = e => heard.push(e.message);
+  try {
+    await assert.rejects(says(technical).heic(new Uint8Array(4)), { message: 'This iPhone photo is damaged, or of a kind that cannot be opened here.' });
+    await assert.rejects(says().heic(new Uint8Array(4)), { message: 'This iPhone photo could not be opened. This took too long and was stopped.' });
+  } finally { console.warn = warn; }
+  assert.deepEqual(heard, [technical]);
+});
 test('R7 WebP: the two places that give the size must agree', () => {
   const u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24], chunk = (t, d) => [...Buffer.from(t), ...u32(d.length), ...d, ...(d.length & 1 ? [0] : [])], file = (...c) => { const b = [...Buffer.from('WEBP'), ...c.flat()]; return Uint8Array.from([...Buffer.from('RIFF'), ...u32(b.length), ...b]); };
   const x = (w, h, flags = 0) => chunk('VP8X', [flags, 0, 0, 0, ...u32(w - 1).slice(0, 3), ...u32(h - 1).slice(0, 3)]), l = (w, h) => chunk('VP8L', [0x2F, ...u32((w - 1 | h - 1 << 14) >>> 0), 0, 0, 0, 0, 0]), p = (w, h) => chunk('VP8 ', [0, 0, 0, 0x9D, 1, 0x2A, w & 255, w >> 8, h & 255, h >> 8]);
