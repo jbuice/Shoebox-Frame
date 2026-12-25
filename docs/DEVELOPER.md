@@ -90,7 +90,7 @@ sanitizer's own limit instead (1 GB in use).
 `tools/evidence.py` runs a command and writes its log: what was run, with which program and which pages (checksums), on what, at which commit, how it ended. `tests/all.sh` and `tests/frame_back.sh` do that for each part.
 ```
 tools/evidence.py list       docs/evidence/fix5/MANIFEST.md and MANIFEST.json: all logs of this version
-tools/evidence.py check      is one missing, changed, failed, from another program or other pages, or made with changes that nobody has committed?
+tools/evidence.py check      is one missing, changed, failed, from another program or other pages, or made with changes that nobody has committed? Does REPORT.md have numbers in its two tables that no log has?
 ```
 Every log goes through `tools/mask.py` before it is written: no address, no home folder, no name of a frame. `tools/privacy_check.py` looks for such things in all files of the project.
 
