@@ -63,6 +63,15 @@ try:
     log("reviewer-probes.txt", "echo", "27 of 31 were theirs"); assert tool("list")[0] == 0 and "- reviewer-probes.txt: 27 of 31 were theirs\n" in open(E + "/MANIFEST.md").read(); os.unlink(E + "/reviewer-probes.txt")
     print("the step that needs a person: the list says when nobody was there; and what the reviewers' programs say at the end stands in the list")
 
+    # docs/REPORT.md: every number of its first table stands in a log that the row names, and nothing is left open
+    row = "## What was tested without a frame\n| What | How | Result | Evidence |\n|---|---|---|---|\n| **%s** | with 77 things | %s | %s |\n\n## Else\n| 555 | 556 | 557 | `two.txt` |\n"
+    log("one.txt", "echo", "hello 12,345 cuts, 7.5 s, 240 lives, lives 100 to 199")
+    for result, logs, say in (("12,345 cuts in 1.2.0, 7.5 s with `x 999`, one of 240, 9 tries", "`one.txt`", None), ("12,346 cuts", "`one.txt`", "says 12346, and none of the logs one.txt does: **"), ("2,345 cuts", "`one.txt`", "says 2345,"), ("7.55 s", "`one.txt`", "says 7.55,"), ("24 lives", "`one.txt`", "says 24,"),
+                              ("240 lives", "`o*.txt`, `three.txt`", "names three.txt, and there is no such log"), ("200 lives", "`one.txt` to `one.txt`", "says 200,"), ("{{240}} lives", "`one.txt`", "has an open place: {{240}}")):
+        put("docs/REPORT.md", row % ("parts", result, logs)); code, out = tool("list"); assert (code == 0 and "all there" in out) if say is None else (code == 1 and say in out), (result, out)
+    os.unlink(P + "/docs/REPORT.md"); assert tool("list")[0] == 0
+    print("a number in docs/REPORT.md that stands in no log, a log that is not there and an open place are noticed")
+
     both(); assert tool("list")[0] == 0
     for f, say in (("fw/prebuilt/a.bin", "another program"), ("web/picpak.html", "another page picpak.html"), ("web/install.html", "another page install.html")):
         s = open("%s/%s" % (P, f)).read(); put(f, "new"); says("a new " + f, "belongs to " + say); put(f, s)

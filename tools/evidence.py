@@ -9,10 +9,11 @@
   evidence.py check [FOLDER]              compares the folder with its list, and changes nothing
 
 Both of the last two fail, and say why, if a log is missing that tests/all.sh or tests/frame_back.sh writes, if one was changed after it was written, does not say how it
-ended, did not pass, was made with changes that nobody has committed, or belongs to another program or other pages than the ones that are in the project now.
+ended, did not pass, was made with changes that nobody has committed, or belongs to another program or other pages than the ones that are in the project now. So they do if
+docs/REPORT.md still has an open place, {{like this}}, or if its table of what was tested without a frame has a number that stands in none of the logs that its row names.
 A step that needs somebody at the frame (tests/frame_back.sh names it with a *) may be missing. Then both say that it was NOT RUN.
 What goes into a log has been through tools/mask.py: nothing of a real frame, its owner or this computer."""
-import hashlib, json, os, re, shlex, signal, subprocess, sys, threading, time
+import fnmatch, hashlib, json, os, re, shlex, signal, subprocess, sys, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import mask
@@ -102,6 +103,22 @@ def read(path):
     tail.pop("sha256 of the lines above this block", None)
     return {**head, **tail, "sha256": hashlib.sha256(raw).hexdigest()}, wrong
 
+def claims(folder, here):
+    """-> what docs/REPORT.md says and these logs do not show. (It is about the present version only, and in no public copy)"""
+    try:
+        with open(os.path.join(ROOT, "docs/REPORT.md"), encoding="utf-8") as h: t = h.read()
+    except FileNotFoundError: return []
+    whole = lambda s: re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", s); wrong = ["docs/REPORT.md has an open place: " + x for x in dict.fromkeys(re.findall(r"\{\{.*?\}\}", t))]
+    for row in re.findall(r"(?m)^\| .*\|$", (re.findall(r"(?ms)^## What was tested without a frame$.*?(?=^## )", t) or [""])[0]):
+        cells = row.strip("| ").split(" | "); names = [re.sub(r"-\d+\.txt$", "-*.txt", n) if " to `" in cells[-1] else n for n in re.findall(r"`([^` ]+\.txt)`", cells[-1])]
+        logs = [f for f in here if any(fnmatch.fnmatch(f, n) for n in names)]; wrong += ["docs/REPORT.md names %s, and there is no such log" % n for n in names if not fnmatch.filter(here, n)]; said = ""
+        for f in logs:
+            with open(os.path.join(folder, f), encoding="utf-8", errors="replace") as h: said += whole(h.read().partition("\n" + LINE + "\n")[2].rpartition("\n" + END + "\n")[0]) + "\n"        # without head and end: a time of day proves nothing
+        # `names`, **words** and versions are no numbers of a test
+        for n in dict.fromkeys(re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.]*\d)", whole(re.sub(r"`[^`]*`|\b\d+\.\d+\.\d+\b", "", " | ".join(cells[2:-1]))))):
+            if len(n) > 1 and not re.search(r"(?<![\d.])%s(?!\d|\.\d)" % re.escape(n), said): wrong.append("docs/REPORT.md says %s, and none of the logs %s does: %s" % (n, ", ".join(names), cells[0][:60]))
+    return wrong
+
 def look(folder):
     """-> the logs, everything that is wrong, and what nobody was there for"""
     here = sorted(f for f in os.listdir(folder) if f.endswith(".txt")); logs, wrong, nobody = [], [], []
@@ -111,6 +128,7 @@ def look(folder):
         if r.returncode or not names: wrong.append("%s does not say which logs it writes" % script)
         wrong += ["%s is missing (%s)" % (f, script) for f in names if f[-1] != "*" and f not in here]
         nobody += ["%s was NOT RUN: it needs somebody at the frame (%s)" % (f[:-1], script) for f in names if f[-1] == "*" and f[:-1] not in here]
+    if os.path.realpath(folder) == os.path.realpath(os.path.join(ROOT, FOLDER)): wrong += claims(folder, here)
     return logs, wrong, nobody
 
 def last(folder, log):
