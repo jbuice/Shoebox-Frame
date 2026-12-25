@@ -77,3 +77,20 @@ reset loops, brown-out or cable-pull series, or long refresh runs on the hardwar
 runs in the simulator (simflash / random lives) only. Keep a running count of flash erases per region done on the
 device and report it in the FIX report. If a finding truly cannot be closed without hardware stress, write it in
 docs/NEEDS_JT.md and ask; do not do it.
+
+## AMENDMENT 3 (J.T., 2026-12-25 ~14:30 UTC): be reasonable - realistic failures only. OVERRIDES "be thorough".
+J.T.: "We don't need any research project. Let's be more reasonable. Failures like that are probably not going to
+happen." This governs the builder AND the reviewer from now on, and overrides any "be thorough / every failure
+case" wording elsewhere.
+**Must be handled (blocker if not):** ONE realistic event at any moment: power or battery dying, USB cable pulled,
+browser tab or computer closed/asleep/crashed, a full frame, an odd/huge/unsupported photo, a double click or a
+second press, the wrong frame or a non-frame on the port, a saved-copy file that can't be written or read (USB stick
+pulled), and normal wear over 5 years of ordinary use. Anything that can delete, overwrite or lose the owner's only
+copy of the original software from one such event stays a blocker.
+**Not a blocker (list under "Known limits" in README/INSTALL, rate MINOR):** two or more independent faults at once,
+spontaneous flash misreads or bit flips stacked on another fault, sub-second timing windows that need repeated tries,
+damaged hardware, and deliberately hostile users.
+**GO / GO WITH FIXES** = no blocker under the "must be handled" list. Reviewer: judge by likelihood in a real home,
+state the realistic trigger for every blocker or high, and downgrade anything that needs a stacked fault.
+**Builder:** stop formal models, mutation testing and million-life campaigns beyond what you already have; keep the
+existing suites green and add ordinary regression tests for realistic cases. Finish the round in hours, not a day.
