@@ -40,7 +40,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <!-- Every screen has one heading, one thing to do, and at most one coloured button: the recommended next step. data-say is what install.js gets when a button is clicked. Buttons that are called
      like a job of installer.js (install, update, restore, rescue, clearReceipt) are only shown if installer.js says that this job is possible on the frame; the rescue takes the place of restore, it does the
-     same for a frame that does nothing. data-fill: the gaps for its texts. first, second: jobs that install.js puts in the right order. -->
+     same for a frame that does nothing. data-fill: the gaps for its texts. first, second: two of them that install.js puts in the right order. -->
 <section id="welcome" class="screen" hidden>
   <h2>Shoebox for your PICPAK frame</h2>
   <p>Shoebox is free software for the PICPAK photo frame. With it you put your photos on the frame from a computer, over the cable: no phone, no app, no account, no internet.</p>
@@ -332,14 +332,14 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2>Save the copy on this computer</h2>
   <p class="notice bad" role="alert" data-fill="note"></p>
   <p><span data-fill="read"></span> Now click the button, choose a folder that you will find again, for example <b>Documents</b>, and click <b>Save</b> there.</p>
-  <p>Please leave the name of the file as it is. Does the computer ask whether to replace a file? Then click <b>No</b>, and choose another folder.</p>
+  <p>Please leave the name of the file as it is, and do not click on another file in that window. Does the computer ask whether to replace a file? Then click <b>No</b>, and choose another folder, or put a number at the end of the name. After a Yes the old file is empty at once, and nobody can bring back what was in it.</p>
   <div class="go"><button data-say="save" class="primary big">Save the copy…</button></div>
 </section>
 
 <section id="save-self" class="screen" hidden>
   <h2>Save the copy on this computer</h2>
   <p class="notice bad" role="alert" data-fill="note"></p>
-  <p><span data-fill="read"></span> Now click the button. Your browser puts the file into your folder <b>Downloads</b>.</p>
+  <p><span data-fill="read"></span> Now click the button. Your browser puts the file into your folder <b>Downloads</b>. If the computer asks whether to replace a file, click <b>No</b>.</p>
   <div class="go"><button data-say="save" class="primary big">Save the copy in Downloads</button></div>
   <div class="other"><button data-say="place" data-fill="place"></button></div>
 </section>
@@ -358,7 +358,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p class="notice bad" role="alert" data-fill="note"></p>
   <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
   <p>But computers break. So plug in a <b>USB stick</b>, and save the file there, too. Another computer in your home is fine as well, or a folder of your cloud (Google Drive, Dropbox, OneDrive), if it is not the one where the first copy is.</p>
-  <p>Does the computer ask whether to replace a file? Then click <b>No</b>, and choose another place.</p>
+  <p>Does the computer ask whether to replace a file? Then click <b>No</b>, and choose another place, or put a number at the end of the name. After a Yes the old file is empty at once, and nobody can bring back what was in it.</p>
   <p class="hint">Does your computer have only one USB socket? Then you may unplug the frame for this. Plug it in again within ten minutes.</p>
   <div class="go"><button data-say="save" class="primary big">Save the second copy…</button></div>
   <div class="other"><button data-say="done">I have put it in a second place myself</button></div>
@@ -380,11 +380,29 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="replaced" class="screen" hidden>
   <h2 data-fill="title"></h2>
-  <p>You have just replaced this file: <span class="file" data-fill="file"></span></p>
-  <p>What was in it before is gone now, and this page cannot bring it back.</p>
+  <p>You have chosen this file: <span class="file" data-fill="file"></span></p>
+  <p data-fill="lost"></p>
   <p data-fill="what"></p>
-  <p><b>So this file does not count.</b> Please choose another place for the copy of the frame that is plugged in now, and leave the name of the file as this page proposes it.</p>
+  <p><b>So this file does not count.</b> Please choose another place for the copy of the frame that you are working on now, and leave the name of the file as this page proposes it.</p>
   <div class="go"><button data-say="go" class="primary big">Go on</button></div>
+</section>
+
+<section id="doubt" class="screen" hidden>
+  <h2 data-fill="title"></h2>
+  <p class="notice bad" role="alert" data-fill="note"></p>
+  <p data-fill="what"></p>
+  <p><b>This page has not changed anything about that, and does not delete a file.</b> But it only counts as a copy when this page has read all of it, and found it to be the same.</p>
+  <p class="good">All of the copy is still in this page. So leave this window open.</p>
+  <div class="go"><button data-say="first" class="primary big" data-fill="first"></button></div>
+  <div class="other"><button data-say="second" data-fill="second"></button> <button data-say="choose" data-fill="choose"></button></div>
+</section>
+
+<section id="unsaved" class="screen" hidden>
+  <h2>The copy is not saved yet</h2>
+  <p>This page has all of it, but there is no file so far from which it has read all of it back. If you stop now, or close this window, what only this page has is gone.</p>
+  <p data-fill="what"></p>
+  <div class="go"><button data-say="go" class="primary big">Go back, and save the copy</button></div>
+  <div class="other"><button data-say="stop">Stop all the same</button></div>
 </section>
 
 <section id="need-copy" class="screen" hidden>
@@ -407,14 +425,24 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="without" class="screen" hidden>
   <h2>Put Shoebox on the frame once more, without your copy?</h2>
-  <p>Without your copy nobody can bring everything back as it was. But this page can write Shoebox anew, into the place where it was before.</p>
+  <p>This page can write Shoebox anew, into its own half of the memory, where it was before. But first you have to know what you lose:</p>
   <ul>
-    <li>The photos that are on the frame, and the settings of Shoebox, go away. You can send the photos again with the photo page.</li>
-    <li>The original software stays on the frame as it is, as a reserve. If Shoebox does not start this time either, the frame goes back to it by itself.</li>
-    <li>Please go on looking for your copy. Its name begins with <span class="file" data-fill="start"></span></li>
+    <li><b>The photos that are on the frame, and the settings of Shoebox.</b> They go away, and this page cannot bring them back. What you still have on a computer you can send again with the photo page.</li>
+    <li><b>Perhaps the way back to the original software, for good.</b> It is still on the frame, in the other half of the memory, and this page does not write there. It has seen that this program is complete, but not whether it still works. If it does not, only your copy could bring it back. Nobody else has it, not even we.</li>
   </ul>
-  <div class="go"><button data-say="repair" class="primary big">Put Shoebox on the frame once more</button></div>
-  <div class="other"><button data-say="choose">I have found it: choose my copy…</button> <button data-say="done">Leave the frame as it is</button></div>
+  <p data-fill="reserve"></p>
+  <p><b>So look for your copy once more.</b> Its name begins with <span class="file" data-fill="start"></span>. Type that into the search box of Windows, and look on your USB sticks and in your cloud folder, too.</p>
+  <p>If you agree all the same, this page first starts the frame once more, to see whether it really does nothing. Then it reads everything that is on it, and you save that in a file. Only after that Shoebox is written.</p>
+  <div class="go"><button data-say="done" class="primary big">Leave the frame as it is, and look for my copy</button></div>
+  <div class="other"><button data-say="choose">I have found it: choose my copy…</button> <button data-say="repair">I agree: put Shoebox on the frame once more</button></div>
+</section>
+
+<section id="unread" class="screen" hidden>
+  <h2>This page cannot read what is on the frame</h2>
+  <p>It has tried that more than once, and the memory of the frame did not read the same twice. So what is on it now cannot go into a file. If Shoebox is written there all the same, the photos on the frame are gone, and nobody can bring them back.</p>
+  <p>Perhaps it works with another USB cable, or on another computer. So it is better to stop here, and to try that first.</p>
+  <div class="go"><button data-say="done" class="primary big">Leave the frame as it is</button></div>
+  <div class="other"><button data-say="go">Put Shoebox on the frame all the same</button></div>
 </section>
 
 <section id="vouch" class="screen" hidden>

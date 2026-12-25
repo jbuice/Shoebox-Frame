@@ -163,7 +163,7 @@ export class World extends Person {
   kept(copy, f = this.frame) {
     const o = SLOTS.find(o => copy.subarray(o + 80, o + 86).toString() === 'PicPak' && copy[o] === 0xE9), part = copy.subarray(o, o + SLOT_SIZE); return SLOTS.some(o => f.flash.b.subarray(o, o + SLOT_SIZE).equals(part)) || this.saved(copy);
   }
-  fine() { check(this.requests.every(u => u.startsWith('file://')), 'no network requests'); check(!this.errors.length, 'no script errors ' + this.errors.join()); for (const f of this.frames) check(!f.harm.length, 'the panel was left in peace ' + f.harm.join()); }
+  fine() { check(!this.spoiled.length, 'the page has not deleted, emptied or replaced a file ' + this.spoiled.join()); check(this.requests.every(u => u.startsWith('file://')), 'no network requests'); check(!this.errors.length, 'no script errors ' + this.errors.join()); for (const f of this.frames) check(!f.harm.length, 'the panel was left in peace ' + f.harm.join()); }
 }
 
 /** While one of the first `times` screens with such a heading is there, the memory does not answer from there to there. */
