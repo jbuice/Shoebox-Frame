@@ -229,8 +229,8 @@ static void act(void)
         }
         uint64_t until = W->now < to ? W->now : to; for (int i = 0; i < W->cables; i++) if (W->cable[i].from <= t && W->cable[i].to > t && W->cable[i].to < until) until = W->cable[i].to;       // whoever leaves ends it, also in the pause just now
         if (O->helds < 40 && !was_dark(t, W->now, STUCK)) { O->held[O->helds].from = t; O->held[O->helds++].to = until; }
-        b[0] = 0; if (lets_go) ask(0x61, b, 1);
-    } else if (pick(2)) { b[0] = 0; mark(t, "restart"); ask(0x60, b, 1); }
+        b[0] = 0; if (lets_go) { s = ask(0x61, b, 1); RULE(s <= 0, "it is let go again, and the answer is %d", s); }
+    } else if (pick(2)) { b[0] = 0; mark(t, "restart"); s = ask(0x60, b, 1); RULE(s <= 0 || s == 7, "a restart is answered with %d", s); }      // 7: it is drawing
 }
 static void ask_again(void)                                       // the page does so when it does not know whether a photo has arrived
 {

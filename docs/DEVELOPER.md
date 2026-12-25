@@ -53,7 +53,7 @@ fw/test/board/build.sh PROGRAM            the simulated board as a program: PROG
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0, 1.3.0 or 1.4.0, and lives of 1.3.0, in which it has to find something
 fw/test/board/versions.sh [COMMIT]        this version, 1.4.0 and this one again, one after the other on the same frame: what does each of them make of the memory that outlives a restart? (test_versions.c)
 tests/lives.sh [HOW MANY|FROM-TO|named] [early]   more random lives (fw/test/board/test_chance.c), 240 if nothing is said; and those that a review has named, each with the end that it has to have. early: many starts come to grief in their first tenth of a second
-fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 50 ways, and the judge or a story has to find each of them
+fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 51 ways, and the judge or a story has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
 web/test/settings.sh [TIMES]              do the pages read the settings as the frame does? `note.js` beside `three_core.c` and beside the model of its rules, at moments by chance in random lives: 130000 areas, or TIMES as many
@@ -91,7 +91,8 @@ sanitizer's own limit instead (1 GB in use).
 `tools/evidence.py` runs a command and writes its log: what was run, with which program and which pages (checksums), on what, at which commit, how it ended. `tests/all.sh` and `tests/frame_back.sh` do that for each part.
 ```
 tools/evidence.py list       docs/evidence/fix5/MANIFEST.md and MANIFEST.json: all logs of this version
-tools/evidence.py check      is one missing, changed, failed, from another program or other pages, or made with changes that nobody has committed? Does REPORT.md have numbers in its two tables that no log has?
+tools/evidence.py check      is one missing, changed, failed, from another program or other pages, or made with changes that nobody has committed? And in the working
+                             repository: does the report have numbers in its two tables that no log has? (A public copy has no such report, and then it says so)
 ```
 Every log goes through `tools/mask.py` before it is written: no address, no home folder, no name of a frame. `tools/privacy_check.py` looks for such things in all files of the project.
 
@@ -104,7 +105,7 @@ The random lives are there to find mistakes. They have far more trouble in two w
 deep sleep (`board.c`). Time is simulated, so a day takes a moment.
 - The flash is as unkind as a real one: a write or an erasing that a power cut ends in the middle leaves some bits done, some not, and cells that read differently each time; a worn sector refuses erasing, too. What nobody has measured is
   tried in both ways: whether a cell that was programmed only half is firm after it has been programmed once more.
-- `test_board.c`: stories, each with one thing that goes wrong. `test_promises.c`: the rules of `DESIGN.md`, told so that they also run on 1.3.0. `test_wake.c`: waking up, crashes and time awake; they also run on 1.4.0, which fails in them. `test_limits.c`: what this firmware does not promise, as far as `REPORT.md` gives numbers for it. `test_observer.c` and `test_chance.c`: random lives.
+- `test_board.c`: stories, each with one thing that goes wrong. `test_promises.c`: the rules of `DESIGN.md`, told so that they also run on 1.3.0. `test_wake.c`: waking up, crashes and time awake; they also run on 1.4.0, which fails in them. `test_limits.c`: what this firmware does not promise, and how far that reaches, in numbers. `test_observer.c` and `test_chance.c`: random lives.
 - `serve.c` with `tests/simboard.py` puts it behind a simulated serial port, for `tests/simulated.py`, and for a real browser (`tests/simulated_bridge.py` in the place of `tools/bridge.py`).
 - `loader.h`: the start records and both halves of the flash as they really are, with the functions of ESP-IDF that the loader consists of. Only `tests/whole_life.sh` uses it; otherwise the loader is a few lines in `board.c`.
 

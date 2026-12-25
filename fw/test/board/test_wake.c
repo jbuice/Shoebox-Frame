@@ -294,7 +294,7 @@ static void finger(int part)
 // ---- a computer comes while it rests ----
 // It is in safe mode there for as long as the computer stays, and says when it will try again. A try that is overdue comes when the computer has gone. Then again after a press
 static long said_[8][2]; static int asked_;
-static void ask_again_s(void) { if (W->now < 1000 * SEC) { load(); return; } for (int i = 0; i < 2; i++) { ask(1, NULL, 0); long *v = (long *)(void *)(W->own + 32 * (size_t)W->step); v[0] = number("again_s"); v[1] = shows("\"safe_mode\":true"); v[2] = number("crashes"); v[3] = (long)(W->now / SEC); W->step++; if (!i) pause_us(600 * SEC); } }
+static void ask_again_s(void) { if (W->now < 1000 * SEC) { load(); return; } for (int i = 0; i < 2; i++) { EXPECT(!ask(1, NULL, 0), "no answer"); long *v = (long *)(void *)(W->own + 32 * (size_t)W->step); v[0] = number("again_s"); v[1] = shows("\"safe_mode\":true"); v[2] = number("crashes"); v[3] = (long)(W->now / SEC); W->step++; if (!i) pause_us(600 * SEC); } }
 static void visitor(int part)
 {
     static const struct { double from, to; const char *what; } P[] = { { 100, 1500, "for 20 minutes, and its time comes meanwhile" }, { 1000, 4000, "for 50 minutes, and its time does not come" }, { 100, 90000, "for a day" } }; const typeof(P[0]) p = P[part]; (void)said_; (void)asked_;
@@ -501,6 +501,19 @@ static void reserve(int part)
     EXPECT(fabs(came[0] - (part ? 3600 : 7200)) < 60 && came[1] < 90, "the picture comes after %.0f s, with a press after %.0f s", came[0], came[1]);
 }
 
+// The supply fails now and then, for an hour each time, and nothing is wrong in between. These crashes are not in a row, also if they take the memory with them that knows it. So as many pictures come on each day as if it stays
+static void now_and_then(int part)
+{
+    static const int EVERY[] = { 5, 12, 23 }; enum { DAYS = 14 }; const int every = EVERY[part]; int n[2][DAYS]; char days[2][100];
+    for (int lost = 0; lost < 2; lost++) {
+        begin(5, "interval=3600"); run(DAY); sound(); W->most = 3000; const uint64_t t = W->now; W->dip = lost ? 2 : 1;
+        for (int k = 0; k * every < DAYS * 24; k++) { run(t + (uint64_t)(k * every) * HOUR); W->dip_from = W->now + SEC; W->dip_to = W->now + 3500 * SEC; run(W->dip_to + SEC); }
+        run(t + DAYS * DAY); sound(); for (int d = 0, o = 0; d < DAYS; d++) o += snprintf(days[lost] + o, sizeof days[lost] - (size_t)o, " %d", n[lost][d] = pictures(t + (uint64_t)d * DAY, t + (uint64_t)(d + 1) * DAY));
+    }
+    SAID("  a picture each hour, and the supply fails for one hour out of %2d. Pictures on each day:%s; if the memory is lost each time:%s\n", every, days[0], days[1]);
+    for (int d = 0; d < DAYS; d++) EXPECT(n[1][d] >= n[0][d] - 1 && n[0][d] >= 18, "the supply fails for one hour out of %d: %d pictures on day %d, and %d if the memory is lost each time (%s)", every, n[0][d], d + 1, n[1][d], days[1]);
+}
+
 // ---- the first start of a new copy ----
 // Every start crashes, and somebody puts the same program on the frame once more, which repairs it. The page starts it by the lines of the cable; or by the watchdog of the chip, if the frame was put into its loader with the button.
 // What has been counted before is not the doing of this copy, wherever that is written. It confirms itself, there is no safe mode, and a press brings a picture. What it does later counts as always
@@ -530,5 +543,5 @@ static void bad_copy(int part)
 
 static const story_t STORY[] = { FAILS(one_failure, HOWS, "a press does not bring a picture"), FAILS(one_failure_due, HOWS, "the picture that was due does not come"), FAILS(allowance, 7, "s of the allowance"), FAILS(review, 2, "one minute later brings no picture"), TOLD(hang, 6),
     FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(new_row, 2, "the frame tries again after"), FAILS(any_moment, 3, "it starts again and again"), FAILS(without_end, 4, "the frame gives up"), FAILS(first_steps, 2, "in the first steps, and the next changes come"), FAILS(clock_goes_on, 3, "no picture at 8:00"), FAILS(clock_twice, 3, "the time of day is lost"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(asked_at_once, 2, "the frame says that photo"), FAILS(each_minute, 3, "in light sleep for"),
-    FAILS(trapped_once, PLACES, "one crash"), FAILS(trapped_always, PLACES, "it starts again and again"), FAILS(trapped_account, PLACES, "it starts again and again"), FAILS(trapped_hang, 4, "eight starts stand still"), FAILS(trapped_press, PLACES, "it starts again and again"), FAILS(trapped_worse, 4 * WORSE, "it starts again and again"), FAILS(trapped_between, 4, "it starts again and again"), FAILS(chatters, 3 * FAULTS, "the count of the crashes is saved"), TOLD(reserve, 2), FAILS(new_copy, 6, "the same program once more"), TOLD(bad_copy, 5) };
+    FAILS(trapped_once, PLACES, "one crash"), FAILS(trapped_always, PLACES, "it starts again and again"), FAILS(trapped_account, PLACES, "it starts again and again"), FAILS(trapped_hang, 4, "eight starts stand still"), FAILS(trapped_press, PLACES, "it starts again and again"), FAILS(trapped_worse, 4 * WORSE, "it starts again and again"), FAILS(trapped_between, 4, "it starts again and again"), FAILS(chatters, 3 * FAULTS, "the count of the crashes is saved"), TOLD(reserve, 2), TOLD(now_and_then, 3), FAILS(new_copy, 6, "the same program once more"), TOLD(bad_copy, 5) };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof *STORY)); }

@@ -42,7 +42,7 @@ const TESTS = {
   async 'S9 what was said about the connection ends with the next one'(on) {
     const a = frameOf(A, {}, 2), healthy = { ...a.app.info }, t = await on([a]), out = async () => { await t.ctl.unplug(0); await t.wait(() => /Not connected/.test(document.querySelector('#status-text').textContent)); }, back = async () => { await t.ctl.plug(0); await t.connected(); await t.quiet(300); return await t.page.isVisible('#notice') ? t.notice() : ''; }; await t.connect();
     await out(); check(/was disconnected/.test(await t.notice()), 'the cable is out: ' + await t.notice()); let n = await back(); check(!/disconnected/.test(n), `and in again, the frame is connected: ${n || 'no message'}`);
-    a.app.info.interval = 17; await t.message(/cannot be right.* If this message stays/, 9000); await out(); Object.assign(a.app.info, healthy); n = await back(); check(!/cannot be right/.test(n), `an answer made no sense, and after connecting it again all is well: ${n || 'no message'}`);
+    a.app.info.interval = 17; n = await t.message(/cannot be right.* If this message stays/, 9000); check(/cannot be right.* If this message stays/.test(n), 'an answer makes no sense: ' + n); await out(); Object.assign(a.app.info, healthy); n = await back(); check(!/cannot be right/.test(n), `an answer made no sense, and after connecting it again all is well: ${n || 'no message'}`);
     // What was done stays, and what the frame complains about comes with it
     await t.add('one', 'two'); let k = 0; a.app.then = q => { if (q.type === BEGIN && ++k === 2) t.ctl.unplug(0); }; await t.page.click('#send'); n = await t.message(/1 photo .*disconnected/); check(/1 photo .*disconnected/.test(n) && await t.isBad(), 'cable out after the first of two photos: ' + n); a.app.then = () => {}; a.app.info.settings_ok = false;
     n = await back(); check(/1 photo sent/.test(n) && !/disconnected/.test(n) && /settings of the frame cannot be read/.test(n) && await t.isBad(), 'in again: ' + n);
@@ -221,8 +221,8 @@ const TESTS = {
     }
   },
   async 'S9 the photo memory fails between two questions: that is said once, and not any more when it has passed'(on) {
-    const a = frameOf(A, {}, 3), t = await on([a]); await t.connect(); await t.quiet(); a.app.lose = q => { if (q.type === 0x20) a.app.info.store = 'error'; return false; }; await t.tab('frame'); await t.message(/cannot be read at the moment/); check(true, 'the list is refused: ' + await t.notice());
-    const n = await t.message(/"Delete all"/, 9000); check(/"Delete all"/.test(n) && n.split('cannot be read at the moment').length === 2 && await t.isBad(), 'and then the frame says so itself: ' + n);
+    const a = frameOf(A, {}, 3), t = await on([a]); await t.connect(); await t.quiet(); a.app.lose = q => { if (q.type === 0x20) a.app.info.store = 'error'; return false; }; await t.tab('frame'); let n = await t.message(/cannot be read at the moment/); check(/cannot be read at the moment/.test(n), 'the list is refused: ' + n);
+    n = await t.message(/"Delete all"/, 9000); check(/"Delete all"/.test(n) && n.split('cannot be read at the moment').length === 2 && await t.isBad(), 'and then the frame says so itself: ' + n);
     a.app.lose = () => false; a.app.info.store = 'ok'; await t.wait(() => document.querySelectorAll('#gallery .item').length === 3, null, 9000); check(!await t.page.isVisible('#notice'), 'it can read them again, and nothing is left to say: ' + await t.notice());
   },
   async 'S7 what was deleted stays on the screen until the next drawing'(on) {

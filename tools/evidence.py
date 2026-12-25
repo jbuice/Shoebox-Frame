@@ -10,11 +10,12 @@
 
 Both of the last two fail, and say why, if a log is missing that tests/all.sh or tests/frame_back.sh writes, if one was changed after it was written, does not say how it
 ended, did not pass, was made with changes that nobody has committed, or belongs to another program or other pages than the ones that are in the project now. So they do if
-docs/REPORT.md still has an open place, {{like this}}, or if its table of what was tested without a frame has a number that stands in none of the logs that its row names,
-or its table of the battery a time that none of the stories of the simulated board that its row names has told.
+the document with the table "What was tested without a frame" still has an open place, {{like this}}, or if that table has a number that stands in none of the logs that its row
+names, or its table of the battery a time that none of the stories of the simulated board that its row names has told. That document is in the working repository only, and has to be
+there; a public copy has none, and there both say that nothing was compared with it.
 A step that needs somebody at the frame (tests/frame_back.sh names it with a *) may be missing. Then both say that it was NOT RUN.
 What goes into a log has been through tools/mask.py: nothing of a real frame, its owner or this computer."""
-import fnmatch, hashlib, json, os, re, shlex, signal, subprocess, sys, threading, time
+import fnmatch, glob, hashlib, json, os, re, shlex, signal, subprocess, sys, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import mask
@@ -25,6 +26,10 @@ now = lambda: time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
 def sha(f):
     with open(os.path.join(ROOT, f), "rb") as h: return hashlib.sha256(h.read()).hexdigest()
 def git(*args): return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True).stdout.strip()
+def not_committed():
+    """What is not committed here. If git cannot say that, it has not said 'nothing'"""
+    r = subprocess.run(["git", "-C", ROOT, "status", "--porcelain", "--", "fw", "web", "tools", "tests"], capture_output=True, text=True)
+    return "nobody knows: git status has ended with %d" % r.returncode if r.returncode else ", ".join(re.sub(r"^\s*\S+\s+", "", l) for l in r.stdout.split("\n") if l) or "nothing"
 
 def tested():
     """-> the program and the pages that are in the project now, and the two programs for tests if they are built"""
@@ -35,10 +40,10 @@ def tested():
 
 def run(frame, log, cmd):
     if frame not in ("none", "simulated", "real") or not cmd: sys.exit(__doc__)
-    clean = mask.Mask(); changed = [re.sub(r"^\s*\S+\s+", "", l) for l in git("status", "--porcelain", "--", "fw", "web", "tools", "tests").split("\n") if l]
+    clean = mask.Mask()
     text = lambda s: clean(s.replace(ROOT + "/", "").replace(ROOT, "."))
     head = {"log": os.path.basename(log), "command": " ".join(map(shlex.quote, cmd)), "frame": frame, "commit": git("rev-parse", "--short=12", "HEAD") or "none",
-            "not committed": ", ".join(changed) or "nothing", **tested()}
+            "not committed": not_committed(), **tested()}
     for name in ("bench", "bad"):
         f = "fw/build-%s/picpak_family.bin" % name
         if frame != "none" and os.path.exists(os.path.join(ROOT, f)): head[name + " program"] = "sha256 " + sha(f)
@@ -104,24 +109,32 @@ def read(path):
     tail.pop("sha256 of the lines above this block", None)
     return {**head, **tail, "sha256": hashlib.sha256(raw).hexdigest()}, wrong
 
+TABLE = "What was tested without a frame"
 def claims(folder, here):
-    """-> what docs/REPORT.md says and these logs do not show. (It is about the present version only, and in no public copy)"""
-    try:
-        with open(os.path.join(ROOT, "docs/REPORT.md"), encoding="utf-8") as h: t = h.read()
-    except FileNotFoundError: return []
-    whole = lambda s: re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", s); wrong = ["docs/REPORT.md has an open place: " + x for x in dict.fromkeys(re.findall(r"\{\{.*?\}\}", t))]
+    """-> what is wrong with the numbers of the document that has this table, and what has to be said although nothing is wrong. It is known by the table and not by its name: it is in no public copy, and nobody shall be sent to it there"""
+    wrong, found = [], 0
+    for f in sorted(glob.glob(os.path.join(ROOT, "docs/*.md"))):
+        with open(f, encoding="utf-8") as h: t = h.read()
+        if re.search(r"(?m)^## %s" % TABLE, t): found += 1; wrong += compare(os.path.relpath(f, ROOT), t, folder, here)
+    if found: return wrong, []
+    if os.path.exists(os.path.join(ROOT, "tools/not_public.txt")): return ['no document in docs/ has the table "%s", so nobody knows whether its numbers are right' % TABLE], []        # (only the working repository has that list)
+    return [], ['no numbers of a document were compared with the logs: there is none here with the table "%s". A public copy has none' % TABLE]
+
+def compare(name, t, folder, here):
+    """-> what this document says and these logs do not show"""
+    whole = lambda s: re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", s); wrong = [name + " has an open place: " + x for x in dict.fromkeys(re.findall(r"\{\{.*?\}\}", t))]
     table = lambda title: [r.strip("| ").split(" | ") for r in re.findall(r"(?m)^\| .*\|$", (re.findall(r"(?ms)^## %s.*?$.*?(?=^## )" % title, t) or [""])[0])]
     def body(path):                                   # without head and end: a time of day proves nothing
         with open(path, encoding="utf-8", errors="replace") as h: s = whole(h.read())
         return s.partition("\n" + LINE + "\n")[2].rpartition("\n" + END + "\n")[0] + "\n" if s.startswith(BEGIN) else s
     there = lambda n, said: re.search(r"(?<![\d.])%s(?!\d|\.\d)" % re.escape(n), said)
-    for cells in table("What was tested without a frame"):
+    for cells in table(TABLE):
         names = [re.sub(r"-\d+\.txt$", "-*.txt", n) if " to `" in cells[-1] else n for n in re.findall(r"`([^` ]+\.txt)`", cells[-1])]
-        logs = [f for f in here if any(fnmatch.fnmatch(f, n) for n in names)]; wrong += ["docs/REPORT.md names %s, and there is no such log" % n for n in names if not fnmatch.filter(here, n)]
+        logs = [f for f in here if any(fnmatch.fnmatch(f, n) for n in names)]; wrong += ["%s names %s, and there is no such log" % (name, n) for n in names if not fnmatch.filter(here, n)]
         said = "".join(body(os.path.join(folder, f)) for f in logs)
         # `names`, **words** and versions are no numbers of a test
         for n in dict.fromkeys(re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.]*\d)", whole(re.sub(r"`[^`]*`|\b\d+\.\d+\.\d+\b", "", " | ".join(cells[2:-1]))))):
-            if len(n) > 1 and not there(n, said): wrong.append("docs/REPORT.md says %s, and none of the logs %s does: %s" % (n, ", ".join(names), cells[0][:60]))
+            if len(n) > 1 and not there(n, said): wrong.append("%s says %s, and none of the logs %s does: %s" % (name, n, ", ".join(names), cells[0][:60]))
     # The table of the battery: `story`, or a log by its name, in the last column; the times are in the two before it. A story begins with its name, alone on a line. No name at all: any story will do
     parts, told, story = os.path.join(folder, "firmware-parts.txt"), {}, None
     for line in body(parts).split("\n") if os.path.exists(parts) else []:
@@ -130,18 +143,18 @@ def claims(folder, here):
         else: story = None
     for cells in table(r"Battery") if told else []:
         if len(cells) != 6 or cells[5] == "Shown by": continue
-        names = re.findall(r"`([a-z][a-z0-9_]*)`(?! in `)", cells[5]); wrong += ["docs/REPORT.md names the story %s, and there is none: %s" % (n, cells[0][:60]) for n in names if n not in told]
+        names = re.findall(r"`([a-z][a-z0-9_]*)`(?! in `)", cells[5]); wrong += ["%s names the story %s, and there is none: %s" % (name, n, cells[0][:60]) for n in names if n not in told]
         said = "".join(told[n] for n in names if n in told) if names else "".join(told.values())
         for f in re.findall(r"`([^` ]+\.txt)`", cells[3] + cells[5]):
             f = next((g for g in (os.path.join(folder, f), os.path.join(ROOT, f), os.path.join(ROOT, "docs", f)) if os.path.exists(g)), f)
             if os.path.exists(f): said += body(f)
-            else: wrong.append("docs/REPORT.md names %s, and there is no such log: %s" % (f, cells[0][:60]))
+            else: wrong.append("%s names %s, and there is no such log: %s" % (name, f, cells[0][:60]))
         for n in dict.fromkeys(re.findall(r"(?<!under )(?<![\d.])\d+(?:\.\d+)?(?= s\b| to \d+(?:\.\d+)? s\b)", whole(cells[3] + " | " + cells[4]))):
-            if not there(n, said): wrong.append("docs/REPORT.md says %s s, and none of these does (%s): %s" % (n, cells[5][:80], cells[0][:60]))
+            if not there(n, said): wrong.append("%s says %s s, and none of these does (%s): %s" % (name, n, cells[5][:80], cells[0][:60]))
     return wrong
 
 def look(folder):
-    """-> the logs, everything that is wrong, and what nobody was there for"""
+    """-> the logs, everything that is wrong, and what was left out, with the reason"""
     here = sorted(f for f in os.listdir(folder) if f.endswith(".txt")); logs, wrong, nobody = [], [], []
     for f in here: entry, w = read(os.path.join(folder, f)); logs.append({"log": f, **entry}); wrong += ["%s %s" % (f, x) for x in w]
     for script in ("tests/all.sh", "tests/frame_back.sh"):
@@ -149,7 +162,7 @@ def look(folder):
         if r.returncode or not names: wrong.append("%s does not say which logs it writes" % script)
         wrong += ["%s is missing (%s)" % (f, script) for f in names if f[-1] != "*" and f not in here]
         nobody += ["%s was NOT RUN: it needs somebody at the frame (%s)" % (f[:-1], script) for f in names if f[-1] == "*" and f[:-1] not in here]
-    if os.path.realpath(folder) == os.path.realpath(os.path.join(ROOT, FOLDER)): wrong += claims(folder, here)
+    if os.path.realpath(folder) == os.path.realpath(os.path.join(ROOT, FOLDER)): w, say = claims(folder, here); wrong += w; nobody += say
     return logs, wrong, nobody
 
 def last(folder, log):

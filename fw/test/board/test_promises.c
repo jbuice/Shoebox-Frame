@@ -79,7 +79,7 @@ static void first_visit(void)
 {
     if (W->step >= 1000) { uint32_t id[404]; int no[404]; pause_us(3 * SEC); EXPECT(list(id, no) == 1 && no[0] == 1, "one photo was sent, another list is there after a reset"); W->step = 2000; return; }
     for (int i = 0, s, *sent = OWN(int); W->step < 1000; i++, pause_us(100000)) {
-        EXPECT(!shows("\"lost\":true"), "a frame that never had a photo says that its photos are lost"); EXPECT(number("photos") <= *sent, "%ld photos on a frame that never got one", number("photos"));
+        EXPECT(shows("\"lost\":false"), "a frame that never had a photo says that its photos are lost"); EXPECT(number("photos") <= *sent, "%ld photos on a frame that never got one", number("photos"));
         if (W->lies && W->lie[0].to > W->now + 10 * SEC && i > 200) return;                                      // it is never going to be better
         EXPECT(i < 600, "it takes no photo within a minute: %.900s", answer); *sent = 1; s = upload(1); EXPECT(!s || s == 7, "a photo for a frame that is still starting: status %d", s); if (!s) W->step = 1000; else if (W->ota == ESP_OTA_IMG_PENDING_VERIFY) *sent = 0;
     }
@@ -513,7 +513,7 @@ static void each_minute(int part)
 
 // The page has taken the frame into the loader of the chip. There it holds the panel in its reset (flasher.js, _quiet), and that wakes up a panel that was asleep. Afterwards it has to be sent to sleep again, or it
 // stands by up to the next picture: without an automatic change that is for ever. The page starts the program again; or it goes away, and the watchdog that it has set does that
-static void to_loader(void) { load(); if (W->now < 1000 * SEC || W->step >= 1000) return; wait_idle(); const uint8_t s = 30; ask(0x61, &s, 1); W->step = 1000; hard_reset_now(); }
+static void to_loader(void) { load(); if (W->now < 1000 * SEC || W->step >= 1000) return; wait_idle(); const uint8_t s = 30; EXPECT(!ask(0x61, &s, 1), "it does not hold still for the loader"); W->step = 1000; hard_reset_now(); }
 static void visited(int part)
 {
     begin(3, part < 2 ? "interval=0" : "interval=86400\ndaily_at=480"); computer = to_loader; W->left = part % 2; W->visit = (W->left ? 720 : 20) * SEC; plug(2990 * SEC, 3060 * SEC, COMPUTER); press(3000 * SEC, 200000);
@@ -599,7 +599,7 @@ static void held(int seconds, const char *when)           // the frame has just 
         uint8_t zero[2] = { 0 }; EXPECT(!ask(0x20, zero, 2), "LIST is refused while the frame is held"); EXPECT(!ask(1, NULL, 0) && number("held") > 0 && number("held") <= seconds && shows("\"busy\":false"), "INFO while it is held: %.900s", answer);
         pause_us(100000);
     }
-    nothing_begins(was, draws, when); while (W->now < end + 100000) pause_us(50000); shows(""); EXPECT(number("held") == 0, "%ld s are left after the end", number("held"));
+    nothing_begins(was, draws, when); while (W->now < end + 100000) pause_us(50000); EXPECT(shows("\"held\":") && number("held") == 0, "%ld s are left after the end", number("held"));
 }
 static void takes_hold(void)
 {
@@ -621,7 +621,7 @@ static void takes_hold(void)
         EXPECT(!ask(0x40, next, 5), "SHOW is refused"); pause_us(3 * SEC); const int pics = W->pics; press(W->now, 200000); int refused = 0;
         while ((s = loader(5)) == 7) { refused++; pause_us(500000); EXPECT(refused < 60, "never ready"); }
         EXPECT(!s && refused > 20 && W->pics == pics + 1 && !W->panel.powered && !W->panel.done, "status %d after %d refusals: the picture change %s", s, refused, W->pics > pics ? "is over" : "was cut off"); held(5, "right after a picture change"); break; }
-    case 3: { EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16), "CLEAR is refused"); while ((s = loader(6)) == 7) pause_us(500000); EXPECT(!s && !shows("\"erasing\":0,"), "status %d; and something should be left to be erased", s); held(6, "erasing"); break; }
+    case 3: { EXPECT(!ask(0x32, "ERASE-ALL-PHOTOS", 16), "CLEAR is refused"); while ((s = loader(6)) == 7) pause_us(500000); EXPECT(!s && shows("\"erasing\":") && number("erasing") > 0, "status %d; and something should be left to be erased", s); held(6, "erasing"); break; }
     case 6: {
         uint8_t b[2] = { 61, 0 }; loader(0); EXPECT(ask(0x61, b, 1) == 1 && ask(0x61, b, 0) == 1 && ask(0x61, b, 2) == 1 && !loader(0), "a senseless request is not refused, or \"let go\" is");
         EXPECT(!upload_begin(77) && !loader(30) && upload_data(77) == 7 && !loader(0), "half a photo is there"); EXPECT(upload_end(77) == 7 && !upload(77), "let go, but nothing works"); break; }

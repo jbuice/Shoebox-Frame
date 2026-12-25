@@ -82,6 +82,7 @@ try:
     # ------------------------------------------------------------------ the commands of docs/RELEASE.md that send something, as they stand there
     doc = text(P, "docs/RELEASE.md"); block = re.search(r"## 3\..*?\n```\n(.*?)\n```", doc, re.S)[1]; version = text(P, "fw/version.txt").strip(); hub = T + "/hub.git"; sh(["git", "init", "-q", "--bare", "-b", "main", hub], T)
     documented = re.search(r"tag -a v([\d.]+)", block)[1]; assert block.count(documented) >= 5 and "git@github.com:ACCOUNT/REPOSITORY.git" in block, block
+    said = set(re.findall(r"(?:shoebox-|\bv|Shoebox )(\d+\.\d+\.\d+)", doc)); assert said == {version}, "docs/RELEASE.md is about version %s, fw/version.txt about %s: whoever pastes its commands gives the release a wrong number" % (" and ".join(sorted(said)), version)
     for c in re.findall(r"\bgit [^\n`]*", doc):          # whoever stands in the working repository sends nothing of it
         assert c.startswith("git -C ~/shoebox") or not re.search(r" (push|remote|fetch|reset|commit|tag|merge|pull)\b", c), "a command that works in any folder: " + c
     def publish(d, v, first=False, commands=block, stop="set -e\n"):

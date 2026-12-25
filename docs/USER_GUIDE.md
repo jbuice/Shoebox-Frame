@@ -136,11 +136,12 @@ if it is not as you want it. If the frame could not even be asked, the page does
 | What you see | What to do |
 |---|---|
 | The list is empty when connecting | Press the button on the frame once, with the cable plugged in, and try again. Some USB cables only charge: try another one. |
+| No list opens at all when connecting | This browser may not be allowed to use USB devices, as on some computers of a school or a company. Take another computer. |
 | "The frame does not answer" | Unplug it, plug it in again, press its button once. |
 | "The frame did not answer for a moment" | It answers again. Do once more what you had just clicked. |
 | "The frame is in use by another window or program" | Close other windows with this page or with the installer page. |
 | The computer was asleep | Press the button on the frame once. |
-| The frame does nothing when you press its button | Charge it for two hours. Then hold the button down until its light stays on. That can take a whole minute. Was an update cut off before that, or a job of the installer page? Then perhaps the frame is still waiting for it, and its button does nothing: plug it in, and click "Connect frame", or open the installer page again. If it still does nothing: [INSTALL.md](INSTALL.md#a-frame-that-does-nothing-any-more). |
+| The frame does nothing when you press its button | Charge it for two hours. Then hold the button down until its light stays on. That can take a whole minute. Was an update cut off before that, or a job of the installer page, or was the button held down while the cable went in? Then perhaps the frame is waiting for a computer, and its button does nothing: plug it in with a cable that carries data, and click "Connect frame", or open the installer page again. If it still does nothing: [INSTALL.md](INSTALL.md#a-frame-that-does-nothing-any-more). |
 | "The frame cannot read the photo that comes next" | See [above](#when-the-frame-cannot-read-a-photo). |
 | "The frame cannot read 1 photo in its memory" | Open "On the frame". Delete the photo that is marked as damaged there and send it again. If none is marked, there is nothing to do. |
 | "The frame cannot say now whether it is there already", or "No clear answer yet" | Your photo may be on the frame or not. It was not sent a second time, so that it is not there twice. Wait a minute, then click "Send 1 photo to the frame" again. If the message comes back: "On the frame" → delete the photo that is marked as damaged, then send yours again. |
