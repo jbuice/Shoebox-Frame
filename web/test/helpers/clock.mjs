@@ -9,10 +9,10 @@ const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clear
 const settled = () => new Promise(r => immediate(r));
 
 export class Clock {
-  /** counts: performance.now() and the timers go on while the computer sleeps, as in Windows; elsewhere they do not. */
-  constructor({ counts = false } = {}) { this.t = 1.79e12; this.slept = 0; this.off = 0; this.counts = counts; this.jobs = new Set(); this.asleep = 0; this.later = []; }
+  /** counts: performance.now() and the timers go on while the computer sleeps, as in Windows; elsewhere they do not. hidden: the page is in a tab in the background, where browsers only look after its timers once a second. */
+  constructor({ counts = false, hidden = false } = {}) { this.t = 1.79e12; this.slept = 0; this.off = 0; this.counts = counts; this.hidden = hidden; this.jobs = new Set(); this.asleep = 0; this.later = []; }
   /** So many ms after now, in true time: run(). own: by the timers of the computer. every: again and again */
-  at(ms, run, own = false, every = false) { const j = { due: (own ? this.mine : this.t) + Math.max(own ? 1 : 0, ms || 0), run, own, every: every && Math.max(1, ms || 0), unref() { return j; } }; this.jobs.add(j); return j; }
+  at(ms, run, own = false, every = false) { const due = (own ? this.mine : this.t) + Math.max(own ? 1 : 0, ms || 0), j = { due: own && this.hidden ? Math.ceil(due / 1000) * 1000 : due, run, own, every: every && Math.max(1, ms || 0), unref() { return j; } }; this.jobs.add(j); return j; }
   get mine() { return this.counts ? this.t : this.t - this.slept; }
   /** In place of the real clocks, for the frames and for everything else in this process. */
   install() {

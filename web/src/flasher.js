@@ -147,7 +147,8 @@ export class Flasher {
     const other = why => { throw new Stop('not-a-frame', `This is not a PICPAK frame (${why}).`, 'Unplug it, and connect the frame.'); };
     if (l.chip.CHIP_NAME !== 'ESP32-C3') other(l.chip.CHIP_NAME);
     // The very first thing, before its address is read: from here on the frame starts by itself if nobody comes back to it, whatever goes wrong next. With 1.4 and newer its own watchdog has run all the time. The original software, 1.2 and 1.3 have
-    // none: if the cable comes out in the first tenths of a second after the reset, before this is done, such a frame waits until it is plugged in again and a page finds it, or until its battery is empty, and its button does nothing meanwhile
+    // none: if the cable comes out in the first tenths of a second after the reset, before this is done, such a frame waits until it is plugged in again and a page finds it, or until its battery is empty, and its button does nothing meanwhile.
+    // (In a tab in the background it is a second, and those tenths on top: browsers look after timers only once a second there, and _reset() holds the line for 100 ms.) How long exactly: test/leash.test.mjs
     await this._leash();
     const mac = this.seen = await this.readMac(); this.met?.(mac); if ([expect, running?.mac].some(m => m && m !== mac)) throw new Stop('wrong-frame', `This is another frame (${mac}) than the one chosen before (${expect || running.mac}).`, 'Unplug it, and connect the right one.');
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader

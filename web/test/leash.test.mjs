@@ -34,8 +34,9 @@ test('F2 F3 every step, from the first change of a line to the end of finish(): 
 });
 
 test('F2 the time without a watchdog, for frames that have none of their own: how long is it?', async t => {
-  for (const lag of [0.5, 2, 5, 15]) {
-    const out = []; for (const kind of KINDS) { const { f, port } = await visit(kind, { lag }); if (OWN(kind)) { assert.ok(f.dog.seconds); continue; } out.push(when(f, 'set') - when(f, 'loader')); }
-    assert.ok(Math.max(...out) < 500, `${out} ms`); t.diagnostic(`${2 * lag} ms for each question and its answer: ${[...new Set(out.map(Math.round))].join(', ')} ms between these two moments, the reset and the watchdog`);
+  // In a tab in the background browsers look after the timers of a page only once a second, and there is one timer in between: the reset line is held for 100 ms. That second is longer than the half one that the design speaks of
+  for (const hidden of [false, true]) for (const lag of [0.5, 2, 5, 15]) {
+    const out = []; for (const kind of KINDS) { const { f, e } = await visit(kind, { lag, hidden }); assert.ok(!e && !f.harm.length, `${kind}: ${e?.message} ${f.harm}`); if (!OWN(kind)) out.push(when(f, 'set') - when(f, 'loader')); }
+    assert.ok(Math.max(...out) < (hidden ? 1500 : 500), `${out} ms`); t.diagnostic(`${2 * lag} ms for each question and its answer${hidden ? ', in a tab in the background' : ''}: ${[...new Set(out.map(Math.round))].join(', ')} ms (moments in between: the reset, and the watchdog that runs)`);
   }
 });
