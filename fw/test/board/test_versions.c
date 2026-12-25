@@ -62,8 +62,11 @@ static void the_old_one_again(int place)
     const uint64_t t = W->now;
     if (O->how == STAYS) {
         static uint8_t cfg[CFG_SIZE]; memcpy(cfg, W->flash + CFG_OFFSET, CFG_SIZE); const int pics = W->pics; begins(ESP_OTA_IMG_PENDING_VERIFY, ESP_RST_USB); plug(t, t + 60 * SEC, COMPUTER); computer = NULL; run(t + 60 * SEC); sound(); computer = visit;
-        const start_t *s = &W->start[W->starts - 1]; EXPECT(s->end == END_GO_BACK && s->awake < 11 * SEC, "the old version stays, although it does not know the settings"); EXPECT(W->pics == pics, "the old version draws, although it is on trial");
-        EXPECT(!memcmp(cfg, W->flash + CFG_OFFSET, CFG_SIZE), "the old version has changed the settings that it does not know"); SAID("    the old version is put there: it does not know the settings, and goes back after %.1f s\n", s->awake / 1e6); return;
+        // If it finds its own memory of a row of crashes again it rests at once, before it has looked at anything, and does not decide. The next start is one too many for a version on trial, so the loader takes the new one then
+        const bool rests = O->what == ROW && place == APART; const start_t *s = &W->start[W->starts - 1];
+        EXPECT(rests ? s->end == END_SLEEP && s->awake < SEC : s->end == END_GO_BACK && s->awake < 11 * SEC, "the old version stays, although it does not know the settings"); EXPECT(W->ota == (rests ? ESP_OTA_IMG_ABORTED : ESP_OTA_IMG_INVALID), "the record of the old version says %d", W->ota);
+        EXPECT(W->pics == pics, "the old version draws, although it is on trial"); EXPECT(!memcmp(cfg, W->flash + CFG_OFFSET, CFG_SIZE), "the old version has changed the settings that it does not know");
+        SAID(rests ? "    the old version is put there: it rests as before, so the loader gives it up at the next start\n" : "    the old version is put there: it does not know the settings, and goes back after %.1f s\n", s->awake / 1e6); return;
     }
     begins(ESP_OTA_IMG_VALID, O->how == GOES_BACK ? ESP_RST_SW : ESP_RST_PANIC); press(t + 100 * SEC, 200000); run(t + DAY + 200 * SEC); sound(); const sum_t s = sum(t + 200 * SEC, W->now);
     // If it finds its own memory again, it goes on resting, and it takes all the time since for time awake: then not even a press helps for some hours. That is what is wrong with it, and it cannot be put right any more
