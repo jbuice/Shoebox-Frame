@@ -93,9 +93,5 @@ job needs TOGETHER  full  dips 15 16
 job needs SEALING   full  dips 34368 34369
 job walk_needs SURE 5
 jobs_done || bad=1
-<<<<<<< HEAD
-[ $bad = 0 ] && echo "PASS model of the settings log, and it fails without each of $(ls "$O"/without-*.txt | wc -l) rules" || { echo "FAILED: model of the settings log"; exit 1; }
-=======
 echo "$(sort -u "$O/noticed" 2> /dev/null | wc -l) rules left out one by one: noticed each time"
 [ $bad = 0 ] && echo "PASS model of the settings log" || { echo "FAILED: model of the settings log"; exit 1; }
->>>>>>> d29d692
