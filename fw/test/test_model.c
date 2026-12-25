@@ -160,6 +160,7 @@ static void side_by_side(void)
             int end = 0, shown = -1;
             for (int i = 0; i < PG; i++) if (F[p][i].kind != BLANK && F[p][i].kind != SPECK) end = i + 1;
             T[p].from = (uint8_t)rnd(end < PG ? (uint32_t)end + 1 : PG);
+            for (int i = T[p].from; i--;) if (F[p][i].kind == BLANK) T[p].from = (uint8_t)i;                     // (nor before a page that was left out: the program can write there, and see it)
             for (int i = 0; i < T[p].from; i++) if (F[p][i].kind != BLANK && F[p][i].kind != SPECK) shown = i;
             if (shown >= 0 && F[p][shown].kind == GOOD && F[p][shown].seal != SEALED) T[p].from = 0;
         }
