@@ -22,7 +22,7 @@
 //
 // The first record ever, and the first one after version 1.2, goes into all pairs before the change is reported as done: from then on the rule above holds.
 // A sector that has failed is remembered. If it does not take the next record that is meant for it either, its pair is out of use, and the others are filled anew.
-// The same if neither sector of the next pair can show any more that it is the older one: a record that fails there would take the last chance to see it later.
+// The same if neither sector of the next pair holds a valid record any more that shows that it is the older one: one that fails there would take the last chance to see it later.
 // And if a sector loses two records in a row that it had taken: otherwise one cell that does not keep its charge would have all pairs written anew with every start.
 //
 // Nobody infers a list from what is, or is not, to be seen in the flash. Finding none means that it is lost. That there has never been one has to be known for certain
