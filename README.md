@@ -127,11 +127,11 @@ happened, what became of your photos, and what to do next. [docs/INSTALL.md](doc
     in two of them: what the frame has once said about its settings stays so until somebody changes them. One place that
     is out of order does not keep anybody from changing them, and one that cannot be read is left alone.
   - A frame that waits for the page in its loader has the watchdog of the chip, for 12 minutes after the last word from
-    the page, and nothing switches that off any more. What is left: the original software, 1.2 and 1.3 have none in the
-    first half second, and a frame that somebody has put into its loader by hand has none before a page finds it. What
-    helps then: plug it in, and open the page.
-  - A crash right after a long sleep does not use up the time that the frame may be awake, and after a row of crashes
-    the frame tries a normal start by itself, later and later.
+    the page, and nothing switches that off any more. What is left: with the original software, 1.2 and 1.3 there is none
+    if the cable comes out in the first tenths of a second after the frame was taken into its loader, and one that
+    somebody has put there by hand has none before a page finds it. What helps then: plug it in, and open the page.
+  - A crash right after a long sleep does not use up the time that the frame may be awake, and after a row of crashes,
+    or of drawings that failed, the frame tries again by itself, later and later.
   - The installer page does not delete a copy any more because it cannot read it back at that moment, and it proposes a new
     name for each one. Before it puts Shoebox on a frame once more without your copy it says what will be lost.
 - `v1.4.0`: fix round 4 after the fourth independent review, and an installer page of its own.
