@@ -2,19 +2,19 @@
 log: board-full.txt
 command: python3 tests/simulated.py full
 frame: simulated
-commit: 6a69c5cd22f6
+commit: bfced5eb6261
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
 bench program: sha256 f9192404706cb7e9a3e20e1571855373f091dc492c27143a538a201a7aee4609
 bad program: sha256 402369e41e89651cc28023256f8c21b1eb910e5adce99380949f8bb55b2754cf
-began: 2026-12-25 01:40:45 UTC
+began: 2026-12-25 01:53:32 UTC
 ==========================
 SIMULATED BOARD, no hardware
-  20.2 commit 6a69c5c with changes in docs/evidence/fix4/board-battery.txt docs/evidence/fix4/board-damaged.txt docs/evidence/fix4/board-endless.txt docs/evidence/fix4/board-erased.txt docs/evidence/fix4/board-faults.txt docs/evidence/fix4/board-full.txt docs/evidence/fix4/board-hangs.txt docs/evidence/fix4/board-notice.txt docs/evidence/fix4/board-release.txt docs/evidence/fix4/board-resort.txt docs/evidence/fix4/board-rotation.txt docs/evidence/fix4/board-rounds-release.txt docs/evidence/fix4/board-rounds.txt docs/evidence/fix4/board-shortwakes.txt docs/evidence/fix4/board-twelve.txt docs/evidence/fix4/firmware-build.txt docs/evidence/fix4/firmware-lives.txt docs/evidence/fix4/firmware-parts.txt docs/evidence/fix4/observer.txt docs/evidence/fix4/old-code-board3.txt docs/evidence/fix4/old-code-board4.txt docs/evidence/fix4/old-code-firmware.txt docs/evidence/fix4/old-code-firmware2.txt docs/evidence/fix4/old-code-installer.txt docs/evidence/fix4/old-code-installer3.txt docs/evidence/fix4/old-code-installer4.txt docs/evidence/fix4/old-code-page.txt docs/evidence/fix4/old-code-page2.txt docs/evidence/fix4/old-code-page3.txt docs/evidence/fix4/old-code-page4.txt docs/evidence/fix4/old-code-settings3.txt docs/evidence/fix4/old-code-settings4.txt docs/evidence/fix4/old-code-store3.txt docs/evidence/fix4/old-code-store4.txt docs/evidence/fix4/old-code-tests2.txt docs/evidence/fix4/old-code-tools3.txt docs/evidence/fix4/old-code-tools4.txt docs/evidence/fix4/page-parts.txt docs/evidence/fix4/reviewer-probes.txt docs/evidence/fix4/whole-life.txt, tests/device.py a67231e4d8e2 2026-12-25 01:40 UTC
+  20.2 commit bfced5e, tests/device.py a67231e4d8e2 2026-12-25 01:53 UTC
   20.2 frame 02:00:00:00:00:01, firmware 1.4.0, build 0123456789abcdef, runs from ota_0, BENCH PROGRAM
-  20.2 that is /tmp/picpak-mnqfp7b0/program.bin, SHA-256 18eb61df7e68d14cf9efa94c2e9f925ec9bd816548092dc7805386ebf894281a
+  20.2 that is /tmp/picpak-h33holtn/program.bin, SHA-256 18eb61df7e68d14cf9efa94c2e9f925ec9bd816548092dc7805386ebf894281a
   20.2 == full
   20.2 ok   MAC is the test unit
   20.2 ok   photo memory and settings in order, version confirmed
@@ -31,9 +31,9 @@ SIMULATED BOARD, no hardware
  380.8 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
 DEVICE TESTS PASSED: full
 ===== how it ended =====
-ended: 2026-12-25 01:40:50 UTC
-seconds: 5
+ended: 2026-12-25 01:53:35 UTC
+seconds: 3
 exit code: 0
 result: passed
-sha256 of the lines above this block: e4ddbf0fe2b6debc79d4837e95013095cf155e6fe655648edd2f00e106cec88a
+sha256 of the lines above this block: 1bad5966b7deeecccbe50130b895b7e7fcde5543e7609d4267f2651eb649cca2
 ==========================

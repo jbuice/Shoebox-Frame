@@ -2,12 +2,12 @@
 log: tools-release.txt
 command: python3 tests/test_release.py
 frame: none
-commit: 6a69c5cd22f6
+commit: bfced5eb6261
 not committed: nothing
 program: 1.4.0, build 9eb103cd1, sha256 e6e116ffbd2dd04166292efeb198b5aed51ed4c7984c263bdcdce443a7d84aa1
 picpak.html: sha256 1f0cf2bbb8d13136a6e2b038b4f33252a838ec9f7e8e6e96fabeb29649bd440f
 install.html: sha256 f66c7d4d98571050e25fff4f6b207d0c4fb93c77b504493cdab2e4e5975305c4
-began: 2026-12-25 01:44:39 UTC
+began: 2026-12-25 01:54:38 UTC
 ==========================
 a copy: 404 of 653 files, one commit by nobody, no remote; the project is as it was, and nothing was sent
 refused, and nothing left behind: an address, one that nobody can look for, a new file that is in neither list, or in both, a dead link, a file that is left out, changes that are not committed, a folder that is there, a folder in a repository
@@ -16,9 +16,9 @@ the files of a release: both pages as in web/, their checksums, the notes; a ver
 refused: pages or a program that do not come from the sources, a number that does not fit or was used, no text, something private, tests that are missing, changes that are not committed
 PASS release
 ===== how it ended =====
-ended: 2026-12-25 01:45:38 UTC
-seconds: 58
+ended: 2026-12-25 01:55:34 UTC
+seconds: 56
 exit code: 0
 result: passed
-sha256 of the lines above this block: 400a8f39cf81f1652e9a9fd38ffc7726d0c2038944afb0fa1bf6368aed93fa61
+sha256 of the lines above this block: 267f4f652c8b889f4fd97d431f39ff42033dc73c431681a916c9f516c4c79270
 ==========================
