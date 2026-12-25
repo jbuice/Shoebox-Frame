@@ -56,11 +56,14 @@ const TESTS = {
     await t.wait(() => /safe mode/.test(document.querySelector('#status-text').textContent), null, 8000); n = await t.notice(); check(n.split('started in safe mode').length === 2 && !/only info/.test(n), 'said once: ' + n);
   },
   async 'S8 a change that ends with a flash error may have happened: the page shows what is on the frame'(on) {
-    const a = frameOf(A, {}, 3), t = await on([a]), titles = () => t.page.$$eval('#gallery .name', l => l.map(x => x.textContent).join()), shows = async list => { await t.wait(l => [...document.querySelectorAll('#gallery .name')].map(x => x.textContent).join() === l, list, 9000).catch(() => {}); check(await titles() === list, 'the page shows what the frame has now: ' + (await titles() || 'nothing')); };
-    await t.connect(); await t.tab('frame'); await shows('photo 1,photo 2,photo 3'); a.app.half = [0x31]; await t.page.click('#gallery .item:first-child button[title=Later]'); let n = await t.message(/confirmed/);
-    check(/has not confirmed the new order\. It had a problem with its memory\. The page shows how it is now\. If this happens again, unplug the frame, leave it alone until tomorrow, and try once more\.$/.test(n) && await t.isBad(), 'a new order: ' + n); await shows('photo 2,photo 1,photo 3');
-    await t.close(); a.app.half = [0x30]; await t.page.click('#gallery .item:first-child button.danger'); await t.yes(); n = await t.message(/confirmed/); check(/has not confirmed that the photo is deleted\./.test(n) && await t.isBad(), 'a deletion: ' + n); await shows('photo 1,photo 3');
-    await t.close(); a.app.half = [CLEAR]; await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); await t.yes(); n = await t.message(/confirmed/); check(/has not confirmed that everything is deleted\./.test(n) && await t.isBad() && !/All photos/.test(n), 'all of them: ' + n); await shows('');
+    // Before version 1.5 the frame looked at its memory again only after some hours
+    for (const [fw, helps] of [['1.4.0', 'leave it alone until tomorrow, and try once more.'], ['1.5.0', 'wait a minute, plug it in again, press its button once, and try once more.']]) {
+      const a = frameOf(A, { fw }, 3), t = await on([a]), titles = () => t.page.$$eval('#gallery .name', l => l.map(x => x.textContent).join()), shows = async list => { await t.wait(l => [...document.querySelectorAll('#gallery .name')].map(x => x.textContent).join() === l, list, 9000).catch(() => {}); check(await titles() === list, 'the page shows what the frame has now: ' + (await titles() || 'nothing')); };
+      await t.connect(); await t.tab('frame'); await shows('photo 1,photo 2,photo 3'); a.app.half = [0x31]; await t.page.click('#gallery .item:first-child button[title=Later]'); let n = await t.message(/confirmed/);
+      check(/has not confirmed the new order\. It had a problem with its memory\. The page shows how it is now\. If this happens again, unplug the frame, /.test(n) && n.endsWith(helps) && await t.isBad(), `a new order, version ${fw}: ` + n); await shows('photo 2,photo 1,photo 3');
+      await t.close(); a.app.half = [0x30]; await t.page.click('#gallery .item:first-child button.danger'); await t.yes(); n = await t.message(/confirmed/); check(/has not confirmed that the photo is deleted\./.test(n) && await t.isBad(), 'a deletion: ' + n); await shows('photo 1,photo 3');
+      await t.close(); a.app.half = [CLEAR]; await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); await t.yes(); n = await t.message(/confirmed/); check(/has not confirmed that everything is deleted\./.test(n) && await t.isBad() && !/All photos/.test(n), 'all of them: ' + n); await shows(''); await t.browser.close();
+    }
   },
   async 'S9 "Please try again" ends when that has worked'(on) {
     const a = frameOf(A, {}, 3), t = await on([a]); await t.connect(); await t.tab('frame'); await t.wait(() => document.querySelectorAll('#gallery .item').length === 3); await t.quiet();
