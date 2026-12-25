@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The way to a frame and back to it, for both pages and the tools, without any user interface: get a frame with our software to hold still, with the evidence that its program works, and take it into the loader in its
 // chip as long as that holds; and find out afterwards what has become of it (docs/DESIGN.md, F-D in section 1, sections 7 and 9). Only flasher.js resets a frame or touches a line of its port, and it looks at the time itself.
-import { FrameRefused, Gone, HOLDS, NoAnswer, S, Stop } from './protocol.js';
+import { BadAnswer, FrameRefused, Gone, HOLDS, NoAnswer, S, Stop } from './protocol.js';
 import { SerialLink } from './link.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -65,7 +65,7 @@ export async function enter(port, make, { expect, link: given, still, came, met 
       if (!c) try { return await ready(() => open({ expect })); } catch (e) { if (e.code !== 'silent') throw e; }
       try {
         const soon = c && came; c ||= await link.open().catch(() => { throw new Gone(); });
-        const info = !own || await (soon ? Promise.race([c.info(AGAIN), sleep(Math.max(ASKED, SEEN - came()))]) : still ? c.info(700) : c.hello(hello)).catch(e => { if (still || e instanceof NoAnswer) return null; throw e; });
+        const info = !own || await (soon ? Promise.race([c.info(AGAIN), sleep(Math.max(ASKED, SEEN - came()))]) : still ? c.info(700) : c.hello(hello)).catch(e => { if (e instanceof NoAnswer || (still && !(e instanceof BadAnswer))) return null; throw e; });      // BadAnswer: it has said something, only this page does not understand it. So it is no frame that says nothing
         if (!info && !still) throw new NoAnswer(); if (own && info) { before = null; met(info); }
         if (info && expect && c.first.mac !== expect) throw new Stop('wrong-frame', `This is another frame (${c.first.mac}) than the one chosen before (${expect}).`, 'Unplug it, and connect the right one.');
         if (info) { running = await hold(c, { busy }); try { look(running); } catch (e) { await release(c); throw e; } }

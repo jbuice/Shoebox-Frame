@@ -48,6 +48,11 @@ test('what a person has said only counts for a frame that says nothing: one that
   for (const kind of TALK) { const x = at(kind), { app } = x.f; app.holds = true; app.draw(7); x.clock.at(30000, () => app.finish()); await x.run(async () => { await (await x.way({ still: true })).finish(); }); assert.deepEqual([x.f.harm, x.f.boots], [[], 2], kind); assert.ok(x.clock.t - 1.79e12 > 30000); }
   const x = at('original'); x.f.word = x.clock.t; await x.run(async () => { await (await x.way({ still: true })).finish(); }); assert.deepEqual([x.f.harm, x.f.boots], [[], 2]);
 });
+test('a frame that says something that cannot be right is no frame that says nothing: whatever a person has seen, it is not reset, and no line is touched', async () => {
+  for (const kind of TALK) for (const way of [{}, { still: true }, null]) {      // null: right after "Now press the button on the frame once"
+    const x = at(kind); x.f.app.info.interval = 999; x.f.word = x.clock.t; await x.run(() => fails(() => x.way(way || now()), 'bad-answer', /cannot be right/)); assert.deepEqual([x.port.lines, x.f.harm, x.f.boots, x.port.readable], [0, [], 1, null], `${kind}, ${JSON.stringify(way)}`);
+  }
+});
 test('a port that somebody else has: it is tried again for a moment, and then that is said', async () => {
   for (const n of [1, 3, 9]) { const x = at('1.5.0', { refuses: k => k < n }); await x.run(async () => { if (n < 5) await (await x.way()).finish(); else await fails(() => x.way(), 'in-use'); }); assert.equal(x.port.lines > 0, n < 5); assert.equal(x.f.harm.length, 0); }
 });

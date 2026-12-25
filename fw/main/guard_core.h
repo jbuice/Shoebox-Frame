@@ -31,6 +31,21 @@ static inline bool guard_proven(bool slept_in_order, bool host, uint32_t up_ms, 
     return slept_in_order || (host && !drawing && up_ms >= GUARD_PROOF_MS);
 }
 
+// The settings have a copy of the count, as a reserve for the memory that outlives restarts, in case that gets lost. Each saving wears the flash. With a bad contact at the button, or a reason that comes and goes, the count goes
+// up and down again thousands of times a day, and that can last for weeks. So only what the reserve is good for goes there. With that memory: that there is a row, from the second crash to safe mode. Without it nobody else can
+// count, so every crash, as long as the number still changes anything (the pauses grow with it, see row_look in awake_core.h). That a row is over only when there has been no such saving for a day, with this memory there all the
+// time (calm); if it gets lost sooner the next crash counts on from the old number. So between two times that it goes back to 0 there is at least a day, and in that time it only goes up: that makes 4 savings a day at most as long
+// as the memory stays, and GUARD_NOTED_MOST + 1 whatever happens.
+// -> what the settings have to say from now on. The same as `noted`: nothing is saved
+#define GUARD_NOTED_MOST (GUARD_DEAD_USB + 4)
+#define GUARD_CALM_US (24 * 3600 * 1000000ull)
+static inline uint8_t guard_note(uint8_t count, uint8_t noted, bool lost, bool calm)
+{
+    const uint8_t most = lost ? GUARD_NOTED_MOST : GUARD_LIMIT, n = count < most ? count : most;
+    if (n > noted && (lost || n > 1)) return n;
+    return !count && noted > 1 && calm ? 0 : noted;
+}
+
 // An update counts as good only when everything works that is needed to repair a bad one, and to keep the photos.
 typedef struct { bool store, settings, tasks, usb; } health_t;
 #define TRIAL_MIN_MS 500     // for so long everything has to work without a break before a new version is kept. It stays awake for that, whatever else there is to do

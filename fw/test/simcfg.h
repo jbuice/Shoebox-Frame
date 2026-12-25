@@ -246,7 +246,8 @@ static bool other_counts;                          // the loader's newest record
 static uint8_t mac[6] = { 2, 0, 0, 0x12, 0x34, 0x56 };
 static char build[17] = "0a1b2c3d4";               // of the running program
 static esp_reset_reason_t why = ESP_RST_SW; static wake_t woken = WAKE_RESET;
-static int64_t now_us;
+static int64_t now_us;                             // since the start
+static uint64_t started_us;                        // and when that was: each start comes a day and an hour after the one before it, so nothing of what guard_note puts off for a day is put off here
 const esp_partition_t *esp_ota_get_boot_partition(void) { return other_counts ? &OTHER : &APP; }
 esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st)
 {
@@ -280,6 +281,7 @@ void sleep_proof_taken(void) { }
 wake_t sleep_ended_by(void) { return woken; }
 void sleep_blind(uint64_t us, bool button, bool again) { (void)us; (void)button; (void)again; abort(); }     // (starts that crash before they are counted are in board/test_wake.c, too)
 int64_t esp_timer_get_time(void) { return now_us; }
+uint64_t sleep_now_us(void) { return started_us + (uint64_t)now_us; }
 static int stuck; static uint32_t stuck_at;        // the source of random numbers gives the same one each time
 uint32_t esp_random(void) { return stuck ? stuck_at : (uint32_t)rand() * 2654435761u; }
 
@@ -297,6 +299,6 @@ __attribute__((no_sanitize("address"))) static void forget(start_t how)
     for (size_t i = 0; i < n; i++) __start_fw_ram[i] = first[i];
     for (char *p = __start_rtc_data; how != WAKES && p < __stop_rtc_data; p++) *p = 0;
     for (char *p = __start_rtc_noinit; how == POWER_ON && p < __stop_rtc_noinit; p++) *p = (char)(0x5A + (p - __start_rtc_noinit) * 7);
-    registered = false;
+    registered = false; started_us += 25 * 3600 * 1000000ull;
     end = RUNS;
 }
