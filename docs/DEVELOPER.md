@@ -54,10 +54,10 @@ fw/test/board/build.sh PROGRAM            the simulated board as a program: PROG
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0, 1.3.0 or 1.4.0, and lives of 1.3.0, in which it has to find something
 fw/test/board/versions.sh [COMMIT]        this version, 1.4.0 and this one again, one after the other on the same frame: what does each of them make of the memory that outlives a restart? (test_versions.c)
 tests/lives.sh [HOW MANY|FROM-TO|named] [early]   more random lives (fw/test/board/test_chance.c), 240 if nothing is said; and those that a review has named, each with the end that it has to have. early: many starts come to grief in their first tenth of a second
-fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 51 ways, and the judge or a story has to find each of them
+fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 52 ways, and the judge or a story has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
-web/test/settings.sh [TIMES]              do the pages read the settings as the frame does? `note.js` beside `three_core.c` and beside the model of its rules, at moments by chance in random lives: 130000 areas, or TIMES as many
+web/test/settings.sh [TIMES]              do the pages read the settings as the frame does? `note.js` beside `three_core.c` and beside the model of its rules, at moments by chance in random lives: 150000 areas, or TIMES as many
 web/test/browser/run.sh [NAME ...]        both pages in Chromium with simulated frames. fake.mjs, install.mjs, install_cuts.mjs, luck.mjs, chance.mjs, update.mjs and so on: each says at its top what it is for
                                           PART=2/9 before one of these two: every ninth test, beginning with the second one. tests/all.sh runs them in such parts
 node tests/served.mjs                     both pages from a web server, as on GitHub Pages: they ask for nothing but themselves

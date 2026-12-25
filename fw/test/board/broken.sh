@@ -56,6 +56,8 @@ spoilt list-number-not-told commands.c "test_promises emptied" "the photos of be
   'if (!e) store_keep_number(true);' ''
 spoilt list-number-not-made-good main.c "test_promises told_once" "do not know from which number on the list counts" \
   '            store_keep_number(false);' ''
+spoilt erase-not-fed store.c "test_promises slow_list" "the watchdog has ended the start in the middle of it" \
+  '    esp_task_wdt_reset();' ''
 spoilt deleted-stays show_core.c "1 48" "still on (its|the) screen" \
   'else if (g->draw != DRAW_IDLE || g->replace || !g->shown || g->shown == SHOWN_NOTICE || (st_is_photo(g->shown) && !here(w, g->shown)))' 'else if (!g->shown)'
 spoilt planned-by-computer main.c "1 48" "another picture, but in" \
