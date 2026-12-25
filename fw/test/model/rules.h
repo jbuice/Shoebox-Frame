@@ -424,6 +424,9 @@ static judge_t find_second(judge_t j, int O)
         j = j.v[O].free ? commit(j, next_of(&j), 1, -1, -1, false) : alone_on(j, p, -1, O, false);
         if (next_gen(&j) != before) return j;
     }
+#ifndef WITHOUT_SURE
+    if (dull[O]) return j;                                     // it seems to have blank pages, and took nothing there: it may show an older state of itself. And without it nothing can be taken in now, so an erase would be for nothing
+#endif
     int V = j.w.given[a] > j.w.given[b] ? a : b;               // the one that was given up last comes first: with it this began
     for (int k = 0; k < 2; k++, V = a + b - V) {
         if (j.v[V].silent || dull[V]) continue;
