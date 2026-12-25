@@ -121,6 +121,22 @@ happened, what became of your photos, and what to do next. [docs/INSTALL.md](doc
 | ![The copy](docs/screenshots/install_06_why.png)<br>First of all: what the copy of the original software is, and why it belongs in two places. | ![Do not unplug the frame](docs/screenshots/install_07_work.png)<br>While the page is at work. |
 | ![Ready](docs/screenshots/install_13_ready.png)<br>Only when the frame has said itself that all is well. | ![Something went wrong](docs/screenshots/install_51_trouble_back.png)<br>One of the screens for when something went wrong. |
 
+## Known limits
+Shoebox is made for one thing going wrong at a time, whenever that is: the battery dies, the cable comes out, the
+browser or the computer stops, the frame is full, a photo is odd or huge, a part of the memory wears out. What is left:
+- **Several things at once.** A worn-out part of the memory, for example, and a battery that dies in the same tenth of a
+  second in which something is saved. Then it can happen that the frame does not know its settings any more: it says so,
+  and you choose them again; the photos stay. In very rare cases like that an older setting can come back.
+- **The first moment with the original software.** If the cable comes out in the first second (one and a half at most)
+  after `install.html` has taken such a frame into its loader, the frame stays dark and waits until its battery is empty.
+  Nothing is lost: plug it in again, and open the page.
+- **Without your copy of the original software there is no way back.** Keep it in two places.
+- **Tried on one frame only**, with the original software V1.1.21, and in Chrome on Linux. Nobody has tried the pages by
+  hand on Windows or on a Mac yet.
+
+More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-limits). In detail, for developers:
+[docs/DESIGN.md](docs/DESIGN.md), section 10.
+
 ## Versions
 - `v1.5.0`: fix round 5 after the fifth independent review.
   - The settings are a log in three places. Each change is written in two steps, and only counts when it can be read back
