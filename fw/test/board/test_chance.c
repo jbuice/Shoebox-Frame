@@ -393,7 +393,7 @@ static void an_order(int o)
 //   What -early has ended is not in these sums: a loader that hangs takes 9 s each time, however good the program is. The starts that follow from it are.
 static void a_day(const start_t *s, uint64_t e)
 {
-    double all = 0, light = 0, calm = 0, flash = 0; int draws = 0, no_way = 0, anew = 0; const uint64_t from = before_(e, DAY); bool anybody = was_dark(from, e, STUCK);
+    double all = 0, light = 0, calm = 1, flash = 0; int draws = 0, no_way = 0, anew = 0; const uint64_t from = before_(e, DAY); bool anybody = was_dark(from, e, STUCK);
     for (int i = 0; i < O->darks; i++) no_way += O->dark[i].what & NO_WAY && O->dark[i].from < e && O->dark[i].to > from;
     for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) if (!q->early) {
         all += q->alone / 1e6; light += (double)(q->light < q->alone ? q->light : q->alone) / 1e6; draws += q->draws; anew += q->reason == ESP_RST_POWERON; calm += q->lines ? 6 : 2; flash += (double)q->flash / 1e6;
