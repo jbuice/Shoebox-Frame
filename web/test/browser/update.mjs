@@ -62,10 +62,12 @@ const TESTS = {
   },
   async 'a frame waits in its loader, but not because of an update from here: a click on "Connect frame" lets it start, and without a click this page only asks'(on) {
     // Its button was held down while it was plugged in, by mistake; or a job of the installer page was cut off, and what starts then is the original software
-    for (const [what, make, ours] of [['Shoebox', shoebox, true], ['the original software', () => new SimFrame(A, stockImage({ mac: A })), false]]) {
-      const f = make(); f.loader = true; const t = await on([f], FAST); await t.page.click('#connect'); await t.choose();
-      if (ours) await t.connected(30000); else { const n = await t.message(/does not answer/, 30000); check(/never installed on it, or its installation was not finished, open install\.html/.test(n) && await t.isBad() && await t.page.getAttribute('#notice a', 'href') === 'install.html', `${what}: ${n}`); }
-      check(!f.loader && !f.bitten && !f.touched && !await noted(t), `${what}: it was told to start, and nothing was written`); await t.browser.close();
+    // strapped: the chip has seen the button when it got its power. Then only its watchdog brings it out of the loader, 5 s after it was told to
+    for (const strapped of [false, true]) for (const [what, make, ours] of [['Shoebox', shoebox, true], ['the original software', () => new SimFrame(A, stockImage({ mac: A })), false]]) {
+      const f = make(), where = `${what}${strapped ? ', and its button was down when it got its power' : ''}`; f.loader = true; f.strapped = strapped; f.dog.speed = FAST.fast; const t = await on([f], FAST); await t.page.click('#connect'); await t.choose();
+      if (ours) { if (strapped) { const n = await t.message(/./, 30000); check(/^The frame is just starting\. This page connects to it by itself\./.test(n), `${where}: ${n}`); } await t.connected(30000); check(await until(async () => !await t.notice(), 9000), `${where}: and then nothing is said about it any more: ${await t.notice()}`); }
+      else { if (strapped) { await t.message(/just starting/, 30000); await until(() => !f.loader); await t.page.click('#connect'); await t.choose(); } const n = await t.message(/does not answer/, 30000); check(/never installed on it, or its installation was not finished, open install\.html/.test(n) && await t.isBad() && await t.page.getAttribute('#notice a', 'href') === 'install.html', `${where}: ${n}`); }
+      check(!f.loader && f.bitten === (strapped ? 1 : 0) && !f.touched && !await noted(t), `${where}: it was told to start, and nothing was written`); await t.browser.close();
     }
     const f = shoebox(); f.loader = true; const t = await on([f], FAST), l = resets(f); await t.page.evaluate(m => { localStorage.setItem('picpak.loader', m); }, B); await t.ctl.unplug(0); await t.ctl.plug(0); await t.page.waitForTimeout(3000);
     check(f.loader && !l.length && !f.touched && await noted(t) === B, 'plugged in while another frame is known to wait: nobody has clicked, so it is left as it is'); await t.connect(); check(!f.loader && !f.touched, 'and then somebody clicks'); await t.browser.close();
