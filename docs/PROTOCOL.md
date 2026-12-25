@@ -63,7 +63,7 @@ that block, and every field of INFO that is used must have a possible value (`we
 | 21 | READ | id u32, offset u32, length u16 (≤ 4096) | data |
 | 30 | DELETE | id u32 | (answered when the photo is erased. Status 6: ask LIST. If the photo is not there any more it is deleted, but its place could not be erased yet: the frame goes on trying) |
 | 31 | REORDER | ids in the new order, u32 each; photos not named follow after them | |
-| 32 | CLEAR | the text `ERASE-ALL-PHOTOS` | (answered when the list is empty; erasing follows, see below) |
+| 32 | CLEAR | the text `ERASE-ALL-PHOTOS` | (answered when the list is empty; erasing follows, see below. On the simulated board with the slowest flash and a worn-out place that took up to 23.7 s, so the page waits 40 s) |
 | 40 | SHOW | what u8 (0 photo id, 1 next, 2 previous, 3 info page), id u32 | |
 | 50 | SETTINGS | lines `key=value` separated by `\n`; all or nothing | JSON like INFO |
 | 51 | TIME | UTC seconds u32, minutes east of UTC i16, then 1 to 8 times: UTC seconds of a daylight saving change u32 (0 = none), minutes east of UTC after it i16 | seconds the frame's clock was off, i32. Status 6: the clock is set, but the time zone could not be saved |
@@ -99,7 +99,7 @@ open questions in the browser, also after it has been closed (`web/src/tickets.j
 Only a slot that was found blank is free again. CLEAR writes one new, empty index and erases the slots afterwards. After a power cut the
 photo is either still there completely or gone from the list, and the erasing goes on at the next start, or by itself, a little every quarter of an hour, on battery;
 slots that are blank already are not erased again. INFO shows in `erasing` how many slots are left, also those of uploads that failed. After DELETE or CLEAR
-has been answered no photo comes back, not even if the newest list of photos gets damaged later (see `lost`); if CLEAR fails or the power is cut before the
+has been answered no photo comes back, not even if the newest list of photos gets damaged later (see `lost`), but for one case with CLEAR in which several faults come together (`DESIGN.md`, section 10); if CLEAR fails or the power is cut before the
 answer, either all photos are still there or none.
 
 **Damaged photos.** When the header of a photo cannot be read, the photo stays in the list with an empty title, and its slot is never

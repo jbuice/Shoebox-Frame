@@ -124,8 +124,10 @@ happened, what became of your photos, and what to do next. [docs/INSTALL.md](doc
 ## Versions
 - `v1.5.0`: fix round 5 after the fifth independent review.
   - The settings are a log in three places. Each change is written in two steps, and only counts when it can be read back
-    in two of them (or, while two are out of order, in the one that is left): what the frame has once said about its settings stays so until somebody changes them. One place that
-    is out of order does not keep anybody from changing them, and one that cannot be read is left alone.
+    in two of them (or, while two are out of order, in the one that is left): what the frame has once said about its
+    settings stays so until somebody changes them, but for the cases in `docs/DESIGN.md`, section 10, in which several
+    things fail together. One place that is out of order does not keep anybody from changing them, and one that cannot be
+    read is left alone.
   - A frame that waits for the page in its loader has the watchdog of the chip, for 12 minutes after the last word from
     the page, and nothing switches that off any more. What is left: with the original software, 1.2 and 1.3 there is none
     if the cable comes out in the first moment after the frame was taken into its loader (up to one and a half seconds), and one that
@@ -135,8 +137,8 @@ happened, what became of your photos, and what to do next. [docs/INSTALL.md](doc
   - The installer page does not delete a copy any more because it cannot read it back at that moment, and it proposes a new
     name for each one. Before it puts Shoebox on a frame once more without your copy it says what will be lost.
 - `v1.4.0`: fix round 4 after the fourth independent review, and an installer page of its own.
-  - A deleted photo cannot come back any more, settings are kept in three copies of which two must agree, and what
-    cannot be read is never taken for "empty" or "new": the frame says so and changes nothing.
+  - A deleted photo does not come back when the list of photos gets damaged later, settings are kept in three copies of
+    which two must agree, and what cannot be read is not taken for "empty" or "new": the frame says so and changes nothing.
   - A photo that cannot be read keeps the round open until it has been shown or you have deleted it.
   - On battery every waking period of our own program ends after about 12 minutes at the latest, by a watchdog in the
     chip, even if the program hangs. When the cable is pulled out, nothing that was meant for a computer keeps the frame
