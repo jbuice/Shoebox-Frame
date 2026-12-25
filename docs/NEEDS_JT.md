@@ -1,20 +1,20 @@
 # Things only J.T. can do or see
 
-This page is for version 1.4.0 (fix round 4, 2026-12-24). Please write the answer under each item. None of it stops the work.
+This page is for version 1.5.0 (fix round 5, 2026-12-25). Please write the answer under each item. None of it stops the work.
 **Items 1 and 2 matter most:** one decision before the project becomes public, and one test without the cable that nobody here can do.
 
 ## 0. The test frame
-It is yours again. **Version 1.4.0 runs on it** (build `9eb103cd1`), with your seven photos in your order, your settings, your time zone and the right time. All of that was compared with what I had saved before the tests, every byte, on 2026-12-25 at 00:02 UTC, after the last change of the picture that was watched (`device-owner-back.txt`).
+It is yours again. **Version 1.5.0 runs on it** (build `d7edcd813`), with your seven photos in your order, your settings, your time zone and the right time. All of that was compared with what I had saved before the check, every byte, on 2026-12-25 at 16:09 UTC (`device-owner-back.txt`).
 1. Please look at it: are your photos there, in your order, and your settings?
-2. **No stress test runs on it any more**, as you asked (your note of 23:01 UTC is at the end of this page). I saw it six minutes late, and stopped the last one at 23:08. The scripts for the real frame contain only a short check now, and refuse everything else. What all tests since the first day have cost
-   its memory is counted in `docs/evidence/device-erases.md`: the most used place of it has used up about 1.5 % of what such a chip usually bears. From now on each version costs less than a hundredth of one percent: 145 erasures, on about 110 of its 4,096 places, and none of them more than four times.
+2. What the frame had to do this time: one update from 1.4.0, in the installer page; three small test photos sent with the photo page, looked at and deleted again; and one change of the picture that I asked for. The step with the three photos ran three times instead of once, because my test was wrong twice, not the page and not the frame. After each time your photos were compared, every byte. Nothing else ran on it. That has cost its memory 266 erasures. All that the tests have cost it since the first day is counted in `docs/evidence/device-erases.md`: the most used place of it has used up about 1.5 % of what such a chip usually bears.
 3. If all is there, the copies of your photos on this computer are no longer needed. In the project folder:
-   `~/.local/share/espenv/bin/python tests/owner.py forget owner-photos-fix4` (it deletes the folder only if the frame has everything that is in it), then `rm -r owner-photos-first owner-photos-raw` (from the round before; the second one is
+   `~/.local/share/espenv/bin/python tests/owner.py forget owner-photos-fix5` (it deletes the folder only if the frame has everything that is in it), then `rm -r owner-photos-fix4 owner-photos-first owner-photos-raw` (from the rounds before; the last one is
    a copy of the whole memory of the frame of 2026-12-23, with your photos in it).
 4. **Please do not install on other frames yet**, not before the next review has said yes.
+5. Nothing urgent: the tests have left about 0.7 GB of simulated frames in `/tmp` of this computer (names that begin with `pp5d` or `picpak-`; no photos of yours). They can go: `rm -r /tmp/pp5d* /tmp/picpak-*`. I have left them there because the permission system refused that deletion to the helper who had made them.
 
 ## 1. Before the project becomes public: a decision
-What belongs into a public copy is clean today: no photo of your room, no address of your frame, no name of a computer or folder (`tools/privacy_check.py` looks for that). Six documents of yours still have the address of the test frame in full, and stay out of such a copy: `BRIEF.md`, the four `FIX*_BRIEF.md`, and this page.
+What belongs into a public copy is clean today: no photo of your room, no address of your frame, no name of a computer or folder (`tools/privacy_check.py` looks for that). Seven documents of yours still have the address of the test frame in full, and stay out of such a copy: `BRIEF.md`, the five `FIX*_BRIEF.md`, and this page.
 **And git keeps every old version, and in the old versions all of that is still there**: `docs/jt_photo_bars.jpg` and `docs/jt_photo_welcome.jpg`, which show your room, and the address of the test frame in about a hundred files. Both are also in what was pushed to GitHub (remote `github`). The last push was on 2026-12-24 at 19:02 UTC,
 up to commit `863ecca`. It came neither from me nor from one of my helpers; I have pushed nothing. I have not looked whether other people can see it there.
 
@@ -45,7 +45,7 @@ Your name stands in the file `LICENSE`, as the one who has the copyright; that i
 Please tell me A or B, or do it yourself. Until then: is the old repository on GitHub private? (On github.com it says so next to its name.)
 
 ## 2. The frame without its cable (2 minutes of work, then an hour and a quarter of waiting)
-This is the last part of the short check, "one sleep and one waking up": the program does not sleep while a computer is connected, so only you can do it. Every test here runs with the cable in, because the tests need it. A test program can pretend that there is no computer, and with that the frame is asleep again right after each picture change. What nobody has seen yet with 1.4.0 is the same with the cable really out. The frame
+This is the last part of the short check, "one sleep and one waking up": the program does not sleep while a computer is connected, so only you can do it. Every test here runs with the cable in, because the tests need it. A test program can pretend that there is no computer, and with that the frame is asleep again right after each picture change. What nobody has seen yet with 1.5.0 is the same with the cable really out. The frame
 writes down how long it was awake, so you only have to press:
 1. On the photo page, look whether "every hour" is still chosen.
 2. Pull out the cable. Wait half a minute. Press the button once, short: the picture changes, that takes about 20 seconds.
@@ -68,6 +68,7 @@ Cable out. Does each of these happen?
 - hold 5 seconds until the light stays on: the info page. Can you read it?
 - press once, and once more *while the screen flickers*: another photo follows right after the first
 - press once, plug the cable into the PC *while the screen flickers*, and press again: Windows notices the frame within a second or two, and the photo that is being drawn stays
+- new in 1.5: if its program has crashed several times in a row, a press makes the light flash five times, and then it tries to start as always. You should never see that. If you do, please tell me.
 
 ## 4. Is the picture right?
 Your two photos of 2026-12-22 settled the main points: right way up, not mirrored, colours in the right places. Still open:
@@ -95,18 +96,20 @@ This decides whether "battery life at least as good as the original" is true. Un
 3. The same two values with the original software, on a frame that still has it, at the same battery voltage and room temperature, with a similar picture. Passed = Shoebox needs no more than the original in both.
 4. If you have the time: the current over the first hour after pulling the cable in the middle of "Delete all". The frame then wakes up every 15 minutes for about 20 seconds until everything is erased.
 
-## 8. What to give to the family
+## 8. One question about the memory chip: may I read 128 bytes from it in a special way?
+The chip in the frame says that it has 32 MB. Shoebox, its pages and your copies use only the first 16. I had believed that the second half is only a mirror of the first one, because another project had written so; but nobody has measured it here, and it is more likely real memory. If it is, the original software may keep
+pictures there once it has very many (more than about 400). Nothing of ours reads, writes or erases up there, so nothing gets lost by that. But then those pictures are not in the copy, and "Delete all" does not reach them. The pages and guides say it like that now.
+To know it, I would read four times 32 bytes from the chip, at a moment when the frame waits in its loader anyway (for example at the next update), with a read command that is not used otherwise. It writes nothing and wears nothing. But it is not on the list of what may be done with your frame, so I have not done it. Yes or no?
+(For whoever does it: command 0x13, read with a 32-bit address: 0x00008000 first, which has to be the partition table, then 0x01008000; then 0x00350000 against 0x01350000. Different answers mean real memory.)
+
+## 9. What to give to the family
 - The file **`web/picpak.html`** (the photo page) and `docs/USER_GUIDE.md`, or a print of it. The photo page cannot install anything on a new frame and cannot bring the original back: you do that, with `web/install.html`.
 - **Not** the project folder: `backups/` and the `owner-photos` folders contain what was on your frame. None of them has ever been in the repository.
-
-## 9. For the next version: may one long test run?
-If the program crashes in the first twentieth of a second after it has woken up, the button may only make the light flash for up to two and a half hours. No such crash is known; a simulation that provokes crashes has found it. One line cures it.
-That line is **not** in 1.4.0, because it could not be tested: on 2026-12-24 at 21:16 UTC the permission system of this computer refused the command that would have started its long test (eight processes in the background, on this computer only, nothing on the frame). It gave no reason, nobody could be asked, and I have not
-run it in another way. **May the next round run such a test, and with how many processes at a time?**
 
 ## Done
 - **Button press on the test frame** (asked 2026-12-23): the frame was back at 03:54 UTC. None was needed in rounds 2 and 3. One was needed in round 4 (asked 2026-12-24, 19:18 UTC; pressed at 19:34): between two test runs a script of mine had let the frame start its original software, which switches USB off after some seconds. Nothing was lost.
 - **The photo page on Windows** (2026-12-23, version 1.2.0): "The page worked well." See your note below. Making it prettier comes in a round of its own.
+- **"May one long test run?"** (asked 2026-12-24, item 9 of that page): no longer needed. A crash in the first moments after waking up is counted now before anything else can happen, and the button works again at once (finding F7). It was tried in simulations as they always run here.
 
 ## OWNER NOTE (relayed by Avery, 2026-12-23T13:16 UTC)
 J.T. has UNPLUGGED the test frame and taken it on the road to try the page (v1.2.0) on Windows. It is away until he is back (likely this evening). Do host work, simulations and subagent work now; queue the hardware tests and run them when /dev/ttyACM0 with MAC AA:BB:CC:DD:EE:FF reappears. Expect his photos and settings on it when it comes back: back them up first and put them back after tests. Do not wait idle on it.

@@ -3,18 +3,18 @@
 The test frame is a gift. On 2026-12-24 the owner decided: no stress test runs on it any more, only one short check for each version, and there is to be a running count of what is erased in its flash memory. This is that count.
 Flash memory wears out by being erased, 4 KB (one sector) at a time. 100,000 times is the usual figure in the data sheets of such chips. It is not a measurement of this one.
 
-## Where it stands: 2026-12-25, 00:02 UTC, with version 1.4.0 on it, at the end of round 4
+## Where it stands: 2026-12-25, 16:09 UTC, with version 1.5.0 on it, at the end of round 5
 
-| Region | Round 4 | Since the first day | On average for a sector | At most for one sector | Share of 100,000 |
+| Region | Round 5 | Since the first day | On average for a sector | At most for one sector | Share of 100,000 |
 |---|---|---|---|---|---|
-| Our settings (3 sectors) | 919 | 1,243 | 414 | 468 | 0.47 % |
-| Receipt (1) | 15 | 44 | 44 | 44 | 0.04 % |
-| List of photos (16) | 10,128 | 22,488 | 1,406 | 1,507 | 1.51 % |
-| Places for photos (3,232) | 25,292 | 58,082 | 18 | 246 | 0.25 % |
-| Start records (2) | 113 | 399 | 200 | 302 | 0.30 % |
-| The two halves for programs (768) | 6,916 | 24,697 | 32 | 190 | 0.19 % |
-| Radio data, the original's settings (65) | 18 | 122 | 2 | 30 | 0.03 % |
-| Drawings of the panel | 502 | 1,167 | | | |
+| Our settings (3 sectors) | 11 | 1,254 | 418 | 473 | 0.47 % |
+| Receipt (1) | 0 | 44 | 44 | 44 | 0.04 % |
+| List of photos (16) | 104 | 22,592 | 1,412 | 1,515 | 1.5 % |
+| Places for photos (3,232) | 72 | 58,154 | 18 | 249 | 0.25 % |
+| Start records (2) | 3 | 402 | 201 | 305 | 0.31 % |
+| The two halves for programs (768) | 76 | 24,773 | 32 | 192 | 0.19 % |
+| Radio data, the original's settings (65) | 0 | 122 | 2 | 30 | 0.03 % |
+| Drawings of the panel | 10 | 1,177 | | | |
 
 - "At most": the highest number of each run, added up as if it had been the same sector every time. The true figure is between the average and this one.
 - Everything before round 4 is an estimate. How the numbers were found stands below.
@@ -52,9 +52,17 @@ From: **M** = measured on the simulated board with the same test (`tests/erases.
 | 22:58 to 23:17 | Final run: `resort`, `shortwakes`, `endless` (stopped after 60 %), 7 photos, update through the photo page, the time zone | 27 (9) | 0 | 292 (21) | 144 (3) | 3 (3) | 71 (2) | 35 | M, E |
 | 23:53 to 00:03 | The change of the picture that the frame had planned itself, observed (`rotation`); nothing was written for the test | 0 | 0 | 4 (1) | 0 | 0 | 0 | 1 | M |
 |  | **Round 4** | 919 (318) | 15 (15) | 10,128 (679) | 25,292 (105) | 113 (82) | 6,916 (59) | 502 |  |
-|  | **Since the first day** | 1,243 (468) | 44 (44) | 22,488 (1,507) | 58,082 (246) | 399 (302) | 24,697 (190) | 1,167 |  |
+|  | **Until the end of round 4** | 1,243 (468) | 44 (44) | 22,488 (1,507) | 58,082 (246) | 399 (302) | 24,697 (190) | 1,167 |  |
+| 25 Dec, 15:51 to 15:53 | Round 5 (1.5.0): the update from 1.4.0 with the installer page, seven photos on the frame; `page`, first try, ended while the third of its photos was on its way | 5 (3) | 0 | 26 (2) | 24 (1) | 3 (3) | 76 (2) | 3 | L, M |
+| 16:01 to 16:02 | `page`, second try, ended after its three photos had arrived | 3 (1) | 0 | 34 (3) | 24 (1) | 0 | 0 | 3 | L |
+| 16:07 to 16:09 | `page`, complete; `rotation` | 3 (1) | 0 | 44 (3) | 24 (1) | 0 | 0 | 4 | L |
+|  | **Round 5** | 11 (5) | 0 | 104 (8) | 72 (3) | 3 (3) | 76 (2) | 10 |  |
+|  | **Since the first day** | 1,254 (473) | 44 (44) | 22,592 (1,515) | 58,154 (249) | 402 (305) | 24,773 (192) | 1,177 |  |
 
 The logs of rounds 1 to 3 and the folders `rehearsal`, `first-run` and `stopped-runs` in `fix4` are in the working repository of the project only. The regions are the ones above. Not in this table: radio data and the original's settings, 18 in round 4 and 122 in all.
+
+**Why `page` ran three times in round 5.** Both times it was the test (`web/test/browser/device.mjs`) that was wrong, not the page and not the frame. It had always run on a frame without photos. This time the owner's seven were on it, and one of them on the screen. First it took the mark of that one for a photo that it had sent, and went on too early;
+then it looked at the pictures before the frame had been asked for all ten. Both times it put everything back, and the owner's photos were compared, every byte. It should have been tried on the simulated board with photos on it before. Now it is, each time (`page-photos-sides.txt`).
 
 ## Where the numbers come from
 
@@ -115,6 +123,8 @@ of the two halves, 12 KB of our settings, 4 KB for the receipt, 12 KB of start r
 **Compared with the frame's own counters.** Each change of the list raises INFO `records` by one, and erases two sectors. Each saving of the settings raises `settings_gen` by one, and erases three. For the last run (21:22 to 23:17) the simulated board says 648 changes until the end of `rounds`
 with the release program (37 of them, from before the first test, are estimated), then 419 until the end of `rounds` with the bench program, then 749. The frame says 636, 376 and 717. (Taken out: the jumps of 1,000 that the program makes at a start after a change that was cut off, ten and four of them if the rest is to fit, and two jumps of 1,000,000 in
 `damaged`, where a lost list is begun anew.) Savings of the settings: 25 until 21:50 and 77 after that by the simulated board, 26 and 76 by the frame. So the measured numbers are right within about a tenth, and rather too high than too low.
+**With 1.5.0** `records` still goes up by one for two erased sectors of the list. `settings_gen` goes up by one for each entry, and by 256 more for each place that is erased and taken in anew. In round 5 the list is counted from the frame's own numbers: `records` 2,015,761 before the update, then 2,015,774, 2,015,791 and 2,015,813 after the three tries.
+So are the settings: `settings_gen` 102, 879, 1,655 and 2,434, that is three places each time (and two more erases in the update, the proof of the new version, which has no number). The drawings are the panel's own count.
 
 ## How it goes on
 
@@ -124,8 +134,8 @@ For each version the test frame gets one short check, once: `owner.py save`, the
 |---|---|---|---|---|---|---|
 | 5 (3) | 38 (4) | 24 (1) | 3 (3) | 76 (2) | 3 | M |
 
-146 sectors in all, and not more than 4 times the same one: 0.004 % of 100,000. Measured with `tests/erases.py update page rotation unplugged`; what the page writes, with the installer on the simulated chip and a program of 300,496 bytes. The five of the settings are the proof that the new version can save, and the change to its format. After that a saving
+146 sectors in all, and not more than 4 times the same one: 0.004 % of 100,000. (In round 5 it was 266, and at most 8 times the same one, because `page` ran three times; and with photos on the frame it changes the list a few times more than here.) Measured with `tests/erases.py update page rotation unplugged`; what the page writes, with the installer on the simulated chip and a program of 300,496 bytes. The five of the settings are the proof that the new version can save, and the change to its format. After that a saving
 does not erase three sectors any more, as with 1.4.0, but about three in five savings. If `rotation` sends photos of its own, each of them costs 4 more in the list and 8 in the places.
 
 Whoever runs something on the test frame adds a row here, with the time and what ran, and adds it to the sums. What a part costs: `tests/erases.py PART`, on the simulated board. Whether the row is right: read `records` and `settings_gen` (INFO) before and after.
-At the end of this count they were 2,015,731 and 102. As long as the frame is plugged in it goes on changing its picture every hour, by the owner's own setting. That is its normal work and not counted here: four sectors of the list and one drawing each time.
+At the end of this count they were 2,015,813 and 2,434. As long as the frame is plugged in it goes on changing its picture every hour, by the owner's own setting. That is its normal work and not counted here: four sectors of the list and one drawing each time.

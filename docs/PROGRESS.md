@@ -1,14 +1,9 @@
 # Progress
 
-State of 2026-12-25, in the night (UTC), after fix round 4 (`FIX4_BRIEF.md`). What became of each finding of the fourth review: `FIX4_REPORT.md`. Details and evidence: `REPORT.md`. The rules that the software has to keep, and why it does: `DESIGN.md`.
+State of 2026-12-25 (UTC), after fix round 5 (`FIX5_BRIEF.md`). What became of each finding of the fifth review: `FIX5_REPORT.md`. Details and evidence: `REPORT.md`. The rules that the software has to keep, and why it does: `DESIGN.md`.
 
-**Version 1.4.0 is finished.** Most of its tests have run on the real frame (the test unit), until its owner decided on the evening of 2026-12-24 that no test that wears it runs there any more; which ones did not run with the final version stands in `REPORT.md`, "What was tested on the real frame". The owner's photos and settings were
-saved before, and put back and compared afterwards. From now on the frame gets one short check for each version, `tests/frame_back.sh` (two minutes, or as long as it takes until the next change of the picture). Everything without a frame: `tests/all.sh docs/evidence/fix4`.
-What the tests have cost the frame is counted in `evidence/device-erases.md`, and that count goes on.
-
-**Fix round 5 is under way** (`FIX5_BRIEF.md`; to become version 1.5.0). For whoever goes on with it: the rules are written (`DESIGN.md`, sections 1, 3, 7, 8 and 9; commits 1cb10bb and eb37d6f) and are binding. Five parts are built at the same time, each on a branch of its own in `.claude/worktrees` (`git worktree list`, those begun from 1cb10bb):
-settings storage; waking up and battery; the way into and out of the loader; installer page and texts; tests against the old version, tools and claims. Then: all of it into `master`, checks by agents that have written nothing of it, version 1.5.0, everything from `tests/all.sh`, the short check on the test frame once, and the reports.
-`FIX5_REPORT.md` is written last: as long as it is missing, the round is not finished.
+**Version 1.5.0 is finished, and waits for the next review.** Everything without a frame has passed with it: `tests/all.sh docs/evidence/fix5`. On the real frame (the test unit, which belongs to somebody's home) ran the one short check that is allowed there for each version, `tests/frame_back.sh`; the owner's photos and settings were saved before it,
+and put back and compared afterwards. What the tests have cost the frame is counted in `evidence/device-erases.md`, and that count goes on.
 
 ## Done
 1. **Version 1.0** (2026-12-22/23): firmware, page, installer, tests, guides. First review: NO-GO, 4 blockers.
@@ -49,14 +44,24 @@ settings storage; waking up and battery; the way into and out of the loader; ins
    - on the real frame: the update from 1.3.0 through the installer page with the owner's photos on it, faults, battery, rounds, erasing. Cut-off installations, the way back to the original software and forth, and the long limits: with earlier builds of the same day
    - amendment 2 of the brief: the frame is a gift. The long run was stopped, the scripts for the real frame are a short check now, and a count of its erases was begun
 
+7. **Fix round 5**, version 1.5.0 (fifth review: NO-GO, 2 blockers):
+   - the rules first again (`DESIGN.md`, sections 1, 3, 7 and 8), and those for the settings on a model of the rules alone (`fw/test/model`), before anything was built
+   - settings: a log in three places instead of three records. Nothing is written over any more; what counts is decided by what stands there, never by a number of tries or restarts; "saved" and "not saved" are only said when a new reading has shown it (F1, F5, F8)
+   - one proof for a version on trial: a whole place of the settings erased, written and read back, twice (F4)
+   - the way into the loader and out of it: the chip's own watchdog runs from the first command to the start of the program, and the time that a permission lasts is looked at right before each reset (F2, F3)
+   - the page never deletes, empties or replaces a file with the owner's copy; a repair says before what will be lost, and looks at everything anew (F6)
+   - "asleep since" is written down before every sleep, so a crash cannot turn sleep into time awake; after a row of crashes the frame goes on trying by itself (F7)
+   - each finding of the review has a test that fails on 1.4.0 and passes now, and the reviewer's own programs run in `tests/reviewer_probes5.sh`
+   - six helpers who had written nothing of it tried to break one part each, and three others read everything. What they found is in `FIX5_REPORT.md`, section 5
+   - the owner's measure came near the end (`FIX4_BRIEF.md`, amendments 3 to 5): one realistic event at any moment is handled, several at once are known limits; no more models and campaigns, and nothing new in the tests
+   - on the real frame: the short check. Its step with three photos ran three times, because the test was wrong twice; the sleep without the cable waits for somebody who pulls it
+
 ## Waiting for J.T. (NEEDS_JT.md)
-A look at the frame: are the photos and settings back? A decision before the project becomes public (its old history). Then: the frame without its cable, the real button, real photos on the screen, which side is up for upright photos, the installer page on Windows, current measurements against the
+A look at the frame: are the photos and settings back? A decision before the project becomes public (its old history). May 128 bytes be read from the memory chip in a special way? Then: the frame without its cable, the real button, real photos on the screen, which side is up for upright photos, the installer page on Windows, current measurements against the
 original software.
 
 ## Next
-Fifth independent review, with the installer page as the main point. No other frame before it. After a GO: the page made prettier, as a round of its own, and the first release (`RELEASE.md`).
-
-For the next version of the program: the one line for a crash right after waking up (`FIX4_REPORT.md`, section 11, item 6), with its long test; after a saving that was cut off the copy that was written last should be written once more; and a start that only the chip's last watchdog has ended should also count if the next one sleeps as it should (section 6, row 13).
+Sixth independent review. No other frame before it. After a GO: a round that makes the project smaller (amendment 5; what can go first stands in `FIX5_REPORT.md`, section 7), the page made prettier, as a round of its own, and the first release (`RELEASE.md`).
 
 ## Later, not started
 Optional home WiFi picture server (`DEVELOPER.md`, "Adding the home WiFi picture server later").
