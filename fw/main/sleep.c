@@ -59,9 +59,10 @@ static kept_t K;
 // When the last deep sleep was over: wake_stub says that, before the loader begins. If the loader or the first steps of this program come to grief, the next start still knows it, also when the clock has begun anew
 static RTC_NOINIT_ATTR struct { uint64_t ticks; uint32_t cal, check; } s_woke;
 #define WOKE_CHECK ((uint32_t)s_woke.ticks ^ (uint32_t)(s_woke.ticks >> 32) ^ s_woke.cal ^ 0x574F4B45u)      // (the stub may not call anything that is in the flash)
-// Asleep since then, by both clocks of the chip, in a rest that K knows nothing of: sleep_blind. settle takes it down, and until then it stays: the starts in between have not come so far
-#define BLIND_MAGIC 0x424C4E31u
-static RTC_NOINIT_ATTR struct { uint32_t magic, none; uint64_t ticks, us; uint32_t check; } s_blind;
+// The beginning of a rest that K knows nothing of (sleep_blind), or of the first one of several: when that was, by the clock of the chip, and how the start before it had ended. The clock may have begun anew since the last
+// word in K, more than once, so nobody can tell by the numbers alone which of the two is older. of: a sum over KK at that time. If it is another one now, a start has settled the account since then, and this is over
+#define BLIND_MAGIC 0x424C4E32u
+static RTC_NOINIT_ATTR struct { uint32_t magic, of; uint64_t ticks, us; uint32_t ended, check; } s_blind;
 static bool s_remembers, s_settled;                          // K was there after this start; it has been settled
 static bool s_last_resort, s_deaf;                           // the last start ended in last_resort; see sleep_was_deaf
 static uint32_t s_limit_ms, s_alarm;                         // the time of the watchdog in this start; K.alarm as it was before it
@@ -156,13 +157,13 @@ void sleep_watch_again(void)
 // The account of the time since the last word in K, and then the new word: awake since now. Nothing in here can fail, and nothing comes before it but the watchdog
 static int64_t settle(void)          // -> by how much the clock has been put right for the sleep that has just ended
 {
-    const esp_reset_reason_t r = esp_reset_reason();
-    const uint64_t now = esp_rtc_get_time_us();
+    esp_reset_reason_t r = esp_reset_reason();
+    uint64_t now = esp_rtc_get_time_us(), ticks = rtc_time_get(), rest = 0;
     const uint32_t cal = esp_clk_slowclk_cal_get();           // measured by the start-up code, some milliseconds after the start
+    // After sleep_blind the account is settled as of the beginning of that rest, as the start would have done it that was there then. All the time since is sleep
+    if (r != ESP_RST_POWERON && KEPT_OK(s_blind, BLIND_MAGIC) && s_blind.of == kept_sum(KK, sizeof KK) && s_blind.us < now) { rest = now - s_blind.us; now = s_blind.us; ticks = s_blind.ticks; r = (esp_reset_reason_t)s_blind.ended; }
     s_remembers = r != ESP_RST_POWERON && kept_get(KK, SLEEP_MAGIC, guard_ran_last(), &K, sizeof K);
     if (!s_remembers) { memset(&K, 0, sizeof K); K.lost = r != ESP_RST_POWERON; }
-    // Awake is the last word in K, and then the frame has rested all the same. (If the last word is asleep, all the time since then counts as sleep: sleep_blind has seen to that)
-    else if (!K.asleep_ticks && KEPT_OK(s_blind, BLIND_MAGIC) && s_blind.us > K.set_us && s_blind.us < now) { K.asleep_ticks = s_blind.ticks; K.asleep_us = s_blind.us + (uint64_t)K.fix_us; K.in_order = false; }
     const bool slept = K.asleep_ticks, woke = slept && s_woke.check == WOKE_CHECK && s_woke.ticks > K.asleep_ticks;
     // The clock of the chip begins anew when a watchdog like this one has come, and with failures of the supply. Half of the time is far enough from both cases: it can also be some thousandths behind,
     // if a reset has hit ESP-IDF while it was writing its own memory about that (esp_clk.c, esp_rtc_get_time_us)
@@ -179,19 +180,20 @@ static int64_t settle(void)          // -> by how much the clock has been put ri
     else if (woke) {
         fix = slept_fix_us(s_woke.ticks - K.asleep_ticks, s_woke.cal, cal) + (r == ESP_RST_DEEPSLEEP ? (int64_t)bench_slept_us() : 0);
         K.fix_us += fix;
-        awake = rtc_time_slowclk_to_us(rtc_time_get() - s_woke.ticks, cal);
+        awake = rtc_time_slowclk_to_us(ticks - s_woke.ticks, cal);
     }
     if (slept) {
         const uint64_t so_far = K.asleep_us + awake, t = now + (uint64_t)K.fix_us;
         if (t > so_far) K.slept_us += t - so_far;
         K.proof |= K.in_order;
     }
+    K.slept_us += rest;
     s_slept_in_order = slept && K.in_order && r == ESP_RST_DEEPSLEEP;
     s_deaf = K.fails[0];
     s_alarm = K.alarm;
     K.asleep_ticks = 0;
     K.alarm = NO_ALARM;
-    if (s_remembers && anew) set_day((int64_t)now + K.fix_us + K.day_us); else if (fix) set_day(day_us() + fix);
+    if (s_remembers && anew) set_day((int64_t)(now + rest) + K.fix_us + K.day_us); else if (fix) set_day(day_us() + fix);
     s_settled = true;
     limit_set();                                              // app_main has set the watchdog a moment ago
     s_blind.magic = 0;
@@ -363,13 +365,13 @@ void sleep_enter(uint64_t due_us, button_wakes_t by, bool in_order)
     deep(in_order);                              // also if only one of the two works: the program has come to its end, and K.fails counts the rest
 }
 
-// Whatever a start does may be the reason, so nothing of it is used here: not the flash, not K, not the panel, and no wake_stub at the end of it. Only the panel's reset pin, because it may still be at work, and then its
-// high voltage would stay on for all of the rest
+// Whatever a start does may be the reason, so nothing of it is used here: not the flash, not what K says, not the panel, and no wake_stub at the end of it. Only the panel's reset pin, because it may still be at work, and
+// then its high voltage would stay on for all of the rest
 void sleep_blind(uint64_t us, bool button)
 {
     const uint64_t now = esp_rtc_get_time_us();
-    s_woke.check = ~WOKE_CHECK;                  // that was the sleep before
-    if (!KEPT_OK(s_blind, BLIND_MAGIC) || s_blind.us > now) { s_blind.none = 0; s_blind.ticks = rtc_time_get(); s_blind.us = now; KEPT_SEAL(s_blind, BLIND_MAGIC); }
+    const uint32_t of = kept_sum(KK, sizeof KK);
+    if (!KEPT_OK(s_blind, BLIND_MAGIC) || s_blind.of != of || s_blind.us > now) { s_blind.of = of; s_blind.ticks = rtc_time_get(); s_blind.us = now; s_blind.ended = esp_reset_reason(); KEPT_SEAL(s_blind, BLIND_MAGIC); }
     epd_blind_off();
     gpio_config(&(gpio_config_t){ .pin_bit_mask = 1ULL << PIN_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE });
     esp_rom_delay_us(5000);

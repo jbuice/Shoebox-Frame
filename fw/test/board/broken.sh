@@ -90,10 +90,9 @@ spoilt awake-while-it-draws display.c "1 48" "the processor runs for" \
 spoilt nobody-counts guard.c "test_wake trapped_always" "it starts again and again" \
   'sleep_blind(show_retry_s(B.tries) * 1000000ull, B.presses < BEGUN_PRESSES);' ''
 spoilt rest-is-awake sleep.c "test_wake trapped_account" "taken for time awake" \
-  'else if (!K.asleep_ticks && KEPT_OK(s_blind, BLIND_MAGIC)' 'else if (!K.asleep_ticks && 0'
-spoilt woken-long-ago sleep.c "test_wake trapped_account" "taken for time awake" \
-  '    s_woke.check = ~WOKE_CHECK;                  // that was the sleep before
-    if (!KEPT_OK(s_blind' '    if (!KEPT_OK(s_blind'
+  '    K.slept_us += rest;' ''
+spoilt hang-forgotten sleep.c "test_wake trapped_hang" "the time of day is wrong" \
+  ' r = (esp_reset_reason_t)s_blind.ended;' ''
 spoilt voltage-stays-on sleep.c "test_wake trapped_worse" "high voltage is on" \
   '    epd_blind_off();' ''
 spoilt no-plan-no-picture main.c "test_wake trapped_worse" "the frame does not go on" \

@@ -62,8 +62,8 @@ typedef struct {
                                        // (measured on the test unit); 1: both; 2: neither
     uint64_t crash_after, crash_from, crash_to;      // every start in this time crashes so many microseconds after the program has begun
     uint64_t usb_from, usb_to;         // in this time the program crashes when it wants to use USB: a normal start and safe mode both do
-    struct { uint64_t from, to; int place, times; bool again; } trap;    // in this time every start crashes when it comes to this place of the program, but not more often than so many times, if that is not 0. again:
-                                       // only those that come after a crash (test_wake.c)
+    struct { uint64_t from, to; int place, times; bool again, hangs; } trap;     // in this time every start crashes when it comes to this place of the program, but not more often than so many times, if that is not 0. again:
+                                       // only those that come after a crash. hangs: it does not crash there but stands still, and nothing but the last watchdog notices (test_wake.c)
     uint64_t cut_at, reset_at;         // the battery is taken out for a moment; a hard reset by the USB lines
     struct { uint64_t at; int end; } strike[64]; int strikes;                // more of these (END_CUT, END_RESET, END_CRASH ...), in any order
     uint64_t quick;                    // a computer is there so long after the start of the program, 0 = 0.9 s. It can be sooner than the program looks for it: the USB part of the chip works while the loader is running, too

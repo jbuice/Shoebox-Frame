@@ -285,6 +285,7 @@ static void trapped(int place)
     if (W->trap.place != place || W->now < W->trap.from || W->now >= W->trap.to || (W->trap.again && (W->reason == ESP_RST_DEEPSLEEP || W->reason == ESP_RST_POWERON))) return;
     if (W->trap.times && !--W->trap.times) W->trap.place = NOWHERE;
     if (W->verbose) printf("%12.3f  -- the trap: %s\n", (double)W->now / 1e6, PLACE[place]);
+    if (W->trap.hangs) { esp_task_wdt_delete(NULL); vTaskDelay(portMAX_DELAY); }
     sim_abort();
 }
 #define HOOK(type, name, args, place, ...) extern type __real_##name args __attribute__((weak)); type __wrap_##name args; type __wrap_##name args { trapped(place); return __real_##name(__VA_ARGS__); }      // (weak: 1.4.0 has not got them all)
@@ -324,6 +325,17 @@ static void trapped_account(int part)
 {
     const int place = part + 1; asleep_for_days(5, "interval=0"); const uint64_t t = W->now + 2 * HOUR; press(t, 200000); trap(place, t, t + 1000 * SEC, 0); run(t + 4700 * SEC); sound(); EXPECT(starts(t + 4000 * SEC, W->now) == 1, "it is not tried after an hour");
     const int n = played(t + 4700 * SEC); SAID("  every start crashes %-50s for 1000 s, and it rests twice: somebody who plays with it afterwards gets %d pictures\n", PLACE[place], n); EXPECT(n > 88, "every start crashes %s it rests, and that is taken for time awake: only %d pictures afterwards", PLACE[place], n);
+}
+// A start can also stand still in such a place, until the last watchdog comes. That one takes the clock of the chip along, and with it the time of day. After eight of them it rests, and all of that is by the new clock. The time of
+// day has to go on, without the hangs that nobody could write down, and the rest is sleep here as well. (Before the watchdog is set nothing would end it: that place is left out)
+static double day_ahead(void) { return (double)((int64_t)(W->now - W->power) + W->clock - (int64_t)W->now) / 1e6; }
+static void trapped_hang(int part)
+{
+    const int place = part + ACCOUNT; asleep_for_days(5, "interval=0"); const uint64_t t = W->now + 2 * HOUR; const double before = day_ahead(); press(t, 200000); trap(place, t, NEVER, 8); W->trap.hangs = true;
+    run_until_asleep(t + SEC, t + 6000 * SEC); const sum_t s = sum(t, W->now); run(W->now + 1000 * SEC); sound(); const double wrong = day_ahead() - before, lost = place == ACCOUNT ? s.awake : 0; const int n = played(W->now + SEC);
+    SAID("  eight starts stand still %-50s %d starts, awake for %5.0f s, then it rests: the time of day is %6.1f s behind afterwards, and somebody who plays with it gets %d pictures\n", PLACE[place], s.starts, s.awake, -wrong, n);
+    EXPECT(s.starts == 9 && s.longest > 8, "%d starts, %.1f s at a time", s.starts, s.longest); EXPECT(wrong < 1.5 && wrong > -lost - 5, "eight starts stand still %s and the time of day is wrong by %.0f s", PLACE[place], wrong);
+    EXPECT(place != ACCOUNT || n > 88, "eight starts stand still %s it rests, and that is taken for time awake: only %d pictures afterwards", PLACE[place], n);
 }
 // Somebody presses while it rests: five flashes and one start each time, also if they hold the button for a while; the timer still tries it. The reason is gone: the picture comes at once
 static void trapped_press(int part)
@@ -395,5 +407,5 @@ static void bad_copy(int part)
 
 static const story_t STORY[] = { FAILS(one_failure, HOWS, "a press does not bring a picture"), FAILS(one_failure_due, HOWS, "the picture that was due does not come"), FAILS(allowance, 7, "s of the allowance"), FAILS(review, 2, "one minute later brings no picture"), TOLD(hang, 6),
     FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(asked_at_once, 2, "the frame says that photo"), FAILS(each_minute, 3, "in light sleep for"),
-    FAILS(trapped_once, PLACES, "one crash"), FAILS(trapped_always, PLACES, "it starts again and again"), FAILS(trapped_account, PLACES, "it starts again and again"), FAILS(trapped_press, PLACES, "it starts again and again"), FAILS(trapped_worse, 4 * WORSE, "it starts again and again"), FAILS(trapped_between, 4, "it starts again and again"), FAILS(new_copy, 6, "the same program once more"), TOLD(bad_copy, 5) };
+    FAILS(trapped_once, PLACES, "one crash"), FAILS(trapped_always, PLACES, "it starts again and again"), FAILS(trapped_account, PLACES, "it starts again and again"), FAILS(trapped_hang, 4, "eight starts stand still"), FAILS(trapped_press, PLACES, "it starts again and again"), FAILS(trapped_worse, 4 * WORSE, "it starts again and again"), FAILS(trapped_between, 4, "it starts again and again"), FAILS(new_copy, 6, "the same program once more"), TOLD(bad_copy, 5) };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof *STORY)); }
