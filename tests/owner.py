@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The owner's photos and settings on the test unit: save them before tests that need an empty frame, and put them back afterwards.
+"""The owner's photos and settings on the test unit: save them before a check, and put them back afterwards.
 
   owner.py save FOLDER       photos, their order, settings and time zone into a new folder that only this user can read; nothing on the frame changes.
                              FOLDER appears when the copy is complete and compared. If it is there already the frame has to be as it says
-  owner.py empty FOLDER      delete the photos from the frame, but only if every one of them is in FOLDER
   owner.py usable FOLDER     the frame has a list of photos and settings again, if a test that failed has left them so that nobody can read them; otherwise nothing changes.
                              An update is refused as long as it has none
-  owner.py tidy FOLDER       the frame is to be empty again, whatever a test that failed has left on it: photos that are not in FOLDER are moved to FOLDER/left
   owner.py restore FOLDER    put everything back, compare every byte, and set the clock; can be repeated after an interruption. Photos on the frame that are not in FOLDER
                              (a test that failed has left them, or somebody has put them there since) are moved to FOLDER/left first
   owner.py forget FOLDER     delete FOLDER, but only if the frame has everything that is in it, and nothing is in FOLDER/left
@@ -76,12 +74,6 @@ def usable(p, i, d):
     if not i["settings_ok"]: log("the settings of the frame are lost: new ones"); p.reset_settings()
     check(p.info()["store"] == "ok", "the photo memory works")
 
-def empty(p, i, d):
-    j, pictures = load(d); here, found = on_frame(p, j, pictures)
-    check(len(found) == len(here), "all %d photos on the frame are in the folder" % len(here))
-    if here: p.clear()
-    erased(p); check(p.list() == [], "the frame is empty")
-
 def set_aside(p, d, left):
     d = os.path.join(d, "left"); os.makedirs(d, 0o700, exist_ok=True)
     for x in left:
@@ -91,11 +83,6 @@ def set_aside(p, d, left):
             put(name + ".bin", b); put(name + ".json", json.dumps(dict({m: x[m] for m in META}, damaged=crc != x["crc"])).encode())
         p.delete(x["id"])
     log("%d photos that are not in the folder were on the frame; they are in FOLDER/left now" % len(left)); erased(p)
-
-def tidy(p, i, d):
-    usable(p, i, d); j, pictures = load(d); here, found = on_frame(p, j, pictures); left = [x for x in here if x["id"] not in found.values()]
-    if left: set_aside(p, d, left)
-    empty(p, i, d)
 
 def restore(p, i, d):
     j, pictures = load(d); check(i["mac"] == j["mac"], "it is the same frame"); usable(p, i, d)
@@ -125,7 +112,7 @@ def forget(p, i, d):
     os.rmdir(d); check(not os.path.exists(d), "the folder is gone; the frame has everything")
 
 if __name__ == "__main__":
-    jobs = {g.__name__: g for g in (save, empty, usable, tidy, restore, forget)}
+    jobs = {g.__name__: g for g in (save, usable, restore, forget)}
     if len(sys.argv) != 3 or sys.argv[1] not in jobs: sys.exit(__doc__)
     p = pp_session.connect()
     try:

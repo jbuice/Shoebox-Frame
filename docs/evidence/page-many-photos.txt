@@ -1,5 +1,0 @@
-  45.8 60 photos of 12 megapixels opened, 687 ms each
-  48.3 ok   same look for all
-  48.7 ok   edited photo is updated in the list
-  48.7 ok   no errors 
-MANY PHOTOS: PASSED

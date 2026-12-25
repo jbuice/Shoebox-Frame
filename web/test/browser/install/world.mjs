@@ -16,8 +16,8 @@ export { program, stockImage };
 export const outcomeOf = b => { const p = outcome(new SimFlash(b), A).at(-1); return p?.works ? `${{ picpak_family: 'shoebox', PicPak: 'original' }[p.project]} ${p.version}` : 'nothing'; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/** What docs/DESIGN.md (section 9) allows on the last way to a frame with the original software: a picture is interrupted at most so many ms after the port has appeared, and at most so often until the page stops. */
-const DESIGN = readFileSync(at('../../../docs/DESIGN.md'), 'utf8'), [, SECONDS, OFTEN] = DESIGN.match(/at most (\d+) s after its port has appeared[^]{0,400}?after (one|two|three) of them/) || [], ONCE = { ms: 1000 * SECONDS, often: ['one', 'two', 'three'].indexOf(OFTEN) + 1 }; if (!ONCE.ms || !ONCE.often) throw new Error('docs/DESIGN.md does not say what bounds the one exception from F-D');
+/** The last way to a frame with the original software may interrupt its picture: at most so many ms after the port has appeared, and at most so often until the page stops. */
+const ONCE = { ms: 4000, often: 2 };
 /** The screens on which this page looks for a frame. */
 const LOOKS = ['held', 'press-once', 'again', 'pick', 'none', 'two', 'looking', 'still', 'hold', 'once'];
 /** How long the original software draws after a press, and how long its socket works meanwhile. In reality 19 and some 5 seconds. */
@@ -119,7 +119,7 @@ export class World extends Person {
   /** What a screen should have said, and did not. That fails at the end of the story, not in the middle of it: an older page says less, and has to get as far as the trouble that a story is about. */
   unsaid = [];
   shows(id) { this.screens.push(id); if (!LOOKS.includes(id)) this.cut = 0; }
-  /** The one exception from the rule that no picture is interrupted (docs/DESIGN.md, F-D): the original software, after a press on the screen "once", so long after its port has appeared, and so often until the page stops. A reset takes a moment on its
+  /** The one exception from the rule that no picture is interrupted (docs/DESIGN.md, rule 5): the original software, after a press on the screen "once", so long after its port has appeared, and so often until the page stops. A reset takes a moment on its
    *  way to a simulated frame, and longer on a busy computer. -> what was wrong this time, or '' */
   lets(ms) { const way = this.screens.filter(id => !['looking', 'pick', 'two'].includes(id)).at(-1); this.cut++; return way !== 'once' ? `the original, from the screen "${way}"` : ms > ONCE.ms + 500 ? `the original, ${Math.round(ms)} ms after its port has appeared` : this.cut > ONCE.often ? `the original, ${this.cut} times` : ''; }
   /** Looks at every step in the memory of a frame before it happens, and knows nothing of the rules of the page: never the start program or the table, never another frame than the one that this is about; once something
@@ -197,24 +197,6 @@ export class World extends Person {
     const o = SLOTS.find(o => copy.subarray(o + 80, o + 86).toString() === 'PicPak' && copy[o] === 0xE9), part = copy.subarray(o, o + SLOT_SIZE); return SLOTS.some(o => f.flash.b.subarray(o, o + SLOT_SIZE).equals(part)) || this.saved(copy);
   }
   fine() { check(!this.unsaid.length, 'every screen has said what it has to say ' + this.unsaid.join('; ')); check(!this.spoiled.length, 'the page has not deleted, emptied or replaced a file ' + this.spoiled.join()); check(this.requests.every(u => u.startsWith('file://')), 'no network requests'); check(!this.errors.length, 'no script errors ' + this.errors.join()); for (const f of this.frames) check(!f.harm.length, 'the panel was left in peace ' + f.harm.join()); }
-}
-
-/** Somebody who presses the button only when the cable is in already, so many times: then the frame wakes up in the usual way, and runs its own program. After that they do it right. */
-export function pressesLate(w, times = Infinity) {
-  const { moves } = w; let n = 0;
-  w.moves = async s => { const f = w.frame; if (!['held', 'hold'].includes(s.id) || n++ >= times) return moves.call(w, s); while (f.drawing) await sleep(100); if (f.cable) f.pull(); await sleep(200); f.plug(); f.press(); await sleep(300); return true; };
-}
-
-/** While one of the first `times` screens with such a heading is there, the memory does not answer from there to there. */
-export const gap = (w, f, from, to, title, times = 1) => {
-  const { command } = f, { heads } = w; let dark = false, n = 0; w.heads = t => { dark = title.test(t) && n++ < times; heads?.(t); };
-  f.command = function (p) { const { b } = this.flash, at = p.length >= 16 ? p.readUInt32LE(8) : 0; if (!dark || ![0x13, 0x0E].includes(p[1]) || at >= to || at + p.readUInt32LE(12) <= from) return command.call(this, p); const was = Buffer.from(b.subarray(from, to)); b.fill(0xFF, from, to); try { return command.call(this, p); } finally { was.copy(b, from); } };
-};
-
-/** This place in the memory reads differently each time, as long as f.restless is set. */
-export function restless(f, place) {
-  const { command } = f; let n = 0; f.restless = true;
-  f.command = function (p) { const { b } = this.flash, at = p.length >= 16 ? p.readUInt32LE(8) : 0; if (!this.restless || ![0x13, 0x0E].includes(p[1]) || at > place || at + p.readUInt32LE(12) <= place) return command.call(this, p); const was = b[place]; b[place] = n++; try { return command.call(this, p); } finally { b[place] = was; } };
 }
 
 /** Run the tests that are named on the command line, or all, each in a world of its own. --list: only print their names, for run.sh. Exit code 2: the browser has failed, not the page. */

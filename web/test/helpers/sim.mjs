@@ -74,18 +74,6 @@ export class SimFlash {
     for (let i = 0; i < n; i++) { const d = Buffer.from(data.subarray(i * S, (i + 1) * S)); this._step('write', at + i * S, d); d.copy(this.b, at + i * S); }
   }
 }
-/** The same memory with places that are worn out. bad: sector -> 'nothing' = whatever is written there, it stays as it is; 'erase' = no bit gets back to 1 any more, and a writing takes more of them away; a number = it takes nothing so many times, and then it does. */
-export function wear(flash, bad) {
-  const write = flash.write.bind(flash); flash.write = (at, data) => {
-    const mine = [...bad].filter(([o]) => o >= at && o < at + data.length).map(([o, how]) => [o, how, Buffer.from(flash.b.subarray(o, o + S))]);
-    try { write(at, data); } finally {
-      for (const [o, how, was] of mine) {
-        if (how === 'erase') { const now = flash.b.subarray(o, o + S); for (let i = 0; i < S; i++) now[i] &= was[i]; } else if (how === 'nothing' || how > 0) was.copy(flash.b, o);
-        if (how > 0) bad.set(o, how - 1);
-      }
-    }
-  }; return flash;
-}
 /** A Flasher or Installer working on simulated flash, without the serial line: as if open() had just found the frame. running: what the frame said before. */
 export async function flasherOn(Class, flash, pkg, { mac = MAC, running = null } = {}) {
   const f = new Class({ readable: true, writable: true }, pkg); Object.assign(f, { mac, seen: mac, waiting: true, there: true, dog: true, calm: true, layout: true, running }); f.readMac = async () => f.now || mac;
@@ -229,11 +217,6 @@ const PAGES = Array.from({ length: 16 }, (_, i) => LIST + i * S), NIL = Buffer.a
 export const LIST_SIZE = 16 * S, traces = f => PAGES.some(o => f.toString('latin1', o, o + 3) === 'PPI' || ['PPI3', 'PPI4'].some(m => [0, 1, 2, 3].map(i => (m.charCodeAt(i) ^ f[o + i]).toString(2).replace(/0/g, '')).join('').length < 3));
 export const listOf = f => { const good = PAGES.filter(o => whole(f, o)); return new Set(good.map(o => (o - LIST) >> 13)).size > 6 ? f.readUInt32LE(good[0] + 4) : 0; };
 export function writeList(f, records) { f.fill(0xFF, LIST, LIST + LIST_SIZE); for (const o of PAGES) { f.fill(0, o, o + 2048); f.write('PPI4', o); f.writeUInt32LE(records >>> 0, o + 4); f.writeUInt32LE(~records >>> 0, o + 8); } }
-/** Gives the program in this half a note for this frame, as an installer has written it when that version came: from there on it has had this list and these settings, in the present format. */
-export function writeNote(f, slot, { mac = MAC, kind = 2, records = 1, gen = 1, settings = USUAL } = {}) {
-  const b = Buffer.alloc(S, 0xFF); b.fill(0, 0, 160); b.writeUInt32LE(0x31555050, 0); b.writeUInt16LE(160, 4); b.writeUInt16LE(kind, 6); macBytes(mac).copy(b, 8); b.write(buildOf(f, slot), 16); b.writeUInt32LE(kind === 2 ? records : 0, 32); b[44] = b[45] = 255; b.writeUInt32LE(gen, 52);
-  packed(settings).copy(b, 56); b.writeUInt32LE(crc32(b.subarray(0, 160)), 160); b.copy(f, SLOTS[slot] + NOTE);
-}
 /** The note of the program in this half, for this frame and this program, or null. */
 export function noteOf(f, slot, mac = MAC) {
   const b = f.subarray(SLOTS[slot] + NOTE, SLOTS[slot] + NOTE + 164), u = o => b.readUInt32LE(o);

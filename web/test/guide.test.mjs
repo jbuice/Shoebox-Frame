@@ -11,7 +11,7 @@ const page = flat(readdirSync(here('src')).map(f => readFileSync(here('src/' + f
 const quoted = text => [...new Set([...flat(text.replace(/```[\s\S]*?```|`[^`\n]*`/g, ' ')).matchAll(/"([^"]{3,300})"/g)].map(m => m[1].replace(/[.,;:]$/, '')))];
 const says = q => new RegExp(q.split(/…|\b\d+ photos?\b/).map(s => s.trim()).filter(Boolean).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.{0,120}?')).test(page);
 
-for (const [doc, least] of [['USER_GUIDE.md', 30], ['RESTORE.md', 5]]) test(`every message and button that ${doc} quotes is in the page`, () => {
+for (const [doc, least] of [['USER_GUIDE.md', 30], ['INSTALL.md', 30]]) test(`every message and button that ${doc} quotes is in the page`, () => {
   const all = quoted(readFileSync(here('../docs/' + doc), 'utf8')); assert.ok(all.length >= least, `only ${all.length} quotations found`);
   assert.deepEqual(all.filter(q => !says(q)), []);
 });

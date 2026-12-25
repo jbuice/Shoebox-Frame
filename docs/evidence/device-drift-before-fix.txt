@@ -1,6 +1,0 @@
-# Before the fix (build 146ec3e8f): time measured with the oscillator value from before the sleep
-   0.0 == drift
-  22.0 awake: +3.5 s per day
-  22.0 ok   no photos on the frame, so nothing is drawn
- 322.3 asleep: +1720 ms in 299 s = +248.3 minutes per month
- 322.3 FAIL clock error below 0.5 %

@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: MIT
 // One visit of a page at a frame, from the first word to the end of finish(), in simulated time: whatever goes wrong meanwhile, an observer writes down what the frame would say about it. For the three leash*.test.mjs.
-//   SRC=.../web/src/     the pages of another version. The way of 1.4.0 into the loader is until14()
 import assert from 'node:assert/strict';
 import { MAC, SLOTS, SimFlash, stockImage } from './sim.mjs';
 import { SimFrame, ourImage } from './frame.mjs';
 import { Clock, Wire } from './clock.mjs';
 
-const SRC = process.env.SRC ? new URL(process.env.SRC.replace(/\/?$/, '/'), 'file://') : new URL('../../src/', import.meta.url);
-export const { Flasher } = await import(SRC + 'flasher.js'), { SerialLink } = await import(SRC + 'link.js'), approach = await import(SRC + 'approach.js'), OLD = !approach.enter;
+const SRC = new URL('../../src/', import.meta.url);
+export const { Flasher } = await import(SRC + 'flasher.js'), { SerialLink } = await import(SRC + 'link.js'), approach = await import(SRC + 'approach.js');
 const { log } = console; console.log = (...a) => { if (!/^TRACE/.test(a[0])) log(...a); };      // esptool-js says there when a port is lost
 /** The registers of the watchdog, and what is asked about them. */
 export const SET = 0x60008090, TIME = 0x60008094, FEED = 0x600080A4, LOCK = 0x600080A8, CLOCK = 0x60008070, FUSES = 0x60008834, writes = p => p[1] === 0x09, isRegister = p => writes(p) || p[1] === 0x0A, about = p => (isRegister(p) ? p.readUInt32LE(8) : 0), isDog = p => [SET, TIME, FEED, LOCK, CLOCK, FUSES].includes(about(p));
 
-/** The way of the pages until 1.4.0: the port was closed after the last answer of the frame, and opened again for the reset. */
-export async function until14(port, make, { expect, still }) {
-  const f = make(); if (still) { await f.open({ expect, still }); return f; } let running; const link = new SerialLink(port);
-  try { const c = await link.open(); await c.hello(5000); running = await approach.hold(c); } finally { await link.close(); } await f.open({ expect, running }); return f;
-}
-export const enter = approach.enter || until14;
+export const { enter } = approach;
 
 export const KINDS = ['original', '1.2.0', '1.3.0', '1.4.0', '1.5.0'], OWN = kind => kind > '1.4' && kind < '2'; const flashes = {};
 /** A frame that runs. Its memory is shared by all of them: nothing in it matters here.
@@ -61,17 +55,6 @@ export async function again({ clock, f }) { Object.assign(f, f.plain); const por
 export async function asks(port, make, how) {
   let left = null; how = { ...how, met: () => { left = null; } };
   for (let more = 2; ; more--) try { return await enter(port, make, how); } catch (e) { if (e.waiting) left = { waiting: true, leash: e.leash }; if (!how.still || !e.again || !more) throw Object.assign(e, left); port.home.word = port.clock.t; how = { ...how, still: approach.clock() }; }
-}
-/** Like the photo page: it is connected already, and an update begins on that connection. */
-export async function updates(port, make, how) { if (OLD) return until14(port, make, how); const link = new SerialLink(port); try { await (await link.open()).hello(5000); return await enter(port, make, { ...how, link }); } catch (e) { await link.close(); throw e; } }
-/** The questions about the watchdog of the chip, one after the other: which(i, name) says what is wrong with number i. 'refused': the loader says so. 'lies': it says yes and does nothing, or it says something else than what is there. 'unheard': the question
- *  gets lost, 'unanswered': its answer does. seen: what was asked */
-export function spoils(f, which, seen = []) {
-  const { command } = f, says = (op, value, status = 0) => { const out = [0xC0]; for (const b of [1, op, 4, 0, ...[0, 8, 16, 24].map(n => value >>> n & 255), status, status && 5, 0, 0]) b === 0xC0 ? out.push(0xDB, 0xDC) : b === 0xDB ? out.push(0xDB, 0xDD) : out.push(b); out.push(0xC0); return out; };
-  f.command = p => {
-    if (!isDog(p)) return command.call(f, p); const name = `${writes(p) ? 'write' : 'read'} ${about(p).toString(16)}`, how = which(seen.length, name); seen.push(name); if (how === 'unheard') return []; if (how === 'refused') return says(p[1], 0, 1);
-    if (how === 'lies') return says(p[1], writes(p) ? 0 : { [CLOCK]: 1 << 30, [FUSES]: 3 << 16 }[about(p)] ^ f.register(about(p)) ^ (about(p) === SET ? 1 << 31 : about(p) === TIME ? 0x1000 : 0)); const out = command.call(f, p); return how === 'unanswered' ? [] : out;
-  };
 }
 /** The resets into the loader, one after the other: which(n) says what becomes of number n. 'nothing': the chip does not notice it. 'program': the program starts again instead. 'mute': it is in its loader, and does not say a word until the next reset, except for
  *  what the chip prints; 'mute and silent': not even that. f.tried: how many there were */

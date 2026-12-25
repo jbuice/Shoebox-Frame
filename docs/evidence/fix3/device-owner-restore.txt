@@ -1,8 +1,0 @@
-   0.0 ok   the test unit, version confirmed
-   0.0 ok   the folder holds a complete copy, and only this user can read it
-   0.0 ok   it is the same frame
-   0.0 0 of 7 photos are there already
-  21.2 ok   all 7 photos are on the frame, in their order, every byte
-  21.2 ok   all settings are the owner's
-  21.2 ok   the time zone and its clock changes are the owner's
-OWNER'S PHOTOS: restore done

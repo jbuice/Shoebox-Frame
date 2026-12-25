@@ -1,6 +1,0 @@
-# 2026-12-23T07:26Z commit 13a7d63, program 1ab7abcf4a6f99e0, page 594c7d44e52130a4: fw/build.sh compare
-1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c  one/build/picpak_family.bin
-1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c  two/build/picpak_family.bin
-1ab7abcf4a6f99e04625bfe7acb6ec9493eba78c4b974217e7902d0f2043c07c  prebuilt/picpak_family.bin
-two independent clean builds are identical to prebuilt/
-exit code 0

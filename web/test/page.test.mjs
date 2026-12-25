@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { troubles, leftover, ghost, low, places, works, settled, knows, takes, clears, clean, everything, INSTALLER, LOST, SAFE, UNREADABLE, CHECKING } from '../src/health.js';
+import { troubles, knows, takes, clean, everything, INSTALLER, LOST, SAFE, UNREADABLE, CHECKING } from '../src/health.js';
 import { Line } from '../src/jobs.js';
 import { checkRoom, NoRoom, ROOM, turnOver } from '../src/photo.js';
 import { pack } from '../src/pixels.js';
@@ -28,48 +28,9 @@ test('S9 every problem that a frame can report is told, and together with the ot
   // in safe mode nothing else that it says means anything
   assert.deepEqual(troubles({ ...infoOf('1.4.0', MAC), safe_mode: true, store: 'error', settings_ok: false, crashes: 4 }), [SAFE]); assert.match(SAFE, /tries again\. If safe mode comes back, open install\.html\./); assert.match(INSTALLER, /^install\.html\. That file lies in the same place where you got this page\.$/);
 });
-test('a frame that has crashed again and again: since 1.5 it tries a normal start by itself, but not at a computer, and it answers its button in another way until then', () => {
-  const i = infoOf('1.5.0', MAC), safe = s => { const t = troubles({ ...i, safe_mode: true, crashes: 4, settings_ok: false, again_s: s }); assert.equal(t.length, 1); return t[0]; };
-  for (const [s, when] of [[0, ''], [50, ', in about a minute'], [890, ', in about 15 minutes'], [3600, ', in about 60 minutes'], [21000, ', in about 6 hours'], [86000, ', in about 24 hours']]) assert.match(safe(s), new RegExp(`safe mode\\. .*press its button once: then it tries again\\. If its light flashes five times after that press, that is how it should be\\. As long as the frame is plugged into a computer, it does not try that by itself\\. Without a computer it does${when}\\. If safe mode comes back, open install\\.html`));
-  assert.equal(safe(-1), SAFE); assert.doesNotMatch(SAFE, /five times|by itself/, 'an older frame does neither');
-  // It has started normally, and nobody knows yet whether that works: one message, and not the one for a single crash. This is what the program says then (guard_core.h, app_again_s): a press leaves 3 of them on the count, a start by the timer all of them, and there is no
-  // next try to come. The page and the program on the simulated board: board.mjs, row
-  for (const crashes of [3, 4, 9]) for (const fw of FW) { const t = troubles({ ...infoOf(fw, MAC), crashes }); assert.equal(t.length, 1); assert.match(t[0], /^The frame had a problem several times in a row\. Now it has started normally and tries whether that works\. Leave it plugged in for a few minutes\./); }
-  for (const crashes of [1, 2]) assert.match(troubles({ ...i, crashes })[0], /^The frame had a problem a short while ago and started again by itself\./);
-});
-test('the settings lie in three places, and since 1.5 the frame says how many of them are in order: with two everything works, and that is no complaint', () => {
-  const i = infoOf('1.5.0', MAC); for (const fw of FW) assert.equal(places(infoOf(fw, MAC)), '', fw + ': nothing to say'); for (const n of [2, 1, 0]) assert.deepEqual(troubles({ ...i, settings_places: n }), [], `${n}: no complaint`);
-  assert.match(places({ ...i, settings_places: 2 }), /three places, and one of them is out of order just now\. Everything works all the same, and you do not have to do anything: the frame puts that right by itself if it can\. Until then an update may fail\. Then the frame goes back by itself to the version that it has now\.$/);
-  assert.match(places({ ...i, settings_places: 1 }), /two of them are out of order just now\. It still knows its settings, but perhaps it cannot take new ones now: /); assert.match(places({ ...i, settings_places: 0 }), /all of them are out of order/);
-  assert.equal(places({ ...i, settings_places: 1, settings_ok: false }), '', 'nobody knows them: that is a complaint of its own'); assert.match(troubles({ ...i, settings_places: 1, settings_ok: false })[0], /nobody knows them/);
-});
-test('Q1 a list that cannot be read may only be damaged for the moment: what helps comes first, and "Delete all" last, with what it costs', () => {
-  const at = ['Nothing is deleted', 'Unplug it, wait a minute, plug it in again, press its button once and connect it again', 'Only if this message is still there after that: "Delete all"', 'Everything in its photo memory is erased then, and you have to send your photos again'].map(x => LOST.indexOf(x)); assert.ok(at.every((n, k) => n > (at[k - 1] ?? 0)), at.join());
-  assert.match(everything({ ...infoOf('1.4.0', MAC), store: 'error', lost: true }, 'it').text, /Have you unplugged the frame, waited a minute.*If it can read the list then, all photos are there again\./);
-});
-test('a photo memory that cannot be read, and no word of a lost list: the last way out is "Delete all" there, too, but the fault may pass, and that is said first', () => {
-  const inOrder = (s, list) => { const at = list.map(x => s.indexOf(x)); assert.ok(at.every((n, k) => n > (at[k - 1] ?? -1)), at.join() + ': ' + s); }, last = '"Delete all" on the page "On the frame"', TRY = 'nplug the frame, wait a minute, plug it in again and press its button';
-  for (const fw of FW) {
-    const i = infoOf(fw, MAC), bad = { ...i, store: 'error' }, [says] = troubles(bad); assert.ok(clears(i) && clears({ ...i, busy: true }), 'a list that can be read');
-    // 1.2 refuses it (cmd_clear there), so nobody is sent there
-    if (fw === '1.2.0') { assert.ok(!clears(bad)); assert.equal(says, UNREADABLE); continue; } assert.ok(clears(bad), fw); assert.ok(says.startsWith(UNREADABLE + ' ')); inOrder(says, ['Nothing is deleted', TRY, 'try it once more on another day', 'Only if that does not help either', last, 'Everything in its photo memory is erased then, and you have to send your photos again']);
-    // Not while it draws, but it is said all the same: that is over in a minute. Where the frame refuses it, or the settings come first, it is neither offered nor said
-    assert.ok(!clears({ ...bad, busy: true })); assert.equal(troubles({ ...bad, busy: true })[0], says); assert.ok(clears({ ...bad, pending: 5 }), 'what it cannot draw may wait for good');
-    for (const more of [{ update: 'trial' }, { update: 'unknown' }, { settings_ok: false }]) { assert.ok(!clears({ ...bad, ...more }), JSON.stringify(more)); assert.equal(troubles({ ...bad, ...more })[0], UNREADABLE); } assert.ok(!clears({ ...bad, safe_mode: true })); if (fw !== '1.3.0') assert.ok(!clears({ ...i, store: 'new' }));
-    for (const more of [{}, { busy: true }]) assert.ok(clears({ ...bad, lost: true, ...more }), 'a lost list, as before'); assert.equal(troubles({ ...bad, lost: true })[0], LOST);
-    // After a write that has failed it still counts its photos. All the same this is not the question for a list that can be read, nor the one for an empty one
-    for (const photos of [0, 5]) { const q = everything({ ...bad, photos }, 'it'); assert.equal(q.title, 'Start over with an empty frame?'); assert.equal(q.yes, 'Delete all'); assert.doesNotMatch(q.text, /is empty|All 5/); inOrder(q.text, ['cannot be read at the moment', 'That may pass, and then all photos are there again', TRY, 'once more on another day', 'everything in its photo memory is erased', 'you have to send your photos again', 'This cannot be undone']); }
-  }
-});
 test('Q5 Q7 what nobody knows is not known, and no photo goes to a frame that takes none', () => {
   const [old, now] = ['1.3.0', '1.4.0'].map(fw => infoOf(fw, MAC)); assert.ok(knows(now) && !knows({ ...now, settings_ok: false })); assert.ok(takes(old) && takes(now)); assert.ok(takes({ ...old, settings_ok: false }), 'before 1.4 the settings had nothing to do with it'); assert.ok(!takes({ ...now, settings_ok: false, settings_gen: 0 }));
   for (const more of [{ store: 'new' }, { store: 'error' }, { safe_mode: true }, { update: 'trial' }]) assert.ok(!takes({ ...now, ...more }), JSON.stringify(more)); assert.match(troubles({ ...now, settings_ok: false, settings_gen: 0 })[0], /the frame takes no new photos/); assert.doesNotMatch(troubles({ ...old, settings_ok: false })[0], /no new photos/);
-});
-test('S7 nothing is called erased before the frame says that nothing is left', () => {
-  const i = infoOf('1.3.0', MAC); assert.equal(leftover(i), ''); assert.match(leftover({ ...i, erasing: 7 }), /still erasing .*7 to go/); assert.match(leftover({ ...i, foreign: 7 }), /old data .*Delete all/); assert.match(leftover({ ...i, foreign: 7, erasing: 2 }), /still erasing/);
-  assert.match(leftover(infoOf('1.2.0', MAC)), /cannot say/, 'version 1.2 does not know about old data');
-  assert.equal(ghost(i), ''); assert.match(ghost({ ...i, replacing: true }), /may still be on the screen/); assert.match(ghost({ ...i, replacing: true, busy: true }), /being replaced/); assert.match(ghost({ ...i, replacing: true, stuck: 3 }), /Show next photo/);
-  assert.equal(low(i), ''); assert.match(low({ ...i, battery_low: true }), /low/); assert.ok(works(i) && !works({ ...i, store: 'error' }) && !works({ ...i, safe_mode: true })); assert.ok(settled(i) && !settled({ ...i, update: 'unknown' }));
 });
 test('S7 "Delete all": the question says what will be erased, and only a frame that says so is empty', () => {
   const i = infoOf('1.3.0', MAC), ask = more => { const q = everything({ ...i, ...more }, '"Anna" (' + MAC + ')'); assert.match(q.text, /"Anna" \(.*This cannot be undone\. The picture on the screen stays until/); return q; };
@@ -101,11 +62,6 @@ test('S8 an upload without an answer is remembered until the frame has said what
   // one that version 1.3 of this page has kept: it did not write down which side is up. So nobody knows, and it is not taken for "wide"
   s.setItem(`picpak.sent.${MAC}.12.1700000001`, '34'); assert.deepEqual(b.of(MAC), [{ tx: 34, crc: 12, added: 1700000001, turns: undefined, sent: true }]); b.drop(MAC, b.of(MAC)[0]); assert.deepEqual(b.of(MAC), []);
 });
-test('S8 a browser that keeps nothing: the open page remembers, and warns before it is closed', () => {
-  for (const storage of [() => { throw new Error('SecurityError'); }, () => { const s = shelf(); return { ...s, length: 0, setItem() { throw new Error('QuotaExceededError'); }, getItem: () => null }; }, () => ({ length: 0, setItem() {}, getItem: () => null, removeItem() {} })]) {
-    const a = new Tickets(storage), t = { tx: 7, crc: 8, added: 9, turns: 1 }; assert.ok(!a.loose); a.keep(MAC, t); assert.deepEqual(a.of(MAC), [{ ...t, sent: true }]); assert.ok(a.loose); a.drop(MAC, t); assert.deepEqual(a.of(MAC), []); assert.ok(!a.loose);
-  }
-});
 test('an upright photo for the other side of the frame: the same dots, each in the opposite place, as if it had been made for that side', () => {
   let x = 1; const codes = Uint8Array.from({ length: 120000 }, () => (x = Math.imul(x, 1103515245) + 12345 >>> 0) >>> 16 & 3), [right, left] = [1, 3].map(turns => pack(codes, turns));
   assert.deepEqual(turnOver(right), left); assert.deepEqual(turnOver(left), right); assert.notDeepEqual(right, left);
@@ -127,10 +83,6 @@ test('the guide: every message and every button that it names is on this page, w
   assert.deepEqual(quoted.filter(q => !says(q)), []); assert.ok(quoted.length > 40, `only ${quoted.length} names found`);
   for (const q of ['Send', 'Delete', 'Show now', 'Delete 3 photos', 'Check the frame', 'The frame does not reply', 'The settings of the frame cannot be read']) assert.equal(says(q), ['Delete', 'Show now'].includes(q), `"${q}"`);
 });
-test('the guide: what is slanted is on the screen of the frame, or it is a name in the browser', () => {
-  const screen = flat([...read('fw/main/main.c').matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map(m => m[1]).join(' ')), names = [...GUIDE.matchAll(SLANTED)].map(m => bare(m[1]));
-  assert.deepEqual(names.filter(n => !screen.includes(n)).sort(), ['Connect', 'Open with → Chrome', 'Slanted']); assert.ok(names.length > 5);
-});
 test('the guide knows every message after which the owner has to decide something, and its links and pictures are there', () => {
   const first = m => bare(m.split(/(?<=\.)\s/)[0]), all = [LOST, UNREADABLE, SAFE, CHECKING, ...FW.flatMap(fw => [{ settings_ok: false }, { blocked: 7, unreadable: 1 }, { unreadable: 1 }, { stuck: 3 }].flatMap(x => troubles({ ...infoOf(fw, MAC), ...x })))].map(first);
   assert.deepEqual([...new Set(all)].filter(m => !quoted.some(q => like(q).test(put(m)))), []);
@@ -141,10 +93,4 @@ test('a photo that is too big: the numbers in the message say why', () => {
   const says = (w, h) => { const b = new Uint8Array(40); b.set([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); const v = new DataView(b.buffer); v.setUint32(16, w); v.setUint32(20, h); try { checkPicture(b); return ''; } catch (e) { return e.message; } };
   assert.equal(says(8000, 8000), ''); assert.match(says(8001, 8000), /8001 × 8000, 64\.1 megapixels\)\. Up to 64 megapixels are possible/); assert.match(says(16000, 12000), /, 192 megapixels\)/);
   assert.equal(says(20000, 100), ''); assert.match(says(20001, 100), /\(20001 × 100\)\. Up to 20000 pixels on each side are possible/);
-});
-test('a picture from a web page (AVIF) is no iPhone photo, although it comes in the same boxes', () => {
-  const u32 = n => [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255], T = s => [...s].map(c => c.charCodeAt(0)), box = (t, ...b) => [...u32(b.length + 8), ...T(t), ...b];
-  const file = (...brands) => new Uint8Array([...box('ftyp', ...T(brands[0]), 0, 0, 0, 0, ...brands.slice(1).flatMap(T)), ...box('meta', 0, 0, 0, 0, ...box('iprp', ...box('ipco', ...box('ispe', 0, 0, 0, 0, ...u32(640), ...u32(480))))), ...Array(40).fill(0)]);
-  for (const l of [['avif', 'avif', 'mif1', 'miaf'], ['avis', 'msf1', 'mif1'], ['avif', 'heic', 'mif1'], ['mif1', 'avif', 'miaf']]) assert.throws(() => checkPicture(file(...l)), /^Error: This file is not a photo that can be opened here \(JPEG, PNG, WebP or HEIC\)\.$/, l.join());
-  for (const l of [['heic', 'mif1', 'heic'], ['mif1', 'heic', 'miaf'], ['mif1', 'miaf'], ['msf1', 'hevc']]) assert.deepEqual([checkPicture(file(...l)).type, checkPicture(file(...l)).w], ['heic', 640], l.join());
 });

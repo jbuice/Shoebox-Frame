@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Clock } from './helpers/clock.mjs';
-import { Book, KINDS, OLD, OWN, again, asks, stays, visit, when } from './helpers/visit.mjs';
+import { Book, KINDS, OWN, again, asks, stays, visit, when } from './helpers/visit.mjs';
 
 test.after(() => Clock.restore());
 
@@ -25,7 +25,7 @@ test('F2 F3 every step, from the first change of a line to the end of finish(): 
       book.ok(!harm.length, 'restarted while it draws or may draw', `${where}: ${harm}`);
       if (open) { if (s === Infinity) book.ok(await again(v), 'the next visit does not start it', where); } else book.ok(s <= (state.dog || 0), 'stays longer than its watchdog allows', `${where}: ${s} s`);
       if (hit.what !== 'cable') continue;      // what the page says then: nothing about waiting, or that it ends by itself, or that only this page can end it
-      book.ok(v.waiting ? !v.leash || s <= v.leash : s <= 5, 'the page says something that is not true', `${where}: stays ${s} s, and the page says ${v.waiting ? `${v.leash} s` : 'nothing'}`); if (v.waiting && !v.leash && !open) count(careful, kind); if (OWN(kind) && v.waiting && !OLD) book.ok(v.leash === 720, 'the page does not say that it ends by itself', where);
+      book.ok(v.waiting ? !v.leash || s <= v.leash : s <= 5, 'the page says something that is not true', `${where}: stays ${s} s, and the page says ${v.waiting ? `${v.leash} s` : 'nothing'}`); if (v.waiting && !v.leash && !open) count(careful, kind); if (OWN(kind) && v.waiting) book.ok(v.leash === 720, 'the page does not say that it ends by itself', where);
     }
   }
   book.close(); assert.ok(Object.values(late).reduce((a, b) => a + b) <= 2 * 3 * (KINDS.length + 1));

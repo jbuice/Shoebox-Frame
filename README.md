@@ -22,8 +22,7 @@ You need a computer with Chrome or Edge, and a USB cable that carries data (some
 3. Open `picpak.html` and send your photos. From now on this is the only page you need.
 
 [docs/INSTALL.md](docs/INSTALL.md) has every step in words, how to undo it, and the known limits. The page for photos is
-explained in [docs/USER_GUIDE.md](docs/USER_GUIDE.md), going back and what to do when a frame does not start in
-[docs/RESTORE.md](docs/RESTORE.md).
+explained in [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## No phone. No app. No network.
 - **No phone needed.** The factory firmware wants the vendor's phone app and Bluetooth. Shoebox needs only a USB
@@ -46,7 +45,7 @@ explained in [docs/USER_GUIDE.md](docs/USER_GUIDE.md), going back and what to do
   frame and the page say which one it is.
 - A photo that was deleted stays deleted, and a power cut alone does not take back what the frame has confirmed. If its
   memory is damaged so badly that it cannot know something any more, it says so, and makes nothing up. (What is known to
-  be left: [docs/DESIGN.md](docs/DESIGN.md), section 10.)
+  be left: [Known limits](#known-limits).)
 - Deep sleep between changes. The program has no code that could switch a radio on.
 - `install.html` saves and checks a full copy of the original software, installs, updates (photos and settings stay),
   goes back to the original software, and helps a frame that does not start any more. The photo page can only update.
@@ -132,8 +131,7 @@ browser or the computer stops, the frame is full, a photo is odd or huge, a part
 - **Tried on one frame only**, with the original software V1.1.21, and in Chrome on Linux. Nobody has tried the pages by
   hand on Windows or on a Mac yet.
 
-More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-limits). In detail, for developers:
-[docs/DESIGN.md](docs/DESIGN.md), section 10.
+More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-limits).
 
 ## Versions
 - `v1.5.1`: the small findings of the sixth independent review.
@@ -142,37 +140,18 @@ More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-l
   - If a frame does not start any more, your copy is gone, and what is on the frame cannot be read either, the page stops.
     Up to now it could be told to write Shoebox all the same, without a file of what was there.
   - Photo page: an empty time beside "Daily" no longer keeps you from saving "Off" or a change every few hours.
-- `v1.5.0`: fix round 5 after the fifth independent review.
-  - The settings are a log in three places. Each change is written in two steps, and only counts when it can be read back
-    in two of them (or, while two are out of order, in the one that is left): what the frame has once said about its
-    settings stays so until somebody changes them, but for the cases in `docs/DESIGN.md`, section 10, in which several
-    things fail together. One place that is out of order does not keep anybody from changing them, and one that cannot be
-    read is left alone as long as the two others are in order.
-  - A frame that waits for the page in its loader has the watchdog of the chip, for 12 minutes after the last word from
-    the page, and nothing switches that off any more. What is left: with the original software, 1.2 and 1.3 there is none
-    until the page has confirmed it, and one that somebody has put there by hand has none before a page finds it. What helps then: plug it in, and open the page.
-  - A crash right after a long sleep does not use up the time that the frame may be awake, and after a row of crashes,
-    or of drawings that failed, the frame tries again by itself, later and later.
-  - The installer page does not delete a copy any more because it cannot read it back at that moment, and it proposes a new
-    name for each one. Before it puts Shoebox on a frame once more without your copy it says what will be lost.
-- `v1.4.0`: fix round 4 after the fourth independent review, and an installer page of its own.
-  - A deleted photo does not come back when the list of photos gets damaged later, settings are kept in three copies of
-    which two must agree, and what cannot be read is not taken for "empty" or "new": the frame says so and changes nothing.
-  - A photo that cannot be read keeps the round open until it has been shown or you have deleted it.
-  - On battery every waking period of our own program ends after about 12 minutes at the latest, by a watchdog in the
-    chip, even if the program hangs. When the cable is pulled out, nothing that was meant for a computer keeps the frame
-    awake. (For a frame that waits in the middle of an update or an installation the same was meant, but the watchdog was
-    off for a moment at the beginning and at the end. Version 1.5.0 closes that.)
-  - `install.html` is new: backup, installation, update, going back and rescue, one step at a time. The photo page can
-    only update.
-- `v1.3.0`: fix round 3. Not to be installed: the fourth review found the mistakes that 1.4.0 answers.
-- `v1.2.0`: fix round 2 (no-repeat rotation, safer storage).
-- `v1.1.0`: fix round 1 after the first independent review.
+- `v1.5.0`: the settings are kept as a log in three places, so that one worn-out place or a power cut does not lose them. A
+  watchdog lets a frame start again when it is left alone in the middle of an update. A saved copy is never deleted or
+  replaced by the page.
+- `v1.4.0`: the installer page `install.html`. A deleted photo does not come back when the memory is damaged later. A photo
+  that cannot be read is not skipped in silence. On battery every waking period has an end.
+- `v1.3.0`: safer storage of settings and photos. Not to be installed any more.
+- `v1.2.0`: every photo once before any repeats, also over restarts.
+- `v1.1.0`: the findings of the first independent review.
 - `v1.0.0`: first complete build.
 
-For developers: [docs/DEVELOPER.md](docs/DEVELOPER.md) (build and tests), [docs/DESIGN.md](docs/DESIGN.md) (the rules that must
-always hold, and why they do), [docs/PROTOCOL.md](docs/PROTOCOL.md) (what goes over the cable),
-[docs/evidence](docs/evidence/README.md) (the logs of the tests).
+[docs/OWNER_GUIDE.md](docs/OWNER_GUIDE.md) says how to build, test and publish all of this, [docs/DESIGN.md](docs/DESIGN.md) how it works, on
+one page.
 
 ## Licence
 MIT for our own code. Files derived from [open-picpak](https://github.com/gottz/open-picpak) are MPL-2.0 and keep

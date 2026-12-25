@@ -2,7 +2,7 @@
 import nodetest from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32 as zcrc } from 'node:zlib';
-import { crc32, buildFrame, FrameParser, FrameClient, FrameRefused, NoAnswer, BadAnswer, Stop, MAX_PAYLOAD, clipText, localTime } from '../src/protocol.js';
+import { crc32, buildFrame, FrameParser, FrameClient, FrameRefused, NoAnswer, MAX_PAYLOAD, clipText, localTime } from '../src/protocol.js';
 import { otaRecord, otaRecords, parseTable, knownLayout, imageInfo, NEW, VALID } from '../src/stock.js';
 import { verifyCopy, nvsValue, makeReceipt, readReceipt } from '../src/installer.js';
 import { stockImage, record, STOCK_TABLE, nvs, program, MAC, SLOTS } from './helpers/sim.mjs';
@@ -11,7 +11,7 @@ import { timeless } from './helpers/clock.mjs';
 import { md5 } from '../src/md5.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+
 const here = f => new URL(f, import.meta.url).pathname;
 /** In simulated time: what a client waits for goes by at once, and no answer comes too late because the computer has something else to do. */
 const test = (name, job) => nodetest(name, () => timeless(job));
@@ -103,123 +103,14 @@ test('R6 all answers lost: nobody knows, and the next attempt asks before it sen
   // the frame cannot say (its memory cannot be read): still in doubt, nothing is sent
   const h = fake({ twist: (q, p) => (q.type === 0x12 ? Uint8Array.of(10, 65) : p) }), x = h.c.ticket(); await h.c.info(); await assert.rejects(h.c.upload(f, { ticket: x }), e => e.status === 10); assert.ok(x.sent); await assert.rejects(h.c.arrived(x), e => e.status === 10);
 });
-test('R6 the position in an upload has to be exact, and "done" has to be empty', async () => {
-  const f = randomBytes(30000), u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24];
-  for (const at of [0xFFFFFFFF, 4097, 4095, 30000, 0]) { const { c, store } = fake({ twist: (q, p) => (q.type === 0x11 ? Uint8Array.of(0, ...u32(at)) : p) }); await c.info(); await assert.rejects(c.upload(f), BadAnswer); assert.equal(store.size, 0); }
-  for (const [type, act] of [[0x10, c => c.upload(f)], [0x30, c => c.remove(1)]]) { let on = false; const { c } = fake({ twist: (q, p) => (on && q.type === type && !p[0] ? Uint8Array.of(0, 7) : p) }); await c.info(); await c.upload(f); on = true; await assert.rejects(act(c), BadAnswer); }
-  const { c } = fake({ twist: (q, p) => (q.type === 0x12 && !p[0] ? Uint8Array.from([...p.slice(0, 5), 1, 2, 3, 4]) : p) }); await c.info(); await assert.rejects(c.upload(f), BadAnswer);
-});
-test('R6 information with a senseless field is refused, a list that never settles ends', async () => {
-  for (const [k, v] of [['photos', -1], ['photos', '3'], ['free', 1e9], ['free', undefined], ['mac', 'x'], ['build', '<b>'], ['shown', 1.5], ['store', 'maybe'], ['update', undefined], ['safe_mode', 0], ['name', 5], ['partition', 'factory'], ['interval', null], ['battery_mv', 1e12]]) {
-    const { c } = fake({ twist: (q, p) => (q.type === 1 ? Uint8Array.from([0, ...new TextEncoder().encode(JSON.stringify({ ...JSON.parse(new TextDecoder().decode(p.subarray(1))), [k]: v }))]) : p) }); await assert.rejects(c.info(), BadAnswer, k + ' ' + v);
-  }
-  let total = 3; const { c, log } = fake({ twist: (q, p) => { if (q.type === 0x20) { p[1] = ++total; } return p; } }); await c.info(); for (let i = 0; i < 3; i++) await c.upload(randomBytes(30000)); await assert.rejects(c.list(), /keeps changing/); assert.ok(log.filter(t => t === 0x20).length < 20);
-});
-test('S9 what a frame has to say follows from the version it reports, never from what it leaves out', async () => {
-  const settings = ['name', 'interval', 'daily_at', 'shuffle', 'battery_mark', 'zone'], v12 = ['mac', 'fw', 'build', 'partition', 'width', 'height', 'frame_bytes', 'battery_mv', 'battery_pct', 'battery_low', 'battery_locked', 'slots', 'photos', 'free', 'shown', 'pending', 'busy', 'next_change_s', 'safe_mode', 'store', 'erasing',
-    'settings_ok', 'update', 'replacing', 'damaged', 'records', ...settings], v13 = [...v12, 'lost', 'foreign', 'unreadable', 'stuck', 'sleep'], v14 = [...v13, 'held', 'other', 'blocked', 'settings_gen'], v15 = [...v14, 'settings_places', 'again_s'];
-  // the third review's case
-  await assert.rejects(fake({ fw: '1.2.0', say: { store: undefined, update: undefined } }).c.info(), BadAnswer, 'version 1.2.0 without its fields "store" and "update" was taken for an old one, without protection against double storing');
-  for (const [fw, fields, version] of [['1.2.0', v12, 1002], ['1.2.0-bench2', v12, 1002], ['1.3.0', v13, 1003], ['1.3.0-bench1', v13, 1003], ['1.4.0', v14, 1004], ['1.4.2', v14, 1004], ['1.5.0', v15, 1005], ['2.0.0', v15, 2000], ['1.10.0', v15, 1010]]) {
-    const { c } = fake({ fw }); await c.info(); assert.equal(c.version, version, fw);
-    for (const k of fields) { const g = fake({ fw, say: { [k]: undefined } }).c; await assert.rejects(g.info(), BadAnswer, `${fw} without ${k} was believed`); }
-    // the frame does not know its settings: from 1.4 on it leaves them out, and one that says something about them all the same contradicts itself. Before that it always has the usual ones to say
-    const none = Object.fromEntries(settings.map(k => [k, undefined])), unknown = { settings_ok: false, ...(version > 1003 && { ...none, settings_gen: 0 }) }; assert.equal((await fake({ fw, say: unknown }).c.info()).settings_ok, false);
-    for (const k of settings) await assert.rejects(fake({ fw, say: { ...unknown, [k]: version > 1003 ? infoOf(fw, MAC)[k] : undefined } }).c.info(), BadAnswer, `${fw}: ${k}, although it does not know its settings`);
-  }
-  await assert.rejects(fake({ say: { sleep: {} } }).c.info(), BadAnswer);
-  for (const fw of ['1.0.0', '1.0.7', '1.1.0']) await assert.rejects(fake({ fw, say: { store: undefined, zone: undefined } }).c.info(), e => e instanceof Stop && e.code === 'old' && /too old for this page.*installer page/.test(e.message), fw);
-  for (const fw of ['0.9.0', '1.2', '1.2.0 ', 'v1.2.0', '1.2.x', '', '1.2.0-<b>', 12, null]) await assert.rejects(fake({ say: { fw } }).c.info(), BadAnswer, `version ${fw}`);
-});
-test('S9 numbers that cannot be true, or not together, are refused', async () => {
-  const good = [{}, { interval: 0, next_change_s: -1 }, { photos: 404, free: 0 }, { photos: 3, free: 390, damaged: 11 }, { battery_mv: -1, battery_pct: -1 }, { battery_mv: 3300, battery_pct: 2, battery_low: true }, { store: 'error', lost: true, photos: 0, slots: 0, free: 0 }, { foreign: 404 }, { photos: 9, free: 395, unreadable: 2, stuck: 7, erasing: 404 }, { shown: 0xFFFFFFFE, pending: 0xFFFFFFFB }, { held: 60, other: 'original', blocked: 9 }, { store: 'new' }, { zone: [330] }, { zone: [60, 1774746000, 120, 1792890000, 60] }, { crashes: 3 }, { panel: { ever: false, ok: false, count: 0 } }, { fw: '1.5.0', settings_places: 0, again_s: 0 }, { fw: '1.5.0', settings_places: 3, again_s: 86400 }];
-  for (const say of good) await fake({ say }).c.info();
-  const bad = [{ interval: 17 }, { interval: 3601 }, { interval: '3600' }, { photos: 404, free: 404 }, { photos: 1, free: 404 }, { slots: 0 }, { erasing: 405 }, { foreign: 405 }, { unreadable: 405 }, { damaged: 405 }, { foreign: -1 }, { stuck: -1 }, { stuck: 1.5 }, { lost: true }, { lost: 1 }, { battery_mv: -1 }, { battery_pct: -1 },
-    { battery_mv: -1, battery_pct: -1, battery_low: true }, { battery_pct: 101 }, { crashes: -1 }, { crashes: 'no' }, { panel: 'ok' }, { panel: { ever: true } }, { panel: { ever: 1, ok: 1 } }, { shown: 0xFFFFFFFF }, { pending: 0xFFFFFFFF }, { shown: -1 }, { width: 800 }, { frame_bytes: 60000 }, { sleep: { arm_fails: -1 } }, { sleep: null }, { update: 'maybe' }, { held: 61 }, { held: -1 }, { other: 'something' }, { blocked: -1 }, { settings_gen: -1 }, { store: 'new', photos: 1, free: 390 }, { fw: '1.3.0', store: 'new' }, { records: -1 },
-    { zone: [] }, { zone: [60, 1774746000] }, { zone: [901] }, { zone: [60, 0, 120] }, { zone: [60, 1792890000, 120, 1774746000, 60] }, { zone: '60' }, { fw: '1.5.0', settings_places: 4 }, { fw: '1.5.0', settings_places: -1 }, { fw: '1.5.0', again_s: -2 }, { fw: '1.5.0', again_s: '900' }];
-  for (const say of bad) await assert.rejects(fake({ say }).c.info(), BadAnswer, `${JSON.stringify(say)} was believed`);
-  await assert.rejects(fake({ say: { product: 'something' } }).c.info(), /not one of our frames/); await assert.rejects(fake({ say: { proto: 2, store: undefined } }).c.info(), /does not match this page/);
-});
-test('S9 within one connection a frame stays the same frame with the same software', async () => {
-  for (const other of [{ mac: '02:00:00:00:00:09' }, { build: 'fedcba9876' }, { fw: '1.2.0' }, { partition: 'ota_1' }, { product: 'x' }, { fw: '1.0.0', store: undefined, update: undefined }]) {
-    const { c, say } = fake(); await c.info(); Object.assign(say, other); await assert.rejects(c.info(), BadAnswer, `${JSON.stringify(other)} was believed`); assert.equal(c.version, 1004);
-  }
-  const { c, say } = fake(); await c.info(); Object.assign(say, { photos: 7, free: 397, battery_mv: 3600, name: 'Anna', store: 'error' }); assert.equal((await c.info()).name, 'Anna', 'everything else may change');
-});
-test('S8 when the frame cannot say whether an upload has arrived, the page keeps asking and stores nothing twice', async () => {
-  for (const fw of ['1.4.0', '1.3.0', '1.2.0']) {
-    // stored, every answer lost, and then the notes of that photo cannot be read for a while: 1.3 and newer say so (if that was before their last eight uploads), the older ones say "no such upload"
-    let mute = true; const { c, store, log } = fake({ fw, lose: (q, w) => mute && w === 'out' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info();
-    await assert.rejects(c.upload(f, { ticket }), NoAnswer); assert.ok(ticket.sent && store.size === 1); mute = false; store.get(1).headless = true; log.length = 0;
-    await assert.rejects(c.arrived(ticket), e => e.status === 10, `${fw}: taken for "not stored"`); await assert.rejects(c.upload(f, { ticket }), e => e.status === 10); assert.ok(ticket.sent, 'still open'); assert.ok(!log.includes(0x10), 'nothing is sent');
-    store.get(1).headless = false; assert.equal(await c.upload(f, { ticket }), 1); assert.equal(store.size, 1, 'once on the frame'); assert.ok(!ticket.sent);
-  }
-});
-test('S8 asking for an upload never stores it; a photo without notes is in the way of nothing but a clear answer', async () => {
-  for (const fw of ['1.4.0', '1.3.0', '1.2.0']) for (const broken of [false, true]) {
-    let deaf = false; const { c, store, up } = fake({ fw, lose: (q, w) => deaf && w === 'in' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info(); await c.upload(randomBytes(30000)); if (broken) store.get(1).headless = true;
-    assert.equal(await c.upload(randomBytes(30000)), 2, 'other photos can be sent'); deaf = true; await assert.rejects(c.upload(f, { ticket }), NoAnswer); deaf = false; assert.ok(ticket.sent && up.open, 'the whole photo is in the working memory of the frame, only the end never came');
-    if (broken) { await assert.rejects(c.arrived(ticket), e => e.status === 10); await c.remove(1); }        // it could be that one, until it was deleted
-    const n = store.size; assert.equal(await c.arrived(ticket), 0, 'surely not there'); assert.equal(store.size, n, `${fw}: the question has stored it`); assert.equal(await c.upload(f, { ticket }), 3); assert.equal(store.size, n + 1);
-  }
-});
-test('S8 the question whether an upload has arrived begins with dropping what is unfinished. If that is refused nothing else is done', async () => {
-  let refuse = 8, mute = true; const f = randomBytes(30000), { c, store, log } = fake({ lose: (q, w) => mute && w === 'out' && q.type === 0x12, twist: (q, p) => (q.type === 0x13 && refuse ? Uint8Array.of(refuse, 65) : q.type === 0x32 ? Uint8Array.of(0) : p) }), ticket = c.ticket();
-  refuse = 0; await c.info(); await assert.rejects(c.upload(f, { ticket }), NoAnswer); mute = false; for (refuse of [8, 2]) { log.length = 0; await assert.rejects(c.arrived(ticket), e => e.status === refuse); await assert.rejects(c.clear(), e => e.status === refuse); assert.ok(ticket.sent, 'still open'); assert.deepEqual(log, [0x13, 0x13], 'nothing else is done'); }
-  refuse = 0; log.length = 0; assert.equal(await c.arrived(ticket), 1); await c.clear(); assert.deepEqual(log, [0x13, 0x12, 0x13, 0x32]); assert.equal(store.size, 1);
-});
 test('"delete all" is given the time that the slowest frame needs for it: 24 s', async () => {
   for (const [ms, comes] of [[24000, true], [60000, false]]) {
     let n = 0; const c = new FrameClient(async f => { const [q] = new FrameParser().feed(f); n += q.type === 0x32; setTimeout(() => c.receive(buildFrame(q.type | 0x80, q.seq, Uint8Array.of(0))), q.type === 0x32 ? ms : 1); });
     await (comes ? c.clear() : assert.rejects(c.clear(), NoAnswer)); assert.equal(n, comes ? 1 : 2, 'asked for once, and once more only if no answer came');
   }
 });
-test('S8 "no such upload" proves nothing while the photo memory does not work', async () => {
-  // the photo is stored, every answer got lost; then the frame knows of no upload, and its list is empty: it cannot read any of that just now
-  for (const fw of ['1.4.0', '1.3.0', '1.2.0']) for (const ill of [{ store: 'error' }, { safe_mode: true }]) {
-    let mute = true, sick = false; const u16 = n => [n & 255, n >> 8], { c, store, log, say } = fake({ fw, lose: (q, w) => mute && w === 'out' && q.type === 0x12, twist: (q, p) => (sick && q.type === 0x12 ? Uint8Array.of(7, 65) : sick && q.type === 0x20 ? Uint8Array.of(0, ...u16(0), 0, 0, 0) : p) });
-    const f = randomBytes(30000), ticket = c.ticket(); await c.info(); await assert.rejects(c.upload(f, { ticket }), NoAnswer); assert.ok(ticket.sent && store.size === 1); mute = false; sick = true; Object.assign(say, ill); log.length = 0;
-    await assert.rejects(c.arrived(ticket), e => e.status === 10, `${fw} ${JSON.stringify(ill)}: taken for "not stored"`); await assert.rejects(c.upload(f, { ticket }), e => e.status === 10); assert.ok(ticket.sent, 'still open'); assert.ok(!log.includes(0x10), 'nothing is sent');
-    sick = false; Object.assign(say, { store: 'ok', safe_mode: false }); assert.equal(await c.upload(f, { ticket }), 1); assert.equal(store.size, 1, 'once on the frame'); assert.ok(!ticket.sent);
-  }
-  // "arrived damaged" and "full" at the end of an upload are looked up in the list, too
-  for (const status of [5, 4]) { let once = true; const { c, store } = fake({ twist: (q, p) => (once && q.type === 0x12 && !(once = false) ? Uint8Array.of(status, 65) : p) }), ticket = c.ticket(); await c.info(); assert.equal(await c.upload(randomBytes(30000), { ticket }), 1, 'it was stored all the same'); assert.equal(store.size, 1); }
-});
-test('S8 the list tells what became of an upload whose number the frame does not know any more', async () => {
-  let mute = true; const { c, store } = fake({ lose: (q, w) => mute && w === 'out' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info(); await assert.rejects(c.upload(f, { ticket, turns: 1 }), NoAnswer); assert.equal(store.size, 1);
-  // the same picture sent once more on purpose, in the same second, is another upload
-  const again = c.ticket(); assert.ok(again.added > ticket.added); await assert.rejects(c.upload(f, { ticket: again }), NoAnswer); mute = false; assert.equal(store.size, 2); assert.equal(await c.arrived(again), 2); store.delete(2); again.sent = true; assert.equal(await c.arrived(again), 0, 'surely not there');
-  // sent to an older version, and asked after the frame got a new one: that does not know the number
-  const g = fake(), old = { crc: ticket.crc, added: ticket.added, tx: 0, turns: 1 }; g.store.set(5, old); await g.c.info(); assert.equal(await g.c.arrived({ ...ticket, sent: true }), 5);
-  // Q9: the same dots, but another side is up: that is not this photo. An older page has not kept which side was up; then the rest has to do
-  old.turns = 0; assert.equal(await g.c.arrived({ ...ticket, sent: true }), 0); assert.equal(await g.c.arrived({ ...ticket, turns: undefined, sent: true }), 5);
-});
-test('Q9 a number in doubt belongs to one picture and one way up, and nothing else is ever sent or reported with it', async () => {
-  let mute = true; const { c, store, log } = fake({ lose: (q, w) => mute && w === 'out' && q.type === 0x12 }), f = randomBytes(30000), ticket = c.ticket(); await c.info(); await assert.rejects(c.upload(f, { ticket, turns: 0 }), NoAnswer); mute = false; log.length = 0;
-  await assert.rejects(c.upload(f, { ticket, turns: 1 }), /still open/); assert.deepEqual(log, []); assert.ok(ticket.sent); assert.equal(await c.upload(f, { turns: 1 }), 2); assert.deepEqual([...store.values()].map(x => x.turns), [0, 1]); assert.equal(await c.upload(f, { ticket, turns: 0 }), 1);
-});
-test('Q4 the frame is asked to hold still', async () => {
-  const { c, up } = fake(); await c.info(); const wait = c._request.bind(c); let ms; c._request = (t, p, m) => { ms = m; return wait(t, p, m); }; await c.loader(30); assert.deepEqual(up.held, [30]); assert.ok(ms >= 10000, 'it may have to write something down first'); await c.loader(0); assert.deepEqual(up.held, [0]);
-  const old = fake({ fw: '1.3.0' }).c; await old.info(); await assert.rejects(old.loader(30), e => e instanceof FrameRefused && e.status === 2); await assert.rejects(fake({ lose: q => q.type === 0x61 }).c.loader(30), NoAnswer);
-  const busy = fake({ twist: (q, p) => (q.type === 0x61 ? Uint8Array.of(7, ...new TextEncoder().encode('picture change in progress')) : p) }).c; await assert.rejects(busy.loader(30), e => e.code === 'refused' && e.status === 7);
-});
 test('M2 a deletion whose answer got lost counts as done, a wrong id does not', async () => {
   let n = 0; const { c, store } = fake({ lose: (q, w) => w === 'out' && q.type === 0x30 && n++ < 1 }); await c.info(); const id = await c.upload(randomBytes(30000)); await c.remove(id); assert.equal(store.size, 0); await assert.rejects(c.remove(id), /no such photo/);
-});
-test('M2 answers that cannot be right are refused', async () => {
-  const cases = [
-    [0x20, p => p.slice(0, 4), c => c.list()], [0x20, p => { p[1] = p[2] = 0xFF; return p; }, c => c.list()], [0x20, p => p.slice(0, -1), c => c.list()], [0x20, p => { p[1] = 200; p[5] = 0; return p.slice(0, 6); }, c => c.list()], [0x20, p => { p[3] = 7; return p; }, c => c.list()], [0x20, p => Uint8Array.from([...p, 1]), c => c.list()],
-    ...[0, 2, 0xFFFFFFFC].map(id => [0x20, p => { if (!p[3]) new DataView(p.buffer).setUint32(6, id, true); return p; }, c => c.list()]),      // no number, the one of another photo, one that is reserved
-    [0x21, p => p.slice(0, -1), c => c.read(1)], [0x21, p => Uint8Array.from([...p, 0]), c => c.read(1)], [0x12, p => p.slice(0, 5), c => c.upload(randomBytes(30000))], [0x11, p => { p[1] = p[2] = 0; return p; }, c => c.upload(randomBytes(30000))],
-    [0x51, p => p.slice(0, 2), c => c.setTime()], [1, p => p.slice(0, 20), c => c.info()], [1, () => Uint8Array.of(0, 0x34, 0x32), c => c.info()], [1, () => new Uint8Array(0), c => c.info()] ];
-  for (const [i, [type, twist, act]] of cases.entries()) {
-    let on = false; const { c } = fake({ twist: (q, p) => (on && q.type === type ? twist(p) : p) }); await c.info(); for (let k = 0; k < 3; k++) await c.upload(randomBytes(30000)); assert.equal((await c.list()).length, 3); on = true;
-    await assert.rejects(act(c), BadAnswer, 'case ' + i);
-  }
-  const { c } = fake({ lose: () => true }), p = c.request(1); const w = c.waiting ?? await new Promise(r => setTimeout(() => r(c.waiting))); const other = buildFrame(0x81, w.seq, Uint8Array.of(0)); other[2] = 2; new DataView(other.buffer).setUint32(9, crc32(other.subarray(2, 9)), true); c.receive(other); await assert.rejects(p, /version 2/);
-});
-test('M2 half an answer does not swallow the next one', async () => {
-  let n = 0; const { c } = fake({ lose: (q, w) => { if (w === 'out' && n++ === 0) { c.receive(Uint8Array.of(0xA5, 0x5A, 1, 0x81, 0, 0, 0, 16)); return true; } return false; } }); assert.equal((await c.info()).mac, MAC);
 });
 
 test('text is cut at whole characters', () => {

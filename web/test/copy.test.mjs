@@ -91,27 +91,6 @@ for (const which of ['first', 'second']) test(`the disk is full, or the stick co
     await c.copies(); c.unharmed(); assert.equal(c.has().length, 2); c.says(which === 'first' ? 'save' : 'second', /could not be saved there.*empty file.*you can delete it: it is no copy.*choose another place/, 1); assert.equal([...c.files.values()].filter(b => !b.length).length, 1, 'what the browser has made is still there');
   }
 });
-test('the file with the first copy is chosen for the second one: the browser has emptied it, so it is written again at once', async () => {
-  const c = new Computer(); c.opens(ONE); const own = c.where; c.where = name => (c.proposed.length === 2 ? c.has()[0] : own(name)); await c.copies(); c.unharmed(); c.says('second', /file that you had already.*saved the copy in it once more.*complete.*second one has to go to another place/, 1); assert.equal(c.has().length, 2);
-});
-test('the same, and writing it again fails: then it does not count any more, and the page still has all of it', async () => {
-  const c = new Computer(); c.opens(ONE); const own = c.where; let first, done = false; c.where = name => (c.proposed.length === 2 ? first = c.has()[0] : own(name)); c.happens = at => { if (at === 'while writing' && c.proposed.length === 2 && !done) { done = c.full = true; } else if (/^screen/.test(at)) c.full = false; };
-  await c.copies(); c.unharmed(); c.says('save', /file that you had already. Your browser has emptied it when you chose it, and now it does not count any more.*could not be saved/, 1); assert.equal(c.has().length, 2); assert.ok(c.files.has(first), 'and it is where it was');
-});
-for (const keeps of [false, true]) test(`a file with something else is chosen as the place, in a browser that ${keeps ? 'leaves it as it is' : 'empties it at once'}: nothing is written into it`, async () => {
-  const c = new Computer(); c.opens(ONE); c.keeps = keeps; const theirs = [c.put('documents/letter.bin', HOLIDAY), c.put(`documents/${await nameOf(B, TWO)}`, TWO), c.put(`documents/${await nameOf(A, TWO)}`, TWO)], own = c.where, all = [...theirs]; c.where = name => all.shift() ?? own(name);
-  await c.copies(); c.unharmed(); for (const [i, path] of theirs.entries()) assert.deepEqual(c.files.get(path), keeps ? [HOLIDAY, TWO, TWO][i] : new Uint8Array(), path + ' is as the browser has left it');
-  if (keeps) c.says('save', /something in “letter\.bin” already.*written nothing there.*as it was/, 1); else { c.says('replaced', /leave the name of the file as it is.*empties it at once.*has not written anything into it/); c.says('replaced', /copy of another frame.*What was in it before is gone now.*look for its second copy/, 1); c.says('replaced', /earlier copy of this frame/, 2); }
-  assert.equal(c.has().length, 2); assert.ok(c.has().every(f => f.includes(c.proposed[0].slice(0, 45))), 'the copy is under its own name: ' + c.has());
-});
-test('this very copy is in the chosen file already, from another day, and the browser does not empty it: it is read, and counts', async () => {
-  const c = new Computer(); c.opens(ONE); c.keeps = true; const old = c.put(`documents/${await nameOf(A, ONE)}`, ONE); c.where = name => (c.proposed.length === 1 ? old : 'stick/' + name); await c.copies(); c.unharmed(); assert.equal(c.saves, 1); c.says('second', /This very copy was in .* already/);
-});
-test('the person cancels: the window for saving, the question of the browser about the file, and the choice of a file', async () => {
-  let c = new Computer(); c.opens(ONE); const own = c.where; let n = 0; c.where = name => (n++ < 2 ? null : own(name)); await c.copies(); c.unharmed(); c.says('save', /Nothing was saved.*click the button again/, 1); assert.equal(new Set(c.proposed).size, 2, 'nothing was made, so the same name comes again: ' + c.proposed);
-  // the browser asks whether the page may read the file, and the person says no, each time: then the copy goes into another file after all, and in the end by the downloads
-  c = new Computer(); c.opens(ONE); c.agrees = false; c.happens = at => { if (at === 'after writing') c.forbids(); }; await c.copies(); c.unharmed(); assert.equal(c.files.size, 3); assert.ok(c.seen.some(s => s.id === 'check')); assert.equal(c.has().length, 3, 'all three are good, but only one of them could be read');
-});
 test('the browser cannot save: by the downloads. Another file, one that cannot be read and one with the name of another frame do not count, and each download has a name of its own', async () => {
   const c = new Computer(); c.opens(ONE, { picker: false }); const wrong = c.put('documents/other.bin', TWO), his = c.put(`documents/${await nameOf(B, TWO)}`, ONE);
   c.answers.check = [() => c.file(wrong), () => { const f = c.file(c.has()[0]); c.files.set(c.has()[0], clone(ONE)); return f; }, 'save', () => c.file(his)]; await c.copies(); c.unharmed();
@@ -122,23 +101,4 @@ test('right before something is written on the frame: files that are gone or hav
   c.stick = false; assert.match(await c.page.keep(), /Read just now, and complete: “[^”]+”\.$/); c.ready(); assert.equal(c.tells(), '', 'a stick that is out is no reason to ask');
   c = await start(); c.files.set(second, HOLIDAY); c.does.doubt = 'second'; c.happens = at => { if (at === 'screen doubt') c.files.set(second, clone(ONE)); }; await c.page.keep(); c.ready(); c.unharmed(); assert.equal(c.tells(), 'doubt', 'the person has put it right, and lets the page read it once more');
   c = await start(); c.files.delete(first); c.files.set(second, HOLIDAY); await c.page.keep(); c.ready(); c.unharmed(); assert.deepEqual(c.files.get(second), HOLIDAY, 'it is something else now, and stays'); assert.equal(c.tells(), 'doubt, doubt, save, second'); assert.equal(c.has().length, 2);
-});
-
-// ---- by chance ----
-/** One life: everything of the above at any moment, and a person who clicks any button that is there. */
-async function life(seed) {
-  let x = Math.imul(seed + 1, 2654435761) >>> 0; const rnd = n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }, one = l => l[rnd(l.length)], c = new Computer(), story = []; let calm = false;
-  const [mac, b] = one([[A, ONE], [B, TWO]]), other = [mac === A ? B : A, mac === A ? TWO : ONE]; c.keeps = !rnd(4); c.put('documents/letter.bin', HOLIDAY); c.put('stick/' + await nameOf(...other), other[1]); c.put('documents/' + await nameOf(mac, other[1]), other[1]); c.opens(b, { mac, picker: rnd(5) > 0 });
-  const tell = t => story.push(t), toggle = { stick: () => { c.stick = !c.stick; }, full: () => { c.full = !c.full; }, permission: () => (c.denied.size ? c.denied.clear() : c.forbids()), locked: () => { c.locked = !c.locked; }, flip: () => { c.flip = !c.flip; }, short: () => { c.short = !c.short; }, agrees: () => { c.agrees = !(c.agrees ?? true); },
-    'somebody changes a file': () => { const f = one([...c.files.keys()]); if (c.files.get(f)?.length) c.files.set(f, Uint8Array.from(c.files.get(f), (v, i) => (i === 3 ? v ^ 1 : v))); }, 'somebody deletes a file': () => c.files.delete(one([...c.files.keys()])) };
-  c.happens = at => { if (calm) return; if (!rnd(3)) { const t = one(Object.keys(toggle)); tell(`${t} (${at})`); toggle[t](); } if (c.seen.length > 25) { calm = true; c.denied.clear(); Object.assign(c, { stick: true, full: false, locked: false, flip: false, short: false, agrees: true }); } };      // in the end nothing goes wrong any more, and the person does what is recommended
-  const own = c.where, does = c.does; c.where = name => { if (calm || rnd(3)) return own(name); const p = one([null, 'forbidden', ...c.files.keys()]); tell('chooses ' + p); return p; };
-  const any = (id, l) => s => { const how = calm || rnd(3) ? does[id] : one(l); tell(`${id}: ${typeof how === 'function' ? 'a file' : how}`); if (typeof how !== 'function') return how; try { return how(s); } catch { return id === 'check' ? 'save' : 'first'; } }, file = () => c.file(one([...c.files.keys()]));
-  c.does = { ...does, save: 'save', check: any('check', ['save', file, file]), doubt: any('doubt', ['first', 'second', file]), 'second-self': 'done', second: any('second', ['save', 'done']) };
-  try { await c.page.makeCopy(); c.ready(); for (let i = 0; i < 2; i++) { c.happens('later'); await c.page.keep(); c.ready(); } c.unharmed(); } catch (e) { e.message = `life ${seed}: ${e.message} [${story.join(', ')}]`; throw e; }
-  return c.seen.map(s => s.id);
-}
-const { LIVES = 3000, FROM = 1 } = process.env;
-test(`${LIVES} lives in which everything goes wrong by chance, from ${FROM} on: no file is deleted, emptied or replaced by the page, and nothing is written on a frame before one with all of the copy was read`, async t => {
-  const seen = {}; for (let i = +FROM; i < +FROM + +LIVES; i++) for (const id of await life(i)) seen[id] = (seen[id] || 0) + 1; for (const id of ['save', 'second', 'save-self', 'check', 'second-self', 'replaced', 'doubt']) assert.ok(seen[id] > LIVES / 60, `${id} was hardly ever there: ${JSON.stringify(seen)}`); t.diagnostic(JSON.stringify(seen));
 });

@@ -1,8 +1,0 @@
-   0.0 ok   the test unit, version confirmed
-   0.0 the folder is there already. If the frame has changed since then, its photos need another folder
-   0.0 ok   the folder holds a complete copy, and only this user can read it
-   0.4 ok   all 7 photos are on the frame, in their order, every byte
-   0.4 ok   all settings are the owner's
-   0.4 ok   the time zone and its clock changes are the owner's
-OWNER'S PHOTOS: save done
-exit 0
