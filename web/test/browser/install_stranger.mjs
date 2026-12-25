@@ -53,6 +53,11 @@ T['the frame perhaps waits for good, and with the next try its loader answers, b
   const f = fresh(), w = await open([f]), { takes } = f.dog, WAITS = /Perhaps the frame is still waiting for this page/; f.dog.takes = () => 0; has(await w.follow('trouble'), WAITS, 'its button was held, and no watchdog runs'); f.dog.takes = takes; f.stuckPin = true;
   const s = await w.follow('trouble', { fresh: true }); has(s, /screen of the frame could not be made ready/, 'something else is wrong now'); not(s, WAITS, 'and it does not wait'); check(await w.started(), 'it has started'); f.stuckPin = false; await w.follow('original');
 };
+T['the frame perhaps waits for good, and somebody plugs in another one: that one is let go, and the page goes on saying that the first one waits'] = async open => {
+  const f = fresh(), g = fresh(B), w = await open([f, g]), WAITS = /Perhaps the frame is still waiting for this page/; w.granted.push(0, 1); await w.reopens(); await w.follow('original'); f.pull(); f.dog.reset(); f.dog.takes = () => 0;
+  has(await w.follow('trouble', { fresh: true }), WAITS, 'no watchdog can be set'); f.pull(); w.hand = 1; const s = await w.follow('trouble', { fresh: true, until: s => /another frame/.test(s.title) });
+  check(f.loader && !f.dog.seconds, 'the first one still waits'); has(s, WAITS, 'and that is still said'); await w.click('Begin again from the start'); has(await w.follow('welcome'), WAITS, 'also on the first screen');
+};
 /** Its program works, but the computer never hears it: only the loader in the chip. */
 const unheard = f => { const { handle } = f; f.handle = function (b) { return this.loader ? handle.call(this, b) : []; }; return f; }, REPAIR = { welcome: 'Repair it', 'need-copy': 'I cannot find that file', without: 'I agree' };
 for (const [what, misses] of [['sees now that it does something', false], ['still sees nothing', true]]) T[`Shoebox was written anew without the copy, nobody hears it, and the person ${what}: it is not written once more by itself`] = async open => {
