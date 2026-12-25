@@ -122,3 +122,6 @@ J.T.: "This firmware needs to be easily installable for anyone. I am making the 
 
 ## OWNER NOTE 2026-12-24T23:01Z: STOP STRESS TESTS ON THE FRAME NOW
 J.T.: "Lets not torture test the frame currently plugged in, please. Its still a gift and I dont want to reduce its life." Stop any running fault-injection, corruption, endurance, power/reset-loop or long refresh tests on the device at the next safe point (never mid-write), finish only the short functional check in AMENDMENT 2 of FIX4_BRIEF.md, restore his photos, and report the device flash-erase count. Tell your subagents.
+
+## OWNER NOTE 2026-12-25T14:17Z: BE REASONABLE, WRAP UP ROUND 5
+J.T.: "We dont need any research project. Lets be more reasonable. Failures like that are probably not going to happen." Read AMENDMENT 3 at the end of FIX4_BRIEF.md now: realistic single failures only; stop formal models, mutation runs and long campaigns; finish the realistic fixes for F1, F2 and F6 (and the highs that have a realistic trigger) with ordinary tests, write the report and hand off. Stacked faults go to Known limits. Tell your subagents.
