@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAC } from './helpers/sim.mjs';
 import { Clock, Wire } from './helpers/clock.mjs';
-import { Flasher, KINDS, OWN, SerialLink, approach, enter, frame, resets, when } from './helpers/visit.mjs';
+import { Flasher, KINDS, OLD, OWN, SerialLink, approach, enter, frame, resets, when } from './helpers/visit.mjs';
 
 const TALK = KINDS.slice(1), OTHER = '02:00:00:00:00:02'; test.after(() => Clock.restore());
 /** A frame at a port. way(how): enter() at it, with what() a page would say. asked: how often it was asked to hold still. all: every flasher that was made. link(): a connection that is open already. */
@@ -59,7 +59,7 @@ test('a port that somebody else has: it is tried again for a moment, and then th
 test('the cable comes out, and who writes hears of it before who reads does: it is said that the frame is gone, in our words and not in those of the browser', async () => {
   for (const kind of KINDS) {
     const goes = async (x, n) => { const { port, clock } = x, { _hit } = port; let e; port._hit = function (when, k) { if (when === 'before' && k === n && port.frame) { x.step = port.log[n]; port.frame = null; clock.at(50, () => port.unplug()); } return _hit.call(this, when, k); }; await x.run(async () => { try { await x.way({ still: kind === 'original' || undefined }); } catch (y) { e = y; } }); return e; };
-    const clean = at(kind); clean.f.word = clean.clock.t; assert.ok(!await goes(clean, Infinity)); for (let n = 0; n < clean.port.log.length; n++) { const x = at(kind); x.f.word = x.clock.t; const e = await goes(x, n); assert.ok(['gone', 'silent', 'in-use'].includes(e?.code) && /plug/i.test(e.message), `${kind}, step ${n} (${x.step}): ${e?.name} ${e?.code} ${e?.message}`); assert.deepEqual(x.f.harm, []); }
+    const clean = at(kind); clean.f.word = clean.clock.t; assert.ok(!await goes(clean, Infinity)); for (let n = 0; n < clean.port.log.length; n++) { const x = at(kind); x.f.word = x.clock.t; const e = await goes(x, n); if (OLD && !e) continue; /* 1.4.0 went on without a watchdog, or a panel that is held */ assert.ok(['gone', 'silent', 'in-use'].includes(e?.code) && /plug/i.test(e.message), `${kind}, step ${n} (${x.step}): ${e?.name} ${e?.code} ${e?.message}`); assert.deepEqual(x.f.harm, []); }
   }
 });
 test('something cannot be written, and the port stays open all the same: that is a bad connection, and no mistake of the page', async () => {
@@ -74,7 +74,7 @@ test('the computer sleeps for a minute while the frame in its loader is looked a
   for (const kind of KINDS) {
     const goes = async x => { x.f.word = x.clock.t; x.port.late = () => 0; let y, e; await x.run(async () => { try { y = await x.way({ still: kind === 'original' || undefined }); } catch (z) { e = z; } }); return { y, e }; }, clean = at(kind); await goes(clean); const { log } = clean.port, from = log.findLastIndex(s => s.startsWith('signals')) + 1;
     for (let n = from; n < log.length; n++) for (const when of ['before', 'heard', 'after']) {
-      const x = at(kind, { counts: true, hits: [{ at: n, when, what: 'sleep', ms: 61000 }] }), { y, e } = await goes(x), what = `${kind}, step ${n - from} of ${log.length - from}, ${when}`; assert.ok(y && !e, `${what}: ${e?.code} ${e?.message}`); assert.ok(y.dog && y.calm && Math.abs(x.f.dog.seconds - 720) < 1, what); await x.run(async () => { assert.equal(await y.finish(), true, what); }); assert.deepEqual([x.f.harm, x.f.loader], [[], false], what);
+      const x = at(kind, { counts: true, hits: [{ at: n, when, what: 'sleep', ms: 61000 }] }), { y, e } = await goes(x), what = `${kind}, step ${n - from} of ${log.length - from}, ${when}`; assert.ok(y && !e, `${what}: ${e?.code} ${e?.message}`); assert.ok(y.dog && (OLD || y.calm) && Math.abs(x.f.dog.seconds - 720) < 1, what); await x.run(async () => { assert.equal(await y.finish(), true, what); }); assert.deepEqual([x.f.harm, x.f.loader], [[], false], what);
     }
   }
 });
