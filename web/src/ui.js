@@ -618,7 +618,7 @@ $$('[name=side]').forEach(r => { r.checked = +r.value === side; r.onclick = () =
 const manifest = JSON.parse($('#fw-manifest').textContent), pkg = { manifest, files: { [manifest.app.file]: data('fw-app') } }, build = manifest.app.build;
 let restarting = false;   // the frame is starting again after an update: nothing is offered until it is connected
 let parked = false;       // it could not be told to start
-const undecided = new Map();      // address -> { want, was, whole }: an update of which it is not known yet how it ended
+const undecided = new Map();      // address -> { want, was, whole, tried }: an update of which it is not known yet how it ended. tried: what the new version has said last on trial. If it goes back, only it knows why
 $('#about').textContent = `Shoebox ${manifest.version} (${build}), this page and the software of the frame.`; $('#licences').textContent = $('#licence-text').textContent; write($('#sw-other'), `All of that is done with the installer page: open ${INSTALLER}`);
 write($('#settings-worn'), `Does the frame not confirm the reset, also after you have unplugged it and tried again? Then its memory takes no settings any more. Its button and the photos on it still work, but no photo comes by itself, and the frame takes no new ones. You can go on using it like that, or bring its original software back with the installer page: open ${INSTALLER}`);
 $$('[data-save]').forEach(b => { b.onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([$('#' + b.dataset.save).textContent], { type: 'text/plain' })), download: b.dataset.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; });
@@ -669,17 +669,17 @@ async function reconnect(mac, first, want) {
 /** Say how an update has ended: by what the frame says now, and by nothing else. Nothing but 'ok' may be called a success. What the frame complains about comes with it, as with every message.
  *  Of its photos and settings only this is known: how many photos it lists, and which settings it has. That is compared with what it said right before (`was`), and nothing is promised. */
 function outcome(how, mac, u, error) {
-  if (how === 'gone' || how === 'trial') undecided.set(mac, u); else undecided.delete(mac);
+  if (how === 'gone' || how === 'trial') undecided.set(mac, u); else undecided.delete(mac); if (how === 'trial') u.tried = frame.info;
   const { was, whole } = u, f = called(mac), i = frame.info, there = how !== 'gone' && works(i), same = !there || was.photos === i.photos, others = how !== 'gone' && knows(i) && KEPT.some(k => was[k] !== i[k]), well = same && !others && !troubles(i).length;
   const text = { ok: () => (well ? 'Updated.' : `The new version runs on the frame ${f}.`), trial: () => `Everything was written to the frame ${f}. Leave it plugged in: until the check has ended, it is not certain that the new version stays.`,
-    back: () => (whole ? `The new version did not work on the frame ${f}, so it went back to the one it had before. ${i.settings_places < 3 ? 'It keeps its settings in three places, and not all of them are in order. A new version only stays if it can use them all. With the version that it has the frame goes on as before, and it puts those places in order by itself if it can. So you can try the update again another day.'
+    back: () => (whole ? `The new version did not work on the frame ${f}, so it went back to the one it had before. ${[u.tried, i].some(x => x?.settings_places < 3) ? 'It keeps its settings in three places, and not all of them are in order. A new version only stays if it can use them all. With the version that it has the frame goes on as before, and it puts those places in order by itself if it can. So you can try the update again another day.'
       : 'Was it unplugged too early? Then try the update once more. If it goes back again, leave it with the version that it has. A new version only stays if it can use all three places where the frame keeps its settings: perhaps one of them is out of order.'}` : `The update was not finished. The frame ${f} has the version it had before.`), safe: () => `The frame ${f} does not work properly.`,
     gone: () => (whole ? 'Everything was written' : 'The update was not finished') + `, and the frame ${f} has not been seen again yet, so it is not certain which version it has now.` }[how]();
   if (how === 'gone') return notice(text, true, { link: failure instanceof BadAnswer ? plain(failure) : parked ? WAITING : 'Unplug it, plug it in again, press its button once and click "Connect frame".', of: mac });
   notice([text, there && `The frame lists ${plural(i.photos, 'photo')}, ${same ? 'as before.' : `but it was ${was.photos} before. Please look at the page "On the frame".`}`, others && 'Its settings are not the same as before: please look at the Settings page.'].filter(Boolean).join(' '), how !== 'ok' || !same || others);
 }
 /** What was not known then is told as soon as the frame says it: it may have needed longer, or was connected again by hand. */
-function decide(i) { const u = undecided.get(i.mac); if (!u || restarting) return; const how = became(i, u.want); if (how !== 'trial') outcome(how, i.mac, u); }
+function decide(i) { const u = undecided.get(i.mac); if (!u || restarting) return; const how = became(i, u.want); if (how === 'trial') u.tried = i; else outcome(how, i.mac, u); }
 
 openTab('photos'); showStatus(); showNotice();
 document.body.dataset.ready = '1';
