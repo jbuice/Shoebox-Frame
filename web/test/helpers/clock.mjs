@@ -35,6 +35,8 @@ export class Clock {
     let out = null; const end = this.t + ms; Promise.resolve().then(job).then(value => { out = { value }; }, error => { out = { error }; });
     for (;;) { await settled(); if (out) return out; if (!this.step(end)) return { stuck: true }; }
   }
+  /** Lets time go on for good, for a program of its own. It ends when that calls process.exit(). */
+  async goes() { for (;;) { await settled(); this.step(); } }
   /** Lets time go on until this is so, for at most so many ms. -> is it so? */
   async until(is, ms) { const end = this.t + ms; for (;;) { await settled(); if (is()) return true; if (!this.step(end)) return false; } }
   /** So many ms go by. */
@@ -45,6 +47,11 @@ export class Clock {
   notices(run) { if (this.asleep) this.later.push(run); else run(); }
   /** The page is gone, and its timers with it. */
   forget() { for (const j of this.jobs) if (j.own) this.jobs.delete(j); }
+}
+
+/** A test by this clock, from its beginning to its end: what has to go by goes by at once, and nothing depends on what else the computer has to do. Never two of them side by side, for a process has only one such clock. */
+export async function timeless(job) {
+  const clock = new Clock().install(); try { const { error, stuck, value } = await clock.run(job); if (stuck) throw new Error('nothing goes on any more'); if (error) throw error; return value; } finally { Clock.restore(); }
 }
 
 /** A port at which every step takes a moment (lag: ms there, and back). hits: { at, when, what, ms }: with step number `at`, before the chip has heard of it, when it has done it but its answer is still on the way, or after that (when: 'before', 'heard', 'after'), the cable comes out ('cable'), the page is closed

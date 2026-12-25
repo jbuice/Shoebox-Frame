@@ -14,7 +14,7 @@ const save = (name, b) => { writeFileSync(`${dir}/${name}`, b); return `${dir}/$
 function frame(name, image, env = {}) {
   const file = save(name + '.flash', image);
   return { env, get b() { return readFileSync(file); }, get waits() { return existsSync(file + '.held'); }, change(f) { const b = this.b; f(b); writeFileSync(file, b); }, run(...args) { return new Promise(done => execFile(process.execPath, ['--import', at('helpers/simport.mjs'), at('../../tools/ppflash.mjs'), ...args],
-    { env: { ...process.env, ...this.env, SIM_FLASH: file, PY: '/bin/false' }, maxBuffer: 1 << 24 }, (e, out, err) => done({ code: e ? e.code : 0, out: (out + err).replace(/^TRACE .*\n/gm, ''), dog: this.waits && JSON.parse(readFileSync(file + '.held')) }))); } };
+    { env: { ...process.env, ...this.env, SIM_FLASH: file, SIM_CLOCK: '1', PY: '/bin/false' }, maxBuffer: 1 << 24 }, (e, out, err) => done({ code: e ? e.code : 0, out: (out + err).replace(/^TRACE .*\n/gm, ''), dog: this.waits && JSON.parse(readFileSync(file + '.held')) }))); } };
 }
 const runs = b => { const p = outcome({ b }).at(-1); return p && p.project + ' ' + p.version; }, half = (b, i) => b.subarray(SLOTS[i], SLOTS[i] + SLOT_SIZE), json = r => JSON.parse(r.out.slice(r.out.indexOf('{'), r.out.lastIndexOf('}') + 1));
 /** Whatever was done: a frame that stays in its loader leaves it by itself 12 minutes after the last call, not sooner. */
@@ -105,7 +105,7 @@ test('ppflash.mjs on a simulated frame', { concurrency: 3 }, async t => {
       const g = frame('stuck-' + name, b, { SIM_BAD: 'dog,lines' }), was = g.b, s = await g.run('info', ...how); assert.equal(s.code, 1); assert.match(s.out, /^FAILED: .*Nothing was changed\.\nThe frame may still wait in its loader, and nothing ends that by itself\. It starts with: ppflash\.mjs run$/m); assert.ok(g.waits && g.b.equals(was)); g.env = {}; ok(await g.run('run')); assert.ok(!g.waits);
     }
   });
-  part('it draws: whoever wants to do something waits until it has finished', async () => { const f = frame('busy', ourImage(MAC, { fw: '1.4.0', both: true }), { SIM_BUSY: 2500 }), from = Date.now(); ok(await f.run('update', '--app', A), /waiting: the frame is busy/, /^written, checked and selected/m); assert.ok(Date.now() - from > 2500); assert.equal(runs(f.b), 'picpak_family 1.5.0 a'); });
+  part('it draws: whoever wants to do something waits until it has finished', async () => { const f = frame('busy', ourImage(MAC, { fw: '1.4.0', both: true }), { SIM_BUSY: 2500 }), r = ok(await f.run('update', '--app', A), /waiting: the frame is busy/, /^written, checked and selected/m); assert.ok(+/^update: finished, ([\d.]+) s$/m.exec(r.out)[1] > 2.5, r.out); assert.equal(runs(f.b), 'picpak_family 1.5.0 a'); });
   part('what is no command says how it goes, and touches nothing', async () => { const f = frame('usage', image), was = f.b; for (const c of [[], ['erase'], ['install'], ['read', '0', '16'], ['update', 'a', 'b'], ['info', '--force']]) { const r = await f.run(...c); assert.equal(r.code, 2); assert.match(r.out, /ppflash\.mjs restore-stock/); } assert.ok(f.b.equals(was)); });
   await Promise.all(parts);
 });
