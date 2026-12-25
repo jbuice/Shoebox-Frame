@@ -895,6 +895,7 @@ bool three_prove(three_t *t)
         // (There is only this one start. So a last page that is undecided is enough at once: nobody needs what is there, and what is written after the erase has to come back)
         if (n < 2 || t->v[V].silent || t->flaky[V] || (!t->v[V].good && !reads(t, V) && !gives_way(t, V))) return false;
         // From one of them come the bytes, as the version before knows them. Only as its checksum has found them right: there may be a cell that says now this, now that, and then a good copy would be lost for a damaged one
+        three_entry_t is;
         bool have = false;
         for (int k = 0; k < 3 * LOOKS && !have; k++) {
             const int p = k % 3;
