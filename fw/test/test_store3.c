@@ -72,18 +72,9 @@ static st_err_t step(store_t *x, int k, list_t *l)
     if (x->ready && x->next_id > top + 1) top = x->next_id - 1;
     return e;
 }
-// Without power the chip keeps nothing but the flash. What the store remembers beside store_t is overwritten here by the work of another one, on a small flash without a fault:
-// its first record goes into all index sectors
-static uint8_t clean[ST_INDEX_BYTES + ST_SLOT_BYTES];
-static int clean_read(void *c, uint32_t o, void *b, uint32_t n) { (void)c; memcpy(b, clean + o, n); return 0; }
-static int clean_write(void *c, uint32_t o, const void *b, uint32_t n) { (void)c; memcpy(clean + o, b, n); return 0; }
-static int clean_erase(void *c, uint32_t o, uint32_t n) { (void)c; memset(clean + o, 0xFF, n); return 0; }
-static void forget(void)
-{
-    static store_t other;
-    memset(clean, 0xFF, sizeof clean);
-    assert(!sim_first_on(&other, (st_flash_t){ .read = clean_read, .write = clean_write, .erase = clean_erase, .size = sizeof clean }) && st_settled(&other));
-}
+// Without power the chip keeps nothing but the flash
+extern uint8_t __start_rtc[], __stop_rtc[];
+static void forget(void) { memset(__start_rtc, 0, (size_t)(__stop_rtc - __start_rtc)); }
 static void from_the_start(void)
 {
     heal();
@@ -1310,6 +1301,47 @@ static void part_half(void)
     assert(runs > 2000);
 }
 
+// Nothing at all of the old list can be read when its owner gives it up, so nobody knows its number. While the new one is being written the memory answers again. But not one of the last pairs of the
+// old list: that takes nothing either, and is left out. Some day it can be read again, and then the old list must not be the newer one. The deleted photos would be back, and what has been sent since
+// would be gone
+static void part_unseen(void)
+{
+    static const uint8_t KIND[] = { BAD_BLANK, BAD_ZERO, BAD_ERROR };
+    long runs = 0, blind = 0;
+    from_the_start();
+    for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+    for (int c = 0; c < 24; c++) {
+        do assert(!st_set_shuffle(&s, !s.shuffle)); while (s.index_sector / 2 != c % 8);
+        keep();
+        const int pair = 2 * ((c + 8 - c / 8) % 8);           // the newest one, or one of the two before it
+        for (int n = 1; n < 120; n += 1 + n / 60) {           // so many times nothing can be read
+            back();
+            heal();
+            forget();
+            sim_bad.kind = KIND[c % 3]; sim_bad.from = 0; sim_bad.to = ST_INDEX_BYTES; sim_bad.in = 1; sim_bad.times = n; sim_bad.set = 0;
+            sim_fault[0] = (sim_fault_t){ .at = (uint32_t)pair * ST_SECTOR, .n = 2 * ST_SECTOR, .times = -1, .error = true };
+            sim_worn[pair] = sim_worn[pair + 1] = WORN_DEAD;
+            runs++;
+            if (st_start_over(&t, &FL)) continue;             // nobody has said that it was done
+            uint32_t id;
+            st_meta_t m = meta(77);
+            blind += sim_bad.kind == BAD_NOT && t.index_seq > 16000000;
+            assert(!t.count && t.bad == 1 << pair / 2 && !st_add(&t, &m, frame(77), &id));
+            heal();
+            forget();
+            assert(!st_mount(&t, &FL) && t.count == 1 && st_id_at(&t, 0) == id && "the old list is back");
+            work_off(&t);
+            assert(!st_mount(&t, &FL) && t.count == 1 && !an_older_list(s.index_seq + 1));
+        }
+        back();
+        heal();
+        forget();
+        assert(!st_mount(&s, &FL) && is_list(&s, &L));
+    }
+    printf("  \"delete all\" while nothing of the old list can be read, and one of its newest pairs takes nothing: %ld times, %ld of them without knowing its number. It never counts again\n", runs, blind);
+    assert(blind > 100);
+}
+
 // ---- the place of a deleted photo cannot be erased ----
 // One of its eight sectors is worn out. Nothing of the photo may stay that can be got rid of, in the other sectors nothing at all; and it is not tried for ever
 static void part_left(void)
@@ -1904,7 +1936,7 @@ int main(int c, char **v)
     static const part_t P[] = {
         STEPPED(damage, part_damage, STEPS, STEPS), STEPPED(cuts, part_cuts, STEPS, 7), STEPPED(weak, part_weak, STEPS, 7), STEPPED(over, part_over, STEPS, STEPS),
         PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(cornered, part_cornered), PART(behind, part_behind), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
-        PART(last_two, part_last_two), PART(half, part_half), PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
+        PART(last_two, part_last_two), PART(half, part_half), PART(unseen, part_unseen), PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
         PART(asked, part_asked), PART(visible, part_visible), STEPPED(life, part_life, 0, 0) };
     return sim_parts(c, v, P, sizeof P / sizeof *P);
 }

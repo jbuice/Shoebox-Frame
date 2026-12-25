@@ -38,7 +38,10 @@ mutant store_core "the next pair is not asked" '(filled ? holds(s, r->from, g, g
 mutant store_core "an old list beside the new one is not noticed" 'i < ST_INDEX_SECTORS && !old' 'i < 0 && !old'
 mutant store_core "only one copy of the list" 'if (!e) e = put_record(s, x ^= 1, seq, from);' ''
 mutant store_core "the better sector is written over first" 'x = 2 * p + (b < a)' 'x = 2 * p + (b >= a)'
-mutant store_core "a silent pair is written over without asking the others" 'if (!others_speak(s, p)) return broken(s, ST_ERR_FLASH);' ''
+mutant store_core "a silent pair is written over without asking the others" 'bits(R.bad) < PAIRS - 2 && others_speak(s, p)' 'true'
+mutant store_core "with two pairs left, a silent one is written over" 'bits(R.bad) < PAIRS - 2 && others_speak(s, p)' 'others_speak(s, p)' test_store3 last_two
+mutant store_core "a pair that shows only damaged older records is written over first" 'if (a < 2 && b < 2 && s->base' 'if (!a && !b && s->base' test_store3 half
+mutant store_core "a new list begins near the first one, although nobody has seen the old one" 'slots == SL_DIRTY && speak <= 2 ? (16 + rnd(s, 16)) * JUMP : JUMP' 'JUMP' test_store3 unseen
 mutant store_core "a sector is condemned while reading does not work" 'if (!reading_works(s)) return ST_ERR_UNSURE;' '' test_store3 moment
 mutant store_core "a record is not read back" ' && holds_record(s, sector)) {' ') {'
 mutant store_core "sectors that prove nothing are left as they are" 'if (!filled && i / 2 == oldest) s->renew = true; else s->fill = true;' ''

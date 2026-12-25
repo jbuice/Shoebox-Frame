@@ -1101,10 +1101,13 @@ static uint32_t first_id(store_t *s, const uint32_t *next)
     return id;
 }
 
-// An empty list in all pairs, and then the store is mounted with it. What cannot be read just now may be seen again one day: so its number is far above all others as well
+// An empty list in all pairs, and then the store is mounted with it. What cannot be read just now may be seen again one day: so its number is far above all others as well. All pairs in use have nearly
+// the same one. But if no more than two show one, these may be out of use and hold what is left of a list before that. Then nobody knows how high the old one's is: the first list of a frame begins at
+// JUMP, and each after it so much higher, so this one begins above a dozen of them
 static st_err_t new_list(store_t *s, const st_flash_t *f, slot_state_t slots)
 {
     uint32_t next[ST_INDEX_SECTORS] = { 0 }, seq;
+    int speak = 0;
     st_flash_t copy = *f;
     st_err_t e = begin(s, f);
     if (e) return finish(s, e);
@@ -1114,6 +1117,7 @@ static st_err_t new_list(store_t *s, const st_flash_t *f, slot_state_t slots)
     s->index_sector = last;
     s->index_seq = s->f.at_least;
     for (int i = 0; i < ST_INDEX_SECTORS; i++) {
+        speak += !(i & 1) && (R.number[i] | R.number[i + 1] | s->gen[i] | s->gen[i + 1]);
         if (R.number[i] > s->index_seq) s->index_seq = R.number[i];
         if (s->gen[i] > s->index_seq) s->index_seq = s->gen[i];
         if (R.format[i] >= 0) { int v = read_index(s, i); next[i] = v == V4 ? s_rec.v4.next_id : v == V3 ? s_rec.v3.next_id : 0; }
@@ -1129,7 +1133,7 @@ static st_err_t new_list(store_t *s, const st_flash_t *f, slot_state_t slots)
     s->next_id = first_id(s, next);
     memset(s->id, 0, sizeof s->id);
     for (int i = 0; i < s->slots; i++) set_state(s, i, slots);
-    s->index_seq += JUMP;
+    s->index_seq += slots == SL_DIRTY && speak <= 2 ? (16 + rnd(s, 16)) * JUMP : JUMP;
     s->base = UINT32_MAX;                        // while filling, no older record counts, whatever its number
     s->fill = true;
     if (slots == SL_DIRTY) { s->glass.replace = 1; s->glass.n_maybe = ST_MAYBE + 1; }       // whatever is on the screen, it does not belong there any more
