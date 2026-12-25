@@ -823,6 +823,7 @@ int three_places(const three_t *t)
 bool three_prove(three_t *t)
 {
     const three_entry_t was = t->now;
+    three_entry_t is;
     uint8_t e[THREE_PAGE], b[THREE_PAGE];
     int V = -1, n = 0;
     t->asked = 0;                                 // one access that goes wrong is no reason to go back
@@ -842,12 +843,19 @@ bool three_prove(three_t *t)
         FOR_ALL(p) { n += is_clean(t, p); if (p + 1 != t->now.sole && (V < 0 || (is_clean(t, V) && (!is_clean(t, p) || t->v[p].free < t->v[V].free)))) V = p; }
         FOR_ALL(p) if (p != V && is_clean(t, p)) from = p;
         if (n < 2 || t->v[V].silent || (!t->v[V].good && !reads(t, V)) || !twice(t, from, t->v[from].at, e)) return false;
+        // And they have to be that. If this place begins just now to read wrongly, always in the same way, a wrong copy would be written over a good one, and then two are gone
+        if (understand(e, rd32(e + SEAL), !t->v[from].at, &is).is != GOOD || !same(&is, &was)) return false;
     }
     // Every page has to take the zeros, and is blank after that. (What an erase that was cut off has left undecided gets one more erase before, or it would keep every update away)
     bool ok = true;
     for (int k = 0; ok && k < 2; k++) {
         ok = zeros(t, V, true) || (!k && zeros(t, V, false) && clear(t, V) && zeros(t, V, true));
-        ok = ok && clear(t, V) && put(t, V, 0, e, sizeof e) && twice(t, V, 0, b) && !memcmp(b, e, sizeof b);
+        ok = ok && clear(t, V);
+        // 1.2 and 1.3 do not count a place that begins with the first word, so for them it comes first, alone. For 1.4 the first two come last, when all the rest is right: behind them a piece of a record, or one
+        // with a wrong cell, could show a generation that never was, and then 1.4 does not believe the two others any more
+        if (t->old) ok = ok && put(t, V, 0, e, 4) && put(t, V, 4, e + 4, sizeof e - 4);
+        else ok = ok && put(t, V, 8, e + 8, sizeof e - 8) && twice(t, V, 0, b) && blank(b, 8) && !memcmp(b + 8, e + 8, sizeof b - 8) && put(t, V, 0, e, 8);
+        ok = ok && twice(t, V, 0, b) && !memcmp(b, e, sizeof b);
     }
     three_read(t);
     return ok && t->known == THREE_SETTLED && same(&t->now, &was) && (t->by_note || is_clean(t, V));
