@@ -18,6 +18,7 @@ HERE=$PWD; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0; missing=; export GIT_
 into() { local f=$1; shift; ("$@") > "$f.log" 2>&1; echo $? > "$f.rc"; }     # output and result of a command in files
 old() { [ -d "$T/$1" ] || { mkdir "$T/$1" && git archive "$2" | tar -x -C "$T/$1" && mkdir -p fw/build-host && ln -s "$HERE/web/node_modules" "$T/$1/web/node_modules" && ln -s "$HERE/fw/build-host" "$T/$1/fw/build-host"; } || exit 1; }
 r3() { old r3 $R3; }; r4() { old r4 $R4; }
+w4() { [ -d "$T/w4" ] || { old w4 $R4 && rm -r "$T/w4/web/test" && cp -r web/test "$T/w4/web/test"; } || exit 1; }     # 1.4.0 with the tests that web/test has today, for those that cannot be told where another library or page is
 
 earlier() {   # part: the script of 1.3.0 as it was, but with the judge from here, and three times as long for each test: on a busy computer 100 seconds were not always enough
   r3; [ -e "$T/r3/tests/judged" ] || { grep -q '^expect() {' "$T/r3/tests/on_old_code.sh" && sed -i -e '/^expect() {/,/^}/c\. "$JUDGE"' -e 's/ timeout 100 / timeout 300 /g; s/ timeout 110 / timeout 330 /g' "$T/r3/tests/on_old_code.sh" && touch "$T/r3/tests/judged"; } || exit 1

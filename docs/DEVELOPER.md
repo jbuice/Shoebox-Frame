@@ -47,7 +47,7 @@ fw/test/run.sh [PART ...]                 parts: those of the firmware that need
 fw/test/run_store.sh                      the photo list, places, rounds. run_store.sh lives FROM TO: more random lives of these alone (test_invariants.c)
 fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 38 ways, and a test has to fail for each of them
 fw/test/settings.sh                       settings, trial and confirmation
-fw/test/model/run.sh [long]               the rules of the settings log alone (`DESIGN.md`, section 3), on a flash memory that is only a drawing of one: random lives, one place dead or hardly readable, and each of six rules left out once. Nothing of our program is in it
+fw/test/model/run.sh [long]               the rules of the settings log alone (`DESIGN.md`, section 3), on a flash memory that is only a drawing of one: random lives, one place dead or hardly readable, and each of its rules left out once. Nothing of our program is in it
 fw/test/board/build.sh PROGRAM            the simulated board as a program: PROGRAM tells all stories, PROGRAM NAME one of them. STORY=test_promises.c: another file with stories
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0 or 1.3.0, and lives of 1.3.0, in which it has to find something
 tests/lives.sh [HOW MANY | named]         more random lives (fw/test/board/test_chance.c), and those that a review has named, each with the end that it has to have

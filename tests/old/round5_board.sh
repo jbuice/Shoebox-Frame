@@ -8,5 +8,16 @@ board5() {
   done
   board_test() { limited timeout 600 "$T/${2%%: *}_$1" ${2#*: }; }
   judged5 board_test <<'E'
+F7|wake: one_failure|a press does not bring a picture
+F7|wake: one_failure_due|the picture that was due does not come
+F7|wake: allowance|s of the allowance
+F7|wake: review|one minute later brings no picture
+F7|wake: later|the frame gives up
+F7|wake: recovers|gone after
+F7|wake: at_once|the light flashes
+F7|wake: forgets|the frame does not come back
+F7|wake: one_bit|of the memory is wrong
+F7|wake: finger|when that is over the first picture comes
+F7|wake: visitor|at a computer: again_s
 E
 }
