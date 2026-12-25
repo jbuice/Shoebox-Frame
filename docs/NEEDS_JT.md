@@ -125,3 +125,6 @@ J.T.: "Lets not torture test the frame currently plugged in, please. Its still a
 
 ## OWNER NOTE 2026-12-25T14:17Z: BE REASONABLE, WRAP UP ROUND 5
 J.T.: "We dont need any research project. Lets be more reasonable. Failures like that are probably not going to happen." Read AMENDMENT 3 at the end of FIX4_BRIEF.md now: realistic single failures only; stop formal models, mutation runs and long campaigns; finish the realistic fixes for F1, F2 and F6 (and the highs that have a realistic trigger) with ordinary tests, write the report and hand off. Stacked faults go to Known limits. Tell your subagents.
+
+## OWNER NOTE 2026-12-25T14:24Z: DONE TODAY - HAND OFF BY 17:00 UTC
+J.T.: "This needs to get done today." Read AMENDMENT 4 at the end of FIX4_BRIEF.md: round 5 report written and suites green by 17:00 UTC; realistic blockers first, everything else to Known limits / follow-ups.
