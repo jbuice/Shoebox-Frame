@@ -1,106 +1,199 @@
 // SPDX-License-Identifier: MIT
-#include "../main/guard_core.h"
-#include "../main/power_core.h"
-#include <assert.h>
-#include <stdio.h>
-#include <stdlib.h>
+// Does the program do what the model does? model/rules.h has the rules of the settings log alone, and millions of lives have tried them out; fw/main/three_core.c has them once more, for real bytes.
+// Here the model lives, with trouble and power cuts. At each start both get the same flash memory, one as a drawing and one byte by byte, and the same place that does not work, and both put it in
+// order and save something. Afterwards the two have to be alike: what is in force, every page, every erase, and what is kept in memory. So a rule that is missing in the program, or is another one
+// there, shows here at once, before it does harm.
+//   test_rules FROM TO        random lives of the model
+#define main model_main
+#include "model/model.c"
+#undef main
+#include "../main/proto_core.h"
+#include "../main/three_core.h"
+_Static_assert(PG == THREE_PAGES, "the same size, see SHORT");
 
-// An update is kept only after half a second in which every look was good, at least ten of them and never more than 250 ms apart; then the storage has to prove itself; then one more good
-// look decides. And not later than after ten seconds. Here all looks are kept, and for each of them it is worked out anew from the whole list what may have been answered
-typedef struct { uint32_t ms; bool good, proof; } look_t;       // proof: after this look the storage has proven itself, `ms` later is the next field
-static look_t L[4000];
-static int looks;
-static update_t expected(uint32_t proven_ms)       // for the last look; proven_ms: when the proof after an earlier one was over, 0 = there was none
+// ---- the flash memory of the program ----
+static uint8_t chip[3][4096];
+static long wear[3];
+static int rd(int p, uint32_t at, void *to, uint32_t n)
 {
-    const look_t *now = &L[looks - 1];
-    if (now->ms > 10000) return UPDATE_GO_BACK;
-    if (!now->good) return UPDATE_WAIT;
-    int first = looks - 1;                         // of the good ones in a row
-    bool proven = false;
-    while (first > 0) {
-        const uint32_t from = L[first - 1].proof ? proven_ms : L[first - 1].ms;                  // a proof takes its time, and nobody can look meanwhile
-        if (!L[first - 1].good || L[first].ms - from > 250) break;
-        proven |= L[--first].proof;
+    static uint32_t noise = 1;
+    const int how = T[p].on ? T[p].rd : WORKS;
+    uint8_t *const b = to;
+    if (how == FAILS) return -1;
+    memcpy(b, chip[p] + at, n);
+    for (uint32_t i = 0; i < n; i++) {
+        if (how == LIES) b[i] = 0xFF;
+        if (how == NONSENSE) { noise = noise * 1664525 + 1013904223; b[i] = (uint8_t)(noise >> 24); }
     }
-    return looks - first < 10 || now->ms - L[first].ms < 500 ? UPDATE_WAIT : proven ? UPDATE_KEEP : UPDATE_PROVE;
+    return 0;
 }
-static uint32_t dice(uint32_t n) { static uint32_t x = 1; x = x * 1103515245u + 12345u; return (x >> 8) % n; }
-static void trials(void)
+static int wr(int p, uint32_t at, const void *from, uint32_t n)
 {
-    long kept = 0, back = 0;
-    for (int run = 0; run < 20000; run++) {
-        trial_t t = { 0 };
-        uint32_t ms = dice(1000), proven_ms = 0;
-        const uint32_t step = 5 + dice(120), bad = dice(3) ? 1 + dice(dice(2) ? 9 : 60) : 0, slow = dice(3) ? 0 : 1 + dice(60);
-        for (looks = 0;;) {
-            assert(looks < (int)(sizeof L / sizeof *L));
-            L[looks++] = (look_t){ .ms = ms, .good = !(bad && !dice(bad + 1)) };
-            const update_t is = update_decide(&t, L[looks - 1].good, ms);
-            assert(is == expected(proven_ms));
-            if (is == UPDATE_KEEP || is == UPDATE_GO_BACK) { if (is == UPDATE_KEEP) kept++; else back++; break; }
-            if (is == UPDATE_PROVE) {
-                ms += dice(600);
-                if (dice(4)) { L[looks - 1].proof = true; update_proven(&t, proven_ms = ms); } else t = (trial_t){ 0 }, L[looks - 1].good = false;       // it does not work: everything once more
-            }
-            ms += slow && !dice(slow) ? 200 + dice(slow > 50 ? 9800 : 120) : step;
+    if (T[p].on && T[p].wr) return -1;
+    for (uint32_t i = 0; i < n; i++) chip[p][at + i] &= ((const uint8_t *)from)[i];
+    return 0;
+}
+static int er(int p) { wear[p]++; if (T[p].on && T[p].er) return -1; memset(chip[p], 0xFF, 4096); return 0; }
+
+// ---- from the drawing to bytes, and back ----
+static void put32(uint8_t *b, uint32_t v) { memcpy(b, &v, 4); }
+static uint32_t get32(const uint8_t *b) { uint32_t v; memcpy(&v, b, 4); return v; }
+static void draw(uint8_t b[256], const page_t *g)
+{
+    memset(b, g->kind == ZEROS ? 0 : 0xFF, 256);
+    if (g->kind == SPECK) for (uint32_t i = 0, n = 1 + g->e.c % 60; i < n; i++) b[(g->e.gen + 4 * i) % 252] &= (uint8_t)~(1u << (i + g->e.gen) % 8);
+    if (g->kind == BLANK || g->kind == ZEROS || g->kind == SPECK) return;
+    memset(b, 0, 176);
+    put32(b, 0x54534150); put32(b + 4, 0x32535050); put32(b + 8, g->e.gen); b[12] = 144; b[14] = g->e.sole;
+    for (int p = 0; p < 3; p++) { put32(b + 16 + 4 * p, g->e.given[p]); b[28 + p] = g->e.tries[p]; }
+    b[32] = (uint8_t)g->e.c; b[33] = (uint8_t)(g->e.c >> 8);
+    put32(b + 176, crc32_update(0, b, 176));
+    if (g->kind == BAD) b[100] ^= 1;
+    if (g->seal == SEALED) put32(b + 252, 0);
+}
+static page_t drawing_of(const uint8_t b[256])
+{
+    page_t g = { .kind = BAD, .seal = get32(b + 252) ? UNSEALED : SEALED };
+    int k = 0;
+    for (int i = 0; i < 256; i++) k += __builtin_popcount(b[i]);
+    if (k == 2048) return (page_t){ .kind = BLANK };
+    if (k >= 2048 - 64) return (page_t){ .kind = SPECK };
+    if (k <= 64) return (page_t){ .kind = ZEROS };
+    if (get32(b + 4) != 0x32535050 || get32(b + 176) != crc32_update(0, b, 176)) return g;
+    g.kind = GOOD;
+    g.e.gen = get32(b + 8); g.e.sole = b[14]; g.e.c = (uint16_t)(b[32] | b[33] << 8);
+    for (int p = 0; p < 3; p++) { g.e.given[p] = get32(b + 16 + 4 * p); g.e.tries[p] = b[28 + p]; }
+    return g;
+}
+
+// ---- side by side ----
+static uint64_t life_no;
+static long compared, with_trouble;
+static page_t G[3][PG], H[3][PG];                          // what both have begun with: this step, and all of it
+static void both(const char *what)
+{
+    static const char *KIND[] = { "blank", "", "BAD", "weak", "weak-blank", "ZEROS", "speck", "weak-speck" };
+    printf("  %s:\n", what);
+    for (int p = 0; p < 3; p++) for (int w = 0; w < 3; w++) {
+        printf("   %d %s:", p, w == 0 ? "before " : w == 1 ? "model  " : "program");
+        for (int i = 0; i < PG; i++) {
+            const page_t g = w == 0 ? G[p][i] : w == 1 ? F[p][i] : drawing_of(chip[p] + 256 * i);
+            if (g.kind == BLANK) { printf(" ."); continue; }
+            printf(" %s", KIND[g.kind]);
+            if (g.kind == GOOD) printf("%u%s=%u", g.e.gen, g.seal == SEALED ? "" : "?", g.e.c);
+            if (g.kind == GOOD && g.e.sole) printf("s%d", g.e.sole - 1);
+            if (g.kind == GOOD && (g.e.tries[0] || g.e.tries[1] || g.e.tries[2])) printf("t%d%d%d", g.e.tries[0], g.e.tries[1], g.e.tries[2]);
         }
+        printf(T[p].on && w == 0 ? "  (reading %d, writing %d, erasing %d, from %d)\n" : "\n", T[p].rd, T[p].wr, T[p].er, T[p].from);
     }
-    if (kept < 2000 || back < 2000) { printf("%ld kept, %ld went back: that is no test\n", kept, back); exit(1); }
-    // The edges, by hand
-    trial_t t = { 0 };
-    uint32_t ms = 300;
-    for (; ms < 800; ms += 20) assert(update_decide(&t, true, ms) == UPDATE_WAIT);
-    assert(update_decide(&t, true, 800) == UPDATE_PROVE);
-    update_proven(&t, 950);
-    trial_t u = t;
-    assert(update_decide(&u, true, 1200) == UPDATE_KEEP);                                         // 250 ms after the proof
-    u = t; assert(update_decide(&u, true, 1201) == UPDATE_WAIT);                                  // later than that: from the beginning
-    u = t; assert(update_decide(&u, false, 960) == UPDATE_WAIT && update_decide(&u, true, 980) == UPDATE_WAIT);
-    u = t; u.last_ms = 9990; assert(update_decide(&u, true, 10001) == UPDATE_GO_BACK);            // good, proven, and too late
-    u = t; u.last_ms = 9990; assert(update_decide(&u, true, 10000) == UPDATE_KEEP);
-    t = (trial_t){ 0 };
-    for (ms = 300; ms < 10000; ms += 250) assert(update_decide(&t, true, ms) == (ms < 300 + 9 * 250 ? UPDATE_WAIT : UPDATE_PROVE));       // few looks: ten are needed
 }
-
-int main(void)
+static bool like(const page_t *a, const page_t *b) { return a->kind == b->kind && (a->kind != GOOD || (a->seal == b->seal && same(&a->e, &b->e))); }
+static int alike(const char *what, const judge_t *j, const three_t *t)
 {
-    guard_result_t r = { 0 };
-    for (int i = 1; i <= GUARD_LIMIT; i++) { r = guard_decide(r.count, BOOT_CRASH); assert(r.safe == (i == GUARD_LIMIT)); }
-    assert(guard_decide(r.count, BOOT_NORMAL).safe);                   // a USB reset does not leave safe mode
-    r = guard_decide(r.count, BOOT_POWER_ON);                          // power cycle, or a press: one attempt
-    assert(!r.safe && guard_decide(r.count, BOOT_CRASH).safe);
-    assert(guard_decide(255, BOOT_CRASH).count == 255);
-    assert(guard_decide(0, BOOT_NORMAL).count == 0);
-    // a panel that never comes back: however often, this alone does not lead to safe mode, but it does not hide other crashes either
-    r = (guard_result_t){ 0 };
-    for (int i = 0; i < 20; i++) { r = guard_decide(r.count, BOOT_DRAWING); assert(!r.safe && r.count <= GUARD_LIMIT - 1); }
-    assert(guard_decide(r.count, BOOT_CRASH).safe && guard_decide(GUARD_LIMIT, BOOT_DRAWING).safe);
-    // S3: time alone proves nothing on battery. At a computer it has to be longer than whatever may hang, and no picture change may be open
-    for (uint32_t t = 0; t < 1000000; t += 1000) assert(!guard_proven(false, false, t, false) && !guard_proven(false, true, t, true));
-    assert(guard_proven(true, false, 0, false) && !guard_proven(false, true, GUARD_PROOF_MS - 1, false) && guard_proven(false, true, GUARD_PROOF_MS, false));
-
-    int last = 0;
-    for (int mv = 2800; mv <= 4400; mv++) { int p = batt_percent(mv); assert(p >= last && p <= 100); last = p; }
-    assert(batt_percent(-1) == -1 && batt_percent(3300) == 0 && last == 100);
-
-    bool lock = false;
-    assert(power_may_refresh(3400, false, 0, &lock) && !lock);
-    assert(!power_may_refresh(BATT_CRITICAL_MV - 1, false, 0, &lock) && lock);
-    assert(!power_may_refresh(3400, false, 0, &lock) && lock);         // bounces back a little: stays locked
-    assert(!power_may_refresh(-1, false, 0, &lock));
-    assert(power_may_refresh(BATT_RESUME_MV, false, 0, &lock) && !lock);
-    assert(!power_may_refresh(-1, false, 0, &lock) && !lock);          // unknown is never good enough on battery ...
-    assert(power_may_refresh(4000, false, 0, &lock));                  // ... and does not lock the frame either
-    assert(!power_may_refresh(3600, false, 2, &lock));                 // power dipped during refreshes: needs more charge
-    assert(power_may_refresh(3750, false, 2, &lock));
-    lock = true;
-    assert(power_may_refresh(3000, true, 9, &lock) && !lock);          // on USB always
-
-    // waiting for a computer: only with evidence, and never for long
-    assert(!host_wait(false, false, 0, 0) && !host_wait(false, true, 0, 0));
-    assert(host_wait(true, false, HOST_WAIT_MS - 1, 9999) && !host_wait(true, false, HOST_WAIT_MS, 0));
-    assert(host_wait(true, true, 99999, HOST_LOST_MS - 1) && !host_wait(true, true, 99999, HOST_LOST_MS));
-
-    trials();
-    puts("rules ok");
+    const char *no = NULL;
+    for (int p = 0; p < 3; p++) {
+        for (int i = 0; i < PG; i++) {
+            const page_t a = F[p][i], b = drawing_of(chip[p] + 256 * i);
+            // (A place that shows nothing, whatever is in it: where a write came to nothing the model knows which page is blank all the same, and tries that one. The program tries the same page once more)
+            if (T[p].on && T[p].rd == LIES && like(&b, &H[p][i])) continue;
+            if (!like(&a, &b)) no = "a page";
+        }
+        if (erases[p] != wear[p]) no = "the number of erases";
+        if (seen_bad[p] != t->kept->seen_bad[p] || (tired[p] < TRIES ? tired[p] : TRIES) != t->kept->tired[p]) no = "what is kept in memory";
+    }
+    if (least != t->kept->least) no = "the generation that was settled last";
+    if (j->known != (int)t->known || (j->known && (j->w.gen != t->now.gen || j->w.c != (t->now.content[0] | t->now.content[1] << 8)))) no = "what is in force";
+    compared++;
+    if (!no) return 0;
+    printf("NOT ALIKE: life %llu, %s: %s. Model: known %d, generation %u; program: known %d, generation %u\n", (unsigned long long)life_no, what, no, j->known, j->w.gen, t->known, t->now.gen);
+    for (int p = 0; p < 3; p++) printf("  place %d in the model: %ld erases, bad for %d starts, tired %d; in the program: %ld, %d, %d\n", p, erases[p], seen_bad[p], tired[p], wear[p], t->kept->seen_bad[p], t->kept->tired[p]);
+    both("the pages");
+    exit(1);
+}
+// A start and a saving from here, in the model and in the program; afterwards the life goes on as if nothing had been
+static void side_by_side(void)
+{
+    static page_t F0[3][PG];
+    trouble_t T0[3];
+    int seen0[3], tired0[3];
+    long erases0[3], in_row0[3];
+    const uint64_t rs0 = rs;
+    const uint32_t least0 = least;
+    void (*const tick0)(void) = tick;
+    memcpy(F0, F, sizeof F); memcpy(T0, T, sizeof T); memcpy(seen0, seen_bad, sizeof seen0); memcpy(tired0, tired, sizeof tired0); memcpy(erases0, erases, sizeof erases0); memcpy(in_row0, in_row, sizeof in_row0);
+    // What reads now this way, now that way, is one of the two here. And what does not work does so in a way that both can know
+    for (int p = 0; p < 3; p++) for (int i = 0; i < PG; i++) {
+        page_t *const g = &F[p][i];
+        if (g->kind == WEAK) g->kind = rnd(2) ? GOOD : BAD;
+        if (g->kind == WEAK_BLANK) *g = (page_t){ .kind = rnd(2) ? BLANK : BAD };
+        if (g->kind == WEAK_SPECK) g->kind = rnd(2) ? BLANK : SPECK;
+        if (g->kind == SPECK) *g = (page_t){ .kind = SPECK, .e = { .gen = rnd(252), .c = (uint16_t)rnd(60) } };
+        if (g->seal == WEAK_SEAL) g->seal = rnd(2) ? SEALED : UNSEALED;
+        if (g->kind == BLANK || g->kind == ZEROS) *g = (page_t){ .kind = g->kind };
+        draw(chip[p] + 256 * i, g);
+    }
+    memcpy(G, F, sizeof F); memcpy(H, F, sizeof F);
+    const int sick = rnd(3) ? (int)rnd(3) : -1;
+    for (int p = 0; p < 3; p++) T[p] = (trouble_t){ p == sick, (uint8_t)rnd(4), (uint8_t)rnd(2), (uint8_t)rnd(2), 0 };
+    with_trouble += sick >= 0;
+    // The text in the last page by which a place proves that it can be read: who has it already need not take a write for that. In the model everybody has to
+    for (int p = 0; p < 3; p++) { char text[17]; snprintf(text, sizeof text, "This is place %d.", p + 1); memset(chip[p] + 256 * PG, 0xFF, 4096 - 256 * PG); if (!(T[p].on && T[p].wr)) memcpy(chip[p] + 4096 - 16, text, 16); }
+    // Some differences are meant, all of them where nothing can be written, and are kept out of this. An entry that got no seal is written over itself before it gets one (`again`): if that fails, the model knows all the same whether
+    // the entry is right; the program does not, and leaves it. A place that is all zeros already needs no more of them before it is erased: the program sees that, the model does not. And in a place that is blank it is the program that finds out
+    // before the erase that nothing can be written there (see `zeros`), and the model after it
+    if (sick >= 0) {
+        bool zero = false, open_end = false, empty = true;
+        for (int i = 0; i < PG; i++) { const page_t *g = &F[sick][i]; zero |= g->kind == ZEROS; empty &= g->kind == BLANK; if (g->kind != BLANK && g->kind != SPECK) open_end = g->kind == GOOD && g->seal != SEALED; }
+        if (zero || open_end || empty) T[sick].wr = WORKS;
+    }
+    for (int p = 0; p < 3; p++) erases[p] = wear[p] = 0;
+    three_kept_t kept = { .least = least };
+    for (int p = 0; p < 3; p++) { if (tired[p] > TRIES) tired[p] = TRIES; kept.seen_bad[p] = (uint8_t)seen_bad[p]; kept.tired[p] = (uint8_t)tired[p]; }
+    three_t t = { .f = { rd, wr, er }, .kept = &kept };
+    tick = NULL; tried = 0;
+    judge_t j = put_right(true);
+    three_put_right(&t, true);
+    alike("a start", &j, &t);
+    for (int k = 0; k < 2 && j.known == 2; k++) {
+        uint8_t c[THREE_LEN] = { (uint8_t)(20000 + k), (uint8_t)((20000 + k) >> 8) };
+        memcpy(G, F, sizeof F);
+        j = save((uint16_t)(20000 + k));
+        if (j.known == 1) j = put_right(false);
+        three_save(&t, c, false);
+        alike("a saving", &j, &t);
+        memcpy(G, F, sizeof F);
+        j = put_right(false);
+        three_put_right(&t, false);
+        alike("after a saving", &j, &t);
+    }
+    memcpy(F, F0, sizeof F); memcpy(T, T0, sizeof T); memcpy(seen_bad, seen0, sizeof seen0); memcpy(tired, tired0, sizeof tired0); memcpy(erases, erases0, sizeof erases0); memcpy(in_row, in_row0, sizeof in_row0);
+    rs = rs0; least = least0; tick = tick0;
+}
+static void one_life(uint64_t seed)
+{
+    static volatile int step;
+    static uint16_t next;
+    begin(); sow(seed);
+    trouble_at = suspect = -1; excused = false; several = seed % 2; for_good = seed % 4 == 2; older = true;
+    rare = (uint32_t[]){ 15, 60, 200, 1000 }[rnd(4)]; lasting = (uint32_t[]){ 10, 40, 200, 2000 }[rnd(4)]; specks = (uint32_t[]){ 0, 0, 200, 2000 }[seed / 4 % 4];
+    next = 2; tick = trouble;
+    const int steps = 30 + (int)rnd(60);
+    for (step = 0; step < steps; step++) {
+        cut = rnd(3) ? (long)rnd(60) : -1;
+        if (setjmp(off)) { cut = -1; torn = -1; if (rnd(3) == 0) forget(); }
+        else {
+            tried = 0;
+            judge_t j = put_right(true);
+            for (int k = 0; k < 5; k++) { if (j.known == 2) save(next++); j = put_right(false); }
+        }
+        cut = -1;
+        side_by_side();
+    }
+}
+int main(int argc, char **argv)
+{
+    if (argc < 3) return 2;
+    for (life_no = strtoull(argv[1], NULL, 0); life_no < strtoull(argv[2], NULL, 0); life_no++) one_life(life_no);
+    printf("%d pages, lives %s to %s of the model: the program does the same, %ld times compared, %ld starts with a place that does not work\n", PG, argv[1], argv[2], compared, with_trouble);
+    return 0;
 }

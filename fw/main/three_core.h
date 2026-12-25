@@ -47,8 +47,8 @@ typedef struct {                      // what a place says, as far as two readin
     bool ends;                        // the very last thing in it is a good entry, `end`, in page `at`, sealed or not
     bool old, alien;                  // it begins with a record of version 1.4. Its word has another mark than the one that counts
     bool text;                        // the text in its last page is there, by which it shows that it can be read
-    uint8_t free, bad, at, laters;    // blank pages at the end; damaged ones
-    uint16_t faint;                   // a bit for each damaged one that has almost nothing in it, and may look blank the next time
+    uint8_t free, bad, at, laters;    // blank pages behind the last one that counts; damaged ones
+    uint16_t blank, faint;            // a bit for each of the blank ones behind it. And for each that is as good as blank, but has some zeros somewhere: nothing can be written there
     uint32_t top, proof, first;       // the highest generation; the highest one that is sealed, also in a place that was about to be erased; and that of page 0: since when it has been begun anew
     uint32_t given, since[3];         // the same, by its own words; and what its entries say of all three: given up since
     uint32_t from, proven;            // stand for the mark, of the word and of `proof`

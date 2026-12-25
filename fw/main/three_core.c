@@ -13,7 +13,7 @@ enum { LOW = 4, LOW_TWO = 3, KEEP = 1 };
 #endif
 enum { STARTS_BAD = 3 };                          // for so many starts in a row nothing is done to a place that shows nothing good
 #define LOOKS 5                                   // readings of a page at most, until two in a row say the same
-#define FEW   64                                  // ones in a page of zeros at most: an entry has more than 500 of its 2048 bits, and a cell that sticks must not cost the place
+#define FEW   64                                  // a page of zeros may have so many ones, and one that is as good as blank so many zeros: a cell that sticks, or some, must not cost the place
 #define FOR_ALL(p) for (int p = 0; p < 3; p++)
 
 static int ones(const uint8_t *b, uint32_t n) { int k = 0; while (n--) for (uint8_t x = *b++; x; x &= (uint8_t)(x - 1)) k++; return k; }
@@ -23,6 +23,9 @@ static uint32_t origin(const three_entry_t *e) { return crc32_update(0, e->conte
 static uint32_t sum_of(const three_entry_t *e) { return crc32_update(0, e->content, THREE_LEN); }
 static bool same_content(const three_entry_t *a, const three_entry_t *b) { return !memcmp(a->content, b->content, THREE_LEN); }
 _Static_assert(sizeof(three_entry_t) == 20 + THREE_LEN, "no padding, for same()");
+// Whatever an entry says, its first 32 bytes alone have more zeros than FEW: in what is always the same, and in numbers up to 4. And a record of 1.4 as well
+#define ZERO_BITS(v, n) ((n) - __builtin_popcount(v))
+_Static_assert(ZERO_BITS(PAST, 32) + ZERO_BITS(NEW, 32) + ZERO_BITS(THREE_LEN, 16) + ZERO_BITS(3, 8) + 4 * 6 + 8 > FEW && ZERO_BITS(PAST, 32) + ZERO_BITS(OLD, 32) + ZERO_BITS(THREE_LEN, 32) > FEW, "an entry never looks blank");
 
 // ---- reading ----
 
@@ -35,7 +38,7 @@ static bool fetch(const three_t *t, int p, int i, bool pieces, uint8_t b[THREE_P
 }
 static bool twice(const three_t *t, int p, int i, uint8_t b[THREE_PAGE]) { uint8_t c[THREE_PAGE]; return fetch(t, p, i, false, b) && fetch(t, p, i, true, c) && !memcmp(b, c, sizeof c); }
 
-typedef struct { enum { NONSENSE, BLANK, ZEROS, GOOD } is; bool sealed, firm, old; uint8_t sole; uint32_t gen, given[3], from, sum; } page_t;        // sealed: of nonsense, whether a seal was even begun
+typedef struct { enum { NONSENSE, BLANK, FAINT, ZEROS, GOOD } is; bool sealed, firm, old; uint8_t sole; uint32_t gen, given[3], from, sum; } page_t;        // sealed: of nonsense, whether a seal was even begun
 
 // What the bytes of a page say. seal: its last word, with a zero where both readings had one
 static page_t understand(const uint8_t b[THREE_PAGE], uint32_t seal, bool first, three_entry_t *e)
@@ -103,16 +106,19 @@ static void look(three_t *t, int p)
         *v = (three_view_t){ .silent = true, .text = v->text, .top = v->top };
         return;
     }
-    int end = 0;
-    bool firm = false;
+    int end = 0;                                                     // the page behind the last one that counts
+    bool firm = false, hole = false;
     for (int i = 0; i < THREE_PAGES; i++) {
         page_t *const q = &g[i];
         uint8_t s[4];
         // Something was there a moment ago: then it is not blank now, but its reading has begun to fail, or a power cut has left cells between 0 and 1. A checksum does not come out right by chance:
         // so if there was an entry, it is lost, whatever the last two readings say
         if (q->is == BLANK && some >> i & 1) q->is = NONSENSE;
-        if (q->is == BLANK) continue;
-        v->gap |= end != i;
+        // Some wrong bits, or what a write that was cut off right at its beginning has left: no entry is as empty as that. It is as good as blank, only nothing can be written there
+        if (some & ~much & ~good & 1u << i) q->is = FAINT;
+        if (q->is == FAINT) { v->faint |= (uint16_t)(1u << i); continue; }
+        if (q->is == BLANK) { v->blank |= (uint16_t)(1u << i); hole = true; continue; }
+        v->gap |= hole;
         end = i + 1;
         v->at = (uint8_t)i;
         v->ends = q->is == GOOD;
@@ -122,7 +128,6 @@ static void look(three_t *t, int p)
         else if (q->is == NONSENSE) {
             wr32(s, sure[i]);
             v->bad++;
-            if (!(much >> i & 1)) v->faint |= (uint16_t)(1u << i);
             v->lost |= good >> i & 1 || (open >> i & 1 ? !(known >> i & 1) || ones(s, 4) < 32 : q->sealed);
         }
         else {
@@ -136,7 +141,8 @@ static void look(three_t *t, int p)
             else { v->later[v->laters].gen = q->gen; v->later[v->laters].sum = q->sum; v->later[v->laters++].sole = q->sole; }
         }
     }
-    v->free = (uint8_t)(THREE_PAGES - end);
+    v->blank &= (uint16_t)~((1u << end) - 1);
+    v->free = (uint8_t)__builtin_popcount(v->blank);
     v->clean = v->word && word == end - 1 && !v->gap && firm;
     if (v->gap) { v->lost = true; v->ends = false; }                 // pages are filled in order: this place has been torn, and nobody knows what it had last
     if (v->spoilt) {                                                 // it was about to be erased: nothing in it counts
@@ -265,32 +271,12 @@ static bool open_(const three_t *t, int p) { return t->now.tries[p] && !anew(t, 
 static bool whole(const three_t *t, int p) { const three_view_t *v = &t->v[p]; return !v->silent && v->good && (!v->gap || v->top >= t->now.given[p]); }     // no erase has touched it: that would
                                                                                                                                                            // have left zeros
 static bool is_blank(three_t *t, int p) { look(t, p); return !t->v[p].silent && t->v[p].free == THREE_PAGES; }
+static int next(const three_t *t, int p, int i) { while (i < THREE_PAGES && !(t->v[p].blank >> i & 1)) i++; return i; }           // the next blank page, from i on
 
 // ---- writing: nothing else in here does it ----
 
 static bool put(const three_t *t, int p, uint32_t at, const void *b, uint32_t n) { return !t->f.write(p, at, b, n); }
 static const uint8_t NOTHING[THREE_PAGE];
-
-// Everything in the place is written over with zeros, the first page first. After that nothing in it counts any more, whatever an erase that fails or is cut off leaves behind: never an older
-// entry that looks right, whole and last
-static bool zeros(const three_t *t, int p)
-{
-    uint8_t b[THREE_PAGE];
-    for (int i = 0; i < TEST; i++) {
-        if (twice(t, p, i, b) && blank(b, sizeof b)) continue;
-        put(t, p, (uint32_t)i * THREE_PAGE, NOTHING, sizeof NOTHING);
-        for (int k = 0; k < 2; k++) if (!fetch(t, p, i, k, b) || ones(b, sizeof b) > FEW) return false;
-    }
-    return true;
-}
-static bool erase(three_t *t, int p)              // the only way to erase
-{
-    uint8_t text[16];
-    if (!zeros(t, p) || t->f.erase(p) || !is_blank(t, p)) return false;
-    text_of(p, text);
-    put(t, p, TEST * THREE_PAGE + TEXT, text, sizeof text);
-    return true;
-}
 
 // Does the place answer? The text in its last page has to come back, in both ways of reading. If it is not there it is written, once after each start: over what a place in order has there
 // already that changes nothing. So as long as only its reading fails no byte of it changes. (If something else is there, then what comes back has to be both, and not the same as before)
@@ -303,9 +289,35 @@ static bool reads(three_t *t, int p)
     text_of(p, want);
     memcpy(was, b + TEXT, sizeof was);
     if (!put(t, p, TEST * THREE_PAGE + TEXT, want, sizeof want) || !twice(t, p, TEST, b)) return false;
-    if (!memcmp(b + TEXT, want, sizeof want)) return true;
-    for (int i = 0; i < 16; i++) want[i] &= was[i];
-    return memcmp(want, was, sizeof was) && !memcmp(b + TEXT, want, sizeof want);
+    if (memcmp(b + TEXT, want, sizeof want)) {
+        for (int i = 0; i < 16; i++) want[i] &= was[i];
+        if (!memcmp(want, was, sizeof was) || memcmp(b + TEXT, want, sizeof want)) return false;
+    }
+    return t->v[p].text = true;
+}
+
+// Every page of the place that is not blank is written over with zeros, the first one first. After that nothing in it counts any more, whatever an erase that fails or is cut off leaves behind:
+// never an older entry that looks right, whole and last. (If it is not certain that the place answers, what looks blank may only look like that: then all of them, and that comes to light)
+static bool zeros(three_t *t, int p)
+{
+    uint8_t b[THREE_PAGE];
+    const bool sure = reads(t, p);
+    for (int i = 0; i < TEST; i++) {
+        bool empty = sure;
+        for (int k = 0; k < 2; k++) { if (!fetch(t, p, i, k, b)) return false; empty &= blank(b, sizeof b); }
+        if (empty) continue;
+        put(t, p, (uint32_t)i * THREE_PAGE, NOTHING, sizeof NOTHING);
+        for (int k = 0; k < 2; k++) if (!fetch(t, p, i, k, b) || ones(b, sizeof b) > FEW) return false;
+    }
+    return true;
+}
+static bool erase(three_t *t, int p)              // the only way to erase
+{
+    uint8_t text[16];
+    if (!zeros(t, p) || t->f.erase(p)) return false;
+    text_of(p, text);
+    put(t, p, TEST * THREE_PAGE + TEXT, text, sizeof text);
+    return is_blank(t, p);
 }
 
 static void to_page(uint8_t b[THREE_PAGE], const three_entry_t *e)
@@ -331,8 +343,8 @@ static bool prepare(three_t *t, int p, int i, const uint8_t e[THREE_PAGE], bool 
     uint8_t b[THREE_PAGE];
     *still = twice(t, p, i, b) && blank(b, sizeof b);
     if (!*still) { if (faint(t, p, i)) t->v[p].faint |= (uint16_t)(1u << i); return false; }
-    // What a power cut has left in the pages before can be so little that they look blank the next time. That would be a gap, and a gap stands for something lost. So they get some zeros
-    for (int j = i - 1; j >= 0 && t->v[p].faint >> j & 1 && faint(t, p, j); j--) put(t, p, (uint32_t)j * THREE_PAGE, NOTHING, 16);
+    // Pages right before it that are as good as blank may look really blank one day. That would be a gap then, and a gap stands for something lost. So they get some zeros
+    for (int j = i - 1; j >= 0 && t->v[p].faint >> j & 1; j--) if (faint(t, p, j)) put(t, p, (uint32_t)j * THREE_PAGE, NOTHING, 16);
     const bool ok = put(t, p, (uint32_t)i * THREE_PAGE, e, ENTRY), back = twice(t, p, i, b);
     *still = back && blank(b, sizeof b);
     if (!*still) t->v[p].faint |= (uint16_t)(1u << i);             // (perhaps. Whatever is there now, it was blank before)
@@ -394,7 +406,7 @@ static void commit(three_t *t, three_entry_t e, int need, int fresh, int give, b
         bool still;
         if (!may[p] || turn != (must == p + 1 ? 3 : is_clean(t, p) ? 2 : shows(t, p) ? 1 : 0)) continue;
         if (n + can < want) { three_read(t); return; }
-        for (int k = 0, i = THREE_PAGES - t->v[p].free; k < 2 && at[p] < 0 && i < THREE_PAGES; k++) { if (prepare(t, p, i, b, &still)) at[p] = i; else i += !still; }
+        for (int k = 0, i = next(t, p, 0); k < 2 && at[p] < 0 && i < THREE_PAGES; k++) { if (prepare(t, p, i, b, &still)) at[p] = i; else i = next(t, p, i + !still); }
         n += at[p] >= 0; can--;
         t->dull[p] = at[p] < 0;
     }
@@ -409,9 +421,9 @@ static void copy_to(three_t *t, int p)            // the entry in force once mor
 {
     uint8_t b[THREE_PAGE];
     bool still;
-    const int i = THREE_PAGES - t->v[p].free;
+    const int i = next(t, p, 0);
     to_page(b, &t->now);
-    if (prepare(t, p, i, b, &still)) seal(t, p, i, NULL); else t->dull[p] = true;
+    if (i < THREE_PAGES && prepare(t, p, i, b, &still)) seal(t, p, i, NULL); else t->dull[p] = true;
     three_read(t);
 }
 
@@ -453,7 +465,6 @@ static void begin_anew(three_t *t, int V, bool as_it_is)
 {
     t->told[V] = false;
     if (as_it_is ? !is_blank(t, V) : !erase(t, V)) { t->dull[V] = true; three_read(t); return; }
-    t->v[V] = (three_view_t){ .free = THREE_PAGES };
     const int a = (V + 1) % 3, b = (V + 2) % 3, O = t->now.sole - 1;
     if (O >= 0 ? t->v[O].free > 0 : t->v[a].free || t->v[b].free) {
         three_entry_t e = next_of(t);
@@ -467,7 +478,6 @@ static void unsaid(three_t *t, int V, int G)      // nobody has a page to say it
     if (t->kept->tired[V] >= THREE_TRIES) return;
     t->kept->tired[V]++;
     if (!erase(t, V)) { t->dull[V] = true; three_read(t); return; }
-    t->v[V] = (three_view_t){ .free = THREE_PAGES };
     if (G < 0) commit(t, next_of(t), 1, V, V, false);
     if (G >= 0 || (t->known == THREE_OPEN && !t->dull[V] && is_blank(t, V))) alone_on(t, V, V, G, true);
 }
@@ -555,7 +565,7 @@ static void settle(three_t *t)
 // Only O counts. Nothing else can be saved as long as that is so, and it is worth more tries than otherwise
 static void find_second(three_t *t, int O)
 {
-    const uint32_t before = next_gen(t);
+    const uint32_t before = next_gen(t), was = t->now.gen;
     const int a = (O + 1) % 3, b = (O + 2) % 3;
     for (int k = 0; k < 2; k++) {
         const int p = k ? b : a;
@@ -569,7 +579,7 @@ static void find_second(three_t *t, int O)
         const bool said = open_(t, V) && t->now.given[V] == t->now.gen && (t->told[V] || (t->v[V].good && !t->v[V].gap));             // announced, and visibly not begun
         if (!said && t->v[O].free >= 2 && t->now.tries[V] < THREE_TRIES) {
             alone_on(t, O, -1, V, false);
-            if (t->known != THREE_SETTLED || t->now.given[V] != t->now.gen) return;
+            if (t->known != THREE_SETTLED || t->now.gen <= was || t->now.given[V] != t->now.gen) return;      // (nothing is erased that has not been counted)
             t->told[V] = true;
         } else if (!said && t->kept->tired[V] >= THREE_TRIES) {
             if (t->v[V].free < THREE_PAGES) continue;
@@ -633,7 +643,7 @@ bool three_put_right(three_t *t, bool start)
         if (next_gen(t) == before && crc32_update(0, t->v, sizeof t->v) == views && dull == t->dull[0] + t->dull[1] + t->dull[2]) break;       // (if only `dull` has changed, the next place gets its turn)
     }
     // A place that is in order and has no text to prove it by gets it now: later it may be too late
-    FOR_ALL(p) if (t->known == THREE_SETTLED && is_clean(t, p) && !t->v[p].old && !t->v[p].text && reads(t, p)) t->v[p].text = true;
+    FOR_ALL(p) if (t->known == THREE_SETTLED && is_clean(t, p) && !t->v[p].old) reads(t, p);
     return t->known == THREE_SETTLED;
 }
 
