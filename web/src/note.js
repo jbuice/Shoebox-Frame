@@ -47,7 +47,7 @@ function entryIn(b, first) {
   const c = b.subarray(head, head + LEN), of = old ? new Uint8Array(32) : b, gen = u32(b, 8);
   return { gen, content: c, sole: of[14], given: [16, 20, 24].map(o => u32(of, o)), used: c[104] !== 1, mark: c.subarray(128, 136).join(), is: [gen, of[14], ...of.subarray(16, 31), ...c].join(), sealed: old || left < 9, firm: old || !left };
 }
-/** What one of the three places says (look, there). all: every entry in it, in the order of time. word: the last one with its seal; clean: nothing is behind it. (If something is missing before it, that was older); mark: that of the last one of all. top: the newest one with a seal; since: with which generation the
+/** What one of the three places says (look, there). all: every entry in it, in the order of time. word: the last one with its seal; clean: nothing is behind it. (If something is missing before it, that was older); mark: that of the word. top: the newest one with a seal; since: with which generation the
  *  older content of each place was given up. A page with only a few zeros is as good as blank, and one with only a few ones says that all of this place was about to be erased: then nothing in it counts, only `top` still shows what there was. */
 function placeIn(s, p) {
   const all = [], most = l => Math.max(0, ...l); let zeros = false, last;
@@ -55,9 +55,10 @@ function placeIn(s, p) {
     const b = s.subarray(i * PAGE, (i + 1) * PAGE), n = ones(b), e = entryIn(b, !i); if (n > 1983) continue;
     zeros ||= n < 65; last = e; if (e) all.push({ ...e, i });
   }
-  // What an entry announces itself has only happened if it was sealed
-  const sealed = all.filter(e => e.sealed), given = (q, own) => most(all.filter(e => e.sealed || e.given[q] !== e.gen || (own && !e.i)).map(e => e.given[q])), top = sealed.reduce((a, e) => (a?.gen >= e.gen ? a : e), null), mine = given(p, true);
-  if (zeros) return { p, all, top, since: [0, 0, 0] }; return { p, all, top, word: sealed.at(-1), mark: all.at(-1)?.mark, clean: !!last?.firm, since: [0, 1, 2].map(q => given(q)), anew: all[0]?.i === 0 && mine !== all[0].gen ? mine : 0 };
+  // What an entry announces itself has only happened if it was sealed. And where the mark changes the owner has started over, and the numbers began anew: what was said before that is nothing to those of now
+  let from = 0; all.forEach((e, k) => { const before = all.slice(0, k), was = before.filter(x => x.sealed).at(-1) ?? before.at(-1); if (e.sealed && was && was.mark !== e.mark) from = k; });
+  const now = all.slice(from), sealed = now.filter(e => e.sealed), given = (q, own) => most(now.filter(e => e.sealed || e.given[q] !== e.gen || (own && !e.i)).map(e => e.given[q])), top = sealed.reduce((a, e) => (a?.gen >= e.gen ? a : e), null), mine = given(p, true);
+  if (zeros) return { p, all, top, since: [0, 0, 0] }; return { p, all, top, word: sealed.at(-1), mark: sealed.at(-1)?.mark, clean: !!last?.firm, since: [0, 1, 2].map(q => given(q)), anew: all[0]?.i === 0 && mine !== all[0].gen ? mine : 0 };
 }
 /** The settings in force, if the frame itself would tell them: by its own rule (weigh, there). Two places have them as their last word, or the one that they name themselves, and nothing anywhere speaks of anything later. -> { gen, used, content }, or null: nobody
  *  knows them, or, as after a power cut in the middle of a saving, the frame has to settle them first. The copies of 1.4 count in the same way, also beside entries: in its first seconds 1.5 renews one place after the other. */

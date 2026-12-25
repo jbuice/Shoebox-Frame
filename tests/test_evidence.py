@@ -63,25 +63,31 @@ try:
     log("reviewer-probes.txt", "echo", "27 of 31 were theirs"); assert tool("list")[0] == 0 and "- reviewer-probes.txt: 27 of 31 were theirs\n" in open(E + "/MANIFEST.md").read(); os.unlink(E + "/reviewer-probes.txt")
     print("the step that needs a person: the list says when nobody was there; and what the reviewers' programs say at the end stands in the list")
 
-    # docs/REPORT.md: every number of its first table stands in a log that the row names, and nothing is left open
+    # The document with the table of what was tested, whatever its name is: every number in it stands in a log that the row names, and nothing is left open
     row = "## What was tested without a frame\n| What | How | Result | Evidence |\n|---|---|---|---|\n| **%s** | with 77 things | %s | %s |\n\n## Else\n| 555 | 556 | 557 | `two.txt` |\n"
     log("one.txt", "echo", "hello 12,345 cuts, 7.5 s, 240 lives, lives 100 to 199")
     for result, logs, say in (("12,345 cuts in 1.2.0, 7.5 s with `x 999`, one of 240, 9 tries", "`one.txt`", None), ("12,346 cuts", "`one.txt`", "says 12346, and none of the logs one.txt does: **"), ("2,345 cuts", "`one.txt`", "says 2345,"), ("7.55 s", "`one.txt`", "says 7.55,"), ("24 lives", "`one.txt`", "says 24,"),
                               ("240 lives", "`o*.txt`, `three.txt`", "names three.txt, and there is no such log"), ("200 lives", "`one.txt` to `one.txt`", "says 200,"), ("{{240}} lives", "`one.txt`", "has an open place: {{240}}")):
-        put("docs/REPORT.md", row % ("parts", result, logs)); code, out = tool("list"); assert (code == 0 and "all there" in out) if say is None else (code == 1 and say in out), (result, out)
+        put("docs/NUMBERS.md", row % ("parts", result, logs)); code, out = tool("list"); assert (code == 0 and "all there" in out and "compared" not in out) if say is None else (code == 1 and "docs/NUMBERS.md " + say in out), (result, out)
     # ... and every time in its table of the battery was told by a story that the row names
-    row = "## Battery (amendment 2)\n| Awake because of | It ends after | By | Longest | 24 h | Shown by |\n|---|---|---|---|---|---|\n| press | 77 s | `X` | %s | %s | %s |\n\n## Else\n| a | b | c | 555 s | 556 s | `none` |\n"; put("tests/all.sh", "echo one.txt; echo firmware-parts.txt\n")
+    row = "## What was tested without a frame\n\n## Battery (amendment 2)\n| Awake because of | It ends after | By | Longest | 24 h | Shown by |\n|---|---|---|---|---|---|\n| press | 77 s | `X` | %s | %s | %s |\n\n## Else\n| a | b | c | 555 s | 556 s | `none` |\n"; put("tests/all.sh", "echo one.txt; echo firmware-parts.txt\n")
     git("commit", "-qam", "the stories"); log("one.txt", "echo", "awake for 31.5 s"); log("firmware-parts.txt", "printf", "press\\n  awake for 19.3 s, 8643 s in a day\\nhang\\n  awake for 76.3 s, 20 s, 300 s\\nboard: all passed\\n")
     for longest, day, by, say in (("19.3 s", "8,643 s (24 presses), under 9,000 s", "`press`", None), ("76.3 s", "20 to 300 s, 2 h", "`press`, `hang`", None), ("20 s", "19.3 s", "every one, `boot` in `one.txt`", None), ("31.5 s (`one.txt`)", "-", "`press`", None), ("76.3 s", "-", "`press`", "says 76.3 s, and none of these does"),
                                   ("19 s", "-", "`press`", "says 19 s,"), ("-", "21 to 300 s", "`hang`", "says 21 s,"), ("-", "20 s", "`hangs`", "names the story hangs, and there is none"), ("1 s (`two.txt`)", "-", "`press`", "names two.txt, and there is no such log: press")):
-        put("docs/REPORT.md", row % (longest, day, by)); code, out = tool("list"); assert (code == 0 and "all there" in out) if say is None else (code == 1 and say in out), (longest, day, by, out)
-    os.unlink(E + "/firmware-parts.txt"); git("revert", "--no-edit", "HEAD"); os.unlink(P + "/docs/REPORT.md"); both(); assert tool("list")[0] == 0
-    print("a number in docs/REPORT.md that stands in no log, a time in its table of the battery that no story has told, a log or a story that is not there and an open place are noticed")
+        put("docs/NUMBERS.md", row % (longest, day, by)); code, out = tool("list"); assert (code == 0 and "all there" in out) if say is None else (code == 1 and "docs/NUMBERS.md " + say in out), (longest, day, by, out)
+    os.unlink(E + "/firmware-parts.txt"); git("revert", "--no-edit", "HEAD"); os.unlink(P + "/docs/NUMBERS.md"); both()
+    # A public copy has no such document: that is said, and all the rest is looked at. In the working repository, which has the list of what is not public, it is a mistake
+    for how in ("list", "check"): code, out = tool(how); assert code == 0 and "no numbers of a document were compared with the logs" in out and "2 logs, all there" in out, out
+    put("docs/OTHER.md", "## Battery\n{{open}}\n"); assert tool("list")[0] == 0; put("tools/not_public.txt", "docs/NUMBERS.md\n"); says("the document is gone, or its table has another title", 'no document in docs/ has the table "What was tested without a frame"')
+    for f in ("tools/not_public.txt", "docs/OTHER.md"): os.unlink("%s/%s" % (P, f))
+    assert tool("list")[0] == 0; print("a number in the table of what was tested that stands in no log, a time in the table of the battery that no story has told, a log or a story that is not there and an open place are noticed; and where no document has such a table that is said, or is a mistake in the working repository")
 
     both(); assert tool("list")[0] == 0
     for f, say in (("fw/prebuilt/a.bin", "another program"), ("web/picpak.html", "another page picpak.html"), ("web/install.html", "another page install.html")):
         s = open("%s/%s" % (P, f)).read(); put(f, "new"); says("a new " + f, "belongs to " + say); put(f, s)
     assert tool("list")[0] == 0; put("tests/new.py", "x"); both(); says("not committed", "with changes that are not committed: tests/new.py"); os.unlink(P + "/tests/new.py")
+    with open(P + "/.git/index", "rb") as h: index = h.read()
+    open(P + "/.git/index", "wb").write(b"broken"); both(); says("git cannot say what was changed", "not committed: nobody knows: git status has ended with "); open(P + "/.git/index", "wb").write(index)
     git("checkout", "-q", "-b", "side"); git("commit", "-q", "--allow-empty", "-m", "side"); both(); git("checkout", "-q", "-"); says("made with another branch", "not part of this version")
     both(); put("tests/all.sh", "exit 1\n"); says("a script that does not know its logs", "tests/all.sh does not say which logs it writes")
     print("a log of another program, other pages, another branch or of changes that nobody has committed is noticed")

@@ -49,16 +49,19 @@ move() {
   done
   rm -f "$f" "$f.out"; [ $bad = 0 ]
 }
-# What all these lives come to
+# sum LOG LIVES [LETTERS]: what all these lives come to. Each of them has to say how it ended, one in three at least has to count, and there have to be photos, rounds and updates among them, unless somebody wants only some kinds of
+# them. Otherwise nothing has been looked at, and that is no "passed"
 sum() {
-  awk '/photos sent/ { n++; sent += $2; lists += $9; read += $12; miss += $17; pics += $20; rounds += $23; up += $25; kept += substr($27, 2); back += $29; starts += $32; force += $34
+  awk -v want="$2" -v some="$3" '/photos sent/ { n++; sent += $2; lists += $9; read += $12; miss += $17; pics += $20; rounds += $23; up += $25; kept += substr($27, 2); back += $29; starts += $32; force += $34
                        match($0, /longest [0-9]+/); a = substr($0, RSTART + 8, RLENGTH - 8) + 0; if (a > most) most = a; if (/something was lost/) lost++ }
        /not counted: seed/ { no++ }
        /FAILED: seed/ { bad++ }
        END { printf "%d lives, %d broke a promise", n + bad, bad; if (no) printf " (%d more not counted: the old version failed before the update)", no
              printf ".\n   %s: %d photos sent, %d lists and %d photos asked for and right, %d answers missing, ", bad ? "In the others" : "Together", sent, lists, read, miss
              printf "%d pictures in %d complete rounds, %d updates (%d kept, %d back),\n   ", pics, rounds, up, kept, back
-             printf "%d starts, %d of them ended by force, awake %d s at most, something lost and said so in %d lives\n", starts, force, most, lost }' "$1"
+             printf "%d starts, %d of them ended by force, awake %d s at most, something lost and said so in %d lives\n", starts, force, most, lost
+             if (n + bad + no != want) e = "only " n + bad + no " have said how they ended"; else if (3 * (n + bad) < want) e = "too few of them count"; else if (want >= 8 && !some && !bad && (!sent || !rounds || !up)) e = "no photo, no round or no update among them"
+             if (e) { printf "   FAILED: %d lives were asked for, and %s\n", want, e; exit 1 } }' "$1"
 }
 # One line for each life that broke a promise: the seed and the first complaint
 why() {
@@ -67,15 +70,15 @@ why() {
 }
 lives() {
   program now || return; echo "this version ($(cat ../../version.txt)), seeds $1 to $2, ${3:-tttwwppd}:"
-  shards lives "$1" "$2" "$T/now" ${3:+-class "$3"}; local rc=$?; sum "$T/lives"; why "$T/lives"; return $rc
+  shards lives "$1" "$2" "$T/now" ${3:+-class "$3"}; local rc=$?; sum "$T/lives" $(($2 - $1 + 1)) "$3" || rc=1; why "$T/lives"; return $rc
 }
 moves() {
   program "$1" && program now || return; echo "from 1.${1#1}.0 to this version, seeds $2 to $3, ${4:-twpd}:"
-  shards moves "$2" "$3" move "$1" "${4:-twpd}"; local rc=$?; sum "$T/moves"; why "$T/moves"; return $rc
+  shards moves "$2" "$3" move "$1" "${4:-twpd}"; local rc=$?; sum "$T/moves" $(($3 - $2 + 1)) "$4" || rc=1; why "$T/moves"; return $rc
 }
 old() {
   program 13 || return; echo "1.3.0 with the same faults, seeds $1 to $2, ${3:-tttwwppd}:"
-  shards old "$1" "$2" "$T/13" ${3:+-class "$3"}; sum "$T/old"; why "$T/old" > "$T/old.why"
+  shards old "$1" "$2" "$T/13" ${3:+-class "$3"}; sum "$T/old" $(($2 - $1 + 1)) "$3" || return 1; why "$T/old" > "$T/old.why"
   awk '/came again at/ { a++; next } /does not know its photos or its settings/ { b++; next } /calls its settings right/ { c++; next } /the list is \[/ { d++; next }
        /has sent a new order/ { e++; next } /^ *[^ ]* awake for/ { f++; next } { o++; print }
        END { printf "   a photo came again too early: %d, photos or settings unknown at the end: %d, wrong settings called right: %d, a wrong list: %d,\n", a, b, c, d

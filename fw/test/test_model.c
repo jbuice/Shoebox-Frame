@@ -111,6 +111,7 @@ static bool alike(const char *what, const judge_t *j, const three_t *t)
         if (seen_bad[p] != t->kept->seen_bad[p] || tired[p] != t->kept->tired[p] || rest[p] != t->kept->rest[p] || pause_[p] != t->kept->pause[p]) no = "what is kept in memory";
     }
     if (least != t->kept->least) no = "the generation that was settled last";
+    if (tried != t->kept->tried) no = "the highest generation that was tried";
     if (j->known != (int)t->known || (j->known && (j->w.gen != t->now.gen || j->w.c != (t->now.content[0] | t->now.content[1] << 8)))) no = "what is in force";
     compared++;
     if (!no && !parted) return true;
@@ -131,7 +132,7 @@ static void side_by_side(void)
     int kept0[15];
     long erases0[3], in_row0[3], idle0[3];
     const uint64_t rs0 = rs;
-    const uint32_t least0 = least;
+    const uint32_t least0 = least, tried0 = tried;
     void (*const tick0)(void) = tick;
     memcpy(F0, F, sizeof F); memcpy(T0, T, sizeof T); memcpy(erases0, erases, sizeof erases0); memcpy(in_row0, in_row, sizeof in_row0); memcpy(idle0, idle, sizeof idle0);
     for (int p = 0; p < 3; p++) { kept0[p] = seen_bad[p]; kept0[3 + p] = tired[p]; kept0[6 + p] = rest[p]; kept0[9 + p] = pause_[p]; kept0[12 + p] = (int)last[p]; }
@@ -185,10 +186,10 @@ static void side_by_side(void)
         if (F[p][0].kind == BLANK || (open_end && T[p].wr == FAILS)) { T[p].wr = WORKS; if (last[p] == CLEAR) { memset(fog[p], 0, sizeof fog[p]); text_into(p); } }
     }
     for (int p = 0; p < 3; p++) erases[p] = wear[p] = 0;
-    three_kept_t kept = { .least = least };
+    three_kept_t kept = { .least = least, .tried = tried };
     for (int p = 0; p < 3; p++) { kept.seen_bad[p] = (uint8_t)seen_bad[p]; kept.tired[p] = (uint8_t)tired[p]; kept.rest[p] = (uint16_t)rest[p]; kept.pause[p] = (uint16_t)pause_[p]; }
     three_t t = { .f = { rd, wr, er }, .kept = &kept };
-    tick = NULL; tried = 0;
+    tick = NULL;
     judge_t j = judge();
     three_read(&t);
     bool on = alike("what is there", &j, &t);
@@ -223,7 +224,7 @@ static void side_by_side(void)
     }
     memcpy(F, F0, sizeof F); memcpy(T, T0, sizeof T); memcpy(erases, erases0, sizeof erases0); memcpy(in_row, in_row0, sizeof in_row0); memcpy(idle, idle0, sizeof idle0);
     for (int p = 0; p < 3; p++) { seen_bad[p] = kept0[p]; tired[p] = kept0[3 + p]; rest[p] = kept0[6 + p]; pause_[p] = kept0[9 + p]; last[p] = kept0[12 + p]; }
-    rs = rs0; least = least0; tick = tick0;
+    rs = rs0; least = least0; tried = tried0; tick = tick0;
 }
 static void one_life(uint64_t seed)
 {
@@ -247,7 +248,6 @@ static void one_life(uint64_t seed)
         if (kind == PAIR && step == to) memset(T, 0, sizeof T);
         if (setjmp(off)) { cut = -1; torn = -1; no_other_way = by_owner = false; if (rnd(3) == 0) forget(); }
         else {
-            tried = 0;
             if (seed / 4 % 3 == 1 && !rnd2(8)) trial();
             judge_t j = put_right(true);
             for (int k = 0; k < 5; k++) { if (j.known == 2) ask(next++); j = put_right(false); }

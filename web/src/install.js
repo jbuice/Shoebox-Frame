@@ -284,6 +284,7 @@ const WHY = {
   install: ['Shoebox may only come on the frame if you can go back. So this page checks first that your copy is good.', 'Without your copy there would be no way back, so this page does not go on with Shoebox.', 'Your frame goes on working with its original software.'],
   update: ['Your frame still has the original software as a reserve, and this step goes over it. So this page checks first that your copy is good.', LAST, STAYS],
   gift: ['The original software is still on the frame as a reserve, and this step goes over it. After that it is only in your copy. So this page checks first that your copy is good.', LAST, STAYS],
+  odd: ['This step goes over a part of the memory of your frame in which there is something that this page does not know. Perhaps it is what is left of the original software. So this page checks first that your copy is good.', 'Perhaps something of the original software is in the part of the memory that this step goes over. So without your copy this page does not do it.', STAYS],
   restore: ['The original software comes from the copy that you saved before Shoebox came on the frame.', '', 'Your frame goes on working as it is.'],
 };
 /** Going back without the copy: is the original software really nowhere else? Where Shoebox can be installed, it is what starts. If what is read from the frame does not fit together, nobody can say whether it is there, too. */
@@ -303,7 +304,7 @@ const vouch = async (image, named, name) => {
 /** The person's own copy, from where it was saved, and checked: all of it is there, it is from this frame, and it is the one that the frame itself names. For going back an older one will do if that one is gone.
  *  -> false: it cannot be found, and the person has chosen what is possible without it. That is only offered for a frame that does nothing any more: on one that works, Shoebox needs a way back */
 async function findCopy() {
-  const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = begins(here.receipt?.sha256), broken = task.job === 'rescue' || ['going-back', 'unknown', 'unclear'].includes(here.state);
+  const [why, hopeless, safe] = WHY[['empty', 'unknown'].includes(here.other) && task.job === 'update' ? 'odd' : task.gift ? 'gift' : task.job], file = begins(here.receipt?.sha256), broken = task.job === 'rescue' || ['going-back', 'unknown', 'unclear'].includes(here.state);
   while (!task.copy) {
     let f = await ask('need-copy', { title: task.wrong ? 'This is not the right file' : 'Show this page your copy of the original software', why: task.wrong || why, file });
     if (f === 'lost') f = await ask(task.job === 'rescue' && can('repair') ? 'without' : 'no-copy', { why: hopeless || nowhere(), safe: broken ? '' : safe, start: begins(), reserve: here.loader.known ? 'If Shoebox does not start this time either, the frame goes back to its original software by itself.' : 'If Shoebox does not start this time either, perhaps the frame does not go back to its original software by itself, and without your copy this page cannot help then.' });

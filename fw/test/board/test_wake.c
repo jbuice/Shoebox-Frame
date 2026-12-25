@@ -294,7 +294,7 @@ static void finger(int part)
 // ---- a computer comes while it rests ----
 // It is in safe mode there for as long as the computer stays, and says when it will try again. A try that is overdue comes when the computer has gone. Then again after a press
 static long said_[8][2]; static int asked_;
-static void ask_again_s(void) { if (W->now < 1000 * SEC) { load(); return; } for (int i = 0; i < 2; i++) { ask(1, NULL, 0); long *v = (long *)(void *)(W->own + 32 * (size_t)W->step); v[0] = number("again_s"); v[1] = shows("\"safe_mode\":true"); v[2] = number("crashes"); v[3] = (long)(W->now / SEC); W->step++; if (!i) pause_us(600 * SEC); } }
+static void ask_again_s(void) { if (W->now < 1000 * SEC) { load(); return; } for (int i = 0; i < 2; i++) { EXPECT(!ask(1, NULL, 0), "no answer"); long *v = (long *)(void *)(W->own + 32 * (size_t)W->step); v[0] = number("again_s"); v[1] = shows("\"safe_mode\":true"); v[2] = number("crashes"); v[3] = (long)(W->now / SEC); W->step++; if (!i) pause_us(600 * SEC); } }
 static void visitor(int part)
 {
     static const struct { double from, to; const char *what; } P[] = { { 100, 1500, "for 20 minutes, and its time comes meanwhile" }, { 1000, 4000, "for 50 minutes, and its time does not come" }, { 100, 90000, "for a day" } }; const typeof(P[0]) p = P[part]; (void)said_; (void)asked_;

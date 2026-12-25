@@ -14,6 +14,7 @@ for h in $(grep -hoE '^#include [<"](esp_|driver/|freertos/|soc/|hal/|rom/|spi_)
 done
 touch "$T/inc/sdkconfig.h"
 log=; grep -qs 0x32535050 "$MAIN/three_core.c" && log=-DSETTINGS_LOG                       # this program keeps its settings as the log of version 1.5, so its installer begins it as that
+other=; [ -z "$STORY" ] || [ -e "$HERE/$(basename "$STORY")" ] || other=-Wno-error=unused-result       # somebody else's program may overlook an answer (MUST in world.h), and hears of it. Ours may not
 C="-I$IDF/esp_common/include -I$IDF/esp_partition/include -I$IDF/nvs_flash/include"; I="-I$T/inc -I. $C"
 S="-O2 -g -fsanitize=undefined -fno-sanitize-recover=all"
 bench=; for o in "$@"; do case $o in -DPICPAK_BENCH*) bench=1 ;; -DBOARD_LOADER=*) python3 -I loader.py "$IDF" > "$T/inc/idf.inc" || exit 1 ;; esac; done
@@ -24,5 +25,5 @@ for f in "$MAIN"/*.c; do
 done
 job limited gcc -std=gnu11 $S -Wall -Wextra -Werror -c ../fast_crc.c -o "$T/fast_crc.o"
 job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I $log "$@" -DFW_VERSION="\"$(cat "$MAIN/../version.txt")\"" -c board.c -o "$T/board.o"
-job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I $log "$@" -c ${STORY:-test_board.c} -o "$T/story.o"
+job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I $log $other "$@" -c ${STORY:-test_board.c} -o "$T/story.o"
 jobs_done && limited g++ $S $LINK $(sed -n 's|^// link with: ||p' "${STORY:-test_board.c}") "$T"/*.o "$NVS" -o "$OUT"

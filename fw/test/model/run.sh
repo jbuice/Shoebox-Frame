@@ -6,9 +6,10 @@ cd "$(dirname "$0")" || exit 1
 . ../limits.sh
 O=$(mktemp -d); trap 'rm -rf "$O"' EXIT; bad=0; MANY=1; [ "$1" = long ] && MANY=10
 build() { limited gcc -std=gnu11 -O2 -Wall -Wextra -Werror -Wno-unused-variable "${@:2}" -o "$O/$1" model.c || exit 1; }
-# power: the memory that outlives sleep and crashes is always empty, as after a failure of the supply. bare: and nobody looks when a place was begun anew. Either of these hides that another rule is missing
-FULL=(); SHORT=(-DSHORT); POWER=(-DSHORT -DWITHOUT_LEAST); BARE=("${POWER[@]}" -DWITHOUT_BEGUN); LONG=(-DWITHOUT_LEAST)
-build full & build short "${SHORT[@]}" & build power "${POWER[@]}" & build bare "${BARE[@]}" & build long "${LONG[@]}" & for i in 1 2 3 4 5; do wait -n || exit 1; done
+# pages, pages_long: the pages alone have to say which entry is in force, as after a failure of the supply. power, long: and nobody remembers that something later was told. bare: and nobody looks when a place was
+# begun anew. Each of these hides that another rule is missing
+FULL=(); SHORT=(-DSHORT); PAGES_LONG=(-DWITHOUT_LAST -DWITHOUT_TRIED); PAGES=(-DSHORT "${PAGES_LONG[@]}"); POWER=("${PAGES[@]}" -DWITHOUT_LEAST); BARE=("${POWER[@]}" -DWITHOUT_BEGUN); LONG=("${PAGES_LONG[@]}" -DWITHOUT_LEAST)
+job build full; job build short "${SHORT[@]}"; job build pages "${PAGES[@]}"; job build pages_long "${PAGES_LONG[@]}"; job build power "${POWER[@]}"; job build bare "${BARE[@]}"; job build long "${LONG[@]}"; jobs_done || exit 1
 
 to() { "$O/$1" "${@:3}" > "$O/$2.txt" || { echo "NOT AS PROMISED: model $1 ${*:3}"; cat "$O/$2.txt"; return 1; }; }       # to PROGRAM LOG ARGUMENTS
 for i in 0 1 2 3; do
@@ -34,11 +35,13 @@ for B in 7 10; do for D in 0 1 2; do job to full "dead-soft-$B-$D" soft dead $B 
 for B in 0 1 2 3 4; do for D in 0 1 2; do job to short "dead-short-$B-$D" dead $B $D 2 $((MANY == 1 && B > 1 ? 3 : 1)); done; done
 jobs_done || bad=1
 awk '/ lives, / { l += $1; s += $3; for (i = 1; i <= NF; i++) if ($i == "trouble" && $(i + 1) ~ /;$/ && $(i - 1) == "in") u += $(i + 1) } END { printf "%d random lives, %d savings: none wrong. Nobody knew the settings, though only one place was in trouble: %d times\n", l, s, u }' "$O"/lives-*.txt
+awk '/ lives, / { for (i = 1; i <= NF; i++) if ($i == "most") { k = FILENAME ~ /twin/; n = $(i + 1) + 0; if (n > m[k]) m[k] = n } } END { printf "failed erases of a place in a row at most %d; with two places in trouble at once %d\n", m[0], m[1] }' "$O"/lives-*.txt
 awk '/ times two places/ { n += $1; for (i = 1; i <= NF; i++) if ($i == "knows") g += $(i + 1); else if ($i == "saved") v += $(i + 1) } END { printf "%d times two places in trouble at once: nothing wrong told; with all well again nobody knew the settings any more %d times, and %d times nothing could be saved\n", n, g, v }' "$O"/pair-*.txt
 awk '/ cases, wrong/ { for (i = 2; i <= NF; i++) if ($i == "cases,") n += $(i - 1); if ($NF > m) m = $NF } END { printf "%d cases with one dead place and two power cuts: none wrong, all can save again; erases of the dead place at most %d\n", n, m }' "$O"/dead-*.txt
 
-# Each rule left out once, in a life or a case that needs it. WITHOUT_... in rules.h and model.c. (ALONE needs more trouble than these lives have: there it is `test_settings dead`, with the real program, that fails without it)
-needs() {      # needs RULE full|short|power|bare|long ARGUMENTS: what is told is wrong then, or nothing can be saved, or a place is erased for ever, or although it could only not be read
+# Each rule left out once, in a life or a case that needs it. WITHOUT_... in rules.h and model.c. (ALONE needs more trouble than these lives have: there it is `test_settings dead`, with the real program, that fails without it.
+# TRIED: no life has been found that needs it. It is there because two entries of the same generation could never be told apart again)
+needs() {      # needs RULE full|short|pages|pages_long|power|bare|long ARGUMENTS: what is told is wrong then, or nothing can be saved, or a place is erased for ever, or although it could only not be read
   local -n how=${2^^}; build "without-$1" "${how[@]}" "-DWITHOUT_$1"
   "$O/$2" "${@:3}" > "$O/with-$1.txt" || { echo "$1: model $2 ${*:3} fails with this rule as well"; return 1; }
   if "$O/without-$1" "${@:3}" > "$O/without-$1.txt"; then echo "NOT NOTICED: model without $1, ${*:3}"; return 1; fi
@@ -47,25 +50,26 @@ needs() {      # needs RULE full|short|power|bare|long ARGUMENTS: what is told i
 job needs STALE     power lives 41113583 41113584
 job needs PROOF     power lives 3064887 3064888
 job needs GIVEN_UP  bare  lives 41043183 41043184
-job needs MAY_ALONE bare  older 100000883 100000884
+job needs MAY_ALONE bare  older 1320003343 1320003344
 job needs ZEROS     short lives 57006969 57006970
-job needs LEAST     short soft older 1200132607 1200132608
+job needs LEAST     short soft older 1340003075 1340003076
 job needs ALL_THREE short older 930048011 930048012
 job needs BEGUN     long  older 1779 1780
 job needs SPECKS    full  specks 1 2001
 job needs CLOSING   full  blind 12
 job needs COUNT     short older 58060908 58060909
-job needs GOING_ON  short soft older 9002618 9002619
-job needs LATER     short soft lives 9004223 9004224
+job needs GOING_ON  pages soft older 9002618 9002619
+job needs LATER     pages soft lives 9004223 9004224
 job needs AS_IT_IS  full  soft dead 8 0 2 3
 job needs A_NEW_ONE short lives 137186 137187
-job needs LONE      short twin 2410000044 2410000045
-job needs SOONER    short soft lives 2500002755 2500002756
-job needs ROOM      short older 62117603 62117604
-job needs GAP       full  odd 1 12001
-job needs PASSED    full  odd 1 12001
-job needs SAME_CONTENT short odd 2420007952 2420007953
+job needs LONE      pages twin 2410000044 2410000045
+job needs SOONER    pages soft lives 2500002755 2500002756
+job needs ROOM      pages older 62117603 62117604
+job needs GAP       pages_long odd 1 12001
+job needs PASSED    pages_long odd 1 12001
+job needs SAME_CONTENT pages odd 2420007952 2420007953
 job needs LAST_WAY  full  lives 1502 1503
-job needs BARRED    short twin 3400300481 3400300482
+job needs BARRED    pages twin 3400300481 3400300482
+job needs LAST      full  pair 658 659
 jobs_done || bad=1
 [ $bad = 0 ] && echo "PASS model of the settings log" || { echo "FAILED: model of the settings log"; exit 1; }

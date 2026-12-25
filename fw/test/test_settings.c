@@ -1290,6 +1290,25 @@ static void later(void)
         frames++;
     }
     dead.place = 0;
+    // The same once, and now it answers. It gets what counts now behind what it has, and the power fails at any moment of that: a copy that never got its seal does not make the settings from before count again, whatever number
+    // these have. (It can be the higher one: of a place that does not answer nobody knows it)
+    for (int s = 0; s < 3; s++) for (uint32_t gen = 5; gen < 5001; gen *= 1000) for (int change = 0; change < 2; change++) for (int h = 0; h < CUTS; h++) for (long c = 1, done = 0; !done; c++, frames++) {
+        uint8_t content[144];
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID; weaks = 0;
+        content_of(content, &told); copy_of(chip[s], gen, content);
+        // (all three have been renewed before, this one not long ago)
+        for (int i = 0; as_now && i < 5; i++) { fmt_places_t it = { .sealed = 1, .given = { gen / 2, gen / 2 + 100, gen / 2 + 200 } }; it.given[s] = gen - 5; format_entry(chip[s] + 256 * i, gen - 4 + (uint32_t)i, &it, chip[s] + 256 * i + 32); }
+        for (int o = 1; o < 3; o++) damage((s + o) % 3, 40);
+        snprintf(at_what, sizeof at_what, "sector %d (generation %u) did not answer when the owner started over; now it does, and the power fails at change %ld (%d)", s, gen, c, h);
+        calm(); dead.place = s + 1; dead.shows = 1; dead.yes = 0;
+        if (!start(POWER_ON) || settings_loaded()) broken("no sector can be read, and the settings are known");
+        must_save("starting over", true);
+        if (change) must_save("a change", false);
+        calm(); dead.place = 0; cut_change = c; cut_how = h;
+        done = start(POWER_ON);
+        calm(); mood = (int[]){ 0, 1, 6 }[c % 3];
+        for (int i = 0; !i || settings_places() < 3; i++) if (i == 6) broken("after 6 starts not all places are in order"); else if (!start(i ? RESTARTS : POWER_ON) || !settings_loaded()) broken("two sectors have the settings, and nobody knows them");
+    }
     printf("%ld frames\n", frames);
 }
 
