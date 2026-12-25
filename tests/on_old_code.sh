@@ -18,7 +18,7 @@ HERE=$PWD; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0; missing=; export GIT_
 into() { local f=$1; shift; ("$@") > "$f.log" 2>&1; echo $? > "$f.rc"; }     # output and result of a command in files
 old() { [ -d "$T/$1" ] || { mkdir "$T/$1" && git archive "$2" | tar -x -C "$T/$1" && mkdir -p fw/build-host && ln -s "$HERE/web/node_modules" "$T/$1/web/node_modules" && ln -s "$HERE/fw/build-host" "$T/$1/fw/build-host"; } || exit 1; }
 r3() { old r3 $R3; }; r4() { old r4 $R4; }
-w4() { [ -d "$T/w4" ] || { old w4 $R4 && rm -r "$T/w4/web/test" && cp -r web/test "$T/w4/web/test"; } || exit 1; }     # 1.4.0 with the tests that web/test has today, for those that cannot be told where another library or page is
+w4() { [ -d "$T/w4" ] || { old w4 $R4 && rm -r "$T/w4/web/test" && cp -r web/test "$T/w4/web/test" && cp docs/DESIGN.md "$T/w4/docs/"; } || exit 1; }     # 1.4.0 with the tests that web/test has today, for those that cannot be told where another library or page is; and with the document in which they read what is allowed
 
 earlier() {   # part: the script of 1.3.0 as it was, but with the judge from here, and three times as long for each test: on a busy computer 100 seconds were not always enough. And one of its tests looked for the
               # clock of the frame only once, right after the click, and once 0.3 s after the plug: it may take up to 10 seconds
