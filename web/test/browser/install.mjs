@@ -291,7 +291,11 @@ T['a start program that nobody knows: stopping is recommended'] = async open => 
 
 // ---- what does not get better by trying again ----
 /** Only the recommended button, until the page itself recommends to stop. -> how often it was tried */
-const stops = async (w, other, re, what) => { has(await w.follow('trouble', { other }), re, what); await w.follow('bye', { other }); const n = w.path.filter(p => p === 'trouble').length; check(n > 1 && n < 5, `then leaving it is recommended, after ${n} times`); check(w.runs() !== 'nothing' && !w.frame.loader, 'and the frame works: ' + w.runs()); };
+const stops = async (w, other, re, what) => {
+  has(await w.follow('trouble', { other }), re, what); await w.follow('bye', { other }); const n = w.path.filter(p => p === 'trouble').length; check(n > 1 && n < 5, `then leaving it is recommended, after ${n} times`);
+  // One whose button was held only starts when its watchdog lets it. If the line is so bad that the short time could not be set, that takes 12 minutes, and the page says so
+  if (!await w.started()) { has(await w.see(), /cannot reach your frame any more.*stops waiting by itself, in a quarter of an hour at the latest/, 'not told to start'); w.frame.alone(); } check(w.runs() !== 'nothing' && !w.frame.loader, 'and the frame works: ' + w.runs());
+};
 T['a cable that loses something: tried again, then it ends'] = async open => { const copy = stockImage(), f = begun(copy), w = await open([f], { ...mine(copy), fast: 4 }); await w.follow('begun'); f.noise = 3; await stops(w, {}, /connection to the frame is not good.*another cable/, 'a bad line'); };
 T['a cable that loses something now and then does no harm'] = async open => { const copy = stockImage(), f = begun(copy), w = await open([f], { ...mine(copy), fast: 4 }); await w.follow('begun'); f.noise = 151; await w.follow('ready', { ms: 200000 }); check(w.runs().startsWith('shoebox'), 'installed: ' + w.path.join(', ')); };
 T['memory that does not keep what is written'] = async open => {

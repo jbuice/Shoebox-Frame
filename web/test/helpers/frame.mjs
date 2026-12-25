@@ -216,11 +216,13 @@ export class SimFrame {
 export class SimPort extends EventTarget {
   constructor(frame) { super(); this.frame = frame; this.readable = this.writable = null; }
   getInfo() { return { usbVendorId: 0x303A, usbProductId: 0x1001 }; }
+  /** Something from the chip arrives. If nobody reads any more, because the page is just closing the port, it is lost. */
+  says(bytes, ctl = this.ctl) { try { ctl.enqueue(bytes); } catch { /* closed */ } }
   async open() {
     if (!this.frame) throw new DOMException('Failed to open serial port.', 'NetworkError'); if (this.readable) throw new DOMException('The port is already open.', 'InvalidStateError');
-    this.readable = new ReadableStream({ start: c => { this.ctl = c; } }); this.frame.tells = text => { if (this.readable) this.ctl.enqueue(new TextEncoder().encode(text)); }; this.frame.signals({ dtr: true, rts: true }); const mine = this.writable = new WritableStream({ write: async b => {
+    this.readable = new ReadableStream({ start: c => { this.ctl = c; } }); this.frame.tells = text => { if (this.readable) this.says(new TextEncoder().encode(text)); }; this.frame.signals({ dtr: true, rts: true }); const mine = this.writable = new WritableStream({ write: async b => {
       const f = this.frame; if (!f || this.writable !== mine) throw new DOMException('The device has been lost.', 'NetworkError'); const out = f.handle(b), { boots } = f, ms = (this.pace?.(f) ?? 0) + (!f.loader && f.app?.wait || 0);
-      this.silent = !out.length; if (ms) await f.dog.pass(ms); if (out.length && boots === f.boots && this.writable === mine) this.ctl.enqueue(Uint8Array.from(out)); } });
+      this.silent = !out.length; if (ms) await f.dog.pass(ms); if (out.length && boots === f.boots && this.writable === mine) this.says(Uint8Array.from(out)); } });
   }
   async close() { if (this.readable) this.frame?.signals({ dtr: false, rts: false }); this.readable = this.writable = null; }
   async setSignals(s) { if (!this.frame) throw new DOMException('gone', 'NetworkError'); if (!this.writable) throw new DOMException('The port is closed.', 'InvalidStateError'); this.frame.signals({ dtr: s.dataTerminalReady, rts: s.requestToSend }); }

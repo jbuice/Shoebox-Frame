@@ -68,7 +68,7 @@ export class Wire extends SimPort {
   open() { const nth = this.tries++; return this._do('open', this.opens(nth), async () => {
     if (this.refuses(nth)) throw new DOMException('Failed to open serial port.', 'NetworkError'); await super.open(); const { ctl } = this, mine = this.writable = new WritableStream({ write: b => this._do(this.frame?.loader ? 'loader' : 'program', this.lag, async n => {
       const f = this.frame; if (!f || this.writable !== mine) throw new DOMException('The device has been lost.', 'NetworkError'); const out = f.handle(b); await this._hit('heard', n); if (!out.length || this.mute?.(f, b)) return;
-      await new Promise(r => this.clock.at(this.lag, r)); if (this.writable === mine) ctl.enqueue(Uint8Array.from(out));
+      await new Promise(r => this.clock.at(this.lag, r)); if (this.writable === mine) this.says(Uint8Array.from(out), ctl);
     }) });
   }); }
   close() { return this._do('close', 0, () => { if (this.readable?.locked || this.writable?.locked) throw new TypeError('Cannot close a locked port'); return super.close(); }); }
