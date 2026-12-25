@@ -124,7 +124,7 @@ For each version the test frame gets one short check, once: `owner.py save`, the
 |---|---|---|---|---|---|---|
 | 5 (3) | 38 (4) | 24 (1) | 3 (3) | 76 (2) | 3 | M |
 
-146 sectors in all, and not more than 4 times the same one: 0.004 % of 100,000. Measured with `tests/erases.py update page rotation unplugged`; what the page writes, with the installer on the simulated chip and a program of 299,728 bytes. The five of the settings are the proof that the new version can save, and the change to its format. After that a saving
+146 sectors in all, and not more than 4 times the same one: 0.004 % of 100,000. Measured with `tests/erases.py update page rotation unplugged`; what the page writes, with the installer on the simulated chip and a program of 300,496 bytes. The five of the settings are the proof that the new version can save, and the change to its format. After that a saving
 does not erase three sectors any more, as with 1.4.0, but about three in five savings. If `rotation` sends photos of its own, each of them costs 4 more in the list and 8 in the places.
 
 Whoever runs something on the test frame adds a row here, with the time and what ran, and adds it to the sums. What a part costs: `tests/erases.py PART`, on the simulated board. Whether the row is right: read `records` and `settings_gen` (INFO) before and after.
