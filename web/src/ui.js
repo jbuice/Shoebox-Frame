@@ -8,7 +8,7 @@ import { Jobs, Line } from './jobs.js';
 import { loadPhoto, NoRoom, ROOM, thaw, freeze, compose, turnOver, recrop, rotate, photoSize, frameSize, BORDERS, LOOK } from './photo.js';
 import { SerialLink, USB_FILTER } from './link.js';
 import { Flasher, mayUpdate } from './flasher.js';
-import { hold, release, became } from './approach.js';
+import { enter, release, became } from './approach.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -20,7 +20,7 @@ const byFrame = key => {
   let mem = {}; const all = () => { try { mem = { ...mem, ...JSON.parse(store.get(key, '{}')) }; } catch { /* nothing that can be read */ } return mem; };
   return { get: m => all()[m], set(m, v) { if (all()[m] === v) return; mem[m] = v; store.set(key, JSON.stringify(Object.fromEntries(Object.entries(mem).slice(-50)))); } };
 };
-/** The frames that an update from here has left in their loader, as far as anybody knows. They start by themselves after 12 minutes (flasher.js). Until then only those that are noted here may be told to start at once: any other one waits for the installer page. */
+/** The frames that an update from here has left in their loader, as far as anybody knows. They start by themselves after 12 minutes, or not before they are connected again (flasher.js, leash). Until then only those that are noted here may be told to start at once: any other one waits for the installer page. */
 const waiting = { all: () => store.get('loader', '').split(' ').filter(Boolean), set(mac, on) { store.set('loader', [...waiting.all().filter(m => m !== mac), ...(on ? [mac] : [])].join(' ')); } };
 const data = id => Uint8Array.from(atob($('#' + id).textContent.trim()), c => c.charCodeAt(0));
 
@@ -57,7 +57,9 @@ function showNotice() {
 }
 $('#notice button').onclick = hush;
 const UNSURE = 'The frame cannot read one of its photos, so it cannot say whether the photos marked here are on it already. They were not sent. Wait a minute, then click "Send" again. If this message comes back, open "On the frame", delete the photo that is marked as damaged there, and click "Send" again.';
-const WAITING = 'The frame may still be waiting for the computer. It should go on by itself within a quarter of an hour, and it does so at once if you plug it in again and click "Connect frame".';
+/** What helps a frame that perhaps waits in its loader. leash: does it start by itself after some time? That is only promised if its watchdog is known to run (flasher.js). */
+const WAITING = leash => 'The frame may still be waiting for the computer. ' + (leash ? 'It should go on by itself within a quarter of an hour, and it does so at once if you plug it in again and click "Connect frame".'
+  : 'Then its button does nothing, and that does not end by itself. Please plug it in again and click "Connect frame": this page finds it and lets it go on.');
 /** Why there is no update, in the words of this page, by `code` or `half` (flasher.js, approach.js). For all others their own words will do. */
 const STOPS = {
   busy: 'The frame is still drawing, or it cannot finish its picture. Please try again in a few minutes.',
@@ -76,8 +78,8 @@ const plain = e => {
   return e?.message || String(e);
 };
 const offline = e => [Gone, NoAnswer, BadAnswer].some(k => e instanceof k);      // what to do about it is to connect the frame again
-/** An error becomes a message. `waits`: the frame of this address may be waiting for the computer since then */
-const tell = e => { console.warn(e); if (offline(e)) notice('', false, { link: plain(e) }); else notice(plain(e), true, e.waits ? { link: WAITING, of: e.waits } : {}); };
+/** An error becomes a message. `waits`: the frame of this address may be waiting for the computer since then. `leash`: see WAITING */
+const tell = e => { console.warn(e); if (offline(e)) notice('', false, { link: plain(e) }); else notice(plain(e), true, e.waits ? { link: WAITING(e.leash), of: e.waits } : {}); };
 /** The same when the page has asked by itself, and does that again soon. What was said before is still so, and comes back as soon as the frame answers. */
 function tellSelf(e) {
   console.warn(e); if (said?.link || (e instanceof FrameRefused && e.status === S.STATE)) return;
@@ -440,7 +442,7 @@ const SILENT = `The frame does not answer. Unplug it, plug it in again and press
 async function wake(port) {
   const f = new Flasher(port, pkg, t => console.debug(t)); let mac; try { ({ mac } = await f.open({})); } catch (e) { console.warn(e); throw new Error(SILENT); }
   if (!waiting.all().includes(mac)) { await f.leave(); throw new Error(`The frame ${called(mac)} is waiting in the middle of a job of the installer page, for example an installation that was not finished. Go on with it there: open ${INSTALLER}`); }
-  if (await f.finish() === false) throw Object.assign(new Error('The frame could not be told to start.'), { waits: mac });
+  if (!await f.finish() && f.waiting) throw Object.assign(new Error('The frame could not be told to start.'), { waits: mac, leash: f.leash });
 }
 /** The connection is over. Nothing of what the frame has said is shown any more. What was marked as sent was sent: whether it is still there is asked with the next connection. */
 function off() { const l = frame.link; frame.link = frame.client = null; frame.sure = false; askEnd?.(); for (const p of queue) if (p.state === 'asked') setState(p, 'sent'); showStatus(); showNotice(); refresh(); return l; }
@@ -604,7 +606,7 @@ $$('[name=side]').forEach(r => { r.checked = +r.value === side; r.onclick = () =
 // An update, and nothing else. Installing, going back, and a frame that does not start any more are the business of the installer page, and none of the code for that is in this file.
 const manifest = JSON.parse($('#fw-manifest').textContent), pkg = { manifest, files: { [manifest.app.file]: data('fw-app') } }, build = manifest.app.build;
 let restarting = false;   // the frame is starting again after an update: nothing is offered until it is connected
-let parked = false;       // it could not be told to start
+let parked = null;        // it could not be told to start: { leash }, see WAITING
 const undecided = new Map();      // address -> { want, was, whole }: an update of which it is not known yet how it ended
 $('#about').textContent = `Shoebox ${manifest.version} (${build}), this page and the software of the frame.`; $('#licences').textContent = $('#licence-text').textContent; write($('#sw-other'), `All of that is done with the installer page: open ${INSTALLER}`);
 $$('[data-save]').forEach(b => { b.onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([$('#' + b.dataset.save).textContent], { type: 'text/plain' })), download: b.dataset.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; });
@@ -627,19 +629,19 @@ function showSoftware() {
 /** The update. Into the loader it goes by one way only (approach.js): the frame itself has to say that it draws nothing and waits for that. If it says anything else, or nothing, the job ends there, and nothing has been done to the frame. */
 $('#sw-update').onclick = guard(async () => {
   const c = live(), was = await sure(c), { mac } = was, { port } = frame.link; if (sending || flashing || !offer(was)[1]) return;
-  const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }; let f = null, error = null, told = true;
-  hush(); run++; clicks++; flashing = true; $('#sw-update').disabled = true; box.hidden = false; bar.value = 0; step('Waiting until the frame has nothing to do…'); showStatus();
+  const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }, rests = x => { parked = x.waiting ? { leash: x.leash } : null; }; let f = null, error = null;
+  hush(); run++; clicks++; flashing = true; parked = null; $('#sw-update').disabled = true; box.hidden = false; bar.value = 0; step('Waiting until the frame has nothing to do…'); showStatus();
   try {
-    await changing; const running = await hold(c, { busy: () => step('The frame is still drawing. Please wait a moment…') }); try { mayUpdate(running); } catch (e) { await release(c); throw e; } u.was = running.info; await drop();      // the last thing it has said: what was clicked before the update is in it
-    f = new Flasher(port, pkg, t => console.debug(t)); f.met = m => waiting.set(m, true);         // at once: the cable may come out any moment from now on
-    step('Looking at the frame…'); await f.open({ expect: mac, running }).catch(e => { told = !e.waiting; throw e; });
-    try { step('Writing the new version…'); u.want = await f.update(p => { bar.value = p; }); u.whole = true; } finally { told = await f.finish().catch(() => false) !== false; }
+    // As long as the frame only answers, it stays connected, and nothing was done to it. The first met: at once, the cable may come out any moment from then on. The second one: a first try led nowhere, and it has spoken again, so it does not wait
+    await changing; await enter(port, () => Object.assign(f = new Flasher(port, pkg, t => console.debug(t)), { met: m => waiting.set(m, true) }), { expect: mac, link: frame.link, busy: () => step('The frame is still drawing. Please wait a moment…'),
+      met: () => waiting.set(mac, false), look: r => { mayUpdate(r); u.was = r.info; off(); step('Looking at the frame…'); } }).catch(e => { rests(e); throw e; });      // was: the last thing it has said, so what was clicked before the update is in it
+    try { step('Writing the new version…'); u.want = await f.update(p => { bar.value = p; }); u.whole = true; } finally { await f.finish().catch(() => {}); rests(f); }
   } catch (e) { error = e; }
-  parked = !told; flashing = false; box.hidden = true; showStatus();
+  flashing = false; box.hidden = true; showStatus();
   if (!f) { refresh(); throw offline(error) ? error : new Error(`${plain(error)} Nothing was changed.`); }
   // Has anything been written? Then only the frame can say which version it has now, also if the job was cut off: it may have been the very last step.
   if (f.changed) { undecided.set(mac, u); if (error) notice('The update was not finished.', true, { link: plain(error), of: mac }); outcome(await reconnect(mac, port, u.want), mac, u, error); return; }
-  reconnect(mac, port, u.want).catch(console.warn); throw Object.assign(new Error(`${plain(error)} Nothing was changed.`), { waits: parked ? mac : null });
+  reconnect(mac, port, u.want).catch(console.warn); throw Object.assign(new Error(`${plain(error)} Nothing was changed.`), { waits: parked && mac, ...parked });
 });
 /** The frame starts after an update. Only this one may connect meanwhile. -> what has become of it (approach.js), or 'gone': it does not say */
 async function reconnect(mac, first, want) {
@@ -660,7 +662,7 @@ function outcome(how, mac, u, error) {
   const text = { ok: () => (well ? 'Updated.' : `The new version runs on the frame ${f}.`), trial: () => `Everything was written to the frame ${f}. Leave it plugged in: until the check has ended, it is not certain that the new version stays.`,
     back: () => (whole ? `The new version did not work on the frame ${f}, so it went back to the one it had before.` : `The update was not finished. The frame ${f} has the version it had before.`), safe: () => `The frame ${f} does not work properly.`,
     gone: () => (whole ? 'Everything was written' : 'The update was not finished') + `, and the frame ${f} has not been seen again yet, so it is not certain which version it has now.` }[how]();
-  if (how === 'gone') return notice(text, true, { link: failure instanceof BadAnswer ? plain(failure) : parked ? WAITING : 'Unplug it, plug it in again, press its button once and click "Connect frame".', of: mac });
+  if (how === 'gone') return notice(text, true, { link: failure instanceof BadAnswer ? plain(failure) : parked ? WAITING(parked.leash) : 'Unplug it, plug it in again, press its button once and click "Connect frame".', of: mac });
   notice([text, there && `The frame lists ${plural(i.photos, 'photo')}, ${same ? 'as before.' : `but it was ${was.photos} before. Please look at the page "On the frame".`}`, others && 'Its settings are not the same as before: please look at the Settings page.'].filter(Boolean).join(' '), how !== 'ok' || !same || others);
 }
 /** What was not known then is told as soon as the frame says it: it may have needed longer, or was connected again by hand. */

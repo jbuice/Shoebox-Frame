@@ -12,11 +12,12 @@ const HELP = `Flash access to the test frame, with the very same code as the pag
   ppflash.mjs rescue BACKUP.bin --dead   the same for a frame that does not start any more, or does nothing: you have seen that (docs/RESTORE.md)
   ppflash.mjs repair [--dead]            our program once more into its own half, without a copy: only next to the complete original, which stays as it is. --dead: ours would still start, and you have seen that the frame does nothing
   ppflash.mjs clear-receipt              remove a damaged note (its writing was cut off), if nothing else of ours is on the frame
-  ppflash.mjs bootlog [SECONDS]          restart, print the log (2 s), then hold the frame in the loader
+  ppflash.mjs bootlog [SECONDS]          restart, print the log (2 s), then hold the frame in the loader, if it lets itself be held then
   ppflash.mjs run                        restart
 
 The program on the frame is asked first: it has to hold still, and to say whether it works. A frame that waits in its loader already is taken as it is.
-  --still            the frame says nothing (the original software, or a program that does not work), and you have seen that its picture stands still. Without this it is not restarted
+  --still            the frame says nothing (the original software, or a program that does not work), and you have seen that its picture stands still, right now: that is good for one minute. Without
+                     this it is not restarted
   --stay             hold the frame in the loader at the end
   --app FILE         another program than fw/prebuilt/ (bench builds)
   --vouched          nothing on the frame says any more which copy belongs to it, and you are sure that it is this one. Or its note names another copy of this frame, and that file is lost:
@@ -27,15 +28,14 @@ The program on the frame is asked first: it has to hold still, and to say whethe
   --cut ADDR:PART    for the simulated chip only, a real frame is refused: hard reset while ADDR is written; then prints the start-up log. PART = 0..1 of the data (of a program: without its first
                      sector, which is written last), "erase" = in the first erase there, "start" = in that last write, which lets a program in
 "install" and "update" end when the program is written, checked and selected. That it works only the frame can say: tools/picpak.py info, or bootlog.
-After --cut and bootlog the frame is taken into its loader at once, whatever it does. There is no command that writes or erases an arbitrary area. Only the frame that
+After --cut the simulated chip is taken into its loader at once, whatever it does. There is no command that writes or erases an arbitrary area. Only the frame that
 test-frame.local names is ever opened (ttycheck.py): its USB serial number is checked on the open port, and its address (MAC) is read from the chip before every write.`;
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { BridgePort } from './serialport.mjs';
 import { Installer } from '../web/src/installer.js';
-import { hold } from '../web/src/approach.js';
-import { SerialLink } from '../web/src/link.js';
+import { clock, enter } from '../web/src/approach.js';
 import { Stop } from '../web/src/protocol.js';
 import { imageInfo, otaSectors, FLASH_LIMIT, SECTOR, SLOTS } from '../web/src/stock.js';
 import { md5 } from '../web/src/md5.js';
@@ -49,28 +49,29 @@ const manifest = JSON.parse(readFileSync(at('../fw/prebuilt/manifest.json'))), a
 if (!appFile && createHash('sha256').update(app).digest('hex') !== manifest.app.sha256) throw new Error('REFUSED: fw/prebuilt does not match its manifest');
 const padded = new Uint8Array(app.length + 4096).fill(0xFF); padded.set(app); const info = await imageInfo(padded);
 if (info?.project !== 'picpak_family') throw new Error('REFUSED: not a program of ours');
-const port = new BridgePort(), f = new Installer(port, { manifest: { ...manifest, version: info.version }, files: { [manifest.app.file]: app } }, t => process.env.VERBOSE && say('  ', t.trim())), t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1) + ' s'; f.limit = limit;
+let f; const port = new BridgePort(), seen = still && clock(), make = () => (f = Object.assign(new Installer(port, { manifest: { ...manifest, version: info.version }, files: { [manifest.app.file]: app } }, t => process.env.VERBOSE && say('  ', t.trim())), { limit })), t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1) + ' s'; make();
 let shown = 0; const now_and_then = text => { if (Date.now() - shown > 10000) { shown = Date.now(); say('  ' + text); } }, progress = p => { if (p === 1) shown = 0; now_and_then(`${(100 * p).toFixed(0)} %  ${secs()}`); }, copy = () => (args[0] ? new Uint8Array(readFileSync(args[0])) : undefined);
 
 const listen = () => { let text = ''; port.tap = b => { text += b.toString('latin1'); }; return () => { port.tap = null; say('---- start-up log\n' + text.replace(/[^\x20-\x7e\n]/g, '').replace(/\n+/g, '\n').trim() + '\n----'); }; };
 /** Into the loader, the way of the pages: it may wait there already. Otherwise the program on the frame has to hold still and say whether it works. If nothing answers at all, somebody has to have seen that the picture stands
- *  still. Then it is quick: the original software switches USB off a few seconds after its start, and only its button brings it back. */
-async function enter() {
-  await port.open(); await port.close(); const expect = port.mac; if (!expect) throw new Error('REFUSED: the port does not say which frame this is.');
-  if (cut && !/^02:/.test(expect)) throw new Error('REFUSED: --cut is for the simulated chip only, never for a real frame (docs/DEVELOPER.md, "The test frame").');      // no maker gives an address that begins like this
-  try { return await f.open({ expect }); } catch (e) { if (e.code !== 'silent') throw e; }
-  const link = new SerialLink(port); let running = null;
-  try {
-    const c = await link.open(), said = await c.hello(still ? 700 : 3000).catch(e => { if (e.code !== 'silent') throw e; }); if (said && said.mac !== expect) throw new Error(`REFUSED: ${said.mac} answered, not ${expect}.`);
-    if (said) running = await hold(c, { busy: () => now_and_then('waiting: the frame is busy') });
-  } finally { await link.close(); }
-  if (!running && !still) throw new Stop('silent', 'The frame says nothing.', 'If it has the original software, or a program that does not work: look whether its picture stands still, then the same command with --still.');
-  if (running && cmd !== 'info') say('running now:', JSON.stringify(brief(running))); return f.open(running ? { expect, running } : { expect, still });
+ *  still: `word`, a clock since then. Then it is quick: the original software switches USB off a few seconds after its start, and only its button brings it back. */
+async function take(word) {
+  await enter(port, make, { expect: port.mac, still: word, hello: 3000, busy: () => now_and_then('waiting: the frame is busy'), met: said => { if (said.mac !== port.mac) throw new Error(`REFUSED: ${said.mac} answered, not ${port.mac}.`); },
+    look: running => { if (cmd !== 'info') say('running now:', JSON.stringify(brief(running))); } });
 }
+async function begin() {
+  await port.open(); await port.close(); if (!port.mac) throw new Error('REFUSED: the port does not say which frame this is.');
+  if (cut && !SIMULATED()) throw new Error('REFUSED: --cut is for the simulated chip only, never for a real frame (docs/DEVELOPER.md, "The test frame").');
+  try { await take(seen); } catch (e) { throw e.code === 'silent' && !e.again ? new Stop('silent', 'The frame says nothing.', 'If it has the original software, or a program that does not work: look whether its picture stands still, then the same command with --still.') : e; }
+}
+/** No maker gives an address that begins like this. */
+const SIMULATED = () => /^02:/.test(port.mac);
 const records = async g => otaSectors(await g.records()).map(r => ({ state: null, ...r })), brief = r => r && { slot: r.slot, build: r.build, confirmed: r.confirmed, safe: r.safe, version: r.version };
-/** For the bench: into the loader at once, whatever the frame does, and it stays there. */
+/** For the bench: into the loader again, and it stays there. The simulated chip at once, whatever it does. A real frame has just started: nobody knows what it does, so it is asked, and one that says nothing is left alone. */
 async function seize() {
-  for (const end = Date.now() + 10000; ; await sleep(100)) try { const g = new Installer(port, f.pkg); g.limit = limit; await g.open({ expect: port.mac, still: true }); say('USB and loader reachable:', JSON.stringify({ records: await records(g) })); return await g.leave(); } catch (e) { if (Date.now() > end || e.code === 'wrong-frame') throw e; }
+  if (SIMULATED()) for (const end = Date.now() + 10000; ; await sleep(100)) try { await make().open({ expect: port.mac, still: true }); break; } catch (e) { if (Date.now() > end || e.code === 'wrong-frame') throw e; }
+  else try { await take(); } catch (e) { if (e.code !== 'silent' || e.waiting) throw e; return say('It says nothing now, so it was left alone. Into the loader: look whether its picture stands still, then ppflash.mjs info --still --stay.'); }
+  say('USB and loader reachable:', JSON.stringify({ records: await records(f) })); await f.leave();
 }
 /** --cut: the next write that is meant is cut off by a hard reset. -> { hit(): has that happened, end(): prints the log of the start after it } */
 function scissors() {
@@ -98,7 +99,7 @@ const JOBS = {
 /** What the page asks its person, or does by itself, is said to this tool like this. */
 const HERE = { silent: 'ppflash.mjs run', 'other-half': 'update BACKUP.bin', loader: '--untried-loader', vouch: '--vouched' }; let failed = 0;
 try {
-  await enter(); if (cmd !== 'info') say('MAC checked:', f.mac);
+  await begin(); if (cmd !== 'info') say('MAC checked:', f.mac);
   if (cmd === 'bootlog') { await f.leave(); await port.open(); const end = listen(); await port.bridge.call('cut'); await sleep(Number(args[0] || 2) * 1000); end(); await port.close(); await seize(); }
   else {
     const c = cut && scissors();
@@ -109,5 +110,7 @@ try {
     if (wait) { await sleep(1000 * wait); if (await f.readMac() !== f.mac) throw new Error('The frame is not there any more.'); say(`still in its loader after ${wait} s of waiting, ${secs()}`); }
     if (stay) await f.leave(); else await f.finish();
   }
-} catch (e) { say('FAILED:', e.message.replace(/[^.!?]$/, '$&.') + (f.mac && HERE[e.code] ? ` (Here: ${HERE[e.code]})` : ''), f.changed ? 'Something was written before that: do the same once more, or go back to the original software with your copy.' : 'Nothing was changed.'); failed = 1; if (process.env.VERBOSE) console.error(e); if (f.transport) await (stay ? f.leave() : f.finish()).catch(() => {}); }
+} catch (e) { say('FAILED:', e.message.replace(/[^.!?]$/, '$&.') + (f.mac && HERE[e.code] ? ` (Here: ${HERE[e.code]})` : ''), f.changed ? 'Something was written before that: do the same once more, or go back to the original software with your copy.' : 'Nothing was changed.'); failed = 1; if (process.env.VERBOSE) console.error(e);
+  const held = !!f.transport, left = held ? f : e; if (held) await (stay ? f.leave() : f.finish()).catch(() => {});
+  if (left.waiting && !(held && stay)) say(`The frame may still wait in its loader${left.leash ? `. It starts by itself after ${left.leash} s, or` : ', and nothing ends that by itself. It starts'} with: ppflash.mjs run`); }
 port.bridge.stop(); process.exit(failed);
