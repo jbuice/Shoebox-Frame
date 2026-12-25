@@ -7,6 +7,7 @@ static bool is_clean(const judge_t *j, int p) { return j->v[p].clean && same(&j-
 static bool shows(const judge_t *j, int p) { return j->v[p].word && same(&j->v[p].w, &j->w); }
 
 // ---- which entry is in force? ----
+static uint32_t least;                                  // the generation that was settled last, in memory that outlives sleep and crashes. 0 = the frame has just got its power
 static void weigh(judge_t *j)
 {
     j->known = 0;
@@ -40,12 +41,16 @@ static void weigh(judge_t *j)
     if (clean >= 2 || sole_clean) j->known = 2;
     else if (O >= 0 && sole_shows && !j->v[O].lost && j->v[O].free) j->known = 1;            // nothing can have been settled since without this place
     else if ((O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2])) j->known = 1;
+#ifndef WITHOUT_LEAST
+    if (clean < 2 && w.gen < least) j->known = 0;                                // one place alone says something older than what has been told already: the later one is only not to be seen just now
+#endif
 }
 static judge_t judge(void)
 {
     judge_t j = { 0 };
     for (int p = 0; p < 3; p++) j.v[p] = look(p);
     weigh(&j);
+    if (j.known == 2) least = j.w.gen;
     return j;
 }
 static bool needed(const judge_t *j, int V)             // would the answer be another one if this place showed nothing?

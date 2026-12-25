@@ -109,6 +109,9 @@ Let w be the newest word that counts, of all places. If a sealed entry newer tha
 
 Words with different marks: two places that agree win over one with another mark; without two that agree nobody knows. As long as the note is there that brought settings of 1.2 or 1.3, only entries with its mark count (or `0xFFFFFFFF`).
 
+**Never older than what was told.** The generation that was settled last is kept in the memory that outlives sleep and crashes. If one place alone says something older than that, nobody knows the settings (3): what is newer is only not to be seen just now. Two clean words that agree are believed all the same: that is a new beginning.
+This is for an "only I count" that has outlived its time (see "Renewal") because its place took nothing, not even zeros, when both others cannot be seen: the flash looks then as it does with one dead place and a renewal that was cut off, and only this memory knows the difference.
+
 *Why this is right:* something is only told when it is settled. So the newest entry ever told is on two places, or on the one that it names. Whoever does not see it any more has lost both, and then two places may know something newer, or the one that is named: nobody knows, and nothing is told. **No number of restarts or tries stands for a proof**, as it did in 1.4.
 
 ### Commit: the only way to change anything
@@ -151,7 +154,8 @@ A place is renewed when it has 5 free pages or fewer (an ordinary saving needs 4
 INFO says how many places are in order (`settings_places`, 0 to 3).
 
 *Checked before it was built:* the rules alone, without our program, are in `fw/test/model/rules.h`, and `fw/test/model/run.sh` lets them live on a flash memory that is only a drawing of one: trouble comes and goes at every access and may move to another place, and the power is cut at every step. Then one place is dead for good, in all 35 ways,
-with two power cuts at every step of what follows; and one can only not be read. It also leaves out six of the rules, one after the other: each time something wrong is told then, or a place is erased without end, or one that could only not be read.
+with two power cuts at every step of what follows; and one can only not be read. It also leaves out eight of the rules, one after the other: each time something wrong is told then, or nothing can be saved any more, or a place is erased without end, or one that could only not be read.
+The last large run of it (1.5 million lives as they are, 3 million with places of half the size, 87 million savings in all): nothing wrong was told. In one life of 1,400, with one bad place and power cuts, nobody knew the settings for a while. And 1.19 million cases with one dead place and two power cuts: always known, always saved again, and the dead place erased five times at most.
 The program is tested in the same way, on a simulated flash.
 
 ### The storage proves itself (on trial)
