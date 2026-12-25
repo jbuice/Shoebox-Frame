@@ -97,8 +97,8 @@ battery level and the photo on the screen right now.
 
 ### Settings
 - **Name of this frame**
-- **Show the next photo by itself:** Off (only when I press the button), every hour, every 2 hours, every 4 hours,
-  every 6 hours, or **Daily, at** a chosen time. The page shows when the next change will happen.
+- **Show the next photo by itself:** Off (only when I press the button), 1h, 2h, 4h or 6h (every so many hours), or
+  **Daily, at** a chosen time. The page shows when the next change will happen.
 - **Mix the photos (random order).** In order or mixed, every photo is shown once before any repeats.
 - **Show a small battery sign on the photo when the battery is low**
 - **Save settings**, **Show the info page on the frame**
@@ -140,6 +140,8 @@ More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-l
   - If a frame does not start any more, your copy is gone, and what is on the frame cannot be read either, the page stops.
     Up to now it could be told to write Shoebox all the same, without a file of what was there.
   - Photo page: an empty time beside "Daily" no longer keeps you from saving "Off" or a change every few hours.
+  - A new, calmer look for both pages, also in dark mode. Only the look is new: every step and every button is where it was.
+  - The program on the frame no longer contains the switches that only the tests used.
 - `v1.5.0`: the settings are kept as a log in three places, so that one worn-out place or a power cut does not lose them. A
   watchdog lets a frame start again when it is left alone in the middle of an update. A saved copy is never deleted or
   replaced by the page.

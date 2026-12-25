@@ -8,10 +8,11 @@ const dir = process.argv[2], pics = process.argv.slice(3); for (const d of ['scr
 const f = new FakeApp('02:00:00:00:00:01'); f.info.name = "Grandma's kitchen"; let page;
 const next = new Date(); next.setHours(0, f.info.daily_at, 0, 0); if (next < Date.now()) next.setDate(next.getDate() + 1); f.info.next_change_s = Math.round((next - Date.now()) / 1000);       // what the page says about it has to fit
 const o = await openPage(async p => { page = p; await plugIn(p, [new SimFrame(f.info.mac, null, { app: f })]); }, { viewport: { width: 1280, height: 860 } });
-/** The whole page, however long, for the README; for the guide only what is seen at first, or only this window. */
+/** The whole page, however long, for the README; for the guide only what is seen at first, or only this window. Two bars stay where they are in the window, so the window gets as high as the page. */
 const shot = async (n, guide, part) => {
-  await page.waitForTimeout(400); await page.screenshot({ path: `${dir}/screenshots/${n}.png`, fullPage: !part });
-  if (guide) await (part ? page.locator(part) : page).screenshot({ path: `${dir}/images/${guide}.png` }); console.log('shot', n, guide || '');
+  const height = part ? 860 : Math.max(860, await page.evaluate(() => document.documentElement.scrollHeight));
+  if (guide) { await page.waitForTimeout(400); await (part ? page.locator(part) : page).screenshot({ path: `${dir}/images/${guide}.png` }); }
+  await page.setViewportSize({ width: 1280, height }); await page.waitForTimeout(400); await page.screenshot({ path: `${dir}/screenshots/${n}.png` }); await page.setViewportSize({ width: 1280, height: 860 }); console.log('shot', n, guide || '');
 };
 try {
   await shot('01_start');

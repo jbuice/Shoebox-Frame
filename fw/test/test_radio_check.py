@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """check_no_radio.py must fail closed: missing, empty, foreign and damaged files, files cut off anywhere, files that do not belong
 together, a library nobody has reviewed, one match, very many matches.
-CHECK=FILE: another version of the check, ONLY=TEXT: only the cases with this in their name (tests/on_old_code.sh)"""
+ONLY=TEXT: only the cases with this in their name"""
 import hashlib, os, random, struct, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); TOOL = os.environ.get("CHECK", os.path.join(HERE, "../check_no_radio.py"))
 ONLY = os.environ.get("ONLY", ""); cases = []

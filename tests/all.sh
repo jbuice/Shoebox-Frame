@@ -7,8 +7,8 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; pids=() names=() rc=0
 go() { local n=$1; shift; "$@" > "$T/$n" 2>&1 & pids+=($!); names+=("$n"); }
 go firmware  bash fw/test/run.sh
 go pages     env PICPAK_JOBS=4 bash web/test/run.sh
-go browser   env PICPAK_JOBS=4 bash web/test/browser/run.sh
-go build     env PICPAK_JOBS=4 bash fw/build.sh compare                  # the program in fw/prebuilt is what the sources give
+go browser   env PICPAK_JOBS=8 bash web/test/browser/run.sh
+go build     env PICPAK_JOBS=6 bash fw/build.sh compare                  # the program in fw/prebuilt is what the sources give
 go licences  python3 tools/make_notices.py check
 for t in port privacy docs; do go "$t" python3 "tests/test_$t.py"; done
 go nothing-private python3 tools/privacy_check.py

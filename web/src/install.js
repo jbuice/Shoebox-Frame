@@ -85,7 +85,7 @@ async function work(title, about, minutes, job) {
   working = true; show('work', { title, about }); const bar = $('#bar'), t0 = Date.now(); let lock, last = '', more;
   const awake = async () => { if (!document.hidden) try { lock = await navigator.wakeLock?.request('screen'); } catch { /* then not */ } }; awake(); document.addEventListener('visibilitychange', awake);
   const progress = (p, what) => {
-    bar.value = p; document.title = `${Math.floor(100 * p)} % · ${title}`; const s = (Date.now() - t0) / 1000; if (s >= 4 && p >= 0.03) more = remaining(s, p, 60 * minutes, more);
+    bar.value = p; bar.parentNode.style.setProperty('--p', p); bar.parentNode.style.setProperty('--pct', Math.floor(100 * p)); document.title = `${Math.floor(100 * p)} % · ${title}`; const s = (Date.now() - t0) / 1000; if (s >= 4 && p >= 0.03) more = remaining(s, p, 60 * minutes, more);
     const left = !more ? `This takes about ${plural(minutes, 'minute')}.` : more > 100 ? `About ${Math.round(more / 60)} minutes left.` : more > 40 ? 'About one minute left.' : 'Less than a minute left.';
     const t = p >= 1 ? 'Checking everything once more…' : (what === 'check' ? 'Checking everything once more. ' : '') + left; if (t !== last) $('#left').textContent = last = t;
   };

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-// A page with simulated frames plugged in, for the tests of both pages. PAGE selects another file: tests/on_old_code.sh runs some of them on the pages that
-// were reviewed before, where they must fail.
+// A page with simulated frames plugged in, for the tests of both pages. PAGE selects another file.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { Infrastructure, check, log, openPage } from './common.mjs';
 import { FakeApp, SimFrame, plugIn } from '../helpers/frame.mjs';

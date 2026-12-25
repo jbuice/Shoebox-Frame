@@ -95,7 +95,7 @@ let askEnd = null;       // ends an open question without an answer
 function ask(title, text, yes, no) {
   const d = $('#ask'); if (d.open) return Promise.resolve(null);      // what somebody is reading right now must not become another question under their finger
   d.querySelector('h2').textContent = title; d.querySelector('p').textContent = text;
-  d.querySelector('[value=yes]').textContent = yes; d.querySelector('[value=no]').textContent = no;
+  d.querySelector('[value=yes]').textContent = yes; d.querySelector('[value=yes]').classList.toggle('delete', /^(Delete|Reset)/.test(yes)); d.querySelector('[value=no]').textContent = no;
   return new Promise(res => { d.returnValue = ''; askEnd = () => { if (d.open) d.close(''); }; d.onclose = () => { askEnd = null; res(d.returnValue ? d.returnValue === 'yes' : null); }; d.querySelectorAll('button').forEach(x => { x.onclick = e => { if (e.detail < 2) d.close(x.value); }; }); d.showModal(); });
 }
 /** A question about one particular frame. `target()` names the live connection it is about; a yes only counts while that is
@@ -647,13 +647,13 @@ function showSoftware() {
 /** The update. Into the loader it goes by one way only (approach.js): the frame itself has to say that it draws nothing and waits for that. If it says anything else, or nothing, the job ends there, and nothing has been done to the frame. */
 $('#sw-update').onclick = guard(async () => {
   const c = live(), was = await sure(c), { mac } = was, { port } = frame.link; if (sending || flashing || !offer(was)[1]) return;
-  const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }, rests = x => { parked = !!x.waiting; }; let f = null, error = null;
-  hush(); run++; clicks++; flashing = true; parked = false; $('#sw-update').disabled = true; box.hidden = false; bar.value = 0; step('Waiting until the frame has nothing to do…'); showStatus();
+  const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, reach = p => { bar.value = p; bar.parentNode.style.setProperty('--p', p); bar.parentNode.style.setProperty('--pct', Math.floor(100 * p)); }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }, rests = x => { parked = !!x.waiting; }; let f = null, error = null;
+  hush(); run++; clicks++; flashing = true; parked = false; $('#sw-update').disabled = true; box.hidden = false; reach(0); step('Waiting until the frame has nothing to do…'); showStatus();
   try {
     // As long as the frame only answers, it stays connected, and nothing was done to it. The first met: at once, the cable may come out any moment from then on. The second one: a first try led nowhere, and it has spoken again, so it does not wait
     await changing; await enter(port, () => Object.assign(f = new Flasher(port, pkg, t => console.debug(t)), { met: m => waiting.set(m, true) }), { expect: mac, link: frame.link, busy: () => step('The frame is still drawing. Please wait a moment…'),
       met: () => waiting.set(mac, false), look: r => { mayUpdate(r); u.was = r.info; off(); step('Looking at the frame…'); } }).catch(e => { rests(e); throw e; });      // was: the last thing it has said, so what was clicked before the update is in it
-    try { step('Writing the new version…'); u.want = await f.update(p => { bar.value = p; }); u.whole = true; } finally { await f.finish().catch(() => {}); rests(f); }
+    try { step('Writing the new version…'); u.want = await f.update(reach); u.whole = true; } finally { await f.finish().catch(() => {}); rests(f); }
   } catch (e) { error = e; }
   flashing = false; box.hidden = true; showStatus();
   if (!f) { refresh(); throw offline(error) ? error : new Error(`${plain(error)} Nothing was changed.`); }

@@ -10,7 +10,7 @@
 </head>
 <body>
 <header>
-  <h1>Shoebox</h1>
+  <h1><svg class="mark" viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="6" width="22" height="6" rx="1.8"/><path d="M5 12v9a2.2 2.2 0 0 0 2.2 2.2h13.6A2.2 2.2 0 0 0 23 21v-9M11.2 16.4h5.6"/></svg>Shoebox</h1>
   <nav role="tablist">
     <button role="tab" data-tab="photos" aria-selected="true">Add photos</button>
     <button role="tab" data-tab="frame" aria-selected="false">On the frame</button>
@@ -24,7 +24,9 @@
 
 <main>
 <section id="tab-photos">
+  <h2 class="hero">Your photos. Your frame. No cloud.</h2>
   <label id="drop" tabindex="0"><input id="files" type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,.jpg,.jpeg,.png,.webp">
+    <svg class="mark" viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="5" width="22" height="18" rx="3.4"/><circle cx="9.2" cy="10.8" r="1.9"/><path d="M3.4 20.2l6-5.4 4 3.4 5.2-5.8 6 6"/></svg>
     <strong>Drop your photos here</strong><span class="button primary">Choose photos…</span><small>Photos from a camera, a computer or an iPhone</small></label>
   <div id="queue" class="grid"></div>
 </section>
@@ -40,31 +42,33 @@
     <p>The frame goes on trying. Unplug it, wait a minute, plug it in again, press its button once and connect it again. Is this still here? <span id="settings-wait">If you can wait, unplug the frame and leave it alone until tomorrow: it may know its settings again after some hours. Only if that does not help: reset the settings, and enter your own again.</span><span id="settings-now">Then reset the settings, and enter your own again.</span></p>
     <p id="settings-worn"></p><button id="settings-reset" class="danger">Reset the settings…</button></div>
   <p class="hint" id="settings-places" hidden></p>
-  <form id="settings" class="card">
-    <label class="field"><span>Name of this frame</span><input name="name" maxlength="31" placeholder="For example: Grandma's kitchen"></label>
+  <form id="settings">
+    <div class="group"><label class="cell"><span>Name of this frame</span><input name="name" maxlength="31" placeholder="For example: Grandma's kitchen"></label></div>
     <fieldset><legend>Show the next photo by itself</legend>
-      <label><input type="radio" name="interval" value="0"> Off, only when I press the button</label>
-      <label><input type="radio" name="interval" value="3600"> Every hour</label>
-      <label><input type="radio" name="interval" value="7200"> Every 2 hours</label>
-      <label><input type="radio" name="interval" value="14400"> Every 4 hours</label>
-      <label><input type="radio" name="interval" value="21600"> Every 6 hours</label>
-      <label><input type="radio" name="interval" value="86400"> Daily, at <input type="time" name="daily_at" aria-label="Time of the daily change"></label>
-      <p class="hint">The less often the photo changes, the longer the battery lasts. <span id="next-change"></span></p>
+      <div class="group"><div class="segments many">
+        <label><input type="radio" name="interval" value="0" aria-label="Off, only when I press the button"><span>Off</span></label>
+        <label><input type="radio" name="interval" value="3600" aria-label="1h, every hour"><span>1h</span></label>
+        <label><input type="radio" name="interval" value="7200" aria-label="2h, every 2 hours"><span>2h</span></label>
+        <label><input type="radio" name="interval" value="14400" aria-label="4h, every 4 hours"><span>4h</span></label>
+        <label><input type="radio" name="interval" value="21600" aria-label="6h, every 6 hours"><span>6h</span></label>
+        <label><input type="radio" name="interval" value="86400" aria-label="Daily, at the time below"><span>Daily</span></label></div>
+        <label class="cell"><span>Daily, at</span><input type="time" name="daily_at" aria-label="Time of the daily change"></label></div>
+      <p class="hint">Off: only when I press the button. The less often the photo changes, the longer the battery lasts. <span id="next-change"></span></p>
     </fieldset>
-    <label><input type="checkbox" name="shuffle"> Mix the photos (random order)</label>
-    <label><input type="checkbox" name="battery_mark"> Show a small battery sign on the photo when the battery is low</label>
-    <div class="row"><button class="primary" type="submit">Save settings</button><button type="button" id="show-info">Show the info page on the frame</button><span id="unsaved" class="hint" hidden>Not saved yet</span></div>
-    <p class="hint" id="frame-id"></p>
+    <div class="group"><label class="cell"><span>Mix the photos (random order)</span><input type="checkbox" name="shuffle"></label>
+      <label class="cell"><span>Show a small battery sign on the photo when the battery is low</span><input type="checkbox" name="battery_mark"></label></div>
+    <div><div class="row"><button class="primary big" type="submit">Save settings</button><button type="button" id="show-info">Show the info page on the frame</button><span id="unsaved" class="hint" hidden>Not saved yet</span></div>
+    <p class="hint" id="frame-id"></p></div>
   </form>
-  <div class="card"><fieldset><legend>Upright photos: which side of the frame is up when it stands on its short side?</legend>
-    <label><input type="radio" name="side" value="1"> The right side</label><label><input type="radio" name="side" value="3"> The left side</label></fieldset>
-    <p class="hint">If upright photos stand on their heads, choose the other side and send them again. The page then offers to replace the old ones. If one is left, it is marked on the page "On the frame": delete it there.</p></div>
+  <fieldset><legend>Upright photos: which side of the frame is up when it stands on its short side?</legend>
+    <div class="group"><div class="segments"><label><input type="radio" name="side" value="1"><span>The right side</span></label><label><input type="radio" name="side" value="3"><span>The left side</span></label></div></div>
+    <p class="hint">If upright photos stand on their heads, choose the other side and send them again. The page then offers to replace the old ones. If one is left, it is marked on the page "On the frame": delete it there.</p></fieldset>
 </section>
 <section id="tab-software" hidden>
   <h2>Software of the frame</h2>
   <div class="card"><p id="sw-state"></p>
-    <div id="sw-ours" hidden><p>An update writes only the new version of Shoebox. It does not touch the photos and settings on the frame. It takes about a minute. Leave this window in front until then.</p><button id="sw-update" class="primary">Update now</button></div>
-    <div id="sw-progress" hidden><p id="sw-step"></p><progress max="1" value="0"></progress><p class="hint"><b>Do not unplug the frame</b> and keep this window open.</p></div>
+    <div id="sw-ours" hidden><p>An update writes only the new version of Shoebox. It does not touch the photos and settings on the frame. It takes about a minute. Leave this window in front until then.</p><button id="sw-update" class="primary big">Update now</button></div>
+    <div id="sw-progress" hidden><div class="ring"><progress max="1" value="0" aria-label="Progress"></progress></div><p id="sw-step"></p><p class="hint"><b>Do not unplug the frame</b> and keep this window open.</p></div>
   </div>
   <details class="card"><summary>Install Shoebox on another frame, go back to the original software, or help a frame that does not start</summary><p id="sw-other"></p></details>
   <details class="card"><summary>About this page</summary><p id="about"></p>
@@ -74,7 +78,7 @@
 </main>
 
 <footer id="sendbar" hidden><div class="grow"><b id="send-text"></b><progress id="send-progress" max="1" value="0" hidden></progress></div>
-  <label><input type="checkbox" id="show-new" checked> Show the first new photo right away</label>
+  <label><span>Show the first new photo right away</span><input type="checkbox" id="show-new" checked></label>
   <button id="clear-queue">Clear list</button><button id="send" class="primary big">Send to the frame</button></footer>
 
 <dialog id="editor"><div class="edit">
@@ -83,18 +87,18 @@
     <div class="seg" role="group" aria-label="Shape"><button data-shape="landscape"><i class="box"></i> Wide</button><button data-shape="portrait"><i class="box up"></i> Upright</button></div>
     <div class="seg" role="group" aria-label="Fit"><button data-fit="0">Fill the frame</button><button data-fit="1">Whole photo</button></div>
     <div id="border" class="row">Border: </div>
-    <label id="zoom-row" class="slide">Zoom<input id="zoom" type="range" min="0" max="1" step="0.001"></label>
+    <div class="group" id="zoom-row"><label class="cell slide"><span>Zoom</span><input id="zoom" type="range" min="0" max="1" step="0.001"></label></div>
     <div class="row"><button id="rotate">↻ Turn</button><button id="auto">Automatic</button></div>
-    <label class="slide">Brightness<input data-look="bright" type="range" min="-100" max="100"></label>
-    <label class="slide">Contrast<input data-look="contrast" type="range" min="-100" max="100"></label>
-    <label class="slide">Colour<input data-look="sat" type="range" min="-100" max="100"></label>
-    <label class="slide">Style<select id="method"></select></label>
+    <div class="group"><label class="cell slide"><span>Brightness</span><input data-look="bright" type="range" min="-100" max="100"></label>
+      <label class="cell slide"><span>Contrast</span><input data-look="contrast" type="range" min="-100" max="100"></label>
+      <label class="cell slide"><span>Colour</span><input data-look="sat" type="range" min="-100" max="100"></label>
+      <label class="cell"><span>Style</span><span class="pick"><select id="method"></select></span></label></div>
     <div class="row"><button id="look-reset">Reset look</button><button id="look-all">Same look for all photos</button></div>
-    <label class="field"><span>Title</span><input id="title" maxlength="60"></label>
+    <div class="group"><label class="cell"><span>Title</span><input id="title" maxlength="60"></label></div>
     <div class="row end"><button id="prev" aria-label="Previous photo">◀</button><button id="next" aria-label="Next photo">▶</button><span class="grow"></span><button id="done" class="primary big">Done</button></div>
   </div></div></dialog>
 
-<dialog id="help"><h2>Connect the frame</h2><ol>
+<dialog id="help"><h2>Connect the frame</h2><ol class="steps">
   <li>Plug the frame into this computer with its USB cable.</li><li><b>Press the button on the frame once.</b> Its small light blinks.</li>
   <li>Click <b>Choose the frame</b>. In the list that opens, pick <b>USB JTAG/serial debug unit</b> and click Connect.</li></ol>
   <p class="hint" id="help-more"></p><div class="row end"><button id="help-cancel">Cancel</button><button id="help-go" class="primary big">Choose the frame</button></div></dialog>

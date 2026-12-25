@@ -8,32 +8,33 @@
 <link rel="icon" href="data:,">
 <style>%STYLE%
 /* only for this page */
-body { padding-bottom: 24px; } header { position: static; } main, footer { max-width: 860px; margin: 0 auto; } footer { padding: 0 24px; font-size: .9rem; color: var(--soft); }
-#steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; padding: 0; color: var(--soft); } #steps li { padding: 4px 0; border-bottom: 3px solid transparent; } #steps li[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--go); } #steps li.done::before, .good::before { content: "✓ "; color: var(--good); font-weight: 700; }
-.screen { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 34px 40px; font-size: 1.08rem; } .screen::after { content: ""; display: block; clear: both; }
-.screen h2 { font-size: 1.85rem; line-height: 1.2; margin: 0 0 16px; } .screen h2:focus { outline: none; } .screen ol, .screen ul { padding-left: 26px; } .screen li { margin: 10px 0; }
-.go { margin-top: 26px; clear: both; } .go .big { font-size: 1.25rem; padding: 15px 32px; text-decoration: none; } .go .hint { margin-left: 14px; }
-.other { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); } .other button { margin: 6px 10px 0 0; } .other p { margin: 0 0 6px; } .other:not(:has(:not(button[hidden]))) { display: none; }
-.pic { float: right; width: 260px; margin: 0 0 14px 28px; } .pic svg { width: 100%; height: auto; display: block; } .file { font-weight: 600; overflow-wrap: anywhere; } .screen .notice { margin: 18px 0; }
-.hands { display: flex; align-items: center; gap: 20px; margin: 24px 0 6px; padding: 16px 22px; border-radius: 12px; background: #ffd84a; border: 3px solid var(--ink); } .hands svg { width: 60px; flex: none; } .hands b { display: block; font-size: 1.45rem; line-height: 1.25; }
-.window { max-width: 430px; margin: 18px 0; padding: 14px 18px; border: 1px solid #b9b1a5; border-radius: 12px; box-shadow: 0 6px 22px #0003; font-size: .95rem; } .window .line { background: #dbe7f8; border-radius: 6px; padding: 9px 12px; margin: 12px 0 46px; font-weight: 600; } .window .ends { display: flex; justify-content: flex-end; gap: 10px; } .window .ends span { border-radius: 16px; border: 1px solid #b9b1a5; padding: 5px 18px; } .window .ends span:first-child { background: #2a5db0; border-color: #2a5db0; color: #fff; }
-.screen progress { height: 26px; margin: 14px 0 6px; } #left { font-size: 1.2rem; min-height: 1.5em; margin: 6px 0; } #leash { margin: 16px 4px; color: var(--soft); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-@media (max-width: 720px) { .pic { float: none; margin: 0 auto 16px; } .screen { padding: 22px 18px; } }
+body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main, footer { max-width: 868px; margin: 0 auto; } footer { padding: 8px 32px; font-size: .86rem; color: var(--soft); } footer summary { justify-content: flex-start; }
+#steps { list-style: none; justify-self: end; display: flex; flex-wrap: wrap; gap: 4px 26px; margin: 0; padding: 0; counter-reset: s; color: var(--soft); font-size: .9rem; } #steps li { display: flex; align-items: center; gap: 8px; min-height: 32px; counter-increment: s; } #steps li::before { content: counter(s); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--fill); color: var(--ink); font-size: .8rem; font-weight: 600; } #steps li[aria-current] { color: var(--ink); font-weight: 600; } #steps li[aria-current]::before { background: var(--accent); color: #fff; } #steps li.done::before { content: "✓"; background: var(--tint); color: var(--link); }
+#trouble h2::before { content: "!"; display: inline-grid; place-items: center; width: 40px; height: 40px; margin-right: 14px; border-radius: 50%; background: #c9000f; color: #fff; font-size: 1.5rem; font-weight: 700; letter-spacing: 0; vertical-align: 5px; }
+.good::before { content: "✓"; display: inline-grid; place-items: center; width: 21px; height: 21px; margin-right: 9px; border-radius: 50%; background: var(--good); color: var(--card); font-size: .75rem; font-weight: 700; vertical-align: 1px; } li .good { white-space: nowrap; }
+.screen { padding: 52px 56px; border-radius: 26px; background: var(--card); box-shadow: var(--shadow); font-size: 1.06rem; } .screen::after { content: ""; display: block; clear: both; }
+.screen h2 { margin: 0 0 18px; font-size: 2.35rem; line-height: 1.1; letter-spacing: -.028em; } .screen h2:focus { outline: none; } .tagline { margin: -8px 0 20px; color: var(--soft); font-size: 1.35rem; letter-spacing: -.012em; } .screen ul { padding-left: 22px; } .screen li { margin: 12px 0; } .screen ul > li::marker { color: var(--soft); } .screen .steps > li { margin: 16px 0; }
+.go { clear: both; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 34px; } .go .big { min-height: 54px; padding: 8px 32px; font-size: 1.12rem; } .go + .hint { margin: 16px 0 0; }
+.other { margin-top: 34px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--soft); font-size: .97rem; } .other button { background: none; padding: 6px 14px; margin: 0 0 0 -14px; text-align: left; } .other button:hover { background: var(--tint); } .other p { margin: 0 0 4px; } .other p button, .other:not(:has(> button:first-child)) > button { margin-left: 0; } .other button + button { margin-left: 4px; } .other:not(:has(:not(button[hidden]))) { display: none; }
+.pic { float: right; width: 270px; margin: 4px 0 18px 36px; padding: 22px; border-radius: 22px; background: var(--page); } .pic svg { display: block; width: 100%; height: auto; } .file { font-weight: 600; overflow-wrap: anywhere; } .screen .notice { margin: 20px 0; padding: 16px 20px; background: var(--page); box-shadow: none; } .screen .notice.bad { background: var(--bad-tint); box-shadow: inset 0 0 0 1px rgba(201, 0, 15, .22); }
+.hands { display: flex; align-items: center; gap: 22px; margin: 36px 0 0; text-align: left; } .hands svg { flex: none; width: 52px; } .hands b { display: block; font-size: 1.4rem; font-weight: 600; line-height: 1.25; letter-spacing: -.018em; }
+/* looks like the window of the browser */
+.window { max-width: 430px; margin: 24px 0; padding: 18px 20px; border-radius: 14px; background: var(--card); box-shadow: var(--lift), inset 0 0 0 1px var(--line); font-size: .92rem; } .window .line { margin: 14px 0 46px; padding: 10px 14px; border-radius: 8px; background: var(--tint2); font-weight: 600; } .window .ends { display: flex; justify-content: flex-end; gap: 10px; } .window .ends span { padding: 6px 18px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--track); } .window .ends span:first-child { background: #0b57d0; box-shadow: none; color: #fff; }
+#work { text-align: center; } #work .ring { margin: 34px auto 20px; } #left { min-height: 1.5em; margin: 0; font-size: 1.3rem; font-weight: 600; letter-spacing: -.015em; } #leash { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 18px 28px; color: var(--soft); font-size: .94rem; }
+@media (max-width: 720px) { header { grid-template-columns: 1fr; } #steps { justify-self: start; gap: 4px 16px; } .pic { float: none; margin: 0 auto 22px; } .screen { padding: 30px 22px; } .screen h2 { font-size: 1.85rem; } }
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <!-- the frame from the front: picture on top, round button at the bottom left, socket for the cable in the lower edge -->
-  <symbol id="frame" viewBox="0 0 260 250">
-    <rect x="22" y="6" width="216" height="196" rx="13" fill="#efe3d0" stroke="#24211d" stroke-width="3"/><rect x="42" y="24" width="176" height="118" fill="#fff" stroke="#24211d" stroke-width="3"/>
-    <path d="M44 126l44-46 32 30 26-22 70 52H44z" fill="#a33c2f"/><circle cx="184" cy="54" r="13" fill="#e0b43c"/><circle cx="66" cy="172" r="17" fill="#fff" stroke="#24211d" stroke-width="3"/>
-  </symbol>
-  <symbol id="cable" viewBox="0 0 260 250"><rect x="86" y="205" width="24" height="26" rx="3" fill="#24211d"/><path d="M98 230v20" stroke="#24211d" stroke-width="8"/></symbol>
+  <symbol id="frame" viewBox="0 0 260 250"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="22" y="6" width="216" height="196" rx="20" fill="var(--card)"/><rect x="42" y="25" width="176" height="118" rx="8"/><path d="M43 122l42-40 32 28 27-22 73 46"/><circle cx="182" cy="56" r="12"/><circle cx="66" cy="172" r="15"/></g></symbol>
+  <symbol id="cable" viewBox="0 0 260 250"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"><rect x="86" y="206" width="24" height="24" rx="5" fill="var(--card)"/><path d="M98 230v18"/></g></symbol>
   <!-- where to press -->
-  <symbol id="press" viewBox="0 0 260 250"><circle cx="66" cy="172" r="25" fill="none" stroke="#a33c2f" stroke-width="6"/><path d="M196 172h-88m0 0l17-13m-17 13l17 13" fill="none" stroke="#a33c2f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="hand" viewBox="0 0 60 60"><path d="M10 40l12-12 10 10-12 12c-6 5-15-4-10-10zM24 26l-7-7M34 36l7 7M32 20l12-12c6-5 14 4 9 10L41 30z" fill="none" stroke="#24211d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="press" viewBox="0 0 260 250"><g fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="66" cy="172" r="25"/><path d="M192 172h-82m0 0l15-13m-15 13l15 13"/></g></symbol>
+  <symbol id="hand" viewBox="0 0 60 60"><g fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 30h13M43 30h13"/><path d="M17 20h9a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4h-9a3 3 0 0 1-3-3V23a3 3 0 0 1 3-3zM30 25h10a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3H30"/></g></symbol>
 </svg>
-<header><h1>Shoebox installer</h1><ol id="steps" aria-label="Steps"></ol></header>
+<header><h1><svg class="mark" viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="6" width="22" height="6" rx="1.8"/><path d="M5 12v9a2.2 2.2 0 0 0 2.2 2.2h13.6A2.2 2.2 0 0 0 23 21v-9M11.2 16.4h5.6"/></svg>Shoebox installer</h1><ol id="steps" aria-label="Steps"></ol></header>
 
 <main>
 <noscript><p class="notice bad">Please open this page in Google Chrome or Microsoft Edge, with JavaScript switched on.</p></noscript>
@@ -44,6 +45,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
      same for a frame that does nothing. data-fill: the gaps for its texts. first, second: two of them that install.js puts in the right order. -->
 <section id="welcome" class="screen" hidden>
   <h2>Shoebox for your PICPAK frame</h2>
+  <p class="tagline">Your photos. Your frame. No cloud.</p>
   <p>Shoebox is free software for the PICPAK photo frame. With it you put your photos on the frame from a computer, over the cable: no phone, no app, no account, no internet.</p>
   <p>This page takes you there step by step, and waits for you at every step. First of all it saves a copy of the software that is on your frame now. With this copy you can go back again.</p>
   <h3>What you need</h3>
@@ -63,7 +65,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="nothing" class="screen" hidden>
   <h2>Your frame does nothing any more?</h2>
   <p>Perhaps only its battery is empty. So please try this first:</p>
-  <ol>
+  <ol class="steps">
     <li><b>Charge the frame</b> for two hours, with a cable that has charged it before.</li>
     <li><b>Press its round button once,</b> and look at its screen for one minute.</li>
   </ol>
@@ -85,7 +87,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2>Connect your frame</h2>
   <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="The round button is at the bottom left of the frame, the socket for the cable in its lower edge."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
   <p>The frame sleeps nearly all the time. In this way it wakes up, and then it waits for this page:</p>
-  <ol>
+  <ol class="steps">
     <li><b>Pull the cable out</b> of the frame, if it is plugged in. Is the picture on it just changing? Then wait until it stands still.</li>
     <li><b>Press the round button on the frame, and keep it pressed.</b></li>
     <li><b>Plug the cable in</b> right away, while you go on pressing: into the frame, and straight into the computer, not into a hub or a screen.</li>
@@ -99,7 +101,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="press-once" class="screen" hidden>
   <h2>Connect your frame</h2>
   <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="The round button is at the bottom left of the frame, the socket for the cable in its lower edge."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
-  <ol>
+  <ol class="steps">
     <li><b>Plug the frame into this computer</b> with the USB cable. Straight into the computer, not into a hub, a screen or a keyboard.</li>
     <li><b>Press the round button on the frame once.</b> The frame sleeps nearly all the time, and only its button wakes it up.</li>
     <li>Click <b>Find my frame</b>.</li>
@@ -123,7 +125,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2>Choose the frame in the small window</h2>
   <p>Your browser has just opened a small window near the top of this page. It looks like this:</p>
   <div class="window" role="img" aria-label="A small window with one line, USB JTAG/serial debug unit, and the buttons Connect and Cancel"><div>… wants to connect to a serial port</div><div class="line">USB JTAG/serial debug unit (COM3)</div><div class="ends"><span>Connect</span><span>Cancel</span></div></div>
-  <ol><li>Click on the line <b>USB JTAG/serial debug unit</b>.</li><li>Then click <b>Connect</b> in that window.</li></ol>
+  <ol class="steps"><li>Click on the line <b>USB JTAG/serial debug unit</b>.</li><li>Then click <b>Connect</b> in that window.</li></ol>
   <p class="notice"><span><b>Is there no such line?</b> Leave the window open and press the button on the frame once. The line comes after two or three seconds, but it may go away again soon: click on it right then.</span></p>
   <p class="hint">Two such lines are two frames. Then click Cancel, and unplug the one that you do not mean.</p>
 </section>
@@ -131,7 +133,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="none" class="screen" hidden>
   <h2>No frame was chosen</h2>
   <p>That has changed nothing on your frame. Was the list empty? Then try these things, one after the other:</p>
-  <ol>
+  <ol class="steps">
     <li><b>Press the button on the frame</b> while the list is open, and wait three seconds.</li>
     <li><b>Take another cable.</b> Many USB cables can only charge.</li>
     <li><b>Take another USB socket</b> of this computer.</li>
@@ -169,7 +171,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="Hold the round button at the bottom left of the frame down while you plug the cable in."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
   <p data-fill="missed"></p>
   <p>In this way the frame wakes up and waits for this page:</p>
-  <ol>
+  <ol class="steps">
     <li><b>Pull the cable</b> out of the frame.</li>
     <li><b>Press the button on the frame, and keep it pressed.</b></li>
     <li><b>Plug the cable in</b> right away, while you go on pressing.</li>
@@ -285,7 +287,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="starts" class="screen" hidden>
   <h2>Please look at the frame: does it do anything?</h2>
   <p>This page has just started your frame, but the frame does not say anything to it. Perhaps it works all the same. Its button shows that:</p>
-  <ol>
+  <ol class="steps">
     <li><b>Press the round button three times,</b> and wait two seconds after each press.</li>
     <li><b>Look at the small light</b> on the frame. If the frame works, the light flashes very briefly each time.</li>
     <li><b>Look at the picture,</b> too: perhaps it begins to change. Without photos on the frame it stays as it is.</li>
@@ -388,7 +390,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p class="notice bad" role="alert" data-fill="note"></p>
   <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
   <p>But computers break. So please copy the file to a second place yourself:</p>
-  <ol>
+  <ol class="steps">
     <li>Plug in a <b>USB stick</b>.</li>
     <li>Open <span data-fill="where"></span>, and click with the <b>right</b> mouse button on <span class="file" data-fill="file"></span></li>
     <li>Choose <b>Send to</b> (in Windows 11 it is under <b>Show more options</b>), and then the USB stick.</li>
@@ -525,7 +527,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="work" class="screen" hidden>
   <h2 data-fill="title"></h2>
   <p data-fill="about"></p>
-  <progress id="bar" max="1" value="0" aria-label="Progress"></progress>
+  <div class="ring"><progress id="bar" max="1" value="0" aria-label="Progress"></progress></div>
   <p id="left" role="status"></p>
   <div class="hands"><svg viewBox="0 0 60 60" aria-hidden="true"><use href="#hand"/></svg><div><b>Do not unplug the frame.</b> Leave this window open, and the computer switched on, with its lid open.</div></div>
 </section>
@@ -556,7 +558,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p class="good" data-fill="good"></p>
   <p class="notice bad" data-fill="bad"></p>
   <h3>What comes next?</h3>
-  <ol>
+  <ol class="steps">
     <li><b>Put photos on the frame,</b> with the photo page <b>picpak.html</b>. You got it from the same place as this page. Put both into the same folder.</li>
     <li><b data-fill="copy"></b> <span data-fill="keep"></span></li>
     <li><b>Keep this page, too.</b> You need it to bring the original software back one day.</li>
