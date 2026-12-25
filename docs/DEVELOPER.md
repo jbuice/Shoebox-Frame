@@ -57,7 +57,7 @@ web/test/browser/run.sh [NAME ...]        both pages in Chromium with simulated 
                                           PART=2/9 before one of these two: every ninth test, beginning with the second one. tests/all.sh runs them in such parts
 node tests/served.mjs                     both pages from a web server, as on GitHub Pages: they ask for nothing but themselves
 
-tests/whole_life.sh [FROM-TO]             one flash image goes through everything: installed by the library of the pages, run by the real firmware with the real loader's functions, updated, taken back
+tests/whole_life.sh [WHICH ...]           one flash image goes through everything: installed by the library of the pages, run by the real firmware with the real loader's functions, updated, taken back. Some begin with 1.3.0 or 1.4.0, installed by the pages of that version
 tests/migration.sh [COMMIT]               an update from an older version in the middle of a round, both programs on the simulated board
 tests/simulated.py [-release] [PART ...]  tests/device.py on the simulated board: all of its parts but keep and page (device.mjs, below, is for that) and drift, which needs a real clock. A real frame gets three of them
 tests/test_owner.py [COMMIT]              tests/owner.py on the simulated board: somebody's photos saved from an older version, taken away and put back

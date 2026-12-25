@@ -73,9 +73,28 @@ finally: shutil.rmtree(P)
 
 BROWSER, NONE = "web/test/browser/", "no-such-test"
 programs = [["node", BROWSER + "board.mjs", "calm"], ["node", BROWSER + "update.mjs", "Q4"], ["node", BROWSER + "install.mjs", ""], ["bash", BROWSER + "run.sh", "offline"], ["bash", "fw/test/board/broken.sh", "no-watchdog"],
-            ["bash", "tests/reviewer_probes4.sh", "bits"], ["bash", "tests/reviewer_probes5.sh", "saving"], ["bash", "tests/on_old_code.sh", ""], [sys.executable, "tests/test_port.py", "lock"], [sys.executable, "tests/simulated.py", ""], [sys.executable, "tests/test_device.py", ""]]
+            ["bash", "tests/reviewer_probes4.sh", "bits"], ["bash", "tests/reviewer_probes5.sh", "saving"], ["bash", "tests/on_old_code.sh", ""], ["bash", "tests/whole_life.sh", "plain"], ["bash", "tests/lives.sh", ""], ["bash", "fw/test/run.sh", "store"], [sys.executable, "tests/test_port.py", "lock"], [sys.executable, "tests/simulated.py", ""], [sys.executable, "tests/test_device.py", ""]]
 for *cmd, there in programs:
     for names in [[NONE]] + [[there, NONE]] * bool(there):
         r = subprocess.run(cmd + names, cwd=TOOLS + "/..", capture_output=True, text=True, timeout=100); assert r.returncode, "%s %s: exit code 0\n%s" % (" ".join(cmd), names, (r.stdout + r.stderr)[-400:])
 print("%d test programs: each says so when it is asked for a test that it does not have" % len(programs))
+
+# What tests/all.sh runs in several parts: together they are all of these tests, each of them once. With a node that only writes down what it is asked for, and says which tests a file has
+D = tempfile.mkdtemp(prefix="picpak-parts-"); asked, node = D + "/asked", shutil.which("node"); os.makedirs(D + "/bin")
+with open(D + "/bin/node", "w") as h: h.write("""#!/bin/bash
+if [[ " $* " == *" --list "* ]]; then k=%s/$(tr / _ <<< "$1"); [ -s "$k" ] || "%s" "$@" > "$k"; exec cat "$k"; fi
+echo "$SHARD $*" >> "%s"
+""" % (D + "/list", node, asked))
+os.chmod(D + "/bin/node", 0o755); os.makedirs(D + "/list")
+def run_with(script, part):
+    open(asked, "w").close(); env = {**os.environ, "PATH": D + "/bin:" + os.environ["PATH"], "TMPDIR": D}; env.pop("PART", None)          # TMPDIR: the lock for the browsers is in there, too
+    subprocess.run(["bash", script], cwd=TOOLS + "/..", env={**env, **({"PART": part} if part else {})}, capture_output=True, timeout=100); return sorted(open(asked).read().replace(D, "").split("\n")[:-1])
+try:
+    loops = re.findall(r"(?m)^for i in ([^;]+); do \w+ \S+-\$i\"? +\S+ +env PART=\$i/(\d+) bash (\S+); done$", open(TOOLS + "/../tests/all.sh").read()); assert len(loops) == 2, loops
+    for i, n, script in loops:
+        n = int(n); k = subprocess.run(["bash", "-c", "echo " + i], capture_output=True, text=True).stdout.split(); assert k == [str(x + 1) for x in range(n)], (script, i, n)
+        every, parts = run_with(script, None), [run_with(script, "%s/%d" % (x, n)) for x in k]
+        assert len(every) > 20 and len(set(every)) == len(every) and sorted(sum(parts, [])) == every, "%s: its %d parts are not all of its tests: %s" % (script, n, set(every) ^ set(sum(parts, []))); sizes = list(map(len, parts)); assert max(sizes) - min(sizes) < 2, sizes
+        print("%s: %d tests in %d parts, each of them in one" % (script, len(every), n))
+finally: shutil.rmtree(D)
 print("PASS evidence")

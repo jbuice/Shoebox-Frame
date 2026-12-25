@@ -34,7 +34,8 @@ SIM=simulated BOARD=tests/simulated_bridge.py
 for i in {1..9}; do page "page-browser-$i" $SIM env PART=$i/9 bash web/test/browser/run.sh; done
 go firmware-lives         $SIM  bash tests/lives.sh
 go observer               $SIM  bash fw/test/board/observer.sh
-go whole-life             $SIM  bash tests/whole_life.sh
+go whole-life             $SIM  bash tests/whole_life.sh plain damage old13 old14 1-10
+go whole-life-more        $SIM  bash tests/whole_life.sh 11-30
 # The programs of the reviewers. Those of the fourth review that open a browser are named here; all others are the rest of its list, whatever that is
 theirs="proof turns drawcheck installer receipt upload media queue-race postcheck"; rest=$(bash tests/reviewer_probes4.sh --list | sed 's/ .*//' | grep -vxF "${theirs// /$'\n'}" | tr '\n' ' ')
 go reviewer-probes-4      $SIM  bash tests/reviewer_probes4.sh $rest
