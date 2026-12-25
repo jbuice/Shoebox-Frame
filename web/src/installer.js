@@ -117,7 +117,8 @@ export class Installer extends Flasher {
       facts.fixable = receiptDamaged && isBlank(cfg) && other !== 'shoebox' && (!!await this.program(1 - slot) || await this.sum(SLOTS[1 - slot], SLOT_SIZE) === md5(blank(SLOT_SIZE)));
       return rest('damaged-note', facts.fixable ? ['clearReceipt'] : ['restore']);
     }
-    return lived(cfg) ? rest('going-back', ['restore', 'install']) : other === 'shoebox' && given && await this.program(1 - slot) ? rest('gave-up', ['restore', 'install']) : rest('begun', ['install', 'restore']);
+    // Going back writes over our list of photos first, and takes our settings away last. As long as the list is there it has not been begun: then ours is damaged, or was just being written once more
+    return lived(cfg) && !await this.listed() ? rest('going-back', ['restore', 'install']) : other === 'shoebox' && given && await this.program(1 - slot) ? rest('gave-up', ['restore', 'install']) : rest('begun', ['install', 'restore']);
   }
   /** Is there anything left of a list of our photos? Going back overwrites it first. By the rule of the frame (was_complete in fw/main/store_core.c): one whose first word has up to two wrong bits is one, too. An erase that was cut off leaves that. */
   async listed() {
@@ -205,8 +206,9 @@ export class Installer extends Flasher {
   /** at: the half with the original, which stays. Ours goes into the other one, as on a frame that has never had it. */
   async _first(at, note, ours, progress) {
     const now = await this.settle(at), first = firstSettings(), all = new Uint8Array(CFG_SIZE), list = [PHOTOS, 16 * SECTOR]; for (let o = 0; o < CFG_SIZE; o += SECTOR) all.set(first, o);
-    // A list of ours from before goes. If it is whole, its photos would be back; if a part of it is missing, the new version would call it lost and never keep itself. Without one the photos of the original stay as they are until ours has proven itself
-    this.allow(now, [CFG, CFG_SIZE], list); if (await this.find(() => this.listed())) await this.write(PHOTOS, blank(list[1])); await this.write(CFG, all);
+    // A list of ours from before goes. If it is whole, its photos would be back; if a part of it is missing, the new version would call it lost and never keep itself. Without one the photos of the original stay as they are until ours has proven itself.
+    // The settings go before it: settings that have been in use and no list any more, that is what a way back leaves (see _look), and this is none. But it is looked for before that: what is written next shows that the chip has answered
+    this.allow(now, [CFG, CFG_SIZE], list); const had = await this.find(() => this.listed()); await this.write(CFG, all); if (had) await this.write(PHOTOS, blank(list[1]));
     const { slot } = await this.load(now, ours.app, NEW, p => progress(0.93 + p * 0.06, 'write'), note); progress(1, 'check'); return { slot, build: ours.build };
   }
   /** Shoebox once more, when it does not start any more, or when an installation was cut off, and the copy cannot be found. Nothing here needs a copy: the original in the other half is not written to, and it starts whenever ours cannot,
@@ -214,15 +216,12 @@ export class Installer extends Flasher {
    *  it finds what is left of them where its own were. dead: a person has seen that the frame does nothing; needed where the loader would still start ours. image: what was on the frame when all of it was read and saved, right before: then
    *  nothing goes that is not in that file. -> as install() */
   repair(progress = () => {}, { dead = false, loader = false, image } = {}) { return this._job(async () => {
-    const ours = await this.fresh(); if (!image) this._reads(progress, 0); if (this.running && !this.running.safe) throw new Stop('not-now', 'Shoebox runs on this frame, and it has just answered.', 'Please use the update.');
-    const beside = this.layout && await this.find(() => this.beside()); if (!beside) throw new Stop('no-repair', 'Shoebox can only be written once more into its own half of the memory, and only next to the complete original software. This frame does not have both.', `With your copy ${PAGE}.`);
+    const ours = await this.fresh(); if (this.running && !this.running.safe) throw new Stop('not-now', 'Shoebox runs on this frame, and it has just answered.', 'Please use the update.');
+    if (image && !await this.equals(image, [], (p, what) => progress(p * 0.42, what))) throw notThis('changed', 'The frame is not as it was when this copy was made.', 'Save a new copy of what is on it now, then go on with that one.', { first: 'backup' });
+    this._reads(progress, image ? 0.42 : 0); const beside = this.layout && await this.find(() => this.beside()); if (!beside) throw new Stop('no-repair', 'Shoebox can only be written once more into its own half of the memory, and only next to the complete original software. This frame does not have both.', `With your copy ${PAGE}.`);
     // That ours does not start is no proof either, before it has been seen twice
     if (dead !== true && await this.find(async () => (await this.starts())?.slot !== beside.at)) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT);
     await this.tried(loader);
-    if (image) {
-      if (!await this.equals(image, [], (p, what) => progress(p * 0.42, what))) throw notThis('changed', 'The frame is not as it was when this copy was made.', 'Save a new copy of what is on it now, then go on with that one.', { first: 'backup' });
-      this._reads(progress, 0.42);
-    }
     const note = this.birth(ours), last = SLOTS[1 - beside.at] + NOTE;
     // First of all the note: from then on it says whose half that is, wherever the power fails. Versions before 1.4 have none
     this.zones = [[last, SECTOR]]; await this.write(last, note); return this._first(beside.at, note, ours, progress);
