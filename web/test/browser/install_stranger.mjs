@@ -89,6 +89,8 @@ T['going back was complete, only the start was missing, and the original softwar
   const copy = stockImage(), f = withShoebox(copy), w = await open([f], { copy, files: [[nameOf(A, copy), copy]], fast: 6 }), { signals } = f; let out = false;
   f.signals = function (...a) { if (out || !this.loader || !this.flash.b.equals(copy)) return signals.apply(this, a); out = true; this.pull(); };      // the cable comes out in the moment in which the frame is told to start
   await w.follow([], { other: BACK, till: () => out }); const u = await used(w, f, 10), s = await w.follow(['restored', 'sure-back'], { other: BACK }); check(s.id === 'restored' && u.silent() && u.its() && await w.started(), `${s.id}: ${w.path.slice(u.from).join(', ')}`);
+  // Its pictures are others now than those in the copy, and this page has not looked
+  not(s, /It is the same/, 'not more than is so'); has(s, /After the writing this page compared the frame with your copy: everything was the same, byte for byte\. If something has come on the frame since then, for example new pictures, it is still there/, 'what is said');
 };
 T['a repair without the copy was cut off, and the original software was used for ten minutes since then: that yes is over, and nothing is written'] = async open => {
   const copy = stockImage(), f = withShoebox(copy, { image: copy, fw: '1.5.0 dead', photos: 0 }), w = await open([f], { copy: null, fast: 6 }); let n = 0; await w.follow([], { other: REPAIR, till: cutWhen(f, () => ++n > 12) }); const u = await used(w, f, 10);

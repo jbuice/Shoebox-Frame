@@ -391,15 +391,16 @@ async function makeNow() {
   task.now = whole(image, sum, `picpak-before-repair-${mac12()}-${sum.slice(0, 16)}`, { places: 1, read: 'Before this page writes anything, this goes into a file: your photos, what is left of Shoebox, and the original software as it is now. This page cannot bring it back by itself, but somebody who helps you may need it one day.' });
 }
 /** What a memory with worn-out places has not taken on the way back (installer.js, spread). It is only said: there is nothing to decide, and nothing that would help */
-function flaws({ worn, left }) {
+function flaws({ worn, left }, before = false) {      // before: that was compared before the frame was away for longer than SITTING. What its owner has put on it since is not in the copy
   const n = worn.length, all = !n && !left.length;
-  return { same: `This page has compared everything that is in your copy with the frame. ${all ? 'It is the same, byte for byte.' : 'All that the original software needs to start is the same, byte for byte.'}`,
+  return { same: before ? `After the writing this page compared the frame with your copy: ${all ? 'everything' : 'all that the original software needs to start'} was the same, byte for byte. If something has come on the frame since then, for example new pictures, it is still there.`
+    : `This page has compared everything that is in your copy with the frame. ${all ? 'It is the same, byte for byte.' : 'All that the original software needs to start is the same, byte for byte.'}`,
     worn: n ? `But ${n > 1 ? `${n} small places` : 'one small place'} in the memory for its pictures ${n > 1 ? 'are' : 'is'} worn out, and could not be written. So one of its pictures may be damaged, and what was stored there before may still be there, for example a part of a photo of yours. To go back once more does not help.` : '',
     left: left.length ? 'Something small of Shoebox could not be erased, because that place in the memory is worn out. The original software does not use that place, so nothing has to be done about it. If you connect the frame to this page again one day, the page may say that something was not finished, or that a note is damaged. That is only what was left over: leave the frame as it is then.' : '' };
 }
 /** The frame is as it was meant to be. info: what it says about itself; null: the original software, which says nothing */
 async function finished(info) {
-  const { job, mac, copy, gift, now } = task; step(9); if (!info) { await ask('restored', flaws(task.end)); await ask('bye', { title: 'That is all', about: 'Thank you for trying Shoebox.', end: 'You can unplug the frame and close this page.' }); }
+  const { job, mac, copy, gift, now } = task; step(9); if (!info) { await ask('restored', flaws(task.end, task.later)); await ask('bye', { title: 'That is all', about: 'Thank you for trying Shoebox.', end: 'You can unplug the frame and close this page.' }); }
   const fine = info.store !== 'error' && info.settings_ok !== false, but = places(info), photos = info.photos > 1 ? `its ${info.photos} photos are there` : info.photos ? 'its photo is there' : but ? '' : 'everything is in order';
   const good = `The frame has said so itself: Shoebox ${info.fw} is running${fine && photos ? `, and ${photos}` : ''}.`, bad = fine ? but : 'But it cannot read its photos or its settings just now. The photo page says what helps.';
   if (job === 'install') { await ask('installed', { good, bad, greets: fine ? 'Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.' : '' }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, before: 'Shoebox is on your frame, and it works. Only the step for a new owner was not done. You can do it on another day, with this page.', times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
