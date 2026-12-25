@@ -793,12 +793,15 @@ def damaged():
         for copy in range(3):
             for bits in (1, 2, 17, 0):
                 f.wait_idle(); f.test(25, copy, bits); time.sleep(1.5); i = f.again()
-                if not same(i): check(False, "copy %d, %d wrong bits (0: blank): %s" % (copy + 1, bits, i))
-        check(True, "one of the three copies of the settings damaged, by 1, 2 or 17 wrong bits, or blank: they are the same as before"); f.restart(); check(same(f.info()), "after another restart, too")
+                if not same(i): check(False, "place %d, %d wrong bits in each entry (0: blank): %s" % (copy + 1, bits, i))
+        check(True, "one of the three places of the settings damaged, by 1, 2 or 17 wrong bits in each of its entries, or blank: they are the same as before"); f.restart(); check(same(f.info()), "after another restart, too")
+        # Not as in 1.4: a frame that has kept its power remembers what it has told last, so two damaged places alone do not make it forget its settings any more, only all three (DESIGN.md, sections 3 and 10)
         for how, bits in (("wrong bits in", 3), ("nothing in", 0)):
-            f.wait_idle(); f.test(25, 0, bits, 1); f.test(25, 1, bits); time.sleep(1.5); i = f.again()
-            check(not i["settings_ok"] and not any(k in i for k in SETTINGS) and i["store"] == "ok", "%s two of them: the frame says that it does not know its settings" % how)
-            refuses(f, 7, 0x50, b"interval=7200", "changing settings that nobody knows"); time.sleep(8); check(not f.info()["settings_ok"], "they are not replaced by the usual ones, nor by the copy that is left")
+            f.wait_idle(); f.test(25, 0, bits, 1); f.test(25, 1, bits); time.sleep(1.5); check(same(f.again()), "%s two of them, and the frame has kept its power: it still knows its settings" % how)
+            f.settings(name="Changed"); i = f.info(); f.settings(**old); check(i["settings_ok"] and i["name"] == "Changed" and same(f.info()), "and takes others, and then the first ones again")
+            f.wait_idle(); f.test(25, 0, bits, 1); f.test(25, 1, bits, 1); f.test(25, 2, bits); time.sleep(1.5); i = f.again()
+            check(not i["settings_ok"] and not any(k in i for k in SETTINGS) and i["settings_places"] == 0 and i["store"] == "ok", "%s all three: the frame says that it does not know its settings" % how)
+            refuses(f, 7, 0x50, b"interval=7200", "changing settings that nobody knows"); time.sleep(8); check(not f.info()["settings_ok"], "they are not replaced by the usual ones, nor by anything that is left in the places")
             f.reset_settings(); i = f.info(); check(i["settings_ok"] and i["name"] == "" and i["photos"] == 2, "\"Reset the settings\" makes new ones, the photos stay"); f.settings(**old)
 
         # last: both copies of the newest list, with wrong bits, and then blank, right after something has been deleted

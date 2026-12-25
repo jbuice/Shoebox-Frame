@@ -51,7 +51,8 @@ const TESTS = {
     const q = await t.text('#ask p'); check(/That may pass, and then all photos are there again/.test(q), 'the question: ' + q); await t.status('3 photos', 150000); check(await t.page.isVisible('#ask'), 'it can read them again, and the question is still there'); await t.yes(); await t.says('can read its photos again. Nothing was deleted');
     await t.page.waitForTimeout(2000); check(await t.items() === 3 && /3 photos/.test(await t.text('#status-text')), 'all of them are there: ' + await t.notice());
   },
-  /** S5, Q5, Q7: a saving that fails is no reason to give anything up, and the form then shows what is in force. Settings that nobody can read any more: none are shown, none are replaced without asking, and the photos stay. */
+  /** S5, Q5, Q7: a saving that fails is no reason to give anything up, and the form then shows what is in force. Settings that nobody can read any more: none are shown, none are replaced without asking, and the photos stay.
+   *  With 1.4 two damaged places were enough for that. 1.5 remembers what it has told last as long as it has its power, so here all three are damaged. */
   async settings(t) {
     const save = async name => { await t.page.fill('[name=name]', name); await t.page.click('#settings [type=submit]'); }, name = () => t.page.inputValue('[name=name]');
     await t.connect(); await t.add(); await t.send(); await t.idle(); await t.tab('settings'); await save('Oma'); await t.says('Saved on the frame');
