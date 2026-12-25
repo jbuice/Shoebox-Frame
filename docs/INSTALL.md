@@ -6,7 +6,7 @@ how to undo it, and what to do when something goes wrong. What stands in quotati
 
 > **Is it ready for your frame?** The top of [README.md](../README.md) says so. As long as it says that Shoebox is not ready to be installed yet, please wait.
 
-**The most important thing is the copy.** Before the page changes anything, it saves everything that is on your frame now into one file.
+**The most important thing is the copy.** Before the page changes anything, it saves everything on your frame that Shoebox will ever change into one file.
 That file is the only way back to the original software. Nobody else has it, and it cannot be made again later. Keep it in two places.
 
 [What you need](#what-you-need) · [The copy](#the-copy) · [Step by step](#step-by-step) · [Do not unplug the frame](#do-not-unplug-the-frame) ·
@@ -26,8 +26,11 @@ That file is the only way back to the original software. Nobody else has it, and
 
 ## The copy
 
-**What it is.** One file of 16 MB. Its name begins with `picpak-original`. It holds everything that was on the frame on that day: the original
-software, its settings and its pictures.
+**What it is.** One file of 16 MB. Its name begins with `picpak-original`. It holds everything on your frame that Shoebox or this page
+ever changes, as it was on that day: the original software, its settings and its pictures.
+
+**What it does not hold.** The frame probably has more memory than that, and neither Shoebox nor this page ever touches it. If the original software has stored very many pictures, more than about 400, some of them may be there. They are not in the
+copy, but they are not lost: they stay where they are, while Shoebox is on the frame, and when the original software comes back. "Delete all" on the photo page does not reach them either.
 
 **Why it matters.** The maker of the frame does not offer this software as a file, and we do not have it either. So the page cannot bring it back for you. Only your file can.
 
@@ -45,7 +48,7 @@ whether to replace a file, and somebody clicks *Yes*, the browser empties the ol
 end of the name.
 
 **Keep every copy.** Usually there is just one. But if you go back to the original software and put Shoebox on the frame again some day, the page makes a new copy. From then on it asks for the new one, and shows you its name.
-For an update only that one counts. For going back an older copy of the same frame will do as well if the new one is gone: your frame is then as it was on the day of the older one. So do not tidy up: keep every file whose name
+For an update only that one counts. For going back an older copy of the same frame will do as well if the new one is gone: what is in it is then on your frame again, as it was on the day of the older one. So do not tidy up: keep every file whose name
 begins with `picpak-original`.
 
 ## Step by step
@@ -148,7 +151,7 @@ After the first update the frame holds two versions of Shoebox. From then on the
 
 ## Going back to the original software
 
-You need the copy that you saved before Shoebox came on the frame. **All photos that are on the frame now go away.** Afterwards the frame is exactly as it was on the day of the copy.
+You need the copy that you saved before Shoebox came on the frame. **All photos that are on the frame now go away.** Afterwards everything that is in the copy is on the frame again, exactly as it was on that day.
 
 1. Open `install.html`, and click "Update it, or go back to the original software".
 2. "Connect your frame": plug it in, press its button once, click "Find my frame".
@@ -157,7 +160,7 @@ You need the copy that you saved before Shoebox came on the frame. **All photos 
 5. "Bring the original software back now?" Click "Bring the original software back". It takes about 4 minutes.
 
    ![Bring the original software back now?](screenshots/install_18_sure_back.png)
-6. "The original software is back": the page has compared the whole memory of the frame with your copy. Unplug the frame, and press its button once. After some
+6. "The original software is back": the page has compared everything that is in your copy with the frame. Unplug the frame, and press its button once. After some
    seconds the picture changes. Only you can see that, because the original software does not talk to the page.
 
 Keep the copy all the same: should the original software ever stop working, the page can repair it with this file. And if you put Shoebox on the frame once more some day, the page makes a new copy first. Then keep both.
@@ -169,13 +172,13 @@ first update. Then the page asks "Put Shoebox on the frame once more, without yo
 - the photos that are on the frame, and the settings of Shoebox;
 - perhaps the way back to the original software, for good. It stays in its own half of the memory, and nothing is written there. But the page can only see that it is complete, not whether it still works. If it does not, only your copy could bring it back.
 
-If you agree, the page starts the frame once more and asks it who it is. If it answers, or if you see that it does something, nothing is written. If not, the page reads everything that is on the frame, and you save that in a file whose name begins with
+If you agree, the page starts the frame once more and asks it who it is. If it answers, or if you see that it does something, nothing is written. If not, the page reads your photos, what is left of Shoebox and the original software, and you save all of that in a file whose name begins with
 `picpak-before-repair`. Only after that it writes Shoebox. The page cannot bring that file back by itself, but keep it: your photos are in it, and somebody who helps you may need it one day.
 If the frame still does nothing after that, the page says so. It does not write once more unless you agree once more.
 
 ## If you are giving the frame to someone else
 
-- **Your photos** go with the frame. On the photo page, click "Delete all" first, and leave the frame plugged in until the page says that nothing is left.
+- **Your photos** go with the frame. On the photo page, click "Delete all" first, and leave the frame plugged in until the page says that no picture is left in the part of the memory that Shoebox uses. (Pictures of the original software may be in another part, if there were very many: see [The copy](#the-copy).)
 - **Easy updates.** Right after an installation the first update still needs this page and your copy (see above). You can take that step for the new owner: when the page
   asks "Is this frame for someone else?", click "It is for someone else: do this step now". Or do it on another day, with "Install Shoebox again…". After that, updates
   need only the photo page and one click. The price for it: the original software is then no longer on the frame itself, only in your copy. So the page asks for the copy first, and checks it.
@@ -243,7 +246,7 @@ The page says what has happened, what is still there, and what to do next. The b
 | "The frame has changed since the copy was made" | The original software has written something in the meantime. The page reads the frame once more, and you save the new copy. |
 | "This is not the right file" | The page says why, and how the right file is called. The copy of another frame never counts. |
 | "This file is not as it was when it was saved" | Its name says what was in it, and that does not fit any more: something in the file has changed or is damaged, perhaps only in one picture. Do you have the same file in a second place? Then click "Choose the other file…", and take that one. If there is no other one, you can still use this one: the original software in it is complete. |
-| "This is an older copy of your frame" | A newer copy was saved before Shoebox came on the frame the last time, and the page shows you its name. If you still have it, choose that one. If not, click "It is gone: use this older copy". Your frame will be as it was on the day when that copy was made. |
+| "This is an older copy of your frame" | A newer copy was saved before Shoebox came on the frame the last time, and the page shows you its name. If you still have it, choose that one. If not, click "It is gone: use this older copy". Then everything that is in it is on your frame again, as it was on the day when it was made. |
 | "Is this the copy from before Shoebox?" | The note on the frame that would say so is damaged, so only you can know. If you have several copies of this frame, take the newest one. If you are not sure that the file is from this frame, click "No, choose another file…". |
 | "This page cannot open …" | The file is only in your cloud. Open the cloud folder first, and let the file be downloaded. |
 | "Without your copy this page changes nothing" | You have said that you cannot find the file. The frame stays as it is. Look for the file, and come back. |
@@ -304,7 +307,7 @@ reason, and this page cannot help.
 - **Frames that are a little different.** A small program in every frame starts all the others. The page never changes it, and knows one version of it, the one of the frame that we have. If yours has another
   one, the page says so before it writes anything. Then nobody has tried yet whether the frame goes back by itself when Shoebox does not start, and you might need your copy to repair it.
 - **What does not work while Shoebox is on the frame:** the phone app, and everything with Wi-Fi or Bluetooth. The pictures of the original software are not shown any more. But they stay in the memory of the frame until your photos take
-  their places, or until you click "Delete all" on the photo page. They are in your copy as well.
+  their places, or until you click "Delete all" on the photo page. They are in your copy as well. (If there were more than about 400, some of them may be in a part of the memory that Shoebox never touches: see [The copy](#the-copy).)
 - **Old photo pages.** A `picpak.html` from before version 1.4 does not notice that a frame has a newer version, and offers its old one as an update. Do not click on that: photos that you have deleted can come back, your settings
   can be lost, and if the original software is still on the frame it is written over without asking for your copy. So delete old pages.
 - **The page cannot see whether the original software works.** That one does not talk to a computer. So after going back you have to look at the frame yourself.

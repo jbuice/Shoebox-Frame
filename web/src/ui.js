@@ -505,7 +505,7 @@ async function read(mine) {
     if (shown) {
       photos = list;
       // An empty list is one thing, an empty memory another: only the frame can say that.
-      if (!list.length) say(clean(frame.info) ? 'There are no photos on the frame, and no picture is left in its memory.' : 'There are no photos in the list of the frame.'); else box.replaceChildren(...list.map(card));
+      if (!list.length) say(clean(frame.info) ? 'There are no photos on the frame, and no picture is left in the part of its memory that Shoebox uses.' : 'There are no photos in the list of the frame.'); else box.replaceChildren(...list.map(card));
     }
     for (const p of marks || []) {                         // does "sent" still hold? Decided as before sending
       const { state, frame: picture } = p; if (!marked(p)) continue; const y = await find(c, { picture, crc: p.crc, turns: p.turns }, list); if (old()) return;
@@ -564,7 +564,7 @@ $('#clear').onclick = guard(async () => {
   ready(now); if (now.store !== i.store || now.lost !== i.lost || now.photos !== i.photos) throw new Error('The photos on the frame have changed since the question. Nothing was deleted.');
   pictures.clear(); if (!await change(c, 'that everything is deleted', () => c.clear())) return;
   const then = frame.info; if (works(then) && then.photos) throw new Error(`The frame still lists ${plural(then.photos, 'photo')}. Please try again.`);
-  notice([clean(then) ? 'All photos are deleted, and no picture is left in the memory of the frame.' : i.photos || !works(i) ? 'All photos are out of the list of the frame.' : 'The frame erases what is left.', ...(works(then) ? [leftover(then), ghost(then)] : [])].filter(Boolean).join(' '));
+  notice([clean(then) ? 'All photos are deleted, and no picture is left in the part of the memory that Shoebox uses.' : i.photos || !works(i) ? 'All photos are out of the list of the frame.' : 'The frame erases what is left.', ...(works(then) ? [leftover(then), ghost(then)] : [])].filter(Boolean).join(' '));
 });
 
 // ---------- settings ----------

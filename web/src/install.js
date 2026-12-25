@@ -173,12 +173,13 @@ async function same(f, { image, sum }) {
   try { const file = f.getFile ? await f.getFile() : f; there = true; const b = new Uint8Array(await file.arrayBuffer()); return b.length === image.length && await sha256(b) === sum; }
   catch (e) { note(e.message); same.why = e.name; return there && e.name !== 'NotFoundError' ? false : null; }
 }
-/** Read everything that is on the frame, and see it saved. */
+/** Read everything on the frame that anything of ours will ever change, and see it saved. That is its memory up to FLASH_LIMIT (flasher.js). There may be more above that, where the original software can have put pictures: nothing of ours
+ *  reads or writes there, so it stays as it is, and nothing here says that the copy is everything. */
 async function makeCopy() {
   if (!task.copy) {
     if (!task.read) { await ask('why'); task.read = true; }
-    const image = await onFrame('Reading the frame…', 'Everything that is on it goes into the copy. In the end this page compares all of it with the frame once more.', 4, async p => { const b = await frame.backup(p); await frame.belongs(b); return b; }), sum = await sha256(image);
-    task.copy = whole(image, sum, begins(sum), { read: 'Everything on the frame has been read. So far it is only in this page.' });
+    const image = await onFrame('Reading the frame…', 'Everything on it that Shoebox will ever change goes into the copy. In the end this page compares all of it with the frame once more.', 4, async p => { const b = await frame.backup(p); await frame.belongs(b); return b; }), sum = await sha256(image);
+    task.copy = whole(image, sum, begins(sum), { read: 'Everything for the copy has been read from the frame. So far it is only in this page.' });
   }
   await keep();
 }
@@ -372,11 +373,11 @@ async function onceMore() {
   const say = how === 'silent' ? await ask('starts', {}, { port: 'new' }) : how; if (!['safe', 'five', 'no'].includes(say)) { Object.assign(task, { job: '', agreed: '', tried: false, nothing: false }); throw new Stop('works', ''); }
   Object.assign(task, { proven: true, tried: true, still: say === 'no', way: 'hold', again: null });
 }
-/** Everything that is on the frame now, as it is: photos, what is left of Shoebox, and the original software. This page cannot bring it back by itself, but then it is not gone. If it cannot be read, not even over another cable, the person decides. */
+/** The same part of its memory now, as it is: photos, what is left of Shoebox, and the original software. This page cannot bring it back by itself, but then it is not gone. If it cannot be read, not even over another cable, the person decides. */
 async function makeNow() {
-  const image = await onFrame('Reading the frame…', 'Everything that is on it now goes into a file, before anything is written.', 4, p => frame.backup(p)).catch(e => { if (e.code !== 'cable' || !task.times.cable || frame.gone) throw e; note(e.message); });
+  const image = await onFrame('Reading the frame…', 'Your photos, what is left of Shoebox and the original software go into a file, before anything is written.', 4, p => frame.backup(p)).catch(e => { if (e.code !== 'cable' || !task.times.cable || frame.gone) throw e; note(e.message); });
   if (!image) { if (await ask('unread') !== 'go') throw new Leave(); task.unread = true; return; } const sum = await sha256(image);
-  task.now = whole(image, sum, `picpak-before-repair-${mac12()}-${sum.slice(0, 16)}`, { places: 1, read: 'Before this page writes anything, everything that is on the frame now goes into a file: the photos, what is left of Shoebox, and the original software as it is. This page cannot bring it back by itself, but somebody who helps you may need it one day.' });
+  task.now = whole(image, sum, `picpak-before-repair-${mac12()}-${sum.slice(0, 16)}`, { places: 1, read: 'Before this page writes anything, this goes into a file: your photos, what is left of Shoebox, and the original software as it is now. This page cannot bring it back by itself, but somebody who helps you may need it one day.' });
 }
 /** The frame is as it was meant to be. info: what it says about itself; null: the original software, which says nothing */
 async function finished(info) {
