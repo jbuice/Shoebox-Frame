@@ -179,7 +179,8 @@ What the table does not say: (a) At a computer that talks there is no limit, the
 Evidence: `device-battery.txt` (bench). "Processor running" includes 0.03 s from the wake-up to our code.
 
 **Not measured: every current.** What follows is an estimate from the measured times and these assumptions (`battery-estimate.txt`): deep sleep 39.18 µA, measured by the picpak-tesserae-client project on this board with its own firmware, not by us with ours; processor 25 mA and light sleep 0.4 mA,
-typical values of the chip; panel while it refreshes 5, 10 or 20 mA, a guess; 400 mAh usable of about 500 mAh; self-discharge ignored, so long times are too optimistic.
+typical values of the chip; panel while it refreshes 5, 10 or 20 mA, a guess; 400 mAh usable of about 500 mAh; self-discharge ignored, so long times are too optimistic. The times are from two programs: 17.89 s in light sleep and 0.88 s of processor time from the bench program, 17.90 s of drawing from the release program (nearly the same seconds as the light sleep, not to be added).
+It is an estimate for normal use. It says nothing about a frame on which something is wrong, and it does not show that this one sleeps with 40 µA or less, or lasts as long as with its original software.
 
 One change: 0.033 / 0.058 / 0.107 mAh at a panel current of 5 / 10 / 20 mA
 
@@ -207,7 +208,7 @@ measured with earlier versions only, with the same way of measuring and correcti
 No WiFi or Bluetooth code is linked: exactly the 30 libraries of a reviewed list are in the program (`fw/libraries.txt`, `fw/prebuilt/link-audit.json`), and the check refuses an incomplete program file, map or table. That is a statement about our program, not about the original software, which stays on the frame until the first
 update, and not a measurement with an antenna. Both pages carry rules that forbid every connection, and the browser tests saw none. The photo page keeps some things in the browser: addresses and names of frames, and the checksum and time of uploads whose end nobody has heard. No pictures, no titles (`DEVELOPER.md`, "The pages").
 
-**Deleted photos** are erased from the flash and read back as blank, not only taken off the list. That needs time: about 0.3 s for each while the frame is connected, or at most 20 s in a waking period on battery. Until it is done the page says so. The screen keeps its picture until the next drawing has ended.
+**Deleted photos** are erased from the flash and read back as blank, not only taken off the list. That needs time: about 0.3 s for each while the frame is connected, or about 20 s in a waking period on battery (the program looks at the time between two sectors, so it can be a little more). Until it is done the page says so. The screen keeps its picture until the next drawing has ended.
 
 USB has no password: whoever has the frame and a cable can read its photos. The saved copy of the original software contains the photos, the settings and, if it was set up, the WiFi password that were on the frame then. The installer says so before it saves it.
 
