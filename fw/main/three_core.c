@@ -6,12 +6,16 @@
 // "PAST": versions 1.2 and 1.3 take a sector that begins with it for one that no longer counts. "PPS1" is a record of 1.4, "PPS2" an entry
 enum { PAST = 0x54534150, OLD = 0x31535050, NEW = 0x32535050, OLD_HEAD = 16, HEAD = 32, ENTRY = HEAD + THREE_LEN + 4, SEAL = THREE_PAGE - 4, END = 236 };
 enum { TEST = THREE_SECTOR / THREE_PAGE - 1, TEXT = THREE_PAGE - 16 };                        // the last page, and a text in it: see reads
-#if THREE_PAGES > 11
-enum { LOW = 5, LOW_TWO = 4, KEEP = 3 };          // so few free pages or fewer, and a place is renewed; the same with only two places in order; and a saving leaves so many on two places
+// LOW: so few free pages or fewer, and a place is renewed. LOW_TWO: the same with only two places in order. KEEP: a saving leaves so many on two places. STARTS_BAD: for so many starts in a row
+// nothing is done to a place that shows nothing good
+#ifdef THREE_LOW                                  // (the smallest version that still does everything, see THREE_PAGES)
+enum { LOW = THREE_LOW, LOW_TWO = THREE_LOW_TWO, KEEP = THREE_KEEP, STARTS_BAD = 1 };
+#elif THREE_PAGES > 11
+enum { LOW = 5, LOW_TWO = 4, KEEP = 3, STARTS_BAD = 3 };
 #else
-enum { LOW = 4, LOW_TWO = 3, KEEP = 1 };
+enum { LOW = 4, LOW_TWO = 3, KEEP = 1, STARTS_BAD = 3 };
 #endif
-enum { STARTS_BAD = 3, STARTS_SOME = 8, STARTS_LONG = 64 };       // for so many starts in a row nothing is done to a place that shows nothing good; and so many until less is enough for a proof, see answers
+enum { STARTS_SOME = 8, STARTS_LONG = 64 };       // ... and after so many of them less is enough for a proof, see answers
 #define LOOKS 7                                   // readings of a page at most, until two in a row say the same
 #define FEW   64                                  // a page of zeros may have so many ones, and one that is as good as blank so many zeros: a cell that sticks, or some, must not cost the place
 #define FOR_ALL(p) for (int p = 0; p < 3; p++)
@@ -335,7 +339,7 @@ static bool needed(three_t *t, int V)
 static void longer(const three_t *t, int p)
 {
     uint16_t *const pause = &t->kept->pause[p];
-    *pause = !*pause ? 8 : *pause < 1024 ? (uint16_t)(2 * *pause) : 1024;
+    *pause = !*pause ? THREE_PAUSE : *pause < THREE_LONGEST ? (uint16_t)(2 * *pause) : THREE_LONGEST;
     t->kept->rest[p] = *pause;
 }
 static bool spent(const three_t *t, int p) { return t->now.tries[p] >= THREE_TRIES && t->kept->rest[p]; }
@@ -751,7 +755,7 @@ static void settle(three_t *t, bool start)
         }
         if (!shown || V < 0) return;
     }
-    if (t->kept->rest[V] > 8) t->kept->rest[V] = 8;                  // as long as nobody is told the settings it is worth more tries than otherwise
+    if (t->kept->rest[V] > THREE_PAUSE) t->kept->rest[V] = THREE_PAUSE;        // as long as nobody is told the settings it is worth more tries than otherwise
     unsaid(t, V, unneeded && O >= 0 && O != V && !t->v[O].free ? O : -1, unneeded);
 }
 // Only O counts. Nothing else can be saved as long as that is so, and it is worth more tries than otherwise
