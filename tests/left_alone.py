@@ -36,8 +36,9 @@ def starts(t, limit, before, least=0.75):
     check(least * limit < after - now["uptime_s"] < 1.4 * limit, "after %.1f s (the watchdog runs on a clock of the chip that is not exact)" % (after - now["uptime_s"]))
     check(now["reset"] == "watchdog", "and it knows why: reset %s, crashes in a row %s" % (now["reset"], now["crashes"]))
     other = {k: (before.get(k), now.get(k)) for k in SAME if before.get(k) != now.get(k)}; check(not other, "everything is as it was: %d photos, the settings" % now["photos"] if not other else "not as before: %s" % other)
-    # The watchdog has ended something, and that counts as a crash. The count is in the same record as the settings (DESIGN.md, sections 3 and 8), so that has been written once more, and not more often
-    check(now["settings_gen"] - before["settings_gen"] == (now["crashes"] != before["crashes"]), "the record with the settings and the count of crashes: number %d, before that %d" % (now["settings_gen"], before["settings_gen"]))
+    # The watchdog has ended something, and that counts as a crash. The count is kept with the settings (DESIGN.md, sections 3 and 8), so they have been written once more, and only then. (Their number says that they were, not how often: a
+    # place that has got full by that is begun anew, and that takes numbers, too)
+    check((now["settings_gen"] > before["settings_gen"]) == (now["crashes"] != before["crashes"]), "the settings with the count of crashes: number %d, before that %d" % (now["settings_gen"], before["settings_gen"]))
     p = pp_session.connect(20); p.set_time(zone=before["zone"]); p.close()
 
 def main(held=100, limit=40, short=5):

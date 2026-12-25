@@ -47,6 +47,13 @@ spi_host_device_t epd_spi_host(void) { return HOST; }
 bool epd_asleep(void) { return K.state == PANEL_ASLEEP; }
 bool epd_waits(void) { return K.state == PANEL_LATER; }
 
+static void hold(void)
+{
+    gpio_set_level(PIN_EPD_RST, 0);
+    gpio_config(&(gpio_config_t){ .pin_bit_mask = 1ULL << PIN_EPD_RST, .mode = GPIO_MODE_OUTPUT });
+}
+void epd_blind_off(void) { if (!KEPT_OK(K, PANEL_MAGIC) || !epd_asleep()) hold(); }
+
 void epd_start(void)
 {
     esp_reset_reason_t r = esp_reset_reason();
@@ -60,8 +67,7 @@ void epd_start(void)
     if (K.state == PANEL_RESTING && r != ESP_RST_USB) K.mute = 1;
     if (epd_asleep()) return;                    // a reset would only wake it up
     note(epd_waits() ? PANEL_LATER : PANEL_AWAKE);
-    gpio_set_level(PIN_EPD_RST, 0);
-    gpio_config(&(gpio_config_t){ .pin_bit_mask = 1ULL << PIN_EPD_RST, .mode = GPIO_MODE_OUTPUT });
+    hold();
 }
 
 esp_err_t epd_bus_init(void)

@@ -7,6 +7,7 @@
 cd "$(dirname "$0")/.." || exit 1
 . fw/test/limits.sh
 OLD=${1:-4a006b4}; git cat-file -e "$OLD^{commit}" 2> /dev/null || { echo "This copy of the project has no history, so the old version is not here. NOT RUN"; exit 2; }
+bash fw/test/nvs_lib.sh > /dev/null || exit
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 git archive "$OLD" fw/main fw/version.txt | tar -x -C "$T" || exit 1
 bash fw/test/board/build.sh "$T/old" "$T/fw/main" > "$T/cc.log" 2>&1 && bash fw/test/board/build.sh "$T/new" >> "$T/cc.log" 2>&1 || { cat "$T/cc.log"; exit 1; }

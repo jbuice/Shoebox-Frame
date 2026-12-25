@@ -4,25 +4,27 @@
 #
 #   observer.sh                                     a round of all of them, about two minutes
 #   observer.sh lives [FROM TO [LETTERS]]           this version
-#   observer.sh moves 13|12 [FROM TO [LETTERS]]     lives that begin in 1.3.0 or 1.2.0 and are updated to this version (which can go back again)
+#   observer.sh moves 14|13|12 [FROM TO [LETTERS]]  lives that begin in 1.4.0, 1.3.0 or 1.2.0 and are updated to this version (which can go back again)
 #   observer.sh old [FROM TO [LETTERS]]             1.3.0 with the same faults. Passes if the observer finds something in one life of three at least
-#   observer.sh one SEED [LETTERS [13|12]]          one life with everything it says; with 13 or 12: one that begins there
+#   observer.sh one SEED [LETTERS [14|13|12]]       one life with everything it says; with 14, 13 or 12: one that begins there
 #
 # The old versions come out of the history of this repository; without it the parts that need them are not run (exit code 2).
 cd "$(dirname "$0")" || exit 1
 . ../limits.sh
+bash ../nvs_lib.sh > /dev/null || exit
 T=$(mktemp -d); F=$(mktemp -d -p /dev/shm 2> /dev/null || mktemp -d); trap 'rm -rf "$T" "$F"' EXIT
 cp test_observer.c "$T/"; export STORY=$T/test_observer.c          # not beside story.h: each version has its own one
 LINK=; for f in esp_partition_read esp_partition_read_raw esp_flash_read esp_partition_write esp_partition_write_raw esp_flash_write esp_partition_erase_range \
   esp_ota_get_state_partition esp_ota_mark_app_valid_cancel_rollback; do LINK="$LINK -Wl,--wrap=$f"; done; export LINK
 
-# program 14|13|12: the observer with that version of the firmware. 1.2.0 had no simulated board of its own, it gets the one of 1.3.0
+# program now|14|13|12: the observer with this version of the firmware or with an old one. 1.2.0 had no simulated board of its own, it gets the one of 1.3.0
 program() {
-  [ -x "$T/$1" ] && return; local d=$T/tree$1 top
-  [ "$1" = 14 ] && { bash build.sh "$T/14" ../../main -DOBSERVED=14; return; }
-  top=$(git rev-parse --show-toplevel 2> /dev/null) && git -C "$top" cat-file -e cb4f887:fw 2> /dev/null && git -C "$top" cat-file -e 4a006b4:fw 2> /dev/null ||
+  [ -x "$T/$1" ] && return; local d=$T/tree$1 top c=cb4f887
+  [ "$1" = now ] && { bash build.sh "$T/now" ../../main -DOBSERVED=15; return; }
+  [ "$1" = 14 ] && c=0b73c45
+  top=$(git rev-parse --show-toplevel 2> /dev/null) && git -C "$top" cat-file -e $c:fw 2> /dev/null && git -C "$top" cat-file -e 4a006b4:fw 2> /dev/null ||
     { echo "NOT RUN: the old versions are in the history of the repository, and this copy has none"; exit 2; }
-  mkdir "$d"; git -C "$top" archive cb4f887 fw | tar -x -C "$d" || return 1
+  mkdir "$d"; git -C "$top" archive $c fw | tar -x -C "$d" || return 1
   [ "$1" = 12 ] && { rm -r "$d/fw/main"; git -C "$top" archive 4a006b4 fw/main fw/version.txt | tar -x -C "$d" || return 1; }
   BOARD=$d/fw/test/board bash build.sh "$T/$1" ../../main "-DOBSERVED=$1"
 }
@@ -41,7 +43,7 @@ move() {
     "$old" $v -class "$k" -start "$f" "$s" > "$f.out" 2>&1; rc=$?; [ -n "$v" ] && cat "$f.out"
     [ $rc = 10 ] || { echo "  not counted: seed $s${k:$((s % ${#k})):1}, the old version before the update: $(grep -m1 REASON "$f.out" | cut -c8-150)"; continue; }
     for ((i = 0; i < 40; i++)); do
-      case $rc in 10) "$T/14" $v -class "$k" -new "$f" "$s"; rc=$? ;; 11) "$old" $v -class "$k" -old "$f" "$s"; rc=$? ;; *) break ;; esac
+      case $rc in 10) "$T/now" $v -class "$k" -new "$f" "$s"; rc=$? ;; 11) "$old" $v -class "$k" -old "$f" "$s"; rc=$? ;; *) break ;; esac
     done
     [ $rc = 0 ] || { bad=$((bad + 1)); echo "  FAILED: seed $s${k:$((s % ${#k})):1}"; }
   done
@@ -64,11 +66,11 @@ why() {
        /FAILED: seed/ { print "   " $3 ": " substr(r ? r : d, 1, 260); r = ""; d = "" }' "$1"
 }
 lives() {
-  program 14 || return; echo "this version ($(cat ../../version.txt)), seeds $1 to $2, ${3:-tttwwppd}:"
-  shards lives "$1" "$2" "$T/14" ${3:+-class "$3"}; local rc=$?; sum "$T/lives"; why "$T/lives"; return $rc
+  program now || return; echo "this version ($(cat ../../version.txt)), seeds $1 to $2, ${3:-tttwwppd}:"
+  shards lives "$1" "$2" "$T/now" ${3:+-class "$3"}; local rc=$?; sum "$T/lives"; why "$T/lives"; return $rc
 }
 moves() {
-  program "$1" && program 14 || return; echo "from 1.${1#1}.0 to this version, seeds $2 to $3, ${4:-twpd}:"
+  program "$1" && program now || return; echo "from 1.${1#1}.0 to this version, seeds $2 to $3, ${4:-twpd}:"
   shards moves "$2" "$3" move "$1" "${4:-twpd}"; local rc=$?; sum "$T/moves"; why "$T/moves"; return $rc
 }
 old() {
@@ -84,8 +86,8 @@ case $1 in
 lives) lives "${2:-1}" "${3:-240}" "$4" ;;
 moves) moves "${2:-13}" "${3:-1}" "${4:-60}" "$5" ;;
 old) old "${2:-1}" "${3:-60}" "$4" ;;
-one) if [ -n "$4" ]; then program "$4" && program 14 && move "$4" "$3" -v "$2" "$2"; else program 14 && "$T/14" -v ${3:+-class "$3"} "$2"; fi ;;
-"") rc=0; lives 1 240 || rc=1; for x in "moves 13 1 60" "moves 12 61 100" "old 1 60"; do ( $x ); r=$?; [ $r = 0 ] || [ $rc = 1 ] || rc=$r; done
+one) if [ -n "$4" ]; then program "$4" && program now && move "$4" "$3" -v "$2" "$2"; else program now && "$T/now" -v ${3:+-class "$3"} "$2"; fi ;;
+"") rc=0; lives 1 240 || rc=1; for x in "moves 14 1 60" "moves 13 1 60" "moves 12 61 100" "old 1 60"; do ( $x ); r=$?; [ $r = 0 ] || [ $rc = 1 ] || rc=$r; done
     [ $rc = 0 ] && echo "OBSERVER: ALL PASSED" || echo "OBSERVER: NOT ALL PASSED"; exit $rc ;;
 *) sed -n '3,12s/^# \{0,1\}//p' observer.sh; exit 1 ;;
 esac

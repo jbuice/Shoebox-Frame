@@ -7,6 +7,7 @@
 cd "$(dirname "$0")" || exit 1
 . ../limits.sh
 for n; do grep -q "^spoilt $n " broken.sh || { echo "FAILED: there is no line with the name $n here"; exit 1; }; done
+bash ../nvs_lib.sh > /dev/null || exit
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; ONLY=" $* "; bad=0; names=()
 
 # WHERE: "FROM TO", the lives, one after the other until it says so. Or "PROGRAM STORY"
@@ -67,7 +68,7 @@ spoilt hour-forgotten sleep.c "test_promises put_in" "the panel stands by for" \
 spoilt sleep-not-told sleep.c "test_wake one_failure" "does not bring a picture" \
   '    K.asleep_ticks = rtc_time_get();' '    K.asleep_ticks = 0;'
 spoilt awake-not-told sleep.c "test_wake hang" "too early or too late" \
-  '    limit_set();                                              // app_main has set the watchdog a moment ago' ''
+  '    s_settled = true;' ''
 spoilt one-copy kept_core.h "test_wake one_bit" "of the memory is wrong" \
   'for (int i = 0, k = newest == 0; i < 2; i++, k = !k) {' 'for (int i = 0, k = newest == 0; i < 1; i++, k = !k) {'
 spoilt rests-for-ever main.c "test_wake later" "the frame gives up" \
@@ -75,7 +76,19 @@ spoilt rests-for-ever main.c "test_wake later" "the frame gives up" \
 spoilt try-not-counted main.c "test_wake later" "try 2 comes|it starts again and again" \
   '        row_try(&P, now);                        // counted before it begins' ''
 spoilt row-goes-on main.c "test_wake recovers" "after the next row of" \
-  'if (!guard_count() && guard_remembers()) row_over(&P);' ''
+  'if (!guard_count() && guard_remembers() && P.again_us) { row_over(&P); plan_write(); }' ''
+spoilt row-end-forgotten main.c "test_wake new_row" "the frame tries again after" \
+  '{ row_over(&P); plan_write(); }' 'row_over(&P);'
+spoilt never-again main.c "test_wake without_end" "the frame gives up" \
+  '    if (P.draw_us && (!P.wake_us || P.draw_us < P.wake_us)) P.wake_us = P.draw_us;' ''
+spoilt drives-each-hour main.c "test_wake without_end" "drawings in 10 days" \
+  's_show.once = P.draw_us && now + WAKE_EARLY_US >= P.draw_us;' 's_show.once = P.draw_us;'
+spoilt first-is-long main.c "test_wake first_steps" "in the first steps, and the next changes come" \
+  '    sleep_watch(LOADER_MS); ' '    sleep_watch(AWAKE_END_MS); '
+spoilt each-dog-is-ours sleep.c "test_wake clock_goes_on" "no picture at 8:00" \
+  'K.limit_ms && now < YOUNG_US && now' 'K.limit_ms && now'
+spoilt day-forgotten sleep.c "test_wake clock_twice" "the time of day is lost" \
+  ' || (K.day_us > (int64_t)YOUNG_US && day_us() < (int64_t)YOUNG_US)' ''
 spoilt one-flash main.c "test_wake at_once" "the light flashes 1 times" \
   'input_flash(5);' 'input_flash(1);'
 spoilt release-is-a-press main.c "test_wake at_once" "crashes after a press" \
@@ -86,6 +99,25 @@ spoilt unknown-is-first sleep.c "test_wake each_minute" "in light sleep for" \
   'K.lost = r != ESP_RST_POWERON;' ''
 spoilt awake-while-it-draws display.c "1 48" "the processor runs for" \
   'void display_low_power(bool on) { s_low_power = on; }' 'void display_low_power(bool on) { s_low_power = false; }'
+# Crashes that come before the count, and the first start of a new copy (docs/DESIGN.md, sections 4 and 8)
+spoilt nobody-counts guard.c "test_wake trapped_always" "it starts again and again" \
+  'sleep_blind(show_retry_s(B.tries) * 1000000ull, B.presses < BEGUN_PRESSES);' ''
+spoilt rest-is-awake sleep.c "test_wake trapped_account" "taken for time awake" \
+  '    K.slept_us += rest;' ''
+spoilt hang-forgotten sleep.c "test_wake trapped_hang" "the time of day is wrong" \
+  ' r = (esp_reset_reason_t)s_blind.ended;' ''
+spoilt voltage-stays-on sleep.c "test_wake trapped_worse" "high voltage is on" \
+  '    epd_blind_off();' ''
+spoilt no-plan-no-picture main.c "test_wake trapped_worse" "the frame does not go on" \
+  ' && rested == WAKE_RESET' ''
+spoilt each-contact guard.c "test_wake trapped_worse" "starts, awake for|it starts again and again" \
+  'B.presses < BEGUN_PRESSES' 'true'
+spoilt blamed-for-it guard.c "test_wake new_copy" "is held responsible|does not confirm itself" \
+  '    if (first_start()) {' '    if (0) {'
+spoilt repaired-in-vain guard.c "test_wake new_copy" "does not confirm itself" \
+  'if (first_start()) return by;' ''
+spoilt new-each-time guard.c "test_wake bad_copy" "it starts again and again|starts in three days" \
+  'if (!s_pending && B.begun)' 'if (B.begun)'
 # Not in this list: guard_remembers() (guard.c), by which a frame whose starts nobody can count sleeps once before it draws by itself. A start after a failure of the supply leaves the panel alone
 # (epd_start), and since then that is a second lock behind the first one. With "return true;" in it all stories of test_board.c and test_promises.c and the lives 1 to 240 pass as well: no test shows it on its own.
 # The same with the two questions for ESP_RST_WDT in sleep.c (last_resort, sleep_enter): they are a second lock behind K.lost, which knows that this memory has been gone.

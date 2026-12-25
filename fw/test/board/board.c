@@ -96,6 +96,7 @@ static uint64_t button_next(uint64_t t, int level)     // when will the button b
 }
 
 static bool loading;                   // the chip's own loader is running, nothing of ours
+static uint64_t drawing_over;          // this start ends then: world_t.drawing_ends
 static void pass(uint64_t t)           // time passes until t, or until something ends this start
 {
     while (W->now < t) {
@@ -106,9 +107,10 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
         EARLIER(W->reset_at, END_RESET);
         for (int i = 0; i < W->strikes; i++) EARLIER(W->strike[i].at, W->strike[i].end);
         EARLIER(W->early_at, W->early_end);
+        EARLIER(drawing_over, W->drawing_ends);
         if (wdt_on) { EARLIER(wdt_fed + WDT_US, END_WATCHDOG); EARLIER(idle_at + WDT_US, END_WATCHDOG); }
         if (W->last.on && !loading) EARLIER(W->last.at, END_LIMIT);
-        if (W->crash_after && !loading && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, END_CRASH);
+        if (W->crash_after && !loading && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, W->crash_end ? W->crash_end : END_CRASH);
         W->now = stop; W->start[W->starts].early = end && stop == W->early_at;
         if (end == END_HANGS) { if (!loading) continue; W->now = W->boot + 9 * SEC; end = END_LIMIT; }      // CONFIG_BOOTLOADER_WDT_TIME_MS
         if (cable_now() == COMPUTER && W->now - W->boot > there_after()) { W->host = true; W->alone = W->now; W->flash_us = 0; }
@@ -225,7 +227,7 @@ esp_err_t esp_task_wdt_reset(void)
 
 void sim_abort(void) { if (W->verbose) printf("%12.3f  -- abort()\n", W->now / 1e6); end_of_start(END_CRASH); }
 void esp_restart(void) { end_of_start(END_RESTART); }
-esp_reset_reason_t esp_reset_reason(void) { return (esp_reset_reason_t)W->reason; }
+esp_reset_reason_t esp_reset_reason(void) { if (W->last.on && W->now >= W->first_from && W->now < W->first_to) { wdt_on = false; wait_for(NULL, NEVER); } return (esp_reset_reason_t)W->reason; }
 uint32_t esp_get_minimum_free_heap_size(void) { return 100000; }
 uint32_t esp_get_free_heap_size(void) { return 100000; }
 #define MADE_UP_MAC "\x02\x00\x00\x00\x00\x01"          // no real frame can have this address
@@ -439,7 +441,7 @@ const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *
 const esp_partition_t *esp_ota_get_boot_partition(void) { return W->no_records ? NULL : esp_ota_get_running_partition(); }
 esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { (void)p; if (W->no_records) return ESP_FAIL; *st = (esp_ota_img_states_t)W->ota; if (W->misread_at && W->now >= W->misread_at) { W->misread_at = 0; *st ^= 1u << W->misread; } return ESP_OK; }
 esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) { if (W->no_records) return ESP_FAIL; work(36000); W->ota = ESP_OTA_IMG_VALID; return ESP_OK; }
-esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { W->ota = ESP_OTA_IMG_INVALID; end_of_start(END_GO_BACK); }
+esp_err_t esp_ota_mark_app_invalid_rollback_and_reboot(void) { if (W->no_other) return ESP_FAIL; W->ota = ESP_OTA_IMG_INVALID; end_of_start(END_GO_BACK); }
 #endif
 esp_err_t esp_ota_get_partition_description(const esp_partition_t *p, esp_app_desc_t *d) { memset(d, 0, sizeof *d); esp_err_t e = fl_read(p->address + NAME_AT, (uint8_t *)d->project_name, sizeof d->project_name); return e ? e : d->project_name[0] == (char)0xFF ? ESP_ERR_NOT_FOUND : ESP_OK; }
 void world_other(const char *project) { uint8_t *p = W->flash + HALF(!W->half) + NAME_AT; memset(p, project ? 0 : 0xFF, 32); if (project) strcpy((char *)p, project); }
@@ -504,6 +506,7 @@ static void panel_bytes(const uint8_t *b, uint32_t n)
     const bool data = W->panel.dc, dead = panel_dead();
     if (dead) W->panel.missed = true;            // what a dead panel is told is lost, and nobody hears that from it
     if (!data) W->panel.when[W->panel.told = b[0]] = W->now; else if (W->panel.told == 0x10 && n == sizeof W->panel.sent) { memcpy(&W->panel.meant, b, 4); W->panel.page = b[299 * 100] >> 6; W->panel.old = panel_busy() || W->panel.cmd != 0x10; }
+    if (!data && b[0] == 0x12 && W->now >= W->drawing_from && W->now < W->drawing_to) drawing_over = W->now + 5 * SEC;
     if (!data && b[0] == 0x12) { W->draws++; if (dead && W->dead_to < W->now + 46000000) deem(W->dead_to); }      // (the driver waits for 45 seconds)
     if (panel_busy()) return;                    // the controller takes nothing before it is ready again. What follows a command (its parameters) is not looked at here
     if (W->panel.dc) { if (W->panel.cmd == 0x10) { if (!W->panel.got) memcpy(&W->panel.data, b, 4); if (W->panel.got + n <= sizeof W->panel.sent) memcpy(W->panel.sent + W->panel.got, b, n); W->panel.got += n; } return; }
@@ -820,7 +823,7 @@ void power_on(void)
     W->panel.done = 0; W->panel.powered = W->panel.asleep = W->panel.hung = W->panel.missed = false; W->panel.reset = true;
 }
 
-static void limit_reached(void)        // the whole chip is reset, but nothing has lost its power
+void limit_reached(void)
 {
     W->reason = ESP_RST_WDT; W->causes = 0;
     if (W->limit_takes < 2) { W->power = W->now; W->clock = 0; }
@@ -849,7 +852,7 @@ void run(uint64_t until)
         }
         one_start();
         if (*W->error || W->now >= until) return;
-        if (W->ota == ESP_OTA_IMG_PENDING_VERIFY) { W->ota = ESP_OTA_IMG_ABORTED; W->now = until; return; }      // the loader gives a new version one try
+        if (W->ota == ESP_OTA_IMG_PENDING_VERIFY && !W->no_other) { W->ota = ESP_OTA_IMG_ABORTED; W->now = until; return; }      // the loader gives a new version one try
         W->causes = 0;
         switch (W->start[W->starts - 1].end) {
         case END_SLEEP: W->sleeping = true; break;
@@ -860,7 +863,7 @@ void run(uint64_t until)
         case END_OTHER: return;
         case END_GO_BACK: W->now = until; return;             // the version before is back: not this story's any more
         case END_CUT: power_on(); break;
-        case END_DIP: W->reason = ESP_RST_BROWNOUT; if (W->dips % 10 == 2) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); break;
+        case END_DIP: W->reason = ESP_RST_BROWNOUT; if (W->dips % 10 == 5) { W->power = W->now; W->clock = 0; } if (W->dips % 10 == 2) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); break;
         default: W->reason = ESP_RST_PANIC;
         }
     }

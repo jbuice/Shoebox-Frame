@@ -69,8 +69,8 @@ static inline bool may_wait_for_it(uint64_t now_us, uint64_t waited_us) { return
 // counted in waking periods in a row that ended without success.
 //   the settings or the list of photos cannot be read, or cannot be begun   after 15 minutes, then every hour: a look takes a tenth of a second, and without it nothing goes on
 //   the screen is unfinished, or no photo that is due can be read           later and later
-//   the panel did not end a drawing                                         after 15 minutes, then after 1 hour, then never: from the third time on only
-//                                                                           the button or a command draws (show_gave_up)
+//   the panel did not end a drawing                                         after 15 minutes, then after 1 hour. From the third time on (show_gave_up) nothing
+//                                                                           is planned any more: one drawing after 6 hours, then once a day (draw_again)
 //   the battery gave way during a drawing                                   later and later, counted by the photo memory: a power failure clears `tries`
 //   deleted photos are left to be erased                                    after 15 minutes as long as there is progress, otherwise later and later
 // As long as a drawing has not succeeded the planned changes wait for this alarm as well: a panel that does not work is not driven at every one of them.
@@ -110,6 +110,12 @@ static inline uint64_t wake_time(uint64_t now_us, uint64_t due_us, comeback_t c)
     if (c.only || !due_us) return retry;
     return retry && retry < due_us ? retry : due_us;
 }
+// The panel has not ended so many drawings in a row: when does the frame draw once more by itself? 0 = at any time. A cable that was loose for an hour, or three crashes in the wrong moment, must not leave the old
+// picture there until somebody comes (P-D). A time of its own, because the timer has other reasons as well, and none of them may drive such a panel. It moves on only when it is over: a press does not touch it
+static inline uint64_t draw_again(uint64_t before_us, uint64_t now_us, uint8_t stuck)
+{
+    return stuck < SHOW_STUCK_MAX ? 0 : before_us > now_us ? before_us : now_us + show_retry_s(stuck - 1u) * 1000000ull;
+}
 
 // ---- what outlives deep sleep and crashes ----
 // Otherwise a crash would begin the row of retries, and the time to the next change, anew.
@@ -122,6 +128,7 @@ typedef struct {
     uint32_t deferred;           // picture changes left out in a row because of the battery
     uint64_t waited_us;          // the last time that a computer got its seconds although the allowance was used up (may_wait_for_it), 0 = never
     uint64_t again_us;           // after a row of crashes: the next normal start by itself, 0 = there is no such row
+    uint64_t draw_us;            // see draw_again
     int32_t allow_ms;            // what is left of the allowance
     uint16_t day;                // "daily": due_us is the change for this day, see next_change
     uint16_t daily_min;          // the settings that due_us was made with. If others are in force now, for whatever reason, it is planned anew
@@ -158,11 +165,12 @@ static inline bool plan_check(plan_t *p, uint64_t now_us)
         if (p->due_us) p->due_us = p->due_us > p->seen_us ? p->due_us - back : now_us;
         if (p->wake_us) p->wake_us = p->wake_us > p->seen_us ? p->wake_us - back : now_us;
         if (p->again_us) p->again_us = p->again_us > p->seen_us ? p->again_us - back : now_us;
+        if (p->draw_us) p->draw_us = p->draw_us > p->seen_us ? p->draw_us - back : now_us;
         if (p->made_us) p->made_us -= (int64_t)back;
         p->waited_us = 0;
     }
     p->seen_us = now_us;
-    return p->due_us < now_us + PLAN_MAX_US && p->wake_us < now_us + PLAN_MAX_US && p->again_us < now_us + PLAN_MAX_US && p->made_us <= (int64_t)now_us &&
+    return p->due_us < now_us + PLAN_MAX_US && p->wake_us < now_us + PLAN_MAX_US && p->again_us < now_us + PLAN_MAX_US && p->draw_us < now_us + PLAN_MAX_US && p->made_us <= (int64_t)now_us &&
            p->allow_ms >= ALLOW_LEAST_MS && p->allow_ms <= ALLOW_MOST_MS;
 }
 
@@ -177,6 +185,7 @@ static inline plan_t plan_unknown(uint64_t now_us, uint64_t slept_us, bool power
 // From GUARD_LIMIT of them on the program does not go on as if nothing were wrong: at a computer it stays in safe mode, on battery it rests (guard_core.h). But a reason that is gone again must not keep it there
 // until somebody comes. So the timer brings one normal start after 15 minutes, then after 1 hour, after 6 hours, and then once a day (show_retry_s). Each of them is written down before it begins, so there
 // is never more than one each time, whatever ends it. The button brings one at once, and nothing of this moves. When a start comes to its proper end the row is over.
+// (If each start crashes before all this can be known, guard_begin sees to it: the same pauses, without this plan.)
 // crashes: in a row. known: the plan is the one from before this start. Otherwise the number of crashes tells about how often it has been tried: each time adds one, to the number at which it had come to rest
 static inline void row_look(plan_t *p, uint64_t now_us, unsigned crashes, bool known)
 {

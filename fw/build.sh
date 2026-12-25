@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 PIN=v5.5.7; PIN_COMMIT=90072eb93770b5edeea9fe97456a240fc71645fd; GCC="esp-14.4.0_20261030"
 export IDF_PATH=${IDF_PATH:-$HOME/esp/esp-idf-$PIN}
 have=$(git -C "$IDF_PATH" rev-parse HEAD 2>/dev/null || true)
-[ "$have" = "$PIN_COMMIT" ] || { echo "ESP-IDF $PIN ($PIN_COMMIT) required, found '$have' in $IDF_PATH"; exit 1; }
+[ "$have" = "$PIN_COMMIT" ] || { echo "NOT RUN: ESP-IDF $PIN ($PIN_COMMIT) is needed, and in $IDF_PATH there is '$have'"; exit 2; }
 # Ninja starts as many compilers as it sees processors, and two more. of 2 0 CMD: CMD sees the first half of $PLACES processors, of 2 1 CMD the second one
 of() { local n=$((PLACES / $1 > 0 ? PLACES / $1 : 1)) k=$2; shift 2; taskset -c $((k * n % $(nproc)))-$(((k * n + n - 1) % $(nproc))) "$@"; }
 one() {   # folder, extra options: clean build

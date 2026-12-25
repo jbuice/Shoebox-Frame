@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Panel task: one refresh at a time, in the background, so that USB stays responsive. A refresh ends within EPD_MAX_MS, whatever the
 // panel does (epd.h). An independent timer watches that: if the task has not come back by then, it holds the panel in reset and
-// restarts the chip. The photo memory counts such ends: after SHOW_STUCK_MAX of them nothing is drawn by itself any more (show_core.h).
+// restarts the chip. The photo memory counts such ends: after SHOW_STUCK_MAX of them it draws once a day by itself, or when it is asked to (show_core.h).
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
