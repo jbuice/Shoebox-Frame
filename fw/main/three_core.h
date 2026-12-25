@@ -69,12 +69,13 @@ typedef struct {
     three_flash_t f;
     three_kept_t *kept;
     const three_old_t *old;           // what the note says about the format of 1.2 and 1.3, NULL = there was none, or there is no note
-    bool trial;                       // the running version is on trial: then only the note has the settings of such a version, as long as the witness, a sector with its own values, is what it says
+    bool trial;                       // the running version is on trial: then nothing is changed but by three_prove. And only the note has the settings of such a version, as long as the witness, a sector
+    bool by_note;                     // with its own values, is what it says: by_note
     enum { THREE_NOBODY, THREE_OPEN, THREE_SETTLED } known;      // nobody knows it; it is right, but has to be settled before it may be told; it may be told
     three_entry_t now;                // the entry in force, all zeros if nobody knows it
     three_view_t v[3];
     uint32_t tried;                   // the highest generation that was used since the start
-    bool dull[3], told[3];            // during one work: this place did not take an entry, or let itself be erased, and is not asked again. And this work has just announced that it is given up
+    bool dull[3], told[3], insist;    // during one work: this place did not take an entry, or let itself be erased, and is not asked again. This work has just announced that it is given up. The owner wants it
     uint8_t asked;                    // a bit for each place: since the start its text was missing, and has been written
 } three_t;
 

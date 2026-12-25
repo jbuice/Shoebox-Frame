@@ -40,7 +40,7 @@ static uint32_t dice(uint32_t n) { dice_ ^= dice_ << 13; dice_ ^= dice_ >> 17; d
 static struct { int place, yes, shows; long turn; } dead;          // one sector that is broken for good, counted from 1: it takes nothing any more, and says no, or yes. It shows what it holds; or 1: it does
                                                    // not answer; 2: it looks blank; 3: now this, now that; 4: what it holds before the access `turn`, then blank; 5: the other way round
 static bool is_dead(int s) { return dead.place && s == dead.place - 1; }
-static struct { uint8_t what, where; uint16_t at; } did[2048];     // what each access was
+static struct { uint8_t what, where; uint16_t at; } did[8192];     // what each access was
 static struct { int what, s; uint32_t at, n; } last;               // and the last one
 #define WAYS 8
 #define CUTS 5
