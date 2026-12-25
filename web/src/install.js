@@ -123,6 +123,7 @@ async function take(port, still, since) {
       said = i; if (task.mac && i.mac !== task.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.'); if (astray) astray = task.again = null; if (i.safe_mode && !task.tried) throw new Stop('safe-mode', 'The frame says that it has crashed several times.');
     }, busy: () => { $('#drawing').textContent = 'The frame is drawing a picture or tidying up. This page waits until it has finished.'; } });
   } catch (e) {
+    if (astray && taking?.there && !taking.waiting) astray = task.again = null;      // its loader was there, and it was told to start, for certain: whatever has gone wrong, it does not wait any more
     const { waiting, leash } = e, again = !said && !!e.again, mute = (said ? ['refused'] : ['gone', 'refused', ...(task.tried ? ['old'] : [])]).includes(e.code);
     // If it has said something, but its loader did not, three times: that is no frame that says nothing
     throw Object.assign(mute ? new NoAnswer() : said && e.again && e.code === 'silent' ? new Stop('cable', e.message) : e, { again, waiting, leash });

@@ -49,6 +49,10 @@ T['the computer has slept while the page waited for the frame, and then only a p
   const f = fresh(), w = await open([f]), { command } = f; await w.follow('held', { until: s => s.id === 'held' }); await w.sleeps(); await sleep(2500); let n = 0; f.command = function (p) { const out = command.call(this, p); return this.loader && p[1] !== 8 ? [] : out; }; w.heads = t => { n += /^Looking at your frame/.test(t); };
   const s = await w.follow(['trouble', 'original'], { till: () => n > 4 }); check(s?.id === 'trouble', `said, and not only looked at again: ${s?.id}, ${w.path.join(', ')}`); has(s, /connection to the frame is not good.*Try again\. If it happens once more, unplug the frame, and plug it in again with another cable/, 'what it is, and what helps'); f.command = command; await w.follow('original');
 };
+T['the frame perhaps waits for good, and with the next try its loader answers, but its screen cannot be kept at rest: it is told to start, and the page does not say any more that it waits'] = async open => {
+  const f = fresh(), w = await open([f]), { takes } = f.dog, WAITS = /Perhaps the frame is still waiting for this page/; f.dog.takes = () => 0; has(await w.follow('trouble'), WAITS, 'its button was held, and no watchdog runs'); f.dog.takes = takes; f.stuckPin = true;
+  const s = await w.follow('trouble', { fresh: true }); has(s, /screen of the frame could not be made ready/, 'something else is wrong now'); not(s, WAITS, 'and it does not wait'); check(await w.started(), 'it has started'); f.stuckPin = false; await w.follow('original');
+};
 /** Its program works, but the computer never hears it: only the loader in the chip. */
 const unheard = f => { const { handle } = f; f.handle = function (b) { return this.loader ? handle.call(this, b) : []; }; return f; }, REPAIR = { welcome: 'Repair it', 'need-copy': 'I cannot find that file', without: 'I agree' };
 for (const [what, misses] of [['sees now that it does something', false], ['still sees nothing', true]]) T[`Shoebox was written anew without the copy, nobody hears it, and the person ${what}: it is not written once more by itself`] = async open => {
