@@ -186,7 +186,8 @@ export function renew(f, p) {
   const w = inLog(f), put = (l, v) => l.map((x, i) => (i === p ? v : x)), rest = pagesOf(f).flatMap((l, q) => (q !== p && l.at(-1)?.all === w.all ? [q] : [])); let given;
   commit(f, gen => ({ sole: rest.length > 1 ? 0 : rest[0] + 1, given: given = put(w.given, gen), tries: put(w.tries, w.tries[p] + 1) })); erase(f, p); commit(f, () => ({ sole: 0, given, tries: put(w.tries, 0) }), p);
 }
-/** That is the turn of each place that still begins with a record of 1.4, or has only five free pages (four, if only two are there): the fullest first; as long as one place is enough alone, the one that was given up last. And of one that has been given up before and not begun anew, but only at a start: a saving does not wait for that */
+/** That is the turn of each place that still begins with a record of 1.4, or has only five free pages (four, if only two are there): the fullest first. And of one that has been given up before and not begun anew, but only at a
+ *  start: it can wait. As long as only one place counts, first of the one that was given up last. So after an update from 1.3 the witness is the last one, but it does not wait for the next start */
 export function tidy(f, start = false) {
   for (;;) {
     const all = pagesOf(f), { tries, given, sole, all: word } = inLog(f), has = all.map(l => l.at(-1)?.all === word), done = all.map((l, p) => has[p] && l[0]?.gen >= given[p]);
