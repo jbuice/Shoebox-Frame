@@ -15,8 +15,9 @@
 #include "esp_timer.h"
 
 #define MAGIC 0x47554133u
-enum { AT_SETTINGS = 1, AT_DRAWING = 2 };      // what the program is doing
+enum { AT_SETTINGS = 1, AT_DRAWING = 2, AT_REST = 4 };      // what the program is doing
 // A count belongs to the program that counted: a new version begins at 0, and the crash of a version on trial is not held against the one that comes back.
+// Every version since 1.3 has this block, with this layout and this magic number. So it also says which of them has run last, and that has to stay like this
 static RTC_NOINIT_ATTR struct { uint32_t magic, app, count, at, check; } R;
 static uint8_t s_count;
 static version_t s_version;
@@ -24,9 +25,16 @@ static int s_ram;                              // this program's count in R befo
 static guard_reason_t s_why;
 static trial_t s_trial;
 static bool s_early, s_leave, s_stored, s_noted;        // guard_early has counted this start; see guard_settings; the storage has the count too, and gets every change; it has taken the last one
+static bool s_try, s_rested;                   // see guard_try; the last start has crashed on its way to rest
 
-static uint32_t app_id(void) { char sha[17] = ""; esp_app_get_elf_sha256(sha, sizeof sha); return kept_sum(sha, sizeof sha); }
-static void keep(uint32_t at) { R.app = app_id(); R.count = s_count; R.at = at; KEPT_SEAL(R, MAGIC); }
+uint32_t guard_app(void)
+{
+    static uint32_t id;
+    if (!id) { char sha[17] = ""; esp_app_get_elf_sha256(sha, sizeof sha); id = kept_sum(sha, sizeof sha); }
+    return id;
+}
+uint32_t guard_ran_last(void) { return KEPT_OK(R, MAGIC) ? R.app : guard_app(); }
+static void keep(uint32_t at) { R.app = guard_app(); R.count = s_count; R.at = at; KEPT_SEAL(R, MAGIC); }
 
 static guard_reason_t reason(bool drawing)
 {
@@ -43,18 +51,30 @@ static guard_reason_t reason(bool drawing)
 
 void guard_early(void)
 {
-    bool valid = KEPT_OK(R, MAGIC), mine = valid && R.app == app_id();
+    // The proof that a start has come to its proper end is the end of that sleep, and it stays until it has been taken down here: whatever has become of the starts in between
+    const bool valid = KEPT_OK(R, MAGIC), mine = valid && R.app == guard_app(), proven = guard_proven(sleep_proven(), false, 0, false), press = sleep_wake_reason() == WAKE_BUTTON;
     s_why = reason(mine && R.at & AT_DRAWING);
     if (valid && !mine && s_why != BOOT_POWER_ON) s_why = BOOT_NORMAL;
-    s_ram = mine ? (int)R.count : -1;
-    s_count = guard_decide(mine ? (uint8_t)R.count : 0, s_why).count;
+    s_ram = proven ? 0 : mine ? (int)R.count : -1;
+    s_count = guard_decide(s_ram > 0 ? (uint8_t)s_ram : 0, press ? BOOT_NORMAL : s_why).count;       // a press lowers it as well, but not before main.c knows that it may do something (guard_try)
     s_leave = s_count >= GUARD_LIMIT && mine && R.at & AT_SETTINGS;
+    s_rested = !mine || (s_why == BOOT_CRASH && R.at & AT_REST);
     s_early = true;
     s_stored = false;
     keep(0);
+    sleep_proof_taken();
     // A new version has one try: after a crash the loader starts the one before. It does not if the record of the trial is torn, see below. Then it is done here
     if (mine && (s_why == BOOT_CRASH || s_why == BOOT_DRAWING) && guard_version() == VERSION_TRIAL) esp_ota_mark_app_invalid_rollback_and_reboot();      // returns if there is none
 }
+
+void guard_try(bool button)
+{
+    if (button) s_count = guard_decide(s_count, BOOT_POWER_ON).count; else s_try = true;
+    s_leave = false;
+    keep(R.at);
+}
+void guard_rest(void) { keep(AT_REST); }
+bool guard_rest_fails(void) { return (s_count > GUARD_DEAD && s_rested) || !guard_remembers(); }
 
 bool guard_settings(void)
 {
@@ -82,8 +102,8 @@ bool guard_boot(void)
     // In here the settings are read for the first time. So up to the end of it a crash is their doing: see guard_settings
     if (guard_version() == VERSION_CONFIRMED) guard_adopt(); else settings_allow(false);
     keep(0);
-    bool safe = s_count >= GUARD_LIMIT;
-    if (s_count) ESP_LOGW("guard", "%u crash(es) in a row%s", s_count, safe ? ": SAFE MODE" : "");
+    bool safe = s_count >= GUARD_LIMIT && !s_try;
+    if (s_count) ESP_LOGW("guard", "%u crash(es) in a row%s", s_count, safe ? ": SAFE MODE" : s_try ? ": one more try" : "");
     return safe;
 }
 

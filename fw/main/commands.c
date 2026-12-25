@@ -142,8 +142,8 @@ static void cmd_info(void)
     }
     add(",\"next_change_s\":%ld", (long)app_next_change_s());
     add(",\"time\":%lld,\"uptime_s\":%lld", (long long)time(NULL), (long long)(esp_timer_get_time() / 1000000));
-    add(",\"safe_mode\":%s,\"crashes\":%u,\"reset\":\"%s\",\"wake\":\"%s\"", app_safe_mode() ? "true" : "false", guard_count(),
-        reset_name(), app_wake_name());
+    add(",\"safe_mode\":%s,\"crashes\":%u,\"again_s\":%ld,\"reset\":\"%s\",\"wake\":\"%s\"", app_safe_mode() ? "true" : "false", guard_count(),
+        (long)app_again_s(), reset_name(), app_wake_name());
     add(",\"partition\":\"%s\",\"heap\":%lu,\"bad_frames\":%lu", esp_ota_get_running_partition()->label,
         (unsigned long)esp_get_minimum_free_heap_size(), (unsigned long)transport_bad_frames());
     add(",\"panel\":{\"ever\":%s,\"ok\":%s,\"count\":%lu,\"power_on_ms\":%lu,\"refresh_ms\":%lu,\"total_ms\":%lu,\"rev\":\"%02x%02x%02x\"}",

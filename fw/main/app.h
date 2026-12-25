@@ -13,6 +13,7 @@ void app_plan(bool clock);                 // other settings may be in force now
 uint32_t app_pending(void);                // being drawn or waiting for it: photo id or SHOWN_*, 0 = none
 bool app_drawing(void);                    // begun and not yet recorded as ended
 int32_t app_next_change_s(void);           // seconds to the next automatic change, -1 = off
+int32_t app_again_s(void);                 // after a row of crashes: seconds until the frame tries a normal start by itself, -1 = there is no such row
 bool app_safe_mode(void);
 const char *app_wake_name(void);
 int app_battery_mv(void);

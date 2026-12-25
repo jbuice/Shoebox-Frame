@@ -4,6 +4,7 @@
 #include "board.h"
 #include "clock_core.h"
 #include "epd.h"
+#include "guard.h"
 #include "input.h"
 #include "kept_core.h"
 #include "driver/gpio.h"
@@ -33,18 +34,33 @@
 #include <sys/time.h>
 
 static RTC_DATA_ATTR sleep_info_t s_info;
-static RTC_DATA_ATTR uint64_t s_slept_ticks, s_woke_ticks;   // when the last deep sleep began and ended
 static RTC_DATA_ATTR bool s_await_release, s_was_stuck;       // the button was down when the last sleep began
 static RTC_DATA_ATTR bool s_rest;                             // it was AFTER_REST
-static RTC_DATA_ATTR bool s_in_order;                         // set as the very last thing before a deep sleep; no other kind of restart leaves it set
-// The clock goes on over a crash, so what belongs to it has to as well. fix_us: sum of all corrections, see clock_core.h
-#define SLEEP_MAGIC 0x534C5033u
-// fails: sleeps in a row for which the button, or the timer, could not be switched on. alarm: how the last start ended, if that was in last_resort
+// The clock goes on over a crash, so what belongs to it has to as well. And whether the chip is asleep is written down, not concluded: the last word before a deep sleep says that it is, and since when (until
+// when is in the plan, awake_core.h). The first thing that a start does, before anything that can fail or take long, is to settle the account of that sleep, and to write that it is awake now. So whatever ends
+// this start, no crash turns sleep into time awake, nor the other way round.
+#define SLEEP_MAGIC 0x534C5034u
 enum { NO_ALARM, ALARM, ALARM_STUCK, ALARM_PRESSED };        // the watchdog was the alarm clock; the same with a button that is held for good; the button has ended it
-// set_us: when the watchdog below was set for limit_ms the last time, by the clock of the chip; day_us: how far the time of day was ahead of that clock then
-static RTC_NOINIT_ATTR struct { uint32_t magic, fails[2], alarm; uint64_t seen_us; int64_t fix_us; uint64_t set_us; int64_t day_us; uint32_t limit_ms, check; } K;
-static bool s_known, s_last_resort, s_deaf;                  // K has been looked at after this start; the last one ended in last_resort; see sleep_was_deaf
-static uint32_t s_limit_ms;
+typedef struct {
+    uint32_t fails[2];         // sleeps in a row for which the button, or the timer, could not be switched on
+    uint32_t alarm;            // how the last start ended, if that was in last_resort
+    uint32_t limit_ms;         // the watchdog below was set for so long the last time, 0 = switched off, ...
+    uint64_t set_us;           // ... and that was at this time by the clock of the chip
+    int64_t fix_us;            // sleep_now_us() is so far ahead of that clock: the sum of all corrections (clock_core.h), and what was there before it began anew
+    int64_t day_us;            // the time of day was so far ahead of sleep_now_us() then
+    uint64_t asleep_ticks;     // asleep since then, in ticks of the slow clock. 0 = awake
+    uint64_t asleep_us;        // the same by sleep_now_us()
+    uint64_t slept_us;         // all the time asleep so far
+    bool in_order, proof;      // that sleep was entered in order; one like that is over, and guard.c has not taken that down yet
+} kept_t;
+static RTC_NOINIT_ATTR uint64_t KK[KEPT_TWICE(kept_t)];
+static kept_t K;
+// When the last deep sleep was over: wake_stub says that, before the loader begins. If the loader or the first steps of this program come to grief, the next start still knows it, also when the clock has begun anew
+static RTC_NOINIT_ATTR struct { uint64_t ticks; uint32_t cal, check; } s_woke;
+#define WOKE_CHECK ((uint32_t)s_woke.ticks ^ (uint32_t)(s_woke.ticks >> 32) ^ s_woke.cal ^ 0x574F4B45u)      // (the stub may not call anything that is in the flash)
+static bool s_remembers, s_settled;                          // K was there after this start; it has been settled
+static bool s_last_resort, s_deaf;                           // the last start ended in last_resort; see sleep_was_deaf
+static uint32_t s_limit_ms, s_alarm;                         // the time of the watchdog in this start; K.alarm as it was before it
 static bool s_slept_in_order;
 static uint32_t s_light_ms;
 static uint8_t s_draws;
@@ -78,8 +94,9 @@ static void RTC_IRAM_ATTR wake_stub(void)
 {
     uint32_t c0 = esp_cpu_get_cycle_count();
     esp_default_wake_deep_sleep();
-    s_woke_ticks = rtc_cntl_ll_get_rtc_time();
-    s_info.cal_sleep = REG_READ(RTC_SLOW_CLK_CAL_REG);    // the start-up code replaces it by a new measurement
+    s_woke.ticks = rtc_cntl_ll_get_rtc_time();
+    s_woke.cal = REG_READ(RTC_SLOW_CLK_CAL_REG);          // the start-up code replaces it by a new measurement
+    s_woke.check = WOKE_CHECK;
     probe_usb_lines();
     s_info.check_us = (esp_cpu_get_cycle_count() - c0) / esp_rom_get_cpu_ticks_per_us();
 }
@@ -98,13 +115,14 @@ static uint32_t arm_fails(void) { return K.fails[0] > K.fails[1] ? K.fails[0] : 
 // set, both clocks are written down: if it comes to that, exactly this time has passed since (sleep_init).
 static int64_t day_us(void) { struct timeval t; gettimeofday(&t, NULL); return t.tv_sec * 1000000LL + t.tv_usec; }
 static void set_day(int64_t us) { settimeofday(&(struct timeval){ .tv_sec = us / 1000000, .tv_usec = us % 1000000 }, NULL); }
+static void keep(void) { kept_put(KK, SLEEP_MAGIC, guard_app(), &K, sizeof K); }
 static void limit_set(void)
 {
-    if (!s_known) return;                        // what the last start has left there is still needed
+    if (!s_settled) return;                      // what the last start has left there is still needed
     K.set_us = esp_rtc_get_time_us();
-    K.day_us = day_us() - (int64_t)K.set_us;
+    K.day_us = day_us() - (int64_t)K.set_us - K.fix_us;
     K.limit_ms = s_limit_ms;
-    KEPT_SEAL(K, SLEEP_MAGIC);
+    keep();
 }
 void sleep_watch(uint32_t ms)
 {
@@ -130,40 +148,67 @@ void sleep_watch_again(void)
 }
 
 #define ALARM_MS 60000
+#define LOADER_MS 9000      // the loader's own watchdog waits for so long (CONFIG_BOOTLOADER_WDT_TIME_MS)
+// The account of the time since the last word in K, and then the new word: awake since now. Nothing in here can fail, and nothing comes before it but the watchdog
+static int64_t settle(void)          // -> by how much the clock has been put right for the sleep that has just ended
+{
+    const esp_reset_reason_t r = esp_reset_reason();
+    const uint64_t now = esp_rtc_get_time_us();
+    const uint32_t cal = esp_clk_slowclk_cal_get();           // measured by the start-up code, some milliseconds after the start
+    s_remembers = r != ESP_RST_POWERON && kept_get(KK, SLEEP_MAGIC, guard_ran_last(), &K, sizeof K);
+    if (!s_remembers) memset(&K, 0, sizeof K);
+    const bool slept = K.asleep_ticks, woke = slept && s_woke.check == WOKE_CHECK && s_woke.ticks > K.asleep_ticks;
+    // The clock of the chip begins anew when a watchdog like this one has come, and with failures of the supply. Half of the time is far enough from both cases: it can also be some thousandths behind,
+    // if a reset has hit ESP-IDF while it was writing its own memory about that (esp_clk.c, esp_rtc_get_time_us)
+    const bool anew = now < K.set_us / 2 || (r == ESP_RST_WDT && K.limit_ms && now < K.set_us + K.limit_ms * 500ull);
+    // Was it ours? For time awake only the chip itself can say so. Of a sleep nothing else is known to end it like that: then a start in between has not come as far as this
+    const bool limit = anew && K.limit_ms && (r == ESP_RST_WDT || (slept && r != ESP_RST_BROWNOUT));
+    uint64_t awake = anew ? now : 0;                          // since the end of that sleep, as far as somebody can say it
+    int64_t fix = 0;
+    if (limit) K.fix_us += (int64_t)(K.set_us + K.limit_ms * 1000ull);        // exactly so much later than then
+    else if (anew && woke) {                                  // it was the loader's own watchdog, or nobody knows what
+        if (r == ESP_RST_WDT) awake += LOADER_MS * 1000ull;
+        K.fix_us = (int64_t)(K.asleep_us + rtc_time_slowclk_to_us(s_woke.ticks - K.asleep_ticks, cal) + awake - now);
+    } else if (now < K.set_us) K.fix_us += (int64_t)(anew ? K.set_us : K.set_us - now);       // nobody knows for how long the chip has been away: it goes on from the last time that was written down
+    else if (woke) {
+        fix = slept_fix_us(s_woke.ticks - K.asleep_ticks, s_woke.cal, cal) + (r == ESP_RST_DEEPSLEEP ? (int64_t)bench_slept_us() : 0);
+        K.fix_us += fix;
+        awake = rtc_time_slowclk_to_us(rtc_time_get() - s_woke.ticks, cal);
+    }
+    if (slept) {
+        const uint64_t so_far = K.asleep_us + awake, t = now + (uint64_t)K.fix_us;
+        if (t > so_far) K.slept_us += t - so_far;
+        K.proof |= K.in_order;
+    }
+    s_slept_in_order = slept && K.in_order && r == ESP_RST_DEEPSLEEP;
+    s_deaf = K.fails[0];
+    s_alarm = K.alarm;
+    K.asleep_ticks = 0;
+    K.alarm = NO_ALARM;
+    if (s_remembers && anew) set_day((int64_t)now + K.fix_us + K.day_us); else if (fix) set_day(day_us() + fix);
+    s_settled = true;
+    limit_set();                                              // app_main has set the watchdog a moment ago
+    return fix;
+}
 void sleep_init(void)
 {
-    esp_reset_reason_t r = esp_reset_reason();
-    uint64_t now = esp_rtc_get_time_us();
-    if (!KEPT_OK(K, SLEEP_MAGIC) || r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT) memset(&K, 0, sizeof K);
-    s_slept_in_order = s_in_order && r == ESP_RST_DEEPSLEEP;
-    s_in_order = false;
-    s_why = WAKE_RESET;
+    const int64_t fix = settle();
+    const esp_reset_reason_t r = esp_reset_reason();
     // last_resort: no fault, but the alarm clock. With the timer it has in common that there may be nothing to do yet, and a finger on the button is a press
-    if ((s_last_resort = K.alarm == ALARM_PRESSED && r == ESP_RST_SW)) s_why = WAKE_BUTTON;
-    else if ((s_last_resort = K.alarm && r == ESP_RST_WDT)) s_why = K.alarm == ALARM && input_look() ? WAKE_BUTTON : WAKE_TIMER;
-    if (r == ESP_RST_WDT && K.limit_ms && now < K.set_us + K.limit_ms * 500ull) {      // its clock has begun anew (half: far enough from both cases)
-        const int64_t gone = (int64_t)(K.set_us + K.limit_ms * 1000ull);
-        K.fix_us += gone;
-        set_day((int64_t)now + gone + K.day_us);
-    } else if (now < K.seen_us) K.fix_us = 0;             // it does with some other resets, too, and then nobody knows for how long the chip has been away
-    K.alarm = NO_ALARM;
-    s_deaf = K.fails[0];
+    s_why = WAKE_RESET;
+    if ((s_last_resort = s_alarm == ALARM_PRESSED && r == ESP_RST_SW)) s_why = WAKE_BUTTON;
+    else if ((s_last_resort = s_alarm && r == ESP_RST_WDT)) s_why = s_alarm == ALARM && input_look() ? WAKE_BUTTON : WAKE_TIMER;
     if (r == ESP_RST_DEEPSLEEP) {
         // A release after a button that was merely pressed at the moment of falling asleep counts as that press.
         bool timer = esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER);
         s_why = s_rest ? WAKE_RELEASE : timer ? WAKE_TIMER : s_await_release && s_was_stuck ? WAKE_RELEASE : WAKE_BUTTON;
-        s_info.boot_ms = (uint32_t)(rtc_time_slowclk_to_us(rtc_time_get() - s_woke_ticks, esp_clk_slowclk_cal_get()) / 1000);
+        s_info.cal_sleep = s_woke.cal;
+        s_info.cal_cold = esp_clk_slowclk_cal_get();
+        s_info.boot_ms = (uint32_t)(rtc_time_slowclk_to_us(rtc_time_get() - s_woke.ticks, s_info.cal_cold) / 1000);
         s_info.wakes++;
-        s_info.cal_cold = esp_clk_slowclk_cal_get();      // measured by the start-up code, some milliseconds after the wake-up
-        int64_t fix = slept_fix_us(s_woke_ticks - s_slept_ticks, s_info.cal_sleep, s_info.cal_cold) + (int64_t)bench_slept_us();
         s_info.fix_ms = (int32_t)(fix / 1000);
-        K.fix_us += fix;
-        set_day(day_us() + fix);
     }
     s_why = bench_woke(s_why);
-    K.seen_us = now;
-    s_known = true;
-    limit_set();                                          // app_main has set it a moment ago
     s_info.arm_fails = arm_fails();
 }
 
@@ -171,6 +216,10 @@ wake_t sleep_wake_reason(void) { return s_why; }
 bool sleep_was_last_resort(void) { return s_last_resort; }
 bool sleep_was_deaf(void) { return s_deaf; }
 bool sleep_in_order(void) { return s_slept_in_order; }
+bool sleep_remembers(void) { return s_remembers; }
+uint64_t sleep_slept_us(void) { return K.slept_us; }
+bool sleep_proven(void) { return K.proof; }
+void sleep_proof_taken(void) { if (K.proof) { K.proof = false; keep(); } }
 void sleep_simulate(wake_t why) { s_why = why; }
 sleep_info_t *sleep_info(void) { return &s_info; }
 void sleep_add_draw(void) { s_draws++; }
@@ -224,10 +273,13 @@ static void __attribute__((noreturn)) deep(bool in_order)
     s_info.log[0] = (wake_log_t){ .why = (uint8_t)s_why, .draws = s_draws, .boot_ms = s_why == WAKE_RESET ? 0 : (uint16_t)s_info.boot_ms,
                                   .awake_ms = (uint32_t)(esp_timer_get_time() / 1000), .light_ms = s_light_ms };
     esp_set_deep_sleep_wake_stub(&wake_stub);
-    s_slept_ticks = rtc_time_get();
-    s_in_order = in_order;
     bench_last_chance(in_order, K.alarm == NO_ALARM ? 0 : s_limit_ms);
-    if (K.alarm == NO_ALARM) sleep_watch(0);     // the interrupt watchdog has an eye on the few steps that are left
+    s_woke.check = ~WOKE_CHECK;                  // that was the sleep before
+    K.in_order = in_order;
+    K.asleep_us = sleep_now_us();
+    K.asleep_ticks = rtc_time_get();
+    if (K.alarm == NO_ALARM) sleep_watch(0);     // the last word: it writes all that down. The interrupt watchdog has an eye on the few steps that are left
+    else keep();
     // Not esp_deep_sleep_try_to_start: that refuses when the button moves at this very moment. This one sleeps, wakes up at once
     // for that reason, and so neither the press nor the plan of the next picture change gets lost.
     esp_deep_sleep_start();
@@ -238,14 +290,15 @@ static void __attribute__((noreturn)) deep(bool in_order)
 // to be done the frame comes back here. Light sleep has a way of its own to wake up by the button, so before the first of these sleeps that gets three tries, within the same minute.
 static void __attribute__((noreturn)) last_resort(bool stuck)
 {
-    bool first = K.fails[0] == 2 || K.fails[1] == 2;
+    // A start that the watchdog has made is never the first one, whatever the count says: if its memory were gone each time, the frame would be in light sleep for all of these minutes
+    bool first = (K.fails[0] == 2 || K.fails[1] == 2) && esp_reset_reason() != ESP_RST_WDT;
     K.alarm = stuck ? ALARM_STUCK : ALARM;
-    sleep_watch(bench_alarm(ALARM_MS));          // seals K as well
+    sleep_watch(bench_alarm(ALARM_MS));          // writes K down as well
     for (int i = 0; first && !stuck && i < 3; i++) {
         vTaskDelay(pdMS_TO_TICKS(50));
         if (gpio_get_level(PIN_BUTTON) == 0 || gpio_wakeup_enable(PIN_BUTTON, GPIO_INTR_LOW_LEVEL) || esp_sleep_enable_gpio_wakeup() || !light()) continue;
         K.alarm = ALARM_PRESSED;
-        KEPT_SEAL(K, SLEEP_MAGIC);
+        keep();
         esp_restart();
     }
     deep(false);
@@ -289,10 +342,11 @@ void sleep_enter(uint64_t due_us, button_wakes_t by, bool in_order)
     if ((s_await_release || !button || epd_waits()) && (!wake_us || wake_us > now + LOOK_US)) wake_us = now + LOOK_US;
     bool needed = !s_rest && wake_us, timer = !needed || arm_timer(now, wake_us);
     s_info.wake_ok = button && timer;
-    KEPT_SEAL(K, SLEEP_MAGIC);
+    keep();
     s_info.arm_fails = arm_fails();
-    // The first time in a row a restart may help. After that it sleeps with the one that works, however often: more restarts would only end in safe mode.
-    if ((!button && K.fails[0] == 1) || (!timer && K.fails[1] == 1)) abort();
+    // The first time in a row a restart may help. After that it sleeps with the one that works, however often: more restarts would only end in safe mode. (Not after a start that the watchdog has made:
+    // that was a restart, and if K were gone each time, there would be one more every minute)
+    if (((!button && K.fails[0] == 1) || (!timer && K.fails[1] == 1)) && esp_reset_reason() != ESP_RST_WDT) abort();
     if (!button && !timer) last_resort(by == ON_RELEASE);
     deep(in_order);                              // also if only one of the two works: the program has come to its end, and K.fails counts the rest
 }
