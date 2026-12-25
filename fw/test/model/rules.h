@@ -186,11 +186,11 @@ static judge_t begin_anew(judge_t j, int V, bool as_it_is)
 }
 static judge_t unsaid(judge_t j, int V, int G)            // nobody has a page to say it. G >= 0: the new one counts alone, and G is next. Else it does so only if no second one takes the entry
 {
+    bool as_it_is = false;
 #ifndef WITHOUT_COUNT
-    if (worn_out(V)) return j;
-    count(V);
+    if (worn_out(V)) { if (j.v[V].free < PG) return j; as_it_is = true; } else count(V);        // no erase for it just now. But if it is blank it needs none
 #endif
-    if (!erase(V) || !blank(V)) { dull[V] = true; return judge(); }
+    if ((!as_it_is && !erase(V)) || !blank(V)) { dull[V] = true; return judge(); }
     j.v[V] = (view_t){ .free = PG };
     if (G < 0) j = commit(j, next_of(&j), 1, V, V, false);
     return G >= 0 || (j.known == 1 && !dull[V] && blank(V)) ? alone_on(j, V, V, G, true) : j;
