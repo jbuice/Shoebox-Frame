@@ -359,7 +359,7 @@ static pick_t takes(uint32_t *id)
     show_settle(&w);
     request_t rq = w.rq;
     const int steps = w.steps;
-    const bool asked = w.asked;
+    const bool asked = w.asked, once = w.once;                     // once: the time has come for one by itself, although it had given up (show_core.h)
     const uint32_t flight = s.glass.flight;
     looks();
     for (int i = 0; i < SLOTS; i++) whole -= sim_looked[i];
@@ -370,7 +370,7 @@ static pick_t takes(uint32_t *id)
     if (p == PICK_NOTHING) rests(rq, asked);
     if (p == PICK_LATER) waits(asked);
     if (p != PICK_DRAW) return p;
-    assert((M.stuck < SHOW_STUCK_MAX || asked) && "it goes on by itself although the panel does not end anything");
+    assert((M.stuck < SHOW_STUCK_MAX || asked || once) && "it goes on by itself although the panel does not end anything");
     const bool photo = st_is_photo(*id), again = rq == RQ_AGAIN && *id == flight;
     if (photo) assert(!memcmp(buf, frame(*id), ST_FRAME_BYTES));
     if (*id == SHOWN_NOTICE && !again) tells(asked);

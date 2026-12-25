@@ -226,6 +226,15 @@ static st_cut_t why;
 static st_err_t last;
 
 static bool works(void) { return s.ready && !s.suspect; }
+// store_keep_number: the settings remember from which number on a list counts. Only in some of the lives: in all others the list alone has to say which one is the newest
+static bool remembers;
+static uint32_t noted;                           // 0 = they know nothing
+static void notes(bool asked)
+{
+    if (!remembers || dead || !works() || !(asked || st_begun_since(&s, noted)) || s.index_seq <= noted) return;
+    noted = s.index_seq;
+    if (F.at_least < noted) F.at_least = noted;
+}
 static void look(void)
 {
     bool was = false;                            // the fault may end just here
@@ -353,6 +362,7 @@ static bool clears(void)                         // "delete all": the only chang
     st_err_t e = known ? st_clear(&s) : st_start_over(&s, &F);
     change(e, w_clear);
     if (dead || e) { hurt = true; return false; }
+    if (event % 5) notes(true);                  // the settings may not take it just then, and the next loop makes it good
     hurt = false;                                // but if both sectors of a pair are damaged, that stays so until the next start or until it is its turn
     for (int p = 0; p < 8; p++) hurt |= !(s.bad >> p & 1) && !is_whole(2 * p) && !is_whole(2 * p + 1);
     in_use = true;
@@ -509,6 +519,7 @@ static void loop(void)                           // main.c, until there is nothi
         if (!in_use && (works() || (last == ST_ERR_NEW && !st_begin(&s, &F))) && !dead) in_use = !one_in(4);        // the settings may not take it
         if (dead) continue;
         if (!works()) return;
+        if (event % 3) notes(false);
         if (!back) { if (!w.running && s.glass.draw == DRAW_RUNNING && st_draw_cut(&s, why)) continue; show_settle(&w); back = true; }
         if (s.shuffle != mixed) { on = mixed; st_err_t e = st_set_shuffle(&s, mixed); happens(w_mix, e || dead ? w_same : NULL); if (dead || !works()) continue; }
         records();
@@ -676,6 +687,7 @@ static void one_life(int seed)
     F.random = any;
     sent = worn = 0; worlds = 1; unanswered = -1; asked_for = NOBODY; on_info = false; n_begun = 0;
     in_use = hurt = calm = planned = mixed = over = false;
+    remembers = seed / 8 % 4 == 3; noted = 0;
     host = true;
     W[0].last = W[0].screen = W[0].before = PAGE;
     W[0].sorted = 1;

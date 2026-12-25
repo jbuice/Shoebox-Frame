@@ -12,6 +12,9 @@ st_err_t store_begin(void);     // the first, empty list. ST_OK: the store works
 // Before anything is said about the photos: mount again after an error, and write down what the next start might see differently. false: nothing can be said now
 bool store_settle(void);
 st_err_t store_start_over(void);        // deletes everything, whatever is there. Only on the owner's explicit request
+// Has the settings remember from which number on a list counts: after the owner has deleted everything (asked), before they are told so. And now and then, for that may have been cut off,
+// or the settings did not take it, or they know nothing of this list yet: then once, and never again as long as this list lasts
+void store_keep_number(bool asked);
 // Writing and erasing. Off after the start: a version on trial cannot change one byte of the photo area, whatever command arrives
 // or whatever mistake it has. main.c switches it on when this version is confirmed.
 void store_allow(bool on);

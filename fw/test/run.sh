@@ -13,6 +13,7 @@ CF="-std=gnu11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sa
 if [[ $todo == *" parts "* ]]; then
 job run $O/proto test_proto.c ../main/proto_core.c
 job run $O/rules test_rules.c
+job run $O/ones test_ones.c ../main/proto_core.c
 job run $O/awake test_awake.c ../main/show_core.c ../main/store_core.c ../main/proto_core.c
 job run $O/sched test_schedule.c
 job run $O/clock test_clock.c

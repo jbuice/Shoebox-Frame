@@ -384,7 +384,7 @@ function flaws({ worn, left }) {
   const n = worn.length, all = !n && !left.length;
   return { same: `This page has compared everything that is in your copy with the frame. ${all ? 'It is the same, byte for byte.' : 'All that the original software needs to start is the same, byte for byte.'}`,
     worn: n ? `But ${n > 1 ? `${n} small places` : 'one small place'} in the memory for its pictures ${n > 1 ? 'are' : 'is'} worn out, and could not be written. So one of its pictures may be damaged, and what was stored there before may still be there, for example a part of a photo of yours. To go back once more does not help.` : '',
-    left: left.length ? 'Something small of Shoebox could not be erased, because that place in the memory is worn out. The original software does not use that place, so it does no harm. If you connect the frame to this page again one day, the page may say that something was not finished, or that a note is damaged. That is only what was left over: leave the frame as it is then.' : '' };
+    left: left.length ? 'Something small of Shoebox could not be erased, because that place in the memory is worn out. The original software does not use that place, so nothing has to be done about it. If you connect the frame to this page again one day, the page may say that something was not finished, or that a note is damaged. That is only what was left over: leave the frame as it is then.' : '' };
 }
 /** The frame is as it was meant to be. info: what it says about itself; null: the original software, which says nothing */
 async function finished(info) {

@@ -42,7 +42,13 @@ mutant store_core "a silent pair is written over without asking the others" 'bit
 mutant store_core "with two pairs left, a silent one is written over" 'bits(R.bad) < PAIRS - 2 && others_speak(s, p)' 'others_speak(s, p)' test_store3 last_two
 mutant store_core "a pair that shows only damaged older records is written over first" 'if (a < 2 && b < 2 && s->base' 'if (!a && !b && s->base' test_store3 half
 mutant store_core "places never written prove something without the pair that is written over" ' && silent_pairs(s, s->index_seq, 0) <= 1;' ';' test_store3 unwritten
-mutant store_core "a new list begins near the first one, although nobody has seen the old one" 'slots == SL_DIRTY && speak <= 2 ? (16 + rnd(s, 16)) * JUMP : JUMP' 'JUMP' test_store3 unseen
+mutant store_core "a new list begins near the first one, although nobody has seen the old one" 'slots == SL_DIRTY && speak <= 2 && s->index_seq < UINT32_MAX / 2 ? (16 + rnd(s, 16)) * JUMP : JUMP' 'JUMP' test_store3 unseen
+mutant store_core "a new list begins below the one that the settings know" 's->index_seq = s->f.at_least;' 's->index_seq = 0;' test_store3 unseen
+mutant store_core "a list from before everything was deleted counts again" 's->index_seq < s->f.at_least ? ST_ERR_LOST : ring_in_order(s, best)' 'ring_in_order(s, best)' test_store3 hidden
+mutant store_core "a list that counts for nobody any more is in the way of the new one" 'R.number[i] >= s->f.at_least && fetch(s, i)' 'fetch(s, i)' test_store3 hidden
+mutant store_core "nobody can tell an emptied list from the one before" ' : s->index_seq) + JUMP;      // like a new list' ' : s->index_seq);      // like a new list' test_store3 noted
+mutant store_core "a list is remembered before it is complete" 'return st_settled(s) && s->index_seq > from' 'return s->index_seq > from' test_store3 noted
+mutant store_core "the numbers of the lists come to an end" 'speak <= 2 && s->index_seq < UINT32_MAX / 2' 'speak <= 2' test_store3 numbers
 mutant store_core "a sector is condemned while reading does not work" 'if (!reading_works(s)) return ST_ERR_UNSURE;' '' test_store3 moment
 mutant store_core "a record is not read back" ' && holds_record(s, sector)) {' ') {'
 mutant store_core "sectors that prove nothing are left as they are" 'if (!filled && i / 2 == oldest) s->renew = true; else s->fill = true;' ''

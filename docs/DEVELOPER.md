@@ -45,7 +45,7 @@ tests/all.sh [FOLDER [PATTERN]]           everything, or the parts whose name fi
 
 fw/test/run.sh [PART ...]                 parts: those of the firmware that need no hardware, with address and undefined-behaviour checks, and the whole firmware on the simulated board. store, settings, trouble: the three below. --list
 fw/test/run_store.sh                      the photo list, places, rounds. run_store.sh lives FROM TO: more random lives of these alone (test_invariants.c)
-fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 42 ways, and a test has to fail for each of them
+fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 48 ways, and a test has to fail for each of them
 fw/test/settings.sh [all]                 settings, trial and confirmation: part by part, random lives, and the program beside the model of its rules. all: takes hours
 fw/test/trouble.sh [all]                  the settings with one of their three places in trouble, or two, or all: at each access, in every way, for a while or for good
 fw/test/model/run.sh [long]               the rules of the settings log alone (`DESIGN.md`, section 3), on a flash memory that is only a drawing of one: random lives, one place dead or hardly readable, and each of its rules left out once. Nothing of our program is in it
@@ -53,7 +53,7 @@ fw/test/board/build.sh PROGRAM            the simulated board as a program: PROG
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0, 1.3.0 or 1.4.0, and lives of 1.3.0, in which it has to find something
 fw/test/board/versions.sh [COMMIT]        this version, 1.4.0 and this one again, one after the other on the same frame: what does each of them make of the memory that outlives a restart? (test_versions.c)
 tests/lives.sh [HOW MANY|FROM-TO|named] [early]   more random lives (fw/test/board/test_chance.c), 240 if nothing is said; and those that a review has named, each with the end that it has to have. early: many starts come to grief in their first tenth of a second
-fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 45 ways, and the judge or a story has to find each of them
+fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 47 ways, and the judge or a story has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
 web/test/settings.sh [TIMES]              do the pages read the settings as the frame does? `note.js` beside `three_core.c` and beside the model of its rules, at moments by chance in random lives: 130000 areas, or TIMES as many
@@ -200,7 +200,7 @@ Our program runs under the **original** loader and partition table, which are ne
 | `main.c` | the loop: button, computer, timer; what happens next, and when to sleep | 8 | the simulated board |
 | `store_core.c`, `store.c` | photos: slots, the list with its generations, rounds, what is on the screen. The top of `store_core.h` explains states and order | 5, 6 | `test_store.c`, `test_store3.c`, `test_faults.c`, `test_invariants.c` (random lives, with an observer who knows only the rules), `test_store_review3.c`, `test_store_review4.c` |
 | `show_core.c` | what to draw next, and what became of it | 6 | `test_round.c`, `test_invariants.c` |
-| `three_core.c`, `settings.c` | the settings: a log in three places. Nothing is said before it is certain that every later start finds the same | 3 | `test_settings.c`, `test_lives.c` (random lives of the log), `test_model.c` (the program beside the model of its rules), `test_trouble.c` (one place, or two, in trouble), `test_review5.c`, `test_back.c` |
+| `three_core.c`, `settings.c` | the settings: a log in three places. Nothing is said before it is certain that every later start finds the same | 3 | `test_settings.c`, `test_lives.c` (random lives of the log), `test_model.c` (the program beside the model of its rules), `test_ones.c` (counting by words), `test_trouble.c` (one place, or two, in trouble), `test_review5.c`, `test_back.c` |
 | `note.c` | reads the installer's note | 4 | `test_settings.c` |
 | `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7, 8 | `test_settings.c`, `test_review4.c`, `test_back.c`, `test_rules.c`, the simulated board (`test_wake.c`) |
 | `awake_core.h`, `power_core.h` | how long it stays awake, and when it comes back; battery limits, waiting for a computer, a button that is stuck | 8 | `test_awake.c`, `test_rules.c` |

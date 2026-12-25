@@ -438,16 +438,17 @@ async function attach(port, { quiet = false, expect = reserved } = {}) {
     } catch (e) { await link.close(); if (frame.link === link) off(); throw e; }
     await setClock(client); return frame.client === client;      // that it is connected does not hang on this
   };
-  connecting = (async () => { try { return await talk(); } catch (e) { if (!(e instanceof NoAnswer)) throw e; if (quiet && !waiting.all().length) throw new Error(SILENT); await wake(port); await sleep(3500); return await talk(); } })();
+  connecting = (async () => { try { return await talk(); } catch (e) { if (!(e instanceof NoAnswer)) throw e; if (quiet && !waiting.all().length) throw new Error(SILENT); await wake(port, quiet); await sleep(3500); return await talk().catch(e => { throw e instanceof NoAnswer ? new Error(SILENT) : e; }); } })();
   showStatus();
   try { return await connecting; } catch (e) { console.warn(e); failure = e; if (!quiet) notice('', false, { link: plain(e), of: e.waits }); return false; } finally { connecting = null; showStatus(); showNotice(); refresh(); if (frame.client) arrived?.(); }
 }
 const SILENT = `The frame does not answer. Unplug it, plug it in again and press its button once. If Shoebox was never installed on it, or its installation was not finished, open ${INSTALLER}`;
-/** A frame that does not answer may be waiting in its loader. That is only asked, nothing is reset for it. If an update from here has left it there, it is told to start. */
-async function wake(port) {
+/** A frame that does not answer may be waiting in its loader. That is only asked, nothing is reset for it. One that says there that it waits has no picture to finish, so it is told to start: an update from here has left it there, or its button was held
+ *  down while it was plugged in. Or a job of the installer page was cut off: then something can start all the same, at every step of it, and that page goes on from there. By itself this page only does that for a frame that it has left there. */
+async function wake(port, quiet) {
   const f = new Flasher(port, pkg, t => console.debug(t)); let mac; try { ({ mac } = await f.open({})); } catch (e) { console.warn(e); throw new Error(SILENT); }
-  if (!waiting.all().includes(mac)) { await f.leave(); throw new Error(`The frame ${called(mac)} is waiting in the middle of a job of the installer page, for example an installation that was not finished. Go on with it there: open ${INSTALLER}`); }
-  if (!await f.finish() && f.waiting) throw Object.assign(new Error('The frame could not be told to start.'), { waits: mac });
+  if (quiet && !waiting.all().includes(mac)) { await f.leave(); throw new Error(`The frame ${called(mac)} is waiting for a computer. Click "Connect frame", and this page lets it start.`); }
+  if (!await f.finish() && f.waiting) { waiting.set(mac, true); throw Object.assign(new Error('The frame could not be told to start.'), { waits: mac }); }
 }
 /** The connection is over. Nothing of what the frame has said is shown any more. What was marked as sent was sent: whether it is still there is asked with the next connection. */
 function off() { const l = frame.link; frame.link = frame.client = null; frame.sure = false; askEnd?.(); for (const p of queue) if (p.state === 'asked') setState(p, 'sent'); showStatus(); showNotice(); refresh(); return l; }
