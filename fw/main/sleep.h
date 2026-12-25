@@ -2,7 +2,7 @@
 // Deep sleep. Only the button and the timer of the next picture change wake the frame up; nothing runs in between.
 // While something presses on the button for good, the release takes the place of the press as wake-up signal.
 //
-// The board has no wire that tells the chip about USB power (see docs/DEVELOPER.md), so after plugging in the cable the
+// The board has no wire that tells the chip about USB power, so after plugging in the cable the
 // owner presses the button once. The USB data lines tell whether a computer is there: its 15 kOhm resistors hold them low,
 // an open plug or a phone charger leaves them high. After a wake-up both lines are looked at for 0.1 ms before the USB block
 // starts; later sleep_usb_line_held looks at one of them without disturbing the connection.
@@ -49,7 +49,6 @@ bool sleep_remembers(void);                          // false: the memory about 
 uint64_t sleep_slept_us(void);                       // all the deep sleep since the last failure of the supply, up to this start
 bool sleep_proven(void);                             // since the last sleep_proof_taken a sleep has ended that was entered in order: also if the start after it came to grief at once
 void sleep_proof_taken(void);
-void sleep_simulate(wake_t why);                     // bench only
 bool sleep_computer_likely(void);                    // at the start: is there a reason to wait for a computer?
 bool sleep_usb_line_held(void);                      // right now: does a computer or hub hold the data line low?
 sleep_info_t *sleep_info(void);

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "input.h"
 #include "battery.h"
-#include "bench.h"
 #include "board.h"
 #include "driver/gpio.h"
 #include "esp_timer.h"
@@ -23,7 +22,7 @@ static volatile bool s_want;        // somebody waits for a measurement
 static volatile int s_got;
 
 static void led(bool on) { gpio_set_level(PIN_LED, on); }
-static bool raw_down(void) { return gpio_get_level(PIN_BUTTON) == 0 || bench_button(); }
+static bool raw_down(void) { return gpio_get_level(PIN_BUTTON) == 0; }
 static int64_t now_ms(void) { return esp_timer_get_time() / 1000; }
 
 static void push(button_event_t e) { xQueueSend(s_q, &e, 0); }

@@ -16,8 +16,7 @@ Nothing else can name one, no option and no variable, and the open port itself i
 import fcntl, glob, os, re, sys, termios
 
 LOCAL = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "test-frame.local")
-NONE = "test-frame.local names no test frame (docs/DEVELOPER.md, \"The test frame\")"
-MADE_UP = "02:00:00:00:00:01"       # the simulated frame. No real one can have this address: the 2 in the first byte says that no maker has given it
+NONE = "test-frame.local names no test frame (docs/OWNER_GUIDE.md, \"The test frame\")"
 
 def named(what):
     """the value of the one line in test-frame.local that says it, or None"""
@@ -27,15 +26,11 @@ def named(what):
     return found[0] if len(found) == 1 else None
 
 def allowed():
-    """the address of the test frame, or None. Read anew each time: whatever a simulation has put into ALLOWED_MAC, a real port is compared with the file"""
+    """the address of the test frame, or None"""
     mac = named("mac") or ""
     return mac if re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", mac) and not int(mac[:2], 16) & 3 else None
 
-ALLOWED_MAC = allowed()             # what a frame has to say about itself in INFO. In a simulation: MADE_UP
-
-def only_simulated(what):
-    """What wears a frame, breaks something on purpose, cuts writes off or repeats itself is for the simulated board. The test frame is somebody's present: docs/DEVELOPER.md, "The test frame\""""
-    if ALLOWED_MAC != MADE_UP: sys.exit("REFUSED: %s is for the simulated board only, never for a real frame (docs/DEVELOPER.md, \"The test frame\")" % what)
+ALLOWED_MAC = allowed()             # what a frame has to say about itself in INFO
 
 def serial_number(device):
     """of the USB device behind this port, if it is one of the chip's own ports"""

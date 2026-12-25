@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // A frame without hardware: flash memory that can lose power at any moment, the chip's start-up rules, made-up "original software" (the real one is not ours to publish), and
-// what our programs leave in the memory and make of it. Written from docs/DESIGN.md and the sources of ESP-IDF. It imports nothing of the code that is tested with it.
+// what our programs leave in the memory and make of it. Written from the formats of the firmware and the sources of ESP-IDF. It imports nothing of the code that is tested with it.
 import { createHash } from 'node:crypto';
 import { crc32 } from 'node:zlib';
 export const MAC = '02:00:00:00:00:01', LIMIT = 0x1000000, S = 0x1000, SLOTS = [0x50000, 0x1D0000], SLOT_SIZE = 0x180000;
@@ -115,7 +115,7 @@ export function outcome(flash, mac = MAC) {
   return list;
 }
 
-// ---- our programs: the note, the settings and the list of photos (docs/DESIGN.md, sections 3 to 5) ----
+// ---- our programs: the note, the settings and the list of photos ----
 export const NOTE = 0x17F000, CFG = 0x4C000, LIST = 0x350000, buildOf = (f, slot) => f.subarray(SLOTS[slot] + 176, SLOTS[slot] + 208).toString('hex').slice(0, 9), release = version => { const [a, b] = version.split('.'); return a * 1000 + +b || 0; };
 const sector = (f, i) => f.subarray(CFG + i * S, CFG + (i + 1) * S), macBytes = mac => Buffer.from(mac.replace(/:/g, ''), 'hex');
 /** settings_t: { interval, shuffle, battery_mark, name, daily_at, zone: [minutes, at, minutes, ...] } as INFO gives them */

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The installer's note: docs/DESIGN.md, section 4. Whoever puts a program on a frame leaves a note in the last sector of its half: for which frame and which program it is, and what
+// The installer's note: docs/DESIGN.md. Whoever puts a program on a frame leaves a note in the last sector of its half: for which frame and which program it is, and what
 // the version before has last said about photos and settings. A new version keeps itself only with its note, and only if everything is at least as new as that.
 #pragma once
 #include "settings.h"

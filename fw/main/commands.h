@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Command layer: takes one request, answers through the given send function. See docs/PROTOCOL.md.
+// Command layer: takes one request, answers through the given send function. See docs/DESIGN.md.
 #pragma once
 #include "proto_core.h"
 
@@ -11,7 +11,6 @@ enum {
     CMD_SHOW = 0x40,
     CMD_SETTINGS = 0x50, CMD_TIME = 0x51, CMD_SETTINGS_RESET = 0x52,
     CMD_REBOOT = 0x60, CMD_LOADER = 0x61,
-    CMD_BENCH = 0x7E,        // exists only in the bench build
 };
 enum { RSP_OK = 0, RSP_BAD_REQUEST = 1, RSP_UNKNOWN = 2, RSP_NOT_FOUND = 3, RSP_FULL = 4, RSP_CRC = 5, RSP_FLASH = 6,
        RSP_STATE = 7, RSP_SAFE_MODE = 8, RSP_VERSION = 9, RSP_STORE = 10 };

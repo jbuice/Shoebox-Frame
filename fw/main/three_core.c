@@ -212,7 +212,7 @@ static void look(three_t *t, int p)
     }
 }
 
-// From here to three_save these are the rules of fw/test/model/rules.h, function by function and with the same names, so that one can be laid beside the other. What is new here: real bytes,
+// From here to three_save these are the rules of the model (rules.h in the branch test-archive), function by function and with the same names. What is new here: real bytes,
 // marks, records of version 1.4, the trial.
 
 // ---- which entry is in force? ----

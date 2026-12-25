@@ -21,9 +21,7 @@ int app_battery_mv(void);
 bool app_battery_locked(void);
 uint32_t app_deferred(void);               // picture changes left out in a row, because the battery was low or could not be measured
 bool app_update_confirmed(void);           // false: this version is, or may be, on trial: nothing may be changed yet
-// The way into the chip's loader (DESIGN.md, section 9). true: the panel is off, everything is written down, and for so many seconds, or until the computer goes, nothing begins: no
+// The way into the chip's loader. true: the panel is off, everything is written down, and for so many seconds, or until the computer goes, nothing begins: no
 // drawing, no erasing, no change; button and timer wait. false: not idle yet, ask again; meanwhile nothing new begins. 0 = let go
 bool app_hold(uint32_t seconds);
 uint32_t app_held(void);                   // seconds left, 0 = not held
-void app_sleep_now(uint32_t seconds) __attribute__((noreturn));   // bench
-void app_set_due(uint32_t seconds);                               // bench

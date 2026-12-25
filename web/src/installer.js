@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // What only the installer may do: save the original software of a frame and check the copy, put our software next to the original for the first time, replace the original with an update, go back, and
-// rescue a frame that does not start any more. The photo page does not contain this file (docs/DESIGN.md, section 7). Why all this is safe: the rules at the top of flasher.js, and besides:
+// rescue a frame that does not start any more. The photo page does not contain this file (docs/DESIGN.md, rule 4). Why all this is safe: the rules at the top of flasher.js, and besides:
 //  * the original program counts as proven when it is on the frame byte for byte as in the owner's checked copy. It worked before the installation, and the copy was made from it;
 //  * a first installation begins only when all 16 MiB on the frame equal that copy. The receipt written then, before anything else, names the copy for good. From then on only that one can
 //    replace the original with an update. For going back another complete copy of this very frame will do too, if a person agrees: the file that the receipt names may be lost;

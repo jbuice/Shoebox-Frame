@@ -5,7 +5,7 @@
  * Derived from open-picpak firmware/main/epd.c, Copyright (c) 2026 Jan-Stefan Janetzky, MPL-2.0.
  * Changes: errors and timeouts are reported, optional light sleep while busy, controller revision readback, the panel is
  * reset when it does not switch off, every step has a time limit, its pins are isolated in deep sleep, it is held in reset or put to sleep whenever
- * no refresh is running, a bench test for its sleep, and the register values are the ones found in the init table of this unit's own stock firmware (V1.1.21). */
+ * no refresh is running, a test of its sleep, and the register values are the ones found in the init table of this unit's own stock firmware (V1.1.21). */
 #include "epd.h"
 #include "board.h"
 #include "kept_core.h"
@@ -229,30 +229,6 @@ bool epd_rest(void)
     if (!ok) epd_emergency_off();
     return ok;
 }
-
-#ifdef PICPAK_BENCH
-static bool reacts(void)   // a panel that listens to "power on" reports busy, then ready. Asleep it holds the line low for good.
-{
-    bool before = ready(), low = false;
-    send(0x04, NULL, 0);
-    for (int i = 0; i < 300 && !low; i++) { esp_rom_delay_us(100); low = !ready(); }
-    bool done = low && wait_ready("bench power on", 1000, NULL, NULL) == ESP_OK;
-    ESP_LOGI(TAG, "bench: ready before %d, went busy %d, done %d", before, low, done); return done;
-}
-void epd_bench_sleep(bool *awake, bool *asleep)
-{
-    *awake = false; *asleep = true;
-    if (epd_bus_init()) return;
-    hard_reset(PANEL_AWAKE);
-    if (wait_ready("reset", T_RESET, NULL, NULL)) return;
-    for (size_t i = 0; i < sizeof INIT / sizeof INIT[0]; i++) send(INIT[i].cmd, INIT[i].data, INIT[i].len);
-    *awake = reacts();
-    if (switch_off()) return;
-    vTaskDelay(pdMS_TO_TICKS(50));
-    *asleep = reacts();
-    hard_reset(PANEL_AWAKE); switch_off();                  // whatever the test did, the panel ends switched off
-}
-#endif
 
 static esp_err_t run(const uint8_t *frame, const volatile bool *low_power, epd_stats_t *st)
 {

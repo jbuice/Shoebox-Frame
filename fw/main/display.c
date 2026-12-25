@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 #include "display.h"
-#include "bench.h"
 #include "board.h"
 #include "kept_core.h"
 #include "sleep.h"
@@ -39,9 +38,7 @@ static void task(void *arg)
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         epd_stats_t st = { 0 };
-        int fault = bench_panel();
-        while (fault == 2) vTaskDelay(pdMS_TO_TICKS(1000));
-        bool ok = epd_show(s_buf, &s_low_power, fault ? NULL : complete, &st) == ESP_OK && !fault;
+        bool ok = epd_show(s_buf, &s_low_power, complete, &st) == ESP_OK;
         esp_timer_stop(s_watch);
         sleep_add_draw();
         s_res = (display_result_t){ .ok = ok, .ever = true, .count = s_res.count + 1, .stats = st };

@@ -22,7 +22,7 @@
 // Flash. We run under the original partition table and loader, which are never written. The original software leaves a gap
 // at 0x4C000; its photo area begins where ours does and is limited here to the part of the chip that really exists.
 #define CFG_OFFSET    0x4C000u
-#define CFG_SIZE      0x3000u            // settings. The sector after it holds the installer's receipt (docs/DEVELOPER.md)
+#define CFG_SIZE      0x3000u            // settings. The sector after it holds the installer's receipt
 #define PHOTOS_OFFSET 0x350000u
 #define PHOTOS_SIZE   0xCB0000u
 

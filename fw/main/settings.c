@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 #include "settings.h"
-#include "bench.h"
 #include "board.h"
 #include "kept_core.h"
 #include "note.h"
@@ -13,7 +12,7 @@
 #include "esp_random.h"
 
 #define USUAL { .interval_s = DAILY_S, .shuffle = 0, .battery_mark = 1, .name = "", .daily_min = 8 * 60 }
-typedef struct {                                        // the record. The installer writes the same bytes: DESIGN.md, section 3
+typedef struct {                                        // the record. The installer writes the same bytes: web/src/note.js
     settings_t settings;
     uint8_t photos;                                     // photos_t, never PHOTOS_UNKNOWN
     uint8_t crashes, zero[2];
@@ -23,7 +22,7 @@ typedef struct {                                        // the record. The insta
     uint8_t later[4];
 } record_t;
 _Static_assert(sizeof(record_t) == THREE_LEN && offsetof(record_t, photos) == 104 && offsetof(record_t, app) == 108 && offsetof(record_t, begins) == THREE_MARK && offsetof(record_t, list_from) == 136,
-               "DESIGN.md, section 3");
+               "web/src/note.js writes the same");
 _Static_assert(CFG_SIZE == 3 * THREE_SECTOR, "one sector for each place");
 
 settings_t g_settings;
@@ -52,8 +51,8 @@ static bool due(uint8_t since, uint8_t tries) { const int n = since - 1; return 
 
 // ---- the flash: nothing here can leave the three sectors, and a version on trial writes only to prove the storage ----
 static const esp_partition_t *s_part;
-static bool may_write(void) { return s_part && (s_allowed || s_proving) && !bench_nvs_fails(true); }
-static int rd(int s, uint32_t at, void *to, uint32_t n) { return s_part && !bench_nvs_fails(false) ? esp_partition_read(s_part, (uint32_t)s * THREE_SECTOR + at, to, n) : -1; }
+static bool may_write(void) { return s_part && (s_allowed || s_proving); }
+static int rd(int s, uint32_t at, void *to, uint32_t n) { return s_part ? esp_partition_read(s_part, (uint32_t)s * THREE_SECTOR + at, to, n) : -1; }
 static int wr(int s, uint32_t at, const void *from, uint32_t n) { keep(); return may_write() ? esp_partition_write(s_part, (uint32_t)s * THREE_SECTOR + at, from, n) : -1; }
 static int er(int s) { keep(); return may_write() ? esp_partition_erase_range(s_part, (uint32_t)s * THREE_SECTOR, THREE_SECTOR) : -1; }
 static three_t s_three = { .f = { .read = rd, .write = wr, .erase = er }, .kept = &s_kept };

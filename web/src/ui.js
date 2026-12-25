@@ -374,7 +374,7 @@ let reserved = null;      // while this frame starts again after an update, no o
 function showStatus() {
   const i = frame.info, on = !!frame.client, now = on && frame.sure, ok = now && works(i), free = !sending && !flashing; $('#dot').className = on ? (!now || i.battery_low || troubles(i).length ? 'low' : 'on') : '';
   $('#status-text').textContent = !on ? (connecting ? 'Connecting…' : 'Not connected') : !now ? 'Waiting for the answer of the frame…'
-    : `${i.bench ? 'TEST SOFTWARE · ' : ''}${i.name || 'Frame'} · ${i.battery_mv < 0 ? '' : `battery ${i.battery_pct} % · `}${i.safe_mode ? 'safe mode' : i.lost ? 'the list of photos cannot be read' : i.store === 'error' ? 'photos cannot be read' : i.store === 'new' ? 'getting ready' : plural(i.photos, 'photo')}`;
+    : `${i.name || 'Frame'} · ${i.battery_mv < 0 ? '' : `battery ${i.battery_pct} % · `}${i.safe_mode ? 'safe mode' : i.lost ? 'the list of photos cannot be read' : i.store === 'error' ? 'photos cannot be read' : i.store === 'new' ? 'getting ready' : plural(i.photos, 'photo')}`;
   $('#status').title = on ? 'Address of this frame: ' + i.mac : ''; $('#frame-id').textContent = on ? `Address of this frame: ${i.mac}` : ''; $('#connect').hidden = on || !!connecting || !serial;
   $('#frame-title').textContent = ok ? `On the frame: ${plural(i.photos, 'photo')}, room for ${i.free} more` : 'On the frame'; $('#gallery').inert = !free; $('#show-next').disabled = !(ok && free && (i.photos || i.replacing));
   // Also when the list is empty: that alone does not mean that nothing is left in the memory.

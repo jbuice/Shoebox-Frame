@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 #include "store.h"
-#include "bench.h"
 #include "board.h"
 #include "note.h"
 #include "esp_log.h"
@@ -18,15 +17,15 @@ static st_err_t s_last = ST_ERR_CLOSED;         // what the last look has shown
 
 // Everything the store does ends up here, and none of it can leave the photo area.
 static bool inside(uint32_t o, uint32_t n) { return o <= PHOTOS_SIZE && n <= PHOTOS_SIZE - o; }
-static int rd(void *c, uint32_t o, void *b, uint32_t n) { return !inside(o, n) || bench_read_fails(o, n) ? -1 : esp_partition_read(c, o, b, n); }
-static int wr(void *c, uint32_t o, const void *b, uint32_t n) { return s_allowed && inside(o, n) && !bench_write_fails(o) ? esp_partition_write(c, o, b, n) : -1; }
+static int rd(void *c, uint32_t o, void *b, uint32_t n) { return !inside(o, n) ? -1 : esp_partition_read(c, o, b, n); }
+static int wr(void *c, uint32_t o, const void *b, uint32_t n) { return s_allowed && inside(o, n) ? esp_partition_write(c, o, b, n) : -1; }
 // Erasing is what takes long here: up to 0.4 s for a sector, say the data sheets, and a new list in which one sector takes nothing any more needs up to 53 of them in a row (story slow_list). So the watchdog of the
 // tasks, which waits for 15 s, is fed with each one, and nobody has to count them. All of the store runs in the main task, the one that it watches. A loop without an end is ended all the same, by the chip's own
 // watchdog: that one is fed only in the loops of main.c, when a computer is there (sleep_watch_again), and waits for AWAKE_END_MS
 static int er(void *c, uint32_t o, uint32_t n)
 {
     esp_task_wdt_reset();
-    return s_allowed && inside(o, n) && !bench_write_fails(o) ? esp_partition_erase_range(c, o, n) : -1;
+    return s_allowed && inside(o, n) ? esp_partition_erase_range(c, o, n) : -1;
 }
 
 static bool photo_area(st_flash_t *f)

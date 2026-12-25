@@ -28,7 +28,7 @@ export const knows = i => i.settings_ok !== false;
 /** It takes new photos now. Since version 1.4 it does not as long as nobody knows its settings. */
 export const takes = i => works(i) && settled(i) && (knows(i) || i.settings_gen === undefined);
 
-/** The frame cannot read its photo memory, and does not say that its list is lost. That may pass. But for a list of which too many places are worn out it does not (docs/DESIGN.md, section 10), and then "Delete all" is the only way out here, too: from version 1.3 on the
+/** The frame cannot read its photo memory, and does not say that its list is lost. That may pass. But for a list of which too many places are worn out it does not , and then "Delete all" is the only way out here, too: from version 1.3 on the
  *  program starts over with an empty list, whatever is there (cmd_clear in fw/main/commands.c). 1.2 refuses that, and so does a version on trial or in safe mode. And as long as nobody knows the settings the frame cannot tell a lost list from another fault: they come first. */
 const startsOver = i => i.store === 'error' && i.lost === false && !i.safe_mode && settled(i) && knows(i);
 /** May "Delete all" be clicked? For a memory that cannot be read not while the frame draws: such a fault may come from just that, and pass with it. */

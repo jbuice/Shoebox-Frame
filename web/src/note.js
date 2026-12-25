@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// What an installer writes for our program besides the program itself: the note that comes with it, and the first settings of a frame. Byte for byte as docs/DESIGN.md has
-// it (sections 3 and 4); fw/main/note.c and three_core.c read it. And what an installer has to know about the settings that are on the frame already.
+// What an installer writes for our program besides the program itself: the note that comes with it, and the first settings of a frame. Byte for byte as
+// fw/main/note.c and three_core.c read it. And what an installer has to know about the settings that are on the frame already.
 import { Stop, clipText, crc32 } from './protocol.js';
 import { SECTOR, SLOT_SIZE, blank, isBlank, view } from './stock.js';
 

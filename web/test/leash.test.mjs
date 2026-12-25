@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// F2 (with Q8, R9, M3) and F3 (with Q4, S9) of the review of 1.4.0, rules F-E and F-D of docs/DESIGN.md: no frame is restarted while it draws or may draw, and none stays in its loader for good, at whatever step the cable comes out, the page is closed or the computer falls asleep. Simulated frames with a watchdog that
+// F2 (with Q8, R9, M3) and F3 (with Q4, S9) of the review of 1.4.0, rule 5 of docs/DESIGN.md: no frame is restarted while it draws or may draw, and none stays in its loader for good, at whatever step the cable comes out, the page is closed or the computer falls asleep. Simulated frames with a watchdog that
 // runs in simulated time (helpers/clock.mjs, helpers/visit.mjs), and the real esptool-js in between. What else can go wrong: leash_wrong.test.mjs; mixtures of all that: leash_random.test.mjs
 //   SRC=.../web/src/ node test/leash.test.mjs     the same with the pages of another version. Those of 1.4.0 fail here, and the message says in how many of the moments
 import test from 'node:test';

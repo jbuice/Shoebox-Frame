@@ -3,7 +3,6 @@
 #include "app.h"
 #include "board.h"
 #include "battery.h"
-#include "bench.h"
 #include "display.h"
 #include "guard.h"
 #include "power_core.h"
@@ -127,7 +126,6 @@ static void cmd_info(void)
     add(",\"lost\":%s,\"foreign\":%d,\"unreadable\":%d,\"blocked\":%lu,\"stuck\":%u", store_lost() ? "true" : "false", st_foreign(&g_store), st_unreadable(&g_store),
         (unsigned long)st_blocked(&g_store), show_stuck(&g_store.glass));
     add(",\"held\":%lu,\"other\":\"%s\"", (unsigned long)app_held(), other_half());
-    if (BENCH) add(",\"bench\":true");
     add(",\"shown\":%lu,\"pending\":%lu,\"busy\":%s", (unsigned long)app_shown(), (unsigned long)app_pending(),
         app_drawing() ? "true" : "false");
     add(",\"replacing\":%s,\"deferred\":%lu", g_store.glass.replace ? "true" : "false", (unsigned long)app_deferred());
@@ -171,7 +169,7 @@ static bool only_reads(uint8_t type)
     case CMD_INFO: case CMD_LIST: case CMD_READ: case CMD_REBOOT: case CMD_LOADER:
     case CMD_UPLOAD_DATA: case CMD_UPLOAD_ABORT:                         // memory only, and an upload cannot have begun
     case CMD_UPLOAD_END: return true;                                    // asks whether a photo is there; what it may store comes after its own look at the gate
-    default: return BENCH && type == CMD_BENCH;                          // also for commands that a later version adds
+    default: return false;                                               // also for commands that a later version adds
     }
 }
 static bool may_change(void)
@@ -440,11 +438,6 @@ static void cmd_reboot(void)
     esp_restart();
 }
 
-#ifdef PICPAK_BENCH
-static bool s_acked;
-static void bench_ack(void) { reply(RSP_OK, 0); transport_flush(); vTaskDelay(pdMS_TO_TICKS(30)); s_acked = true; }   // before something that never returns
-#endif
-
 void commands_handle(void *send, const proto_frame_t *f)
 {
     esp_task_wdt_reset();                   // one command is a bounded piece of work, however many arrive at once
@@ -477,17 +470,6 @@ void commands_handle(void *send, const proto_frame_t *f)
     case CMD_SETTINGS_RESET: cmd_settings_reset(); break;
     case CMD_REBOOT:       cmd_reboot(); break;
     case CMD_LOADER:       cmd_loader(); break;
-#ifdef PICPAK_BENCH
-    case CMD_BENCH: {
-        bool ok = false;
-        s_len = 0;
-        if (!bench_command(f, add, bench_ack, &ok)) fail(RSP_UNKNOWN, "unknown command");
-        else if (!ok) fail(RSP_BAD_REQUEST, "bad test");
-        else if (!s_acked) reply(RSP_OK, s_len);
-        s_acked = false;
-        break;
-    }
-#endif
     default: fail(RSP_UNKNOWN, "unknown command"); break;
     }
 }

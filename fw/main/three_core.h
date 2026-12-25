@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// One small record, kept as a log in three sectors of the flash, the places: docs/DESIGN.md, section 3. No ESP-IDF calls: the host tests run it on a simulated flash.
+// One small record, kept as a log in three sectors of the flash, the places. No ESP-IDF calls: the host tests run it on a simulated flash.
 //
 // Every page of a place holds one entry, in the order of time. An entry is prepared on at least two places, read back, and only then sealed; so a saving that was cut off can be told from one that
 // was done. What is in force is settled when two places have it as their last word, or the one place that it names itself. Only then anything is said about it. Otherwise either exactly one place
@@ -10,13 +10,13 @@
 // The entry that takes the place in again closes it. A place that could only not be read is left alone, for it may have the best copy one moment later.
 //
 // The rules were tried out on a model before this was written, millions of lives long, with trouble at every access. Each of them is there because something went wrong without it. So none of
-// them is as odd as it looks: change nothing here without the lives of fw/test/test_lives.c.
+// them is as odd as it looks. Whoever changes something here takes those tests again from the branch test-archive (fw/test/run.sh there) and runs them.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
 
 #define THREE_PAGE   256
-#ifndef THREE_PAGES                   // (the tests that go through every case take less of everything in here: fw/test/test_walk.c)
+#ifndef THREE_PAGES                   // (the tests in the branch test-archive that go through every case take less of everything in here)
 #define THREE_PAGES  15               // so many pages of a place hold entries, the last one is for tests of the place
 #endif
 #ifndef THREE_SECTOR

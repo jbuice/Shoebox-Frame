@@ -7,7 +7,7 @@
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 
-enum { AT = 0x17F000, MAGIC = 0x31555050, SUM = 160 };       // the last sector of a half; "PPU1"; where the checksum is. The other places: DESIGN.md
+enum { AT = 0x17F000, MAGIC = 0x31555050, SUM = 160 };       // the last sector of a half; "PPU1"; where the checksum is. The other places: note.h
 _Static_assert(56 + sizeof(settings_t) == SUM, "the settings are the last thing in it");
 
 // It is for this frame and this program, and it does not contradict itself

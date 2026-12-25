@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 #include "battery.h"
-#include "bench.h"
 #include "board.h"
 #include <stdlib.h>
 #include "driver/gpio.h"
@@ -40,9 +39,9 @@ static int measure(void)
     // back to a button input
     gpio_config_t b = { .pin_bit_mask = 1ULL << PIN_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE };
     gpio_config(&b);
-    if (n < 9) return bench_adc(-1);
+    if (n < 9) return -1;
     qsort(s, n, sizeof s[0], cmp);
-    int mv = bench_adc(s[n / 2] * 145 / 100);   // board divider, factor from the stock firmware
+    int mv = s[n / 2] * 145 / 100;   // board divider, factor from the stock firmware
     return mv < 2800 || mv > 4400 ? -1 : mv;    // button held or no battery
 }
 

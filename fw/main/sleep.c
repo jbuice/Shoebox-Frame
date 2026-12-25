@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 #include "sleep.h"
-#include "bench.h"
 #include "board.h"
 #include "clock_core.h"
 #include "epd.h"
@@ -180,7 +179,7 @@ static int64_t settle(void)          // -> by how much the clock has been put ri
         K.fix_us = (int64_t)(K.asleep_us + rtc_time_slowclk_to_us(s_woke.ticks - K.asleep_ticks, cal) + awake - now);
     } else if (anew || now < K.set_us) K.fix_us += (int64_t)(anew ? K.set_us : K.set_us - now);       // nobody knows for how long the chip has been away: it goes on from the last time that was written down
     else if (woke) {
-        fix = slept_fix_us(s_woke.ticks - K.asleep_ticks, s_woke.cal, cal) + (r == ESP_RST_DEEPSLEEP ? (int64_t)bench_slept_us() : 0);
+        fix = slept_fix_us(s_woke.ticks - K.asleep_ticks, s_woke.cal, cal);
         K.fix_us += fix;
         awake = rtc_time_slowclk_to_us(ticks - s_woke.ticks, cal);
     }
@@ -221,7 +220,6 @@ void sleep_init(void)
         s_info.wakes++;
         s_info.fix_ms = (int32_t)(fix / 1000);
     }
-    s_why = bench_woke(s_why);
     s_info.arm_fails = arm_fails();
 }
 
@@ -234,14 +232,12 @@ bool sleep_remembers(void) { return s_remembers; }
 uint64_t sleep_slept_us(void) { return K.slept_us; }
 bool sleep_proven(void) { return K.proof; }
 void sleep_proof_taken(void) { if (K.proof) { K.proof = false; keep(); } }
-void sleep_simulate(wake_t why) { s_why = why; }
 sleep_info_t *sleep_info(void) { return &s_info; }
 void sleep_add_draw(void) { s_draws++; }
 uint64_t sleep_now_us(void) { return esp_rtc_get_time_us() + K.fix_us; }
 
 bool sleep_usb_line_held(void)
 {
-    if (bench_battery()) return false;
     // D- with the weak pull-up added: 15 kOhm in a computer or hub win against it, nothing else pulls it down. D+ and the
     // USB block stay as they are. Traffic can lift the line for a moment, so the majority counts.
     uint32_t m = REG_READ(IO_MUX_GPIO18_REG);
@@ -255,7 +251,6 @@ bool sleep_usb_line_held(void)
 
 bool sleep_computer_likely(void)
 {
-    if (bench_battery()) return false;
     return esp_reset_reason() == ESP_RST_DEEPSLEEP && s_info.check_us ? s_info.lines == 0 : sleep_usb_line_held();       // only after a deep sleep has wake_stub looked at them, and not after sleep_blind
 }
 
@@ -287,7 +282,6 @@ static void __attribute__((noreturn)) deep(bool in_order)
     s_info.log[0] = (wake_log_t){ .why = (uint8_t)s_why, .draws = s_draws, .boot_ms = s_why == WAKE_RESET ? 0 : (uint16_t)s_info.boot_ms,
                                   .awake_ms = (uint32_t)(esp_timer_get_time() / 1000), .light_ms = s_light_ms };
     esp_set_deep_sleep_wake_stub(&wake_stub);
-    bench_last_chance(in_order, K.alarm == NO_ALARM ? 0 : s_limit_ms);
     s_woke.check = ~WOKE_CHECK;                  // that was the sleep before
     K.in_order = in_order;
     K.asleep_us = sleep_now_us();
@@ -308,7 +302,7 @@ static void __attribute__((noreturn)) last_resort(bool stuck)
     // A start that the watchdog has made is never the first one, whatever the count says. Nor is it if nobody knows the count: if this memory were gone each time, the frame would be in light sleep for all of these minutes
     bool first = !K.lost && (K.fails[0] == 2 || K.fails[1] == 2) && esp_reset_reason() != ESP_RST_WDT;
     K.alarm = stuck ? ALARM_STUCK : ALARM;
-    sleep_watch(bench_alarm(ALARM_MS));          // writes K down as well
+    sleep_watch(ALARM_MS);          // writes K down as well
     for (int i = 0; first && !stuck && i < 3; i++) {
         vTaskDelay(pdMS_TO_TICKS(50));
         if (gpio_get_level(PIN_BUTTON) == 0 || gpio_wakeup_enable(PIN_BUTTON, GPIO_INTR_LOW_LEVEL) || esp_sleep_enable_gpio_wakeup() || !light()) continue;
@@ -323,7 +317,7 @@ static void __attribute__((noreturn)) last_resort(bool stuck)
 static bool arm(bool timer, uint64_t us, esp_deepsleep_gpio_wake_up_mode_t level)
 {
     for (int i = 0; i < 2; i++)
-        if (!bench_arm_fails(timer) && !(timer ? esp_sleep_enable_timer_wakeup(us) : esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_BUTTON, level))) { K.fails[timer] = 0; return true; }
+        if (!(timer ? esp_sleep_enable_timer_wakeup(us) : esp_deep_sleep_enable_gpio_wakeup(1ULL << PIN_BUTTON, level))) { K.fails[timer] = 0; return true; }
     K.fails[timer]++;
     ESP_LOGE("sleep", "the %s cannot be switched on for the wake-up", timer ? "timer" : "button");
     return false;
@@ -349,7 +343,7 @@ void sleep_enter(uint64_t due_us, button_wakes_t by, bool in_order)
     s_rest = by == AFTER_REST && arm_timer(now, now + REST_US);              // if the timer does not work the button has to do
     // A button that is still down would wake the chip at once, again and again. Then its release is the signal, without the
     // internal pull-up, which would cost 70 uA all the time (the battery divider lifts the pin).
-    s_await_release = !s_rest && (by == ON_RELEASE || gpio_get_level(PIN_BUTTON) == 0 || bench_button());
+    s_await_release = !s_rest && (by == ON_RELEASE || gpio_get_level(PIN_BUTTON) == 0);
     s_was_stuck = by == ON_RELEASE;
     if (s_await_release) gpio_set_pull_mode(PIN_BUTTON, GPIO_FLOATING);
     bool button = s_rest || arm(false, 0, s_await_release ? ESP_GPIO_WAKEUP_GPIO_HIGH : ESP_GPIO_WAKEUP_GPIO_LOW);

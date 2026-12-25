@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// USB frame format (docs/PROTOCOL.md). No hardware access: also compiled into the host tests.
+// USB frame format (docs/DESIGN.md). No hardware access: also compiled into the host tests.
 //   A5 5A | version | type | seq (LE16) | len (LE16) | payload[len] | CRC32 (LE32) over version..payload
 #pragma once
 #include <stdbool.h>

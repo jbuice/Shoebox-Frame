@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Updating a frame over USB with Espressif's esptool-js (Apache-2.0). This class is all that the photo page can do. Everything else is in installer.js, and only the installer has that.
 //
-// Safety rules, enforced here and nowhere bypassed (what must always hold: docs/DESIGN.md, sections 1, 7 and 9):
+// Safety rules, enforced here and nowhere bypassed (what must always hold: docs/DESIGN.md):
 //  * a program works if it has just said so itself, over USB, held for its loader (approach.js): this frame, this half of the memory, this build, confirmed, not in safe mode. The records
 //    of the loader prove nothing. Without that nothing is written;
 //  * that program is not touched. The new one goes into the other half, and its very first sector is written last, after its note and its start record: until then nothing can start in
@@ -38,7 +38,7 @@ export const WAIT = 'Let the frame start, wait a minute, then try again.', PAGE 
  *  Why it may run on while the frame starts: the loader in the flash sets it anew before it does anything that takes long (components/bootloader_support/src/bootloader_init.c:70-101, called in src/esp32c3/bootloader_esp32c3.c:189), for
  *  9 seconds, and the program switches it off or sets it anew (components/esp_system/port/soc/esp32c3/clk.c:84-116, components/esp_system/startup_funcs.c:181). The loader of the original software does the same, instruction for instruction:
  *  it is that of ESP-IDF v5.5-1, looked at in the copy of the test frame.
- *  Measured on the real frame (docs/evidence/measured/loader-left-alone.txt): with these values it was read back, and with 40 s the frame started by itself after 38. */
+ *  Measured on the real frame: with these values it was read back, and with 40 s the frame started by itself after 38. */
 const DOG = { set: 0x60008090, time: 0x60008094, feed: 0x600080A4, lock: 0x600080A8, clock: 0x60008070, fuses: 0x60008834 }, KEY = 0x50D83AA1, ON = 0xC007EA00, FEED = 0x80000000;
 /** rtc_cntl_reg.h l.2163: bit 0 (RTC_CNTL_FORCE_DOWNLOAD_BOOT) sends the chip into its loader at every reset over the lines. ESP-IDF sets it itself for that (components/esp_system/port/usb_console.c:260), and nothing of ours ever does. Before a frame
  *  is told to start it is cleared, as esptool does (targets/esp32s3.py, hard_reset). */
@@ -180,7 +180,7 @@ export class Flasher {
   async readMac() { return (await this.loader.chip.readMac(this.loader)).toUpperCase(); }
   /** Holds the panel in its reset, by the pin (GPIO10, RST in fw/main/board.h), until the frame starts again. Whatever a program had begun to draw, nothing drives the picture any more.
    *  For a frame with the original software this is the only protection there is: that one cannot be asked. First the level, then the way to the pin, then the pin itself. If that cannot be had the job ends here, before anything is written: a job
-   *  takes minutes. Measured on the real frame: docs/evidence/measured/panel-in-loader.txt */
+   *  takes minutes. Measured on the real frame. */
   async _quiet() {
     const l = this.loader, OUT = 0x60004004, OUT_CLEAR = 0x6000400C, ENABLE = 0x60004020, ENABLE_SET = 0x60004024, IN = 0x6000403C, MATRIX = 0x6000457C, MUX = 0x6000902C, pin = 1 << 10, reg = async a => await l.readReg(a) >>> 0;
     const held = await this._twice(async () => {

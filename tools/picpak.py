@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""PICPAK family frame: USB protocol client (docs/PROTOCOL.md). Also a small command line tool.
+"""PICPAK family frame: USB protocol client (docs/DESIGN.md, fw/main/commands.h). Also a small command line tool.
 
   picpak.py info | list | next | prev | screen | clear
   picpak.py upload FRAME.bin [TITLE]     30,000-byte packed frame
@@ -165,11 +165,6 @@ class Picpak:
             except FrameError as e:
                 if e.status != 7 or time.time() > end: raise
             time.sleep(0.5)
-    def test(self, what, *args, timeout=3):
-        """bench builds only (fw/main/bench.c)"""
-        r = self.request(0x7E, b"PICPAK-TEST" + struct.pack("<B", what) + b"".join(struct.pack("<I", a & 0xFFFFFFFF) for a in args or (0,)), timeout)
-        return json.loads(r) if r else None
-
     def wait_idle(self, timeout=60):
         """nothing is being drawn or about to be. A photo that cannot be read may still be waiting (blocked): the frame tries again only after minutes"""
         end, since = time.time() + timeout, 0

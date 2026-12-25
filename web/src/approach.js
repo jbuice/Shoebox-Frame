@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The way to a frame and back to it, for both pages and the tools, without any user interface: get a frame with our software to hold still, with the evidence that its program works, and take it into the loader in its
-// chip as long as that holds; and find out afterwards what has become of it (docs/DESIGN.md, F-D in section 1, sections 7 and 9). Only flasher.js resets a frame or touches a line of its port, and it looks at the time itself.
+// chip as long as that holds; and find out afterwards what has become of it (docs/DESIGN.md, rule 5). Only flasher.js resets a frame or touches a line of its port, and it looks at the time itself.
 import { BadAnswer, FrameRefused, Gone, HOLDS, NoAnswer, S, Stop } from './protocol.js';
 import { SerialLink } from './link.js';
 

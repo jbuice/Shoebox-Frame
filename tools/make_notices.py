@@ -5,7 +5,7 @@
 Run it after fw/build.sh. It fails if the firmware contains a library, the page a package or the HEIC decoder a crate that is
 not assigned to a component below, or if a licence text is missing. make_notices.py check: compare only.
 
-The texts come from ESP-IDF, its compiler, Rust and the crates, where docs/DEVELOPER.md says that they are: ~/esp, or IDF_PATH, IDF_TOOLS_PATH, RUSTUP_HOME and
+The texts come from ESP-IDF, its compiler, Rust and the crates, where docs/OWNER_GUIDE.md says that they are: ~/esp, or IDF_PATH, IDF_TOOLS_PATH, RUSTUP_HOME and
 CARGO_HOME. A computer that does not have all of them can still check everything else. What nobody could compare is then named, as NOT RUN, and the exit code is 2."""
 import glob, json, os, re, sys
 
@@ -126,7 +126,7 @@ def main():
         if at < 0 or not have.endswith(pieces[-1]) or (len(pieces) == 1 and have != text):
             sys.exit("licenses/NOTICES.txt is out of date: run tools/make_notices.py")
         if not_here:
-            print("NOT RUN: %d of the texts in licenses/NOTICES.txt could not be compared, their originals are not on this computer (docs/DEVELOPER.md says where they come from):" % len(not_here))
+            print("NOT RUN: %d of the texts in licenses/NOTICES.txt could not be compared, their originals are not on this computer (docs/OWNER_GUIDE.md says where they come from):" % len(not_here))
             print("\n".join("  " + p for p in not_here) + "\nEverything else in it is as it should be")
             sys.exit(2)
         print("licenses/NOTICES.txt is complete and up to date")

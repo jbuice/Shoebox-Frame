@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// USB protocol of the family firmware (docs/PROTOCOL.md): framing and commands. The transport only has to offer
+// USB protocol of the family firmware (docs/DESIGN.md, fw/main/commands.h): framing and commands. The transport only has to offer
 // write(bytes) and call client.receive(bytes); it can be a serial port or, later, something else.
 import { FRAME_BYTES } from './pixels.js';
 
@@ -226,7 +226,7 @@ export class FrameClient {
     }
   }
   async reorder(ids) { await this._do(C.REORDER, bytes(...ids.map(i => [i, 4]))); }
-  /** The frame begins a new list for that: up to 53 sectors to erase if one of them takes nothing any more, and the slowest flash needs 0.4 s for each (fw/test/board/test_promises.c slow_list: 23.7 s). */
+  /** The frame begins a new list for that: up to 53 sectors to erase if one of them takes nothing any more, and the slowest flash needs 0.4 s for each (23.7 s on a simulated frame). */
   async clear() { await this.drop(); await this._do(C.CLEAR, bytes('ERASE-ALL-PHOTOS'), 40000); }
   async show(id) { await this._do(C.SHOW, bytes([0, 1], [id, 4])); }
   async showNext() { await this._do(C.SHOW, bytes([1, 1], [0, 4])); }

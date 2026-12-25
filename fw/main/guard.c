@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 #include "guard.h"
-#include "bench.h"
 #include "kept_core.h"
 #include "note.h"
 #include "settings.h"
@@ -225,7 +224,7 @@ version_t guard_version(void)
     esp_ota_img_states_t st = 0, again = 0;
     const esp_partition_t *me = esp_ota_get_running_partition();
     bool ok = false;
-    for (int i = 0; i < 5 && me && !ok && !bench_ota_fails(); i++)
+    for (int i = 0; i < 5 && me && !ok; i++)
         ok = esp_ota_get_state_partition(me, &st) == ESP_OK && esp_ota_get_state_partition(me, &again) == ESP_OK && st == again;
     s_pending = ok && st == ESP_OTA_IMG_PENDING_VERIFY;
     if (!ok) return s_version = VERSION_UNKNOWN;

@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { crc32 } from 'node:zlib';
 import { bridge } from '../../../tools/serialport.mjs';
 const { chromium } = createRequire((process.env.PLAYWRIGHT_DIR || os.homedir() + '/esp/pw') + '/x.js')('playwright');
-// Chromium's system libraries, unpacked without administrator rights (docs/DEVELOPER.md); not needed where they are installed
+// Chromium's system libraries, unpacked without administrator rights (docs/OWNER_GUIDE.md); not needed where they are installed
 const lib = os.homedir() + '/esp/debs/root/usr/lib/x86_64-linux-gnu', LIBS = existsSync(lib) ? { LD_LIBRARY_PATH: [lib, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':') } : {};
 export const at = f => fileURLToPath(new URL(f, import.meta.url));
 export const fixture = f => at('../fixtures/' + f);

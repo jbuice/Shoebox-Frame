@@ -131,7 +131,7 @@ async function take(port, still, since) {
   } finally { taking = null; }
 }
 /** The ways to a frame that says nothing, one after the other. With its button held down while it is plugged in no program runs on it at all, and no picture is interrupted. That is easy to get wrong, so it comes twice, with what goes wrong easily.
- *  "once", right after a press of its button, is the one exception from the rule that no picture is interrupted (docs/DESIGN.md, F-D and section 9): the original software begins to draw at each press, and switches its socket off long before it
+ *  "once", right after a press of its button, is the one exception from the rule that no picture is interrupted (docs/DESIGN.md, rule 5): the original software begins to draw at each press, and switches its socket off long before it
  *  has finished. So this comes only when the other way has led nowhere, and the screen says before what happens. The frame is restarted about one second after its port has appeared, and
  *  within SOON ms in any case, or not at all. */
 const WAYS = ['hold', 'hold', 'once', 'hold', 'once', 'hold'], SOON = 4000;

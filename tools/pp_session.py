@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""helper for bench scripts: connect to the test frame, wait for it if it sleeps or if another program is still using it"""
+"""connect to the test frame, wait for it if it sleeps or if another program is still using it"""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import picpak, ttycheck

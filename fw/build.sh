@@ -1,6 +1,5 @@
 #!/bin/bash
 # Reproducible build: build.sh           host tests and clean release build -> prebuilt/ with manifest, link audit, SHA256SUMS
-#                     build.sh bench     bench builds with fault injection   -> build-bench/, build-bad/ (never in prebuilt/ or the page)
 #                     build.sh compare   two more independent clean builds in other folders must give the same program
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -11,17 +10,14 @@ have=$(git -C "$IDF_PATH" rev-parse HEAD 2>/dev/null || true)
 [ "$have" = "$PIN_COMMIT" ] || { echo "NOT RUN: ESP-IDF $PIN ($PIN_COMMIT) is needed, and in $IDF_PATH there is '$have'"; exit 2; }
 # Ninja starts as many compilers as it sees processors, and two more. of 2 0 CMD: CMD sees the first half of $PLACES processors, of 2 1 CMD the second one
 of() { local n=$((PLACES / $1 > 0 ? PLACES / $1 : 1)) k=$2; shift 2; taskset -c $((k * n % $(nproc)))-$(((k * n + n - 1) % $(nproc))) "$@"; }
-one() {   # folder, extra options: clean build
-  local d=$1; shift
+one() {   # clean build in this folder
+  local d=$1
   rm -rf "$d"; mkdir -p "$d"
-  of ${HALF:-1 0} ./idf.sh -B "$d" -DSDKCONFIG="$d/sdkconfig" "$@" build > "$d.log" 2>&1 || { tail -40 "$d.log"; return 1; }
+  of ${HALF:-1 0} ./idf.sh -B "$d" -DSDKCONFIG="$d/sdkconfig" build > "$d.log" 2>&1 || { tail -40 "$d.log"; return 1; }
   if grep -E "main/.*warning:" "$d.log"; then echo "warnings in our own code"; return 1; fi
 }
 cc() { sed -n 's/^set(CMAKE_C_COMPILER "\(.*\)").*/\1/p' build/CMakeFiles/*/CMakeCCompiler.cmake; }
 case "${1:-release}" in
-bench)
-  HALF="2 0" one build-bench -DPICPAK_BENCH=1 & a=$!; HALF="2 1" one build-bad -DPICPAK_BENCH=2 & b=$!; wait $a; wait $b
-  grep -aq PICPAK-TEST build-bench/picpak_family.bin; sha256sum build-bench/picpak_family.bin build-bad/picpak_family.bin; exit ;;
 compare)
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
   for n in one two; do mkdir -p "$T/$n"; cp -r main CMakeLists.txt idf.sh partitions.csv sdkconfig.defaults version.txt "$T/$n/"; done
@@ -39,7 +35,6 @@ sha() { sha256sum "$1" | cut -d' ' -f1; }
 "${CC%gcc}nm" build/picpak_family.elf > build/symbols.txt
 python3 -I check_no_radio.py build/picpak_family.map build/picpak_family.elf build/picpak_family.bin libraries.txt build/link-audit.json app_sha256="$(sha build/picpak_family.bin)" \
   elf_sha256="$(sha build/picpak_family.elf)" map_sha256="$(sha build/picpak_family.map)" idf="$PIN $PIN_COMMIT" compiler="$("$CC" --version | head -1)"
-if grep -aqE "PICPAK-TEST|bench:" build/picpak_family.bin || grep -qE " bench_" build/symbols.txt; then echo "bench commands found in the release"; exit 1; fi
 rm -rf prebuilt && mkdir prebuilt
 cp build/picpak_family.bin build/link-audit.json prebuilt/
 python3 -I - <<'P'

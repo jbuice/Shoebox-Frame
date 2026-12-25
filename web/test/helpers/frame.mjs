@@ -134,7 +134,7 @@ class Watchdog {
   read(at) { return { [SET]: this.set, [TIME]: this.time, [LOCK]: this.key, 0x60008070: this.clock * 2 ** 30 + 0xC93218, 0x60008834: this.delay << 16 }[at]; }
 }
 
-/** What the loader in the chip prints with a reset over USB, before anything else (docs/evidence/recovery-stock-boot.txt; the one of the loader as esptool-js looks for it, _connectAttempt in esploader.js). */
+/** What the loader in the chip prints with a reset over USB, before anything else (seen on the real frame; the one of the loader as esptool-js looks for it, _connectAttempt in esploader.js). */
 const ROM = loader => `ESP-ROM:esp32c3-api1-20210207\r\nBuild:Feb  7 2021\r\nrst:0x15 (USB_UART_CHIP_RESET),boot:${loader ? '0x5 (DOWNLOAD(USB/UART0/1))\r\nwaiting for download' : '0xd (SPI_FAST_FLASH_BOOT)'}\r\n`;
 
 /** A whole frame on a USB port. `says`: what its program answers differently after the next start; `after(app)`: what else is different then. Photos survive a new version, and what our programs keep in the memory is

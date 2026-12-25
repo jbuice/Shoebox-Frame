@@ -30,6 +30,3 @@ void epd_leave_alone(bool for_good);          // epd_rest does nothing any more 
 bool epd_waits(void);                         // after a power failure epd_rest leaves it to the next start
 bool epd_asleep(void);                        // it has confirmed that its high voltage is off, and has been sent to its own deep sleep
 void epd_pins_sleep(void);                    // before deep sleep: let the chip isolate the panel's pins like all others
-#ifdef PICPAK_BENCH
-void epd_bench_sleep(bool *reacts_awake, bool *reacts_asleep);   // does the panel still react to "power on" in its deep sleep?
-#endif
