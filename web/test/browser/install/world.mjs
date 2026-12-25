@@ -40,8 +40,8 @@ export class Unit extends SimFrame {
   /** With the button held down it comes up in the loader in the chip, and no program runs. */
   plug({ button = false } = {}) { this.cable = true; if (button) this.enters(); else if (this.dark) this.boot(); this.dark = false; this.show?.(); }
   enters() { clearTimeout(this.timer); this.loader = true; this.slip = []; this.regs = {}; this.until = 0; }
-  /** What waits in its loader goes on waiting, on battery. Ours goes to sleep. */
-  pull() { this.pulled = true; this.cable = false; this.job = null; if (this.app && !this.loader) { clearTimeout(this.timer); this.awake = false; this.app.holds = false; this.app.finish(); } this.show?.(); }
+  /** What waits in its loader goes on waiting, on battery. Ours goes to sleep. The next connection finds the two lines of the cable as every new one does. */
+  pull() { this.pulled = true; this.cable = false; this.job = null; this.lines = { dtr: true, rts: true }; if (this.app && !this.loader) { clearTimeout(this.timer); this.awake = false; this.app.holds = false; this.app.finish(); } this.show?.(); }
   /** More than 12 minutes without a word from the page: the watchdog that the page has set lets it start. One that was put into its loader with the button, and that no page has met yet, waits on. */
   alone() { if (this.loader && this.dog.seconds) { this.dog.reset(); this.dog.bites(); } }
   /** The battery is empty. As soon as it gets power again it starts. */
@@ -123,10 +123,11 @@ export class World extends Person {
   async lists() {
     const f = this.frame; super.lists(); if (!f.there) { if (!f.cable) f.plug(); f.press(); } for (let k = 0; k < 20 && !f.there; k++) await sleep(100); await sleep(150); if (!f.there) return -1; if (!this.granted.includes(this.hand)) this.granted.push(this.hand); return this.hand;
   }
-  /** With the hands and the eyes: what the screen says about cable, button and picture. */
+  /** With the hands and the eyes: what the screen says about cable, button and picture. five: after a row of crashes the light of a frame flashes five times at a press */
   async hands(s) {
     if (s.id === 'starts') {      // what can be seen from outside: the light flashes at every press if Shoebox works, but only briefly. The picture changes if there is another one
-      const f = this.frame; if (!f.there) f.press(); await sleep(400); if (f.app ? !this.misses || f.app.photos.length > 1 : f.running) return false; await this.tries('No, nothing at all'); return true;
+      const f = this.frame; if (!f.there) f.press(); await sleep(400); const five = f.five && s.buttons.find(b => /flashes five times/.test(b.text)); if (five) { await this.tries(five.text); return true; }
+      if (f.app ? !this.misses || f.app.photos.length > 1 : f.running) return false; await this.tries('No, nothing at all'); return true;
     } if (s.id === 'still') { while (this.frame.drawing) await sleep(100); return false; }
     return await this.moves(s) && !s.buttons.some(b => b.first);
   }
@@ -146,16 +147,16 @@ export class World extends Person {
     const no = t => { throw new Error(`${s.id}: ${t}. "${s.title}. ${s.text.slice(0, 400)}"`); }, first = s.buttons.filter(b => b.first), alone = ['looking', 'work', 'pick', 'again', 'hold', 'once', 'bye', 'browser'], f = this.frame;
     if (first.length !== (alone.includes(s.id) ? 0 : 1)) no(`${first.length} recommended buttons (${first.map(b => b.text)})`); if (!s.focus) no('the heading does not have the focus'); if (/undefined|null|NaN|\[object/.test(s.title + s.text)) no('something is missing in its text'); if (!f) return;
     // The page holds the frame: then there is a button that lets it go, on every screen where somebody can stop to think. (On the first ones it has not looked for a frame yet: if one waits in its loader there, another page has left it so.)
-    // If it says that the frame stops waiting by itself, the watchdog has to be set
-    const byItself = /stops waiting by itself, in a quarter of an hour/.test(s.text); if (byItself && f.loader && !f.dog.seconds) no('nothing lets it start');
-    if (f.loader && f.cable && !f.pulled && !s.leash && !byItself && !['welcome', 'nothing', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
+    // If it says that it cannot reach the frame any more, it had it in its hands, and the watchdog has to be set. (Whose cable comes out in the first moment has none; there, too, the page says what helps.) That waiting helps is not promised to anybody
+    const lost = /cannot reach your frame any more/.test(s.text); if (lost && f.loader && !f.dog.seconds) no('nothing lets it start'); if (/quarter of an hour|(starts?|stops? waiting) by itself in/.test(s.text)) no('it promises that waiting helps');
+    if (f.loader && f.cable && !f.pulled && !s.leash && !lost && !['welcome', 'nothing', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
     const steps = f.flash.steps.length, p = outcome(f.flash, f.mac).at(-1), whole = o => validProgram(f.flash.b.subarray(o, o + SLOT_SIZE)); if (['welcome', 'gift'].includes(s.id)) { this.before = steps; this.had = p && { o: SLOTS[p.slot], sum: sha(f.flash.b.subarray(SLOTS[p.slot], SLOTS[p.slot] + SLOT_SIZE)) }; }
     if (/Nothing was changed/.test(s.title + s.text) && steps !== this.before) no(`${steps - this.before} steps were written`); if (/Nothing is lost/.test(s.text) && this.copy && !this.kept(this.copy)) no('the original is neither on the frame nor in a file');
     if (/went back to its original software|gone back to it again/.test(s.title + s.text) && !(p?.works && p.project === 'PicPak')) no('the original does not start'); if (new Set(s.buttons.map(b => b.text)).size < s.buttons.length) no('two buttons with the same name'); if (/original software is still on the frame/.test(s.text) && !SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is not');
     if (/Shoebox that was on the frame is still there/.test(s.text) && (!this.had || sha(f.flash.b.subarray(this.had.o, this.had.o + SLOT_SIZE)) !== this.had.sum)) no('it is not'); if (/Everything is written already/.test(s.text) && !p?.works) no('it is not');
-    if (/it is what starts on the frame/.test(s.text) && !(p?.works && p.project === 'PicPak')) no('it is not');
+    if (/it is what starts on the frame/.test(s.text) && p?.project !== 'PicPak') no('it is not');
     if (/original software is only in your copy/.test(s.text) && SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is on the frame, too'); if (/original software itself is still on your frame/.test(s.text) && !SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is not');
-    if (/goes on (with its original software|working as it is|as before)|frame goes on with the Shoebox/.test(s.text) && !p?.works) no('nothing starts'); if (/[Uu]nplug the frame and close this page/.test(s.text) && f.loader && f.cable && !byItself) no('it still waits in its loader');
+    if (/goes on (with its original software|working as it is|as before)|frame goes on with the Shoebox/.test(s.text) && !p?.works) no('nothing starts'); if (/[Uu]nplug the frame and close this page/.test(s.text) && f.loader && f.cable) no('it still waits in its loader');
   }
   /** What starts on this frame, in the end? */
   runs(f = this.frame) { const p = outcome(f.flash, f.mac).at(-1); return p?.works ? { picpak_family: 'shoebox ' + buildOf(f.flash.b, p.slot), PicPak: 'original' }[p.project] : 'nothing'; }
@@ -171,6 +172,12 @@ export const gap = (w, f, from, to, title, times = 1) => {
   const { command } = f, { heads } = w; let dark = false, n = 0; w.heads = t => { dark = title.test(t) && n++ < times; heads?.(t); };
   f.command = function (p) { const { b } = this.flash, at = p.length >= 16 ? p.readUInt32LE(8) : 0; if (!dark || ![0x13, 0x0E].includes(p[1]) || at >= to || at + p.readUInt32LE(12) <= from) return command.call(this, p); const was = Buffer.from(b.subarray(from, to)); b.fill(0xFF, from, to); try { return command.call(this, p); } finally { was.copy(b, from); } };
 };
+
+/** This place in the memory reads differently each time, as long as f.restless is set. */
+export function restless(f, place) {
+  const { command } = f; let n = 0; f.restless = true;
+  f.command = function (p) { const { b } = this.flash, at = p.length >= 16 ? p.readUInt32LE(8) : 0; if (!this.restless || ![0x13, 0x0E].includes(p[1]) || at > place || at + p.readUInt32LE(12) <= place) return command.call(this, p); const was = b[place]; b[place] = n++; try { return command.call(this, p); } finally { b[place] = was; } };
+}
 
 /** Run the tests that are named on the command line, or all, each in a world of its own. --list: only print their names, for run.sh. Exit code 2: the browser has failed, not the page. */
 export async function run(tests, passed) {

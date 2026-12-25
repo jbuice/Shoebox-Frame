@@ -10,7 +10,7 @@ const le = (v, n) => Array.from({ length: n }, (_, i) => Math.floor(v / 256 ** i
 /** What a version of our software says about itself: every field of it that the pages look at (fw/main/commands.c of that version). */
 export const infoOf = (fw, mac) => { const v = release(fw); return { product: 'picpak-family', proto: 1, fw, build: '5171a7ed0', mac, width: 400, height: 300, frame_bytes: 30000, battery_mv: 3980, battery_pct: 80, battery_low: false, battery_locked: false, photos: 0, slots: 404, free: 404,
   shown: 0, pending: 0, busy: false, ...USUAL, next_change_s: 40000, safe_mode: false, crashes: 0, partition: 'ota_0', panel: { ever: true, ok: true }, sleep: { wakes: 0, ...(v > 1002 && { arm_fails: 0 }) },
-  store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed', replacing: false, damaged: 0, round: [0, 0], records: 1, ...(v > 1002 && { lost: false, foreign: 0, unreadable: 0, stuck: 0 }), ...(v > 1003 && { held: 0, other: 'shoebox', blocked: 0, settings_gen: 2 }) }; };
+  store: 'ok', erasing: 0, settings_ok: true, update: 'confirmed', replacing: false, damaged: 0, round: [0, 0], records: 1, ...(v > 1002 && { lost: false, foreign: 0, unreadable: 0, stuck: 0 }), ...(v > 1003 && { held: 0, other: 'shoebox', blocked: 0, settings_gen: 2 }), ...(v > 1004 && { settings_places: 3, again_s: -1 }) }; };
 
 /** Our firmware as seen over USB. info: what it says differently, `fw` chooses the version it behaves like (1.4.0, 1.3.0 or 1.2.0).
  *  lose(q, 'in' | 'out'): this request or its answer gets lost. slow(q): so many ms until the answer. twist(q, answer): another answer. then(q): something happens

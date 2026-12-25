@@ -48,7 +48,7 @@ const TESTS = {
   async settings(t) {
     const save = async name => { await t.page.fill('[name=name]', name); await t.page.click('#settings [type=submit]'); }, name = () => t.page.inputValue('[name=name]');
     await t.connect(); await t.add(); await t.send(); await t.idle(); await t.tab('settings'); await save('Oma'); await t.says('Saved on the frame');
-    await t.bench(14, 1); await save('Tante'); await t.says('has not confirmed the new settings.*how it is now'); await t.status('Oma.*3 photos');
+    await t.bench(14, 1); await save('Tante'); await t.says('has not confirmed the new settings.*in force now'); await t.status('Oma.*3 photos');
     check(await name() === 'Oma' && await t.page.isEnabled('[name=name]') && !await t.page.isVisible('#settings-reset'), 'a saving that failed: the form shows what is in force, and nobody is asked to reset anything: ' + await t.notice());
     await t.bench(14, 0); await save('Tante'); await t.says('Saved on the frame'); await t.status('Tante.*3 photos'); check(true, 'the next click saves them');
     for (const copy of [0, 1, 2]) await t.bench(25, copy, 3, +(copy < 2)); await t.gone(); await t.connect(); await t.says('settings of the frame cannot be read'); check(true, 'the page says: ' + await t.notice()); await t.tab('settings');

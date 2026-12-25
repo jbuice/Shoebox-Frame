@@ -196,7 +196,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="begun" class="screen" hidden>
   <h2>Something was not finished on this frame</h2>
   <p class="good">Nothing is lost: the original software is complete, and it is what starts on the frame.</p>
-  <p>But there is still a note of this page on it. So Shoebox was just coming on this frame, or it was just being taken off, and then something came in between. This page cannot see which of the two it was. Choose what you want now.</p>
+  <p>But there is still a note of this page on it. So Shoebox was just coming on this frame, or it was just being taken off, and then something came in between. Or the Shoebox on it is damaged. This page cannot see which of these it was. Choose what you want now.</p>
   <p>For both it needs the copy that you saved before. The name of the file begins with <span class="file" data-fill="file"></span></p>
   <div class="go"><button data-say="first" class="primary big" data-fill="first"></button></div>
   <div class="other"><button data-say="second" data-fill="second"></button></div>
@@ -237,6 +237,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="older" class="screen" hidden>
   <h2>There is a newer Shoebox for your frame</h2>
   <p>On your frame is version <b data-fill="has"></b>. This page brings version <b data-fill="brings"></b>. Your photos and settings stay on the frame.</p>
+  <p data-fill="places"></p>
   <div class="go"><button data-say="update" class="primary big">Update Shoebox</button></div>
   <div class="other"><button data-say="restore">Bring the original software back…</button></div>
 </section>
@@ -246,6 +247,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <p class="good">It is version <b data-fill="has"></b>. So with this page there is nothing to update.</p>
   <p>Later versions come with a page of their own, from where you got this one.</p>
   <p>To put photos on the frame, use the photo page <b>picpak.html</b>.</p>
+  <p data-fill="places"></p>
   <div class="go"><button data-say="done" class="primary big">Finish</button></div>
   <div class="other"><p data-fill="gift"></p><button data-say="update">Install Shoebox again…</button> <button data-say="restore">Bring the original software back…</button></div>
 </section>
@@ -274,7 +276,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
     <li><b>Look at the picture,</b> too: perhaps it begins to change. Without photos on the frame it stays as it is.</li>
   </ol>
   <div class="go"><button data-say="yes" class="primary big">Yes, the light flashes or the picture changes</button></div>
-  <div class="other"><button data-say="no">No, nothing at all</button></div>
+  <div class="other"><button data-say="no">No, nothing at all</button> <button data-say="five">The light flashes five times in a row</button></div>
 </section>
 
 <section id="unclear" class="screen" hidden>
@@ -549,7 +551,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2 data-fill="title"></h2>
   <p data-fill="goes"></p>
   <p data-fill="about"></p>
-  <p>You can unplug the frame and close this page.</p>
+  <p data-fill="end"></p>
   <div class="other"><button data-say="over">Begin again, or connect another frame</button></div>
 </section>
 
