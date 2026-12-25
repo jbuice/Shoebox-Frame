@@ -1,32 +1,30 @@
 // SPDX-License-Identifier: MIT
-// One small record in three sectors of the flash, of which two must agree: docs/DESIGN.md, section 3. No ESP-IDF calls: the host tests run it on a simulated flash.
+// One small record, kept as a log in three sectors of the flash, the places: docs/DESIGN.md, section 3. No ESP-IDF calls: the host tests run it on a simulated flash.
 //
-// A copy counts if its checksum is right, and if there is a second good copy with the same mark. Of these the one with the higher generation is in force. Otherwise nobody knows the record:
-// then nothing is written, and it is read again later. What cannot be read, is blank, or reads differently each time is never more than "no good copy here".
+// Every page of a place holds one entry, in the order of time. An entry is prepared on at least two places, read back, and only then sealed; so a saving that was cut off can be told from one that
+// was done. What is in force is settled when two places have it as their last word, or the one place that it names itself. Only then anything is said about it. Otherwise either exactly one place
+// could know something newer: then it is right, and has to be settled first. Or nobody knows: then nothing is written, and it is read again later. No number of tries or restarts stands for a
+// proof.
 //
-// Why an older record can never pass for the newest one: something is said about a record only when two copies of it have been read back, and from then on they are only written over by
-// newer ones. So of any two good copies at least one is the newest that was ever told, or newer. The two things to keep to are in one function each: needed() says which sector may be
-// erased, so that a power cut at any moment leaves two good copies; and three_safe() says whether something may be said about the record. For a saving that was cut off leaves one copy
-// of the new record next to two of the old one: if that one were lost, the old one would be back.
+// Nothing is written over or erased except by a renewal, and that is announced in an entry before: which place, since when what it holds is given up, and how often in a row it has been tried.
+// The entry that takes the place in again closes it. A place that could only not be read is left alone, for it may have the best copy one moment later.
 //
-// The mark says where a record comes from, and every later one has it from the one before. It is a new one whenever the values do not come from the copies that are there: after an older
-// version, and when the owner starts over because nobody knows the record. So what was there before, and cannot be read just then or not be erased, never finds a second copy that agrees with
-// it, whenever it comes to light, and whatever its generation is.
-//
-// Before all this there may be the format of an older version. Its values come from the installer's note (note.h). As long as that is the note of the running program only copies with its
-// mark count. When there are two of them they do. Before that the values of the note are in force: if there is a first copy, which says the same, and the witness, a sector with that version's
-// own values, is still what the note says. For whoever saves something writes over one of the two.
+// The rules were tried out on a model before this was written, millions of lives long, with trouble at every access. Each of them is there because something went wrong without it. So none of
+// them is as odd as it looks: change nothing here without the lives of fw/test/test_lives.c.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
 
 #define THREE_SECTOR 4096
-#define THREE_NEVER  0
-#define THREE_MAYBE  UINT32_MAX
-#define THREE_LEN    144              // the content that this version knows. Later ones may append something: such copies are good, and the rest is ignored
-#define THREE_MARK   128              // the place of the mark in it, two numbers: the note that the record began with, 0 = it began with three copies from the installer. And which time the
-                                      // owner has started over, a number that is a new one each time, 0 = never
-#define THREE_ANY    UINT32_MAX       // instead of the first one: he has started over, and there was no note to be read. That counts with every note
+#define THREE_PAGE   256
+#ifndef THREE_PAGES
+#define THREE_PAGES  15               // so many pages of a place hold entries, the last one is for tests of the place. (The tests that go through every case take fewer)
+#endif
+#define THREE_TRIES  4                // so often in a row a renewal may fail, then the next try comes later and later
+#define THREE_LEN    144              // the content that this version knows. Later ones may append something: such entries are good, and the rest is ignored
+#define THREE_MARK   128              // the place of the mark in it, two numbers that say where the record comes from: the note that it began with, 0 = it began with three entries from the
+                                      // installer. And which time the owner has started over, a number that is a new one each time, 0 = never
+#define THREE_ANY    UINT32_MAX       // instead of the first one: the owner has started over, and there was no note to be read. That counts with every note
 
 typedef struct {                      // sector: 0 to 2. 0 = done
     int (*read)(int sector, uint32_t at, void *to, uint32_t n);
@@ -34,35 +32,57 @@ typedef struct {                      // sector: 0 to 2. 0 = done
     int (*erase)(int sector);
 } three_flash_t;
 
-typedef struct { uint32_t gen; uint8_t content[THREE_LEN]; } three_copy_t;       // gen 0 = no good copy
-typedef struct { uint8_t spare, witness; uint32_t crc; uint8_t content[THREE_LEN]; } three_old_t;             // crc: of all 4096 bytes of the witness. content: as in the first copies
+typedef struct {
+    uint32_t gen, given[3];           // the generation, from 1. And with which one the older content of each place was given up, 0 = never
+    uint8_t sole, tries[3];           // the word of this place alone is enough, counted from 1, 0 = none. And how often in a row the renewal of each place was begun and has not come to its end
+    uint8_t content[THREE_LEN];
+} three_entry_t;
+
+typedef struct {                      // what a place says, as far as two readings of different kind agree
+    bool silent;                      // the flash says that it cannot be read
+    bool word, clean;                 // there is a good sealed entry, w is the last one of them. clean: nothing is behind it or missing before it, and its seal is complete
+    bool good;                        // there is a good entry, sealed or not
+    bool lost, gap;                   // something sealed behind the word cannot be read, or a page is missing (gap): it may have known something newer
+    bool spoilt;                      // it was about to be erased: nothing in it counts
+    bool ends;                        // the very last thing in it is a good entry, `end`, in page `at`, sealed or not
+    bool old, alien;                  // it begins with a record of version 1.4. Its word has another mark than the one that counts
+    bool text;                        // the text in its last page is there, by which it shows that it can be read
+    uint8_t free, bad, at, laters;    // blank pages behind the last one that counts; damaged ones
+    uint16_t blank, faint;            // a bit for each of the blank ones behind it. And for each that is as good as blank, but has some zeros somewhere: nothing can be written there
+    uint32_t top, proof, first;       // the highest generation; the highest one that is sealed, also in a place that was about to be erased; and that of page 0: since when it has been begun anew
+    uint32_t given, since[3];         // the same, by its own words; and what its entries say of all three: given up since
+    uint32_t from, proven;            // stand for the mark, of the word and of `proof`
+    three_entry_t w, end;
+    struct { uint32_t gen, sum; uint8_t sole; } later[THREE_PAGES];       // the good entries behind the word, never sealed as far as can be seen. sum: stands for the content
+} three_view_t;
+
+typedef struct {                      // for the memory that outlives sleep and crashes, all zeros after power-on
+    uint32_t least;                   // the generation that was settled last
+    uint16_t rest[3], pause[3];       // a place that has had its tries gets another one after so many starts; and how long this pause is, each time twice as long as the one before
+    uint8_t seen_bad[3], tired[3], zero[2];        // for so many starts in a row a place has shown nothing good; and so many erases of it could not be written down anywhere
+} three_kept_t;
+
+typedef struct { uint8_t spare, witness; uint32_t crc; uint8_t content[THREE_LEN]; } three_old_t;             // crc: of all 4096 bytes of the witness. content: as in the first entry
 
 typedef struct {
     three_flash_t f;
-    const three_old_t *old;           // what the note says about an older format, NULL = there was none, or there is no note
-    bool trial;                       // the running version is on trial: it has not written the first copy yet, and has saved nothing for sure. So the witness alone is enough
-    three_copy_t copy[3];             // as they have been read last
-    uint32_t claims[3];               // the generation of what is there, or might come to light there one day. THREE_NEVER = nothing but erasing it could make a copy of it, THREE_MAYBE =
-                                      // who knows
-    bool witness;                     // the witness is what the note says
-    three_copy_t now;                 // the record in force, gen 0 = nobody knows it
-    bool lost_one;                    // see three_prove: a place that had a copy has not taken another one. Then it is not that one place, then the storage does not work
+    three_kept_t *kept;
+    const three_old_t *old;           // what the note says about the format of 1.2 and 1.3, NULL = there was none, or there is no note
+    bool trial;                       // the running version is on trial: then only the note has the settings of such a version, as long as the witness, a sector with its own values, is what it says
+    enum { THREE_NOBODY, THREE_OPEN, THREE_SETTLED } known;      // nobody knows it; it is right, but has to be settled before it may be told; it may be told
+    three_entry_t now;                // the entry in force, all zeros if nobody knows it
+    three_view_t v[3];
+    uint32_t tried;                   // the highest generation that was used since the start
+    bool dull[3], told[3];            // during one work: this place did not take an entry, or let itself be erased, and is not asked again. And this work has just announced that it is given up
+    uint8_t asked;                    // a bit for each place: since the start its text was missing, and has been written
 } three_t;
 
-bool three_read(three_t *t);          // reads everything anew and changes nothing. true: there is a record in force
-// May the record in force be told? Yes, if whatever is lost or comes to light later, it stays, or nobody knows it, and no other one takes its place. tried: it could not be put right.
-// Then one doubt no longer counts: that a sector might have a good copy although it looks like nothing. It is broken for good
-bool three_safe(const three_t *t, bool tried);
-bool three_right(const three_t *t);   // nothing has to be put right: all three hold the record in force
-int three_odd(const three_t *t);      // the one place, counted from 1, that has neither the record in force nor an older one of the same origin. 0 = there is none, or more than one
-
-// All of these read everything again at the end: whatever has happened, `now` is what a restart would find.
-// regardless: one place takes nothing any more, and only two are left. Then these are written over one after the other, although both are needed. If the power fails while one of them is
-// blank, nobody knows the record. That is for what the owner has asked for, for he can choose again; and to put right what would otherwise stay unknown for ever. And never before the trouble has
-// lasted for long: three_odd() says where it is
-bool three_put_right(three_t *t, bool regardless);     // writes the odd copies anew; after an older format also the first ones. true: now it is right
-bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool regardless);        // with the mark as it was. true: two copies have been read back. false: `now` may be the old record,
-                                                                                       // the new one, or none. regardless is for a place that was known to be bad before
-bool three_prove(three_t *t);         // the storage takes something and gives it back: twice, where nothing is needed; a good copy of the record in force stays there
-bool three_start_over(three_t *t, const uint8_t content[THREE_LEN]);     // the owner gives up what nobody knows. With a mark that no sector has, as far as they can be read: the second number
-                                                                         // is counted up until that is so
+// All of these read everything again at the end: whatever has happened, `now` and `known` are what a restart would find
+bool three_read(three_t *t);          // changes nothing. true: the record may be told
+bool three_put_right(three_t *t, bool start);                // settles what is in force, and renews what has to be renewed. start: the first time since the frame has started. true: it may be told
+bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool insist);   // true: it is settled. false: `now` may be the old record, the new one, or none. insist: the owner has asked for it, and
+                                                                              // it could not be done: places that rest get their next try at once
+bool three_prove(three_t *t);         // the storage takes something and gives it back: one place, twice. What stands there then is the entry in force, byte for byte
+bool three_start_over(three_t *t, const uint8_t content[THREE_LEN]);          // the owner gives up what nobody knows. With a mark that no place has, as far as they can be read: the second number
+                                                                              // is counted up until that is so
+int three_places(const three_t *t);   // so many places are in order
