@@ -1,0 +1,36 @@
+===== what is tested =====
+log: device-page.txt
+command: ~/.local/share/espenv/bin/python tests/device.py page
+frame: real
+commit: 1cc306b82df7
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 16:01:17 UTC
+==========================
+   0.0 commit 1cc306b, tests/device.py 21c58aef211f 2026-12-25 16:01 UTC
+   0.0 frame 90:64:9B:xx:xx:xx, firmware 1.5.0, build d7edcd813, runs from ota_0
+   0.0 that is fw/prebuilt/picpak_family.bin, SHA-256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+   0.0 == page
+   0.1 ok   MAC is the test unit
+   0.1 ok   photo memory and settings in order, version confirmed
+   0.0 page SHA-256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62 2026-12-25T16:01:18.675Z
+   1.0 status: (its name) · battery 93 % · 7 photos
+   7.4 ok   three photos sent: 3 photos sent and checked. The frame needs about 20 seconds to draw the new photo.
+   7.8 status: (its name) · battery 93 % · 10 photos
+   9.6 FAIL photo 1 read back from the frame is the preview, all 120000 pixels
+   9.6 notice: 
+  10.9 FAIL photos through the page
+  64.6 ok   left as found: 7 photos, their order and every byte, the settings and the time zone
+FAILED:
+  page: photos through the page
+===== how it ended =====
+ended: 2026-12-25 16:02:22 UTC
+seconds: 64
+exit code: 1
+result: FAILED
+sha256 of the lines above this block: 186fd2fa3d5e89da5febe7929a598aeb373c6754e28fa51f35ef11967d6d9593
+==========================
