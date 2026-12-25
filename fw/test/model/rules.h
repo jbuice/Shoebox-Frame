@@ -12,7 +12,7 @@ static bool shows(const judge_t *j, int p) { return j->v[p].word && same(&j->v[p
 #else
 #define LATER_COUNTS(l) ((l).c != w.c)
 #endif
-static uint32_t least;                                  // the generation that was settled last, in memory that outlives sleep and crashes. 0 = the frame has just got its power
+static uint32_t least, tried;                           // in memory that outlives sleep and crashes: the generation that was settled last, and the highest one that has been tried. 0 = the frame has just got its power
 static void weigh(judge_t *j)
 {
     j->known = 0;
@@ -26,16 +26,16 @@ static void weigh(judge_t *j)
     if (hi < 0) return;
     const ent_t w = j->v[hi].w;
     int clean = 0, newer = 0;
-    bool sole_clean = false, sole_shows = false, may[3], alone[3] = { false };
+    bool sole_clean = false, sole_shows = false, may[3], alone[3] = { false }, gone = false;          // gone: something newer than w was sealed, and it is not there any more
     for (int p = 0; p < 3; p++) {
         const view_t *v = &j->v[p];
         const bool it = live[p] && same(&v->w, &w);
         if (live[p] && v->w.gen == w.gen && !it) return;                          // two different ones of the same generation
 #ifndef WITHOUT_PROOF
-        if (v->proof > w.gen) return;                                             // something newer was sealed here, though the place does not count any more
+        gone |= v->proof > w.gen;                                                 // something newer was sealed here, though the place does not count any more
 #endif
 #ifndef WITHOUT_BEGUN
-        if (v->first && v->given > w.gen && v->given != v->first) return;         // given up by an entry later than w, and begun anew since: nobody does that before such an entry is settled
+        gone |= v->first && v->given > w.gen && v->given != v->first;             // given up by an entry later than w, and begun anew since: nobody does that before such an entry is settled
 #endif
         clean += it && v->clean;
         if (w.sole == p + 1) { sole_shows = it; sole_clean = it && v->clean; }
@@ -46,9 +46,14 @@ static void weigh(judge_t *j)
     }
     j->w = w;
     const int O = w.sole - 1;
-    if (clean >= 2 || sole_clean) j->known = 2;
+    if (gone) ;
+    else if (clean >= 2 || sole_clean) j->known = 2;
     else if (O >= 0 && sole_shows && !j->v[O].lost && j->v[O].free) j->known = 1;            // nothing can have been settled since without this place
     else if ((O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2])) j->known = 1;
+#ifndef WITHOUT_LAST
+    // The pages alone do not say whether something newer has been told. But the frame remembers what it has told last, and w is not older than that. So nothing newer has ever been told, and w may go on
+    if (!j->known && least && w.gen >= least) j->known = 1;
+#endif
 #ifdef WITHOUT_ALL_THREE
     clean += clean == 2;
 #endif
@@ -73,7 +78,6 @@ static bool needed(const judge_t *j, int V)             // would the answer be a
 }
 
 // ---- what a place may be used for ----
-static uint32_t tried;                                  // the highest generation that this start has tried to write
 static bool dull[3];                                    // it did not take an entry, or let itself be erased, since this work began: it is not asked again
 static bool told[3];                                    // this work has just announced that the place is given up
 static bool no_other_way;                               // see `save`
@@ -106,9 +110,10 @@ static bool can_go(const judge_t *j, int p, bool count) { return !j->v[p].silent
 // ---- the only way to change anything ----
 static uint32_t next_gen(const judge_t *j)
 {
-    uint32_t top = tried, more = 0;
+    uint32_t top = 0, more = 0;
     for (int p = 0; p < 3; p++) { if (j->v[p].top > top) top = j->v[p].top; more += j->v[p].silent || !j->v[p].good ? PG + 1 : (uint32_t)j->v[p].bad; }
-    return top + 1 + 16 * more;
+    top += 16 * more;                                    // what may be hidden there, from before the frame had its power
+    return 1 + (top > tried ? top : tried);              // ... and since then
 }
 static ent_t next_of(const judge_t *j)                  // the content in force once more
 {
@@ -448,6 +453,9 @@ static judge_t put_once(bool start, judge_t j)
 static judge_t put_right(bool start)                     // at the start, and before and after every saving
 {
     memset(dull, 0, sizeof dull); memset(told, 0, sizeof told);
+#ifdef WITHOUT_TRIED
+    if (start) tried = 0;
+#endif
 #ifndef WITHOUT_LATER
     for (int p = 0; start && p < 3; p++) if (rest[p]) rest[p]--;
 #endif
