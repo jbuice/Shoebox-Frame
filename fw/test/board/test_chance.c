@@ -243,7 +243,8 @@ static void act(void)
             RULE(s >= 7 || s < 0 || was_dark(t, W->now, STUCK), "the frame is held for the loader, and it answers a change with %d", s);       // 8: safe mode. STUCK: its clock may jump
              pause_us(span(100000, 2 * SEC));
         }
-        if (O->helds < 40 && !was_dark(t, W->now, STUCK)) { O->held[O->helds].from = t; O->held[O->helds++].to = W->now < to ? W->now : to; }
+        uint64_t until = W->now < to ? W->now : to; for (int i = 0; i < W->cables; i++) if (W->cable[i].from <= t && W->cable[i].to > t && W->cable[i].to < until) until = W->cable[i].to;       // whoever leaves ends it, also in the pause just now
+        if (O->helds < 40 && !was_dark(t, W->now, STUCK)) { O->held[O->helds].from = t; O->held[O->helds++].to = until; }
         b[0] = 0; if (lets_go) ask(0x61, b, 1);
     } else if (pick(2)) { b[0] = 0; mark(t, "restart"); ask(0x60, b, 1); }
 }
@@ -393,7 +394,7 @@ static void an_order(int o)
 //   What -early has ended is not in these sums: a loader that hangs takes 9 s each time, however good the program is. The starts that follow from it are.
 static void a_day(const start_t *s, uint64_t e)
 {
-    double all = 0, light = 0, calm = 0, flash = 0; int draws = 0, no_way = 0, anew = 0; const uint64_t from = before_(e, DAY); bool anybody = was_dark(from, e, STUCK);
+    double all = 0, light = 0, calm = 1, flash = 0; int draws = 0, no_way = 0, anew = 0; const uint64_t from = before_(e, DAY); bool anybody = was_dark(from, e, STUCK);
     for (int i = 0; i < O->darks; i++) no_way += O->dark[i].what & NO_WAY && O->dark[i].from < e && O->dark[i].to > from;
     for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) if (!q->early) {
         all += q->alone / 1e6; light += (double)(q->light < q->alone ? q->light : q->alone) / 1e6; draws += q->draws; anew += q->reason == ESP_RST_POWERON; calm += q->lines ? 6 : 2; flash += (double)q->flash / 1e6;
