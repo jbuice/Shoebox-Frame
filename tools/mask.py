@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ttycheck
 
 ADDRESS = re.compile(r"(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}(?:([:-])[0-9A-Fa-f]{2})(?:\1[0-9A-Fa-f]{2}){4}(?![0-9A-Fa-f]|[:-][0-9A-Fa-f])")
-FOLDER = re.compile(r"((?:picpak-original-|backups/))([0-9A-Fa-f]{12})(?![0-9A-Fa-f])")
+FOLDER = re.compile(r"((?:picpak-(?:original|before-repair)-|backups/))([0-9A-Fa-f]{12})(?![0-9A-Fa-f])")
 COPY = re.compile(r"(?:\"sha256\": \"|\bbackup )([0-9a-f]{64})\b|\b([0-9a-f]{64})(?=  \S*stock_backup)")
 NAME = re.compile(r"(status: (?:TEST SOFTWARE · )?)(?!Frame ·|Keep me ·|Test |TEST )[^·]+(?= · battery)")
 ANSWER = re.compile(r"""((?<![\w.$-])["']?(name|title)["']?\s*:\s*)(?!["']\w*Error\b)(?:"(?:[^"\\\n]|\\.)+(?:"|$)|'(?:[^'\\\n]|\\.)+(?:'|$))""", re.M)          # also one that is cut off at the end of the line

@@ -47,10 +47,11 @@ job needs SPECKS    full  specks 1 2001
 job needs CLOSING   full  blind 12
 job needs COUNT     short lives 133702 133703
 job needs GOING_ON  short soft lives 9002123 9002124
-job needs LATER     short soft lives 9004223 9004224
+job needs LATER     short soft lives 9032971 9032972
 job needs AS_IT_IS  full  soft dead 8 0 2 3
 job needs A_NEW_ONE short lives 137186 137187
 job needs LONE      short lives 2400003291 2400003292
-job needs SOONER    short lives 2400521891 2400521892
+job needs SOONER    short soft lives 2500002755 2500002756
+job needs ROOM      short soft older 3300117574 3300117575
 jobs_done || bad=1
 [ $bad = 0 ] && echo "PASS model of the settings log" || { echo "FAILED: model of the settings log"; exit 1; }

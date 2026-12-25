@@ -45,7 +45,7 @@ tests/all.sh [FOLDER [PATTERN]]           everything, or the parts whose name fi
 
 fw/test/run.sh                            the parts of the firmware that need no hardware, with address and undefined-behaviour checks; then the whole firmware on the simulated board
 fw/test/run_store.sh                      a part of it: the photo list, places, rounds. run_store.sh lives FROM TO: more random lives of these alone (test_invariants.c)
-fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 38 ways, and a test has to fail for each of them
+fw/test/mutants.sh [WORD]                 do these tests notice mistakes? The program with one mistake in it, in 42 ways, and a test has to fail for each of them
 fw/test/settings.sh                       the last part of it: settings, trial and confirmation
 fw/test/board/build.sh PROGRAM            the simulated board as a program: PROGRAM tells all stories, PROGRAM NAME one of them. STORY=test_promises.c: another file with stories
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0 or 1.3.0, and lives of 1.3.0, in which it has to find something
@@ -64,7 +64,7 @@ tests/test_owner.py [COMMIT]              tests/owner.py on the simulated board:
 tests/test_interrupted.py [PART]          tests/interrupted.py and tests/left_alone.py on the simulated chip; broken_updates_N and broken_original_N let the N-th command to the frame fail
 tests/erases.py [PART ...]                how many sectors of the flash each part of tests/device.py erases, counted by the simulated board
 PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the photo page in Chromium with the whole firmware
-node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, settings, picture, cable, erase
+node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, settings, picture, cable, erase, row
 
 tests/on_old_code.sh [PART ...]           the tests for the findings of four reviews: each has to fail on the version that was reviewed, for the reason of the finding. Those of the fourth review have to pass on today's code, those of the first three on 1.3.0, which answered them. --list
 tests/reviewer_probes4.sh [NAME ...]      the reviewer's own programs, on 1.3.0 and today, both results side by side. They are not in the project: PROBES and PROBES3 name the folders. --list
@@ -231,7 +231,7 @@ One file each, no requests: the Content-Security-Policy allows only the page's o
 | `ui.js`, `index.html`, `style.css` | the photo page. `tickets.js`: uploads whose end nobody knows |
 | `photo.js`, `crop.js`, `pixels.js`, `faces.js` | one photo from the file to the 30,000 bytes: crop, faces, four colours. The preview is drawn from the packed bytes that are sent |
 | `sniff.js`, `exif.js`, `heic.js`, `jobs.js`, `worker.js` | which picture is it, and how big, before anything is decoded; HEIC in a worker |
-| `install.js`, `install.html` | the installer page: one screen, one thing to do. It decides nothing about safety, and remembers nothing about a frame: with every visit, and after every failure, the frame is asked again |
+| `install.js`, `install.html` | the installer page: one screen, one thing to do. It decides nothing about safety, and remembers nothing about how a frame is: with every visit, and after every failure, the frame is asked again. (The browser only keeps how many files it has named for which copy) |
 
 Limits before decoding (`sniff.js`): 64 megapixels, HEIC 50, no side above 20,000, files up to 150 MB; type and size are read from the first bytes, and for WebP both places that give a size must agree. All photos of a page go through one line: no file is
 read before the one before it is done. HEIC is decoded by a WebAssembly module without imports, a fresh instance per photo, in a worker that is stopped when it takes too long. The browser's own decoder cannot be stopped, so an abandoned one still

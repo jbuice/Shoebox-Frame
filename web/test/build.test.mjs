@@ -84,6 +84,10 @@ test('every title, button and message that INSTALL.md names is in the page, word
   for (const part of guide.split(/\n(?=\s*(?:- |\d+\. |\||\*\*\d)|\n)/)) for (const q of quoted(part)) { n++; assert.ok(is(ours, q) || (/photo page/i.test(part) && is(photos, q)), `"${q}" is not on the page`); }
   assert.ok(n > 80, `only ${n} names found`); assert.ok(!is(ours, 'Find my') && !is(ours, 'Find the frame') && !is(ours, 'This page cannot find …'), 'a wrong name is noticed');
 });
+test('neither page promises more than anybody knows: that nothing is lost (photos may be), how often something is the reason, that something cannot fail, or that waiting helps', () => {
+  const all = [...pieces('install.html', 'install.js', 'installer.js', 'approach.js', 'flasher.js'), ...pieces('index.html', 'ui.js', 'health.js', 'jobs.js')]; assert.ok(all.length > 1000, `only ${all.length} pieces found`);
+  assert.deepEqual(all.filter(t => /nothing is lost|\bmostly\b|\bmost often\b|\bnearly (always|everything)\b|cannot break|always go back|quarter of an hour/i.test(t)), []);
+});
 test('the installer page has a screen for every state, a button for every action and a text for every code of the library', () => {
   const lib = ['flasher.js', 'installer.js', 'approach.js'].map(src).join('\n'), html = src('install.html'), js = src('install.js'), all = (re, t = lib) => new Set([...t.matchAll(re)].map(m => m[1])), lacks = (names, has) => [...names].filter(n => !has(n));
   const states = new Set([...all(/\b(?:is|rest)\('([\w-]+)'/g), ...all(/\brest\('[\w-]+'[^:]*\) : rest\('([\w-]+)'/g), ...all(/\bstate: '([\w-]+)'/g)]), actions = all(/'(\w+)'/g, [...lib.matchAll(/(?:\b(?:is|rest)\('[\w-]+', |actions: )([^;]*?\])/g)].map(m => m[1]).join(' ')), codes = all(/new Stop\('([\w-]+)'/g);

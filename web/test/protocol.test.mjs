@@ -74,6 +74,14 @@ test('upload, read back, refusal, lost connection', async () => {
   await assert.rejects(mute(1).request(0x40, Uint8Array.of(1, 0, 0, 0, 0)), NoAnswer);                                                                       // but not one that would act twice
   const g = mute(9), s = g.request(1); setTimeout(() => g.close()); await assert.rejects(s, /disconnected/); await assert.rejects(g.request(1), /disconnected/);
 });
+test('a page that was closed in the middle of a block and is there again at once is heard', async () => {
+  // As the frame does it (fw/main/transport.c, proto_core.c): what has come of a request is only dropped when nothing at all has come for one second. Until then a question counts as the rest of it
+  for (const half of [3000, 9]) {
+    let asked = 0, last = Date.now(), parser = new FrameParser(); parser.feed(buildFrame(0x11, 7, new Uint8Array(4100)).subarray(0, half));
+    const c = new FrameClient(async f => { const now = Date.now(); if (now - last > 1000) parser = new FrameParser(); last = now; asked++; for (const q of parser.feed(f)) c.receive(buildFrame(q.type | 0x80, q.seq, Uint8Array.from([0, ...new TextEncoder().encode(JSON.stringify(infoOf('1.4.0', MAC)))]))); });
+    assert.equal((await c.hello(6000)).mac, MAC); assert.equal(asked, 2);
+  }
+});
 test('M2 every photo arrives exactly once, whatever gets lost', async () => {
   for (const lost of ['in', 'out']) for (const type of [0x10, 0x11, 0x12]) for (const times of [1, 2]) {      // up to two in a row
     let n = 0; const { c, store } = fake({ lose: (q, w) => w === lost && q.type === type && ++n <= times }); await c.info();
@@ -107,10 +115,10 @@ test('R6 information with a senseless field is refused, a list that never settle
 });
 test('S9 what a frame has to say follows from the version it reports, never from what it leaves out', async () => {
   const settings = ['name', 'interval', 'daily_at', 'shuffle', 'battery_mark', 'zone'], v12 = ['mac', 'fw', 'build', 'partition', 'width', 'height', 'frame_bytes', 'battery_mv', 'battery_pct', 'battery_low', 'battery_locked', 'slots', 'photos', 'free', 'shown', 'pending', 'busy', 'next_change_s', 'safe_mode', 'store', 'erasing',
-    'settings_ok', 'update', 'replacing', 'damaged', 'records', ...settings], v13 = [...v12, 'lost', 'foreign', 'unreadable', 'stuck', 'sleep'], v14 = [...v13, 'held', 'other', 'blocked', 'settings_gen'];
+    'settings_ok', 'update', 'replacing', 'damaged', 'records', ...settings], v13 = [...v12, 'lost', 'foreign', 'unreadable', 'stuck', 'sleep'], v14 = [...v13, 'held', 'other', 'blocked', 'settings_gen'], v15 = [...v14, 'settings_places', 'again_s'];
   // the third review's case
   await assert.rejects(fake({ fw: '1.2.0', say: { store: undefined, update: undefined } }).c.info(), BadAnswer, 'version 1.2.0 without its fields "store" and "update" was taken for an old one, without protection against double storing');
-  for (const [fw, fields, version] of [['1.2.0', v12, 1002], ['1.2.0-bench2', v12, 1002], ['1.3.0', v13, 1003], ['1.3.0-bench1', v13, 1003], ['1.4.0', v14, 1004], ['1.4.2', v14, 1004], ['2.0.0', v14, 2000], ['1.10.0', v14, 1010]]) {
+  for (const [fw, fields, version] of [['1.2.0', v12, 1002], ['1.2.0-bench2', v12, 1002], ['1.3.0', v13, 1003], ['1.3.0-bench1', v13, 1003], ['1.4.0', v14, 1004], ['1.4.2', v14, 1004], ['1.5.0', v15, 1005], ['2.0.0', v15, 2000], ['1.10.0', v15, 1010]]) {
     const { c } = fake({ fw }); await c.info(); assert.equal(c.version, version, fw);
     for (const k of fields) { const g = fake({ fw, say: { [k]: undefined } }).c; await assert.rejects(g.info(), BadAnswer, `${fw} without ${k} was believed`); }
     // the frame does not know its settings: from 1.4 on it leaves them out, and one that says something about them all the same contradicts itself. Before that it always has the usual ones to say
@@ -122,11 +130,11 @@ test('S9 what a frame has to say follows from the version it reports, never from
   for (const fw of ['0.9.0', '1.2', '1.2.0 ', 'v1.2.0', '1.2.x', '', '1.2.0-<b>', 12, null]) await assert.rejects(fake({ say: { fw } }).c.info(), BadAnswer, `version ${fw}`);
 });
 test('S9 numbers that cannot be true, or not together, are refused', async () => {
-  const good = [{}, { interval: 0, next_change_s: -1 }, { photos: 404, free: 0 }, { photos: 3, free: 390, damaged: 11 }, { battery_mv: -1, battery_pct: -1 }, { battery_mv: 3300, battery_pct: 2, battery_low: true }, { store: 'error', lost: true, photos: 0, slots: 0, free: 0 }, { foreign: 404 }, { photos: 9, free: 395, unreadable: 2, stuck: 7, erasing: 404 }, { shown: 0xFFFFFFFE, pending: 0xFFFFFFFB }, { held: 60, other: 'original', blocked: 9 }, { store: 'new' }, { zone: [330] }, { zone: [60, 1774746000, 120, 1792890000, 60] }, { crashes: 3 }, { panel: { ever: false, ok: false, count: 0 } }];
+  const good = [{}, { interval: 0, next_change_s: -1 }, { photos: 404, free: 0 }, { photos: 3, free: 390, damaged: 11 }, { battery_mv: -1, battery_pct: -1 }, { battery_mv: 3300, battery_pct: 2, battery_low: true }, { store: 'error', lost: true, photos: 0, slots: 0, free: 0 }, { foreign: 404 }, { photos: 9, free: 395, unreadable: 2, stuck: 7, erasing: 404 }, { shown: 0xFFFFFFFE, pending: 0xFFFFFFFB }, { held: 60, other: 'original', blocked: 9 }, { store: 'new' }, { zone: [330] }, { zone: [60, 1774746000, 120, 1792890000, 60] }, { crashes: 3 }, { panel: { ever: false, ok: false, count: 0 } }, { fw: '1.5.0', settings_places: 0, again_s: 0 }, { fw: '1.5.0', settings_places: 3, again_s: 86400 }];
   for (const say of good) await fake({ say }).c.info();
   const bad = [{ interval: 17 }, { interval: 3601 }, { interval: '3600' }, { photos: 404, free: 404 }, { photos: 1, free: 404 }, { slots: 0 }, { erasing: 405 }, { foreign: 405 }, { unreadable: 405 }, { damaged: 405 }, { foreign: -1 }, { stuck: -1 }, { stuck: 1.5 }, { lost: true }, { lost: 1 }, { battery_mv: -1 }, { battery_pct: -1 },
     { battery_mv: -1, battery_pct: -1, battery_low: true }, { battery_pct: 101 }, { crashes: -1 }, { crashes: 'no' }, { panel: 'ok' }, { panel: { ever: true } }, { panel: { ever: 1, ok: 1 } }, { shown: 0xFFFFFFFF }, { pending: 0xFFFFFFFF }, { shown: -1 }, { width: 800 }, { frame_bytes: 60000 }, { sleep: { arm_fails: -1 } }, { sleep: null }, { update: 'maybe' }, { held: 61 }, { held: -1 }, { other: 'something' }, { blocked: -1 }, { settings_gen: -1 }, { store: 'new', photos: 1, free: 390 }, { fw: '1.3.0', store: 'new' }, { records: -1 },
-    { zone: [] }, { zone: [60, 1774746000] }, { zone: [901] }, { zone: [60, 0, 120] }, { zone: [60, 1792890000, 120, 1774746000, 60] }, { zone: '60' }];
+    { zone: [] }, { zone: [60, 1774746000] }, { zone: [901] }, { zone: [60, 0, 120] }, { zone: [60, 1792890000, 120, 1774746000, 60] }, { zone: '60' }, { fw: '1.5.0', settings_places: 4 }, { fw: '1.5.0', settings_places: -1 }, { fw: '1.5.0', again_s: -2 }, { fw: '1.5.0', again_s: '900' }];
   for (const say of bad) await assert.rejects(fake({ say }).c.info(), BadAnswer, `${JSON.stringify(say)} was believed`);
   await assert.rejects(fake({ say: { product: 'something' } }).c.info(), /not one of our frames/); await assert.rejects(fake({ say: { proto: 2, store: undefined } }).c.info(), /does not match this page/);
 });

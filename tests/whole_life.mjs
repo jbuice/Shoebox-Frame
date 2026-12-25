@@ -37,7 +37,7 @@ let dice = 1; Math.random = () => { dice = dice + 0x6D2B79F5 | 0; let x = Math.i
 const chance = p => Math.random() < p, soon = () => (chance(0.6) ? below(1500) : below(12000)),      // a new version decides within the first second
   below = n => Math.floor(Math.random() * n), one = list => list[below(list.length)];
 
-const { SerialLink } = await import('../web/src/link.js'), { crc32 } = await import('../web/src/protocol.js'), { hold, comesBack } = await import('../web/src/approach.js');
+const { SerialLink } = await import('../web/src/link.js'), { crc32 } = await import('../web/src/protocol.js'), { comesBack, enter: intoLoader } = await import('../web/src/approach.js');
 const { Flasher } = await import('../web/src/flasher.js'), { Installer } = await import('../web/src/installer.js');
 
 // ---- the programs ----
@@ -150,11 +150,9 @@ const DO = {
 
 // ---- the installer page, and a person in front of it who does what it says ----
 const pkg = v => pack(PROGRAM[v]);
-/** Takes the frame into its loader, as both pages do. */
+/** Takes the frame into its loader, the way of both pages. It may be asleep for a moment. If it says nothing somebody has just looked at it, and its picture stands still. */
 async function enter(Class, version) {
-  const link = new SerialLink(frame); let running = null, c; for (let i = 0; ; i++) try { c = await link.open(); break; } catch (e) { if (i > 40) throw e; await sleep(500); }
-  try { await c.hello(6000); running = await hold(c); } catch (e) { if (e.code !== 'silent') throw e; } finally { await link.close(); }
-  const f = new Class(frame, pkg(version)); await f.open(running ? { expect: MAC, running } : { expect: MAC, still: true }); return f;
+  const how = { expect: MAC, hello: 6000 }; for (let i = 0; ; i++) try { return await intoLoader(frame, () => new Class(frame, pkg(version)), how); } catch (e) { if (e.code === 'silent' && !how.still) how.still = true; else if (!['gone', 'in-use'].includes(e.code) || i > 40) throw e; else await sleep(500); }
 }
 /** Something goes wrong while the memory is being written: after so many steps, or at a certain place. Any of the remains is possible. */
 function trouble() {

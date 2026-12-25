@@ -74,7 +74,8 @@ const FIELDS = [
     battery_locked: flag, slots: places, photos: places, free: places, shown: screen, pending: screen, busy: flag, next_change_s: whole(0x7FFFFFFF, -1), safe_mode: flag, store: one('ok', 'error', 'new'), erasing: places, settings_ok: flag, update: one('confirmed', 'trial', 'unknown'),
     replacing: flag, damaged: places, records: u32 }],
   [1003, { lost: flag, foreign: places, unreadable: places, stuck: u32, sleep: v => u32(v?.arm_fails) }],
-  [1004, { held: whole(60), other: one('shoebox', 'original', 'none', 'unknown'), blocked: screen, settings_gen: u32 }]];
+  [1004, { held: whole(60), other: one('shoebox', 'original', 'none', 'unknown'), blocked: screen, settings_gen: u32 }],
+  [1005, { settings_places: whole(3), again_s: whole(0x7FFFFFFF, -1) }]];      // how many of the three places of the settings are in order; after a row of crashes: seconds until it tries a normal start by itself, -1 = there is none
 /** The owner's settings. From 1.4 on a frame that does not know them (settings_ok: false) leaves them out: then nobody knows them, and nobody may fill in the usual ones. */
 const SETTINGS = { name: v => typeof v === 'string' && v.length <= 64, interval: one(0, 3600, 7200, 14400, 21600, 86400), daily_at: whole(1439), shuffle: whole(1), battery_mark: whole(1),
   zone: v => Array.isArray(v) && v.length % 2 === 1 && v.length <= 17 && v.every((x, k) => (k % 2 ? u32(x) && x > (v[k - 2] && k > 1 ? v[k - 2] : 0) : whole(900, -900)(x))) };      // minutes east of UTC, then up to eight times: a clock change, minutes after it
@@ -137,8 +138,9 @@ export class FrameClient {
     this.version = checkInfo(i); this.first ??= i; return i;
   }
   async info(timeout) { return this._json(await this.request(C.INFO, undefined, timeout)); }
-  /** Try for `ms` milliseconds: the frame may just be starting. */
-  async hello(ms = 5000) { const end = Date.now() + ms; for (;;) try { return await this.info(700); } catch (e) { if (!(e instanceof NoAnswer) || Date.now() > end) throw e; } }
+  /** Try for `ms` milliseconds: the frame may just be starting. Less often than once a second: a page that was closed while it sent something may have left half a request behind, and the frame
+   *  drops that only when nothing has come for one second. Until then it takes every question for the rest of it. */
+  async hello(ms = 5000) { const end = Date.now() + ms; for (;;) try { return await this.info(1100); } catch (e) { if (!(e instanceof NoAnswer) || Date.now() > end) throw e; } }
   /** A request whose answer has nothing in it but "done". */
   async _do(type, payload, timeout) { need(await this.request(type, payload, timeout), 0, 'answer'); }
   /** The number of one upload. It belongs to one picture, one frame and one attempt of the user's, and has to be kept until it is known what

@@ -112,6 +112,7 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
         W->now = stop; W->start[W->starts].early = end && stop == W->early_at;
         if (end == END_HANGS) { if (!loading) continue; W->now = W->boot + 9 * SEC; end = END_LIMIT; }      // CONFIG_BOOTLOADER_WDT_TIME_MS
         if (cable_now() == COMPUTER && W->now - W->boot > there_after()) { W->host = true; W->alone = W->now; W->flash_us = 0; }
+        if (cable_now() == COMPUTER || cable_now() == HUB) W->start[W->starts].lines = true;
         if (V14 && W->now - W->alone > 725 * SEC) wrong("awake on battery for more than twelve minutes");       // whatever the story is. (Older versions: the stories say what they expect)
         if (W->verbose && end) printf("%12.3f  -- %s\n", W->now / 1e6, (const char *[])END_NAMES[end]);
         if (end) end_of_start(end);

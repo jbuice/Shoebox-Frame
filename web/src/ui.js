@@ -2,13 +2,13 @@
 import { METHODS, render, uprightSize } from './pixels.js';
 import { cropRect, settle, EDGE } from './crop.js';
 import { crc32, clipText, nameless, NoAnswer, FrameRefused, BadAnswer, Gone, Stop, S } from './protocol.js';
-import { plural, troubles, leftover, ghost, low, works, settled, knows, takes, clean, everything, LOST, SAFE, UNREADABLE, INSTALLER } from './health.js';
+import { plural, troubles, leftover, ghost, low, places, works, settled, knows, takes, clean, everything, safeMode, LOST, UNREADABLE, INSTALLER } from './health.js';
 import { Tickets } from './tickets.js';
 import { Jobs, Line } from './jobs.js';
 import { loadPhoto, NoRoom, ROOM, thaw, freeze, compose, turnOver, recrop, rotate, photoSize, frameSize, BORDERS, LOOK } from './photo.js';
 import { SerialLink, USB_FILTER } from './link.js';
 import { Flasher, mayUpdate } from './flasher.js';
-import { hold, release, became } from './approach.js';
+import { enter, release, became } from './approach.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -20,7 +20,7 @@ const byFrame = key => {
   let mem = {}; const all = () => { try { mem = { ...mem, ...JSON.parse(store.get(key, '{}')) }; } catch { /* nothing that can be read */ } return mem; };
   return { get: m => all()[m], set(m, v) { if (all()[m] === v) return; mem[m] = v; store.set(key, JSON.stringify(Object.fromEntries(Object.entries(mem).slice(-50)))); } };
 };
-/** The frames that an update from here has left in their loader, as far as anybody knows. They start by themselves after 12 minutes (flasher.js). Until then only those that are noted here may be told to start at once: any other one waits for the installer page. */
+/** The frames that an update from here has left in their loader, as far as anybody knows. Their watchdog should start them after 12 minutes without a word from here, if it runs already (flasher.js, leash), but nobody is told to wait for that: with the next connection they are told to start. Only those that are noted here: any other one waits for the installer page. */
 const waiting = { all: () => store.get('loader', '').split(' ').filter(Boolean), set(mac, on) { store.set('loader', [...waiting.all().filter(m => m !== mac), ...(on ? [mac] : [])].join(' ')); } };
 const data = id => Uint8Array.from(atob($('#' + id).textContent.trim()), c => c.charCodeAt(0));
 
@@ -41,7 +41,7 @@ function notice(text, bad = false, { link = '', of = null, then = '', what = '',
 /** The frame has answered, on a new connection or again on the same one: nobody has to unplug it any more. But what it did not answer to may not have happened. */
 function answers(c) {
   if (!said?.link || (said.of && said.of !== frame.mac)) return; const { text, bad, then, what, page, self, client } = said;
-  if (then) notice(then, bad, { what }); else if (client === c && !self) { notice([text, 'The frame did not answer for a moment. Please try again.'].filter(Boolean).join(' '), true); said.again = true; } else if (text) notice(text, bad, { what, page }); else { said = null; showNotice(); }
+  if (then) notice(typeof then === 'function' ? then() : then, bad, { what }); else if (client === c && !self) { notice([text, 'The frame did not answer for a moment. Please try again.'].filter(Boolean).join(' '), true); said.again = true; } else if (text) notice(text, bad, { what, page }); else { said = null; showNotice(); }
 }
 /** Another frame is connected now. Whatever "the frame" was in the message, it is not this one; only what names its own frame can stay. */
 function forget() { if (said && !said.page && !(said.of && said.text.includes(said.of))) said = null; }
@@ -57,7 +57,8 @@ function showNotice() {
 }
 $('#notice button').onclick = hush;
 const UNSURE = 'The frame cannot read one of its photos, so it cannot say whether the photos marked here are on it already. They were not sent. Wait a minute, then click "Send" again. If this message comes back, open "On the frame", delete the photo that is marked as damaged there, and click "Send" again.';
-const WAITING = 'The frame may still be waiting for the computer. It should go on by itself within a quarter of an hour, and it does so at once if you plug it in again and click "Connect frame".';
+/** What helps a frame that perhaps waits in its loader. It is the same whether its watchdog runs already or not (flasher.js, leash). */
+const WAITING = 'The frame may still be waiting for the computer, and then its button does nothing. Plug it in again, and click "Connect frame": this page looks for it, and lets it start again.';
 /** Why there is no update, in the words of this page, by `code` or `half` (flasher.js, approach.js). For all others their own words will do. */
 const STOPS = {
   busy: 'The frame is still drawing, or it cannot finish its picture. Please try again in a few minutes.',
@@ -71,7 +72,7 @@ const plain = e => {
   if (e instanceof FrameRefused) return { [S.FULL]: 'The frame is full. Delete some photos first.', [S.STORE]: frame.info?.lost ? LOST : UNREADABLE, [S.STATE]: 'The frame is busy just now. Please try again in a few seconds.',
     [S.CRC]: 'What was sent did not get into the memory of the frame undamaged. Look at the photos there, then try again.',
     [S.FLASH]: 'The frame had a problem with its memory. Unplug it, plug it in again, press its button once and look at the photos before trying again.',
-    [S.SAFE_MODE]: SAFE }[e.status] || e.message;
+    [S.SAFE_MODE]: safeMode(frame.info) }[e.status] || e.message;
   if (e instanceof Stop) return STOPS[e.half || e.code] || e.message;
   return e?.message || String(e);
 };
@@ -384,7 +385,7 @@ async function look(c, mine) { await sure(c); await read(mine); if (frame.client
 /** Something on the frame is to be changed. Whatever comes of it, the frame is asked afterwards, and what it says then is shown: the settings, the photos, their order. If it has not confirmed the change, for whatever reason, nobody
  *  knows whether it has happened, also when it says that it has failed. So nothing is concluded. The message says that it was not confirmed, and the page shows how it is; if the frame cannot be asked now, as soon as it answers again.
  *  If it has confirmed the change, and only cannot be asked afterwards, that is said, so that nobody does it a second time.
- *  what: of which it has not confirmed anything; now: where to look; self: nobody has clicked anything. -> has the frame confirmed it, and is it known how it is now? If not, a message says so already */
+ *  what: of which it has not confirmed anything; now: where to look, or a function (what helps if it happens again) that says what is so now, and what to do; self: nobody has clicked anything. -> has the frame confirmed it, and is it known how it is now? If not, a message says so already */
 const change = (...a) => { const run = changed(...a); changing = run.catch(() => {}); return run; }; let changing = Promise.resolve();
 async function changed(c, what, act, { now = 'The page shows how it is now.', self = false } = {}) {
   const mac = frame.mac, not = `The frame has not confirmed ${what}.`; let error = null, asked = null;
@@ -396,9 +397,11 @@ async function changed(c, what, act, { now = 'The page shows how it is now.', se
     notice(done, false, offline(asked) ? { link: plain(asked), of: mac, then: `${done} The page shows how it is now.`, what } : { what }); return false;
   }
   const why = error.why ?? (error instanceof NoAnswer ? 'It did not answer for a moment.' : !(error instanceof FrameRefused) ? '' : { [S.FLASH]: 'It had a problem with its memory.', [S.STATE]: 'It was busy: please try again in a few seconds.', [S.STORE]: '', [S.SAFE_MODE]: '' }[error.status] ?? `It says: ${error.message}.`);
-  // Where its settings lie one place may have stopped working. Then the frame keeps the ones it has, and takes no others until it has slept and woken up four times, which is about three hours
-  const again = error.status === S.FLASH && 'If this happens again, unplug the frame, leave it alone until tomorrow, and try once more.', then = [not, why, now, again].filter(Boolean).join(' ');
-  if (asked) notice(not, true, { link: plain(asked), of: mac, then, what }); else notice(then, true, { what }); return false;
+  // What helps when its memory takes nothing: a new start, for then the frame looks at every place again. Before version 1.5 it took no settings after that until it had slept and woken up four times, which is about three hours
+  const again = () => (error.status !== S.FLASH ? '' : frame.info?.settings_places === undefined ? 'If this happens again, unplug the frame, leave it alone until tomorrow, and try once more.' : 'If this happens again, unplug the frame, wait a minute, plug it in again, press its button once, and try once more.');
+  // Only the answer that comes after it says what is in force. That may be the first one of the next connection
+  const then = () => [not, why, typeof now === 'function' ? now(again()) : [now, again()]].flat().filter(Boolean).join(' ');
+  if (asked) notice(not, true, { link: plain(asked), of: mac, then, what }); else notice(then(), true, { what }); return false;
 }
 /** Another frame than last time: nothing remembered about the old one may be shown for the new one. The same one: whether what was sent is still there, only it can say. */
 function meet(mac) {
@@ -440,7 +443,7 @@ const SILENT = `The frame does not answer. Unplug it, plug it in again and press
 async function wake(port) {
   const f = new Flasher(port, pkg, t => console.debug(t)); let mac; try { ({ mac } = await f.open({})); } catch (e) { console.warn(e); throw new Error(SILENT); }
   if (!waiting.all().includes(mac)) { await f.leave(); throw new Error(`The frame ${called(mac)} is waiting in the middle of a job of the installer page, for example an installation that was not finished. Go on with it there: open ${INSTALLER}`); }
-  if (await f.finish() === false) throw Object.assign(new Error('The frame could not be told to start.'), { waits: mac });
+  if (!await f.finish() && f.waiting) throw Object.assign(new Error('The frame could not be told to start.'), { waits: mac });
 }
 /** The connection is over. Nothing of what the frame has said is shown any more. What was marked as sent was sent: whether it is still there is asked with the next connection. */
 function off() { const l = frame.link; frame.link = frame.client = null; frame.sure = false; askEnd?.(); for (const p of queue) if (p.state === 'asked') setState(p, 'sent'); showStatus(); showNotice(); refresh(); return l; }
@@ -569,6 +572,8 @@ function intoForm(v) { for (const k of ['name', 'interval', 'daily_at']) field[k
 /** The form shows what the frame has, and nothing where nobody knows that. What somebody is typing stays as long as the frame says the same as before, and comes back with it if the frame was gone meanwhile; after "Save" (`filled` is empty then) it goes, whatever has become of it. */
 function fillSettings() {
   const s = settingsNow(), now = JSON.stringify(s), safe = frame.info?.safe_mode; form.querySelectorAll('input,button').forEach(x => { x.disabled = !s || safe || flashing; }); $('#settings-broken').hidden = !(frame.client && frame.sure && !safe && !knows(frame.info));
+  // Before 1.5 a place that had failed was left alone for some hours. From then on the frame looks at each of them again with every start
+  const old = frame.info?.settings_places === undefined, note = s ? places(frame.info) : ''; $('#settings-wait').hidden = !old; $('#settings-now').hidden = $('#settings-worn').hidden = old; $('#settings-places').textContent = note; $('#settings-places').hidden = !note;
   if (now !== filled) {
     if (filled && filled !== 'null' && differs(wanted(), JSON.parse(filled))) drafts.set(frame.mac, { on: filled, typed: inForm() });
     filled = now; field.name.value = s?.name ?? ''; field.name.placeholder = s ? NAMES : ''; field.interval.forEach(r => { r.checked = !!s && +r.value === s.interval; }); field.daily_at.value = s ? `${String(Math.floor(s.daily_at / 60)).padStart(2, '0')}:${String(s.daily_at % 60).padStart(2, '0')}` : '';
@@ -584,17 +589,19 @@ const differs = (a, b) => KEPT.some(k => a[k] !== b[k]);
 function typed() { const s = settingsNow(); $('#unsaved').hidden = !s || !differs(wanted(), s); }
 form.oninput = typed;
 field.daily_at.onpointerdown = field.daily_at.oninput = () => { field.interval.value = '86400'; typed(); };      // not onfocus: the Tab key only passes by
+/** The frame has not confirmed them. Its memory may have taken them all the same, so it was asked: what is in force now, if anybody knows? If not, it complains about that by itself, and the card on this page says what to do. */
+const inForce = want => again => { const s = settingsNow(); return !s ? [] : differs(want, s) ? ['The page shows the settings that are in force now. Enter yours once more, and save them again.', again] : ['But they are in force: what the page shows now is what the frame has.']; };
 const save = guard(async () => {
   const c = live(), want = wanted(), wrote = field.name.value; filled = '';
-  if (!await change(c, 'the new settings', () => sure(c, c.settings(want)))) return;
+  if (!await change(c, 'the new settings', () => sure(c, c.settings(want)), { now: inForce(want) })) return;
   const now = settingsNow(); if (!now || differs(want, now)) throw new Error('The frame has not kept all of it. The page shows what it uses now.');
-  const signs = clipText(wrote, 999), why = [signs !== wrote && 'the signs " and \\ cannot be in it', now.name !== signs && 'there is no room for a longer one'].filter(Boolean).join(', and '); notice(['Saved on the frame.', why && `Its name there is ${now.name ? `"${now.name}"` : 'empty'}: ${why}.`].filter(Boolean).join(' '));
+  const signs = clipText(wrote, 999), why = [signs !== wrote && 'the signs " and \\ cannot be in it', now.name !== signs && 'there is no room for a longer one'].filter(Boolean).join(', and '); notice(['Saved on the frame.', why && `Its name there is ${now.name ? `"${now.name}"` : 'empty'}: ${why}.`, places(frame.info)].filter(Boolean).join(' '));
 });
 form.onsubmit = e => { e.preventDefault(); save(); };
 $('#settings-reset').onclick = guard(async () => {
   const c = frame.client; if (!await askFor(() => frame.client === c && c, 'Reset the settings?', `Nobody knows the settings of ${who()} now. A reset replaces them by the usual ones: no name, a new photo every day at 08:00, in order, and a small sign when the battery is low. The old ones are gone for good then. The photos are not touched. After that, enter your own settings again.`, 'Reset')) return;
   if (knows(await sure(c))) throw new Error('The frame can read its settings again, and the page shows them. Nothing was reset.');
-  if (!await change(c, 'the reset of its settings', () => { frame.clock = false; return sure(c, c.resetSettings()); })) return;      // the hours of this computer are among them, and may be gone even if it is not confirmed
+  if (!await change(c, 'the reset of its settings', () => { frame.clock = false; return sure(c, c.resetSettings()); }, { now: again => (settingsNow() ? ['But they can be read now: the page shows which ones are in force. If they are not the right ones, enter your own, and save them.'] : [again]) })) return;      // the hours of this computer are among them, and may be gone even if it is not confirmed
   if (!await setClock(c) || !frame.sure) return; if (!knows(frame.info)) throw new Error('The frame still cannot read its settings.'); notice('The settings were reset. Please enter your own now, and save them.');
 });
 $('#show-info').onclick = guard(async () => { const c = live(); if (await change(c, 'that it shows the info page', () => c.showInfo())) notice('The frame needs about 20 seconds to draw the page. Press its button to go back to the photos.'); });
@@ -607,6 +614,7 @@ let restarting = false;   // the frame is starting again after an update: nothin
 let parked = false;       // it could not be told to start
 const undecided = new Map();      // address -> { want, was, whole }: an update of which it is not known yet how it ended
 $('#about').textContent = `Shoebox ${manifest.version} (${build}), this page and the software of the frame.`; $('#licences').textContent = $('#licence-text').textContent; write($('#sw-other'), `All of that is done with the installer page: open ${INSTALLER}`);
+write($('#settings-worn'), `Does the frame not confirm the reset, also after you have unplugged it and tried again? Then its memory takes no settings any more. Its button and the photos on it still work, but no photo comes by itself, and the frame takes no new ones. You can go on using it like that, or bring its original software back with the installer page: open ${INSTALLER}`);
 $$('[data-save]').forEach(b => { b.onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([$('#' + b.dataset.save).textContent], { type: 'text/plain' })), download: b.dataset.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; });
 const older = (a, b) => { const [x, y] = [a, b].map(v => v.split(/[.+-]/).map(Number)); for (let k = 0; k < 3; k++) if (x[k] !== y[k]) return x[k] < y[k]; return false; };
 /** What is to be said about the software of this frame, and may it be updated from here? The library looks at the frame itself once more. -> [text, yes] */
@@ -618,7 +626,7 @@ function offer(i) {
   if (older(manifest.version, i.fw)) return [`${has}. That is newer than this page, which has version ${manifest.version}. Get the newest page where you got this one.`];
   if (i.other === 'original') return [`${both} But: ${STOPS.original}`];
   if (!works(i) || !knows(i)) return [`${both} But first it has to be able to read its photos and its settings.`];
-  return [both, true];
+  return [[both, places(i)].filter(Boolean).join(' '), true];
 }
 function showSoftware() {
   if (flashing) return; const i = frame.client && frame.sure ? frame.info : null, [text, yes] = restarting ? ['The frame is starting again…'] : i ? offer(i) : ['Connect the frame to see which version of Shoebox it has.'];
@@ -627,15 +635,15 @@ function showSoftware() {
 /** The update. Into the loader it goes by one way only (approach.js): the frame itself has to say that it draws nothing and waits for that. If it says anything else, or nothing, the job ends there, and nothing has been done to the frame. */
 $('#sw-update').onclick = guard(async () => {
   const c = live(), was = await sure(c), { mac } = was, { port } = frame.link; if (sending || flashing || !offer(was)[1]) return;
-  const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }; let f = null, error = null, told = true;
-  hush(); run++; clicks++; flashing = true; $('#sw-update').disabled = true; box.hidden = false; bar.value = 0; step('Waiting until the frame has nothing to do…'); showStatus();
+  const box = $('#sw-progress'), bar = box.querySelector('progress'), step = t => { $('#sw-step').textContent = t; }, u = { want: { slot: 1 - Number(was.partition.slice(-1)), build }, was, whole: false }, rests = x => { parked = !!x.waiting; }; let f = null, error = null;
+  hush(); run++; clicks++; flashing = true; parked = false; $('#sw-update').disabled = true; box.hidden = false; bar.value = 0; step('Waiting until the frame has nothing to do…'); showStatus();
   try {
-    await changing; const running = await hold(c, { busy: () => step('The frame is still drawing. Please wait a moment…') }); try { mayUpdate(running); } catch (e) { await release(c); throw e; } u.was = running.info; await drop();      // the last thing it has said: what was clicked before the update is in it
-    f = new Flasher(port, pkg, t => console.debug(t)); f.met = m => waiting.set(m, true);         // at once: the cable may come out any moment from now on
-    step('Looking at the frame…'); await f.open({ expect: mac, running }).catch(e => { told = !e.waiting; throw e; });
-    try { step('Writing the new version…'); u.want = await f.update(p => { bar.value = p; }); u.whole = true; } finally { told = await f.finish().catch(() => false) !== false; }
+    // As long as the frame only answers, it stays connected, and nothing was done to it. The first met: at once, the cable may come out any moment from then on. The second one: a first try led nowhere, and it has spoken again, so it does not wait
+    await changing; await enter(port, () => Object.assign(f = new Flasher(port, pkg, t => console.debug(t)), { met: m => waiting.set(m, true) }), { expect: mac, link: frame.link, busy: () => step('The frame is still drawing. Please wait a moment…'),
+      met: () => waiting.set(mac, false), look: r => { mayUpdate(r); u.was = r.info; off(); step('Looking at the frame…'); } }).catch(e => { rests(e); throw e; });      // was: the last thing it has said, so what was clicked before the update is in it
+    try { step('Writing the new version…'); u.want = await f.update(p => { bar.value = p; }); u.whole = true; } finally { await f.finish().catch(() => {}); rests(f); }
   } catch (e) { error = e; }
-  parked = !told; flashing = false; box.hidden = true; showStatus();
+  flashing = false; box.hidden = true; showStatus();
   if (!f) { refresh(); throw offline(error) ? error : new Error(`${plain(error)} Nothing was changed.`); }
   // Has anything been written? Then only the frame can say which version it has now, also if the job was cut off: it may have been the very last step.
   if (f.changed) { undecided.set(mac, u); if (error) notice('The update was not finished.', true, { link: plain(error), of: mac }); outcome(await reconnect(mac, port, u.want), mac, u, error); return; }
@@ -658,7 +666,8 @@ function outcome(how, mac, u, error) {
   if (how === 'gone' || how === 'trial') undecided.set(mac, u); else undecided.delete(mac);
   const { was, whole } = u, f = called(mac), i = frame.info, there = how !== 'gone' && works(i), same = !there || was.photos === i.photos, others = how !== 'gone' && knows(i) && KEPT.some(k => was[k] !== i[k]), well = same && !others && !troubles(i).length;
   const text = { ok: () => (well ? 'Updated.' : `The new version runs on the frame ${f}.`), trial: () => `Everything was written to the frame ${f}. Leave it plugged in: until the check has ended, it is not certain that the new version stays.`,
-    back: () => (whole ? `The new version did not work on the frame ${f}, so it went back to the one it had before.` : `The update was not finished. The frame ${f} has the version it had before.`), safe: () => `The frame ${f} does not work properly.`,
+    back: () => (whole ? `The new version did not work on the frame ${f}, so it went back to the one it had before. ${i.settings_places < 3 ? 'It keeps its settings in three places, and not all of them are in order. A new version only stays if it can use them all. With the version that it has the frame goes on as before, and it puts those places in order by itself if it can. So you can try the update again another day.'
+      : 'Was it unplugged too early? Then try the update once more. If it goes back again, leave it with the version that it has. A new version only stays if it can use all three places where the frame keeps its settings: perhaps one of them is out of order.'}` : `The update was not finished. The frame ${f} has the version it had before.`), safe: () => `The frame ${f} does not work properly.`,
     gone: () => (whole ? 'Everything was written' : 'The update was not finished') + `, and the frame ${f} has not been seen again yet, so it is not certain which version it has now.` }[how]();
   if (how === 'gone') return notice(text, true, { link: failure instanceof BadAnswer ? plain(failure) : parked ? WAITING : 'Unplug it, plug it in again, press its button once and click "Connect frame".', of: mac });
   notice([text, there && `The frame lists ${plural(i.photos, 'photo')}, ${same ? 'as before.' : `but it was ${was.photos} before. Please look at the page "On the frame".`}`, others && 'Its settings are not the same as before: please look at the Settings page.'].filter(Boolean).join(' '), how !== 'ok' || !same || others);
