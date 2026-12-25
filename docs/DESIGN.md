@@ -115,7 +115,7 @@ The same if a place says by its own words that it was given up by an entry later
    Only a confirmed version does that, before anything is said about the settings. Until it has worked nobody knows them.
 3. Otherwise nobody knows the settings. Nothing is written, and it is tried again later.
 
-Words with different marks: two places that agree win over one with another mark; without two that agree nobody knows. As long as the note is there that brought settings of 1.2 or 1.3, only entries with its mark count (or `0xFFFFFFFF`).
+Words with different marks: two places that agree win over one with another mark; without two that agree nobody knows. The mark of a place is that of its word, whatever is behind it without a seal. Where the mark changes within a place the owner has started over, and the numbers began anew: what was said there before that, and which places it gave up, counts for nothing any more. As long as the note is there that brought settings of 1.2 or 1.3, only entries with its mark count (or `0xFFFFFFFF`).
 
 **What was told last is remembered**: the generation that was settled last is kept in the memory that outlives sleep and crashes. Only a failure of the supply clears it, and a version on trial begins without it, for another one has had the settings since.
 - *Never older than that.* If something older seems to be in force, nobody knows the settings (3): what is newer is only not to be seen just now. Only when all three places agree on it, each with a clean word, are they believed: then somebody has put back an older copy of all of them.
