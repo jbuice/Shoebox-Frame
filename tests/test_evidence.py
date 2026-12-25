@@ -4,7 +4,7 @@
 And a test program that is asked for a test it does not have says so, also beside one that it has: a name with a mistake in it must never look like a test that has passed."""
 import json, os, re, shutil, signal, subprocess, sys, tempfile, time
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools")
-P = tempfile.mkdtemp(prefix="picpak-evidence-"); E = P + "/docs/evidence/fix4"; ID = ["-c", "user.name=test", "-c", "user.email=test@localhost"]
+P = tempfile.mkdtemp(prefix="picpak-evidence-"); E = P + "/docs/evidence/fix5"; ID = ["-c", "user.name=test", "-c", "user.email=test@localhost"]
 
 def put(f, s): os.makedirs(os.path.dirname("%s/%s" % (P, f)), exist_ok=True); open("%s/%s" % (P, f), "w").write(s)
 def git(*a): return subprocess.run(["git", "-C", P, *ID, *a], check=True, capture_output=True, text=True).stdout.strip()
@@ -53,6 +53,14 @@ try:
     both(); tool("list"); os.unlink(E + "/MANIFEST.json"); code, out = tool("check"); assert code == 1 and "MANIFEST.json is missing" in out, out
     print("a log that is missing, changed, cut off, empty or the log of something else is noticed, and a list that is missing")
 
+    # a step that needs somebody at the frame may be missing, but never without a word. If its log is there it counts like all others
+    put("tests/frame_back.sh", '[ "$1" = --list ] && echo device-two.txt && echo "device-three.txt*"\n'); git("commit", "-qam", "a step with a person"); both(); note = "device-three.txt was NOT RUN: it needs somebody at the frame (tests/frame_back.sh)"
+    for how in ("list", "check"): code, out = tool(how); assert code == 0 and note in out and "2 logs, all there" in out, out
+    assert note in open(E + "/MANIFEST.md").read(); log("device-three.txt", "echo", "hello", frame="real"); code, out = tool("list"); assert code == 0 and "NOT RUN" not in out and "3 logs" in out, out
+    log("device-three.txt", "false", frame="real"); says("the step with a person has failed", "device-three.txt did not pass"); os.unlink(E + "/device-three.txt")
+    log("reviewer-probes.txt", "echo", "27 of 31 were theirs"); assert tool("list")[0] == 0 and "- reviewer-probes.txt: 27 of 31 were theirs\n" in open(E + "/MANIFEST.md").read(); os.unlink(E + "/reviewer-probes.txt")
+    print("the step that needs a person: the list says when nobody was there; and what the reviewers' programs say at the end stands in the list")
+
     both(); assert tool("list")[0] == 0
     for f, say in (("fw/prebuilt/a.bin", "another program"), ("web/picpak.html", "another page picpak.html"), ("web/install.html", "another page install.html")):
         s = open("%s/%s" % (P, f)).read(); put(f, "new"); says("a new " + f, "belongs to " + say); put(f, s)
@@ -64,7 +72,7 @@ finally: shutil.rmtree(P)
 
 BROWSER, NONE = "web/test/browser/", "no-such-test"
 programs = [["node", BROWSER + "board.mjs", "calm"], ["node", BROWSER + "update.mjs", "Q4"], ["node", BROWSER + "install.mjs", ""], ["bash", BROWSER + "run.sh", "offline"], ["bash", "fw/test/board/broken.sh", "no-watchdog"],
-            ["bash", "tests/reviewer_probes4.sh", "bits"], ["bash", "tests/on_old_code.sh", ""], [sys.executable, "tests/test_port.py", "lock"], [sys.executable, "tests/simulated.py", ""], [sys.executable, "tests/test_device.py", ""]]
+            ["bash", "tests/reviewer_probes4.sh", "bits"], ["bash", "tests/reviewer_probes5.sh", "saving"], ["bash", "tests/on_old_code.sh", ""], [sys.executable, "tests/test_port.py", "lock"], [sys.executable, "tests/simulated.py", ""], [sys.executable, "tests/test_device.py", ""]]
 for *cmd, there in programs:
     for names in [[NONE]] + [[there, NONE]] * bool(there):
         r = subprocess.run(cmd + names, cwd=TOOLS + "/..", capture_output=True, text=True, timeout=100); assert r.returncode, "%s %s: exit code 0\n%s" % (" ".join(cmd), names, (r.stdout + r.stderr)[-400:])

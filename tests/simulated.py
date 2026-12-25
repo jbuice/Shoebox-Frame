@@ -32,6 +32,7 @@ def ppflash(self, *a):
     self.p = here["pp_session"].connect()
     return "simulated frame " + ttycheck.ALLOWED_MAC
 here["Frame"].ppflash = ppflash
+here["main"].__globals__["person"] = simboard.person       # "here" is a copy: the program itself has to find it
 sys.argv = ["device.py"] + args
 print("SIMULATED BOARD, no hardware")
 # a frame that somebody uses: not the settings that a new one has, on which a test could rely without knowing
