@@ -3,7 +3,7 @@
 // Both sides are the real ones: what the frame really says in such a state, and what the page makes of it. No hardware.
 import { openPage, realSerial, fixture, at, check, log } from './common.mjs';
 import { buildFrame } from '../../src/protocol.js';
-process.env.PY = at('../../../tests/simulated_bridge.py'); process.env.BENCH = '1'; const SPEED = { cable: 1 };
+process.env.PY = at('../../../tests/simulated_bridge.py'); process.env.BENCH = '1'; const SPEED = { cable: 1, row: 10 };
 const PHOTOS = ['face.png', 'plain.heic', 'turned.jpg'];
 
 async function setup(name) {
@@ -72,6 +72,15 @@ const TESTS = {
     }
     await t.tab('photos'); if (await t.page.isEnabled('#send')) await t.page.click('#send'); await t.wait(() => document.querySelectorAll('#queue .state.ok').length === 3); await t.tab('frame'); await t.status(' 3 photos');
     await t.wait(() => document.querySelectorAll('#gallery .item').length >= 3); await t.idle(); check(await t.items() === 3, 'three photos on the frame, none twice: ' + await t.notice());
+  },
+  /** F7: the program crashes again and again. What the frame says then, and what the page makes of it: nobody is told to leave it plugged in and wait, because at a computer it does not try again by itself. A press after it has slept brings a normal start, and that has to prove itself */
+  async row(t) {
+    const crash = async (says, status = '0 photos') => { await t.bench(1, 0); await t.gone(); await t.connect(status); await t.says(says); return t.notice(); }; await t.connect('0 photos'); await t.idle();
+    check(/^The frame had a problem a short while ago and started again by itself\./.test(await crash('a short while ago')), 'one crash: ' + await t.notice()); await crash('a short while ago'); check(/several times in a row\. Now it has started normally/.test(await crash('Now it has started normally')), 'three of them: ' + await t.notice());
+    const safe = await crash('started in safe mode', 'safe mode'), last = 'If safe mode comes back, open install\\.html\\.'; check(new RegExp(`then it tries again\\. (If its light flashes five times after that press, that is how it should be\\. As long as the frame is plugged into a computer, it does not try that by itself\\. Without a computer it does, in about \\d+ minutes\\. )?${last}`).test(safe), 'four: ' + safe);
+    await t.page.waitForTimeout(4000); check(await t.notice() === safe, 'and nothing changes at the computer'); await t.world('c', 0); await t.gone(); await t.page.waitForTimeout(6000); await t.world('c', 1); await t.world('k', 100000, 200000); await t.connect('0 photos');
+    // (up to version 1.4 the program thinks no more of the crashes after such a press)
+    if (/by itself/.test(safe)) { await t.says('Now it has started normally and tries whether that works'); check(true, 'unplugged for a minute, plugged in, one press: ' + await t.notice()); } await t.wait(() => document.querySelector('#notice').hidden || !/problem/.test(document.querySelector('#notice').textContent), null, 40000); check(true, 'and when it has run for two minutes nothing is left to say');
   },
   /** S7: "Delete all", and the cable comes out at once. The page never says that everything is erased before it is. */
   async erase(t) {

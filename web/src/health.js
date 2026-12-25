@@ -11,9 +11,10 @@ export const UNREADABLE = 'The photo memory of the frame cannot be read at the m
 export const CHECKING = 'The frame has a new version of Shoebox and has not finished checking it. Please wait a minute.';
 const STOPPED = 'The frame had a problem several times in a row and has started in safe mode. There it shows no other photo and does not touch its photos. Unplug it, wait a minute, plug it in again and press its button once: then it tries again.', RETURNS = `If safe mode comes back, open ${INSTALLER}`;
 export const SAFE = `${STOPPED} ${RETURNS}`;
-/** After a row of crashes: since version 1.5 the frame says when it tries a normal start by itself. A press of its button does that at once, and is answered in a way of its own. */
-const row = i => i?.again_s >= 0, minutes = s => (s < 90 ? 'about a minute' : s < 5400 ? `about ${Math.round(s / 60)} minutes` : `about ${Math.round(s / 3600)} hours`);
-export const safeMode = i => (row(i) ? `${STOPPED} Its light flashes five times after that press: that is how it should be. If nobody presses the button, the frame tries it by itself in ${minutes(i.again_s)}. ${RETURNS}` : SAFE);
+/** After a row of crashes. Since version 1.5 the frame then tries a normal start by itself now and then (again_s: in so many seconds; -1 = there is no such row). But not at a computer: there it stays in safe mode, and this page never sees it anywhere else.
+ *  So whoever leaves it plugged in and waits, waits for nothing. A press of its button, after it has slept, brings that start at once, and is answered in a way of its own. */
+const minutes = s => (s < 90 ? 'about a minute' : s < 5400 ? `about ${Math.round(s / 60)} minutes` : `about ${Math.round(s / 3600)} hours`);
+export const safeMode = i => (i?.again_s >= 0 ? `${STOPPED} If its light flashes five times after that press, that is how it should be. As long as the frame is plugged into a computer, it does not try that by itself. Without a computer it does${i.again_s ? `, in ${minutes(i.again_s)}` : ''}. ${RETURNS}` : SAFE);
 const NEW = 'The frame is getting ready for its first photos. Please wait a few seconds.';
 const UNKNOWN = 'The settings of the frame cannot be read now, so nobody knows them. The Settings page says what to do.';
 const WAITS = 'The frame cannot read the photo that comes next. It does not leave it out, but waits with the next photo because of it. Open "On the frame": the photo is marked there. Delete it, and send it again if you want to keep it.';
@@ -38,7 +39,7 @@ export function troubles(i) {
     n > (i.blocked > 0 ? 1 : 0) && `The frame cannot read ${plural(n, 'photo')} in its memory. Open "On the frame": what is marked as damaged there has to be deleted and sent again. If nothing is marked, there is nothing to do.`,
     i.stuck >= 3 ? 'The screen of the frame has not answered several times. The frame now draws only when you ask for it: press its button once, or click "Show next photo". ' + HELP
       : (i.stuck > 0 || (i.panel?.ever && !i.panel.ok)) && 'The screen of the frame did not finish its last picture. The frame tries it again by itself.',
-    row(i) ? `The frame had a problem several times in a row. Now it has started normally and tries whether that works. Leave it plugged in for a few minutes. ${HELP}`
+    i.crashes >= 3 ? `The frame had a problem several times in a row. Now it has started normally and tries whether that works. Leave it plugged in for a few minutes. ${HELP}`      // (a press after a row of crashes leaves 3 of them on the count, guard_core.h; it is over when the frame has run for two minutes at a computer)
       : i.crashes > 0 && 'The frame had a problem a short while ago and started again by itself. Leave it plugged in for a few minutes. ' + HELP,
     i.sleep?.arm_fails > 0 && 'The last time the frame went to sleep, it could not switch on its button or its alarm clock. It may react late, or need more battery. ' + HELP,
     i.battery_locked && 'The battery of the frame was nearly empty, so the frame had stopped changing its photo. Leave it plugged in for a few hours.' ].filter(Boolean);
