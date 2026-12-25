@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { FrameParser, buildFrame, crc32 } from '../../src/protocol.js';
-import { CFG, S, SimFlash, SLOTS, USUAL, buildOf, entry, listOf, oldRecord, place, program, record, release, run, save, says, settingsRecord, start, stockImage, writeList } from './sim.mjs';
+import { CFG, S, SimFlash, SLOTS, USUAL, buildOf, entry, listOf, look, oldRecord, place, program, record, release, run, save, says, settingsRecord, start, stockImage, writeList } from './sim.mjs';
 /** The time in which the frames live. It goes on while the computer sleeps, and nobody can set it. A test that has a clock of its own puts it in here (clock.mjs). */
 export const world = { now: () => Date.now(), set: (run, ms) => setTimeout(run, ms), clear: t => clearTimeout(t) };
 const le = (v, n) => Array.from({ length: n }, (_, i) => Math.floor(v / 256 ** i) & 255), txt = s => [...new TextEncoder().encode(s)];
@@ -227,6 +227,10 @@ export class SimPort extends EventTarget {
   plug(frame) { this.frame = frame; }
 }
 
+/** The next new version on this frame says these things while it is on trial, for so many ms. Then it gives itself up, and the one from before starts again */
+export function givesUp(f, says, ms) {
+  const { boot } = f; f.boot = function () { const first = [0, 1].some(s => look(this.flash.b, s).state === 0); this.says = first ? { update: 'trial', ...says } : undefined; boot.call(this); if (first) setTimeout(() => { this.boot(); this.restarted?.(); }, ms); };
+}
 /** The flash of a frame that has our software already, in the second half, beside its original one. both: also in the first half, so the original is gone. */
 export function ourImage(mac, { fw = '1.5.0', both = false } = {}) {
   const b = stockImage({ mac }); b.fill(0xFF, SLOTS[1], SLOTS[1] + 0x180000); program('picpak_family', fw, 40000, 3).copy(b, SLOTS[1]); record(4, 2).copy(b, 0x4A000); if (both) { b.fill(0xFF, SLOTS[0], SLOTS[0] + 0x180000); program('picpak_family', '1.2.0', 38000, 4).copy(b, SLOTS[0]); }
