@@ -11,7 +11,7 @@ It is yours again. **Version 1.5.0 runs on it** (build `d7edcd813`), with your s
    `~/.local/share/espenv/bin/python tests/owner.py forget owner-photos-fix5` (it deletes the folder only if the frame has everything that is in it), then `rm -r owner-photos-fix4 owner-photos-first owner-photos-raw` (from the rounds before; the last one is
    a copy of the whole memory of the frame of 2026-12-23, with your photos in it).
 4. **Please do not install on other frames yet**, not before the next review has said yes.
-5. Nothing urgent: the tests have left about 0.7 GB of simulated frames in `/tmp` of this computer (names that begin with `pp5d` or `picpak-`; no photos of yours). They can go: `rm -r /tmp/pp5d* /tmp/picpak-*`. I have left them there because the permission system refused that deletion to the helper who had made them.
+5. Nothing urgent: test runs that were ended by force have left about 2 GB of simulated frames in `/tmp` of this computer (names that begin with `pp5d` or `picpak-`). I have searched them for your photos, and for the pictures in your copy of the original software: nothing of them is there. They can go: `rm -r /tmp/pp5d* /tmp/picpak-*`. I have left them there because the permission system refused that deletion to one of my helpers.
 
 ## 1. Before the project becomes public: a decision
 What belongs into a public copy is clean today: no photo of your room, no address of your frame, no name of a computer or folder (`tools/privacy_check.py` looks for that). Seven documents of yours still have the address of the test frame in full, and stay out of such a copy: `BRIEF.md`, the five `FIX*_BRIEF.md`, and this page.
