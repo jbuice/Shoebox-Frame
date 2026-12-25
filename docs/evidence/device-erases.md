@@ -61,15 +61,15 @@ From: **M** = measured on the simulated board with the same test (`tests/erases.
 
 The logs of rounds 1 to 3 and the folders `rehearsal`, `first-run` and `stopped-runs` in `fix4` are in the working repository of the project only. The regions are the ones above. Not in this table: radio data and the original's settings, 18 in round 4 and 122 in all.
 
-**Why `page` ran three times in round 5.** Both times it was the test (`web/test/browser/device.mjs`) that was wrong, not the page and not the frame. It had always run on a frame without photos. This time the owner's seven were on it, and one of them on the screen. First it took the mark of that one for a photo that it had sent, and went on too early;
-then it looked at the pictures before the frame had been asked for all ten. Both times it put everything back, and the owner's photos were compared, every byte. It should have been tried on the simulated board with photos on it before. Now it is, each time (`page-photos-sides.txt`).
+**Why `page` ran three times in round 5.** Both times it was the test (`web/test/browser/device.mjs`) that was wrong, not the page and not the frame. On the real frame it had always run without photos, and on the simulated board none of the photos there was on the screen. This time the owner's seven were on the frame, and one of them on its screen. First it took the mark of that one for a photo that it had sent, and went on too early;
+then it looked at the pictures before the frame had been asked for all ten. Both times it put everything back, and the owner's photos were compared, every byte. It should have been tried on the simulated board in that state before. Now a photo is on the screen there, each time (`page-photos-sides.txt`).
 
 ## Where the numbers come from
 
 **Measured (M).** `tests/erases.py` runs each part of `tests/device.py` on the simulated board, which is the complete program of 1.4.0 on a simulated flash chip, and that chip counts. What a part leaves to be erased is waited for and counted, too.
 The release program and the bench program gave the same, except for `rounds` (140 in the list with the release program). In brackets: the most for a single sector.
 
-| Part | Settings | List | Places | Drawings |
+| Part, with 1.4.0 | Settings | List | Places | Drawings |
 |---|---|---|---|---|
 | `release` | 0 | 0 | 0 | 0 |
 | `storage` | 6 (2) | 126 (8) | 112 (1) | 0 |
@@ -108,7 +108,7 @@ The release program and the bench program gave the same, except for `rounds` (14
 
 `empty` and `restore`: `tests/owner.py` with seven photos. `foreign`: `empty`, when the original software has been on the frame since the last time; then each of the 404 places is erased. `rotation`: one change of the picture. `first`: the first start after an installation.
 
-**Counted from the logs (L).** `install_device.mjs` prints how much went over the cable. An update: 284 KB for the half that does not run, which is 71 sectors with the note in it, and one start record. Going back: 1,728 KB of the photo area, 1,032 and 1,540 KB
+**Counted from the logs (L).** `install_device.mjs` prints how much went over the cable. An update: 284 KB for the half that does not run, which is 71 sectors with the note in it (1.5.0: 304 KB, 76 sectors), and one start record. Going back: 1,728 KB of the photo area, 1,032 and 1,540 KB
 of the two halves, 12 KB of our settings, 4 KB for the receipt, 12 KB of start records, 4 KB of radio data. The start record of a new version is written twice more, by the loader ("being tried") and by the version itself ("works"), so an update erases that sector three times.
 `tools/ppflash.mjs` uses the same code but prints no amounts; for it the same amounts are taken.
 
@@ -123,7 +123,7 @@ of the two halves, 12 KB of our settings, 4 KB for the receipt, 12 KB of start r
 **Compared with the frame's own counters.** Each change of the list raises INFO `records` by one, and erases two sectors. Each saving of the settings raises `settings_gen` by one, and erases three. For the last run (21:22 to 23:17) the simulated board says 648 changes until the end of `rounds`
 with the release program (37 of them, from before the first test, are estimated), then 419 until the end of `rounds` with the bench program, then 749. The frame says 636, 376 and 717. (Taken out: the jumps of 1,000 that the program makes at a start after a change that was cut off, ten and four of them if the rest is to fit, and two jumps of 1,000,000 in
 `damaged`, where a lost list is begun anew.) Savings of the settings: 25 until 21:50 and 77 after that by the simulated board, 26 and 76 by the frame. So the measured numbers are right within about a tenth, and rather too high than too low.
-**With 1.5.0** `records` still goes up by one for two erased sectors of the list. `settings_gen` goes up by one for each entry, and by 256 more for each place that is erased and taken in anew. In round 5 the list is counted from the frame's own numbers: `records` 2,015,761 before the update, then 2,015,774, 2,015,791 and 2,015,813 after the three tries.
+**With 1.5.0** `records` still goes up by one for two erased sectors of the list. `settings_gen` goes up by one for each entry, and by 256 more for each place that is erased and taken in anew. In round 5 the list is counted from the frame's own numbers, read by hand (INFO): `records` 2,015,761 before the update, then 2,015,774, 2,015,791 and 2,015,813 after the three tries.
 So are the settings: `settings_gen` 102, 879, 1,655 and 2,434, that is three places each time (and two more erases in the update, the proof of the new version, which has no number). The drawings are the panel's own count.
 
 ## How it goes on
