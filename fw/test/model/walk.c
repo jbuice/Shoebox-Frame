@@ -24,7 +24,7 @@ enum { BLANK, GOOD, BAD, WEAK, WEAK_BLANK, ZEROS, SPECK, WEAK_SPECK, WEAK_ZEROS,
 enum { UNSEALED, SEALED, WEAK_SEAL, MOST_SEAL };                                                  // MOST_SEAL: enough of it to count, and never all
 typedef struct { uint8_t kind, seal; ent_t e; } page_t;
 static page_t F[3][PG];
-static bool passed[3][PG + 1];                                                                    // [PG]: the place has shown something good
+static uint8_t passed[3][PG + 1];                                                                 // [PG]: 1 the place has shown something good, 2 an erase of it has begun
 static enum { CLEAR, FOGGY, NOTHING_BUT_ZEROS } text[3];                                          // what the last page shows, the one that is only for tests
 // In what way a place is ill. READS_..: what it reads as; LAST, LAST_TWO: from there on it looks blank; ONE_BLANK: that page alone does; ONE_BAD: that one has a wrong bit
 enum { READS = 1, FAILS, AS_BLANK, AS_ZEROS, AS_NONSENSE, A_BIT, LAST, LAST_TWO, ONE_BLANK, ONE_BAD };
@@ -122,6 +122,7 @@ static view_t look(int p)
         if (sealed && g.e.gen > v.proof) v.proof = g.e.gen;
         if (sealed) { word = i; v.w = g.e; firm = full; v.word = true; v.lost = open = false; v.nlater = 0; } else v.later[v.nlater++] = g.e;
     }
+    if (v.spoilt) passed[p][PG] = 2;
     if (v.spoilt) return (view_t){ .bad = PG, .lost = true, .spoilt = true, .next = PG, .top = v.top, .proof = v.proof, .text = comes_back(p) };
     v.text = comes_back(p);
     if (open) { v.lost = true; v.ends = false; }
@@ -290,7 +291,7 @@ static void tell(void)
 static bool careless, not_off; static long erased, careless_, by_chance, roomy, hidden, healthy_gone, as_zeros;
 static bool pages_alone(void)
 {
-    const int was = ill, m = mood; const uint32_t l = least, t = tried, d = dice_; bool ps[3][PG + 1], known = true;
+    const int was = ill, m = mood; const uint32_t l = least, t = tried, d = dice_; uint8_t ps[3][PG + 1]; bool known = true;
     memcpy(ps, passed, sizeof ps);
     only_looking = true; ill = -1; least = tried = 0;
     for (mood = m < 2 ? m : 0; mood <= (m < 2 ? m : 1); mood++) {
@@ -326,8 +327,8 @@ static void could_lose(void)
 // it had begun. If nothing is settled and nobody has a page left it has to go, or an erase that was really cut off there would be the end of the settings
 static void hands_off(int p)
 {
-    if (passed[p][PG] || (any_in_force && in_force.tries[p]) || seen_bad[p] >= (any_in_force && in_force.sole ? STARTS_BAD : STARTS_SOME)) return;
-    const int was = ill; const uint32_t d = dice_; bool ps[3][PG + 1], healthy = false;
+    if (passed[p][PG] == 1 || (any_in_force && in_force.tries[p]) || seen_bad[p] >= (any_in_force && in_force.sole ? STARTS_BAD : STARTS_SOME)) return;
+    const int was = ill; const uint32_t d = dice_; uint8_t ps[3][PG + 1]; bool healthy = false;
     memcpy(ps, passed, sizeof ps);
     only_looking = true; ill = -1;
     judge_t j = { 0 };
@@ -338,7 +339,7 @@ static void hands_off(int p)
     only_looking = false; ill = was; dice_ = d;
     memcpy(passed, ps, sizeof ps);
     if (!healthy || (j.known && open_(&j, p))) return;
-    if (rd(p) == AS_ZEROS) { as_zeros++; return; }
+    if (passed[p][PG]) { as_zeros++; return; }
     not_off = true;
     if (aloud) puts("      this place only cannot be read, and nobody has given it up");
 }
