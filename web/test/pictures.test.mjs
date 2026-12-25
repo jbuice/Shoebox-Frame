@@ -9,6 +9,7 @@ import { Jobs } from '../src/jobs.js';
 import { takenDate } from '../src/exif.js';
 import { findFaces, loadWeights } from '../src/faces.js';
 import { cropRect, settle, autoCrop, turnBox, bestShape, turnedSize } from '../src/crop.js';
+import { timeless } from './helpers/clock.mjs';
 const F = f => new Uint8Array(readFileSync(new URL('fixtures/' + f, import.meta.url)));
 const wasm = await WebAssembly.compile(readFileSync(new URL('../assets/heic.wasm', import.meta.url)));
 const ref = JSON.parse(new TextDecoder().decode(F('heic_ref.json')));
@@ -52,18 +53,18 @@ test('M7 the size is known before anything is decoded, and too big is refused', 
   assert.throws(() => checkPicture(new Uint8Array(3)), /can be opened here/);
 });
 test('M7 damaged files: bounded work, never an unexpected error', () => {
-  const t = Date.now(), big = new Uint8Array(20 << 20);
+  const used = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; }, t = used(), big = new Uint8Array(20 << 20);      // the work of this process, not the time that goes by: the computer may have more to do
   for (const n of ['plain.png', 'plain.webp', 'plain.heic', 'turned.heic', 'dated.jpg']) for (let k = 0; k < 400; k++) { const b = F(n).slice(0, k % 2 ? undefined : 30 + k * 9); for (let i = 0; i < 6; i++) b[(k * 7919 + i * 131) % Math.min(b.length, 600)] ^= 1 << (k + i & 7); sniff(b); takenDate(b); }
   // 20 MB full of false beginnings of camera notes: the reviewed version tried to read a list at each of a million places
   for (let i = 0; i < big.length; i++) big[i] = [0x49, 0x49, 42, 0, 8, 0, 0, 0, 0xFF, 0xFF][i % 10]; big.set(png(300, 300)); assert.equal(takenDate(big), 0); big.set(heic(300, 300)); takenDate(big); big.set(jpeg(300, 300)); assert.equal(takenDate(big), 0);
-  assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`);
+  assert.ok(used() - t < 3000, `${used() - t} ms`);
 });
 test('M7 a wrong size in the header does not reach the page, and the decoder can never take more than 1 GiB', async () => {
   const f = F('plain.heic').slice(), v = new DataView(f.buffer); let n = 0; for (let i = 0; i + 16 < f.length; i++) if (String.fromCharCode(...f.subarray(i, i + 4)) === 'ispe') { v.setUint32(i + 8, 9000); v.setUint32(i + 12, 9000); n++; }
   assert.ok(n); const r = await decodeHeic(f, wasm).catch(() => null); if (r) assert.deepEqual([r.width, r.height, r.data.length], [320, 200, 256000]); assert.equal(WebAssembly.Module.imports(wasm).length, 0);
   const { exports: x } = await WebAssembly.instantiate(wasm, {}); assert.throws(() => x.memory.grow(16384), RangeError);
 });
-test('M7 slow jobs: ready first, one at a time, stopped when they hang, then a new worker', async () => {
+test('M7 slow jobs: ready first, one at a time, stopped when they hang, then a new worker', () => timeless(async () => {
   let made = 0, killed = 0, early = 0;
   const start = () => { made++; const w = { up: false, terminate() { killed++; w.gone = true; }, postMessage(m) { if (!w.up) early++; if (w.busy) early++; w.busy = true; if (m.rgba === 'hang') return; if (m.rgba === 'crash') { setTimeout(() => w.onerror({})); return; } setTimeout(() => { w.busy = false; w.gone || w.onmessage({ data: m.rgba === 'bad' ? { id: m.id, error: 'broken' } : { id: m.id, ok: m.rgba } }); }, 5); } };
     setTimeout(() => { w.up = true; w.onmessage({ data: { id: 0, ok: true } }); }, 20); return w; };
@@ -71,8 +72,8 @@ test('M7 slow jobs: ready first, one at a time, stopped when they hang, then a n
   assert.deepEqual(r.map(x => x.value ?? x.reason.message), ['a', 'b', 'broken', 'This took too long and was stopped.', 'c', 'The photo could not be processed.', 'd']);
   assert.equal(early, 0, 'a job was sent before the worker was ready, or two at once'); assert.equal(made, 3); assert.equal(killed, 2);
   const never = new Jobs(() => ({ terminate() {}, postMessage() {} }), { ready: 30 }); await assert.rejects(never.faces('x', 1, 1), /too long/);
-});
-test('an iPhone photo that cannot be opened: plain words on the page, and what the decoder says goes to the console', async () => {
+}));
+test('an iPhone photo that cannot be opened: plain words on the page, and what the decoder says goes to the console', () => timeless(async () => {
   const says = error => new Jobs(() => { const w = { terminate() {}, postMessage(m) { if (error) setTimeout(() => w.onmessage({ data: { id: m.id, error } })); } }; setTimeout(() => w.onmessage({ data: { id: 0, ok: true } })); return w; }, { heic: 40 }), technical = 'HEVC: invalid bitstream: end_of_subset_one_bit must be 1';
   const warn = console.warn, heard = []; console.warn = e => heard.push(e.message);
   try {
@@ -80,7 +81,7 @@ test('an iPhone photo that cannot be opened: plain words on the page, and what t
     await assert.rejects(says().heic(new Uint8Array(4)), { message: 'This iPhone photo could not be opened. This took too long and was stopped.' });
   } finally { console.warn = warn; }
   assert.deepEqual(heard, [technical]);
-});
+}));
 test('R7 WebP: the two places that give the size must agree', () => {
   const u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24], chunk = (t, d) => [...Buffer.from(t), ...u32(d.length), ...d, ...(d.length & 1 ? [0] : [])], file = (...c) => { const b = [...Buffer.from('WEBP'), ...c.flat()]; return Uint8Array.from([...Buffer.from('RIFF'), ...u32(b.length), ...b]); };
   const x = (w, h, flags = 0) => chunk('VP8X', [flags, 0, 0, 0, ...u32(w - 1).slice(0, 3), ...u32(h - 1).slice(0, 3)]), l = (w, h) => chunk('VP8L', [0x2F, ...u32((w - 1 | h - 1 << 14) >>> 0), 0, 0, 0, 0, 0]), p = (w, h) => chunk('VP8 ', [0, 0, 0, 0x9D, 1, 0x2A, w & 255, w >> 8, h & 255, h >> 8]);

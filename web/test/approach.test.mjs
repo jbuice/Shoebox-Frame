@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { DEAD, MAC, SLOTS, USUAL, outcome, program, says, stockImage } from './helpers/sim.mjs';
 import { SimFrame, SimPort, installed, ourImage } from './helpers/frame.mjs';
+import { timeless } from './helpers/clock.mjs';
 import { Flasher } from '../src/flasher.js';
 import { Installer, KNOWN_LOADERS } from '../src/installer.js';
 import { became, comesBack, hold, release } from '../src/approach.js';
@@ -17,9 +18,9 @@ const talk = async port => { const link = new SerialLink(port), c = await link.o
 /** A frame with version `fw` of ours, at a port. lines: how often somebody has touched a line of it, or restarted it. */
 function ours(fw, more = {}, mac = MAC) { const f = new SimFrame(mac, ourImage(mac, { fw, both: true, ...more })), port = new SimPort(f), { boots } = f, set = port.setSignals.bind(port); let n = 0; port.setSignals = s => { n++; return set(s); }; return { f, port, get lines() { return n + f.boots - boots; } }; }
 const no = async (job, code, words = /./) => { let e; try { await job(); } catch (x) { e = x; } assert.ok(e, 'accepted, instead of ' + code); assert.equal(e.code, code, e.stack); assert.match(e.message, words); return e; };
-const all = (name, cases) => test(name, { concurrency: 6 }, t => Promise.all(Object.entries(cases).map(([what, f]) => t.test(what, f))));
+const all = (name, cases) => test(name, async t => { for (const [what, f] of Object.entries(cases)) await t.test(what, () => timeless(f)); });
 
-test('one frame through its whole life: saved, installed, the same version again, updated on the photo page, and back', async () => {
+test('one frame through its whole life: saved, installed, the same version again, updated on the photo page, and back', () => timeless(async () => {
   const f = new SimFrame(MAC, IMAGE), port = new SimPort(f), ports = async () => [port], back = async want => { const r = await comesBack(ports, { mac: MAC, want, ms: 30000 }); await r.link?.close(); return r.how; };
   let x = new Installer(port, A); assert.deepEqual(await x.open({ still: true }), { mac: MAC }); assert.ok(f.quiet, 'its panel is held in the reset'); let s = await x.situation(); assert.deepEqual([s.state, s.loader.known], ['original', true]);
   const copy = await x.backup(); assert.ok(Buffer.from(copy).equals(IMAGE)); let want = await x.install(copy); s = await x.situation(); assert.deepEqual([s.state, s.actions[0]], ['silent', 'start'], 'nobody knows yet whether it works'); assert.equal(await x.finish(), true); assert.equal(await back(want), 'ok'); assert.deepEqual([f.app.info.fw, f.app.other()], ['1.5.0', 'original']);
@@ -29,7 +30,7 @@ test('one frame through its whole life: saved, installed, the same version again
     await x.finish(); assert.equal(await back(want), 'ok'); assert.deepEqual([f.app.info.fw, f.app.other()], [P.manifest.version, 'shoebox']);
   }
   x = new Installer(port, B); await x.open({ running: await held(port) }); s = await x.situation(); assert.deepEqual([s.state, s.photoPage], ['shoebox', true]); await x.restore(copy); assert.ok(f.flash.b.equals(IMAGE)); await x.finish(); assert.equal(outcome(f.flash).at(-1).project, 'PicPak'); assert.equal(port.readable, null);
-});
+}));
 
 // ---------- before a frame is taken into its loader ----------
 const cases = {}; for (const fw of ['1.5.0', '1.4.0', '1.3.0', '1.2.0']) Object.assign(cases, {
@@ -206,13 +207,14 @@ all('an answer is lost while the watchdog is set or fed: it is never forgotten',
 // ---------- the cable ----------
 /** From the k-th command to the loader on something else happens. */
 const from = (f, k, what) => { const { command } = f; let n = 0; f.command = p => (++n > k ? what(p, n, q => command.call(f, q)) : command.call(f, p)); return () => n; };
-test('B2 the cable comes out at any moment, and another frame is plugged in: that one is never touched, and the first one can go on', { concurrency: 6 }, async t => {
-  const start = async (P = A) => { const f = new SimFrame(MAC, IMAGE), port = new SimPort(f), x = new Installer(port, P); return { f, port, x }; }, one = await start(), count = from(one.f, 0, (p, n, go) => go(p)); await one.x.open({ still: true }); const opened = count(); await one.x.install(IMAGE); const total = count(); let changed = 0;
-  await Promise.all(Array.from({ length: 24 }, (_, i) => t.test('moment ' + i, async () => {
+test('B2 the cable comes out at any moment, and another frame is plugged in: that one is never touched, and the first one can go on', async t => {
+  const start = async (P = A) => { const f = new SimFrame(MAC, IMAGE), port = new SimPort(f), x = new Installer(port, P); return { f, port, x }; }; let changed = 0;
+  const [opened, total] = await timeless(async () => { const { f, x } = await start(), count = from(f, 0, (p, n, go) => go(p)); await x.open({ still: true }); const n = count(); await x.install(IMAGE); return [n, count()]; });
+  for (let i = 0; i < 24; i++) await t.test('moment ' + i, () => timeless(async () => {
     const { f, port, x } = await start(), other = new SimFrame(OTHER, stockImage({ mac: OTHER, size: 24000 })), k = i < 6 ? 1 + i * Math.floor(opened / 6) : opened + Math.floor((i - 6) * (total - opened) / 18); from(f, k, () => { port.unplug(); port.plug(other); return []; });
     const e = await no(async () => { await x.open({ still: true }); await x.install(IMAGE); }, 'gone', /unplugged.*Plug it in again/); assert.ok(!other.touched && !other.regWrites && !other.loader); assert.equal(e.changed, f.touched); changed += e.changed; await x.finish();
     await no(() => new Installer(port, A).open({ expect: MAC, still: true }), 'wrong-frame'); assert.ok(!other.touched && !other.loader); port.unplug(); delete f.command; f.signals({ dtr: true, rts: true }); port.plug(f); const y = new Installer(port, A); await y.open({ expect: MAC, still: true }); await y.install(IMAGE); await y.finish(); assert.equal(f.app.info.fw, '1.5.0');
-  })));
+  }));
   assert.ok(changed > 5);
 });
 all('a bad cable: what does not agree with the sum of the chip is read again, and never believed', {
