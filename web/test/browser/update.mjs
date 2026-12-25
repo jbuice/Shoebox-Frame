@@ -140,14 +140,41 @@ const TESTS = {
       log(what); await start(t, f); n = await t.message(/not finished/, 20000); check(/^The update was not finished\. The frame .* has the version it had before\. The frame lists 3 photos, as before\.$/.test(n) && !await noted(t), `then the page says how it ended: ${n}`); await t.browser.close();
     }
   },
+  async 'F2 the cable comes out before a watchdog runs in the loader: what helps is said, and it is so'(on) {
+    // 1.4 has one of its own that runs already. Older versions have none, and then nothing but this page ends that stay
+    for (const [fw, seconds, tells] of [['1.4.0', 720, /may still be waiting for the computer\. It should go on by itself within a quarter of an hour, and it does so at once if you plug it in again and click "Connect frame"\.$/], ['1.3.0', 0, /may still be waiting for the computer\. Then its button does nothing, and that does not end by itself\. Please plug it in again and click "Connect frame": this page finds it and lets it go on\.$/]]) for (const closed of [false, true]) {
+      const f = shoebox(A, fw), t = await on([f], FAST), { command } = f, { page } = t; await t.connect(); let gone; f.command = p => { if (gone) return []; gone = closed ? page.reload() : t.ctl.unplug(0); return []; };
+      await go(t); if (!closed) { const n = await t.message(/Nothing was changed/, 60000); check(/^The frame was unplugged\. Plug it in again, then try again\. Nothing was changed\. /.test(n) && tells.test(n) && await t.isBad(), `${fw}: ${n}`); } await until(() => !!gone); await gone; await page.waitForSelector('body[data-ready]'); check(f.loader && f.dog.seconds === seconds && (await noted(t)).includes(A), `${fw}, ${closed ? 'the page is closed' : 'the cable comes out'}: it waits, ${seconds ? 'and its own watchdog runs' : 'and nothing ends that by itself'}. The page has noted which one it is`);
+      f.command = command; if (!closed) { await page.reload(); await page.waitForSelector('body[data-ready]'); } await t.connect(); check(!f.loader && f.running.version === fw && !f.touched && !await noted(t), 'plugged in again and connected, also with a new page: it is told to start'); await t.browser.close();
+    }
+  },
+  async 'F2 the watchdog or the panel of a frame cannot be made sure of: nothing is written, and it starts again'(on) {
+    for (const fw of FRAMES) for (const [what, spoil, tells] of [['watchdog', f => { f.dog.takes = () => 0; }, /^This page could not make sure that the frame starts again by itself if the cable comes out\. Without that it does not write anything\..*Nothing was changed\.$/], ['panel', f => { f.stuckPin = true; }, /^This page could not make sure that the screen of the frame stays at rest while it works on the frame\. Without that it does not write anything\..*Nothing was changed\.$/]]) {
+      const f = shoebox(A, fw), { takes } = f.dog, t = await on([f], FAST); await t.connect(); spoil(f); await go(t); let n = await t.message(/Nothing was changed/, 60000); await t.connected(20000); check(tells.test(n) && await t.isBad() && !f.touched && !f.loader && !await noted(t), `${fw}, ${what}: ${n}`);
+      f.dog.takes = takes; f.stuckPin = false; await t.close(); await t.wait(() => !document.querySelector('#sw-ours').hidden); await go(t); n = await t.message(/Updated/, 60000); check(/^Updated\./.test(n), 'and the next time: ' + n); await t.browser.close();
+    }
+  },
+  async 'F3 the computer falls asleep between the last answer of the frame and the reset: it is asked anew'(on) {
+    for (const fw of FRAMES) for (const times of [1, 3]) {
+      // The last answer: the one right after it was told to hold still; an older one is only asked, and has to say twice that nothing is going on
+      const f = shoebox(A, fw), { app } = f, t = await on([f], FAST), l = resets(f); await t.connect(); await t.quiet(300); await t.tab('software'); let left = times, before = 0;
+      app.slow = q => { const last = q.type === INFO && before === (fw === '1.4.0' ? LOADER : INFO); before = last ? 0 : q.type; if (!last || !left) return 0; left--; t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 45000; }); return 50; };
+      await go(t); const n = await t.message(times === 1 ? /Updated/ : /Nothing was changed/, 60000); check(!left && !l.some(r => r.busy) && (times === 1 ? /^Updated\./.test(n) && l.length === 2 : /Please try again/.test(n) && !l.length), `${fw}, ${times} times: ${l.length ? `reset ${l.length} times, into its loader and out of it` : 'it is not reset'}: ${n}`); await t.browser.close();
+    }
+  },
   async 'a frame that waits can be started from another window'(on) {
     const f = shoebox(), t = await on([f], FAST), { page } = t, other = await page.context().newPage(); await t.connect(); f.flash.alarm = f.flash.steps.length + 9; f.flash.ring = () => { t.ctl.unplug(0); }; await go(t); await t.message(/not certain/, 60000); f.flash.alarm = 0; await t.close(); check(f.loader && (await noted(t)).includes(A), 'it waits');
     await plugIn(other, [f]); await other.goto(page.url()); await other.waitForSelector('body[data-ready]'); await other.click('#connect'); await other.click('#help-go'); await other.waitForFunction(() => /3 photos/.test(document.querySelector('#status-text').textContent), null, { timeout: 30000 }); check(!f.loader && !f.bitten && !await noted(t), 'told to start there');
   },
   async 'a frame that could not be told to start'(on) {
-    const f = shoebox(), t = await on([f], FAST); await t.connect(); await t.page.evaluate(async () => { const [p] = await navigator.serial.getPorts(), real = p.setSignals; p.setSignals = async s => { if (window.__stuck) throw new DOMException('The device has been lost.', 'NetworkError'); return real(s); }; });
-    const command = f.command.bind(f); f.command = p => { f.command = command; t.page.evaluate(() => { window.__stuck = true; }); return command(p); };      // the way in works, the way out does not
-    f.flash.b.fill(0x5A, 0x50000, 0x51000); await go(t); const n = await t.message(/Nothing was changed/, 60000); check(f.loader && /may still be waiting for the computer/.test(n) && await t.isBad(), 'the page does not say that it has started: ' + n); await t.page.reload(); await t.page.waitForSelector('body[data-ready]'); check((await noted(t)).includes(A), 'it has noted which one it is'); await t.connect(); check(!f.loader && !await noted(t), 'and the next time it can be told to start');
+    // The way in works, and on the way out the lines of the port do nothing any more. Its watchdog lets it start then, after 5 seconds; or only after 12 minutes, if that short time could not be set
+    for (const short of [true, false]) {
+      const f = shoebox(), t = await on([f], FAST); await t.connect(); await t.page.evaluate(async () => { const [p] = await navigator.serial.getPorts(), real = p.setSignals; p.setSignals = async s => { if (window.__stuck) throw new DOMException('The device has been lost.', 'NetworkError'); return real(s); }; });
+      const { command, dog } = f, { takes } = dog; f.command = p => { f.command = command; t.page.evaluate(() => { window.__stuck = true; }); return command.call(f, p); }; if (!short) dog.takes = (at, value) => (at === 0x60008094 && value < 1e6 ? dog.time : value);
+      f.flash.b.fill(0x5A, 0x50000, 0x51000); await go(t); const n = await t.message(/Nothing was changed/, 60000); check(await t.isBad() && /may still be waiting for the computer/.test(n) === !short, `${short ? 'it starts by itself in a moment, so nothing is said about that' : 'the page does not say that it has started'}: ${n}`);
+      if (short) { check(await until(() => !f.loader, 40000) && f.bitten === 1, 'and so it is, 5 s after the page has tried it for the last time'); await t.page.click('#connect'); await t.connected(30000); check(!await noted(t), 'then it is connected again'); await t.browser.close(); continue; }
+      check(f.loader && Math.round(dog.seconds) === 720, 'it waits, and its watchdog runs'); await t.page.reload(); await t.page.waitForSelector('body[data-ready]'); check((await noted(t)).includes(A), 'the page has noted which one it is'); dog.takes = takes; await t.connect(); check(!f.loader && !await noted(t), 'and the next time it can be told to start'); await t.browser.close();
+    }
   },
   async 'the cable comes out before the page has read its address in the loader'(on) {
     const f = shoebox(), command = f.command.bind(f), signals = f.signals.bind(f), t = await on([f], { ...FAST, granted: [0] }), said = async () => { const n = await t.message(/Nothing was changed/, 60000); await t.close(); await t.page.waitForTimeout(2500); return n; }; await t.connect();      // the page tries for a while to reach it

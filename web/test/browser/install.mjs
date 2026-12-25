@@ -120,13 +120,13 @@ T['two frames are plugged in'] = async open => {
 };
 T['another frame is plugged in instead'] = async open => {
   const a = fresh(), b = fresh(B), w = await open([a, b]); w.granted.push(0, 1); await w.reopens(); await w.follow('second'); a.pull(); w.hand = 1; const n = b.flash.steps.length, s = await w.follow('trouble'); has(s, /This is another frame.*Unplug this one/, 'noticed'); w.hand = 0; check(b.flash.steps.length === n, 'nothing was written to it');
-  await sleep(300); check(!b.loader, 'and it starts again'); await w.follow('ready'); check(b.flash.b.equals(stockImage({ mac: B })) || b.flash.steps.length === n, 'the right one was installed'); check(w.runs().startsWith('shoebox'), 'to the end');
+  check(await w.started(b), 'and it starts again'); await w.follow('ready'); check(b.flash.b.equals(stockImage({ mac: B })) || b.flash.steps.length === n, 'the right one was installed'); check(w.runs().startsWith('shoebox'), 'to the end');
 };
 T['another program uses the frame'] = async open => {
   const copy = stockImage(), w = await open([withShoebox(copy)], mine(copy)); w.taken = true; const s = await w.follow('trouble', { other: OWNER }); has(s, /Another window or program is using the frame.*picpak\.html/, 'said'); w.taken = false; await w.follow('newest'); check(true, 'closed, and tried again');
 };
 T['something else than a PICPAK frame'] = async open => {
-  const f = new Unit('02:00:00:00:00:09', stockImage(), { chip: 's3' }), w = await open([f]), s = await w.follow('trouble'); has(s, /This is not a PICPAK frame/, 'said'); check(!f.touched && f.regWrites === 0, 'nothing written, no register touched'); check(!f.loader, 'it was started again');
+  const f = new Unit('02:00:00:00:00:09', stockImage(), { chip: 's3' }), w = await open([f]), s = await w.follow('trouble'); has(s, /This is not a PICPAK frame/, 'said'); check(!f.touched && f.regWrites === 0 && !f.dog.seconds, 'nothing written, no register touched'); check(f.loader, 'its button was held when it was plugged in, so it stays in its loader until it is unplugged: what helps against that on our chip nobody tries on another one');
 };
 T['a browser that cannot do it'] = async open => { const w = await open([], { deaf: true }), s = await w.see(); check(s.id === 'browser' && !s.buttons.length, s.title); has(s, /Chrome.*Edge.*phone/, 'what to do'); };
 T['a frame that draws is not disturbed'] = async open => {
@@ -362,12 +362,12 @@ T['a damaged note next to more of Shoebox'] = async open => { const copy = stock
 
 // ---- the person stops, or closes the page ----
 T['stopping while the frame waits'] = async open => {
-  const w = await open([fresh()]); await w.follow('why', { other: { why: () => {} } }); check((await w.see()).leash, 'the page says that the frame waits'); await w.click('Stop here, and let'); const s = await w.follow('bye'); has(s, /Nothing was changed.*lets your frame go now/, 'let go'); check(!w.frame.loader, 'it has started');
+  const w = await open([fresh()]); await w.follow('why', { other: { why: () => {} } }); check((await w.see()).leash, 'the page says that the frame waits'); await w.click('Stop here, and let'); const s = await w.follow('bye'); has(s, /Nothing was changed.*lets your frame go now/, 'let go'); check(await w.started(), 'it has started');
   await w.click('Begin again'); await w.follow('why'); w.frame.pull(); const t = await w.follow('again'); has(t, /was unplugged.*want to stop here\? Then just close this page.*stops waiting by itself, in a quarter of an hour/, 'unplugged'); check(w.frame.loader, 'it still waits'); await w.page.close({ runBeforeUnload: false }); w.frame.alone(); check(!w.frame.loader && w.runs() === 'original', 'the page is closed: after 12 minutes it starts by itself');
   await w.reopens(); await w.follow('ready'); check(w.runs().startsWith('shoebox'), 'and a new page begins with it anew');
 };
 T['the computer sleeps for a quarter of an hour, and the frame has started by itself in the meantime'] = async open => {
-  const copy = stockImage(), w = await open([fresh()], { copy }); await w.follow('why', { other: { why: () => {} } }); await w.sleeps(); await sleep(1500); await w.click('Read the frame'); await w.follow('save'); check(!w.path.includes('trouble'), 'nobody blames the cable: ' + w.path.join(', '));
+  const copy = stockImage(), w = await open([fresh()], { copy }); await w.follow('why', { other: { why: () => {} } }); await w.sleeps(); await sleep(1500); await w.tries('Read the frame'); await w.follow('save'); check(!w.path.includes('trouble'), 'nobody blames the cable: ' + w.path.join(', '));
   const f = withShoebox(copy, { fw: '1.3.0' }), v = await open([f], mine(copy)); v.event = async s => { if (s.id !== 'need-copy') return false; v.event = null; await v.sleeps(); return false; }; const s = await v.follow('ready', { other: OWNER }); has(s, /its 3 photos are there/, 'one with Shoebox'); check(!v.path.includes('trouble'), v.path.join(', '));
 };
 T['a frame that could not be told to start'] = async open => {
