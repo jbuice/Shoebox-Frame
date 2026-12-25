@@ -1,7 +1,7 @@
 How long does a frame stay in its loader when nobody asks it anything any more? Measured on the test frame on 2026-12-24. Nothing was written to its flash.
 Version 1.4 arms the watchdog of the chip (RWDT, 720 s) for every waking period, and a reset over USB does not touch it: so it went on counting in the loader, also in the middle of a job. That was found with this
 measurement. Since then the pages set it anew in every session and feed it while they hold the frame, so the 12 minutes begin when the page has gone away (web/src/flasher.js, _leash).
-Program: tests/measure/loader_watchdog.mjs. The program on the frame was a bench build of 1.4.0; the times are seconds since the loader was entered.
+Program: tests/measure/loader_watchdog.mjs. The program on the frame was a bench build of 1.4.0; the times are seconds since the loader was entered, those after TRACE are milliseconds: in part 1 the frame started again after 720.9 s.
 
 ==== 1. The library of before: nobody feeds the watchdog. The frame was taken into its loader by 1.4, and one register was read every 5 s
     0.1 program 1.4.0-bench1 795de85dd crashes 0 reset sleep store ok photos 0
