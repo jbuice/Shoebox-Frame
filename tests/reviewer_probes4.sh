@@ -36,7 +36,7 @@ upload     | upload-probe.mjs                                                   
 media      | media-probe.mjs                                                                   | third review: many pictures at once
 queue-race | queue-race.mjs                                                                    | third review: the list is cleared while a photo is on its way
 postcheck  | postcheck.mjs                                                                     | third review: "Updated." although photos and settings cannot be read
-zone       | zone-probe.py                                                                     | third review: time zones with and without clock changes
+zone       | zone-probe.py                                                                     | third review: time zones with and without clock changes (the function alone; how it is called today: tests/test_device.py zone)
 health     | health-probe.c                                                                    | third review: crashes while drawing, a silent read fault, a command to a version on trial
 audit      | audit-probe.py audit.json                                                         | third review: what the check for radio code lets pass
 '
