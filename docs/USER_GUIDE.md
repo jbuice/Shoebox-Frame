@@ -56,14 +56,16 @@ Click a photo in the list.
 | **Hold 2 seconds**, the light blinks once | previous photo |
 | **Hold 5 seconds**, the light stays on | info page: battery, number of photos, version of Shoebox. A brief press goes back to the photos |
 
-After pressing, wait about 20 seconds: the screen is slow. If the photo does not change and the light blinks instead:
+At every press the light flashes once, very briefly. That only means that the frame has noticed it. Then wait about 20 seconds: the screen is slow. If the photo does not change, what the light does a moment after that first flash says why:
 
-| The light blinks | |
+| After the first flash | |
 |---|---|
-| **five times** | something went wrong several times in a row, and the frame was resting because of that. With this press it tries to start as always. Give it a minute, then see [below](#when-something-does-not-work) |
-| **three times** | the battery is nearly empty: charge the frame |
-| **twice** | the frame cannot read the photo that comes next, and says so on its screen. See [below](#when-the-frame-cannot-read-a-photo) |
-| **once** | there is no other photo to show. Or the button was pressed very often, about half an hour of drawing: to save the battery the frame then rests for some minutes |
+| **three more** | the battery is nearly empty: charge the frame |
+| **two more** | the frame cannot read the photo that comes next, and says so on its screen. See [below](#when-the-frame-cannot-read-a-photo) |
+| **one more** | there is no other photo to show |
+| **nothing more** | the button was pressed very often, about half an hour of drawing: to save the battery the frame then rests for some minutes |
+
+If it flashes **five times** at once instead, something went wrong several times in a row, and the frame was resting because of that. With this press it tries to start as always. Give it a minute, then see [below](#when-something-does-not-work).
 
 **Plugged into a computer**, the first press only wakes the frame and connects it; the photo stays. Every further press works as in the
 table. If something presses on the button all the time (in a bag, for example), the frame ignores it after 10 seconds and sleeps on.
@@ -117,8 +119,8 @@ frame puts the third one right by itself if it can.
 
 ## Battery
 Charge the frame with its USB cable, from a computer or a phone charger. A small battery sign on the photo means: charge soon.
-When the battery is nearly empty, the frame keeps the last photo and stops changing it until it is charged. The light blinks three
-times if you press the button then.
+When the battery is nearly empty, the frame keeps the last photo and stops changing it until it is charged. If you press the button then, the light
+flashes three times more than usual.
 
 If something goes wrong with the frame, it does not try for ever, because that would empty the battery: it waits longer and longer between the tries, a day at
 most. After a problem that comes again and again it tries a normal start by itself after a quarter of an hour, then after an hour, after six hours, and then once a day (from version 1.5 on), but not while it is plugged into a computer. A press of its button does the same at once. If it is plugged into a computer, unplug it before that, and wait a minute. If its screen does not answer three times in a row, the frame draws when you press its button. By itself it then tries only after six hours, and after that once a day (before version 1.5 not at all), and only while it is not plugged into a computer.
