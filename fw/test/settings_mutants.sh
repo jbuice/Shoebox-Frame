@@ -15,7 +15,7 @@ for p in 15 8; do
   job limited gcc $CF -DTHREE_PAGES=$p -c test_lives.c -o "$T/lives.$p"
 done
 job limited gcc $MODEL -c test_model.c -o "$T/model.15"; job limited gcc $MODEL -DSHORT -DTHREE_PAGES=8 -c test_model.c -o "$T/model.8"
-job limited gcc $CF -c test_settings.c -o "$T/test_settings"
+for t in settings trouble; do job limited gcc $CF -c test_$t.c -o "$T/test_$t"; done
 job limited gcc $CF -Dcrc32_update=crc32_shipped -c ../main/proto_core.c -o "$T/shipped"; job limited gcc $CF -c fast_crc.c -o "$T/fast"; job limited gcc $CF -c ../main/proto_core.c -o "$T/proto"
 jobs_done || exit 1
 n=0
@@ -25,14 +25,14 @@ caught() {                                       # DIR NAME PROGRAM ARGUMENTS
   case $3 in
   ones) mkdir "$d/test" && cp test_ones.c "$d/test/" && mkdir "$d/main" && cp ../main/*.h "$d/main/" && cp "$d/three_core.c" "$d/main/" && limited gcc $CF "$d/test/test_ones.c" "$T/proto" -o "$d/test/it" ;;
   model*) limited gcc $MODEL -DTHREE_PAGES=$p -c "$d/three_core.c" -o "$d/o" && limited gcc "$T/model.$p" "$d/o" "$T/proto" -o "$d/it" ;;
-  *) o="$T/test_settings"; [[ $3 == lives* ]] && o="$T/lives.$p"
+  *) o="$T/test_settings"; [[ $3 == lives* ]] && o="$T/lives.$p"; [ "$3" = trouble ] && o="$T/test_trouble"
      one "$d/o" "$d/three_core.c" -DTHREE_PAGES=$p "${extra[@]}" && limited gcc "${extra[@]}" "$o" "$d/o" "$T"/{settings,note,guard}.$p "$T/shipped" "$T/fast" -o "$d/it" ;;
   esac || { echo "DOES NOT COMPILE: $2"; return 1; }
   [ "$3" = ones ] && set -- "$1" "$2" "test/it" || set -- "$1" "$2" it "${@:4}"
   if (ulimit -v 3000000; timeout 600 "$d/$3" "${@:4}") > "$d/out" 2>&1; then echo "NOT NOTICED: $2 $(tail -n 1 "$d/out" | cut -c1-200)"; return 1; fi
   why=$(grep -a -m1 'REASON\|FAILED\|NOT ALIKE\|WRONG\|Assertion\|runtime error\|and there are' "$d/out" | sed 's/^.*runtime error/runtime error/'); echo "  $2: ${why:-$(tail -n 1 "$d/out")}" | cut -c1-420
 }
-mutant() {                                       # NAME OLD NEW PROGRAM [ARGUMENTS]: what stands there, once, and what is put in its place. PROGRAM: settings, the same with its arrays checked: bounds, lives or lives8, model or model8, ones
+mutant() {                                       # NAME OLD NEW PROGRAM [ARGUMENTS]: what stands there, once, and what is put in its place. PROGRAM: settings, the same with its arrays checked: bounds, trouble, lives or lives8, model or model8, ones
   local s a b d
   [[ "$1" == *"$WORD"* ]] || return
   s=$(< ../main/three_core.c); a=${s%%"$2"*}; b=${s#*"$2"}; n=$((n + 1)); d=$T/$n; mkdir "$d"
@@ -67,8 +67,14 @@ mutant "an undecided last page is reason enough to go back" '(!t->v[V].good && !
 mutant "the proof takes over what one reading has shown" 'if (!(have = q.is == GOOD && same(&is, &t->now))) continue;' 'have = true;' settings halted
 mutant "the last page counts as one for entries" '} else if (agree && i != TEST) g[i].is = BLANK;' '} else if (agree) g[i].is = BLANK;' bounds undecided
 mutant "of a piece that is no whole number of words the end is not counted" ' while (n--) k += __builtin_popcount(*b++); return k; }' ' return k; }' ones
-# ---- what was told last ----
-mutant "what was told last is not found again" 'if (!t->known && t->kept->least && w->gen >= t->kept->least) t->known = THREE_OPEN;' '' settings ends
-mutant "what was told last is not found again if something newer is gone" 'if (!t->known && t->kept->least && w->gen >= t->kept->least) t->known = THREE_OPEN;' 'if (!gone && !t->known && t->kept->least && w->gen >= t->kept->least) t->known = THREE_OPEN;' settings ends
+# ---- what was told last, and the same number twice ----
+export WHERE=3
+mutant "what was told last is not found again" 'if (!t->known && remembered(t, w)) { t->known = THREE_OPEN; t->recalled = true; }' '' settings ends
+mutant "what is from before the owner started over passes for what was told last" ' && origin(e) == t->kept->from' '' settings later
+mutant "what only the memory knows is not written down on one place alone" '    if (remembered(t, &t->now)) return true; ' '    ' settings ends
+mutant "a place is erased on the word of the memory alone" 't->known = THREE_OPEN; t->recalled = true;' 't->known = THREE_OPEN;' trouble saving
+mutant "two entries of the same number with the same settings are a riddle" '!same_content(&v[p].w, &v[hi].w)' '!same(&v[p].w, &v[hi].w)' settings ends
+mutant "of entries with the same number the first one counts, settled or not" 'if (k > best) {' 'if (best < 0) {' settings ends
+mutant "the proof reads the new entry back only twice" 'r < 2 * LOOKS' 'r < 2' settings halted
 mutant "the numbers that were tried are forgotten" 'return 1 + (top > t->kept->tried ? top : t->kept->tried);' 'return 1 + top;' model 7000 7040
 jobs_done && echo "all $n mistakes are noticed"
