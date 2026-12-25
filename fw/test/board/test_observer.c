@@ -34,8 +34,7 @@
 //   - Each drawing whose record may have failed doubles the number of ways in which the round may have gone on. When there are more than 4096 the judge
 //     has lost the thread, says so, and follows that round anew until a photo comes again.
 //   - Something damaged for good (classes p and d): photos or settings may be lost, but nothing may be wrong, the frame has to say what is lost, and it
-//     must be possible to begin anew. With one place (p) nothing may be lost, but for one case: two of the three copies of the settings in trouble
-//     within one sleep (one was read wrong in the last waking period, another one is damaged before the next). Then nobody can know them.
+//     must be possible to begin anew. With one place (p) nothing may be lost, whatever is read wrong meanwhile.
 //   - Lives that begin in an older version (observer.sh moves): while it runs nothing is disturbed, and drawings of 1.2.0, and those of 1.3.0 in the
 //     classes p and d, are only followed, not judged. How far the round of the old version had got is learned from the first photo that comes again.
 //
@@ -73,8 +72,6 @@ typedef struct {
     uint32_t strike_in; uint64_t strike_after; int strike_kind;             // the power fails at the so-many-th write or erasure after that time
     struct { uint64_t from, to; uint8_t kind, place; uint32_t which; } window[4]; int windows;
     uint32_t hurt[8]; int hurts;                                            // sectors with damage for good
-    // when a settings sector was read wrong the last time. two_gone: another one was damaged for good before the frame woke up again
-    uint64_t cfg_bad[3]; bool two_gone;
     int contacts, lists, reads, unanswered, lost; bool finished;
     // starts in which something in the slots was read wrong: a photo that cannot be read may come later in its round
     uint8_t dim[400];
@@ -162,7 +159,6 @@ static esp_err_t spoil(uint32_t at, uint8_t *b, uint32_t n, esp_err_t e)
     if (k < 0 && is_index(at) && n > 4000) { O->seen_right = W->now; if (!O->seen_first) O->seen_first = W->now; }
     if (k >= 0) O->clean = false;
     if (k >= 0 && is_index(at)) O->seen_wrong = W->now;
-    if (k >= 0) for (uint32_t c = 0; c < 3; c++) if (at < CFG_OFFSET + (c + 1) * 0x1000 && at + n > CFG_OFFSET + c * 0x1000) O->cfg_bad[c] = W->now;
     if (k >= 0 && at + n > PHOTOS_OFFSET + INDEX_SIZE && W->starts < 3200) O->dim[W->starts / 8] |= (uint8_t)(1 << W->starts % 8);
     if (W->verbose && k >= 0) printf("%12.3f  %s: %u bytes at %06x\n", W->now / 1e6, KIND_NAME[k], (unsigned)n, (unsigned)at);
     if (k == K_BLANK) memset(b, 0xFF, n);
@@ -486,7 +482,7 @@ static void the_end(void)                                                   // t
     if (O->finished) return;
     wait_idle(); int known = 0, s = 0;
     for (int k = 0; k < 40 && !known; k++) { known = all_known(); if (!known) pause_us(SEC); }
-    if (!known && (O->kind == 'd' || O->two_gone)) {                        // lost for good: allowed here. But the owner can begin anew, and nothing old comes back
+    if (!known && O->kind == 'd') {                                         // lost for good: allowed here. But the owner can begin anew, and nothing old comes back
         if ((s = look_at_settings()) == 10) {
             O->lost++; s = ask(0x52, "RESET-SETTINGS", 14);
             EXPECT(!s, "the settings are lost, and cannot be made new: %d", s);
@@ -549,9 +545,6 @@ static void visit(void)
 static void hurt(uint32_t at)                                               // one bit there has changed for good
 {
     if (O->hurts < 8) O->hurt[O->hurts++] = at / 4096;
-    // Two of the three copies of the settings in trouble within one sleep: nobody can know them then, and the frame has to say so
-    if (at >= CFG_OFFSET && at < CFG_OFFSET + CFG_SIZE)
-        for (uint32_t c = 0; c < 3; c++) if (c != (at - CFG_OFFSET) / 0x1000 && O->cfg_bad[c] && O->cfg_bad[c] >= O->begun) O->two_gone = true;
     W->flash[at] ^= (uint8_t)(1 << pick(8));
     if (W->verbose) printf("%12.3f  one bit at %06x has changed for good\n", W->now / 1e6, (unsigned)at);
 }
