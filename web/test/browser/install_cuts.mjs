@@ -27,7 +27,8 @@ const T = {};
 for (const job of Object.keys(JOBS)) for (const [k, what] of Object.keys(HAPPENS).entries()) T[`${job}: ${what} at every screen`] = async open => {
   const w = await start(open, job, k), seen = new Set(), [, other, end] = JOBS[job];
   w.event = async s => { const k = s.id + s.title; if (END.includes(s.id) || seen.has(k)) return false; seen.add(k); if (s.id === 'work') await sleep(20 + 90 * seen.size % 400); await HAPPENS[what](w, w.frame); return true; };
-  const s = await w.follow([end, 'bye'], { other, ms: 200000 }); check(s.id === end || seen.size > 5, `${seen.size} times, and still it comes to an end: "${s.title}"`); await goodEnd(w, 'and a new page');
+  // Seventeen visits, one after the other: 110 s on a computer that has nothing else to do, 200 on a busy one
+  const s = await w.follow([end, 'bye'], { other, ms: 400000 }); check(s.id === end || seen.size > 5, `${seen.size} times, and still it comes to an end: "${s.title}"`); await goodEnd(w, 'and a new page');
 };
 /** Cut off in the middle of a write: after so many steps, and with these remains in the sector that is being written */
 for (const job of Object.keys(JOBS)) for (const part of [0, 1]) T[`${job}: cut off while it writes, ${part + 1}`] = async open => {

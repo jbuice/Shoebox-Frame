@@ -67,7 +67,7 @@ tests/test_owner.py [COMMIT]              tests/owner.py on the simulated board:
 tests/test_interrupted.py [PART]          tests/interrupted.py and tests/left_alone.py on the simulated chip; broken_updates_N and broken_original_N let the N-th command to the frame fail
 tests/erases.py [PART ...]                how many sectors of the flash the short check of a frame erases, part by part, counted by the simulated board
 PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos       the photo page in Chromium with the whole firmware
-node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, settings, picture, cable, erase, row
+node web/test/browser/board.mjs [PART ...]                                 the same while something is wrong: calm, lost, unread, settings, picture, cable, erase, row
 
 tests/on_old_code.sh [PART ...]           the tests for the findings of five reviews: each has to fail on the version that was reviewed, for the reason of the finding. Those of the fifth review have to pass on today's code, those of the fourth on 1.4.0 and those of the first three on 1.3.0, which answered them. --list
 tests/reviewer_probes4.sh [NAME ...]      the programs of the fourth review, on 1.3.0 and today, both results side by side. They are not in the project: PROBES and PROBES3 name the folders. --list. The last line names those for which a test of this project stands in

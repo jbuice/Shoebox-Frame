@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { troubles, leftover, ghost, low, places, works, settled, knows, takes, clean, everything, INSTALLER, LOST, SAFE, UNREADABLE, CHECKING } from '../src/health.js';
+import { troubles, leftover, ghost, low, places, works, settled, knows, takes, clears, clean, everything, INSTALLER, LOST, SAFE, UNREADABLE, CHECKING } from '../src/health.js';
 import { Line } from '../src/jobs.js';
 import { checkRoom, NoRoom, ROOM, turnOver } from '../src/photo.js';
 import { pack } from '../src/pixels.js';
@@ -46,6 +46,20 @@ test('the settings lie in three places, and since 1.5 the frame says how many of
 test('Q1 a list that cannot be read may only be damaged for the moment: what helps comes first, and "Delete all" last, with what it costs', () => {
   const at = ['Nothing is deleted', 'Unplug it, wait a minute, plug it in again, press its button once and connect it again', 'Only if this message is still there after that: "Delete all"', 'Everything in its photo memory is erased then, and you have to send your photos again'].map(x => LOST.indexOf(x)); assert.ok(at.every((n, k) => n > (at[k - 1] ?? 0)), at.join());
   assert.match(everything({ ...infoOf('1.4.0', MAC), store: 'error', lost: true }, 'it').text, /Have you unplugged the frame, waited a minute.*If it can read the list then, all photos are there again\./);
+});
+test('a photo memory that cannot be read, and no word of a lost list: the last way out is "Delete all" there, too, but the fault may pass, and that is said first', () => {
+  const inOrder = (s, list) => { const at = list.map(x => s.indexOf(x)); assert.ok(at.every((n, k) => n > (at[k - 1] ?? -1)), at.join() + ': ' + s); }, last = '"Delete all" on the page "On the frame"', TRY = 'nplug the frame, wait a minute, plug it in again and press its button';
+  for (const fw of FW) {
+    const i = infoOf(fw, MAC), bad = { ...i, store: 'error' }, [says] = troubles(bad); assert.ok(clears(i) && clears({ ...i, busy: true }), 'a list that can be read');
+    // 1.2 refuses it (cmd_clear there), so nobody is sent there
+    if (fw === '1.2.0') { assert.ok(!clears(bad)); assert.equal(says, UNREADABLE); continue; } assert.ok(clears(bad), fw); assert.ok(says.startsWith(UNREADABLE + ' ')); inOrder(says, ['Nothing is deleted', TRY, 'try it once more on another day', 'Only if that does not help either', last, 'Everything in its photo memory is erased then, and you have to send your photos again']);
+    // Not while it draws, but it is said all the same: that is over in a minute. Where the frame refuses it, or the settings come first, it is neither offered nor said
+    assert.ok(!clears({ ...bad, busy: true })); assert.equal(troubles({ ...bad, busy: true })[0], says); assert.ok(clears({ ...bad, pending: 5 }), 'what it cannot draw may wait for good');
+    for (const more of [{ update: 'trial' }, { update: 'unknown' }, { settings_ok: false }]) { assert.ok(!clears({ ...bad, ...more }), JSON.stringify(more)); assert.equal(troubles({ ...bad, ...more })[0], UNREADABLE); } assert.ok(!clears({ ...bad, safe_mode: true })); if (fw !== '1.3.0') assert.ok(!clears({ ...i, store: 'new' }));
+    for (const more of [{}, { busy: true }]) assert.ok(clears({ ...bad, lost: true, ...more }), 'a lost list, as before'); assert.equal(troubles({ ...bad, lost: true })[0], LOST);
+    // After a write that has failed it still counts its photos. All the same this is not the question for a list that can be read, nor the one for an empty one
+    for (const photos of [0, 5]) { const q = everything({ ...bad, photos }, 'it'); assert.equal(q.title, 'Start over with an empty frame?'); assert.equal(q.yes, 'Delete all'); assert.doesNotMatch(q.text, /is empty|All 5/); inOrder(q.text, ['cannot be read at the moment', 'That may pass, and then all photos are there again', TRY, 'once more on another day', 'everything in its photo memory is erased', 'you have to send your photos again', 'This cannot be undone']); }
+  }
 });
 test('Q5 Q7 what nobody knows is not known, and no photo goes to a frame that takes none', () => {
   const [old, now] = ['1.3.0', '1.4.0'].map(fw => infoOf(fw, MAC)); assert.ok(knows(now) && !knows({ ...now, settings_ok: false })); assert.ok(takes(old) && takes(now)); assert.ok(takes({ ...old, settings_ok: false }), 'before 1.4 the settings had nothing to do with it'); assert.ok(!takes({ ...now, settings_ok: false, settings_gen: 0 }));
