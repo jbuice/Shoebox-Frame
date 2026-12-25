@@ -74,7 +74,7 @@ static void plan_keep(void)
     P.seen_us = now - (now - P.seen_us) % 1000;  // what is left of a millisecond counts the next time
     plan_write();
 }
-// The second thing after a start, and for the same reason as the first one, sleep_init: nothing that may end it changes what was before it. false: the next change has to be planned anew
+// It comes right after sleep_init, and for the same reason: nothing that may end this start changes what was before it. false: the next change has to be planned anew
 static bool plan_recall(void)
 {
     const uint64_t now = sleep_now_us(), slept = sleep_slept_us();
@@ -320,10 +320,10 @@ static void look_back(void)
     recall_end();
     if (!s_show.running && g_store.glass.draw == DRAW_RUNNING) {
         st_cut_t why = CUT_CRASH;
-        switch (esp_reset_reason()) {
+        switch (guard_ended()) {
         case ESP_RST_BROWNOUT: case ESP_RST_POWERON: why = CUT_POWER; break;
-        case ESP_RST_SW: case ESP_RST_USB: why = CUT_RESTART; break;
-        default: if (sleep_wake_reason() != WAKE_RESET) why = CUT_RESTART;       // woken up: it had ended, only the record was missing
+        case ESP_RST_SW: case ESP_RST_USB: case ESP_RST_DEEPSLEEP: why = CUT_RESTART; break;     // DEEPSLEEP: it had ended, only the record was missing. The same in the last resort, where the watchdog is the alarm clock:
+        default: if (sleep_was_last_resort()) why = CUT_RESTART;
         }
         if (st_draw_cut(&g_store, why)) return;  // the store gets mounted again, then once more
         if (why != CUT_RESTART) P.enough = true; // on battery not a second time in a row: a panel or a battery that cannot do it would never let the frame sleep
@@ -412,9 +412,14 @@ static bool store_as_noted(void)
     return n && (store_works() ? g_store.index_seq >= n->records : n->kind == NOTE_FIRST && store_is_new());
 }
 
+// Not the usual answer to a press: something is wrong. Once in each start
+static void five_flashes(void) { static bool done; if (!done) input_flash(5); done = true; }
+
 void app_main(void)
 {
-    sleep_watch(bench_limit(AWAKE_END_MS));      // first of all: whatever happens from here on, this waking period has an end
+    const wake_t rested = guard_begin();         // first of all this start is counted. After a row of them that have come to nothing it goes on only if the button or the timer has ended the rest after that
+    if (rested == WAKE_BUTTON) five_flashes();
+    sleep_watch(bench_limit(AWAKE_END_MS));      // whatever happens from here on, this waking period has an end
     sleep_init();                                // then, before anything can fail or take long, the account of the time before it: the sleep, ...
     s_planned = plan_recall();                   // ... the plan and the allowance
     esp_task_wdt_add(NULL);                      // and nothing keeps the chip busy for more than 15 seconds without ending this start
@@ -429,9 +434,9 @@ void app_main(void)
     const bool gave_up = guard_count() >= GUARD_LIMIT;       // a row of crashes: see rest
     if (gave_up) P.wake_us = P.again_us;
     // Nothing to do: a stuck button came free, the timer fired early (after the clock was put right, or to look at a stuck button), or the button
-    // has been pressed far too often. Sleep on.
+    // has been pressed far too often. Sleep on. (Not after the rest that guard_begin has made: its timer knows nothing of the plan, and maybe there is none yet)
     const bool likely = sleep_computer_likely();
-    bool early = s_wake == WAKE_TIMER && (!bench_battery() || sleep_was_last_resort()) && (!P.wake_us || P.wake_us > now + WAKE_EARLY_US), looked = false;
+    bool early = s_wake == WAKE_TIMER && rested == WAKE_RESET && (!bench_battery() || sleep_was_last_resort()) && (!P.wake_us || P.wake_us > now + WAKE_EARLY_US), looked = false;
     if (s_wake == WAKE_RELEASE || (early && P.stuck && !input_look())) P.stuck = false;
     // But if the button could not wake it, or is held down for good, nothing else ever tells it that somebody is there
     if (early && sleep_was_deaf() && !P.stuck && input_look()) { s_wake = WAKE_BUTTON; looked = true; }
@@ -443,7 +448,7 @@ void app_main(void)
     if (chance) P.waited_us = now;
     if (too_much) input_flash(1);
     if (gave_up && s_wake == WAKE_BUTTON && !too_much) {
-        input_flash(5);                          // not the usual answer to a press: something is wrong
+        five_flashes();
         guard_try(true);
     } else if (gave_up && s_wake == WAKE_TIMER && row_due(&P, now)) {
         row_try(&P, now);                        // counted before it begins

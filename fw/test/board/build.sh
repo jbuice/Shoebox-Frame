@@ -1,7 +1,7 @@
 #!/bin/bash
 # The whole firmware as a program for this computer: build.sh OUTPUT [SOURCES of the firmware, default ../../main] [more gcc options]
 # Everything in SOURCES is compiled as it is, with esp.h in the place of ESP-IDF's headers and board.c in the place of the chip.
-# STORY=file with main(); BOARD=this folder of another version (then SOURCES are relative to that one); LINK=more options for the linker
+# STORY=file with main(), which can say in a line "// link with: ..." what the linker needs for it; BOARD=this folder of another version (then SOURCES are relative to that one); LINK=more options for the linker
 HERE=$(cd "$(dirname "$0")" && pwd); cd "${BOARD:-$HERE}" || exit 1
 . "$HERE/../limits.sh"
 OUT=$1; MAIN=${2:-../../main}; shift; shift 2> /dev/null; IDF=${IDF_PATH:-$HOME/esp/esp-idf-v5.5.7}/components
@@ -24,4 +24,4 @@ done
 job limited gcc -std=gnu11 $S -Wall -Wextra -Werror -c ../fast_crc.c -o "$T/fast_crc.o"
 job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I "$@" -DFW_VERSION="\"$(cat "$MAIN/../version.txt")\"" -c board.c -o "$T/board.o"
 job limited gcc -std=gnu11 $S -Wall -Wextra -Werror $I "$@" -c ${STORY:-test_board.c} -o "$T/story.o"
-jobs_done && limited g++ $S $LINK "$T"/*.o "$NVS" -o "$OUT"
+jobs_done && limited g++ $S $LINK $(sed -n 's|^// link with: ||p' "${STORY:-test_board.c}") "$T"/*.o "$NVS" -o "$OUT"

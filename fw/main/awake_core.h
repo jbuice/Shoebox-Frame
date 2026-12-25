@@ -177,6 +177,7 @@ static inline plan_t plan_unknown(uint64_t now_us, uint64_t slept_us, bool power
 // From GUARD_LIMIT of them on the program does not go on as if nothing were wrong: at a computer it stays in safe mode, on battery it rests (guard_core.h). But a reason that is gone again must not keep it there
 // until somebody comes. So the timer brings one normal start after 15 minutes, then after 1 hour, after 6 hours, and then once a day (show_retry_s). Each of them is written down before it begins, so there
 // is never more than one each time, whatever ends it. The button brings one at once, and nothing of this moves. When a start comes to its proper end the row is over.
+// (If each start crashes before all this can be known, guard_begin sees to it: the same pauses, without this plan.)
 // crashes: in a row. known: the plan is the one from before this start. Otherwise the number of crashes tells about how often it has been tried: each time adds one, to the number at which it had come to rest
 static inline void row_look(plan_t *p, uint64_t now_us, unsigned crashes, bool known)
 {

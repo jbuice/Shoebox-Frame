@@ -87,6 +87,25 @@ spoilt unknown-is-first sleep.c "test_wake each_minute" "in light sleep for" \
   'K.lost = r != ESP_RST_POWERON;' ''
 spoilt awake-while-it-draws display.c "1 48" "the processor runs for" \
   'void display_low_power(bool on) { s_low_power = on; }' 'void display_low_power(bool on) { s_low_power = false; }'
+# Crashes that come before the count, and the first start of a new copy (docs/DESIGN.md, sections 4 and 8)
+spoilt nobody-counts guard.c "test_wake trapped_always" "it starts again and again" \
+  'sleep_blind(show_retry_s(B.tries) * 1000000ull, B.presses < BEGUN_PRESSES);' ''
+spoilt rest-is-awake sleep.c "test_wake trapped_account" "taken for time awake" \
+  '    K.slept_us += rest;' ''
+spoilt hang-forgotten sleep.c "test_wake trapped_hang" "the time of day is wrong" \
+  ' r = (esp_reset_reason_t)s_blind.ended;' ''
+spoilt voltage-stays-on sleep.c "test_wake trapped_worse" "high voltage is on" \
+  '    epd_blind_off();' ''
+spoilt no-plan-no-picture main.c "test_wake trapped_worse" "the frame does not go on" \
+  ' && rested == WAKE_RESET' ''
+spoilt each-contact guard.c "test_wake trapped_worse" "starts, awake for|it starts again and again" \
+  'B.presses < BEGUN_PRESSES' 'true'
+spoilt blamed-for-it guard.c "test_wake new_copy" "is held responsible|does not confirm itself" \
+  '    if (first_start()) {' '    if (0) {'
+spoilt repaired-in-vain guard.c "test_wake new_copy" "does not confirm itself" \
+  'if (first_start()) return by;' ''
+spoilt new-each-time guard.c "test_wake bad_copy" "it starts again and again|starts in three days" \
+  'if (!s_pending && B.begun)' 'if (B.begun)'
 # Not in this list: guard_remembers() (guard.c), by which a frame whose starts nobody can count sleeps once before it draws by itself. A start after a failure of the supply leaves the panel alone
 # (epd_start), and since then that is a second lock behind the first one. With "return true;" in it all stories of test_board.c and test_promises.c and the lives 1 to 240 pass as well: no test shows it on its own.
 # The same with the two questions for ESP_RST_WDT in sleep.c (last_resort, sleep_enter): they are a second lock behind K.lost, which knows that this memory has been gone.
