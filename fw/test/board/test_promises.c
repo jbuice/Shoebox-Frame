@@ -504,15 +504,14 @@ static void put_in(int part)
     static const struct { const char *set, *what; int times, how; bool press; int photos; } P[] = {
         { "interval=0", "no automatic change", 1, AS_USUAL, 0, 3 }, { "interval=0", "no automatic change, the contact bounces", 7, AS_USUAL, 0, 3 }, { "interval=86400\ndaily_at=480", "a change once a day, the contact bounces", 7, AS_USUAL, 0, 3 },
         { "interval=0", "one place of the settings is broken", 3, ONE_BROKEN, 0, 3 }, { "interval=3600", "in the middle of a picture change", 3, IN_DRAWING, 0, 3 }, { "interval=0", "somebody presses the button at once", 2, AS_USUAL, 1, 3 },
-        { "interval=0", "in the middle of a picture change, and somebody presses the button at once", 1, IN_DRAWING, 1, 3 }, { "interval=3600", "and breaks down until the frame is in safe mode", 6, IN_SAFE_MODE, 0, 3 }, { "interval=0", "it is empty, a press every ten minutes", 1, NO_POWER, 0, 3 },
+        { "interval=0", "in the middle of a picture change, and somebody presses the button at once", 1, IN_DRAWING, 1, 3 }, { "interval=3600", "and breaks down until the frame is in safe mode", 1, IN_SAFE_MODE, 0, 3 }, { "interval=0", "it is empty, a press every ten minutes", 1, NO_POWER, 0, 3 },
         { "interval=0", "no photos, a press every ten minutes", 1, AS_USUAL, 0, 0 } };
     const int how = P[part].how; const bool often = how == NO_POWER || !P[part].photos; computer = NULL; begin(P[part].photos, P[part].set);
     if (how == ONE_BROKEN) { W->worn = CFG_OFFSET / 4096 + 1; W->worn_from = 700 * SEC; } if (how == NO_POWER) { W->low_from = HOUR; W->low_to = 9 * DAY; }
     if (part == 6) press(2 * HOUR, 200000);
     run(2 * HOUR - 100 * SEC); sound(); const int n = pictures(0, W->now); const uint32_t worn = settings_worn(); uint64_t t = part == 6 ? 2 * HOUR + 9 * SEC : how == IN_DRAWING ? W->wake_timer + 9 * SEC : 2 * HOUR; const uint64_t first = t;
-    for (int i = 0; i < P[part].times; i++) {            // 0.09, 0.18 ... 0.54 s after the one before. Or, for safe mode, brown-outs, each soon after a start
-        t = first + (uint64_t)i * (how == IN_SAFE_MODE ? 340000 : (i + 1) * 45000); W->strike[W->strikes].at = t; W->strike[W->strikes++].end = i && how == IN_SAFE_MODE ? END_DIP : END_CUT;
-    }
+    for (int i = 0; i < P[part].times; i++) { t = first + (uint64_t)i * (i + 1) * 45000; W->strike[W->strikes].at = t; W->strike[W->strikes++].end = END_CUT; }      // 0.09, 0.18 ... 0.54 s after the one before
+    if (how == IN_SAFE_MODE) world_lie(first, first + 60 * SEC, PHOTOS_OFFSET, 0x10000, LIE_DIP);        // brown-outs, one in each normal start: safe mode does without the photos
     if (P[part].press) press(t + 370000, 200000);
     if (often) for (int i = 1; i <= 12; i++) press(t + (uint64_t)i * 600 * SEC, 200000);
     run(t + 60 * SEC); sound(); if (P[part].press) EXPECT(pictures(0, W->now) == n + 1 && W->panel.asleep, "%d pictures after a press, and the panel %s", pictures(0, W->now) - n, W->panel.asleep ? "sleeps" : "stands by");
