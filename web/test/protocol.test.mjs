@@ -168,6 +168,12 @@ test('S8 the question whether an upload has arrived begins with dropping what is
   refuse = 0; await c.info(); await assert.rejects(c.upload(f, { ticket }), NoAnswer); mute = false; for (refuse of [8, 2]) { log.length = 0; await assert.rejects(c.arrived(ticket), e => e.status === refuse); await assert.rejects(c.clear(), e => e.status === refuse); assert.ok(ticket.sent, 'still open'); assert.deepEqual(log, [0x13, 0x13], 'nothing else is done'); }
   refuse = 0; log.length = 0; assert.equal(await c.arrived(ticket), 1); await c.clear(); assert.deepEqual(log, [0x13, 0x12, 0x13, 0x32]); assert.equal(store.size, 1);
 });
+test('"delete all" is given the time that the slowest frame needs for it: 24 s', async () => {
+  for (const [ms, comes] of [[24000, true], [60000, false]]) {
+    let n = 0; const c = new FrameClient(async f => { const [q] = new FrameParser().feed(f); n += q.type === 0x32; setTimeout(() => c.receive(buildFrame(q.type | 0x80, q.seq, Uint8Array.of(0))), q.type === 0x32 ? ms : 1); });
+    await (comes ? c.clear() : assert.rejects(c.clear(), NoAnswer)); assert.equal(n, comes ? 1 : 2, 'asked for once, and once more only if no answer came');
+  }
+});
 test('S8 "no such upload" proves nothing while the photo memory does not work', async () => {
   // the photo is stored, every answer got lost; then the frame knows of no upload, and its list is empty: it cannot read any of that just now
   for (const fw of ['1.4.0', '1.3.0', '1.2.0']) for (const ill of [{ store: 'error' }, { safe_mode: true }]) {
