@@ -1,10 +1,10 @@
 #!/bin/bash
 # The original settings storage of ESP-IDF (nvs), compiled for this computer. Prints where the library is. It is made once and kept in fw/build-host/.
-# Exit 2: there are no sources of ESP-IDF here.
+# Exit 2: there are no sources of ESP-IDF here. The simulated board needs them as well, so whatever runs on it calls this first and ends with the same exit code: that has not failed, it was not run.
 cd "$(dirname "$0")" || exit 1
 . ./limits.sh
 IDF=${IDF_PATH:-$HOME/esp/esp-idf-v5.5.7}/components
-[ -d "$IDF/nvs_flash/src" ] || { echo "the sources of ESP-IDF are needed for the settings storage: $IDF" >&2; exit 2; }
+[ -d "$IDF/nvs_flash/src" ] || { echo "NOT RUN: the sources of ESP-IDF are not here ($IDF). docs/DEVELOPER.md says what is needed" >&2; exit 2; }
 KEY=$(cat nvs_lib.sh "$IDF"/nvs_flash/src/*.?pp "$IDF"/nvs_flash/include/*.h "$IDF"/nvs_flash/private_include/*.h "$IDF"/esp_partition/include/*.h | sha256sum | cut -c1-16)
 mkdir -p ../build-host; DIR=$(cd ../build-host && pwd)/nvs-$KEY
 alone nvs

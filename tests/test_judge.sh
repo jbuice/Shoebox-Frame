@@ -23,4 +23,7 @@ judged 0 "a test without a word was taken for the finding" "the finding" "exit 1
 judged 0 "a finding that is not in the table was taken for shown" "something else" "$S; exit 1"
 judged 0 "a new version that fails was taken for one that passes" "the finding" "$S; exit 1" "exit 1"
 judged 0 "a new version that crashes was taken for one that passes" "the finding" "$S; exit 1" 'kill -SEGV $BASHPID'
-[ $wrong = 0 ] && echo "PASS judge: 2 that show a finding, 9 that do not"; exit $wrong
+# Without pyserial the tools do not start. Nobody has seen then what they do, neither the old ones nor the new ones
+N="echo \"ModuleNotFoundError: No module named 'serial'\"; exit 1"; missing=
+judged 1 "tools that cannot start here were taken for a fault" "the finding" "$N" "$N"; [ "$missing" ] || { echo "REASON tools that cannot start here were taken for the finding"; wrong=1; }
+[ $wrong = 0 ] && echo "PASS judge: 2 that show a finding, 9 that do not, 1 that nobody can judge"; exit $wrong

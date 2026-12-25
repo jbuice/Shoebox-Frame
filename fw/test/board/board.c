@@ -108,7 +108,7 @@ static void pass(uint64_t t)           // time passes until t, or until somethin
         EARLIER(W->early_at, W->early_end);
         if (wdt_on) { EARLIER(wdt_fed + WDT_US, END_WATCHDOG); EARLIER(idle_at + WDT_US, END_WATCHDOG); }
         if (W->last.on && !loading) EARLIER(W->last.at, END_LIMIT);
-        if (W->crash_after && !loading && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, END_CRASH);
+        if (W->crash_after && !loading && W->boot >= W->crash_from && W->boot < W->crash_to) EARLIER(W->boot + W->crash_after, W->crash_end ? W->crash_end : END_CRASH);
         W->now = stop; W->start[W->starts].early = end && stop == W->early_at;
         if (end == END_HANGS) { if (!loading) continue; W->now = W->boot + 9 * SEC; end = END_LIMIT; }      // CONFIG_BOOTLOADER_WDT_TIME_MS
         if (cable_now() == COMPUTER && W->now - W->boot > there_after()) { W->host = true; W->alone = W->now; W->flash_us = 0; }

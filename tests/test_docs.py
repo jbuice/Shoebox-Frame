@@ -8,7 +8,7 @@ files = set(f for f in subprocess.run(["git", "ls-files", "-co", "--exclude-stan
 names = {os.path.basename(f) for f in files}; text = lambda f: open(f, encoding="utf-8").read()
 private = [l.strip().lstrip("!") for l in text("tools/not_public.txt").split("\n") if l and l[0] != "#"] if os.path.exists("tools/not_public.txt") else []
 docs = sorted(f for f in files if re.fullmatch(r"README\.md|docs/[^/]+\.md|docs/evidence/(\w+/)?README\.md", f) and not any(fnmatch.fnmatch(f, p) for p in private))
-MADE = ("docs/evidence/fix4/MANIFEST.md", "docs/evidence/fix4/MANIFEST.json",                              # by tools/evidence.py, from the logs, when all tests have run
+MADE = ("docs/evidence/fix5/MANIFEST.md", "docs/evidence/fix5/MANIFEST.json",                              # by tools/evidence.py, from the logs, when all tests have run
         "tools/not_public.txt")                              # only the working repository has it: docs/RELEASE.md says so, also in a public copy
 def wrong(f, at, what): bad.append("%s:%s: %s" % (f, at if isinstance(at, int) else text(f)[:at.start()].count("\n") + 1, what))
 
@@ -32,7 +32,7 @@ for f in sorted(set(pictures) - shown): bad.append("%s: no document shows this p
 
 # names of files in the documents. In capitals: to be filled in by whoever reads it
 OTHERS = {"idf.py", "test-frame.local", "stock_backup_1.bin", "SHA256SUMS", "RELEASE_NOTES.md", "sdkconfig.h", "Node.js", "node.js"}
-BUILT = re.compile(r"(fw/build(-\w+)?|web/node_modules|web/(picpak|install)\.html|docs/evidence/fix4)(/|$)")
+BUILT = re.compile(r"(fw/build(-\w+)?|web/node_modules|web/(picpak|install)\.html|docs/evidence/fix5)(/|$)")
 for f in docs:
     for m in re.finditer(r"(?<![\w./~<-])((?:fw|web|tests|tools|docs|licenses)/[\w./*-]*[\w*/])", text(f)):
         if not BUILT.match(m[1]) and not re.search(r"\b[A-Z]{3,}\b(?!\.md|_)", m[1].replace("README", "")) and m[1] not in MADE and not glob.glob(m[1]): wrong(f, m, "there is no " + m[1])

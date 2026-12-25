@@ -59,7 +59,7 @@ typedef struct {
     bool stuck_dog;                    // ... and nor does the watchdog that ESP-IDF has for that
     int limit_takes;                   // what the last watchdog takes with it when it resets the chip. 0: the slow clock, which begins anew, but not the memory for deep sleep
                                        // (measured on the test unit); 1: both; 2: neither
-    uint64_t crash_after, crash_from, crash_to;      // every start in this time crashes so many microseconds after the program has begun
+    uint64_t crash_after, crash_from, crash_to; int crash_end;       // every start in this time crashes so many microseconds after the program has begun, or ends like this (END_CUT ...)
     uint64_t usb_from, usb_to;         // in this time the program crashes when it wants to use USB: a normal start and safe mode both do
     uint64_t cut_at, reset_at;         // the battery is taken out for a moment; a hard reset by the USB lines
     struct { uint64_t at; int end; } strike[64]; int strikes;                // more of these (END_CUT, END_RESET, END_CRASH ...), in any order

@@ -71,8 +71,9 @@ that block, and every field of INFO that is used must have a possible value (`we
 | 61 | LOADER | seconds u8: 1 to 60, or 0 = let go | (answered when the frame holds still). Not known before 1.4: status 2 |
 
 A photo appears in the list only after UPLOAD_END has succeeded. DATA blocks may be repeated but must not leave gaps. The number (`id`)
-of a photo is never given to another one, not even when its upload failed or the photo was deleted. A new list, the first one of a frame or the one after "delete all" for a lost one, begins with a random number far away from
-those that are known. So a client must not guess an id: it is what UPLOAD_END and LIST say.
+of a photo is not given to another one as long as the frame has its list, not even when its upload failed or the photo was deleted. A new list, the first one of a frame or the one after "delete all" for a lost one, begins with a random number far away from
+those that are known. Then the frame does not know any more which numbers it has given before: that one of them comes again is improbable, but not impossible. So a client must not guess an id, it is what UPLOAD_END and LIST say;
+and before it does something with a number that it has written down in an earlier connection, above all DELETE, it compares the checksum in LIST.
 **Exactly once.** `tx` is a number chosen by the sender (1..65535). With `tx`, `crc` and `added`, UPLOAD_END may be repeated when its
 answer got lost: a photo that is already stored is found again, even after a restart, and never stored twice. A client repeats END, and what the
 answer means is this:
@@ -91,7 +92,7 @@ reason to stop: ask all the same.) The page does the same before "Delete all".
 A photo with an unreadable header does not make later uploads impossible: the frame remembers which photos were there when an upload began, and they cannot be
 that one. Only when it had to answer 10 for these three numbers, UPLOAD_BEGIN with the same ones is refused with 10 as well (for the last four such
 answers since the start). The last eight uploads are in the index itself, so they are found even if their photo cannot be read any more. The page keeps its
-open questions in the browser, also after it has been closed. Before it sends, it compares with the photos in the list, whoever has sent those.
+open questions in the browser, also after it has been closed (`web/src/tickets.js`: the address of the frame, checksum, time and side of the photo and the number of the upload; no picture and no title). Before it sends, it compares with the photos in the list, whoever has sent those.
 
 **Deleting** first records in the index that the slot has to be erased, then marks its header and erases its 32 KiB, and reads them back.
 Only a slot that was found blank is free again. CLEAR writes one new, empty index and erases the slots afterwards. After a power cut the

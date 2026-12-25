@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """One program at a time on the port of the test frame, and only on the right port: tools/ on a pseudo terminal in the place of the frame. No real port is opened.
-usage: test_port.py [NAME ...]        TOOLS=FOLDER: another version of the tools (tests/on_old_code.sh)"""
+usage: test_port.py [NAME ...]        TOOLS=FOLDER: another version of the tools (tests/on_old_code.sh)
+The tools open a port with pyserial. On a computer that has none only `named` can run; the others say NOT RUN, and the exit code is 2."""
 import importlib.util, json, os, re, shutil, subprocess, sys, tempfile, tty
 HERE = os.path.dirname(os.path.abspath(__file__)); TOOLS = os.path.abspath(os.environ.get("TOOLS", os.path.join(HERE, "../tools")))
 sys.path.insert(0, TOOLS)
@@ -117,6 +118,9 @@ def named():
 if __name__ == "__main__":
     jobs = (lock, foreign, verified, silent, named); none = set(sys.argv[1:]) - {j.__name__ for j in jobs}
     if none: sys.exit("there is no such test: " + " ".join(sorted(none)))
+    try: import serial; left = ()
+    except ImportError: left = [j for j in jobs if j is not named and (len(sys.argv) < 2 or j.__name__ in sys.argv[1:])]
     for j in jobs:
-        if len(sys.argv) < 2 or j.__name__ in sys.argv[1:]: j()
+        if j not in left and (len(sys.argv) < 2 or j.__name__ in sys.argv[1:]): j()
+    if left: print("NOT RUN: %s. Python has no pyserial on this computer (python3-serial, or pip install pyserial)" % ", ".join(j.__name__ for j in left)); sys.exit(2)
     print("port ok")

@@ -2,8 +2,12 @@
 # Judges a test that was run on old code and on newer code. To be sourced; $T is a folder for temporary files.
 # The test shows the finding only if on the old code it has ended by itself (exit code 1, or 134: an assertion) AND has said the words that belong to the finding. Everything
 # else is a fault: the old code passes, it says something else, a crash, a time limit, a program that could not be built or started, no word at all. So is new code that fails.
+# Only one thing is neither: the tools of all these versions open a port with pyserial, and on a computer without it they do not even start. That is NOT RUN, and $missing says so.
 verdict() {   # what, words, exit code and output on the old code, exit code and output on the new code, how the two are called
   local what=$1 words=$2 rc=$3 out=$4 rc2=$5 out2=$6 a=${7:-old code} b=${8:-new code} line o n s=ok
+  if grep -aqs "^ModuleNotFoundError: No module named 'serial'" "$out" "$out2"; then
+    printf '%s\n   NOT RUN: Python has no pyserial on this computer (python3-serial)\n' "$what"; echo "missing $what" >> "${JUDGED:-/dev/null}"; missing=1; return
+  fi
   case $rc in
     0) o="PASSES, and should fail"; s=bad ;;
     1|134) if line=$(grep -aEm1 -- "$words" "$out"); then o="fails: $(sed 's/^ *REASON //; s/^.*Assertion/Assertion/; s/^ *[0-9.]* FAIL //; s/^ *//' <<< "$line" | cut -c1-190)"

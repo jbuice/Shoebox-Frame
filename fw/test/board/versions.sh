@@ -4,6 +4,7 @@
 # usage: versions.sh [COMMIT, default 0b73c45 = the last state of version 1.4.0]
 cd "$(dirname "$0")" || exit 1
 . ../limits.sh
+bash ../nvs_lib.sh > /dev/null || exit         # the board needs the sources of ESP-IDF. If they are not here it says so, and this is NOT RUN
 OLD=${1:-0b73c45}; git cat-file -e "$OLD^{commit}" 2> /dev/null || { echo "This copy of the project has no history, so the old version is not here. NOT RUN"; exit 2; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 git -C ../../.. archive "$OLD" fw/main fw/version.txt | tar -x -C "$T" || exit 1

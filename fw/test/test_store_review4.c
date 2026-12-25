@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The counterexamples of the fourth review on the photo store and the rounds, one part each. The same program runs on the code of version 1.3.0 (-DV13), where each part has to fail and to say
-// why in a line that begins with REASON, and on the present one, where all have to pass: tests/old/round4_store.sh. It uses what both have, and the raw bytes of the flash.
+// The counterexamples of the fourth review on the photo store and the rounds, one part each. On the present code all have to pass (fw/test/run_store.sh). On the code of version 1.3.0 (-DV13) each part has to fail and to say
+// why in a line that begins with REASON: tests/on_old_code.sh store4 does that, with this file as version 1.4.0 has it. It uses what both have, and the raw bytes of the flash.
 // test_store_review4 [PART]
 #include "simflash.h"
 #include "../main/show_core.h"

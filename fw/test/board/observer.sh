@@ -11,6 +11,7 @@
 # The old versions come out of the history of this repository; without it the parts that need them are not run (exit code 2).
 cd "$(dirname "$0")" || exit 1
 . ../limits.sh
+bash ../nvs_lib.sh > /dev/null || exit
 T=$(mktemp -d); F=$(mktemp -d -p /dev/shm 2> /dev/null || mktemp -d); trap 'rm -rf "$T" "$F"' EXIT
 cp test_observer.c "$T/"; export STORY=$T/test_observer.c          # not beside story.h: each version has its own one
 LINK=; for f in esp_partition_read esp_partition_read_raw esp_flash_read esp_partition_write esp_partition_write_raw esp_flash_write esp_partition_erase_range \

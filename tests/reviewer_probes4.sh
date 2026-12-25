@@ -36,18 +36,13 @@ upload     | upload-probe.mjs                                                   
 media      | media-probe.mjs                                                                   | third review: many pictures at once
 queue-race | queue-race.mjs                                                                    | third review: the list is cleared while a photo is on its way
 postcheck  | postcheck.mjs                                                                     | third review: "Updated." although photos and settings cannot be read
-zone       | zone-probe.py                                                                     | third review: time zones with and without clock changes
+zone       | zone-probe.py                                                                     | third review: time zones with and without clock changes (the function alone; how it is called today: tests/test_device.py zone)
 health     | health-probe.c                                                                    | third review: crashes while drawing, a silent read fault, a command to a version on trial
 audit      | audit-probe.py audit.json                                                         | third review: what the check for radio code lets pass
 '
 cd "$(dirname "$0")/.." || exit 1
-. fw/test/limits.sh; HERE=$PWD; R3=cb4f887; NAMES=$(sed -n 's/^\([a-z-]*\) *|.*/\1/p' <<< "$TABLE"); bad=0
+. fw/test/limits.sh; . tests/old/probes.sh; HERE=$PWD; R3=cb4f887; WAS=1.3.0; bad=0      # change(), pair(), in_place(), shows() and more are in probes.sh
 
-change() {   # FILE of the copy that runs on this version, SED command, why
-  local f="$T/now/$1"; cp "$f" "$f.was"; sed -i -E "$2" "$f"; cmp -s "$f" "$f.was" && { echo "FAULT IN THIS SCRIPT: nothing to change in $1 ($3)"; exit 1; }; printf '%s\n' "$3" >> "$T/now/$name.why"
-}
-into() { local f=$1; shift; "$@" > "$f.log" 2>&1; echo $? > "$f.rc"; }
-pair() { local how=$1; shift; job into "$T/then/$name" "$how" then "$@"; job into "$T/now/$name" "$how" now "$@"; jobs_done; }      # the same in both folders
 # A program for the simulated board. On 1.3.0 with the reviewer's chip, if it needs one: the reviewer's script that builds it
 built() { if [ "$1" = now ]; then STORY="$T/now/$2" bash fw/test/board/build.sh "$T/now/$name"; elif [ "$3" ]; then TMPDIR="$T/then/tmp" STORY="$T/then/$2" bash "$T/then/verify/$3" "$T/then/$name"; else STORY="$T/then/$2" bash "$T/then/work/fw/test/board/build.sh" "$T/then/$name"; fi; }
 on_board() { built "$@" && (cd "$T/$1" && timeout 900 "./$name" $ARGS); }
@@ -61,26 +56,10 @@ third() {    # now: the command
   sed -n "/^=== $name\$/,/^=== /{/^=== /d;/^exit code /!p}" "$T/then/replay" > "$T/then/$name.log"; sed -n "/^=== $name\$/,/^=== /s/^exit code //p" "$T/then/replay" > "$T/then/$name.rc"
   into "$T/now/$name" "$@"
 }
-in_place() { echo "NOT THE REVIEWER'S PROGRAM: $1. In its place:"; shift; local c; for c; do echo "\$ $c"; (eval "$c") || return 1; done; }
 board() { [ -x "$T/now/board" ] || bash fw/test/board/build.sh "$T/now/board" || return 1; "$T/now/board" "$@"; }
 review4() {  # parts of fw/test/test_review4.c, with the settings and the guard of this version
   [ -x "$T/now/review4" ] || (cd fw/test && . ./parts.sh && parts "$T/now/review4.o" ../main "" -O1 && limited gcc -std=gnu11 -O1 -g -Wall -Istubs test_review4.c "$T/now/review4.o" ../main/proto_core.c -o "$T/now/review4") || return 1
   local p; for p; do timeout 300 "$T/now/review4" "$p" || return 1; done
-}
-
-# What the review found: words that show it on 1.3.0, each in a line of its own. Then words of one of the last lines on this version; the exit code on 1.3.0 if not 0
-shows() {
-  local a="$T/then/$name" b="$T/now/$name" w l
-  echo; echo "== $name: $(sed -n "s/^$name *|[^|]*| *//p" <<< "$TABLE")"
-  if [ "$(wc -l < "$a.log")" = "$(wc -l < "$b.log")" ]; then paste -d '\n' <(sed 's/^/1.3.0 | /' "$a.log") <(sed 's/^/now   | /' "$b.log"); else sed 's/^/1.3.0 | /' "$a.log"; sed 's/^/now   | /' "$b.log"; fi | cut -c1-250
-  [ -f "$b.why" ] && sed 's/^/changed for the run on this version: /' "$b.why"
-  if [ "$(cat "$a.rc")" != "${3:-0}" ]; then echo "-> FAILED: on 1.3.0 it ended with exit code $(cat "$a.rc") and not ${3:-0}"; bad=1; fi
-  if [ "$(cat "$b.rc")" != 0 ]; then echo "-> FAILED: on this version it ended with exit code $(cat "$b.rc")"; bad=1
-  elif ! tail -n 3 "$b.log" | grep -aqE -- "$2"; then echo "-> FAILED: on this version it did not come to its end (/$2/)"; bad=1; else echo "-> on this version it has come to its end"; fi
-  [ -z "$1" ] || while IFS= read -r w; do
-    if ! l=$(grep -aEm1 -- "$w" "$a.log"); then echo "-> FAILED: on 1.3.0 it does not show what the review found (/$w/)"; bad=1; continue; fi; echo "-> 1.3.0 shows it: $(cut -c1-200 <<< "$l")"
-    if l=$(grep -aEm1 -- "$w" "$b.log"); then echo "-> FAILED: this version shows it, too: $(cut -c1-200 <<< "$l")"; bad=1; else echo "   this version does not"; fi
-  done <<< "$1"
 }
 
 # ---- the simulated board: the reviewer's programs as they are ----
@@ -252,12 +231,11 @@ audit() {   # it needs the release build in fw/build. On 1.3.0 there is none, an
 }
 
 # ---- telling ----
-for name in $NAMES; do declare -F "$name" > /dev/null || { echo "FAULT IN THIS SCRIPT: nothing runs $name"; exit 1; }; done
-[ "$1" = --list ] && { sed -n 's/^\([a-z-]* *|[^|]*[^| ]\) *|.*/\1/p' <<< "$TABLE"; exit; }
-for name; do grep -qx -- "$name" <<< "$NAMES" || { echo "no such program: $name"; exit 1; }; done
+asked_for "$@"
 PROBES=$(cd "${PROBES:-review_fix3/out}" 2> /dev/null && pwd) && PROBES3=$(cd "${PROBES3:-review_r3/out}" 2> /dev/null && pwd) && [ -f "$PROBES/verify/chip.c" ] && [ -f "$PROBES3/probe.c" ] ||
   { echo "The reviewer's programs are not here (PROBES=FOLDER and PROBES3=FOLDER say where they are). NOT RUN"; exit 2; }
 git cat-file -e "$R3^{commit}" 2> /dev/null || { echo "This copy of the project has no history, so version 1.3.0 is not here. NOT RUN"; exit 2; }
+bash fw/test/nvs_lib.sh > /dev/null || exit                # most of them run on the simulated board
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 # Two folders like the reviewer's: the programs, and beside them "work", the project. The scripts and programs find everything from there
 for t in then now; do mkdir -p "$T/$t/verify" "$T/$t/tmp" && cp "$PROBES"/*.c "$PROBES"/*.mjs "$PROBES"/*.sh "$T/$t/" && cp "$PROBES"/verify/*.c "$PROBES"/verify/*.sh "$T/$t/verify/" && cp -r "$PROBES/verify/prev" "$T/$t/verify/" || exit 1; done
@@ -266,6 +244,4 @@ mkdir "$T/then/work" && git archive $R3 | tar -x -C "$T/then/work" && ln -s "$HE
 mkdir -p fw/build-host && ln -s "$HERE/fw/build-host" "$T/then/work/fw/build-host" || exit 1
 for f in "$PROBES"/*.{c,mjs,sh} "$PROBES"/verify/*.{c,sh} "$PROBES3"/*.{c,h,mjs,py}; do grep -qF " $(basename "$f") " <<< "${TABLE//verify\//}" || { echo "FAILED: the reviewer's program $f belongs to no name in the table"; bad=1; }; done
 
-for name in ${*:-$NAMES}; do "$name"; done
-echo; [ $bad = 0 ] && echo "AS EXPECTED: 1.3.0 shows each of the findings, this version none of them" || echo "NOT AS EXPECTED"
-exit $bad
+set -- ${*:-$(names)}; for name; do "$name"; done; the_end "$@"

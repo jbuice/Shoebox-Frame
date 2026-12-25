@@ -12,8 +12,9 @@ def start(release=False, verbose=False):
     global _tmp, _board
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(143))      # tools/serialport.mjs ends simulated_bridge.py that way. This folder has to go then, too
     _tmp = tempfile.TemporaryDirectory(prefix="picpak-"); program = os.path.join(_tmp.name, "board")
-    subprocess.run(["bash", os.path.join(ROOT, "fw/test/board/build.sh"), program, os.path.abspath(os.environ["MAIN"]) if "MAIN" in os.environ else "../../main"] + ([] if release else ["-DPICPAK_BENCH=1"]),
-        check=True, stdout=2, env=dict(os.environ, STORY="serve.c"))
+    rc = subprocess.run(["bash", os.path.join(ROOT, "fw/test/board/build.sh"), program, os.path.abspath(os.environ["MAIN"]) if "MAIN" in os.environ else "../../main"] + ([] if release else ["-DPICPAK_BENCH=1"]),
+        stdout=2, env=dict(os.environ, STORY="serve.c")).returncode
+    if rc: sys.exit(2 if rc == 2 else "the simulated board cannot be built")          # 2: there are no sources of ESP-IDF here, and the script has said so
     _board = subprocess.Popen([program] + ["-v"] * verbose, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     return _tmp.name
 def stop(): _wear(); time.time, time.sleep = _real; _board.stdin.close(); return _board.wait(20)
@@ -40,18 +41,25 @@ def ask(op, a=0, b=0, data=b""):
         return value, _board.stdout.read(n)
 
 _wear = lambda: None
+def erased(): n, b = ask("e", 0, 4096); return struct.unpack("<4096I", b) + (n,)          # how often each sector has been erased, and last how often the panel has drawn
 def count(since=None):
-    """from now on (0: from the beginning): WEAR=FILE gets at the end how often each sector has been erased, and last how often the panel has drawn (tests/erases.py)"""
+    """from now on (or from an erased() on): WEAR=FILE gets at the end what has come since (tests/erases.py)"""
     global _wear
     if "WEAR" not in os.environ: return
-    look = lambda: (lambda n, b: struct.unpack("<4096I", b) + (n,))(*ask("e", 0, 4096)); was = look() if since is None else [0] * 4097
+    was = erased() if since is None else since
     def _wear():
         atexit.unregister(_wear)
-        with open(os.environ["WEAR"], "w") as f: json.dump([b - a for a, b in zip(was, look())], f)
+        with open(os.environ["WEAR"], "w") as f: json.dump([b - a for a, b in zip(was, erased())], f)
     atexit.register(_wear)
 
 def pause(s):
     while s > 0: ask("s", int(min(s, 4000) * 1e6)); s -= 4000
+
+def person(what):
+    """does what device.py, unplugged() asks for"""
+    print("       (a simulated person:)", what)
+    press = lambda: ask("k", 0, 150_000)
+    ask("c", 0); pause(30); press(); pause(140); ask("c", 1); pause(1); press()
 
 class Serial:
     """as much of pyserial as tools/picpak.py uses"""
