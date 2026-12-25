@@ -224,7 +224,7 @@ esp_err_t esp_task_wdt_reset(void)
 
 void sim_abort(void) { if (W->verbose) printf("%12.3f  -- abort()\n", W->now / 1e6); end_of_start(END_CRASH); }
 void esp_restart(void) { end_of_start(END_RESTART); }
-esp_reset_reason_t esp_reset_reason(void) { return (esp_reset_reason_t)W->reason; }
+esp_reset_reason_t esp_reset_reason(void) { if (W->now >= W->first_from && W->now < W->first_to) { wdt_on = false; wait_for(NULL, NEVER); } return (esp_reset_reason_t)W->reason; }
 uint32_t esp_get_minimum_free_heap_size(void) { return 100000; }
 uint32_t esp_get_free_heap_size(void) { return 100000; }
 #define MADE_UP_MAC "\x02\x00\x00\x00\x00\x01"          // no real frame can have this address

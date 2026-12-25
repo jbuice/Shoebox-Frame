@@ -149,7 +149,7 @@ void sleep_watch_again(void)
 }
 
 #define ALARM_MS 60000
-#define LOADER_MS 9000      // the loader's own watchdog waits for so long (CONFIG_BOOTLOADER_WDT_TIME_MS)
+#define YOUNG_US 20000000ull   // a clock that has begun anew with this start says less here, even if the loader took all that time
 // The account of the time since the last word in K, and then the new word: awake since now. Nothing in here can fail, and nothing comes before it but the watchdog
 static int64_t settle(void)          // -> by how much the clock has been put right for the sleep that has just ended
 {
@@ -160,14 +160,15 @@ static int64_t settle(void)          // -> by how much the clock has been put ri
     if (!s_remembers) { memset(&K, 0, sizeof K); K.lost = r != ESP_RST_POWERON; }
     const bool slept = K.asleep_ticks, woke = slept && s_woke.check == WOKE_CHECK && s_woke.ticks > K.asleep_ticks;
     // The clock of the chip begins anew when a watchdog like this one has come, and with failures of the supply. Half of the time is far enough from both cases: it can also be some thousandths behind,
-    // if a reset has hit ESP-IDF while it was writing its own memory about that (esp_clk.c, esp_rtc_get_time_us)
-    const bool anew = now < K.set_us / 2 || (r == ESP_RST_WDT && K.limit_ms && now < K.set_us + K.limit_ms * 500ull);
+    // if a reset has hit ESP-IDF while it was writing its own memory about that (esp_clk.c, esp_rtc_get_time_us). A watchdog that comes soon after K.set_us, by a clock that is not young any more, is another one: a
+    // restart that hangs has one of a second, which leaves the clock alone (system_internal.c, esp_restart_noos)
+    const bool anew = now < K.set_us / 2 || (r == ESP_RST_WDT && K.limit_ms && now < YOUNG_US && now < K.set_us + K.limit_ms * 500ull);
     // Was it ours? For time awake only the chip itself can say so. Of a sleep nothing else is known to end it like that: then a start in between has not come as far as this
     const bool limit = anew && K.limit_ms && (r == ESP_RST_WDT || (slept && r != ESP_RST_BROWNOUT));
     uint64_t awake = anew ? now : 0;                          // since the end of that sleep, as far as somebody can say it
     int64_t fix = 0;
     if (limit) K.fix_us += (int64_t)(K.set_us + K.limit_ms * 1000ull);        // exactly so much later than then
-    else if (anew && woke) {                                  // it was the loader's own watchdog, or nobody knows what
+    else if (anew && woke) {                                  // it was the loader's own watchdog or, in the first steps of our program, ours, which waits for as long (LOADER_MS), or nobody knows what
         if (r == ESP_RST_WDT) awake += LOADER_MS * 1000ull;
         K.fix_us = (int64_t)(K.asleep_us + rtc_time_slowclk_to_us(s_woke.ticks - K.asleep_ticks, cal) + awake - now);
     } else if (now < K.set_us) K.fix_us += (int64_t)(anew ? K.set_us : K.set_us - now);       // nobody knows for how long the chip has been away: it goes on from the last time that was written down

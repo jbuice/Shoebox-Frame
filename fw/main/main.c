@@ -50,7 +50,7 @@ static bool s_started;           // the store's records about the screen have be
 static bool s_wanted;            // a person or a command wants something drawn: that is done once, also when nothing is drawn by itself any more
 static uint32_t s_over_ms;       // when the last drawing had ended
 static int64_t s_held_us, s_calm_us;     // until then the frame is held for the loader; until then nothing new begins. In 64 bits: at a computer it runs for months, and what is over must not come again
-#define PLAN_MAGIC 0x504C4E38u
+#define PLAN_MAGIC 0x504C4E39u
 typedef struct { plan_t plan; show_keep_t show; } kept_t;
 static RTC_NOINIT_ATTR uint64_t KK[KEPT_TWICE(kept_t)];
 static kept_t K;                 // what is in there
@@ -360,7 +360,10 @@ static void go_to_sleep(bool over)
                        .stuck = g->stuck, .cut_off = g->cut_off, .erase = g_store.to_scrub, .progress = g_store.to_scrub < before, .tries = P.tries };
     comeback_t c = come_back(&u);
     P.tries = c.tries;
-    P.wake_us = wake_time(sleep_now_us(), P.due_us, c);
+    const uint64_t now = sleep_now_us();
+    P.wake_us = wake_time(now, P.due_us, c);
+    P.draw_us = draw_again(P.draw_us, now, g->stuck);
+    if (P.draw_us && (!P.wake_us || P.draw_us < P.wake_us)) P.wake_us = P.draw_us;
     bench_sleep(&P.due_us, &P.wake_us);
     P.stuck = input_button_stuck();
     ESP_LOGI(TAG, "sleeping, next change in %ld s, next try in %lu s", (long)app_next_change_s(), (unsigned long)c.retry_s);
@@ -414,8 +417,9 @@ static bool store_as_noted(void)
 
 void app_main(void)
 {
-    sleep_watch(bench_limit(AWAKE_END_MS));      // first of all: whatever happens from here on, this waking period has an end
+    sleep_watch(LOADER_MS);                      // first of all: whatever happens from here on, this waking period has an end
     sleep_init();                                // then, before anything can fail or take long, the account of the time before it: the sleep, ...
+    sleep_watch(bench_limit(AWAKE_END_MS));      // (from now on it is written down how long the watchdog waits)
     s_planned = plan_recall();                   // ... the plan and the allowance
     esp_task_wdt_add(NULL);                      // and nothing keeps the chip busy for more than 15 seconds without ending this start
     epd_start();
@@ -424,7 +428,7 @@ void app_main(void)
     bench_boot(&s_wake);
     sleep_simulate(s_wake);
     const uint64_t now = sleep_now_us();
-    if (!guard_count() && guard_remembers()) row_over(&P);
+    if (!guard_count() && guard_remembers() && P.again_us) { row_over(&P); plan_write(); }      // at once, like the count: or a crash in this start would begin the next row with the pause that the last one had come to
     row_look(&P, now, guard_count(), s_planned);
     const bool gave_up = guard_count() >= GUARD_LIMIT;       // a row of crashes: see rest
     if (gave_up) P.wake_us = P.again_us;
@@ -468,6 +472,7 @@ void app_main(void)
     ESP_LOGI(TAG, "PICPAK family firmware %s, start by %s", esp_app_get_description()->version, app_wake_name());
     show_init(&s_show, &g_store);
     show_kept(&s_show, &K.show);                 // maybe a drawing had ended, and nobody could write that down
+    s_show.once = P.draw_us && now + WAKE_EARLY_US >= P.draw_us;
     if (s_safe) safe_mode();
 
     store_init();

@@ -137,6 +137,33 @@ static void at_once(int row)
     SAID("  %-46s a press during the rest: five flashes and a normal start at once; the next try by the timer stays where it was\n", ROW[row].what);
 }
 
+// A row that has come to its pause of a day, then one good start by a press, and the one after it crashes before it has come far. That is a new row, and it begins with 15 minutes
+static void new_row(int part)
+{
+    begin(3, "interval=3600"); run(DAY); sound(); const uint64_t t = W->wake_timer, good = t + 26 * HOUR; W->crash_after = part ? 100 * MS : 50 * MS; W->crash_from = t; W->crash_to = good; press(good + 60 * SEC, 200000); run(good + 120 * SEC); sound();
+    EXPECT(pictures(good, W->now) >= 1 && W->sleeping, "the reason is gone, and a press brings no picture"); const uint64_t again = W->wake_timer; W->crash_from = again; W->crash_to = again + 600 * SEC; run(again + 26 * HOUR); sound(); const double at = off(next_after(again), again);
+    SAID("  a row of crashes for a day, one good start, and the next one crashes after %d ms: a new row, and the first picture after %.0f minutes\n", part ? 100 : 50, at / 60); EXPECT(crashes(again, again + 600 * SEC) == 4 && at > 900 && at < 960, "%d crashes, and the frame tries again after %.0f s", crashes(again, again + 600 * SEC), at); strict(0, NEVER, ALL(3));
+}
+
+// ---- drawings without an end ----
+// Three in a row, at the planned change, 15 minutes and an hour later. No planned change drives the panel then. But the frame has not given up: it draws once more by itself after 6 hours, then once a day, and when the
+// reason is gone that brings the photo that was due. Other work of the timer, here the look after settings that cannot be read, once an hour, drives the panel no more often. A press draws at once, and moves nothing
+static const char *const CUT[] = { "a crash in the middle of each drawing", "a crash just before the panel begins with it", "a panel that stays busy", "a crash in each drawing, and no settings" };
+static bool drew(const start_t *s) { return s->draws || s->end == END_CRASH; }
+static void without_end(int part)
+{
+    begin(3, "interval=3600"); run_until_asleep(10 * HOUR, 11 * HOUR); sound(); world_keep(6); const uint64_t t = W->wake_timer, end = t + 10 * DAY; uint64_t first = 0; int tries = 0; sum_t days = { 0 };
+    #define UNTIL(to) do { if (part == 2) { W->busy_from = t; W->busy_to = to; } else { W->crash_after = part == 1 ? 500 * MS : 8 * SEC; W->crash_from = t; W->crash_to = to; } if (part == 3) { W->cfg_from = t; W->cfg_to = to; } } while (0)
+    UNTIL(end); run(end + 3 * DAY); sound(); uint64_t last = t;
+    for (int i = 0; i < W->starts; i++) { const start_t *s = &W->start[i]; if (s->at < t || s->at >= end || !drew(s)) continue; tries++; EXPECT(s->at - last < DAY + 180 * SEC, "%.1f h without a try", (double)(s->at - last) / 3.6e9); last = s->at; }
+    EXPECT(end - last < DAY + 180 * SEC, "the frame gives up: %d drawings, and then none for %.1f days", tries, (double)(end - last) / DAY); EXPECT(tries <= 14, "%d drawings in 10 days", tries); days = sum(t + DAY, end); EXPECT((days.awake - days.light) / days.days < 40, "the processor runs for %.0f s a day", (days.awake - days.light) / days.days);
+    first = next_after(end); EXPECT(first < end + DAY + 180 * SEC && pictures(first, first + 23 * HOUR) >= 22, "the reason is gone, and %d pictures come", pictures(end, W->now)); strict(0, NEVER, ALL(3));
+    // Somebody presses four hours after it began. The reason is gone by then: a picture at once, and then each at its time. Or it is still there: one more drawing without an end, and the next one by itself comes when it would have come
+    world_back(); UNTIL(t + 3 * HOUR); press(t + 4 * HOUR, 200000); run(t + 12 * HOUR); sound(); EXPECT(pictures(t + 4 * HOUR, t + 4 * HOUR + 40 * SEC) >= 1 && pictures(t + 4 * HOUR, W->now) >= 8, "a press, the reason is gone, and %d pictures come", pictures(t + 4 * HOUR, W->now));
+    world_back(); UNTIL(t + 5 * HOUR); press(t + 4 * HOUR, 200000); run(t + 12 * HOUR); sound(); const double at = off(next_after(t), t) / 3600, due = part == 2 ? 7 : 7.25; EXPECT(fabs(at - due) < 0.1, "after a press that brought nothing the next drawing by itself comes %.2f h after the first one", at);
+    SAID("  %-46s %2d drawings in 10 days, the processor runs for %4.1f s a day; the reason is gone: %4.1f h later a picture\n", CUT[part], tries, (days.awake - days.light) / days.days, (double)(first - end) / 3.6e9);
+}
+
 // ---- the two cases of the review of 1.4.0 (its probe wake.c) ----
 // Presses after most of an hour of sleep, a minute later and two hours later. The first start crashes after 10 ms; or each start does that for seven seconds
 static void review(int part)
@@ -238,6 +265,24 @@ static void each_minute(int part)
     EXPECT(s.light < 62, "in light sleep for %.0f s on this day", s.light); EXPECT(s.awake - s.light - loader < 300 && s.longest < 62, "awake for %.0f s, %.0f s at a time", s.awake - s.light - loader, s.longest); EXPECT(after >= 11, "%d pictures on the second day after it", after);
 }
 
+// ---- another watchdog than the last one ----
+// The program stands still in its very first steps, before anything is written down about this start. Then the watchdog waits no longer than the one of the loader, for which the next start takes it. Nothing moves
+static void first_steps(int part)
+{
+    asleep_for_days(5, "interval=7200"); const uint64_t t = part ? N : N - HOUR; W->first_from = t; W->first_to = t + SEC; if (!part) press(t, 200000); run(N + 7 * HOUR); sound(); const start_t *s = from_(t); double worst = 0;
+    EXPECT(s->end == END_LIMIT, "nothing has happened"); for (int k = 1; k < 4; k++) { const uint64_t at = N + (uint64_t)k * 2 * HOUR; const double late = off(next_after(at - HOUR), at + 18500 * MS); if (late > worst) worst = late; }
+    SAID("  a hang in the first steps of a start by the %s: over after %.0f s, and the next changes are %.1f s off at most\n", part ? "timer" : "button", (double)s->awake / 1e6, worst); EXPECT(worst < 1.5, "a hang in the first steps, and the next changes come %.0f s too early or too late", worst); strict(0, NEVER, ALL(5));
+}
+// A restart that hangs is ended by a watchdog of its own, after a second (esp_restart_noos in ESP-IDF). The next start says ESP_RST_WDT, as after the last watchdog, but the clock has gone on. A frame that has run for days
+// must not put it ahead by all these days: each day at 8:00 there is a picture, and somebody who plays with the button gets as many as always
+static void clock_goes_on(int part)
+{
+    static const uint64_t WHEN[] = { 100 * MS, 5 * SEC, 18 * SEC }; const uint64_t t = AT(3, 5, 0); begin(5, "interval=86400\ndaily_at=480"); computer = tells_the_time; W->limit_takes = 2; press(t, 200000); strike(t + WHEN[part], END_LIMIT); run(AT(5, 20, 0)); sound();
+    EXPECT(from_(t)->end == END_LIMIT, "nothing has happened"); for (int d = 1; d < 6; d++) EXPECT(pictures(AT(d, 8, 0), AT(d, 8, 2)) == 1, "day %d: no picture at 8:00", d); strict(0, NEVER, ALL(5));
+    begin(5, "interval=0"); W->limit_takes = 2; press(t, 200000); strike(t + WHEN[part], END_LIMIT); run(t + 60 * SEC); const int n = played(t + 60 * SEC); EXPECT(n >= 85, "somebody presses and presses, and gets only %d pictures", n);
+    SAID("  a watchdog that leaves the clock alone, %4.1f s after a press on the fourth day: a picture at 8:00 each day, and %d for somebody who plays with the button\n", (double)WHEN[part] / 1e6, n);
+}
+
 // ---- a computer that asks at once ----
 // A crash has ended a picture change, or it comes just after it, before anybody has written down how that went. The computer at the cable is quick, and asks in the first moments of the next start what is on the screen. The
 // frame may say that it does not know (0), but it may not name a photo that is not there
@@ -275,5 +320,5 @@ static void plugged_in(int part)
 }
 
 static const story_t STORY[] = { FAILS(one_failure, HOWS, "a press does not bring a picture"), FAILS(one_failure_due, HOWS, "the picture that was due does not come"), FAILS(allowance, 7, "s of the allowance"), FAILS(review, 2, "one minute later brings no picture"), TOLD(hang, 6),
-    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(asked_at_once, 2, "the frame says that photo"), FAILS(each_minute, 3, "in light sleep for") };
+    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(new_row, 2, "the frame tries again after"), FAILS(without_end, 4, "the frame gives up"), FAILS(first_steps, 2, "in the first steps, and the next changes come"), FAILS(clock_goes_on, 3, "no picture at 8:00"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(asked_at_once, 2, "the frame says that photo"), FAILS(each_minute, 3, "in light sleep for") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof *STORY)); }

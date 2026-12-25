@@ -516,7 +516,7 @@ static void all_is_well(void)
         const int s = ask(0x52, "RESET-SETTINGS", 14); RULE(!s, "the settings are gone, and they cannot be chosen again: %d", s); O->mays = 0; mark(W->now, "settings anew"); look_at_info();
     }
     RULE(said("\"store\":\"ok\"") && said("\"settings_ok\":true") && said("\"safe_mode\":false") && said("\"lost\":false"), "nothing goes wrong any more, but not all is well: %.*s", answer_len, answer);
-    // The panel did not end three drawings in a row, for instance because the last watchdog came each time. From then on the frame draws only when it is asked to, and the page says that, and that a deleted
+    // The panel did not end three drawings in a row, for instance because the last watchdog came each time. From then on the frame draws once a day at most, or when it is asked to, and the page says that, and that a deleted
     // photo may still be on the screen (web/src/health.js). Mostly one of the presses in the quiet time has done it already, but none of them counts if the frame has been awake for too long before. So as soon
     // as there are photos somebody clicks what the page tells him to, and from then on everything has to be as always
     const bool asks = !W->step && number("stuck") >= 3;
