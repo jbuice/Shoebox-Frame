@@ -4,7 +4,7 @@
 // shots.mjs docs/screenshots welcome held why work save second sure installed ready sure-back trouble-back
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
-import { A, B, Unit, World, begun, fresh, gap, nameOf, program, restless, stockImage, withShoebox } from './world.mjs';
+import { A, B, Unit, World, begun, fresh, gap, nameOf, pressesLate, program, restless, stockImage, withShoebox } from './world.mjs';
 const [, , dir, ...more] = process.argv, part = /^\d+\/\d+$/.test(more[0]) ? more.shift() : '1/1', [turn, of] = part.split('/').map(Number), view = { width: 1000, height: 760 }, copy = stockImage(), mine = { copy, view, files: [[nameOf(A, copy), copy]] }, OWNER = { welcome: 'Update it' }, sleep = ms => new Promise(r => setTimeout(r, ms)); mkdirSync(dir, { recursive: true });
 /** The screens in the order in which a person can meet them; those of the usual way first. Trouble is one screen with many texts: here by its heading. */
 const ALL = ['welcome', 'held', 'pick', 'looking', 'original', 'why', 'work', 'save', 'second', 'sure', 'installed', 'gift', 'ready', 'press-once', 'older', 'newest', 'need-copy', 'sure-back', 'restored', 'bye', 'browser', 'none', 'still', 'hold', 'once', 'two', 'again', 'save-self', 'begun', 'going-back',
@@ -49,7 +49,7 @@ await way(S({ fw: '1.3.0' }), 'ready', { ...mine, other: OWNER });
 await way(S(), 'bye', { ...mine, other: back });
 await way([], 'browser', { deaf: true });
 await way(fresh(), 'original', { before: async w => { noButton(w); emptyList(w); } });
-await way(fresh(), 'original', { before: noButton, fast: 1 });
+await way(fresh(), 'original', { before: w => pressesLate(w) });
 await way([S(), withShoebox(stockImage({ mac: B }), { mac: B })], 'newest', { ...mine, other: OWNER, before: async w => { await two(w); for (const f of w.frames) { f.plug(); f.press(); } } });
 await way(fresh(), 'ready', { copy, before: async w => { await w.follow('sure'); w.frame.pull(); await w.follow('sure', { fresh: true }); cut(w); } });
 { const f = begun(copy); S().flash.b.copy(f.flash.b, 0x4C000, 0x4C000, 0x4F000); await way(f, 'need-copy', mine); }        // the original is back, but not our last settings

@@ -65,7 +65,7 @@ export class FakeApp {
     if ([0x12, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52].includes(q.type)) f.changes++;
     if (i.update !== 'confirmed' && [0x10, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52, ...(v3 ? [0x40] : [])].includes(q.type)) return no(7, 'still starting, try again in a few seconds');
     if (i.store === 'new' && [0x10, 0x12, 0x30, 0x31, 0x32].includes(q.type)) return no(7, 'still starting, try again in a few seconds');
-    if (v3 && i.store === 'error' && q.type === 0x32) { Object.assign(i, { lost: false, store: 'ok', foreign: 0 }); f.photos = []; f._gone(404, true); return [0]; }      // it starts over, whatever is there, also when it does not call its list lost. 1.2 refuses that
+    if (v3 && i.store === 'error' && q.type === 0x32) { Object.assign(i, { lost: false, store: 'ok', foreign: 0, erasing: 0 }); f.photos = []; f._gone(404, true); return [0]; }      // it starts over, whatever is there, also when it does not call its list lost. 1.2 refuses that
     if (f.half?.includes(q.type)) { f.half = f.half.filter(x => x !== q.type); f.answer(q); return no(6, 'flash error'); }      // the list has been taken in one of its two places
     if (i.store === 'error' && [0x10, 0x12, 0x20, 0x21, 0x30, 0x31, 0x32].includes(q.type)) return no(10, i.lost ? 'the list of photos is damaged' : 'photo memory cannot be read');
     switch (q.type) {
@@ -248,19 +248,19 @@ export function installed(mac, copy, photos = 0, more) { const f = new SimFrame(
 export async function plugIn(page, frames, { granted = [], present = frames.map((_, i) => i) } = {}) {
   const push = async (i, out) => { if (out.length) await page.evaluate(([i, s]) => window.__rx(i, s), [i, Buffer.from(out).toString('base64')]).catch(() => {}); };
   frames.forEach((f, i) => { f.tells = text => push(i, text); f.restarted = () => { page.evaluate(i => window.__blink(i), i).catch(() => {}); }; });
-  await page.exposeFunction('__tx', async (i, s) => { const f = frames[i], out = f.handle(Buffer.from(s, 'base64')), ms = !f.loader && f.app?.wait; if (ms) await new Promise(r => setTimeout(r, ms)); await push(i, out); }); await page.exposeFunction('__sig', (i, s) => { frames[i].signals(s); });
+  await page.exposeFunction('__tx', async (i, s) => { const f = frames[i], out = f.handle(Buffer.from(s, 'base64')), ms = !f.loader && f.app?.wait; if (ms) await new Promise(r => setTimeout(r, ms)); await push(i, out); }); await page.exposeFunction('__sig', (i, s, ms) => { frames[i].signals(s, ms); });
   await page.addInitScript(([n, granted, present]) => {
     const enc = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }, dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-    const ctl = [], here = new Set(present), ok = new Set(granted), serial = new EventTarget();
+    const came = [], ctl = [], here = new Set(present), ok = new Set(granted), serial = new EventTarget();
     const ports = Array.from({ length: n }, (_, i) => { const p = Object.assign(new EventTarget(), { readable: null, writable: null, getInfo: () => ({ usbVendorId: 0x303A, usbProductId: 0x1001 }),
       async open() { if (!here.has(i)) throw new DOMException('Failed to open serial port.', 'NetworkError'); if (p.readable) throw new DOMException('The port is already open.', 'InvalidStateError'); p.readable = new ReadableStream({ start(c) { ctl[i] = c; } });
         const mine = p.writable = new WritableStream({ write: b => { if (p.writable !== mine) throw new DOMException('The device has been lost.', 'NetworkError'); return __tx(i, enc(b)); } }); },      // what still waits when the cable is pulled is lost
       async close() { if (p.readable?.locked || p.writable?.locked) throw new TypeError('Cannot close a locked port'); p.readable = p.writable = null; },
-      async setSignals(s) { window.__signals = true; if (!here.has(i)) throw new DOMException('gone', 'NetworkError'); if (!p.writable) throw new DOMException('The port is closed.', 'InvalidStateError'); await __sig(i, { dtr: s.dataTerminalReady, rts: s.requestToSend }); } }); return p; });
+      async setSignals(s) { window.__signals = true; if (!here.has(i)) throw new DOMException('gone', 'NetworkError'); if (!p.writable) throw new DOMException('The port is closed.', 'InvalidStateError'); await __sig(i, { dtr: s.dataTerminalReady, rts: s.requestToSend }, performance.now() - (came[i] || 0)); } }); return p; });
     window.__rx = (i, s) => { try { ctl[i].enqueue(dec(s)); } catch { /* closed */ } }; window.__pick = 0;
     const blinks = []; window.__blink = i => { if (!here.has(i)) return; __unplug(i); blinks[i] = setTimeout(() => __plug(i), 100); };      // the whole chip was reset, and its USB with it
     window.__unplug = i => { clearTimeout(blinks[i]); here.delete(i); const p = ports[i], c = ctl[i]; if (p.readable) { p.readable = p.writable = null; try { c.error(new DOMException('The device has been lost.', 'NetworkError')); } catch { /* closed */ } } const e = new Event('disconnect'); Object.defineProperty(e, 'target', { value: p }); serial.dispatchEvent(e); };
-    window.__plug = i => { clearTimeout(blinks[i]); here.add(i); if (ok.has(i)) { const e = new Event('connect'); Object.defineProperty(e, 'target', { value: ports[i] }); serial.dispatchEvent(e); } };
+    window.__plug = i => { clearTimeout(blinks[i]); here.add(i); came[i] = performance.now(); if (ok.has(i)) { const e = new Event('connect'); Object.defineProperty(e, 'target', { value: ports[i] }); serial.dispatchEvent(e); } };
     serial.getPorts = async () => ports.filter((_, i) => ok.has(i) && here.has(i)); serial.requestPort = async () => { const i = window.__pick; if (!here.has(i)) throw new DOMException('No port selected by the user.', 'NotFoundError'); ok.add(i); return ports[i]; };
     Object.defineProperty(navigator, 'serial', { value: serial });
   }, [frames.length, granted, present]);

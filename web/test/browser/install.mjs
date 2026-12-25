@@ -6,7 +6,7 @@ import { basename } from 'node:path';
 import { at, check, log } from './common.mjs';
 import { givesUp } from '../helpers/frame.mjs';
 import { SLOTS, SLOT_SIZE } from '../helpers/sim.mjs';
-import { A, B, Unit, begun, dead, fresh, gap, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
+import { A, B, Unit, begun, dead, fresh, gap, nameOf, pressesLate, program, run, stockImage, withShoebox } from './install/world.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 260)}`);
 /** Somebody who has the frame with Shoebox already, and what the first screens need for that */
@@ -123,6 +123,31 @@ T['the list of frames is empty: cancelled, then with help'] = async open => {
 T['the original software says nothing: the person looks at the picture first'] = async open => {
   const f = fresh(), w = await open([f]), { moves } = w; w.moves = async s => (s.id === 'held' ? false : moves.call(w, s));      // the button is only pressed, not held down
   const s = await w.follow('still'); has(s, /is its picture still changing\?.*Wait until nothing moves/, 'the question'); check(!f.loader, 'until then it is left alone'); await w.follow('original'); check(!f.drawing || f.loader, 'then the page takes it in hand: ' + w.path.join(', '));
+};
+T['the original software, and the button is pressed only when the cable is in: the page says what goes wrong easily, and interrupts no picture'] = async open => {
+  const f = fresh(), w = await open([f]); pressesLate(w, 1); const s = await w.follow(['hold', 'once', 'original']); check(s.id === 'hold', 'first the same way once more: ' + w.path.join(', '));
+  has(s, /This page has seen your frame, but the frame was not waiting for it\. Perhaps it was one of the mistakes below\. So please try it once more, slowly.*What goes wrong easily: the cable is in before the button is down, or the button is let go before the cable is in/, 'it says'); await w.follow('original'); check(!f.cuts.length && !w.path.includes('once'), `and with the button held down it goes on, and ${f.cuts.length} pictures were interrupted: ${w.path.join(', ')}`);
+};
+T['the original software, and the button never comes in time: only the last way interrupts a picture, and it says so before'] = async open => {
+  const f = fresh(), w = await open([f]), said = []; w.event = async s => { said.push(`${s.title} ${s.text}`); return false; }; pressesLate(w); const s = await w.follow('once'), n = f.boots; check(w.order(['held', 'still', 'hold', 'still', 'hold', 'still', 'once']) && !f.cuts.length, 'the held button first, and twice more: ' + w.path.join(', '));
+  has(s, /The other way has not worked, so here is the last one.*your frame wakes up, and begins to change its picture\. A few seconds later this page stops that, in the middle of the picture\..*the original software switches the connection off.*half changed, until the next one is drawn\. Nobody has measured whether that does the screen any harm\..*Would you rather not do that\? Then try the way from before once more/, 'what happens there');
+  check(!said.some(t => /not good for the screen/.test(t)), 'and nothing before says the opposite'); check(/That has not worked this time either\. Please try this way once more/.test(said.filter(t => /^Plug the frame in again, with its button held down/.test(t)).at(-1)), 'the second time the screen does not look as if nothing had happened');
+  await w.follow('original'); check(f.cuts.length === 1 && f.cuts[0] < 4000 && f.boots === n + 1, `one picture was interrupted, ${f.cuts} ms after the port had appeared`);
+};
+T['the last way, and the person would rather not press the button: with the button held down it goes on as well'] = async open => {
+  const f = fresh(), w = await open([f]); pressesLate(w); const { hands } = w; w.hands = async s => { if (s.id !== 'once') return hands.call(w, s); f.pull(); f.plug({ button: true }); return true; }; await w.follow('original'); check(!f.cuts.length && w.path.includes('once'), `no picture was interrupted: ${w.path.slice(-4).join(', ')}`);
+};
+T['the last way leads nowhere: after two pictures that were interrupted the page stops, and says what else can help'] = async open => {
+  const f = fresh(), w = await open([f]), { signals } = f; pressesLate(w); f.signals = function (s, ms) { const { loader } = this; signals.call(this, s, ms); if (this.loader && !loader) this.boot(); };      // its program starts again each time, and not its loader
+  const s = await w.follow('trouble', { ms: 200000 }); check(s.title === 'The frame does not answer' && f.cuts.length === 2 && w.path.filter(p => p === 'once').length === 2, `${f.cuts.length} times, ${f.cuts} ms after the port had appeared: ${w.path.join(', ')}`); has(s, /Nothing was changed on your frame.*another USB cable, or into another USB socket/, 'then'); check(!f.touched, 'untouched');
+};
+T['"nothing at all" was said, and then the frame was started once more: that word is over, and nobody interrupts its picture'] = async open => {
+  const copy = stockImage(), f = withShoebox(copy, { photos: 1 }), { handle } = f, w = await open([f], { ...mine(copy), fast: 4 }); f.handle = function (b) { return this.loader ? handle.call(this, b) : []; }; w.misses = true; pressesLate(w); let word = false;
+  await w.follow('hold', { other: { ...NOTHING, starts: async () => { word = true; f.pull(); f.slow = 9000; await w.click('No, nothing at all'); } }, until: () => word }); const n = w.path.length; await w.follow(['still', 'no-start', 'need-copy', 'trouble'], { fresh: true, other: NOTHING }); check(!f.loader && f.drawing && w.path.slice(n).includes('still'), 'it draws, and the person is asked once more: ' + w.path.slice(n).join(', '));
+};
+T['the button is pressed once more just before "The picture stands still": that word is about the picture before, and nobody interrupts the new one'] = async open => {
+  const f = fresh(), w = await open([f]); pressesLate(w, 1); let n = 0; const s = await w.follow(['original', 'hold'], { other: { still: async () => { while (f.drawing) await sleep(100); f.press(); n = f.boots; await sleep(300); await w.click('The picture stands still'); } }, only: ['welcome', 'held', 'still'] });
+  check(s.id === 'hold' && f.drawing && f.boots === n && !f.cuts.length, `it draws, and the page goes on with another way: ${w.path.join(', ')}`); await sleep(1500); check((await w.see()).id === 'hold' && !f.cuts.length, 'also while it is there'); await w.follow('original'); check(!f.cuts.length, 'no picture was interrupted: ' + w.path.slice(-3).join(', '));
 };
 T['two frames are plugged in'] = async open => {
   const copy = stockImage(), a = withShoebox(copy), b = withShoebox(stockImage({ mac: B }), { mac: B }), w = await open([a, b], mine(copy)); w.granted.push(0, 1); await w.reopens(); a.plug(); a.press(); b.plug(); b.press(); const s = await w.follow('two', { other: OWNER }); has(s, /cannot tell which one/, 'asked'); check(!b.loader && !a.loader, 'both are left alone'); await w.follow('newest'); check(!b.cable, 'one is left');

@@ -16,11 +16,17 @@ export { program, stockImage };
 export const outcomeOf = b => { const p = outcome(new SimFlash(b), A).at(-1); return p?.works ? `${{ picpak_family: 'shoebox', PicPak: 'original' }[p.project]} ${p.version}` : 'nothing'; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+/** What docs/DESIGN.md (section 9) allows on the last way to a frame with the original software: a picture is interrupted at most so many ms after the port has appeared, and at most so often until the page stops. */
+const DESIGN = readFileSync(at('../../../docs/DESIGN.md'), 'utf8'), [, SECONDS, OFTEN] = DESIGN.match(/at most (\d+) s after its port has appeared[^]{0,400}?after (one|two|three) of them/) || [], ONCE = { ms: 1000 * SECONDS, often: ['one', 'two', 'three'].indexOf(OFTEN) + 1 }; if (!ONCE.ms || !ONCE.often) throw new Error('docs/DESIGN.md does not say what bounds the one exception from F-D');
+/** The screens on which this page looks for a frame. */
+const LOOKS = ['held', 'press-once', 'again', 'pick', 'none', 'two', 'looking', 'still', 'hold', 'once'];
 /** How long the original software draws after a press, and how long its socket works meanwhile. In reality 19 and some 5 seconds. */
 const DRAWS = 6500, SOCKET = 3500, OURS = 1200, RECEIPT = 0x4F000;
 /** A frame with a button, a cable and a battery. */
 export class Unit extends SimFrame {
-  cable = false; awake = false; until = 0; pressed = 0; harm = []; pace = 1;
+  cable = false; awake = false; until = 0; harm = []; pace = 1;
+  /** So often was it taken into its loader while the original software was drawing; so many ms after its port had appeared, by the clock of the page. lets(ms): was that allowed? See World */
+  cuts = []; lets = null;
   constructor(mac, image, more) {
     super(mac, image, more); this.set = true; this.dog.speed = 4; const { flash } = this, write = flash.write.bind(flash);
     flash.write = (at, data) => { try { write(at, data); if (at <= this.worn && at + data.length > this.worn) flash.b[this.worn] ^= 1; } catch (e) { if (e instanceof Cut) { flash.left = Infinity; this.cut?.(); } throw e; } };
@@ -36,7 +42,7 @@ export class Unit extends SimFrame {
   get drawing() { return Date.now() < this.until || !!this.app?.info.busy; }
   /** Does a computer see it? */
   get there() { return this.cable && (this.loader || this.awake); }
-  press() { if (this.loader || this.dark) return; this.pressed = Date.now(); this.boot(); }
+  press() { if (this.loader || this.dark) return; this.boot(); }
   /** With the button held down it comes up in the loader in the chip, and no program runs. The lines of the port do not lead out of there any more: only its watchdog does. */
   plug({ button = false } = {}) { this.cable = true; if (button) this.enters(); else if (this.dark) this.boot(); this.dark = false; this.show?.(); }
   enters() { clearTimeout(this.timer); this.loader = this.strapped = true; this.slip = []; this.regs = {}; this.until = 0; }
@@ -48,10 +54,10 @@ export class Unit extends SimFrame {
   dies() { this.pull(); clearTimeout(this.timer); this.dark = true; this.loader = this.awake = false; this.until = 0; this.show?.(); }
   /** noise: one answer of the loader in so many gets lost. worn: what is written there does not stay */
   handle(b) { const out = super.handle(b); return this.noise && this.loader && out.length > 20 && (this.answers = (this.answers || 0) + 1) % this.noise === 0 ? [] : out; }
-  /** Never into the loader while the panel draws. Right after a press of the button there is no other way for the original software; then the panel has to be held in its reset. */
-  signals(s) {
-    const { loader, drawing } = this; super.signals(s); if (loader || !this.loader) return; clearTimeout(this.timer); const late = Date.now() - this.pressed;
-    if (drawing && (this.app || late > 3000)) this.harm.push(`taken into its loader while it draws (${this.app ? 'Shoebox' : `the original, ${late} ms after the press`})`); this.until = 0;
+  /** Never into the loader while the panel draws, but for one exception. ms: how long its port has been there */
+  signals(s, ms) {
+    const { loader, drawing } = this; super.signals(s); if (loader || !this.loader) return; clearTimeout(this.timer); this.until = 0; if (!drawing) return;
+    if (!this.app) this.cuts.push(Math.round(ms)); const no = this.app ? 'Shoebox' : this.lets ? this.lets(ms) : 'the original'; if (no) this.harm.push(`taken into its loader while it draws (${no})`);
   }
 }
 /** A frame that has just been unpacked: the original software, asleep, no cable. */
@@ -106,11 +112,18 @@ export class World extends Person {
   misses = false;
   /** hand: the one that the person takes for the right frame */
   hand = 0; get frame() { return this.frames[this.hand]; }
+  /** The screens of the page in their order, all of them; and how many pictures it has interrupted since it began to look for this frame. */
+  screens = []; cut = 0;
+  shows(id) { this.screens.push(id); if (!LOOKS.includes(id)) this.cut = 0; }
+  /** The one exception from the rule that no picture is interrupted (docs/DESIGN.md, F-D): the original software, after a press on the screen "once", so long after its port has appeared, and so often until the page stops. A reset takes a moment on its
+   *  way to a simulated frame, and longer on a busy computer. -> what was wrong this time, or '' */
+  lets(ms) { const way = this.screens.filter(id => !['looking', 'pick', 'two'].includes(id)).at(-1); this.cut++; return way !== 'once' ? `the original, from the screen "${way}"` : ms > ONCE.ms + 500 ? `the original, ${Math.round(ms)} ms after its port has appeared` : this.cut > ONCE.often ? `the original, ${this.cut} times` : ''; }
   /** Looks at every step in the memory of a frame before it happens, and knows nothing of the rules of the page: never the start program or the table, never another frame than the one that this is about; once something
    *  works on it, something works at every moment, should the power fail right then; and the original goes only if all of it is in a file that is really there. The same for the first step on a frame that is still as in
    *  the copy, and for its own settings and pictures, which only going back writes: that comes from the copy. Only the place of our list of photos may be made empty without it: what the original had there has been gone
    *  since that list came. And no list of ours is touched before a screen has said that the photos go. */
   guard(f, copy) {
+    f.lets = ms => this.lets(ms);
     f.flash.watch = (what, at, remains) => {
       const bad = t => f.harm.push(`${t} (step ${f.flash.steps.length}, ${what} at 0x${at.toString(16)})`), ok = !!outcome(f.flash, f.mac).at(-1)?.works; if (at < 0x9000) bad('its start program or its table is written to'); if (f !== this.frames[0]) bad('written to a frame that nobody has chosen');
       if (f.worked && !ok) bad('nothing on it would start now'); f.worked ||= ok; const slot = SLOTS.find(o => at >= o && at < o + SLOT_SIZE), now = Date.now();
@@ -138,7 +151,7 @@ export class World extends Person {
     if (/Unplug (the others|this one|it, and plug in your frame)/.test(t)) { alone(); if (/plug in/.test(t)) f.plug(); return true; }
     if (/Unplug the frame, and wait half a minute/.test(t)) { f.pull(); f.press(); await sleep(200); await still(); f.plug(); f.press(); await sleep(200); return true; }
     if (/Unplug the frame, plug it in again, press its button once|Unplug it\. Plug it in again with another/.test(t)) { f.pull(); f.plug(); f.press(); await sleep(200); return true; }
-    if (/keep it pressed/.test(t)) { await still(); if (f.cable) f.pull(); await sleep(200); f.pressed = Date.now(); f.plug({ button: true }); await sleep(300); return true; }
+    if (/keep it pressed/.test(t)) { await still(); if (f.cable) f.pull(); await sleep(200); f.plug({ button: true }); await sleep(300); return true; }
     if (/Plug the frame into this computer/.test(t)) { if (!f.cable) f.plug(); await sleep(100); if (!f.there) f.press(); await sleep(300); return true; }
     if (/^Plug|plug the frame in again|Plug it in/i.test(t) && !f.cable && !['second', 'second-self', 'need-copy'].includes(id)) { f.plug(); return true; }
     if (/press (the round|its|the) button/i.test(t) && !f.there && !f.loader) { if (!f.cable) f.plug(); f.press(); return true; } return false;
@@ -151,6 +164,8 @@ export class World extends Person {
     // If it says that it cannot reach the frame any more, it had it in its hands, and the watchdog has to be set, unless a test has spoiled that (loose). Whose cable comes out in the first moment has none, either; everywhere the page only says what
     // helps. That waiting helps is not promised to anybody
     const lost = /cannot reach your frame any more/.test(s.text), waits = f.loader && !(f.dog.seconds && f.dog.seconds < 6); if (lost && f.loader && !f.dog.seconds && !this.loose) no('nothing lets it start');
+    // On the way on which a picture is interrupted that has to be said, before anybody presses the button; and nowhere that it does no harm
+    if (s.id === 'once' && !/begins to change its picture.*this page stops that, in the middle of the picture.*half changed, until the next one is drawn/.test(s.text)) no('it does not say what happens'); if (/(no|any) harm|harmless/.test(s.text.replace('Nobody has measured whether that does the screen any harm', ''))) no('nobody has measured that');
     if (/quarter of an hour|(starts?|stops? waiting) by itself in|does not end by itself/.test(s.text)) no('it promises that waiting helps, or that it does not');
     // Told to start, one whose button was held when it was plugged in does so a moment later, by its watchdog
     if (waits && f.cable && !f.pulled && !s.leash && !lost && !['welcome', 'nothing', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
@@ -174,6 +189,12 @@ export class World extends Person {
     const o = SLOTS.find(o => copy.subarray(o + 80, o + 86).toString() === 'PicPak' && copy[o] === 0xE9), part = copy.subarray(o, o + SLOT_SIZE); return SLOTS.some(o => f.flash.b.subarray(o, o + SLOT_SIZE).equals(part)) || this.saved(copy);
   }
   fine() { check(!this.spoiled.length, 'the page has not deleted, emptied or replaced a file ' + this.spoiled.join()); check(this.requests.every(u => u.startsWith('file://')), 'no network requests'); check(!this.errors.length, 'no script errors ' + this.errors.join()); for (const f of this.frames) check(!f.harm.length, 'the panel was left in peace ' + f.harm.join()); }
+}
+
+/** Somebody who presses the button only when the cable is in already, so many times: then the frame wakes up in the usual way, and runs its own program. After that they do it right. */
+export function pressesLate(w, times = Infinity) {
+  const { moves } = w; let n = 0;
+  w.moves = async s => { const f = w.frame; if (!['held', 'hold'].includes(s.id) || n++ >= times) return moves.call(w, s); while (f.drawing) await sleep(100); if (f.cable) f.pull(); await sleep(200); f.plug(); f.press(); await sleep(300); return true; };
 }
 
 /** While one of the first `times` screens with such a heading is there, the memory does not answer from there to there. */
