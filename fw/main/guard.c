@@ -29,7 +29,7 @@ static RTC_NOINIT_ATTR struct { uint32_t magic, app, count, at, check; } R;
 // tries: rests that the timer has ended, since the last start that came to its proper end; presses: since it did that last; first: see guard_ended; resting: sleep_blind has been called, and nothing has come out of that rest yet
 static RTC_NOINIT_ATTR struct { uint32_t magic, app; uint8_t begun, tries, presses, first; uint32_t resting, check; } B;
 #define SAVED_MAGIC 0x53415631u
-static RTC_NOINIT_ATTR struct { uint32_t magic, none; uint64_t us; uint32_t check; } S;      // the last time that the settings have got the count, or since when this memory is there: see guard_note
+static RTC_NOINIT_ATTR struct { uint32_t magic, lost; uint64_t us; uint32_t check; } S;      // when the settings have got the count last, or since when this memory is there. lost: it had just begun anew then. See guard_calm
 static uint8_t s_count;
 static version_t s_version;
 static bool s_pending;                         // the loader's record says PENDING_VERIFY: "on trial, and started"
@@ -158,16 +158,16 @@ bool guard_settings(void)
     return !s_leave;
 }
 
-static void saved_at(uint64_t us) { memset(&S, 0, sizeof S); S.us = us; KEPT_SEAL(S, SAVED_MAGIC); }
+static void saved_at(uint64_t us, bool lost) { memset(&S, 0, sizeof S); S.us = us; S.lost = lost; KEPT_SEAL(S, SAVED_MAGIC); }
 static void store_count(void)
 {
     char sha[17] = "";
     esp_app_get_elf_sha256(sha, sizeof sha);
     const uint64_t now = sleep_now_us();
-    if (!KEPT_OK(S, SAVED_MAGIC) || S.us > now) saved_at(now);
-    const uint8_t noted = settings_crashes(sha), n = guard_note(s_count, noted, s_ram < 0, now - S.us >= GUARD_CALM_US);
+    if (!KEPT_OK(S, SAVED_MAGIC)) saved_at(now, true); else if (S.us > now) saved_at(now, S.lost);          // (the clock has begun anew)
+    const uint8_t noted = settings_crashes(sha), n = guard_note(s_count, noted, s_ram < 0, guard_calm(now - S.us, S.lost));
     s_noted = n == noted || settings_note_crashes(sha, n);
-    if (s_noted && n != noted) saved_at(now);
+    if (s_noted && n != noted) saved_at(now, s_ram < 0);
 }
 void guard_adopt(void)
 {
