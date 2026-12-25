@@ -46,6 +46,7 @@ static void keep(void) { K.three = s_kept; KEPT_SEAL(K, KEPT); }
 // The crashes that cannot be noted now are noted later, however long the frame only sleeps and wakes up. But not every time, for each try costs the battery something: up to three times in the
 // waking period in which it begins, then once at the next wake-up, and after 2, 4, 8, 16, 32 and then every 32 waking periods. A restart begins anew.
 static RTC_DATA_ATTR uint8_t s_note;                    // 0 = it works. Else 1 + the waking periods since it does not
+static RTC_DATA_ATTR uint8_t s_late;                    // the same for the number of a list of photos (settings_list_begins), which is tried only once in the first waking period, too
 static uint8_t s_notes;                                 // so often it has not worked in this waking period
 static bool due(uint8_t since, uint8_t tries) { const int n = since - 1; return n < 1 ? tries < 3 : !tries && (n % 32 == 0 || !(n & (n - 1))); }
 
@@ -118,6 +119,7 @@ void settings_init(void)
     if (s_part) return;
     if (KEPT_OK(K, KEPT)) s_kept = K.three;
     if (s_note && ++s_note > 65) s_note = 34;
+    if (s_late && ++s_late > 65) s_late = 34;
     // The original partition table has no entry for our settings: they live in a gap that the original software leaves empty
     const esp_err_t e = esp_partition_register_external(NULL, CFG_OFFSET, CFG_SIZE, "cfg", ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, &s_part);
     if (e) { s_part = NULL; ESP_LOGE("cfg", "partition: %s", esp_err_to_name(e)); }
@@ -159,7 +161,7 @@ static bool saved(bool ok)
     if (!s_loaded) find();
     s_untidy = true;
     ok = ok && s_loaded && s_three.now.gen >= new.gen && !memcmp(new.content, s_three.now.content, THREE_LEN);
-    if (ok) s_note = 0; else ESP_LOGE("cfg", "not saved");
+    if (ok) s_note = s_late = 0; else ESP_LOGE("cfg", "not saved");
     return ok;
 }
 static bool save(const record_t *r, bool owner)            // owner: somebody has asked for it, and gets the best that is possible
@@ -169,10 +171,14 @@ static bool save(const record_t *r, bool owner)            // owner: somebody ha
     return false;
 }
 
+static uint32_t s_list;                                 // the number of a list of photos that still has to be saved, see settings_list_begins. The next thing that somebody asks for takes it along
+static void along(record_t *r) { if (r->list_from < s_list) r->list_from = s_list; }
+
 bool settings_save(void)
 {
     record_t r = R;
     r.settings = g_settings;
+    along(&r);
     return save(&r, true);
 }
 
@@ -194,13 +200,18 @@ bool settings_photos_begun(void)
 uint32_t settings_list_from(void) { return s_from; }
 bool settings_list_begins(uint32_t number, bool asked)
 {
-    static uint8_t tries;                               // main.c asks every few seconds
+    static bool tried;                                  // main.c asks every few seconds
     record_t r = R;
     if (!s_loaded || !s_allowed) return false;
     if (number <= R.list_from) return true;
-    if (asked) tries = 0; else if (tries > 2) return false; else tries++;
+    s_list = number;
+    // Nobody waits for it, and the photos are shown without it as well. So nothing is risked for it: while two places are in trouble a saving can turn settings that are still known into settings that nobody knows
+    if (!asked && (tried || !due(s_late, 0) || settings_places() < 3)) return false;
+    tried = !asked;
     r.list_from = number;
-    return save(&r, asked);
+    if (save(&r, asked)) return true;
+    if (!s_late) s_late = 1;
+    return false;
 }
 
 bool settings_note_crashes(const char *app, uint8_t n)
@@ -224,6 +235,7 @@ bool settings_reset(void)
     const bool open = !s_loaded && s_three.known == THREE_OPEN && sensible();          // right, only not settled: then all places get one more try before they are given up
     if (open) memcpy(&r, s_three.now.content, sizeof r);
     r.settings = (settings_t)USUAL;
+    along(&r);
     if (open && saved(three_save(&s_three, (const uint8_t *)&r, THREE_INSIST))) return true;
     if (s_loaded) return save(&r, true);
     const note_t *n = note_get();
