@@ -862,7 +862,7 @@ static void kept(void)
         show_ended(&w, ok);
         in_bad_times(naps, kind, in);
         boot(CUT_RESTART);
-        assert(record() && s.glass.draw == (ok ? DRAW_IDLE : DRAW_FAILED) && s.glass.shown == (ok ? id : 0) && s.seen == turns());
+        assert(record() && st_settled(&s) && s.glass.draw == (ok ? DRAW_IDLE : DRAW_FAILED) && s.glass.shown == (ok ? id : 0) && s.seen == turns());        // (settled: every later start finds it as well)
         const long d = draws;
         if (ok) { work(0); assert(draws == d && panel == id); assert(M.n - turns() == (who == FIRST ? 3 : left - (who == NEXT || who == BY_NAME))); }
         else { assert(M.n - turns() == left); soon(); assert(draws == d + 1 && panel == id); }
