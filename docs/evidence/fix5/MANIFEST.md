@@ -112,16 +112,16 @@ It says of each log that the command has passed with this program and these page
 | [reviewer-probes-4.txt](reviewer-probes-4.txt) | `bash tests/reviewer_probes4.sh hold unplug idle rapid extended low readback bits migration combined board-settings migrate-clear settings store orders battery rotation more batch zone health audit` | simulated | passed | 1453 | 2026-12-25 15:25:17 | c10e4b03 | 6bca3a24bf31 |
 | [reviewer-probes-5.txt](reviewer-probes-5.txt) | `bash tests/reviewer_probes5.sh` | simulated | passed | 118 | 2026-12-25 15:25:15 | c10e4b03 | 7fbc4feb105b |
 | [tools-device.txt](tools-device.txt) | `python3 tests/test_device.py` | none | passed | 4 | 2026-12-25 15:51:26 | efb9f03d | 5ff21c84fbd2 |
-| [tools-docs.txt](tools-docs.txt) | `python3 tests/test_docs.py` | none | passed | 1 | 2026-12-25 16:13:53 | 4df76834 | 7cb044d0803a |
+| [tools-docs.txt](tools-docs.txt) | `python3 tests/test_docs.py` | none | passed | 1 | 2026-12-25 16:28:31 | afd8e538 | 9a3109895498 |
 | [tools-elsewhere.txt](tools-elsewhere.txt) | `bash tests/test_elsewhere.sh` | simulated | passed | 5 | 2026-12-25 15:51:34 | efb9f03d | 1d55e39fa27a |
-| [tools-evidence.txt](tools-evidence.txt) | `python3 tests/test_evidence.py` | none | passed | 31 | 2026-12-25 16:13:48 | 4df76834 | d0d99b954dfe |
+| [tools-evidence.txt](tools-evidence.txt) | `python3 tests/test_evidence.py` | none | passed | 28 | 2026-12-25 16:28:27 | afd8e538 | 25181e28ba5f |
 | [tools-judge-lives.txt](tools-judge-lives.txt) | `bash fw/test/board/broken.sh` | simulated | passed | 914 | 2026-12-25 15:51:40 | 640842de | de6190bfb307 |
 | [tools-judge-settings.txt](tools-judge-settings.txt) | `bash fw/test/settings_mutants.sh` | simulated | passed | 401 | 2026-12-25 15:43:06 | c10e4b03 | 3fa617f78b7b |
 | [tools-judge-store.txt](tools-judge-store.txt) | `bash fw/test/mutants.sh` | simulated | passed | 489 | 2026-12-25 15:54:09 | 640842de | 0a3c8b03d815 |
 | [tools-judge.txt](tools-judge.txt) | `bash tests/test_judge.sh` | none | passed | 2 | 2026-12-25 15:51:31 | efb9f03d | 8a042dfdca7e |
 | [tools-port.txt](tools-port.txt) | `python3 tests/test_port.py` | none | passed | 6 | 2026-12-25 15:51:20 | efb9f03d | 13e67ac36771 |
-| [tools-privacy.txt](tools-privacy.txt) | `python3 tests/test_privacy.py` | none | passed | 5 | 2026-12-25 16:13:48 | 4df76834 | 0f47c0aa4482 |
-| [tools-release.txt](tools-release.txt) | `python3 tests/test_release.py` | none | passed | 72 | 2026-12-25 16:13:48 | 4df76834 | 48ea9de3a644 |
+| [tools-privacy.txt](tools-privacy.txt) | `python3 tests/test_privacy.py` | none | passed | 4 | 2026-12-25 16:28:27 | afd8e538 | 2da05e15390b |
+| [tools-release.txt](tools-release.txt) | `python3 tests/test_release.py` | none | passed | 69 | 2026-12-25 16:28:27 | afd8e538 | 66971260fa2a |
 | [whole-life-more.txt](whole-life-more.txt) | `bash tests/whole_life.sh 11-30` | simulated | passed | 1619 | 2026-12-25 15:37:01 | c10e4b03 | bcd7b5d13467 |
 | [whole-life.txt](whole-life.txt) | `bash tests/whole_life.sh plain damage old13 old14 1-10` | simulated | passed | 848 | 2026-12-25 15:36:59 | c10e4b03 | 1c540a8a4128 |
 
