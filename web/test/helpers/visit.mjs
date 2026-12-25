@@ -41,12 +41,13 @@ export function frame(clock, kind, { speed = 1, starts = () => {} } = {}) {
 }
 export const when = (f, what) => f.marks.find(m => m[0] === what)?.[1];
 /** job(x, f, clock, port): what is done with the frame between the two ways. ends(x): the way out. prepare(f, port, clock): what is wrong this time. on: the visit before, at the same frame. The rest: see frame() and Wire.
+ *  came: the port has only just appeared, after a press of the button
  *  -> { clock, f, port, x, told, e, closed }, x: the last flasher; told: what finish() has said; e: the error; closed: the page is gone. waiting, leash: what the page knows then */
-export async function visit(kind, { on, job = () => {}, ends = x => x.finish(), enters = enter, takes, prepare = () => {}, counts, hidden, speed, starts, still, ...how } = {}) {
+export async function visit(kind, { on, job = () => {}, ends = x => x.finish(), enters = enter, takes, prepare = () => {}, counts, hidden, speed, starts, still, came, ...how } = {}) {
   const clock = on?.clock ?? new Clock({ counts, hidden }).install(), f = on ? Object.assign(on.f, on.f.plain, { harm: [], hurt: [], marks: [] }) : frame(clock, kind, { speed, starts }), port = new Wire(clock, f, how), notes = []; let x = null; if (takes) f.dog.takes = takes; prepare(f, port, clock); const make = () => (x = new Flasher(port, {}, t => notes.push(t)));
   const out = await clock.run(() => Promise.race([port.over.then(() => ({ closed: true })), (async () => {
     let said = !f.app; if (said) f.word = clock.t; const word = said && (still || approach.clock || (() => true))();
-    try { await enters(port, make, { expect: MAC, still: word }); await job(x, f, clock, port); return { told: await ends(x) }; } catch (e) { const left = x?.transport ? (await x.finish(), x) : e; return { e, waiting: !!left.waiting, leash: left.leash }; }
+    try { await enters(port, make, { expect: MAC, still: word, came: came && word }); await job(x, f, clock, port); return { told: await ends(x) }; } catch (e) { const left = x?.transport ? (await x.finish(), x) : e; return { e, waiting: !!left.waiting, leash: left.leash }; }
   })()]));
   if (out.stuck) throw new Error(`${kind}: nothing goes on any more after ${port.log.length} steps: ${port.log.slice(-5)}`); return { clock, f, port, x, notes, waiting: !!x?.waiting, leash: x?.leash, ...out.value };
 }
