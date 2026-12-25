@@ -4,6 +4,8 @@ Begun in fix round 4 and changed in round 5, each time before the program was ch
 in which they follow from how things are built and not from how many cases somebody has thought of. The formats and interfaces here are binding for firmware, pages and tools.
 
 ## 1. The rules
+This is what the design has to reach. The cases in which it is known not to are in section 10.
+
 **Store**
 - **S-A. A deleted photo never comes back.** Not after any row of restarts, power cuts, damaged or false readings, updates.
 - **S-B. No photo is lost by our own doing.** What cannot be read is neither free space nor "not there".
@@ -95,7 +97,7 @@ random number, a new one each time the owner starts over. Every saving and every
 **The format of 1.4** (`0x31535050`, "PPS1", one record at the beginning of the sector: 0 "PAST", 4 "PPS1", 8 generation, 12 L, 14 two bytes 0, 16 content, 16 + L CRC-32) is read as a sealed entry in page 0 with `sole`, `given` and `tries` 0. It is only written on trial, see section 4.
 
 ### What a place says
-- It is read completely, twice, in two different ways (pieces of different size and position), and up to three times more. Only what two readings of different kind have in common counts. If there is no such agreement, or the flash reports an error, the place is **silent**.
+- It is read completely, twice, in two different ways (pieces of different size and position), and up to five times more. Only what two readings of different kind, one right after the other, have in common counts. A page without such an agreement counts as damaged; if the flash has reported an error for it as well, the whole place is **silent**.
 - A page that has read as anything but blank once is not blank, and a good sealed entry that could be read once and then no more is lost, not gone. Otherwise a disturbance that begins in the middle of all this would make an older, orderly state of the place: its first pages read well, and the later ones are blank.
 - Its **word** is the last good sealed entry, by position. It is **clean** if nothing follows it and its seal is complete. A prepared entry or a piece of one behind the word was never told to anybody.
 - Something sealed behind the word that cannot be read, or a gap behind it (a blank page before one that is not): the place **has lost** something. What is damaged or missing *before* a good sealed entry was older than that one, and costs nothing.
@@ -126,7 +128,7 @@ Words with different marks: two places that agree win over one with another mark
 *Why this is right:* something is only told when it is settled. So the newest entry ever told is on two places, or on the one that it names. Whoever does not see it any more has lost both, and then two places may know something newer, or the one that is named: from the pages alone nobody knows, and nothing is told. **No number of restarts or tries stands for a proof**, as it did in 1.4.
 
 ### Commit: the only way to change anything
-1. Read everything anew. The members are all places that answer, have a free page, and show something good without a gap and without a page of zeros; at least two, and the one named as `sole` always. Fewer: nothing is begun. A place that was given up may be a member as long as no erase has touched it (its old word still does not count),
+1. Read everything anew. The members are all places that answer, have a free page, and show something good, no page of zeros, and no gap (or a gap, but an entry that is not older than their being given up); at least two, and the one named as `sole` always. Fewer: nothing is begun. A place that was given up may be a member as long as no erase has touched it (its old word still does not count),
    but not the second carrier of the entry that ends the state "only one counts": it is about to be erased.
 2. The generation is above everything that is there, by so much more (16 for each damaged page, 256 for each place that does not answer or shows nothing good) that what may still come to light is normally below it; and above everything that was tried since the frame has got its power. That number is kept in the memory that outlives sleep and crashes, and is written down there before the flash is.
 3. **Prepare**: the entry without its seal goes behind the last page that is not blank, on one member after the other, and is read back. The one that is needed least comes first: one that does not show the entry in force, then one that shows it, then one that shows it as a clean word, last the one that counts alone. A second try goes into the next page, or into the same one if that is still blank.
@@ -234,7 +236,7 @@ Format PPI4 of 1.3, unchanged. What can be found at a start:
 |---|---|
 | a list that proves to be the newest (ring of pairs), and has at least the number that the settings (`list_from`) and the note (`records`) name | it counts |
 | a list of 1.2 (PPI3), if one of the two names a number and it has at least that one, and nothing newer in the place after it | it counts, and is written anew in the present format before any change is reported as done |
-| no list that proves itself, and the settings say **NONE YET** | the store may begin an empty one, once the version is confirmed. When it is complete the settings say IN USE; before that no photo is accepted. Slots are FOREIGN: bytes of the original software |
+| no list that proves itself, nothing left of one, and the settings say **NONE YET** | the store may begin an empty one, once the version is confirmed. When it is complete the settings say IN USE; before that no photo is accepted. Slots are FOREIGN: bytes of the original software |
 | anything else, whatever it looks like | the list is LOST (or the flash does not answer). Nothing is listed, written or erased. It is read again every few seconds. Only the owner's "delete all" ends it |
 
 - Photos are never put into the list from what the slots hold. The only way into the list is an upload.
