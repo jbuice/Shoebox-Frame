@@ -30,9 +30,9 @@ try {
     const preview = []; for (let i = 1; i <= 3; i++) preview.push(await pic(`#queue .item:nth-child(${i}) canvas`));
     await page.evaluate(() => { document.querySelector('#send').click(); });
     // One of the three is an upright one. If the owner has such photos for both sides of the frame, the page asks which side is up: here the first answer does, and only this browser remembers it
-    await page.waitForFunction(() => document.querySelector('#ask[open]') || document.querySelectorAll('.state.ok').length === 3, null, { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector('#ask[open]') || document.querySelectorAll('#queue .state.ok').length === 3, null, { timeout: 20000 });
     if (await page.isVisible('#ask[open]')) { const q = await text('#ask h2'); check(q === 'Which side of the frame is up?', 'the page asks: ' + q); await page.click('#ask [value=yes]'); }
-    await page.waitForFunction(() => document.querySelectorAll('.state.ok').length === 3, null, { timeout: 20000 }); check(true, 'three photos sent: ' + await text('#notice span'));
+    await page.waitForFunction(() => document.querySelectorAll('#queue .state.ok').length === 3, null, { timeout: 20000 }); check(true, 'three photos sent: ' + await text('#notice span'));
     // a second page start has nothing in memory, so its thumbnails come from the frame's flash
     await page.evaluate(() => { window.__again = true; }); await page.reload(); await page.waitForSelector('body[data-ready]'); await connect(); await page.click('nav [data-tab=frame]');
     await page.waitForFunction(n => document.querySelectorAll('#gallery .item').length === n, before + 3); await page.waitForTimeout(1500);
