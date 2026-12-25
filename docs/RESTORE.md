@@ -130,7 +130,7 @@ For a frame on which nothing is proven: it does not start any more, or what star
 that it does nothing. From the command line it is `rescue COPY.bin --dead`.
 - It writes the whole original back, as in going back. What may still work is kept as long as possible: a program of ours that has said anything at all. If none has, the original goes first where no complete program is, and if
   both halves have one, over the one that the loader starts: just that one has been seen not to work.
-- It can be repeated until it is through. A frame that does not start cannot lose anything by it.
+- It can be repeated until it is through. The photos that are on the frame go away by it in any case.
 - What it does not relax: the copy has to be complete and startable, it must not name another frame, loader and table on the frame have to be the ones in the copy, and if there is a complete note, it has to name this copy.
   But on such a frame the note may be gone as well. Then somebody has to answer for the copy: it must be the one from right before the last installation.
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The installer page with a person who only does what is on the screen (install/world.mjs): the four jobs from beginning to end, and everything that can go wrong on the way: install.mjs [name...]
 // Where the cable, the power or the page goes in the middle of something: install_cuts.mjs
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { at, check, log } from './common.mjs';
 import { SLOTS, SLOT_SIZE } from '../helpers/sim.mjs';
@@ -62,12 +62,18 @@ T['a frame for somebody else: without the copy it is refused, and the frame work
   const copy = stockImage(), w = await open([fresh()], { copy }); await w.follow('gift'); for (const f of w.files()) rmSync(f); const n = steps(w), s = await w.follow('no-copy', { other: { gift: 'It is for someone else' } }); has(s, /last one that there is.*goes on working as it is/, 'refused'); await w.follow('bye'); same(w, n); check(w.runs().startsWith('shoebox') && w.kept(copy), 'the frame works, and the original is still on it');
 };
 T['nothing starts any more: the repair'] = async open => {
-  const copy = stockImage(), f = dead(copy), w = await open([f], mine(copy)), s = await w.follow('dead'); has(s, /can be repaired/, 'what the person reads'); await w.follow('restored'); back(f, copy); await w.follow('bye');
+  const copy = stockImage(), f = dead(copy), w = await open([f], mine(copy)), s = await w.follow('dead'); has(s, /can be repaired.*photos that you have put on the frame go away/, 'what the person reads'); await w.follow('restored'); back(f, copy); await w.follow('bye');
 };
 T['cut off in the first moments of an installation, or in the last ones of going back: it looks the same, and both are offered'] = async open => {
-  const copy = stockImage(), says = s => { has(s, /not finished.*original software is complete, and it is what starts.*was just coming on this frame, or it was just being taken off.*cannot see which.*Choose what you want/, 'said'); return s.buttons.map(b => (b.first ? '* ' : '') + b.text).join(' / '); };
+  const copy = stockImage(), says = s => { has(s, /not finished.*original software is complete, and it is what starts.*was just coming on this frame, or it was just being taken off.*cannot see which.*Choose what you want.*photos of yours are still in the memory of the frame, they go away with both/, 'said'); return s.buttons.map(b => (b.first ? '* ' : '') + b.text).join(' / '); };
   let f = begun(copy), w = await open([f], mine(copy)), b = says(await w.follow('begun')); check(b === '* Put Shoebox on the frame / Bring everything back as it was before Shoebox…', 'come to install: ' + b); await w.follow('ready'); check(w.path.includes('sure') && w.runs().startsWith('shoebox'), 'asked once more, and installed');
   f = begun(copy); w = await open([f], mine(copy)); b = says(await w.follow('begun', { other: OWNER })); check(b === '* Bring everything back as it was before Shoebox… / Put Shoebox on the frame', 'come to go back: ' + b); await w.follow('restored'); check(w.path.includes('sure-back'), 'asked once more'); back(f, copy);
+};
+T['the Shoebox on the frame is damaged, and the original starts: nobody was going back, and the photos that are still in the memory do not go without a word'] = async open => {
+  const copy = stockImage(); for (const [other, end, runs] of [[{}, 'ready', 'shoebox'], [{ begun: 'Bring everything back' }, 'restored', 'original']]) {
+    const f = withShoebox(copy); f.flash.b.fill(0xFF, 0x1D0000, 0x1D1000); f.boot(); const w = await open([f], mine(copy)), s = await w.follow(['begun', 'going-back']);
+    has(s, /not finished.*Or the Shoebox on it is damaged.*photos of yours are still in the memory of the frame, they go away with both/, 'what the person reads'); check(!/Nothing is lost/.test(s.text), 'and not that nothing is lost'); await w.follow(end, { other }); check(w.runs().startsWith(runs), w.runs());
+  }
 };
 T['Shoebox does not start any more, and the person says so'] = async open => {
   const copy = stockImage(), f = withShoebox(copy, { fw: '1.4.0 dead', both: 'dead' }), w = await open([f], { ...mine(copy), fast: 6 }); await w.follow('restored', { other: OWNER }); check(w.order(['starts', 'trouble', 'starts', 'no-start', 'need-copy', 'sure-back', 'restored']), 'only after another try, with another cable: ' + w.path.join(', ')); back(f, copy);
@@ -144,6 +150,23 @@ T['Shoebox has crashed several times, and the help helps'] = async open => {
 };
 
 // ---- the copy ----
+/** The disks of these tests, and of copy.test.mjs, are made up. What the page relies on is measured here in a real browser: how it writes, in its private file system, which needs no window for choosing a place; and what becomes of a file
+ *  from the window for opening, with one on this disk. (The window for saving itself cannot be opened by a test. That it empties a file at once is what the rules of the browsers say.) */
+T['a real browser: a file has what it had until the writing has ended, and one that was chosen can be read when it is back, but not when it was changed'] = async open => {
+  const w = await open([]), c = await w.browser.newContext(), tab = async () => { const p = await c.newPage(); await p.route('**/*', r => r.fulfill({ contentType: 'text/html', body: '<input type="file">' })); await p.goto('http://localhost/'); return p; }, p = await tab();
+  const r = await p.evaluate(async () => {
+    const f = await (await navigator.storage.getDirectory()).getFileHandle('there.bin', { create: true }), text = async () => (await f.getFile()).text(), r = { made: await text() }, how = p => p.then(() => 'done', e => e.name);
+    let s = await f.createWritable(); await s.write('half'); r.fresh = await text(); await s.abort(); r.given = await text(); s = await f.createWritable(); await s.write('a letter'); await s.close(); r.put = await text();
+    s = await f.createWritable(); await s.write('x'); r.during = await text(); await s.abort(); r.aborted = await text();
+    s = await f.createWritable(); await s.write('x'); r.wrong = await how(s.write({ type: 'seek' })); r.close = await how(s.close()); r.failed = await text(); window.left = await f.createWritable(); await window.left.write('x'); return r;
+  });
+  check(r.made === '' && r.fresh === '' && r.given === '', 'a new file is empty until the end of the writing, and stays so if there is none'); check(r.put === 'a letter' && r.during === 'a letter' && r.aborted === 'a letter', 'one that was there has what it had while it is written, and after giving up');
+  check(r.wrong !== 'done' && r.close !== 'done' && r.failed === 'a letter', `and after an error in the middle (${r.wrong}); then the writing cannot be ended as if nothing had been (${r.close})`); const q = await tab(); await p.close();
+  check(await q.evaluate(async () => (await (await (await navigator.storage.getDirectory()).getFileHandle('there.bin')).getFile()).text()) === 'a letter', 'and if the page is closed in the middle of it');
+  const file = w.puts('chosen.bin', 'a letter'), reads = () => q.evaluate(async () => { try { return await document.querySelector('input').files[0].text(); } catch (e) { return e.name; } }), later = new Date(Date.now() + 9000), said = []; await q.setInputFiles('input', file);
+  said.push(await reads()); renameSync(file, file + '.away'); said.push(await reads()); renameSync(file + '.away', file); said.push(await reads()); writeFileSync(file, 'another!'); utimesSync(file, later, later); said.push(await reads());
+  check(said.join() === 'a letter,NotFoundError,a letter,NotReadableError', 'a chosen file: there, the stick is out, it is in again, and then something else is in the file: ' + said.join()); await c.close();
+};
 T['saving: cancelled, no room, damaged, the stick comes out, the browser asks for a permission'] = async open => {
   const copy = stockImage(), w = await open([fresh()], { copy, fast: 4 }), { disk } = w, { saves } = w, n = steps(w), calm = () => { for (const k of Object.keys(disk)) delete disk[k]; }, held = () => { check(!w.spoiled.length, 'no file was deleted, emptied or replaced'); same(w, n); };
   for (const screen of ['save', 'second']) {

@@ -205,7 +205,7 @@ The page says what has happened, whether anything is lost, and what to do next. 
 
 | What you see | What it means, and what to do |
 |---|---|
-| "Something was not finished on this frame" | The original software is complete, and it is what starts. Something came in between when Shoebox was just coming on the frame, or was just being taken off. Or the Shoebox on it is damaged. Choose what you want now. For both you need your copy. |
+| "Something was not finished on this frame" | The original software is complete, and it is what starts. Something came in between when Shoebox was just coming on the frame, or was just being taken off. Or the Shoebox on it is damaged. Choose what you want now. For both you need your copy, and photos of yours that are still in the memory of the frame go away with both. |
 | "Your frame was on its way back to the original software" | Going back was cut off. Click "Go on where it stopped", and choose your copy. |
 | "Your frame has the Shoebox that this page brings" | With this page there is nothing to update. Did you want a later version? Then you have opened the old page. |
 | "Your frame has a newer Shoebox than this page" | You have opened an old page. Get the newest one, and use that. |
@@ -247,8 +247,8 @@ The page says what has happened, whether anything is lost, and what to do next. 
 
 | What you see | What to do |
 |---|---|
-| "Your frame went back to its original software" | Shoebox did not report in time that all is well, so the frame took the reserve. Most often it was unplugged too early. Try once more, and leave it plugged in. |
-| "The frame went back to the Shoebox that it had" | The same after an update. The photos are still there. The page may also say that not all of the three places for the settings are in order. Then a new version does not stay, and to try it again at once does not help. The frame goes on with the version that it has. Try the update again another day. |
+| "Your frame went back to its original software" | Shoebox did not report in time that all is well, so the frame took the reserve. Perhaps it was only unplugged too early. Try once more, and leave it plugged in. |
+| "The frame went back to the Shoebox that it had" | The same after an update. The photos are still there. The page may also say that not all of the three places for the settings are in order. A new version only stays if it can use them all, so to try it again at once does not help. The frame goes on with the version that it has. Try the update again another day. |
 | "Shoebox does not start properly on your frame" | It has happened twice. Leave the frame with its original software. Perhaps a later version of Shoebox suits it. |
 | "Please look at the frame: does it do anything?" | The frame does not say anything to the page, but perhaps it works. Press its button three times, look at its small light (it flashes only very briefly) and at its picture, and tell the page what you have seen. Five flashes in a row have a button of their own: with them a frame says since version 1.5 that Shoebox has stopped several times. |
 | "The frame does not answer" | Take another cable, or another USB socket of this computer, and close the photo page. Then let the page look again. Nothing is taken off the frame before that. |
@@ -280,7 +280,7 @@ Nearly always only its battery is empty. Charge the frame for two hours, press i
 Has the cable come out while a page was at work, or was its window closed? Then perhaps the frame is still waiting for the page. It looks broken then, because its button does nothing, but it is not: connect it, and the page lets it start again.
 
 Still nothing? Then open `install.html`, and click "Repair it". The page asks you first to charge the frame: "Your frame does nothing any more?" You have done that already, so click "I have done that, and it still does
-nothing", and follow the page. It works also when no software on the frame starts any more. If it says "Nothing starts on this frame any more", click "Repair the frame". For that you need your copy.
+nothing", and follow the page. It works also when no software on the frame starts any more. If it says "Nothing starts on this frame any more", click "Repair the frame". For that you need your copy, and the photos that you have put on the frame go away.
 
 Is the frame not in the list even if you hold its button down while you plug it in? Try another cable, another USB socket and another computer. If none of them sees it, the software is not the
 reason, and this page cannot help.

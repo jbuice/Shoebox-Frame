@@ -73,7 +73,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="browser" class="screen" hidden>
   <h2>Please open this page in Chrome or Edge</h2>
-  <p>This browser cannot talk to a frame. Nothing is wrong with your frame, and nothing has happened to it.</p>
+  <p>This browser cannot talk to a frame. That is not because of your frame, and nothing has happened to it.</p>
   <p id="from-disk">Look for the file <b>install.html</b> again, for example in your folder Downloads. Click on it with the <b>right</b> mouse button, choose <b>Open with</b>, then <b>Google Chrome</b> or <b>Microsoft Edge</b>.</p>
   <p id="from-web">Open <b>Google Chrome</b> or <b>Microsoft Edge</b> on a computer, and go to the address of this page there.</p>
   <p class="hint">It does not work on a phone or a tablet: the frame has to be plugged into a computer.</p>
@@ -129,7 +129,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="none" class="screen" hidden>
   <h2>No frame was chosen</h2>
-  <p>Nothing has happened to your frame. Was the list empty? One of these things nearly always helps. Try them one after the other:</p>
+  <p>That has changed nothing on your frame. Was the list empty? One of these things nearly always helps. Try them one after the other:</p>
   <ol>
     <li><b>Press the button on the frame</b> while the list is open, and wait three seconds.</li>
     <li><b>Take another cable.</b> Many USB cables can only charge.</li>
@@ -141,7 +141,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="two" class="screen" hidden>
   <h2>There are two frames</h2>
-  <p>This page sees more than one frame, and cannot tell which one you mean. Nothing has happened to any of them.</p>
+  <p>This page sees more than one frame, and cannot tell which one you mean. So it does nothing until there is only one.</p>
   <p><b>Unplug the others,</b> so that only the one that you want to work on is plugged in.</p>
   <div class="go"><button data-say="go" class="primary big">Only one is plugged in now</button></div>
 </section>
@@ -195,9 +195,10 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="begun" class="screen" hidden>
   <h2>Something was not finished on this frame</h2>
-  <p class="good">Nothing is lost: the original software is complete, and it is what starts on the frame.</p>
+  <p class="good">The original software is complete, and it is what starts on the frame.</p>
   <p>But there is still a note of this page on it. So Shoebox was just coming on this frame, or it was just being taken off, and then something came in between. Or the Shoebox on it is damaged. This page cannot see which of these it was. Choose what you want now.</p>
   <p>For both it needs the copy that you saved before. The name of the file begins with <span class="file" data-fill="file"></span></p>
+  <p>If photos of yours are still in the memory of the frame, they go away with both.</p>
   <div class="go"><button data-say="first" class="primary big" data-fill="first"></button></div>
   <div class="other"><button data-say="second" data-fill="second"></button></div>
 </section>
@@ -205,7 +206,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="gave-up" class="screen" hidden>
   <h2>Your frame went back to its original software</h2>
   <p class="good">Nothing is lost: the original software is still on the frame.</p>
-  <p>Shoebox was put on this frame, but after its first start it did not report that all is well. So the frame went back by itself: that is what the reserve is for. Most often the frame was only unplugged too early.</p>
+  <p>Shoebox was put on this frame, but after its first start it did not report that all is well. So the frame went back by itself: that is what the reserve is for. Perhaps the frame was only unplugged too early.</p>
   <div class="go"><button data-say="install" class="primary big">Try once more</button></div>
   <div class="other"><button data-say="done">Leave the frame as it is</button> <button data-say="restore">Undo everything…</button><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
 </section>
@@ -305,7 +306,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 <section id="dead" class="screen" hidden>
   <h2>Nothing starts on this frame any more</h2>
   <p>That can be repaired. The part of the frame that talks to this page cannot break, and in your copy is everything that the frame needs.</p>
-  <p>This page writes the original software back, all of it. If anything interrupts that, it can be repeated as often as necessary: a frame that does not start cannot lose anything by it.</p>
+  <p>This page writes the original software back, all of it. The photos that you have put on the frame go away by that. If anything interrupts it, it can be repeated as often as necessary.</p>
   <div class="go"><button data-say="rescue" class="primary big">Repair the frame</button><span class="hint">takes about 4 minutes</span></div>
 </section>
 
@@ -393,7 +394,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2 data-fill="title"></h2>
   <p class="notice bad" role="alert" data-fill="note"></p>
   <p data-fill="what"></p>
-  <p><b>This page has not changed anything about that, and does not delete a file.</b> But it only counts as a copy when this page has read all of it, and found it to be the same.</p>
+  <p><b>This page leaves every file as it is, and deletes none.</b> But a file only counts as a copy when this page has read all of it, and found it to be the same.</p>
   <p class="good">All of the copy is still in this page. So leave this window open.</p>
   <div class="go"><button data-say="first" class="primary big" data-fill="first"></button></div>
   <div class="other"><button data-say="second" data-fill="second"></button> <button data-say="choose" data-fill="choose"></button></div>

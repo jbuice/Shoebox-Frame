@@ -62,7 +62,7 @@ export function everything(i, name) {
 /** What is on its screen although it was deleted, or ''. Only a completed drawing changes the screen. */
 export const ghost = i => !i.replacing ? '' : i.busy ? 'A deleted photo is being replaced on the screen now. That takes about 20 seconds.'
   : i.stuck >= 3 ? 'A deleted photo may still be on the screen. Click "Show next photo" to replace it.' : 'A deleted photo may still be on the screen, until the frame has drawn the next picture. Leave it plugged in until then.';
-/** The settings lie in three places, and since version 1.5 the frame says how many of them are in order. With two everything works, so this is no complaint. But a new version only stays if it could erase and write one of them. */
+/** The settings lie in three places, and since version 1.5 the frame says how many of them are in order. With two everything works, so this is no complaint. But a new version only stays if it can use them all: it erases and writes one, and the others have to be in order. */
 export function places(i) {
   const n = 3 - (i.settings_places ?? 3); return !knows(i) || n < 1 ? '' : `The frame keeps its settings in three places, and ${n === 1 ? 'one of them is' : n === 2 ? 'two of them are' : 'all of them are'} out of order just now. `
     + `${n === 1 ? 'Everything works all the same, and you do not have to do anything' : 'It still knows its settings, but perhaps it cannot take new ones now'}: the frame puts that right by itself if it can. Until then an update may fail. Then the frame goes back by itself to the version that it has now.`;

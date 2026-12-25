@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { at, check, log, openPage } from '../common.mjs';
 import { Person } from './person.mjs';
 import { SimFrame, installed, plugIn, receipt } from '../../helpers/frame.mjs';
-import { Cut, SLOTS, SLOT_SIZE, SimFlash, buildOf, outcome, program, stockImage, validProgram } from '../../helpers/sim.mjs';
+import { Cut, LIST, LIST_SIZE, SLOTS, SLOT_SIZE, SimFlash, buildOf, outcome, program, stockImage, traces, validProgram } from '../../helpers/sim.mjs';
 export const A = '02:00:00:00:00:01', B = '02:00:00:00:00:02', sha = b => createHash('sha256').update(b).digest('hex'), nameOf = (mac, copy) => `picpak-original-${mac.replace(/:/g, '')}-${sha(copy).slice(0, 16)}.bin`;
 export { program, stockImage };
 /** What runs on a frame with this memory, in the end? */
@@ -109,7 +109,7 @@ export class World extends Person {
   /** Looks at every step in the memory of a frame before it happens, and knows nothing of the rules of the page: never the start program or the table, never another frame than the one that this is about; once something
    *  works on it, something works at every moment, should the power fail right then; and the original goes only if all of it is in a file that is really there. The same for the first step on a frame that is still as in
    *  the copy, and for its own settings and pictures, which only going back writes: that comes from the copy. Only the place of our list of photos may be made empty without it: what the original had there has been gone
-   *  since that list came. */
+   *  since that list came. And no list of ours is touched before a screen has said that the photos go. */
   guard(f, copy) {
     f.flash.watch = (what, at, remains) => {
       const bad = t => f.harm.push(`${t} (step ${f.flash.steps.length}, ${what} at 0x${at.toString(16)})`), ok = !!outcome(f.flash, f.mac).at(-1)?.works; if (at < 0x9000) bad('its start program or its table is written to'); if (f !== this.frames[0]) bad('written to a frame that nobody has chosen');
@@ -117,6 +117,7 @@ export class World extends Person {
       const b = f.flash.b.subarray(at, at + 4096), empty = x => x.every(y => y === 0xFF), list = copy && at >= 0x350000 && at < 0x360000 && (what === 'erase' || empty(remains().at(-1))) && (empty(b) || !b.equals(copy.subarray(at, at + 4096)));
       if (copy && !list && now - (f.looked || 0) > 1000 && (at < 0x49000 || at >= 0x350000 || (f.flash.steps.length === 1 && f.flash.b.equals(copy)))) { f.looked = now; if (!this.saved(copy)) bad('it is written to, and there is no file with the original'); }
       if (copy && slot && what === 'erase' && f.flash.b.toString('latin1', slot + 80, slot + 86) === 'PicPak' && !this.saved(copy)) bad('the original goes, and there is no file with it');
+      if (f.loader && !this.told && at >= LIST && at < LIST + LIST_SIZE && traces(f.flash.b)) { this.told = true; bad('the photos of the owner go, and no screen has said so'); }
     };
   }
   /** No frame in the list? The page has said: press its button once. */
@@ -151,6 +152,7 @@ export class World extends Person {
     const lost = /cannot reach your frame any more/.test(s.text); if (lost && f.loader && !f.dog.seconds) no('nothing lets it start'); if (/quarter of an hour|(starts?|stops? waiting) by itself in/.test(s.text)) no('it promises that waiting helps');
     if (f.loader && f.cable && !f.pulled && !s.leash && !lost && !['welcome', 'nothing', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
     const steps = f.flash.steps.length, p = outcome(f.flash, f.mac).at(-1), whole = o => validProgram(f.flash.b.subarray(o, o + SLOT_SIZE)); if (['welcome', 'gift'].includes(s.id)) { this.before = steps; this.had = p && { o: SLOTS[p.slot], sum: sha(f.flash.b.subarray(SLOTS[p.slot], SLOTS[p.slot] + SLOT_SIZE)) }; }
+    if (s.id === 'welcome') this.told = false; if (/(photos|pictures)\b.{0,90}go away|also its photos/.test(s.text)) this.told = true;
     if (/Nothing was changed/.test(s.title + s.text) && steps !== this.before) no(`${steps - this.before} steps were written`); if (/Nothing is lost/.test(s.text) && this.copy && !this.kept(this.copy)) no('the original is neither on the frame nor in a file');
     if (/went back to its original software|gone back to it again/.test(s.title + s.text) && !(p?.works && p.project === 'PicPak')) no('the original does not start'); if (new Set(s.buttons.map(b => b.text)).size < s.buttons.length) no('two buttons with the same name'); if (/original software is still on the frame/.test(s.text) && !SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is not');
     if (/Shoebox that was on the frame is still there/.test(s.text) && (!this.had || sha(f.flash.b.subarray(this.had.o, this.had.o + SLOT_SIZE)) !== this.had.sum)) no('it is not'); if (/Everything is written already/.test(s.text) && !p?.works) no('it is not');
