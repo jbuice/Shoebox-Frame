@@ -16,7 +16,7 @@ enum { STARTS_BAD = 3, STARTS_SOME = 8, STARTS_LONG = 64 };       // for so many
 #define FEW   64                                  // a page of zeros may have so many ones, and one that is as good as blank so many zeros: a cell that sticks, or some, must not cost the place
 #define FOR_ALL(p) for (int p = 0; p < 3; p++)
 
-static int ones(const uint8_t *b, uint32_t n) { int k = 0; while (n--) for (uint8_t x = *b++; x; x &= (uint8_t)(x - 1)) k++; return k; }
+static int ones(const uint8_t *b, uint32_t n) { int k = 0; for (; n > 3; n -= 4, b += 4) k += __builtin_popcount(rd32(b)); while (n--) k += __builtin_popcount(*b++); return k; }
 static bool blank(const uint8_t *b, uint32_t n) { while (n--) if (*b++ != 0xFF) return false; return true; }
 static bool same(const three_entry_t *a, const three_entry_t *b) { return a->gen == b->gen && !memcmp(a, b, sizeof *a); }
 static uint32_t origin(const three_entry_t *e) { return crc32_update(0, e->content + THREE_MARK, 8); }

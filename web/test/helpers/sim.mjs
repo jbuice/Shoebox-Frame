@@ -153,8 +153,8 @@ export function settingsOf(f) {
   }
   return !best || clash === gen(best) ? null : { gen: gen(best), photos: best[120], settings: unpacked(best.subarray(16, 120)) };
 }
-/** What is in the settings besides settings_t: photos as above, crashes in a row of the program `app`, and the mark that says where they come from */
-const content = (photos, settings, { mark = [0, 0], crashes = 0, app = '' } = {}) => { const c = Buffer.alloc(144); packed(settings).copy(c); c[104] = photos; c[105] = crashes; c.write(app, 108); mark.forEach((n, i) => c.writeUInt32LE(n, 128 + 4 * i)); return c; };
+/** What is in the settings besides settings_t: photos as above, crashes in a row of the program `app`, the mark that says where they come from, and from which number on a list of photos counts */
+const content = (photos, settings, { mark = [0, 0], crashes = 0, app = '', list_from = 0 } = {}) => { const c = Buffer.alloc(144); packed(settings).copy(c); c[104] = photos; c[105] = crashes; c.write(app, 108); mark.forEach((n, i) => c.writeUInt32LE(n, 128 + 4 * i)); c.writeUInt32LE(list_from, 136); return c; };
 /** One entry in the log of 1.5: a page of 256 bytes. given: with which generation the older content of each place was given up; tries: so often in a row its renewal has been begun; sole: the place that is enough alone, counted from 1. sealed: or it was only prepared */
 const sheet = (gen, body, { sole = 0, given = [0, 0, 0], tries = [0, 0, 0], sealed = true } = {}) => {
   const b = Buffer.alloc(256, 0xFF).fill(0, 0, 32), put = (o, ...l) => l.forEach((n, i) => b.writeUInt32LE(n, o + 4 * i)); put(0, 0x54534150, 0x32535050, gen, 144); b[14] = sole; put(16, ...given); b.set(tries, 28); body.copy(b, 32); put(176, crc32(b.subarray(0, 176))); if (sealed) put(252, 0); return b; };

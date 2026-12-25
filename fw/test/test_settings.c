@@ -446,7 +446,7 @@ static void formats(void)
         KEY(area, area = true) KEY(note, E.kind = NOTE_OF; snprintf(E.title, sizeof E.title, "%s", v)) KEY(settings, E.kind = RECORD; snprintf(E.title, sizeof E.title, "%s", v)) KEY(entry, E.kind = PLACE_NOW; snprintf(E.title, sizeof E.title, "%s", v))
         KEY(generation, E.r.generation = u) KEY(interval, E.s.interval = u) KEY(shuffle, E.s.shuffle = (int)u) KEY(battery_mark, E.s.battery_mark = (int)u) KEY(name, E.s.name = keep_text(name, v)) KEY(daily_at, E.s.daily_at = (int)u)
         KEY(zone, char *e; E.s.zone = (int)strtol(v, &e, 10); for (int i = 0; *e; i++) { E.s.change[i].at = (uint32_t)strtoul(e, &e, 10); E.s.change[i].zone = (int)strtol(e, &e, 10); })
-        KEY(photos, E.r.photos = (int)u; E.n.photos = u) KEY(crashes, E.r.crashes = (int)u) KEY(app, E.r.app = keep_text(text[0], v)) KEY(kind, E.n.kind = (int)u) KEY(build, E.n.build = keep_text(text[1], v))
+        KEY(photos, E.r.photos = (int)u; E.n.photos = u) KEY(crashes, E.r.crashes = (int)u) KEY(list_from, E.r.list_from = u) KEY(app, E.r.app = keep_text(text[0], v)) KEY(kind, E.n.kind = (int)u) KEY(build, E.n.build = keep_text(text[1], v))
         KEY(mac, for (int i = 0; i < 6; i++) E.n.mac[i] = (uint8_t)strtoul(v + 3 * i, NULL, 16)) KEY(records, E.n.records = u) KEY(erasing, E.n.erasing = u) KEY(spare, E.n.spare = (int)u)
         KEY(witness, E.n.witness = (int)u) KEY(witness_crc, E.n.witness_crc = (uint32_t)strtoul(v, NULL, 16)) KEY(settings_gen, E.n.settings_gen = u) KEY(sole, E.p.sole = (int)u) KEY(sealed, E.p.sealed = (int)u)
         KEY(given, char *e = v; for (int i = 0; i < 3; i++) E.p.given[i] = (uint32_t)strtoul(e, &e, 10)) KEY(tries, char *e = v; for (int i = 0; i < 3; i++) E.p.tries[i] = (int)strtoul(e, &e, 10))
@@ -469,7 +469,7 @@ static void entry_text(const char *title, const uint8_t *e)
     printf("interval %u\nshuffle %u\nbattery_mark %u\nname%s%s\ndaily_at %u\nzone %d", s.interval_s, s.shuffle, s.battery_mark, *s.name ? " " : "", s.name, s.daily_min, s.local.offset_min);
     if (s.local.change_at) printf(" %u %d", s.local.change_at, s.local.offset_after_min);
     for (int i = 0; i < 7 && s.local.more[i].at; i++) printf(" %u %d", s.local.more[i].at, s.local.more[i].offset_min);
-    printf("\nphotos %u\ncrashes %u\napp%s%.16s\nmark %u %u\n", e[136], e[137], e[140] ? " " : "", (const char *)e + 140, word(e + 160), word(e + 164));
+    printf("\nphotos %u\ncrashes %u\napp%s%.16s\nmark %u %u\nlist_from %u\n", e[136], e[137], e[140] ? " " : "", (const char *)e + 140, word(e + 160), word(e + 164), word(e + 168));
     hex(e, 256);
 }
 static void area_text(const char *title, uint32_t settled)
@@ -518,7 +518,7 @@ static void examples(void)
     for (int s = 0; s < 3; s++) format_place(chip[s], s, &(fmt_record_t){ .generation = 1, .photos = 1, .settings = usual_ones });
     told = usual(PHOTOS_NONE_YET, 0); frame_with(1, 255, 255, 1, 0); record = ESP_OTA_IMG_VALID;
     area_text("after a first installation", 1);
-    if (!start(POWER_ON) || !settings_photos_begun() || !settings_note_crashes(build, 3)) broken("nothing can be noted");
+    if (!start(POWER_ON) || !settings_photos_begun() || !settings_list_begins(1000001, false) || !settings_note_crashes(build, 3)) broken("nothing can be noted");
     asks = 0; told = view();
     view_t v = told;
     v.s = (settings_t){ .interval_s = 7200, .shuffle = 1, .name = "K\xC3\xBC" "che & Flur", .daily_min = 1439, .local = { .offset_min = -300, .change_at = 1772953200, .offset_after_min = -240, .more = { { 1793512800, -300 } } } };
@@ -1329,6 +1329,72 @@ static void again(void)
     stuck = 0;
 }
 
+// ---- listed: from which number on a list of photos counts (settings_list_from). It is saved once, everything else that is saved takes it along, and it never goes down. What the frame knew of it holds as long as it only
+// sleeps, also while nobody can read the settings; and then it is not given up with them ----
+static bool in_all_places(uint32_t number) { for (int s = 0; s < 3; s++) if (word(last_of(chip[s]).content + 136) != number) return false; return true; }
+static void nobody_reads(bool on) { for (int s = 0; s < 3; s++) { ill[s].shows = on; ill[s].pages = on ? 0xFFFF : 0; } }
+static void listed(void)
+{
+    static uint8_t was[4][4096];
+    enum { FIRST = 1000001, NEXT = 25000007 };
+    where = at_trial;
+    snprintf(at_what, sizeof at_what, "a version on trial, after 1.2 or 1.3, or after a frame that has these settings already");
+    for (int from = 0; from < 2; from++) {
+        if (from) { present(PHOTOS_IN_USE, 5); frame_with(2, 255, 255, 5, 0); } else frame_of_old(1, 2, 0, 0);
+        forget(RESTARTS); settings_init(); settings_allow(false);
+        if (!tell() || settings_list_from() || settings_list_begins(FIRST, true) || settings_list_begins(FIRST, false) || memcmp(before, chip, sizeof chip)) broken("a version on trial knows a number, or saves one");
+        if (!start(RESTARTS) || !settings_loaded() || settings_list_from()) broken("nobody has told the settings a number, and they know one");
+        if (!settings_list_begins(FIRST, false) || settings_list_from() != FIRST) broken("it is not saved");
+        if (!start(POWER_ON) || settings_list_from() != FIRST) broken("it is not there after a power failure");
+    }
+    snprintf(at_what, sizeof at_what, "the same number, or a lower one");
+    heals(3);
+    if (!in_all_places(FIRST)) broken("it is not in all places");
+    memcpy(was, chip, sizeof was);
+    for (uint32_t n = 0; n < 8; n++) if (!settings_list_begins((const uint32_t[]){ FIRST, FIRST - 1, 1, 0 }[n / 2], n % 2) || settings_list_from() != FIRST) broken("a lower number is taken");
+    if (memcmp(was, chip, sizeof was)) broken("something was written, and it was there already");
+    for (int i = 0; i < 90; i++) {                 // each place is renewed some times meanwhile
+        snprintf(at_what, sizeof at_what, "change %d", i);
+        const uint32_t must = i < 45 ? FIRST : NEXT;
+        if (i == 45 && !settings_list_begins(NEXT, true)) broken("the next one is not saved");
+        view_t v = told;
+        v.s = number(i).s;
+        if (!chosen(&v)) broken("a change is not saved");
+        for (int n = 0; i % 9 == 4 && n < 2; n++) { view_t c = told; c.crashes = n ? 0 : (uint8_t)(1 + i % 5); ask(&c); answer(settings_note_crashes(build, c.crashes), &c); }
+        if (i % 30 == 20) must_save("starting over", true);
+        if (settings_list_from() != must) broken("it is not there any more");
+        if (i % 4 == 0 && (!start(i % 3 == 0 ? POWER_ON : i % 3 == 1 ? RESTARTS : WAKES) || settings_list_from() != must)) broken("it is not there after a start");
+        heals(3);
+        if (!in_all_places(must)) broken("not all places have it");
+    }
+    // Nobody can read the settings for a while. The frame only sleeps and wakes up: it knows the number. After a power failure it does not
+    for (int off = 0; off < 2; off++) for (int over = 0; over < 2; over++) {
+        snprintf(at_what, sizeof at_what, "nobody can read the settings%s%s", off ? ", after a power failure" : "", over ? ", and the owner starts over" : "");
+        if (!start(POWER_ON) || !(settings_list_from() == NEXT || settings_list_begins(NEXT, true))) broken("it cannot be saved");
+        nobody_reads(true);
+        if (!start(off ? POWER_ON : WAKES) || settings_loaded() || settings_list_from() != (off ? 0 : NEXT)) broken("it knows %u", settings_list_from());
+        if (settings_list_begins(NEXT + 5, true) || settings_list_begins(NEXT + 5, false)) broken("it says that it is saved, and nobody knows the settings");
+        nobody_reads(false);
+        if (over) for (int s = 0; s < 3; s++) damage(s, 50);
+        if (over) { settings_retry(); if (settings_loaded()) broken("three damaged places, and the settings are known"); must_save("starting over", true); } else { settings_retry(); if (!tell()) broken("they can be read again, and are not known"); }
+        if (settings_list_from() != (off && over ? 0 : NEXT)) broken("afterwards it knows %u", settings_list_from());
+        if (!start(POWER_ON) || settings_list_from() != (off && over ? 0 : NEXT)) broken("after the next start it knows %u", settings_list_from());
+        if (!settings_list_begins(NEXT, false) || settings_list_from() != NEXT) broken("it cannot be told once more");
+    }
+    // No place takes anything. By itself it is tried three times in a waking period, and whenever somebody waits for it
+    snprintf(at_what, sizeof at_what, "no place takes anything");
+    if (!start(POWER_ON)) broken("it ends");
+    for (int s = 0; s < 3; s++) ill[s].takes = ill[s].erases = 1;
+    long tried[6];
+    for (int i = 0; i < 6; i++) { const long c = changes; if (settings_list_begins(NEXT + 9, false) || settings_list_from() != NEXT) broken("it says that it is saved, and it is not"); tried[i] = changes - c; }
+    if (!tried[0] || !tried[1] || !tried[2] || tried[3] || tried[4] || tried[5]) broken("%ld, %ld, %ld, and then %ld, %ld, %ld writes", tried[0], tried[1], tried[2], tried[3], tried[4], tried[5]);
+    const long c = changes;
+    if (settings_list_begins(NEXT + 9, true) || changes == c) broken("it is not even tried, and somebody waits for it");
+    memset(ill, 0, sizeof ill);
+    if (!settings_loaded()) settings_retry();
+    if (!settings_list_begins(NEXT + 9, false) || settings_list_from() != NEXT + 9) broken("all is well again, and it is not saved");
+}
+
 // ---- begun: the first photo is about to come, one sector is broken for good, and the power fails while that is written down. Nobody may ever think again that there has never been a photo ----
 static bool a_photo_comes(const view_t *v)         // true: the settings say now that there are photos
 {
@@ -2031,7 +2097,7 @@ static void life(void)
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*run)(void); } PART[] = { { "formats", formats }, { "examples", examples }, { "bits", bits }, { "trial", trial }, { "years", years }, { "notes", notes }, { "floor", lowest }, { "dead", dead_sector },
-        { "table", counting }, { "values", values }, { "wear", wears }, { "without", without }, { "loader", loader }, { "crashes", crashes }, { "moment", moment }, { "owner", owner }, { "later", later }, { "again", again }, { "begun", begun }, { "ends", ends }, { "undecided", undecided }, { "blind", blind }, { "halted", halted }, { "cost", costs }, { "life", life } };
+        { "table", counting }, { "values", values }, { "wear", wears }, { "without", without }, { "loader", loader }, { "crashes", crashes }, { "moment", moment }, { "owner", owner }, { "later", later }, { "again", again }, { "listed", listed }, { "begun", begun }, { "ends", ends }, { "undecided", undecided }, { "blind", blind }, { "halted", halted }, { "cost", costs }, { "life", life } };
     if (argc < 2) return 1;
     as_now = argc > 2 && !strcmp(argv[2], "now");  // else the stories begin with a frame of 1.4
     for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(argv[1], PART[i].name)) { forget(POWER_ON); PART[i].run(); if (PART[i].run != examples) printf("%s%s ok\n", argv[1], as_now ? " now" : ""); return 0; }

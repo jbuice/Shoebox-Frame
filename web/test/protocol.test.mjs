@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import test from 'node:test';
+import nodetest from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32 as zcrc } from 'node:zlib';
 import { crc32, buildFrame, FrameParser, FrameClient, FrameRefused, NoAnswer, BadAnswer, Stop, MAX_PAYLOAD, clipText, localTime } from '../src/protocol.js';
@@ -7,11 +7,14 @@ import { otaRecord, otaRecords, parseTable, knownLayout, imageInfo, NEW, VALID }
 import { verifyCopy, nvsValue, makeReceipt, readReceipt } from '../src/installer.js';
 import { stockImage, record, STOCK_TABLE, nvs, program, MAC, SLOTS } from './helpers/sim.mjs';
 import { infoOf } from './helpers/frame.mjs';
+import { timeless } from './helpers/clock.mjs';
 import { md5 } from '../src/md5.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 const here = f => new URL(f, import.meta.url).pathname;
+/** In simulated time: what a client waits for goes by at once, and no answer comes too late because the computer has something else to do. */
+const test = (name, job) => nodetest(name, () => timeless(job));
 
 test('CRC32 and MD5 agree with other implementations', () => {
   assert.equal(crc32(new TextEncoder().encode('123456789')), 0xCBF43926);
@@ -61,7 +64,6 @@ function fake({ lose = () => false, twist = (q, p) => p, fw = '1.4.0', say = {} 
     else if (q.type === 0x61 && fw !== '1.3.0') { up.held = [...p]; ok(); }
     else no(2, 'unknown command');
   });
-  const wait = c._request.bind(c); c._request = (t, p, ms) => wait(t, p, Math.min(ms, 40));      // do not wait for seconds in a test
   return { c, up, store, log, say };
 }
 test('upload, read back, refusal, lost connection', async () => {
@@ -191,7 +193,7 @@ test('Q9 a number in doubt belongs to one picture and one way up, and nothing el
   await assert.rejects(c.upload(f, { ticket, turns: 1 }), /still open/); assert.deepEqual(log, []); assert.ok(ticket.sent); assert.equal(await c.upload(f, { turns: 1 }), 2); assert.deepEqual([...store.values()].map(x => x.turns), [0, 1]); assert.equal(await c.upload(f, { ticket, turns: 0 }), 1);
 });
 test('Q4 the frame is asked to hold still', async () => {
-  const { c, up } = fake(); await c.info(); const wait = c._request; let ms; c._request = (t, p, m) => { ms = m; return wait(t, p, m); }; await c.loader(30); assert.deepEqual(up.held, [30]); assert.ok(ms >= 10000, 'it may have to write something down first'); await c.loader(0); assert.deepEqual(up.held, [0]);
+  const { c, up } = fake(); await c.info(); const wait = c._request.bind(c); let ms; c._request = (t, p, m) => { ms = m; return wait(t, p, m); }; await c.loader(30); assert.deepEqual(up.held, [30]); assert.ok(ms >= 10000, 'it may have to write something down first'); await c.loader(0); assert.deepEqual(up.held, [0]);
   const old = fake({ fw: '1.3.0' }).c; await old.info(); await assert.rejects(old.loader(30), e => e instanceof FrameRefused && e.status === 2); await assert.rejects(fake({ lose: q => q.type === 0x61 }).c.loader(30), NoAnswer);
   const busy = fake({ twist: (q, p) => (q.type === 0x61 ? Uint8Array.of(7, ...new TextEncoder().encode('picture change in progress')) : p) }).c; await assert.rejects(busy.loader(30), e => e.code === 'refused' && e.status === 7);
 });

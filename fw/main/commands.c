@@ -346,6 +346,7 @@ static void cmd_clear(void)
     if (s_f->len != strlen(CLEAR_TOKEN) || memcmp(s_f->payload, CLEAR_TOKEN, s_f->len)) { fail(RSP_BAD_REQUEST, "confirmation missing"); return; }
     upload_drop();
     st_err_t e = s_sure ? st_clear(&g_store) : store_start_over();
+    if (!e) store_keep_number(true);             // so that no older list counts ever again. If the settings do not take it now, what was asked for has been done all the same: main.c goes on trying
     app_photos_changed();
     if (e) fail_store(e); else reply(RSP_OK, 0);
 }

@@ -427,7 +427,7 @@ async function attach(port, { quiet = false, expect = reserved } = {}) {
   if (connecting || frame.client || flashing) return !!frame.client && (!expect || frame.info.mac === expect);
   const talk = async () => {
     const link = new SerialLink(port, lost); let client;
-    try { client = await link.open(); } catch (e) { throw new Error(/already open|Failed to open/i.test(e.message) ? 'The frame is in use by another window or program. Close it and try again.' : e.message); }
+    try { client = await link.open(); } catch (e) { throw Object.assign(new Error(/already open|Failed to open/i.test(e.message) ? 'The frame is in use by another window or program. Close it and try again.' : e.message), { shut: true }); }
     try {
       let info = await client.hello(6000);
       if (expect && info.mac !== expect) throw new Error(`This is a different frame (${info.mac}), not ${expect}. It was left alone.`);
@@ -438,16 +438,20 @@ async function attach(port, { quiet = false, expect = reserved } = {}) {
     } catch (e) { await link.close(); if (frame.link === link) off(); throw e; }
     await setClock(client); return frame.client === client;      // that it is connected does not hang on this
   };
-  connecting = (async () => { try { return await talk(); } catch (e) { if (!(e instanceof NoAnswer)) throw e; if (quiet && !waiting.all().length) throw new Error(SILENT); await wake(port); await sleep(3500); return await talk(); } })();
+  connecting = (async () => { try { return await talk(); } catch (e) { if (!(e instanceof NoAnswer)) throw e; if (quiet && !waiting.all().length) throw new Error(SILENT); await wake(port, quiet); await sleep(3500); return await talk().catch(e => { throw e instanceof NoAnswer ? new Error(SILENT) : e instanceof Gone || e.shut ? new Error(STARTS) : e; }); } })();
   showStatus();
   try { return await connecting; } catch (e) { console.warn(e); failure = e; if (!quiet) notice('', false, { link: plain(e), of: e.waits }); return false; } finally { connecting = null; showStatus(); showNotice(); refresh(); if (frame.client) arrived?.(); }
 }
 const SILENT = `The frame does not answer. Unplug it, plug it in again and press its button once. If Shoebox was never installed on it, or its installation was not finished, open ${INSTALLER}`;
-/** A frame that does not answer may be waiting in its loader. That is only asked, nothing is reset for it. If an update from here has left it there, it is told to start. */
-async function wake(port) {
+/** One that is in its loader because of its button comes out of it only by its watchdog, 5 s after it was told to (flasher.js, finish), and the port goes for a moment then. attach() does the rest when it is back. */
+const STARTS = 'The frame is just starting. This page connects to it by itself. If nothing happens within ten seconds, press the button on the frame once, and click "Connect frame".';
+/** A frame that does not answer may be waiting in its loader. That is only asked, nothing is reset for it. One that says there that it waits has no picture to finish, so it is told to start: an update from here has left it there, or its button was held
+ *  down while it was plugged in. Or a job of the installer page was cut off: then something can start all the same, at every step of it, and that page goes on from there. By itself this page only does that for a frame that it has left there. */
+async function wake(port, quiet) {
   const f = new Flasher(port, pkg, t => console.debug(t)); let mac; try { ({ mac } = await f.open({})); } catch (e) { console.warn(e); throw new Error(SILENT); }
-  if (!waiting.all().includes(mac)) { await f.leave(); throw new Error(`The frame ${called(mac)} is waiting in the middle of a job of the installer page, for example an installation that was not finished. Go on with it there: open ${INSTALLER}`); }
-  if (!await f.finish() && f.waiting) throw Object.assign(new Error('The frame could not be told to start.'), { waits: mac });
+  if (quiet && !waiting.all().includes(mac)) { await f.leave(); throw new Error(`The frame ${called(mac)} is waiting for a computer. Click "Connect frame", and this page lets it start.`); }
+  if (!quiet) known.add(mac);         // somebody has just clicked for this one
+  if (!await f.finish() && f.waiting) { waiting.set(mac, true); throw Object.assign(new Error('The frame could not be told to start.'), { waits: mac }); }
 }
 /** The connection is over. Nothing of what the frame has said is shown any more. What was marked as sent was sent: whether it is still there is asked with the next connection. */
 function off() { const l = frame.link; frame.link = frame.client = null; frame.sure = false; askEnd?.(); for (const p of queue) if (p.state === 'asked') setState(p, 'sent'); showStatus(); showNotice(); refresh(); return l; }
@@ -505,7 +509,7 @@ async function read(mine) {
     if (shown) {
       photos = list;
       // An empty list is one thing, an empty memory another: only the frame can say that.
-      if (!list.length) say(clean(frame.info) ? 'There are no photos on the frame, and no picture is left in its memory.' : 'There are no photos in the list of the frame.'); else box.replaceChildren(...list.map(card));
+      if (!list.length) say(clean(frame.info) ? 'There are no photos on the frame, and no picture is left in the part of its memory that Shoebox uses.' : 'There are no photos in the list of the frame.'); else box.replaceChildren(...list.map(card));
     }
     for (const p of marks || []) {                         // does "sent" still hold? Decided as before sending
       const { state, frame: picture } = p; if (!marked(p)) continue; const y = await find(c, { picture, crc: p.crc, turns: p.turns }, list); if (old()) return;
@@ -564,7 +568,7 @@ $('#clear').onclick = guard(async () => {
   ready(now); if (now.store !== i.store || now.lost !== i.lost || now.photos !== i.photos) throw new Error('The photos on the frame have changed since the question. Nothing was deleted.');
   pictures.clear(); if (!await change(c, 'that everything is deleted', () => c.clear())) return;
   const then = frame.info; if (works(then) && then.photos) throw new Error(`The frame still lists ${plural(then.photos, 'photo')}. Please try again.`);
-  notice([clean(then) ? 'All photos are deleted, and no picture is left in the memory of the frame.' : i.photos || !works(i) ? 'All photos are out of the list of the frame.' : 'The frame erases what is left.', ...(works(then) ? [leftover(then), ghost(then)] : [])].filter(Boolean).join(' '));
+  notice([clean(then) ? 'All photos are deleted, and no picture is left in the part of the memory that Shoebox uses.' : i.photos || !works(i) ? 'All photos are out of the list of the frame.' : 'The frame erases what is left.', ...(works(then) ? [leftover(then), ghost(then)] : [])].filter(Boolean).join(' '));
 });
 
 // ---------- settings ----------

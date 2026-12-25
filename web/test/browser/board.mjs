@@ -93,7 +93,7 @@ const TESTS = {
   async erase(t) {
     await t.connect(); await t.add(); await t.send(); await t.idle(); await t.page.click('#clear'); await t.yes(); await t.status('0 photos'); await t.world('c', 0); await t.gone();
     const said = await t.notice(); await t.page.waitForTimeout(500); await t.world('c', 1); await t.world('k', 100000, 200000); await t.connect(); await t.tab('frame');
-    await t.wait(() => /no picture is left in its memory/.test(document.querySelector('#gallery').textContent), null, 60000); check(!await t.page.locator('#notes p').count() || !/still erasing/.test(await t.text('#notes')), 'everything is erased in the end: ' + await t.text('#gallery')); log('meanwhile:', said);
+    await t.wait(() => /no picture is left in the part of its memory/.test(document.querySelector('#gallery').textContent), null, 60000); check(!await t.page.locator('#notes p').count() || !/still erasing/.test(await t.text('#notes')), 'everything is erased in the end: ' + await t.text('#gallery')); log('meanwhile:', said);
   },
 };
 

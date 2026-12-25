@@ -99,8 +99,8 @@ If you unplug it earlier, the frame goes on by itself, a little at a time, and t
 when nothing is left: connect the frame and look at "On the frame".
 
 **Before you give the frame to somebody else:** plug it in, click "Delete all…" (also if the list is empty: the memory may still hold photos from the original
-software), and wait until the page says that no picture is left in its memory. The copy of the original software that was saved before Shoebox was installed still contains the photos
-from back then.
+software), and wait until the page says that no picture is left in the part of its memory that Shoebox uses. All photos that you have sent were in that part. The copy of the original software that was saved before Shoebox was installed still contains the photos
+from back then. And one thing "Delete all…" does not reach: the frame probably has more memory, which Shoebox never touches. If the original software had stored very many pictures, more than about 400, some of them may be there, and they stay there.
 
 ![On the frame](images/frame.png)
 

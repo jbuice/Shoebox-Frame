@@ -13,8 +13,9 @@ typedef struct {                       // the settings as INFO tells them
 } fmt_settings_t;
 #define FMT_USUAL { .interval = 86400, .battery_mark = 1, .daily_at = 480, .name = "" }
 
-typedef struct {                       // one record. photos: 1 = no list of photos has ever been begun on this frame, 2 = in use. The installer writes neither crashes nor app
-    uint32_t generation;
+typedef struct {                       // one record. photos: 1 = no list of photos has ever been begun on this frame, 2 = in use. list_from: from which number on such a list counts, 0 = not known, as always up to
+                                       // version 1.4. The installer writes neither that nor crashes nor app
+    uint32_t generation, list_from;
     int photos, crashes;
     const char *app;
     fmt_settings_t settings;
@@ -62,6 +63,7 @@ static inline void fmt_content(uint8_t *to, const fmt_record_t *r)          // 1
     to[104] = (uint8_t)r->photos;
     to[105] = (uint8_t)r->crashes;
     fmt_text(to + 108, r->app, 16);
+    fmt_put(to + 136, r->list_from, 4);
 }
 // An entry fills a page of 256 bytes. Never sealed (places->sealed = 0): the last four are blank
 static inline void format_entry(uint8_t *page, uint32_t generation, const fmt_places_t *places, const uint8_t content[144])

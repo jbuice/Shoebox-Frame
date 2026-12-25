@@ -52,6 +52,12 @@ photos_t settings_photos(void);
 bool settings_photos_begun(void);                           // NONE YET -> IN USE. true: it is saved, or was already. Only then may a photo be taken. Not tried more than 3 times in a waking period
 void settings_photos_wanted(void);                          // somebody wants to send a photo. So it is tried once more
 
+// From which number on a list of photos counts: one with a lower number is from before the owner has deleted everything, and never counts again, whatever can be read one day (docs/DESIGN.md,
+// section 5). 0 = not known. While nobody knows the settings it is what they said last, as long as the frame only sleeps and wakes up
+uint32_t settings_list_from(void);
+// true: it is saved, or was already; it never goes down. asked: the owner has just deleted everything, and waits for the answer. Else it is not tried more than 3 times in a waking period
+bool settings_list_begins(uint32_t number, bool asked);
+
 // For guard.c: the crashes in a row, and the program that has counted them. Only while settings_loaded(). Another program's crashes are not ours: 0
 uint8_t settings_crashes(const char *app);
 bool settings_note_crashes(const char *app, uint8_t n);     // app: up to 16 characters

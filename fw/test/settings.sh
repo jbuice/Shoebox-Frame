@@ -40,7 +40,7 @@ if [ "$1" = all ]; then
 fi
 for p in blank bits streak late proof refused; do job part careful/test_review4 $p; done
 for p in saving quorum readgap lasting; do job part careful/test_review5 $p; done
-both careful formats years notes values without loader crashes again ends
+both careful formats years notes values without loader crashes again listed ends
 for f in 3 11; do EVERY=24 FROM=$f both careful undecided halted; done
 both fast bits later owner wear table begun cost
 for f in 0 5; do EVERY=8 FROM=$f both fast undecided halted; done

@@ -75,6 +75,16 @@ static st_err_t step(store_t *x, int k, list_t *l)
 // Without power the chip keeps nothing but the flash
 extern uint8_t __start_rtc[], __stop_rtc[];
 static void forget(void) { memset(__start_rtc, 0, (size_t)(__stop_rtc - __start_rtc)); }
+// But the settings are in another part of the flash, and they remember from which number on a list counts, 0 = they know nothing. They learn it as in the program (store_keep_number in fw/main/store.c): when everything has
+// been deleted, before anybody is told so; and at any other time if the list that is there shows by its number that it is another one. It never goes down. true: there was something to write
+static uint32_t list_from;
+static bool remember(const store_t *x, bool asked)
+{
+    if (!x->ready || x->suspect || !(asked || st_begun_since(x, list_from)) || x->index_seq <= list_from) return false;
+    list_from = x->index_seq;
+    if (FL.at_least < list_from) FL.at_least = list_from;
+    return true;
+}
 static void from_the_start(void)
 {
     heal();
@@ -83,7 +93,7 @@ static void from_the_start(void)
     memset(mem, 0xFF, SIZE);
     memset(&L, 0, sizeof L);
     top = 0;
-    FL.at_least = 0;
+    FL.at_least = list_from = 0;
     assert(!sim_first(&s));
 }
 
@@ -1303,43 +1313,272 @@ static void part_half(void)
 
 // Nothing at all of the old list can be read when its owner gives it up, so nobody knows its number. While the new one is being written the memory answers again. But not one of the last pairs of the
 // old list: that takes nothing either, and is left out. Some day it can be read again, and then the old list must not be the newer one. The deleted photos would be back, and what has been sent since
-// would be gone
+// would be gone. Then the same happens to that new list, and to the one after it. These have numbers that nobody can foresee: only the settings know them
 static void part_unseen(void)
 {
     static const uint8_t KIND[] = { BAD_BLANK, BAD_ZERO, BAD_ERROR };
-    long runs = 0, blind = 0;
+    long runs = 0, blind[3] = { 0 };
     from_the_start();
     for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
     for (int c = 0; c < 24; c++) {
         do assert(!st_set_shuffle(&s, !s.shuffle)); while (s.index_sector / 2 != c % 8);
         keep();
-        const int pair = 2 * ((c + 8 - c / 8) % 8);           // the newest one, or one of the two before it
         for (int n = 1; n < 120; n += 1 + n / 60) {           // so many times nothing can be read
             back();
-            heal();
-            forget();
-            sim_bad.kind = KIND[c % 3]; sim_bad.from = 0; sim_bad.to = ST_INDEX_BYTES; sim_bad.in = 1; sim_bad.times = n; sim_bad.set = 0;
-            sim_fault[0] = (sim_fault_t){ .at = (uint32_t)pair * ST_SECTOR, .n = 2 * ST_SECTOR, .times = -1, .error = true };
-            sim_worn[pair] = sim_worn[pair + 1] = WORN_DEAD;
-            runs++;
-            if (st_start_over(&t, &FL)) continue;             // nobody has said that it was done
-            uint32_t id;
-            st_meta_t m = meta(77);
-            blind += sim_bad.kind == BAD_NOT && t.index_seq > 16000000;
-            assert(!t.count && t.bad == 1 << pair / 2 && !st_add(&t, &m, frame(77), &id));
-            heal();
-            forget();
-            assert(!st_mount(&t, &FL) && t.count == 1 && st_id_at(&t, 0) == id && "the old list is back");
-            work_off(&t);
-            assert(!st_mount(&t, &FL) && t.count == 1 && !an_older_list(s.index_seq + 1));
+            t = s;
+            FL.at_least = list_from = 0;                      // the settings are still those of version 1.4
+            for (int again = 0; again < 3; again++) {
+                const uint32_t old = t.index_seq, known = list_from;
+                const int pair = 2 * ((t.index_sector / 2 + 8 - c / 8) % 8);               // the newest one, or one of the two before it
+                heal();
+                forget();
+                sim_bad.kind = KIND[c % 3]; sim_bad.from = 0; sim_bad.to = ST_INDEX_BYTES; sim_bad.in = 1; sim_bad.times = again ? 1 + rand() % 119 : n; sim_bad.set = 0;
+                sim_fault[0] = (sim_fault_t){ .at = (uint32_t)pair * ST_SECTOR, .n = 2 * ST_SECTOR, .times = -1, .error = true };
+                sim_worn[pair] = sim_worn[pair + 1] = WORN_DEAD;
+                runs++;
+                if (st_start_over(&t, &FL)) break;            // nobody has said that it was done
+                uint32_t id;
+                st_meta_t m = meta(77 + (uint32_t)again);
+                remember(&t, true);
+                blind[again] += sim_bad.kind == BAD_NOT && t.index_seq - known > 16000000;
+                assert(!t.count && t.bad == 1 << pair / 2 && !st_add(&t, &m, frame(77 + (uint32_t)again), &id));
+                heal();
+                forget();
+                assert(!st_mount(&t, &FL) && t.count == 1 && st_id_at(&t, 0) == id && "the old list is back");
+                work_off(&t);
+                assert(!st_mount(&t, &FL) && t.count == 1 && !an_older_list(old + 1));
+            }
         }
         back();
         heal();
         forget();
+        FL.at_least = list_from = 0;
         assert(!st_mount(&s, &FL) && is_list(&s, &L));
     }
-    printf("  \"delete all\" while nothing of the old list can be read, and one of its newest pairs takes nothing: %ld times, %ld of them without knowing its number. It never counts again\n", runs, blind);
-    assert(blind > 100);
+    printf("  \"delete all\" while nothing of the old list can be read, and one of its newest pairs takes nothing: %ld times. Without knowing its number: %ld times, then %ld times on the same frame for the second time, and %ld times "
+           "for the third. It never counts again\n", runs, blind[0], blind[1], blind[2]);
+    assert(blind[0] > 100 && blind[1] > 100 && blind[2] > 100);
+}
+
+// The only pairs that the list is in can be neither read nor written while everything is deleted. The new one gets into the others, which had been out of use, and nobody can see that the old one is still whole: so this is
+// reported as done. One day the old pairs can be read again, and at some start the new ones cannot. No ring can know then that there has been something newer. The settings can. Nor may the old ones be in the way of the
+// new list then, if they still take nothing. The same with a list that is still in the format of version 1.2
+static void part_hidden(void)
+{
+    static const uint8_t USED[] = { 0xD0, 0x0B, 0xA4, 0x90, 0x03, 0x60 }, KIND[] = { BAD_BLANK, BAD_ZERO, BAD_ERROR, BAD_NOISE };
+    long done = 0;
+    looks = 0;
+    for (unsigned c = 0; c < 2 * sizeof USED * 64; c++) {
+        const uint8_t used = USED[c / 64 % sizeof USED];
+        const bool for_good = c % 2, old = c / 64 >= sizeof USED;                                              // they take nothing any more, also when they can be read again
+        if (old) { old_frame(3, 20 + c / 8 % 4, true); assert(!st_mount(&s, &FL) && !remember(&s, false)); }  // the newest record is in another pair each time
+        else {
+            from_the_start();
+            for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+            use_only(used);
+            for (unsigned k = 0; k < c / 8 % 4; k++) assert(!st_set_shuffle(&s, !s.shuffle));
+            assert(s.bad == (uint8_t)~used && remember(&s, false));
+        }
+        forget();
+        sim_bad.kind = KIND[c / 2 % 4]; sim_bad.from = 0; sim_bad.to = ST_INDEX_BYTES; sim_bad.in = 1; sim_bad.times = 0; sim_bad.set = 0;
+        for (int i = 0; i < ST_INDEX_SECTORS; i++) if (used >> i / 2 & 1) { sim_bad.set |= 1u << i; sim_worn[i] = WORN_DEAD; }
+        if (c / 32 % 2) st_mount(&s, &FL);                    // it starts like that. Or it was awake already when that began
+        bool ok = false;
+        for (int n = 0; n < 8 && !ok; n++) ok = deletes_everything();
+        assert(ok && !s.count && "nothing can be deleted for ever");
+        assert(remember(&s, true));
+        done++;
+        sim_bad.kind = BAD_NOT;
+        if (!for_good) memset(sim_worn, 0, sizeof sim_worn);
+        never_again();
+        // And the new one goes on, whatever the old pairs show
+        forget();
+        for (int i = 0; i < 12; i++) if (!st_mount(&s, &FL) && !st_settle(&s)) break;
+        uint32_t id;
+        st_meta_t m = meta(500);
+        assert(s.ready && !s.suspect && st_settled(&s) && !s.count && "the new list does not work any more");
+        assert(!st_add(&s, &m, frame(500), &id));
+        work_off(&s);
+        forget();
+        assert(!st_mount(&s, &FL) && s.count == 1 && st_id_at(&s, 0) == id && st_settled(&s));
+    }
+    printf("  the only pairs of the list can be neither read nor written while everything is deleted, %ld times. Later they can be read again: %ld looks at it with some sectors hidden, never a photo of before\n", done, looks);
+}
+
+// The settings are told the number of a list once, and then never again as long as it lasts, whatever is changed and however often the power fails: not before the list is complete in the present format. After "delete all" they
+// are told the next one, also if the power has failed before that. Then nobody has been told that it is done, but the frame has no photos when it starts again, and that looks the same. So from then on none of them may come back,
+// whatever can still be read in the place of any pair
+static void part_noted(void)
+{
+    static const char *FROM[] = { "a new frame", "a frame with version 1.2", "a list from version 1.4 that has been emptied some times" };
+    for (int from = 0; from < 3; from++) {
+        long changes = 0, cuts = 0;
+        if (from == 1) old_frame(3, 20, true); else from_the_start();
+        if (from == 2) for (int i = 0; i < 5; i++) assert(!st_clear(&s));
+        L.n = 0;
+        assert(!st_mount(&s, &FL));
+        if (from == 1) { L = A; assert(!st_settled(&s) && !remember(&s, false)); assert(!st_settle(&s)); }
+        assert(remember(&s, false) && list_from == s.index_seq && !remember(&s, false));
+        for (int i = 0; i < 300; i++) {
+            const uint32_t seed = 600 + (uint32_t)i;
+            if (L.n < 3 || (i % 3 == 0 && L.n < SLOTS - 1)) { const uint32_t id = put(&s, seed); in_list(&L, id, seed); }
+            else if (i % 3 == 1) { assert(!st_delete(&s, L.id[0])); out_of_list(&L, 0); }
+            else { assert(!st_draw_begin(&s, L.id[i % L.n], HOW_SHOW)); if (s.count) assert(!st_draw_end(&s, i % 4)); }
+            changes++;
+            assert(!remember(&s, false));
+            if (i % 5) continue;
+            budget = rand() % 9000;                           // a change that alters nothing in the list of photos, and the power fails in the middle of it, or shortly after
+            st_set_shuffle(&s, !s.shuffle);
+            budget = -1; dead = false;
+            cuts++;
+            forget();
+            assert(!st_mount(&s, &FL) && is_list(&s, &L) && !remember(&s, false));
+            assert(!st_settle(&s) && !remember(&s, false));
+        }
+        assert(is_list(&s, &L));
+        printf("  %s: once it is settled the settings are told where the list begins. Then %ld changes and %ld power cuts, and there is nothing more to tell\n", FROM[from], changes, cuts);
+    }
+    static const char *WAY[] = { "\"delete all\"", "\"delete all\" of a lost list" };
+    for (int way = 0; way < 2; way++) {
+        long runs = 0, there = 0, none = 0, mixed = 0;
+        static long mark[257];
+        from_the_start();
+        for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+        assert(remember(&s, false));
+        const uint32_t known = list_from;
+        keep();                                               // the old list, as it was
+        const int newest = s.index_sector & ~1;
+        for (int i = -1, n = 0; i < 8 * n || i < 0; i++) {    // first without a cut, to see where the accesses begin. Then at the beginning of each, and at seven places in it
+            back();
+            FL.at_least = list_from = known;
+            forget();
+            if (way) memset(mem + newest * ST_SECTOR, 0, 2 * ST_SECTOR);
+            assert(st_mount(&t, &FL) == (way ? ST_ERR_LOST : ST_OK));
+            sim_spent = sim_marks = 0;
+            if (i >= 0) { sim_erased = rand() % 101; budget = mark[i / 8] + (mark[i / 8 + 1] - mark[i / 8]) * (i % 8) / 8; }
+            const st_err_t e = way ? st_start_over(&t, &FL) : st_clear(&t);
+            assert(i >= 0 ? e || !dead : !e);
+            if (i < 0) { n = sim_marks; memcpy(mark, sim_mark, sizeof sim_mark); mark[n] = sim_spent; }
+            budget = -1; dead = false;
+            forget();                                         // and the settings know nothing of it yet
+            runs++;
+            const st_err_t now = st_mount(&t, &FL);
+            if (now) { assert(way && now == ST_ERR_LOST); none++; continue; }            // it is as lost as before
+            if (t.count) { assert(!way && is_list(&t, &L) && !st_settle(&t) && !remember(&t, false)); there++; continue; }        // nothing has happened
+            assert(!st_settle(&t) && remember(&t, false) && "nobody has noticed that everything was deleted");
+            memcpy(snap2, mem, SIZE);
+            for (int k = 0; k < 40; k++) {
+                const uint32_t old = k ? (uint32_t)rand() : 0xFFFF, gone = k ? (uint32_t)rand() & (uint32_t)rand() : 0;
+                for (int x = 0; x < ST_INDEX_SECTORS; x++) {
+                    if (old >> x & 1) memcpy(mem + x * ST_SECTOR, snap + x * ST_SECTOR, ST_SECTOR);
+                    if (gone >> x & 1) memset(mem + x * ST_SECTOR, 0xFF, ST_SECTOR);
+                }
+                const st_err_t what = st_mount(&t, &FL);
+                assert((what == ST_ERR_LOST || (!what && !t.count)) && "the photos of before are back");
+                memcpy(mem, snap2, SIZE);
+                mixed++;
+            }
+        }
+        printf("  %s, and the power fails: %ld cuts. %ld times nothing has happened, %ld times the list is as lost as before. Otherwise the settings are told at the next start, and after that %ld mixtures of the old list and the new one "
+               "bring no photo back\n", WAY[way], runs - 1, there, none, mixed);
+        assert(runs > (way ? 250 : 30) && mixed > 500);
+    }
+}
+
+// Not even somebody who deletes everything again and again comes to the end of the numbers: behind the last one no list would ever count again. First nothing of the list before can ever be seen, and in the upper half the list is
+// always there
+static void part_numbers(void)
+{
+    long far = 0;
+    from_the_start();
+    for (int i = 0; i < 400; i++) {
+        const uint32_t before = list_from;
+        memset(mem, 0xFF, ST_INDEX_BYTES);
+        forget();
+        assert(!st_start_over(&t, &FL) && t.index_seq > before && remember(&t, true));
+        far += t.index_seq - before > 16000000;
+        assert(!st_mount(&t, &FL) && !t.count && st_settled(&t));
+    }
+    const uint32_t reached = list_from;
+    assert(far > 60 && reached > UINT32_MAX / 2);
+    FL.at_least = list_from = UINT32_MAX - 100000000;
+    assert(!st_start_over(&t, &FL));
+    for (int i = 0; i < 400; i++) {
+        const uint32_t before = list_from;
+        assert(remember(&t, true) && list_from > before);
+        if (i % 3 == 0) forget();
+        assert(!st_mount(&t, &FL) && !t.count && !st_clear(&t));
+    }
+    printf("  a list that nobody can see is deleted 400 times on the same frame: %ld of the new ones begin far above it, and the last one has the number %u. Near the end of the numbers a list is emptied 400 times, "
+           "and the last one has %u\n", far, reached, t.index_seq);
+    FL.at_least = list_from = 0;
+}
+
+// Random: up to four times on the same frame its owner gives up a list that cannot be read, or not well, and each pair has a trouble of its own that ends when it likes, or lasts until long after. In between all is well, people send photos
+// and change things, the power fails, and now and then somebody starts over with the settings. Whatever has been reported as done: afterwards there is a list, it is the new one, and no photo of before comes back, whichever
+// sectors cannot be read at some start
+static void part_again(int from, int to)
+{
+    long asked = 0, done = 0, later = 0, sent = 0, hides = 0, lost = 0, second = 0, forgot = 0;
+    for (int seed = from; seed < to; seed++) {
+        from_the_start();
+        srand((unsigned)seed + 1);
+        for (int k = 0; k < 11; k++) assert(!step(&s, k, &L));
+        if (rand() % 3 == 0) use_only((uint8_t)(rand() | 1 << rand() % 4 | 16 << rand() % 4));
+        if (rand() % 4) remember(&s, false);                  // otherwise the settings are still those of version 1.4
+        for (int round = 0, before = 0; round < 1 + seed % 4; round++) {
+            for (int i = rand() % 20; i > 0; i--) assert(!st_set_shuffle(&s, !s.shuffle));
+            if (round && rand() % 8 == 0) { list_from = FL.at_least = 0; assert(remember(&s, false)); forgot++; }
+            const int stuck = rand() % 8, other = rand() % 3 ? stuck : rand() % 8, all = rand() % 2 ? 0 : 1 + rand() % 200;
+            if (rand() % 6) forget();
+            for (int p = 0; p < 8; p++) {
+                const bool bad = p == stuck || p == other;
+                sim_fault[p] = (sim_fault_t){ .at = 2 * (uint32_t)p * ST_SECTOR, .n = 2 * ST_SECTOR, .times = bad ? -1 : rand() % 5 ? rand() % 60 : 0, .error = rand() % 3 };
+                if (bad || rand() % 12 == 0) for (int x = 0; x < 2; x++) if (rand() % 6) sim_worn[2 * p + x] = (uint8_t)(rand() % 3 ? WORN_DEAD : 1 + rand() % (WORN_KINDS - 1));
+            }
+            if (all) { sim_bad.kind = (uint8_t)(BAD_BLANK + rand() % 3); sim_bad.from = 0; sim_bad.to = ST_INDEX_BYTES; sim_bad.in = 1; sim_bad.times = all; sim_bad.set = 0; }
+            if (rand() % 4) st_mount(&s, &FL);                // it starts like that. Or it was awake already when that began
+            bool ok = false;
+            for (int n = 0; n < 4 && !ok; n++) { ok = deletes_everything(); asked++; }
+            const bool cut = rand() % 6 == 0;                 // the power fails before the settings know it
+            uint32_t id = 0;
+            if (ok) { assert(!s.count); done++; second += before++ > 0; }
+            if (ok && !cut) remember(&s, true);
+            if (ok && !cut && rand() % 2) { st_meta_t m = meta(900); if (st_add(&s, &m, frame(900), &id)) id = 0; else sent++; }
+            // all is well again
+            heal();
+            forget();
+            for (int i = 0; i < 12; i++) if (!st_mount(&s, &FL) && !st_settle(&s)) break;
+            assert((!ok || (s.ready && !s.suspect && st_settled(&s))) && "there is no list any more");
+            if (!s.ready || s.suspect || !st_settled(&s)) { lost++; assert(!st_start_over(&s, &FL)); remember(&s, true); }                    // it was not done, and is now
+            if (!ok) { while (s.count) assert(!st_delete(&s, st_id_at(&s, 0))); }
+            else {
+                const bool sees = s.count == 1 && id && st_id_at(&s, 0) == id;
+                assert((sees || !s.count) && "the photos of before are back");
+                assert((sees || !id) && "a photo that was sent since is gone");
+                if (cut) { later++; assert(remember(&s, false) || list_from == s.index_seq); }
+            }
+            // whichever sectors cannot be read at some start
+            memcpy(snap2, mem, SIZE);
+            for (int k = 0; k < 6; k++) {
+                const uint32_t some = k % 2 ? (uint32_t)rand() : (uint32_t)rand() | (uint32_t)rand();
+                for (int x = 0; x < ST_INDEX_SECTORS; x++) if (some >> x & 1) memset(mem + x * ST_SECTOR, rand() % 2 ? 0 : 0xFF, ST_SECTOR);
+                const st_err_t e = st_mount(&t, &FL);
+                assert((e == ST_ERR_LOST || (!e && t.count <= 1 && (!t.count || st_id_at(&t, 0) == id))) && "the photos of before are back");
+                memcpy(mem, snap2, SIZE);
+                hides++;
+            }
+            L.n = 0;
+            if (s.count) in_list(&L, id, 900);
+            while (L.n < 3) { const uint32_t seen = 1000 + (uint32_t)L.n + 10 * (uint32_t)round; in_list(&L, put(&s, seen), seen); }
+            if (rand() % 2) work_off(&s);
+            assert(!st_mount(&s, &FL) && is_list(&s, &L));
+            if (!st_settled(&s)) assert(!st_settle(&s));
+        }
+    }
+    printf("  lives %d to %d: %ld times \"delete all\" is asked for, %ld times it is reported as done, %ld of these for the second time or later on the same frame; %ld times the settings hear of it only at the next start, %ld times "
+           "they have forgotten everything. %ld photos sent since are there, %ld times it has to be asked for once more when all is well, and in %ld looks with some sectors hidden no photo of before is back\n",
+           from, to - 1, asked, done, second, later, forgot, sent, lost, hides);
 }
 
 // After the update from version 1.2 all pairs get their first record of the present format. The old list had n records, so there may be places that have never been written: they prove that nothing newer has
@@ -1840,7 +2079,7 @@ static void part_visible(void)
 // ---- a long life, everything mixed ----
 // Random changes. The power fails now and then, single accesses fail, headers are read wrong for a while, one copy of the newest record gets damaged, index sectors
 // and places of photos wear out, and sometimes the list is lost altogether. What was reported as done is done, and nothing else has changed
-static struct { long steps, cuts, errors, damages, losses, starts, worn; } N;
+static struct { long steps, cuts, errors, damages, losses, starts, worn, lists, told; } N;          // lists: new or emptied ones; told: so often the settings had to be told where one begins
 static list_t life_after;
 static struct { uint32_t from, to; } was_used[200]; static int n_used;               // the numbers of the photos of lists that have been lost
 static bool same_list(store_t *x, const list_t *l)            // without reading the photos: some of them are read wrong just now
@@ -1909,7 +2148,9 @@ static void part_life(int seed, int events)
         list_t l = L;
         st_err_t e = step(&s, ANY, &l);
         flip = false; bad_read = bad_write = bad_erase = -1; bad_run = 1; bad_done = 0;
+        if (op == CLEAR) N.lists++;
         if (!e && !dead) {
+            if (op == CLEAR && k % 5) N.told += remember(&s, true);          // the settings may not take it just then
             if (op == ADD) { assert(l.id[l.n - 1] >= made); life_after = l; }
             L = l;
             assert(same_list(&s, &L));
@@ -1923,6 +2164,7 @@ static void part_life(int seed, int events)
             else life_start();
         }
         budget = -1;
+        if (k % 3) N.told += remember(&s, false);
         if (rand() % 12 == 0) { if (rand() % 2 && st_checkpoint(&s)) s.suspect = true; life_after = L; life_start(); }
         // everything: nothing is disturbed, the work is finished, and every byte is where it belongs
         if (k % 25 == 24) {
@@ -1952,10 +2194,12 @@ static void part_life(int seed, int events)
             top = s.next_id - 1;
             L.n = 0; life_after = L;
             N.losses++;
+            N.lists++;
         }
     }
-    printf("  seed %d: %ld changes, %ld power cuts, %ld errors, %ld times one copy of the list damaged, %ld index sectors worn out, %ld starts, %ld times the list lost: what was done is done, and nothing else\n",
-           seed, N.steps, N.cuts, N.errors, N.damages, N.worn, N.starts, N.losses);
+    assert(N.told <= N.lists + 1 && N.told > 0 && "the settings are told more than once in the life of a list");
+    printf("  seed %d: %ld changes, %ld power cuts, %ld errors, %ld times one copy of the list damaged, %ld index sectors worn out, %ld starts, %ld times the list lost, the settings told %ld times where one of %ld begins: what was done is done, and nothing else\n",
+           seed, N.steps, N.cuts, N.errors, N.damages, N.worn, N.starts, N.losses, N.told, N.lists + 1);
 }
 
 int main(int c, char **v)
@@ -1963,7 +2207,7 @@ int main(int c, char **v)
     static const part_t P[] = {
         STEPPED(damage, part_damage, STEPS, STEPS), STEPPED(cuts, part_cuts, STEPS, 7), STEPPED(weak, part_weak, STEPS, 7), STEPPED(over, part_over, STEPS, STEPS),
         PART(old, part_old), PART(new, part_new), PART(worn, part_worn), PART(dead, part_dead), PART(cornered, part_cornered), PART(behind, part_behind), PART(drift, part_drift), PART(aged, part_aged), PART(late, part_late), PART(proof, part_proof),
-        PART(last_two, part_last_two), PART(half, part_half), PART(unseen, part_unseen), PART(unwritten, part_unwritten), PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
+        PART(last_two, part_last_two), PART(half, part_half), PART(unseen, part_unseen), PART(hidden, part_hidden), PART(noted, part_noted), PART(numbers, part_numbers), STEPPED(again, part_again, 800, 200), PART(unwritten, part_unwritten), PART(left, part_left), PART(blame, part_blame), PART(short, part_short), PART(doubt, part_doubt), PART(begun, part_begun), PART(refused, blank_but_refused), PART(moment, part_moment), PART(refuse, part_refuse),
         PART(asked, part_asked), PART(visible, part_visible), STEPPED(life, part_life, 0, 0) };
     return sim_parts(c, v, P, sizeof P / sizeof *P);
 }

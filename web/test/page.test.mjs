@@ -73,8 +73,8 @@ test('S7 nothing is called erased before the frame says that nothing is left', (
 });
 test('S7 "Delete all": the question says what will be erased, and only a frame that says so is empty', () => {
   const i = infoOf('1.3.0', MAC), ask = more => { const q = everything({ ...i, ...more }, '"Anna" (' + MAC + ')'); assert.match(q.text, /"Anna" \(.*This cannot be undone\. The picture on the screen stays until/); return q; };
-  assert.match(ask({ photos: 1 }).text, /^The photo on .* will be deleted\./); assert.match(ask({ photos: 5, foreign: 3 }).text, /^All 5 photos on .* together with the old data .*original software/); assert.match(ask({ foreign: 3 }).text, /list .* is empty, but its memory still holds old data/);
-  assert.match(ask({ erasing: 3 }).text, /Whatever is left/); assert.match(ask({ foreign: undefined }).text, /Whatever is left/, 'version 1.2.0 does not say'); assert.match(ask({}).text, /says that no picture is left/); const lost = ask({ store: 'error', lost: true }); assert.match(lost.text, /damaged .*everything .* erased/); assert.match(lost.title, /Start over/);
+  assert.match(ask({ photos: 1 }).text, /^The photo on .* will be deleted\./); assert.match(ask({ photos: 5, foreign: 3 }).text, /^All 5 photos on .* together with the old data .*original software/); assert.match(ask({ foreign: 3 }).text, /list .* is empty, but the part of its memory that Shoebox uses still holds old data/);
+  assert.match(ask({ erasing: 3 }).text, /Whatever is left/); assert.match(ask({ foreign: undefined }).text, /Whatever is left/, 'version 1.2.0 does not say'); assert.match(ask({}).text, /says that no picture is left in the part of its memory that Shoebox uses/); const lost = ask({ store: 'error', lost: true }); assert.match(lost.text, /damaged .*everything .* erased/); assert.match(lost.title, /Start over/);
   assert.ok(clean(i)); for (const more of [{ photos: 1 }, { erasing: 1 }, { foreign: 1 }, { damaged: 1 }, { store: 'error' }, { safe_mode: true }, { foreign: undefined }]) assert.ok(!clean({ ...i, ...more }), JSON.stringify(more)); assert.ok(!clean(infoOf('1.2.0', MAC)), 'version 1.2 cannot promise that');
 });
 
