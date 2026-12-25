@@ -137,7 +137,7 @@ def unplugged():
                                  (lambda p: (good(p), p.more.update(settings_gen=10)), 1, "unplugged: all 3 photos are there"), (lambda p: (good(p), p.ph.pop()), 1, "unplugged: all 3 photos are there")):
             got, out = does(act); assert got == code and words in out and (code or "FAILED" not in out) and ("PASSED" in out) == (code == 0), "expected %d and '%s': %s %s" % (code, words, got, out)
     finally: device.person, device.stamp, sys.argv = was
-    print("unplugged: awake too long, not drawn, a restart in between, a photo or the settings changed are noticed; if nobody pulls the cable or presses without it, it says NOT RUN")
+    print("unplugged: awake too long, not drawn, a restart in between, a photo or the settings changed are noticed; if nobody pulls the cable or presses without it, it says that it was not run")
 
 def parts():
     """what tests/frame_back.sh names is there, and nothing of device.py is forgotten in it"""
