@@ -8,12 +8,11 @@
 //  * a job that was cut off anywhere can be repeated, or the way back begun; situation() says which, and it never takes a start record for a proof.
 //
 // The calls, without a page:
-//   const running = await hold(client); await link.close();              // approach.js. If the frame says nothing and a person has seen that its picture stands still: open({ still: true })
-//   const f = new Installer(port, { manifest, files }, log); await f.open({ expect, running });
+//   const f = await enter(port, () => new Installer(port, { manifest, files }, log), { expect });      // approach.js: the only way into its loader. If the frame says nothing and a person has just seen that its picture stands still: { expect, still: true }
 //   const s = await f.situation();                                       // s.state, and s.actions: what is safe now, the recommended one first
 //   const image = await f.backup(progress);                              // save it, read the file back, and give install() what was read
 //   const want = await f.install(image, progress);                       // or update(progress), update(progress, image), repair(progress, { dead: true }), restore(image, progress), rescue(image, progress, { dead: true }), clearReceipt()
-//   await f.finish();                                                    // always, also after an error: the frame starts
+//   await f.finish();                                                    // always, also after an error: the frame starts. If this is never reached, the watchdog of the chip lets it start, 12 minutes after the last word from here
 //   const r = await comesBack(ports, { mac: f.mac, want });              // approach.js, after install and update: r.how === 'ok' means that it works
 import { md5 } from './md5.js';
 import { Stop, crc32 } from './protocol.js';

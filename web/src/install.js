@@ -2,9 +2,9 @@
 // The installer page: one screen after the other, each with one thing to do. What is safe is not decided here: approach.js knows when a frame may be taken into its
 // loader, installer.js which job is possible on it and in which order it is written. This file asks the person, shows what happens, and leads back from whatever goes
 // wrong. It relies on nothing that it remembers about a frame: with every visit, and after every failure, the frame itself is asked where it stands.
-import { SerialLink, USB_FILTER } from './link.js';
+import { USB_FILTER } from './link.js';
 import { NoAnswer, Stop } from './protocol.js';
-import { became, comesBack, hold } from './approach.js';
+import { became, clock, comesBack, enter } from './approach.js';
 import { Installer, copyName, verifyCopy } from './installer.js';
 import { FLASH_LIMIT, sha256 } from './stock.js';
 
@@ -24,7 +24,7 @@ let working = false;      // something is being read or written: not the moment 
  *  job: a method of installer.js. want: what has to run now that all of it is written ('original', or { slot, build }), until the frame has said so. copy: { image, sum, files, done }, read from this
  *  frame or chosen by the person. sure, read, loader, vouched, still: what the person has said yes to. nothing: the person has come because the frame does nothing; tried: and has seen so after this page
  *  has started it. gift: a frame for somebody else. torn: the note on the frame could not be read when a job needed it. changed: something was written to the frame. wrong: why the last file was not the
- *  right one. times: how often has which trouble been there? told: false = the frame could not be told to start */
+ *  right one. times: how often has which trouble been there? told: false = the frame could not be told to start; leash: after so many seconds it does so by itself, 0: never, as far as this page knows */
 let task = null;
 /** The computer has slept since the frame was taken in hand: the timers of this page stood still. A frame that hears nothing from here for 12 minutes starts by itself, so what fails then is no fault of the cable. */
 let slept = false, beat = Date.now(); setInterval(() => { const now = Date.now(); slept ||= now - beat > 90000; beat = now; }, 1000);
@@ -84,54 +84,55 @@ async function work(title, about, minutes, job) {
 }
 /** The same with the frame. */
 async function onFrame(title, about, minutes, job) { try { return await work(title, about, minutes, job); } finally { task.changed ||= !!frame?.changed; } }
-/** Closed now, this page would leave something half done, a frame that waits, or a copy that is not in any file. */
-addEventListener('beforeunload', e => { if (working || (frame && !frame.gone) || (task?.copy && !task.copy.files.length)) e.preventDefault(); });
+/** Closed now, this page would leave something half done, a frame that waits, also one that only this page can let go on, or a copy that is not in any file. */
+addEventListener('beforeunload', e => { if (working || (frame && !frame.gone) || (task?.told === false && task.leash === 0) || (task?.copy && !task.copy.files.length)) e.preventDefault(); });
 
 // ---------- the way to the frame ----------
 /** The frame that is plugged in, if this page may use it already. */
 async function only() { for (;;) { const p = await ports(); if (p.length < 2) return p[0] || null; await ask('two'); } }
-const ALONE = 'The frame stops waiting by itself, in a quarter of an hour at the latest.';
+/** What becomes of a frame that this page cannot tell to start. */
+const alone = () => (task.leash === 0 ? 'Its button does nothing now, and that does not end by itself. Open this page again, and plug the frame in: then this page finds it, and lets it go on.' : 'The frame stops waiting by itself, in a quarter of an hour at the latest. Before that its button does nothing.');
 /** Say how to connect the frame. -> its port, from the browser's own list or because the page knows it and it has just appeared; null: none was chosen */
 async function reach(way) {
-  const port = await ask(way, way === 'again' ? { ...task.again, stop: task.told === false ? 'Do you want to stop here? Then just close this page. ' + ALONE : '' } : {}, { port: true }); if (port !== 'find') return port; show('pick');
+  const port = await ask(way, way === 'again' ? { ...task.again, stop: task.told === false && task.leash !== 0 ? 'Do you want to stop here? Then just close this page. ' + alone() : '' } : {}, { port: true }); if (port !== 'find') return port; show('pick');
   try { return await serial.requestPort({ filters: USB_FILTER }); } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
 }
-/** Take the frame at this port in hand: it waits in its loader already, or Shoebox answers and lets itself be held, or a person has said that the picture on it stands still.
- *  Throws a Stop; the code 'silent' stands for every frame that has not said a word, also one that has gone again: the original software switches its socket off after some seconds. */
+/** Take the frame at this port in hand: it waits in its loader already, or Shoebox answers and lets itself be held, or a person has said that the picture on it stands still (still: a clock that runs since then).
+ *  Throws a Stop; the code 'silent' stands for every frame that has not said a word, also one that has gone again: the original software switches its socket off after some seconds. e.again: what the person has said is used up.
+ *  e.waiting: it may be waiting in its loader now; e.leash: does it stop that by itself? */
 async function take(port, still) {
-  show('looking'); $('#drawing').textContent = '';
-  const open = async how => {
-    for (let k = 0; ; k++) {
-      const f = new Installer(port, pkg, note);
-      try { await f.open({ expect: task.mac || undefined, ...how }); return f; } catch (e) {
-        if (e.code !== 'in-use' || k === 4) throw e; await sleep(600);      // right after the plugging Windows is not always ready
-      }
-    }
-  };
-  const mute = e => (['gone', 'refused', ...(task.tried ? ['old'] : [])].includes(e.code) ? new NoAnswer() : e);
-  if (still) return open({ still }).catch(e => { throw mute(e); });
-  try { return await open({}); } catch (e) { if (mute(e).code !== 'silent') throw e; }
-  const link = new SerialLink(port, () => {}); let running;
+  show('looking'); $('#drawing').textContent = ''; let said = null;
   try {
-    const client = await link.open().catch(() => { throw new NoAnswer(); }), said = await client.hello().catch(e => { throw mute(e); });
-    if (task.mac && said.mac !== task.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.'); if (said.safe_mode && !task.tried) throw new Stop('safe-mode', 'The frame says that it has crashed several times.');
-    running = await hold(client, { busy: () => { $('#drawing').textContent = 'The frame is drawing a picture or tidying up. This page waits until it has finished.'; } }).catch(e => { throw e.code === 'refused' ? mute(e) : e; });
-  } finally { await link.close(); }
-  return open({ running });
-}
-/** Until a frame is in the hand of this page. One that says nothing has the original software, or does not work. It must not be interrupted while its picture changes, and only the
- *  person can see that. Then first the way in which no program runs on it at all, with the button held down while it is plugged in; after that right after a press of its button. */
-async function connect() {
-  let way = task.again ? 'again' : task.way, held = way === 'held' || way === 'hold', { still = false } = task; task.still = false;
-  for (;;) {
-    const port = await only() || await reach(way); if (!port) { way = 'none'; still = false; continue; }
-    try { return await take(port, still); } catch (e) { note(`${e.code}: ${e.message}`); if (e.code !== 'silent') throw e; }
-    still = await ask('still') === 'go'; if (await only()) continue;
-    way = held ? 'once' : 'hold'; still = held; held = !held;
+    return await enter(port, () => new Installer(port, pkg, note), { expect: task.mac || undefined, still, met: i => {
+      said = i; if (task.told === false) Object.assign(task, { told: true, again: null }); if (task.mac && i.mac !== task.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.'); if (i.safe_mode && !task.tried) throw new Stop('safe-mode', 'The frame says that it has crashed several times.');
+    }, busy: () => { $('#drawing').textContent = 'The frame is drawing a picture or tidying up. This page waits until it has finished.'; } });
+  } catch (e) {
+    const { waiting, leash } = e, again = !said && !!e.again, mute = (said ? ['refused'] : ['gone', 'refused', ...(task.tried ? ['old'] : [])]).includes(e.code);
+    // If it has said something, but its loader did not, three times: that is no frame that says nothing
+    throw Object.assign(mute ? new NoAnswer() : said && e.again && e.code === 'silent' ? new Stop('cable', e.message) : e, { again, waiting, leash });
   }
 }
+/** Until a frame is in the hand of this page. One that says nothing has the original software, or does not work. It must not be interrupted while its picture changes, and only the
+ *  person can see that. Then first the way in which no program runs on it at all, with the button held down while it is plugged in; after that right after a press of its button.
+ *  What the person has said is good for one minute, and for one restart. The minute begins with their click. After "now press the button once" it begins when the frame appears: it slept until then. If the minute was over before anything
+ *  was done, or the restart has led nowhere, the person is asked again, twice at most. If the frame may be waiting in its loader now, that is kept in the task until this page has it in its hand, or has heard of it. */
+async function connect() {
+  let way = task.again ? 'again' : task.way, held = way === 'held' || way === 'hold', still = task.still ? clock() : null, more = 2; task.still = false;
+  for (;;) {
+    const port = await only() || await reach(way); if (!port) { way = 'none'; still = null; continue; }
+    try { return await take(port, still === 'now' ? clock() : still); } catch (e) {
+      note(`${e.code}: ${e.message}`); if (e.waiting) Object.assign(task, { told: false, leash: e.leash, again: LOST(e.leash) }); if (e.again && !more--) throw new Stop('mute', '');
+      if (e.waiting && ['silent', 'gone'].includes(e.code)) { way = 'again'; still = null; continue; } if (e.code !== 'silent' && !(e.again && still)) throw e;
+    }
+    still = await ask('still') === 'go' ? clock() : null; if (await only()) continue;
+    way = held ? 'once' : 'hold'; still = held ? 'now' : null; held = !held;
+  }
+}
+/** It has gone just after it went into its loader. leash: does its watchdog run already? If not, waiting does not help: only this page can let it start. */
+const LOST = leash => ({ title: 'Please plug the frame in again', what: 'It has gone just when it had begun to wait for this page. ' + (leash ? 'It stops waiting by itself, in a quarter of an hour at the latest. Until then its button does nothing.'
+  : 'Its button does nothing now, and that does not end by itself: only this page can let it go on. So please do not stop here. Should this page get closed before, open it again and plug the frame in: then it finds it.'), safe: safe() });
 /** Let the frame start again. -> was it told to? If not, the watchdog of the chip does it, but only after 12 minutes. */
-async function letGo() { const f = frame; frame = here = null; return task.told = await f.finish(); }
+async function letGo() { const f = frame; frame = here = null; task.told = await f.finish(); task.leash = f.leash; return task.told; }
 /** Let it start, and listen to what it says: after everything that was written, only that counts. -> its last INFO if all is well, else undefined: the next visit finds out more */
 async function listen(title, about) {
   if (!await letGo()) throw GONE();
@@ -360,6 +361,8 @@ const TROUBLE = {
   store: ['The frame cannot read its photos just now', '', ''],      // what else there is to say, the library says
   settings: ['The frame cannot read its settings just now', '', ''],
   loader: ['The start program of this frame does not fit', '', ''],
+  guard: ['The frame could not be made ready', '', ''],
+  panel: ['The screen of the frame could not be made ready', '', ''],
   'no-repair': ['Without your copy nothing can be done for this frame', '', ''],
   internal: ['That did not work', '', ''],
   write: ['Something was not written correctly', 'This page reads everything again that it writes, and this time it was not the same.', 'Try again. If it happens several times, the memory of the frame may be worn out: then stop, and ask for help.'],
@@ -392,7 +395,7 @@ async function recover(e) {
 }
 /** The person wants to stop. The frame is told to start, and what is said in the end depends on what has been done to it. */
 async function leave({ quietly }) {
-  if (frame) await letGo(); const goes = task.told === false ? `This page cannot reach your frame any more. ${ALONE} Before that its button does nothing.` : 'This page lets your frame go now.';
+  if (frame) await letGo(); const goes = task.told === false ? `This page cannot reach your frame any more. ${alone()}` : 'This page lets your frame go now.';
   // Nothing is said here about how the frame works: perhaps it is one that does not
   const about = task.changed && (task.want ? LEFT[task.want === 'original' ? 'goneBack' : 'unheard'] : LEFT[task.job]); step(-1, '');
   if (!quietly) await ask('bye', { title: about ? 'Not finished yet' : task.changed ? 'That is all' : 'Nothing was changed', goes, about: about || (task.changed ? '' : 'It is as it was before.') });
