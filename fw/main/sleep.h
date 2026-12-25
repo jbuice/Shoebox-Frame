@@ -67,5 +67,6 @@ typedef enum { ON_PRESS, ON_RELEASE, AFTER_REST } button_wakes_t;
 // do without the timer, or the timer alone, within an hour, without the button. If neither can, the last resort: three tries of light sleep, which has a way of its own to
 // wake up by the button, then deep sleep with the watchdog as the alarm clock. It restarts the chip every minute; who holds the button for so long gets the frame back.
 void sleep_enter(uint64_t due_us, button_wakes_t button, bool in_order) __attribute__((noreturn));
-// The same with as little as possible, before sleep_init, for a program whose starts crash before anybody can count them (guard_begin). button: a press ends it as well
-void sleep_blind(uint64_t us, bool button) __attribute__((noreturn));
+// The same with as little as possible, before sleep_init, for a program whose starts crash before anybody can count them, or on their way to rest (guard_begin). button: a press ends it as well. again: the last start has not come
+// through here, so this one takes the shortest way
+void sleep_blind(uint64_t us, bool button, bool again) __attribute__((noreturn));

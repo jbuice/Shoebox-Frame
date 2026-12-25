@@ -368,15 +368,16 @@ void sleep_enter(uint64_t due_us, button_wakes_t by, bool in_order)
 }
 
 // Whatever a start does may be the reason, so nothing of it is used here: not the flash, not what K says, not the panel, and no wake_stub at the end of it. Only the panel's reset pin, because it may still be at work, and
-// then its high voltage would stay on for all of the rest
-void sleep_blind(uint64_t us, bool button)
+// then its high voltage would stay on for all of the rest. again: this is where the last start has crashed, maybe only because it comes to grief so many milliseconds after it has begun, whatever it does. Then nothing is
+// waited for either, and the button may look pressed. If so it wakes the chip at once, and is tried once more, up to BEGUN_PRESSES times (guard.c)
+void sleep_blind(uint64_t us, bool button, bool again)
 {
     const uint64_t now = esp_rtc_get_time_us();
     const uint32_t of = kept_sum(KK, sizeof KK);
     if (!KEPT_OK(s_blind, BLIND_MAGIC) || s_blind.of != of || s_blind.us > now) { s_blind.of = of; s_blind.ticks = rtc_time_get(); s_blind.us = now; s_blind.ended = esp_reset_reason(); KEPT_SEAL(s_blind, BLIND_MAGIC); }
     epd_blind_off();
     gpio_config(&(gpio_config_t){ .pin_bit_mask = 1ULL << PIN_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE });
-    esp_rom_delay_us(5000);
+    if (!again) esp_rom_delay_us(5000);
     const bool down = gpio_get_level(PIN_BUTTON) == 0;                   // then its release, as in sleep_enter
     if (down) gpio_set_pull_mode(PIN_BUTTON, GPIO_FLOATING);
     const bool timer = !esp_sleep_enable_timer_wakeup(us);
