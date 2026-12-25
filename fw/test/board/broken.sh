@@ -52,6 +52,10 @@ spoilt settings-not-saved commands.c "1 48" "other settings than the ones that w
   'if (memcmp(&old, &g_settings, sizeof old) && !settings_save()) { not_confirmed("not confirmed: the settings could not be saved"); return; }' 'if (memcmp(&old, &g_settings, sizeof old)) settings_save();'
 spoilt deletion-not-done commands.c "test_board late" "status 0, and 4 photos in the list" \
   'st_err_t e = st_delete(&g_store, rd32(s_f->payload));' 'st_err_t e = st_delete(&g_store, rd32(s_f->payload)); e = ST_OK;'
+spoilt list-number-not-told commands.c "test_promises emptied" "the photos of before are back" \
+  'if (!e) store_keep_number(true);' ''
+spoilt list-number-not-made-good main.c "test_promises told_once" "do not know from which number on the list counts" \
+  '            store_keep_number(false);' ''
 spoilt deleted-stays show_core.c "1 48" "still on (its|the) screen" \
   'else if (g->draw != DRAW_IDLE || g->replace || !g->shown || g->shown == SHOWN_NOTICE || (st_is_photo(g->shown) && !here(w, g->shown)))' 'else if (!g->shown)'
 spoilt planned-by-computer main.c "1 48" "another picture, but in" \

@@ -54,12 +54,21 @@ const TESTS = {
     }
   },
   async 'Q4 a frame that says nothing is only asked'(on) {
-    // the original software, one that has crashed, and one in its loader that this page has not left there
-    for (const [what, make, says] of [['original software', () => new SimFrame(A, stockImage({ mac: A })), /does not answer.*never installed.*open install\.html/], ['a program that hangs', () => { const f = shoebox(); f.app.lose = () => true; return f; }, /does not answer.*open install\.html/],
-      ['in its loader, and nobody knows why', () => { const f = shoebox(); f.loader = true; return f; }, /waiting in the middle of a job of the installer page.*open install\.html/]]) {
+    // the original software, and one that has crashed
+    for (const [what, make, says] of [['original software', () => new SimFrame(A, stockImage({ mac: A })), /does not answer.*never installed.*open install\.html/], ['a program that hangs', () => { const f = shoebox(); f.app.lose = () => true; return f; }, /does not answer.*open install\.html/]]) {
       const f = make(), t = await on([f], FAST); let touched = 0; const real = f.signals.bind(f); f.signals = s => { touched++; real(s); }; const { loader } = f; await t.page.click('#connect'); await t.choose(); const n = await t.message(/does not answer|waiting/, 30000);
       check(!touched && f.loader === loader && !f.touched, `${what}: no line of it was touched (${touched}): ${n}`); if (!old) check(says.test(n) && await t.isBad() && await t.page.getAttribute('#notice a', 'href') === 'install.html', 'what helps is said, with the way there'); await t.browser.close();
     }
+  },
+  async 'a frame waits in its loader, but not because of an update from here: a click on "Connect frame" lets it start, and without a click this page only asks'(on) {
+    // Its button was held down while it was plugged in, by mistake; or a job of the installer page was cut off, and what starts then is the original software
+    for (const [what, make, ours] of [['Shoebox', shoebox, true], ['the original software', () => new SimFrame(A, stockImage({ mac: A })), false]]) {
+      const f = make(); f.loader = true; const t = await on([f], FAST); await t.page.click('#connect'); await t.choose();
+      if (ours) await t.connected(30000); else { const n = await t.message(/does not answer/, 30000); check(/never installed on it, or its installation was not finished, open install\.html/.test(n) && await t.isBad() && await t.page.getAttribute('#notice a', 'href') === 'install.html', `${what}: ${n}`); }
+      check(!f.loader && !f.bitten && !f.touched && !await noted(t), `${what}: it was told to start, and nothing was written`); await t.browser.close();
+    }
+    const f = shoebox(); f.loader = true; const t = await on([f], FAST), l = resets(f); await t.page.evaluate(m => { localStorage.setItem('picpak.loader', m); }, B); await t.ctl.unplug(0); await t.ctl.plug(0); await t.page.waitForTimeout(3000);
+    check(f.loader && !l.length && !f.touched && await noted(t) === B, 'plugged in while another frame is known to wait: nobody has clicked, so it is left as it is'); await t.connect(); check(!f.loader && !f.touched, 'and then somebody clicks'); await t.browser.close();
   },
   async 'an update writes the other half and its start record, and nothing else'(on) {
     for (const fw of FRAMES) {

@@ -132,7 +132,7 @@ void guard_early(void)
     if (first_start()) {
         s_ram = s_count = 0;
         s_leave = s_rested = false;
-        begun_over();
+        if (s_why == BOOT_NORMAL || s_why == BOOT_POWER_ON) begun_over();        // (if the loader can neither write down that this copy has failed nor start another one it brings it like that each time, and the pauses have to go on)
         if (s_why != BOOT_POWER_ON) s_why = BOOT_NORMAL;
         keep(0);
     }
