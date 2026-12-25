@@ -38,7 +38,7 @@ mutant store_core "the next pair is not asked" '(filled ? holds(s, r->from, g, g
 mutant store_core "an old list beside the new one is not noticed" 'i < ST_INDEX_SECTORS && !old' 'i < 0 && !old'
 mutant store_core "only one copy of the list" 'if (!e) e = put_record(s, x ^= 1, seq, from);' ''
 mutant store_core "the better sector is written over first" 'x = 2 * p + (b < a)' 'x = 2 * p + (b >= a)'
-mutant store_core "a silent pair is written over without asking the others" 'bits(R.bad) < PAIRS - 2 && others_speak(s, p)' 'true'
+mutant store_core "a silent pair is written over without asking the others" 'bits(R.bad) < PAIRS - 2 && others_speak(s, p)' 'true' test_store3 unwritten
 mutant store_core "with two pairs left, a silent one is written over" 'bits(R.bad) < PAIRS - 2 && others_speak(s, p)' 'others_speak(s, p)' test_store3 last_two
 mutant store_core "a pair that shows only damaged older records is written over first" 'if (a < 2 && b < 2 && s->base' 'if (!a && !b && s->base' test_store3 half
 mutant store_core "places never written prove something without the pair that is written over" ' && silent_pairs(s, s->index_seq, 0) <= 1;' ';' test_store3 unwritten
