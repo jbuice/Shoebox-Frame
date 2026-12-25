@@ -370,5 +370,5 @@ int main(int argc, char **argv)
     for (uint64_t s = strtoull(argv[2], NULL, 0); s < strtoull(argv[3], NULL, 0); s++, lives++) life(s);
     printf("%ld lives, %ld savings: wrong %ld; refused without any trouble %ld; nobody knows though only one place was in trouble %ld; in the end, with all well again: nobody knows %ld, known but nothing can be saved %ld; failed erases in a row at most %ld\n",
            lives, saved, wrong, refused, unknown, lost, stuck, most_in_row);
-    return wrong || stuck > lives / 5000 || most_in_row > 2 * TRIES + 1 || (PG == 15 && refused);
+    return wrong || stuck > lives / 5000 || most_in_row > 2 * TRIES + 1 || refused > (PG == 15 ? 0 : lives / 2000);       // (with places so small the tries can be used up by erasing alone, but hardly ever)
 }

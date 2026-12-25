@@ -20,7 +20,7 @@ awk '{ l += $1; s += $3; for (i = 1; i <= NF; i++) if ($i == "trouble") u += $(i
 awk '/ cases, wrong/ { for (i = 2; i <= NF; i++) if ($i == "cases,") n += $(i - 1); if ($NF > m) m = $NF } END { printf "%d cases with one dead place and two power cuts: none wrong, all can save again; erases of the dead place at most %d\n", n, m }' "$O"/dead-*.txt
 
 # Each rule left out once, in a life or a case that needs it. WITHOUT_... in rules.h and model.c
-needs() {      # needs RULE full|short ARGUMENTS: what is told is wrong then, or a place is erased for ever, or although it could only not be read
+needs() {      # needs RULE full|short ARGUMENTS: what is told is wrong then, or nothing can be saved, or a place is erased for ever, or although it could only not be read
   local size=(); [ "$2" = short ] && size=(-DSHORT); build "without-$1" "${size[@]}" "-DWITHOUT_$1"
   "$O/$2" "${@:3}" > "$O/with-$1.txt" || { echo "$1: model $2 ${*:3} fails with this rule as well"; return 1; }
   if "$O/without-$1" "${@:3}" > "$O/without-$1.txt"; then echo "NOT NOTICED: model without $1, ${*:3}"; return 1; fi
@@ -30,6 +30,7 @@ job needs STALE     short lives 41113583 41113584
 job needs PROOF     short lives 3064887 3064888
 job needs GIVEN_UP  short lives 41043183 41043184
 job needs MAY_ALONE short lives 41159239 41159240
+job needs ZEROS     short lives 56146476 56146477
 job needs CLOSING   full  blind 12
 job needs COUNT     full  dead 7 1 5 2
 jobs_done || bad=1
