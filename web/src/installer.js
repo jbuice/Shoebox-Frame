@@ -252,14 +252,16 @@ export class Installer extends Flasher {
   /** write(), where it may be that the memory does not take it. -> has it? */
   async takes(at, data, progress) { try { await this.write(at, data, progress); return true; } catch (e) { if (e.code !== 'write') throw e; return false; } }
   /** write() for what the original can start without. If it is not right afterwards, all of it is written once more; then sector by sector, and one that is still wrong after that is noted in `odd`, and the work goes on: a place of 4 KB that is worn
-   *  out must not keep the original from coming back. More than WORN of them are no wear, but a memory that takes nothing. That a sector is blank is only believed if the memory answers, as in write(). */
+   *  out must not keep the original from coming back. More than WORN of them are no wear, but a memory that takes nothing. That a sector is blank is only believed if the memory has just answered, as in write(). */
   async spread(at, data, odd, progress) {
     if (await this.takes(at, data, progress) || await this.takes(at, data)) return;
     for (let o = at; o < at + data.length; o += SECTOR) {
-      const part = data.subarray(o - at, o - at + SECTOR); if (await this.sum(o, SECTOR) === md5(part) && (!isBlank(part) || await this.answers())) continue;
+      const part = data.subarray(o - at, o - at + SECTOR); if ((!isBlank(part) || await this.answers()) && await this.sum(o, SECTOR) === md5(part)) continue;
       if (!await this.takes(o, part) && odd.push(o) > WORN) throw failed();
     }
   }
+  /** What was noted gets one more chance. A chip that does not answer at all for a while is not worn out: so it has to answer in between. */
+  async again(image, odd) { if (odd.length && !await this.answers()) throw failed(); for (const o of odd.splice(0)) if (!await this.takes(o, image.subarray(o, o + SECTOR))) odd.push(o); }
   async _back(image, progress, vouched, dead, before) {
     const untouched = !dead && (await this._look()).state === 'original', copy = await this._belongs(image, vouched || untouched, true), home = copy.slot, same = this.same(image, copy), part = (o, n) => image.subarray(o, o + n), app = part(SLOTS[home], SLOT_SIZE), there = await same(home) ? home : await same(1 - home) ? 1 - home : undefined;
     if (untouched) { if (await this.equals(image, before)) { progress(1, 'check'); return { worn: before, left: [] }; } if (!vouched) throw new Stop('not-now', 'This frame has its original software already, and it has changed since this copy was made.', 'Nothing has to be taken back.'); }
@@ -292,11 +294,11 @@ export class Installer extends Flasher {
     }
     this.zones = [[SLOTS[1 - home], SLOT_SIZE], rest[2], [CFG, CFG_SIZE], [RECEIPT, SECTOR]]; await put(SLOTS[1 - home], part(SLOTS[1 - home], SLOT_SIZE));
     // The original starts from here on. What its pictures did not get has one more chance now, minutes later. Only what is still noted then is left out of the comparison
-    for (const o of worn.splice(0)) if (!await this.takes(o, part(o, SECTOR))) worn.push(o);
+    await this.again(image, worn);
     const last = ok => { if (!ok) throw new Stop('write', 'The final check failed.', 'Please go back to the original software once more.'); }; last(await this.equals(image, [CFG, CFG + SECTOR, CFG + 2 * SECTOR, RECEIPT, ...worn], p => progress(0.88 + 0.11 * p, 'check')));
     // Our settings and the receipt go last: until here they say what was begun, and with which copy. Then they are compared like everything else, together with the table: they are blank, and that is not. The original does not use this part, and is
     // complete: so if one of these sectors cannot be erased, that is said, and does not make it begun for ever. The receipt goes all the same: without it nobody takes the rest for a way back that was cut off
-    await this.spread(CFG, part(CFG, CFG_SIZE), left); await this.spread(RECEIPT, part(RECEIPT, SECTOR), left); last(await this.alike(image, TABLE, SLOTS[0], left)); this.running = null; progress(1, 'check'); return { worn, left };
+    await this.spread(CFG, part(CFG, CFG_SIZE), left); await this.spread(RECEIPT, part(RECEIPT, SECTOR), left); await this.again(image, left); last(await this.alike(image, TABLE, SLOTS[0], left)); this.running = null; progress(1, 'check'); return { worn, left };
   }
   /** This half has the program that stays: the original, byte for byte; ours that has just spoken; or in a rescue what may still work. Make sure that the loader starts it, by a record that is in order.
    *  If that is not so: first nothing in the other half can start any more. From there on the loader goes to this half whatever the records say, or a cut leaves of them, and if that is still needed they are made new. -> the record */

@@ -3,15 +3,18 @@
 // file from one run to the next, and file.held says that it waits in its loader, how long its watchdog lets it, and for how long that has not been fed. The module that opens the real serial port is replaced by this one, so it cannot be reached.
 // SIM_MAC: the address of the frame at the port, if it is not the one that may be opened. SIM_PORT: the address of the one that may be opened, if it is to look like a real one. SIM_BUSY: so many ms our program draws from now on. SIM_LOADER=new: nobody has tried our software with its start program.
 // SIM_WORN=0x3a0000,0x4c000: these places of its memory take nothing any more.
+// SIM_CLOCK=1: time only goes on when nothing else is left to do, so what has to go by goes by at once, and nothing depends on what else this computer has to do.
 // SIM_BAD=dog: its loader refuses every question about its watchdog. SIM_BAD=dog,lines: and in its loader it does not notice any more what the lines of the port do.
 import { registerHooks } from 'node:module';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { constants, inflateSync } from 'node:zlib';
+import { Clock } from './clock.mjs';
 import { SimFrame, SimPort } from './frame.mjs';
 import { LOADER, MAC, S, SLOTS, outcome, wear } from './sim.mjs';
 import { KNOWN_LOADERS } from '../../src/installer.js';
 registerHooks({ resolve: (spec, ctx, next) => (spec === './serialport.mjs' ? { url: import.meta.url, shortCircuit: true } : next(spec, ctx)) });
+if (process.env.SIM_CLOCK) new Clock().install().goes();
 if (process.env.SIM_LOADER !== 'new') KNOWN_LOADERS.add(createHash('sha256').update(LOADER).digest('hex'));
 
 const BAD = (process.env.SIM_BAD || '').split(','), file = process.env.SIM_FLASH; let held = existsSync(file + '.held');

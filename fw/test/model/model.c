@@ -252,7 +252,7 @@ static void begin(void)
     cut = -1; torn = -1; tried = least = 0; powerless = false;
 }
 // The supply has failed: the memory that outlives sleep and crashes is gone as well. So what is promised of the erases holds from one power-on to the next
-static void forget(void) { powerless = true; memset(in_row, 0, sizeof in_row); memset(idle, 0, sizeof idle); memset(seen_bad, 0, sizeof seen_bad); memset(tired, 0, sizeof tired); memset(rest, 0, sizeof rest); memset(pause_, 0, sizeof pause_); least = 0; }
+static void forget(void) { powerless = true; memset(in_row, 0, sizeof in_row); memset(idle, 0, sizeof idle); memset(seen_bad, 0, sizeof seen_bad); memset(tired, 0, sizeof tired); memset(rest, 0, sizeof rest); memset(pause_, 0, sizeof pause_); least = tried = 0; }
 static void show(const char *what)
 {
     if (!show_it) return;
@@ -313,7 +313,7 @@ static void trouble(void)
     if (!for_good && !rnd(lasting)) { T[trouble_at].on = false; trouble_at = too; too = -1; }
     else if (!rnd(for_good || twin ? 200 : 10)) { new_trouble(trouble_at); if (twin && rnd(2)) quiet(trouble_at); }
 }
-static long wrong, unknown, refused, saved, lives, stuck, crippled, lost, lost_one;       // lost_one: ... though never more than one place was in trouble, and all three had the settings at the beginning
+static long wrong, unknown, refused, saved, lives, stuck, crippled, lost, lost_one, lost_told;      // lost_one: ... though never more than one place was in trouble, and all three had the settings at the beginning. lost_told: ... though the frame has told something since it got its power
 static bool say_lost;
 static int patience(void) { return 24 + (last[0] || last[1] || last[2] ? STARTS_LONG : 0); }          // so many starts, when all is well again
 // All is well again, and something could be saved. Then every place comes back by itself. (After the longest pause: here it is over at once)
@@ -322,7 +322,7 @@ static bool only_zeros(void) { for (int p = 0; p < 3; p++) if (last[p] == NOTHIN
 static bool all_back(void)
 {
     memset(rest, 0, sizeof rest);
-    for (int k = patience(); k; k--) { tried = 0; const judge_t j = put_right(true); if (j.known == 2 && !j.w.sole && is_clean(&j, 0) && is_clean(&j, 1) && is_clean(&j, 2)) return true; }
+    for (int k = patience(); k; k--) { const judge_t j = put_right(true); if (j.known == 2 && !j.w.sole && is_clean(&j, 0) && is_clean(&j, 1) && is_clean(&j, 2)) return true; }
     return only_zeros();
 }
 static bool allowed[16384];             // what the frame may answer: what was told last, and what has been tried since
@@ -336,7 +336,7 @@ static bool as_allowed(const judge_t *j, uint64_t seed)
 // false: this life is over
 static bool live(uint64_t seed, int step, uint16_t *next, volatile uint16_t *trying)
 {
-    tried = 0; by_owner = no_other_way = false;
+    by_owner = no_other_way = false;
     show("a start");
     if (seed / 16 % 7 == 2 && !rnd2(8)) { trial(); show("a trial"); }
     judge_t j = put_right(true);
@@ -398,7 +398,6 @@ static void life(uint64_t seed)
     memset(T, 0, sizeof T); cut = -1; tick = NULL; specks = 0;
     judge_t j = { 0 };
     for (int k = patience(); k; k--) {
-        tried = 0;
         j = put_right(true);
         if (j.known != 2) continue;
         if (!as_allowed(&j, seed)) return;
@@ -408,21 +407,20 @@ static void life(uint64_t seed)
         }
         allowed[16000] = true;
     }
-    if (!j.known) { lost++; lost_one += !several && !excused && !(odd && seed & 4); if (say_lost) printf("lost: %llu\n", (unsigned long long)seed); show("nobody knows"); return; }
+    if (!j.known) { lost++; lost_one += !several && !excused && !(odd && seed & 4); lost_told += least != 0; if (say_lost) printf("lost: %llu\n", (unsigned long long)seed); show("nobody knows"); return; }
     if (only_zeros()) return;
     if (stuck++ < 5) printf("known, but nothing can be saved: seed %llu\n", (unsigned long long)seed);
     show("in the end");
 }
 
 // ---- one place dead for good ----
-typedef struct { page_t F[3][PG]; int last[3]; int seen[3], tired[3], rest[3], pause_[3]; uint32_t least; } kept_t;
+typedef struct { page_t F[3][PG]; int last[3]; int seen[3], tired[3], rest[3], pause_[3]; uint32_t least, tried; } kept_t;
 static uint16_t said, trying_now;
 static bool told_right(const judge_t *j) { if (j->known != 2) return true; if (j->w.c != said && j->w.c != trying_now) return false; said = j->w.c; trying_now = 0; return true; }
 static bool two_savings(int n)         // a start and n savings. false: cut off
 {
     static volatile int k;
     if (setjmp(off)) { cut = -1; no_other_way = false; return false; }
-    tried = 0;
     judge_t j = put_right(true);
     if (!told_right(&j)) wrong++;
     for (k = 0; k < n; k++) {
@@ -441,9 +439,9 @@ static int dead(int B, int D, int cuts, int step)
     static long cases, refuses, nobody, for_ever, most, healthy; static volatile long a, b; static volatile bool over;
     begin(); sow(1); said = 1; trying_now = 0; tick = NULL;
     two_savings(B);
-    memcpy(k0.F, F, sizeof F); memcpy(k0.last, last, sizeof last); memcpy(k0.seen, seen_bad, sizeof seen_bad); memcpy(k0.tired, tired, sizeof tired); memcpy(k0.rest, rest, sizeof rest); memcpy(k0.pause_, pause_, sizeof pause_); k0.least = least; said0 = said;
+    memcpy(k0.F, F, sizeof F); memcpy(k0.last, last, sizeof last); memcpy(k0.seen, seen_bad, sizeof seen_bad); memcpy(k0.tired, tired, sizeof tired); memcpy(k0.rest, rest, sizeof rest); memcpy(k0.pause_, pause_, sizeof pause_); k0.least = least; k0.tried = tried; said0 = said;
     for (int t = 1; t < 36; t++) for (over = false, a = 0; !over; a += step) for (b = 0; ; b += step) {
-        memcpy(F, k0.F, sizeof F); memcpy(last, k0.last, sizeof last); memcpy(seen_bad, k0.seen, sizeof seen_bad); memcpy(tired, k0.tired, sizeof tired); memcpy(rest, k0.rest, sizeof rest); memcpy(pause_, k0.pause_, sizeof pause_); least = k0.least; memset(erases, 0, sizeof erases); memset(T, 0, sizeof T);
+        memcpy(F, k0.F, sizeof F); memcpy(last, k0.last, sizeof last); memcpy(seen_bad, k0.seen, sizeof seen_bad); memcpy(tired, k0.tired, sizeof tired); memcpy(rest, k0.rest, sizeof rest); memcpy(pause_, k0.pause_, sizeof pause_); least = k0.least; tried = k0.tried; memset(erases, 0, sizeof erases); memset(T, 0, sizeof T);
         said = said0; trying_now = 0; torn = -1;
         T[D] = (trouble_t){ true, (uint8_t)(t / 9), (uint8_t)(t / 3 % 3), (uint8_t)(t % 3), 0 };
         sow((uint64_t)a * 1000003 + (uint64_t)b * 7919 + (uint64_t)t * 104729 + (uint64_t)(D * 31 + B));
@@ -460,7 +458,6 @@ static int dead(int B, int D, int cuts, int step)
         const long then[3] = { erases[0], erases[1], erases[2] };
         for (int k = 0; k < 40; k++) {
             if (k == 30) before = erases[D];
-            tried = 0;
             judge_t j = put_right(true);
             if (!told_right(&j)) wrong++;
             if (j.known != 2) { good = 0; continue; }
@@ -524,7 +521,6 @@ static int pair(uint64_t from, uint64_t to)
         judge_t j = { 0 };
         bool ok = true;
         for (int k = 0; k < starts && ok; k++) {
-            tried = 0;
             j = put_right(true); ok = ok && honest(&j);
             if (j.known == 2 && (!k || rnd(2))) { const uint16_t c = next++; allowed[c] = true; j = ask(c); if (j.known == 1) j = put_right(false); ok = ok && honest(&j); }
             j = put_right(false); ok = ok && honest(&j);
@@ -532,7 +528,7 @@ static int pair(uint64_t from, uint64_t to)
         }
         tick = NULL; memset(T, 0, sizeof T);               // all is well again
         bool done = false;
-        for (int k = 0; k < STARTS_LONG + 24 && ok && !done; k++) { tried = 0; j = put_right(true); ok = ok && honest(&j); if (j.known != 2) continue; allowed[16000] = true; j = ask(16000); done = j.known == 2 && j.w.c == 16000; }
+        for (int k = 0; k < STARTS_LONG + 24 && ok && !done; k++) { j = put_right(true); ok = ok && honest(&j); if (j.known != 2) continue; allowed[16000] = true; j = ask(16000); done = j.known == 2 && j.w.c == 16000; }
         const bool back = !done || all_back();
         show("in the end");
         if (!back && out_of_order++ < 5) printf("a place stays out of order: pair %llu\n", (unsigned long long)s);
@@ -554,7 +550,10 @@ int main(int argc, char **argv)
     if (argc < 4 || (!older && !speckled && !odd && !twin && strcmp(argv[1], "lives"))) return 2;
     show_it = argc > 4;
     for (uint64_t s = strtoull(argv[2], NULL, 0); s < strtoull(argv[3], NULL, 0); s++, lives++) life(s);
-    printf("%ld lives, %ld savings: wrong %ld; refused without any trouble %ld; nobody knows though only one place was in trouble %ld; in the end, with all well again: nobody knows %ld (%ld of them though only one place was in trouble), known but nothing can be saved %ld, a place stays out of order %ld (and %ld more with nothing but zeros); failed erases in a row at most %ld, for nothing %ld\n",
-           lives, saved, wrong, refused, unknown, lost, lost_one, stuck, crippled, alone_for_good, most_in_row, most_idle);
-    return wrong || (speckled && lost > lives / (PG == 15 ? 100 : 50)) || (odd && lost > lives / (PG == 15 ? 80 : 50)) || lost_one > lives / 2000 || stuck || crippled || (!twin && most_in_row > 2 * TRIES + 1) || most_idle > (twin ? 3 * TRIES : 2 * TRIES + 1) || refused > (PG == 15 ? 0 : lives / 2000);       // (with places so small the tries can be used up by erasing alone, but hardly ever)
+    printf("%ld lives, %ld savings: wrong %ld; refused without any trouble %ld; nobody knows though only one place was in trouble %ld; in the end, with all well again: nobody knows %ld (%ld of them though only one place was in trouble, %ld though the frame had told something since it got its power), known but nothing can be saved %ld, a place stays out of order %ld (and %ld more with nothing but zeros); failed erases in a row at most %ld, for nothing %ld\n",
+           lives, saved, wrong, refused, unknown, lost, lost_one, lost_told, stuck, crippled, alone_for_good, most_in_row, most_idle);
+#ifndef WITHOUT_LAST
+    if (lost_told) return 1;                               // whatever has happened, and in however many places: the frame knows what it has told last, and finds that again
+#endif
+    return wrong || (speckled && lost > lives / (PG == 15 ? 100 : 50)) || (odd && lost > lives / (PG == 15 ? 80 : 50)) || lost_one > lives / 2000 || stuck || crippled || most_in_row > (twin ? 3 * TRIES : 2 * TRIES + 1) || most_idle > (twin ? 3 * TRIES : 2 * TRIES + 1) || refused > (PG == 15 ? 0 : lives / 2000);       // (with places so small the tries can be used up by erasing alone, but hardly ever)
 }
