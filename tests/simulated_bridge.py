@@ -6,7 +6,7 @@
 
 The board's time runs SPEED times as fast as the real one (default 1; then the frame's clock is wrong, of course). Its chip has no loader, so nothing can be installed. More than bridge.py can:
 {"op": "world", "what": LETTER, "a": .., "b": ..} is a request to fw/test/board/serve.c, for example k = the button, c = the cable.
-UPRIGHT=1,3: photos are on the frame already, made for one with its right side (1) or its left side (3) up."""
+UPRIGHT=1,3: photos are on the frame already, made for one with its right side (1) or its left side (3) up, and the first of them is on the screen."""
 import base64, json, os, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import simboard
@@ -14,7 +14,7 @@ SPEED = float(os.environ.get("SPEED", 1))
 simboard.start("BENCH" not in os.environ)
 if os.environ.get("UPRIGHT"):
     sys.path.insert(0, os.path.join(simboard.ROOT, "tools")); simboard.pretend(); import pp_session
-    p = pp_session.connect(); [p.upload(os.urandom(30000), "for side " + n, orientation=int(n)) for n in os.environ["UPRIGHT"].split(",")]; p.close(); time.time, time.sleep = simboard._real
+    p = pp_session.connect(); ids = [p.upload(os.urandom(30000), "for side " + n, orientation=int(n)) for n in os.environ["UPRIGHT"].split(",")]; p.show(ids[0]); p.wait_idle(120); p.close(); time.time, time.sleep = simboard._real
 s = simboard.Serial(); s.timeout = 0; out = threading.Lock()
 simboard.pause(40)                                       # it was plugged in a while ago: its welcome page is on the screen
 simboard.count()
