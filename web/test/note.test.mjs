@@ -105,6 +105,11 @@ const CASES = {
     7-1?         | 4            | 4            | 4 |
     7-1? 8-1@5?  | 4            | 4            | 4 |
     4            | b4           | 4            | - | two that say something else with the same number
+    3/2-1        | 3/2-1 4/2-1  | 4-1@3-3      | 4 | the same settings twice with the same number: the power failed while place 1 was renewed, and the number was worked out again from the same places
+    4            | 4            | 4/3-1@2      | 4 |
+    3/2-1        | 3/2-1 4/2-1  | b4-1@3-3     | - | other settings: nobody knows which
+    4/3          | 4            | 4            | - | the first of the places counts, and no second one says the same: the frame has to settle it
+    3 4-3        | 4/2          | 3            | - |
     5+60         | 5+60         |              | 5 | a later version may have more to say
     5+61         | 5+61         |              | - | but not so much, and not less
     5+-1         | 5+-1         |              | - |`,
