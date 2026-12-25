@@ -162,6 +162,8 @@ export class World extends Person {
     if (/it is what starts (on the frame|there)/.test(s.text) && p?.project !== 'PicPak') no('it is not');
     if (/original software is only in your copy/.test(s.text) && SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is on the frame, too'); if (/original software itself is still on your frame/.test(s.text) && !SLOTS.some(o => whole(o)?.project === 'PicPak')) no('it is not');
     if (/goes on (with its original software|working as it is|as before)|frame goes on with the Shoebox/.test(s.text) && !p?.works) no('nothing starts'); if (/[Uu]nplug the frame and close this page/.test(s.text) && waits && f.cable) no('it still waits in its loader');
+    // It waits for good, as far as it knows: only this page, or the next one, leads it out of there. Its button does nothing, and whoever unplugs it and goes away leaves it so until its battery is empty
+    if (f.loader && !f.dog.seconds && /[Uu]nplug the frame and close this page|ten seconds\? Then press the round button/.test(s.text)) no('nothing but this page lets it start');
   }
   /** It was told to start, and does. One whose button was held when it was plugged in needs a moment for that: only its watchdog leads out of its loader. */
   async started(f = this.frame) { for (let i = 0; i < 60 && f.loader; i++) await sleep(50); return !f.loader; }

@@ -128,7 +128,7 @@ begin at the first screen: the page finds out from the frame itself how far it g
 **Stopping in the middle.** While the frame waits for the page it does not sleep, and that costs battery. So click "Stop here, and let the frame start again" if you want to stop. Is the window closed already, or the cable out? Then the frame
 may go on waiting, and as long as it does that its button does nothing. This helps: plug it in, open `install.html`, and connect it as before. As soon as the page has found it, click "Stop here, and let the frame start again".
 (While the page has the frame, a clock in the chip is running, too: it should start the frame about twelve minutes after the page has asked it something for the last time. But do not rely on it. It is not running yet if you hold the button down while you
-plug the frame in, and the page never finds it; nor if the cable comes out in the very moment in which the page takes a frame in hand.)
+plug the frame in, and the page never finds it; nor if the cable comes out, or the page is closed, in the first one or two seconds after the page has found the frame.)
 
 ## Updating Shoebox
 
