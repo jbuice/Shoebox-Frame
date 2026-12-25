@@ -145,15 +145,20 @@ tools/catch.sh                                     waits for the frame and holds
   some more run only on an empty frame. **`ppflash.mjs` does not ask:** `restore-stock` and `rescue` write the whole memory above the table, `install` and `repair` begin a new list of photos, and none of them looks whether there are photos on the frame.
 - What they read from the photo area is kept in a folder that only this account can read, and removed at the end, also after a failure. (Not if the test program is killed: then look for `picpak-*` in `/dev/shm` or the folder for temporary files.)
 - `ppflash.mjs ... --cut ADDRESS:PART` resets the simulated chip in the middle of a write, on purpose. A real frame is refused.
-- **An older version on the frame again,** to repeat the update from it: 1.3.0 does not stay on a frame that 1.4 has used (`RESTORE.md`). So first the original software (`ppflash.mjs restore-stock COPY.bin --stay`), then the *old* tools install the old version:
-  `git archive v1.3.0` into a folder of its own, a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Done like this on the test frame between the rehearsals of version 1.4.0. It writes the whole memory, so it is nothing for a frame that is to be spared.)
+- **An older version on the frame again,** to repeat the update from it: 1.4.0 does not stay on a frame that has had 1.5, nor 1.3.0 on one that has had 1.4 or 1.5 (`RESTORE.md`, "An older version of our software"). So first the original software (`ppflash.mjs restore-stock COPY.bin --stay`), then the *old* tools install the old version:
+  `git archive 0b73c45` (1.4.0) or `v1.3.0` into a folder of its own, a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Done like this on the test frame between the rehearsals of version 1.4.0. It writes the whole memory, so it is nothing for a frame that is to be spared.)
 - `fw/build-bench/` and `fw/build-bad/` are only for tests, and not for a real frame any more. A bench program says `bench: true` in INFO, and the pages show that.
 
 **Measured, not tested:** what the design depends on and no data sheet says clearly enough was measured on this frame, once, with the programs in `tests/measure/`: `panel_in_loader.mjs` (the panel while the chip is in its loader), `loader_watchdog.mjs` (the
 watchdog of the chip there) and `sleep_watchdog.py` (the same while it sleeps). They write nothing to the flash. The logs, and what depends on each: [evidence/measured](evidence/measured/README.md).
 
 ## Hardware
-ESP32-C3 rev 0.4, 32 MB flash chip of which only the lower 16 MiB is usable (the upper half mirrors it), 400×300 BWRY panel. Pins are in `fw/main/board.h`. All of this was seen on one frame:
+ESP32-C3 rev 0.4, a flash chip that says it has 32 MB, 400×300 BWRY panel. Pins are in `fw/main/board.h`.
+
+**Nothing of ours reads, writes or erases above 16 MiB,** neither the program nor the pages nor the tools. That is a safety rule: the commands that they use have addresses of 24 bits, so a higher address would begin at 0 again and hit the lower half.
+Whether the upper half is memory of its own has not been measured. The partition table of the original gives its pictures the room up to 32 MiB. If there are any above 16 MiB, they are not in the owner's copy, and they stay where they are.
+
+All of this was seen on one frame:
 - **No USB power detection.** Deep-sleep wake-up works only on GPIO0–5. GPIO2 is the button and battery divider, 3 and 4 the SPI bus, 5 the motion sensor. GPIO0 and GPIO1 were probed with USB connected: both simply follow the chip's own pull-up and
   pull-down, so nothing drives them. (A charger status output that only pulls low *while* charging would look the same once charging has ended; the cell was at 4.1 V.) Hence "plug in, press the button once".
 - **The case covers the edge of the screen**: 8 to 11 pixels left and right, about 10 at the top, measured on a photo. `EDGE` in `web/src/crop.js` is 10: "Whole photo" stays inside, and the preview draws the case.
