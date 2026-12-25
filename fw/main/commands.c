@@ -119,9 +119,9 @@ static void cmd_info(void)
         mv >= 0 && mv < BATT_LOW_MV ? "true" : "false", app_battery_locked() ? "true" : "false");
     add(",\"photos\":%u,\"slots\":%u,\"free\":%d,\"damaged\":%u", g_store.count, g_store.slots, g_store.ready ? st_free(&g_store) : 0, g_store.damaged);
     static const char *U[] = { "unknown", "trial", "confirmed" };
-    // store "new": a first list of photos is about to be begun. settings_ok false: nobody knows the settings, so what they say is left out below
-    add(",\"store\":\"%s\",\"erasing\":%u,\"settings_ok\":%s,\"settings_gen\":%lu,\"update\":\"%s\"", store_works() ? "ok" : store_is_new() ? "new" : "error", g_store.to_scrub,
-        settings_loaded() ? "true" : "false", (unsigned long)settings_generation(), U[guard_version()]);
+    // store "new": a first list of photos is about to be begun. settings_ok false: nobody knows the settings, so what they say is left out below. settings_places: of three
+    add(",\"store\":\"%s\",\"erasing\":%u,\"settings_ok\":%s,\"settings_gen\":%lu,\"settings_places\":%d,\"update\":\"%s\"", store_works() ? "ok" : store_is_new() ? "new" : "error", g_store.to_scrub,
+        settings_loaded() ? "true" : "false", (unsigned long)settings_generation(), settings_places(), U[guard_version()]);
     // lost: the photo list is damaged beyond doubt, only "delete all" helps. foreign: slots with bytes that belong to no photo in the list. unreadable: photos whose
     // picture could not be read when it was their turn. blocked: the one of them that keeps the round open. stuck: drawings in a row that the panel did not end
     add(",\"lost\":%s,\"foreign\":%d,\"unreadable\":%d,\"blocked\":%lu,\"stuck\":%u", store_lost() ? "true" : "false", st_foreign(&g_store), st_unreadable(&g_store),
