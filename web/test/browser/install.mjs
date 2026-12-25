@@ -4,6 +4,7 @@
 import { readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { at, check, log } from './common.mjs';
+import { givesUp } from '../helpers/frame.mjs';
 import { SLOTS, SLOT_SIZE } from '../helpers/sim.mjs';
 import { A, B, Unit, begun, dead, fresh, gap, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
 
@@ -306,6 +307,9 @@ T['the new version goes back because one of these places is out of order: that i
   const copy = stockImage(), f = withShoebox(copy, { fw: '1.5.0', both: true }); f.says = { settings_places: 2 }; f.boot(); const w = await open([f], { ...mine(copy), fast: 6, fw: { fw: '1.5.1 dead' } }), s = await w.follow('trouble', { other: OWNER });
   has(s, /went back to the Shoebox that it had.*settings in three places, and not all of them are in order\. A new version only stays if it can use them all.*so are your photos.*the Shoebox that it has the frame goes on as before.*So leave the frame as it is.*another day/, 'the first time'); check(!/unplugged too early/.test(s.text) && s.buttons.find(b => b.first).text === 'Leave the frame as it is', 'leaving it is recommended at once: ' + s.buttons.map(b => b.text).join(' / '));
   await w.follow('bye'); check(f.app?.info.fw === '1.5.0' && f.app.photos.length === 3, 'it runs the version from before, with its photos');
+  // The update that everybody does: 1.4 knows nothing about its places. Only the new version has said it, while it was on trial
+  const g = withShoebox(copy, { fw: '1.4.0', both: true }), v = await open([g], { ...mine(copy), fast: 6, fw: { fw: '1.5.1' } }); givesUp(g, { settings_places: 2 }, 1500);
+  const r = await v.follow('trouble', { other: OWNER }); has(r, /went back to the Shoebox that it had.*settings in three places, and not all of them are in order\. A new version only stays if it can use them all/, 'from 1.4'); check(!/unplugged too early/.test(r.text) && r.buttons.find(b => b.first).text === 'Leave the frame as it is', 'leaving it is recommended at once: ' + r.text); await v.follow('bye'); check(g.app?.info.fw === '1.4.0' && g.app.info.settings_places === undefined, 'it runs 1.4');
 };
 T['the frame is not heard, and its light flashes five times at a press: it has crashed again and again, and that is what the page says then'] = async open => {
   const copy = stockImage(), f = withShoebox(copy, { fw: '1.5.0', both: true }), w = await open([f], { ...mine(copy), fast: 6, fw: { fw: '1.5.0' } }), { boot } = f; f.five = true; f.boot = function () { boot.call(this); if (this.app) this.app.lose = () => !!this.five; }; f.boot();

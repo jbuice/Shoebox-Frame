@@ -140,8 +140,8 @@ async function letGo() { const f = frame; frame = here = null; task.told = await
 /** Let it start, and listen to what it says: after everything that was written, only that counts. -> its last INFO if all is well, else undefined: the next visit finds out more */
 async function listen(title, about) {
   if (!await letGo()) throw GONE();
-  const { mac, want } = task, { how, link, info } = await work(title, about, 0, () => comesBack(ports, { mac, want })); await link?.close(); note(`after the start: ${how}`);
-  if (how === 'ok') return info; if (how !== 'silent') throw Object.assign(new Stop(how, ''), { info });
+  const { mac, want } = task, { how, link, info, tried } = await work(title, about, 0, () => comesBack(ports, { mac, want })); await link?.close(); note(`after the start: ${how}`);
+  if (how === 'ok') return info; if (how !== 'silent') throw Object.assign(new Stop(how, ''), { info: [tried, info].find(i => i?.settings_places < 3) || info });      // that is why it went back, and 1.4 does not know such a thing
   // Nobody has heard it, and only the person can see whether it works. The first answer is no reason yet to take anything off the frame: its light flashes very briefly, and without photos a press changes nothing on its screen.
   // Five flashes: since 1.5 a frame says in this way that it has crashed again and again
   const say = await ask('starts', {}, { port: 'new' }), no = say === 'no', { times } = task; if (say === 'five') throw new Stop('safe', '');

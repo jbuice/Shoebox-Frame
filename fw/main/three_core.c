@@ -875,7 +875,6 @@ int three_places(const three_t *t)
 bool three_prove(three_t *t)
 {
     const three_entry_t was = t->now;
-    three_entry_t is;
     uint8_t e[THREE_PAGE], b[THREE_PAGE];
     int V = -1, n = 0;
     t->asked = 0;                                 // one access that goes wrong is no reason to go back

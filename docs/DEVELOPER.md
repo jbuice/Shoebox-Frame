@@ -53,7 +53,7 @@ fw/test/board/build.sh PROGRAM            the simulated board as a program: PROG
 fw/test/board/observer.sh                 random lives with faults, judged from outside: also lives that begin in 1.2.0, 1.3.0 or 1.4.0, and lives of 1.3.0, in which it has to find something
 fw/test/board/versions.sh [COMMIT]        this version, 1.4.0 and this one again, one after the other on the same frame: what does each of them make of the memory that outlives a restart? (test_versions.c)
 tests/lives.sh [HOW MANY|FROM-TO|named] [early]   more random lives (fw/test/board/test_chance.c), 240 if nothing is said; and those that a review has named, each with the end that it has to have. early: many starts come to grief in their first tenth of a second
-fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 41 ways, and the judge or a story has to find each of them
+fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 45 ways, and the judge or a story has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
 web/test/settings.sh [TIMES]              do the pages read the settings as the frame does? `note.js` beside `three_core.c` and beside the model of its rules, at moments by chance in random lives: 130000 areas, or TIMES as many
@@ -146,15 +146,20 @@ tools/catch.sh                                     waits for the frame and holds
   some more run only on an empty frame. **`ppflash.mjs` does not ask:** `restore-stock` and `rescue` write the whole memory above the table, `install` and `repair` begin a new list of photos, and none of them looks whether there are photos on the frame.
 - What they read from the photo area is kept in a folder that only this account can read, and removed at the end, also after a failure. (Not if the test program is killed: then look for `picpak-*` in `/dev/shm` or the folder for temporary files.)
 - `ppflash.mjs ... --cut ADDRESS:PART` resets the simulated chip in the middle of a write, on purpose. A real frame is refused.
-- **An older version on the frame again,** to repeat the update from it: 1.3.0 does not stay on a frame that 1.4 has used (`RESTORE.md`). So first the original software (`ppflash.mjs restore-stock COPY.bin --stay`), then the *old* tools install the old version:
-  `git archive v1.3.0` into a folder of its own, a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Done like this on the test frame between the rehearsals of version 1.4.0. It writes the whole memory, so it is nothing for a frame that is to be spared.)
+- **An older version on the frame again,** to repeat the update from it: 1.4.0 does not stay on a frame that has had 1.5, nor 1.3.0 on one that has had 1.4 or 1.5 (`RESTORE.md`, "An older version of our software"). So first the original software (`ppflash.mjs restore-stock COPY.bin --stay`), then the *old* tools install the old version:
+  `git archive 0b73c45` (1.4.0) or `v1.3.0` into a folder of its own, a link to `web/node_modules`, and `node tools/ppflash.mjs install COPY.bin` there. (Done like this on the test frame between the rehearsals of version 1.4.0. It writes the whole memory, so it is nothing for a frame that is to be spared.)
 - `fw/build-bench/` and `fw/build-bad/` are only for tests, and not for a real frame any more. A bench program says `bench: true` in INFO, and the pages show that.
 
 **Measured, not tested:** what the design depends on and no data sheet says clearly enough was measured on this frame, once, with the programs in `tests/measure/`: `panel_in_loader.mjs` (the panel while the chip is in its loader), `loader_watchdog.mjs` (the
 watchdog of the chip there) and `sleep_watchdog.py` (the same while it sleeps). They write nothing to the flash. The logs, and what depends on each: [evidence/measured](evidence/measured/README.md).
 
 ## Hardware
-ESP32-C3 rev 0.4, 32 MB flash chip of which only the lower 16 MiB is usable (the upper half mirrors it), 400×300 BWRY panel. Pins are in `fw/main/board.h`. All of this was seen on one frame:
+ESP32-C3 rev 0.4, a flash chip that says it has 32 MB, 400×300 BWRY panel. Pins are in `fw/main/board.h`.
+
+**Nothing of ours reads, writes or erases above 16 MiB,** neither the program nor the pages nor the tools. That is a safety rule: the commands that they use have addresses of 24 bits, so a higher address would begin at 0 again and hit the lower half.
+Whether the upper half is memory of its own has not been measured. The partition table of the original gives its pictures the room up to 32 MiB. If there are any above 16 MiB, they are not in the owner's copy, and they stay where they are.
+
+All of this was seen on one frame:
 - **No USB power detection.** Deep-sleep wake-up works only on GPIO0–5. GPIO2 is the button and battery divider, 3 and 4 the SPI bus, 5 the motion sensor. GPIO0 and GPIO1 were probed with USB connected: both simply follow the chip's own pull-up and
   pull-down, so nothing drives them. (A charger status output that only pulls low *while* charging would look the same once charging has ended; the cell was at 4.1 V.) Hence "plug in, press the button once".
 - **The case covers the edge of the screen**: 8 to 11 pixels left and right, about 10 at the top, measured on a photo. `EDGE` in `web/src/crop.js` is 10: "Whole photo" stays inside, and the preview draws the case.
@@ -215,7 +220,8 @@ What is easy to break:
 - **Nothing keeps the frame awake on battery but what `awake_core.h` lists.** Work that has to wait goes to the timer (`come_back`). A new reason belongs there, and in `test_awake.c`.
 - **Asleep or awake is written down, not concluded.** `sleep_init` and `plan_recall` are the first things after the watchdog, and nothing that may fail comes before them: a crash there would turn the sleep into time awake. Until `sleep_init` is through the watchdog waits as long as the loader's (`LOADER_MS`), because the next start cannot tell which of the two has come.
 - **No start may crash without being counted.** The crash count (`guard_early`) needs the account of the time and the plan, so it comes after them. For a crash before it, or between it and the rest, the first statement of `app_main` counts that a start has begun (`guard_begin`), and that is taken back
-  when the start is past these places (`guard_through`). After eight of them in a row the frame rests with `sleep_blind`, which uses nothing of what a start does: any of it may be the reason. Whatever is put in there has to do without the flash, the panel and the account.
+  when the start is past these places (`guard_through`). After eight of them in a row the frame rests with `sleep_blind`, which uses nothing of what a start does: any of it may be the reason. Whatever is put in there has to do without the flash, the panel and the account, and must not wait when it is tried again. The way to the usual rest begins with
+  `guard_rest`: if it crashes there twice in a row, `sleep_blind` is what is left. The story `any_moment` ends every start 0 to 200 ms after its beginning. Stories take the moment of a crash from what the program is doing (`trap` in `test_wake.c`, `LIE_CRASH` and `LIE_DIP` in `world.h`), not from a number of milliseconds: that number changes with everything that is done before.
 - **A row of crashes belongs to the copy that has crashed.** They are counted in memory that outlives resets, with the checksum of the program beside it, and in the settings. A copy that the loader starts for the first time begins with none, also if it is the same version as the one before, as after a repair.
 - **What outlives a restart outlives an update as well** (`RTC_NOINIT_ATTR`). Another layout, or another meaning of a field, needs another magic number. Where it lies changes with the program, so a version can also find there what it has left itself, long ago.
 - **A drawing is recorded before it begins and when it has ended.** Three in a row that the panel did not end: no planned change draws any more, only one drawing after 6 hours, then one a day (`draw_again`), until one succeeds. The count goes up before a drawing begins, so that a crash forgets nothing.

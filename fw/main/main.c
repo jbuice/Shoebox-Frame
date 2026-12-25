@@ -379,6 +379,7 @@ static bool hopeless(void)       // not even safe mode works. A computer might r
 }
 static void __attribute__((noreturn)) rest(button_wakes_t by)
 {
+    guard_rest();                                                    // from here on a crash is one on the way to rest
     row_look(&P, sleep_now_us(), guard_count(), s_planned);
     P.wake_us = bench_battery() ? 0 : P.again_us;                    // (on the bench a finger brings it back, see bench_last_chance)
     // Whoever still holds the button after a crash has pressed it before that. One press, one try: its release is not another one
@@ -387,7 +388,6 @@ static void __attribute__((noreturn)) rest(button_wakes_t by)
     plan_keep();
     // Every sleep sends the panel to sleep first. If the supply breaks down each time that happens, the panel has to be left alone, or this never ends. The same if nobody can count how often
     if (guard_rest_fails()) epd_leave_alone(true);
-    guard_rest();
     sleep_enter(P.wake_us, by, false);
 }
 
@@ -454,7 +454,7 @@ void app_main(void)
     if (gave_up && s_wake == WAKE_BUTTON && !too_much) {
         five_flashes();
         guard_try(true);
-    } else if (gave_up && s_wake == WAKE_TIMER && row_due(&P, now)) {
+    } else if (gave_up && s_wake == WAKE_TIMER && (rested == WAKE_TIMER || row_due(&P, now))) {       // the rest of guard_begin was such a pause, too
         row_try(&P, now);                        // counted before it begins
         plan_keep();
         guard_try(false);
