@@ -82,7 +82,7 @@ typedef struct {
                                        // 3: a written bit of the index has changed for good, 4: the same in the settings
     uint64_t dip_from, dip_to; int dip;              // in this time the supply breaks down, 3 ms after the panel has been let out of its reset; dip = 1: the memory for
                                                      // deep sleep survives that, 2: it does not, 3: it is no brown-out but a crash, 4: nothing is left of the supply, so the
-                                                     // next start is a power-on. Several digits: one after the other, the last one first
+                                                     // next start is a power-on, 5: as 1, but the clock of the chip begins anew. Several digits: one after the other, the last one first
     int dips;                                        // the rest of them; the last digit is what has just happened
     uint64_t visit; bool left;                       // a reset by the USB lines leads into the loader of the chip, for so long. There the page holds the panel in its reset (flasher.js,
                                                      // _quiet). Then it starts the program; left: it has gone away, and the watchdog that it has set does that

@@ -86,6 +86,8 @@ spoilt first-is-long main.c "test_wake first_steps" "in the first steps, and the
   '    sleep_watch(LOADER_MS); ' '    sleep_watch(AWAKE_END_MS); '
 spoilt each-dog-is-ours sleep.c "test_wake clock_goes_on" "no picture at 8:00" \
   'K.limit_ms && now < YOUNG_US && now' 'K.limit_ms && now'
+spoilt day-forgotten sleep.c "test_wake clock_twice" "the time of day is lost" \
+  ' || (K.day_us > (int64_t)YOUNG_US && day_us() < (int64_t)YOUNG_US)' ''
 spoilt one-flash main.c "test_wake at_once" "the light flashes 1 times" \
   'input_flash(5);' 'input_flash(1);'
 spoilt release-is-a-press main.c "test_wake at_once" "crashes after a press" \

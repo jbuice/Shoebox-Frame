@@ -282,6 +282,15 @@ static void clock_goes_on(int part)
     begin(5, "interval=0"); W->limit_takes = 2; press(t, 200000); strike(t + WHEN[part], END_LIMIT); run(t + 60 * SEC); const int n = played(t + 60 * SEC); EXPECT(n >= 85, "somebody presses and presses, and gets only %d pictures", n);
     SAID("  a watchdog that leaves the clock alone, %4.1f s after a press on the fourth day: a picture at 8:00 each day, and %d for somebody who plays with the button\n", (double)WHEN[part] / 1e6, n);
 }
+// The supply fails two times in a row, and each time the clock of the chip begins anew, and with it the time of day; the memory stays. The second one comes while that clock says next to nothing, so it cannot be told by it
+static void clock_twice(int part)
+{
+    static const uint64_t THEN[] = { 100 * MS, 200 * MS, 5 * SEC }; const uint64_t t = AT(3, 5, 0); begin(5, "interval=86400\ndaily_at=480"); computer = tells_the_time; W->dips = 5; press(t, 200000); if (part == 2) press(t + 5400 * MS, 400 * MS);      // (whoever presses once more at once)
+    strike(t + 5 * SEC, END_DIP); strike(t + 5300 * MS + THEN[part], END_DIP); run(AT(5, 20, 0)); sound(); const start_t *s = from_(t); EXPECT(s->end == END_DIP && s[1].end == END_DIP, "nothing has happened");
+    for (int d = 1; d < 6; d++) EXPECT(pictures(AT(d, 8, 0), AT(d, 8, 2)) == 1, "day %d: no picture at 8:00", d);
+    const double wrong = (double)((int64_t)(W->now - W->power) + W->clock - (int64_t)W->now) / 1e6 - MIDNIGHT; EXPECT(wrong > -20 && wrong < 1, "the time of day is lost: it is wrong by %.0f s", wrong);
+    SAID("  the clock begins anew two times, %.1f s after each other: a picture at 8:00 each day, and the time of day is %.1f s behind\n", (double)(s[1].at + s[1].awake - s->at - s->awake) / 1e6, -wrong);
+}
 
 // ---- a computer that asks at once ----
 // A crash has ended a picture change, or it comes just after it, before anybody has written down how that went. The computer at the cable is quick, and asks in the first moments of the next start what is on the screen. The
@@ -320,5 +329,5 @@ static void plugged_in(int part)
 }
 
 static const story_t STORY[] = { FAILS(one_failure, HOWS, "a press does not bring a picture"), FAILS(one_failure_due, HOWS, "the picture that was due does not come"), FAILS(allowance, 7, "s of the allowance"), FAILS(review, 2, "one minute later brings no picture"), TOLD(hang, 6),
-    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(new_row, 2, "the frame tries again after"), FAILS(without_end, 4, "the frame gives up"), FAILS(first_steps, 2, "in the first steps, and the next changes come"), FAILS(clock_goes_on, 3, "no picture at 8:00"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(asked_at_once, 2, "the frame says that photo"), FAILS(each_minute, 3, "in light sleep for") };
+    FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(new_row, 2, "the frame tries again after"), FAILS(without_end, 4, "the frame gives up"), FAILS(first_steps, 2, "in the first steps, and the next changes come"), FAILS(clock_goes_on, 3, "no picture at 8:00"), FAILS(clock_twice, 3, "the time of day is lost"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(asked_at_once, 2, "the frame says that photo"), FAILS(each_minute, 3, "in light sleep for") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof *STORY)); }

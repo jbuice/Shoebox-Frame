@@ -860,7 +860,7 @@ void run(uint64_t until)
         case END_OTHER: return;
         case END_GO_BACK: W->now = until; return;             // the version before is back: not this story's any more
         case END_CUT: power_on(); break;
-        case END_DIP: W->reason = ESP_RST_BROWNOUT; if (W->dips % 10 == 2) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); break;
+        case END_DIP: W->reason = ESP_RST_BROWNOUT; if (W->dips % 10 == 5) { W->power = W->now; W->clock = 0; } if (W->dips % 10 == 2) for (size_t i = 0; i < sizeof W->rtc_noinit; i++) W->rtc_noinit[i] = (uint8_t)rand(); break;
         default: W->reason = ESP_RST_PANIC;
         }
     }
