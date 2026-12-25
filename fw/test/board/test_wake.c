@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Waking up, crashes and time awake on battery, with the whole firmware (docs/DESIGN.md, section 8). What ends a start must not change what was before it: sleep does not become time awake, the plan stays, and
 // what was due comes. After a row of crashes the frame tries again by itself, later and later, and a press does the same at once.
-// link with: -Wl,--wrap=sleep_watch -Wl,--wrap=sleep_init -Wl,--wrap=sleep_slept_us -Wl,--wrap=epd_start -Wl,--wrap=sleep_computer_likely -Wl,--wrap=epd_pins_sleep -Wl,--wrap=store_init -Wl,--wrap=input_init
+// link with: -Wl,--wrap=sleep_watch -Wl,--wrap=sleep_init -Wl,--wrap=sleep_slept_us -Wl,--wrap=epd_start -Wl,--wrap=sleep_computer_likely -Wl,--wrap=epd_pins_sleep -Wl,--wrap=store_init -Wl,--wrap=input_init -Wl,--wrap=settings_note_crashes
 // usage: test_wake [-v] [-old] [STORY ...]. The words behind FAILS are what version 1.4.0 (0b73c45) does wrong in that story; with -old the program has to be made of its sources: build.sh OUTPUT MAIN
 #include "story.h"
 
@@ -176,23 +176,26 @@ static void new_row(int part)
 // that, after 4 crashes; or after 5, if one of them has hit it while it was saving. Before that its way to the rest is cut off as well. So there are eight, and three more: for the rest as usual, for the one that leaves the panel alone,
 // and for the last one, which waits for nothing when it is tried once more. At a computer safe mode is tried 16 times. Then the pauses: those after a row, and before them, from 165 ms on, those after a picture change that has come to
 // nothing. A new row begins with 15 minutes again. (0 is a hundredth of a millisecond here: what ends sooner than that has done nothing yet)
+// In between (143 to 157 ms on this board) there is a range in which a start out of the sleep has just begun its picture change, and one after a crash has not. There the picture changes come to nothing first, with their pauses, and when
+// these have come to a day the crashes begin with their own. So one later day has up to 13 starts, one time only. And the pause before the next picture counts starts that have brought none: it can begin with an hour, if the one after
+// the picture change has come to grief on its way to the sleep
 static void any_moment(int part)
 {
     static const struct { const char *what; int end; bool hub; } P[] = { { "it crashes", END_CRASH, false }, { "the supply breaks down", END_DIP, false }, { "it crashes, at a hub,", END_CRASH, true } }; const typeof(P[0]) p = P[part];
     begin(3, "interval=3600"); run(DAY); sound(); EXPECT(W->sleeping && W->wake_timer, "the frame should sleep now"); world_keep(4); const uint64_t t = W->wake_timer, end = t + 7 * DAY; int few = 0, many = 0, first_day = 0, a_day = 0; double awake = 0;
-    for (int m = 0; m <= 85; m++) {
-        const double ms = m <= 50 ? m * 0.5 : 25 + (m - 50) * 5; world_back(); W->crash_after = m ? (uint64_t)(ms * 1000) : 10; W->crash_end = p.end; W->crash_from = t - SEC; W->crash_to = end; if (p.hub) plug(t - SEC, 400 * DAY, HUB);
+    for (int m = 0; m <= 120; m++) {
+        int more = 0; const double ms = m <= 50 ? m * 0.5 : 25 + (m - 50) * 2.5; world_back(); W->crash_after = m ? (uint64_t)(ms * 1000) : 10; W->crash_end = p.end; W->crash_from = t - SEC; W->crash_to = end; if (p.hub) plug(t - SEC, 400 * DAY, HUB);
         run(end + 2 * DAY); sound(); const int first = crashes(t - SEC, t + 600 * SEC), most = (p.hub ? 16 : ms < 10 ? 8 : 5) + (ms < 10 ? 3 : 0), day = starts(t - SEC, t + DAY); const sum_t s = sum(t - SEC, end); const uint64_t back = next_after(end);
         if (ms < 10) { if (first > many) many = first; } else if (first > few) few = first;
         if (day > first_day) first_day = day;
         if (s.awake > awake) awake = s.awake;
-        for (int d = 1; d < 7; d++) { const int n = starts(t + (uint64_t)d * DAY, t + (uint64_t)(d + 1) * DAY); if (n > a_day) a_day = n; EXPECT(n <= 5, "%s %g ms after each start, and there are %d starts on day %d", p.what, ms, n, d + 1); }
+        for (int d = 1; d < 7; d++) { const int n = starts(t + (uint64_t)d * DAY, t + (uint64_t)(d + 1) * DAY); if (n > 5) more++; if (n > a_day) a_day = n; EXPECT(n <= 13 && more < 2, "%s %g ms after each start, and there are %d starts on day %d", p.what, ms, n, d + 1); }
         EXPECT(first <= most, "%s %g ms after each start, and it rests only after %d of them", p.what, ms, first); EXPECT(day <= (p.hub ? 34 : 26) && s.awake < 8, "%s %g ms after each start: %d starts on the first day, awake for %.0f s in the week", p.what, ms, day, s.awake);
         EXPECT(back < end + DAY + 100 * SEC && pictures(back, end + 2 * DAY) >= (int)((end + 2 * DAY - back) / HOUR) - 1, "%s %g ms after each start, and when the reason is gone the frame does not go on as before", p.what, ms);
-        run_until_asleep(W->now, W->now + HOUR); const uint64_t again = W->wake_timer; W->crash_from = again - SEC; W->crash_to = again + 600 * SEC; run(again + 2 * HOUR); sound(); const double at = off(next_after(again), again);
-        EXPECT(at > 890 && at < 960, "%s %g ms after each start, and in the row after that the frame tries again after %.0f s", p.what, ms, at); strict(0, NEVER, ALL(3));
+        run_until_asleep(W->now, W->now + HOUR); const uint64_t again = W->wake_timer; W->crash_from = again - SEC; W->crash_to = again + 600 * SEC; run(again + 2 * HOUR); sound(); const double at = off(next_after(again), again); const int row = crashes(again, again + 600 * SEC);
+        EXPECT(at > 890 && at < (row < 4 ? 3700 : 960), "%s %g ms after each start, and in the row after that the frame tries again after %.0f s", p.what, ms, at); strict(0, NEVER, ALL(3));
     }
-    SAID("  %-22s 0 to 200 ms after each start, for a week: %2d of them at most before it rests, %d from 10 ms on; %d starts at most on the first day, %d on every other one, awake for %.1f s at most in the week\n", p.what, many, few, first_day, a_day, awake);
+    SAID("  %-22s 0 to 200 ms after each start, for a week: %2d of them at most before it rests, %d from 10 ms on; %d starts at most on the first day, %d on another one, awake for %.1f s at most in the week\n", p.what, many, few, first_day, a_day, awake);
 }
 
 // ---- drawings without an end ----
@@ -464,6 +467,40 @@ static void trapped_between(int part)
     EXPECT(day.draws <= 12 && last.draws <= 2 && s.awake < 200, "each picture change ends in a crash that nobody counts, and it is begun %d times on the first day, %d times on the seventh; awake for %.0f s", day.draws, last.draws, s.awake); (void)back;
 }
 
+// ---- a button that chatters costs no flash ----
+// The settings have a copy of the count of the crashes, a reserve for the case that the memory gets lost which outlives a restart (guard_note). A bad contact presses again and again, for hours or for days, and each time something goes
+// wrong. The count goes up and down with that, and a sector of the flash stands some ten thousand erases. So it is saved four times a day at most; and 21 times if the memory is lost each time as well. If one place of the settings takes
+// nothing any more, each start may try one page there, and nothing else
+extern bool __real_settings_note_crashes(const char *app, uint8_t n); bool __wrap_settings_note_crashes(const char *app, uint8_t n); uint32_t settings_generation(void);
+bool __wrap_settings_note_crashes(const char *app, uint8_t n) { const uint32_t before = settings_generation(); const bool ok = __real_settings_note_crashes(app, n); if (settings_generation() != before) { W->notes++; W->noted = n; } return ok; }
+static uint32_t worn_most(void) { uint32_t most = 0; for (int k = 0; k < 3; k++) if (W->wear[CFG_OFFSET / 4096 + k] > most) most = W->wear[CFG_OFFSET / 4096 + k]; return most; }
+static const struct { const char *what; int dip; bool hangs, row; } FAULT[] = { { "every picture change crashes", 3, false, false }, { "the supply breaks down at every picture change", 1, false, false }, { "... and the memory is lost each time", 2, false, false },
+    { "the panel hangs at every picture change", 0, true, false }, { "every start crashes, only safe mode works", 0, false, true } };
+enum { FAULTS = sizeof FAULT / sizeof FAULT[0] };
+static void chatters(int part)
+{
+    const typeof(FAULT[0]) f = FAULT[part % FAULTS]; const bool rare = part / FAULTS == 1, worn = part / FAULTS == 2; const int days = rare ? 3 : 1; asleep_for_days(5, "interval=7200"); W->most = 30000; const uint64_t t = W->now + SEC, end = t + (rare ? 3 * DAY : 6 * HOUR);
+    W->contact_from = t; W->contact_to = end; W->contact_every = rare ? 300 * SEC : 20 * SEC; W->contact_for = 50 * MS; if (worn) { W->worn = CFG_OFFSET / 4096 + 1; W->worn_from = t; }
+    if (f.dip) { W->dip = f.dip; W->dip_from = t; W->dip_to = end; } else if (f.hangs) { W->hang_from = t; W->hang_to = end; } else world_lie(t, end, PHOTOS_OFFSET, 0x10000, LIE_CRASH);
+    const uint32_t notes = W->notes, work = W->cfg_work, wear = worn_most(); run(end); sound(); const sum_t s = sum(t, end); const uint32_t saved = W->notes - notes, commands = W->cfg_work - work, erased = worn_most() - wear;
+    SAID("  a contact every %3d s for %2.0f h, %-46s%s %5d starts, %4d crashes; their count is saved %2u times, %4u commands to the flash for it, no sector erased more than %u times\n", rare ? 300 : 20, (double)(end - t) / 3.6e9, f.what,
+        worn ? ", one place of the settings takes nothing:" : ":", s.starts, s.crashes, saved, commands, erased);
+    EXPECT(s.crashes > 40, "only %d crashes", s.crashes); EXPECT(saved <= (uint32_t)days * (f.dip == 2 ? 21 : 4), "the count of the crashes is saved %u times in %.0f h", saved, (double)(end - t) / 3.6e9);
+    EXPECT(commands <= 40 * saved + (worn ? (uint32_t)s.starts : 0) && erased <= 1 + saved / 4, "%u commands to the flash for %u savings, and one sector is erased %u times", commands, saved, erased);
+}
+// What that copy says after a row. The number stays there for a day, and goes when there has been nothing to save for so long. If the memory is lost sooner, the next crash counts on from it (DESIGN.md, section 10): safe mode comes at
+// the first one, and the frame rests for an hour more. A press brings the picture at once. After that day it is a crash like any other: without that memory the plan begins anew in any case, and the next change is one interval later
+static void reserve(int part)
+{
+    const int after = part ? 26 : 20; begin(3, "interval=3600"); run(DAY); sound(); const uint64_t t = W->wake_timer; const uint32_t notes = W->notes; EXPECT(t && !W->noted, "it has not crashed yet, and %d is noted", W->noted);
+    world_lie(t - SEC, t + 600 * SEC, PHOTOS_OFFSET, 0x10000, LIE_CRASH); run(t + (part ? 23 : 19) * HOUR); sound(); EXPECT(crashes(t, W->now) == 4 && pictures(t, W->now) >= 17, "%d crashes, and %d pictures after that", crashes(t, W->now), pictures(t, W->now));
+    EXPECT(W->notes - notes == 3 && W->noted == 4, "a row of four crashes: saved %u times, and %d is noted afterwards", W->notes - notes, W->noted); run(t + (uint64_t)after * HOUR - 100 * SEC); sound();
+    EXPECT(W->notes - notes == (part ? 4 : 3) && W->noted == (part ? 0 : 4), "%d is noted after %d h, and it has been saved %u times", W->noted, after, W->notes - notes); const uint64_t at = W->wake_timer; EXPECT(W->sleeping && at, "it should sleep now"); world_keep(2);
+    double came[2]; for (int pressed = 0; pressed < 2; pressed++) { world_back(); strike(at + 100 * MS, END_DIP); W->dips = 2; if (pressed) press(at + 60 * SEC, 200000); run(at + DAY); sound(); came[pressed] = off(next_after(at), at); EXPECT(crashes(at, W->now) == 1 && pictures(at, W->now) >= 21, "%d crashes and %d pictures on the day after that", crashes(at, W->now), pictures(at, W->now)); }
+    SAID("  a row of four crashes; %d h later the supply breaks down at a planned change, and the memory is lost: %d is noted then, the picture comes %4.0f s later by itself, %2.0f s later if somebody presses after a minute\n", after, part ? 0 : 4, came[0], came[1]);
+    EXPECT(fabs(came[0] - (part ? 3600 : 7200)) < 60 && came[1] < 90, "the picture comes after %.0f s, with a press after %.0f s", came[0], came[1]);
+}
+
 // ---- the first start of a new copy ----
 // Every start crashes, and somebody puts the same program on the frame once more, which repairs it. The page starts it by the lines of the cable; or by the watchdog of the chip, if the frame was put into its loader with the button.
 // What has been counted before is not the doing of this copy, wherever that is written. It confirms itself, there is no safe mode, and a press brings a picture. What it does later counts as always
@@ -493,5 +530,5 @@ static void bad_copy(int part)
 
 static const story_t STORY[] = { FAILS(one_failure, HOWS, "a press does not bring a picture"), FAILS(one_failure_due, HOWS, "the picture that was due does not come"), FAILS(allowance, 7, "s of the allowance"), FAILS(review, 2, "one minute later brings no picture"), TOLD(hang, 6),
     FAILS(later, ROWS, "the frame gives up"), FAILS(recovers, ROWS, "gone after"), FAILS(new_row, 2, "the frame tries again after"), FAILS(any_moment, 3, "it starts again and again"), FAILS(without_end, 4, "the frame gives up"), FAILS(first_steps, 2, "in the first steps, and the next changes come"), FAILS(clock_goes_on, 3, "no picture at 8:00"), FAILS(clock_twice, 3, "the time of day is lost"), FAILS(at_once, ROWS, "the light flashes"), FAILS(forgets, 3 * ROWS, "the frame does not come back"), FAILS(one_bit, 16, "of the memory is wrong"), FAILS(finger, 10, "when that is over the first picture comes"), FAILS(visitor, 3, "at a computer: again_s"), FAILS(plugged_in, 1, "does not see the frame"), FAILS(asked_at_once, 2, "the frame says that photo"), FAILS(each_minute, 3, "in light sleep for"),
-    FAILS(trapped_once, PLACES, "one crash"), FAILS(trapped_always, PLACES, "it starts again and again"), FAILS(trapped_account, PLACES, "it starts again and again"), FAILS(trapped_hang, 4, "eight starts stand still"), FAILS(trapped_press, PLACES, "it starts again and again"), FAILS(trapped_worse, 4 * WORSE, "it starts again and again"), FAILS(trapped_between, 4, "it starts again and again"), FAILS(new_copy, 6, "the same program once more"), TOLD(bad_copy, 5) };
+    FAILS(trapped_once, PLACES, "one crash"), FAILS(trapped_always, PLACES, "it starts again and again"), FAILS(trapped_account, PLACES, "it starts again and again"), FAILS(trapped_hang, 4, "eight starts stand still"), FAILS(trapped_press, PLACES, "it starts again and again"), FAILS(trapped_worse, 4 * WORSE, "it starts again and again"), FAILS(trapped_between, 4, "it starts again and again"), FAILS(chatters, 3 * FAULTS, "the count of the crashes is saved"), TOLD(reserve, 2), FAILS(new_copy, 6, "the same program once more"), TOLD(bad_copy, 5) };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof *STORY)); }

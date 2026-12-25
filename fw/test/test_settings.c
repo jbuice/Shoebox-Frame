@@ -1486,16 +1486,17 @@ static void moment(void)
         snprintf(text, room, "for %d waking periods accesses of kind %d go wrong (%d)", periods, 2 * kind, how);
         present(PHOTOS_NONE_YET, 5); frame_with(1, 255, 255, 5, 0); record = ESP_OTA_IMG_VALID;
         if (!start(POWER_ON) || !settings_loaded()) broken("it does not start");
+        why = ESP_RST_PANIC; woken = WAKE_RESET; if (!start(RESTARTS) || !settings_loaded()) broken("it does not start again");      // (one crash alone is not noted, see guard_note)
         long more = 0;
         for (int i = 0; i < periods + 140; i++) {
             calm(); weaks = 0;
             if (i < periods) { wrong.from = 1; wrong.to = 1 << 30; wrong.what = 2 * kind; wrong.how = how; wrong.where = 7; }
-            { view_t v = told; v.crashes = 1; ask(&v); v.photos = PHOTOS_IN_USE; ask(&v); v.crashes = told.crashes; ask(&v); }
+            { view_t v = told; v.crashes = 2; ask(&v); v.photos = PHOTOS_IN_USE; ask(&v); v.crashes = told.crashes; ask(&v); }
             why = i ? ESP_RST_DEEPSLEEP : ESP_RST_PANIC; woken = i ? WAKE_TIMER : WAKE_RESET;
             if (!start(i ? WAKES : RESTARTS)) broken("it ends");
             { view_t v = told; v.photos = PHOTOS_IN_USE; ask(&v); }
             for (int k = 0; k < 20; k++) { settings_photos_begun(); if (!settings_loaded()) settings_retry(); tell(); }       // (main.c asks for that every five seconds)
-            if (i >= periods && settings_photos() == PHOTOS_IN_USE && settings_crashes(build) == 1) break;
+            if (i >= periods && settings_photos() == PHOTOS_IN_USE && settings_crashes(build) == 2) break;
             more = i - periods + 1;
         }
         frames++;
@@ -1759,7 +1760,7 @@ static void loader(void)
     }
 }
 
-// ---- crashes: how often it has crashed in a row is counted in memory, and in the settings for when the power fails. What cannot be read is no reason to begin anew; another program is ----
+// ---- crashes: how often it has crashed in a row is counted in memory, and from the second one on in the settings (guard_note) for when the power fails. What cannot be read is no reason to begin anew; another program is ----
 static void crashes(void)
 {
     where = at_nothing;
@@ -1769,7 +1770,7 @@ static void crashes(void)
         for (int i = 0; i < GUARD_LIMIT; i++) {
             why = i ? ESP_RST_PANIC : ESP_RST_POWERON;
             { view_t v = told; for (int n = 0; n <= GUARD_LIMIT; n++) { v.crashes = (uint8_t)n; ask(&v); } }
-            if (!start(i ? RESTARTS : POWER_ON) || guard_count() != i || settings_crashes(build) != i) broken("crash %d is counted as %d, and noted as %d", i, guard_count(), settings_crashes(build));
+            if (!start(i ? RESTARTS : POWER_ON) || guard_count() != i || settings_crashes(build) != (i < 2 ? 0 : i)) broken("crash %d is counted as %d, and noted as %d", i, guard_count(), settings_crashes(build));
         }
         char was[17];
         memcpy(was, build, sizeof was);
@@ -1954,11 +1955,11 @@ static void goes_back_to(void)                     // the version before
     confirmed = true;
 }
 
-static int guard_has = -1;                         // the crashes in a row that the guard has counted since this start, and writes down as soon as it can. -1: it goes by what the storage says
+static int guard_has = -1;                         // the crashes in a row that the guard has counted since this start, and writes down as soon as it can, if guard_note says so. -1: it goes by what the storage says
 static uint8_t count(uint8_t n) { return guard_has >= 0 ? (uint8_t)guard_has : (why == ESP_RST_POWERON || woken == WAKE_BUTTON) && n > 3 ? 3 : n; }
 static void ask_count(void)                        // so each of the records that may be in force may get this count
 {
-    for (int i = asks; i >= 0; i--) { view_t v = i ? asked[i - 1] : told; v.crashes = count(v.crashes); if (!same(&v, &told)) ask(&v); }
+    for (int i = asks; i >= 0; i--) for (int calm = 0; calm < 2; calm++) { view_t v = i ? asked[i - 1] : told; v.crashes = guard_note(count(v.crashes), v.crashes, guard_has < 0, calm); if (!same(&v, &told)) ask(&v); }
 }
 static void starts(start_t how)                    // what will the guard do about it? A power cut wipes its memory, and another program's crashes are not ours
 {
@@ -2022,7 +2023,7 @@ static void quiet(void)                            // for weeks it only sleeps a
     if (!enough()) return;
     happens("weeks go by");
     why = ESP_RST_DEEPSLEEP; woken = WAKE_TIMER;
-    for (int i = 0; i < 3 || sound() < 3 || settings_crashes(build) != guard_count(); i++) {
+    for (int i = 0; i < 3 || sound() < 3 || settings_crashes(build) != guard_note(guard_count(), settings_crashes(build), false, true); i++) {
         if (i == 140) broken("after %d quiet wake-ups %s", i, sound() < 3 ? "not all places are in order" : "the crashes in a row are not noted");
         starts(WAKES);
         if (!start(WAKES) || !settings_loaded()) broken("wake-up %d of a quiet time: the settings are not known", i);

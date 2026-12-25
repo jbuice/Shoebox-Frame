@@ -62,6 +62,36 @@ static void trials(void)
     for (ms = 300; ms < 10000; ms += 250) assert(update_decide(&t, true, ms) == (ms < 300 + 9 * 250 ? UPDATE_WAIT : UPDATE_PROVE));       // few looks: ten are needed
 }
 
+// The copy of the count that the settings have (guard_note). Whatever makes the count go up and down, a bad contact or a reason that comes and goes: in any 24 hours it is saved four times at most, and 21 times if the memory
+// that outlives restarts gets lost as well. And it is as good as the count itself for what it is there for: after a loss of that memory a row of crashes is still one
+static void notes(void)
+{
+    for (int lost = 0; lost < 2; lost++) for (int was = 0; was < 256; was++) for (int count = 0; count < 256; count++) {
+        const int now = guard_note((uint8_t)count, (uint8_t)was, lost, false), calm = guard_note((uint8_t)count, (uint8_t)was, lost, true);
+        assert(now == was || (now > was && now <= (lost ? GUARD_NOTED_MOST : GUARD_LIMIT) && (lost || now > 1)));      // without a calm day it only goes up, and only so far
+        assert(calm == now || (!calm && !count && was > 1));
+    }
+    for (int lossy = 0; lossy < 2; lossy++) {
+        enum { MOST = 21, DAY_S = 24 * 3600 };
+        const int most = lossy ? MOST : 4; int seen = 0; uint64_t now = 0, since = 0, saved[MOST + 1] = { 0 }; long n = 0; uint8_t is = 0, count = 0; uint32_t loses = 0;
+        for (long i = 0; i < 2000000; i++) {
+            if (!dice(40)) loses = lossy ? dice(3) : 0;                                             // from now on the memory is lost never, each time, now and then
+            now += dice(60) ? dice(30) : dice(2 * DAY_S); count = !dice(30) ? 0 : !dice(30) ? (uint8_t)dice(30) : count < 255 ? count + 1 : count;
+            const bool lost = loses == 1 || (loses == 2 && !dice(4)); if (lost) since = now;
+            const uint8_t next = guard_note(count, is, lost, (now - since) * 1000000 >= GUARD_CALM_US);
+            if (next == is) continue;
+            is = next; since = now; saved[n++ % (MOST + 1)] = now;
+            int day = 0; while (day < n && day <= MOST && now - saved[(n - 1 - day) % (MOST + 1)] < DAY_S) day++;
+            if (day > seen) seen = day;
+        }
+        assert(seen == most);
+    }
+    for (int lost = 0; lost < 2; lost++) for (int count = 1, is = 0; count < 40; count++) {        // one row of crashes: what is counted after it if nothing is left but the settings?
+        is = guard_note((uint8_t)count, (uint8_t)is, lost, false); const guard_result_t r = guard_decide((uint8_t)is, BOOT_CRASH);
+        assert(r.safe == (count >= GUARD_LIMIT - 1) && r.count == 1 + (lost ? count < GUARD_NOTED_MOST ? count : GUARD_NOTED_MOST : count < 2 ? 0 : count < GUARD_LIMIT ? count : GUARD_LIMIT));
+    }
+}
+
 int main(void)
 {
     guard_result_t r = { 0 };
@@ -102,5 +132,6 @@ int main(void)
     assert(host_wait(true, true, 99999, HOST_LOST_MS - 1) && !host_wait(true, true, 99999, HOST_LOST_MS));
 
     trials();
+    notes();
     puts("rules ok");
 }
