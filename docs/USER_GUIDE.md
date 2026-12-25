@@ -136,6 +136,7 @@ if it is not as you want it. If the frame could not even be asked, the page does
 | What you see | What to do |
 |---|---|
 | The list is empty when connecting | Press the button on the frame once, with the cable plugged in, and try again. Some USB cables only charge: try another one. |
+| No list opens at all when connecting | This browser may not be allowed to use USB devices, as on some computers of a school or a company. Take another computer. |
 | "The frame does not answer" | Unplug it, plug it in again, press its button once. |
 | "The frame did not answer for a moment" | It answers again. Do once more what you had just clicked. |
 | "The frame is in use by another window or program" | Close other windows with this page or with the installer page. |

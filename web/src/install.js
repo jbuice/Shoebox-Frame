@@ -105,12 +105,13 @@ async function reach(way, held, anew) {
   try { return await serial.requestPort({ filters: USB_FILTER }); } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
 }
 /** Take the frame at this port in hand: it waits in its loader already, or Shoebox answers and lets itself be held, or a person has said that the picture on it stands still (still: a clock that runs since then).
+ *  since: a clock that runs since the port has appeared, if that was right after a press of the button. Then a frame that says nothing is reset about one second after that (approach.js, SEEN), and one of ours is heard until then.
  *  Throws a Stop; the code 'silent' stands for every frame that has not said a word, also one that has gone again: the original software switches its socket off after some seconds. e.again: what the person has said is used up.
  *  e.waiting: it may be waiting in its loader now; e.leash: does it stop that by itself? */
-async function take(port, still) {
+async function take(port, still, since) {
   show('looking'); $('#drawing').textContent = ''; let said = null;
   try {
-    return await enter(port, () => new Installer(port, pkg, note), { expect: task.mac || undefined, still, met: i => {
+    return await enter(port, () => new Installer(port, pkg, note), { expect: task.mac || undefined, still, came: since, met: i => {
       said = i; if (task.told === false) Object.assign(task, { told: true, again: null }); if (task.mac && i.mac !== task.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.'); if (i.safe_mode && !task.tried) throw new Stop('safe-mode', 'The frame says that it has crashed several times.');
     }, busy: () => { $('#drawing').textContent = 'The frame is drawing a picture or tidying up. This page waits until it has finished.'; } });
   } catch (e) {
@@ -121,7 +122,8 @@ async function take(port, still) {
 }
 /** The ways to a frame that says nothing, one after the other. With its button held down while it is plugged in no program runs on it at all, and no picture is interrupted. That is easy to get wrong, so it comes twice, with what goes wrong easily.
  *  "once", right after a press of its button, is the one exception from the rule that no picture is interrupted (docs/DESIGN.md, F-D and section 9): the original software begins to draw at each press, and switches its socket off long before it
- *  has finished. So this comes only when the other way has led nowhere, and the screen says before what happens. The frame is restarted within SOON ms after its port has appeared, or not at all. */
+ *  has finished. So this comes only when the other way has led nowhere, and the screen says before what happens. The frame is restarted about one second after its port has appeared, and
+ *  within SOON ms in any case, or not at all. */
 const WAYS = ['hold', 'hold', 'once', 'hold', 'once', 'hold'], SOON = 4000;
 /** What the screen "hold" says first. n: so often this page has asked before to hold the button down. It has seen the frame since then, and that one did not wait */
 const MISSED = n => (n > 1 ? 'That has not worked this time either. Please try this way once more.' : n ? 'This page has seen your frame, but the frame was not waiting for it. Perhaps it was one of the mistakes below. So please try it once more, slowly.' : '');
@@ -132,12 +134,12 @@ const MISSED = n => (n > 1 ? 'That has not worked this time either. Please try t
 async function connect() {
   let way = task.again ? 'again' : task.way, still = task.still ? clock() : null, anew = false, more = 2, n = 0, held = 0; task.still = false;
   for (;;) {
-    let port = anew ? null : await only(), word = still; still = null;
+    let port = anew ? null : await only(), word = still, since; still = null;
     if (!port) {
       if (way === WAYS[n]) n++; port = await reach(way, held, anew); anew = false; if (way === 'held' || way === 'hold') held++; if (!port) { way = 'none'; continue; }
-      const since = way === 'once' && came.get(port); word = since ? () => (since() < SOON ? 0 : Infinity) : null;
+      since = (way === 'once' && came.get(port)) || undefined; word = since ? () => (since() < SOON ? 0 : Infinity) : null;
     }
-    try { return await take(port, word); } catch (e) {
+    try { return await take(port, word, since); } catch (e) {
       note(`${e.code}: ${e.message}`); if (e.waiting) Object.assign(task, { told: false, leash: e.leash, again: LOST() }); if (e.again && !more--) throw new Stop('mute', '');
       if (e.waiting && ['silent', 'gone'].includes(e.code)) { way = 'again'; continue; } if (e.code !== 'silent' && !(e.again && word)) throw e;
     }
