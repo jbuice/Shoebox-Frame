@@ -88,6 +88,12 @@ test('neither page promises more than anybody knows: that nothing is lost (photo
   const all = [...pieces('install.html', 'install.js', 'installer.js', 'approach.js', 'flasher.js'), ...pieces('index.html', 'ui.js', 'health.js', 'jobs.js')]; assert.ok(all.length > 1000, `only ${all.length} pieces found`);
   assert.deepEqual(all.filter(t => /nothing is lost|\bmostly\b|\bmost often\b|\bnearly (always|everything)\b|cannot break|always go back|quarter of an hour/i.test(t)), []);
 });
+test('nothing says that the copy or "Delete all" reaches all of the memory: the chip has more than Shoebox ever uses, and there very many pictures of the original software may be', () => {
+  const all = [...pieces('install.html', 'install.js', 'installer.js', 'approach.js', 'flasher.js'), ...pieces('index.html', 'ui.js', 'health.js', 'jobs.js')];
+  const much = /(?<!starts )\b(everything|all) (that (is|was) )?on (the frame|your frame|it)\b(?! that Shoebox)|\bwhole memory\b|\ball of (the|its) memory\b|no (picture|photo) is left in (the|its) memory|\b(memory of the frame|its memory) still holds|old data (that )?is (still |left )?in (the|its) memory|\bframe (is|will be) (then |again )?(exactly )?as it was (on|when)/i;
+  assert.deepEqual(all.filter(t => much.test(t)), []);
+  for (const f of ['INSTALL.md', 'USER_GUIDE.md', 'RESTORE.md']) { const text = readFileSync(ROOT + 'docs/' + f, 'utf8').replace(/\*\*/g, '').replace(/\s+/g, ' '); assert.deepEqual(text.match(new RegExp(`.{0,60}(?:${much.source}).{0,60}`, 'gi')), null, f); assert.match(text, f === 'RESTORE.md' ? /not in the copy, and nothing of ours reads, writes or erases there/ : /frame probably has more memory.* very many pictures, more than about 400, some of them may be there/, f + ' explains it'); }
+});
 test('the installer page has a screen for every state, a button for every action and a text for every code of the library', () => {
   const lib = ['flasher.js', 'installer.js', 'approach.js'].map(src).join('\n'), html = src('install.html'), js = src('install.js'), all = (re, t = lib) => new Set([...t.matchAll(re)].map(m => m[1])), lacks = (names, has) => [...names].filter(n => !has(n));
   const states = new Set([...all(/\b(?:is|rest)\('([\w-]+)'/g), ...all(/\brest\('[\w-]+'[^:]*\) : rest\('([\w-]+)'/g), ...all(/\bstate: '([\w-]+)'/g)]), actions = all(/'(\w+)'/g, [...lib.matchAll(/(?:\b(?:is|rest)\('[\w-]+', |actions: )([^;]*?\])/g)].map(m => m[1]).join(' ')), codes = all(/new Stop\('([\w-]+)'/g);

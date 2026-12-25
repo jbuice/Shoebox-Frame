@@ -10,6 +10,9 @@ addresses, copies and interruptions.
 Every frame needs the copy (16 MiB, `picpak-original-<address>-<checksum>.bin`) that was saved from **that** frame right before Shoebox came onto it the last time. Usually there is just one. But whoever goes back and installs again some
 day gets a new copy, because the original software has changed its own memory in the meantime, and from then on the new one counts. Keep the older one all the same: if the new one is lost it will do for going back (see below). The page saves each copy twice: the second file has the same content, and a number at the end of its name (`-2`, or a higher one if this browser has given out names for the same copy before).
 
+**What it holds, and what it does not.** The copy is the lower 16 MiB of the memory: everything that anything of ours ever writes to or erases. The chip has 32 MB, and the table of the original gives its pictures the place from 0x350000 up to the end of these. So where it has stored more than about
+400 of them, some may be above 16 MiB. Nobody has measured on a frame what is there. They are not in the copy, and nothing of ours reads, writes or erases there: they stay where they are, through an installation, through "Delete all", and on the way back. Wherever this file says "the same" or "byte for byte" it means these 16 MiB.
+
 **What the page does with files.** It writes only into a file that is empty and whose name begins with the name of this very copy, checksum and all. It deletes none, empties none, and replaces none. A file that cannot be read back, or in which something else is, stays as it is, is named, and does not count;
 the person can let it be read once more, or save the copy under another name or in another place. All of the copy stays in the page until one file has been read back whole, and whoever wants to leave before that is asked. Right before the first write to a frame every file that counts is opened again, and at least one has to be complete.
 What it cannot prevent: if somebody agrees in the browser's own window to replace a file, Chrome and Edge empty that file at once, before the page hears of it. The page says so before, and it tells afterwards by the name what that file was.
@@ -21,15 +24,15 @@ Page and command line use the same code (`web/src/installer.js`). It takes a fil
 - nothing of our software is in it.
 
 Then the question is whether it is *the* copy of this frame:
-- **Before an installation** all 16 MiB of the frame must be the same as the copy, byte for byte. Then its checksum is written on the frame, as a note (the "receipt" of the source text, at 0x4F000).
+- **Before an installation** the 16 MiB on the frame must be the same as the copy, byte for byte. Then its checksum is written on the frame, as a note (the "receipt" of the source text, at 0x4F000).
   A complete note is never replaced and never removed, except as the very last step of going back.
 - **Afterwards** only the copy with exactly the checksum in the note is accepted to finish an installation, and for the update that goes over the original program.
 - **For going back and for the rescue** that is the one to take, too. If the file is lost, an older complete copy of this very frame will do, for example the one from before an earlier installation. It has to name this frame itself: one that
-  names none is refused as long as the note names another one. The installer says which file the note names, and asks before it goes on (`vouch`). Then the frame is as on the day when that copy was made, and the note is gone.
+  names none is refused as long as the note names another one. The installer says which file the note names, and asks before it goes on (`vouch`). Then these 16 MiB are as on the day when that copy was made, and the note is gone.
   Nothing in such an older file checks every byte: its start program, partition table, original program and settings have checksums, its pictures have none. But the page has put the beginning of the file's SHA-256 into its name. The installer page
   compares the two, also if the note cannot be read any more. If they do not agree, something in the file has changed since it was saved: the page says so, and asks for a second copy of it first. The command line does not look at the name.
 - **If the note cannot be read any more**, a copy still counts for going back if it names this frame, and the frame has the original program byte for byte where the copy has it. (If it names no frame: only if
-  the whole memory is the same.) Otherwise the page asks "Is this the copy from before Shoebox?", and a person has to answer for it.
+  all of the 16 MiB are the same.) Otherwise the page asks "Is this the copy from before Shoebox?", and a person has to answer for it.
   It does not ask if the copy names no frame and the name of the file is the one of another frame: that file it refuses.
 - Loader and partition table are never written. If those on the frame are not the ones in the copy, the installer refuses.
 
@@ -162,7 +165,7 @@ nothing any more and somebody says that the copy cannot be found; `ppflash.mjs r
 - **What is lost is said before anybody agrees:** the photos on the frame, our settings, and perhaps the way back for good. The page sees that the original is complete, not whether it works.
 - **Then the frame is started once more, and asked who it is,** for a minute. If it answers, or if the person sees that it does something, that is the end of it (`works`). Only what says that it has crashed again and again, in its answer or with five flashes of its light, agrees with "it does nothing". It has to be the same frame afterwards,
   with the same original beside ours, the same start program and the same note; otherwise the yes does not count any more (`unclear`, `wrong-frame`).
-- **Then everything that is on it goes into a file,** `picpak-before-repair-<address>-<checksum>.bin`, which is read back like every copy. Right before the first write the frame is compared with it. If something has changed in the meantime, nothing is written, and it is read once more. If the memory cannot be read, also not at a second try, the person decides.
+- **Then what is on it goes into a file,** the same 16 MiB as in a copy, `picpak-before-repair-<address>-<checksum>.bin`, which is read back like every copy. Right before the first write the frame is compared with it. If something has changed in the meantime, nothing is written, and it is read once more. If the memory cannot be read, also not at a second try, the person decides.
   This file is no copy of the original state, and the installer does not take it for one: ours is in it. But the photos, the settings and the original program as it was are in there, for whoever helps.
 - Then it goes on like a first installation: settings as on a new frame, no photos, one try. The note that names the copy stays, so the old copy still is the one that counts.
 - Should the original have to start some day, it finds the remains of our photos where its own pictures were. Only going back with the copy puts that right. Nobody has tried on a frame what the original makes of them.
