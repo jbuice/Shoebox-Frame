@@ -469,7 +469,7 @@ async function choosePort(more = '') {
     let port = null, open = true, lists = 0; const close = p => { if (open) { open = false; port = p; d.close(); } }; d.onclose = () => { open = false; arrived = null; res(port); }; $('#help-cancel').onclick = () => close(null); arrived = () => { if (!lists) close(true); };
     $('#help-go').onclick = async () => {
       lists++; try { close(await serial.requestPort({ filters: USB_FILTER })); } catch (e) {
-        lists--; if (!open) return; if (e.name !== 'NotFoundError') { rej(e); close(null); } else if (frame.client) close(true); else $('#help-more').textContent = 'Nothing chosen. If the list was empty, press the button on the frame once and try again. Some USB cables only charge: try another one.';
+        lists--; if (!open) return; if (e.name !== 'NotFoundError') { rej(e); close(null); } else if (frame.client) close(true); else $('#help-more').textContent = 'Nothing chosen. If the list was empty, press the button on the frame once and try again. Some USB cables only charge: try another one. If no list has opened at all, this browser may not be allowed to use USB devices, as on some computers of a school or a company: take another computer.';
       }
     };
     d.showModal();

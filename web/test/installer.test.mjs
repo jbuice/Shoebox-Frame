@@ -324,10 +324,12 @@ function gap(x, flash, from, many) {
   x.sum = async (o, n) => (off() ? createHash('md5').update(none(n)).digest('hex') : sum(o, n)); x.read = async (o, n, p) => (off() ? none(n) : read(o, n, p));
   x.loader.writeFlash = async ({ fileArray: [{ data, address }] }) => { flash.steps.push(['write', address]); for (const erase of [true, false]) for (let i = 0; i < data.length; i += S) { if (off()) { seen.lost++; continue; } for (let k = i; k < Math.min(data.length, i + S); k++) flash.b[address + k] = erase ? 0xFF : flash.b[address + k] & data[k]; } }; return seen;
 }
-for (const what of ['going back after an installation', 'taking a damaged note away', 'Shoebox once more']) test(`the chip does not answer for a while at the end of ${what}: what was to be erased is still there, and reads as blank. It is never said to be done`, async t => {
+for (const what of ['going back after an installation', 'taking a damaged note away', 'Shoebox once more']) test(`the chip does not answer for a while at the end of ${what}, or before: what was to be erased is still there, and reads as blank. It is never said to be done`, async t => {
   const [prepare, job, , complete] = WAYS[what], before = await prepare(), seen = { done: 0, stopped: 0 }, begin = async (from, many) => { const f = new SimFlash(before.b), x = await on(f, brings(what), { running: says(before) }); return { f, x, odd: gap(x, f, from, many) }; };
   if (what === 'Shoebox once more') { writeList(before.b, 17); before.b.fill(0xFF, LIST, LIST + 5 * S); } const all = await begin(Infinity, 0); await does(what, all.x); const from = what === 'Shoebox once more' ? 0 : Math.max(0, all.odd.moments - 16);
-  for (const many of [2, 3, 4, 5, 6, 8, 11, 16, 24, 40]) for (let k = from; k < Math.min(all.odd.moments, from + 100); k++) {
+  // Before that, too, and for longer: what the pictures of the original did not get in that time is not worn out
+  const when = [2, 3, 4, 5, 6, 8, 11, 16, 24, 40].flatMap(many => { const l = []; for (let k = from; k < Math.min(all.odd.moments, from + 100); k++) l.push([many, k]); return l; }).concat([9, 150, 700].flatMap(many => { const l = []; for (let k = 0; k < from; k += 97) l.push([many, k]); return l; }));
+  for (const [many, k] of when) {
     const { f, x, odd } = await begin(k, many); let e = null; try { await does(what, x); } catch (x) { e = x; } if (!odd.lost) continue; seen[e ? 'stopped' : 'done']++; if (e) { assert.ok(e instanceof Stop && e.code !== 'internal', e.stack); continue; }
     run(f); try { complete(f); } catch (e) { assert.fail(`${many} moments from ${k} of ${all.odd.moments} on: it says that it is done. ${e.message}`); }
   }

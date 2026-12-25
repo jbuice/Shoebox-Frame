@@ -168,10 +168,15 @@ const CASES = {
     9 0          | m3           | m3           | m3 |
     10-2         | m3           | m3           | m3 | also what that one says about them
     m3 m4        | m3 m4        | 9            | m4 |
+    8 9 m3       | m3           | m3           | m3 | it has got its copy: what was there before says nothing any more
+    9-1@7-2@6 m3 | m3           | m3           | m3 | nor who was given up then, and when
+    9 m3?        | m3           | m3           | m3 | and it does not count again because of a copy that never got its seal
+    9 m3 m10?    | m3 m10?      | m3           | -  | a saving was cut off: this has to be settled first
     2            | 2            | m3           | 2 | starting over was cut off, so it has not happened
     1            | 2            | m3           | - | without two that agree nobody knows
     1            | m3           |              | - |
     3/1          | m2           |              | - | not even with one that says it is enough alone
+    3/1          | 2 m4?        |              | 3 | where a place belongs is what its last sealed entry says: starting over was cut off, so it has not happened
     m3/1         | m3/1 x       | 9            | - | nor with two of which one is damaged
     r1           | r2           | mr3          | - |`,
 };
@@ -226,11 +231,12 @@ test('the simulated frames of version 1.5 do with their places what its program 
   const old = [['copies of 1.4', [0, 1, 2].map(() => settingsRecord(5, 2, its(0)))], ['the first settings', [0, 1, 2].map(p => place(p, entry(1, 1, USUAL)))], ['a frame in use', [0, 1, 2].map(p => place(p, ...[3, 4, 5, 6, 7, 8, 9].slice(p).map(i => entry(i, 2, its(i)))))],
     ['one place took nothing for a while', [place(0, entry(3, 2, its(3)), entry(4, 2, its(4))), place(1, entry(3, 2, its(3))), place(2, entry(2, 2, its(2)), entry(3, 2, its(3)), entry(4, 2, its(4)))]],
     ['the fullest place is enough alone', [0, 1, 2].map(p => place(p, ...[3, 4, 5].slice(p).map(i => entry(i, 2, its(i))), entry(9, 2, its(9), { sole: 1 })))],
-    ...[[0, 1], [2, 0], [1, 2]].map(([spare, witness]) => [`version 1.3, sector ${spare} is spare`, [0, 1, 2].map(i => (i === witness ? oldRecord(9, its(0)) : i === spare ? sector('50415354') : oldRecord(8, its(1)))), { spare, witness, settings: its(0), own: 0x12345678 }])];
+    ...[[0, 1], [2, 0], [1, 2]].map(([spare, witness]) => [`version 1.3, sector ${spare} is spare`, [0, 1, 2].map(i => (i === witness ? oldRecord(9, its(0)) : i === spare ? sector('50415354') : oldRecord(8, its(1)))), { spare, witness, settings: its(0), own: 0x12345678 }]),
+    ['version 1.3 that has saved only once', [oldRecord(1, its(0)), sector(''), sector('')], { spare: 1, witness: 0, settings: its(0), own: 0x12345678 }]];
   // t = on trial, c = confirmed, s = something is saved, n = the next start; T, N = the same for the version after that, whose note says nothing of 1.2 or 1.3
   for (const [what, places3, note] of old) for (const steps of ['tc' + 's'.repeat(SAVED) + 'ntn', 'tcTNssTN']) {
     const f = Buffer.alloc(CFG + AREA), mark = [note?.own ?? 0, 0], before = Buffer.concat(places3), saved = []; before.copy(f, CFG);
-    const mine = Array.from(steps, l => { if (/t/i.test(l)) prove(f, l === 't' ? note : undefined); else if (l === 's') { const it = its(10 + saved.length); saved.push(body(2, it, mark)); save(f, '1.5.0', { settings: it }); } else tidy(f, p => l !== 'c' || p !== note?.witness); return all(f); });
+    const mine = Array.from(steps, l => { if (/t/i.test(l)) prove(f, l === 't' ? note : undefined); else if (l === 's') { const it = its(10 + saved.length); saved.push(body(2, it, mark)); save(f, '1.5.0', { settings: it }); } else tidy(f, true); return all(f); });
     const real = places(['keep', steps, ...(note ? [note.spare, note.witness] : [])], Buffer.concat([before, ...(note ? [body(2, note.settings, mark)] : []), ...saved])); assert.equal(real.length, steps.length * AREA);
     mine.forEach((area, i) => {
       const is = real.subarray(AREA * i, AREA * (i + 1)), when = `${what}, after ${steps.slice(0, i + 1).replace(/s{4,}/, a => `${a.length} times s `)}`, gens = a => [0, 1, 2].map(p => Array.from({ length: 15 }, (_, k) => a.readUInt32LE(S * p + 256 * k + 8)).filter(n => n !== 0xFFFFFFFF).join(' ')).join(' | ');

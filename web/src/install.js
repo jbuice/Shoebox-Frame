@@ -105,12 +105,13 @@ async function reach(way, held, anew) {
   try { return await serial.requestPort({ filters: USB_FILTER }); } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
 }
 /** Take the frame at this port in hand: it waits in its loader already, or Shoebox answers and lets itself be held, or a person has said that the picture on it stands still (still: a clock that runs since then).
+ *  since: a clock that runs since the port has appeared, if that was right after a press of the button. Then a frame that says nothing is reset about one second after that (approach.js, SEEN), and one of ours is heard until then.
  *  Throws a Stop; the code 'silent' stands for every frame that has not said a word, also one that has gone again: the original software switches its socket off after some seconds. e.again: what the person has said is used up.
  *  e.waiting: it may be waiting in its loader now; e.leash: does it stop that by itself? */
-async function take(port, still) {
+async function take(port, still, since) {
   show('looking'); $('#drawing').textContent = ''; let said = null;
   try {
-    return await enter(port, () => new Installer(port, pkg, note), { expect: task.mac || undefined, still, met: i => {
+    return await enter(port, () => new Installer(port, pkg, note), { expect: task.mac || undefined, still, came: since, met: i => {
       said = i; if (task.told === false) Object.assign(task, { told: true, again: null }); if (task.mac && i.mac !== task.mac) throw new Stop('wrong-frame', 'This is not the frame that was chosen.'); if (i.safe_mode && !task.tried) throw new Stop('safe-mode', 'The frame says that it has crashed several times.');
     }, busy: () => { $('#drawing').textContent = 'The frame is drawing a picture or tidying up. This page waits until it has finished.'; } });
   } catch (e) {
@@ -121,7 +122,8 @@ async function take(port, still) {
 }
 /** The ways to a frame that says nothing, one after the other. With its button held down while it is plugged in no program runs on it at all, and no picture is interrupted. That is easy to get wrong, so it comes twice, with what goes wrong easily.
  *  "once", right after a press of its button, is the one exception from the rule that no picture is interrupted (docs/DESIGN.md, F-D and section 9): the original software begins to draw at each press, and switches its socket off long before it
- *  has finished. So this comes only when the other way has led nowhere, and the screen says before what happens. The frame is restarted within SOON ms after its port has appeared, or not at all. */
+ *  has finished. So this comes only when the other way has led nowhere, and the screen says before what happens. The frame is restarted about one second after its port has appeared, and
+ *  within SOON ms in any case, or not at all. */
 const WAYS = ['hold', 'hold', 'once', 'hold', 'once', 'hold'], SOON = 4000;
 /** What the screen "hold" says first. n: so often this page has asked before to hold the button down. It has seen the frame since then, and that one did not wait */
 const MISSED = n => (n > 1 ? 'That has not worked this time either. Please try this way once more.' : n ? 'This page has seen your frame, but the frame was not waiting for it. Perhaps it was one of the mistakes below. So please try it once more, slowly.' : '');
@@ -132,12 +134,12 @@ const MISSED = n => (n > 1 ? 'That has not worked this time either. Please try t
 async function connect() {
   let way = task.again ? 'again' : task.way, still = task.still ? clock() : null, anew = false, more = 2, n = 0, held = 0; task.still = false;
   for (;;) {
-    let port = anew ? null : await only(), word = still; still = null;
+    let port = anew ? null : await only(), word = still, since; still = null;
     if (!port) {
       if (way === WAYS[n]) n++; port = await reach(way, held, anew); anew = false; if (way === 'held' || way === 'hold') held++; if (!port) { way = 'none'; continue; }
-      const since = way === 'once' && came.get(port); word = since ? () => (since() < SOON ? 0 : Infinity) : null;
+      since = (way === 'once' && came.get(port)) || undefined; word = since ? () => (since() < SOON ? 0 : Infinity) : null;
     }
-    try { return await take(port, word); } catch (e) {
+    try { return await take(port, word, since); } catch (e) {
       note(`${e.code}: ${e.message}`); if (e.waiting) Object.assign(task, { told: false, leash: e.leash, again: LOST() }); if (e.again && !more--) throw new Stop('mute', '');
       if (e.waiting && ['silent', 'gone'].includes(e.code)) { way = 'again'; continue; } if (e.code !== 'silent' && !(e.again && word)) throw e;
     }
@@ -281,6 +283,7 @@ const WHY = {
   install: ['Shoebox may only come on the frame if you can go back. So this page checks first that your copy is good.', 'Without your copy there would be no way back, so this page does not go on with Shoebox.', 'Your frame goes on working with its original software.'],
   update: ['Your frame still has the original software as a reserve, and this step goes over it. So this page checks first that your copy is good.', LAST, STAYS],
   gift: ['The original software is still on the frame as a reserve, and this step goes over it. After that it is only in your copy. So this page checks first that your copy is good.', LAST, STAYS],
+  odd: ['This step goes over a part of the memory of your frame in which there is something that this page does not know. Perhaps it is what is left of the original software. So this page checks first that your copy is good.', 'Perhaps something of the original software is in the part of the memory that this step goes over. So without your copy this page does not do it.', STAYS],
   restore: ['The original software comes from the copy that you saved before Shoebox came on the frame.', '', 'Your frame goes on working as it is.'],
 };
 /** Going back without the copy: is the original software really nowhere else? Where Shoebox can be installed, it is what starts. If what is read from the frame does not fit together, nobody can say whether it is there, too. */
@@ -300,7 +303,7 @@ const vouch = async (image, named, name) => {
 /** The person's own copy, from where it was saved, and checked: all of it is there, it is from this frame, and it is the one that the frame itself names. For going back an older one will do if that one is gone.
  *  -> false: it cannot be found, and the person has chosen what is possible without it. That is only offered for a frame that does nothing any more: on one that works, Shoebox needs a way back */
 async function findCopy() {
-  const [why, hopeless, safe] = WHY[task.gift ? 'gift' : task.job], file = begins(here.receipt?.sha256), broken = task.job === 'rescue' || ['going-back', 'unknown', 'unclear'].includes(here.state);
+  const [why, hopeless, safe] = WHY[['empty', 'unknown'].includes(here.other) && task.job === 'update' ? 'odd' : task.gift ? 'gift' : task.job], file = begins(here.receipt?.sha256), broken = task.job === 'rescue' || ['going-back', 'unknown', 'unclear'].includes(here.state);
   while (!task.copy) {
     let f = await ask('need-copy', { title: task.wrong ? 'This is not the right file' : 'Show this page your copy of the original software', why: task.wrong || why, file });
     if (f === 'lost') f = await ask(task.job === 'rescue' && can('repair') ? 'without' : 'no-copy', { why: hopeless || nowhere(), safe: broken ? '' : safe, start: begins(), reserve: here.loader.known ? 'If Shoebox does not start this time either, the frame goes back to its original software by itself.' : 'If Shoebox does not start this time either, perhaps the frame does not go back to its original software by itself, and without your copy this page cannot help then.' });
