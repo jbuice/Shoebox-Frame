@@ -6,6 +6,8 @@
 //   model older FROM TO [show]        the same as lives, but a place that is in trouble can also look as it did some time ago: its first pages read well, and the later ones look blank
 //   model specks FROM TO [show]       the same as lives, but now and then a few cells of a blank page are not blank any more, in any place, whatever else is wrong
 //   model dips FROM TO [show]         the same as lives, but now and then nothing can be read in any place for a short moment, or all of it is nonsense, whatever else is wrong: the supply of the flash has given way
+//   model long dips FROM TO [show]    ... some of these moments are long, and go on over a restart. Several of them one after the other can bring back an older setting, though everything is healthy: about 1 life in 30,000. (Life 16201: a
+//                                     place is given the only say in one moment, a new setting goes to the two others in the next one, and in a third one only the first place can be read)
 //   model odd FROM TO [show]          the same as lives, but often only one page of a place reads wrongly, once or for a while; and half of the lives begin right after an update from 1.2 or 1.3, when only one place has the settings
 //   model twin FROM TO [show]         two places are in trouble at the same time, each in its own way; and a page or an erase can be reported as failed though it has worked. Then nobody may know the settings any more, but nothing wrong is told
 //   model pair FROM TO [show]         the same once: a healthy frame, two places in trouble for some starts, then all is well again
@@ -44,7 +46,7 @@ static int torn = -1;                                      // this place was bei
 static bool show_it, soft;                                 // soft: writing once more does not make a cell firm that is between 0 and 1
 static uint32_t specks;                                    // one access in so many costs a blank page a few of its cells, in any place, whatever else is wrong. 0 = none
 static uint32_t dips;                                      // one access in so many begins a moment in which nothing can be read in any place, or all of it is nonsense, whatever else is wrong. 0 = none
-static int dip, dip_as; static bool dipped;                // it lasts for so many accesses more; what it looks like; there has been one
+static int dip, dip_as; static bool dipped, long_ones;                // it lasts for so many accesses more; what it looks like; there has been one
 static void (*tick)(void);                                 // before and after each access: here trouble comes and goes
 static uint64_t rs = 1;
 static uint32_t rnd(uint32_t n) { rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17; return (uint32_t)((rs >> 11) % n); }
@@ -388,7 +390,7 @@ static void new_trouble(int p)
 static void quiet(int p) { if (rnd(2)) T[p].wr = QUIET; if (rnd(2)) T[p].er = QUIET; }
 static void trouble(void)
 {
-    if (dip) dip--; else if (dips && !rnd2(dips)) { dip = 1 + (int)rnd2(8); dip_as = rnd2(4) ? NONSENSE : FAILS; dipped = true; }
+    if (dip) dip--; else if (dips && !rnd2(dips)) { dip = 1 + (int)rnd2(long_ones && !rnd2(4) ? 60 : 8); dip_as = rnd2(4) ? NONSENSE : FAILS; dipped = true; }
     if (specks && !rnd(specks)) { page_t *g = &F[rnd(3)][rnd(PG)]; if (g->kind == BLANK) g->kind = rnd(2) ? SPECK : WEAK_SPECK; }
     if (trouble_at < 0) {
         if (rnd(rare)) return;
@@ -407,7 +409,7 @@ static void trouble(void)
     if (!for_good && !rnd(lasting)) { T[trouble_at].on = false; trouble_at = too; too = -1; }
     else if (!rnd(for_good || twin ? 200 : 10)) { new_trouble(trouble_at); if (twin && rnd(2)) quiet(trouble_at); }
 }
-static long wrong, older_told, unknown, refused, saved, lives, stuck, crippled, lost, lost_one, lost_told;      // lost_one: ... though never more than one place was in trouble, and all three had the settings at the beginning. lost_told: ... though the frame has told something since it got its power
+static long wrong, older_told, older_dips, unknown, refused, saved, lives, stuck, crippled, lost, lost_one, lost_told;      // lost_one: ... though never more than one place was in trouble, and all three had the settings at the beginning. lost_told: ... though the frame has told something since it got its power
 static bool one_in_trouble(void) { return by_said || (!several && !excused && !soft); }       // (a cell that no writing makes firm is one more trouble)
 static int patience(void) { return 24 + (last[0] || last[1] || last[2] ? STARTS_LONG : 0); }          // so many starts, when all is well again
 // All is well again, and something could be saved. Then every place comes back by itself. (After the longest pause: here it is over at once)
@@ -424,6 +426,7 @@ static bool as_allowed(const judge_t *j, uint64_t seed)
 {
     if (allowed[j->w.c]) return true;
     if (powerless && (several || excused)) { if (older_told++ < 3) printf("older settings: seed %llu told %u: two places in trouble, and a failure of the supply (docs/DESIGN.md, section 10)\n", (unsigned long long)seed, j->w.c); return false; }
+    if (long_ones) { if (older_dips++ < 3) printf("older settings: seed %llu told %u: several long moments without any reading (docs/DESIGN.md, section 10)\n", (unsigned long long)seed, j->w.c); return false; }
     if (wrong++ < 5) printf("WRONG: seed %llu told %u%s\n", (unsigned long long)seed, j->w.c, powerless ? ", after a failure of the supply (docs/DESIGN.md, section 10)" : "");
     return false;
 }
@@ -482,7 +485,7 @@ static void life(uint64_t seed)
         cut = rnd(3) ? (long)rnd(60) : -1;
         trying = 0;
         if (setjmp(off)) {
-            cut = -1; dip = 0;
+            cut = -1; if (!long_ones) dip = 0;
             if ((seed ^ (uint64_t)step) % 3 == 0) forget();           // (the others were crashes)
             if (trying) allowed[trying] = true;
             if (torn >= 0) { if (suspect >= 0 && suspect != torn && !several) break; suspect = torn; torn = -1; }        // a place that was torn is the one in trouble until it is right again
@@ -638,6 +641,7 @@ int main(int argc, char **argv)
 {
     say_lost = getenv("SAY_LOST");
     if (argc > 1 && !strcmp(argv[1], "soft")) { soft = true; argv++; argc--; }
+    if (argc > 1 && !strcmp(argv[1], "long")) { long_ones = true; argv++; argc--; }
     if (argc >= 4 && !strcmp(argv[1], "pair")) { show_it = argc > 4; return pair(strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0)); }
     if (argc == 3 && !strcmp(argv[1], "blind")) return blind(atoi(argv[2]));
     if (argc >= 5 && !strcmp(argv[1], "dead")) return dead(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), argc > 5 ? atoi(argv[5]) : 1);
@@ -645,10 +649,10 @@ int main(int argc, char **argv)
     if (argc < 4 || (!older && !speckled && !odd && !twin && !dipping && strcmp(argv[1], "lives"))) return 2;
     show_it = argc > 4;
     for (uint64_t s = strtoull(argv[2], NULL, 0); s < strtoull(argv[3], NULL, 0); s++, lives++) life(s);
-    printf("%ld lives, %ld savings: wrong %ld; older settings after a failure of the supply, with two places in trouble %ld; refused without any trouble %ld; nobody knows though only one place was in trouble %ld; in the end, with all well again: nobody knows %ld (%ld of them though only one place was in trouble, %ld though the frame had told something since it got its power), known but nothing can be saved %ld, a place stays out of order %ld (and %ld more with nothing but zeros); failed erases in a row at most %ld, for nothing %ld; %s\n",
-           lives, saved, wrong, older_told, refused, unknown, lost, lost_one, lost_told, stuck, crippled, alone_for_good, most_in_row, most_idle, said_of_erases());
+    printf("%ld lives, %ld savings: wrong %ld; older settings after a failure of the supply, with two places in trouble %ld, after several long moments without any reading %ld; refused without any trouble %ld; nobody knows though only one place was in trouble %ld; in the end, with all well again: nobody knows %ld (%ld of them though only one place was in trouble, %ld though the frame had told something since it got its power), known but nothing can be saved %ld, a place stays out of order %ld (and %ld more with nothing but zeros); failed erases in a row at most %ld, for nothing %ld; %s\n",
+           lives, saved, wrong, older_told, older_dips, refused, unknown, lost, lost_one, lost_told, stuck, crippled, alone_for_good, most_in_row, most_idle, said_of_erases());
 #ifndef WITHOUT_LAST
     if (lost_told) return 1;                               // whatever has happened, and in however many places: the frame knows what it has told last, and finds that again
 #endif
-    return careless() || wrong || older_told * 10000 > lives || (speckled && lost > lives / (PG == 15 ? 100 : 50)) || (odd && lost > lives / (PG == 15 ? 80 : 50)) || lost_one > lives / 2000 || stuck || crippled || most_in_row > (twin ? 3 * TRIES : 2 * TRIES + 1) || most_idle > (twin ? 3 * TRIES : 2 * TRIES + 1) || refused > (PG == 15 ? 0 : lives / 2000);       // (with places so small the tries can be used up by erasing alone, but hardly ever)
+    return careless() || wrong || older_told * 10000 > lives || older_dips * 1000 > lives || (speckled && lost > lives / (PG == 15 ? 100 : 50)) || (odd && lost > lives / (PG == 15 ? 80 : 50)) || lost_one > lives / 2000 || stuck || crippled || most_in_row > (twin ? 3 * TRIES : 2 * TRIES + 1) || most_idle > (twin ? 3 * TRIES : 2 * TRIES + 1) || refused > (PG == 15 ? 0 : lives / 2000);       // (with places so small the tries can be used up by erasing alone, but hardly ever)
 }
