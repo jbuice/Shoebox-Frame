@@ -3,7 +3,7 @@
 // Files of which only the name says that something is the matter with them, one that comes slowly, what the page says at the end, and what stays as it is, however often somebody tries: a loose cable, a frame that is never heard.
 import { check } from './common.mjs';
 import { A, B, Unit, fresh, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
-import { wear } from '../helpers/sim.mjs';
+import { SLOTS, outcome, wear } from '../helpers/sim.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 330)}`), not = (s, re, what) => check(!re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 330)}`);
 const BACK = { welcome: 'Update it', newest: 'Bring the original', older: 'Bring the original' }, torn = f => { f.flash.b[0x4F000 + 30] ^= 1; return f; };      // the note on the frame cannot be read any more
@@ -63,6 +63,11 @@ T['a memory that the page does not know, and no button that could help: it says 
   w = await open([new Unit(A, Buffer.alloc(0x1000000, 0xFF))]); s = await w.follow('unknown', { other: { welcome: 'Repair it' } }); has(s, /this page cannot help it.*ask for help where you got this page/, 'nothing at all in it, not even the start program');
 };
 
+T['Shoebox runs, and in the other half of the memory is neither the original software nor a whole Shoebox: the page does not say that the original is there'] = async open => {
+  const copy = stockImage(), f = withShoebox(copy, { both: true, fw: '1.3.0' }), half = SLOTS.find(o => o !== SLOTS[f.app.info.slot ?? outcome(f.flash, A).at(-1).slot]); f.flash.b.fill(0xFF, half, half + 0x1000); f.flash.b.fill(0xFF, half + 0x17F000, half + 0x180000); const w = await open([f], { copy, files: [[nameOf(A, copy), copy]] });
+  const s = await w.follow('need-copy', { other: { welcome: 'Update it', older: 'Update Shoebox' } }); not(s, /as a reserve/, 'it is not'); has(s, /something that this page does not know\. Perhaps it is what is left of the original software/, 'why the copy is needed all the same');
+  await w.click('I cannot find that file'); const n = await w.follow('no-copy', { fresh: true }); not(n, /the last one that there is/, 'and it is not the last one either'); has(n, /without your copy this page does not do it.*goes on working as it is/, 'what is so'); check(!f.touched, 'nothing was written'); await w.click('I have found it'); await w.follow('ready'); check(f.app.info.fw === '1.5.0', 'with the copy it goes on: ' + f.app.info.fw);
+};
 T['two worn-out places among the pictures, and one where our settings were: going back gets to its end, and the last screen says what that means'] = async open => {
   const copy = stockImage(), f = withShoebox(copy), O = [0x3A0000, 0x900000, 0x4D000]; for (const o of O.slice(0, 2)) f.flash.b.fill(0x5A, o + 16, o + 200); wear(f.flash, new Map(O.map(o => [o, 'nothing']))); const was = Buffer.from(f.flash.b), want = Buffer.from(copy); for (const o of O) was.copy(want, o, o, o + 4096);
   const w = await open([f], { copy, files: [[nameOf(A, copy), copy]], fast: 6 }), s = await w.follow(['restored', 'trouble'], { other: BACK }); check(s.id === 'restored', `not a mistake that has to be repeated: ${s.id}`); check(f.flash.b.equals(want) && w.runs().startsWith('original'), 'the original is back, and everything but these three places is as in the copy');
