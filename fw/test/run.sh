@@ -1,10 +1,10 @@
 #!/bin/bash
 # Host tests: the hardware-independent parts of the firmware, with address and undefined-behaviour checks; the scripts for the real frame; and, if ESP-IDF is here, the
 # whole firmware on the simulated board (board/). tests/all.sh runs this and everything else that needs no frame.
-#   run.sh [PART...]     parts (everything that is short, all stories on the board, the first random lives), store (run_store.sh), settings (settings.sh), versions (board/versions.sh); all of them if nothing is
+#   run.sh [PART...]     parts (everything that is short, all stories on the board, the first random lives), store (run_store.sh), settings (settings.sh), trouble (trouble.sh), versions (board/versions.sh); all of them if nothing is
 #   said. --list: their names
 cd "$(dirname "$0")" || exit 1
-KNOWN="parts store settings versions"; [ "$1" != --list ] || { printf '%s\n' $KNOWN; exit; }
+KNOWN="parts store settings trouble versions"; [ "$1" != --list ] || { printf '%s\n' $KNOWN; exit; }
 for p; do [[ " $KNOWN " == *" $p "* ]] || { echo "there is no part $p. There are: $KNOWN"; exit 1; }; done; todo=" ${*:-$KNOWN} "
 . ./limits.sh
 O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
@@ -33,6 +33,7 @@ jobs_done || exit 1
 fi
 [[ $todo != *" store "* ]] || bash run_store.sh || exit 1
 [[ $todo != *" settings "* ]] || bash settings.sh || exit 1
+[[ $todo != *" trouble "* ]] || bash trouble.sh || exit 1
 [[ $todo != *" versions "* ]] || bash board/versions.sh || { [ $? = 2 ] && missing=1 || exit 1; }          # 2: something that it needs is not here, and it has said what
 [ "$todo" = " $KNOWN " ] && all="ALL HOST TESTS" || all="THESE HOST TESTS (${todo// /})"
 [ ${nvs:-0} = 0 ] && [ -z "$missing" ] && echo "$all PASSED" && exit

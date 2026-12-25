@@ -2,7 +2,7 @@
 // A place of the settings is in trouble while everything else works; or two are, or all three. For each access at which that can begin, for each way in which a flash can fail, and however long it lasts: what does the frame say, what does
 // it take, and what does it do to that place? (docs/DESIGN.md: S-D, S-E, S-F, "Hands off", "Renewal" and "The storage proves itself".) What the fifth review has seen of that in 1.4.0 is told case by case in test_review5.c; here is
 // all that lies around it. Only one thing goes wrong at a time, so that it is certain what has to be so then; mixtures of everything are in test_lives.c. These stories, too, run with the code of 1.4.0 (-DV14; tests/on_old_code.sh
-// settings5), where each has to fail and say why in a line that begins with REASON, and with the present one (settings.sh), where they have to pass. Only the frame at the beginning is made in the way of each version.
+// settings5), where each has to fail and say why in a line that begins with REASON, and with the present one (trouble.sh), where they have to pass. Only the frame at the beginning is made in the way of each version.
 //   test_trouble PART    exit 0 = the rule holds, 1 = it is broken
 #include "simcfg.h"
 #include <stdarg.h>
@@ -99,11 +99,11 @@ static long one_saving(int what, start_t how, bool mixed)
     starts(how); awake(); if (!settings_loaded() || !same(&g_settings, &next)) reason("F1 saving: \"saved\" was not true after %s", START[how]);
     return used;
 }
-static void saving(void)                           // PLACES=124: only these places, each figure a bit for each place (1, 2, 4: one of them; 3, 5, 6: two; 7: all). EVERY=n: only each nth access, for each way of failing others
+static void saving(void)                           // WHERE=124: only these places, each figure a bit for each place (1, 2, 4: one of them; 3, 5, 6: two; 7: all). EVERY=n: only each nth access, for each way of failing others
 {
     static const struct { int what; const char *text; } W[] = { { READS | WRITES | ERASES, "no answer" }, { READS, "nothing can be read there" }, { WRITES | ERASES, "nothing is taken there" } };
     static const int BACK[] = { 0, 1, 5 }, WHERE[] = { 1, 2, 4, 3, 5, 6, 7 };         // it is over before the first start, after the first one, after five
-    const char *const only = getenv("PLACES"); const int every_ = getenv("EVERY") ? atoi(getenv("EVERY")) : 1; long tried = 0;
+    const char *const only = getenv("WHERE"); const int every_ = getenv("EVERY") ? atoi(getenv("EVERY")) : 1; long tried = 0;
     A.at = 1 << 29; A.text = "nothing goes wrong"; const long good = one_saving(0, RESTARTS, false);              // so many accesses has a saving
     for (int p = 0; p < 7; p++) for (int w = 0; w < 3 && (!only || strchr(only, '0' + WHERE[p])); w++) for (int how = 0; how < WAYS; how++) {
         long most = good;
@@ -201,7 +201,7 @@ static void worn(void)
 {
     static const char *const TAKES[] = { "takes everything", "takes nothing", "takes nothing, though the flash says so", "takes some cells", "takes some cells, though the flash says all", "takes everything, though the flash says no" };
     enum { CHANGES = 300 };
-    const char *const only = getenv("PLACES");     // as above
+    const char *const only = getenv("WHERE");     // as above
     long tried = 0, most[2] = { 0 };
     for (int x = 0; x < 36; x++) for (int place = 0; place < 3; place++) for (int k = 0; k < 3; k++) {
         const int w = x < 6 ? 6 + x : x < 12 ? x - 6 : x, takes = w / 6, erases = w % 6; const start_t how = (start_t[]){ RESTARTS, WAKES, POWER_ON }[k];       // first what the reviewer has tried: it takes nothing, but it can be erased
