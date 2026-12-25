@@ -21,6 +21,8 @@ import { Flasher, PAGE, WAIT, mayUpdate } from './flasher.js';
 import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, NVS, NVS_SIZE, OTADATA, PHY, CFG, CFG_SIZE, RECEIPT, SLOTS, SLOT_SIZE, PHOTOS, OUR_PROJECT, STOCK_PROJECT, NEW, PENDING, VALID, INVALID, ABORTED, LAST,
   blank, isBlank, hex, imageInfo, knownLayout, nameOf, otaRecord, otaSectors, chosen, sha256, str, view } from './stock.js';
 
+/** So many sectors of the memory for pictures may be worn out: 256 KB of almost 13 MB. */
+const WORN = 64;
 const M = 1 << 20, ASK = 'Please ask for help.', failed = () => new Stop('write', 'The check after writing failed.', 'Please try again.');
 /** The start programs (0 to 0x8000) with which it was seen that the original software comes back by itself when ours does not work. */
 export const KNOWN_LOADERS = new Set(['f2d1da4ca3351d4ffb64afa8b04a263da30f67a81f0f5826bccbef03699a4c48']);
@@ -138,14 +140,13 @@ export class Installer extends Flasher {
     }
     return out;
   }); }
-  /** Is everything on the frame as in the image, except in the sectors named? */
+  /** Is everything on the frame as in the image, except in the sectors named (in their order)? */
   async equals(image, except = [], progress = () => {}) {
-    for (let o = 0; o < FLASH_LIMIT; o += M) {
-      let from = o; for (const c of [...except.filter(e => e >= o && e < o + M), o + M]) { if (c > from && !await this.like(from, image.subarray(from, c))) return false; from = c + SECTOR; }
-      progress((o + M) / FLASH_LIMIT, 'compare');
-    }
+    for (let o = 0; o < FLASH_LIMIT; o += M) { if (!await this.alike(image, o, o + M, except)) return false; progress((o + M) / FLASH_LIMIT, 'compare'); }
     return true;
   }
+  /** The same for a part of it. */
+  async alike(image, from, to, except) { for (const c of [...except.filter(e => e >= from && e < to), to]) { if (c > from && !await this.like(from, image.subarray(from, c))) return false; from = c + SECTOR; } return true; }
   /** (slot, size) -> does this half begin with the original program of the copy, byte for byte? */
   same(image, copy) { return (slot, size = copy.size) => this.like(SLOTS[slot], image.subarray(SLOTS[copy.slot], SLOTS[copy.slot] + size)); }
   /** The receipt is complete: only the copy that it names counts. */
@@ -238,17 +239,30 @@ export class Installer extends Flasher {
 
   // ---- going back ----
 
-  /** Everything back to the saved copy, byte for byte. A program that is proven starts at every moment: ours, if it has just said that it works, or the original, wherever it is on the frame byte for byte. If a way back was begun with
-   *  another copy, that one's original does until then. vouched: see belongs() */
-  restore(image, progress = () => {}, { vouched = false } = {}) { return this._job(() => this._back(image, progress, vouched, false)); }
+  /** Everything back to the saved copy, byte for byte. There is one exception, for a memory with worn-out places: see spread(). -> { worn, left }: the sectors for the pictures of the original that do not take what the copy has there, and
+   *  those of ours that cannot be erased. The original needs none of them to start, and nobody has to agree: before the writing nobody can know it, and nothing gets better by stopping.
+   *  A program that is proven starts at every moment: ours, if it has just said that it works, or the original, wherever it is on the frame byte for byte. If a way back was begun with
+   *  another copy, that one's original does until then. vouched: see belongs(). worn: what this frame did not take a moment ago (this.worn, also after an error), if it may be that everything was done then, and only the last word was missing */
+  restore(image, progress = () => {}, { vouched = false, worn = [] } = {}) { return this._job(() => this._back(image, progress, vouched, false, worn)); }
   /** The same for a frame on which nothing is proven: it does not start any more, or what starts does nothing, also if that is the original. dead: a person has seen that. Its photos go by it, as in going back, and it can be repeated until it is
    *  through: the loader in the chip cannot be changed. What may still work is kept until the original can start: a program of ours that has said anything at all. If none has, the original goes first where no
    *  complete program is, and if both halves have one, over the one that the loader starts: just that one has been seen not to work. */
-  rescue(image, progress = () => {}, { dead = false, vouched = false } = {}) { return this._job(() => { if (dead !== true) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT); return this._back(image, progress, vouched, true); }); }
+  rescue(image, progress = () => {}, { dead = false, vouched = false } = {}) { return this._job(() => { if (dead !== true) throw new Stop('silent', 'This is only for a frame that does not start any more.', WAIT); return this._back(image, progress, vouched, true, []); }); }
 
-  async _back(image, progress, vouched, dead) {
+  /** write(), where it may be that the memory does not take it. -> has it? */
+  async takes(at, data, progress) { try { await this.write(at, data, progress); return true; } catch (e) { if (e.code !== 'write') throw e; return false; } }
+  /** write() for what the original can start without. If it is not right afterwards, all of it is written once more; then sector by sector, and one that is still wrong after that is noted in `odd`, and the work goes on: a place of 4 KB that is worn
+   *  out must not keep the original from coming back. More than WORN of them are no wear, but a memory that takes nothing. That a sector is blank is only believed if the memory answers, as in write(). */
+  async spread(at, data, odd, progress) {
+    if (await this.takes(at, data, progress) || await this.takes(at, data)) return;
+    for (let o = at; o < at + data.length; o += SECTOR) {
+      const part = data.subarray(o - at, o - at + SECTOR); if (await this.sum(o, SECTOR) === md5(part) && (!isBlank(part) || await this.answers())) continue;
+      if (!await this.takes(o, part) && odd.push(o) > WORN) throw failed();
+    }
+  }
+  async _back(image, progress, vouched, dead, before) {
     const untouched = !dead && (await this._look()).state === 'original', copy = await this._belongs(image, vouched || untouched, true), home = copy.slot, same = this.same(image, copy), part = (o, n) => image.subarray(o, o + n), app = part(SLOTS[home], SLOT_SIZE), there = await same(home) ? home : await same(1 - home) ? 1 - home : undefined;
-    if (untouched) { if (await this.equals(image)) return progress(1, 'check'); if (!vouched) throw new Stop('not-now', 'This frame has its original software already, and it has changed since this copy was made.', 'Nothing has to be taken back.'); }
+    if (untouched) { if (await this.equals(image, before)) { progress(1, 'check'); return { worn: before, left: [] }; } if (!vouched) throw new Stop('not-now', 'This frame has its original software already, and it has changed since this copy was made.', 'Nothing has to be taken back.'); }
     const r = this.running; let now, keep; if (r) try { now = await this.proven(); keep = now.slot; } catch (e) { if (there === undefined && !dead) throw e; }
     if ((keep ??= there) === undefined) {
       const alive = (await this.starts())?.slot;
@@ -262,13 +276,13 @@ export class Installer extends Flasher {
         let first = alive ?? home; for (const slot of [1 - home, home]) if (!await this.find(() => this.program(slot))) first = slot; keep = await this.fits() ? r.slot : 1 - first;
       }
     }
-    const rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]], total = FLASH_LIMIT - NVS + SLOT_SIZE; let done = 0;
+    const rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]], total = FLASH_LIMIT - NVS + SLOT_SIZE, worn = this.worn = [], left = []; let done = 0;
     const shown = n => p => progress(0.88 * Math.min(1, (done + p * n) / total), 'write'), put = async (o, data) => { await this.write(o, data, shown(data.length)); done += data.length; };
     const move = async () => { this.allow(now, ...rest); now = await this.load(now, app, VALID, shown(SLOT_SIZE)); this.allow(now, ...rest); done += SLOT_SIZE; };
     // Before anything of ours is overwritten: a start record that was cut off can put it on trial, and then it looks for its photos.
     // What belongs to the original comes before that can start again, so that it never sees half of its settings. Ours does not use them
     now ??= await this.settle(keep); this.zones = rest;
-    for (let o = PHOTOS; o < FLASH_LIMIT; o = (o + M) & -M) await put(o, part(o, Math.min(M - o % M, FLASH_LIMIT - o)));
+    for (let o = PHOTOS, n; o < FLASH_LIMIT; o += n) { n = Math.min(M - o % M, FLASH_LIMIT - o); await this.spread(o, part(o, n), worn, shown(n)); done += n; }
     await put(NVS, part(NVS, NVS_SIZE)); await put(PHY, part(PHY, SECTOR));
     if (!await same(now.slot, now.slot === home ? SLOT_SIZE : copy.size)) await move();        // if ours is where the original belongs, the original steps aside first
     if (now.slot !== home) await move();
@@ -276,10 +290,13 @@ export class Installer extends Flasher {
       // The copy's own records. Nothing can start in the other half meanwhile, so the original starts, whatever a cut leaves of them
       this.zones = [[SLOTS[1 - home], SLOT_SIZE], [OTADATA, 2 * SECTOR]]; await this.write(SLOTS[1 - home], blank(SECTOR)); await this.write(OTADATA, part(OTADATA, 2 * SECTOR));
     }
-    this.zones = [[SLOTS[1 - home], SLOT_SIZE], [CFG, CFG_SIZE], [RECEIPT, SECTOR]]; await put(SLOTS[1 - home], part(SLOTS[1 - home], SLOT_SIZE));
-    const last = ok => { if (!ok) throw new Stop('write', 'The final check failed.', 'Please go back to the original software once more.'); }; last(await this.equals(image, [CFG, CFG + SECTOR, CFG + 2 * SECTOR, RECEIPT], p => progress(0.88 + 0.11 * p, 'check')));
-    // Our settings and the receipt go last: until here they say what was begun, and with which copy. Then they are compared like everything else, together with the table: they are blank, and that is not
-    await this.write(CFG, part(CFG, CFG_SIZE)); await this.write(RECEIPT, part(RECEIPT, SECTOR)); last(await this.sum(TABLE, SLOTS[0] - TABLE) === md5(part(TABLE, SLOTS[0] - TABLE))); this.running = null; progress(1, 'check');
+    this.zones = [[SLOTS[1 - home], SLOT_SIZE], rest[2], [CFG, CFG_SIZE], [RECEIPT, SECTOR]]; await put(SLOTS[1 - home], part(SLOTS[1 - home], SLOT_SIZE));
+    // The original starts from here on. What its pictures did not get has one more chance now, minutes later. Only what is still noted then is left out of the comparison
+    for (const o of worn.splice(0)) if (!await this.takes(o, part(o, SECTOR))) worn.push(o);
+    const last = ok => { if (!ok) throw new Stop('write', 'The final check failed.', 'Please go back to the original software once more.'); }; last(await this.equals(image, [CFG, CFG + SECTOR, CFG + 2 * SECTOR, RECEIPT, ...worn], p => progress(0.88 + 0.11 * p, 'check')));
+    // Our settings and the receipt go last: until here they say what was begun, and with which copy. Then they are compared like everything else, together with the table: they are blank, and that is not. The original does not use this part, and is
+    // complete: so if one of these sectors cannot be erased, that is said, and does not make it begun for ever. The receipt goes all the same: without it nobody takes the rest for a way back that was cut off
+    await this.spread(CFG, part(CFG, CFG_SIZE), left); await this.spread(RECEIPT, part(RECEIPT, SECTOR), left); last(await this.alike(image, TABLE, SLOTS[0], left)); this.running = null; progress(1, 'check'); return { worn, left };
   }
   /** This half has the program that stays: the original, byte for byte; ours that has just spoken; or in a rescue what may still work. Make sure that the loader starts it, by a record that is in order.
    *  If that is not so: first nothing in the other half can start any more. From there on the loader goes to this half whatever the records say, or a cut leaves of them, and if that is still needed they are made new. -> the record */

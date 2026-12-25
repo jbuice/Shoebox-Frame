@@ -239,6 +239,7 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
   <h2>The note on this frame is damaged</h2>
   <p>When Shoebox comes on a frame, this page leaves a note there: which copy of the original software belongs to it. On your frame this note cannot be read any more.</p>
   <p>With your copy this page can put everything back as it was before Shoebox. After that you can begin anew.</p>
+  <p data-fill="rest"></p>
   <div class="go"><button data-say="restore" class="primary big">Put everything back from my copy</button><button data-say="rescue" class="primary big">Put everything back from my copy</button></div>
   <div class="other"><button data-say="done">Leave the frame as it is</button></div>
 </section>
@@ -561,7 +562,9 @@ body { padding-bottom: 24px; } header { position: static; } main, footer { max-w
 
 <section id="restored" class="screen" hidden>
   <h2>The original software is back</h2>
-  <p class="good">This page has compared the whole memory of the frame with your copy. It is the same, byte for byte.</p>
+  <p class="good" data-fill="same"></p>
+  <p data-fill="worn"></p>
+  <p data-fill="left"></p>
   <p><b>Now unplug the frame, and press its button once.</b> After some seconds the picture changes. Only you can see that: the original software does not talk to this page.</p>
   <p>Please keep the copy all the same. Should the original software ever stop working, this page can repair it with this file.</p>
   <p class="hint">Nothing changes on the frame? Then charge it for two hours, and press its button again.</p>

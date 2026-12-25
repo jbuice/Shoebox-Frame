@@ -86,6 +86,11 @@ test('ppflash.mjs on a simulated frame', { concurrency: 3 }, async t => {
     const f = frame('untried', image, { SIM_LOADER: 'new' }), copy = copyOf('untried'); assert.equal(json(ok(await f.run('info', '--still', '--stay'))).loader.known, false); await no(f, ['install', copy, '--app', A, '--stay'], /start program that nobody has tried.*Here: --untried-loader/); ok(await f.run('install', copy, '--app', A, '--untried-loader')); assert.equal(runs(f.b), 'picpak_family 1.5.0 a');
     ok(await f.run('restore-stock', copy)); assert.ok(f.b.equals(image), 'the way back asks nothing about it');
   });
+  part('going back on a memory with worn-out places: it gets to its end, says which they are, and is not wrong about the rest', async () => {
+    const f = frame('worn', ourImage(MAC, { both: true })), copy = copyOf('worn'), O = [0x3A0000, 0x4C000, 0x4E000]; f.change(b => b.fill(0x5A, O[0] + 16, O[0] + 200)); f.env = { SIM_WORN: O.join() }; const was = f.b;
+    ok(await f.run('restore-stock', copy, '--vouched'), /^written and compared: .*byte for byte, except where it is worn out$/m, /^worn out, 4 KiB each: 0x3a0000\. .* may be damaged, and what was there before may still be there$/m, /^could not be erased: 0x4c000 0x4e000\. /m);
+    const want = Buffer.from(image); for (const o of O) was.copy(want, o, o, o + S); assert.ok(f.b.equals(want)); assert.equal(runs(f.b), 'PicPak V9.9.0'); f.env = {}; assert.equal(json(ok(await f.run('info', '--still'))).situation.state, 'damaged-note');
+  });
   part('bench: a short limit. The frame stays in its loader for longer than that while the tool is there, and is given just that time when it has gone', async () => {
     const f = frame('limit', image), r = await f.run('info', '--still', '--stay', '--limit', '5', '--wait', '9'); assert.equal(r.code, 0, r.out); assert.match(r.out, /^still in its loader after 9 s of waiting/m); assert.ok(r.dog); waits(r, 5); for (const x of [['--limit', '900'], ['--limit', 'x'], ['--wait', '-1']]) assert.equal((await f.run('info', ...x)).code, 2);
     waits(ok(await f.run('read', '0x8000', '0xC00', `${dir}/table.bin`, '--stay'))); ok(await f.run('run')); assert.ok(!f.waits);

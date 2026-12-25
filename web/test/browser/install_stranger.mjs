@@ -3,6 +3,7 @@
 // Files of which only the name says that something is the matter with them, one that comes slowly, what the page says at the end, and what stays as it is, however often somebody tries: a loose cable, a frame that is never heard.
 import { check } from './common.mjs';
 import { A, B, Unit, fresh, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
+import { wear } from '../helpers/sim.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 330)}`), not = (s, re, what) => check(!re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 330)}`);
 const BACK = { welcome: 'Update it', newest: 'Bring the original', older: 'Bring the original' }, torn = f => { f.flash.b[0x4F000 + 30] ^= 1; return f; };      // the note on the frame cannot be read any more
@@ -60,6 +61,13 @@ T['the frame went back by itself, and was used for months with new pictures: "Tr
 T['a memory that the page does not know, and no button that could help: it says what to do if the frame does not work'] = async open => {
   const b = stockImage(); for (const o of [0x50000, 0x1D0000]) { b.fill(0xFF, o, o + 0x180000); program('SomethingElse', '7', 50000, 30).copy(b, o); } let w = await open([new Unit(A, b)]), s = await w.follow('unknown'); has(s, /does nothing any more, begin again, and click .Repair it/, 'another program in both halves'); await w.click('Leave the frame as it is'); await w.follow('need-copy', { other: { bye: 'Begin again', welcome: 'Repair it', unknown: 'It does nothing any more' } }); check(w.path.filter(p => p === 'unknown').length === 2, 'and there the button is: ' + w.path.join(', '));
   w = await open([new Unit(A, Buffer.alloc(0x1000000, 0xFF))]); s = await w.follow('unknown', { other: { welcome: 'Repair it' } }); has(s, /this page cannot help it.*ask for help where you got this page/, 'nothing at all in it, not even the start program');
+};
+
+T['two worn-out places among the pictures, and one where our settings were: going back gets to its end, and the last screen says what that means'] = async open => {
+  const copy = stockImage(), f = withShoebox(copy), O = [0x3A0000, 0x900000, 0x4D000]; for (const o of O.slice(0, 2)) f.flash.b.fill(0x5A, o + 16, o + 200); wear(f.flash, new Map(O.map(o => [o, 'nothing']))); const was = Buffer.from(f.flash.b), want = Buffer.from(copy); for (const o of O) was.copy(want, o, o, o + 4096);
+  const w = await open([f], { copy, files: [[nameOf(A, copy), copy]], fast: 6 }), s = await w.follow(['restored', 'trouble'], { other: BACK }); check(s.id === 'restored', `not a mistake that has to be repeated: ${s.id}`); check(f.flash.b.equals(want) && w.runs().startsWith('original'), 'the original is back, and everything but these three places is as in the copy');
+  has(s, /All that the original software needs to start is the same, byte for byte\. But 2 small places in the memory for its pictures are worn out.*one of its pictures may be damaged.*may still be there.*Something small of Shoebox could not be erased.*does no harm.*leave the frame as it is/, 'what is said'); not(s, /It is the same, byte for byte/, 'and not more than is so');
+  await w.follow('bye'); await w.reopens(); const n = f.flash.steps.length, t = await w.follow('no-note', { other: BACK }); has(t, /told you, at the end of going back, that something of Shoebox could not be erased\? Then this is what was left over.*leave the frame as it is/, 'on another day'); await w.click('Leave the frame as it is'); await w.follow('bye'); check(f.flash.steps.length === n, 'nothing was written any more');
 };
 
 await run(T, 'WHAT RANDOM LIVES HAVE SHOWN: PASSED');
