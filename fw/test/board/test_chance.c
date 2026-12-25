@@ -7,17 +7,15 @@
 //   - A photo on the panel is the one that was sent, bit by bit, and nobody had deleted it. A page has a reason. After a new order the photos come in that order.
 //   - What was answered is true and stays true: which photos there are, their order, the settings. "Not confirmed" means one of two, and from the next answer on it is that one.
 //   - On battery every waking period ends: 240 seconds after the last press or the last computer, 600 after the start, and then only the picture that is being drawn is finished. After 725 whatever happens.
-//     Much sooner if nobody has pressed the button.
+//     Much sooner if nobody has pressed the button. And in any 24 hours there is a limit for the time in which the processor runs, and one of its own for light sleep (a_day).
 //   - In the quiet time everything works again, first of all the changes that come by themselves, without anybody's help. Nothing is left of a deleted photo, neither on the screen nor in the flash.
 // Where he cannot know what the frame knows (the power fails in the moment in which a picture is complete) he follows both ways, until one of them is impossible.
-// usage: chance [-v] [-only KINDS] FROM TO       the lives with these numbers. KINDS: the letters of what may go wrong (see trouble), "-" = nothing
+// usage: chance [-v] [-early] [-only KINDS] FROM TO|NAME       the lives with these numbers, or one that has a name (see FAMOUS). KINDS: the letters of what may go wrong (see trouble), "-" = nothing
+//   -early: moreover one start in two to six comes to grief before a tenth of a second of the program is over, all these two weeks: a crash, a reset, a brown-out, or the loader hangs
 //
-// Three lives are known to fail with version 1.4.0, and no photo is lost in any of them. The first two because of a known limit, the third one because of the judge:
-//   600   The program crashes in the first moment after a long sleep, before its main loop has begun. Then the whole sleep counts as time awake, and for up to two and a half hours the button only flashes.
+// One life is known to fail with version 1.4.0, and no photo is lost in it:
 //   666   One of the three places of the settings is in trouble for eleven hours. Before the frame wakes up again and can put it right, a bit of a second place changes for good. Now nobody knows the settings,
 //         and the frame says so (docs/DESIGN.md, section 10: two of three are damaged at the same time). at_risk allows that only while something is being saved.
-//   20229 For hours neither timer nor button can be armed, and the chip of this life loses its sleep memory whenever its last watchdog comes. So the frame tries every minute whether light sleep works, until its
-//         allowance is used up: 9051 s in a day, 8798 of them light sleep. The judge allows 9000. The real chip keeps that memory (docs/evidence/measured/watchdog-in-sleep.txt), and then it tries that once.
 #include "story.h"
 #include <stdarg.h>
 
@@ -263,7 +261,7 @@ typedef struct { uint64_t seen, prev; uint8_t last; bool page, sorted; int round
 typedef struct { state_t is, was; } way_t;                        // was: before the last picture. It is that again if the frame does not get to know that this one was complete
 #define WAYS 600
 static way_t now_[WAYS], then_[WAYS]; static int n_now, n_then;
-static struct { int pic, start, order, line; bool inside, written; uint64_t at, blow, ordered; double longest, worst; } J;
+static struct { int pic, start, order, line; bool inside, written; uint64_t at, blow, ordered; double longest, active, light; } J;
 
 static bool same(const state_t *a, const state_t *b) { return a->seen == b->seen && a->prev == b->prev && a->last == b->last && a->page == b->page && a->sorted == b->sorted; }
 static void add(state_t is, state_t was)
@@ -360,9 +358,31 @@ static void an_order(int o)
     }
     go(); J.ordered = to; J.line = O->order[o].maybe ? -1 : o;
 }
+// The 24 hours up to the end of this start: the time in which the processor runs (25 mA) and light sleep (0.4 mA), each for itself. In one sum an hour of light sleep would count like an hour of work, and nobody
+// would see which of the two it was. The numbers come from docs/DESIGN.md, section 8:
+//   Whoever or whatever keeps it awake, all of it is taken from the allowance: half an hour, and one minute in twelve of the time asleep. 1800 + 86400 / 12 = 9000 s, for both together.
+//   Active, with nobody at the button, and no program that stands still: only the timer starts the frame then. If nothing goes wrong, 2 s for each start, 4 s more if a computer may be there, and 135 s for erasing
+//   all 404 places of deleted photos. If something does: 24 planned changes an hour apart, 6 s for each, three drawings that the panel does not end, 76 s and 12 s for writing that down (then it draws nothing any more
+//   by itself), and what is to be erased. 144 + 264 + 135 = 543, so 600 s.
+//   Light sleep is for the panel: 17.9 s for a drawing, 76 s if something is wrong with it, or with the clock of the program: then its watch ends it. And one minute, the first time that neither the timer nor the
+//   button can be switched on for deep sleep; from then on the watchdog is the alarm clock, and that is deep sleep. If the memory that counts this is gone each time, it is the first time once more after each of the
+//   three drawings that end in a crash: 240 s.
+static void a_day(const start_t *s, uint64_t e)
+{
+    double all = 0, light = 0, calm = 135; int draws = 0; const uint64_t from = before_(e, DAY); bool anybody = was_dark(from, e, STUCK), no_way = false, cable = false;
+    for (int i = 0; i < W->cables; i++) cable |= W->cable[i].kind != CHARGER && W->cable[i].from < e && W->cable[i].to > from;
+    for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) {
+        all += q->alone / 1e6; light += (double)(q->light < q->alone ? q->light : q->alone) / 1e6; draws += q->draws; no_way |= q->alarm || (q->light && !q->draws); calm += cable ? 6 : 2;
+    }
+    for (int i = O->wishes - 1; i >= 0; i--) anybody |= O->wish[i].what & FINGER && O->wish[i].from < e && O->wish[i].to + 2 * SEC > from;
+    const double active = all - light; if (active > J.active) J.active = active; if (light > J.light) J.light = light;
+    RULE(light < (was_dark(from, e, NO_PANEL | STUCK) ? 76.5 : 18) * draws + 240 * no_way + 1, "in light sleep for %.0f s in a day, and the panel has drawn %d times", light, draws);
+    RULE(anybody || active < (was_dark(from, e, -1) ? 600 : calm), "nobody was there, and the processor runs for %.0f s in a day", active);
+    RULE(all < 9000, "awake on battery for %.0f s in a day, %.0f s of that in light sleep", all, light);
+}
 static void end_of(const start_t *s)
 {
-    const uint64_t e = s->at + s->awake, from = e - s->alone; uint64_t last = from; const double alone = s->alone / 1e6; bool pressed = false, cable = s->host; double day = 0;       // from: the start, or the last computer
+    const uint64_t e = s->at + s->awake, from = e - s->alone; uint64_t last = from; const double alone = s->alone / 1e6; bool pressed = false, cable = s->host;       // from: the start, or the last computer
     if (O->saving && O->saving < e) at_risk(e, true);
     if (s->end != END_SLEEP) { J.blow = e; mark(e, "(%s)", (const char *[])END_NAMES[s->end]); }
     // The last picture has only just been complete. If the power fails now, nobody can know that any more. If the chip only restarts its memory does, a moment later
@@ -376,8 +396,7 @@ static void end_of(const start_t *s)
     // 88: the panel's watch, and 12 s to write down how it ended. 115: two tries with a panel that stays busy, 45.6 s each, and 20 s of erasing. 125: the same after some seconds of waiting for a computer
     const double limit = was_dark(s->at, e, STUCK) ? 725 : pressed ? fmin(600, (last - from) / 1e6 + 240) + 88 : cable ? 125 : was_dark(before_(s->at, SEC), e, -1) ? 115 : 45;
     RULE(alone < limit, "awake on battery for %.1f s, from %.1f s on (at most %.0f s for this one)", alone, s->at / 1e6, limit); if (alone > J.longest) J.longest = alone;
-    for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) day += q->alone / 1e6;
-    RULE(day < 9000, "awake on battery for %.0f s in a day", day); if (day > J.worst) J.worst = day;
+    a_day(s, e);
 }
 static void judge(void)                                           // whatever has happened up to now, in the order of time
 {
@@ -510,6 +529,7 @@ static void all_is_well(void)
     RULE(!left, "photo %d is not on the frame any more, but still in its flash", which);
     W->step = 2;
 }
+static bool early;
 static void one(uint32_t seed, const char *kinds)
 {
     world_new(); W->verbose = verbose; W->most = 5900; memset(O, 0, sizeof *O); O->rnd = seed * 2654435761u + 1; O->seed = seed; snprintf(O->kinds, sizeof O->kinds, "%s", kinds); pick(2); pick(2);
@@ -524,9 +544,10 @@ static void one(uint32_t seed, const char *kinds)
     }
     // the beginning: a computer, photos, settings
     computer = visit; plug(20 * SEC, 400 * SEC, COMPUTER); finger(30 * SEC, 200000); run_until_asleep(ALONE, HOUR); judge();
+    if (early) { W->early = 2 + (int)(seed % 5); W->early_rnd = seed * 2246822519u | 1; }
     while (W->now < TROUBLE) scene();
     // from now on nothing goes wrong any more. Somebody presses the button; and once more later, if the button could not be switched on for the last sleep
-    W->strikes = W->lies = W->cables = 0; W->busy_to = W->hang_to = W->dead_to = W->arm_to = W->pin_to = W->refuse_to = W->numb_to = W->frozen_to = W->stuck_to = W->crash_to = W->low_to = W->dip_to = W->bad_to = 0; W->mv = 4000; if (W->chance_in < 3) W->chance_in = 0;
+    W->strikes = W->lies = W->cables = W->early = 0; W->busy_to = W->hang_to = W->dead_to = W->arm_to = W->pin_to = W->refuse_to = W->numb_to = W->frozen_to = W->stuck_to = W->crash_to = W->low_to = W->dip_to = W->bad_to = 0; W->mv = 4000; if (W->chance_in < 3) W->chance_in = 0;
     for (int i = 0; i < O->darks; i++) if (O->dark[i].to > W->now) O->dark[i].to = W->now;
     uint64_t t = W->now; O->quiet = true; mark(t, "QUIET"); finger(t + 60 * SEC, 200000); finger(t + 2 * HOUR, 200000); run_until_asleep(t + 3 * HOUR, t + 4 * HOUR); judge(); RULE(W->sleeping, "nothing goes wrong any more, and it does not sleep");
     int slow = 0; for (int i = 0; i < O->mays; i++) if (O->may[i].v[0] > slow) slow = O->may[i].v[0];
@@ -539,14 +560,22 @@ static void one(uint32_t seed, const char *kinds)
         const int got = pictures(t, W->now); RULE(got >= hours - 1 && got <= hours + 1, "%d pictures in %d quiet hours", got, hours); RULE(after - before >= 2, "%d photos, and in %d quiet hours only %d new rounds have begun", n, hours, after - before);
         t = W->now; plug(t + SEC, t + 200 * SEC, COMPUTER); finger(t + 5 * SEC, 200000); run_until_asleep(t + 260 * SEC, t + HOUR); judge(); RULE(W->step == 2, "it does not answer at the end");
     }
-    char text[100]; snprintf(text, sizeof text, "%u: %d photos of %d, %d visits, %d blows, %d faults", (unsigned)seed, n, O->sent, O->visits, O->blows, O->darks); report(text, sum(ALONE, W->now)); SAID("    worst day %.0f s awake on battery\n", J.worst);
+    char text[100]; snprintf(text, sizeof text, "%u: %d photos of %d, %d visits, %d blows, %d faults", (unsigned)seed, n, O->sent, O->visits, O->blows, O->darks); report(text, sum(ALONE, W->now)); SAID("    the worst days: active for %.0f s, in light sleep for %.0f s\n", J.active, J.light);
 }
+// Lives that have gone wrong once, because of the firmware. They keep their names, so that nobody has to know what the numbers stand for
+static const struct { const char *name; uint32_t life; } FAMOUS[] = {
+    { "crash_after_waking", 600 },     // 1.4.0: it crashes in the first moment after a long sleep, before its main loop has begun. The whole sleep counted as time awake then, and for hours the button only flashed
+    { "no_way_to_wake", 20229 },       // 1.4.0: neither timer nor button can be set for hours, and the last watchdog takes the memory with it each time. In each start, once a minute, it tried light sleep again: for 8798 s in a day
+};
 int main(int n, char **v)
 {
     int bad = 0, k = 1; const char *kinds = "crxlispqbhdtfnvzkauew";
     if (k < n && !strcmp(v[k], "-v")) { verbose = true; k++; }
+    if (k < n && !strcmp(v[k], "-early")) { early = true; k++; }
     if (k + 1 < n && !strcmp(v[k], "-only")) { kinds = v[k + 1]; k += 2; }
-    const uint32_t from = k < n ? (uint32_t)atoi(v[k]) : 1, to = k + 1 < n ? (uint32_t)atoi(v[k + 1]) : from;
+    uint32_t from = k < n ? (uint32_t)atoi(v[k]) : 1, to = k + 1 < n ? (uint32_t)atoi(v[k + 1]) : from;
+    for (size_t i = 0; i < sizeof FAMOUS / sizeof *FAMOUS; i++) if (k < n && !strcmp(v[k], FAMOUS[i].name)) from = to = FAMOUS[i].life;
+    if (!from) { printf("no such life: %s\n", v[k]); return 2; }
     for (uint32_t s = from; s <= to; s++) {
         fflush(stdout); const pid_t p = fork(); int st;
         if (!p) { one(s, kinds); fflush(stdout); _exit(0); }

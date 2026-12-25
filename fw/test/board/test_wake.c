@@ -179,18 +179,20 @@ static void forgets(int part)
     }
     SAID("  %-46s %-48s %2d starts in a week at most; after the reason is gone the first picture comes after %4.1f h at most\n", ROW[row].what, LOSS[loss].what, most, slowest / 3600);
 }
-// One wrong bit in it while the frame rests, any one: nothing of what a crash needs is lost, because it is there twice. The next try comes when it would have come, and the next change as well
+// One wrong bit in it while the frame rests or sleeps, any one: nothing of what a crash needs is lost, not even the last word, because it is there twice. The next try comes when it would have come. The next change
+// as well, and before it a press brings a picture: a third of the allowance was left, and if nobody knew any more that the frame has slept it would be gone
 extern char __start_rtc_noinit[], __stop_rtc_noinit[];
 static void one_bit(int part)
 {
     const bool rests = part / 8; const int bits = (int)(__stop_rtc_noinit - __start_rtc_noinit) * 8; int n = 0;
-    if (rests) { row_of(BY_LIST, "interval=3600"); run_until_asleep(B + 30 * SEC, B + 60 * SEC); } else asleep_for_days(3, "interval=7200");
-    EXPECT(W->sleeping, "it should sleep now"); world_keep(8); const uint64_t next = rests ? B + 900 * SEC : N;
+    if (rests) { row_of(BY_LIST, "interval=3600"); run_until_asleep(B + 30 * SEC, B + 60 * SEC); } else { asleep_for_days(3, "interval=7200"); for (int i = 0; i < 70; i++) press(W->now + (uint64_t)i * CHILD, 200000); run_until_asleep(W->now + 70 * CHILD, N); }
+    EXPECT(W->sleeping, "it should sleep now"); world_keep(8); const uint64_t next = rests ? B + 900 * SEC : N, t = W->now + 1500 * SEC; const int before = pictures(0, W->now);
     for (int b = part % 8; b < bits; b += 8, n++) {
-        world_back(); W->rtc_noinit[b / 8] ^= (uint8_t)(1 << b % 8); if (rests) broken_until(0, next - 60 * SEC); run(next + 30 * SEC); sound(); const uint64_t back = next_after(W->now - 600 * SEC);
-        EXPECT(off(back, next + 18500 * MS) < 10 && pictures(0, W->now) == pictures(0, next) + 1, "bit %d of the memory is wrong, and the next picture comes %.0f s too early or too late", b, off(back, next));
+        world_back(); W->rtc_noinit[b / 8] ^= (uint8_t)(1 << b % 8); if (rests) broken_until(0, next - 60 * SEC); else press(t, 200000);
+        run(next + 30 * SEC); sound(); const uint64_t back = next_after(next - 100 * SEC); EXPECT(rests || pictures(t, t + 25 * SEC) == 1, "bit %d of the memory is wrong, and a press does not bring a picture", b);
+        EXPECT(off(back, next + 18500 * MS) < 10 && pictures(0, W->now) == before + 1 + !rests, "bit %d of the memory is wrong, and the next picture comes %.0f s too early or too late", b, off(back, next));
     }
-    SAID("  %d single wrong bits in the memory while the frame %s: the next picture comes in time\n", n, rests ? "rests after four crashes" : "sleeps");
+    SAID("  %d single wrong bits in the memory while the frame %s: %sthe next picture comes in time\n", n, rests ? "rests after four crashes" : "sleeps", rests ? "" : "a press brings a picture, and ");
 }
 
 // ---- the button while it rests ----
