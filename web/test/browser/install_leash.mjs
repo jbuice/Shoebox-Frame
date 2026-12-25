@@ -2,18 +2,16 @@
 // The way into the loader and out of it, as a person meets it on the installer page: the cable comes out, or the page is closed, after the reset and before a watchdog runs; the port opens late; the computer falls asleep; and what has to be sure
 // before anything is written cannot be had. What the page says then has to be so: nobody is told to wait for a frame that waits for good. Every single moment of that way: ../leash.test.mjs      install_leash.mjs [name...]
 import { check } from './common.mjs';
-import { A, fresh, nameOf, run, stockImage, withShoebox } from './install/world.mjs';
+import { A, fresh, nameOf, pressesLate, run, stockImage, withShoebox } from './install/world.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 420)}`), OWNER = { welcome: 'Update it' };
 /** In the first moment of a frame in its loader, before the page has set its watchdog, something happens. If its button was held when it was plugged in the page only knows that from its first answer. */
 const atOnce = (f, happens) => { const { command } = f; f.command = function (p) { if (!this.loader || (this.strapped && p[1] === 0x08)) return command.call(this, p); f.command = command; happens(); return []; }; };
-/** Somebody who only ever presses the button, and does not hold it down while the cable goes in. */
-const pressesOnly = w => { const { moves } = w; w.moves = async s => { const f = w.frame; if (s.id === 'held') return false; if (s.id !== 'hold') return moves.call(w, s); while (f.drawing) await sleep(100); f.pull(); f.plug(); f.press(); await sleep(300); return true; }; };
 /** The clock of the page goes on by so much at once: its computer was asleep. */
 const asleep = (w, ms) => w.page.evaluate(ms => { const now = Date.now; Date.now = () => now() + ms; }, ms);
 /** what: [a frame, how the person goes on, does its loader have a watchdog by itself, the first screen with the frame in hand] */
 const FRAMES = copy => ({
-  'the original software, its button held down': [fresh(), () => {}, 0, 'original'], 'the original software, right after a press of its button': [fresh(), pressesOnly, 0, 'original'],
+  'the original software, its button held down': [fresh(), () => {}, 0, 'original'], 'the original software, right after a press of its button': [fresh(), pressesLate, 0, 'original'],
   'Shoebox 1.3.0': [withShoebox(copy, { fw: '1.3.0' }), () => {}, 0, 'older'], 'Shoebox 1.4.0': [withShoebox(copy, { fw: '1.4.0' }), () => {}, 720, 'older'], 'Shoebox 1.5.0': [withShoebox(copy), () => {}, 720, 'newest'],
 });
 
@@ -35,7 +33,7 @@ T['F2 its watchdog, or its panel, cannot be made sure of: nothing is written, an
   const copy = stockImage();
   for (const [what, spoil, title, tells] of [['watchdog', f => { f.dog.takes = () => 0; }, 'The frame could not be made ready', /starts again by itself if the cable comes out\. Without that it does not write anything.*Nothing was changed.*press its button once/], ['panel', f => { f.stuckPin = true; }, 'The screen of the frame could not be made ready', /stays at rest while it works on the frame\. Without that it does not write anything.*Nothing was changed/]]) {
     for (const [frame, f, other, next] of [['the original software', fresh(), {}, 'original'], ['Shoebox 1.3.0', withShoebox(copy, { fw: '1.3.0' }), OWNER, 'older'], ['Shoebox 1.4.0', withShoebox(copy, { fw: '1.4.0' }), OWNER, 'older'], ['Shoebox 1.5.0', withShoebox(copy), OWNER, 'newest']]) {
-      const w = await open([f], { copy, files: [[nameOf(A, copy), copy]] }), { takes } = f.dog; if (!f.app) pressesOnly(w); spoil(f); const s = await w.follow('trouble', { other }); check(s.title === title, `${what}, ${frame}: ${s.title}`); has(s, tells, 'why, and what to do'); check(!f.touched && !f.loader && w.runs() !== 'nothing', 'nothing was written, and it runs again: ' + w.runs());
+      const w = await open([f], { copy, files: [[nameOf(A, copy), copy]] }), { takes } = f.dog; if (!f.app) pressesLate(w); spoil(f); const s = await w.follow('trouble', { other }); check(s.title === title, `${what}, ${frame}: ${s.title}`); has(s, tells, 'why, and what to do'); check(!f.touched && !f.loader && w.runs() !== 'nothing', 'nothing was written, and it runs again: ' + w.runs());
       f.dog.takes = takes; f.stuckPin = false; await w.follow(next, { other }); check(true, 'the next time it works: ' + w.path.slice(-5).join(', '));
     }
   }
@@ -49,9 +47,9 @@ T['F3 a port that opens late, or a computer that was asleep: nobody goes by what
   f.after = app => { app.slow = q => { const last = q.type === 1 && before === 0x61; before = q.type; holds += q.type === 0x61; if (!last || n++) return 0; asleep(w, 45000); return 200; }; }; f.signals = function (s) { const was = this.loader; signals.call(this, s); if (this.loader && !was) taken.push(holds); };
   await w.follow('newest', { other: OWNER }); check(n > 1 && taken.length === 1 && taken[0] === 2, `Shoebox: told to hold still ${holds} times, and taken once, after ${taken}`);
   for (const [times, end] of [[1, 'original'], [99, 'trouble']]) {
-    f = fresh(); w = await open([f]); pressesOnly(w); let late = 0; const { boots } = f, pressed = () => w.path.filter(p => p === 'once').length; Object.defineProperty(w, 'taken', { get: () => { if (w.word && late < times) { late++; w.word = false; asleep(w, 61000); } return false; } }); w.event = async s => { if (s.id === 'once') w.word = true; return false; };
-    const s = await w.follow(end), asked = w.path.filter(p => p === 'still').length; if (end === 'original') { check(late === 1 && w.order(['still', 'once', 'looking', 'still', 'once', 'looking', 'original']) && f.boots - boots === pressed() + 1 + w.path.filter(p => p === 'hold').length, `the original software, the port opened too late once: it was not restarted, the person was asked again whether its picture stands still, and then it went on: ${w.path.slice(4).join(', ')}`); continue; }
-    check(late === 3 && asked > 3 && !f.touched && !f.loader && !f.harm.length && f.boots - boots === pressed() + 1 + w.path.filter(p => p === 'hold').length, `too late every time: it was never restarted, only its button was pressed ${f.boots - boots} times. After the third one this ends: ${s.title}`); has(s, /Nothing was changed/, 'said');
+    f = fresh(); w = await open([f]); pressesLate(w); let late = 0; const { boots } = f, pressed = () => w.path.filter(p => p === 'once').length; Object.defineProperty(w, 'taken', { get: () => { if (w.word && late < times) { late++; w.word = false; asleep(w, 5000); } return false; } }); w.event = async s => { if (s.id === 'once') w.word = true; return false; };
+    const s = await w.follow(end), asked = w.path.filter(p => p === 'still').length; if (end === 'original') { check(late === 1 && w.order(['still', 'once', 'looking', 'still', 'hold', 'looking', 'still', 'once', 'looking', 'original']) && f.cuts.length === 1 && f.boots - boots === pressed() + 1 + w.path.filter(p => p === 'hold').length, `the original software on the last way, and once the port took five seconds to open: its picture was not interrupted, the person was asked again whether it stands still, and then it went on: ${w.path.slice(4).join(', ')}`); continue; }
+    check(late === 2 && asked > 3 && !f.cuts.length && !f.touched && !f.loader && !f.harm.length && f.boots - boots === pressed() + 1 + w.path.filter(p => p === 'hold').length, `too late every time: it was never restarted, only its button was pressed ${f.boots - boots} times. After the second one, and the held button once more, this ends: ${s.title}`); has(s, /Nothing was changed/, 'said');
   }
 };
 

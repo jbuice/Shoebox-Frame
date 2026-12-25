@@ -121,7 +121,7 @@ static inline uint32_t newest_list(void) { uint32_t best = 0, n; for (int i = 0;
 // The installer puts this version in the place of one that has settings of the same format, and starts it: from now on it is on trial. (From older ones: story "update")
 static inline void on_trial(void)
 {
-    install_update(newest_list(), 0, 0, NULL);
+    EXPECT(install_update(newest_list(), 0, 0, NULL), "the installer would refuse this frame");
     W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; W->last.on = false;
 }
 

@@ -1,5 +1,5 @@
-# Used only for building: it gives the app the geometry of the ORIGINAL partition table, limited to the 16 MiB of the chip
-# that really exist. It is never written to a frame. The original loader and table stay in place, so installing our
+# Used only for building: it gives the app the geometry of the ORIGINAL partition table, limited to the first 16 MiB of the
+# chip. Its last partition goes on up to 32 MiB; nothing of ours touches that part. It is never written to a frame. The original loader and table stay in place, so installing our
 # software is an ordinary update into the unused program slot (docs/DEVELOPER.md, "Installation").
 # Name,     Type, SubType, Offset,   Size
 nvs,        data, nvs,     0x9000,   0x40000

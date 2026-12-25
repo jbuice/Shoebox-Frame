@@ -24,7 +24,7 @@ const windows = () => {
   const head = () => document.querySelector('.screen:not([hidden]) h2'); window.__shown = 0; addEventListener('click', e => { if (e.isTrusted) window.__clicked = window.__shown; }, true);
   new MutationObserver(all => { if (all.some(m => m.target.matches('.screen'))) { window.__shown++; window.__headed = document.activeElement === head(); } }).observe(document, { subtree: true, attributeFilter: ['hidden'] });
   // Every new heading is told at once, before anything that the page asks of a frame or of a file after that. Whoever only looks now and then can miss a short one
-  let last = ''; new MutationObserver(() => { const t = head()?.textContent; if (t && t !== last) __heads(last = t); }).observe(document, { subtree: true, childList: true, attributeFilter: ['hidden'] });
+  let last = ''; new MutationObserver(() => { const h = head(), t = h?.textContent; if (t && t !== last) __heads(last = t, h.closest('.screen').id); }).observe(document, { subtree: true, childList: true, attributeFilter: ['hidden'] });
   window.__locks = 0; Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { window.__asked = (window.__asked || 0) + 1; window.__locks++; let on = true; return { release: async () => { if (on) window.__locks--; on = false; } }; } } });
 };
 /** What can be seen on the page now. n: how often a screen was put up so far, for the same one can come twice. */
@@ -39,7 +39,7 @@ export class Person {
   constructor() { for (const d of ['Documents', 'Downloads', 'Stick']) mkdirSync(join(this.dir, d)); }
   /** The browser's windows for one tab. plain: a browser without a window for saving. */
   async sits(page) {
-    this.page = page; await page.exposeFunction('__list', () => this.lists()); await page.exposeFunction('__where', name => this.chooses(name)); await page.exposeFunction('__disk', (...a) => this.stores(...a)); await page.exposeFunction('__taken', what => !!(what ? this.mute : this.taken)); await page.exposeFunction('__heads', t => { this.heads?.(t); });
+    this.page = page; await page.exposeFunction('__list', () => this.lists()); await page.exposeFunction('__where', name => this.chooses(name)); await page.exposeFunction('__disk', (...a) => this.stores(...a)); await page.exposeFunction('__taken', what => !!(what ? this.mute : this.taken)); await page.exposeFunction('__heads', (t, id) => { this.shows?.(id); this.heads?.(t); });
     await page.addInitScript(windows); if (this.plain) await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
     page.on('filechooser', c => this.opens(c)); page.on('download', d => d.saveAs(join(this.dir, 'Downloads', d.suggestedFilename())).catch(() => {})); page.on('dialog', d => { this.dialogs++; (this.stays ? d.dismiss() : d.accept()).catch(() => {}); });
   }

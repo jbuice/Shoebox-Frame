@@ -16,17 +16,18 @@
 #include "esp_timer.h"
 
 #define MAGIC 0x47554133u
-enum { AT_SETTINGS = 1, AT_DRAWING = 2, AT_REST = 4 };      // what the program is doing
+enum { AT_SETTINGS = 1, AT_DRAWING = 2, AT_REST = 4, AT_REST_AGAIN = 8 };      // what the program is doing. AT_REST_AGAIN: on its way to rest, and the start before has crashed there
 // A count belongs to the program that counted: a new version begins at 0, and the crash of a version on trial is not held against the one that comes back.
 // Every version since 1.3 has this block, with this layout and this magic number. So it also says which of them has run last, if it lies at the same place in all of them. That depends on what else is in this
 // memory: if another version has kept it elsewhere, there is here what this one has left itself, maybe long ago. Whoever reads something out of this memory has to get along with that as well
 static RTC_NOINIT_ATTR struct { uint32_t magic, app, count, at, check; } R;
 // That count is written by guard_early, and the watchdog, the account of the time, the plan and the panel's pin come before it. A start that crashes in one of them would be counted by nobody, and so would one on its way
 // from there to the rest. If every start did that, there would be no end to it. So the first thing of all is to write down that a start has begun; when it is past these places that is taken back (guard_through)
-#define BEGUN_MAGIC 0x42454731u
+#define BEGUN_MAGIC 0x42454732u
 #define BEGUN_LOOKS 4          // so many of them in a row may ask the loader's record whether this copy is a new one: that reads the flash, and may be what they crash from
 #define BEGUN_PRESSES 100      // so often the button brings a start in the time of one rest, then only the timer does: a bad contact would keep the frame awake
-static RTC_NOINIT_ATTR struct { uint32_t magic, app; uint8_t begun, tries, presses, first; uint32_t check; } B;      // tries: rests that the timer has ended; presses: since it did that last; first: see guard_ended
+// tries: rests that the timer has ended, since the last start that came to its proper end; presses: since it did that last; first: see guard_ended; resting: sleep_blind has been called, and nothing has come out of that rest yet
+static RTC_NOINIT_ATTR struct { uint32_t magic, app; uint8_t begun, tries, presses, first; uint32_t resting, check; } B;
 static uint8_t s_count;
 static version_t s_version;
 static bool s_pending;                         // the loader's record says PENDING_VERIFY: "on trial, and started"
@@ -71,6 +72,7 @@ int guard_ended(void) { return s_ended < 0 ? (int)esp_reset_reason() : s_ended; 
 static bool first_start(void) { return esp_reset_reason() != ESP_RST_DEEPSLEEP && guard_version() == VERSION_TRIAL && s_pending; }
 
 static void begun_anew(uint8_t n) { memset(&B, 0, sizeof B); B.app = guard_app(); B.begun = n; B.first = (uint8_t)esp_reset_reason(); KEPT_SEAL(B, BEGUN_MAGIC); }
+static void begun_is(uint8_t n) { B.begun = n; KEPT_SEAL(B, BEGUN_MAGIC); }
 wake_t guard_begin(void)
 {
     if (!KEPT_OK(B, BEGUN_MAGIC)) memset(&B, 0, sizeof B);
@@ -79,17 +81,22 @@ wake_t guard_begin(void)
     KEPT_SEAL(B, BEGUN_MAGIC);                                   // nothing comes before this
     if (B.app != guard_app()) begun_anew(1);                     // what has become of another program is not this one's doing
     s_ended = B.first;
-    if (B.begun <= GUARD_DEAD) return WAKE_RESET;
     const wake_t by = sleep_ended_by();
-    if (by == WAKE_RESET && reset_by(esp_reset_reason(), false) == BOOT_CRASH) {
+    const bool crash = by == WAKE_RESET && reset_by(esp_reset_reason(), false) == BOOT_CRASH;
+    // Or the crashes have been counted, but the way to the rest after them is where it crashes now, two times in a row (guard_rest). A third time would be no better
+    if (crash && B.begun <= GUARD_DEAD && KEPT_OK(R, MAGIC) && R.app == guard_app() && R.at & AT_REST_AGAIN) begun_is(GUARD_DEAD + 1);
+    if (B.begun <= GUARD_DEAD) return WAKE_RESET;
+    if (crash) {
         if (B.begun <= GUARD_DEAD + BEGUN_LOOKS) {
             if (first_start()) return by;                        // of a new copy: that may well look like a crash, see guard_early
             if (guard_version() == VERSION_TRIAL) esp_ota_mark_app_invalid_rollback_and_reboot();      // the same as there: the loader would start it again and again. Returns if there is nothing else
         }
-        B.begun = GUARD_DEAD;
-        KEPT_SEAL(B, BEGUN_MAGIC);
-        sleep_blind(show_retry_s(B.tries) * 1000000ull, B.presses < BEGUN_PRESSES);
+        const bool again = B.resting;                            // this rest has been begun already, and that is where the last start has crashed
+        B.resting = true;
+        begun_is(GUARD_DEAD);
+        sleep_blind(show_retry_s(B.tries) * 1000000ull, B.presses < BEGUN_PRESSES, again);
     }
+    B.resting = false;
     B.begun = GUARD_DEAD + 1;                                    // the button, the timer, or somebody who has asked for it: this one goes on, and if it crashes the next one rests again
     if (by == WAKE_BUTTON) B.presses++;
     else if (by == WAKE_TIMER) { B.presses = 0; if (B.tries < 3) B.tries++; }
@@ -98,7 +105,9 @@ wake_t guard_begin(void)
     return by;
 }
 // Not as long as the copy is on trial. If the loader could neither write down that it has failed nor start anything else, it would bring it again and again, and guard_early would take it for a new one each time
-void guard_through(void) { if (!s_pending && B.begun) begun_anew(0); }
+void guard_through(void) { if (!s_pending && B.begun) begun_is(0); }
+// A row is over: the next one begins with the shortest pause again
+static void begun_over(void) { if (B.tries || B.presses) { B.tries = B.presses = 0; KEPT_SEAL(B, BEGUN_MAGIC); } }
 
 void guard_early(void)
 {
@@ -116,12 +125,14 @@ void guard_early(void)
     s_early = true;
     s_stored = false;
     keep(0);
+    if (proven) begun_over();
     sleep_proof_taken();
     // A new copy has not crashed yet. What this memory or the settings know was the one before, also if that was the same program: a repair comes after a row of crashes. Nor is the way in which it has been started a crash:
     // the installer ends its visit in the chip's loader with the watchdog if the lines of the cable do not do it
     if (first_start()) {
         s_ram = s_count = 0;
         s_leave = s_rested = false;
+        begun_over();
         if (s_why != BOOT_POWER_ON) s_why = BOOT_NORMAL;
         keep(0);
     }
@@ -135,8 +146,9 @@ void guard_try(bool button)
     s_leave = false;
     keep(R.at);
 }
-void guard_rest(void) { keep(AT_REST); }
-bool guard_rest_fails(void) { return (s_count > GUARD_DEAD && s_rested) || !guard_remembers(); }
+static bool rest_failed(void) { return s_count > GUARD_DEAD && s_rested; }
+void guard_rest(void) { keep(rest_failed() ? AT_REST | AT_REST_AGAIN : AT_REST); }
+bool guard_rest_fails(void) { return rest_failed() || !guard_remembers(); }
 
 bool guard_settings(void)
 {
@@ -179,7 +191,7 @@ static void set_count(uint8_t n)
     keep(R.at);
     if (s_stored) store_count();
 }
-void guard_clear(void) { set_count(0); }
+void guard_clear(void) { set_count(0); begun_over(); }
 
 void guard_drawing(bool on) { keep(on ? AT_DRAWING : 0); }
 

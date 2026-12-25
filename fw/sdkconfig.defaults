@@ -4,7 +4,8 @@ CONFIG_IDF_TARGET="esp32c3"
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 
-# Flash as wired on the board. The chip says 32 MB, but only the lower 16 MiB is real (the top half mirrors it).
+# Flash as wired on the board. The chip says 32 MB. We use the first 16 MiB only: addresses above that need other commands, and with ordinary ones they would hit the lower half.
+# Nothing of ours reads, writes or erases up there. (Whether it is real memory has not been measured; the table of the original goes up to 32 MiB.)
 CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
 CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y

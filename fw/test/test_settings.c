@@ -130,7 +130,7 @@ static int sound(void)                             // so many places have the sa
 {
     last_t l[3];
     int most = 0;
-    for (int s = 0; s < 3; s++) { l[s] = last_of(chip[s]); if (fog[s].n) l[s].gen = 0; for (int i = 0; i < weaks; i++) if (weak[i].s == s && (uint32_t)weak[i].bit / 8 < l[s].end) l[s].gen = 0; }
+    for (int s = 0; s < 3; s++) { l[s] = last_of(chip[s]); if (foggy[s]) l[s].gen = 0; for (int i = 0; i < weaks; i++) if (weak[i].s == s && (uint32_t)weak[i].bit / 8 < l[s].end) l[s].gen = 0; }
     for (int s = 0; s < 3; s++) { int n = 0; for (int o = 0; o < 3; o++) n += l[s].gen && l[o].gen == l[s].gen && !memcmp(l[s].content, l[o].content, 144); if (n > most) most = n; }
     return most;
 }
@@ -848,6 +848,255 @@ static void lowest(void)
         floor_from();
     }
     printf("%ld starts of versions that were confirmed just before: never an older choice, or a lower generation\n", floors);
+}
+
+// ---- ends: what a frame can come to after a lot of trouble, drawn page by page. In each of these something had once stayed as it was for good: nobody knew the settings, or nothing could be saved any more, or a
+// place was never taken in again. They were found by the random lives of model/model.c ----
+// A page: 20=1 is the entry 20 with the owner's choice number 1; *2: the word of place 2 alone is enough; ': not sealed. ~5: older entries up to page 5. Then . blank, 0 zeros, X a wrong bit in a sealed entry
+static void drawn(int s, const char *t)
+{
+    uint8_t c[144];
+    int page = 0;
+    memset(chip[s], 0xFF, 4096);
+    text_in(chip[s], s);
+    for (; *t; t += strcspn(t, " "), t += strspn(t, " ")) {
+        const bool wrong_bit = *t == 'X';
+        char *rest = "";
+        if (*t == '~') {
+            for (const int n = atoi(t + 1); page < n; page++) { const view_t v = number(600 + page); content_of(c, &v); format_entry(chip[s] + 256 * page, 1 + (uint32_t)page, &(fmt_places_t){ .sealed = 1 }, c); }
+            continue;
+        }
+        uint8_t *const e = chip[s] + 256 * page++;
+        assert(page <= 15);
+        if (*t == '.') continue;
+        if (*t == '0') { memset(e, 0, 256); continue; }
+        const uint32_t gen = wrong_bit ? 7 : (uint32_t)strtoul(t, &rest, 10);
+        const view_t v = number(wrong_bit ? 599 : (int)strtoul(rest + 1, &rest, 10));
+        content_of(c, &v);
+        format_entry(e, gen, &(fmt_places_t){ .sole = *rest == '*' ? rest[1] - '0' + 1 : 0, .sealed = !strchr("'", rest[*rest == '*' ? 2 : 0]) || !rest[*rest == '*' ? 2 : 0] }, c);
+        if (wrong_bit) e[60] ^= 4;
+    }
+}
+static const char *title;
+static void at_ends(void) { printf("  %s\n", title); sectors(); }
+static void ends(void)
+{
+    enum { ALL_ANSWER, SILENT = 1, UNDECIDED };    // what is wrong with place 2, for good; else all is well
+    static const struct { const char *title, *place[3]; int two, first, order; } CASE[] = {        // the settings are known after so many starts at most, and all places in order after so many. 0: that never comes, one does not answer
+        { "prepared once more with the same content, to be enough on the place that does not answer", { "~5 20=1", "~5 20=1 21=1*2'", "" }, SILENT, 1, 0 },
+        { "the same, and one of the two others is full", { "~14 20=1", "~5 20=1 21=1*2'", "" }, SILENT, 1, 0 },
+        { "a full place, and another choice lies prepared in the one that is out of order", { "~14 20=1", "~5 20=1", "~14 21=2'" }, ALL_ANSWER, 1, 3 },
+        { "two full places, and another choice lies prepared in the one that is out of order", { "~14 20=1", "~14 20=1", "~14 21=2'" }, ALL_ANSWER, 1, 3 },
+        { "only one counts, one does not answer, and in the third one another choice lies prepared, on its last page", { "~8 20=1*0", "~14 21=2'", "" }, SILENT, 1, 0 },
+        { "all three are full, each shows something else, and the latest one has lost something", { "~14 18=3", "~14 19=4", "~12 20=1 X X" }, ALL_ANSWER, 1, 12 },
+        { "two are full, and only one of them shows it; the third one was left undecided by an erase", { "~14 20=1", "~14 19=4", "" }, UNDECIDED, 10, 12 },
+        { "a page is missing before the last entry, in all three", { "~3 . 20=1", ". ~6 . . 20=1", "~2 . X 20=1" }, ALL_ANSWER, 1, 1 },
+    };
+    long n = 0;
+    where = at_ends;
+    for (size_t i = 0; i < sizeof CASE / sizeof *CASE; i++) for (int turn = 0; turn < 3; turn++) for (int how = 0; how < 3; how++, n++) {
+        title = CASE[i].title;
+        present(PHOTOS_IN_USE, 5); told = number(1); asks = 0;
+        memset(ill, 0, sizeof ill); memset(fog, 0, sizeof fog); memset(foggy, 0, sizeof foggy); memset(wear, 0, sizeof wear);
+        frame_with(1, 255, 255, 1, 0);
+        record = ESP_OTA_IMG_VALID;
+        // The same with the places in another order
+        for (int p = 0; p < 3; p++) {
+            char t[64];
+            snprintf(t, sizeof t, "%s", CASE[i].place[p]);
+            char *const sole = strchr(t, '*');
+            if (sole) sole[1] = (char)('0' + (sole[1] - '0' + turn) % 3);
+            drawn((p + turn) % 3, t);
+        }
+        const int two = (2 + turn) % 3;
+        if (CASE[i].two == SILENT) ill[two].shows = 1, ill[two].pages = 0xFFFF;
+        if (CASE[i].two == UNDECIDED) undecide(two, 0, 4096);
+        int k = 0;
+        do if (!start(k ? how == 1 ? WAKES : RESTARTS : POWER_ON)) broken("start %d: it ends", k); while (!settings_loaded() && ++k < CASE[i].first);
+        if (!settings_loaded()) broken("after %d starts the settings are not known", CASE[i].first);
+        for (int m = 0; m < 4; m++) { const view_t v = number(20 + m); if (!chosen(&v)) broken("change %d after that is refused", m); }
+        for (k = 0; CASE[i].order && sound() < 3; k++) if (k == CASE[i].order) broken("after %d starts not all places are in order", k); else if (!start(how == 1 ? WAKES : RESTARTS) || !settings_loaded()) broken("start %d: the settings are not known", k);
+        if (CASE[i].two == SILENT && !untouched(two) && memcmp(chip[two], (uint8_t[4096]){ 0 }, 0)) broken("the place that does not answer was touched");
+    }
+    memset(ill, 0, sizeof ill);
+    printf("%ld frames\n", n);
+}
+
+// ---- undecided: an erase that was cut off can leave cells that say now this, now that, whatever is written, and one more on top of it leaves more of them. If there are some in the last page, the one where a place shows that
+// it can be read, it cannot show that any more. Such a place comes back all the same: after 64 starts if nobody had written down that it would be erased ----
+static void undecided(void)
+{
+    long least = 1000, most[5] = { 0 }, sum[5] = { 0 }, n[5] = { 0 }, tries = 0;
+    where = at_trial;
+    for (int s = 0; s < 3; s++) for (int kind = 0; kind < 606; kind++) {
+        const int times = kind < 6 ? 0 : 1 + (kind - 6) % 4;           // so many erases that were cut off, one after the other. 0: drawn
+        if (times && skipped()) continue;
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0);
+        record = ESP_OTA_IMG_VALID; soft = kind < 6; memset(wear, 0, sizeof wear); dice_ = 1 + (uint32_t)(3 * kind + s);
+        snprintf(at_what, sizeof at_what, "place %d, undecided in this way: %d", s, kind);
+        // All of it had been written over with zeros before. It is undecided everywhere; or there are cells of both kinds, or it is blank, and only the last page is undecided; or that has one such cell, in its last word
+        for (int i = 0; i < 3840; i++) chip[s][i] = !kind || times ? 0 : kind == 2 ? 0xFF : (uint8_t)(dice(256) & dice(256));
+        if (times) for (int k = 0; k < times; k++) half_erase_too(s);
+        else if (kind < 3) undecide(s, kind ? 3840 : 0, kind ? 256 : 4096);
+        else { text_in(chip[s], s); weaken(s, 8 * 4093 + kind); mood = (int[]){ 6, 3, 2 }[kind - 3]; }
+        int k = 0;
+        for (const int m = mood; sound() < 3; k++) {
+            if (k == 100) broken("after %d starts it is still out of order", k);
+            mood = m;
+            if (!start(!k ? POWER_ON : k % 3 ? WAKES : RESTARTS) || !settings_loaded()) broken("start %d: the settings are not known", k);
+            if (k % 5 || times) continue;
+            const view_t v = number(10 + k);
+            if (!chosen(&v)) broken("start %d: a change is refused", k);
+        }
+        if (kind < 3 && k < least) least = k;
+        if (k > most[times]) most[times] = k;
+        sum[times] += k; n[times]++; tries += wear[s] - 1;
+        if (wear[s] > 4) broken("it is erased %ld times", wear[s]);
+    }
+    soft = false;
+    printf("%ld frames; the place is in order again after %ld to %ld starts\n", n[0], least, most[0]);
+    for (int k = 1; k < 5; k++) if (n[k]) printf("%ld frames with a place where %d erases were cut off, one on top of the other: in order again after %.1f starts, at most %ld\n", n[k], k, (double)sum[k] / (double)n[k], most[k]);
+    printf("%ld erases more than one for each frame\n", tries);
+}
+
+// ---- blind: a place that only cannot be read is left as it is, for as long as that lasts, and takes part again as soon as it can be read. Meanwhile everything is saved by the two others ----
+// Its reading fails in any way of simcfg.h: always (ill), or in each access (wrong); 8: so many of 100000 bits are wrong, others each time; 9: one bit of each byte sticks
+static const struct { uint8_t shows; uint16_t much; bool each; } BLIND[] = { { 1, 0, 0 }, { 2, 0, 0 }, { 3, 0, 0 }, { 4, 0, 0 }, { 5, 0, 0 }, { 6, 0, 0 }, { 7, 0, 0 }, { 8, 200, 0 }, { 8, 1000, 0 }, { 8, 5000, 0 }, { 8, 10000, 0 }, { 8, 15000, 0 },
+    { 8, 20000, 0 }, { 8, 30000, 0 }, { 9, 0, 0 }, { 9, 1, 0 }, { 9, 2, 0 }, { 9, 3, 0 }, { 9, 4, 0 }, { 9, 5, 0 }, { 9, 6, 0 }, { 9, 7, 0 }, { 9, 8, 0 }, { 9, 9, 0 }, { 9, 10, 0 }, { 9, 11, 0 }, { 9, 12, 0 }, { 9, 13, 0 }, { 9, 14, 0 }, { 9, 15, 0 },
+    { 0, 0, 1 }, { 1, 0, 1 }, { 2, 0, 1 }, { 3, 0, 1 }, { 4, 0, 1 }, { 5, 0, 1 }, { 6, 0, 1 }, { 7, 0, 1 } };
+enum { BLINDS = sizeof BLIND / sizeof *BLIND };
+static void blinded(int s, int h)
+{
+    if (BLIND[h].each) { wrong.from = 1; wrong.to = 1 << 30; wrong.what = READS; wrong.where = 1 << s; wrong.how = BLIND[h].shows; }
+    else { ill[s].shows = BLIND[h].shows; ill[s].much = BLIND[h].much; ill[s].pages = 0xFFFF; }
+    snprintf(at_what, sizeof at_what, "place %d only reads badly, in this way: %d (%d), %s", s, BLIND[h].shows, BLIND[h].much, BLIND[h].each ? "in each access" : "always");
+}
+static void blind(void)
+{
+    long starts = 0;
+    const int only = getenv("PLACE") ? atoi(getenv("PLACE")) : -1, lasts = getenv("STARTS") ? atoi(getenv("STARTS")) : 1000;
+    where = at_trial;
+    for (int s = 0; s < 3; s++) for (int h = 0; h < BLINDS && (only < 0 || s == only); h++) {
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0);
+        record = ESP_OTA_IMG_VALID;
+        for (int k = 0; k < 6; k++) if (!start(RESTARTS) || !settings_loaded() || (k > 1 && sound() < 3)) broken("start %d: not in order", k);
+        memcpy(before, chip, sizeof chip); memset(wear, 0, sizeof wear);
+        for (int k = 0; k < lasts; k++, starts++) {
+            blinded(s, h);
+            if (!start(k % 3 ? WAKES : RESTARTS) || !settings_loaded()) broken("start %d: the settings are not known", k);
+            blinded(s, h);
+            if (k % 10 == 0) { const view_t v = number(10 + k); if (!chosen(&v)) broken("start %d: a change is refused", k); }
+            if (!untouched(s) || wear[s]) broken("start %d: something is written or erased there", k);
+        }
+        ill[s].shows = 0; calm();
+        if (!start(WAKES) || !settings_loaded() || sound() < 3) broken("it can be read again, and does not take part");
+    }
+    printf("%d ways of reading badly, for %d starts each, with a change in every tenth, %ld starts: not one byte of that place was written, and it was never erased\n", BLINDS, lasts, starts);
+    // Only a few bits are wrong, so that it often looks as if all were well. Then it takes part, and may be renewed when it is full; but never because of what it seems to have lost
+    long erases = 0, n = 0;
+    int pause = 0;
+    for (int s = 0; s < 3; s++) for (int much = 1; much < 200 && (only < 0 || s == only); much = much < 5 ? much + 1 : much * 3 / 2, n++) {
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0);
+        record = ESP_OTA_IMG_VALID;
+        for (int k = 0; k < 6; k++) if (!start(RESTARTS) || !settings_loaded()) broken("start %d: not in order", k);
+        snprintf(at_what, sizeof at_what, "of place %d %d of 100000 bits are wrong, others each time", s, much);
+        for (int k = 0; k < lasts; k++) {
+            int room = 0;
+            for (int i = 0; i < 15; i++) room += !zeros_in(chip[s] + 256 * i);
+            memset(wear, 0, sizeof wear);
+            ill[s].shows = 8; ill[s].much = (uint16_t)much; ill[s].pages = 0xFFFF;
+            if (!start(k % 3 ? WAKES : RESTARTS) || !settings_loaded()) broken("start %d: the settings are not known", k);
+            if (wear[s] && room > 9 && room < 15) broken("start %d: it is erased, with %d blank pages", k, room);      // (it is due with 5; a page that has just shown a wrong bit does not count as blank)
+            erases += wear[s];
+            if (k % 10 == 0) { const view_t v = number(10 + k); if (!chosen(&v)) broken("start %d: a change is refused", k); }
+        }
+        ill[s].shows = 0;
+        int k = 0;                                 // (if an erase did not seem to have worked, four times in a row, it has its pause first)
+        for (; k < 1030 && sound() < 3; k++) if (!start(WAKES) || !settings_loaded()) broken("it can be read again, and the settings are not known");
+        if (sound() < 3) broken("it can be read again, and does not take part");
+        if (k > pause) pause = k;
+    }
+    printf("%ld frames with a place where only now and then a bit is wrong, for %d starts each: every change is saved; it is erased %ld times, only when it was nearly full, or blank already, and takes part again after %d starts at most\n", n, lasts, erases, pause);
+}
+
+// ---- halted: the version before was just erasing a place when it crashed or the power failed, once or several times on top of each other. A new version stays all the same, for nothing is wrong with the flash. But if a place only
+// cannot be read, the new version goes back, and the place still has everything ----
+static void halted(void)
+{
+    long n = 0, m = 0;
+    where = at_trial;
+    for (int s = 0; s < 3; s++) for (int k = 0; k < 1200; k++) {
+        const int times = 1 + k / 2 % 4;
+        if (skipped()) continue;
+        n++;
+        present(PHOTOS_IN_USE, 5);
+        dice_ = 1 + (uint32_t)(3 * k + s); fogs = true;
+        if (k % 5 == 0) damage(s, 99);
+        for (int i = 0; i < times; i++) if (k % 2) half_erase_too(s); else half_erase(s);
+        fogs = false; mood = 6;
+        frame_with(2, 255, 255, 5, 0);
+        snprintf(at_what, sizeof at_what, "case %d: place %d, %d erases were cut off", k, s, times);
+        if (!start(RESTARTS) || !settings_loaded() || !first_known) broken("the new version does not stay");
+        for (int i = 0; settings_places() < 3; i++) if (i == 8) broken("after 8 starts not all places are in order"); else if (!start(i ? WAKES : POWER_ON) || !settings_loaded()) broken("start %d: the settings are not there", i);
+        const view_t v = number(8);
+        if (!chosen(&v)) broken("nothing can be saved afterwards");
+    }
+    for (int s = 0; s < 3; s++) for (int h = 0; h < BLINDS; h++, m++) {
+        present(PHOTOS_IN_USE, 5);
+        frame_with(2, 255, 255, 5, 0);
+        blinded(s, h);
+        if (start(RESTARTS)) broken("it stays, although it cannot read this place");
+        uint8_t text[4096];
+        memcpy(text, before[s], 4096); text_in(text, s);              // (the text may be new, in the last page)
+        if (memcmp(chip[s], before[s], 4096) && memcmp(chip[s], text, 4096)) broken("it has changed this place, and goes back");
+        for (int o = 0; o < 3; o++) if (o != s && !untouched(o)) broken("it has changed place %d, and goes back", o);
+        ill[s].shows = 0; calm(); record = ESP_OTA_IMG_PENDING_VERIFY;
+        if (!start(RESTARTS) || !settings_loaded()) broken("the place can be read again, and the new version does not stay");
+        heals(8);
+    }
+    printf("%ld updates of a frame with a place where up to 4 erases were cut off: all stay. %ld of a frame with a place that only cannot be read: all go back, and that place has everything\n", n, m);
+}
+
+// ---- cost: what a frame in order reads and writes for its settings. On battery every wake-up pays for that ----
+static struct { long calls, bytes; } cost[3];      // reading, writing, erasing
+static void counted_cost(int what, int s) { if (s == NOTE || what == LOADER) return; const int i = what == READS ? 0 : what == WRITES ? 1 : 2; cost[i].calls++; cost[i].bytes += i == 2 ? 4096 : last.n; }
+static void say_cost(const char *title) { printf("  %-46s %4ld readings with %6ld bytes, %3ld writes with %5ld bytes, %ld erases\n", title, cost[0].calls, cost[0].bytes, cost[1].calls, cost[1].bytes, cost[2].calls); }
+static void costs(void)
+{
+    where = at_nothing;
+    present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0);
+    record = ESP_OTA_IMG_VALID;
+    for (int k = 0; k < 6; k++) if (!start(RESTARTS) || !settings_loaded() || sound() < 3) broken("start %d: not in order", k);
+    for (int k = 0; k < 8; k++) { const view_t v = number(10 + k); if (!chosen(&v)) broken("change %d is refused", k); }
+    tick = counted_cost;
+    memset(cost, 0, sizeof cost);
+    if (!start(WAKES) || !settings_loaded()) broken("it does not start");
+    say_cost("a wake-up:");
+    if (cost[1].calls || cost[2].calls) broken("a wake-up writes something");
+    long ordinary = 0, renewals = 0, most = 0;
+    for (int k = 0; k < 100; k++) {
+        const view_t v = number(50 + k);
+        memset(cost, 0, sizeof cost);
+        if (!chosen(&v)) broken("change %d is refused", k);
+        if (!cost[2].calls && !ordinary++) say_cost("a saving:");
+        if (cost[2].calls && !renewals++) say_cost("a saving, and before it a place is renewed:");
+        if (cost[2].calls > most) most = cost[2].calls;
+    }
+    printf("  100 savings, %ld of them renew a place before, %ld at most\n", renewals, most);
+    // A place that says now this, now that is asked more often
+    for (int k = 0; k < 2; k++) {
+        if (k) weaken(1, 8 * 100); else ill[0].shows = 8, ill[0].much = 100, ill[0].pages = 0xFFFF;
+        mood = 6;
+        memset(cost, 0, sizeof cost);
+        if (!start(WAKES) || !settings_loaded()) broken("it does not start");
+        say_cost(k ? "a wake-up, one cell undecided in an old entry:" : "a wake-up, the reading of one place fails:");
+        const view_t v = number(170 + k);
+        memset(cost, 0, sizeof cost); mood = 6;
+        if (!chosen(&v)) broken("a change is refused");
+        say_cost("  and a saving then:");
+        ill[0].shows = 0; for (int i = 0; i < 3; i++) if (!start(WAKES)) broken("it does not start");
+    }
+    tick = NULL;
 }
 
 // ---- dead: one place is broken for good, from any moment on and in any way. The settings stay, everything that the owner chooses is saved at once, and nothing wears out by trying ----
@@ -1782,7 +2031,7 @@ static void life(void)
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*run)(void); } PART[] = { { "formats", formats }, { "examples", examples }, { "bits", bits }, { "trial", trial }, { "years", years }, { "notes", notes }, { "floor", lowest }, { "dead", dead_sector },
-        { "table", counting }, { "values", values }, { "wear", wears }, { "without", without }, { "loader", loader }, { "crashes", crashes }, { "moment", moment }, { "owner", owner }, { "later", later }, { "again", again }, { "begun", begun }, { "life", life } };
+        { "table", counting }, { "values", values }, { "wear", wears }, { "without", without }, { "loader", loader }, { "crashes", crashes }, { "moment", moment }, { "owner", owner }, { "later", later }, { "again", again }, { "begun", begun }, { "ends", ends }, { "undecided", undecided }, { "blind", blind }, { "halted", halted }, { "cost", costs }, { "life", life } };
     if (argc < 2) return 1;
     as_now = argc > 2 && !strcmp(argv[2], "now");  // else the stories begin with a frame of 1.4
     for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(argv[1], PART[i].name)) { forget(POWER_ON); PART[i].run(); if (PART[i].run != examples) printf("%s%s ok\n", argv[1], as_now ? " now" : ""); return 0; }

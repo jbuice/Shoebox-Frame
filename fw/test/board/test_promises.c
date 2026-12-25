@@ -74,7 +74,7 @@ static void deleted(int part)
 
 // The first installation, and a computer is there from the beginning. The photo memory holds bytes of the original software, or whole photos of ours that are in no list any more. In the first seconds the
 // power fails or the frame is reset, at any moment; or the flash does not say what it holds, or takes nothing. The frame goes back to the software before, or it begins with an empty list, and it never says
-// that photos are lost. It takes one only when that will hold. But it does take one, also when one place of the settings is broken: then the frame would not write down by itself that there are photos now
+// that photos are lost. It takes one only when that will hold
 static void first_visit(void)
 {
     if (W->step >= 1000) { uint32_t id[404]; int no[404]; pause_us(3 * SEC); EXPECT(list(id, no) == 1 && no[0] == 1, "one photo was sent, another list is there after a reset"); W->step = 2000; return; }
@@ -87,22 +87,50 @@ static void first_visit(void)
 }
 static void first(int part)
 {
-    static const char *const WHAT[] = { "the power fails at 160 moments", "it is reset at 160 moments", "the flash reads as blank, as noise, not at all, or takes nothing, in 48 ways", "one place of the settings is broken for good, in 6 ways" };
+    static const char *const WHAT[] = { "the power fails at 160 moments", "it is reset at 160 moments", "the flash reads as blank, as noise, not at all, or takes nothing, in 48 ways" };
     int back = 0; begin(3, "interval=0"); run(ALONE + 60 * SEC); sound(); world_keep(12);
-    for (int k = 0; k < (part < 2 ? 160 : part == 2 ? 48 : 6); k++) {
+    for (int k = 0; k < (part < 2 ? 160 : 48); k++) {
         world_back(); memset(W->flash + PHOTOS_OFFSET, 0xFF, 0x10000); install_first(); W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; W->step = 0; const uint64_t t = W->now;
         if (k % 2) for (int i = 0; i < 0x10000 + 12 * 0x8000; i++) W->flash[PHOTOS_OFFSET + i] = (uint8_t)(i * 2654435761u >> 24);
         plug(t, t + 100 * SEC, COMPUTER); computer = first_visit;
         if (part < 2) { W->strike[0].at = t + 300000 + (uint64_t)k * 15000; W->strike[0].end = part ? END_RESET : END_CUT; W->strikes = 1; }
-        else if (part == 3 && k / 3) { W->worn = CFG_OFFSET / 4096 + k % 3; W->worn_from = t; }
-        else if (part == 3) world_lie(t, t + DAY, CFG_OFFSET + k % 3 * 4096, 4096, LIE_DEAD);
         else world_lie(t, k / 24 ? t + 6 * SEC : t + 100 * SEC, k / 12 % 2 ? CFG_OFFSET : PHOTOS_OFFSET, k / 12 % 2 ? CFG_SIZE : 0x10000 + 12 * 0x8000, k % 12 / 3 + 1), W->lie[0].after = k % 3 * 40;
         if (part == 0) press(W->strike[0].at + 3 * SEC, 200000);
         run(t + 90 * SEC); sound(); if (W->ota != ESP_OTA_IMG_VALID) { back++; continue; }
         EXPECT(W->step == 2000 || (part == 2 && k < 24), "the frame has not taken a photo (case %d, step %d)", k, W->step);
     }
-    EXPECT(part < 3 || !back, "one place of the settings is broken, and it goes back");
     SAID("  a first installation; %s: it goes back %d times, else it begins with an empty list\n", WHAT[part], back);
+}
+// The first installation, or an update, and one place of the settings is broken for good from then on. A new version has to erase and write one place, the one that is not in order, so it cannot stay. Within eleven seconds the
+// software before runs again, and finds everything as it was: nothing but the settings has been touched. Until then the new one says that not all places are in order: that is how the page knows the reason. Only if the place still
+// shows what the installer has left there, and is not the one that has to prove the storage, nobody can know that it takes nothing. Then the version stays, and works with the two others
+typedef struct { int places; bool over; } reason_t;
+static void reads_the_reason(void)
+{
+    if (W->now < ALONE) { load(); return; }
+    if (W->step >= 1000) return;
+    while (connected() && shows("\"update\":\"trial\"")) { OWN(reason_t)->places = (int)number("settings_places"); pause_us(300000); }
+    if (!connected()) return;
+    EXPECT(shows("\"update\":\"confirmed\""), "neither on trial nor confirmed: %.900s", answer); int s = 7; for (int i = 0; i < 100 && s == 7; i++) { s = upload(4); if (s) pause_us(300000); }
+    EXPECT(!s && !ask(0x50, "name=New", 8) && shows("\"name\":\"New\""), "it stays, but takes no photo or no settings: %d, %.900s", s, answer); W->step = 1000;
+}
+static uint32_t crc_but_settings(void) { return crc32_update(crc32_update(0, W->flash, CFG_OFFSET), W->flash + CFG_OFFSET + CFG_SIZE, sizeof W->flash - CFG_OFFSET - CFG_SIZE); }
+static void broken_place(int part)
+{
+    static const char *const HOW[] = { "does not answer", "can only be erased", "keeps what it has" }; const bool update = part % 2; const int how = part / 2;
+    int back = 0; begin(3, "interval=7200\nname=Oma"); run(ALONE + 60 * SEC); sound(); world_keep(12);
+    for (int place = 0; place < 3; place++) {
+        world_back(); if (!update) { memset(W->flash + PHOTOS_OFFSET, 0xFF, 0x10000); install_first(); }
+        if (update) on_trial(); else { W->ota = ESP_OTA_IMG_PENDING_VERIFY; W->sleeping = false; W->reason = ESP_RST_USB; W->causes = 0; }
+        const uint64_t t = W->now; const uint32_t was = crc_but_settings(); const int first = W->starts; *OWN(reason_t) = (reason_t){ 0 }; W->step = 5;
+        if (!how) world_lie(t, NEVER, CFG_OFFSET + place * 4096, 4096, LIE_DEAD); else { W->worn = CFG_OFFSET / 4096 + (uint32_t)place; W->worn_erases = how == 1; W->worn_from = t; }
+        plug(t, t + 100 * SEC, COMPUTER); computer = reads_the_reason; run(t + 95 * SEC); sound();
+        if (W->ota == ESP_OTA_IMG_VALID) { EXPECT(W->step == 1000, "it stays, and has not answered"); EXPECT(how, "it stays, although place %d %s", place, HOW[how]); continue; }
+        const start_t *s = &W->start[first]; back++; EXPECT(W->ota == ESP_OTA_IMG_INVALID && s->end == END_GO_BACK && s->awake < 11 * SEC, "it does not go back in time (%.1f s)", s->awake / 1e6);
+        EXPECT(crc_but_settings() == was, "it goes back, and has changed something besides the settings");
+        EXPECT(OWN(reason_t)->places < 3, "place %d %s, so it goes back, but until then it says that all %d places are in order", place, HOW[how], OWN(reason_t)->places);
+    }
+    SAID("  %s, and one of the three places of the settings %-18s: it goes back %d times and has said why, and stays %d times\n", update ? "an update           " : "a first installation", HOW[how], back, 3 - back);
 }
 
 // ---- S-C for the settings: two damaged places ----
@@ -504,15 +532,14 @@ static void put_in(int part)
     static const struct { const char *set, *what; int times, how; bool press; int photos; } P[] = {
         { "interval=0", "no automatic change", 1, AS_USUAL, 0, 3 }, { "interval=0", "no automatic change, the contact bounces", 7, AS_USUAL, 0, 3 }, { "interval=86400\ndaily_at=480", "a change once a day, the contact bounces", 7, AS_USUAL, 0, 3 },
         { "interval=0", "one place of the settings is broken", 3, ONE_BROKEN, 0, 3 }, { "interval=3600", "in the middle of a picture change", 3, IN_DRAWING, 0, 3 }, { "interval=0", "somebody presses the button at once", 2, AS_USUAL, 1, 3 },
-        { "interval=0", "in the middle of a picture change, and somebody presses the button at once", 1, IN_DRAWING, 1, 3 }, { "interval=3600", "and breaks down until the frame is in safe mode", 6, IN_SAFE_MODE, 0, 3 }, { "interval=0", "it is empty, a press every ten minutes", 1, NO_POWER, 0, 3 },
+        { "interval=0", "in the middle of a picture change, and somebody presses the button at once", 1, IN_DRAWING, 1, 3 }, { "interval=3600", "and breaks down until the frame is in safe mode", 1, IN_SAFE_MODE, 0, 3 }, { "interval=0", "it is empty, a press every ten minutes", 1, NO_POWER, 0, 3 },
         { "interval=0", "no photos, a press every ten minutes", 1, AS_USUAL, 0, 0 } };
     const int how = P[part].how; const bool often = how == NO_POWER || !P[part].photos; computer = NULL; begin(P[part].photos, P[part].set);
     if (how == ONE_BROKEN) { W->worn = CFG_OFFSET / 4096 + 1; W->worn_from = 700 * SEC; } if (how == NO_POWER) { W->low_from = HOUR; W->low_to = 9 * DAY; }
     if (part == 6) press(2 * HOUR, 200000);
     run(2 * HOUR - 100 * SEC); sound(); const int n = pictures(0, W->now); const uint32_t worn = settings_worn(); uint64_t t = part == 6 ? 2 * HOUR + 9 * SEC : how == IN_DRAWING ? W->wake_timer + 9 * SEC : 2 * HOUR; const uint64_t first = t;
-    for (int i = 0; i < P[part].times; i++) {            // 0.09, 0.18 ... 0.54 s after the one before. Or, for safe mode, brown-outs, each soon after a start
-        t = first + (uint64_t)i * (how == IN_SAFE_MODE ? 340000 : (i + 1) * 45000); W->strike[W->strikes].at = t; W->strike[W->strikes++].end = i && how == IN_SAFE_MODE ? END_DIP : END_CUT;
-    }
+    for (int i = 0; i < P[part].times; i++) { t = first + (uint64_t)i * (i + 1) * 45000; W->strike[W->strikes].at = t; W->strike[W->strikes++].end = END_CUT; }      // 0.09, 0.18 ... 0.54 s after the one before
+    if (how == IN_SAFE_MODE) world_lie(first, first + 60 * SEC, PHOTOS_OFFSET, 0x10000, LIE_DIP);        // brown-outs, one in each normal start: safe mode does without the photos
     if (P[part].press) press(t + 370000, 200000);
     if (often) for (int i = 1; i <= 12; i++) press(t + (uint64_t)i * 600 * SEC, 200000);
     run(t + 60 * SEC); sound(); if (P[part].press) EXPECT(pictures(0, W->now) == n + 1 && W->panel.asleep, "%d pictures after a press, and the panel %s", pictures(0, W->now) - n, W->panel.asleep ? "sleeps" : "stands by");
@@ -643,7 +670,7 @@ static void unrecorded(int part)
 }
 
 static const story_t STORY[] = {
-    FAILS(deleted, 4, "but it was deleted"), TOLD(first, 4), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
+    FAILS(deleted, 4, "but it was deleted"), TOLD(first, 3), TOLD(broken_place, 6), FAILS(two_bits, 4, "other settings are in force"), FAILS(disturbed, 3, "was disturbed. After that the frame said"),
     FAILS(quick, 30, "came again before all others"), FAILS(waits, 8, "came again before all others"), FAILS(new_order, 4, "a new order was given"), FAILS(unrecorded, 18, "came again before all others"), FAILS(just_ended, 9, "came again before all others"),
     FAILS(unplugged, 12, "after the computer had gone"), FAILS(unarmed, 9, "and nothing ends it"), TOLD(at_eight, 2), FAILS(stands_still, 4, "and nothing ends it"), TOLD(each_time, 4), TOLD(paths, WAYS), FAILS(cold, 2, "high voltage is on"), FAILS(uncounted, 12, "again and again"), TOLD(bad_contact, 5), FAILS(dead_hub, 5, "again and again"), FAILS(plays, 6, "does not connect it"), FAILS(looks, 2, ""), TOLD(each_minute, 3), TOLD(visited, 4), TOLD(put_in, 10), TOLD(no_hour, 2), FAILS(hold, 36, "does not know LOADER") };
 int main(int n, char **v) { return tell(n, v, STORY, (int)(sizeof STORY / sizeof STORY[0])); }
