@@ -58,6 +58,33 @@ T['the frame went back by itself, and was used for months with new pictures: "Tr
   const copy = stockImage(), w = await open([fresh()], { copy, fast: 6, fw: { fw: '1.4.0 dead' } }), f = w.frame; await w.follow('gave-up'); await w.follow('twice'); check(w.path.filter(p => p === 'sure').length === 1, 'right after the first try the second one asks nothing: ' + w.path.join(', ')); await w.follow('bye'); await w.reopens();
   f.flash.b.fill(0x5A, 0x3A0000, 0x3A8000); const n = f.flash.steps.length, s = await w.follow(['sure', 'installed', 'starts', 'twice'], { other: { 'gave-up': 'Try once more' } }); check(s.id === 'sure' && f.flash.steps.length === n, `asked before anything is written: ${s.id}, ${f.flash.steps.length - n} steps`); has(s, /pictures that the frame shows now go away.*new pictures, is not in that copy/, 'what is lost');
 };
+/** The cable comes out in the middle of a job, and the page stays open. The watchdog lets the frame start, its owner goes on with what runs there and puts another picture on it, and plugs it in again after so many minutes. -> from then on nothing was written: check() */
+async function used(w, f, minutes) {
+  f.alone(); await sleep(300); check(!f.loader && w.runs() === 'original', 'the original software runs on it'); f.flash.b.fill(0x5A, 0x3A0000, 0x3A8000); await w.page.evaluate(ms => { const now = Date.now; Date.now = () => now() + ms; }, minutes * 60000); await sleep(1500);
+  const n = f.flash.steps.length, { path } = w; while (f.drawing) await sleep(100); f.plug(); return { from: path.length, silent: () => f.flash.steps.length === n, its: () => f.flash.b.subarray(0x3A0000, 0x3A8000).every(x => x === 0x5A) };
+}
+/** The cable comes out as soon as this is so, right before the next step in the memory. -> a question: has it? */
+const cutWhen = (f, so) => { const { watch } = f.flash; let out = false; f.cut = () => { f.flash.left = Infinity; f.pull(); out = true; }; f.flash.watch = (...a) => { watch(...a); if (f.loader && so(...a)) { f.flash.watch = watch; f.flash.left = 0; } }; return () => out; };
+for (const minutes of [10, 1]) {
+  const asks = minutes > 5, end = asks ? 'the page that is still open asks once more, and writes nothing before the yes' : 'the page that is still open goes on by itself', time = asks ? 'ten minutes' : 'one minute';
+  T[`an installation was cut off at its beginning, and the original software was used for ${time} since then: ${end}`] = async open => {
+    const copy = stockImage(), w = await open([fresh()], { copy, fast: 6 }), f = w.frame; let n = 0; await w.follow([], { till: cutWhen(f, () => ++n > 6) }); check(f.touched, 'something was written already'); const u = await used(w, f, minutes);
+    const s = await w.follow(['sure', 'installed']); check(asks ? s.id === 'sure' && u.silent() && u.its() : s.id === 'installed', `${s.id}: ${w.path.slice(u.from).join(', ')}`); if (!asks) return; has(s, /pictures that the frame shows now go away.*new pictures, is not in that copy/, 'what is lost'); await w.follow('installed'); check(w.runs().startsWith('shoebox'), 'and after another yes it goes on');
+  };
+  T[`going back was cut off when the original software could start already, and that was used for ${time} since then: ${end}`] = async open => {
+    const copy = stockImage(), f = withShoebox(copy), w = await open([f], { copy, files: [[nameOf(A, copy), copy]], fast: 6 }); await w.follow([], { other: BACK, till: cutWhen(f, (what, at) => at < 0x350000 && outcome(f.flash, A).at(-1)?.project === 'PicPak') }); const u = await used(w, f, minutes);
+    const s = await w.follow(['sure-back', 'restored'], { other: BACK }); check(asks ? s.id === 'sure-back' && u.silent() && u.its() : s.id === 'restored', `${s.id}: ${w.path.slice(u.from).join(', ')}`); if (!asks) { check(f.flash.b.equals(copy), 'back, byte for byte'); return; } has(s, /What is on the frame now is replaced, also its photos/, 'what is lost');
+    await w.click('Stop here, and let'); await w.follow('bye'); check(u.silent() && u.its() && await w.started(), 'whoever stops there keeps the new pictures');
+  };
+  T[`a new Shoebox has not stayed, and the original software was used for ${time} since then, with the page still open: "Try once more" ${asks ? 'says first that the new pictures go' : 'needs no second yes'}`] = async open => {
+    const copy = stockImage(), w = await open([fresh()], { copy, fast: 6, fw: { fw: '1.4.0 dead' } }), f = w.frame; await w.follow('gave-up'); f.pull(); const u = await used(w, f, minutes);
+    const s = await w.follow(['sure', 'twice'], { other: { 'gave-up': 'Try once more' } }); check(asks ? s.id === 'sure' && u.silent() && u.its() : s.id === 'twice', `${s.id}: ${w.path.slice(u.from).join(', ')}`); if (asks) has(s, /new pictures, is not in that copy/, 'what is lost');
+  };
+}
+T['a repair without the copy was cut off, and the original software was used for ten minutes since then: that yes is over, and nothing is written'] = async open => {
+  const copy = stockImage(), f = withShoebox(copy, { image: copy, fw: '1.5.0 dead', photos: 0 }), w = await open([f], { copy: null, fast: 6 }); let n = 0; await w.follow([], { other: REPAIR, till: cutWhen(f, () => ++n > 12) }); const u = await used(w, f, 10);
+  const s = await w.follow(['need-copy', 'without', 'ready', 'starts'], { other: REPAIR }); check(s.id === 'need-copy' && u.silent(), `${s.id}: ${w.path.slice(u.from).join(', ')}`); const t = await w.follow(['trouble', 'ready'], { other: REPAIR }); check(t.id === 'trouble' && u.silent() && u.its(), `asked for the copy, and what is lost is said once more. Then the frame is started, and it does something: ${w.path.slice(u.from).join(', ')}`); has(t, /does something after all/, 'and so it is left alone');
+};
 T['a memory that the page does not know, and no button that could help: it says what to do if the frame does not work'] = async open => {
   const b = stockImage(); for (const o of [0x50000, 0x1D0000]) { b.fill(0xFF, o, o + 0x180000); program('SomethingElse', '7', 50000, 30).copy(b, o); } let w = await open([new Unit(A, b)]), s = await w.follow('unknown'); has(s, /does nothing any more, begin again, and click .Repair it/, 'another program in both halves'); await w.click('Leave the frame as it is'); await w.follow('need-copy', { other: { bye: 'Begin again', welcome: 'Repair it', unknown: 'It does nothing any more' } }); check(w.path.filter(p => p === 'unknown').length === 2, 'and there the button is: ' + w.path.join(', '));
   w = await open([new Unit(A, Buffer.alloc(0x1000000, 0xFF))]); s = await w.follow('unknown', { other: { welcome: 'Repair it' } }); has(s, /this page cannot help it.*ask for help where you got this page/, 'nothing at all in it, not even the start program');

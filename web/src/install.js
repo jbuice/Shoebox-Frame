@@ -27,10 +27,14 @@ let working = false;      // something is being read or written: not the moment 
  *  and how the frame was then. nothing: the person has come because the frame does nothing; tried: and has seen so after this page has started it; proven: and once more after having agreed. unread: what is on
  *  it now cannot be read. over: that repair was done, and has not helped. gift: a frame for somebody else; before: what was done for it already. torn: the note on the frame could not be read when a job needed it. changed: something was written to the frame. worn, end: what the frame did not take on its way back, see flaws(). wrong: why the last file was not
  *  the right one. times: how often has which trouble been there? told: false = the frame could not be told to start; leash: after so many
- *  seconds it does so by itself, 0: never, as far as this page knows. Nobody is told to wait for that, see WAITS */
+ *  seconds it does so by itself, 0: never, as far as this page knows. Nobody is told to wait for that, see WAITS. later: the frame was away for longer than a yes is good for, see SITTING */
 let task = null;
 /** The computer has slept since the frame was taken in hand: the timers of this page stood still. A frame that hears nothing from here for 12 minutes starts by itself, so what fails then is no fault of the cable. */
-let slept = false, beat = Date.now(); setInterval(() => { const now = Date.now(); slept ||= now - beat > 90000; beat = now; }, 1000);
+let slept = false, beat = Date.now();
+/** What somebody has said yes to is good for this sitting: as long as the frame is in the hand of this page, and for so long (ms) after that. So a loose cable or a second try goes on by itself. After a longer time the owner may have used it in between,
+ *  with new pictures on it, and is asked once more, as a page that is opened anew does it. hand: the last moment in which it was in hand for certain. After a sleep that is not said before the next beat: by then it is known whether the cable is out. */
+const SITTING = 300000; let hand = null; const inHand = () => { hand = [clock(), clock(Math.min)]; }, longAway = () => !hand || hand[1]() < 0 || hand[0]() > SITTING;      // a clock that was set back since then says nothing about the time
+setInterval(() => { const now = Date.now(), gap = now - beat; slept ||= gap > 90000; beat = now; if (gap < 90000 && frame && !frame.gone && !frame.away) inHand(); }, 1000);
 /** How the names of the files with the copy begin. sum: which copy; the frame may not say it. */
 const mac12 = () => task.mac.replace(/:/g, ''), begins = sum => (sum ? copyName({ mac: task.mac, sha256: sum }).replace('.bin', '') : 'picpak-original-' + mac12());
 
@@ -328,7 +332,7 @@ async function findCopy() {
 }
 
 // ---------- the jobs ----------
-const sure = async (id, fill) => { while (!task.sure) task.sure = await ask(id, fill) === 'go'; };
+const sure = async (id, fill) => { while (!task.sure) task.sure = await ask(id, fill) === 'go'; task.later = false; };
 /** Nobody knows how this frame behaves if a new version does not start. */
 const knownStart = async () => { if (!here.loader.known && !task.loader) { if (await ask('unknown-start') !== 'go') throw new Leave(); task.loader = true; } };
 const FIRST = 'The frame checks itself, and then it reports to this page. That takes up to a minute.';
@@ -345,7 +349,7 @@ const DO = {
     const info = await listen('The new Shoebox starts…', FIRST); if (info) await finished(info);
   },
   async restore() {
-    step(1); if (!await findCopy()) { Object.assign(task, { agreed: spot(), proven: false }); return DO.repair(); } step(2); await sure('sure-back', task.copy.own ? { own: task.copy.own } : { right: task.copy.right || 'This is the right copy, and it is complete.' }); const read = await keep(), dead = task.job === 'rescue'; if (frame.gone) throw GONE();
+    step(1); if (!await findCopy()) { Object.assign(task, { agreed: spot(), proven: false, later: false }); return DO.repair(); } step(2); await sure('sure-back', task.copy.own ? { own: task.copy.own } : { right: task.copy.right || 'This is the right copy, and it is complete.' }); const read = await keep(), dead = task.job === 'rescue'; if (frame.gone) throw GONE();
     task.end = await onFrame('Bringing the original software back…', 'Everything is written and compared, so this takes its time.' + read, 4, p => (dead ? frame.rescue(task.copy.image, p, { vouched: task.vouched, dead }) : frame.restore(task.copy.image, p, { vouched: task.vouched, worn: task.worn })));
     task.want = 'original'; if (!await letGo()) throw GONE(); await finished(null);
   },
@@ -412,20 +416,21 @@ async function choose() {
   const { state, receipt, running, refused, other, fixable } = here, has = running?.version, brings = manifest.version;
   const id = state === 'gave-up' && task.times.back > 1 ? 'twice' : state === 'shoebox' ? (refused ? 'unwell' : newer(has, brings) ? 'newer' : here.newest || has === brings ? 'newest' : 'older') : { 'damaged-note': fixable ? 'torn' : 'no-note', silent: 'no-start' }[state] || state;
   // stuck: there is no button for a frame that does not work, so the person has to hear what else there is. Without the table of the original nothing can be written, and nobody but another program can have taken that away
-  // "Try once more" needs no question right after this page has tried it. On another day it does: the frame has gone on with its original software since then
+  // "Try once more" needs no question right after this page has tried it. Later it does: the frame has gone on with its original software since then
   let say = await ask(id, { has, brings, anew: task.times.anew ? 'This page has just put Shoebox on the frame anew, without your copy, and the frame still does nothing. So it hardly helps to do the same once more.' : '', safe: safe(state), stuck: can('restore') || can('rescue') ? '' : task.nothing || task.tried ? 'If it does not work, this page cannot help it: something else than Shoebox or the original software has changed its memory. Please ask for help where you got this page.' : 'If it does nothing any more, begin again, and click “Repair it” on the first screen.', tried: can('restore') || can('rescue') ? '' : 'It does nothing any more: bring the original software back…', first: BOTH[first], second: BOTH[second], rest: here.receiptDamaged ? '' : 'Has this page told you, at the end of going back, that something of Shoebox could not be erased? Then this is what was left over. The original software is back already, and does not use that place. So leave the frame as it is.', why: refused?.why, what: refused?.what, places: running ? places(running.info) : '', file: begins(receipt?.sha256), gift: other === 'shoebox' ? '' : 'Is this frame for someone else? If you install Shoebox again, later updates need only the photo page. The original software is then only in your copy.' });
   if (say === 'done') throw new Leave(); if (say === 'tried') { Object.assign(task, { tried: true, sure: false }); here = null; return 'rescue'; } say = { first, second }[say] || say;
-  Object.assign(task, { gift: id === 'newest' && say === 'update' && other !== 'shoebox', sure: say === 'install' ? state === 'gave-up' && task.times.back > 0 : state === 'dead' }); return say;
+  Object.assign(task, { gift: id === 'newest' && say === 'update' && other !== 'shoebox', sure: say === 'install' ? state === 'gave-up' && task.times.back > 0 && !task.later : state === 'dead' }); return say;
 }
 /** This trouble is there once more. -> how often since the first screen */
 const PRESS = { title: 'Press the button on the frame once', what: 'Then this page looks at it again.' }, nth = code => (task.times[code] = (task.times[code] || 0) + 1);
 /** Connect the frame, ask it where it stands, and do what the person wants of what is possible. Whatever goes wrong ends this with an error, and the next visit goes on from there. */
 async function visit() {
-  if (!frame) { step(0, task.job || (task.way === 'held' && !task.nothing ? 'install' : '')); frame = await connect(); slept = false; Object.assign(task, { mac: frame.mac, again: null, told: true }); }
+  if (!frame) { step(0, task.job || (task.way === 'held' && !task.nothing ? 'install' : '')); frame = await connect(); slept = false; Object.assign(task, { mac: frame.mac, again: null, told: true }); if (longAway()) Object.assign(task, { sure: false, later: true }); inHand(); }
   if (!here) { if ($('#looking').hidden) show('looking'); here = await frame.situation({ tried: task.tried || task.nothing }); note(`found: ${here.state}, other half: ${here.other}, possible: ${here.actions.join(' ')}`); }
   const { state, running } = here, { want } = task; if (state === 'shoebox') task.tried = task.nothing = false;
   // In the middle of going back the frame is no longer what it has said before, and in the end all of the original is there. So this goes on: it writes only what is still missing, compares, and then the person hears that it is done
-  if (task.changed && task.copy && ['restore', 'rescue'].includes(task.job) && ['original', 'unclear'].includes(state)) { if (state === 'original') task.job = 'restore'; return DO.restore(); }
+  // (If all of it was written and compared already, and the original software was used since, it is done.)
+  if (task.changed && task.copy && !(want && task.later) && ['restore', 'rescue'].includes(task.job) && ['original', 'unclear'].includes(state)) { if (state === 'original') task.job = 'restore'; return DO.restore(); }
   // Is the note really damaged? Only then the way leads back over the original software. If it can be read now, the job goes on that the person has come for
   if (task.torn && state !== 'unclear') { task.torn = false; if (!here.receipt) Object.assign(task, { job: 'restore', sure: false }); }
   // What was read does not fit together. Going back would cost the photos of a frame that perhaps works, so the page looks again first, over another cable. Only after that there is a choice
@@ -435,6 +440,8 @@ async function visit() {
     if (how) throw Object.assign(new Stop(how, ''), { info: running?.info }); if (state !== 'silent') { Object.assign(task, { want: null, job: '', sure: false }); nth('back'); }
   }
   if (state === 'silent' && !task.tried) { if (frame.running) throw new Stop('unclear', 'What the frame says about its program and what is in its memory do not agree.'); return DO.start(); }
+  // Nor does the yes to a repair without the copy last longer, and what is in its file is older than what is on the frame now. So that one begins anew: with the copy, or with what is lost without it
+  if (task.later && task.job === 'repair') Object.assign(task, { job: 'rescue', agreed: '', proven: false, now: null, unread: false, want: null });
   if (task.job === 'repair' && task.agreed && state !== 'shoebox' && task.agreed !== spot()) { Object.assign(task, { job: '', agreed: '', proven: false }); throw new Stop('unclear', ''); }      // that yes was for a frame that was different
   if (task.over || !here.actions.includes(task.job)) { task.over = false; task.job = await choose(); }
   if (here) await DO[task.job]();      // otherwise the person has said more, and it is looked at again
@@ -515,9 +522,9 @@ async function recover(e) {
 }
 /** The person wants to stop. The frame is told to start, and what is said in the end depends on what has been done to it. */
 async function leave({ quietly }) {
-  if (frame) await letGo(); const lost = task.told === false, goes = lost ? `This page cannot reach your frame any more. ${WAITS} If that is so, plug it in again, click “Begin again, or connect another frame”, and connect it as before. ${LETS}` : 'This page lets your frame go now.';
+  const back = here?.state === 'original' && ['restore', 'rescue'].includes(task.job); if (frame) await letGo(); const lost = task.told === false, goes = lost ? `This page cannot reach your frame any more. ${WAITS} If that is so, plug it in again, click “Begin again, or connect another frame”, and connect it as before. ${LETS}` : 'This page lets your frame go now.';
   // Nothing is said here about how the frame works: perhaps it is one that does not
-  const about = task.changed && (task.want ? LEFT[task.want === 'original' ? 'goneBack' : 'unheard'] : LEFT[task.job]); step(-1, ''); if (unsaved()) task.copy = task.now = null;      // that was asked before (recover)
+  const about = task.changed && (task.want ? LEFT[task.want === 'original' ? 'goneBack' : 'unheard'] : LEFT[back ? 'goneBack' : task.job]); step(-1, ''); if (unsaved()) task.copy = task.now = null;      // that was asked before (recover)
   if (!quietly) await ask('bye', { title: about ? 'Not finished yet' : task.changed || task.before ? 'That is all' : 'Nothing was changed', goes, about: about || (task.changed ? '' : task.before || 'It is as it was before.'), end: lost ? '' : 'You can unplug the frame and close this page.' });
   task = null;
 }
