@@ -34,7 +34,8 @@ nothing has changed; only UPLOAD_END with status 10 says that it cannot tell.
 LIST, READ and SHOW only when that has succeeded. Otherwise they get status 10. A version on trial must not write, so it can only answer 10 then; that ends when it has confirmed itself. Ask again after a while.
 
 The frame also prints log text on the same port, never inside an answer. Receivers skip everything that is not a valid
-frame. A damaged request gets no answer: repeat it after a timeout. The frame drops a half received request after 1 s.
+frame. A damaged request gets no answer: repeat it after a timeout, longer than 1 s. The frame drops a half received request when nothing
+has come for 1 s; until then it takes whatever comes for the rest of it.
 
 A client must check version, type, `seq`, the status byte and the exact length of every answer; an answer without a status byte is
 an error, never a success. "Done" has nothing after the status byte, the position answered to a DATA block must be exactly the end of
