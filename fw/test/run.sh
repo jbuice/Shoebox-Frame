@@ -20,7 +20,7 @@ stories() { STORY=$1.c bash board/build.sh $O/$1 && $O/$1; }
 lives() {
   pids=(); STORY=test_chance.c bash board/build.sh $O/chance || return 1
   for i in 0 1 2 3; do job $O/chance $((i * 6 + 1)) $((i * 6 + 6)); done
-  for l in crash_after_waking no_way_to_wake power_on_not_heard drawing_not_heard sorted_while_it_hangs; do job $O/chance $l; done
+  job $O/chance famous
   jobs_done
 }
 bash nvs_lib.sh > $O/nvs 2>&1; nvs=$?

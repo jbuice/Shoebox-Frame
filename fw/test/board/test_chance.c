@@ -11,7 +11,8 @@
 //   - In the quiet time everything works again, first of all the changes that come by themselves, without anybody's help. Nothing is left of a deleted photo, neither on the screen nor in the flash.
 // Where he cannot know what the frame knows (the power fails in the moment in which a picture is complete) he follows both ways, until one of them is impossible. The same where the frame cannot know what the
 // panel shows: a panel that was dead for a moment, has not heard the picture or the command to draw it, and then is ready like one that was only slow (docs/DESIGN.md, section 10).
-// usage: chance [-v] [-early] [-only KINDS] FROM TO|NAME       the lives with these numbers, or one that has a name (see FAMOUS). KINDS: the letters of what may go wrong (see trouble), "-" = nothing
+// usage: chance [-v] [-early] [-only KINDS] FROM TO|NAME|famous       the lives with these numbers, or one that has a name, or all of those (see FAMOUS). KINDS: the letters of what may go wrong (see trouble),
+//   "-" = nothing
 //   -early: moreover one start in two to six comes to grief before a tenth of a second of the program is over, all these two weeks: a crash, a reset, a brown-out, or the loader hangs
 //
 // Some lives are known to fail as long as the settings are stored like in version 1.4.0, in three places of which two have to agree, and no photo is lost in them: 666, 3105, 3139, and with -early 311 and 666.
@@ -266,7 +267,7 @@ typedef struct { uint64_t seen, prev; uint8_t last; bool page, sorted; int round
 typedef struct { state_t is, was; } way_t;                        // was: before the last picture. It is that again if the frame does not get to know that this one was complete
 #define WAYS 8000                                                // each drawing of which nobody can know whether the frame knows it doubles them. The most so far is 1043, in early life 1174
 static way_t now_[WAYS], then_[WAYS]; static int n_now, n_then;
-static struct { int pic, deemed, start, order, line; bool inside, written; uint64_t at, blow, ordered; double longest, active, light; } J;
+static struct { int pic, deemed, start, order, line; bool inside, written; uint64_t at, before, blow, ordered; double longest, active, light; } J;        // at, before: when the last picture was complete, and the one before it
 
 static bool same(const state_t *a, const state_t *b) { return a->seen == b->seen && a->prev == b->prev && a->last == b->last && a->page == b->page && a->sorted == b->sorted; }
 static void add(state_t is, state_t was)
@@ -350,7 +351,7 @@ static void a_picture(const picture_t *c)
         RULE(!q, "photo %d came again at %.1f s before all others had been shown: photo %d is there since %.1f s", p, t / 1e6, q, O->p[q].sure / 1e6);
         RULE(false, "photo %d was the last one of a round, and at %.1f s it is the first one of the next", p, t / 1e6);
     }
-    go(); J.at = t; J.written = false;
+    go(); J.before = J.at; J.at = t; J.written = false;
 }
 // The last picture before a new order, if it may be that its change was still under way when the order came: then that photo counts as shown in the new round (docs/DESIGN.md, section 6). Under way means until the panel
 // has been switched off again. That takes a tenth of a second, and the frame looks a little later; the judge cannot know which of the two came first. Only a panel that is in trouble just then keeps the frame busy for
@@ -366,11 +367,15 @@ static const picture_t *under_way(uint64_t from, uint64_t to)
 static void an_order(int o)
 {
     const uint64_t from = O->order[o].from, to = O->order[o].to; const int first = O->order[o].in[0]; const picture_t *c = under_way(from, to);
-    const bool failed = J.blow > J.at || was_dark(J.at, to, NO_PANEL | STUCK);     // a drawing may have failed since the last picture. Then the frame does not know what is on the screen, and nothing had its turn by that
+    // A drawing may have failed since the last picture, or before it. Then the frame does not know what is on the screen, or what was there until then, and nothing has its turn by that
+    const bool failed = J.blow > J.at || was_dark(J.at, to, NO_PANEL | STUCK), failed_before = J.blow > J.before || was_dark(J.before, J.at, NO_PANEL | STUCK);
     for (int k = 0; k < n_now; k++) {
-        const state_t s = now_[k].is; state_t r = s; r.sorted = true; r.seen = O->order[o].turn && s.last == first ? ONE(first) : 0; add(r, r); if (failed) { r.seen = 0; add(r, r); }
-        // Either the order came first, and then the one that was on the screen until now is still there, and the one that is being drawn has its turn. Or a page of the frame has already taken the place of the photo
-        if (c) { r.seen = now_[k].was.last == first && !now_[k].was.page ? ONE(first) : 0; add(r, r); r.seen = (c->photo & 0xFF000000u) == PHOTO_MARK ? r.seen | ONE(s.last) : 0; add(r, r); }
+        const state_t s = now_[k].is; state_t r = s, w = now_[k].was; r.sorted = w.sorted = true; r.seen = O->order[o].turn && s.last == first ? ONE(first) : 0; add(r, r); if (failed) { r.seen = 0; add(r, r); }
+        // Either the order came first: then the one that was on the screen until now is still there, also when a second order comes right after it (early life 1366), and the one that is being drawn has its turn. Or a page
+        // of the frame has already taken the place of the photo
+        for (int v = 0; c && v < (failed_before ? 2 : 1); v++) {
+            r.seen = w.seen = !v && w.last == first && !w.page ? ONE(first) : 0; add(r, w); if ((c->photo & 0xFF000000u) == PHOTO_MARK) { r.seen |= ONE(s.last); add(r, w); } else { r.seen = 0; add(r, r); }
+        }
         if (O->order[o].maybe) add(s, now_[k].was);
     }
     go(); J.ordered = to; J.line = O->order[o].maybe ? -1 : o;
@@ -384,12 +389,13 @@ static void an_order(int o)
 //   Light sleep is for the panel: 17.9 s for a drawing, 76 s if something is wrong with it, or with the clock of the program: then its watch ends it. And one minute, the first time that neither the timer nor the
 //   button can be switched on for deep sleep; from then on the watchdog is the alarm clock, and that is deep sleep. So one minute for each time in which one of the two cannot be set, and one more for each failure
 //   of the supply, after which the frame begins anew. What else happens in between, crashes or the loss of the memory that counts this, makes no difference.
+//   What -early has ended is not in these sums: a loader that hangs takes 9 s each time, however good the program is. The starts that follow from it are.
 static void a_day(const start_t *s, uint64_t e)
 {
     double all = 0, light = 0, calm = 160; int draws = 0, no_way = 0, anew = 0; const uint64_t from = before_(e, DAY); bool anybody = was_dark(from, e, STUCK), cable = false;
     for (int i = 0; i < O->darks; i++) no_way += O->dark[i].what & NO_WAY && O->dark[i].from < e && O->dark[i].to > from;
     for (int i = 0; i < W->cables; i++) cable |= W->cable[i].kind != CHARGER && W->cable[i].from < e && W->cable[i].to > from;
-    for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) {
+    for (const start_t *q = s; q >= W->start && q->at + DAY > e; q--) if (!q->early) {
         all += q->alone / 1e6; light += (double)(q->light < q->alone ? q->light : q->alone) / 1e6; draws += q->draws; anew += q->reason == ESP_RST_POWERON; calm += cable ? 6 : 2;
     }
     for (int i = O->wishes - 1; i >= 0; i--) anybody |= O->wish[i].what & FINGER && O->wish[i].from < e && O->wish[i].to + 2 * SEC > from;
@@ -585,27 +591,38 @@ static void one(uint32_t seed, const char *kinds)
     char text[100]; snprintf(text, sizeof text, "%u: %d photos of %d, %d visits, %d blows, %d faults", (unsigned)seed, n, O->sent, O->visits, O->blows, O->darks); report(text, sum(ALONE, W->now)); SAID("    the worst days: active for %.0f s, in light sleep for %.0f s\n", J.active, J.light);
 }
 // Lives that have gone wrong once, because of the firmware, or because of the simulated panel and this judge. They keep their names, so that nobody has to know what the numbers stand for
-static const struct { const char *name; uint32_t life; } FAMOUS[] = {
-    { "crash_after_waking", 600 },     // 1.4.0: it crashes in the first moment after a long sleep, before its main loop has begun. The whole sleep counted as time awake then, and for hours the button only flashed
-    { "no_way_to_wake", 20229 },       // 1.4.0: neither timer nor button can be set for hours, and the last watchdog takes the memory with it each time. In each start, once a minute, it tried light sleep again: for 8798 s in a day
-    { "power_on_not_heard", 3127 },    // the panel is dead for one second, and does not hear that it should switch its power on. When it is told to draw then it does nothing: that is no mistake of the driver, and it notices it
-    { "drawing_not_heard", 3065 },     // it is dead from the command to draw on, and ready after 32 seconds, like a slow one. The frame counts a photo that nobody has seen
-    { "sorted_while_it_hangs", 3985 }, // a new order comes while switching the panel off hangs. So the photo that has just come counts in the new round, and the judge did not know that
+static const struct { const char *name; uint32_t life; bool early; } FAMOUS[] = {
+    { "crash_after_waking", 600, false },     // 1.4.0: it crashes in the first moment after a long sleep, before its main loop has begun. The whole sleep counted as time awake then, and for hours the button only flashed
+    { "no_way_to_wake", 20229, false },       // 1.4.0: neither timer nor button can be set for hours, and the last watchdog takes the memory with it each time. In each start, once a minute, it tried light sleep again: for 8798 s in a day
+    { "no_way_to_wake_and_crashes", 14, true },      // while 1.5.0 was being made: the same, if each time a crash comes between the watchdog and the next try
+    { "power_on_not_heard", 3127, false },    // the panel is dead for one second, and does not hear that it should switch its power on. When it is told to draw then it does nothing: that is no mistake of the driver, and it notices it
+    { "drawing_not_heard", 3065, false },     // it is dead from the command to draw on, and ready after 32 seconds, like a slow one. The frame counts a photo that nobody has seen
+    { "sorted_while_it_hangs", 3985, false }, // a new order comes while switching the panel off hangs. So the photo that has just come counts in the new round, and the judge did not know that
+    { "sorted_twice_while_it_hangs", 1366, true },   // two of them, one right after the other: for the frame the photo from before is still on the screen, also when the second one comes
+    { "sorted_while_a_page_comes", 1268, true },     // a new order just as a page of the frame takes the place of the photo that is the first one in it. So that photo comes once more
+    { "sorted_after_a_cut", 2592, true },            // the drawing before the last one was cut off, so the frame did not know what was on the screen when the new order came, and the judge took it for the first one in it
+    { "asked_at_once", 1947, true },                 // a computer asks what is on the screen before the frame has looked how its last drawing ended: until 1.4.0 it named the photo from before, but nobody could know
+    { "never_written_down", 185, true },             // the list cannot be read when a photo is complete, and then the memory is gone. No start in between has come as far as writing it down, so that photo comes once more
+    { "erased_twice", 3291, false },          // all places are erased, and many of them need a second try: 153 s in a day in which nobody was there
 };
+static int try_(uint32_t s, const char *kinds)                    // -> 1 if something is wrong in it
+{
+    fflush(stdout); const pid_t p = fork(); int st;
+    if (!p) { one(s, kinds); fflush(stdout); _exit(0); }
+    waitpid(p, &st, 0); if (st) printf("  FAILED: life %u%s\n", (unsigned)s, early ? " (-early)" : ""); return st != 0;
+}
 int main(int n, char **v)
 {
-    int bad = 0, k = 1; const char *kinds = "crxlispqbhdtfnvzkauew";
+    int bad = 0, lives = 0, k = 1; const char *kinds = "crxlispqbhdtfnvzkauew";
     if (k < n && !strcmp(v[k], "-v")) { verbose = true; k++; }
     if (k < n && !strcmp(v[k], "-early")) { early = true; k++; }
     if (k + 1 < n && !strcmp(v[k], "-only")) { kinds = v[k + 1]; k += 2; }
-    uint32_t from = k < n ? (uint32_t)atoi(v[k]) : 1, to = k + 1 < n ? (uint32_t)atoi(v[k + 1]) : from;
-    for (size_t i = 0; i < sizeof FAMOUS / sizeof *FAMOUS; i++) if (k < n && !strcmp(v[k], FAMOUS[i].name)) from = to = FAMOUS[i].life;
-    if (!from) { printf("no such life: %s\n", v[k]); return 2; }
-    for (uint32_t s = from; s <= to; s++) {
-        fflush(stdout); const pid_t p = fork(); int st;
-        if (!p) { one(s, kinds); fflush(stdout); _exit(0); }
-        waitpid(p, &st, 0); if (st) { bad++; printf("  FAILED: life %u\n", (unsigned)s); }
+    for (size_t i = 0; k < n && i < sizeof FAMOUS / sizeof *FAMOUS; i++) if (!strcmp(v[k], FAMOUS[i].name) || !strcmp(v[k], "famous")) { early = FAMOUS[i].early; bad += try_(FAMOUS[i].life, kinds); lives++; }
+    if (!lives) {
+        const uint32_t from = k < n ? (uint32_t)atoi(v[k]) : 1, to = k + 1 < n ? (uint32_t)atoi(v[k + 1]) : from;
+        if (!from) { printf("no such life: %s\n", v[k]); return 2; }
+        for (uint32_t s = from; s <= to; s++, lives++) bad += try_(s, kinds);
     }
-    printf(bad ? "CHANCE: %d of %u lives FAILED\n" : "chance: %d failures in %u lives of a frame\n", bad, (unsigned)(to - from + 1));
+    printf(bad ? "CHANCE: %d of %d lives FAILED\n" : "chance: %d failures in %d lives of a frame\n", bad, lives);
     return bad != 0;
 }
