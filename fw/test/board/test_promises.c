@@ -318,21 +318,23 @@ static void stands_still(int part)
 
 // Two things fail at once, and again at every planned picture: the main program stops, and so does the watchdog that ESP-IDF has for that (3: only the program). The last watchdog ends each such start after twelve minutes. The one after it
 // goes to sleep as it should, and that counts as health (guard_proven), so the frame does not give up, and comes back for the next picture. Each waking period has its end, but the sum of a day goes by the number of pictures then: twelve
-// minutes for each, and the allowance for presses. The simulated program stops when its main loop has gone round twenty times. At a hub that is before the picture, while it waits for a computer; else the picture is complete by then
+// minutes for each, and the allowance for presses. The simulated program stops when its main loop has gone round twenty times. At a hub that is before the picture, while it waits for a computer; else the picture is complete by then.
+// The start after it waits for a computer at a hub, too, and stops as well: that is a row, so the frame gives up, tries later and later, and comes back a day after the reason is gone at the latest (docs/DESIGN.md, section 8). Until
+// 1.4.0 it did not wait there when the allowance was used up, and went on like the others: five hours awake each day for nothing
 static void each_time(int part)
 {
     static const char *const WHAT[] = { "the program and its watchdog stop, a picture every hour", "... at a hub", "... and a press every ten minutes", "the program stops, its watchdog works, a picture every hour" };
     begin(3, "interval=3600"); W->most = 5900; run(ALONE + 60 * SEC); sound(); const uint64_t t = W->now, to = t + 3 * DAY; W->stuck_from = t; W->stuck_to = to; W->stuck_dog = part < 3;
     if (part == 1) plug(t, to, HUB);
     if (part == 2) for (uint64_t p = t + 60 * SEC; p < to; p += 600 * SEC) press(p, 200000);
-    run(to + DAY); sound(); const sum_t s = sum(t, to); double most = 0; report(WHAT[part], s);
+    const uint64_t back = part == 1 ? to + DAY : to; run(back + DAY); sound(); const sum_t s = sum(t, to); double most = 0; report(WHAT[part], s);
     for (int i = 0; i < W->starts; i++) if (W->start[i].at >= t && W->start[i].at < to) {
         double day = 0; for (int k = i; k >= 0 && W->start[k].at + DAY > W->start[i].at + W->start[i].awake; k--) day += (double)W->start[k].alone / 1e6;
         if (day > most) most = day;
     }
     SAID("      in any 24 hours at most %.0f s; %d pictures in three days\n", most, pictures(t, to));
     EXPECT(s.longest < (part < 3 ? 725 : 45), "awake for %.0f s in one piece, and nothing ends it", s.longest); EXPECT(most < (part < 3 ? 20000 : 1200), "awake for %.0f s in 24 hours", most);
-    EXPECT(part == 1 || pictures(t, to) >= 70, "only %d pictures in three days", pictures(t, to)); EXPECT(pictures(to + HOUR, to + DAY) >= 20, "only %d pictures on the day after it", pictures(to + HOUR, to + DAY));
+    EXPECT(part == 1 || pictures(t, to) >= 70, "only %d pictures in three days", pictures(t, to)); EXPECT(pictures(back + HOUR, back + DAY) >= 20, "only %d pictures on the day after it", pictures(back + HOUR, back + DAY));
 }
 
 // All ways to be awake on battery: what ends each of them, the longest waking period, and how long it was awake in 24 hours, and in light sleep, which costs a sixtieth of that. The time at a computer does not count
