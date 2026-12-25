@@ -551,7 +551,9 @@ static void renew(three_t *t, int V, bool two)
         if (t->now.sole != O + 1) return;
     } else if (t->v[a].free && t->v[b].free) {
         commit(t, e, 1, -1, V, false);
-        if (!is_clean(t, a) || !is_clean(t, b)) return;
+        // One of them shows the entry in force and takes nothing any more. Then the other one says it alone, or nothing could ever be saved again
+        if (t->known == THREE_SETTLED && t->now.gen == before && t->dull[a] != t->dull[b]) alone_on(t, t->dull[a] ? b : a, -1, V, false);
+        else if (!is_clean(t, a) || !is_clean(t, b)) return;
     } else if (t->v[a].free || t->v[b].free) alone_on(t, t->v[a].free ? a : b, -1, V, false);        // only one of the others has a page left: it says so alone
     else {                                        // none has one, but both are clean, whatever happens
         if (is_clean(t, a) && is_clean(t, b)) unsaid(t, V, a, true);
@@ -736,7 +738,9 @@ bool three_save(three_t *t, const uint8_t content[THREE_LEN], bool insist)
     if (insist) memset(t->kept->rest, 0, sizeof t->kept->rest);
     three_put_right(t, false);
     // Nothing is written next to something that is not what it was taken for
-    if (t->known != THREE_SETTLED || t->now.sole || !was.gen || !same_content(&t->now, &was)) return false;
+    if (t->known != THREE_SETTLED || !was.gen || !same_content(&t->now, &was)) return false;
+    if (!memcmp(t->now.content, content, THREE_LEN)) return true;             // it is there already
+    if (t->now.sole) return false;
     FOR_ALL(p) old += t->v[p].old || t->v[p].silent;
     if (old > 1) return false;                    // version 1.4 must never find two of its records with something older
     three_entry_t e = next_of(t);
