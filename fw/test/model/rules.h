@@ -195,8 +195,8 @@ static judge_t lone(judge_t j, int U, bool fresh)
     if (fresh) e.given[U] = e.gen;
     judge_t x = j;
     bool helps = false, sure = false;
-    for (int p = 0; p < 3; p++) sure |= p != U && shows(&j, p) && !dull[p];
-    x.v[U] = (view_t){ .word = true, .clean = true, .good = true, .free = 1, .first = e.gen, .w = e };
+    for (int p = 0; p < 3; p++) sure |= shows(&j, p) && !dull[p];
+    x.v[U] = (view_t){ .word = true, .good = true, .clean = !j.v[U].gap, .gap = j.v[U].gap, .lost = j.v[U].gap, .free = 1, .first = e.gen, .w = e };
     weigh(&x);
     for (int p = 0; p < 3 && x.known; p++) helps |= p != U && !x.v[p].silent && !dull[p] && (!x.v[p].free || !whole(&x, p)) && !needed(&x, p);
     if (!helps || !sure) return j;
@@ -208,7 +208,8 @@ static judge_t lone(judge_t j, int U, bool fresh)
 #else
 static judge_t lone(judge_t j, int U, bool fresh) { (void)U; (void)fresh; return j; }
 #endif
-static judge_t unsaid(judge_t j, int V, int G)            // nobody has a page to say it. G >= 0: the new one counts alone, and G is next. Else it does so only if no second one takes the entry
+// nobody has a page to say it. G >= 0: the new one counts alone, and G is next. Else it does so only if no second one takes the entry. unneeded: the answer is the same without V
+static judge_t unsaid(judge_t j, int V, int G, bool unneeded)
 {
     bool as_it_is = false;
 #ifndef WITHOUT_COUNT
@@ -217,7 +218,7 @@ static judge_t unsaid(judge_t j, int V, int G)            // nobody has a page t
     if ((!as_it_is && !erase(V)) || !blank(V)) { dull[V] = true; return judge(); }
     j.v[V] = (view_t){ .free = PG };
     if (G < 0) j = commit(j, next_of(&j), 1, V, V, false);
-    if (G >= 0 || (j.known == 1 && !dull[V] && blank(V))) j = alone_on(j, V, V, G, true);
+    if (G >= 0 || (j.known == 1 && !dull[V] && blank(V))) j = alone_on(j, V, V, G, unneeded);
     if (j.known != 1 || dull[V] || !blank(V)) return j;
     j.v[V] = (view_t){ .free = PG };
     return lone(j, V, true);
@@ -239,7 +240,7 @@ static judge_t renew(judge_t j, int V, bool two)
         j = commit(j, e, 1, -1, V, false);
         if (!is_clean(&j, a) || !is_clean(&j, b)) return j;
     } else if (j.v[a].free || j.v[b].free) j = alone_on(j, j.v[a].free ? a : b, -1, V, false);               // only one of the others has a page left: it says so alone
-    else return is_clean(&j, a) && is_clean(&j, b) ? unsaid(j, V, a) : j;                              // none has one, but both are clean, whatever happens
+    else return is_clean(&j, a) && is_clean(&j, b) ? unsaid(j, V, a, true) : j;                              // none has one, but both are clean, whatever happens
     if (j.known != 2 || j.w.gen <= before || j.w.given[V] != j.w.gen) return j;
     told[V] = true;
     if (j.w.tries[V] >= TRIES) longer(V);
@@ -310,8 +311,21 @@ static judge_t settle(judge_t j)
 #ifndef WITHOUT_SOONER
     if (V >= 0 && rest[V] > 8) rest[V] = 8;                      // as long as nobody is told the settings it is worth more tries than otherwise
 #endif
-    if (V >= 0) return unsaid(j, V, j.w.sole && j.w.sole != V + 1 && !j.v[j.w.sole - 1].free ? j.w.sole - 1 : -1);
+    if (V >= 0) return unsaid(j, V, j.w.sole && j.w.sole != V + 1 && !j.v[j.w.sole - 1].free ? j.w.sole - 1 : -1, true);
     for (int U = 0; U < 3 && next_gen(&j) == before; U++) if (!j.v[U].silent && !dull[U] && j.v[U].free && whole(&j, U)) j = lone(j, U, false);
+#ifndef WITHOUT_ROOM
+    // Nobody has a page, and each of them seems to be needed: only one shows it, and that one has lost something. So the one that shows the oldest entry makes room. (If the power fails right then nobody knows the settings any more)
+    if (j.known != 1 || next_gen(&j) != before) return j;
+    int shown = 0;
+    for (int p = 0; p < 3; p++) {
+        if (j.v[p].silent || dull[p] || (j.v[p].free && whole(&j, p))) return j;
+        if (shows(&j, p)) shown++; else if (j.v[p].word && (V < 0 || j.v[p].w.gen < j.v[V].w.gen)) V = p;
+    }
+    if (shown && V >= 0) {
+        if (rest[V] > 8) rest[V] = 8;
+        return unsaid(j, V, -1, false);
+    }
+#endif
     return j;
 }
 // Only O counts. Nothing else can be saved as long as that is so, and it is worth more tries than otherwise
