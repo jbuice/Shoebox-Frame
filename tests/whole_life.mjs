@@ -113,11 +113,13 @@ class Frame extends EventTarget {
   // What people do with it
   /** The battery is taken out and put in again, whatever is going on. */
   async cut() { this._gone(); if (this.p) await this._stop(); this.flash.left = Infinity; await this.start('power'); }
+  /** What the simulated board is told, and always answers at once. False: nothing of ours runs there, so nobody has heard it */
+  async tell(op, a, b) { if (!this.p) return false; if (!await this.ask(op, a, b)) throw new Error(`the simulated board does not answer "${op}"`); return true; }
   /** ... or in so many ms, while the program runs. what: 5 = the battery, 6 = a reset by the USB lines */
-  async later(ms, what = 5) { await this.ask('x', ms * 1000, what); }
-  async press() { await this.ask('k', 50000, 200000); await sleep(1500); }
+  async later(ms, what = 5) { return this.tell('x', ms * 1000, what); }
+  async press() { await this.tell('k', 50000, 200000); await sleep(1500); }
   /** The cable. Without it time passes in large steps */
-  async cable(there) { this.out = !there; this._gone(); await this.ask('c', there ? 1 : 0); if (there) { await sleep(500); await this.press(); } }
+  async cable(there) { this.out = !there; this._gone(); await this.tell('c', there ? 1 : 0); if (there) { await sleep(500); await this.press(); } }
 }
 let frame;
 
@@ -179,7 +181,7 @@ async function installer(want, version = OURS, risk = 0) {
       else if (act === 'repair') made = await f.repair(undefined, { dead: !!life.silent, loader: true });
       else if (act === 'restore') await f.restore(image); else if (act === 'rescue') await f.rescue(image, undefined, { dead: true }); else if (act === 'clearReceipt') await f.clearReceipt(); else assert.equal(act, 'start');
       calm(); await f.finish(); say(`${s.state}: ${act}`); check();
-      if (made && risk && chance(risk)) { const ms = soon(); await frame.later(ms, one([5, 5, 6])); say(`... and ${ms} ms after the start the ${frame.who} software is cut off`); }
+      if (made && risk && chance(risk)) { const ms = soon(), cut = one([5, 5, 6]); if (await frame.later(ms, cut)) say(`... and ${ms} ms after the start the ${frame.who} software is cut off`); }
       if (made) { const r = await comesBack(async () => [frame], { mac: MAC, want: made, ms: 90000 }); if (r.link) await r.link.close(); say(`it comes back: ${r.how}`); count(`${act}: ${r.how}`); if (!risk) assert.equal(r.how, 'ok'); fresh(r.how, act, made); if (r.how === 'back' && risk) await sleep(5000); }
       else if (act === 'restore' || act === 'rescue') { assert.equal(frame.who, 'original'); assert.ok(frame.flash.b.equals(Buffer.from(image)), 'the frame is not as it was before the installation'); forget(); }
     } catch (e) {
