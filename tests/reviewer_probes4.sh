@@ -235,6 +235,7 @@ asked_for "$@"
 PROBES=$(cd "${PROBES:-review_fix3/out}" 2> /dev/null && pwd) && PROBES3=$(cd "${PROBES3:-review_r3/out}" 2> /dev/null && pwd) && [ -f "$PROBES/verify/chip.c" ] && [ -f "$PROBES3/probe.c" ] ||
   { echo "The reviewer's programs are not here (PROBES=FOLDER and PROBES3=FOLDER say where they are). NOT RUN"; exit 2; }
 git cat-file -e "$R3^{commit}" 2> /dev/null || { echo "This copy of the project has no history, so version 1.3.0 is not here. NOT RUN"; exit 2; }
+bash fw/test/nvs_lib.sh > /dev/null || exit                # most of them run on the simulated board
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 # Two folders like the reviewer's: the programs, and beside them "work", the project. The scripts and programs find everything from there
 for t in then now; do mkdir -p "$T/$t/verify" "$T/$t/tmp" && cp "$PROBES"/*.c "$PROBES"/*.mjs "$PROBES"/*.sh "$T/$t/" && cp "$PROBES"/verify/*.c "$PROBES"/verify/*.sh "$T/$t/verify/" && cp -r "$PROBES/verify/prev" "$T/$t/verify/" || exit 1; done

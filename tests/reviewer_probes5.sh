@@ -113,6 +113,7 @@ life-20229() { life 'REASON awake on battery for 9051 s in a day'; }
 asked_for "$@"
 PROBES4=$(cd "${PROBES4:-review_fix4/out}" 2> /dev/null && pwd) && [ -f "$PROBES4/saving.c" ] || { echo "The reviewer's programs are not here (PROBES4=FOLDER says where they are). NOT RUN"; exit 2; }
 git cat-file -e "$R4^{commit}" 2> /dev/null || { echo "This copy of the project has no history, so version $WAS is not here. NOT RUN"; exit 2; }
+bash fw/test/nvs_lib.sh > /dev/null || exit                # most of them run on the simulated board
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 for t in then now; do mkdir "$T/$t" && cp "$PROBES4"/*.{c,mjs} "$T/$t/" || exit 1; done
 mkdir "$T/then/work" && git archive $R4 | tar -x -C "$T/then/work" && ln -s "$HERE/web/node_modules" "$T/then/work/web/node_modules" && ln -s "$HERE" "$T/now/work" || exit 1

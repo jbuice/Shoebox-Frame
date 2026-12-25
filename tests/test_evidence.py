@@ -35,7 +35,8 @@ try:
 
     # however it ends, the log says so, and the code of the command comes through
     for name, cmd, code, say in (("a", ["sh", "-c", "echo x; exit 7"], 7, "FAILED"), ("b", ["sh", "-c", "kill -SEGV $$"], 139, "FAILED, ended by signal SIGSEGV"), ("c", ["/no/such/program"], 127, "FAILED, could not be started"),
-                                 ("d", ["sh", "-c", "echo 'the whole firmware was NOT TESTED'; echo ALL PASSED"], 2, "FAILED, something was not tested"), ("e", ["sh", "-c", "echo NOT RUN; exit 1"], 1, "FAILED")):
+                                 ("d", ["sh", "-c", "echo 'the whole firmware was NOT TESTED'; echo ALL PASSED"], 2, "FAILED, something was not tested"), ("e", ["sh", "-c", "echo NOT RUN; exit 1"], 1, "FAILED"),
+                                 ("f", ["sh", "-c", "echo NOT RUN: there is no compiler; exit 2"], 2, "FAILED, something was not tested")):
         assert log("one.txt", *cmd) == code, name; assert "\nexit code: %d\nresult: %s" % (code, say) in text("one.txt"), text("one.txt"); says(name, "one.txt did not pass")
     t0 = time.time(); assert log("one.txt", "sh", "-c", "echo begin; sleep 60 & sleep 60", LIMIT="1") == 124 and time.time() - t0 < 20; assert "took too long" in text("one.txt") and "\nbegin\n" in text("one.txt"); says("a test that hangs", "took too long")
     t0 = time.time(); assert log("one.txt", "sh", "-c", "echo done; sleep 60 &") == 0 and time.time() - t0 < 20, "something left behind does not hold it up"

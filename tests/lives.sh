@@ -16,7 +16,7 @@ NAMED='
 20229  well      awake on battery for 9051 s in a day, most of them in light sleep
 '
 . fw/test/limits.sh; [[ ${1:-240} =~ ^([0-9]+|named)$ ]] || { echo "tests/lives.sh [HOW MANY | named]"; exit 1; }; N=${1:-240}; [ "$N" != named ] || N=0; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; rc=0
-STORY=test_chance.c bash fw/test/board/build.sh "$T/chance" || exit 1
+STORY=test_chance.c bash fw/test/board/build.sh "$T/chance" || exit
 into() { "$T/chance" "$2" "$3" > "$T/$1" 2>&1; }
 if [ "$N" != 0 ]; then
   for i in {10..21}; do job into "$i" $(((i - 10) * N / 12 + 1)) $(((i - 9) * N / 12)); done

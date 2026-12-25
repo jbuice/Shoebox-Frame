@@ -7,6 +7,7 @@
 cd "$(dirname "$0")" || exit 1
 . ../limits.sh
 for n; do grep -q "^spoilt $n " broken.sh || { echo "FAILED: there is no line with the name $n here"; exit 1; }; done
+bash ../nvs_lib.sh > /dev/null || exit
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; ONLY=" $* "; bad=0; names=()
 
 # WHERE: "FROM TO", the lives, one after the other until it says so. Or "PROGRAM STORY"

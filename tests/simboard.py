@@ -12,8 +12,9 @@ def start(release=False, verbose=False):
     global _tmp, _board
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(143))      # tools/serialport.mjs ends simulated_bridge.py that way. This folder has to go then, too
     _tmp = tempfile.TemporaryDirectory(prefix="picpak-"); program = os.path.join(_tmp.name, "board")
-    subprocess.run(["bash", os.path.join(ROOT, "fw/test/board/build.sh"), program, os.path.abspath(os.environ["MAIN"]) if "MAIN" in os.environ else "../../main"] + ([] if release else ["-DPICPAK_BENCH=1"]),
-        check=True, stdout=2, env=dict(os.environ, STORY="serve.c"))
+    rc = subprocess.run(["bash", os.path.join(ROOT, "fw/test/board/build.sh"), program, os.path.abspath(os.environ["MAIN"]) if "MAIN" in os.environ else "../../main"] + ([] if release else ["-DPICPAK_BENCH=1"]),
+        stdout=2, env=dict(os.environ, STORY="serve.c")).returncode
+    if rc: sys.exit(2 if rc == 2 else "the simulated board cannot be built")          # 2: there are no sources of ESP-IDF here, and the script has said so
     _board = subprocess.Popen([program] + ["-v"] * verbose, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     return _tmp.name
 def stop(): _wear(); time.time, time.sleep = _real; _board.stdin.close(); return _board.wait(20)

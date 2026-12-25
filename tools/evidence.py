@@ -73,7 +73,7 @@ def run(frame, log, cmd):
             except ProcessLookupError: pass
             reader.join(3)
             if last[0] and not last[0].endswith("\n"): write("\n")
-            if code == 0 and left_out: code, why = 2, "something was not tested"
+            if code in (0, 2) and left_out: code, why = 2, "something was not tested"
         if code < 0: code, why = 128 - code, "ended by signal %s" % signal.Signals(-code).name
         with lock:
             tail = "\n".join([END, "ended: " + now(), "seconds: %d" % (time.time() - t), "exit code: %d" % code, "result: " + ("passed" if code == 0 else "FAILED" + (", " + why if why else "")),

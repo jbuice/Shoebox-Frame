@@ -45,7 +45,9 @@ ready() { local p; for p; do [ "$(cat "$T/$p.rc")" = 0 ] || { cat "$T/$p.log"; b
 every5() { local f; for f in 1 2 3 4 5 6 7 8; do if grep -qE "^F$f\|" tests/old/round5_*.sh; then echo "F$f: $(grep -hE "^F$f\|" tests/old/round5_*.sh | wc -l) tests that fail on 1.4.0"; else echo "F$f: no test in tests/old/round5_*.sh"; bad=1; fi; done; }
 
 for f in tests/old/round5_*.sh; do . "$f"; done
+board_here() { local rc; bash fw/test/nvs_lib.sh > /dev/null; rc=$?; [ $rc = 0 ] && return; echo "   $1 needs them"; [ $rc = 2 ] && missing=1 || bad=1; return 1; }     # the sources of ESP-IDF, for the simulated board and the settings of 1.3.0
 for part in "${@:-$EARLIER $ROUND4 $ROUND5}"; do for p in $part; do
+  case $p in settings3 | board3 | settings4 | board4 | board5) board_here "$p" || continue ;; esac
   if grep -qx "== $p" tests/old/earlier.txt; then earlier "$p"; elif [[ " $ROUND4 " == *" $p "* ]]; then fourth "$p"; elif [[ " $(echo $ROUND5) " == *" $p "* ]]; then echo "== $p"; r4; $p; else echo "no such part: $p"; bad=1; fi; done; done
 [ $bad = 0 ] || { echo "NOT AS EXPECTED"; exit 1; }
 [ -z "$missing" ] || { echo "Some of them were NOT RUN, see above. All others are as expected"; exit 2; }

@@ -4,7 +4,7 @@
 #   tests/whole_life.sh [FROM-TO]     which lives by chance, 1-30 if nothing is said
 # Needs the sources of ESP-IDF, like fw/build.sh. The lives that begin with version 1.3.0 need the history of the project. No frame.
 cd "$(dirname "$0")/.." || exit 1
-. fw/test/limits.sh; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; from=${1:-1-30}; to=${from#*-}; from=${from%-*}; bad=0; R3=cb4f887
+. fw/test/limits.sh; bash fw/test/nvs_lib.sh > /dev/null || exit; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; from=${1:-1-30}; to=${from#*-}; from=${from%-*}; bad=0; R3=cb4f887
 board() { STORY=serve.c bash fw/test/board/build.sh "$@" "-DBOARD_LOADER=\"loader.h\"" > "$1.log" 2>&1 || { cat "$1.log"; exit 1; }; }
 export VERSION=$(cat fw/version.txt) NEW_BOARD="$T/board" APP="$PWD/fw/prebuilt/picpak_family.bin"; board "$NEW_BOARD" ../../main; lives=(plain damage)
 if git cat-file -e "$R3^{commit}" 2> /dev/null; then
