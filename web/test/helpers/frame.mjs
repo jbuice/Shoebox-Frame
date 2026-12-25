@@ -65,7 +65,7 @@ export class FakeApp {
     if ([0x12, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52].includes(q.type)) f.changes++;
     if (i.update !== 'confirmed' && [0x10, 0x30, 0x31, 0x32, 0x50, 0x51, 0x52, ...(v3 ? [0x40] : [])].includes(q.type)) return no(7, 'still starting, try again in a few seconds');
     if (i.store === 'new' && [0x10, 0x12, 0x30, 0x31, 0x32].includes(q.type)) return no(7, 'still starting, try again in a few seconds');
-    if (v3 && i.store === 'error' && q.type === 0x32) { Object.assign(i, { lost: false, store: 'ok', foreign: 0 }); f.photos = []; f._gone(404, true); return [0]; }      // it starts over, whatever is there, also when it does not call its list lost. 1.2 refuses that
+    if (v3 && i.store === 'error' && q.type === 0x32) { Object.assign(i, { lost: false, store: 'ok', foreign: 0, erasing: 0 }); f.photos = []; f._gone(404, true); return [0]; }      // it starts over, whatever is there, also when it does not call its list lost. 1.2 refuses that
     if (f.half?.includes(q.type)) { f.half = f.half.filter(x => x !== q.type); f.answer(q); return no(6, 'flash error'); }      // the list has been taken in one of its two places
     if (i.store === 'error' && [0x10, 0x12, 0x20, 0x21, 0x30, 0x31, 0x32].includes(q.type)) return no(10, i.lost ? 'the list of photos is damaged' : 'photo memory cannot be read');
     switch (q.type) {
