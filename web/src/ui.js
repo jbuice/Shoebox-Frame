@@ -61,7 +61,8 @@ const UNSURE = 'The frame cannot read one of its photos, so it cannot say whethe
 const WAITING = 'The frame may still be waiting for the computer, and then its button does nothing. Plug it in again, and click "Connect frame": this page looks for it, and lets it start again.';
 /** Why there is no update, in the words of this page, by `code` or `half` (flasher.js, approach.js). For all others their own words will do. */
 const STOPS = {
-  busy: 'The frame is still drawing, or it cannot finish its picture. Please try again in a few minutes.',
+  // Also if only the time was used up that the frame had allowed, or the page for its waiting. Which of these it was cannot always be told: the frame may have finished while the computer slept
+  busy: 'The update could not begin in time. Perhaps the frame is still drawing, or it cannot finish its picture. Or another tab or window was in front of this page, or the computer fell asleep. Please try again in a minute, and leave this page in front until the update is done.',
   original: `The original software is still on this frame, next to Shoebox, and the first update takes its place. So this one is done with the installer page, which checks your copy of the original first: open ${INSTALLER}`,
   empty: `An installation or an update was not finished on this frame, and this page cannot finish it. The frame goes on working with the version it has. Open ${INSTALLER}`,
   unclear: `What the frame says about its software and what is in its memory do not agree. The installer page can help: open ${INSTALLER}`,

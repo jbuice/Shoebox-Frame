@@ -20,13 +20,15 @@ const FRAMES = old ? ['1.3.0'] : ['1.3.0', '1.4.0'];
 /** The frames of which the page has noted that an update has left them in their loader: only those may be told to start. */
 const noted = t => t.page.evaluate(() => localStorage.getItem('picpak.loader') || '');
 
+/** Why it has not begun: the frame draws, or cannot finish its picture, or only the time that it had allowed was used up. That cannot always be told apart: so what the page says has to be true for all of them, and to help in each */
+const BUSY = /^The update could not begin in time\. Perhaps .*still drawing.*cannot finish its picture\. Or another tab or window was in front of this page, or the computer fell asleep\. Please try again .*leave this page in front until the update is done\. Nothing was changed\./;
 const TESTS = {
   async 'Q4 a frame that draws, or does not say that it has finished, is not reset'(on) {
     const MODES = {
       'the drawing ends': [a => { setTimeout(() => a.finish(), 1700); }],
       'its answers get lost': [a => { a.lose = (q, when) => q.type === INFO && when === 'out'; }, /does not answer/],
       'it says nothing at all': [a => { a.lose = () => true; }, /does not answer/],
-      'it goes on drawing': [() => {}, /still drawing.*Nothing was changed/],
+      'it goes on drawing': [() => {}, BUSY],
       'the cable comes out': [(a, t) => { setTimeout(() => t.ctl.unplug(0), 400); }, /disconnected/] };
     for (const fw of FRAMES) for (const [what, [act, says]] of Object.entries(MODES)) {
       const f = shoebox(A, fw), { app } = f, t = await on([f], FAST), l = resets(f), where = `${fw}, ${what}`; await t.connect(); app.holds = true; app.draw(2); act(app, t); await go(t); await ended(t, l);
@@ -164,9 +166,10 @@ const TESTS = {
   async 'F3 the computer falls asleep between the last answer of the frame and the reset: it is asked anew'(on) {
     for (const fw of FRAMES) for (const times of [1, 3]) {
       // The last answer: the one right after it was told to hold still; an older one is only asked, and has to say twice that nothing is going on
-      const f = shoebox(A, fw), { app } = f, t = await on([f], FAST), l = resets(f); await t.connect(); await t.quiet(300); await t.tab('software'); let left = times, before = 0;
-      app.slow = q => { const last = q.type === INFO && before === (fw === '1.4.0' ? LOADER : INFO); before = last ? 0 : q.type; if (!last || !left) return 0; left--; t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 45000; }); return 50; };
-      await go(t); const n = await t.message(times === 1 ? /Updated/ : /Nothing was changed/, 60000); check(!left && !l.some(r => r.busy) && (times === 1 ? /^Updated\./.test(n) && l.length === 2 : /Please try again/.test(n) && !l.length), `${fw}, ${times} times: ${l.length ? `reset ${l.length} times, into its loader and out of it` : 'it is not reset'}: ${n}`); await t.browser.close();
+      // (Only once, or at each of them, until the page gives up. On a busy computer it may ask more often than that: an answer that takes long is an old one)
+      const f = shoebox(A, fw), { app } = f, t = await on([f], FAST), l = resets(f); await t.connect(); await t.quiet(300); await t.tab('software'); let slept = 0, before = 0;
+      app.slow = q => { const last = q.type === INFO && before === (fw === '1.4.0' ? LOADER : INFO); before = last ? 0 : q.type; if (!last || (times === 1 && slept)) return 0; slept++; t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 45000; }); return 50; };
+      await go(t); const n = await t.message(times === 1 ? /Updated/ : /Nothing was changed/, 60000); check(slept >= times && !l.some(r => r.busy) && (times === 1 ? /^Updated\./.test(n) && l.length === 2 : BUSY.test(n) && !l.length), `${fw}, ${times === 1 ? 'once' : 'each time'}: ${l.length ? `reset ${l.length} times, into its loader and out of it` : 'it is not reset'}: ${n}`); await t.browser.close();
     }
   },
   async 'a frame that waits can be started from another window'(on) {
