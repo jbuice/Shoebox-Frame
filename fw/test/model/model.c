@@ -235,7 +235,7 @@ static bool pages_alone(void)                              // do they know the s
     for (int p = 0; p < 3; p++) j.v[p] = look(p);
     weigh(&j);
     memcpy(T, t, sizeof T); memcpy(passed, ps, sizeof ps); least = l; tried = tr; tick = tk; rs = r1; rs2 = r2;
-    return j.known && (by_said ? j.w.c == said || j.w.c == trying_now : allowed[j.w.c]);
+    return j.known && (by_said ? j.w.c == said || j.w.c == trying_now : j.w.c >= sizeof allowed || allowed[j.w.c]);          // (test_model.c has contents of its own, above these)
 }
 static void in_the_middle(int p)
 {

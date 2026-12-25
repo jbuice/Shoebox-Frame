@@ -219,12 +219,37 @@ static bool shows(const three_t *t, int p) { return t->v[p].word && !t->v[p].ali
 
 // The memory knows that nothing later than this has ever been told. (Only with the same mark: what is from before the owner started over can have the higher number, if its place did not answer then)
 static bool remembered(const three_t *t, const three_entry_t *e) { return t->kept->least && e->gen >= t->kept->least && origin(e) == t->kept->from; }
+// What the pages alone say about w, the word of one place: nobody knows whether it is in force; it is, but it is not settled; it is settled. two: a place with the mark that counts, or -1
+static int state_of(const three_t *t, const three_entry_t *w, const bool live[3], const uint32_t since[3], int two)
+{
+    const three_view_t *const v = t->v;
+    const uint32_t sum = sum_of(w);
+    bool may[3], alone[3] = { false }, sole_clean = false, sole_shows = false, gone = false;         // gone: something newer than w was sealed, and it is not there any more
+    int clean = 0, newer = 0;
+    FOR_ALL(p) {
+        const bool it = live[p] && same(&v[p].w, w);
+        gone |= v[p].proof > w->gen && (two < 0 || v[p].proven == v[two].from);            // something newer was sealed here, though the place does not count any more
+        gone |= v[p].first && v[p].given > w->gen && v[p].given != v[p].first && !v[p].alien;             // given up by an entry later than w, and begun anew since: not before that was settled
+        clean += it && v[p].clean;
+        if (w->sole == p + 1) { sole_shows = it; sole_clean = it && v[p].clean; }
+        // It may know something newer: it does not answer, has lost something, was given up after w, or has no word and does not show by itself since when it has been begun anew
+        const bool dated = v[p].good && v[p].first && (v[p].first <= w->gen || (v[p].given && v[p].given == w->given[p]));
+        newer += may[p] = v[p].silent || v[p].lost || (v[p].word && !live[p] && since[p] > w->gen) || (!v[p].word && !dated);
+        // ... and that alone may have been enough. (With the same content it makes no difference whether it was)
+        for (int i = 0; i < v[p].laters && !v[p].alien; i++) if (v[p].later[i].gen > w->gen && v[p].later[i].sole && v[p].later[i].sum != sum) alone[v[p].later[i].sole - 1] = true;
+    }
+    const int O = w->sole - 1;
+    if (gone) return THREE_NOBODY;
+    if (clean >= 2 || sole_clean) return THREE_SETTLED;
+    if (O >= 0 && sole_shows && !v[O].lost && v[O].free) return THREE_OPEN;                // nothing can have been settled since without this place
+    return (O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2]) ? THREE_OPEN : THREE_NOBODY;
+}
 static void weigh(three_t *t)
 {
     three_view_t *const v = t->v;
     uint32_t since[3] = { 0 };
-    bool live[3], may[3], alone[3] = { false }, sole_clean = false, sole_shows = false, mixed = false, gone = false;         // gone: something newer than w was sealed, and it is not there any more
-    int two = -1, hi = -1, clean = 0, newer = 0;
+    bool live[3], mixed = false;
+    int two = -1, hi = -1, clean = 0, best = -1;
     t->known = THREE_NOBODY;
     t->recalled = false;
     memset(&t->now, 0, sizeof t->now);
@@ -242,30 +267,20 @@ static void weigh(three_t *t)
         if (live[p] && (hi < 0 || v[p].w.gen > v[hi].w.gen)) hi = p;
     }
     if (hi < 0) return;
-    const three_entry_t *const w = &v[hi].w;
-    const uint32_t sum = sum_of(w);
-    FOR_ALL(p) {
-        const bool it = live[p] && same(&v[p].w, w);
-        if (live[p] && v[p].w.gen == w->gen && !same_content(&v[p].w, w)) return;          // two of the same generation that say something different
-        gone |= v[p].proof > w->gen && (two < 0 || v[p].proven == v[two].from);            // something newer was sealed here, though the place does not count any more
-        gone |= v[p].first && v[p].given > w->gen && v[p].given != v[p].first && !v[p].alien;             // given up by an entry later than w, and begun anew since: not before that was settled
-        clean += it && v[p].clean;
-        if (w->sole == p + 1) { sole_shows = it; sole_clean = it && v[p].clean; }
-        // It may know something newer: it does not answer, has lost something, was given up after w, or has no word and does not show by itself since when it has been begun anew
-        const bool dated = v[p].good && v[p].first && (v[p].first <= w->gen || (v[p].given && v[p].given == w->given[p]));
-        newer += may[p] = v[p].silent || v[p].lost || (v[p].word && !live[p] && since[p] > w->gen) || (!v[p].word && !dated);
-        // ... and that alone may have been enough. (With the same content it makes no difference whether it was)
-        for (int i = 0; i < v[p].laters && !v[p].alien; i++) if (v[p].later[i].gen > w->gen && v[p].later[i].sole && v[p].later[i].sum != sum) alone[v[p].later[i].sole - 1] = true;
+    // Two of the highest generation that say something different: nobody knows. But the same number can have been given twice, after a failure of the supply. If the content is the same that is no riddle: the one that is
+    // settled counts, else one that is in force, else the first one
+    const three_entry_t *w = &v[hi].w;
+    FOR_ALL(p) if (live[p] && v[p].w.gen == v[hi].w.gen && !same_content(&v[p].w, &v[hi].w)) return;
+    FOR_ALL(p) if (live[p] && v[p].w.gen == v[hi].w.gen) {
+        const int k = state_of(t, &v[p].w, live, since, two);
+        if (k > best) { best = k; w = &v[p].w; }
     }
-    const int O = w->sole - 1;
-    if (gone) ;
-    else if (clean >= 2 || sole_clean) t->known = THREE_SETTLED;
-    else if (O >= 0 && sole_shows && !v[O].lost && v[O].free) t->known = THREE_OPEN;       // nothing can have been settled since without this place
-    else if ((O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2])) t->known = THREE_OPEN;
+    t->known = best;
     // The pages alone do not say whether something newer has been told. But the frame remembers what it has told last. So this may go on, and may be written down, see may_alone; but no place that may hold
     // anything is erased for it, see needed and can_go: a failure of the supply clears the memory, and the two others may be out of order for a while only
     if (!t->known && remembered(t, w)) { t->known = THREE_OPEN; t->recalled = true; }
     // This is older than what has been told already: the later one is only not to be seen just now. All three together are believed: then somebody has put back an older copy of all of them
+    FOR_ALL(p) clean += live[p] && v[p].clean && same(&v[p].w, w);
     if (clean < 3 && w->gen < t->kept->least) t->known = THREE_NOBODY;
     if (t->known) t->now = *w;
 }
@@ -802,8 +817,8 @@ static void put_once(three_t *t, bool start)
 {
     if (t->known == THREE_OPEN) { settle(t, start); return; }
     if (t->known != THREE_SETTLED) return;
-    // "Only I count" proves itself. Where that is the last word of a place, and something later is in force elsewhere, it is written over before anything else is saved
-    FOR_ALL(p) if (t->v[p].word && t->v[p].w.sole == p + 1 && (t->v[p].alien || t->v[p].w.gen < t->now.gen) && !t->dull[p]) { if (!zeros(t, p, false)) t->dull[p] = true; three_read(t); return; }
+    // "Only I count" proves itself. Where that is the last word of a place, and another entry is in force (a later one, or one with the same number), it is written over before anything else is saved
+    FOR_ALL(p) if (t->v[p].word && t->v[p].w.sole == p + 1 && !shows(t, p) && !t->dull[p]) { if (!zeros(t, p, false)) t->dull[p] = true; three_read(t); return; }
     if (t->now.sole) { find_second(t, t->now.sole - 1); return; }
     three_kept_t *const kept = t->kept;
     int free[3], fullest = -1, odd = -1, begun = -1, n = 0;

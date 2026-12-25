@@ -901,6 +901,9 @@ static void ends(void)
         // The number was worked out twice from the same places: one of them did not answer, and the supply failed in between
         { "the same settings with the same number, and each of two places says that it alone is enough", { "~5 20=1 21=1*0", "~5 20=1 21=1*1", "~5 20=1" }, ALL_ANSWER, 1, 3, 0 },
         { "the same settings with the same number, given up is another place in each", { "~5 20=1 21=1^2", "~5 20=1 21=1*1", "~5 0" }, ALL_ANSWER, 1, 5, 0 },
+        { "the same settings with the same number: one place names another one as enough, and the two others agree", { "~5 20=1*2", "~5 20=1", "~5 20=1" }, ALL_ANSWER, 1, 3, 0 },
+        { "the same, and only one of the two others is there", { "~5 20=1*2", "~5 20=1", "~5 0" }, ALL_ANSWER, 1, 5, 0 },
+        { "the same settings with the same number: one place says that it alone is enough, and the two others agree", { "~5 20=1*0", "~5 20=1", "~5 20=1" }, ALL_ANSWER, 1, 3, 0 },
         // From here on only the memory of the frame knows it
         { "one place has just been given up, that is written down on one place only, and the third one takes nothing", { "~5 20=1 21=1^1", "~14 20=1", "" }, TAKES_NOTHING, 1, 0, 20 },
         { "two of the three have lost everything", { "~5 20=1", "", "" }, ALL_ANSWER, 1, 5, 20 },
@@ -1116,6 +1119,17 @@ static void halted(void)
         snprintf(at_what, sizeof at_what, "in place %d half of the cells of a page never take anything firmly", s);
         if (start(RESTARTS)) broken("the new version stays");
         tick = NULL; memset(fog, 0, sizeof fog); memset(foggy, 0, sizeof foggy);
+    }
+    // Nor is one that takes everything but the last cell of each write. From 1.2 or 1.3 the new entry would count alone: read back only twice it could pass by luck, and then nobody would know the settings some start later
+    for (int from = 0; from < 9; from++) for (int k = 0; k < 40; k++) {
+        const int spare = from / 3, witness = from % 3;
+        const bool old = spare != witness;             // else an update from the present format
+        if (old) frame_of_old(witness, spare, 0, 0); else { present(PHOTOS_IN_USE, 5); frame_with(2, 255, 255, 5, 0); }
+        dice_ = 1 + (uint32_t)(40 * from + k); mood = 6;
+        wrong.from = 1; wrong.to = 1 << 30; wrong.what = WRITES; wrong.how = 6; wrong.where = old ? 1 << spare : 7;
+        snprintf(at_what, sizeof at_what, "%s: the last cell of each write stays undecided, dice %d", old ? "an update from 1.3" : "an update from the present format", k);
+        if (start(RESTARTS)) broken("the new version stays");
+        calm(); weaks = 0;
     }
     printf("%ld updates of a frame with a place where up to 4 erases were cut off: all stay. %ld of a frame with a place that only cannot be read: all go back, and that place has everything. "
            "%ld of a frame with one undecided cell in a copy: %ld stay, and the good copies are good\n", n, m, w, stays);
