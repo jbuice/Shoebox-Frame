@@ -29,6 +29,9 @@ static void weigh(judge_t *j)
 #ifndef WITHOUT_PROOF
         if (v->proof > w.gen) return;                                             // something newer was sealed here, though the place does not count any more
 #endif
+#ifndef WITHOUT_BEGUN
+        if (v->first && v->given > w.gen && v->given != v->first) return;         // given up by an entry later than w, and begun anew since: nobody does that before such an entry is settled
+#endif
         clean += it && v->clean;
         if (w.sole == p + 1) { sole_shows = it; sole_clean = it && v->clean; }
         // It may know something newer: it does not answer, has lost something, was given up after w, or has no word and does not show by itself since when it has been begun anew
@@ -42,7 +45,7 @@ static void weigh(judge_t *j)
     else if (O >= 0 && sole_shows && !j->v[O].lost && j->v[O].free) j->known = 1;            // nothing can have been settled since without this place
     else if ((O < 0 || sole_shows) && newer <= 1 && !(may[0] && alone[0]) && !(may[1] && alone[1]) && !(may[2] && alone[2])) j->known = 1;
 #ifndef WITHOUT_LEAST
-    if (clean < 2 && w.gen < least) j->known = 0;                                // one place alone says something older than what has been told already: the later one is only not to be seen just now
+    if (clean < 3 && w.gen < least) j->known = 0;                                // something older than what has been told already: the later one is only not to be seen just now. All three together: somebody has put back an older copy
 #endif
 }
 static judge_t judge(void)
@@ -56,7 +59,7 @@ static judge_t judge(void)
 static bool needed(const judge_t *j, int V)             // would the answer be another one if this place showed nothing?
 {
     judge_t k = *j;
-    k.v[V] = (view_t){ .bad = 1, .lost = true };
+    k.v[V] = (view_t){ .bad = 1, .lost = true, .next = PG };
     weigh(&k);
     return !(k.known && same(&k.w, &j->w));
 }
@@ -108,7 +111,7 @@ static judge_t commit(judge_t j, ent_t e, int need, int fresh, int give, bool al
     for (int turn = 0; turn < 4; turn++) for (int p = 0; p < 3; p++) {
         if (!may[p] || turn != (must == p + 1 ? 3 : is_clean(&j, p) ? 2 : shows(&j, p) ? 1 : 0)) continue;
         if (n + can < want) return judge();
-        for (int k = 0, i = PG - j.v[p].free; k < 2 && at[p] < 0 && i < PG; k++) { if (prepare(p, i, &e)) at[p] = i; else i += !untouched(p, i); }
+        for (int k = 0, i = j.v[p].next; k < 2 && at[p] < 0 && i < PG; k++) { if (prepare(p, i, &e)) at[p] = i; else while (i < PG && !untouched(p, i)) i++; }
         n += at[p] >= 0; can--;
         dull[p] = at[p] < 0;
     }
@@ -309,7 +312,7 @@ static judge_t put_once(bool start, judge_t j)
     const bool works = !v->silent && !dull[odd];
     if (works && v->ends && same(&v->end, &j.w)) return once_more(odd, v->at, &j.w);
     if (works && !open_(&j, odd) && v->good && v->free >= 2) {
-        const int at = PG - v->free;
+        const int at = v->next;
         if (prepare(odd, at, &j.w)) seal(odd, at); else dull[odd] = true;
         j = judge();
         if (is_clean(&j, odd) || j.known != 2) return j;
