@@ -37,7 +37,7 @@ const TESTS = {
     a.app.then = q => { if (q.type === END && ++n === 2) a.app.info.store = 'error'; }; await t.page.click('#send'); await t.message(/./); await t.quiet(); let said = await t.notice();
     check(/^2 photos were stored, but the frame cannot say now whether they are still there\./.test(said) && /cannot be read/.test(said) && await t.isBad(), 'the photo memory fails right after the last photo: ' + said); check(a.app.photos.length === 5, 'both are stored');
     a.app.then = () => {}; a.app.info.store = 'ok'; await t.tab('photos'); await t.tab('frame'); await t.wait(() => /5 photos/.test(document.querySelector('#status-text').textContent), null, 8000); await t.close(); a.app.then = q => { if (q.type === CLEAR) a.app.info.store = 'error'; };
-    await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); await t.yes(); said = await t.message(/cannot be read/); check(!/erased/i.test(said) && /cannot be read/.test(said) && await t.isBad(), 'and right after "Delete all": ' + said);
+    await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); await t.yes(); said = await t.message(/cannot be read/); check(!/are deleted|no picture is left/i.test(said) && /cannot be read/.test(said) && await t.isBad(), 'and right after "Delete all": ' + said);
   },
   async 'S9 what was said about the connection ends with the next one'(on) {
     const a = frameOf(A, {}, 2), healthy = { ...a.app.info }, t = await on([a]), out = async () => { await t.ctl.unplug(0); await t.wait(() => /Not connected/.test(document.querySelector('#status-text').textContent)); }, back = async () => { await t.ctl.plug(0); await t.connected(); await t.quiet(300); return await t.page.isVisible('#notice') ? t.notice() : ''; }; await t.connect();
@@ -193,6 +193,37 @@ const TESTS = {
     const a = frameOf(A, { store: 'error', lost: true }, 3), t = await on([a]); await t.ctl.pick(0); await t.page.click('#connect'); await t.choose(); await t.wait(() => /list of photos|cannot be read/.test(document.querySelector('#status-text').textContent)); await t.tab('frame'); check(await t.page.isEnabled('#clear'), 'the only way out is offered: ' + await t.notice());
     await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); check(/damaged or cannot be read now/.test(await t.text('#ask p')), await t.text('#ask p')); await t.yes(); const n = await t.message(/erasing/); check(!a.app.info.lost && /still erasing/.test(n), 'the frame starts over: ' + n);
     await t.add('one'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); check(a.app.photos.length === 1, 'and takes photos again: ' + await t.notice());
+  },
+  async 'S7 Delete all when the photo memory cannot be read, and the frame does not say that its list is lost'(on) {
+    // The only way out for a list of which too many places are worn out (docs/DESIGN.md, section 10), and the wrong one for a fault that passes. The program from 1.3 on starts over then, whatever is there (cmd_clear in fw/main/commands.c)
+    const asks = async t => { await t.page.click('#clear'); await t.page.waitForSelector('#ask[open]'); return `${await t.text('#ask h2')} ${await t.text('#ask p')} [${await t.text('#ask [value=yes]')}]`; };
+    for (const fw of ['1.3.0', '1.4.0', '1.5.0']) {
+      const a = frameOf(A, { fw, store: 'error' }, 3), t = await on([a]), fails = async on => { a.app.info.store = on ? 'error' : 'ok'; await t.tab('photos'); await t.tab('frame'); await t.wait(re => new RegExp(re).test(document.querySelector('#status-text').textContent), on ? 'photos cannot be read' : '3 photos', 9000); await t.close(); };
+      // A write that has failed: the program still counts its photos, and does not know whether they are there (`suspect` in fw/main/store_core.h)
+      if (fw === '1.5.0') a.app.twist = (q, x) => (q.type !== INFO ? x : [0, ...Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(x.slice(1))), photos: a.app.photos.length, slots: 404, free: 404 - a.app.photos.length }))]);
+      await t.connect(); await t.tab('frame'); let n = await t.message(/cannot be read at the moment/); check(await t.page.isEnabled('#clear'), `${fw}: the last way out is offered: ${n}`);
+      check(/cannot be read at the moment\. Nothing is deleted because of that.* Unplug the frame, wait a minute, plug it in again and press its button once\. .*another day\. Only if that does not help either: "Delete all" .*erased then, and you have to send your photos again\./.test(n), 'and named last, after what costs nothing');
+      const q = await asks(t); check(/^Start over with an empty frame\? The photo memory of .* cannot be read at the moment\. That may pass, and then all photos are there again\. .*unplug the frame, wait a minute, plug it in again and press its button.*another day.* If you go on here, everything in its photo memory is erased, and you have to send your photos again\. .*\[Delete all\]$/.test(q), 'the question: ' + q);
+      await t.page.click('#ask [value=no]'); await t.quiet(300); check(!count(a, CLEAR), 'no means no'); await t.close();
+      // It passes while the question is open, or the frame begins to draw: a yes to the question as it was does not count any more
+      await asks(t); a.app.info.store = 'ok'; await t.yes(); n = await t.message(/Nothing was deleted/); check(!count(a, CLEAR) && a.app.photos.length === 3 && /^The frame can read its photos again\. Nothing was deleted\.$/.test(n), 'it can read them again before the yes: ' + n); await fails(true);
+      await asks(t); a.app.info.busy = true; await t.yes(); n = await t.message(/Nothing was deleted/); check(!count(a, CLEAR) && /^The frame is drawing just now\. Nothing was deleted\. Please try again in a minute\./.test(n), 'it draws when the yes comes: ' + n); a.app.info.busy = false; await fails(true);
+      a.app.twist = (q, x) => x; await fails(true); await asks(t); await t.yes(); n = await t.message(/still erasing/); check(count(a, CLEAR) === 1 && !a.app.photos.length && a.app.info.store === 'ok' && !/no picture is left|cannot be read/.test(n), 'a yes: the frame starts over: ' + n);
+      await t.add('one'); await t.page.click('#send'); await t.page.waitForSelector('#queue .state.ok'); check(a.app.photos.length === 1, 'and takes photos again: ' + await t.notice()); await t.browser.close();
+    }
+  },
+  async 'S7 Delete all is no way out while the frame draws, where it would refuse, or as long as nobody knows its settings'(on) {
+    const states = { 'it draws': { busy: true, pending: 2 }, 'it is in safe mode': { safe_mode: true, crashes: 4 }, 'its new version is on trial': { update: 'trial' }, 'nobody knows its settings': { settings_ok: false } };
+    for (const fw of ['1.5.0', '1.2.0']) {
+      const a = frameOf(A, { fw }, 3), t = await on([a], { fast: 8 }), fine = { ...a.app.info }, now = async (more, re) => { Object.assign(a.app.info, fine, more); for (let n = count(a, INFO); count(a, INFO) < n + 2;) await t.page.waitForTimeout(50); await t.wait(re => new RegExp(re).test(document.querySelector('#status-text').textContent), re, 9000); return t.page.isEnabled('#clear'); }; await t.connect(); await t.tab('frame');
+      check(await now({ store: 'error' }, 'photos cannot be read') === (fw !== '1.2.0'), `${fw}: ${fw === '1.2.0' ? 'refuses it, so it is not offered, and not spoken of: ' : 'offered: '}${await t.notice()}`); if (fw === '1.2.0') { check(!/Delete all/.test(await t.notice()), 'nothing is promised'); continue; }
+      for (const [what, more] of Object.entries(states)) check(!await now({ store: 'error', ...more }, 'cannot be read|safe mode'), `${what}: not offered: ${await t.notice()}`); check(await now({ store: 'error' }, 'photos cannot be read'), 'offered again'); check(await now({}, '3 photos') && !await t.page.isVisible('#notice'), 'and when it has passed, all is as before');
+    }
+  },
+  async 'S9 the photo memory fails between two questions: that is said once, and not any more when it has passed'(on) {
+    const a = frameOf(A, {}, 3), t = await on([a]); await t.connect(); await t.quiet(); a.app.lose = q => { if (q.type === 0x20) a.app.info.store = 'error'; return false; }; await t.tab('frame'); await t.message(/cannot be read at the moment/); check(true, 'the list is refused: ' + await t.notice());
+    const n = await t.message(/"Delete all"/, 9000); check(/"Delete all"/.test(n) && n.split('cannot be read at the moment').length === 2 && await t.isBad(), 'and then the frame says so itself: ' + n);
+    a.app.lose = () => false; a.app.info.store = 'ok'; await t.wait(() => document.querySelectorAll('#gallery .item').length === 3, null, 9000); check(!await t.page.isVisible('#notice'), 'it can read them again, and nothing is left to say: ' + await t.notice());
   },
   async 'S7 what was deleted stays on the screen until the next drawing'(on) {
     const a = frameOf(A, {}, 2), t = await on([a]); a.app.draw(1); a.app.holds = true; await t.connect(); await t.tab('frame'); await t.page.waitForSelector('#gallery .item.showing'); await t.page.click('#gallery .item.showing .danger'); await t.page.waitForSelector('#ask[open]'); check(/screen.* when the next picture is drawn/.test(await t.text('#ask p')), 'the question: ' + await t.text('#ask p'));

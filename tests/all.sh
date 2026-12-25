@@ -50,7 +50,7 @@ page page-photos          $SIM  env PY=$BOARD node web/test/browser/device.mjs p
 page page-photos-sides    $SIM  env PY=$BOARD UPRIGHT=1,3 node web/test/browser/device.mjs photos       # upright photos for both sides are there already: the page has a question
 page page-update          $SIM  node web/test/browser/device.mjs rehearsal
 page page-trouble-1       $SIM  node web/test/browser/board.mjs calm lost settings row
-page page-trouble-2       $SIM  node web/test/browser/board.mjs picture cable erase
+page page-trouble-2       $SIM  node web/test/browser/board.mjs picture cable erase unread
 page page-trouble-3       $SIM  env SLOWFLASH=1 node web/test/browser/board.mjs lost
 page page-served          none  node tests/served.mjs
 # The tools, and what belongs to a public project

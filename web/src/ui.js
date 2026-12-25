@@ -2,7 +2,7 @@
 import { METHODS, render, uprightSize } from './pixels.js';
 import { cropRect, settle, EDGE } from './crop.js';
 import { crc32, clipText, nameless, NoAnswer, FrameRefused, BadAnswer, Gone, Stop, S } from './protocol.js';
-import { plural, troubles, leftover, ghost, low, places, works, settled, knows, takes, clean, everything, safeMode, LOST, UNREADABLE, INSTALLER } from './health.js';
+import { plural, troubles, leftover, ghost, low, places, works, settled, knows, takes, clears, clean, everything, safeMode, LOST, UNREADABLE, INSTALLER } from './health.js';
 import { Tickets } from './tickets.js';
 import { Jobs, Line } from './jobs.js';
 import { loadPhoto, NoRoom, ROOM, thaw, freeze, compose, turnOver, recrop, rotate, photoSize, frameSize, BORDERS, LOOK } from './photo.js';
@@ -40,6 +40,8 @@ function notice(text, bad = false, { link = '', of = null, then = '', what = '',
 }
 /** The frame has answered, on a new connection or again on the same one: nobody has to unplug it any more. But what it did not answer to may not have happened. */
 function answers(c) {
+  // "Cannot be read at the moment" is over as soon as the frame can. Nobody is to go on with "Delete all" because of a fault that has passed
+  if ([LOST, UNREADABLE].includes(said?.text) && !said.link && works(frame.info)) { said = null; return showNotice(); }
   if (!said?.link || (said.of && said.of !== frame.mac)) return; const { text, bad, then, what, page, self, client } = said;
   if (then) notice(typeof then === 'function' ? then() : then, bad, { what }); else if (client === c && !self) { notice([text, 'The frame did not answer for a moment. Please try again.'].filter(Boolean).join(' '), true); said.again = true; } else if (text) notice(text, bad, { what, page }); else { said = null; showNotice(); }
 }
@@ -51,7 +53,8 @@ function hush() { said = null; closed = complaints(); showNotice(); }
 function showNotice() {
   const n = $('#notice'), now = complaints(); closed = closed.filter(t => now.includes(t)); if (said?.old && !now.length) said = null; n.hidden = !said && now.every(t => closed.includes(t));
   $('#complaints').replaceChildren(...(n.hidden ? now : []).map(t => para(t, 'notice bad')));      // closed on top, but still true
-  if (n.hidden) return; const own = said ? [said.text, said.link].filter(Boolean).join(' ') : '', good = own && !said.bad && !said.link; n.classList.toggle('bad', now.length > 0 || !good);
+  if (n.hidden) return; let own = said ? [said.text, said.link].filter(Boolean).join(' ') : ''; if (now.some(t => t.startsWith(UNREADABLE + ' '))) own = own.replace(UNREADABLE, '').trim();      // the frame says the same itself by now, and what else can be done: once is enough
+  const good = own && !said.bad && !said.link; n.classList.toggle('bad', now.length > 0 || !good);
   const more = now.filter(t => !own.includes(t)), text = [own, good && now.length && 'But there is a problem:', ...more, good && frame.client && low(frame.info)].filter(Boolean).join(' ');
   if (text !== written) write(n.firstElementChild, written = text);
 }
@@ -375,7 +378,7 @@ function showStatus() {
   $('#status').title = on ? 'Address of this frame: ' + i.mac : ''; $('#frame-id').textContent = on ? `Address of this frame: ${i.mac}` : ''; $('#connect').hidden = on || !!connecting || !serial;
   $('#frame-title').textContent = ok ? `On the frame: ${plural(i.photos, 'photo')}, room for ${i.free} more` : 'On the frame'; $('#gallery').inert = !free; $('#show-next').disabled = !(ok && free && (i.photos || i.replacing));
   // Also when the list is empty: that alone does not mean that nothing is left in the memory.
-  $('#clear').disabled = !(now && free && (ok || i.lost));
+  $('#clear').disabled = !(now && free && clears(i));
   $('#notes').replaceChildren(...(ok ? [low(i), ghost(i), leftover(i)] : []).filter(Boolean).map(t => para(t)));
   $('#next-change').textContent = now && i.next_change_s >= 0 ? `Next change: ${new Date(Math.round(Date.now() / 60000 + i.next_change_s / 60) * 60000).toLocaleString([], { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
   fillSettings(); showSoftware(); updateSendbar();
@@ -555,11 +558,13 @@ let moves = Promise.resolve(); const moveOne = guard(async (c, id, by, onto) => 
 }), move = (id, by, onto = id) => { const c = frame.client; moves = moves.then(() => moveOne(c, id, by, onto)); };
 $('#show-next').onclick = guard(async () => { const c = live(); await change(c, 'that it shows the next photo', () => c.showNext()); });
 $('#clear').onclick = guard(async () => {
-  const c = frame.client, i = await sure(c), q = everything(i, who()); if (!await askFor(() => frame.client === c && c, q.title, q.text, q.yes)) return;
-  const now = await sure(c); if (now.lost !== i.lost || now.photos !== i.photos) throw new Error('The photos on the frame have changed since the question. Nothing was deleted.');
+  const c = frame.client, ready = i => { if (!clears(i)) throw new Error(i.busy ? 'The frame is drawing just now. Nothing was deleted. Please try again in a minute.' : 'Nothing was deleted.'); return i; };      // (if it is something else, the frame complains about it)
+  const i = ready(await sure(c)), q = everything(i, who()); if (!await askFor(() => frame.client === c && c, q.title, q.text, q.yes)) return;
+  const now = await sure(c); if (works(now) && !works(i)) throw new Error('The frame can read its photos again. Nothing was deleted.');
+  ready(now); if (now.store !== i.store || now.lost !== i.lost || now.photos !== i.photos) throw new Error('The photos on the frame have changed since the question. Nothing was deleted.');
   pictures.clear(); if (!await change(c, 'that everything is deleted', () => c.clear())) return;
   const then = frame.info; if (works(then) && then.photos) throw new Error(`The frame still lists ${plural(then.photos, 'photo')}. Please try again.`);
-  notice([clean(then) ? 'All photos are deleted, and no picture is left in the memory of the frame.' : i.photos || i.lost ? 'All photos are out of the list of the frame.' : 'The frame erases what is left.', ...(works(then) ? [leftover(then), ghost(then)] : [])].filter(Boolean).join(' '));
+  notice([clean(then) ? 'All photos are deleted, and no picture is left in the memory of the frame.' : i.photos || !works(i) ? 'All photos are out of the list of the frame.' : 'The frame erases what is left.', ...(works(then) ? [leftover(then), ghost(then)] : [])].filter(Boolean).join(' '));
 });
 
 // ---------- settings ----------
