@@ -57,7 +57,7 @@ tests/lives.sh [HOW MANY|FROM-TO|named] [early]   more random lives (fw/test/boa
 fw/test/board/broken.sh [NAME ...]        does the judge of these lives notice a broken promise? The firmware with one spoilt line, in 52 ways, and the judge or a story has to find each of them
 
 web/test/run.sh                           the pages without a browser: installer, update, note, protocol, texts of the guides; a power cut at every step that writes
-web/test/settings.sh [TIMES]              do the pages read the settings as the frame does? `note.js` beside `three_core.c` and beside the model of its rules, at moments by chance in random lives: 130000 areas, or TIMES as many
+web/test/settings.sh [TIMES]              do the pages read the settings as the frame does? `note.js` beside `three_core.c` and beside the model of its rules, at moments by chance in random lives: 150000 areas, or TIMES as many
 web/test/browser/run.sh [NAME ...]        both pages in Chromium with simulated frames. fake.mjs, install.mjs, install_cuts.mjs, luck.mjs, chance.mjs, update.mjs and so on: each says at its top what it is for
                                           PART=2/9 before one of these two: every ninth test, beginning with the second one. tests/all.sh runs them in such parts
 node tests/served.mjs                     both pages from a web server, as on GitHub Pages: they ask for nothing but themselves

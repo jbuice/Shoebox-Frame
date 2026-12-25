@@ -1,7 +1,8 @@
 #!/bin/bash
 # Do the pages read the settings of a frame as its program does? src/note.js beside fw/main/three_core.c, and beside the model of its rules (fw/test/model), for the three places as they are at moments by
-# chance: in all kinds of lives of the model, in lives of the real program on a flash that goes wrong (fw/test/test_lives.c, test/helpers/places.c), and after damage; with places of 15 pages, and of 8.
-#   test/settings.sh [TIMES]       some 135000 areas, three minutes with two jobs (PICPAK_JOBS). TIMES: so many times as many. FROM=n: other lives. READER=file.js: another reader, to see that it is noticed
+# chance: in all kinds of lives of the model, in lives of the real program on a flash that goes wrong (fw/test/test_lives.c, test/helpers/places.c), also of owners who start over, after damage, and with
+# any pages (test/note.test.mjs); with places of 15 pages, and of 8.
+#   test/settings.sh [TIMES]       some 150000 areas, three minutes with two jobs (PICPAK_JOBS). TIMES: so many times as many. FROM=n: other lives. READER=file.js: another reader, to see that it is noticed
 cd "$(dirname "$0")/../../fw/test" || exit 1
 . ./limits.sh
 . ./parts.sh
