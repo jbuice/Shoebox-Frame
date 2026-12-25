@@ -662,7 +662,7 @@ typedef struct {
     int chip[3];                                   // the number in S4
     struct { int s, bit; } weak[4];
     uint32_t gen;                                  // the generation that the frame has said last
-    uint8_t weaks, hurt, least, chosen;            // of the choices 0, 1, 2 of the owner: what the frame has said last, and what he has asked for last
+    uint8_t weaks, hurt, least, chosen;            // of the choices 0, 1, 2 of the owner: what the frame has said last, and what they have asked for last
 } day_t;
 enum { DAYS = 300000, S4S = 60000 };
 static struct { day_t is; int from, depth; char how[sizeof at_what]; } *D;
@@ -782,6 +782,7 @@ static void on_trial_with(int spare, int n, uint32_t records, int hidden)       
     fmt_note_t note = { .kind = 2, .build = build, .records = records, .photos = 5, .spare = spare, .witness = W, .witness_crc = crc32_update(0, chip[W], 4096), .settings = fmt_of(&v.s) };
     memcpy(note.mac, mac, 6);
     format_note(chip[NOTE], &note);
+    record = ESP_OTA_IMG_PENDING_VERIFY;
     calm(); forget(POWER_ON);
     if (hidden >= 0) { wrong.from = 1; wrong.to = 1 << 30; wrong.what = READS; wrong.how = 1; wrong.where = 1 << hidden; }
     settings_init(); settings_allow(false);
@@ -934,6 +935,7 @@ static void ends(void)
             if (!start(POWER_ON) || !settings_loaded() || settings_generation() != (uint32_t)CASE[i].told) broken("it does not know what it has told last");
             memcpy(chip, now, sizeof now);
         }
+        memcpy(before, chip, sizeof before);
         if (CASE[i].two == SILENT) ill[two].shows = 1, ill[two].pages = 0xFFFF;
         if (CASE[i].two == TAKES_NOTHING) ill[two].takes = ill[two].erases = 1, ill[two].pages = 0xFFFF;
         if (CASE[i].two == UNDECIDED) undecide(two, 0, 4096);
@@ -942,9 +944,47 @@ static void ends(void)
         if (!settings_loaded()) broken("after %d starts the settings are not known", CASE[i].first);
         for (int m = 0; m < 4; m++) { const view_t v = number(20 + m); if (!chosen(&v)) broken("change %d after that is refused", m); }
         for (k = 0; CASE[i].order && sound() < 3; k++) if (k == CASE[i].order) broken("after %d starts not all places are in order", k); else if (!start(how == 1 ? WAKES : RESTARTS) || !settings_loaded()) broken("start %d: the settings are not known", k);
-        if (CASE[i].two == SILENT && !untouched(two) && memcmp(chip[two], (uint8_t[4096]){ 0 }, 0)) broken("the place that does not answer was touched");
+        if (CASE[i].two == SILENT && !untouched(two)) broken("the place that does not answer was touched");
     }
     memset(ill, 0, sizeof ill);
+    // Only one counts, and it has one page left. That one takes an entry, but reads as blank. So the place seems to take nothing, and may show an older state of itself: then the other one is not erased, though that was announced.
+    // (If the supply failed right then nobody would know the settings any more: watch.h sees that)
+    title = "only one counts, and its last page takes an entry, but reads as blank";
+    for (int turn = 0; turn < 3; turn++) for (int how = 0; how < 3; how++, n++) {
+        const int O = turn, V = (turn + 1) % 3, third = (turn + 2) % 3;
+        char t[64];
+        present(PHOTOS_IN_USE, 5); told = number(1); asks = 0;
+        frame_with(1, 255, 255, 1, 0);
+        record = ESP_OTA_IMG_VALID;
+        snprintf(t, sizeof t, "~13 20=1*%d^%d", O, V);
+        drawn(O, t); drawn(V, "~5 19=1"); drawn(third, "~5 X");
+        ill[O].shows = 2; ill[O].pages = 1 << 14;
+        memset(wear, 0, sizeof wear);
+        for (int k = 0; k < 5; k++) if (!start(k ? how == 1 ? WAKES : RESTARTS : POWER_ON) || !settings_loaded()) broken("start %d: the settings are not known", k); else if (wear[0] + wear[1] + wear[2]) broken("start %d: a place is erased", k);
+        memset(ill, 0, sizeof ill);                // it can be read again
+        int k = 0;
+        while (!start(how == 1 ? WAKES : RESTARTS) || !settings_loaded()) if (++k == 8) broken("8 starts after it can be read again nobody knows the settings");
+        for (int m = 0; m < 4; m++) { const view_t v = number(20 + m); if (!chosen(&v)) broken("change %d after that is refused", m); }
+    }
+    // The settings were told; then two places cannot be read for a while, and the third one is full. Only the memory knows now that they are right, and that cannot be written down. So nobody knows them, but no byte of the two others
+    // changes; and when they can be read again everything is as it was, whether the supply has failed or not
+    title = "the only place that can be read is full, and the two others cannot be read for a while";
+    for (int turn = 0; turn < 3; turn++) for (int kind = 1; kind < 8; kind++) for (int how = 0; how < 3; how++, n++) {
+        if (kind == 5) continue;                   // (some wrong bits, others each time: then a good reading comes now and then)
+        present(PHOTOS_IN_USE, 5); told = number(1); asks = 0;
+        frame_with(1, 255, 255, 1, 0);
+        record = ESP_OTA_IMG_VALID;
+        for (int p = 0; p < 3; p++) drawn(p, "~5 20=1");
+        if (!start(POWER_ON) || !settings_loaded() || settings_generation() != 20) broken("it does not know what it has told last");
+        drawn(turn, "~14 20=1");
+        memcpy(before, chip, sizeof chip);
+        ill[(turn + 1) % 3].pages = ill[(turn + 2) % 3].pages = 0xFFFF;
+        ill[(turn + 1) % 3].shows = ill[(turn + 2) % 3].shows = (uint8_t)kind;
+        for (int k = 0; k < 12; k++) if (!start(how == 1 ? WAKES : RESTARTS)) broken("start %d: it ends", k); else for (int p = 0; p < 3; p++) if (p != turn && !untouched(p)) broken("start %d: place %d can only not be read (%d), and it has changed", k, p, kind);
+        memset(ill, 0, sizeof ill);
+        if (!start(how == 1 ? WAKES : how == 2 ? POWER_ON : RESTARTS) || !settings_loaded()) broken("they can be read again (%d), and nobody knows the settings", kind);
+        for (int m = 0; m < 4; m++) { const view_t v = number(20 + m); if (!chosen(&v)) broken("change %d after that is refused", m); }
+    }
     printf("%ld frames\n", n);
 }
 
@@ -980,6 +1020,18 @@ static void undecided(void)
         if (wear[s] > 4) broken("it is erased %ld times", wear[s]);
     }
     soft = false;
+    // The power failed at the very beginning of an erase: the first page is zeros, but for a cell or two that are read differently each time, and all the rest is still there. That is no place in order, and it is renewed at once: one
+    // day these cells say 0 for good, and then nothing in it counts any more
+    for (int s = 0; s < 3; s++) for (int kind = 0; kind < 12; kind++) {
+        present(PHOTOS_IN_USE, 5); frame_with(1, 255, 255, 5, 0);
+        record = ESP_OTA_IMG_VALID; memset(wear, 0, sizeof wear); weaks = 0; calm();
+        snprintf(at_what, sizeof at_what, "place %d, an erase that had just begun: %d", s, kind);
+        for (int p = 0; p < 3; p++) drawn(p, p == s ? "0 ~5 20=1" : "~5 20=1");
+        weaken(s, kind & 1 ? 1900 : 300); if (kind & 2) weaken(s, 1200);
+        mood = (int[]){ 2, 3, 6 }[kind / 4];
+        if (!start(POWER_ON) || !settings_loaded()) broken("the settings are not known");
+        if (!wear[s]) broken("nobody has noticed that its first page is zeros");
+    }
     printf("%ld frames; the place is in order again after %ld to %ld starts\n", n[0], least, most[0]);
     for (int k = 1; k < 5; k++) if (n[k]) printf("%ld frames with a place where %d erases were cut off, one on top of the other: in order again after %.1f starts, at most %ld\n", n[k], k, (double)sum[k] / (double)n[k], most[k]);
     printf("%ld erases more than one for each frame\n", tries);
@@ -2161,6 +2213,7 @@ static void quiet(void)                            // for weeks it only sleeps a
 }
 static void one_life(void)
 {
+    srand((unsigned)seed);
     dice64 = (uint64_t)seed * 0x9E3779B97F4A7C15u; entries = 0; builds = choices = 0; counted.there = false;      // nothing is left of the life before
     memset(chip, 0xFF, sizeof chip); memset(note, 0xFF, sizeof note); weaks = 0;
     forget(POWER_ON);
@@ -2211,6 +2264,9 @@ static void life(void)
 {
     const long lives = getenv("LIVES") ? atol(getenv("LIVES")) : 2000, from = getenv("SEED") ? atol(getenv("SEED")) : 1;
     where = at_life; still_to_come = ask_count;
+    // One that lost the settings once: one place was broken, for a moment the others could not be read, and one of them was erased for that
+    seed = 823035; one_life();
+    memset(&L, 0, sizeof L);
     for (seed = from; seed < from + lives; seed++) one_life();
     printf("%ld lives: %ld starts, %ld of them without knowing the settings; %ld savings done, %ld refused; %ld new versions kept, %ld went back; %ld power cuts, %ld resets, %ld times damage; %ld looks ahead, %ld quiet times of %ld wake-ups at most until everything is in order\n",
            lives, L.starts, L.unknown, L.saved, L.refused, L.kept, L.back, L.cuts, L.resets, L.damaged, L.peeks, L.quiet, L.longest);
