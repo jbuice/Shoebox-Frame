@@ -81,6 +81,7 @@ typedef struct {
     lie_t lie[8]; int lies;            // more of these, for any place
     uint64_t flip_at; uint32_t flip;   // one wrong bit (its number in the flash chip): at the next read of this place after that time ...
     bool flip_stays;                   // ... or at every read
+    uint32_t dead_cell;                // this cell (its number in the flash chip, 0 = none) is 0 after every erase as well
     int chance_in; uint64_t chance_at; uint32_t chance;    // one wrong bit wherever the next read after that time takes place: 1 in the settings, 2 in the photo index;
                                        // 3: a written bit of the index has changed for good, 4: the same in the settings
     uint64_t dip_from, dip_to; int dip;              // in this time the supply breaks down, 3 ms after the panel has been let out of its reset; dip = 1: the memory for
@@ -139,7 +140,8 @@ void world_other(const char *project); // the name of the program in the other h
 void world_new(void);                  // a frame with our software, confirmed, nothing stored, full battery; it starts at time 0. From 1.4 on with what the installer leaves there
 // What the installer leaves on the frame besides the program (docs/DESIGN.md, sections 3 and 4). For a first installation: the first settings, and its note. For an update: only its note, with what the version
 // before has said last. settings: 104 bytes, or NULL = as they are on the frame, which then has to have the present format. false: the installer would have refused, the frame's settings are not in order
-void install_first(void);
+void install_first(void);              // the settings of a new frame, in the format of the program that is on it, and the note for a first installation
+void install_first_of_14(void);        // the same as version 1.4 had them: for a frame that begins there and has had an update
 bool install_update(uint32_t records, uint32_t photos, uint32_t erasing, const uint8_t *settings);
 void world_lie(uint64_t from, uint64_t to, uint32_t at, uint32_t n, int what);
 void power_on(void);                   // the battery is put in: nothing is left but the flash and what is on the screen
