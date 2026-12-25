@@ -424,8 +424,8 @@ T['the original software, never touched, and one answer about its memory is wron
 T['the very last comparison of going back fails once: the person hears in the end that the original software is back'] = async open => {
   const copy = stockImage(); for (const [make, other] of [[() => withShoebox(copy), { ...OWNER, newest: 'Bring the original' }], [() => dead(copy), {}]]) {
     const f = make(), w = await open([f], { ...mine(copy), fast: 4 }), { command } = f; let wrong = 0;
-    f.command = function (p) { const at = p.length >= 16 ? p.readUInt32LE(8) : 0, last = p[1] === 0x13 && at <= 0x4C000 && at + p.readUInt32LE(12) > 0x4C000 && !wrong && this.flash.b.equals(copy); if (!last) return command.call(this, p); wrong++; const { b } = this.flash; b[0x4C000] ^= 1; try { return command.call(this, p); } finally { b[0x4C000] ^= 1; } };
-    has(await w.follow('trouble', { other }), /not written correctly/, 'one wrong answer'); const from = w.path.length, s = await w.follow(['restored', 'original', 'sure'], { other }); check(s.id === 'restored' && !w.path.slice(from).includes('trouble'), `then: ${w.path.slice(from).join(', ')}`); back(f, copy);
+    f.command = function (p) { const at = p.length >= 16 ? p.readUInt32LE(8) : 0, last = p[1] === 0x13 && at <= 0x4C000 && at + p.readUInt32LE(12) > 0x4C000 && wrong < 2 && this.flash.b.equals(copy); if (!last) return command.call(this, p); wrong++; const { b } = this.flash; b[0x4C000] ^= 1; try { return command.call(this, p); } finally { b[0x4C000] ^= 1; } };
+    has(await w.follow('trouble', { other }), /not written correctly/, 'wrong at both looks'); const from = w.path.length, s = await w.follow(['restored', 'original', 'sure'], { other }); check(s.id === 'restored' && !w.path.slice(from).includes('trouble'), `then: ${w.path.slice(from).join(', ')}`); back(f, copy);
   }
 };
 T['the note on the frame does not answer just when the update needs it: nobody is led into going back'] = async open => {

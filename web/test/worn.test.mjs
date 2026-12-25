@@ -55,13 +55,16 @@ for (const n of [1, 5, WORN, WORN + 1]) test(`${n} worn-out place${n > 1 ? 's' :
     const seen = []; await back(f, await goes(f, { dead, progress: p => seen.push(p) }), l, what); assert.ok(seen.every((p, i) => !i || p >= seen[i - 1]) && seen.at(-1) === 1 && seen.at(-2) < 1, `${what}: the bar`);
   }
 });
-for (const dead of [true, false]) test(`the cable comes out at every tenth step of ${dead ? 'the rescue' : 'going back'}, on a memory with three worn-out places: the next try gets to the end, and names the same ones`, async t => {
+for (const dead of [true, false]) test(`the cable comes out at every tenth step of ${dead ? 'the rescue' : 'going back'}, on a memory with three worn-out places: the next try gets to the end, also with a new page, and names the same ones`, async t => {
   const f = frame({ dead }), l = [LIST + S, 0x3A0000, 0x3B7000]; l.forEach((o, i) => { f.b.fill(0x5A, o + 16, o + 200); f.bad.set(o, i ? 'nothing' : 'erase'); }); const first = Buffer.from(f.b), bad = [...f.bad], once = tired(first, bad); await goes(once, { dead }); let n = 0;
-  for (let at = 0; at < once.steps.length; at += 10, n++) {
-    const c = tired(first, bad); Object.assign(c, { left: at, torn: n % 7 }); await assert.rejects(goes(c, { dead }), Cut); c.left = Infinity; const p = run(c), what = `cut at step ${at}`; if (!dead) assert.ok(p?.works, `${what}: nothing starts any more`);
-    // After the very last writing only the word is missing that it is done. The page keeps what it has noted until then
-    await back(c, await goes(c, { dead: !p?.works, worn: c.noted }), l, what);
+  // On another day, with a new page: what the first one had noted is forgotten. Only if everything was done, and just the last word was missing, there is nothing to go on with. Then the page that is still open knows better
+  const all = once.steps.length, cuts = [...Array(Math.ceil(all / 10)).keys()].map((i, n) => [10 * i, n % 7]).concat([8, 7, 6, 5, 4, 3, 2, 1].flatMap(k => [0, 1, 2].map(torn => [all - k, torn]))); let over = 0;
+  for (const [at, torn] of cuts) {
+    const c = tired(first, bad); Object.assign(c, { left: at, torn }); await assert.rejects(goes(c, { dead }), Cut); c.left = Infinity; n++; const { noted } = c, p = run(c), what = `cut at step ${at}, remains ${torn}`; if (!dead) assert.ok(p?.works, `${what}: nothing starts any more`);
+    if ((await (await on(c)).situation()).state !== 'original') { await back(c, await goes(c, { dead: !p?.works }), l, what); continue; }
+    over++; const steps = c.steps.length; await assert.rejects(goes(c), e => e instanceof Stop && e.code === 'not-now' && /has its original software already/.test(e.why), what); assert.equal(c.steps.length, steps); await back(c, await goes(c, { worn: noted }), l, what);
   }
+  assert.ok(over > 0 && over < 20, `${over} of them after everything was done`);
   t.diagnostic(`${n} cuts in ${once.steps.length} steps`);
 });
 test('a place that fails only for a while is not called worn out, and in the end it has what the copy has', async () => {
