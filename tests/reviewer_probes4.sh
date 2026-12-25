@@ -48,7 +48,10 @@ built() { if [ "$1" = now ]; then STORY="$T/now/$2" bash fw/test/board/build.sh 
 on_board() { built "$@" && (cd "$T/$1" && timeout 900 "./$name" $ARGS); }
 story() { pair on_board "$@"; }              # FILE [the reviewer's script]
 # One that works on the photo store and the rounds alone
-core() { (cd "$T/$1" && limited gcc -std=gnu11 -O1 -g -w -fsanitize=undefined -fno-sanitize-recover=all -I. "$2" work/fw/main/{store_core,show_core,proto_core}.c -o "$name.bin" && timeout 300 "./$name.bin"); }
+core() {  # what the store of this version keeps while the frame sleeps stands in a section of its own, as in fw/test/run_store.sh: one of these programs includes fw/test/test_store3.c, which takes it away
+  local kept=(); [ "$1" != now ] || kept=('-DRTC_DATA_ATTR=__attribute__((section("rtc")))')
+  (cd "$T/$1" && limited gcc -std=gnu11 -O1 -g -w -fsanitize=undefined -fno-sanitize-recover=all "${kept[@]}" -I. "$2" work/fw/main/{store_core,show_core,proto_core}.c -o "$name.bin" && timeout 300 "./$name.bin")
+}
 script() { (cd "$T/$1" && timeout 400 node "$2"); }
 # The third review. On 1.3.0 its programs run as its own script ran them, all twelve at once; what it says about each of them is judged here one by one
 third() {    # now: the command
