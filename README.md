@@ -127,7 +127,7 @@ happened, what became of your photos, and what to do next. [docs/INSTALL.md](doc
     in two of them (or, while two are out of order, in the one that is left): what the frame has once said about its
     settings stays so until somebody changes them, but for the cases in `docs/DESIGN.md`, section 10, in which several
     things fail together. One place that is out of order does not keep anybody from changing them, and one that cannot be
-    read is left alone.
+    read is left alone as long as the two others are in order.
   - A frame that waits for the page in its loader has the watchdog of the chip, for 12 minutes after the last word from
     the page, and nothing switches that off any more. What is left: with the original software, 1.2 and 1.3 there is none
     if the cable comes out in the first moment after the frame was taken into its loader (up to one and a half seconds), and one that
