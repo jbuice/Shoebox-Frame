@@ -66,9 +66,10 @@ export function settingsIn(area) {
   const v = sectors(area).map(placeIn), words = v.filter(x => x.word), two = words.find((a, k) => a.clean && words.some((b, i) => i > k && b.clean && b.word.is === a.word.is))?.word;
   // With another mark they are from before a reset, or from an earlier trial. Then two that agree win, and without two nobody knows
   if (!two && words.some(x => x.mark !== words[0].mark)) return null; const ours = e => !two || e.mark === two.mark, kin = v.filter(x => !x.word || ours(x)), since = q => Math.max(...kin.map(x => x.since[q]));
-  // The same number twice: with the same settings it was only worked out twice, and the first place counts. With other ones nobody knows
-  const live = kin.filter(x => x.word?.gen >= since(x.p)), w = live.map(x => x.word).sort((a, b) => b.gen - a.gen)[0]; if (!w || live.some(x => x.word.gen === w.gen && x.word.content.join() !== w.content.join()) || v.some(x => x.top?.gen > w.gen && ours(x.top)) || kin.some(x => x.anew > w.gen)) return null;
-  const told = live.filter(x => x.clean && x.word.is === w.is); return told.length > 1 || told.some(x => x.p === w.sole - 1) ? w : null;
+  // The highest number counts. If it is there twice, and with the same settings, it was only worked out twice, after a power cut: then one of the two has to be settled by itself. With other settings nobody knows
+  const live = kin.filter(x => x.word?.gen >= since(x.p)), gen = Math.max(...live.map(x => x.word.gen)), last = live.filter(x => x.word.gen === gen), w = last[0]?.word;
+  if (!w || last.some(x => x.word.content.join() !== w.content.join()) || v.some(x => x.top?.gen > gen && ours(x.top)) || kin.some(x => x.anew > gen)) return null;
+  const told = last.filter(x => x.clean); return told.some((x, k) => x.p === x.word.sole - 1 || told.some((y, i) => i > k && y.word.is === x.word.is)) ? w : null;
 }
 /** ESP-IDF's format, which versions 1.2 and 1.3 use: is this sector in use? Only with a right header and one of three states. */
 const inUse = s => [0xFFFFFFFE, 0xFFFFFFFC, 0xFFFFFFF8].includes(u32(s, 0)) && crc32(s.subarray(4, 28), 0xFFFFFFFF) === u32(s, 28);
