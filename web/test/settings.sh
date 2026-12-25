@@ -1,7 +1,7 @@
 #!/bin/bash
 # Do the pages read the settings of a frame as its program does? src/note.js beside fw/main/three_core.c, and beside the model of its rules (fw/test/model), for the three places as they are at moments by
 # chance: in all kinds of lives of the model, in lives of the real program on a flash that goes wrong (fw/test/test_lives.c, test/helpers/places.c), and after damage; with places of 15 pages, and of 8.
-#   test/settings.sh [TIMES]       some 130000 areas, three minutes with two jobs (PICPAK_JOBS). TIMES: so many times as many. FROM=n: other lives. READER=file.js: another reader, to see that it is noticed
+#   test/settings.sh [TIMES]       some 135000 areas, three minutes with two jobs (PICPAK_JOBS). TIMES: so many times as many. FROM=n: other lives. READER=file.js: another reader, to see that it is noticed
 cd "$(dirname "$0")/../../fw/test" || exit 1
 . ./limits.sh
 . ./parts.sh
@@ -23,7 +23,7 @@ for ((t = 0; t < TIMES; t++)); do
 done
 jobs_done; rc=$?; grep -hE -A4 '^(DIFFERENT|FAILED)|^✖|AssertionError' "$O"/*.txt | head -60
 # One line for each kind
-awk '/ areas compared/ { at = index($0, ":"); kind = substr($0, 1, at - 1); if (kind ~ /^ℹ/) kind = "frame, two places in trouble; and damage"; sub(/( [0-9]+)+$/, "", kind); t = substr($0, at + 1); if ($0 ~ /^ℹ/) { t = $0; sub(/^ℹ /, "", t) }
+awk '/ areas compared/ { at = index($0, ":"); kind = substr($0, 1, at - 1); if (kind ~ /^ℹ/) kind = "frame, starting over, damage, any pages"; sub(/( [0-9]+)+$/, "", kind); t = substr($0, at + 1); if ($0 ~ /^ℹ/) { t = $0; sub(/^ℹ /, "", t) }
        match(t, /[0-9]+ areas/); a = substr(t, RSTART) + 0; match(t, /[0-9]+ settled/); s = substr(t, RSTART) + 0; match(t, /[0-9]+ DIFFERENT/); d = RLENGTH > 0 ? substr(t, RSTART) + 0 : 0
        if (!(kind in A)) K[++k] = kind; A[kind] += a; S[kind] += s; D[kind] += d; all += a; bad += d }
      END { for (i = 1; i <= k; i++) printf "%-42s %8d areas, %8d of them settled, %s\n", K[i], A[K[i]], S[K[i]], D[K[i]] ? D[K[i]] " DIFFERENT" : "no difference"; printf "%d areas in all, %s\n", all, bad ? bad " DIFFERENT" : "no difference" }' $(ls -v "$O"/*.txt)

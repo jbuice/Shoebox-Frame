@@ -216,15 +216,24 @@ function damage(b, d) {
       b.writeUInt32LE(crc32(b.subarray(o, o + end)), o + end); }
   } }
 }
-test(`the page says the same as the program of the frame: in all these cases, in ${LIVES} lives with power cuts and places in trouble, from ${FROM} on, and after damage by chance`, { skip: !THERE && 'needs the settings program of version 1.5' }, t => {
+test(`the page says the same as the program of the frame: in all these cases, in ${LIVES} lives with power cuts and places in trouble, and as many in which the owner starts over, from ${FROM} on, and after damage by chance`, { skip: !THERE && 'needs the settings program of version 1.5' }, t => {
   const list = cases.flatMap(([, l]) => l); asked(list.map(c => c.area)).forEach((said, i) => assert.ok(agree(settingsIn, list[i].area, said), `the program says something else: ${list[i].line}  -> ${[0, 4].map(o => said.readUInt32LE(o))}`));
   const seen = [0, 0, 0], wrong = [], simple = area => { for (let i = 14; i >= 0; i--) for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) { const [a, b] = [p, q].map(p => Buffer.from(area.subarray(S * p + 256 * i, S * p + 256 * i + 256))); if (a.equals(b) && a.readUInt32LE(4) === 0x32535050) return { gen: a.readUInt32LE(8), used: a[136] !== 1, content: a.subarray(32, 176) }; } return null; }; let n = 0, missed = 0;
   const look = (area, said, what) => { n++; seen[said.readUInt32LE(0)]++; if (!agree(settingsIn, area, said)) wrong.push(what); if (!agree(simple, area, said)) missed++; };
-  for (let from = +FROM; from < +FROM + +LIVES; from += 20) {
-    const out = places(['lives', from, Math.min(20, +FROM + +LIVES - from)]), d = dice(from), areas = []; for (let o = 0; o < out.length; o += AREA + 16) { const area = out.subarray(o + 16, o + 16 + AREA); look(area, out.subarray(o, o + 16), `lives from ${from}, moment ${areas.length}`); areas.push(area); }
-    for (const area of areas) damage(area, d); asked(areas).forEach((said, i) => look(areas[i], said, `lives from ${from}, moment ${i}, damaged`));
+  for (let from = +FROM; from < +FROM + +LIVES; from += 20) for (const word of ['lives', 'over']) {
+    const out = places([word, from, Math.min(20, +FROM + +LIVES - from)]), d = dice(from), areas = []; for (let o = 0; o < out.length; o += AREA + 16) { const area = out.subarray(o + 16, o + 16 + AREA); look(area, out.subarray(o, o + 16), `${word} from ${from}, moment ${areas.length}`); areas.push(area); }
+    for (const area of areas) damage(area, d); asked(areas).forEach((said, i) => look(areas[i], said, `${word} from ${from}, moment ${i}, damaged`));
   }
   assert.deepEqual(wrong.slice(0, 5), []); t.diagnostic(`${n} areas compared: ${seen[2]} settled, ${seen[1]} that have to be settled first, ${seen[0]} that nobody knows`); assert.ok(seen.every(k => k > n / 20)); assert.ok(missed > n / 20, 'a reader that only looks for two that are the same would do as well');
+});
+// A life seldom gets to what makes the difference between two rules. Pages by chance do, because all their numbers are small ones: two entries out of three have something to do with each other
+test(`the page says the same as the program of the frame, whatever is in the pages: ${50 * LIVES} times words by chance, from ${FROM} on`, { skip: !THERE && 'needs the settings program of version 1.5' }, t => {
+  const d = dice(+FROM), any = l => l[d(l.length)], list = Array.from({ length: 50 * LIVES }, () => {
+    const top = 2 + d(6), marks = d(4), given = p => (d(7) ? '' : `-${p}` + (d(2) ? `@${1 + d(top + 1)}` : '')), word = first => (d(7) ? (d(4) < marks ? 'm' : '') + (d(12) ? '' : 'b') + (first && !d(6) ? `r${1 + d(top)}` : 1 + d(top) + (d(6) ? '' : `/${1 + d(3)}`) + [1, 2, 3].map(given).join('') + any(['', '', '', '', '', '', '?', '?', "'", '"'])) : any(['_', '~', 'x', '0', 'o', 'X']));
+    const both = Array.from({ length: d(4) }, (_, i) => word(!i)); return [0, 1, 2].map(() => { const l = d(3) ? both.slice(0, d(4) ? 9 : d(4)) : []; for (let i = d(4); i--;) l.push(word(!l.length)); return l; });
+  });
+  const areas = list.map(l => whole(l.map((words, p) => place(p, ...words.map(page))))), seen = [0, 0, 0], wrong = []; asked(areas).forEach((said, i) => { seen[said.readUInt32LE(0)]++; if (!agree(settingsIn, areas[i], said)) wrong.push(`${list[i].map(l => l.join(' ')).join(' | ')}  -> ${settingsIn(areas[i])?.gen ?? null}, the program ${[0, 4].map(o => said.readUInt32LE(o))}`); });
+  assert.deepEqual(wrong.slice(0, 5), []); t.diagnostic(`${areas.length} areas compared: ${seen[2]} settled, ${seen[1]} that have to be settled first, ${seen[0]} that nobody knows`); assert.ok(seen.every(k => k > areas.length / 50));
 });
 test('the simulated frames of version 1.5 do with their places what its program does, byte for byte: on trial, when they are confirmed, at each saving, with the next start, and when that looks like a trial once more', { skip: !THERE && 'needs the settings program of version 1.5' }, () => {
   const all = f => Buffer.from(f.subarray(CFG, CFG + AREA)), body = (photos, its, mark) => entry(1, photos, its, { mark }).subarray(32, 176), its = i => ({ ...USUAL, interval: 60 * i, name: 'number ' + i }), SAVED = 40;
