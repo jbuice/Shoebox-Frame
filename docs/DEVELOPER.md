@@ -108,7 +108,8 @@ deep sleep (`board.c`). Time is simulated, so a day takes a moment.
 - `loader.h`: the start records and both halves of the flash as they really are, with the functions of ESP-IDF that the loader consists of. Only `tests/whole_life.sh` uses it; otherwise the loader is a few lines in `board.c`.
 
 **The simulated chip** (`web/test/helpers/sim.mjs`) is the other side: the flash with the rules of the loader, and ESP-IDF's own functions as the judge of that (`web/test/loader.test.mjs`). `simport.mjs` is the port to it, on which `tools/ppflash.mjs` runs unchanged, and in the
-browser tests both pages talk to it. The program on it is a stand-in that answers like ours.
+browser tests both pages talk to it. The program on it is a stand-in that answers like ours, and keeps its settings in the format of its version. For 1.5 `web/test/note.test.mjs` compares that with `fw/main/three_core.c`, byte for byte,
+and what `note.js` reads with what the program says, also in places that were damaged by chance.
 
 ## The test frame
 Everything that opens a real port works with one frame only: the one that is named in the file `test-frame.local` in the project folder.
@@ -174,7 +175,7 @@ Our program runs under the **original** loader and partition table, which are ne
 | `flasher.js` | reading and writing, and the update. This is all that the photo page contains. `md5.js`: the loader can say the MD5 of any part of the flash, and this is the other side of the comparison |
 | `installer.js` | what only `install.html` and `tools/ppflash.mjs` have: the copy, the first installation, an update that erases the original program, going back, the rescue |
 | `stock.js` | how the memory is divided, whether a program in it is complete, which one the loader starts next |
-| `note.js` | the note that comes with every program, and the first settings of a frame |
+| `note.js` | the note that comes with every program, the first settings of a frame, and what its three places for the settings say: the same as its program does, or that nobody knows them |
 
 - **Every program gets into its half in the same order** (`load()`): its note; the first sector erased; the rest; the start record; the first sector last. Without that sector the loader finds no program there, whatever a power cut has left. So at every moment only
   something that is proven can start, or the new program, complete, for its one try.

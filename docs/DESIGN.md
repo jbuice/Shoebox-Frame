@@ -177,7 +177,7 @@ The program is tested in the same way, on a simulated flash.
 A new version has to erase, write and read back **one place, twice**, or it does not stay. It takes the one that is not in order, else the fullest one. The two others must be clean with the entry in force before; and a place that shows nothing good must first give back its text. Before each of the two erases every page 0 to 14 has to take the zeros and give them back, also those that look blank. (If that does not work because an erase that was cut off has left cells between 0 and 1, the place is erased once before.) What it writes there is that entry, byte for byte, as the version before knows it, so that nothing is different for that one if it comes back.
 There is no other proof: if no place can do that, or the only one that may be erased does not work, the new version goes back within ten seconds, and the page says that the frame's storage for the settings is not in order. Such a frame keeps the version that it has, which goes on working with the two other places.
 
-**Blank is never "never saved".** A frame gets its first three copies from the installer, together with our program (section 5).
+**Blank is never "never saved".** The installer writes the first entry into all three places, together with our program (section 5): generation 1, NONE YET, and in each place its text in page 15.
 
 ## 4. The note of the installer
 Every program that an installer puts on a frame brings a note in the last sector of its half (half + 0x17F000), written before the program's first sector, so a program without its note never starts:

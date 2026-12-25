@@ -141,23 +141,53 @@ export function settingsOf(f) {
   }
   return !best || clash === gen(best) ? null : { gen: gen(best), photos: best[120], settings: unpacked(best.subarray(16, 120)) };
 }
+/** What is in the settings besides settings_t: photos as above, crashes in a row of the program `app`, and the mark that says where they come from */
+const content = (photos, settings, { mark = [0, 0], crashes = 0, app = '' } = {}) => { const c = Buffer.alloc(144); packed(settings).copy(c); c[104] = photos; c[105] = crashes; c.write(app, 108); mark.forEach((n, i) => c.writeUInt32LE(n, 128 + 4 * i)); return c; };
 /** One entry in the log of 1.5: a page of 256 bytes. given: with which generation the older content of each place was given up; tries: so often in a row its renewal has been begun; sole: the place that is enough alone, counted from 1. sealed: or it was only prepared */
-export function entry(gen, photos, settings = USUAL, { mark = [0, 0], sole = 0, given = [0, 0, 0], tries = [0, 0, 0], crashes = 0, app = '', sealed = true } = {}) {
-  const b = Buffer.alloc(256, 0xFF).fill(0, 0, 176), put = (o, ...l) => l.forEach((n, i) => b.writeUInt32LE(n, o + 4 * i)); put(0, 0x54534150, 0x32535050, gen); b.writeUInt16LE(144, 12); b[14] = sole; put(16, ...given); b.set(tries, 28);
-  packed(settings).copy(b, 32); b[136] = photos; b[137] = crashes; b.write(app, 140); put(160, ...mark); put(176, crc32(b.subarray(0, 176))); if (sealed) put(252, 0); return b;
-}
+const sheet = (gen, body, { sole = 0, given = [0, 0, 0], tries = [0, 0, 0], sealed = true } = {}) => {
+  const b = Buffer.alloc(256, 0xFF).fill(0, 0, 32), put = (o, ...l) => l.forEach((n, i) => b.writeUInt32LE(n, o + 4 * i)); put(0, 0x54534150, 0x32535050, gen, 144); b[14] = sole; put(16, ...given); b.set(tries, 28); body.copy(b, 32); put(176, crc32(b.subarray(0, 176))); if (sealed) put(252, 0); return b; };
+export const entry = (gen, photos, settings = USUAL, more = {}) => sheet(gen, content(photos, settings, more), more);
 /** One place of it, a sector: its pages from the first one on, and in the last one the text by which the program sees that it can be read. A record of 1.4 at its beginning takes the first page. */
 export function place(p, ...pages) { const s = Buffer.alloc(S, 0xFF); pages.forEach((b, i) => b.copy(s, 256 * i, 0, 256)); s.write(`This is place ${p + 1}.`, S - 16); return s; }
-/** The settings of 1.5 in force: what the last entry says that two places have, or the one place that it names itself; unless another place says something of the same origin that is newer, or as new. A record of 1.4 counts as an entry. This is enough for
- *  what simulated programs and installers leave. For places that are damaged the page is compared with the program itself, in note.test.mjs. -> { gen, photos, settings } or null */
-export function logOf(f) {
-  const words = [0, 1, 2].flatMap(p => {
-    const s = sector(f, p); let i = 14; while (i && s.subarray(256 * i, 256 * i + 256).every(v => v === 0xFF)) i--;
-    const b = s.subarray(256 * i, 256 * i + 256), u = o => b.readUInt32LE(o), h = !i && u(4) === 0x31535050 ? 16 : 32; return u(0) === 0x54534150 && (h < 32 || (u(4) === 0x32535050 && !u(252))) && u(h + 144) === crc32(b.subarray(0, h + 144)) ? { gen: u(8), alone: h > 16 && b[14] === p + 1, body: b.subarray(h, h + 144), all: (h > 16 ? b : Buffer.alloc(32)).toString('hex', 14, 32) + b.toString('hex', h, h + 144) } : [];
-  });
-  const twice = w => words.filter(x => x.gen === w.gen && x.all === w.all).length > 1, origin = w => w.body.toString('latin1', 128, 136), two = words.find(twice), kin = words.filter(w => !two || origin(w) === origin(two)), top = Math.max(...kin.map(w => w.gen)), [w, ...more] = kin.filter(w => w.gen === top);
-  return w && (two || kin.every(x => origin(x) === origin(w))) && more.every(x => x.all === w.all) && (more.length || w.alone) ? { gen: w.gen, photos: w.body[104], settings: unpacked(w.body) } : null;
+/** What each of the three places has, page by page up to the first blank one. null = no entry */
+const pagesOf = f => [0, 1, 2].map(p => {
+  const list = []; for (let i = 0; i < 15; i++) {
+    const page = Buffer.from(sector(f, p).subarray(256 * i, 256 * i + 256)), u = o => page.readUInt32LE(o), old = !i && u(4) === 0x31535050, h = old ? 16 : 32, head = old ? Buffer.alloc(32) : page; if (page.every(v => v === 0xFF)) break; const body = page.subarray(h, h + 144);
+    list.push(u(0) !== 0x54534150 || !(old || u(4) === 0x32535050) || u(h + 144) !== crc32(page.subarray(0, h + 144)) ? null
+      : { p, page, old, body, gen: u(8), sole: head[14], given: [16, 20, 24].map(o => head.readUInt32LE(o)), tries: [...head.subarray(28, 31)], sealed: old || !u(252), all: u(8) + head.toString('hex', 14, 32) + body.toString('hex'), from: body.toString('hex', 128, 136) });
+  } return list;
+});
+/** The entry in force: what two places say last, or the one place that it names itself; unless another one says something of the same origin that is newer, or as new. A record of 1.4 counts as an entry. This is enough for what simulated programs and installers
+ *  leave. For places that are damaged the page is compared with the program itself, in note.test.mjs. */
+function inLog(f) {
+  const words = pagesOf(f).map(l => l.at(-1)).filter(e => e?.sealed), two = words.find(w => words.some(x => x !== w && x.all === w.all)), kin = words.filter(w => !two || w.from === two.from), top = Math.max(...kin.map(w => w.gen)), [w, ...more] = kin.filter(w => w.gen === top);
+  return w && kin.every(x => x.from === w.from) && more.every(x => x.all === w.all) && (more.length || w.sole === w.p + 1) ? w : null;
 }
+/** The settings of 1.5 in force -> { gen, photos, settings } or null */
+export const logOf = f => { const w = inLog(f); return w && { gen: w.gen, photos: w.body[104], settings: unpacked(w.body) }; };
+// What the program of 1.5 does with its places, as long as nothing goes wrong: byte for byte the same as fw/main/three_core.c, see note.test.mjs
+const erase = (f, p, ...pages) => place(p, ...pages).copy(f, CFG + p * S), next = all => 1 + Math.max(0, ...all.flat().map(e => e?.gen ?? 0)) + 256 * all.filter(l => !l.some(Boolean)).length;
+/** One more entry, in each place that has one, and in `also`. change(its generation) -> what is different from the one in force */
+function commit(f, change, also) { const all = pagesOf(f), w = inLog(f), gen = next(all), { body, ...more } = { ...w, sealed: true, ...change(gen) }; all.forEach((l, p) => { if (l.some(Boolean) || p === also) sheet(gen, body, more).copy(f, CFG + p * S + 256 * l.length); }); }
+/** A place is given up, erased, and takes part again. If only one other shows the entry in force, that one is enough alone meanwhile. */
+export function renew(f, p) {
+  const w = inLog(f), put = (l, v) => l.map((x, i) => (i === p ? v : x)), rest = pagesOf(f).flatMap((l, q) => (q !== p && l.at(-1)?.all === w.all ? [q] : [])); let given;
+  commit(f, gen => ({ sole: rest.length > 1 ? 0 : rest[0] + 1, given: given = put(w.given, gen), tries: put(w.tries, w.tries[p] + 1) })); erase(f, p); commit(f, () => ({ sole: 0, given, tries: put(w.tries, 0) }), p);
+}
+/** That is the turn of each place that still begins with a record of 1.4, or has only five free pages (four, if only two are there): the fullest first. And of one that has been given up before and not begun anew, if turn(place): it can wait for the next start */
+export function tidy(f, turn = () => false) {
+  for (;;) {
+    const all = pagesOf(f), { tries } = inLog(f), full = all.every(l => l.some(Boolean)) ? 9 : 10, [p] = [0, 1, 2].filter(p => all[p][0]?.old || all[p].length > full || (tries[p] && turn(p))).sort((a, b) => all[b].length - all[a].length); if (p === undefined) return; renew(f, p);
+  }
+}
+/** After 1.2 and 1.3 only the note has the settings. A trial leaves nothing but a first entry, in the spare place: with more of that origin this version was confirmed before, and its places speak for themselves */
+const byNote = (f, { spare = 255, own } = {}) => spare < 3 && !pagesOf(f).some((l, p) => l.some(e => e?.body.readUInt32LE(128) === own && (p !== spare || e.sole !== p + 1)));
+/** On trial: the fullest place is erased and gets the entry in force once more, as it stands in another one. From 1.2 or 1.3 the spare one gets the first entry of all, with what the note says, and gives up the two others: first the one that is not the witness. */
+export function prove(f, note) {
+  const all = pagesOf(f); if (byNote(f, note)) { const { spare, witness, settings, own } = note, third = 3 - spare - witness, gen = 769 + Math.max(0, ...all.flat().map(e => e?.gen ?? 0)), each = (a, b) => [0, 1, 2].map(p => (p === third ? a : p === witness ? b : 0)); erase(f, spare, sheet(gen, content(2, settings, { mark: [own, 0] }), { sole: spare + 1, given: each(gen, gen - 1), tries: each(1, 1) })); return; }
+  const { all: word } = inLog(f), [p] = [0, 1, 2].sort((a, b) => (all[a].at(-1)?.all === word) - (all[b].at(-1)?.all === word) || all[b].length - all[a].length); erase(f, p, all.find((l, q) => q !== p && l.at(-1)?.all === word).at(-1).page);
+}
+
 /** One sector as 1.2 (ESP-IDF's NVS) and 1.3 write it: the header, the marks of its entries, and the values in our own shorthand. state: FFFFFFFE = in use, FFFFFFFC = full */
 export function oldRecord(seq, settings = USUAL, { version = '1.3.0', state = 0xFFFFFFFE } = {}) {
   const s = Buffer.alloc(S, 0xFF); s.writeUInt32LE(state, 0); s.writeUInt32LE(seq, 4); s[8] = 0xFE; if (release(version) > 1002) s.writeUInt32LE(0x31435050, 12); s.writeUInt32LE(idfcrc(s.subarray(4, 28)), 28); s.fill(0xAA, 32, 38); packed(settings).copy(s, 128); return s;
@@ -166,6 +196,16 @@ export function oldRecord(seq, settings = USUAL, { version = '1.3.0', state = 0x
 export function oldSettingsOf(f, version = '1.3.0') {
   const all = [0, 1, 2].map(i => sector(f, i)), used = s => [0xFFFFFFFE, 0xFFFFFFFC].includes(s.readUInt32LE(0)) && idfcrc(s.subarray(4, 28)) === s.readUInt32LE(28), free = s => s.readUInt32LE(0) === 0x54534150 || s.every(v => v === 0xFF) || release(version) < 1003;
   const mine = all.filter(used).sort((a, b) => b.readUInt32LE(4) - a.readUInt32LE(4)); return mine.length && all.every(s => used(s) || free(s)) ? { gen: 0, photos: 2, settings: unpacked(mine[0].subarray(128, 232)) } : null;
+}
+/** What a program of this version finds in force: each has its own format */
+export const inForce = (f, version) => (release(version) > 1004 ? logOf(f) : release(version) > 1003 ? settingsOf(f) : oldSettingsOf(f, version));
+/** The program saves something: this many photos (1 = NONE YET, 2 = IN USE), these settings. If nobody knows them, the owner starts over. -> the generation that is in force then */
+export function save(f, version, { photos = 2, settings } = {}) {
+  const v = release(version), now = inForce(f, version), its = settings ?? now?.settings ?? USUAL; if (v > 1004) {
+    if (now) { commit(f, () => { const body = Buffer.from(inLog(f).body); packed(its).copy(body); body[104] = photos; return { body }; }); tidy(f); } else { const gen = next(pagesOf(f)), e = entry(gen, photos, its, { mark: [0, gen], given: [gen, gen, gen] }); for (let p = 0; p < 3; p++) erase(f, p, e); }
+  } else if (v > 1003) for (let k = 0; k < 3; k++) settingsRecord((now?.gen ?? 0) + 1, photos, its).copy(f, CFG + k * S);
+  else { const last = Math.max(0, ...[0, 1, 2].map(k => sector(f, k).readUInt32LE(4)).filter(n => n < 1e6)); f.fill(0xFF, CFG, CFG + 3 * S); oldRecord(last + 1, its, { version }).copy(f, CFG + (last + 1) % 3 * S); }
+  return inForce(f, version).gen;
 }
 /** The list of photos: eight pairs of sectors, here all with the same number. The magic is the real one (PPI4), the rest is shorthand. It proves itself as in fw/main/store_core.c: no more than one pair may be silent.
  *  -> its generation, 0 = there is none that does. traces(): there is something of one, also with one or two wrong bits in its magic. If that does not prove itself it is LOST, whatever the settings say about it. */
@@ -182,18 +222,18 @@ export function writeNote(f, slot, { mac = MAC, kind = 2, records = 1, gen = 1, 
 export function noteOf(f, slot, mac = MAC) {
   const b = f.subarray(SLOTS[slot] + NOTE, SLOTS[slot] + NOTE + 164), u = o => b.readUInt32LE(o);
   if (u(0) !== 0x31555050 || b.readUInt16LE(4) !== 160 || u(160) !== crc32(b.subarray(0, 160)) || !b.subarray(8, 14).equals(macBytes(mac)) || b.readUInt16LE(14) || b.toString('latin1', 16, 32).replace(/\0+$/, '') !== buildOf(f, slot)) return null;
-  const n = { kind: b.readUInt16LE(6), records: u(32), photos: u(36), erasing: u(40), spare: b[44], witness: b[45], sum: u(48), gen: u(52), settings: unpacked(b.subarray(56, 160)) }, present = n.spare === 255 && n.witness === 255;
+  const n = { kind: b.readUInt16LE(6), records: u(32), photos: u(36), erasing: u(40), spare: b[44], witness: b[45], sum: u(48), gen: u(52), settings: unpacked(b.subarray(56, 160)), own: u(160) }, present = n.spare === 255 && n.witness === 255;
   return (present ? [1, 2].includes(n.kind) && n.gen : n.kind === 2 && n.spare < 3 && n.witness < 3 && n.spare !== n.witness && !n.gen) ? n : null;
 }
 /** The record in which the running program reads its own state: the first one that names its half (esp_ota_get_state_partition). */
 const own = (f, slot) => [0, 1].map(s => look(f, s)).find(r => r.slot === slot && r.sum && r.seq !== 0xFFFFFFFF), ours = p => p.project === 'picpak_family';
 /** Is it on trial? NEW, PENDING, and from 1.3 on also a state that nobody writes, in the record by which it was started (fw/main/guard.c). */
 const onTrial = (f, p) => { const r = ours(p) && own(f, p.slot); return !!r && (r.state < 2 || (r.state > 4 && release(p.version) > 1002 && active(f)?.slot === p.slot)); };
-/** A version on trial: does it keep itself? Older ones ask nothing of the installer. 1.4 needs its note, and everything at least as new as that says. */
+/** A version on trial: does it keep itself? Older ones ask nothing of the installer. From 1.4 on it needs its note, and everything at least as new as that says. If only the note has the settings, 1.5 asks for nothing but the witness. */
 export function keeps(f, p, mac = MAC) {
-  if (p.version.includes(DEAD)) return false; if (release(p.version) < 1004) return true; const n = noteOf(f, p.slot, mac), now = settingsOf(f); if (!n) return false;
+  if (p.version.includes(DEAD)) return false; const v = release(p.version), n = noteOf(f, p.slot, mac), now = inForce(f, p.version); if (v < 1004) return true; if (!n) return false;
   if (n.kind === 1) return now?.gen >= n.gen && (listOf(f) > 0 || (now.photos === 1 && !traces(f)));
-  return listOf(f) >= n.records && n.records > 0 && (now?.gen >= n.gen || witnessed(f, n));
+  return listOf(f) >= n.records && n.records > 0 && (v > 1004 ? (byNote(f, n) ? witnessed(f, n) : now?.gen >= n.gen) : witnessed(f, n) || now?.gen >= n.gen);
 }
 /** Nothing has been saved since the update from an older format: the sector with the old values is still what the note says. */
 const witnessed = (f, n) => n.witness !== 255 && crc32(sector(f, n.witness)) === n.sum && !sector(f, n.witness).every(v => v === 0xFF) && sector(f, n.witness).readUInt32LE(0) !== 0x54534150;
@@ -206,12 +246,15 @@ function goesOn(flash, p, mac) {
 }
 /** The original starts: if no page of its settings is in order, ESP-IDF's NVS makes the first one anew (nvs_pagemanager.cpp, load). So whatever a cut has left there, it can go on. */
 function original(f) { for (let o = 0x9000; o < 0x49000; o += S) if (f.readUInt32LE(o + 28) === idfcrc(f.subarray(o + 4, o + 28))) return; nvs(null).copy(f, 0x9000, 0, S); }
-/** The frame starts, and runs until something stays: like outcome(), but for good. What a program of ours does as soon as it is confirmed is done: its settings in its own format, its first list. -> the program that works, or the one that is in its safe mode; or null */
+/** The frame starts, and runs until something stays: like outcome(), but for good. What a program of ours does as soon as it is confirmed is done: its settings in its own format, its first list. And what 1.5 does at each start. -> the program that works, or the one that is in its
+ *  safe mode; or null */
 export function run(flash, mac = MAC) {
   const f = flash.b;
   for (let i = 0; i < 5; i++) {
     const p = start(flash); if (!p) return null; const trial = onTrial(f, p), n = trial && noteOf(f, p.slot, mac); goesOn(flash, p, mac); if (p.safe) return p; if (!p.works) { if (ours(p)) continue; return null; } if (!ours(p)) { original(f); return p; }
-    if (release(p.version) >= 1004 && trial) {
+    if (release(p.version) > 1004) {
+      if (trial) prove(f, n); if (logOf(f)) tidy(f, q => !trial || q !== n.witness); if (trial && logOf(f).photos === 1) { if (!listOf(f)) writeList(f, 1); save(f, p.version); }
+    } else if (release(p.version) === 1004 && trial) {
       const now = witnessed(f, n) ? { gen: 1, photos: 2, settings: n.settings } : settingsOf(f); if (now.photos === 1) { if (!listOf(f)) writeList(f, 1); now.photos = 2; now.gen++; }
       for (let i = 0; i < 3; i++) settingsRecord(now.gen, now.photos, now.settings).copy(f, CFG + i * S);
     } else if (trial && !listOf(f)) { writeList(f, 1); oldRecord(1, USUAL, p).copy(f, CFG); f.fill(0xFF, CFG + S, CFG + 3 * S); }
@@ -221,7 +264,7 @@ export function run(flash, mac = MAC) {
 }
 /** What the program that stays says about itself over USB, as hold() (approach.js) hands it on; undefined: nothing. Does not start anything. */
 export function says(flash, mac = MAC) {
-  const f = flash.b, p = outcome(flash, mac).at(-1); if (!p || !ours(p) || !(p.works || p.safe)) return undefined; const v = release(p.version), now = v >= 1004 ? settingsOf(f) : oldSettingsOf(f, p.version), records = listOf(f), o = SLOTS[1 - p.slot], name = f[o] === 0xE9 ? f.toString('latin1', o + 80, o + 112).replace(/\0[^]*$/, '') : '';
+  const f = flash.b, p = outcome(flash, mac).at(-1); if (!p || !ours(p) || !(p.works || p.safe)) return undefined; const v = release(p.version), now = inForce(f, p.version), records = listOf(f), o = SLOTS[1 - p.slot], name = f[o] === 0xE9 ? f.toString('latin1', o + 80, o + 112).replace(/\0[^]*$/, '') : '';
   return { mac, slot: p.slot, build: buildOf(f, p.slot), version: p.version, release: v, confirmed: own(f, p.slot)?.state === 2, safe: !!p.safe, records, photos: 0, erasing: 0, settings: now?.settings ?? null, settings_gen: now?.gen ?? 0, store: records ? 'ok' : 'error', lost: !records,
     other: { picpak_family: 'shoebox', PicPak: 'original' }[name] || (f.subarray(o, o + S).every(x => x === 0xFF) ? 'none' : 'unknown'), info: { fw: p.version }, until: Infinity };
 }
