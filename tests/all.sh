@@ -69,6 +69,7 @@ go tools-judge            none  bash tests/test_judge.sh
 go tools-elsewhere        $SIM  bash tests/test_elsewhere.sh
 go tools-judge-lives      $SIM  bash fw/test/board/broken.sh
 go tools-judge-store      $SIM  bash fw/test/mutants.sh
+go tools-judge-settings   $SIM  bash fw/test/settings_mutants.sh
 go privacy                none  python3 tools/privacy_check.py
 go licences               none  python3 tools/make_notices.py check
 [ ! $LIST ] || exit 0
