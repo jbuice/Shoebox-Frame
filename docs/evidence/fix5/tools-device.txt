@@ -1,0 +1,26 @@
+===== what is tested =====
+log: tools-device.txt
+command: python3 tests/test_device.py
+frame: none
+commit: efb9f03d45e3
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+began: 2026-12-25 15:51:26 UTC
+==========================
+zone: put back and compared, with and without clock changes; a lost one is noticed, an unknown one is said to be unknown
+gone: settings and an empty list are made anew when a part has destroyed them; a list with photos is not
+owner: saved, emptied, restored after an interruption, forgotten; nothing is deleted that is not safe elsewhere, and a save that was broken off is no copy
+unplugged: awake too long, not drawn, a restart in between, a photo or the settings changed are noticed; if nobody pulls the cable or presses without it, it says that it was not run
+parts: frame_back.sh names all 34 parts of device.py, and only page, rotation, unplugged for the real frame
+steps: frame_back.sh does its 7 steps in order; whichever fails, it stops there, says how to go on, and can go on there. Only the one that needs a person may be left out, and that is said
+present: a real frame gets page, rotation, unplugged; the 31 other parts, writes that are cut off, the wait in the loader and the way back through the page are refused before a port is opened
+device scripts: all tests passed
+===== how it ended =====
+ended: 2026-12-25 15:51:30 UTC
+seconds: 4
+exit code: 0
+result: passed
+sha256 of the lines above this block: b2e8a6046276a81c168eceb2e0fd0b4798a415ec7714eb23b0ca6e7e71d22145
+==========================

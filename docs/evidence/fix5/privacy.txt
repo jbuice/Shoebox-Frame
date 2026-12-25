@@ -1,0 +1,20 @@
+===== what is tested =====
+log: privacy.txt
+command: python3 tools/privacy_check.py
+frame: none
+commit: efb9f03d45e3
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+began: 2026-12-25 15:47:44 UTC
+==========================
+privacy: 730 files, 0 of them with something that does not belong there. Not looked at: 7 documents of the owner, the lines with ! in tools/not_public.txt
+privacy: the address in test-frame.local was looked for, and 7 names of files in the owner's folders
+===== how it ended =====
+ended: 2026-12-25 15:48:13 UTC
+seconds: 28
+exit code: 0
+result: passed
+sha256 of the lines above this block: fca9c73aa8527fd79acc04cb1f78aebe09b89cd1e791584f7e4caee67f8e9d29
+==========================

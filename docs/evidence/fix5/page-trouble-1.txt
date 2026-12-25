@@ -1,0 +1,53 @@
+===== what is tested =====
+log: page-trouble-1.txt
+command: node web/test/browser/board.mjs calm lost settings row
+frame: simulated
+commit: 640842ded7cf
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:51:45 UTC
+==========================
+   0.0 == calm
+  36.4 ok   5 messages, none of them complains
+  36.4 ok   no script errors 
+  36.4 ok   no network requests
+  36.4 == lost
+  57.3 ok   the page says: The list of photos on the frame is damaged or cannot be read now. Nothing is deleted because of that: the frame shows no other photo, writes nothing to its photo memory, and goes on trying. Unplug it, wait a minute, plug it in again, press its button once and connect it again. Only if this message is still there after that: "Delete all" on the page "On the frame" starts over with an empty frame. Everything in its photo memory is erased then, and you have to send your photos again.
+  57.4 ok   nothing can be sent meanwhile
+  57.4 ok   no photos are listed, "Delete all" is offered
+  57.5 ok   the question: Start over with an empty frame? The list of photos on the frame (02:00:00:00:00:01) is damaged or cannot be read now. Have you unplugged the frame, waited a minute, plugged it in again and pressed its button? If it can read the list then, all photos are there again. If you go on here, everything in its photo memory is erased, and you have to send your photos again. This cannot be undone. The picture on the screen stays until the frame has drawn the next one.
+  57.7 ok   afterwards: All photos are out of the list of the frame. The frame is still erasing deleted photos from its memory (404 to go). Leave it plugged in: the page "On the frame" shows when that is done. A deleted photo is being replaced on the screen now. That takes about 20 seconds.
+  58.3 ok   the photos can be sent again: 3 photos sent and checked. The frame needs about 20 seconds to draw the new photo.
+  58.3 ok   no script errors 
+  58.3 ok   no network requests
+  58.4 == settings
+  84.0 ok   a saving that failed: the form shows what is in force, and nobody is asked to reset anything: The frame has not confirmed the new settings. It had a problem with its memory. The page shows the settings that are in force now. Enter yours once more, and save them again. If this happens again, unplug the frame, wait a minute, plug it in again, press its button once, and try once more.
+  84.1 ok   the next click saves them
+  84.6 ok   the page says: The settings of the frame cannot be read now, so nobody knows them. The Settings page says what to do. Until they can be read, the frame takes no new photos.
+  84.6 ok   none are shown, none can be saved, "Reset" is offered
+  84.7 ok   the question: Reset the settings? Nobody knows the settings of the frame (02:00:00:00:00:01) now. A reset replaces them by the usual ones: no name, a new photo every day at 08:00, in order, and a small sign when the battery is low. The old ones are gone for good then. The photos are not touched. After that, enter your own settings again.
+  84.8 ok   afterwards: The settings were reset. Please enter your own now, and save them.
+  84.9 ok   they can be saved again, the photos are still there
+  84.9 ok   no script errors 
+  84.9 ok   no network requests
+  84.9 == row
+  96.7 ok   one crash: The frame had a problem a short while ago and started again by itself. Leave it plugged in for a few minutes. If this message comes back, ask for help where you got this page.
+  97.5 ok   three of them: The frame had a problem several times in a row. Now it has started normally and tries whether that works. Leave it plugged in for a few minutes. If this message comes back, ask for help where you got this page.
+  97.9 ok   four: The frame had a problem several times in a row and has started in safe mode. There it shows no other photo and does not touch its photos. Unplug it, wait a minute, plug it in again and press its button once: then it tries again. If its light flashes five times after that press, that is how it should be. As long as the frame is plugged into a computer, it does not try that by itself. Without a computer it does, in about 60 minutes. If safe mode comes back, open install.html. That file lies in the same place where you got this page.
+ 101.9 ok   and nothing changes at the computer
+ 108.4 ok   unplugged for a minute, plugged in, one press: The frame had a problem several times in a row. Now it has started normally and tries whether that works. Leave it plugged in for a few minutes. If this message comes back, ask for help where you got this page.
+ 120.4 ok   and when it has run for two minutes nothing is left to say
+ 120.4 ok   no script errors 
+ 120.4 ok   no network requests
+PAGE AND FIRMWARE ON THE SIMULATED BOARD: PASSED (calm lost settings row)
+===== how it ended =====
+ended: 2026-12-25 15:53:47 UTC
+seconds: 121
+exit code: 0
+result: passed
+sha256 of the lines above this block: c807ed6c0603f5f4a2c46a2748fa7dce02b8d613c96dabbf4849d1e3d2c2d7cf
+==========================

@@ -1,0 +1,69 @@
+===== what is tested =====
+log: old-code-store3.txt
+command: bash tests/on_old_code.sh store3
+frame: simulated
+commit: 640842ded7cf
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:53:37 UTC
+==========================
+== store3
+S2 everything deleted, then the newest record damaged
+   old code fails: all photos deleted, 0 steps of erasing, one record damaged: 3 deleted photos are in the list again, 0 of them damaged
+   1.3.0    passes
+S2 everything deleted and partly erased, then the newest record damaged
+   old code fails: all photos deleted, 1 steps of erasing, one record damaged: 3 deleted photos are in the list again, 1 of them damaged
+   1.3.0    passes
+S2 one photo deleted, then the newest record damaged
+   old code fails: photo 1 deleted, then one record damaged: it is in the list again (3 photos, 1 of them damaged)
+   1.3.0    passes
+S2 a photo stored, its record damaged and its header read wrong once
+   old code fails: a photo was stored, one record is damaged and its header is read wrong at the next start: the picture has been erased
+   1.3.0    passes
+S2 the whole index gone, although there was one
+   old code fails: all photos deleted, then the whole index is gone: 3 photos are in the list, taken from what is left in the flash
+   1.3.0    passes
+S2 a photo drawn, then the newest record damaged
+   old code fails: photo 2 is on the screen, one record is damaged: the frame does not know it any more and draws photo 2 by itself
+   1.3.0    passes
+S4 A3 the last photo is read wrong, in order, by the timer
+   old code fails: 1, 2, then photo 3 is read wrong 2 times: 1 comes again before it
+   1.3.0    passes
+S4 A3 the last photo is read wrong, in order, by the button
+   old code fails: 1, 2, then photo 3 is read wrong 2 times: 1 comes again before it
+   1.3.0    passes
+S4 A3 the last photo is read wrong, mixed, by the timer
+   old code fails: 2, 1, then photo 3 is read wrong 2 times: 2 comes again before it
+   1.3.0    passes
+S4 A3 the last photo is read wrong, mixed, by the button
+   old code fails: 2, 1, then photo 3 is read wrong 2 times: 2 comes again before it
+   1.3.0    passes
+S4 two quick presses, and one photo cannot be read
+   old code fails: two quick presses while photo 3 cannot be read: nothing happens, although photo 2 can
+   1.3.0    passes
+S7 404 photos erased in short waking periods
+   old code fails: 404 photos deleted, eight steps of erasing in each waking period: still 8 places erased after period 2, the first one 2 times
+   1.3.0    passes
+S7 a drawing fails, then the photo of before is deleted
+   old code fails: photo 1 drawn, the drawing of photo 2 fails, photo 1 deleted: nobody is warned that it may still be on the screen
+   1.3.0    passes
+S8 is this photo stored already? Its header is read wrong
+   old code fails: a photo is stored, but byte 0 of its header is read wrong: the answer is that it is surely not there, and it will be stored twice
+   1.3.0    passes
+S3 every drawing ends with a crash
+   old code fails: a crash in the middle of a drawing, start, the same drawing again, a crash: 20 times, and it goes on by itself
+   1.3.0    passes
+AS EXPECTED: the tests catch the old code
+store3: 15 of 15 findings shown, 0 not counted, 0 not run
+AS EXPECTED: the tests catch the old code, each for its reason
+===== how it ended =====
+ended: 2026-12-25 15:54:04 UTC
+seconds: 27
+exit code: 0
+result: passed
+sha256 of the lines above this block: 5bee5ea2d12f249cde68a285dd81f5e1283418f35245368583c5a7d6b995d832
+==========================

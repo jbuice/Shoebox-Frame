@@ -1,0 +1,36 @@
+===== what is tested =====
+log: board-rounds-release.txt
+command: python3 tests/simulated.py -release rounds
+frame: simulated
+commit: efb9f03d45e3
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:49:35 UTC
+==========================
+SIMULATED BOARD, no hardware
+  20.0 commit efb9f03, tests/device.py 21c58aef211f 2026-12-25 15:49 UTC
+  20.0 frame 02:00:00:00:00:01, firmware 1.5.0, build 0123456789abcdef, runs from ota_0
+  20.0 that is /tmp/picpak-yiqr3bfx/program.bin, SHA-256 18eb61df7e68d14cf9efa94c2e9f925ec9bd816548092dc7805386ebf894281a
+  20.0 == rounds
+  20.0 ok   MAC is the test unit
+  20.0 ok   photo memory and settings in order, version confirmed
+  20.0 ok   frame is empty
+ 174.5 ok   photo added in the middle of a round is shown in this round, the deleted one never
+ 218.1 ok   reset while photo D is being drawn
+ 238.4 ok   after the start it is drawn again, no other one instead
+ 371.5 ok   a new order while mixed: the round began anew, in that order
+ 446.8 ok   22 pictures over 3 turns of the round, none twice in a round: A(usb) B(usb) C(usb) D(usb) | A(usb) -B+E C(usb) D(usb) E(usb) | new order mixed: A(usb, then two quick ones) C(usb, then two quick ones) D(again after the reset) | C(usb) E(usb) D(usb) | new order while mixed C(usb) A(usb) E(usb) D(usb) | E(usb) A(usb) D(usb) C(usb)
+ 446.8 changes of the list of photos so far (each writes two of its sectors in turn): 1000066
+ 484.9 ok   left as found: 0 photos, their order and every byte, the settings and the time zone
+DEVICE TESTS PASSED: rounds
+===== how it ended =====
+ended: 2026-12-25 15:49:53 UTC
+seconds: 17
+exit code: 0
+result: passed
+sha256 of the lines above this block: ce6e8b07f4676ddd43c8ffb19d3dbfd9ea7f8c7f224b2954964b7be863a074e0
+==========================

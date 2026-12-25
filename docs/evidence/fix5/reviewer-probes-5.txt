@@ -1,0 +1,439 @@
+===== what is tested =====
+log: reviewer-probes-5.txt
+command: bash tests/reviewer_probes5.sh
+frame: simulated
+commit: c10e4b033b3c
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 e40128cc7cfafe409d464a9b969d56711330f5741556bbac2e2b5f5af9179964
+bad program: sha256 433b5a62166c6584a242963314583383f959a34717a98095b368a7c0e7bfb8ba
+began: 2026-12-25 15:25:15 UTC
+==========================
+
+== saving: one sector stops answering in the middle of a saving: "not saved", and after the next start the new settings are there (F1)
+1.4.0 | control write call=24 sector=0 offset=0
+1.4.0 | control write call=25 sector=0 offset=4
+1.4.0 | control write call=47 sector=1 offset=0
+1.4.0 | control write call=48 sector=1 offset=4
+1.4.0 | control write call=70 sector=2 offset=0
+1.4.0 | control write call=71 sector=2 offset=4
+1.4.0 | sector0 offline from call 0; total=81 prior=7200 save=1 known=1 says=0 gen=5; clean restart known=1 says=0 gen=5
+1.4.0 | sector0 offline from call 26; total=127 prior=7200 save=0 known=1 says=7200 gen=4; clean restart known=1 says=0 gen=5
+1.4.0 | sector0 offline from call 27; total=128 prior=7200 save=0 known=1 says=7200 gen=4; clean restart known=1 says=0 gen=5
+1.4.0 | sector0 offline from call 28; total=129 prior=7200 save=0 known=1 says=7200 gen=4; clean restart known=1 says=0 gen=5
+1.4.0 | sector0 offline from call 29; total=130 prior=7200 save=0 known=1 says=7200 gen=4; clean restart known=1 says=0 gen=5
+now   | control write call=148 sector=0 offset=256
+now   | control write call=155 sector=1 offset=256
+now   | control write call=162 sector=2 offset=256
+now   | control write call=166 sector=0 offset=508
+now   | control write call=170 sector=1 offset=508
+now   | control write call=174 sector=2 offset=508
+now   | control write call=325 sector=0 offset=4080
+now   | control write call=378 sector=0 offset=0
+now   | control write call=383 sector=0 offset=256
+now   | control write call=427 sector=0 offset=4080
+now   | control write call=479 sector=0 offset=0
+now   | control write call=486 sector=1 offset=512
+now   | control write call=493 sector=2 offset=512
+now   | control write call=497 sector=0 offset=252
+now   | control write call=501 sector=1 offset=764
+now   | control write call=505 sector=2 offset=764
+now   | control write call=656 sector=0 offset=256
+now   | control write call=663 sector=1 offset=768
+now   | control write call=670 sector=2 offset=768
+now   | control write call=674 sector=0 offset=508
+now   | control write call=678 sector=1 offset=1020
+now   | control write call=682 sector=2 offset=1020
+now   | control write call=833 sector=1 offset=4080
+now   | control write call=886 sector=1 offset=0
+now   | control write call=891 sector=1 offset=256
+now   | control write call=896 sector=1 offset=512
+now   | control write call=901 sector=1 offset=768
+now   | control write call=939 sector=1 offset=4080
+now   | control write call=991 sector=1 offset=0
+now   | control write call=998 sector=0 offset=512
+now   | control write call=1005 sector=2 offset=1024
+now   | control write call=1009 sector=0 offset=764
+now   | control write call=1013 sector=1 offset=252
+now   | control write call=1017 sector=2 offset=1276
+now   | control write call=1168 sector=0 offset=768
+now   | control write call=1175 sector=1 offset=256
+now   | control write call=1182 sector=2 offset=1280
+now   | control write call=1186 sector=0 offset=1020
+now   | control write call=1190 sector=1 offset=508
+now   | control write call=1194 sector=2 offset=1532
+now   | control write call=1345 sector=2 offset=4080
+now   | control write call=1398 sector=2 offset=0
+now   | control write call=1403 sector=2 offset=256
+now   | control write call=1408 sector=2 offset=512
+now   | control write call=1413 sector=2 offset=768
+now   | control write call=1418 sector=2 offset=1024
+now   | control write call=1423 sector=2 offset=1280
+now   | control write call=1455 sector=2 offset=4080
+now   | control write call=1507 sector=2 offset=0
+now   | control write call=1514 sector=0 offset=1024
+now   | control write call=1521 sector=1 offset=512
+now   | control write call=1525 sector=0 offset=1276
+now   | control write call=1529 sector=1 offset=764
+now   | control write call=1533 sector=2 offset=252
+now   | control write call=1684 sector=0 offset=1280
+now   | control write call=1691 sector=1 offset=768
+now   | control write call=1698 sector=2 offset=256
+now   | control write call=1702 sector=0 offset=1532
+now   | control write call=1706 sector=1 offset=1020
+now   | control write call=1710 sector=2 offset=508
+now   | sector0 offline from call 0; total=1857 prior=7200 save=1 known=1 says=0 gen=779; clean restart known=1 says=0 gen=779
+now   | tried at each of 1857 accesses
+changed for the run on this version: saving.c: a saving reads everything twice now, and has far more than 120 accesses. It is tried at each of them, and the program says that it has come to its end
+-> on this version it has come to its end
+-> 1.4.0 shows it: sector0 offline from call 26; total=127 prior=7200 save=0 known=1 says=7200 gen=4; clean restart known=1 says=0 gen=5
+   this version does not
+   a saving that was refused does not come into force at the next start, at whichever of these accesses the sector goes
+
+== quorum: on trial with one sector missing, and not one can be erased: the version keeps itself, and then takes no settings (F4)
+1.4.0 | absent=-1 all_erases_fail=0 attempts=2 kept=1 interval=7200 loaded=1 saves=5/5 loaded=1 interval=7200
+now   | absent=-1 all_erases_fail=0 attempts=2 kept=1 interval=7200 loaded=1 saves=5/5 loaded=1 interval=7200
+1.4.0 | absent=-1 all_erases_fail=1 attempts=54 kept=0 interval=7200 loaded=1
+now   | absent=-1 all_erases_fail=1 attempts=18 kept=0 interval=7200 loaded=1
+1.4.0 | absent=0 all_erases_fail=0 attempts=2 kept=1 interval=7200 loaded=1 saves=5/5 loaded=1 interval=7200
+now   | absent=0 all_erases_fail=0 attempts=2 kept=1 interval=7200 loaded=1 saves=5/5 loaded=1 interval=7200
+1.4.0 | absent=0 all_erases_fail=1 attempts=7 kept=1 interval=7200 loaded=1 saves=0/5 loaded=1 interval=7200
+now   | absent=0 all_erases_fail=1 attempts=18 kept=0 interval=7200 loaded=1
+1.4.0 | absent=1 all_erases_fail=0 attempts=2 kept=1 interval=7200 loaded=1 saves=5/5 loaded=1 interval=7200
+now   | absent=1 all_erases_fail=0 attempts=2 kept=1 interval=7200 loaded=1 saves=5/5 loaded=1 interval=7200
+1.4.0 | absent=1 all_erases_fail=1 attempts=7 kept=1 interval=7200 loaded=1 saves=0/5 loaded=1 interval=7200
+now   | absent=1 all_erases_fail=1 attempts=18 kept=0 interval=7200 loaded=1
+1.4.0 | absent=2 all_erases_fail=0 attempts=2 kept=1 interval=7200 loaded=1 saves=5/5 loaded=1 interval=7200
+now   | absent=2 all_erases_fail=0 attempts=2 kept=1 interval=7200 loaded=1 saves=5/5 loaded=1 interval=7200
+1.4.0 | absent=2 all_erases_fail=1 attempts=7 kept=1 interval=7200 loaded=1 saves=0/5 loaded=1 interval=7200
+now   | absent=2 all_erases_fail=1 attempts=18 kept=0 interval=7200 loaded=1
+-> on this version it has come to its end
+-> 1.4.0 shows it: absent=0 all_erases_fail=1 attempts=7 kept=1 interval=7200 loaded=1 saves=0/5 loaded=1 interval=7200
+   this version does not
+-> 1.4.0 shows it: absent=1 all_erases_fail=1 attempts=7 kept=1 interval=7200 loaded=1 saves=0/5 loaded=1 interval=7200
+   this version does not
+-> 1.4.0 shows it: absent=2 all_erases_fail=1 attempts=7 kept=1 interval=7200 loaded=1 saves=0/5 loaded=1 interval=7200
+   this version does not
+   a version that can erase nothing does not stay, whichever sector is missing
+   a version that can erase stays, whichever sector is missing, and then takes settings
+
+== readgap: a sector that could only not be read is erased again and again, and its good copy is gone when another one needs it (F5)
+1.4.0 | read_mode=-1 between=0 flip=0 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+now   | read_mode=-1 between=0 flip=0 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=-1 between=0 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+now   | read_mode=-1 between=0 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=-1 between=1 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+now   | read_mode=-1 between=1 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=0 between=0 flip=0 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=1 gen=4
+now   | read_mode=0 between=0 flip=0 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=0 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
+now   | read_mode=0 between=0 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=0 between=1 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=1 gen=4
+now   | read_mode=0 between=1 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=1 between=0 flip=0 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=1 gen=4
+now   | read_mode=1 between=0 flip=0 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=1 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
+now   | read_mode=1 between=0 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=1 between=1 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=1 gen=4
+now   | read_mode=1 between=1 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=2 between=0 flip=0 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=1 gen=4
+now   | read_mode=2 between=0 flip=0 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=2 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
+now   | read_mode=2 between=0 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=2 between=1 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=1 gen=4
+now   | read_mode=2 between=1 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=3 between=0 flip=0 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=1 gen=4
+now   | read_mode=3 between=0 flip=0 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=3 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
+now   | read_mode=3 between=0 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=3 between=1 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=1 gen=4
+now   | read_mode=3 between=1 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=4 between=0 flip=0 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=1 gen=4
+now   | read_mode=4 between=0 flip=0 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=4 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
+now   | read_mode=4 between=0 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+1.4.0 | read_mode=4 between=1 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=1 gen=4
+now   | read_mode=4 between=1 flip=1 first_ok=1 second_sector_erases=0 content_changed=0 final_ok=1 gen=4
+changed for the run on this version: readgap.c: a place holds a log of 15 pages now, and the last one that is written is what counts. The wrong bit goes into that one
+-> on this version it has come to its end
+-> 1.4.0 shows it: read_mode=0 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
+   this version does not
+-> 1.4.0 shows it: read_mode=1 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
+   this version does not
+-> 1.4.0 shows it: read_mode=2 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
+   this version does not
+-> 1.4.0 shows it: read_mode=3 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
+   this version does not
+-> 1.4.0 shows it: read_mode=4 between=0 flip=1 first_ok=1 second_sector_erases=6 content_changed=1 final_ok=0 gen=0
+   this version does not
+   a sector that could only not be read is as it was
+   the settings are known in each of these cases
+
+== lasting: one sector takes nothing: with cold starts every saving is refused, and each start erases once more (F8)
+1.4.0 | cold=0 later_starts=0 saved=0 loaded=1 interval=7200 sector0_erases=8
+1.4.0 | cold=0 later_starts=1 saved=0 loaded=1 interval=7200 sector0_erases=18
+1.4.0 | cold=0 later_starts=2 saved=0 loaded=1 interval=7200 sector0_erases=28
+1.4.0 | cold=0 later_starts=3 saved=0 loaded=1 interval=7200 sector0_erases=36
+1.4.0 | cold=0 later_starts=4 saved=1 loaded=1 interval=3600 sector0_erases=40
+1.4.0 | cold=1 later_starts=0 saved=0 loaded=1 interval=7200 sector0_erases=8
+1.4.0 | cold=1 later_starts=1 saved=0 loaded=1 interval=7200 sector0_erases=22
+1.4.0 | cold=1 later_starts=2 saved=0 loaded=1 interval=7200 sector0_erases=36
+1.4.0 | cold=1 later_starts=3 saved=0 loaded=1 interval=7200 sector0_erases=50
+1.4.0 | cold=1 later_starts=4 saved=0 loaded=1 interval=7200 sector0_erases=64
+1.4.0 | cold=1 later_starts=5 saved=0 loaded=1 interval=7200 sector0_erases=78
+1.4.0 | cold=1 later_starts=6 saved=0 loaded=1 interval=7200 sector0_erases=92
+1.4.0 | cold=1 later_starts=7 saved=0 loaded=1 interval=7200 sector0_erases=106
+now   | cold=0 later_starts=0 saved=1 loaded=1 interval=3600 sector0_erases=0
+now   | cold=0 then 40 more starts, each with a saving: 0 refused, sector0_erases=0
+now   | cold=1 later_starts=0 saved=1 loaded=1 interval=3600 sector0_erases=0
+now   | cold=1 then 40 more starts, each with a saving: 0 refused, sector0_erases=0
+changed for the run on this version: lasting.c: the first saving succeeds now, and that would be the end. So 40 more starts follow, each with a saving, to see what becomes of that sector
+-> on this version it has come to its end
+-> 1.4.0 shows it: cold=0 later_starts=3 saved=0 loaded=1 interval=7200 sector0_erases=36
+   this version does not
+-> 1.4.0 shows it: cold=1 later_starts=7 saved=0 loaded=1 interval=7200 sector0_erases=106
+   this version does not
+   with two sectors that work everything is saved at once, whether the starts are cold or not
+   it stays like that, and the sector that takes nothing is erased five times at most
+
+== wake: a crash after a long sleep makes time awake of it, and after a row of crashes no picture comes any more (F7)
+1.4.0 | crash_mode=0 extras=0 draws=7 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+now   | crash_mode=0 extras=0 draws=7 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+1.4.0 |  0.03:1:7232.1 3832.18:1:14432.1 11032.18:1:21632.1 18232.18:1:28832.1 25432.18:1:36032.1 32632.18:1:43232.1 39832.18:1:50432.1
+now   |  0.03:1:7232.0 3832.08:1:14432.0 11032.08:1:21632.0 18232.08:1:28832.0 25432.08:1:36032.0 32632.08:1:43232.0 39832.08:1:50432.0
+1.4.0 | crash_mode=0 extras=1 draws=9 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+now   | crash_mode=0 extras=1 draws=9 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+1.4.0 |  0.03:1:7232.1 60.03:1:7232.1 3832.18:1:14432.1 7200.03:1:14432.1 11032.18:1:21632.1 18232.18:1:28832.1 25432.18:1:36032.1 32632.18:1:43232.1 39832.18:1:50432.1
+now   |  0.03:1:7232.0 60.03:1:7232.0 3832.08:1:14432.0 7200.03:1:14432.0 11032.08:1:21632.0 18232.08:1:28832.0 25432.08:1:36032.0 32632.08:1:43232.0 39832.08:1:50432.0
+1.4.0 | crash_mode=1 extras=0 draws=6 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+now   | crash_mode=1 extras=0 draws=6 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+1.4.0 |  0.03:0:0.0 0.34:0:7232.1 3832.18:1:14432.1 11032.18:1:21632.1 18232.18:1:28832.1 25432.18:1:36032.1 32632.18:1:43232.1 39832.18:1:50432.1
+now   |  0.03:0:0.0 0.34:0:7232.0 3832.08:1:14432.0 11032.08:1:21632.0 18232.08:1:28832.0 25432.08:1:36032.0 32632.08:1:43232.0 39832.08:1:50432.0
+1.4.0 | crash_mode=1 extras=1 draws=7 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+now   | crash_mode=1 extras=1 draws=8 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+1.4.0 |  0.03:0:0.0 0.34:0:7232.1 60.03:0:3465.1 65.09:0:7232.1 3832.18:1:14432.1 7200.03:1:14432.1 11032.18:1:21632.1 18232.18:1:28832.1 25432.18:1:36032.1 32632.18:1:43232.1 39832.18:1:50432.1
+now   |  0.03:0:0.0 0.34:0:7232.0 60.03:1:7232.0 3832.08:1:14432.0 7200.03:1:14432.0 11032.08:1:21632.0 18232.08:1:28832.0 25432.08:1:36032.0 32632.08:1:43232.0 39832.08:1:50432.0
+1.4.0 | crash_mode=2 extras=0 draws=0 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+now   | crash_mode=2 extras=0 draws=6 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+1.4.0 |  0.03:0:0.0 0.34:0:0.0 0.65:0:0.0 0.96:0:0.0 1.27:0:0.0
+now   |  0.03:0:0.0 0.34:0:0.0 0.65:0:0.0 0.96:0:0.0 1.27:0:4301.3 901.30:0:7232.0 3832.08:1:14432.0 11032.08:1:21632.0 18232.08:1:28832.0 25432.08:1:36032.0 32632.08:1:43232.0 39832.08:1:50432.0
+1.4.0 | crash_mode=2 extras=1 draws=0 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+now   | crash_mode=2 extras=1 draws=8 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+1.4.0 |  0.03:0:0.0 0.34:0:0.0 0.65:0:0.0 0.96:0:0.0 1.27:0:0.0 60.03:0:3465.1 65.09:0:0.0 7200.03:0:10605.1 7205.09:0:0.0
+now   |  0.03:0:0.0 0.34:0:0.0 0.65:0:0.0 0.96:0:0.0 1.27:0:4301.3 60.03:1:7232.0 3832.08:1:14432.0 7200.03:1:14432.0 11032.08:1:21632.0 18232.08:1:28832.0 25432.08:1:36032.0 32632.08:1:43232.0 39832.08:1:50432.0
+-> on this version it has come to its end
+-> 1.4.0 shows it: crash_mode=2 extras=0 draws=0 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+   this version does not
+-> 1.4.0 shows it: crash_mode=2 extras=1 draws=0 from 3400s through 46600s; wakes (relative seconds, refreshes, timer_s)
+   this version does not
+-> 1.4.0 shows it:  0.03:0:0.0 0.34:0:7232.1 60.03:0:3465.1 65.09:0:7232.1 3832.18:1:14432.1 7200.03:1:14432.1 11032.18:1:21632.1 18232.18:1:28832.1 25432.18:1:36032.1 32632.18:1:43232.1 39832.18:1:50432.1
+   this version does not
+   after a row of crashes the pictures go on by themselves
+   a press one minute after the start brings a picture, whatever has happened to that start
+
+== held: when the 30 s are over that a frame holds still, it draws (F3, seen from the frame)
+1.4.0 | elapsed=0.001 held=30 drawing=0 powered=0 starts_since_hold=0
+now   | elapsed=0.001 held=30 drawing=0 powered=0 starts_since_hold=0
+1.4.0 | elapsed=27.009 held=3 drawing=0 powered=0 starts_since_hold=0
+now   | elapsed=27.009 held=3 drawing=0 powered=0 starts_since_hold=0
+1.4.0 | elapsed=31.005 held=0 drawing=1 powered=1 starts_since_hold=1
+now   | elapsed=31.005 held=0 drawing=1 powered=1 starts_since_hold=1
+1.4.0 | elapsed=32.007 held=0 drawing=1 powered=1 starts_since_hold=1
+now   | elapsed=32.007 held=0 drawing=1 powered=1 starts_since_hold=1
+1.4.0 | elapsed=51.009 held=0 drawing=0 powered=0 starts_since_hold=1
+now   | elapsed=51.010 held=0 drawing=0 powered=0 starts_since_hold=1
+-> on this version it has come to its end
+-> 1.4.0 shows it: elapsed=31.005 held=0 drawing=1 powered=1 starts_since_hold=1
+   this version shows it, too, and is meant to: a frame that is asked to hold still does so for 30 s, and then goes on with its own work. That the page takes it into its loader only within that time is what "timing" shows
+
+== savecheck: the owner's copy is deleted when it cannot be opened, read or compared at once (F6)
+1.4.0 | { cause: 'normal', closed: true, removed: false, identicalAtRemove: false, accepted: 1}
+now   | { cause: 'normal', closed: true, removed: false, identicalAtRemove: false, accepted: 1}
+1.4.0 | { cause: 'cannot-reopen', closed: true, removed: true, identicalAtRemove: true, accepted: 0}
+now   | { cause: 'cannot-reopen', closed: false, removed: false, identicalAtRemove: false, accepted: 0}
+1.4.0 | { cause: 'cannot-read', closed: true, removed: true, identicalAtRemove: true, accepted: 0}
+now   | { cause: 'cannot-read', closed: true, removed: false, identicalAtRemove: false, accepted: 0}
+1.4.0 | { cause: 'write-refused', closed: false, removed: true, identicalAtRemove: false, accepted: 0}
+now   | { cause: 'write-refused', closed: false, removed: false, identicalAtRemove: false, accepted: 0}
+-> on this version it has come to its end
+-> 1.4.0 shows it: { cause: 'cannot-reopen', closed: true, removed: true, identicalAtRemove: true, accepted: 0}
+   this version does not
+-> 1.4.0 shows it: { cause: 'cannot-read', closed: true, removed: true, identicalAtRemove: true, accepted: 0}
+   this version does not
+-> 1.4.0 shows it: { cause: 'write-refused', closed: false, removed: true, identicalAtRemove: false, accepted: 0}
+   this version does not
+   no file is removed, whatever goes wrong
+   a copy that can be read back counts
+   one that cannot does not
+   But "cannot-reopen" says nothing about F6 any more: this version opens the file before it writes, so that case ends earlier. What goes wrong after the writing: savelater, and the whole class in web/test/copy.test.mjs
+
+== savelater: the same, when something goes wrong only after the copy was written: savecheck.mjs does not get that far any more (F6)
+1.4.0 | NOT THE REVIEWER'S PROGRAM: it goes on where savecheck.mjs ends now, after the copy was written
+now   | NOT THE REVIEWER'S PROGRAM: it goes on where savecheck.mjs ends now, after the copy was written
+1.4.0 | ok    nothing goes wrong: removed 0, emptied or written over 0, on the disk the whole copy, counts 1
+now   | ok    nothing goes wrong: removed 0, emptied or written over 0, on the disk the whole copy, counts 1
+1.4.0 | WRONG the file cannot be opened any more: removed 1, emptied or written over 0, on the disk NOTHING, counts 0
+now   | ok    the file cannot be opened any more: removed 0, emptied or written over 0, on the disk the whole copy, counts 0
+1.4.0 | WRONG the file cannot be opened, once: removed 1, emptied or written over 0, on the disk NOTHING, counts 0
+now   | ok    the file cannot be opened, once: removed 0, emptied or written over 0, on the disk the whole copy, counts 0
+1.4.0 | WRONG the file cannot be read: removed 1, emptied or written over 0, on the disk NOTHING, counts 0
+now   | ok    the file cannot be read: removed 0, emptied or written over 0, on the disk the whole copy, counts 0
+1.4.0 | WRONG a cloud gives back half of it at first: removed 1, emptied or written over 0, on the disk NOTHING, counts 0
+now   | ok    a cloud gives back half of it at first: removed 0, emptied or written over 0, on the disk the whole copy, counts 0
+1.4.0 | WRONG a cloud gives back an empty file at first: removed 1, emptied or written over 0, on the disk NOTHING, counts 0
+now   | ok    a cloud gives back an empty file at first: removed 0, emptied or written over 0, on the disk the whole copy, counts 0
+1.4.0 | WRONG one bit of it is wrong: removed 1, emptied or written over 0, on the disk NOTHING, counts 0
+now   | ok    one bit of it is wrong: removed 0, emptied or written over 0, on the disk the whole copy, counts 0
+1.4.0 | WRONG the browser refuses to close it, but everything is there: removed 1, emptied or written over 0, on the disk NOTHING, counts 0
+now   | ok    the browser refuses to close it, but everything is there: removed 0, emptied or written over 0, on the disk the whole copy, counts 0
+1.4.0 | WRONG the disk is full: removed 1, emptied or written over 0, on the disk NOTHING, counts 0
+now   | ok    the disk is full: removed 0, emptied or written over 0, on the disk 0 bytes, counts 0
+1.4.0 | in 8 of 9 cases the copy is not safe
+now   | nothing was removed, emptied or written over
+-> on this version it has come to its end
+-> 1.4.0 shows it: WRONG the file cannot be opened any more: removed 1, emptied or written over 0, on the disk NOTHING, counts 0
+   this version does not
+-> 1.4.0 shows it: WRONG the file cannot be read: removed 1, emptied or written over 0, on the disk NOTHING, counts 0
+   this version does not
+-> 1.4.0 shows it: WRONG one bit of it is wrong: removed 1, emptied or written over 0, on the disk NOTHING, counts 0
+   this version does not
+   in none of these nine cases the copy is gone, and it counts only if it could be read back
+
+== timing: in its loader without a watchdog: refused, or switched off before the reset (F2); taken there after its 30 s are over (F3)
+1.4.0 | control {"atEntry":{"elapsed":202,"leaseRemaining":27793,"heldRemaining":29793,"drawing":false},"loader":true,"seconds":720,"changed":false}
+1.4.0 | TRACE 323.000 Unrecoverable serial port error: The device has been lost.
+1.4.0 | TRACE 323.000 readLoop exited
+1.4.0 | control after 2160 simulated s, loader false timer seconds 720 bites 1
+1.4.0 | refused The watchdog of the chip could not be set. It is off. Going on.
+1.4.0 | refused {"atEntry":{"elapsed":202,"leaseRemaining":27797,"heldRemaining":29797,"drawing":false},"loader":true,"seconds":0,"changed":false}
+1.4.0 | TRACE 314.000 Unrecoverable serial port error: The device has been lost.
+1.4.0 | TRACE 315.000 readLoop exited
+1.4.0 | refused after 2160 simulated s, loader true timer seconds 0 bites 0
+1.4.0 | finish-gap {"atEntry":{"elapsed":200,"leaseRemaining":27798,"heldRemaining":29798,"drawing":false},"loader":true,"seconds":720,"changed":false}
+1.4.0 | TRACE 324.000 Unrecoverable serial port error: The device has been lost.
+1.4.0 | TRACE 324.000 readLoop exited
+1.4.0 | finish-gap finish told false
+1.4.0 | finish-gap after 2160 simulated s, loader true timer seconds 0 bites 0
+1.4.0 | late-open {"atEntry":{"elapsed":31201,"leaseRemaining":-3205,"heldRemaining":-1205,"drawing":true},"loader":true,"seconds":720,"changed":false}
+1.4.0 | TRACE 31457.000 Serial port done
+1.4.0 | TRACE 31457.000 readLoop exited
+now   | control {"atEntry":{"elapsed":202,"leaseRemaining":7293,"heldRemaining":29793,"drawing":false},"loader":true,"seconds":720,"changed":false}
+now   | TRACE 326.000 Unrecoverable serial port error: The device has been lost.
+now   | TRACE 326.000 readLoop exited
+now   | control after 2160 simulated s, loader false timer seconds 720 bites 1
+now   | TRACE 1061.000 Serial port done
+now   | TRACE 1061.000 readLoop exited
+now   | refused was not taken: This page could not make sure that the frame starts again by itself if the cable comes out. Without that it does not write anything. Unplug it, plug it in again, with another USB cable if you have one, and press its but
+now   | refused {"atEntry":{"elapsed":203,"leaseRemaining":7296,"heldRemaining":29796,"drawing":false},"loader":false,"seconds":720,"changed":false}
+now   | refused after 2160 simulated s, loader false timer seconds 720 bites 0
+now   | finish-gap {"atEntry":{"elapsed":204,"leaseRemaining":7295,"heldRemaining":29795,"drawing":false},"loader":true,"seconds":720,"changed":false}
+now   | TRACE 318.000 Unrecoverable serial port error: The device has been lost.
+now   | TRACE 324.000 readLoop exited
+now   | finish-gap finish told false
+now   | finish-gap after 2160 simulated s, loader false timer seconds 720 bites 1
+now   | TRACE 31002.000 Serial port done
+now   | TRACE 31002.000 readLoop exited
+now   | late-open was not taken: This took too long, and the frame has gone on with its own work. Please try again.
+now   | late-open {"loader":false,"seconds":720,"changed":false}
+changed for the run on this version: timing.mjs: a frame whose watchdog cannot be set, or whose time is over, is refused now, and open() says so with an error
+changed for the run on this version: timing.mjs: the watchdog is never off in the loader now. So the cable comes out right before the first line is touched
+-> on this version it has come to its end
+-> 1.4.0 shows it: refused The watchdog of the chip could not be set. It is off. Going on.
+   this version does not
+-> 1.4.0 shows it: refused after 2160 simulated s, loader true timer seconds 0 bites 0
+   this version does not
+-> 1.4.0 shows it: finish-gap after 2160 simulated s, loader true timer seconds 0 bites 0
+   this version does not
+-> 1.4.0 shows it: late-open {"atEntry":{"elapsed":31201,"leaseRemaining":-3205,"heldRemaining":-1205,"drawing":true},"loader":true,"seconds":720,"changed":false}
+   this version does not
+   a frame that is left in its loader starts by itself, also if the cable comes out right before the page starts it
+   a frame whose watchdog cannot be set is started again
+   a frame whose 30 s are over is not taken into its loader
+
+== life-600: crashes at every start for some seconds, and nobody at the button: no picture comes any more (F7)
+1.4.0 | REASON every 7200 s another picture, but in 21600 s in which nobody was there and nothing went wrong only 0 came   [test_chance.c:478: n < 2 || !every || asks || ((own_t *)(void *)W->own)->came >= (int)(((own_t *)(void *)W->own)->nobody / eve
+1.4.0 | REASON the program itself died: status 256, 19.480 s after the start   [story.h:92: !*W->error]
+1.4.0 |   FAILED: life 600
+1.4.0 | CHANCE: 1 of 1 lives FAILED
+now   |   600: 10 photos of 25, 18 visits, 66 blows, 48 faults                310 starts, 187 refreshes, 35 crashes; per day    306 s awake,  2.31 mAh; longest  94.5 s
+now   |     the worst days: active for 152 s, in light sleep for 411 s
+now   | chance: 0 failures in 1 lives of a frame
+-> on this version it has come to its end
+-> 1.4.0 shows it: REASON every 7200 s another picture, but in 21600 s in which nobody was there and nothing went wrong only 0 came   [test_chance.c:478: n < 2 || !every || asks || ((own_t *)(void *)W->own)->came >= (in
+   this version does not
+   the judge of today says about 1.4.0: REASON every 7200 s another picture, but in 21600 s in which nobody was there and nothing went wrong only 0 came
+
+== life-666: one sector could not be read for hours, then one wrong bit in another one: nobody knows the settings (F5)
+1.4.0 | REASON nothing goes wrong any more, but not all is well: {"product":"picpak-family","proto":1,"fw":"1.4.0","build":"0123456789abcdef","mac":"02:00:00:00:00:01","width":400,"height":300,"frame_bytes":30000,"battery_mv":3999,"battery_pct":82,"b
+1.4.0 | REASON the program itself died: status 256, 1.111 s after the start   [story.h:92: !*W->error]
+1.4.0 |   FAILED: life 666
+1.4.0 | CHANCE: 1 of 1 lives FAILED
+now   |   666: 6 photos of 36, 12 visits, 49 blows, 63 faults                 176 starts,  77 refreshes,  9 crashes; per day    210 s awake,  2.07 mAh; longest  91.7 s
+now   |     the worst days: active for 206 s, in light sleep for 413 s
+now   | chance: 0 failures in 1 lives of a frame
+-> on this version it has come to its end
+-> 1.4.0 shows it: REASON nothing goes wrong any more, but not all is well: {"product":"picpak-family","proto":1,"fw":"1.4.0","build":"0123456789abcdef","mac":"02:00:00:00:00:01","width":400,"height":300,"frame_bytes":3
+   this version does not
+   the judge of today says about 1.4.0: REASON nothing goes wrong any more, but not all is well: {"product":"picpak-family","proto":1,"fw":"1.4.0","build":"0123456789abcdef","mac":"02:00:00:00:00:01","width":400,"height":300,"frame_bytes":3
+
+== life-1038: trouble in all three sectors, partly at the same time, and one wrong bit: nobody knows the settings. Here a frame may say that, but nothing else
+1.4.0 | REASON nothing goes wrong any more, but not all is well: {"product":"picpak-family","proto":1,"fw":"1.4.0","build":"0123456789abcdef","mac":"02:00:00:00:00:01","width":400,"height":300,"frame_bytes":30000,"battery_mv":3999,"battery_pct":82,"b
+1.4.0 | REASON the program itself died: status 256, 1.111 s after the start   [story.h:92: !*W->error]
+1.4.0 |   FAILED: life 1038
+1.4.0 | CHANCE: 1 of 1 lives FAILED
+now   |   1038: 4 photos of 63, 36 visits, 48 blows, 61 faults                258 starts, 136 refreshes, 31 crashes; per day    294 s awake,  2.48 mAh; longest  76.5 s
+now   |     the worst days: active for 253 s, in light sleep for 494 s
+now   | chance: 0 failures in 1 lives of a frame
+-> on this version it has come to its end
+-> 1.4.0 shows it: REASON nothing goes wrong any more, but not all is well: {"product":"picpak-family","proto":1,"fw":"1.4.0","build":"0123456789abcdef","mac":"02:00:00:00:00:01","width":400,"height":300,"frame_bytes":3
+   this version does not
+   the judge of today says about 1.4.0: REASON nothing goes wrong any more, but not all is well: {"product":"picpak-family","proto":1,"fw":"1.4.0","build":"0123456789abcdef","mac":"02:00:00:00:00:01","width":400,"height":300,"frame_bytes":3
+
+== life-1311: the settings are other ones than those that were confirmed (F1)
+1.4.0 | REASON the frame names other settings than the ones that were confirmed: interval 0 shuffle 1 mark 0 daily 480 zone 60 name N-1   [test_chance.c:150: k < ((own_t *)(void *)W->own)->mays || !((own_t *)(void *)W->own)->mays]
+1.4.0 | REASON the program itself died: status 256, 1.109 s after the start   [story.h:92: !*W->error]
+1.4.0 |   FAILED: life 1311
+1.4.0 | CHANCE: 1 of 1 lives FAILED
+now   |   1311: 3 photos of 51, 31 visits, 45 blows, 48 faults                210 starts, 150 refreshes, 14 crashes; per day    314 s awake,  2.66 mAh; longest 721.9 s
+now   |     the worst days: active for 817 s, in light sleep for 429 s
+now   | chance: 0 failures in 1 lives of a frame
+-> on this version it has come to its end
+-> 1.4.0 shows it: REASON the frame names other settings than the ones that were confirmed: interval 0 shuffle 1 mark 0 daily 480 zone 60 name N-1   [test_chance.c:150: k < ((own_t *)(void *)W->own)->mays || !((own_t *)
+   this version does not
+   the judge of today says about 1.4.0: REASON the frame names other settings than the ones that were confirmed: interval 0 shuffle 1 mark 0
+
+== life-1334: one sector takes nothing: no settings can be saved, days later (F8)
+1.4.0 | REASON it takes no settings, although nothing goes wrong any more: 6   [test_chance.c:491: !s]
+1.4.0 | REASON the program itself died: status 256, 20.344 s after the start   [story.h:92: !*W->error]
+1.4.0 |   FAILED: life 1334
+1.4.0 | CHANCE: 1 of 1 lives FAILED
+now   |   1334: 7 photos of 13, 9 visits, 12 blows, 19 faults                  72 starts,  54 refreshes,  4 crashes; per day     97 s awake,  1.43 mAh; longest  37.9 s
+now   |     the worst days: active for 22 s, in light sleep for 304 s
+now   | chance: 0 failures in 1 lives of a frame
+-> on this version it has come to its end
+-> 1.4.0 shows it: REASON it takes no settings, although nothing goes wrong any more: 6   [test_chance.c:491: !s]
+   this version does not
+   the judge of today says about 1.4.0: REASON it takes no settings, although nothing goes wrong any more: 6
+
+== life-20229: 9051 s awake on battery in a day, most of them light sleep (P1)
+1.4.0 | REASON awake on battery for 9051 s in a day   [test_chance.c:380: day < 9000]
+now   |   20229: 8 photos of 13, 7 visits, 29 blows, 23 faults                 97 starts,  47 refreshes,  1 crashes; per day     80 s awake,  1.34 mAh; longest  21.2 s
+1.4.0 |   FAILED: life 20229
+now   |     the worst days: active for 15 s, in light sleep for 339 s
+1.4.0 | CHANCE: 1 of 1 lives FAILED
+now   | chance: 0 failures in 1 lives of a frame
+-> on this version it has come to its end
+-> 1.4.0 shows it: REASON awake on battery for 9051 s in a day   [test_chance.c:380: day < 9000]
+   this version does not
+   the judge of today says about 1.4.0: REASON in light sleep for 239 s in a day, and the panel has drawn 1 times
+
+AS EXPECTED: 1.4.0 shows each of the findings, this version none of them except for held, which is meant to be so. On this version 14 of 15 were the reviewer's own programs; tests of ours have taken the place of: savelater
+===== how it ended =====
+ended: 2026-12-25 15:27:14 UTC
+seconds: 118
+exit code: 0
+result: passed
+sha256 of the lines above this block: d46bc3998681215f0ff01e07db2c4df16a40ab4d9d2bf778271a4279a7db3e0c
+==========================

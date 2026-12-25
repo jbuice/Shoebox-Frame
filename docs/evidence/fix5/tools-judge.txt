@@ -1,0 +1,19 @@
+===== what is tested =====
+log: tools-judge.txt
+command: bash tests/test_judge.sh
+frame: none
+commit: efb9f03d45e3
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+began: 2026-12-25 15:51:31 UTC
+==========================
+PASS judge: 2 that show a finding, 9 that do not, 1 that nobody can judge
+===== how it ended =====
+ended: 2026-12-25 15:51:34 UTC
+seconds: 2
+exit code: 0
+result: passed
+sha256 of the lines above this block: 548ac59dda646bece04d6805b4c268585919797fedb499fca82844bd1bbc3358
+==========================

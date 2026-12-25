@@ -1,0 +1,51 @@
+===== what is tested =====
+log: old-code-firmware2.txt
+command: bash tests/on_old_code.sh firmware2
+frame: simulated
+commit: 640842ded7cf
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:52:35 UTC
+==========================
+== firmware2
+R0 A3 shuffled: every photo before any again
+   old code fails: mixed: 1, 2, 1
+   1.3.0    passes
+R0 A3 two quick presses, then next
+   old code fails: two quick presses: 1, 3, 1; 2 was never shown
+   1.3.0    passes
+R0 A3 a photo chosen by hand, then next
+   old code fails: show now: 1, 3, 1; 2 was never shown
+   1.3.0    passes
+R0 A3 a new order starts from its beginning
+   old code fails: new order 3, 1, 2: 2 comes next
+   1.3.0    passes
+R3 what cannot be read is never taken for free, also when it cannot be read for long
+   old code fails: Assertion `s.count == SLOTS' failed.
+   1.3.0    passes
+R4 a deleted photo's second copy
+   old code fails: Assertion `!st_mount(&s, &FL) && !traces(1)' failed.
+   1.3.0    passes
+R4 power cut while the last sector of a deleted photo is erased
+   old code fails: Assertion `!st_mount(&s, &FL) && slot_blank(0)' failed.
+   1.3.0    passes
+R4 the number of a deleted photo is not given to another one
+   old code fails: Assertion `!st_add(&s, &m, frame(9), &x) && x > id[0]' failed.
+   1.3.0    passes
+R5 no confirmation with unread settings or an unknown state
+   old code fails: Assertion `!confirmed && state != ESP_OTA_IMG_VALID' failed.
+   1.3.0    passes
+AS EXPECTED: the tests catch the old code
+firmware2: 9 of 9 findings shown, 0 not counted, 0 not run
+AS EXPECTED: the tests catch the old code, each for its reason
+===== how it ended =====
+ended: 2026-12-25 15:53:30 UTC
+seconds: 54
+exit code: 0
+result: passed
+sha256 of the lines above this block: c3f3d2426a17a8e2341717036c96e5e1e98cdce910bb88d602258d92f89f376a
+==========================

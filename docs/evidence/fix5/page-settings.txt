@@ -1,0 +1,49 @@
+===== what is tested =====
+log: page-settings.txt
+command: bash web/test/settings.sh
+frame: simulated
+commit: c10e4b033b3c
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 e40128cc7cfafe409d464a9b969d56711330f5741556bbac2e2b5f5af9179964
+bad program: sha256 433b5a62166c6584a242963314583383f959a34717a98095b368a7c0e7bfb8ba
+began: 2026-12-25 15:38:18 UTC
+==========================
+model lives                                    3877 areas,     2508 of them settled, no difference
+model older                                    3922 areas,     2593 of them settled, no difference
+model odd                                      4017 areas,     2643 of them settled, no difference
+model specks                                   2531 areas,     1676 of them settled, no difference
+model twin                                     4432 areas,     2927 of them settled, no difference
+model pair                                     1537 areas,     1121 of them settled, no difference
+model soft lives                               3825 areas,     2540 of them settled, no difference
+model soft older                               3888 areas,     2561 of them settled, no difference
+model soft odd                                 3994 areas,     2626 of them settled, no difference
+model soft specks                              2554 areas,     1630 of them settled, no difference
+model soft twin                                4349 areas,     2837 of them settled, no difference
+model soft pair                                1624 areas,     1214 of them settled, no difference
+model-small lives                              8818 areas,     5934 of them settled, no difference
+model-small older                              9010 areas,     6103 of them settled, no difference
+model-small odd                                9057 areas,     6121 of them settled, no difference
+model-small specks                             5500 areas,     3657 of them settled, no difference
+model-small twin                               8959 areas,     5992 of them settled, no difference
+model-small pair                               9145 areas,     6342 of them settled, no difference
+model-small soft lives                         8549 areas,     5690 of them settled, no difference
+model-small soft older                         8645 areas,     5865 of them settled, no difference
+model-small soft odd                           8904 areas,     6005 of them settled, no difference
+model-small soft specks                        5290 areas,     3534 of them settled, no difference
+model-small soft twin                          8540 areas,     5736 of them settled, no difference
+model-small soft pair                          9127 areas,     6329 of them settled, no difference
+frame random                                   5450 areas,     5097 of them settled, no difference
+frame-small random                             4985 areas,     4564 of them settled, no difference
+frame, starting over, damage, any pages       13970 areas,     8739 of them settled, no difference
+164499 areas in all, no difference
+THE PAGES READ THE SETTINGS AS THE FRAME DOES
+===== how it ended =====
+ended: 2026-12-25 15:43:05 UTC
+seconds: 286
+exit code: 0
+result: passed
+sha256 of the lines above this block: 7f49c98b1c5c3a72b5733b43cb47c7d181d2c352df689f3b8f2f5a1d39ca60c8
+==========================

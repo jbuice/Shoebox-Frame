@@ -1,0 +1,474 @@
+===== what is tested =====
+log: firmware-settings.txt
+command: bash fw/test/run.sh settings
+frame: simulated
+commit: c10e4b033b3c
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 e40128cc7cfafe409d464a9b969d56711330f5741556bbac2e2b5f5af9179964
+bad program: sha256 433b5a62166c6584a242963314583383f959a34717a98095b368a7c0e7bfb8ba
+began: 2026-12-25 15:25:16 UTC
+==========================
+it says that it does not know
+270 trials with a fault: half a second without one each time
+what comes after 10 seconds comes too late
+a storage that cannot erase is no storage: the version goes back
+4221 savings failed, 1557 times the frame said that it does not know: whatever it showed was right
+5796 savings while a place stopped answering, 5796 done, 0 refused: what the frame said was in force after every start
+16 trials kept, 16 not: whatever was kept can save
+12312 times a place could not be read for a while, and then a bit of another one was wrong: nothing was written into the first one, and the settings were there
+60 changes and 60 starts with a place that takes nothing: all saved, and it was erased 0 times at most
+formats ok
+formats now ok
+18 times a place was given up, by zeros or by an erase; 4 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+years ok
+12 times a place was given up, by zeros or by an erase; 4 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+years now ok
+42 times a place was given up, by zeros or by an erase; 4 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+notes ok
+24 times a place was given up, by zeros or by an erase; 4 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+notes now ok
+3606 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+values ok
+3600 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+values now ok
+6 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+without ok
+without now ok
+288 times a place was given up, by zeros or by an erase; 152 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+loader ok
+288 times a place was given up, by zeros or by an erase; 152 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+loader now ok
+36 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+crashes ok
+crashes now ok
+5183 times a place was given up, by zeros or by an erase; 5160 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+again ok
+5167 times a place was given up, by zeros or by an erase; 5160 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+again now ok
+180 times a place was given up, by zeros or by an erase; 16 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+listed ok
+174 times a place was given up, by zeros or by an erase; 16 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+listed now ok
+225 frames
+1200 times a place was given up, by zeros or by an erase; 54 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+36 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+81 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+ends ok
+225 frames
+1200 times a place was given up, by zeros or by an erase; 54 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+36 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+81 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+ends now ok
+18 frames; the place is in order again after 67 to 67 starts
+75 frames with a place where 4 erases were cut off, one on top of the other: in order again after 41.4 starts, at most 66
+0 erases more than one for each frame
+702 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+undecided ok
+18 frames; the place is in order again after 66 to 66 starts
+75 frames with a place where 4 erases were cut off, one on top of the other: in order again after 40.4 starts, at most 65
+0 erases more than one for each frame
+330 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+undecided now ok
+150 updates of a frame with a place where up to 4 erases were cut off: all stay. 114 of a frame with a place that only cannot be read: all go back, and that place has everything. 606 of a frame with one undecided cell in a copy: 606 stay, and the good copies are good
+15789 times a place was given up, by zeros or by an erase; 2632 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+4280 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+halted ok
+150 updates of a frame with a place where up to 4 erases were cut off: all stay. 114 of a frame with a place that only cannot be read: all go back, and that place has everything. 606 of a frame with one undecided cell in a copy: 606 stay, and the good copies are good
+9911 times a place was given up, by zeros or by an erase; 2632 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+3424 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+halted now ok
+18 frames; the place is in order again after 67 to 67 starts
+75 frames with a place where 4 erases were cut off, one on top of the other: in order again after 42.2 starts, at most 66
+0 erases more than one for each frame
+702 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+undecided ok
+18 frames; the place is in order again after 66 to 66 starts
+75 frames with a place where 4 erases were cut off, one on top of the other: in order again after 40.5 starts, at most 65
+0 erases more than one for each frame
+330 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+undecided now ok
+150 updates of a frame with a place where up to 4 erases were cut off: all stay. 114 of a frame with a place that only cannot be read: all go back, and that place has everything. 606 of a frame with one undecided cell in a copy: 606 stay, and the good copies are good
+15783 times a place was given up, by zeros or by an erase; 2632 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+4280 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+halted ok
+150 updates of a frame with a place where up to 4 erases were cut off: all stay. 114 of a frame with a place that only cannot be read: all go back, and that place has everything. 606 of a frame with one undecided cell in a copy: 606 stay, and the good copies are good
+9905 times a place was given up, by zeros or by an erase; 2632 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+3424 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+halted now ok
+bits ok
+bits now ok
+4152 frames
+28538 times a place was given up, by zeros or by an erase; 14004 of these for somebody who starts over, or the like, and 960 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+960 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+969 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+later ok
+3072 frames
+13744 times a place was given up, by zeros or by an erase; 9664 of these for somebody who starts over, or the like, and 960 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+960 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+13 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+later now ok
+528 frames. In 257 nobody knew the settings at first, in 5 others a change was refused at first, because another place was blank; 0 updates were kept, 528 went back
+8964 times a place was given up, by zeros or by an erase; 1177 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+904 times nobody would have known them for a moment: a place that takes nothing any more still shows an entry from before the owner started over
+38 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+owner ok
+528 frames. In 252 nobody knew the settings at first, in 2 others a change was refused at first, because another place was blank; 0 updates were kept, 528 went back
+13778 times a place was given up, by zeros or by an erase; 942 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+852 times nobody would have known them for a moment: a place that takes nothing any more still shows an entry from before the owner started over
+6 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+owner now ok
+479040 pairs of wrong bits: never other settings
+1800 changes erase the three places 359, 359 and 359 times
+place 0 is broken (it shows 0): 1800 changes erase the places 0, 225 and 225 times
+place 0 is broken (it shows 1): 1800 changes erase the places 0, 225 and 225 times
+place 0 is broken (it shows 2): 1800 changes erase the places 0, 225 and 225 times
+place 0 is broken (it shows 3): 1800 changes erase the places 0, 225 and 225 times
+one wrong reading, 2336 times: a place is erased after 126 of them
+24012 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+6 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+wear now ok
+1800 changes erase the three places 360, 360 and 360 times
+place 0 is broken (it shows 0): 1800 changes erase the places 0, 225 and 225 times
+place 0 is broken (it shows 1): 1800 changes erase the places 0, 225 and 225 times
+place 0 is broken (it shows 2): 1800 changes erase the places 0, 225 and 225 times
+place 0 is broken (it shows 3): 1800 changes erase the places 0, 225 and 225 times
+one wrong reading, 2336 times: a place is erased after 126 of them
+38035 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+6 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+wear ok
+7776 combinations with settings, 29268 with none
+173874 times a place was given up, by zeros or by an erase; 172449 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+table now ok
+7776 combinations with settings, 29268 with none
+213808 times a place was given up, by zeros or by an erase; 172449 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+table ok
+840 frames, after 0 of the power cuts nobody knows the settings
+39 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+158 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+begun now ok
+  a wake-up:                                      288 readings with  49152 bytes,   0 writes with     0 bytes, 0 erases
+  a saving:                                       315 readings with  53760 bytes,   6 writes with   552 bytes, 0 erases
+  a saving, and before it a place is renewed:    1653 readings with 284928 bytes,  78 writes with 12360 bytes, 3 erases
+  100 savings, 20 of them renew a place before, 3 at most
+  a wake-up, the reading of one place fails:      673 readings with 117248 bytes,   0 writes with     0 bytes, 0 erases
+    and a saving then:                            716 readings with 124928 bytes,   4 writes with   368 bytes, 0 erases
+  a wake-up, one cell undecided in an old entry:  673 readings with 114944 bytes,   0 writes with     0 bytes, 0 erases
+    and a saving then:                            315 readings with  53760 bytes,   6 writes with   552 bytes, 0 erases
+138 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+cost ok
+  a wake-up:                                      288 readings with  49152 bytes,   0 writes with     0 bytes, 0 erases
+  a saving:                                       315 readings with  53760 bytes,   6 writes with   552 bytes, 0 erases
+  a saving, and before it a place is renewed:    1653 readings with 284928 bytes,  78 writes with 12360 bytes, 3 erases
+  100 savings, 20 of them renew a place before, 3 at most
+  a wake-up, the reading of one place fails:      673 readings with 117248 bytes,   0 writes with     0 bytes, 0 erases
+    and a saving then:                            716 readings with 124928 bytes,   4 writes with   368 bytes, 0 erases
+  a wake-up, one cell undecided in an old entry:  673 readings with 114944 bytes,   0 writes with     0 bytes, 0 erases
+    and a saving then:                            315 readings with  53760 bytes,   6 writes with   552 bytes, 0 erases
+132 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+cost now ok
+18 frames; the place is in order again after 67 to 67 starts
+225 frames with a place where 1 erases were cut off, one on top of the other: in order again after 13.9 starts, at most 66
+0 erases more than one for each frame
+1602 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+undecided ok
+18 frames; the place is in order again after 66 to 66 starts
+225 frames with a place where 1 erases were cut off, one on top of the other: in order again after 12.9 starts, at most 65
+0 erases more than one for each frame
+630 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+undecided now ok
+450 updates of a frame with a place where up to 4 erases were cut off: all stay. 114 of a frame with a place that only cannot be read: all go back, and that place has everything. 606 of a frame with one undecided cell in a copy: 606 stay, and the good copies are good
+18659 times a place was given up, by zeros or by an erase; 2632 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+4280 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+halted ok
+450 updates of a frame with a place where up to 4 erases were cut off: all stay. 114 of a frame with a place that only cannot be read: all go back, and that place has everything. 606 of a frame with one undecided cell in a copy: 606 stay, and the good copies are good
+10979 times a place was given up, by zeros or by an erase; 2632 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+3424 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+3 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+halted now ok
+18 frames; the place is in order again after 67 to 67 starts
+225 frames with a place where 2 erases were cut off, one on top of the other: in order again after 22.8 starts, at most 66
+0 erases more than one for each frame
+1602 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+undecided ok
+18 frames; the place is in order again after 66 to 66 starts
+225 frames with a place where 2 erases were cut off, one on top of the other: in order again after 22.0 starts, at most 65
+0 erases more than one for each frame
+630 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+undecided now ok
+450 updates of a frame with a place where up to 4 erases were cut off: all stay. 114 of a frame with a place that only cannot be read: all go back, and that place has everything. 606 of a frame with one undecided cell in a copy: 606 stay, and the good copies are good
+19377 times a place was given up, by zeros or by an erase; 2632 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+4280 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+halted ok
+450 updates of a frame with a place where up to 4 erases were cut off: all stay. 114 of a frame with a place that only cannot be read: all go back, and that place has everything. 606 of a frame with one undecided cell in a copy: 606 stay, and the good copies are good
+11699 times a place was given up, by zeros or by an erase; 2632 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+3424 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+halted now ok
+38 ways of reading badly, for 300 starts each, with a change in every tenth, 11400 starts: not one byte of that place was written, and it was never erased
+14 frames with a place where only now and then a bit is wrong, for 300 starts each: every change is saved; it is erased 49 times, only when it was nearly full, or blank already, and takes part again after 107 starts at most
+1078 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+3 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+blind ok
+830 frames, after 0 of the power cuts nobody knows the settings
+198633 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+160 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+begun ok
+38 ways of reading badly, for 300 starts each, with a change in every tenth, 11400 starts: not one byte of that place was written, and it was never erased
+14 frames with a place where only now and then a bit is wrong, for 300 starts each: every change is saved; it is erased 44 times, only when it was nearly full, or blank already, and takes part again after 87 starts at most
+944 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+4 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+blind now ok
+38 ways of reading badly, for 300 starts each, with a change in every tenth, 11400 starts: not one byte of that place was written, and it was never erased
+14 frames with a place where only now and then a bit is wrong, for 300 starts each: every change is saved; it is erased 53 times, only when it was nearly full, or blank already, and takes part again after 103 starts at most
+1192 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+4 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+blind ok
+38 ways of reading badly, for 300 starts each, with a change in every tenth, 11400 starts: not one byte of that place was written, and it was never erased
+14 frames with a place where only now and then a bit is wrong, for 300 starts each: every change is saved; it is erased 44 times, only when it was nearly full, or blank already, and takes part again after 87 starts at most
+944 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+4 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+blind now ok
+38 ways of reading badly, for 300 starts each, with a change in every tenth, 11400 starts: not one byte of that place was written, and it was never erased
+14 frames with a place where only now and then a bit is wrong, for 300 starts each: every change is saved; it is erased 31 times, only when it was nearly full, or blank already, and takes part again after 37 starts at most
+1233 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+2 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+blind ok
+38 ways of reading badly, for 300 starts each, with a change in every tenth, 11400 starts: not one byte of that place was written, and it was never erased
+14 frames with a place where only now and then a bit is wrong, for 300 starts each: every change is saved; it is erased 44 times, only when it was nearly full, or blank already, and takes part again after 87 starts at most
+944 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+4 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+blind now ok
+793 frames, 2379 savings done at once, none refused; 1000 wake-ups erase the broken place at most 0 times, and each of the others 0 times
+17 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+76 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+dead now ok
+1680 frames, in order again after at most 3 wake-ups; after many bad moments in a row, 12
+128 frames that could note nothing for some time; it is noted after at most 8 more wake-ups. In 0 nobody knows the settings after that
+16854 times a place was given up, by zeros or by an erase; 33 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+310 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+4 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+moment ok
+3367 frames, 10101 savings done at once, none refused; 1000 wake-ups erase the broken place at most 6 times, and each of the others 1 times
+22641 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+344 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+dead ok
+1680 frames, in order again after at most 3 wake-ups; after many bad moments in a row, 12
+128 frames that could note nothing for some time; it is noted after at most 8 more wake-ups. In 0 nobody knows the settings after that
+6085 times a place was given up, by zeros or by an erase; 281 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+123 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+2 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+moment now ok
+793 frames, 2379 savings done at once, none refused; 1000 wake-ups erase the broken place at most 0 times, and each of the others 0 times
+41 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+75 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+dead now ok
+1680 frames, in order again after at most 3 wake-ups; after many bad moments in a row, 3
+128 frames that could note nothing for some time; it is noted after at most 8 more wake-ups. In 0 nobody knows the settings after that
+16889 times a place was given up, by zeros or by an erase; 40 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+316 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+10 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+moment ok
+3367 frames, 10101 savings done at once, none refused; 1000 wake-ups erase the broken place at most 6 times, and each of the others 1 times
+22667 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+349 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+dead ok
+1680 frames, in order again after at most 3 wake-ups; after many bad moments in a row, 3
+128 frames that could note nothing for some time; it is noted after at most 8 more wake-ups. In 0 nobody knows the settings after that
+6106 times a place was given up, by zeros or by an erase; 276 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+133 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+9 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+moment now ok
+793 frames, 2379 savings done at once, none refused; 1000 wake-ups erase the broken place at most 0 times, and each of the others 0 times
+17 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+77 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+dead now ok
+1680 frames, in order again after at most 3 wake-ups; after many bad moments in a row, 26
+128 frames that could note nothing for some time; it is noted after at most 8 more wake-ups. In 0 nobody knows the settings after that
+17425 times a place was given up, by zeros or by an erase; 27 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+318 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+4 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+moment ok
+3367 frames, 10101 savings done at once, none refused; 1000 wake-ups erase the broken place at most 6 times, and each of the others 1 times
+26620 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+345 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+dead ok
+1680 frames, in order again after at most 3 wake-ups; after many bad moments in a row, 26
+128 frames that could note nothing for some time; it is noted after at most 8 more wake-ups. In 0 nobody knows the settings after that
+6763 times a place was given up, by zeros or by an erase; 261 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+134 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+8 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+moment now ok
+17162 trials of 1044444
+117928 times a place was given up, by zeros or by an erase; 61232 of these for somebody who starts over, or the like, and 11050 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+22731 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+1001 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+trial now ok
+20248 trials of 1232660
+164554 times a place was given up, by zeros or by an erase; 60733 of these for somebody who starts over, or the like, and 11399 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+40471 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+1800 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+trial ok
+17162 trials of 1044444
+118112 times a place was given up, by zeros or by an erase; 61032 of these for somebody who starts over, or the like, and 11044 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+23062 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+1001 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+trial now ok
+20248 trials of 1232660
+164511 times a place was given up, by zeros or by an erase; 60845 of these for somebody who starts over, or the like, and 11395 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+40336 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+1834 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+trial ok
+20822 starts of versions that were confirmed just before: never an older choice, or a lower generation
+38664 times a place was given up, by zeros or by an erase; 96 of these for somebody who starts over, or the like, and 29312 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+35366 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+3324 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+floor ok
+20342 starts of versions that were confirmed just before: never an older choice, or a lower generation
+37824 times a place was given up, by zeros or by an erase; 96 of these for somebody who starts over, or the like, and 28736 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+34718 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+3324 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+floor ok
+4895 starts of versions that were confirmed just before: never an older choice, or a lower generation
+10744 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+72 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+floor ok
+4887 starts of versions that were confirmed just before: never an older choice, or a lower generation
+11608 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+786 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+574 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+floor ok
+2991 starts of versions that were confirmed just before: never an older choice, or a lower generation
+6004 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+1176 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+floor ok
+20342 starts of versions that were confirmed just before: never an older choice, or a lower generation
+37832 times a place was given up, by zeros or by an erase; 96 of these for somebody who starts over, or the like, and 28736 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+34726 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+3328 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+floor ok
+2927 starts of versions that were confirmed just before: never an older choice, or a lower generation
+5144 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+1156 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+floor ok
+2991 starts of versions that were confirmed just before: never an older choice, or a lower generation
+6004 times a place was given up, by zeros or by an erase; 0 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+1176 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+floor ok
+400 lives: 12000 starts, 517 of them without knowing the settings; 10057 savings done, 398 refused; 998 new versions kept, 589 went back; 3176 power cuts, 1119 resets, 25086 times damage; 31846 looks ahead, 865 quiet times of 65 wake-ups at most until everything is in order
+21461 times a place was given up, by zeros or by an erase; 2536 of these for somebody who starts over, or the like, and 2 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+1396 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+154 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+life ok
+400 lives: 12000 starts, 500 of them without knowing the settings; 10110 savings done, 369 refused; 977 new versions kept, 585 went back; 3166 power cuts, 1125 resets, 25192 times damage; 31905 looks ahead, 856 quiet times of 65 wake-ups at most until everything is in order
+19995 times a place was given up, by zeros or by an erase; 2495 of these for somebody who starts over, or the like, and 2 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+1390 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+156 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+life now ok
+400 lives: 12000 starts, 493 of them without knowing the settings; 10073 savings done, 417 refused; 961 new versions kept, 574 went back; 3123 power cuts, 1111 resets, 25725 times damage; 32295 looks ahead, 904 quiet times of 65 wake-ups at most until everything is in order
+21286 times a place was given up, by zeros or by an erase; 2640 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+1379 of them with two places in trouble or more: 2 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+147 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+life ok
+400 lives: 12000 starts, 525 of them without knowing the settings; 10022 savings done, 435 refused; 950 new versions kept, 566 went back; 3116 power cuts, 1141 resets, 25766 times damage; 32416 looks ahead, 892 quiet times of 65 wake-ups at most until everything is in order
+20088 times a place was given up, by zeros or by an erase; 2676 of these for somebody who starts over, or the like, and 2 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+1375 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+153 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+life now ok
+400 lives: 12000 starts, 486 of them without knowing the settings; 9855 savings done, 384 refused; 975 new versions kept, 578 went back; 3114 power cuts, 1087 resets, 25069 times damage; 31713 looks ahead, 850 quiet times of 65 wake-ups at most until everything is in order
+19970 times a place was given up, by zeros or by an erase; 2553 of these for somebody who starts over, or the like, and 4 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+1490 of them with two places in trouble or more: 0 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+202 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+life now ok
+400 lives: 12000 starts, 480 of them without knowing the settings; 9844 savings done, 387 refused; 986 new versions kept, 576 went back; 3092 power cuts, 1091 resets, 25217 times damage; 31866 looks ahead, 845 quiet times of 65 wake-ups at most until everything is in order
+21218 times a place was given up, by zeros or by an erase; 2434 of these for somebody who starts over, or the like, and 0 times the pages alone did not know the settings anyway. Each other time they would have given them if the supply had failed
+1696 of them with two places in trouble or more: 1 times the settings would have been lost if the supply had failed right then, and 0 times it was a place that only could not be read
+205 times an entry went into a page that only looked blank; 0 of these the pages alone would not have known the settings after that, all of them with two places in trouble
+life ok
+600 lives from 1 on, 8 pages: 9823 starts, 5043 power cuts, 13672 savings: 12923 done, 23 refused (0 of them without any trouble); 40028 erases, at most 38 of a place in one waking period; nobody knew the settings: 0 times with one place in trouble, 33 times when another one was just being renewed, 0 times when the trouble had moved; a place that only could not be read: 12 times, written to 0 times; in the end 0 lost for good, 0 where nothing can be saved
+600 lives from 1 on, 15 pages: 13856 starts, 5520 power cuts, 24459 savings: 22550 done, 23 refused (0 of them without any trouble); 8671 erases, at most 6 of a place in one waking period; nobody knew the settings: 0 times with one place in trouble, 20 times when another one was just being renewed, 0 times when the trouble had moved; a place that only could not be read: 36 times, written to 0 times; in the end 0 lost for good, 0 where nothing can be saved
+600 lives from 601 on, 8 pages: 10065 starts, 5056 power cuts, 14308 savings: 13534 done, 38 refused (0 of them without any trouble); 39214 erases, at most 38 of a place in one waking period; nobody knew the settings: 0 times with one place in trouble, 39 times when another one was just being renewed, 17 times when the trouble had moved; a place that only could not be read: 11 times, written to 0 times; in the end 0 lost for good, 0 where nothing can be saved
+600 lives from 601 on, 15 pages: 14260 starts, 5538 power cuts, 25570 savings: 23708 done, 36 refused (0 of them without any trouble); 8950 erases, at most 7 of a place in one waking period; nobody knew the settings: 0 times with one place in trouble, 23 times when another one was just being renewed, 0 times when the trouble had moved; a place that only could not be read: 32 times, written to 0 times; in the end 0 lost for good, 0 where nothing can be saved
+600 lives from 1201 on, 8 pages: 10259 starts, 5070 power cuts, 14754 savings: 13933 done, 76 refused (0 of them without any trouble); 43050 erases, at most 38 of a place in one waking period; nobody knew the settings: 0 times with one place in trouble, 28 times when another one was just being renewed, 0 times when the trouble had moved; a place that only could not be read: 10 times, written to 0 times; in the end 0 lost for good, 0 where nothing can be saved
+600 lives from 1201 on, 15 pages: 14274 starts, 5653 power cuts, 25448 savings: 23541 done, 27 refused (0 of them without any trouble); 8955 erases, at most 12 of a place in one waking period; nobody knew the settings: 0 times with one place in trouble, 11 times when another one was just being renewed, 0 times when the trouble had moved; a place that only could not be read: 34 times, written to 0 times; in the end 0 lost for good, 0 where nothing can be saved
+15 pages, lives 1 to 101 of the model: the program does the same, 34538 times compared, 4041 starts with a place that does not work, or two, 378 trials; 53 times they part, as they should
+8 pages, lives 2400003201 to 2400003301 of the model: the program does the same, 33760 times compared, 4031 starts with a place that does not work, or two, 273 trials; 58 times they part, as they should
+15 pages, lives 101 to 201 of the model: the program does the same, 35918 times compared, 4195 starts with a place that does not work, or two, 388 trials; 56 times they part, as they should
+8 pages, lives 2400003301 to 2400003401 of the model: the program does the same, 32856 times compared, 3952 starts with a place that does not work, or two, 347 trials; 58 times they part, as they should
+60 lives from 3001 on, 15 pages: 1370 starts, 527 power cuts, 2487 savings: 2289 done, 1 refused (0 of them without any trouble); 754 erases, at most 2 of a place in one waking period; nobody knew the settings: 0 times with one place in trouble, 2 times when another one was just being renewed, 0 times when the trouble had moved; a place that only could not be read: 1 times, written to 0 times; in the end 0 lost for good, 0 where nothing can be saved
+15 pages, lives 401 to 440 of the model: the program does the same, 12694 times compared, 1477 starts with a place that does not work, or two, 126 trials; 15 times they part, as they should
+12544 pairs of wrong bits after the settings had been told: never an earlier choice. 12544 times the update went back
+  1.2.0 on 80 frames with the present version: it stays, with the usual settings; and the present one, put back 80 times, goes on with what 1.2.0 says, though its own older settings were still in 160 places
+  1.3.0 on 80 frames with the present version: it does not know the settings, changes nothing in them, and goes back after 10.0 s at most. Then they are as they were
+  1.4.0 on 80 frames with the present version: it does not know the settings, changes nothing in them, and goes back after 10.0 s at most. Then they are as they were
+  1.4.0, after some savings: 49 trials, 46 times 1.5.0 stayed, 1638 states left behind, the older version started 1965 times, 311 times with two places out of order, 4 times nobody knew the settings for a while
+  1.4.0, one place is blank (0): 9 trials, 9 times 1.5.0 stayed, 3538 states left behind, the older version started 3644 times
+  1.4.0, one place is damaged (2): 23 trials, 23 times 1.5.0 stayed, 2543 states left behind, the older version started 2647 times
+  1.4.0, one place has died, and shows an older copy (1): 1 trials, 0 times 1.5.0 stayed, 10 states left behind, the older version started 16 times
+  1.4.0, one place has died while it was written (0): 1 trials, 0 times 1.5.0 stayed, 4 states left behind, the older version started 4 times
+  1.4.0, one place has died while it was written (2): 1 trials, 0 times 1.5.0 stayed, 4 states left behind, the older version started 4 times
+  1.4.0, one place cannot be erased, and shows the right copy (1): 1 trials, 1 times 1.5.0 stayed, 544 states left behind, the older version started 567 times
+  a first installation: 29 trials, 29 times 1.5.0 stayed, 404 states left behind, the older version started 0 times
+  1.5.0 itself (12): 1 trials, 1 times 1.5.0 stayed, 1943 states left behind, the older version started 2380 times, 403 times with two places out of order, in order after 3 starts at most
+trial ok
+  1.4.0, after some savings: 57 trials, 57 times 1.5.0 stayed, 540 states left behind, the older version started 1180 times, 15 times nobody knew the settings for a while, in order after 7 starts at most
+  1.4.0, one place is blank (0): 65 trials, 65 times 1.5.0 stayed, 614 states left behind, the older version started 1319 times, 42 times nobody knew the settings for a while, in order after 7 starts at most
+  1.4.0, one place is damaged (2): 53 trials, 53 times 1.5.0 stayed, 587 states left behind, the older version started 1295 times, 12 times nobody knew the settings for a while, in order after 7 starts at most
+  a first installation: 21 trials, 21 times 1.5.0 stayed, 99 states left behind, the older version started 0 times
+  1.5.0 itself (23): 4 trials, 4 times 1.5.0 stayed, 29 states left behind, the older version started 52 times
+  1.5.0 itself, after a later version with longer records (16): 5 trials, 5 times 1.5.0 stayed, 30 states left behind, the older version started 54 times
+  1.5.0 itself, after a later version with longer records (22): 5 trials, 5 times 1.5.0 stayed, 30 states left behind, the older version started 54 times
+kept ok
+  1.3.0, first settings: 19 trials, 19 times 1.5.0 stayed, 3103 states left behind, the older version started 3732 times
+  1.3.0 after 1.2.0, other settings: 22 trials, 22 times 1.5.0 stayed, 3051 states left behind, the older version started 3711 times
+  1.3.0, first settings: 32 trials, 32 times 1.5.0 stayed, 254 states left behind, the older version started 530 times, 42 times nobody knew the settings for a while, in order after 6 starts at most
+  1.3.0 after 1.2.0, other settings: 32 trials, 32 times 1.5.0 stayed, 251 states left behind, the older version started 512 times, 81 times nobody knew the settings for a while, in order after 7 starts at most
+older ok
+  1.4.0, one place is blank (0): 1 trials, 1 times 1.5.0 stayed, 3499 states left behind, the older version started 3629 times
+  1.4.0, one place is blank (2): 39 trials, 39 times 1.5.0 stayed, 3403 states left behind, the older version started 3540 times
+  1.4.0, one place is damaged (1): 31 trials, 31 times 1.5.0 stayed, 2981 states left behind, the older version started 3108 times
+  1.4.0, one place has died, and shows an older copy (2): 1 trials, 0 times 1.5.0 stayed, 10 states left behind, the older version started 16 times
+  1.4.0, one place has died while it was written (0): 1 trials, 0 times 1.5.0 stayed, 4 states left behind, the older version started 16 times
+  1.4.0, one place cannot be read (0): 1 trials, 0 times 1.5.0 stayed, 2 states left behind, the older version started 2 times
+  a first installation: 26 trials, 22 times 1.5.0 stayed, 1442 states left behind, the older version started 0 times
+  1.5.0 itself, after a later version with longer records (20): 8 trials, 8 times 1.5.0 stayed, 1621 states left behind, the older version started 2171 times, 401 times with two places out of order, in order after 4 starts at most
+  1.5.0 itself, one place takes nothing any more (1): 1 trials, 0 times 1.5.0 stayed, 10 states left behind, the older version started 16 times
+  1.5.0 itself, one place takes nothing any more (2): 1 trials, 0 times 1.5.0 stayed, 12 states left behind, the older version started 18 times
+trial ok
+  1.4.0, one place is blank (0): 37 trials, 37 times 1.5.0 stayed, 552 states left behind, the older version started 1136 times, in order after 7 starts at most
+  1.4.0, one place is blank (2): 37 trials, 37 times 1.5.0 stayed, 580 states left behind, the older version started 1200 times, in order after 7 starts at most
+  1.4.0, one place is damaged (1): 37 trials, 37 times 1.5.0 stayed, 542 states left behind, the older version started 1147 times, in order after 7 starts at most
+  a first installation: 25 trials, 25 times 1.5.0 stayed, 84 states left behind, the older version started 0 times
+kept ok
+  1.3.0 after 1.2.0, nothing chosen since: 5 trials, 5 times 1.5.0 stayed, 3046 states left behind, the older version started 3708 times
+  1.3.0 after 1.2.0, nothing chosen since: 25 trials, 25 times 1.5.0 stayed, 221 states left behind, the older version started 451 times, in order after 1 starts at most
+older ok
+  1.4.0, after some savings: 798 trials, 0 times 1.5.0 stayed, 1054 states left behind, the older version started 1054 times
+  1.4.0, one place is blank (1): 749 trials, 0 times 1.5.0 stayed, 1378 states left behind, the older version started 1378 times
+cells ok
+  986 times 1.4.0 has run once more, 479 times it went back by itself, 174 times it knew the settings; 42 trials of 1.5.0 after that, 11 of them cut off. Known limits: 25 times 1.5.0 told what it had left itself, 0 times 1.4.0 had to be told the settings anew
+  1.4.0, as an installer has left it: 3 trials, 3 times 1.5.0 stayed, 0 states left behind, the older version started 0 times, 20 times nobody knew the settings for a while, 25 times a known limit, in order after 6 starts at most
+  981 times 1.4.0 has run once more, 476 times it went back by itself, 175 times it knew the settings; 42 trials of 1.5.0 after that, 10 of them cut off. Known limits: 27 times 1.5.0 told what it had left itself, 0 times 1.4.0 had to be told the settings anew
+  1.4.0, after some savings: 3 trials, 3 times 1.5.0 stayed, 0 states left behind, the older version started 0 times, 21 times nobody knew the settings for a while, 27 times a known limit, in order after 6 starts at most
+back ok
+  1.2.0, first settings                    1 sectors in use, 2 ways to choose spare and witness, 13494 trials with a fault or a power cut, 2724 times the version before came back and found everything
+  1.2.0, three times other settings        1 sectors in use, 2 ways to choose spare and witness, 13608 trials with a fault or a power cut, 2724 times the version before came back and found everything
+  1.2.0, its first sector is full          2 sectors in use, 2 ways to choose spare and witness, 13876 trials with a fault or a power cut, 2724 times the version before came back and found everything
+  1.2.0, after years                       2 sectors in use, 2 ways to choose spare and witness, 14066 trials with a fault or a power cut, 2724 times the version before came back and found everything
+  1.3.0, first settings                    1 sectors in use, 2 ways to choose spare and witness, 13494 trials with a fault or a power cut, 2724 times the version before came back and found everything
+  1.3.0, other settings                    1 sectors in use, 2 ways to choose spare and witness, 13494 trials with a fault or a power cut, 2724 times the version before came back and found everything
+  1.3.0, other settings twice              1 sectors in use, 2 ways to choose spare and witness, 13494 trials with a fault or a power cut, 2724 times the version before came back and found everything
+  1.3.0 after 1.2.0, nothing chosen since  1 sectors in use, 2 ways to choose spare and witness, 13494 trials with a fault or a power cut, 2724 times the version before came back and found everything
+  1.3.0 after 1.2.0, other settings        1 sectors in use, 2 ways to choose spare and witness, 13494 trials with a fault or a power cut, 2724 times the version before came back and found everything
+  1.3.0, other settings, and no restart since 1 sectors in use, 2 ways to choose spare and witness, 13494 trials with a fault or a power cut, 2724 times the version before came back and found everything
+back ok
+ALL TESTS OF THE SETTINGS PASSED
+THESE HOST TESTS (settings) PASSED
+===== how it ended =====
+ended: 2026-12-25 16:10:47 UTC
+seconds: 2730
+exit code: 0
+result: passed
+sha256 of the lines above this block: c52fc9d052714b713b592591b5b3cf26a01c8d6ba473f4a033c49d42580207b4
+==========================

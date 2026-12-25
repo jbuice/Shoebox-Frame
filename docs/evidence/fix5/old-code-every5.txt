@@ -1,0 +1,30 @@
+===== what is tested =====
+log: old-code-every5.txt
+command: bash tests/on_old_code.sh every5
+frame: simulated
+commit: c10e4b033b3c
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 e40128cc7cfafe409d464a9b969d56711330f5741556bbac2e2b5f5af9179964
+bad program: sha256 433b5a62166c6584a242963314583383f959a34717a98095b368a7c0e7bfb8ba
+began: 2026-12-25 15:25:16 UTC
+==========================
+== every5
+F1: 2 tests that fail on 1.4.0
+F2: 9 tests that fail on 1.4.0
+F3: 5 tests that fail on 1.4.0
+F4: 3 tests that fail on 1.4.0
+F5: 2 tests that fail on 1.4.0
+F6: 8 tests that fail on 1.4.0
+F7: 12 tests that fail on 1.4.0
+F8: 4 tests that fail on 1.4.0
+AS EXPECTED: the tests catch the old code, each for its reason
+===== how it ended =====
+ended: 2026-12-25 15:25:16 UTC
+seconds: 0
+exit code: 0
+result: passed
+sha256 of the lines above this block: be033b6704cc628f9e1f82b9bf88beaf7391b265eddf2f0db543ceffbd86f4b8
+==========================

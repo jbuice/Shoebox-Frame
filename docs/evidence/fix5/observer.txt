@@ -1,0 +1,44 @@
+===== what is tested =====
+log: observer.txt
+command: bash fw/test/board/observer.sh
+frame: simulated
+commit: c10e4b033b3c
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 e40128cc7cfafe409d464a9b969d56711330f5741556bbac2e2b5f5af9179964
+bad program: sha256 433b5a62166c6584a242963314583383f959a34717a98095b368a7c0e7bfb8ba
+began: 2026-12-25 15:25:19 UTC
+==========================
+this version (1.5.0), seeds 1 to 240, tttwwppd:
+240 lives, 0 broke a promise.
+   Together: 8514 photos sent, 29121 lists and 4266 photos asked for and right, 337 answers missing, 21924 pictures in 2454 complete rounds, 580 updates (468 kept, 112 back),
+   26319 starts, 388 of them ended by force, awake 191 s at most, something lost and said so in 0 lives
+from 1.4.0 to this version, seeds 1 to 60, twpd:
+60 lives, 0 broke a promise.
+   Together: 2354 photos sent, 8172 lists and 1171 photos asked for and right, 48 answers missing, 5768 pictures in 612 complete rounds, 222 updates (130 kept, 92 back),
+   6592 starts, 81 of them ended by force, awake 110 s at most, something lost and said so in 0 lives
+from 1.3.0 to this version, seeds 1 to 60, twpd:
+60 lives, 0 broke a promise.
+   Together: 2391 photos sent, 8295 lists and 1076 photos asked for and right, 54 answers missing, 5635 pictures in 631 complete rounds, 219 updates (131 kept, 88 back),
+   6494 starts, 75 of them ended by force, awake 113 s at most, something lost and said so in 0 lives
+from 1.2.0 to this version, seeds 61 to 100, twpd:
+40 lives, 0 broke a promise.
+   Together: 1517 photos sent, 5128 lists and 694 photos asked for and right, 30 answers missing, 3511 pictures in 498 complete rounds, 100 updates (68 kept, 32 back),
+   4359 starts, 45 of them ended by force, awake 133 s at most, something lost and said so in 0 lives
+1.3.0 with the same faults, seeds 1 to 60, tttwwppd:
+60 lives, 53 broke a promise.
+   In the others: 190 photos sent, 650 lists and 96 photos asked for and right, 11 answers missing, 497 pictures in 94 complete rounds, 0 updates (0 kept, 0 back),
+   656 starts, 12 of them ended by force, awake 75 s at most, something lost and said so in 1 lives
+   a photo came again too early: 20, photos or settings unknown at the end: 18, wrong settings called right: 7, a wrong list: 2,
+   a new order ignored: 6, awake too long: 0, other things: 0
+400 lives, 160 of them begun with an older version: no promise broken
+OBSERVER: ALL PASSED
+===== how it ended =====
+ended: 2026-12-25 15:54:50 UTC
+seconds: 1771
+exit code: 0
+result: passed
+sha256 of the lines above this block: 83bb3f76799feca6edb96b94e77169101b0f7918e8446c0f5287e36a7bd55a54
+==========================

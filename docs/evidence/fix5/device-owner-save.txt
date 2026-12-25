@@ -1,0 +1,25 @@
+===== what is tested =====
+log: device-owner-save.txt
+command: ~/.local/share/espenv/bin/python tests/owner.py save owner-photos-fix5
+frame: real
+commit: 640842ded7cf
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:51:38 UTC
+==========================
+   0.0 ok   the test unit, version confirmed
+   0.0 ok   photo memory and settings in order (version 1.4.0, build 9eb103cd1)
+   0.4 ok   the folder holds a complete copy, and only this user can read it
+   0.7 ok   7 photos, order, settings and time zone saved, every byte compared with the frame
+OWNER'S PHOTOS: save done
+===== how it ended =====
+ended: 2026-12-25 15:51:39 UTC
+seconds: 0
+exit code: 0
+result: passed
+sha256 of the lines above this block: ce83b7a7df68dc3fe36ee3c2b7d5f6bb4f8eca92c2ead7ebcf40bdcbe030c35d
+==========================

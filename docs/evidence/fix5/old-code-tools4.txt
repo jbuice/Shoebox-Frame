@@ -1,0 +1,35 @@
+===== what is tested =====
+log: old-code-tools4.txt
+command: bash tests/on_old_code.sh tools4
+frame: simulated
+commit: 640842ded7cf
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:59:29 UTC
+==========================
+== tools4
+nothing of a real frame in the project: docs/evidence/.*: the address of a (device|frame)
+   1.3.0    fails: docs/evidence/device-keep.txt:4: the address of a device
+   1.4.0    passes
+nothing of a real frame in the project: docs/.*jpg: a picture that nobody has put on the list
+   1.3.0    fails: docs/jt_photo_bars.jpg: a picture that nobody has put on the list in this tool
+   1.4.0    passes
+which frame may be opened stands in one file that is never in git
+   1.3.0    fails: AssertionError: another frame than the one in test-frame.local may be opened
+   1.4.0    passes
+a test that crashes or takes too long shows nothing
+   1.3.0    fails: a crash was taken for the finding: /tmp/tmp.pVpJhukxfN/expect: line 1: 2508016 Segmentation fault      (core dumped) ( eval "$2" ) > "$T/old.log" 2>&1 the finding    old code fails: it is th
+   1.4.0    passes
+AS EXPECTED: the tests catch the old code, each for its reason
+AS EXPECTED: the tests catch the old code, each for its reason
+===== how it ended =====
+ended: 2026-12-25 15:59:51 UTC
+seconds: 22
+exit code: 0
+result: passed
+sha256 of the lines above this block: eedc78803c3868ed2a177996de39f9cb3980f34b5d9431763cd29a9a44a08290
+==========================

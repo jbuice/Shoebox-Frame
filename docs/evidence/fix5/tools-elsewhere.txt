@@ -1,0 +1,40 @@
+===== what is tested =====
+log: tools-elsewhere.txt
+command: bash tests/test_elsewhere.sh
+frame: simulated
+commit: efb9f03d45e3
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:51:34 UTC
+==========================
+without PYTHONPATH, python3 tests/test_port.py says so
+without IDF_PATH, bash fw/build.sh compare says so
+without IDF_PATH, bash tests/lives.sh says so
+without IDF_PATH, bash tests/whole_life.sh says so
+without IDF_PATH, bash tests/migration.sh says so
+without IDF_PATH, bash tests/on_old_code.sh settings3 board3 settings4 board4 board5 says so
+without IDF_PATH, bash fw/test/board/observer.sh says so
+without IDF_PATH, bash fw/test/board/broken.sh says so
+without IDF_PATH, python3 tests/simulated.py -release rotation says so
+without IDF_PATH, python3 tests/test_owner.py says so
+without IDF_PATH, PY=tests/simulated_bridge.py node web/test/browser/device.mjs photos says so
+without IDF_PATH, node web/test/browser/board.mjs calm says so
+without HOME, python3 tools/make_notices.py check says so
+without GIT_DIR, bash tests/on_old_code.sh says so
+without GIT_DIR, bash tests/migration.sh says so
+without GIT_DIR, bash fw/test/board/observer.sh moves 13 1 1 says so
+without GIT_DIR, python3 tests/test_owner.py says so
+without PROBES4, bash tests/reviewer_probes5.sh says so
+without PROBES, bash tests/reviewer_probes4.sh says so
+PASS elsewhere: each of these 19 says what is missing, and none calls it a failure or a success
+===== how it ended =====
+ended: 2026-12-25 15:51:39 UTC
+seconds: 5
+exit code: 0
+result: passed
+sha256 of the lines above this block: 1ba9e8cc8ba22504f742d5a898fa9419d81da60132abbdcd68d9d8335ddbc6ee
+==========================

@@ -1,0 +1,514 @@
+===== what is tested =====
+log: firmware-lives-early.txt
+command: bash tests/lives.sh 240 early
+frame: simulated
+commit: c10e4b033b3c
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 e40128cc7cfafe409d464a9b969d56711330f5741556bbac2e2b5f5af9179964
+bad program: sha256 433b5a62166c6584a242963314583383f959a34717a98095b368a7c0e7bfb8ba
+began: 2026-12-25 15:25:19 UTC
+==========================
+  1: 7 photos of 18, 11 visits, 26 blows, 25 faults                   114 starts,  44 refreshes, 33 crashes; per day     98 s awake,  1.48 mAh; longest  25.5 s
+    the worst days: active for 24 s, in light sleep for 304 s
+  2: 8 photos of 43, 20 visits, 34 blows, 53 faults                  1786 starts, 129 refreshes, 286 crashes; per day    363 s awake,  2.86 mAh; longest 721.2 s
+    the worst days: active for 849 s, in light sleep for 446 s
+  3: 3 photos of 24, 10 visits, 40 blows, 47 faults                   102 starts,  46 refreshes, 20 crashes; per day     96 s awake,  1.45 mAh; longest  60.3 s
+    the worst days: active for 188 s, in light sleep for 161 s
+  4: 0 photos of 63, 46 visits, 40 blows, 55 faults                   330 starts, 112 refreshes, 75 crashes; per day    212 s awake,  2.04 mAh; longest  38.7 s
+    the worst days: active for 162 s, in light sleep for 483 s
+  5: 3 photos of 45, 18 visits, 53 blows, 68 faults                   343 starts,  50 refreshes, 147 crashes; per day    238 s awake,  2.44 mAh; longest 720.3 s
+    the worst days: active for 772 s, in light sleep for 143 s
+  6: 9 photos of 36, 34 visits, 50 blows, 46 faults                   226 starts,  61 refreshes, 75 crashes; per day    183 s awake,  2.00 mAh; longest  76.2 s
+    the worst days: active for 169 s, in light sleep for 357 s
+  7: 3 photos of 21, 14 visits, 12 blows, 37 faults                   248 starts, 153 refreshes, 58 crashes; per day    215 s awake,  1.90 mAh; longest  37.9 s
+    the worst days: active for 46 s, in light sleep for 466 s
+  8: 5 photos of 39, 22 visits, 37 blows, 61 faults                   310 starts, 123 refreshes, 50 crashes; per day    318 s awake,  2.67 mAh; longest  76.8 s
+    the worst days: active for 209 s, in light sleep for 471 s
+  9: 8 photos of 27, 17 visits, 25 blows, 52 faults                   457 starts, 225 refreshes, 60 crashes; per day    432 s awake,  3.14 mAh; longest 694.1 s
+    the worst days: active for 1038 s, in light sleep for 537 s
+  10: 8 photos of 42, 23 visits, 22 blows, 33 faults                  280 starts, 124 refreshes, 92 crashes; per day    227 s awake,  2.19 mAh; longest  45.9 s
+    the worst days: active for 145 s, in light sleep for 464 s
+  11: 8 photos of 26, 11 visits, 43 blows, 64 faults                  301 starts, 138 refreshes, 70 crashes; per day    259 s awake,  2.22 mAh; longest  56.5 s
+    the worst days: active for 370 s, in light sleep for 482 s
+  12: 8 photos of 50, 26 visits, 36 blows, 29 faults                  119 starts,  65 refreshes, 23 crashes; per day    175 s awake,  1.97 mAh; longest  98.0 s
+    the worst days: active for 84 s, in light sleep for 375 s
+  13: 3 photos of 15, 8 visits, 4 blows, 32 faults                     72 starts,  31 refreshes, 15 crashes; per day     82 s awake,  1.39 mAh; longest  76.2 s
+    the worst days: active for 259 s, in light sleep for 161 s
+  14: 10 photos of 20, 15 visits, 29 blows, 48 faults                 215 starts,  97 refreshes, 51 crashes; per day    180 s awake,  1.88 mAh; longest  37.9 s
+    the worst days: active for 59 s, in light sleep for 411 s
+  15: 3 photos of 61, 32 visits, 56 blows, 70 faults                  707 starts,  80 refreshes, 245 crashes; per day    279 s awake,  2.56 mAh; longest  56.5 s
+    the worst days: active for 170 s, in light sleep for 446 s
+  16: 3 photos of 4, 3 visits, 8 blows, 19 faults                      77 starts,  31 refreshes, 19 crashes; per day    116 s awake,  1.64 mAh; longest 722.0 s
+    the worst days: active for 749 s, in light sleep for 161 s
+  17: 8 photos of 27, 11 visits, 6 blows, 48 faults                   115 starts,  54 refreshes, 22 crashes; per day    133 s awake,  1.61 mAh; longest  91.6 s
+    the worst days: active for 79 s, in light sleep for 421 s
+  18: 8 photos of 12, 7 visits, 19 blows, 39 faults                   134 starts,  58 refreshes, 41 crashes; per day    104 s awake,  1.48 mAh; longest  91.9 s
+    the worst days: active for 27 s, in light sleep for 321 s
+  19: 0 photos of 63, 36 visits, 50 blows, 60 faults                  385 starts, 123 refreshes, 54 crashes; per day    479 s awake,  3.95 mAh; longest 718.6 s
+    the worst days: active for 1842 s, in light sleep for 553 s
+  20: 3 photos of 23, 14 visits, 11 blows, 27 faults                  129 starts,  30 refreshes, 35 crashes; per day    109 s awake,  1.58 mAh; longest  71.1 s
+    the worst days: active for 28 s, in light sleep for 250 s
+chance: 0 failures in 20 lives of a frame
+  21: 3 photos of 5, 7 visits, 23 blows, 17 faults                    115 starts,  57 refreshes, 32 crashes; per day    171 s awake,  1.89 mAh; longest 720.7 s
+    the worst days: active for 860 s, in light sleep for 321 s
+  22: 3 photos of 41, 21 visits, 19 blows, 49 faults                  461 starts, 163 refreshes, 122 crashes; per day    370 s awake,  2.82 mAh; longest  80.7 s
+    the worst days: active for 531 s, in light sleep for 464 s
+  23: 3 photos of 26, 11 visits, 19 blows, 44 faults                  545 starts,  27 refreshes, 66 crashes; per day    174 s awake,  2.02 mAh; longest 721.2 s
+    the worst days: active for 941 s, in light sleep for 161 s
+  24: 3 photos of 15, 8 visits, 23 blows, 32 faults                    94 starts,  23 refreshes, 13 crashes; per day    139 s awake,  1.83 mAh; longest 718.8 s
+    the worst days: active for 721 s, in light sleep for 143 s
+  25: 4 photos of 27, 18 visits, 24 blows, 48 faults                  265 starts,  55 refreshes, 96 crashes; per day    176 s awake,  2.04 mAh; longest  43.7 s
+    the worst days: active for 195 s, in light sleep for 196 s
+  26: 3 photos of 31, 25 visits, 34 blows, 36 faults                  178 starts,  49 refreshes, 53 crashes; per day    223 s awake,  2.32 mAh; longest 719.7 s
+    the worst days: active for 745 s, in light sleep for 250 s
+  27: 5 photos of 41, 18 visits, 33 blows, 54 faults                  349 starts, 138 refreshes, 92 crashes; per day    250 s awake,  2.11 mAh; longest  91.6 s
+    the worst days: active for 336 s, in light sleep for 464 s
+  28: 5 photos of 58, 21 visits, 35 blows, 86 faults                  491 starts, 132 refreshes, 111 crashes; per day    313 s awake,  2.89 mAh; longest 112.7 s
+    the worst days: active for 520 s, in light sleep for 429 s
+  29: 9 photos of 35, 16 visits, 30 blows, 44 faults                  236 starts, 143 refreshes, 60 crashes; per day    257 s awake,  2.15 mAh; longest  92.3 s
+    the worst days: active for 46 s, in light sleep for 500 s
+  30: 3 photos of 19, 7 visits, 14 blows, 35 faults                   126 starts,  33 refreshes, 39 crashes; per day     97 s awake,  1.54 mAh; longest  24.5 s
+    the worst days: active for 17 s, in light sleep for 143 s
+  31: 9 photos of 25, 13 visits, 26 blows, 57 faults                  261 starts, 107 refreshes, 73 crashes; per day    254 s awake,  2.29 mAh; longest  46.1 s
+    the worst days: active for 177 s, in light sleep for 447 s
+  32: 3 photos of 6, 10 visits, 26 blows, 31 faults                   274 starts,  31 refreshes, 54 crashes; per day     92 s awake,  1.43 mAh; longest  60.5 s
+    the worst days: active for 46 s, in light sleep for 286 s
+  33: 9 photos of 29, 21 visits, 28 blows, 37 faults                  392 starts, 269 refreshes, 69 crashes; per day    415 s awake,  2.80 mAh; longest 721.9 s
+    the worst days: active for 752 s, in light sleep for 555 s
+  34: 10 photos of 31, 31 visits, 32 blows, 37 faults                 173 starts, 116 refreshes, 26 crashes; per day    235 s awake,  2.20 mAh; longest  91.9 s
+    the worst days: active for 417 s, in light sleep for 482 s
+  35: 7 photos of 37, 17 visits, 28 blows, 48 faults                  455 starts,  94 refreshes, 177 crashes; per day    269 s awake,  2.47 mAh; longest  39.3 s
+    the worst days: active for 177 s, in light sleep for 393 s
+  36: 3 photos of 20, 14 visits, 44 blows, 55 faults                  229 starts,  95 refreshes, 62 crashes; per day    231 s awake,  2.19 mAh; longest 719.8 s
+    the worst days: active for 872 s, in light sleep for 250 s
+  37: 7 photos of 62, 30 visits, 24 blows, 64 faults                  310 starts, 122 refreshes, 62 crashes; per day    304 s awake,  2.56 mAh; longest  76.2 s
+    the worst days: active for 226 s, in light sleep for 532 s
+  38: 7 photos of 26, 29 visits, 42 blows, 47 faults                  163 starts,  78 refreshes, 38 crashes; per day    171 s awake,  1.95 mAh; longest  55.0 s
+    the worst days: active for 102 s, in light sleep for 304 s
+  39: 10 photos of 24, 19 visits, 25 blows, 44 faults                 143 starts,  72 refreshes, 41 crashes; per day    240 s awake,  2.34 mAh; longest 521.1 s
+    the worst days: active for 531 s, in light sleep for 446 s
+  40: 3 photos of 5, 6 visits, 8 blows, 28 faults                      61 starts,   9 refreshes, 16 crashes; per day     37 s awake,  1.17 mAh; longest  18.6 s
+    the worst days: active for 6 s, in light sleep for 143 s
+chance: 0 failures in 20 lives of a frame
+  41: 3 photos of 40, 24 visits, 44 blows, 42 faults                  326 starts, 108 refreshes, 80 crashes; per day    304 s awake,  2.61 mAh; longest 720.7 s
+    the worst days: active for 767 s, in light sleep for 446 s
+  42: 7 photos of 54, 27 visits, 27 blows, 37 faults                  164 starts,  79 refreshes, 46 crashes; per day    172 s awake,  1.93 mAh; longest  56.3 s
+    the worst days: active for 58 s, in light sleep for 315 s
+  43: 3 photos of 35, 16 visits, 26 blows, 39 faults                  152 starts,  46 refreshes, 27 crashes; per day    129 s awake,  1.73 mAh; longest  77.1 s
+    the worst days: active for 248 s, in light sleep for 161 s
+  44: 9 photos of 17, 13 visits, 23 blows, 27 faults                   79 starts,  42 refreshes, 16 crashes; per day     83 s awake,  1.40 mAh; longest  19.4 s
+    the worst days: active for 15 s, in light sleep for 357 s
+  45: 9 photos of 29, 18 visits, 37 blows, 50 faults                  283 starts,  92 refreshes, 112 crashes; per day    336 s awake,  2.92 mAh; longest 718.6 s
+    the worst days: active for 1808 s, in light sleep for 428 s
+  46: 3 photos of 57, 25 visits, 20 blows, 48 faults                  254 starts,  91 refreshes, 59 crashes; per day    273 s awake,  2.51 mAh; longest 721.7 s
+    the worst days: active for 792 s, in light sleep for 501 s
+  47: 9 photos of 53, 33 visits, 42 blows, 64 faults                  277 starts, 113 refreshes, 54 crashes; per day    259 s awake,  2.34 mAh; longest 111.7 s
+    the worst days: active for 185 s, in light sleep for 393 s
+  48: 3 photos of 24, 15 visits, 50 blows, 41 faults                  248 starts, 122 refreshes, 46 crashes; per day    247 s awake,  2.13 mAh; longest  76.2 s
+    the worst days: active for 281 s, in light sleep for 500 s
+  49: 3 photos of 20, 15 visits, 18 blows, 32 faults                  112 starts,  47 refreshes, 13 crashes; per day    148 s awake,  1.87 mAh; longest  77.0 s
+    the worst days: active for 213 s, in light sleep for 161 s
+  50: 3 photos of 40, 27 visits, 55 blows, 38 faults                  438 starts,  43 refreshes, 172 crashes; per day    209 s awake,  2.29 mAh; longest 721.6 s
+    the worst days: active for 751 s, in light sleep for 191 s
+  51: 5 photos of 24, 13 visits, 31 blows, 42 faults                  239 starts,  93 refreshes, 67 crashes; per day    209 s awake,  2.10 mAh; longest  78.8 s
+    the worst days: active for 353 s, in light sleep for 462 s
+  52: 7 photos of 49, 27 visits, 37 blows, 73 faults                  449 starts, 267 refreshes, 91 crashes; per day    424 s awake,  2.81 mAh; longest  76.2 s
+    the worst days: active for 255 s, in light sleep for 526 s
+  53: 3 photos of 32, 21 visits, 37 blows, 37 faults                  215 starts,  44 refreshes, 51 crashes; per day    163 s awake,  1.96 mAh; longest  77.4 s
+    the worst days: active for 277 s, in light sleep for 286 s
+  54: 10 photos of 30, 23 visits, 58 blows, 47 faults                 284 starts, 130 refreshes, 46 crashes; per day    396 s awake,  3.28 mAh; longest 719.6 s
+    the worst days: active for 1418 s, in light sleep for 464 s
+  55: 3 photos of 36, 15 visits, 19 blows, 41 faults                  191 starts,  37 refreshes, 67 crashes; per day    345 s awake,  3.24 mAh; longest 718.8 s
+    the worst days: active for 3687 s, in light sleep for 161 s
+  56: 3 photos of 24, 18 visits, 30 blows, 55 faults                  240 starts,  75 refreshes, 75 crashes; per day    196 s awake,  2.01 mAh; longest  96.1 s
+    the worst days: active for 271 s, in light sleep for 464 s
+  57: 6 photos of 12, 11 visits, 23 blows, 44 faults                  535 starts, 283 refreshes, 140 crashes; per day    413 s awake,  2.49 mAh; longest  73.4 s
+    the worst days: active for 106 s, in light sleep for 509 s
+  58: 6 photos of 33, 23 visits, 46 blows, 64 faults                  386 starts, 192 refreshes, 105 crashes; per day    318 s awake,  2.36 mAh; longest  93.2 s
+    the worst days: active for 131 s, in light sleep for 564 s
+  59: 3 photos of 55, 23 visits, 40 blows, 33 faults                  269 starts, 132 refreshes, 49 crashes; per day    333 s awake,  2.78 mAh; longest 718.2 s
+    the worst days: active for 1526 s, in light sleep for 482 s
+  60: 9 photos of 27, 16 visits, 23 blows, 33 faults                  513 starts, 113 refreshes, 161 crashes; per day    297 s awake,  2.49 mAh; longest  86.2 s
+    the worst days: active for 46 s, in light sleep for 482 s
+chance: 0 failures in 20 lives of a frame
+  61: 9 photos of 19, 13 visits, 12 blows, 43 faults                  182 starts,  55 refreshes, 54 crashes; per day    118 s awake,  1.54 mAh; longest  92.8 s
+    the worst days: active for 222 s, in light sleep for 375 s
+  62: 7 photos of 33, 48 visits, 46 blows, 76 faults                  467 starts, 185 refreshes, 142 crashes; per day    355 s awake,  2.82 mAh; longest 107.0 s
+    the worst days: active for 164 s, in light sleep for 552 s
+  63: 4 photos of 16, 8 visits, 9 blows, 43 faults                    143 starts,  72 refreshes, 31 crashes; per day    187 s awake,  1.96 mAh; longest  80.7 s
+    the worst days: active for 376 s, in light sleep for 472 s
+  64: 10 photos of 58, 24 visits, 30 blows, 50 faults                 184 starts,  73 refreshes, 29 crashes; per day    230 s awake,  2.27 mAh; longest  76.9 s
+    the worst days: active for 403 s, in light sleep for 430 s
+  65: 4 photos of 20, 8 visits, 5 blows, 30 faults                     86 starts,  43 refreshes, 27 crashes; per day    104 s awake,  1.55 mAh; longest  76.4 s
+    the worst days: active for 78 s, in light sleep for 196 s
+  66: 6 photos of 28, 12 visits, 50 blows, 44 faults                 1556 starts, 176 refreshes, 300 crashes; per day    322 s awake,  2.45 mAh; longest  91.6 s
+    the worst days: active for 312 s, in light sleep for 519 s
+  67: 7 photos of 14, 9 visits, 35 blows, 41 faults                   138 starts,  53 refreshes, 45 crashes; per day    120 s awake,  1.63 mAh; longest  92.5 s
+    the worst days: active for 103 s, in light sleep for 304 s
+  68: 3 photos of 57, 32 visits, 42 blows, 57 faults                  280 starts,  67 refreshes, 53 crashes; per day    270 s awake,  2.60 mAh; longest 525.7 s
+    the worst days: active for 549 s, in light sleep for 616 s
+  69: 3 photos of 19, 16 visits, 25 blows, 32 faults                   97 starts,  68 refreshes, 18 crashes; per day    156 s awake,  1.79 mAh; longest  56.3 s
+    the worst days: active for 22 s, in light sleep for 464 s
+  70: 7 photos of 44, 22 visits, 38 blows, 39 faults                  325 starts,  47 refreshes, 149 crashes; per day    230 s awake,  2.40 mAh; longest  77.2 s
+    the worst days: active for 322 s, in light sleep for 357 s
+  71: 11 photos of 42, 31 visits, 36 blows, 55 faults                 472 starts, 135 refreshes, 141 crashes; per day    335 s awake,  2.77 mAh; longest  91.7 s
+    the worst days: active for 204 s, in light sleep for 502 s
+  72: 3 photos of 27, 18 visits, 37 blows, 33 faults                  131 starts,  38 refreshes, 32 crashes; per day    123 s awake,  1.72 mAh; longest  55.0 s
+    the worst days: active for 52 s, in light sleep for 161 s
+  73: 8 photos of 36, 30 visits, 42 blows, 48 faults                  290 starts, 169 refreshes, 73 crashes; per day    532 s awake,  4.01 mAh; longest 719.7 s
+    the worst days: active for 2589 s, in light sleep for 558 s
+  74: 6 photos of 13, 13 visits, 26 blows, 27 faults                   83 starts,  37 refreshes, 18 crashes; per day    117 s awake,  1.61 mAh; longest  91.6 s
+    the worst days: active for 24 s, in light sleep for 286 s
+  75: 9 photos of 20, 12 visits, 21 blows, 46 faults                  158 starts,  52 refreshes, 56 crashes; per day    129 s awake,  1.65 mAh; longest  99.6 s
+    the worst days: active for 43 s, in light sleep for 394 s
+  76: 3 photos of 35, 13 visits, 10 blows, 52 faults                  189 starts,  50 refreshes, 53 crashes; per day    202 s awake,  2.21 mAh; longest 719.5 s
+    the worst days: active for 808 s, in light sleep for 285 s
+  77: 5 photos of 51, 28 visits, 35 blows, 32 faults                  197 starts,  61 refreshes, 50 crashes; per day    247 s awake,  2.49 mAh; longest 526.4 s
+    the worst days: active for 535 s, in light sleep for 357 s
+  78: 3 photos of 4, 3 visits, 5 blows, 26 faults                      74 starts,  20 refreshes, 19 crashes; per day     83 s awake,  1.46 mAh; longest  95.4 s
+    the worst days: active for 386 s, in light sleep for 161 s
+  79: 7 photos of 32, 25 visits, 33 blows, 47 faults                  390 starts, 218 refreshes, 92 crashes; per day    360 s awake,  2.52 mAh; longest  93.1 s
+    the worst days: active for 276 s, in light sleep for 523 s
+  80: 6 photos of 51, 29 visits, 34 blows, 43 faults                  351 starts,  71 refreshes, 129 crashes; per day    281 s awake,  2.64 mAh; longest 720.6 s
+    the worst days: active for 738 s, in light sleep for 393 s
+chance: 0 failures in 20 lives of a frame
+  81: 6 photos of 21, 12 visits, 64 blows, 57 faults                  668 starts, 257 refreshes, 181 crashes; per day    474 s awake,  3.23 mAh; longest 720.9 s
+    the worst days: active for 1427 s, in light sleep for 486 s
+  82: 8 photos of 22, 10 visits, 22 blows, 22 faults                   97 starts,  44 refreshes, 28 crashes; per day    142 s awake,  1.82 mAh; longest  93.0 s
+    the worst days: active for 169 s, in light sleep for 357 s
+  83: 3 photos of 27, 18 visits, 17 blows, 50 faults                  245 starts,  44 refreshes, 43 crashes; per day    173 s awake,  1.99 mAh; longest 721.6 s
+    the worst days: active for 752 s, in light sleep for 161 s
+  84: 3 photos of 22, 16 visits, 10 blows, 31 faults                  273 starts,  15 refreshes, 28 crashes; per day    111 s awake,  1.67 mAh; longest  18.6 s
+    the worst days: active for 13 s, in light sleep for 143 s
+  85: 9 photos of 26, 15 visits, 47 blows, 59 faults                  812 starts, 185 refreshes, 342 crashes; per day    414 s awake,  3.28 mAh; longest 718.2 s
+    the worst days: active for 1814 s, in light sleep for 482 s
+  86: 5 photos of 9, 3 visits, 6 blows, 28 faults                     156 starts,  73 refreshes, 31 crashes; per day    183 s awake,  1.88 mAh; longest 722.0 s
+    the worst days: active for 730 s, in light sleep for 482 s
+  87: 8 photos of 30, 28 visits, 51 blows, 65 faults                 1484 starts, 319 refreshes, 268 crashes; per day    656 s awake,  4.13 mAh; longest 701.6 s
+    the worst days: active for 1142 s, in light sleep for 536 s
+  88: 7 photos of 41, 37 visits, 45 blows, 54 faults                  215 starts,  35 refreshes, 67 crashes; per day    165 s awake,  1.97 mAh; longest 717.9 s
+    the worst days: active for 750 s, in light sleep for 321 s
+  89: 6 photos of 45, 23 visits, 43 blows, 29 faults                  316 starts, 229 refreshes, 36 crashes; per day    411 s awake,  2.87 mAh; longest  91.9 s
+    the worst days: active for 157 s, in light sleep for 541 s
+  90: 8 photos of 27, 20 visits, 40 blows, 44 faults                  296 starts,  90 refreshes, 107 crashes; per day    200 s awake,  2.01 mAh; longest  76.5 s
+    the worst days: active for 100 s, in light sleep for 357 s
+  91: 8 photos of 30, 17 visits, 54 blows, 52 faults                  486 starts, 226 refreshes, 143 crashes; per day    386 s awake,  2.59 mAh; longest  91.9 s
+    the worst days: active for 473 s, in light sleep for 534 s
+  92: 6 photos of 26, 24 visits, 42 blows, 41 faults                  235 starts,  43 refreshes, 48 crashes; per day    155 s awake,  1.87 mAh; longest  77.0 s
+    the worst days: active for 315 s, in light sleep for 250 s
+  93: 10 photos of 37, 29 visits, 26 blows, 47 faults                 202 starts, 123 refreshes, 31 crashes; per day    237 s awake,  2.12 mAh; longest  93.1 s
+    the worst days: active for 100 s, in light sleep for 497 s
+  94: 3 photos of 35, 17 visits, 41 blows, 47 faults                  222 starts, 112 refreshes, 37 crashes; per day    299 s awake,  2.73 mAh; longest 721.6 s
+    the worst days: active for 714 s, in light sleep for 285 s
+  95: 3 photos of 63, 29 visits, 22 blows, 25 faults                  145 starts,  66 refreshes, 53 crashes; per day    181 s awake,  1.99 mAh; longest  64.4 s
+    the worst days: active for 26 s, in light sleep for 518 s
+  96: 3 photos of 34, 22 visits, 41 blows, 31 faults                  404 starts, 199 refreshes, 135 crashes; per day    269 s awake,  2.16 mAh; longest  38.7 s
+    the worst days: active for 182 s, in light sleep for 486 s
+  97: 7 photos of 36, 21 visits, 48 blows, 59 faults                  399 starts, 201 refreshes, 98 crashes; per day    393 s awake,  2.76 mAh; longest  92.3 s
+    the worst days: active for 131 s, in light sleep for 519 s
+  98: 11 photos of 30, 22 visits, 32 blows, 50 faults                 264 starts, 144 refreshes, 59 crashes; per day    262 s awake,  2.24 mAh; longest  76.2 s
+    the worst days: active for 78 s, in light sleep for 482 s
+  99: 8 photos of 57, 25 visits, 29 blows, 69 faults                  205 starts,  81 refreshes, 34 crashes; per day    341 s awake,  2.99 mAh; longest 621.7 s
+    the worst days: active for 652 s, in light sleep for 358 s
+  100: 3 photos of 19, 13 visits, 23 blows, 41 faults                 158 starts,  40 refreshes, 56 crashes; per day    117 s awake,  1.58 mAh; longest  92.0 s
+    the worst days: active for 46 s, in light sleep for 198 s
+chance: 0 failures in 20 lives of a frame
+  101: 9 photos of 57, 27 visits, 52 blows, 50 faults                 462 starts, 240 refreshes, 148 crashes; per day    374 s awake,  2.71 mAh; longest  76.2 s
+    the worst days: active for 413 s, in light sleep for 544 s
+  102: 6 photos of 25, 16 visits, 46 blows, 50 faults                 254 starts,  86 refreshes, 66 crashes; per day    183 s awake,  2.01 mAh; longest  76.9 s
+    the worst days: active for 423 s, in light sleep for 371 s
+  103: 3 photos of 10, 3 visits, 5 blows, 23 faults                    76 starts,  13 refreshes, 27 crashes; per day     48 s awake,  1.24 mAh; longest  25.7 s
+    the worst days: active for 15 s, in light sleep for 143 s
+  104: 3 photos of 46, 20 visits, 45 blows, 63 faults                 504 starts, 150 refreshes, 65 crashes; per day    312 s awake,  2.53 mAh; longest  95.2 s
+    the worst days: active for 363 s, in light sleep for 500 s
+  105: 7 photos of 31, 24 visits, 34 blows, 61 faults                 558 starts, 219 refreshes, 235 crashes; per day    570 s awake,  3.98 mAh; longest 720.4 s
+    the worst days: active for 2196 s, in light sleep for 598 s
+  106: 10 photos of 39, 20 visits, 29 blows, 44 faults                155 starts,  45 refreshes, 41 crashes; per day    115 s awake,  1.59 mAh; longest  84.3 s
+    the worst days: active for 76 s, in light sleep for 393 s
+  107: 7 photos of 19, 18 visits, 27 blows, 40 faults                 208 starts,  52 refreshes, 59 crashes; per day    147 s awake,  1.81 mAh; longest  38.2 s
+    the worst days: active for 92 s, in light sleep for 304 s
+  108: 8 photos of 28, 14 visits, 14 blows, 40 faults                 212 starts,  81 refreshes, 41 crashes; per day    195 s awake,  1.95 mAh; longest  60.4 s
+    the worst days: active for 62 s, in light sleep for 482 s
+  109: 7 photos of 63, 45 visits, 41 blows, 67 faults                 388 starts, 159 refreshes, 72 crashes; per day    490 s awake,  3.74 mAh; longest 719.3 s
+    the worst days: active for 2187 s, in light sleep for 481 s
+  110: 7 photos of 41, 14 visits, 43 blows, 54 faults                1510 starts, 162 refreshes, 453 crashes; per day    322 s awake,  2.50 mAh; longest  37.9 s
+    the worst days: active for 207 s, in light sleep for 518 s
+  111: 3 photos of 25, 16 visits, 25 blows, 38 faults                 448 starts, 175 refreshes, 121 crashes; per day    324 s awake,  2.43 mAh; longest 610.4 s
+    the worst days: active for 626 s, in light sleep for 464 s
+  112: 3 photos of 35, 15 visits, 29 blows, 55 faults                 191 starts,  43 refreshes, 90 crashes; per day    136 s awake,  1.77 mAh; longest  80.7 s
+    the worst days: active for 173 s, in light sleep for 179 s
+  113: 3 photos of 45, 19 visits, 28 blows, 27 faults                 125 starts,  47 refreshes, 35 crashes; per day    108 s awake,  1.57 mAh; longest  92.2 s
+    the worst days: active for 36 s, in light sleep for 161 s
+  114: 3 photos of 9, 5 visits, 17 blows, 32 faults                    76 starts,  45 refreshes,  5 crashes; per day    120 s awake,  1.63 mAh; longest 721.3 s
+    the worst days: active for 704 s, in light sleep for 161 s
+  115: 3 photos of 21, 18 visits, 28 blows, 57 faults                 515 starts, 176 refreshes, 182 crashes; per day    362 s awake,  2.64 mAh; longest 605.0 s
+    the worst days: active for 625 s, in light sleep for 464 s
+  116: 3 photos of 11, 11 visits, 27 blows, 43 faults                 191 starts, 117 refreshes, 44 crashes; per day    226 s awake,  2.22 mAh; longest  95.5 s
+    the worst days: active for 335 s, in light sleep for 499 s
+  117: 9 photos of 24, 12 visits, 46 blows, 68 faults                 184 starts,  75 refreshes, 46 crashes; per day    133 s awake,  1.65 mAh; longest  95.2 s
+    the worst days: active for 141 s, in light sleep for 357 s
+  118: 9 photos of 25, 21 visits, 44 blows, 53 faults                1490 starts,  84 refreshes, 180 crashes; per day    165 s awake,  1.83 mAh; longest  94.4 s
+    the worst days: active for 376 s, in light sleep for 375 s
+  119: 8 photos of 40, 24 visits, 30 blows, 52 faults                 261 starts, 122 refreshes, 52 crashes; per day    291 s awake,  2.52 mAh; longest 106.0 s
+    the worst days: active for 100 s, in light sleep for 467 s
+  120: 3 photos of 45, 21 visits, 22 blows, 41 faults                 177 starts,  51 refreshes, 58 crashes; per day    188 s awake,  2.13 mAh; longest  38.7 s
+    the worst days: active for 230 s, in light sleep for 167 s
+chance: 0 failures in 20 lives of a frame
+  121: 7 photos of 30, 17 visits, 42 blows, 56 faults                 244 starts,  59 refreshes, 76 crashes; per day    194 s awake,  2.10 mAh; longest  76.2 s
+    the worst days: active for 249 s, in light sleep for 319 s
+  122: 5 photos of 16, 14 visits, 33 blows, 37 faults                 251 starts,  93 refreshes, 87 crashes; per day    279 s awake,  2.57 mAh; longest 722.0 s
+    the worst days: active for 741 s, in light sleep for 357 s
+  123: 3 photos of 53, 22 visits, 44 blows, 58 faults                 323 starts, 102 refreshes, 59 crashes; per day    214 s awake,  2.01 mAh; longest 110.8 s
+    the worst days: active for 218 s, in light sleep for 429 s
+  124: 3 photos of 36, 17 visits, 58 blows, 66 faults                 272 starts,  58 refreshes, 45 crashes; per day    238 s awake,  2.37 mAh; longest 652.7 s
+    the worst days: active for 661 s, in light sleep for 212 s
+  125: 8 photos of 47, 14 visits, 57 blows, 60 faults                 548 starts, 187 refreshes, 218 crashes; per day    351 s awake,  2.58 mAh; longest  91.9 s
+    the worst days: active for 303 s, in light sleep for 625 s
+  126: 9 photos of 47, 18 visits, 27 blows, 58 faults                 545 starts, 171 refreshes, 115 crashes; per day    322 s awake,  2.42 mAh; longest  76.9 s
+    the worst days: active for 360 s, in light sleep for 507 s
+  127: 10 photos of 20, 17 visits, 17 blows, 45 faults                324 starts,  55 refreshes, 53 crashes; per day    190 s awake,  2.12 mAh; longest 719.9 s
+    the worst days: active for 705 s, in light sleep for 393 s
+  128: 9 photos of 48, 30 visits, 39 blows, 40 faults                 229 starts, 129 refreshes, 57 crashes; per day    225 s awake,  2.12 mAh; longest  97.2 s
+    the worst days: active for 261 s, in light sleep for 472 s
+  129: 5 photos of 33, 22 visits, 32 blows, 50 faults                 400 starts,  76 refreshes, 68 crashes; per day    233 s awake,  2.42 mAh; longest  76.3 s
+    the worst days: active for 333 s, in light sleep for 304 s
+  130: 10 photos of 50, 20 visits, 29 blows, 55 faults                365 starts, 111 refreshes, 125 crashes; per day    285 s awake,  2.44 mAh; longest  91.6 s
+    the worst days: active for 208 s, in light sleep for 411 s
+  131: 7 photos of 63, 42 visits, 33 blows, 52 faults                 370 starts, 156 refreshes, 138 crashes; per day    335 s awake,  2.71 mAh; longest  80.5 s
+    the worst days: active for 346 s, in light sleep for 464 s
+  132: 7 photos of 18, 8 visits, 32 blows, 46 faults                  132 starts,  54 refreshes, 20 crashes; per day    210 s awake,  2.20 mAh; longest 718.6 s
+    the worst days: active for 776 s, in light sleep for 321 s
+  133: 8 photos of 41, 20 visits, 33 blows, 39 faults                 138 starts,  58 refreshes, 22 crashes; per day    135 s awake,  1.72 mAh; longest  39.6 s
+    the worst days: active for 65 s, in light sleep for 321 s
+  134: 9 photos of 49, 25 visits, 32 blows, 64 faults                 248 starts,  64 refreshes, 82 crashes; per day    179 s awake,  1.97 mAh; longest  80.8 s
+    the worst days: active for 201 s, in light sleep for 393 s
+  135: 3 photos of 10, 5 visits, 13 blows, 49 faults                  131 starts,  30 refreshes, 50 crashes; per day     86 s awake,  1.46 mAh; longest  77.0 s
+    the worst days: active for 384 s, in light sleep for 143 s
+  136: 5 photos of 31, 16 visits, 32 blows, 36 faults                 357 starts,  96 refreshes, 85 crashes; per day    196 s awake,  1.95 mAh; longest  38.2 s
+    the worst days: active for 60 s, in light sleep for 482 s
+  137: 9 photos of 40, 26 visits, 50 blows, 63 faults                 425 starts, 169 refreshes, 90 crashes; per day    329 s awake,  2.49 mAh; longest 103.2 s
+    the worst days: active for 242 s, in light sleep for 475 s
+  138: 8 photos of 41, 18 visits, 31 blows, 48 faults                 236 starts, 128 refreshes, 36 crashes; per day    316 s awake,  2.55 mAh; longest 100.2 s
+    the worst days: active for 132 s, in light sleep for 456 s
+  139: 3 photos of 48, 26 visits, 50 blows, 68 faults                 379 starts, 148 refreshes, 63 crashes; per day    306 s awake,  2.50 mAh; longest  43.0 s
+    the worst days: active for 182 s, in light sleep for 446 s
+  140: 3 photos of 53, 20 visits, 36 blows, 65 faults                 509 starts, 160 refreshes, 211 crashes; per day    377 s awake,  2.80 mAh; longest 722.2 s
+    the worst days: active for 769 s, in light sleep for 529 s
+chance: 0 failures in 20 lives of a frame
+  141: 11 photos of 29, 22 visits, 39 blows, 50 faults                402 starts, 175 refreshes, 129 crashes; per day    296 s awake,  2.29 mAh; longest  93.4 s
+    the worst days: active for 119 s, in light sleep for 429 s
+  142: 8 photos of 33, 14 visits, 36 blows, 47 faults                 223 starts,  76 refreshes, 43 crashes; per day    161 s awake,  1.78 mAh; longest  60.4 s
+    the worst days: active for 99 s, in light sleep for 393 s
+  143: 10 photos of 18, 14 visits, 35 blows, 48 faults                135 starts,  61 refreshes, 23 crashes; per day    161 s awake,  1.89 mAh; longest  64.2 s
+    the worst days: active for 204 s, in light sleep for 429 s
+  144: 9 photos of 44, 18 visits, 27 blows, 36 faults                 156 starts, 109 refreshes, 24 crashes; per day    183 s awake,  1.88 mAh; longest  91.6 s
+    the worst days: active for 37 s, in light sleep for 482 s
+  145: 8 photos of 18, 12 visits, 34 blows, 44 faults                 251 starts,  75 refreshes, 99 crashes; per day    172 s awake,  1.88 mAh; longest  57.0 s
+    the worst days: active for 86 s, in light sleep for 339 s
+  146: 5 photos of 31, 17 visits, 56 blows, 54 faults                 513 starts,  75 refreshes, 160 crashes; per day    167 s awake,  1.86 mAh; longest  58.3 s
+    the worst days: active for 184 s, in light sleep for 375 s
+  147: 3 photos of 6, 5 visits, 21 blows, 35 faults                   116 starts,  22 refreshes, 19 crashes; per day     47 s awake,  1.20 mAh; longest  37.8 s
+    the worst days: active for 26 s, in light sleep for 161 s
+  148: 7 photos of 36, 23 visits, 61 blows, 63 faults                 227 starts, 118 refreshes, 41 crashes; per day    247 s awake,  2.25 mAh; longest  60.4 s
+    the worst days: active for 67 s, in light sleep for 446 s
+  149: 8 photos of 45, 36 visits, 52 blows, 46 faults                 241 starts, 131 refreshes, 55 crashes; per day    323 s awake,  2.80 mAh; longest 691.8 s
+    the worst days: active for 716 s, in light sleep for 445 s
+  150: 3 photos of 40, 26 visits, 48 blows, 58 faults                 356 starts,  52 refreshes, 120 crashes; per day    218 s awake,  2.22 mAh; longest  92.4 s
+    the worst days: active for 84 s, in light sleep for 304 s
+  151: 3 photos of 39, 24 visits, 31 blows, 59 faults                 349 starts,  64 refreshes, 106 crashes; per day    196 s awake,  2.12 mAh; longest 721.6 s
+    the worst days: active for 784 s, in light sleep for 224 s
+  152: 7 photos of 36, 18 visits, 41 blows, 30 faults                 162 starts,  52 refreshes, 33 crashes; per day    164 s awake,  1.86 mAh; longest  60.2 s
+    the worst days: active for 52 s, in light sleep for 381 s
+  153: 8 photos of 16, 10 visits, 28 blows, 28 faults                 179 starts,  86 refreshes, 41 crashes; per day    163 s awake,  1.80 mAh; longest  76.2 s
+    the worst days: active for 298 s, in light sleep for 339 s
+  154: 9 photos of 15, 9 visits, 10 blows, 29 faults                  116 starts,  56 refreshes, 15 crashes; per day    134 s awake,  1.74 mAh; longest  76.8 s
+    the worst days: active for 276 s, in light sleep for 357 s
+  155: 7 photos of 20, 14 visits, 21 blows, 58 faults                 437 starts, 137 refreshes, 164 crashes; per day    337 s awake,  2.84 mAh; longest  76.8 s
+    the worst days: active for 189 s, in light sleep for 446 s
+  156: 3 photos of 33, 18 visits, 33 blows, 31 faults                 207 starts,  47 refreshes, 58 crashes; per day    148 s awake,  1.83 mAh; longest  37.8 s
+    the worst days: active for 192 s, in light sleep for 170 s
+  157: 8 photos of 30, 15 visits, 31 blows, 67 faults                 777 starts,  86 refreshes, 155 crashes; per day    208 s awake,  1.99 mAh; longest  93.2 s
+    the worst days: active for 321 s, in light sleep for 389 s
+  158: 10 photos of 26, 16 visits, 70 blows, 41 faults                163 starts,  65 refreshes, 27 crashes; per day    193 s awake,  2.06 mAh; longest 603.2 s
+    the worst days: active for 668 s, in light sleep for 411 s
+  159: 3 photos of 14, 13 visits, 13 blows, 30 faults                  73 starts,  49 refreshes, 16 crashes; per day    104 s awake,  1.54 mAh; longest  91.6 s
+    the worst days: active for 65 s, in light sleep for 189 s
+  160: 10 photos of 44, 25 visits, 49 blows, 46 faults                784 starts, 296 refreshes, 320 crashes; per day    464 s awake,  2.96 mAh; longest  95.5 s
+    the worst days: active for 214 s, in light sleep for 530 s
+chance: 0 failures in 20 lives of a frame
+  161: 4 photos of 34, 14 visits, 49 blows, 49 faults                 327 starts, 100 refreshes, 117 crashes; per day    426 s awake,  3.50 mAh; longest 719.7 s
+    the worst days: active for 1881 s, in light sleep for 464 s
+  162: 10 photos of 32, 21 visits, 33 blows, 77 faults                406 starts, 164 refreshes, 100 crashes; per day    358 s awake,  2.84 mAh; longest  91.6 s
+    the worst days: active for 489 s, in light sleep for 411 s
+  163: 3 photos of 35, 33 visits, 71 blows, 62 faults                 330 starts,  79 refreshes, 64 crashes; per day    291 s awake,  2.72 mAh; longest 722.0 s
+    the worst days: active for 743 s, in light sleep for 392 s
+  164: 7 photos of 19, 12 visits, 10 blows, 25 faults                  96 starts,  47 refreshes, 13 crashes; per day     92 s awake,  1.41 mAh; longest  56.6 s
+    the worst days: active for 54 s, in light sleep for 304 s
+  165: 3 photos of 49, 28 visits, 43 blows, 63 faults                 565 starts, 157 refreshes, 193 crashes; per day    384 s awake,  2.99 mAh; longest  79.2 s
+    the worst days: active for 356 s, in light sleep for 339 s
+  166: 3 photos of 36, 19 visits, 19 blows, 46 faults                 190 starts,  32 refreshes, 57 crashes; per day    265 s awake,  2.69 mAh; longest 718.1 s
+    the worst days: active for 1602 s, in light sleep for 143 s
+  167: 5 photos of 28, 17 visits, 27 blows, 62 faults                 833 starts,  44 refreshes, 135 crashes; per day    179 s awake,  2.02 mAh; longest  25.2 s
+    the worst days: active for 209 s, in light sleep for 357 s
+  168: 8 photos of 41, 21 visits, 30 blows, 51 faults                 356 starts,  79 refreshes, 61 crashes; per day    256 s awake,  2.44 mAh; longest 722.1 s
+    the worst days: active for 785 s, in light sleep for 464 s
+  169: 4 photos of 12, 7 visits, 24 blows, 28 faults                   86 starts,  43 refreshes, 15 crashes; per day     97 s awake,  1.48 mAh; longest  93.2 s
+    the worst days: active for 30 s, in light sleep for 216 s
+  170: 11 photos of 62, 37 visits, 44 blows, 47 faults                426 starts, 109 refreshes, 177 crashes; per day    249 s awake,  2.26 mAh; longest  38.7 s
+    the worst days: active for 188 s, in light sleep for 500 s
+  171: 9 photos of 53, 53 visits, 61 blows, 71 faults                 468 starts, 150 refreshes, 137 crashes; per day    470 s awake,  3.66 mAh; longest 721.7 s
+    the worst days: active for 743 s, in light sleep for 570 s
+  172: 3 photos of 40, 38 visits, 42 blows, 78 faults                 327 starts,  43 refreshes, 69 crashes; per day    258 s awake,  2.63 mAh; longest  37.8 s
+    the worst days: active for 227 s, in light sleep for 161 s
+  173: 9 photos of 15, 18 visits, 34 blows, 34 faults                 117 starts,  50 refreshes, 19 crashes; per day    109 s awake,  1.55 mAh; longest  38.0 s
+    the worst days: active for 69 s, in light sleep for 375 s
+  174: 4 photos of 35, 26 visits, 22 blows, 60 faults                 323 starts, 150 refreshes, 75 crashes; per day    366 s awake,  2.89 mAh; longest 720.7 s
+    the worst days: active for 751 s, in light sleep for 464 s
+  175: 0 photos of 63, 49 visits, 21 blows, 36 faults                 247 starts,  44 refreshes, 122 crashes; per day    146 s awake,  1.81 mAh; longest  31.8 s
+    the worst days: active for 80 s, in light sleep for 429 s
+  176: 3 photos of 41, 31 visits, 59 blows, 55 faults                 535 starts, 294 refreshes, 152 crashes; per day    540 s awake,  3.45 mAh; longest 720.5 s
+    the worst days: active for 780 s, in light sleep for 481 s
+  177: 4 photos of 41, 24 visits, 42 blows, 32 faults                 134 starts,  56 refreshes, 34 crashes; per day    194 s awake,  2.15 mAh; longest  91.6 s
+    the worst days: active for 233 s, in light sleep for 249 s
+  178: 3 photos of 30, 13 visits, 54 blows, 44 faults                 271 starts,  25 refreshes, 50 crashes; per day     92 s awake,  1.50 mAh; longest  26.1 s
+    the worst days: active for 170 s, in light sleep for 143 s
+  179: 3 photos of 31, 18 visits, 25 blows, 54 faults                 260 starts, 109 refreshes, 46 crashes; per day    295 s awake,  2.48 mAh; longest  95.9 s
+    the worst days: active for 246 s, in light sleep for 303 s
+  180: 3 photos of 21, 12 visits, 33 blows, 50 faults                 676 starts, 204 refreshes, 278 crashes; per day    366 s awake,  2.76 mAh; longest  91.6 s
+    the worst days: active for 487 s, in light sleep for 528 s
+chance: 0 failures in 20 lives of a frame
+  181: 6 photos of 50, 29 visits, 31 blows, 43 faults                 243 starts,  67 refreshes, 75 crashes; per day    220 s awake,  2.22 mAh; longest  60.5 s
+    the worst days: active for 168 s, in light sleep for 304 s
+  182: 8 photos of 39, 25 visits, 61 blows, 68 faults                1055 starts, 203 refreshes, 192 crashes; per day    394 s awake,  2.80 mAh; longest  93.3 s
+    the worst days: active for 201 s, in light sleep for 594 s
+  183: 7 photos of 16, 5 visits, 11 blows, 31 faults                   96 starts,  45 refreshes, 18 crashes; per day    114 s awake,  1.58 mAh; longest 719.4 s
+    the worst days: active for 725 s, in light sleep for 304 s
+  184: 3 photos of 28, 20 visits, 31 blows, 35 faults                 132 starts,  16 refreshes, 21 crashes; per day    108 s awake,  1.65 mAh; longest  19.2 s
+    the worst days: active for 30 s, in light sleep for 143 s
+  185: 8 photos of 31, 13 visits, 21 blows, 48 faults                 257 starts,  44 refreshes, 113 crashes; per day    146 s awake,  1.82 mAh; longest  82.0 s
+    the worst days: active for 320 s, in light sleep for 339 s
+  186: 5 photos of 63, 33 visits, 49 blows, 77 faults                 450 starts, 216 refreshes, 110 crashes; per day    399 s awake,  2.79 mAh; longest  38.2 s
+    the worst days: active for 102 s, in light sleep for 506 s
+  187: 8 photos of 42, 18 visits, 36 blows, 40 faults                 215 starts, 129 refreshes, 46 crashes; per day    298 s awake,  2.58 mAh; longest 717.9 s
+    the worst days: active for 750 s, in light sleep for 464 s
+  188: 3 photos of 7, 6 visits, 22 blows, 60 faults                   170 starts,  46 refreshes, 68 crashes; per day    126 s awake,  1.62 mAh; longest  80.2 s
+    the worst days: active for 244 s, in light sleep for 237 s
+  189: 9 photos of 16, 5 visits, 19 blows, 38 faults                  110 starts,  35 refreshes, 30 crashes; per day    128 s awake,  1.73 mAh; longest 720.2 s
+    the worst days: active for 736 s, in light sleep for 375 s
+  190: 7 photos of 40, 20 visits, 41 blows, 36 faults                 484 starts, 237 refreshes, 163 crashes; per day    439 s awake,  2.98 mAh; longest  92.6 s
+    the worst days: active for 156 s, in light sleep for 517 s
+  191: 7 photos of 22, 13 visits, 48 blows, 29 faults                 142 starts,  59 refreshes, 49 crashes; per day     95 s awake,  1.49 mAh; longest  26.3 s
+    the worst days: active for 48 s, in light sleep for 304 s
+  192: 8 photos of 19, 18 visits, 17 blows, 33 faults                 115 starts,  67 refreshes, 20 crashes; per day    140 s awake,  1.73 mAh; longest  38.8 s
+    the worst days: active for 81 s, in light sleep for 339 s
+  193: 3 photos of 34, 16 visits, 17 blows, 19 faults                  81 starts,  44 refreshes, 14 crashes; per day    137 s awake,  1.78 mAh; longest  38.7 s
+    the worst days: active for 196 s, in light sleep for 161 s
+  194: 3 photos of 7, 3 visits, 20 blows, 26 faults                    85 starts,   9 refreshes, 11 crashes; per day     44 s awake,  1.21 mAh; longest  18.6 s
+    the worst days: active for 6 s, in light sleep for 143 s
+  195: 8 photos of 30, 12 visits, 15 blows, 40 faults                 273 starts,  59 refreshes, 117 crashes; per day    189 s awake,  2.13 mAh; longest 719.5 s
+    the worst days: active for 1513 s, in light sleep for 339 s
+  196: 5 photos of 29, 25 visits, 39 blows, 55 faults                 268 starts, 126 refreshes, 79 crashes; per day    232 s awake,  2.13 mAh; longest  46.6 s
+    the worst days: active for 86 s, in light sleep for 464 s
+  197: 3 photos of 17, 13 visits, 39 blows, 27 faults                 125 starts,  32 refreshes, 26 crashes; per day    127 s awake,  1.69 mAh; longest  76.4 s
+    the worst days: active for 188 s, in light sleep for 179 s
+  198: 7 photos of 20, 13 visits, 14 blows, 39 faults                 135 starts,  86 refreshes, 20 crashes; per day    192 s awake,  1.90 mAh; longest  91.6 s
+    the worst days: active for 118 s, in light sleep for 393 s
+  199: 3 photos of 28, 14 visits, 26 blows, 38 faults                 190 starts,  50 refreshes, 39 crashes; per day    159 s awake,  1.91 mAh; longest  27.6 s
+    the worst days: active for 60 s, in light sleep for 258 s
+  200: 9 photos of 14, 9 visits, 24 blows, 21 faults                  183 starts,  47 refreshes, 64 crashes; per day     82 s awake,  1.35 mAh; longest  91.9 s
+    the worst days: active for 83 s, in light sleep for 375 s
+chance: 0 failures in 20 lives of a frame
+  201: 9 photos of 20, 11 visits, 16 blows, 34 faults                 237 starts,  96 refreshes, 53 crashes; per day    219 s awake,  2.05 mAh; longest  91.6 s
+    the worst days: active for 98 s, in light sleep for 482 s
+  202: 0 photos of 63, 45 visits, 30 blows, 37 faults                 317 starts,  26 refreshes, 76 crashes; per day    225 s awake,  2.41 mAh; longest  26.5 s
+    the worst days: active for 212 s, in light sleep for 266 s
+  203: 5 photos of 46, 23 visits, 34 blows, 45 faults                 221 starts,  86 refreshes, 51 crashes; per day    169 s awake,  1.86 mAh; longest 153.4 s
+    the worst days: active for 166 s, in light sleep for 214 s
+  204: 5 photos of 20, 24 visits, 17 blows, 26 faults                 142 starts,  87 refreshes, 21 crashes; per day    238 s awake,  2.28 mAh; longest 715.9 s
+    the worst days: active for 727 s, in light sleep for 464 s
+  205: 5 photos of 20, 11 visits, 14 blows, 44 faults                 370 starts, 120 refreshes, 115 crashes; per day    236 s awake,  2.08 mAh; longest  91.6 s
+    the worst days: active for 138 s, in light sleep for 543 s
+  206: 3 photos of 17, 17 visits, 18 blows, 38 faults                 138 starts,  42 refreshes, 35 crashes; per day    149 s awake,  1.79 mAh; longest  92.1 s
+    the worst days: active for 176 s, in light sleep for 287 s
+  207: 3 photos of 22, 12 visits, 37 blows, 27 faults                 124 starts,  46 refreshes, 42 crashes; per day    107 s awake,  1.50 mAh; longest  92.2 s
+    the worst days: active for 92 s, in light sleep for 198 s
+  208: 3 photos of 26, 19 visits, 25 blows, 66 faults                 260 starts,  52 refreshes, 53 crashes; per day    244 s awake,  2.45 mAh; longest 552.2 s
+    the worst days: active for 686 s, in light sleep for 160 s
+  209: 7 photos of 24, 16 visits, 33 blows, 35 faults                 120 starts,  59 refreshes, 24 crashes; per day    159 s awake,  1.97 mAh; longest 722.0 s
+    the worst days: active for 764 s, in light sleep for 286 s
+  210: 3 photos of 47, 21 visits, 25 blows, 37 faults                 182 starts,  38 refreshes, 85 crashes; per day    171 s awake,  1.99 mAh; longest  93.8 s
+    the worst days: active for 36 s, in light sleep for 224 s
+  211: 3 photos of 12, 5 visits, 8 blows, 34 faults                    91 starts,  12 refreshes, 33 crashes; per day     65 s awake,  1.35 mAh; longest  65.0 s
+    the worst days: active for 25 s, in light sleep for 143 s
+  212: 4 photos of 32, 21 visits, 40 blows, 62 faults                 282 starts, 121 refreshes, 85 crashes; per day    280 s awake,  2.42 mAh; longest 108.0 s
+    the worst days: active for 627 s, in light sleep for 339 s
+  213: 11 photos of 25, 25 visits, 44 blows, 43 faults                165 starts,  77 refreshes, 23 crashes; per day    228 s awake,  2.30 mAh; longest  92.1 s
+    the worst days: active for 174 s, in light sleep for 429 s
+  214: 3 photos of 20, 9 visits, 18 blows, 35 faults                  105 starts,  48 refreshes, 31 crashes; per day    105 s awake,  1.54 mAh; longest  83.6 s
+    the worst days: active for 86 s, in light sleep for 161 s
+  215: 3 photos of 21, 14 visits, 26 blows, 41 faults                 162 starts,  27 refreshes, 60 crashes; per day     98 s awake,  1.59 mAh; longest  24.4 s
+    the worst days: active for 158 s, in light sleep for 143 s
+  216: 9 photos of 50, 21 visits, 29 blows, 73 faults                 307 starts,  79 refreshes, 102 crashes; per day    236 s awake,  2.27 mAh; longest  91.8 s
+    the worst days: active for 161 s, in light sleep for 482 s
+  217: 3 photos of 18, 3 visits, 10 blows, 32 faults                   97 starts,  42 refreshes, 20 crashes; per day     74 s awake,  1.32 mAh; longest  76.9 s
+    the worst days: active for 77 s, in light sleep for 161 s
+  218: 7 photos of 22, 16 visits, 36 blows, 59 faults                 246 starts, 134 refreshes, 60 crashes; per day    259 s awake,  2.25 mAh; longest  77.1 s
+    the worst days: active for 315 s, in light sleep for 393 s
+  219: 8 photos of 33, 14 visits, 14 blows, 39 faults                 187 starts,  60 refreshes, 34 crashes; per day    286 s awake,  2.78 mAh; longest 719.3 s
+    the worst days: active for 3049 s, in light sleep for 339 s
+  220: 11 photos of 41, 23 visits, 55 blows, 71 faults                890 starts, 290 refreshes, 311 crashes; per day    511 s awake,  3.40 mAh; longest  91.6 s
+    the worst days: active for 446 s, in light sleep for 482 s
+chance: 0 failures in 20 lives of a frame
+  221: 10 photos of 32, 14 visits, 28 blows, 40 faults                117 starts,  63 refreshes, 23 crashes; per day    119 s awake,  1.59 mAh; longest  75.0 s
+    the worst days: active for 55 s, in light sleep for 393 s
+  222: 9 photos of 44, 23 visits, 49 blows, 44 faults                 347 starts, 146 refreshes, 57 crashes; per day    243 s awake,  2.12 mAh; longest  76.7 s
+    the worst days: active for 253 s, in light sleep for 375 s
+  223: 5 photos of 34, 23 visits, 31 blows, 50 faults                 320 starts, 154 refreshes, 54 crashes; per day    303 s awake,  2.52 mAh; longest  76.2 s
+    the worst days: active for 116 s, in light sleep for 464 s
+  224: 3 photos of 33, 30 visits, 41 blows, 46 faults                 158 starts,  49 refreshes, 31 crashes; per day    278 s awake,  2.75 mAh; longest 720.1 s
+    the worst days: active for 811 s, in light sleep for 143 s
+  225: 0 photos of 63, 61 visits, 76 blows, 71 faults                 501 starts,  63 refreshes, 229 crashes; per day    280 s awake,  2.78 mAh; longest 391.4 s
+    the worst days: active for 471 s, in light sleep for 213 s
+  226: 4 photos of 33, 30 visits, 29 blows, 33 faults                 220 starts,  69 refreshes, 62 crashes; per day    256 s awake,  2.48 mAh; longest  93.0 s
+    the worst days: active for 224 s, in light sleep for 333 s
+  227: 6 photos of 38, 28 visits, 28 blows, 61 faults                 968 starts, 276 refreshes, 160 crashes; per day    471 s awake,  3.23 mAh; longest  97.5 s
+    the worst days: active for 470 s, in light sleep for 561 s
+  228: 4 photos of 34, 30 visits, 41 blows, 51 faults                 509 starts,  75 refreshes, 93 crashes; per day    200 s awake,  2.19 mAh; longest  93.1 s
+    the worst days: active for 130 s, in light sleep for 232 s
+  229: 6 photos of 10, 6 visits, 7 blows, 28 faults                    56 starts,  40 refreshes,  3 crashes; per day     88 s awake,  1.44 mAh; longest  56.5 s
+    the worst days: active for 12 s, in light sleep for 268 s
+  230: 9 photos of 18, 12 visits, 21 blows, 28 faults                 361 starts, 142 refreshes, 148 crashes; per day    245 s awake,  2.06 mAh; longest  91.9 s
+    the worst days: active for 99 s, in light sleep for 546 s
+  231: 10 photos of 15, 10 visits, 31 blows, 32 faults                150 starts,  61 refreshes, 42 crashes; per day    100 s awake,  1.42 mAh; longest  93.3 s
+    the worst days: active for 127 s, in light sleep for 393 s
+  232: 6 photos of 10, 7 visits, 7 blows, 28 faults                    85 starts,  26 refreshes, 19 crashes; per day     69 s awake,  1.33 mAh; longest  27.1 s
+    the worst days: active for 29 s, in light sleep for 286 s
+  233: 0 photos of 63, 52 visits, 45 blows, 50 faults                 290 starts, 131 refreshes, 59 crashes; per day    663 s awake,  5.09 mAh; longest 722.5 s
+    the worst days: active for 4041 s, in light sleep for 552 s
+  234: 8 photos of 30, 29 visits, 35 blows, 77 faults                 433 starts, 241 refreshes, 98 crashes; per day    452 s awake,  3.07 mAh; longest 720.8 s
+    the worst days: active for 1436 s, in light sleep for 627 s
+  235: 9 photos of 14, 7 visits, 35 blows, 39 faults                  231 starts,  62 refreshes, 86 crashes; per day    139 s awake,  1.73 mAh; longest 721.3 s
+    the worst days: active for 731 s, in light sleep for 357 s
+  236: 9 photos of 23, 14 visits, 30 blows, 41 faults                 196 starts,  47 refreshes, 43 crashes; per day    167 s awake,  1.96 mAh; longest  38.7 s
+    the worst days: active for 175 s, in light sleep for 375 s
+  237: 6 photos of 44, 20 visits, 18 blows, 44 faults                 152 starts,  66 refreshes, 30 crashes; per day    197 s awake,  2.08 mAh; longest  91.9 s
+    the worst days: active for 242 s, in light sleep for 393 s
+  238: 3 photos of 58, 41 visits, 25 blows, 53 faults                 304 starts, 163 refreshes, 72 crashes; per day    369 s awake,  2.93 mAh; longest  39.3 s
+    the worst days: active for 151 s, in light sleep for 429 s
+  239: 3 photos of 16, 12 visits, 68 blows, 53 faults                 500 starts,  49 refreshes, 50 crashes; per day    183 s awake,  2.04 mAh; longest 720.9 s
+    the worst days: active for 722 s, in light sleep for 308 s
+  240: 3 photos of 26, 11 visits, 33 blows, 91 faults                 760 starts,  25 refreshes, 280 crashes; per day    186 s awake,  2.17 mAh; longest  48.2 s
+    the worst days: active for 187 s, in light sleep for 171 s
+chance: 0 failures in 20 lives of a frame
+240 lives together: 73861 starts, 19096 crashes, 23116 pictures; the longest time awake on battery, at one go: 722.5 s
+ALL 240 LIVES ENDED WELL
+===== how it ended =====
+ended: 2026-12-25 15:36:59 UTC
+seconds: 700
+exit code: 0
+result: passed
+sha256 of the lines above this block: 9531b225177a53ed8fa901c68d0587b76380d51e64bedbb18c6b9143663c5892
+==========================

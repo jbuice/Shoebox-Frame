@@ -1,0 +1,38 @@
+===== what is tested =====
+log: page-photos-sides.txt
+command: env PY=tests/simulated_bridge.py UPRIGHT=1,3 node web/test/browser/device.mjs photos
+frame: simulated
+commit: c167bc4603da
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 16:07:11 UTC
+==========================
+   0.0 SIMULATED FRAME, no hardware
+   0.0 page SHA-256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62 2026-12-25T16:07:11.549Z
+   7.3 status: Frame · battery 82 % · 2 photos
+  10.7 ok   the page asks: Which side of the frame is up?
+  11.8 ok   three photos sent: 3 photos sent and checked. The frame needs about 20 seconds to draw the new photo.
+  12.1 status: Frame · battery 82 % · 5 photos
+  12.4 ok   photo 1 read back from the frame is the preview, all 120000 pixels
+  12.7 ok   photo 2 read back from the frame is the preview, all 120000 pixels
+  12.9 ok   photo 3 read back from the frame is the preview, all 120000 pixels
+  12.9 ok   the 3 × 30,000 packed bytes read from the flash are the bytes that were sent
+  12.9 ok   the first new photo is on its way to the screen
+  13.1 ok   order changed
+  38.0 ok   settings saved: Next change: Friday 06:08 PM.
+  38.1 ok   daily at 18:30 by the clock of this computer: Next change: Friday 06:30 PM.
+  40.4 ok   deleted again
+  40.4 ok   no network requests
+  40.4 ok   no script errors 
+PAGE WITH A SIMULATED FRAME, no hardware: PASSED (photos)
+===== how it ended =====
+ended: 2026-12-25 16:07:52 UTC
+seconds: 40
+exit code: 0
+result: passed
+sha256 of the lines above this block: a9a7c6565c15a1052e5cc309d1fe95bd47964f4ef53aec206c11a7620cd03a73
+==========================

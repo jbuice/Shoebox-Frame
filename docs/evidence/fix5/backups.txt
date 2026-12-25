@@ -1,0 +1,24 @@
+===== what is tested =====
+log: backups.txt
+command: bash -c 'cd backups/90649Bxxxxxx && ls -l --time-style=long-iso SHA256SUMS stock_backup_1.bin stock_backup_2.bin | cut -d" " -f1,5- && sha256sum -c SHA256SUMS && echo "files of backups/ in the repository: $(git ls-files . | wc -l)"'
+frame: none
+commit: c167bc4603da
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+began: 2026-12-25 16:11:06 UTC
+==========================
+-r--r--r--      170 2026-12-22 22:18 SHA256SUMS
+-r--r--r-- 16777216 2026-12-22 22:11 stock_backup_1.bin
+-r--r--r-- 16777216 2026-12-22 22:18 stock_backup_2.bin
+stock_backup_1.bin: OK
+stock_backup_2.bin: OK
+files of backups/ in the repository: 0
+===== how it ended =====
+ended: 2026-12-25 16:11:07 UTC
+seconds: 0
+exit code: 0
+result: passed
+sha256 of the lines above this block: 6ffbe27169b5f7f7aaeaeeac2e20bce76886f3adce04d09c1d97525a9800bd3e
+==========================

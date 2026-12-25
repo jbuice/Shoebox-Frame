@@ -1,0 +1,68 @@
+===== what is tested =====
+log: owner-from-1.3.0.txt
+command: python3 tests/test_owner.py cb4f887
+frame: simulated
+commit: efb9f03d45e3
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+began: 2026-12-25 15:44:25 UTC
+==========================
+== version 1.3.0, build 0123456789abcdef
+   0.0 ok   the test unit, version confirmed
+   0.0 ok   photo memory and settings in order (version 1.3.0, build 0123456789abcdef)
+   0.8 ok   the folder holds a complete copy, and only this user can read it
+   1.5 ok   23 photos, order, settings and time zone saved, every byte compared with the frame
+OWNER'S PHOTOS: save done
+   1.5 ok   the test unit, version confirmed
+   1.5 ok   the folder holds a complete copy, and only this user can read it
+   2.3 ok   all 23 photos on the frame are in the folder
+  49.5 ok   what was deleted is erased
+  49.5 ok   the frame is empty
+OWNER'S PHOTOS: empty done
+== version 1.5.0, build 0123456789abcdef
+  52.2 ok   the test unit, version confirmed
+  52.2 ok   the folder holds a complete copy, and only this user can read it
+  52.2 ok   the photo memory works
+  52.2 ok   the folder holds a complete copy, and only this user can read it
+  53.2 2 photos that are not in the folder were on the frame; they are in FOLDER/left now
+  53.3 ok   what was deleted is erased
+  53.3 ok   the folder holds a complete copy, and only this user can read it
+  53.3 ok   all 0 photos on the frame are in the folder
+  53.3 ok   what was deleted is erased
+  53.3 ok   the frame is empty
+OWNER'S PHOTOS: tidy done
+  53.3 ok   the test unit, version confirmed
+  53.3 ok   the folder holds a complete copy, and only this user can read it
+  53.3 ok   it is the same frame
+  53.3 ok   the folder holds a complete copy, and only this user can read it
+  53.3 ok   the photo memory works
+  53.3 0 of 23 photos are there already
+  78.9 ok   the clock of the frame is right
+  79.7 ok   all 23 photos are on the frame, in their order, every byte
+  79.7 ok   all settings are the owner's
+  79.7 ok   the time zone and its clock changes are the owner's
+OWNER'S PHOTOS: restore done
+  80.5 ok   the test unit, version confirmed
+  80.5 ok   the folder holds a complete copy, and only this user can read it
+  81.3 ok   all 23 photos are on the frame, in their order, every byte
+  81.3 ok   all settings are the owner's
+  81.3 ok   the time zone and its clock changes are the owner's
+  81.3 FAIL nothing is in FOLDER/left. (Otherwise: look at it, and delete it by hand if nobody needs it)
+  81.3 ok   the test unit, version confirmed
+  81.3 ok   the folder holds a complete copy, and only this user can read it
+  82.0 ok   all 23 photos are on the frame, in their order, every byte
+  82.0 ok   all settings are the owner's
+  82.0 ok   the time zone and its clock changes are the owner's
+  82.0 ok   nothing is in FOLDER/left. (Otherwise: look at it, and delete it by hand if nobody needs it)
+  82.0 ok   the folder is gone; the frame has everything
+OWNER'S PHOTOS: forget done
+THE OWNER'S PHOTOS ON THE SIMULATED BOARD, no hardware: PASSED (23 photos, order, settings and the photo on the screen, from the old version to the present one)
+===== how it ended =====
+ended: 2026-12-25 15:45:19 UTC
+seconds: 53
+exit code: 0
+result: passed
+sha256 of the lines above this block: 4e24ef82839811dd6989bd80c0ec39d15f2f7935bc72a0adf45fdee073ed32e1
+==========================

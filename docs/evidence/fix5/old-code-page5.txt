@@ -1,0 +1,67 @@
+===== what is tested =====
+log: old-code-page5.txt
+command: bash tests/on_old_code.sh page5
+frame: simulated
+commit: 640842ded7cf
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:53:47 UTC
+==========================
+== page5
+F2 install_leash: F2 the page cannot let it go on, and no watchdog runs any more
+   1.4.0    fails: FAILED F2 the page cannot let it go on, and no watchdog runs any more: nobody is told to wait: bye: it promises that waiting helps, or that it does not. "Nothing was changed. Nothing was cha
+   today    passes
+F2 install_leash: F2 the page is closed before a watchdog runs
+   1.4.0    fails: FAILED F2 the page is closed before a watchdog runs: the next one finds the frame, and lets it go on: bye: no way to stop. "Nothing was changed. Nothing was changed This page lets your frame
+   today    passes
+F2 install_leash: F2 its watchdog, or its panel, cannot be made sure of
+   1.4.0    fails: FAILED F2 its watchdog, or its panel, cannot be made sure of: nothing is written, and the frame goes on: trouble not reached; seen: (where to save), work, second, (where to save), work, work
+   today    passes
+F2 update: F2 the cable comes out before a watchdog runs in the loader
+   1.4.0    fails: 1.5.0: The frame was unplugged. Plug it in again, then try again. Nothing was changed. The frame may still be waiting for the computer. It should go on by itself within a quarter of an hour,
+   today    passes
+F3 install_leash: F3 a port that opens late
+   1.4.0    fails: the original software on the last way, and once the port took five seconds to open: its picture was not interrupted, the person was asked again whether it stands still, and then it went on: 
+   today    passes
+F4 update: one of the three places for the settings is out of order
+   1.4.0    fails: said before: The frame has Shoebox 1.5.0. This page brings version 1.5.1-dead.
+   today    passes
+F8 doubt: Q7 a frame of 1.5 does not confirm new settings
+   1.4.0    fails: not saved: The frame has not confirmed the new settings. It had a problem with its memory. The page shows how it is now. If this happens again, unplug the frame, leave it alone until tomorro
+   today    passes
+F8 doubt: one of the three places for the settings is out of order
+   1.4.0    fails: told on the page, and no complaint: 
+   today    passes
+F7 doubt: after a row of crashes
+   1.4.0    fails: The frame had a problem several times in a row and has started in safe mode. There it shows no other photo and does not touch its photos. Unplug it, wait a minute, plug it in again and press
+   today    passes
+repair install_repair: the whole way
+   1.4.0    fails: what is lost: Put Shoebox on the frame once more, without your copy?. Put Shoebox on the frame once more, without your copy? Without your copy nobody can bring everything back as it was. But
+   today    passes
+repair install_repair: a Shoebox that works, and nobody has heard or seen it so far
+   1.4.0    fails: 151.4 seen: welcome, nothing, held, (list of ports), pick, looking, work, starts, looking, no-start, need-copy, without, work, work, work, work, starts, looking, work, work, work, work, star
+   today    passes
+repair install_repair: another frame is plugged in after the restart
+   1.4.0    fails: 28.2 seen: welcome, nothing, held, work, starts, looking, no-start, need-copy, without, work, work, work, work, starts, hold, trouble
+   today    passes
+repair install_repair: the frame is not as it was when somebody agreed
+   1.4.0    fails: 117.9 seen: welcome, nothing, held, (list of ports), pick, looking, work, starts, looking, no-start, need-copy, without, work, work, work, work, starts, looking, work, work, work, work, star
+   today    passes
+click install: a double click: the second click does not begin
+   1.4.0    fails: FAILED a double click: the second click does not begin the installation: nothing begins before somebody has seen what it means
+   today    passes
+click clicks: a double click on "Delete all"
+   1.4.0    fails: FAILED a double click on "Delete all" does not answer the question that it brings: the question is still there, and so are the photos
+   today    passes
+AS EXPECTED: the tests catch the old code, each for its reason
+===== how it ended =====
+ended: 2026-12-25 16:02:27 UTC
+seconds: 520
+exit code: 0
+result: passed
+sha256 of the lines above this block: 790b2d323c5a749c645196cbd12b45444c814d63e0795193f339ea5452434944
+==========================

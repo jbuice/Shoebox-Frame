@@ -1,0 +1,597 @@
+===== what is tested =====
+log: page-browser-6.txt
+command: env PART=6/9 bash web/test/browser/run.sh
+frame: simulated
+commit: 640842ded7cf
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:59:28 UTC
+==========================
+   0.0 == install: the battery is empty at every screen
+  64.9 ok   23 times, and still it comes to an end: "Your frame is ready"
+  71.2 ok   and a new page: it runs shoebox 58695a45b, and the original is safe. Then: welcome, held, newest, bye
+  71.2 ok   every screen has said what it has to say 
+  71.2 ok   the page has not deleted, emptied or replaced a file 
+  71.2 ok   no network requests
+  71.2 ok   no script errors 
+  71.2 ok   the panel was left in peace 
+INSTALLER CUTS PASSED
+   0.0 == update: the page is closed for a quarter of an hour at every screen
+  38.3 ok   9 times, and still it comes to an end: "The update is done"
+  40.5 ok   and a new page: it runs shoebox 58695a45b, and the original is safe. Then: welcome, looking, newest, bye
+  40.5 ok   every screen has said what it has to say 
+  40.5 ok   the page has not deleted, emptied or replaced a file 
+  40.5 ok   no network requests
+  40.5 ok   no script errors 
+  40.5 ok   the panel was left in peace 
+INSTALLER CUTS PASSED
+   0.0 == back: the battery is empty at every screen
+  40.7 ok   18 times, and still it comes to an end: "The original software is back"
+  60.3 ok   and a new page: it runs shoebox 58695a45b, and the original is safe. Then: welcome, looking, still, hold, looking, original, why, work, work, work, work, work, work, work, work, save, (where to save), work, second, (where to save), work, work, sure, work, work, work, work, work, installed, gift, ready
+  60.3 ok   every screen has said what it has to say 
+  60.3 ok   the page has not deleted, emptied or replaced a file 
+  60.3 ok   no network requests
+  60.3 ok   no script errors 
+  60.3 ok   the panel was left in peace 
+INSTALLER CUTS PASSED
+   0.0 == repair: the page is closed for a quarter of an hour at every screen
+  55.3 ok   9 times, and still it comes to an end: "The original software is back"
+  72.9 ok   and a new page: it runs shoebox 58695a45b, and the original is safe. Then: welcome, looking, original, why, work, work, work, work, work, work, work, save, (where to save), work, second, (where to save), work, work, sure, work, work, work, work, work, installed, gift, ready
+  72.9 ok   every screen has said what it has to say 
+  72.9 ok   the page has not deleted, emptied or replaced a file 
+  72.9 ok   no network requests
+  72.9 ok   no script errors 
+  72.9 ok   the panel was left in peace 
+INSTALLER CUTS PASSED
+   0.0 == back: cut off while it writes, 2
+  25.3 ok   step 2 of 1396, the battery is empty: it runs shoebox afb75e959, and the original is safe. Then: welcome, held, newest, bye
+  37.1 ok   step 9 of 1396, the computer sleeps: it runs shoebox afb75e959, and the original is safe. Then: welcome, held, looking, unwell, bye
+  56.7 ok   step 349 of 1396, the page is closed: it runs original, and the original is safe. Then: welcome, looking, work, looking, going-back, need-copy, (which file), work, sure-back, work, work, work, work, work, restored
+  77.7 ok   step 1047 of 1396, the page is closed for a quarter of an hour: it runs original, and the original is safe. Then: welcome, looking, still, hold, looking, going-back, need-copy, (which file), work, sure-back, work, work, work, work, work, restored
+ 101.2 ok   step 1384 of 1396, the computer sleeps for a quarter of an hour: it runs original, and the original is safe. Then: welcome, looking, still, hold, looking, going-back, need-copy, (which file), work, sure-back, work, work, work, work, restored
+ 134.8 ok   step 1395 of 1396, the cable comes out: it runs shoebox 58695a45b, and the original is safe. Then: welcome, held, original, why, work, work, work, work, work, work, work, save, (where to save), work, second, (where to save), work, work, sure, work, work, work, work, work, installed, gift, ready
+ 134.8 ok   every screen has said what it has to say 
+ 134.8 ok   the page has not deleted, emptied or replaced a file 
+ 134.8 ok   no network requests
+ 134.8 ok   no script errors 
+ 134.8 ok   the panel was left in peace 
+ 134.8 ok   every screen has said what it has to say 
+ 134.8 ok   the page has not deleted, emptied or replaced a file 
+ 134.8 ok   no network requests
+ 134.8 ok   no script errors 
+ 134.8 ok   the panel was left in peace 
+ 134.8 ok   every screen has said what it has to say 
+ 134.8 ok   the page has not deleted, emptied or replaced a file 
+ 134.8 ok   no network requests
+ 134.8 ok   no script errors 
+ 134.8 ok   the panel was left in peace 
+ 134.8 ok   every screen has said what it has to say 
+ 134.8 ok   the page has not deleted, emptied or replaced a file 
+ 134.8 ok   no network requests
+ 134.8 ok   no script errors 
+ 134.8 ok   the panel was left in peace 
+ 134.8 ok   every screen has said what it has to say 
+ 134.8 ok   the page has not deleted, emptied or replaced a file 
+ 134.8 ok   no network requests
+ 134.8 ok   no script errors 
+ 134.8 ok   the panel was left in peace 
+ 134.8 ok   every screen has said what it has to say 
+ 134.8 ok   the page has not deleted, emptied or replaced a file 
+ 134.8 ok   no network requests
+ 134.8 ok   no script errors 
+ 134.8 ok   the panel was left in peace 
+ 134.8 ok   every screen has said what it has to say 
+ 134.8 ok   the page has not deleted, emptied or replaced a file 
+ 134.8 ok   no network requests
+ 134.8 ok   no script errors 
+ 134.8 ok   the panel was left in peace 
+INSTALLER CUTS PASSED
+   0.0 == life 7.
+  15.1 ok   life 7 [again with 1.5.0, the page is closed for a quarter of an hour, the page is closed for a quarter of an hour, the computer sleeps for a quarter of an hour, the cable comes out]: it runs shoebox 58695a45b, and the original is safe. Then: welcome, looking, newest, bye
+  15.1 ok   every screen has said what it has to say 
+  15.1 ok   the page has not deleted, emptied or replaced a file 
+  15.1 ok   no network requests
+  15.1 ok   no script errors 
+  15.1 ok   the panel was left in peace 
+INSTALLER CUTS PASSED
+   0.0 == F2 the button was held down, and its watchdog takes no value: the frame perhaps waits for good. Every screen says so, also the first one after "Begin again", and closing the window asks
+   2.8 ok   it waits in its loader, and nothing ends that: The frame could not be made ready
+   2.8 ok   said, with what helps: The frame could not be made ready. The frame could not be made ready This page could not make sure that the frame starts again by itself if the cable comes out. Without that it does not write anything. Nothing was changed on your frame just now. Unplug it, and plug it in again, with another USB cable if you have one, or into another USB socket of this computer. Then try again. If this happens again, please ask for help. Try again Begin again from the 
+   2.8 ok   nobody is sent to a button that does nothing: The frame could not be made ready This page could not make sure that the frame starts again by itself if the cable comes out. Without that it does not write anything. Nothing was changed on your frame just now. Unplug it, and plug it in again, with another USB cable if you have one, or into another USB socket of this computer. Then try again. If this happens again, please ask for help. Try again Begin again from the 
+   3.3 ok   closing the window asks
+   3.4 ok   also on the first screen: Shoebox for your PICPAK frame. Shoebox for your PICPAK frame Shoebox is free software for the PICPAK photo frame. With it you put your photos on the frame from a computer, over the cable: no phone, no app, no account, no internet. This page takes you there step by step, and waits for you at every step. First of all it saves a copy of the software that is on your frame now. With this copy you can go back again. What you need This computer, with Win
+   3.9 ok   and there closing the window asks, too
+   7.7 ok   connected as before, with a connection that is good: welcome, looking, original
+   9.1 ok   it has started: Nothing was changed This page lets your frame go now. It is as it was before. You can unplug the frame and close this page. Begin again, or connect another fram
+   9.6 ok   and the window closes without a question
+   9.6 ok   every screen has said what it has to say 
+   9.6 ok   the page has not deleted, emptied or replaced a file 
+   9.6 ok   no network requests
+   9.6 ok   no script errors 
+   9.6 ok   the panel was left in peace 
+INSTALLER LEASH PASSED
+   0.0 == install in a browser that cannot ask for a place
+  19.4 ok   the file is in the downloads
+  19.6 ok   another file: Now show this page the saved file. Now show this page the saved file That file is not the copy, or not all of it is there. Perhaps there is another one with the same name. Please go to your folder Downloads, and choose the one there, or save it again. Your browser has put the copy into your fol
+  20.2 ok   the second copy is made by hand
+  27.0 ok   installed
+  27.0 ok   every screen has said what it has to say 
+  27.0 ok   the page has not deleted, emptied or replaced a file 
+  27.0 ok   no network requests
+  27.0 ok   no script errors 
+  27.0 ok   the panel was left in peace 
+INSTALLER PAGE TESTS PASSED
+   0.0 == cut off in the first moments of an installation, or in the last ones of going back: it looks the same, and both are offered
+  11.2 ok   said: Something was not finished on this frame. Something was not finished on this frame The original software is complete, and it is what starts on the frame. But there is still a note of this page on it. So Shoebox was just coming on this frame, or it was just being taken off, and then something came in b
+  11.2 ok   come to install: * Put Shoebox on the frame / Bring everything back as it was before Shoebox…
+  18.1 ok   asked once more, and installed
+  28.7 ok   said: Something was not finished on this frame. Something was not finished on this frame The original software is complete, and it is what starts on the frame. But there is still a note of this page on it. So Shoebox was just coming on this frame, or it was just being taken off, and then something came in b
+  28.7 ok   come to go back: * Bring everything back as it was before Shoebox… / Put Shoebox on the frame
+  34.0 ok   asked once more
+  34.0 ok   the memory of the frame is the copy, byte for byte
+  34.0 ok   every screen has said what it has to say 
+  34.0 ok   the page has not deleted, emptied or replaced a file 
+  34.0 ok   no network requests
+  34.0 ok   no script errors 
+  34.0 ok   the panel was left in peace 
+  34.0 ok   every screen has said what it has to say 
+  34.0 ok   the page has not deleted, emptied or replaced a file 
+  34.0 ok   no network requests
+  34.0 ok   no script errors 
+  34.0 ok   the panel was left in peace 
+INSTALLER PAGE TESTS PASSED
+   0.0 == a cable that can only charge, and the button was held down: the frame waits, with a button that does nothing. That is said, and with another cable the page finds it, and lets it go
+   3.7 ok   it waits for good, and its button does nothing
+   3.7 ok   and that is said: No frame was chosen. No frame was chosen That has changed nothing on your frame. Was the list empty? Then try these things, one after the other: Press the button on the frame while the list is open, and wait three seconds. Take another cable. Many USB cables can only charge. Take 
+   7.6 ok   with another cable it is found: welcome, held, (list of ports), pick, none, (list of ports), pick, looking, original
+   9.0 ok   and let go
+   9.0 ok   every screen has said what it has to say 
+   9.0 ok   the page has not deleted, emptied or replaced a file 
+   9.0 ok   no network requests
+   9.0 ok   no script errors 
+   9.0 ok   the panel was left in peace 
+INSTALLER PAGE TESTS PASSED
+   0.0 == two frames are plugged in
+   1.7 ok   asked: There are two frames. There are two frames This page sees more than one frame, and cannot tell which one you mean. So it does nothing until there is only one. Unplug the others, so that only the one that you want to work on is plugged in. Only one is plugged in now
+   1.7 ok   both are left alone
+   4.0 ok   one is left
+   4.0 ok   every screen has said what it has to say 
+   4.0 ok   the page has not deleted, emptied or replaced a file 
+   4.0 ok   no network requests
+   4.0 ok   no script errors 
+   4.0 ok   the panel was left in peace 
+   4.0 ok   the panel was left in peace 
+INSTALLER PAGE TESTS PASSED
+   0.0 == a real browser: a file has what it had until the writing has ended, and one that was chosen can be read when it is back, but not when it was changed
+   1.0 ok   a new file is empty until the end of the writing, and stays so if there is none
+   1.0 ok   one that was there has what it had while it is written, and after giving up
+   1.0 ok   and after an error in the middle (SyntaxError); then the writing cannot be ended as if nothing had been (TypeError)
+   1.1 ok   and if the page is closed in the middle of it
+   1.2 ok   a chosen file: there, the stick is out, it is in again, and then something else is in the file: a letter,NotFoundError,a letter,NotReadableError
+   1.2 ok   every screen has said what it has to say 
+   1.2 ok   the page has not deleted, emptied or replaced a file 
+   1.2 ok   no network requests
+   1.2 ok   no script errors 
+INSTALLER PAGE TESTS PASSED
+   0.0 == the only socket is needed for the stick: the frame is unplugged for the saving, and then the stick
+  19.0 ok   the page goes on with the saving
+  31.5 ok   then it asks for the frame, and that the stick is out does not matter: welcome, held, (list of ports), pick, looking, original, why, work, work, work, work, work, save, (where to save), work, second, (where to save), work, work, again, looking, work, sure, work, work, work, work, work, installed, gift, ready
+  31.5 ok   it says which file it has read just now, and does not claim more: Installing Shoebox… Installing Shoebox… First this page compares the frame with your copy, then it writes Shoebox. Read just now, and complete: “picpak-original-020000000001-9fdb2fae5d4e1716.bin”. This takes about 3 minutes. Do not unplug the frame. Leave this window open, and the computer switched 
+  49.5 ok   the second one is empty: The saved file is not the same as the copy. The saved file is not the same as the copy “picpak-original-020000000001-9fdb2fae5d4e1716-2.bin”: What is in it is not the same as the copy, or a part of it is missing. This page leaves every file as it is, and deletes none. But a file only counts as a copy wh
+  49.5 ok   it is named
+  49.5 ok   nothing was written (0 steps)
+  57.6 ok   it stays as it is, and there is another second one before Shoebox is installed
+  57.6 ok   every screen has said what it has to say 
+  57.6 ok   the page has not deleted, emptied or replaced a file 
+  57.6 ok   no network requests
+  57.6 ok   no script errors 
+  57.6 ok   the panel was left in peace 
+  57.6 ok   every screen has said what it has to say 
+  57.6 ok   the page has not deleted, emptied or replaced a file 
+  57.6 ok   no network requests
+  57.6 ok   no script errors 
+  57.6 ok   the panel was left in peace 
+INSTALLER PAGE TESTS PASSED
+   0.0 == back, used for a while, and installed once more: from then on only the new copy counts, and nothing on the way says something else
+  29.0 ok   back
+  29.0 ok   what the copy is still good for: The original software is back. The original software is back This page has compared everything that is in your copy with the frame. It is the same, byte for byte. Now unplug the frame, and press its button once. After some seconds the picture changes. Only you can see that: the original sof
+  29.0 ok   not for another installation
+  54.3 ok   a new copy is made, and nobody asks for the old one
+  56.7 ok   with the old one the page says how the new one is called
+  64.6 ok   the memory of the frame is the copy, byte for byte
+  64.6 ok   every screen has said what it has to say 
+  64.6 ok   the page has not deleted, emptied or replaced a file 
+  64.6 ok   no network requests
+  64.6 ok   no script errors 
+  64.6 ok   the panel was left in peace 
+INSTALLER PAGE TESTS PASSED
+   0.0 == the new version goes back because one of these places is out of order: that is the reason that is given, and nobody is sent into the same update once more
+   4.4 ok   the first time: The frame went back to the Shoebox that it had. The frame went back to the Shoebox that it had The frame keeps its settings in three places, and not all of them are in order. A new version only stays if it can use them all. So the frame took the one that it had before, by itself. The Shoebox that was on the
+   4.4 ok   leaving it is recommended at once: Leave the frame as it is / Try once more / Begin again from the start
+   4.5 ok   it runs the version from before, with its photos
+  10.3 ok   from 1.4: The frame went back to the Shoebox that it had. The frame went back to the Shoebox that it had The frame keeps its settings in three places, and not all of them are in order. A new version only stays if it can use them all. So the frame took the one that it had before, by itself. The Shoebox that was on the
+  10.3 ok   leaving it is recommended at once: The frame went back to the Shoebox that it had The frame keeps its settings in three places, and not all of them are in order. A new version only stays if it can use them all. So the frame took the one that it had before, by itself. The Shoebox that was on the frame is still there, and so are your photos. With the Shoebox that it has the frame goes on as before. So leave the frame as it is. It puts those places in order by itself if it can: then you can try the update again another day. Leave the frame as it is Try once more Begin again from the start For somebody who helps you
+  10.4 ok   it runs 1.4
+  10.4 ok   every screen has said what it has to say 
+  10.4 ok   the page has not deleted, emptied or replaced a file 
+  10.4 ok   no network requests
+  10.4 ok   no script errors 
+  10.4 ok   the panel was left in peace 
+  10.4 ok   every screen has said what it has to say 
+  10.4 ok   the page has not deleted, emptied or replaced a file 
+  10.4 ok   no network requests
+  10.4 ok   no script errors 
+  10.4 ok   the panel was left in peace 
+INSTALLER PAGE TESTS PASSED
+   0.0 == an older copy of the same frame: the yes counts for this file only, and an update does not take it
+   4.3 ok   a good one
+   7.9 ok   another file, and one picture in it has changed: asked again. welcome, press-once, (list of ports), pick, looking, newest, need-copy, (which file), work, older-copy, work, trouble, looking, need-copy, (which file), work, older-copy: This is an older copy of your frame. This is an older copy of your frame It is complete, and it is from this very frame. But before Shoebox came on the frame the last time, a newer copy was saved. It is called picpak-original-020000000001-9fdb2fae5d4e1716.bin Do you still have that file? Then cho
+   7.9 ok   untouched
+  12.0 ok   an update: This is not the right file. This is not the right file This is not the copy that was saved before Shoebox was installed on this frame. The name of the right file begins with picpak-original-020000000001-9fdb2fae5d4e1716 Look where you saved it: on this computer, on a USB stick, in your c
+  12.0 ok   untouched
+  12.0 ok   every screen has said what it has to say 
+  12.0 ok   the page has not deleted, emptied or replaced a file 
+  12.0 ok   no network requests
+  12.0 ok   no script errors 
+  12.0 ok   the panel was left in peace 
+  12.0 ok   every screen has said what it has to say 
+  12.0 ok   the page has not deleted, emptied or replaced a file 
+  12.0 ok   no network requests
+  12.0 ok   no script errors 
+  12.0 ok   the panel was left in peace 
+INSTALLER PAGE TESTS PASSED
+   0.0 == a frame that works, and its memory does not answer for a moment while the page looks at it
+   6.9 ok   133 answers were blank, from 9 on: the update is done: The update is done. The update is done The frame has said so itself: Shoebox 1.5.0 is running, and its 5 photos are there. What comes next? Put photos on the frame, with the photo page picpak.html. You got it from the same place as this page. Put both into the same folder. Keep y
+   6.9 ok   welcome, press-once, (list of ports), pick, looking, older, need-copy, (which file), work, work, work, work, ready
+  13.1 ok   271 answers were blank, from 6 on: the update is done: The update is done. The update is done The frame has said so itself: Shoebox 1.5.0 is running, and its 5 photos are there. What comes next? Put photos on the frame, with the photo page picpak.html. You got it from the same place as this page. Put both into the same folder. Keep y
+  13.1 ok   welcome, press-once, (list of ports), pick, looking, older, need-copy, (which file), work, work, work, work, ready
+  22.2 ok   2130 answers were blank, from 12 on: the update is done: The update is done. The update is done The frame has said so itself: Shoebox 1.5.0 is running, and its 5 photos are there. What comes next? Put photos on the frame, with the photo page picpak.html. You got it from the same place as this page. Put both into the same folder. Keep y
+  22.2 ok   welcome, press-once, (list of ports), pick, looking, trouble, looking, older, need-copy, (which file), work, work, work, work, ready
+  29.1 ok   782 answers were blank, from 14 on: the update is done: The update is done. The update is done The frame has said so itself: Shoebox 1.5.0 is running, and its 5 photos are there. What comes next? Put photos on the frame, with the photo page picpak.html. You got it from the same place as this page. Put both into the same folder. Keep y
+  29.1 ok   welcome, press-once, (list of ports), pick, looking, older, need-copy, (which file), work, vouch, work, work, work, ready
+  29.1 ok   sometimes it had to look again
+  29.1 ok   every screen has said what it has to say 
+  29.1 ok   the page has not deleted, emptied or replaced a file 
+  29.1 ok   no network requests
+  29.1 ok   no script errors 
+  29.1 ok   the panel was left in peace 
+  29.1 ok   every screen has said what it has to say 
+  29.1 ok   the page has not deleted, emptied or replaced a file 
+  29.1 ok   no network requests
+  29.1 ok   no script errors 
+  29.1 ok   the panel was left in peace 
+  29.1 ok   every screen has said what it has to say 
+  29.1 ok   the page has not deleted, emptied or replaced a file 
+  29.1 ok   no network requests
+  29.1 ok   no script errors 
+  29.1 ok   the panel was left in peace 
+  29.1 ok   every screen has said what it has to say 
+  29.1 ok   the page has not deleted, emptied or replaced a file 
+  29.1 ok   no network requests
+  29.1 ok   no script errors 
+  29.1 ok   the panel was left in peace 
+INSTALLER PAGE TESTS PASSED
+   0.0 == a frame with a newer Shoebox than the page has
+   4.1 ok   said: Your frame has a newer Shoebox than this page. Your frame has a newer Shoebox than this page On your frame is version 1.6.0. This page brings only version 1.5.0, so there is nothing to update. If you need this page for something else, get the newest one first, from where you got this one. Finish Bring the 
+   4.1 ok   an older one is not offered
+   4.4 ok   untouched
+   4.4 ok   every screen has said what it has to say 
+   4.4 ok   the page has not deleted, emptied or replaced a file 
+   4.4 ok   no network requests
+   4.4 ok   no script errors 
+   4.4 ok   the panel was left in peace 
+INSTALLER PAGE TESTS PASSED
+   0.0 == the bar only ever goes on, and the page says when it compares
+  25.4 ok   Reading the frame…: 1057 steps, and the bar never goes back
+  25.4 ok   Saving the copy…: 2 steps, and the bar never goes back
+  25.4 ok   Opening your copy once more…: 2 steps, and the bar never goes back
+  25.4 ok   Installing Shoebox…: 71 steps, and the bar never goes back
+  25.4 ok   Shoebox starts for the first time…: 1 steps, and the bar never goes back
+  25.4 ok   said while the copy is compared with the frame
+  40.8 ok   Opening your copy…: 1 steps, and the bar never goes back
+  40.8 ok   Checking your copy…: 1 steps, and the bar never goes back
+  40.8 ok   Opening your copy once more…: 1 steps, and the bar never goes back
+  40.8 ok   Bringing the original software back…: 106 steps, and the bar never goes back
+  40.8 ok   and while the frame is compared with the copy
+  40.8 ok   every screen has said what it has to say 
+  40.8 ok   the page has not deleted, emptied or replaced a file 
+  40.8 ok   no network requests
+  40.8 ok   no script errors 
+  40.8 ok   the panel was left in peace 
+  40.8 ok   every screen has said what it has to say 
+  40.8 ok   the page has not deleted, emptied or replaced a file 
+  40.8 ok   no network requests
+  40.8 ok   no script errors 
+  40.8 ok   the panel was left in peace 
+INSTALLER PAGE TESTS PASSED
+   0.1 == its light flashes five times in a row after the yes: since version 1.5 a frame says so that it has crashed again and again, and that agrees with it
+  39.3 ok   it goes on, and what is there goes into a file first: welcome, nothing, held, (list of ports), pick, looking, work, starts, looking, no-start, need-copy, without, work, starts, looking, still, looking, work, work, work, work, work, save
+  42.1 ok   done
+  42.1 ok   every screen has said what it has to say 
+  42.1 ok   the page has not deleted, emptied or replaced a file 
+  42.1 ok   no network requests
+  42.1 ok   no script errors 
+  42.1 ok   the panel was left in peace 
+INSTALLER REPAIR PASSED
+   0.1 == what is on the frame cannot be saved, or not be read: nothing is written before somebody has said yes to that, too
+  37.8 ok   what is there goes into a file first
+  38.2 ok   cancelled, and no room: nothing was written
+  38.2 ok   asked before the page is left: The copy is not saved yet. The copy is not saved yet This page has all of it, but there is no file so far from which it has read all of it back. If you stop now, or close this window, what only this page has is gone. Nothing was changed on the frame. But to go on another day, this page 
+  38.5 ok   left, as it was
+  78.6 ok   the first time: The connection to the frame is not good. The connection to the frame is not good Something got lost between the computer and the frame. Perhaps that is the cable. Nothing was changed on your frame just now. Try again. If it happens once more, unplug the frame, and plug it in again with another cable,
+  90.5 ok   the second time: This page cannot read what is on the frame. This page cannot read what is on the frame It has tried that more than once, and the memory of the frame did not read the same twice. So what is on it now cannot go into a file. If Shoebox is written there all the same, the photos on the frame are gone, and no
+  90.5 ok   nothing was written
+  90.8 ok   to stop is recommended
+ 146.2 ok   or it is done without that file
+ 146.2 ok   every screen has said what it has to say 
+ 146.2 ok   the page has not deleted, emptied or replaced a file 
+ 146.2 ok   no network requests
+ 146.2 ok   no script errors 
+ 146.2 ok   the panel was left in peace 
+ 146.2 ok   every screen has said what it has to say 
+ 146.2 ok   the page has not deleted, emptied or replaced a file 
+ 146.2 ok   no network requests
+ 146.2 ok   no script errors 
+ 146.2 ok   the panel was left in peace 
+INSTALLER REPAIR PASSED
+   0.0 == an update that goes over the original software, the note on the frame is damaged, and the copy names no frame: one yes, and then a way that works
+  17.3 ok   not the same question once more: trouble
+  17.3 ok   why the update does not go: The note on the frame is damaged. The note on the frame is damaged It should say which copy belongs to this frame. Without it this page does not write over the original software. Nothing was changed on your frame just now. Bring the original software back with your copy first. After that you can put Shoebox on the frame anew. Go on Begin again from the start For
+  33.2 ok   the original is back, byte for byte
+  33.2 ok   every screen has said what it has to say 
+  33.2 ok   the page has not deleted, emptied or replaced a file 
+  33.2 ok   no network requests
+  33.2 ok   no script errors 
+  33.2 ok   the panel was left in peace 
+WHAT RANDOM LIVES HAVE SHOWN: PASSED
+   0.0 == the frame went back by itself, and was used for months with new pictures: "Try once more" says that they go, and that the copy does not have them
+  54.6 ok   right after the first try the second one asks nothing: welcome, held, (list of ports), pick, looking, original, why, work, work, work, work, work, work, save, (where to save), work, second, (where to save), work, work, sure, work, work, work, work, work, starts, still, hold, looking, gave-up, work, work, work, work, work, starts, trouble, looking, still, hold, looking, twice
+  56.9 ok   asked before anything is written: sure, 0 steps
+  56.9 ok   what is lost: Install Shoebox now?. Install Shoebox now? The pictures that the frame shows now go away, and its phone app no longer works with it. What has come on the frame after your copy was saved, for example new pictures, is not in that copy. The original software stays on the frame for now, as a reserve. If Shoebox does not start properly, the frame goes bac
+  56.9 ok   every screen has said what it has to say 
+  56.9 ok   the page has not deleted, emptied or replaced a file 
+  56.9 ok   no network requests
+  56.9 ok   no script errors 
+  56.9 ok   the panel was left in peace 
+WHAT RANDOM LIVES HAVE SHOWN: PASSED
+   0.0 == the cable comes out at the end of going back, and the original software gets new pictures: the page that is still open asks before it writes over them (our settings are still there)
+  13.9 ok   cut off when the original starts already: original
+  18.5 ok   asked before anything is written: sure-back, 0 steps
+  18.5 ok   and what for: Bring the original software back now?. Bring the original software back now? This is the right copy, and it is complete. What is on the frame now is replaced, also its photos. Then everything that is in the copy is on the frame again, exactly as it was when the copy was made. It takes about 4 minutes. Bring the original software back
+  18.8 ok   no: everything is as it was, the new pictures, too
+  33.4 ok   cut off when the original starts already: original
+  38.0 ok   asked before anything is written: sure-back, 0 steps
+  38.0 ok   and what for: Bring the original software back now?. Bring the original software back now? This is the right copy, and it is complete. What is on the frame now is replaced, also its photos. Then everything that is in the copy is on the frame again, exactly as it was when the copy was made. It takes about 4 minutes. Bring the original software back
+  43.4 ok   yes: as in the copy, byte for byte
+  43.4 ok   every screen has said what it has to say 
+  43.4 ok   the page has not deleted, emptied or replaced a file 
+  43.4 ok   no network requests
+  43.4 ok   no script errors 
+  43.4 ok   the panel was left in peace 
+  43.4 ok   every screen has said what it has to say 
+  43.4 ok   the page has not deleted, emptied or replaced a file 
+  43.4 ok   no network requests
+  43.4 ok   no script errors 
+  43.4 ok   the panel was left in peace 
+WHAT RANDOM LIVES HAVE SHOWN: PASSED
+   0.0 == lives 240 to 299
+   0.3 ok   the page has its data fw-manifest
+   0.3 ok   the page has its data fw-app
+   0.8 ok   the page has its data fw-manifest
+   0.8 ok   the page has its data fw-app
+   1.3 ok   the page has its data fw-manifest
+   1.3 ok   the page has its data fw-app
+   1.7 ok   the page has its data fw-manifest
+   1.7 ok   the page has its data fw-app
+ 102.3 60 lives, 1.7 s each. 105 times something went wrong, in 44 different ways; 12 resets, 10 updates, 0 left to the installer. 60 upright photos stored, a side chosen without a frame was taken 8 times, and stayed open 13 times; asked for the side 19 times, 1 old ones replaced, 3 marks "on its head". The browser's list was open for a while 9 times, and 7 times a frame came or went meanwhile. The page came to rest 206 times. Looked at: 225 marks, and what it said: sent 50, all of them 59, saved 12, updated 10, photos as before 10, nothing sent 13, there already 28, not sent 3, nothing changed 2, nothing left 1, nothing deleted 1, written 1, the old ones 1, all deleted 1
+ 102.3 ok   nothing was claimed that was not so
+ 102.3 ok   no network requests
+ 102.3 ok   no script errors 
+SHORT LIVES: PASSED
+   0.0 == the frame does not say it, but its other half is not ours
+   0.4 ok   the page has its data fw-manifest
+   0.4 ok   the page has its data fw-app
+   2.2 ok   the original software: The original software is still on this frame, next to Shoebox, and the first update takes its place. So this one is done with the installer page, which checks your copy of the original first: open install.html. That file lies in the same place where you got this page. Nothing was changed.
+   2.7 ok   it has started again, is connected, and the message is still there
+   3.0 ok   the page has its data fw-manifest
+   3.0 ok   the page has its data fw-app
+   4.6 ok   an installation that was not finished: An installation or an update was not finished on this frame, and this page cannot finish it. The frame goes on working with the version it has. Open install.html. That file lies in the same place where you got this page. Nothing was changed.
+   5.1 ok   it has started again, is connected, and the message is still there
+   5.4 ok   the page has its data fw-manifest
+   5.5 ok   the page has its data fw-app
+   7.1 ok   something else: An installation or an update was not finished on this frame, and this page cannot finish it. The frame goes on working with the version it has. Open install.html. That file lies in the same place where you got this page. Nothing was changed.
+   7.6 ok   it has started again, is connected, and the message is still there
+   7.6 ok   no network requests
+   7.6 ok   no script errors 
+UPDATES: PASSED
+   0.0 == a frame that is left in its loader: what helps is said once, it starts when it is plugged in, or by itself
+   0.5 ok   the page has its data fw-manifest
+   0.5 ok   the page has its data fw-app
+   4.5 ok   the cable comes out in the middle of an update: The update was not finished, and the frame 02:00:00:00:00:01 has not been seen again yet, so it is not certain which version it has now. The frame may still be waiting for the computer, and then its button does nothing. Plug it in again, and click "Connect frame": this page looks for it, and lets it start again.
+   4.6 ok   read and closed, it is not said again on "photos"
+   4.7 ok   read and closed, it is not said again on "frame"
+   4.7 ok   read and closed, it is not said again on "settings"
+   4.8 ok   read and closed, it is not said again on "software"
+   4.8 It is plugged in again
+   6.5 ok   and told to start at once
+   6.5 ok   then the page says how it ended: The update was not finished. The frame 02:00:00:00:00:01 has the version it had before. The frame lists 3 photos, as before.
+   6.7 ok   the page has its data fw-manifest
+   6.7 ok   the page has its data fw-app
+  10.4 ok   the cable comes out in the middle of an update: The update was not finished, and the frame 02:00:00:00:00:01 has not been seen again yet, so it is not certain which version it has now. The frame may still be waiting for the computer, and then its button does nothing. Plug it in again, and click "Connect frame": this page looks for it, and lets it start again.
+  10.5 ok   read and closed, it is not said again on "photos"
+  10.5 ok   read and closed, it is not said again on "frame"
+  10.6 ok   read and closed, it is not said again on "settings"
+  10.6 ok   read and closed, it is not said again on "software"
+  10.6 Nobody does anything
+  10.7 ok   and its watchdog ends that stay
+  10.8 ok   then the page says how it ended: The update was not finished. The frame 02:00:00:00:00:01 has the version it had before. The frame lists 3 photos, as before.
+  10.9 ok   no network requests
+  10.9 ok   no script errors 
+UPDATES: PASSED
+   0.0 == S9 whatever is done, a problem of the frame is told with it
+   0.9 ok   its settings cannot be read, shown: The frame needs about 20 seconds to draw the photo. But there is a problem: The settings of the frame cannot be read now, so nobody knows them. The Settings page says what to do. Until they can be read, the frame takes no new photos.
+   3.5 ok   two photos cannot be read, sent: 1 photo was sent. The frame needs about 20 seconds to draw the new photo. But there is a problem: The frame cannot read 2 photos in its memory. Open "On the frame": what is marked as damaged there has to be deleted and sent again. If nothing is marked, there is nothing to do.
+   3.7 ok   two photos cannot be read, saved: Saved on the frame. But there is a problem: The frame cannot read 2 photos in its memory. Open "On the frame": what is marked as damaged there has to be deleted and sent again. If nothing is marked, there is nothing to do.
+   4.0 ok   two photos cannot be read, shown: The frame needs about 20 seconds to draw the photo. But there is a problem: The frame cannot read 2 photos in its memory. Open "On the frame": what is marked as damaged there has to be deleted and sent again. If nothing is marked, there is nothing to do.
+   4.3 ok   two photos cannot be read, info page: The frame needs about 20 seconds to draw the page. Press its button to go back to the photos. But there is a problem: The frame cannot read 2 photos in its memory. Open "On the frame": what is marked as damaged there has to be deleted and sent again. If nothing is marked, there is nothing to do.
+   5.7 ok   the notes of a photo cannot be read, sent: 1 photo was sent. The frame needs about 20 seconds to draw the new photo. But there is a problem: The frame cannot read 1 photo in its memory. Open "On the frame": what is marked as damaged there has to be deleted and sent again. If nothing is marked, there is nothing to do.
+   6.0 ok   the notes of a photo cannot be read, saved: Saved on the frame. But there is a problem: The frame cannot read 1 photo in its memory. Open "On the frame": what is marked as damaged there has to be deleted and sent again. If nothing is marked, there is nothing to do.
+   6.3 ok   the notes of a photo cannot be read, shown: The frame needs about 20 seconds to draw the photo. But there is a problem: The frame cannot read 1 photo in its memory. Open "On the frame": what is marked as damaged there has to be deleted and sent again. If nothing is marked, there is nothing to do.
+   6.5 ok   the notes of a photo cannot be read, info page: The frame needs about 20 seconds to draw the page. Press its button to go back to the photos. But there is a problem: The frame cannot read 1 photo in its memory. Open "On the frame": what is marked as damaged there has to be deleted and sent again. If nothing is marked, there is nothing to do.
+   9.0 ok   its screen hangs, sent: 1 photo was sent. The frame needs about 20 seconds to draw the new photo. But there is a problem: The screen of the frame has not answered several times. As long as the frame is plugged into a computer, it draws only when you ask for it: press its button once, or click "Show next photo". Without a computer it also tries that by itself, but only once a day. If this message comes back, ask for help where you got this page.
+   9.2 ok   its screen hangs, saved: Saved on the frame. But there is a problem: The screen of the frame has not answered several times. As long as the frame is plugged into a computer, it draws only when you ask for it: press its button once, or click "Show next photo". Without a computer it also tries that by itself, but only once a day. If this message comes back, ask for help where you got this page.
+   9.5 ok   its screen hangs, shown: The frame needs about 20 seconds to draw the photo. But there is a problem: The screen of the frame has not answered several times. As long as the frame is plugged into a computer, it draws only when you ask for it: press its button once, or click "Show next photo". Without a computer it also tries that by itself, but only once a day. If this message comes back, ask for help where you got this page.
+   9.7 ok   its screen hangs, info page: The frame needs about 20 seconds to draw the page. Press its button to go back to the photos. But there is a problem: The screen of the frame has not answered several times. As long as the frame is plugged into a computer, it draws only when you ask for it: press its button once, or click "Show next photo". Without a computer it also tries that by itself, but only once a day. If this message comes back, ask for help where you got this page.
+  11.1 ok   the last drawing failed, sent: 1 photo was sent. The frame needs about 20 seconds to draw the new photo. But there is a problem: The screen of the frame did not finish its last picture. The frame tries it again by itself.
+  11.3 ok   the last drawing failed, saved: Saved on the frame. But there is a problem: The screen of the frame did not finish its last picture. The frame tries it again by itself.
+  11.6 ok   the last drawing failed, shown: The frame needs about 20 seconds to draw the photo. But there is a problem: The screen of the frame did not finish its last picture. The frame tries it again by itself.
+  11.8 ok   the last drawing failed, info page: The frame needs about 20 seconds to draw the page. Press its button to go back to the photos. But there is a problem: The screen of the frame did not finish its last picture. The frame tries it again by itself.
+  13.9 ok   it has crashed, sent: 1 photo was sent. The frame needs about 20 seconds to draw the new photo. But there is a problem: The frame had a problem a short while ago and started again by itself. Leave it plugged in for a few minutes. If this message comes back, ask for help where you got this page.
+  14.2 ok   it has crashed, saved: Saved on the frame. But there is a problem: The frame had a problem a short while ago and started again by itself. Leave it plugged in for a few minutes. If this message comes back, ask for help where you got this page.
+  14.5 ok   it has crashed, shown: The frame needs about 20 seconds to draw the photo. But there is a problem: The frame had a problem a short while ago and started again by itself. Leave it plugged in for a few minutes. If this message comes back, ask for help where you got this page.
+  14.7 ok   it has crashed, info page: The frame needs about 20 seconds to draw the page. Press its button to go back to the photos. But there is a problem: The frame had a problem a short while ago and started again by itself. Leave it plugged in for a few minutes. If this message comes back, ask for help where you got this page.
+  16.8 ok   the photo that comes next cannot be read, sent: 1 photo was sent. The frame needs about 20 seconds to draw the new photo. But there is a problem: The frame cannot read the photo that comes next. It does not leave it out, but waits with the next photo because of it. Open "On the frame": the photo is marked there. Delete it, and send it again if you want to keep it.
+  17.0 ok   the photo that comes next cannot be read, saved: Saved on the frame. But there is a problem: The frame cannot read the photo that comes next. It does not leave it out, but waits with the next photo because of it. Open "On the frame": the photo is marked there. Delete it, and send it again if you want to keep it.
+  17.3 ok   the photo that comes next cannot be read, shown: The frame needs about 20 seconds to draw the photo. But there is a problem: The frame cannot read the photo that comes next. It does not leave it out, but waits with the next photo because of it. Open "On the frame": the photo is marked there. Delete it, and send it again if you want to keep it.
+  17.6 ok   the photo that comes next cannot be read, info page: The frame needs about 20 seconds to draw the page. Press its button to go back to the photos. But there is a problem: The frame cannot read the photo that comes next. It does not leave it out, but waits with the next photo because of it. Open "On the frame": the photo is marked there. Delete it, and send it again if you want to keep it.
+  19.1 ok   its button does not wake it, sent: 1 photo was sent. The frame needs about 20 seconds to draw the new photo. But there is a problem: The last time the frame went to sleep, it could not switch on its button or its alarm clock. It may react late, or need more battery. If this message comes back, ask for help where you got this page.
+  19.3 ok   its button does not wake it, saved: Saved on the frame. But there is a problem: The last time the frame went to sleep, it could not switch on its button or its alarm clock. It may react late, or need more battery. If this message comes back, ask for help where you got this page.
+  19.7 ok   its button does not wake it, shown: The frame needs about 20 seconds to draw the photo. But there is a problem: The last time the frame went to sleep, it could not switch on its button or its alarm clock. It may react late, or need more battery. If this message comes back, ask for help where you got this page.
+  19.9 ok   its button does not wake it, info page: The frame needs about 20 seconds to draw the page. Press its button to go back to the photos. But there is a problem: The last time the frame went to sleep, it could not switch on its button or its alarm clock. It may react late, or need more battery. If this message comes back, ask for help where you got this page.
+  21.7 ok   its battery was empty, sent: 1 photo was sent. The frame needs about 20 seconds to draw the new photo. But there is a problem: The battery of the frame was nearly empty, so the frame had stopped changing its photo. Leave it plugged in for a few hours.
+  21.9 ok   its battery was empty, saved: Saved on the frame. But there is a problem: The battery of the frame was nearly empty, so the frame had stopped changing its photo. Leave it plugged in for a few hours.
+  22.3 ok   its battery was empty, shown: The frame needs about 20 seconds to draw the photo. But there is a problem: The battery of the frame was nearly empty, so the frame had stopped changing its photo. Leave it plugged in for a few hours.
+  22.5 ok   its battery was empty, info page: The frame needs about 20 seconds to draw the page. Press its button to go back to the photos. But there is a problem: The battery of the frame was nearly empty, so the frame had stopped changing its photo. Leave it plugged in for a few hours.
+  22.5 ok   no network requests
+  22.5 ok   no script errors 
+PAGE AND FRAMES WITH PROBLEMS: PASSED
+   0.0 == whatever was to be sent and is not on the frame is counted, with the reason
+   4.5 ok   the cable comes out in the middle: 1 photo sent and checked. 2 photos were not sent. The frame was disconnected. To connect again, plug it in and press its button once. On the frame: 1
+   9.2 ok   it comes out at the first one: Nothing was sent. The frame was disconnected. To connect again, plug it in and press its button once. On the frame: 0
+  14.0 ok   the answer to the second one is lost with it: 1 photo sent and checked. 1 photo was not sent. For 1 photo there is no clear answer yet. Click "Send" again: if it has arrived, it is not stored twice. The frame was disconnected. To connect again, plug it in and press its button once. On the frame: 2
+  18.9 ok   the frame becomes full: 1 photo sent and checked. 2 photos were not sent. The frame is full. Delete some photos first. On the frame: 1
+  23.4 ok   there is not enough room: There is room for 1 more photo on the frame, and you want to send 3. Delete some photos on the frame, or remove some here. On the frame: 0
+  33.9 ok   the first one is there already: 1 photo was on the frame already. 2 photos were not sent. The frame was disconnected. To connect again, plug it in and press its button once. On the frame: 1
+  33.9 ok   no network requests
+  33.9 ok   no script errors 
+PAGE AND FRAMES WITH PROBLEMS: PASSED
+   0.0 == S8 a photo that is on the frame, but cannot be read there now
+   6.3 ok   it is not stored beside the damaged one (1): The frame cannot read one of its photos, so it cannot say whether the photos marked here are on it already. They were not sent. Wait a minute, then click "Send" again. If this message comes back, open "On the frame", delete the photo that is marked as damaged there, and click "Send" again.
+   6.4 ok   and the page says what to do: The frame cannot say now whether it is there already.
+   6.5 ok   when it can be read again, it is there, once: 1 photo was on the frame already.
+   6.5 ok   no network requests
+   6.5 ok   no script errors 
+PAGE AND FRAMES WITH PROBLEMS: PASSED
+   0.0 == every version of our software: send, look, delete
+   0.8 ok   1.0.0: This frame has a very old version of Shoebox, which this page does not know any more. The installer page can help: open install.html. That file lies in the same place where you got this page.
+   1.6 ok   1.1.0: This frame has a very old version of Shoebox, which this page does not know any more. The installer page can help: open install.html. That file lies in the same place where you got this page.
+   6.3 ok   1.2.0: 3 photos sent and checked. The frame needs about 20 seconds to draw the new photo.
+   6.6 ok   All 2 photos on the frame (02:00:00:00:00:01) will be deleted. This cannot be undone. The picture on the screen stays until the frame has drawn the next one. -> All photos are out of the list of the frame. The frame is still erasing deleted photos from its memory (2 to go). Leave it plugged in: the page "On the frame" shows when that is done.
+  11.3 ok   1.3.0: 3 photos sent and checked. The frame needs about 20 seconds to draw the new photo.
+  11.6 ok   All 2 photos on the frame (02:00:00:00:00:01) will be deleted. This cannot be undone. The picture on the screen stays until the frame has drawn the next one. -> All photos are out of the list of the frame. The frame is still erasing deleted photos from its memory (2 to go). Leave it plugged in: the page "On the frame" shows when that is done.
+  16.2 ok   1.4.0: 3 photos sent and checked. The frame needs about 20 seconds to draw the new photo.
+  16.4 ok   All 2 photos on the frame (02:00:00:00:00:01) will be deleted. This cannot be undone. The picture on the screen stays until the frame has drawn the next one. -> All photos are out of the list of the frame. The frame is still erasing deleted photos from its memory (2 to go). Leave it plugged in: the page "On the frame" shows when that is done.
+  21.1 ok   1.5.0: 3 photos sent and checked. The frame needs about 20 seconds to draw the new photo.
+  21.4 ok   All 2 photos on the frame (02:00:00:00:00:01) will be deleted. This cannot be undone. The picture on the screen stays until the frame has drawn the next one. -> All photos are out of the list of the frame. The frame is still erasing deleted photos from its memory (2 to go). Leave it plugged in: the page "On the frame" shows when that is done.
+  21.4 ok   no network requests
+  21.4 ok   no script errors 
+PAGE AND FRAMES WITH PROBLEMS: PASSED
+   0.0 == B2 delete all, while the frames change places
+   3.1 ok   the other frame keeps its photos (3)
+   3.1 ok   the first one too
+   3.1 ok   the question names the frame: All 3 photos on "Anna" (02:00:00:00:00:01) will be deleted. This cannot be undone. The picture on the screen stays until the frame has drawn the next one.
+   3.1 ok   no network requests
+   3.1 ok   no script errors 
+CLICKS AT THE WRONG MOMENT, IN THE BROWSER: PASSED
+   0.0 == Q9 what is marked as sent is looked at on the frame itself when it is connected again
+   6.1 ok   nothing has changed. Marked as sent: wide,tree
+   6.1 ok   and nothing was sent again
+   7.1 ok   Another computer has replaced the first one by the same picture upright, and it has the same number. Marked as sent: tree
+   8.3 ok   the old ones are there again, and "Send" finds them
+   8.7 ok   another picture with the same checksum
+   9.7 ok   or by another picture with the same checksum. Marked as sent: tree
+  10.9 ok   the old ones are there again, and "Send" finds them
+  12.2 ok   or it has sent the same two again, and they have other numbers. Marked as sent: wide,tree
+  12.2 ok   no network requests
+  12.2 ok   no script errors 
+PAGE IN DOUBT: PASSED
+   0.0 == Q7 the frame does not confirm the time
+   1.0 ok   nobody knows whether it was set: The frame has not confirmed the time of this computer. It had a problem with its memory. A daily change may come at another time: "Next change" on the Settings page is what the frame has planned now. If this happens again, unplug the frame, wait a minute, plug it in again, press its button once, and try once more.
+   1.1 ok   the page says that, and where to look
+   1.1 ok   the frame was asked afterwards how it is (2)
+   1.1 ok   it is not tried again every few seconds
+   2.3 ok   but with the next connection, and then it is confirmed: no message
+   2.3 ok   no network requests
+   2.3 ok   no script errors 
+PAGE IN DOUBT: PASSED
+   0.0 == the frame has confirmed it, and only the question after that gets no answer: nobody is told to do it once more
+   7.1 ok   "Show next photo", and the next answer does not come: The frame has confirmed that it shows the next photo. The frame does not answer. Unplug it, plug it in again and press its button once. -> The frame has confirmed that it shows the next photo. The page shows how it is now.
+   7.1 ok   then the frame answers: The frame has confirmed that it shows the next photo. The page shows how it is now.
+   7.1 ok   it was told so once
+  14.3 ok   "Show now", and the next answer does not come: The frame has confirmed that it shows this photo. The frame does not answer. Unplug it, plug it in again and press its button once. -> The frame has confirmed that it shows this photo. The page shows how it is now.
+  14.3 ok   then the frame answers: The frame has confirmed that it shows this photo. The page shows how it is now.
+  14.3 ok   it was told so once
+  21.3 ok   another order, and the next answer does not come: The frame has confirmed the new order. The frame does not answer. Unplug it, plug it in again and press its button once. -> The frame has confirmed the new order. The page shows how it is now.
+  21.4 ok   then the frame answers: The frame has confirmed the new order. The page shows how it is now.
+  21.4 ok   it was told so once
+  21.4 ok   and the page shows how it is now
+  28.2 ok   "Delete", and the next answer does not come: The frame has confirmed that the photo is deleted. The frame does not answer. Unplug it, plug it in again and press its button once. -> The frame has confirmed that the photo is deleted. The page shows how it is now.
+  28.2 ok   then the frame answers: The frame has confirmed that the photo is deleted. The page shows how it is now.
+  28.2 ok   it was told so once
+  28.2 ok   and the page shows how it is now
+  35.0 ok   "Delete all", and the next answer does not come: The frame has confirmed that everything is deleted. The frame does not answer. Unplug it, plug it in again and press its button once. -> The frame has confirmed that everything is deleted. The page shows how it is now.
+  35.0 ok   then the frame answers: The frame has confirmed that everything is deleted. The page shows how it is now.
+  35.0 ok   it was told so once
+  35.0 ok   and the page shows how it is now
+  41.7 ok   the info page, and the next answer does not come: The frame has confirmed that it shows the info page. The frame does not answer. Unplug it, plug it in again and press its button once. -> The frame has confirmed that it shows the info page. The page shows how it is now.
+  41.8 ok   then the frame answers: The frame has confirmed that it shows the info page. The page shows how it is now.
+  41.8 ok   it was told so once
+  47.9 ok   "Save", and the next answer does not come: The frame has confirmed the new settings. The frame does not answer. Unplug it, plug it in again and press its button once. -> The frame has confirmed the new settings. The page shows how it is now.
+  47.9 ok   then the frame answers: The frame has confirmed the new settings. The page shows how it is now.
+  47.9 ok   it was told so once
+  47.9 ok   and the page shows how it is now
+  54.4 ok   "Reset", and the next answer does not come: The frame has confirmed the reset of its settings. The frame does not answer. Unplug it, plug it in again and press its button once. -> The frame has confirmed the reset of its settings. The page shows how it is now.
+  54.4 ok   then the frame answers: The frame has confirmed the reset of its settings. The page shows how it is now.
+  54.4 ok   it was told so once
+  54.4 ok   and the page shows how it is now
+  65.3 ok   a photo is sent, and the next answer does not come: 1 photo sent and checked. The frame needs about 20 seconds to draw the new photo. The frame does not answer. Unplug it, plug it in again and press its button once. -> 1 photo sent and checked. The frame needs about 20 seconds to draw the new photo.
+  65.3 ok   then the frame answers: 1 photo sent and checked. The frame needs about 20 seconds to draw the new photo.
+  65.3 ok   it was told so once
+  65.3 ok   and the page shows how it is now
+  71.1 ok   the time is set, and the next answer does not come: The frame does not answer. Unplug it, plug it in again and press its button once.. Then the frame answers: no message
+  71.1 ok   no network requests
+  71.1 ok   no script errors 
+PAGE IN DOUBT: PASSED
+   0.0 == upright photos of both kinds, and nobody has chosen: nothing is marked, and before sending it asks
+   3.4 ok   made for these sides: 1,0,3. Nothing is marked: 000
+   4.8 ok   Which side of the frame is up? Some upright photos on the frame (02:00:00:00:00:01) were made for a frame with its right side up, and some for one with its left side up. Which side is up when this frame stands on its short side?
+   4.8 ok   the newest one says left
+   4.9 ok   The right side: for that one it is there, and is not stored twice: 1,0,3. 1 photo was on the frame already.
+   8.6 ok   made for these sides: 3,1,0. Nothing is marked: 000
+   9.9 ok   Which side of the frame is up? Some upright photos on the frame (02:00:00:00:00:01) were made for a frame with its right side up, and some for one with its left side up. Which side is up when this frame stands on its short side?
+   9.9 ok   the newest one says left
+  10.0 ok   Replace the old one? One of these photos is on the frame (02:00:00:00:00:01) already, but the other way up. If you replace it, the new one is stored first. Then the old one is deleted, and the new one takes its place in the order.
+  10.1 ok   The left side: for that one it is there, and is not stored twice: 3,1,0. 1 photo was on the frame already.
+  11.4 ok   nothing is marked
+  13.8 ok   made for these sides: 3,3,1. The big button says "The left side"
+  14.9 ok   sent for that side, and now the other one is marked: 3,3,1,3
+  14.9 ok   no network requests
+  14.9 ok   no script errors 
+UPRIGHT PHOTOS: OK
+   0.0 == S8 S9 life 5
+  19.6 ok   everything in the list (1) is on the frame (1), once, and marked as sent. Before that 14 uploads ended, the cable was pulled 5 times, 2 times before the answer (and 2 times the notes of that photo could not be read then): 1 photo sent and checked. The frame needs about 20 seconds to draw the new photo.
+  19.6 ok   no network requests
+  19.6 ok   no script errors 
+RANDOM CLICKS: PASSED
+ALL BROWSER TESTS WITHOUT A FRAME PASSED (37: part 6/9 of 332)
+===== how it ended =====
+ended: 2026-12-25 16:07:42 UTC
+seconds: 493
+exit code: 0
+result: passed
+sha256 of the lines above this block: 54b289337c1476d847c369b6a267088b17ab20f5d48f0c59629099121aeda218
+==========================

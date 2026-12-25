@@ -1,0 +1,27 @@
+===== what is tested =====
+log: device-owner-kept.txt
+command: ~/.local/share/espenv/bin/python tests/owner.py save owner-photos-fix5
+frame: real
+commit: 640842ded7cf
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:52:06 UTC
+==========================
+   0.0 ok   the test unit, version confirmed
+   0.0 the folder is there already. If the frame has changed since then, its photos need another folder
+   0.0 ok   the folder holds a complete copy, and only this user can read it
+   0.4 ok   all 7 photos are on the frame, in their order, every byte
+   0.4 ok   all settings are the owner's
+   0.4 ok   the time zone and its clock changes are the owner's
+OWNER'S PHOTOS: save done
+===== how it ended =====
+ended: 2026-12-25 15:52:06 UTC
+seconds: 0
+exit code: 0
+result: passed
+sha256 of the lines above this block: 35f72e04fd89b37e7bc8263787933501ae5356afdc970a05a842490be91f5782
+==========================

@@ -1,0 +1,295 @@
+===== what is tested =====
+log: firmware-store.txt
+command: bash fw/test/run.sh store
+frame: simulated
+commit: c10e4b033b3c
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 e40128cc7cfafe409d464a9b969d56711330f5741556bbac2e2b5f5af9179964
+bad program: sha256 433b5a62166c6584a242963314583383f959a34717a98095b368a7c0e7bfb8ba
+began: 2026-12-25 15:28:34 UTC
+==========================
+repeated ok
+basics ok
+  wear after 240 times upload, empty, restart: slots 20..21 erases
+restart ok
+  wear after 600 uploads: slots 49..52 erases, index 224..225
+wear ok
+  2378 power cuts survived
+cuts ok
+  1964 power cuts survived
+cuts ok
+  3732 power cuts survived
+cuts ok
+  steps 0 to 48: 1176 times one copy damaged: nothing changes. 7056 times both: 4800 times noticed as lost, never an older list. 8575 times both copies of an old record: no false alarm
+damage ok
+  1964 power cuts survived
+cuts ok
+  steps 0 to 6: 759 power cuts, each time done or not done, never lost; 9108 times a damaged sector on top: the same, or noticed as lost (921)
+cuts ok
+  steps 7 to 13: 889 power cuts, each time done or not done, never lost; 10668 times a damaged sector on top: the same, or noticed as lost (813)
+cuts ok
+  steps 14 to 20: 746 power cuts, each time done or not done, never lost; 8952 times a damaged sector on top: the same, or noticed as lost (818)
+cuts ok
+  steps 21 to 27: 1361 power cuts, each time done or not done, never lost; 16332 times a damaged sector on top: the same, or noticed as lost (795)
+cuts ok
+  steps 28 to 34: 1401 power cuts, each time done or not done, never lost; 16812 times a damaged sector on top: the same, or noticed as lost (992)
+cuts ok
+  steps 42 to 48: 396 power cuts, each time done or not done, never lost; 4752 times a damaged sector on top: the same, or noticed as lost (304)
+cuts ok
+  steps 35 to 41: 1065 power cuts, each time done or not done, never lost; 12780 times a damaged sector on top: the same, or noticed as lost (506)
+cuts ok
+  steps 0 to 6: 22920 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  steps 7 to 13: 24046 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  steps 14 to 20: 22998 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  steps 21 to 27: 28698 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  steps 35 to 41: 23156 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  steps 28 to 34: 31510 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  delete everything, in order: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  delete everything, lost: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  delete everything, version 1.0: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  delete everything, version 1.1: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  delete everything, version 1.2: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  steps 42 to 48: 18788 power cuts with one copy, or an old record, damaged before: done or not done, never lost
+weak ok
+  delete everything, lost, version 1.2: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+  delete everything, headers only: 281 power cuts: as before, or empty for good; everything gets erased, no number is used again
+over ok
+  never a list before, and that is known: 3855 power cuts while the first one is written: it is begun again, or complete (1002 times). 114 remains of older lists, whole and damaged: lost, never new; 1000 remains of a first list with zeros over any part of it: new
+new ok
+  each of the 16 index sectors once, one that cannot be erased, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  each of the 16 index sectors once, one that is not erased and does not say so, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  each of the 16 index sectors once, one that cannot be written, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  each of the 16 index sectors once, one that has a byte that stays 0, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  version 1.2: list, round and screen are taken over; 201 times the newest records read as blank: lost, never an older list; 12795 single wrong bits in the newest record noticed; 1027 power cuts during the change, 5477 times with a damaged sector; 4031 records or erasings that the old version did not finish: no loss, but 1 times, when only the last word was not finished; 4200 power cuts in the new version on top of that: nothing lost, and it opens
+old ok
+  each of the 16 index sectors once, one that takes nothing at all any more, awake all the time or asleep after every step: 1 errors at most, then its pair is out of use and everything goes on
+  each index sector dead once, its old list stays in it: 100 starts erase 0 times at most, and 1 times after a power failure
+dead ok
+  a sector that fails now and then, and takes a record in between: one error each time, and its pair stays in use
+  59 times two to eight of them: the same. All of them: no change is possible, and nothing is lost
+  six pairs out of use and one of the last two worn out: 3200 changes refused, the photos stay; deleting them all works, at most at attempt 1, and then all healthy pairs are in use
+cornered ok
+  11300 power cuts while a pair is taken out of use: done or not done, never lost
+worn ok
+  each index sector with a cell that loses its charge after 1 to 6 starts: 100 starts erase 32 sectors at most, 0 of all these in the second half; 64 of 64 times its pair was left out. 198 times such a loss that does not come again at once: no pair is left out
+  such a cell in every pair: 4 pairs are left out. Then a sector of another one takes no records any more: 1 errors, 5 pairs are left out, and 20 changes later the list is whole
+drift ok
+  the pairs that hold the list take nothing while everything is deleted, 2628 times: reported as done 747 times, as failed 5886 times (627 times for good, with dead sectors). Then 125600 looks at it with some sectors hidden: never a photo of before
+behind ok
+  792 changes whose record could not be read back in one place, 744 of them reported as failed: afterwards the list says what it had said then (0 times the change had been made all the same)
+late ok
+  one sector of a pair damaged or cut off, a start, then the other one: 4124 times, and the ring has come round to them. Nobody has noticed
+aged ok
+  the same 1536 times when only two pairs are in use: 1862 times nothing could be written, and the list is whole
+last_two ok
+  neither sector of the next pair can be read for a while, a change, then both can: 1728 times, 1116 of them after a change that did not get in there. The list is whole; 1212 times the pair was left out
+proof ok
+  half a pair shows an older number, as long as the other half cannot be read: 2624 power cuts while the next record is written, and the list is whole
+half ok
+  "delete all" while nothing of the old list can be read, and one of its newest pairs takes nothing: 4346 times. Without knowing its number: 576 times, then 462 times on the same frame for the second time, and 316 times for the third. It never counts again
+unseen ok
+  a new frame: once it is settled the settings are told where the list begins. Then 300 changes and 60 power cuts, and there is nothing more to tell
+  a frame with version 1.2: once it is settled the settings are told where the list begins. Then 300 changes and 60 power cuts, and there is nothing more to tell
+  a list from version 1.4 that has been emptied some times: once it is settled the settings are told where the list begins. Then 300 changes and 60 power cuts, and there is nothing more to tell
+  "delete all", and the power fails: 32 cuts. 16 times nothing has happened, 0 times the list is as lost as before. Otherwise the settings are told at the next start, and after that 680 mixtures of the old list and the new one bring no photo back
+  "delete all" of a lost list, and the power fails: 256 cuts. 0 times nothing has happened, 16 times the list is as lost as before. Otherwise the settings are told at the next start, and after that 9640 mixtures of the old list and the new one bring no photo back
+noted ok
+  a list that nobody can see is deleted 400 times on the same frame: 94 of the new ones begin far above it, and the last one has the number 2481000400. Near the end of the numbers a list is emptied 400 times, and the last one has 4195967696
+numbers ok
+  the only pairs of the list can be neither read nor written while everything is deleted, 768 times. Later they can be read again: 19968 looks at it with some sectors hidden, never a photo of before
+hidden ok
+  lives 0 to 199: 1000 times "delete all" is asked for, 500 times it is reported as done, 300 of these for the second time or later on the same frame; 91 times the settings hear of it only at the next start, 33 times they have forgotten everything. 192 photos sent since are there, 0 times it has to be asked for once more when all is well, and in 3000 looks with some sectors hidden no photo of before is back
+again ok
+  lives 200 to 399: 1004 times "delete all" is asked for, 500 times it is reported as done, 300 of these for the second time or later on the same frame; 67 times the settings hear of it only at the next start, 45 times they have forgotten everything. 208 photos sent since are there, 0 times it has to be asked for once more when all is well, and in 3000 looks with some sectors hidden no photo of before is back
+again ok
+  lives 400 to 599: 994 times "delete all" is asked for, 500 times it is reported as done, 300 of these for the second time or later on the same frame; 71 times the settings hear of it only at the next start, 36 times they have forgotten everything. 221 photos sent since are there, 0 times it has to be asked for once more when all is well, and in 3000 looks with some sectors hidden no photo of before is back
+again ok
+  lives 600 to 799: 980 times "delete all" is asked for, 499 times it is reported as done, 299 of these for the second time or later on the same frame; 91 times the settings hear of it only at the next start, 49 times they have forgotten everything. 196 photos sent since are there, 0 times it has to be asked for once more when all is well, and in 3000 looks with some sectors hidden no photo of before is back
+again ok
+  one sector of a deleted photo cannot be erased: 24 times, nothing of the photo is left, and its place is left alone in the end
+  one sector of a deleted photo is not erased and does not say so: 24 times, nothing of the photo is left, and its place is left alone in the end
+  one sector of a deleted photo cannot be written: 24 times, nothing of the photo is left, and its place is left alone in the end
+  one sector of a deleted photo has a byte that stays 0: 24 times, nothing of the photo is left, and its place is left alone in the end
+  one sector of a deleted photo takes nothing at all any more: 24 times, nothing of the photo is left but this, and its place is left alone in the end
+left ok
+  every erasing and writing is refused, at one to eight starts: 108 photos refused meanwhile, never as if the frame were full. 0 places given up
+  nothing is erased or written, and nobody is told, at one to eight starts: 108 photos refused meanwhile, never as if the frame were full. 0 places given up
+  reading reports errors, at one to eight starts: 108 photos refused meanwhile, never as if the frame were full. 0 places given up
+  it reads as zeros, at one to eight starts: 108 photos refused meanwhile, never as if the frame were full. 0 places given up
+  every reading has wrong bits, at one to eight starts: 108 photos refused meanwhile, never as if the frame were full. 0 places given up
+  every second erasing or writing is refused, at one to eight starts: 0 photos refused meanwhile, never as if the frame were full. 0 places given up
+  every tenth reading has a wrong bit, at one to eight starts: 0 photos refused meanwhile, never as if the frame were full. 0 places given up
+  three to eight sectors of one place broken for good: tried again with each start, three times at most. All other places can be used
+blame ok
+  12 photos deleted, one step each: erased after 12 waking periods, each sector 1 times at most
+  12 photos deleted, one step each, and a record before sleeping: erased after 12 waking periods, each sector 1 times at most
+  12 photos deleted, one of them cannot be erased: erased after 14 waking periods, each sector 1 times at most
+  12 photos deleted, every second one ended by a power cut: erased after 32 waking periods, each sector 3 times at most
+short ok
+  the first records after version 1.2, and one pair takes none and shows nothing now and then: 3680 tries, 1030 in vain. The list is there, and the pair is left out in the end
+unwritten ok
+  200 uploads were cut off, and 103 times it looked blank there, with cells that are not firm: 0 times a photo that was put there later was lost
+  200 times the erasing of a place that had failed before was cut off, and 123 times it looked blank there, with cells that are not firm: 0 times a photo that was put there later was lost
+begun ok
+  6039 times the power fails during an upload, then its place is read wrong at one to three starts: 1188 photos were in the list, and stay there. 1122 others were complete but for the record: they are erased like those that were not. 2420 senders tried once more. 0 times the place is not used any more, because it could not be found blank at three starts
+doubt ok
+  the erasing of one sector reports an error, but it looks blank, and then the power is cut off, 4824 times: 908 times the whole place looked blank, and 0 times it counted as blank in the end with cells that are not firm
+refused ok
+  12 places are to be erased, 12 of them refuse, 0 others are free: the first upload tries to erase 3 and says -1, the second one 3 and -1
+  12 places are to be erased, 4 of them refuse, 0 others are free: the first upload tries to erase 3 and says -1, the second one 2 and 0
+  11 places are to be erased, 11 of them refuse, 1 other is free: the first upload tries to erase 3 and says 0, the second one 3 and -1
+  2 places are to be erased, 2 of them refuse, 0 others are free: the first upload tries to erase 2 and says -2, the second one 0 and -2
+refuse ok
+  is it stored already? 1872 questions with one unreadable header: always right, or "cannot say" (24 times for a photo that is not there)
+asked ok
+  16800 times looked whether a deleted photo may still be on the e-paper: 6003 times yes, and the store says so each time, over restarts too; never without a reason (267 times it had lost count of more than four)
+visible ok
+  seed 1: 8000 changes, 513 power cuts, 144 errors, 501 times one copy of the list damaged, 16 index sectors worn out, 1567 starts, 12 times the list lost, the settings told 68 times where one of 69 begins: what was done is done, and nothing else
+life ok
+  seed 2: 8000 changes, 552 power cuts, 144 errors, 511 times one copy of the list damaged, 7 index sectors worn out, 1542 starts, 13 times the list lost, the settings told 52 times where one of 54 begins: what was done is done, and nothing else
+life ok
+  the flash does not answer for 1 to 200 readings while photos are deleted, 4394 times: 0 times the remains of one stay in a place that counts as blank. 0 times a pair of the index was left out
+moment ok
+  seed 3: 8000 changes, 497 power cuts, 113 errors, 515 times one copy of the list damaged, 8 index sectors worn out, 1498 starts, 8 times the list lost, the settings told 53 times where one of 53 begins: what was done is done, and nothing else
+life ok
+  18 times damaged after "delete all" and 0 to 0 steps of erasing: no deleted photo came back, and the frame can be used
+cleared ok
+  72 times damaged after "delete all" and 1 to 4 steps of erasing: no deleted photo came back, and the frame can be used
+erasing ok
+  54 times damaged after one of three photos was deleted: it did not come back, and the others are untouched
+deleted ok
+  252 times damaged after a photo was stored, with a header that was read wrong at the next start: no byte of the picture was erased
+stored ok
+  the whole index gone: nothing is taken for a photo, and the frame can be used after "delete everything"
+gone ok
+  one damaged record after a drawing: the frame knows what is on its screen
+drawn ok
+  128 rounds with a last photo that is read wrong up to 32 times: it was never left out
+in_order_timer ok
+  seed 4: 8000 changes, 507 power cuts, 175 errors, 516 times one copy of the list damaged, 13 index sectors worn out, 1538 starts, 12 times the list lost, the settings told 59 times where one of 59 begins: what was done is done, and nothing else
+life ok
+  128 rounds with a last photo that is read wrong up to 32 times: it was never left out
+in_order_button ok
+  128 rounds with a last photo that is read wrong up to 32 times: it was never left out
+mixed_timer ok
+  two quick presses while the second photo from here cannot be read: the first one comes, and the other one keeps its turn
+presses ok
+  12 deleted photos, eight steps in each waking period: all blank after 2 periods, each sector erased once, those of the index at most 2 times
+  12 deleted photos, eight steps in each waking period, then written down: all blank after 2 periods, each sector erased once, those of the index at most 2 times
+progress ok
+  a drawing that does not succeed, then one of the two photos deleted: the warning is there, also after a restart, until another photo is drawn
+visible ok
+  is it stored already? With a header that is read wrong: 208 times yes, 208 times "cannot tell", never no
+question ok
+  every drawing ends with a crash: after 3 of them the frame rests until somebody presses the button
+crashes ok
+  128 rounds with a last photo that is read wrong up to 32 times: it was never left out
+mixed_button ok
+  all deleted, and at one start the list reads as blank: the next one finds an empty list, and everything gets erased
+cleared ok
+  the same with the newest list of version 1.2: never an older one
+cleared_12 ok
+  three quick presses while the last photo of the round cannot be read, and then it can: it comes next
+quick ok
+  mixed rounds, and a new order: it is shown in this order
+order ok
+  three times a lost list and a new beginning: the photos have different numbers
+number ok
+  a list of version 1.1, and a photo that is not in it: nothing is erased before the owner has everything deleted
+header ok
+  404 deleted photos, eight steps in each waking period: all blank after 51 periods, each sector erased once, those of the index at most 51 times
+  the review's probes (1,2,1 - 1,3,1 twice - reorder) and the rules for button, page and info page
+probes ok
+  404 deleted photos, eight steps in each waking period, then written down: all blank after 51 periods, each sector erased once, those of the index at most 51 times
+progress ok
+  82 times one of four photos could not be read (every place, both orders, one to three presses, with a restart): it keeps its turn, one page says so, and nothing comes twice before it
+  unreadable for weeks: the notice comes on the third occasion (15 minutes apart, over any number of short waking periods), or when somebody asks. The photo keeps its turn, and nothing comes twice
+  no photo can be read, or the one that is due gets deleted: nothing is searched for ever
+  a drawing was cut off, and none of those left can be read (one or two of them, both orders, with restarts, presses, another power cut), 60 times: no photo comes twice, and then those
+  a deleted photo, and none of those left can be read (one or two of them, both orders, with restarts, presses, another power cut), 60 times: no photo comes twice, and then those
+  the info page, and the timer, and none of those left can be read (one or two of them, both orders, with restarts, presses, another power cut), 60 times: no photo comes twice, and then those
+damaged ok
+  864 times the photos were sorted (rounds in order and mixed; while a drawing is running, after three presses, before some sleep): they come in just this order, once. The next round is mixed again
+orders ok
+  the pauses at a computer: 1, 5, 15 minutes, over at once when a photo can come (deleted, sent, sorted) or when the computer has gone
+pausing ok
+  240 times the first drawing of a new round did not succeed (both orders; panel, power, crash, restart): photos that are added then come first
+  48 times the first photo of a new round was deleted while it was being drawn, and others were added: that round has begun, and each one comes once
+  a deleted photo on the screen, a failing panel and a failing record: remembered over restarts until a drawing has succeeded
+retry ok
+  wear: 1600 picture changes erased each of the 16 index sectors 400..400 times and the photos 0 times.
+  One change every hour for 10 years: 21900 erasures per sector (the chip is rated for 100,000)
+wear ok
+  12 photos, all but one or two unreadable: 2 calls at most for one search, each with at most 24 readings of a picture; the last one is found, and none is lost
+many ok
+  1920 times the flash did not work when a drawing had just ended (next photo, first of a round, previous, by name, info page; in order and mixed; eight kinds of trouble, over up to three times of sleep): what was completed counts, and nothing else
+kept ok
+  404 photos, all but one or two unreadable: 68 calls at most for one search, each with at most 24 readings of a picture; the last one is found, and none is lost
+many ok
+  seed 1: 1947 drawings in 244 rounds, 124 by name or again; 764 uploads, 591 deletions, 162 orders (1245 of these changes while a photo was being drawn), 2446 starts, 276 power cuts (9 between the end of a drawing and its record), 72 panel failures, 67 crashes, 56 times at rest because of them; 69 times on battery; 17 times the end of a drawing could be recorded only much later; 118 reading faults: 209 pauses, 71 times the page that says so; 128 times one copy of the list damaged, 4 index sectors worn out, 4 times no record could be written, 0 times never again without that
+life ok
+  seed 2: 1925 drawings in 220 rounds, 94 by name or again; 817 uploads, 633 deletions, 221 orders (1420 of these changes while a photo was being drawn), 2682 starts, 274 power cuts (8 between the end of a drawing and its record), 96 panel failures, 69 crashes, 90 times at rest because of them; 67 times on battery; 23 times the end of a drawing could be recorded only much later; 107 reading faults: 203 pauses, 74 times the page that says so; 131 times one copy of the list damaged, 4 index sectors worn out, 4 times no record could be written, 0 times never again without that
+life ok
+  seed 3: 1748 drawings in 240 rounds, 89 by name or again; 735 uploads, 580 deletions, 164 orders (1237 of these changes while a photo was being drawn), 2678 starts, 271 power cuts (11 between the end of a drawing and its record), 78 panel failures, 77 crashes, 95 times at rest because of them; 74 times on battery; 15 times the end of a drawing could be recorded only much later; 113 reading faults: 164 pauses, 49 times the page that says so; 124 times one copy of the list damaged, 3 index sectors worn out, 2 times no record could be written, 0 times never again without that
+life ok
+  seed 4: 1776 drawings in 195 rounds, 99 by name or again; 718 uploads, 518 deletions, 145 orders (1208 of these changes while a photo was being drawn), 2685 starts, 295 power cuts (15 between the end of a drawing and its record), 73 panel failures, 69 crashes, 43 times at rest because of them; 60 times on battery; 17 times the end of a drawing could be recorded only much later; 109 reading faults: 252 pauses, 77 times the page that says so; 132 times one copy of the list damaged, 4 index sectors worn out, 3 times no record could be written, 0 times never again without that
+life ok
+  seed 6: 1838 drawings in 161 rounds, 108 by name or again; 722 uploads, 540 deletions, 161 orders (1225 of these changes while a photo was being drawn), 2681 starts, 267 power cuts (12 between the end of a drawing and its record), 113 panel failures, 55 crashes, 111 times at rest because of them; 60 times on battery; 12 times the end of a drawing could be recorded only much later; 122 reading faults: 253 pauses, 81 times the page that says so; 124 times one copy of the list damaged, 4 index sectors worn out, 0 times no record could be written, 0 times never again without that
+life ok
+  seed 5: 1938 drawings in 226 rounds, 115 by name or again; 749 uploads, 522 deletions, 153 orders (1245 of these changes while a photo was being drawn), 2563 starts, 299 power cuts (13 between the end of a drawing and its record), 85 panel failures, 71 crashes, 67 times at rest because of them; 61 times on battery; 17 times the end of a drawing could be recorded only much later; 113 reading faults: 259 pauses, 90 times the page that says so; 112 times one copy of the list damaged, 4 index sectors worn out, 0 times no record could be written, 0 times never again without that
+life ok
+  seed 8: 1480 drawings in 140 rounds, 84 by name or again; 632 uploads, 529 deletions, 108 orders (1055 of these changes while a photo was being drawn), 2457 starts, 224 power cuts (8 between the end of a drawing and its record), 73 panel failures, 52 crashes, 47 times at rest because of them; 68 times on battery; 12 times the end of a drawing could be recorded only much later; 94 reading faults: 165 pauses, 41 times the page that says so; 118 times one copy of the list damaged, 4 index sectors worn out, 6 times no record could be written, 0 times never again without that
+life ok
+  seed 7: 1835 drawings in 174 rounds, 100 by name or again; 769 uploads, 580 deletions, 167 orders (1294 of these changes while a photo was being drawn), 2477 starts, 254 power cuts (9 between the end of a drawing and its record), 91 panel failures, 66 crashes, 94 times at rest because of them; 65 times on battery; 18 times the end of a drawing could be recorded only much later; 122 reading faults: 171 pauses, 46 times the page that says so; 141 times one copy of the list damaged, 4 index sectors worn out, 3 times no record could be written, 0 times never again without that
+life ok
+  seed 192: 1605 drawings in 123 rounds, 68 by name or again; 658 uploads, 505 deletions, 97 orders (1069 of these changes while a photo was being drawn), 2515 starts, 263 power cuts (2 between the end of a drawing and its record), 92 panel failures, 63 crashes, 68 times at rest because of them; 71 times on battery; 10 times the end of a drawing could be recorded only much later; 107 reading faults: 201 pauses, 60 times the page that says so; 117 times one copy of the list damaged, 4 index sectors worn out, 3 times no record could be written, 1 times never again without that
+life ok
+  seed 108: 2000 drawings in 177 rounds, 133 by name or again; 799 uploads, 576 deletions, 204 orders (1370 of these changes while a photo was being drawn), 2416 starts, 288 power cuts (12 between the end of a drawing and its record), 106 panel failures, 88 crashes, 101 times at rest because of them; 74 times on battery; 16 times the end of a drawing could be recorded only much later; 114 reading faults: 494 pauses, 141 times the page that says so; 112 times one copy of the list damaged, 4 index sectors worn out, 4 times no record could be written, 0 times never again without that
+life ok
+  22 reads of the start-up scan failed one at a time: 0 mounts refused, no photo lost
+mount ok
+  22 reads of the start-up scan disturbed one at a time: 0 mounts refused, no photo lost
+disturbed ok
+  a deleted photo leaves no bytes behind, its neighbours are untouched
+erased ok
+  201 uploads with one failed reading, deleted, restarted: no copy left behind
+copies ok
+  erasing cut off at any sector, header damaged in three ways: erased to the last byte after the restart, or not deleted at all
+half ok
+  170 headers with a bit that is always read wrong, frame full: nothing erased, nothing overwritten
+lasting ok
+  deleting that fails at any step: ids are never used twice
+ids ok
+  839 runs with one failing flash access each, or three in a row: nothing lost, nothing half cleared
+live ok
+  lives 0 to 49: 1546 photos stored, 691 deleted, 494 new orders; 979 power cuts, 1537 faults; 4931 lists and all their photos asked for, 95 times no answer, 10 times it was lost, 0 times it took no change any more, and 0 times not even after deleting everything;
+  5908 pictures drawn, 36 times the page that says that one cannot be read; 15200 starts looked at from aside, 45451 with a part of the list hidden
+lives ok
+  lives 50 to 99: 1586 photos stored, 713 deleted, 501 new orders; 978 power cuts, 1656 faults; 4877 lists and all their photos asked for, 101 times no answer, 11 times it was lost, 0 times it took no change any more, and 0 times not even after deleting everything;
+  5789 pictures drawn, 29 times the page that says that one cannot be read; 15200 starts looked at from aside, 45443 with a part of the list hidden
+lives ok
+  lives 100 to 149: 1503 photos stored, 664 deleted, 506 new orders; 940 power cuts, 1639 faults; 4802 lists and all their photos asked for, 80 times no answer, 5 times it was lost, 0 times it took no change any more, and 0 times not even after deleting everything;
+  5531 pictures drawn, 32 times the page that says that one cannot be read; 15200 starts looked at from aside, 45433 with a part of the list hidden
+lives ok
+  lives 150 to 199: 1473 photos stored, 634 deleted, 496 new orders; 996 power cuts, 1649 faults; 4843 lists and all their photos asked for, 98 times no answer, 9 times it was lost, 0 times it took no change any more, and 0 times not even after deleting everything;
+  5361 pictures drawn, 63 times the page that says that one cannot be read; 15200 starts looked at from aside, 45461 with a part of the list hidden
+lives ok
+222597 power cuts in all these tests together
+ALL TESTS OF THE PHOTO STORE PASSED
+THESE HOST TESTS (store) PASSED
+===== how it ended =====
+ended: 2026-12-25 15:48:50 UTC
+seconds: 1215
+exit code: 0
+result: passed
+sha256 of the lines above this block: 6f42d4cf5d9f986f216a97967e4599b5d7a7c10f74aaf69c4f1646b97d1dba91
+==========================

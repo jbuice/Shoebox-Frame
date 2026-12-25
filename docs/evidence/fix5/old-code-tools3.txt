@@ -1,0 +1,51 @@
+===== what is tested =====
+log: old-code-tools3.txt
+command: bash tests/on_old_code.sh tools3
+frame: simulated
+commit: 640842ded7cf
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:56:49 UTC
+==========================
+== tools3
+S10 two programs on the port of the test unit
+   old code fails: assert busy(lambda: b.ask("open")), "bridge.py got the port while picpak.py had it"
+   1.3.0    passes
+S10 a program that knows nothing of the others
+   old code fails: a.close(); assert other or os.geteuid() == 0, "a foreign program opened the port meanwhile"
+   1.3.0    passes
+S10 the wrong device is closed again at once
+   old code fails: REFUSE = False; assert free(), "the refused port stayed open: %s" % held
+   1.3.0    passes
+S10 a frame that does not answer
+   old code fails: assert free(), "a try without an answer left the port open: %s" % held
+   1.3.0    passes
+S10 a time zone without clock changes is put back
+   old code fails: Error: zone [330] became [0]:    0.0 ok   MAC is the test unit
+   1.3.0    passes
+S11 208 bytes instead of the program for the frame
+   old code fails: Error: accepted: only the first 208 bytes of the program for the frame
+   1.3.0    passes
+S11 the last byte of the program for the frame is missing
+   old code fails: Error: accepted: the last byte of the program for the frame missing
+   1.3.0    passes
+S11 the last line of the linker's list is missing
+   old code fails: Error: accepted: the last lines of the map lost: 1
+   1.3.0    passes
+S11 another program than the one that was checked
+   old code fails: Error: accepted: one other byte, checksums right
+   1.3.0    passes
+AS EXPECTED: the tests catch the old code
+tools3: 9 of 9 findings shown, 0 not counted, 0 not run
+AS EXPECTED: the tests catch the old code, each for its reason
+===== how it ended =====
+ended: 2026-12-25 15:56:59 UTC
+seconds: 9
+exit code: 0
+result: passed
+sha256 of the lines above this block: 46f6682b61ba41df17583d705b4cbf40905fce9c00e6c504726f8760458d60a1
+==========================

@@ -1,0 +1,247 @@
+===== what is tested =====
+log: page-parts-2.txt
+command: env PART=2/3 bash web/test/run.sh
+frame: simulated
+commit: c10e4b033b3c
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 e40128cc7cfafe409d464a9b969d56711330f5741556bbac2e2b5f5af9179964
+bad program: sha256 433b5a62166c6584a242963314583383f959a34717a98095b368a7c0e7bfb8ba
+began: 2026-12-25 15:25:20 UTC
+==========================
+✔ the pages are the same, byte for byte, wherever they are built (3798.181253ms)
+✔ a page runs its own script and nothing else, and has no way to load or send anything (69.181997ms)
+✔ both pages bring the program that the manifest names, the licences, and the sources that have to be with it (48.237475ms)
+✔ the photo page contains nothing of the installer, and the installer nothing of the photo page (224.776813ms)
+✔ nothing big has got into the pages (16.268044ms)
+✔ the time that is left: a job that takes 4 minutes never says more than 6, and one that really is slow says so from the middle on (14.546354ms)
+✔ every title, button and message that INSTALL.md names is in the page, word for word (138.432311ms)
+✔ neither page promises more than anybody knows: that nothing is lost (photos may be), how often something is the reason, that something cannot fail, or that waiting helps (78.895982ms)
+✔ nothing says that the copy or "Delete all" reaches all of the memory: the chip has more than Shoebox ever uses, and there very many pictures of the original software may be (415.324867ms)
+✔ the installer page has a screen for every state, a button for every action and a text for every code of the library (11.923445ms)
+✔ INSTALL.md knows every trouble that the page can show and every screen on which somebody has to choose, and its links lead somewhere (28.59571ms)
+✔ every message and button that USER_GUIDE.md quotes is in the page (61.581457ms)
+✔ every message and button that RESTORE.md quotes is in the page (14.384054ms)
+✔ a message that the page does not have is noticed (0.676609ms)
+✔ F2 its registers are refused, or lie, or do not answer: once, or from then on (41636.492079ms)
+ℹ 768 moments with a wrong answer: {"written":552,"refused":184}
+✔ F2 one answer comes so late that the next question takes it for its own: none has a number. The time of its watchdog is the one that was meant all the same, or there is no job (24520.068897ms)
+✔ F3 a port that takes long to open: what the frame has allowed for a time is only used within that time (2588.353159ms)
+ℹ 180 moments of opening, taken in 91
+✔ F3 a reset that leads nowhere, once, twice, or each time; and the time is over before the next one (9249.340954ms)
+ℹ 240 moments with a reset that leads nowhere
+✔ F2 silence is no sign that it has started: without the 5 seconds only the chip itself can say so, and until then the page says that the frame may wait, and what helps (981.971698ms)
+✔ F2 the computer falls asleep between the last look and the reset itself, and the loader says nothing after it: that much time is no sign that the frame has started, because its watchdog only runs since the reset (2699.459788ms)
+✔ F2 a panel that cannot be held, by its pin: nothing is written, and the frame starts (256.533789ms)
+✔ F2 somebody has held its button: a reset over the lines leads into the loader again, and only its watchdog lets it start (1092.128727ms)
+✔ S9 a healthy frame of any version has nothing to complain about (15.873561ms)
+✔ S9 every problem that a frame can report is told, and together with the others (9.427737ms)
+✔ a frame that has crashed again and again: since 1.5 it tries a normal start by itself, but not at a computer, and it answers its button in another way until then (8.945912ms)
+✔ the settings lie in three places, and since 1.5 the frame says how many of them are in order: with two everything works, and that is no complaint (0.665567ms)
+✔ Q1 a list that cannot be read may only be damaged for the moment: what helps comes first, and "Delete all" last, with what it costs (0.663173ms)
+✔ a photo memory that cannot be read, and no word of a lost list: the last way out is "Delete all" there, too, but the fault may pass, and that is said first (4.918596ms)
+✔ Q5 Q7 what nobody knows is not known, and no photo goes to a frame that takes none (0.440824ms)
+✔ S7 nothing is called erased before the frame says that nothing is left (3.728491ms)
+✔ S7 "Delete all": the question says what will be erased, and only a frame that says so is empty (1.273011ms)
+✔ R7 S9 one piece of work at a time, in order; the photo that somebody looks at comes next; one that fails stops nobody (21.443298ms)
+✔ S9 room for photos: what is in the list, what comes in, and the work on it count together, before it is begun (1.468146ms)
+✔ S8 an upload without an answer is remembered until the frame has said what became of it (6.814263ms)
+✔ S8 a browser that keeps nothing: the open page remembers, and warns before it is closed (0.756147ms)
+✔ an upright photo for the other side of the frame: the same dots, each in the opposite place, as if it had been made for that side (141.314504ms)
+✔ the guide: every message and every button that it names is on this page, whole and word for word (182.008045ms)
+✔ the guide: what is slanted is on the screen of the frame, or it is a name in the browser (0.766098ms)
+✔ the guide knows every message after which the owner has to decide something, and its links and pictures are there (12.9463ms)
+✔ a photo that is too big: the numbers in the message say why (7.125408ms)
+✔ a picture from a web page (AVIF) is no iPhone photo, although it comes in the same boxes (8.969033ms)
+  ✔ from the original software to ours and back, with a note that was cut off (80816.72771ms)
+  ✔ updates that are cut off, and one that does not work (17006.07739ms)
+  ✔ going back that is cut off, when ours is where the original belongs (52825.784543ms)
+  ✔ a first installation that does not work: one try, then the original software by itself (19732.851328ms)
+  ✔ a frame that does nothing: no command goes on without somebody who has seen it, and then the rescue (27600.007202ms)
+  ✔ another frame at the port: not touched, whatever is on it, also with its own copy (4673.708338ms)
+  ✔ a write is never cut off on a real frame (4670.088333ms)
+  ✔ a copy that names no frame, because the original software had never had its radio on (26289.406999ms)
+  ✔ a start program that nobody has tried with our software yet (23134.709246ms)
+  ✔ going back on a memory with worn-out places: it gets to its end, says which they are, and is not wrong about the rest (25380.600684ms)
+  ✔ bench: a short limit. The frame stays in its loader for longer than that while the tool is there, and is given just that time when it has gone (3345.254499ms)
+  ✔ bench: after a restart a real frame is asked, and one that says nothing is left alone, whatever it does (1515.431087ms)
+  ✔ its watchdog cannot be set: nothing is written, and it starts again. If the lines of the port do nothing either, the last line says that nothing ends its waiting, and what does (5398.916843ms)
+  ✔ it draws: whoever wants to do something waits until it has finished (1941.465946ms)
+  ✔ what is no command says how it goes, and touches nothing (2827.605806ms)
+✔ ppflash.mjs on a simulated frame (106219.709045ms)
+✔ one place among the pictures takes nothing, and nothing starts on the frame: the rescue gets to its end all the same (7824.931638ms)
+✔ one place among the pictures takes nothing, and Shoebox runs: going back gets to its end all the same (5212.241176ms)
+✔ 1 worn-out place at random among the pictures: all are named, and no other one (5990.960312ms)
+✔ 5 worn-out places at random among the pictures: all are named, and no other one (7910.29506ms)
+✔ 64 worn-out places at random among the pictures: all are named, and no other one (1914.297482ms)
+✔ 65 worn-out places at random among the pictures: that is no wear any more, and it stops as with any other mistake (1812.642192ms)
+✔ the cable comes out at every tenth step of the rescue, on a memory with three worn-out places: the next try gets to the end, also with a new page, and names the same ones (57412.73211ms)
+✔ the cable comes out at every tenth step of going back, on a memory with three worn-out places: the next try gets to the end, also with a new page, and names the same ones (53606.473256ms)
+✔ a place that fails only for a while is not called worn out, and in the end it has what the copy has (4015.950579ms)
+✔ what the original needs to start is as strict as before: one place there that takes nothing, and it is not done (2306.170347ms)
+✔ one of our own places cannot be erased in the end: the original is back, that is said, and no visit after it calls the way back unfinished (14890.493517ms)
+✔ Shoebox on a frame where something of ours could not be erased: only the note may stay, and then only with the copy that it names. Otherwise it is not offered, or it stops, and the original goes on working (7959.084153ms)
+✔ B3 update, cut at any moment (the first one, which replaces the original) (3303.845043ms)
+ℹ 56 moments
+✔ M1 rescue, cut at any moment: the start record names a version that never worked (original in half 0) (77263.634149ms)
+ℹ 242 moments, after 60 of them an older version ran again
+✔ the list of photos of a Shoebox from before, and going back was cut off in its first sectors: whatever puts Shoebox on the frame anew, cut at any moment, it begins with a new list, and keeps itself (19055.006117ms)
+ℹ 98,90,90,66 moments
+✔ B1 no installation without a fitting copy (855.710571ms)
+✔ false readings for a while, during an update that replaces the original: a program that works can always start, and a second try completes (7131.191687ms)
+✔ Q3 S1 first installation, programs cut off, first record blank and any second one (3182.873126ms)
+ℹ 10 pairs done, 4 refused without a single write, 1010 moments
+✔ Q3 S1 first installation, begun before, first record all ones and any second one (5083.516141ms)
+ℹ 95 pairs done, 44 refused without a single write, 10016 moments
+✔ Q3 S1 update on the photo page, first record INVALID and any second one (2090.441936ms)
+ℹ 1 pairs done, 176 refused without a single write, 54 moments
+✔ Q3 S1 update with the copy, first record PENDING and any second one (2156.701371ms)
+ℹ 1 pairs done, 176 refused without a single write, 54 moments
+✔ Q3 S1 going back after an update, first record damaged and any second one (2817.426453ms)
+ℹ 3 pairs done, 173 refused without a single write, 1144 moments
+✔ Q3 S1 going back after an installation, first record 5 and any second one (20433.431607ms)
+ℹ 139 pairs done, 0 refused without a single write, 27791 moments
+✔ Q3 S1 going back after an installation, programs cut off, first record ABORTED and any second one (13509.974585ms)
+ℹ 29 pairs done, 86 refused without a single write, 5790 moments
+✔ Q3 S1 going back, begun before, programs cut off, first record VALID and any second one (18297.054077ms)
+ℹ 30 pairs done, 85 refused without a single write, 9444 moments
+✔ Q3 S1 the rescue, programs cut off, first record NEW and any second one (45628.52335ms)
+ℹ 115 pairs done, 0 refused without a single write, 40649 moments
+✔ one wrong answer of the memory, at any question of taking a damaged note away: when it says that it is done, it is done, and otherwise the next try does it (2849.778188ms)
+✔ B1 a way back with an older copy (the same original, other settings and pictures; after one installation), cut at any moment: the same copy finishes it, and so does the one that the note names (61463.282237ms)
+✔ S1 the reviews' cases, state 5: a program that works is never lost, and there is a way out (6169.115294ms)
+✔ S1 the one moment that no installer can protect: the loader, or a new version, is cut off while it rewrites the record of the trial. There is always a way out (32829.693625ms)
+✔ B3 update from 1.2.0, on the photo page, cut at any moment: its settings stay in force (5941.499189ms)
+ℹ 56 moments
+✔ M1 rescue, cut at any moment: the other way round (original in half 1) (93538.857241ms)
+ℹ 242 moments, after 60 of them an older version ran again
+✔ the photos of the original stay as they are until a program of ours has proven itself, also when an installation is begun again (364.102803ms)
+✔ B2 another frame at the port, from any moment of a first installation on, is never written to (2296.275516ms)
+ℹ 53 moments, 35 times by its address
+✔ false readings for a while, during an update from 1.4: a program that works can always start, and a second try completes (6099.448672ms)
+✔ Q3 S1 first installation, programs cut off, first record PENDING and any second one (1054.319598ms)
+ℹ 0 pairs done, 17 refused without a single write, 0 moments
+✔ Q3 S1 first installation, begun before, programs cut off, first record damaged and any second one (8760.758231ms)
+ℹ 29 pairs done, 86 refused without a single write, 3049 moments
+✔ Q3 S1 update on the photo page, programs cut off, first record 5 and any second one (5788.197269ms)
+ℹ 0 pairs done, 115 refused without a single write, 0 moments
+✔ Q3 S1 update with the copy, first record ABORTED and any second one (2488.695654ms)
+ℹ 1 pairs done, 176 refused without a single write, 54 moments
+✔ Q3 S1 going back after an update, first record VALID and any second one (9296.147527ms)
+ℹ 30 pairs done, 125 refused without a single write, 9973 moments
+✔ Q3 S1 going back after an installation, first record NEW and any second one (16374.129319ms)
+ℹ 139 pairs done, 0 refused without a single write, 27791 moments
+✔ Q3 S1 going back, begun before, first record blank and any second one (21028.854537ms)
+ℹ 103 pairs done, 0 refused without a single write, 33059 moments
+✔ Q3 S1 going back, begun before, programs cut off, first record all ones and any second one (13050.268412ms)
+ℹ 28 pairs done, 87 refused without a single write, 9136 moments
+✔ Q3 S1 the rescue, programs cut off, first record INVALID and any second one (32481.479934ms)
+ℹ 115 pairs done, 0 refused without a single write, 40817 moments
+✔ S1 the power fails at any moment of a first installation, and once more later: what situation() recommends leads to a frame that works, to our newest version, and back to the original (13271.837837ms)
+ℹ 88 moments: {"damaged-note":2,"original":3,"begun":82,"shoebox":1}
+✔ B1 a way back with an older copy (the same original, other settings and pictures; both halves are damaged), cut at any moment: the same copy finishes it, and so does the one that the note names (94322.035864ms)
+✔ S1 the reviews' cases, state 77: a program that works is never lost, and there is a way out (5858.403437ms)
+✔ S6 the note is only taken away where nothing else can have been begun, and never a complete one (980.050511ms)
+✔ B3 update from 1.4.0, with the original still there, cut at any moment: its settings stay in force (7426.39495ms)
+ℹ 56 moments
+✔ M1 rescue, cut at any moment: no program is complete (original in half 0) (61512.483ms)
+ℹ 230 moments, after 0 of them an older version ran again
+✔ B3 a version that does not prove itself gives way to the one before, also one of ours that is sound but finds no complete note (505.048912ms)
+✔ B2 another frame at the port, from any moment of an update from 1.3 on, is never written to (1490.831428ms)
+ℹ 28 moments, 9 times by its address
+✔ Q3 S1 first installation, first record 5 and any second one (16929.702696ms)
+ℹ 44 pairs done, 15 refused without a single write, 4707 moments
+✔ Q3 S1 first installation, programs cut off, first record ABORTED and any second one (6334.731985ms)
+ℹ 13 pairs done, 4 refused without a single write, 1390 moments
+✔ Q3 S1 first installation, begun before, programs cut off, first record VALID and any second one (8846.599866ms)
+ℹ 29 pairs done, 86 refused without a single write, 2723 moments
+✔ Q3 S1 update on the photo page, programs cut off, first record NEW and any second one (5042.119569ms)
+ℹ 0 pairs done, 115 refused without a single write, 0 moments
+✔ Q3 S1 update with the copy, programs cut off, first record blank and any second one (5067.11124ms)
+ℹ 0 pairs done, 88 refused without a single write, 0 moments
+✔ Q3 S1 going back after an update, first record all ones and any second one (2989.557909ms)
+ℹ 1 pairs done, 154 refused without a single write, 426 moments
+✔ Q3 S1 going back after an installation, first record INVALID and any second one (27262.699073ms)
+ℹ 170 pairs done, 0 refused without a single write, 33955 moments
+✔ Q3 S1 going back, begun before, first record PENDING and any second one (27124.54468ms)
+ℹ 141 pairs done, 0 refused without a single write, 46249 moments
+✔ Q3 S1 the rescue, first record damaged and any second one (45777.109872ms)
+ℹ 176 pairs done, 0 refused without a single write, 63403 moments
+✔ one wrong answer of the memory, at any question of a first installation: when it says that it is done, it is done, and otherwise the next try does it (4103.588831ms)
+✔ S1 the power fails at any moment of an update from 1.3, and once more later: what situation() recommends leads to a frame that works, to our newest version, and back to the original (3752.658721ms)
+ℹ 56 moments: {"shoebox":56}
+✔ B1 a way back with an older copy (an older original, in half 0; nothing starts any more), cut at any moment: the same copy finishes it, and so does the one that the note names (53878.132557ms)
+✔ S1 the reviews' cases, both records missing: a program that works is never lost, and there is a way out (5913.469087ms)
+✔ S1 S6 lives 20 to 29 with bad luck: always something that has proved itself, and never a dead end (25361.990217ms)
+✔ B3 version 1.4.0 has come back after a trial of 1.5, and one of its places is not its own any more. The next update on the photo page, cut at any moment: its settings stay in force, and also with the one after that (9214.671208ms)
+ℹ one place written by the new one: 56 moments
+ℹ one place with an entry of the new format: 56 moments
+ℹ one place cut off while it was being written: 56 moments
+✔ M1 rescue, cut at any moment: nothing at all is left (original in half 1) (39226.894285ms)
+ℹ 164 moments, after 0 of them an older version ran again
+✔ B3 R2 no update while the last version is still on trial (277.67644ms)
+✔ B2 another frame at the port, from any moment of going back after an update on, is never written to (14514.561134ms)
+ℹ 127 moments, 80 times by its address
+✔ Q3 S1 first installation, first record NEW and any second one (1414.55764ms)
+ℹ 0 pairs done, 59 refused without a single write, 0 moments
+✔ Q3 S1 first installation, begun before, first record blank and any second one (5263.138482ms)
+ℹ 91 pairs done, 33 refused without a single write, 8949 moments
+✔ Q3 S1 first installation, begun before, programs cut off, first record all ones and any second one (7166.310575ms)
+ℹ 29 pairs done, 86 refused without a single write, 3049 moments
+✔ Q3 S1 update on the photo page, programs cut off, first record INVALID and any second one (3464.152924ms)
+ℹ 0 pairs done, 115 refused without a single write, 0 moments
+✔ Q3 S1 update with the copy, programs cut off, first record PENDING and any second one (3816.528177ms)
+ℹ 0 pairs done, 115 refused without a single write, 0 moments
+✔ Q3 S1 going back after an update, programs cut off, first record damaged and any second one (5061.905133ms)
+ℹ 0 pairs done, 115 refused without a single write, 0 moments
+✔ Q3 S1 going back after an installation, programs cut off, first record 5 and any second one (9113.976482ms)
+ℹ 29 pairs done, 86 refused without a single write, 5790 moments
+✔ Q3 S1 going back, begun before, first record ABORTED and any second one (26800.602735ms)
+ℹ 141 pairs done, 0 refused without a single write, 46249 moments
+✔ Q3 S1 the rescue, first record VALID and any second one (39699.25594ms)
+ℹ 155 pairs done, 0 refused without a single write, 59327 moments
+✔ one wrong answer of the memory, at any question of an update from 1.3: when it says that it is done, it is done, and otherwise the next try does it (1612.232269ms)
+✔ S1 the power fails at any moment of going back after an update, and once more later: what situation() recommends leads to a frame that works, to our newest version, and back to the original (103197.464828ms)
+ℹ 256 moments: {"shoebox":3,"going-back":228,"begun":18,"damaged-note":1,"original":6}
+✔ B1 a way back with an older copy (an older original, in half 1; after an update), cut at any moment: the same copy finishes it, and so does the one that the note names (88309.29964ms)
+✔ S1 the reviews' cases, only the one of the trial is left, VALID: a program that works is never lost, and there is a way out (6502.311789ms)
+✔ S1 S6 lives 50 to 59 with bad luck: always something that has proved itself, and never a dead end (24547.551843ms)
+✔ B3 going back, cut at any moment: after an update (117624.552624ms)
+ℹ 266 moments
+✔ Shoebox does not start any more, and the copy is lost: it is written once more, cut at any moment, and the original beside it is not touched (in half 0) (33355.761367ms)
+ℹ 368 moments
+✔ R1 the saved copy must be the same as all 16 MiB of the frame, and the receipt stays (5424.207392ms)
+✔ the chip does not answer for a while at the end of going back after an installation, or before: what was to be erased is still there, and reads as blank. It is never said to be done (70673.865151ms)
+✔ Q3 S1 first installation, first record INVALID and any second one (9222.667014ms)
+ℹ 31 pairs done, 8 refused without a single write, 3289 moments
+✔ Q3 S1 first installation, begun before, first record PENDING and any second one (9963.300331ms)
+ℹ 126 pairs done, 44 refused without a single write, 13265 moments
+✔ Q3 S1 update on the photo page, first record damaged and any second one (2387.01886ms)
+ℹ 3 pairs done, 173 refused without a single write, 162 moments
+✔ Q3 S1 update with the copy, first record 5 and any second one (3025.764103ms)
+ℹ 1 pairs done, 154 refused without a single write, 54 moments
+✔ Q3 S1 update with the copy, programs cut off, first record ABORTED and any second one (7719.316809ms)
+ℹ 0 pairs done, 115 refused without a single write, 0 moments
+✔ Q3 S1 going back after an update, programs cut off, first record VALID and any second one (5046.237059ms)
+ℹ 6 pairs done, 109 refused without a single write, 2006 moments
+✔ Q3 S1 going back after an installation, programs cut off, first record NEW and any second one (6487.231846ms)
+ℹ 29 pairs done, 86 refused without a single write, 5790 moments
+✔ Q3 S1 going back, begun before, programs cut off, first record blank and any second one (7496.685156ms)
+ℹ 22 pairs done, 66 refused without a single write, 7106 moments
+✔ Q3 S1 the rescue, first record all ones and any second one (35992.467013ms)
+ℹ 155 pairs done, 0 refused without a single write, 59945 moments
+✔ one wrong answer of the memory, at any question of going back after an update: when it says that it is done, it is done, and otherwise the next try does it (45449.648534ms)
+✔ S1 the power fails at any moment of Shoebox once more, after all that is there was saved, and once more later: what situation() recommends leads to a frame that works, to our newest version, and back to the original (6789.322411ms)
+ℹ 98 moments: {"silent":9,"begun":88,"shoebox":1}
+✔ every state has its name, and everything that is offered with it is possible (23680.880645ms)
+✔ S1 the reviews' cases, numbers used up: a program that works is never lost, and there is a way out (5319.004141ms)
+ALL PAGE UNIT TESTS PASSED (11 of them: part 2/3)
+===== how it ended =====
+ended: 2026-12-25 15:44:25 UTC
+seconds: 1145
+exit code: 0
+result: passed
+sha256 of the lines above this block: 1e95b54c07919cdbbb06df0f4ab1689b305ab38aef2c48407d75e15c5a1aa98e
+==========================

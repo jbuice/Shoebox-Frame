@@ -1,0 +1,36 @@
+===== what is tested =====
+log: old-code-firmware.txt
+command: bash tests/on_old_code.sh firmware
+frame: simulated
+commit: efb9f03d45e3
+not committed: nothing
+program: 1.5.0, build d7edcd813, sha256 9cd356f7cee61376d6fecbcf198b645dc7a143f784d49f3b0de31c8dcebec667
+picpak.html: sha256 f027df64203d00d151917f40cdeffafd3c6f0af81843e8af4073c90ac9e53d62
+install.html: sha256 582b4615bc455d4811d20ba0312373bfee95fda257dad8967542299c538b0149
+bench program: sha256 567f3c283e0417d38cee9e4ea2288854f542462ef598c11857ce6bd01f36aec2
+bad program: sha256 652add7d4bf08ce3bf1d8c15f686287943c30a54220ac40b5167039400e131b2
+began: 2026-12-25 15:51:07 UTC
+==========================
+== firmware
+B4 a failed read while mounting must not make photos look free
+   old code fails: Assertion `s.count == 0 && s.slots == 0' failed.
+   1.3.0    passes
+B4 a disturbed read (wrong data, no error) while mounting
+   old code fails: Assertion `s.count == 5 && st_id_at(&s, 0) == id[3]' failed.
+   1.3.0    passes
+B4 a flash error during normal work
+   old code fails: Assertion `left == 0 || left == 5' failed.
+   1.3.0    passes
+M6 deleting erases the picture
+   old code fails: Assertion `!traces(2) && traces(1) && traces(3)' failed.
+   1.3.0    passes
+AS EXPECTED: the tests catch the old code
+firmware: 4 of 4 findings shown, 0 not counted, 0 not run
+AS EXPECTED: the tests catch the old code, each for its reason
+===== how it ended =====
+ended: 2026-12-25 15:52:03 UTC
+seconds: 55
+exit code: 0
+result: passed
+sha256 of the lines above this block: 50a1feb4a9b538217161a5121fc6a81090c2b233faff3507c9ad501d3f10d937
+==========================
