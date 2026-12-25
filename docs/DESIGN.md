@@ -77,7 +77,7 @@ Three sectors of 4 KiB, called *places*: 0x4C000, 0x4D000, 0x4E000. Each has 16 
 | 14 | 1 | `sole`: 0, or 1 to 3: the word of this place alone is enough (see "Only two places left") |
 | 15 | 1 | 0 |
 | 16 | 12 | `given`: for each place 4 bytes: the generation with which its older content was given up. 0 = never |
-| 28 | 3 | `tries`: for each place, how often in a row a renewal of it has been begun and not come to its end |
+| 28 | 3 | `tries`: for each place, how often in a row a renewal of it has been begun and not come to its end. 0 = none is open |
 | 31 | 1 | 0 |
 | 32 | L | content, as below |
 | 32 + L | 4 | CRC-32 (as zlib) of bytes 0 to 31 + L |
@@ -100,10 +100,11 @@ random number, a new one each time the owner starts over. Every saving and every
 - A place **may know something newer** than an entry w if it is silent, or has lost something, or its word does not count and was given up after w, or it has no word of its own; except in this last case if it shows by itself since when it has been begun anew: its page 0 is a good entry that is not newer than w, or w and its own entries name the same `given` for it.
 
 ### Which entry is in force
-Let w be the newest word that counts, of all places.
+Let w be the newest word that counts, of all places. If a sealed entry newer than w can be read anywhere, also in a place that does not count any more, w is an old one, whatever it says about itself: then nobody knows the settings (3).
 1. **Settled**: w is the clean word of two places, or of the one that it names as `sole`. Then it may be told, and is what a restart finds.
-2. **In force, but not settled**: otherwise, if at most one place may know something newer, no two words have the same generation and different content, the place that w names as `sole` shows it, and no place that may know something newer is named as `sole` by a later entry that was only prepared. Then w is right, but it has to be settled first:
-   a commit of the same content, with a higher generation. Only a confirmed version does that, before anything is said about the settings. Until it has worked nobody knows them.
+2. **In force, but not settled**: otherwise, if at most one place may know something newer, no two words have the same generation and different content, the place that w names as `sole` shows it, and no place that may know something newer is named as `sole` by a later entry that was only prepared.
+   Also if w names a place as `sole` that shows it, has lost nothing and still has a free page: nothing can have been settled since without this place, whatever the others look like. Then w is right, but it has to be settled first, see "Settling".
+   Only a confirmed version does that, before anything is said about the settings. Until it has worked nobody knows them.
 3. Otherwise nobody knows the settings. Nothing is written, and it is tried again later.
 
 Words with different marks: two places that agree win over one with another mark; without two that agree nobody knows. As long as the note is there that brought settings of 1.2 or 1.3, only entries with its mark count (or `0xFFFFFFFF`).
@@ -111,34 +112,47 @@ Words with different marks: two places that agree win over one with another mark
 *Why this is right:* something is only told when it is settled. So the newest entry ever told is on two places, or on the one that it names. Whoever does not see it any more has lost both, and then two places may know something newer, or the one that is named: nobody knows, and nothing is told. **No number of restarts or tries stands for a proof**, as it did in 1.4.
 
 ### Commit: the only way to change anything
-1. Read everything anew. The members are all places that answer, have a free page, and show an entry that is not older than their `given`; at least two, and the one named as `sole` always. Fewer: nothing is begun.
+1. Read everything anew. The members are all places that answer, have a free page, and show something good without a gap and without a page of zeros; at least two, and the one named as `sole` always. Fewer: nothing is begun. A place that was given up may be a member as long as no erase has touched it (its old word still does not count),
+   but not the second carrier of the entry that ends the state "only one counts": it is about to be erased.
 2. The generation is above everything that is there or that this start has tried, and by so much more (16 for each damaged page, 256 for each place that does not answer or shows nothing good) that nothing which might come to light can reach it.
-3. **Prepare**: the entry without its seal goes behind the last page that is not blank, on one member after the other, the one that is needed least first, and is read back. A second try goes into the next page, or into the same one if that is still blank. Fewer than two have it: nothing is sealed, and the saving has not happened.
+3. **Prepare**: the entry without its seal goes behind the last page that is not blank, on one member after the other, and is read back. The one that is needed least comes first: one that does not show the entry in force, then one that shows it, then one that shows it as a clean word, last the one that counts alone. A second try goes into the next page, or into the same one if that is still blank.
+   As soon as two cannot be had any more it stops, so that no page is used up for nothing. Fewer than two have it: nothing is sealed, and the saving has not happened. A place that did not take an entry is not asked again in the same work.
 4. **Seal**: the `sole` one first, then the others; read back.
 5. Read everything anew. The answer is "saved" only if the entry that is settled now is this one. If the old one is settled: "not saved", and it stays so. If neither: what is in force is settled first, by another commit, and only then something is said; until then the settings are unknown, also for the plan of the next picture change and for INFO.
+
+**Settling** what is in force, one after the other, until something works:
+- *Finish*: if the same prepared entry, with the content in force, is the very last thing on two places (or on the only one that counts, naming itself), and nothing anywhere is later, the same bytes are programmed once more over themselves, read back and sealed. That costs no page.
+- A commit of the same content. If only two places show it and one of them has 2 free pages or fewer, this entry announces the renewal of that one as well.
+- *On one place alone*, which the entry then names as `sole`. Only if whatever happens to this place, nobody can ever tell anything else: no good entry anywhere that is later than w has another content; and this place counts alone already, or it shows w and another one does too, or the answer was the same without it and it has just been erased,
+  or the only one that counted is full and nothing behind its word was ever sealed (anything later would have been sealed there first).
+- One place that is not needed (the answer would be the same without it) and cannot take an entry is erased and taken in.
 
 A place that fails in the middle of this does not matter: the two others are enough, at once and without waiting. If it comes back with whatever it has, its generation is below the one that is settled.
 
 ### Renewal: the only way to erase
 A place is renewed when it has 5 free pages or fewer (an ordinary saving needs 4 on two places), when it still has the format of 1.4, or when it is damaged.
-- **Announce, erase, take in.** First a commit of the same content that says so: `tries` of this place one higher, `given` = the generation of this commit. The place itself is a member too, if it can be. Only when that is settled, and both others are clean with it, the place is erased, found blank, and gets the entry in force. `tries` goes back to 0 with the next commit after it is clean.
-  If it is cut off, the place shows that it was begun (`given` is newer than its page 0), and it is done once more.
+- **Announce, erase, take in, close.** First a commit of the same content that says so: `tries` of this place one higher, `given` = the generation of this commit. The place itself is a member too, if it can be. Only when that is settled, and both others are clean with it, the place is erased and found blank.
+  Then one more commit takes it in again, with it as the first member, and closes the renewal: its `tries` are 0. So `tries` above 0 says: begun, and not come to its end. If it was cut off it is done once more.
 - **Written over before it is erased.** Before every erase, whatever the reason, all pages 0 to 14 of the place that are not blank are programmed to zeros, the first one first, and read back. If one of them does not become zero (the same 64 bits are allowed), the place is not erased. So an erase that fails or is cut off can leave anything behind, but never an older entry that looks right, whole and last. (It costs no wear and a few hundredths of a second.)
-- One at a time, the fullest first, before it is needed. A place without a free page is erased without a word before, if both others are clean; what came of it is written down after.
+- One at a time, before it is needed: the fullest first of those that have had fewer than four tries in a row. One that has had them does not hold up the others.
+- **Every erase is counted, once.** One that was announced and has visibly not begun (the place is whole) needs no second announcement; every other one does. If only one of the two others has a free page, it announces alone and is the `sole` one from then on. If none has one, but both are clean, the place is erased without a word before.
+  Such an erase, which nobody can write down, is counted in the memory that outlives sleep and crashes: at most four from one power-on to the next.
 - **After four tries in a row that failed** a place is left alone for good: until the owner starts over, or an update proves the storage with it. The number is in the entries, so no restart begins it anew. The tries are spread: one in a waking period, then after 2, 4 and 8 more; that is counted in memory that a restart clears, which only makes them rarer.
 - **Only two places left.** If the third one is out of order when one of the two has 4 free pages or fewer, that one is renewed all the same, both being clean: the announcement also names the other one as `sole`. It is sealed there first; from then on this place takes part in every commit, until one without `sole` is sealed on it. So one place alone is enough for that moment, and a power cut in it loses nothing.
-- When something has to be settled and the last pages are short, the same commit can be the announcement.
+  As long as only one counts nothing else can be saved. So a second one is looked for at once: one that is in order; else the one that was given up last; else the other one, even one that has had its four tries, up to four more times after each power-on. One that is blank needs no erase and is taken in as it is.
+- **"Only I count" must not outlive its time.** That word proves itself, so nothing else may be saved while it stands somewhere and something later is in force elsewhere. The place that it names takes part in every commit, so normally it is told. If it has no page left for that, the entry in force moves to the new place, which counts alone from then on, and the old one is written over with zeros before anything else is saved.
 
 ### Hands off
 - **A place that is silent is not written to and not erased**, whatever else happens. It is looked at again with each start and before each commit.
 - One that answers and is only behind (or has a prepared entry or a piece of one at its end) gets the entry in force appended. That takes nothing away.
-- One that is blank, nonsense or damaged, without an announcement: it may be a fault of reading, and its copy may still be good. Nothing is done to it in the first three waking periods in a row in which it looks like that (one with a page of zeros needs no waiting: that was our own doing). If it looks blank, a random word is then written into its page 15 and has to come back: otherwise it does not answer, and is left as it is. Then it is renewed as above.
+- One that shows nothing good (blank, nonsense), without an open renewal: it may be a fault of reading, and its copy may still be good. Nothing is done to it in the first three waking periods in a row in which it looks like that (one with a page of zeros needs no waiting: that was our own doing). Then a random word is written into its page 15 and has to come back in both ways of reading: otherwise it does not answer, and is left as it is. Then it is renewed as above.
 - Nothing here waits for a wake-up: with one place out of order everything can be saved at once.
 
 INFO says how many places are in order (`settings_places`, 0 to 3).
 
-*Checked before it was built:* a model of these rules alone, without our program, lived through one and a half million lives with trouble that comes and goes at every access and may move to another place, and with power cuts at every step, and through three million with places of half the size, without one wrong answer. Two of the rules come from there: what has been given up stays given up, and a place is written over before it is erased.
-Without them 6 in two million lives with the small places ended with an older setting that looked settled. In those that were looked at an erase had failed in one place, and what it left looked right; then the two others went out of order as well. The program is tested in the same way, on a simulated flash.
+*Checked before it was built:* the rules alone, without our program, are in `fw/test/model/rules.h`, and `fw/test/model/run.sh` lets them live on a flash memory that is only a drawing of one: trouble comes and goes at every access and may move to another place, and the power is cut at every step. Then one place is dead for good, in all 35 ways,
+with two power cuts at every step of what follows; and one can only not be read. It also leaves out six of the rules, one after the other: each time something wrong is told then, or a place is erased without end, or one that could only not be read.
+The program is tested in the same way, on a simulated flash.
 
 ### The storage proves itself (on trial)
 A new version has to erase, write and read back **one place, twice**, or it does not stay. It takes the one that is not in order, else the fullest one. The two others must be clean with the entry in force before; and a place that looks blank must first give back a random word. What it writes there is that entry, byte for byte, as the version before knows it, so that nothing is different for that one if it comes back.
