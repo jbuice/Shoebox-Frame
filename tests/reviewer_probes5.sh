@@ -7,7 +7,7 @@
 # belong to it. Here they have to come to their end without showing it. Where an interface has changed, change() does so in the copy; every one of its lines says why (tests/old/probes.sh).
 # Everything else is a failure: another exit code than expected, and a file of the reviewer's that nobody has put into this table.
 # A life is made of chance and of what the frame answers. So the same number is the same life only as long as both versions do the same. What a life has shown is therefore in a small program or a test of its own, too.
-# Each life runs three times: on 1.4.0 with the judge of that time; on 1.4.0 with the judge of today, who has to find fault with the same, so nobody has made him kinder; and on this version.
+# Each life runs three times: on 1.4.0 with the judge of that time; on 1.4.0 with the judge of today, which has to find fault with the same, so nobody has made it kinder; and on this version.
 TABLE='
 saving    | saving.c                                                 | one sector stops answering in the middle of a saving: "not saved", and after the next start the new settings are there (F1)
 quorum    | quorum.c                                                 | on trial with one sector missing, and not one can be erased: the version keeps itself, and then takes no settings (F4)
@@ -124,7 +124,7 @@ lived() {
   job into "$T/then/$name" one then/chance; job into "$T/now/$name" one now/chance; job into "$T/now/judge" one now/chance-then; jobs_done
 }
 judge() { grep -aqE -- "$1" "$T/now/judge.log" && [ "$(cat "$T/now/judge.rc")" = 1 ] && echo "   the judge of today says about 1.4.0: $(grep -aoEm1 -- "$1" "$T/now/judge.log" | cut -c1-200)" || { echo "-> FAILED: the judge of today does not find that in 1.4.0 any more:"; sed 's/^/   /' "$T/now/judge.log" | cut -c1-250; bad=1; }; }
-life() { lived; shows "$1" "^chance: 0 failures in 1 lives of a frame$" 1; judge "${2:-$1}"; }      # what it says on 1.4.0, and what the judge of today says about that, if he has other words for it
+life() { lived; shows "$1" "^chance: 0 failures in 1 lives of a frame$" 1; judge "${2:-$1}"; }      # what it says on 1.4.0, and what the judge of today says about that, if it has other words for it
 life-600() { life 'REASON every 7200 s another picture, but in 21600 s in which nobody was there and nothing went wrong only 0 came'; }
 life-666() { life 'REASON nothing goes wrong any more, but not all is well: .*"settings_ok":false,"settings_gen":0'; }
 life-1038() {

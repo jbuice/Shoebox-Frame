@@ -1503,18 +1503,61 @@ static void listed(void)
         if (!start(POWER_ON) || settings_list_from() != (off && over ? 0 : NEXT)) broken("after the next start it knows %u", settings_list_from());
         if (!settings_list_begins(NEXT, false) || settings_list_from() != NEXT) broken("it cannot be told once more");
     }
-    // No place takes anything. By itself it is tried three times in a waking period, and whenever somebody waits for it
+    // Two places are in trouble, and the settings are known all the same: one shows nothing that is of any use, and the other one only takes nothing any more. A saving that goes wrong now could leave settings that nobody
+    // knows, and then no picture comes by itself. So the frame does not save a number by itself then
+    static const uint8_t SHOWS[] = { 1, 2, 7 };    // no answer, blank, noise
+    uint32_t next = NEXT;
+    for (int c = 0; c < 36; c++) {
+        const int a = c % 3, b = (a + 1 + c / 3 % 2) % 3;
+        snprintf(at_what, sizeof at_what, "place %d is no use (%d), place %d takes nothing and says %s", a, SHOWS[c / 6 % 3], b, c / 18 ? "yes" : "no");
+        heals(5); next++;
+        ill[a].shows = SHOWS[c / 6 % 3]; ill[a].pages = 0xFFFF; ill[b].takes = (uint8_t)(1 + c / 18);
+        for (int k = 0; k < 5; k++) {
+            if (!start(k ? WAKES : POWER_ON) || !settings_loaded()) broken("waking period %d: nobody knows the settings", k);
+            for (int i = 0; i < 4; i++) {
+                if (settings_list_begins(next, false) || settings_list_from() == next) broken("it says that it is saved, with two places in trouble");
+                settings_allow(true);
+                if (!tell()) broken("waking period %d: the frame has tried to save a number by itself, and now nobody knows the settings", k);
+            }
+        }
+        memset(ill, 0, sizeof ill);
+    }
+    // Nor as long as one place is in trouble. But the next thing that the owner has it save takes the number along, in the same entry, and with "delete all" it is saved at once
+    for (int c = 0; c < 9; c++) {
+        const int a = c % 3;
+        snprintf(at_what, sizeof at_what, "place %d is no use (%d)", a, SHOWS[c / 3]);
+        heals(5); next++;
+        ill[a].shows = SHOWS[c / 3]; ill[a].pages = 0xFFFF;
+        for (int k = 0; k < 3; k++) {
+            if (!start(k ? WAKES : POWER_ON) || settings_list_begins(next, false) || !tell()) broken("the frame saves a number by itself");
+            settings_allow(true);
+        }
+        const uint32_t gen = settings_generation();
+        if (c % 3 == 2) must_save("starting over", true); else { view_t v = told; v.s = number(600 + c).s; if (!chosen(&v)) broken("a change is not saved, and only one place is in trouble"); }
+        if (settings_generation() >> 8 != (gen >> 8) + 1) broken("that was more than one entry");
+        if (settings_list_from() != next || !start(POWER_ON) || settings_list_from() != next) broken("what the owner has saved has not taken the number along");
+        if (!settings_list_begins(++next, true) || !start(POWER_ON) || settings_list_from() != next) broken("everything is deleted, and the number is not saved");
+        memset(ill, 0, sizeof ill);
+    }
+    heals(5);
+    if (!settings_list_begins(++next, false) || settings_list_from() != next) broken("all places are in order, and it is not saved");
+    // No place takes anything, and they look as if they were in order. By itself it is tried once in a waking period, and then less and less often; and whenever somebody waits for it
     snprintf(at_what, sizeof at_what, "no place takes anything");
     if (!start(POWER_ON)) broken("it ends");
     for (int s = 0; s < 3; s++) ill[s].takes = ill[s].erases = 1;
-    long tried[6];
-    for (int i = 0; i < 6; i++) { const long c = changes; if (settings_list_begins(NEXT + 9, false) || settings_list_from() != NEXT) broken("it says that it is saved, and it is not"); tried[i] = changes - c; }
-    if (!tried[0] || !tried[1] || !tried[2] || tried[3] || tried[4] || tried[5]) broken("%ld, %ld, %ld, and then %ld, %ld, %ld writes", tried[0], tried[1], tried[2], tried[3], tried[4], tried[5]);
+    for (int k = 0; k < 40; k++) {
+        long tried[4];
+        if (k && !start(WAKES)) broken("it ends");
+        for (int i = 0; i < 4; i++) { const long c = changes; if (settings_list_begins(next + 9, false) || settings_list_from() != next) broken("it says that it is saved, and it is not"); tried[i] = changes - c; }
+        const bool now = !k || !(k & (k - 1));
+        if (!!tried[0] != now || tried[1] || tried[2] || tried[3]) broken("waking period %d: %ld, %ld, %ld, %ld writes", k, tried[0], tried[1], tried[2], tried[3]);
+    }
     const long c = changes;
-    if (settings_list_begins(NEXT + 9, true) || changes == c) broken("it is not even tried, and somebody waits for it");
+    if (settings_list_begins(next + 9, true) || changes == c) broken("it is not even tried, and somebody waits for it");
     memset(ill, 0, sizeof ill);
-    if (!settings_loaded()) settings_retry();
-    if (!settings_list_begins(NEXT + 9, false) || settings_list_from() != NEXT + 9) broken("all is well again, and it is not saved");
+    if (!start(RESTARTS)) broken("it ends");       // (else it waits for the next time that is due, or for the owner)
+    heals(5);
+    if (!settings_list_begins(next + 9, false) || settings_list_from() != next + 9) broken("all is well again, and it is not saved");
 }
 
 // ---- begun: the first photo is about to come, one sector is broken for good, and the power fails while that is written down. Nobody may ever think again that there has never been a photo ----

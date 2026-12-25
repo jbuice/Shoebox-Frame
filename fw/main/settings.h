@@ -55,7 +55,8 @@ void settings_photos_wanted(void);                          // somebody wants to
 // From which number on a list of photos counts: one with a lower number is from before the owner has deleted everything, and never counts again, whatever can be read one day (docs/DESIGN.md,
 // section 5). 0 = not known. While nobody knows the settings it is what they said last, as long as the frame only sleeps and wakes up
 uint32_t settings_list_from(void);
-// true: it is saved, or was already; it never goes down. asked: the owner has just deleted everything, and waits for the answer. Else it is not tried more than 3 times in a waking period
+// true: it is saved, or was already; it never goes down. asked: the owner has just deleted everything, and waits for the answer. Else it is tried once in a waking period at most, later less often, and only while all three
+// places are in order. What cannot be saved like that is not lost: the next settings_save or settings_reset takes it along
 bool settings_list_begins(uint32_t number, bool asked);
 
 // For guard.c: the crashes in a row, and the program that has counted them. Only while settings_loaded(). Another program's crashes are not ours: 0
