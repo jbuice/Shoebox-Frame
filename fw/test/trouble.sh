@@ -10,7 +10,7 @@ O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
 CF="-std=gnu11 -O2 -g -Wall -Wextra -Werror -Istubs"
 parts "$O/fw.o" ../main "" -O2 && limited gcc $CF -Dcrc32_update=crc32_shipped -c ../main/proto_core.c -o "$O/p.o" && limited gcc $CF -c fast_crc.c -o "$O/f.o" && limited gcc $CF test_trouble.c "$O"/{fw,p,f}.o -o "$O/trouble" || exit 1
 part() { "$O/trouble" "$1" || { echo "FAILED: ${WHERE:+WHERE=$WHERE }${EVERY:+EVERY=$EVERY }test_trouble $1"; return 1; }; }
-for p in trial outage weeks; do job part $p; done
+for p in trial cut_off outage weeks; do job part $p; done
 for w in 1 2 4; do WHERE=$w job part worn; WHERE=$w job part saving; done                                  # a bit for each place
 for w in 3 5 6 7; do WHERE=$w EVERY=$([ "$1" = all ] && echo 1 || echo 9) job part saving; done
 jobs_done && echo "ONE PLACE OF THE SETTINGS IN TROUBLE, TWO AND ALL THREE: PASSED"

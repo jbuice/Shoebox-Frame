@@ -183,6 +183,38 @@ static void trial(void)
     printf("%d trials with a storage that does not work: each went back in time, and two places were always as they had been. %d with one that does: they stayed, and saved 40 changes\n", went, stayed);
 }
 
+#ifndef V14
+// The power fails while a new version erases a place for its proof. The version before comes back, and some cells of that place say now this, now that, whatever is written there: half of them after one such cut, three of four after two on top
+// of each other, seven of eight after three. That is no reason to give the place up, and none to leave it like that: the settings are known all the time, it is in order again after some starts, and the next update stays, at once or later.
+// With settings of 1.4 that version is the one before, and it writes nothing here; so the next update comes at once
+static void cut_off(void)
+{
+    long cases = 0, most[4] = { 0 };
+    for (int old = 0; old < 2; old++) for (int cuts = 1; cuts < 4; cuts++) for (int nth = 1; nth < 3; nth++) for (uint32_t from = 0; from < 4096; from += 256) for (uint32_t n = 1; from + n <= 4096; n = n == 1 ? 256 : 2 * n) for (int later = 0; later < 2 - old; later++) {
+        static uint8_t first[4][4096]; long at = 0; absent = -1; dice_ = 1 + (uint32_t)++cases;
+        frame(true, old); memcpy(first, chip, sizeof first); memcpy(was, chip, sizeof was);
+        if (!stays()) reason("the proof that is cut off: everything works, and the new version goes back");
+        for (long c = 0, k = 0; c < calls && !at; c++) if (did[c].what == ERASES && ++k == nth) at = c + 1;
+        if (!at) reason("the proof that is cut off: there is no erase number %d", nth);
+        const int place = did[at - 1].where;
+        frame(true, old); memcpy(chip, first, sizeof first); calm(); cut = at; cut_how = 2;
+        if (stays() || end != POWER_CUT) reason("the proof that is cut off: nothing was cut off");
+        calm(); record = ESP_OTA_IMG_VALID; for (int i = 0; i < cuts; i++) undecide(place, from, n);
+        char when[200]; snprintf(when, sizeof when, "settings of %s, the erase number %d of the proof was cut off %d times, and %u bytes of place %d from 0x%x on are undecided", old ? "1.4" : "1.5", nth, cuts, (unsigned)n, place, (unsigned)from);
+        for (int i = 0; later && settings_places() < 3; i++) {
+            if (i > 70) reason("the proof that is cut off: %s. After %d starts it is not in order yet", when, i);
+            starts(WAKES); awake(); if (!settings_loaded() || !same(&g_settings, &MINE)) reason("the proof that is cut off: %s. After %d starts of the version before nobody knows the settings", when, i + 1);
+            if (i + 1 > most[cuts]) most[cuts] = i + 1;
+        }
+        record = ESP_OTA_IMG_PENDING_VERIFY; memcpy(was, chip, sizeof was); absent = later ? -1 : place;        // as long as that place is not in order the two others have to stay as they are
+        if (!stays()) reason("the proof that is cut off: %s. The next update, %s, goes back", when, later ? "after the place was in order again" : "at once");
+        if (!settings_loaded() || !same(&g_settings, &MINE)) reason("the proof that is cut off: %s. After the next update nobody knows the settings", when);
+        memset(fog, 0, sizeof fog); memset(foggy, 0, sizeof foggy);
+    }
+    printf("%ld times the proof of a new version was cut off, up to three times on top of each other: the version before knew the settings all the time, that place was in order again after %ld, %ld and %ld starts at most, and the next update stayed\n", cases, most[1], most[2], most[3]);
+}
+#endif
+
 // F5. One place can only not be read for a while, for one start or for many. Everything else works. Then nothing in it is changed: it may be the best copy there is, one moment later. So one wrong bit in another place is no loss
 // afterwards, though the frame has not even been awake in between
 static void outage(void)
@@ -251,7 +283,11 @@ static void worn(void)
 
 int main(int argc, char **argv)
 {
-    static const struct { const char *name; void (*run)(void); } PART[] = { { "saving", saving }, { "weeks", weeks }, { "trial", trial }, { "outage", outage }, { "worn", worn } };
+    static const struct { const char *name; void (*run)(void); } PART[] = { { "saving", saving }, { "weeks", weeks }, { "trial", trial }, { "outage", outage }, { "worn", worn },
+#ifndef V14
+        { "cut_off", cut_off },
+#endif
+    };
     for (size_t i = 0; argc == 2 && i < sizeof PART / sizeof *PART; i++) if (!strcmp(argv[1], PART[i].name)) { PART[i].run(); return 0; }
     puts("no such part");
     return 2;
