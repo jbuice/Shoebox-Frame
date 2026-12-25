@@ -82,3 +82,12 @@ test('one of our own places cannot be erased in the end: the original is back, t
     await back(f, await goes(f, { dead: false }), worn, `${what}, once more`, left);
   }
 });
+// What docs/RESTORE.md says about such a frame: an installation is as strict as ever. `old`: the copy that the note names, and the original has been used since. `now`: a new one of what is on the frame
+test('Shoebox on a frame where something of ours could not be erased: only the note may stay, and then only with the copy that it names. Otherwise it is not offered, or it stops, and the original goes on working', async () => {
+  for (const how of ['nothing', 'erase']) for (const [left, state, old, now] of [[[CFG], 'damaged-note', 'copy', 'copy'], [[CFG + 2 * S], 'damaged-note', 'copy', 'copy'], [[RECEIPT], 'begun', 'installed', 'copy'], [[CFG + S, RECEIPT], 'going-back', 'write', 'copy'], [[LIST + 5 * S], 'original', 'copy', 'write']]) for (const [with_, end] of [['old', old], ['now', now]]) {
+    const f = frame(), what = `${how} at ${hex(left)}, the copy: ${with_}`; for (const o of left) f.bad.set(o, how); await goes(f); f.b[0x900000] ^= 1; const copy = with_ === 'old' ? image : new Uint8Array(f.b), i = await on(f), s = await i.situation();
+    assert.equal(s.state, state, what); assert.equal(s.actions.includes('install'), state !== 'damaged-note', what); const got = await i.install(copy).then(() => 'installed', e => { if (!(e instanceof Stop)) throw e; return e.code; }), p = run(f);
+    assert.equal(got, end, what); assert.ok(p.works && p.project === (end === 'installed' ? OURS : 'PicPak'), `${what}: ${p.project} starts`); assert.equal(f.b[0x900000], image[0x900000] ^ 1, `${what}: a picture of the original has changed`);
+    if (end === 'write' && with_ === 'now') { await (await on(f)).restore(copy); assert.equal(Buffer.compare(f.b, copy), 0, `${what}: and back again`); }
+  }
+});
