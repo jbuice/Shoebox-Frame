@@ -102,7 +102,7 @@ and since then on the simulated board and the simulated chip only. That is less 
 
 "Cut off" means a reset by the USB lines some milliseconds after a write was begun, or when the library reported a certain progress. It is not a measured phase of the flash chip, and not a loss of power.
 
-**What the tests have cost the frame** (a running count: `docs/evidence/device-erases.md`): since the first day at most 1,507 erases of one and the same sector, in the list of photos; that is 1.5 % of the usual figure of 100,000. All other places: under 0.5 %. The panel has drawn about 1,170 times. From now on each version costs 145 erased sectors and three drawings.
+**What the tests have cost the frame** (a running count: `docs/evidence/device-erases.md`): since the first day at most 1,507 erases of one and the same sector, in the list of photos; that is 1.5 % of the usual figure of 100,000. All other places: under 0.5 %. The panel has drawn about 1,170 times. The short check of 1.5.0 costs 146 erased sectors and three drawings (from the simulated board).
 
 ## Hardware safety
 - **What is proven to work?** One decision for every job, on both pages and on the command line: a program that has just said so itself over USB (this frame, this half, this build, confirmed, not in safe mode), or the original program, byte for byte as in the owner's checked copy. A record of the loader
