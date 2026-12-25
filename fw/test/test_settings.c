@@ -8,6 +8,8 @@
 #include "../main/note.h"
 #include "../main/settings.h"
 #include <stdarg.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 // ---- the ledger ----
 typedef struct { settings_t s; uint8_t photos, crashes, none[2]; } view_t;         // what can be asked for and told
@@ -353,7 +355,9 @@ static void do_op(int op, const state_t *k, const plan_t *p)
     there(k, k->dead, &copies);
     if (!known && op == RESET) broken("one sector is dead, nothing else is wrong, nobody knows the settings, and the owner cannot start over");
     if (copies > 1 && !two_left()) broken("one sector is dead, nothing else is wrong, a change is refused, and yet something that is needed was written over");
-    for (int i = 0; i < 8; i++) if (k->rtc[i] >= 4) broken("one sector is dead, nothing else is wrong, it has woken up four times since, and a change is refused");
+    // The frame says that it comes back for this sector, and patience() sees whether it does. If it does not say so it has taken it for broken already, and then the change has to go through. (Its count of waking periods
+    // is not looked at here: that may still be the one of another sector, which had its trouble before this one.)
+    if (!settings_waiting()) broken("one sector is dead, nothing else is wrong, the frame does not wait for it any more, and a change is refused");
     later_on = "A change is refused";
 }
 static void go(int node, int op, const plan_t *p)
@@ -536,6 +540,41 @@ static void everything(int node, int op)
         }
     }
 }
+static void from_here(int i)                       // everything that can happen to this state
+{
+    for (int op = 0; op < OPS; op++) if (N[i].k.hurt < 2 || op == NONE || op == RESET) everything(i, op);
+    hurt(i);
+}
+static void together(int from, int to, int cores)  // the same for these, shared between so many processes
+{
+    int back[64], known = nodes;
+    pid_t who[64];
+    assert(cores <= 64);
+    fflush(stdout);
+    for (int c = 0; c < cores; c++) {
+        int way[2];
+        if (pipe(way) || (who[c] = fork()) < 0) { perror("fork"); exit(1); }
+        if (!who[c]) {
+            close(way[0]); runs = 0;
+            for (int i = from + c; i < to; i += cores) from_here(i);
+            fflush(stdout);
+            FILE *f = fdopen(way[1], "w"); const int n = nodes - known;
+            const bool ok = f && fwrite(&runs, sizeof runs, 1, f) == 1 && fwrite(&n, sizeof n, 1, f) == 1 && fwrite(N + known, sizeof *N, (size_t)n, f) == (size_t)n && !fclose(f);
+            _exit(ok ? 0 : 1);
+        }
+        close(way[1]); back[c] = way[0];
+    }
+    bool all = true;
+    for (int c = 0; c < cores; c++) {
+        FILE *f = fdopen(back[c], "r"); long r = 0; int n = 0, end = 1; node_t x;
+        bool ok = f && fread(&r, sizeof r, 1, f) == 1 && fread(&n, sizeof n, 1, f) == 1;
+        for (int i = 0; ok && i < n; i++) { ok = fread(&x, sizeof x, 1, f) == 1; if (ok) add(&x.k, x.from, x.how); }
+        if (f) fclose(f);
+        runs += r;
+        all &= waitpid(who[c], &end, 0) == who[c] && !end && ok;
+    }
+    if (!all) { printf("FAILED: one of the processes has found something, or has not come to its end\n"); exit(1); }
+}
 static void search(void)
 {
     N = calloc(NODES + 1, sizeof *N); table = calloc(4 * NODES, sizeof *table);
@@ -555,16 +594,16 @@ static void search(void)
         k.kind[w] = WITNESS; k.kind[s] = GOOD; k.gen[s] = gens == 1 ? 2 : 1; k.kind[x] = GOOD; k.gen[x] = gens == 2 ? 2 : 1; k.id[x] = 1; k.kin[x] = 4 * OTHER_MARK;
         add(&k, -1, "taken over from an older version, after an earlier trial");
     }
-    const char *most = getenv("MOST");
+    // MOST=n: only from the first n states on. CORES=n: n processes share the work, and what they find is put together after each round. It comes in another order then, and in the end it is the same
+    const int most = getenv("MOST") ? atoi(getenv("MOST")) : NODES, cores = getenv("CORES") ? atoi(getenv("CORES")) : 1;
     int dead_ones = 0;
-    for (int i = 0; i < nodes; i++) {
-        if (most && i >= atoi(most)) break;
-        for (int op = 0; op < OPS; op++) if (N[i].k.hurt < 2 || op == NONE || op == RESET) everything(i, op);
-        hurt(i);
-        dead_ones += N[i].k.dead != 0;
-        if (getenv("SHOW") && i % 50 == 0) printf("%d of %d states, %d with a dead sector, %ld runs\n", i, nodes, dead_ones, runs), fflush(stdout);
+    for (int i = 0, end; i < nodes && i < most; i = end) {
+        end = i + (cores > 1 ? 40 * cores : 1); if (end > nodes) end = nodes; if (end > most) end = most;
+        if (cores > 1) together(i, end, cores); else from_here(i);
+        for (int j = i; j < end; j++) dead_ones += N[j].k.dead != 0;
+        if (getenv("SHOW") && (cores > 1 || i % 50 == 0)) printf("%d of %d states, %d with a dead sector, %ld runs\n", end, nodes, dead_ones, runs), fflush(stdout);
     }
-    printf("%d states, %d of them with a dead sector, %ld runs\n", nodes, dead_ones, runs);
+    printf("%d states, %d of them with a dead sector, %ld runs%s\n", nodes, dead_ones, runs, most < nodes ? "" : ". Nothing new turns up any more");
 }
 
 // ---- main.c in short ----

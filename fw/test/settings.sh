@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # All tests of the settings, of the installer's note and of confirming a new version, several at a time; the last part of run.sh.
 #   settings.sh        the short parts with the sanitizers, the long ones without; of the search through all states, of "floor" and of the random lives as much as fits into some minutes
-#   settings.sh all    these as a whole. That takes hours
+#   settings.sh all    these as a whole. That takes hours; the search shares its work between $PLACES processes
 # test_settings.c has the parts and says what each of them is about. test_review4.c: the findings of the fourth review. test_back.c: updates from the real code of 1.2.0 and 1.3.0, which is
 # taken from git, on ESP-IDF's own storage library. Without either of these that part is not run.
 cd "$(dirname "$0")" || exit 1
@@ -24,8 +24,8 @@ part() { "$O/$1" "${@:2}" || { echo "FAILED: ${OLD:+OLD=$OLD }${FROM:+FROM=$FROM
 job build "$O/careful" -O1 -fsanitize=address,undefined -fno-sanitize-recover=all; job build "$O/fast" -O2; jobs_done || exit 1
 
 if [ "$1" = all ]; then
+  for o in 0 1 2; do SHOW=1 OLD=$o CORES=$PLACES part fast/test_settings search || exit 1; done
   for f in {0..22}; do FROM=$f job part fast/test_settings floor; done
-  for o in 0 1 2; do OLD=$o job part fast/test_settings search; done
   for ((s = 1; s <= 40000; s += 2500)); do SEED=$s LIVES=2500 job part fast/test_settings life; done
   for ((s = 1; s <= 200000; s += 10000)); do SEED=$s LIVES=10000 job part fast/test_settings silent_lives; done
   jobs_done && echo "THE WHOLE SEARCH, ALL FRAMES, 40000 LIVES AND 200000 WITH A SILENT SECTOR: PASSED"; exit
