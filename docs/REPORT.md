@@ -7,7 +7,7 @@ What became of each finding of the fifth review: `FIX5_REPORT.md`; of the earlie
 > simulated frames and a simulated loader). A simulation knows the order of things and their limits, not voltages, currents, ink or real times. It does not show an interrupt that comes in the middle of something either, nor how a flash chip or a panel ages, nor what a cell does that a power cut has left half written, nor the serial driver of Windows.
 > The random lives have far more trouble in two weeks than a frame has in years. That none of so many fails, or that one does, says nothing about how often it happens to a real one.
 
-**How to read the evidence.** A log that is named without a folder is in `evidence/fix5/`. `MANIFEST.md` there names for every log the commit, the program and the pages with their hashes, the command, what it ran on and how it ended; `tools/evidence.py check` compares the folder with it, and every number of the first table below with the logs that its row names.
+**How to read the evidence.** A log that is named without a folder is in `evidence/fix5/`. `MANIFEST.md` there names for every log the commit, the program and the pages with their hashes, the command, what it ran on and how it ended; `tools/evidence.py check` compares the folder with it, every number of the first table below with the logs that its row names, and every time in the table of the battery with the stories that its row names.
 `device-*.txt` come from the real frame, everything else from this computer. (bench) = the same source built with fault injection, which is never part of a page or a release. What the real frame has shown with 1.4.0 is in `evidence/fix4/`, and it is always said when that is meant.
 
 ## In short
