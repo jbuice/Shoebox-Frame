@@ -191,7 +191,7 @@ Our program runs under the **original** loader and partition table, which are ne
 | `main.c` | the loop: button, computer, timer; what happens next, and when to sleep | 8 | the simulated board |
 | `store_core.c`, `store.c` | photos: slots, the list with its generations, rounds, what is on the screen. The top of `store_core.h` explains states and order | 5, 6 | `test_store.c`, `test_store3.c`, `test_faults.c`, `test_invariants.c` (random lives, with an observer who knows only the rules), `test_store_review3.c`, `test_store_review4.c` |
 | `show_core.c` | what to draw next, and what became of it | 6 | `test_round.c`, `test_invariants.c` |
-| `three_core.c`, `settings.c` | the settings: a log in three places. Nothing is said before it is certain that every later start finds the same | 3 | `test_settings.c`, `test_trouble.c`, `test_back.c` |
+| `three_core.c`, `settings.c` | the settings: a log in three places. Nothing is said before it is certain that every later start finds the same | 3 | `test_settings.c`, `test_lives.c` (random lives of the log), `test_model.c` (the program beside the model of its rules), `test_trouble.c`, `test_review5.c`, `test_back.c` |
 | `note.c` | reads the installer's note | 4 | `test_settings.c` |
 | `guard.c`, `guard_core.h` | trial and confirmation of a new version, crashes in a row, safe mode | 4, 7, 8 | `test_settings.c`, `test_review4.c`, `test_back.c`, `test_rules.c`, the simulated board (`test_wake.c`) |
 | `awake_core.h`, `power_core.h` | how long it stays awake, and when it comes back; battery limits, waiting for a computer, a button that is stuck | 8 | `test_awake.c`, `test_rules.c` |

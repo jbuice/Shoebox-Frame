@@ -177,6 +177,7 @@ while nobody knows the settings, but then those new ones are gone, too.
 | `settings_ok` | `false`: nobody knows the settings. Then the six fields of the next line are left out. Versions before 1.4 sent the usual values in their place |
 | `name`, `interval`, `shuffle`, `battery_mark`, `daily_at`, `zone` | the settings. `zone`: [minutes east of UTC, then for each stored clock change UTC seconds, minutes] |
 | `settings_gen` | the number of the settings in force. Every saving makes it higher, mostly by one; 0 = not known. New in 1.4 |
+| `settings_places` | how many of the three places for the settings are in order, 0 to 3. 3 is the usual value. With 2 everything works, but an update to a new version may go back (`DESIGN.md`, section 3). New in 1.5 |
 | `update` | "confirmed", "trial", "unknown" |
 | `other` | what the other half of the flash holds, by the name in it: "shoebox", "original", "none", "unknown". New in 1.4 |
 | `held` | seconds for which the frame still holds still for the loader, 0 = it does not. New in 1.4 |
