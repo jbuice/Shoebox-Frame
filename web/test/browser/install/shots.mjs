@@ -31,7 +31,7 @@ async function way(frame, end, { other, ...more }) {
     await w.follow(end, { other });
   } catch (e) { failed++; console.log(`FAILED on the way to ${end}: ${e.message.slice(0, 500)}`); } finally { await w.close(); }
 }
-await way(fresh(), 'ready', { copy, fw: { fw: '1.6.3' } });
+await way(fresh(), 'ready', { copy, fw: { fw: '1.6.4' } });
 await way(withShoebox(copy), 'bye', { ...mine, other: { welcome: 'Update it', newest: 'Bring the original' } });
 await way(withShoebox(copy, { fw: '1.3.0', both: true }), 'trouble', { ...mine, other: { welcome: 'Update it' }, fw: { fw: '1.5.0 dead' }, fast: 6 });
 if (left.size) console.log('NO PICTURE OF ' + [...left].join(', ')); process.exit(failed || left.size ? 1 : 0);

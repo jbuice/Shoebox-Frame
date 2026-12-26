@@ -449,8 +449,9 @@ const PRESS = { title: 'Press the button on the frame once', what: 'Then this pa
 async function visit() {
   if (!frame) { step(0, task.job || (task.way === 'held' && !task.nothing ? 'install' : '')); frame = await connect(); slept = false; astray = null; Object.assign(task, { mac: frame.mac, again: null }); if (longAway()) Object.assign(task, { sure: false, later: true }); inHand(); }
   // boots === false makes the visit risky only where this page has a way on (actions): on a frame that it does not understand and has never touched ('unsupported', 'unknown') it offers nothing, changed nothing,
-  // and must not claim an unfinished installation or a saved copy
-  if (!here) { if ($('#looking').hidden) show('looking'); here = await frame.situation({ tried: task.tried || task.nothing }); task.risky = here.boots === false && here.actions.length > 0; note(`found: ${here.state}, other half: ${here.other}, boots: ${here.boots}, possible: ${here.actions.join(' ')}`); }
+  // and must not claim an unfinished installation or a saved copy. A saved file is a fact only where something shows one: the complete note on the frame (a copy was saved before it was written), or the
+  // copy in this page's hand — never boot uncertainty by itself
+  if (!here) { if ($('#looking').hidden) show('looking'); here = await frame.situation({ tried: task.tried || task.nothing }); task.risky = here.boots === false && here.actions.length > 0; task.filed = !!task.copy || here.receipt?.mac === here.mac; note(`found: ${here.state}, other half: ${here.other}, boots: ${here.boots}, possible: ${here.actions.join(' ')}`); }
   const { state, running } = here, { want } = task; if (state === 'shoebox') task.tried = task.nothing = false;
   // In the middle of going back the frame is no longer what it has said before, and in the end all of the original is there. So this goes on: it writes only what is still missing, compares, and then the person hears that it is done
   // (If all of it was written and compared already, and the original software was used since, it is done.)
@@ -556,7 +557,7 @@ async function leave({ quietly }) {
   const back = here?.state === 'original' && ['restore', 'rescue'].includes(task.job); if (frame) await letGo(); const lost = !!astray, goes = lost ? `This page cannot reach your frame any more. ${WAITS} If that is so, plug it in again, click “Begin again, or connect another frame”, and connect it as before. ${LETS}` : 'This page lets your frame go now.';
   // Nothing is said here about how the frame works: perhaps it is one that does not. And nobody is sent to a button that may do nothing
   let about = task.changed && (task.want ? LEFT[task.want === 'original' ? 'goneBack' : 'unheard'] : LEFT[back ? 'goneBack' : task.job]); if (lost && about) [about] = about.split(/ Now the frame only| Leave it plugged in/); step(-1, ''); if (unsaved()) task.copy = task.now = null;      // that was asked before (recover)
-  if (task.risky) about = LEFT.broken;      // whatever else was begun: a frame that may not start comes first, and "whenever you like" would be wrong
+  if (task.risky) about = LEFT.broken(task.filed || !!task.copy);      // whatever else was begun: a frame that may not start comes first, and "whenever you like" would be wrong
   if (!quietly) await ask('bye', { title: about ? 'Not finished yet' : task.changed || task.before ? 'That is all' : 'Nothing was changed', goes, about: about || (task.changed ? '' : task.before || 'It is as it was before.'), end: lost || task.risky ? '' : 'You can unplug the frame and close this page.' });
   task = null;
 }
@@ -567,8 +568,9 @@ const LEFT = {
   goneBack: 'All of the original software is written. Now the frame only has to start: unplug it, and press its button once.',
   unheard: 'Everything is written, but the frame has not told this page yet that all is well. Leave it plugged in for a minute, and press its button once. Then open the photo page, or this page again, to see how it is.' };
 LEFT.rescue = LEFT.restore;
-/** The small program that starts the frame is not complete: said instead of everything above, and never "whenever you like". */
-LEFT.broken = 'The frame may not start by itself: the small program that starts everything is not complete. The original software is saved in its half of the memory, and your copy of it is in your files — but do not put the frame away or leave it overnight. Open this page again soon, connect the frame — if it stays dark, hold its round button down while you plug it in — and finish with this frame\'s saved copy: install Shoebox, or bring everything back.';
+/** The small program that starts the frame is not complete: said instead of everything above, and never "whenever you like". The saved file is named only where one is known (filed: the complete note on the
+ *  frame, or the copy in this page's hand), never from boot uncertainty alone. */
+LEFT.broken = filed => `The frame may not start by itself: the small program that starts everything is not complete. The original software is saved in its half of the memory${filed ? ', and your copy of it is in your files' : ''} — but do not put the frame away or leave it overnight. Open this page again soon, connect the frame — if it stays dark, hold its round button down while you plug it in — and ${filed ? 'finish with this frame\'s saved copy: install Shoebox, or bring everything back' : 'go on with one of the steps that this page offers'}.`;
 /** Without the copy nothing goes on later: the next visit finds an installation that was begun, and asks for it. */
 LEFT.repair = 'Shoebox is not on the frame now. What starts there is its original software. If that works, you can use the frame like that. To put Shoebox on it again, this page needs your copy of the original software. If the frame does nothing at all, open this page again, and click “Repair it”.';
 

@@ -154,7 +154,7 @@ After the first update the frame holds two versions of Shoebox. From then on the
 
 ## Going back to the original software
 
-You need the copy that you saved before Shoebox came on the frame. **All photos that are on the frame now go away.** Afterwards everything that is in the copy has been written to the frame again and compared, byte for byte. The one exception is a worn-out place in the memory: one in the memory for its pictures cannot take its bytes any more, and one can keep something small of Shoebox — its settings or its note — from being erased. The page names either at the end; the original software starts without those places and does not use them.
+You need the copy that you saved before Shoebox came on the frame. **All photos that are on the frame now go away.** Afterwards everything that is in the copy has been written to the frame again and compared, byte for byte. The one exception is a worn-out place in the memory: one in the memory for its pictures cannot take its bytes any more, and one can keep something small of Shoebox — its settings or its note — from being erased. The page names either at the end. The original software can still start. A picture may be damaged. It does not use leftover Shoebox settings or notes.
 
 1. Open `install.html`, and click "Update it, or go back to the original software".
 2. "Connect your frame": plug it in, press its button once, click "Find my frame".

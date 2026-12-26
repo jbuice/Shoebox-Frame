@@ -177,3 +177,23 @@ b0eb8aee0656a4f94973d68bb83939b63edb2062a9b5cf1077fbc99534530f84  fw/prebuilt/pi
 16621659250d9d5a1d9c973337021f04d0b236286e82edf373742fba2d5b95d2  web/install.html
 ```
 **Still open, unchanged:** the first real installation of 1.6.x (supervised, on the new frame); the short check on the test frame; the step without the cable; the battery with a meter (R9); both pages by hand on Windows; the Overlay part of the publishing script. README.md still carries the early-release warning, and nothing has been published.
+
+# Last fix round: version 1.6.4 (2026-12-26)
+The review of 1.6.3 (`review_fix6d/out/ASTRA_REVIEW.md`) found **no release blocker** ("GO WITH FIXES") and named three remaining items. This round fixes exactly those three, as the review describes them, and nothing else. Simulated frames and the ordinary suite only; no frame was touched.
+
+| | Found by the review | Now |
+|---|---|---|
+| H1/H4 moderate | Stop could still invent a backup: with the synthetic factory partition moved into the **settings space** (`0x4C000`, 16 KiB, first page populated, receipt sector blank), both tables valid, the wizard diagnosed a damaged note, offered restore, and Stop said the boot program was incomplete and "your copy of it is in your files" — with zero files (no new erase: zero writes, identical flash, the original booted) | Two changes, one per layer. **installer.js** no longer treats arbitrary nonblank settings bytes as evidence of prior use: with no recognized layout, no complete receipt naming this frame, and no Shoebox program in either half, the frame is rejected (`unsupported`/`unknown`, nothing offered, nothing written) instead of a damaged note being inferred. **install.js** never infers a saved file from boot uncertainty: the "Not finished yet" text names "your copy … in your files" only where one is known — the complete note on the frame, or the copy in the page's hand. The wider fixture joined the existing refusal unit test and the unsupported-layout browser story (three layouts now, each through both choices); the genuine cut tests, which must keep their recovery, stay green |
+| H4 minor | The restore confirmation and INSTALL.md now name settings and the receipt, but say the original uses **none** of the affected places — an assurance that holds for Shoebox metadata, not for factory pictures (in wear replays the original booted with a different picture sector) | Both use the completion screen's distinction, word for word: "The original software can still start. A picture may be damaged. It does not use leftover Shoebox settings or notes." |
+| Minor regression, test-frame CLI only | `tools/ppflash.mjs` accepted `clear-receipt` without a file and called `clearReceipt()` with none; the write gate refused safely (`no-backup`, zero writes), so the command could never succeed | `clear-receipt` now requires `BACKUP.bin`, a copy of the frame as it is now, and passes it through; `clearReceipt` compares it with the frame in full before the one-sector erase. The guard itself is unchanged, as the review asked |
+
+- **The program on the frame** does the same as in 1.6.3; only the version number is new, and with it the build number and the checksums.
+- **Tests:** `tests/all.sh`: ALL TESTS PASSED, with the wider fixture in the refusal unit test and in the browser story. The two invariants of 1.6.3 (the one write gate; ready only on the frame's healthy answer) and all cut sweeps are unchanged and green.
+- **Pictures:** retaken where the version, the build or a text shows (`sure-back` carries the new wording); `welcome` and `why` came out byte for byte as before.
+
+```
+8ef4fae875139cfb26b0b05abc88cc88537707fea4aff2c4f0a5c1f6ba656a20  fw/prebuilt/picpak_family.bin   (build 188468920, version 1.6.4)
+ef70acf1b7440ef4f8c1058ecef49e85120fd83f6987ff7c7892022c28f0134d  web/picpak.html
+77462411a9568e15becca06797f3448890f380786cf2408a768adc0538523cb6  web/install.html
+```
+**Still open, unchanged:** the first real installation of 1.6.x (supervised, on the new frame); the short check on the test frame; the step without the cable; the battery with a meter (R9); both pages by hand on Windows; the Overlay part of the publishing script. README.md still carries the early-release warning, and nothing has been published.

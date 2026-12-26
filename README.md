@@ -8,7 +8,7 @@ sends photos to it over USB, from Chrome or Edge (Web Serial). **No phone, no ap
 Bluetooth.** The program on the frame has no code for a radio or a network, so nothing in it can phone home.
 
 > **⚠️ Early release.** Version 1.6.0 passed its independent review ("go with fixes", 26 December 2026); versions
-> 1.6.1 to 1.6.3 carry out those fixes and the reviews' follow-up findings. Versions 1.6.x have run on simulated frames only so far; 1.5.x has been tested on
+> 1.6.1 to 1.6.4 carry out those fixes and the reviews' follow-up findings. Versions 1.6.x have run on simulated frames only so far; 1.5.x has been tested on
 > one real frame. Battery life compared with the original software has not been measured yet. There is no
 > published release yet: if you try it, follow [INSTALL.md](docs/INSTALL.md) exactly and always keep a full copy of
 > your frame's original software, in two places.
@@ -151,6 +151,10 @@ browser or the computer stops, the frame is full, a photo is odd or huge, a part
 More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-limits).
 
 ## Versions
+- `v1.6.4`: the three items the 1.6.3 review left open, nothing else. A frame whose memory layout this page has never
+  seen is rejected, never told the story of a damaged note — also when its factory data sits where Shoebox keeps its
+  settings; a saved file is claimed only where one is known, never from boot uncertainty; the restore wording says
+  exactly what the original ignores; and the test-frame CLI's `clear-receipt` needs the checked copy of the frame.
 - `v1.6.3`: the class behind the 1.6.2 review's blocker, closed with two invariants, each enforced in one place and tested.
   - Nothing is written or erased on a frame — no note removal, no record fix-up, nothing — before a full copy of the
     frame is saved and verified; the one exception is the resume of a real interrupted installation, proven by its own

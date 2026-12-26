@@ -11,7 +11,7 @@ const HELP = `Flash access to the test frame, with the very same code as the pag
   ppflash.mjs restore-stock BACKUP.bin   everything back to the copy, byte for byte
   ppflash.mjs rescue BACKUP.bin --dead   the same for a frame that does not start any more, or does nothing: you have seen that 
   ppflash.mjs repair [--dead]            our program once more into its own half, without a copy: only next to the complete original, which stays as it is. --dead: ours would still start, and you have seen that the frame does nothing
-  ppflash.mjs clear-receipt              remove a damaged note (its writing was cut off), if nothing else of ours is on the frame
+  ppflash.mjs clear-receipt BACKUP.bin   remove a damaged note (its writing was cut off), if nothing else of ours is on the frame. BACKUP.bin: a copy of the frame as it is now, compared in full first
   ppflash.mjs bootlog [SECONDS]          restart, print the log (2 s), then hold the frame in the loader, if it lets itself be held then
   ppflash.mjs run                        restart
 
@@ -37,7 +37,7 @@ import { md5 } from '../web/src/md5.js';
 for (const s of [process.stdout, process.stderr]) s.on('error', () => {});      // whoever read the output has gone: finish properly all the same
 const at = f => fileURLToPath(new URL(f, import.meta.url)), a = process.argv.slice(2), flag = (n, value) => { const i = a.indexOf('--' + n); return i < 0 ? undefined : a.splice(i, value ? 2 : 1)[value ? 1 : 0]; };
 const [stay, still, dead, vouched, loader] = ['stay', 'still', 'dead', 'vouched', 'untried-loader'].map(n => !!flag(n)), [cmd, ...args] = a, say = (...x) => console.log(...x), sleep = ms => new Promise(r => setTimeout(r, ms));
-const COMMANDS = { info: [0], read: [3], backup: [1], compare: [1], install: [1], update: [0, 1], 'restore-stock': [1], rescue: [1], repair: [0], 'clear-receipt': [0], bootlog: [0, 1], run: [0] };
+const COMMANDS = { info: [0], read: [3], backup: [1], compare: [1], install: [1], update: [0, 1], 'restore-stock': [1], rescue: [1], repair: [0], 'clear-receipt': [1], bootlog: [0, 1], run: [0] };
 if (!COMMANDS[cmd]?.includes(args.length) || args.some(x => x.startsWith('--')) || (cmd !== 'repair' && dead !== (cmd === 'rescue'))) { say(HELP); process.exit(2); }
 
 const manifest = JSON.parse(readFileSync(at('../fw/prebuilt/manifest.json'))), named = k => { const b = new Uint8Array(readFileSync(at('../fw/prebuilt/' + manifest[k].file)));
@@ -77,7 +77,7 @@ const JOBS = {
   install: async () => written(await f.install(copy(), progress)), update: async () => written(await f.update(progress, copy(), { loader })),
   'restore-stock': async () => back(await f.restore(copy(), progress, { vouched })), rescue: async () => back(await f.rescue(copy(), progress, { dead, vouched })),
   repair: async () => written(await f.repair(progress, { dead })),
-  'clear-receipt': async () => { await f.clearReceipt(); say('written: the damaged note is gone, nothing else was touched'); }, async run() {},
+  'clear-receipt': async () => { await f.clearReceipt(copy(), progress); say('written: the damaged note is gone, nothing else was touched'); }, async run() {},
 }, written = next => say(`written, checked and selected: ${info.version} ${next.build} in half ${next.slot}. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)`);
 const names = l => l.map(o => '0x' + o.toString(16)).join(' '), back = ({ worn, left }) => { say(`written and compared: the memory is the same as the copy, byte for byte${worn.length + left.length ? ', except where it is worn out' : ''}`);
   if (worn.length) say(`worn out, 4 KiB each: ${names(worn)}. The original needs none of them to start. One of its pictures may be damaged, and what was there before may still be there`); if (left.length) say(`could not be erased: ${names(left)}. It is ours, and the original does not use it`); };

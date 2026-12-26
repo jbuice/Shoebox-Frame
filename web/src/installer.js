@@ -133,9 +133,10 @@ export class Installer extends Flasher {
     // table cannot be read. Whatever is found leads below to actions that end in a frame that starts: repair without the copy, going back or the rescue with it. But every cut-off job leaves something of ours behind
     // (install and going back keep the receipt until the very end, the repair writes its note first): an alien table and NOTHING of ours is no interrupted installation. Such a frame is left alone (fail closed): its
     // memory is divided in a way never seen, nothing here knows where it may write, and nothing was written or saved. With an original of its own that is 'unsupported'; with nothing recognizable at all, 'unknown'.
-    // Nonblank bytes where OUR receipt would sit are no evidence of a prior job on such a frame: a layout never seen may keep its own data in that very sector (seen in the 1.6.2 review: a factory-data
-    // partition exactly there). Only a COMPLETE receipt counts, and every cut-off job but the very first receipt write leaves one — that first write only happens under a layout that is understood
-    if (!this.layout && !receipt && isBlank(cfg) && !half.includes('shoebox')) return is(half.includes('original') ? 'unsupported' : 'unknown', []);
+    // Nonblank bytes where OUR receipt or OUR settings would sit are no evidence of a prior job on such a frame: a layout never seen may keep its own data in those very sectors (the 1.6.2 review: a
+    // factory-data partition at the receipt address; the 1.6.3 review: one in the settings space). Only a COMPLETE receipt that names this frame counts, and every cut-off job but the very first
+    // receipt write leaves one — that first write only happens under a layout that is understood
+    if (!this.layout && receipt?.mac !== this.mac && !half.includes('shoebox')) return is(half.includes('original') ? 'unsupported' : 'unknown', []);
     const r = this.running; let now; if (r) try { now = await this.proven(); } catch (e) { if (!['silent', 'unclear'].includes(e.code)) throw e; }
     // On a frame that nobody has touched the original does what it wants with its other half. Everywhere else it counts what is complete
     const touched = receipt || receiptDamaged || !isBlank(cfg) || half.includes('shoebox'), first = chosen(area)?.slot ?? 0, slot = now ? now.slot : touched || half[first] !== 'original' ? (await this.starts())?.slot : first;

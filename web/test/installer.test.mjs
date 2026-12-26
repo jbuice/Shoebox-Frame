@@ -236,6 +236,16 @@ test('R1 an unfamiliar layout on an untouched frame: unsupported, nothing offere
   await refused(af, () => told(() => z.clearReceipt()), 'note', /divided in a way that this page does not know/);
   assert.equal((await refused(af, () => told(() => z.install(Buffer.from(alien), quiet)), 'copy')).kind, 'damaged');
   assert.ok(af.b.equals(alien), 'the frame is byte for byte as it came');
+  // The 1.6.3 review's wider revision of the same class: the factory data sits in the SETTINGS space (0x4C000, 16 KiB), its first page populated, the receipt sector blank.
+  // Nonblank settings bytes under a layout never seen are no story of prior use either: unsupported, nothing offered, nothing written, no file claimed
+  const wide = Buffer.from(image);
+  table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['fdata', 1, 0x40, CFG, 0x4000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 6, 0x350000, 0x1CB0000]]).copy(wide, TABLE);
+  wide.fill(0x3C, CFG, CFG + 256); wide.write('its own factory data', CFG + 8, 'latin1');
+  const wf = new SimFlash(wide), v = await on(wf); v.layout = coreLayout(wide.subarray(TABLE, TABLE + 0xC00)); assert.equal(v.layout, null, 'the table with a settings-space partition is not understood');
+  const sv = await told(() => v.situation());
+  assert.equal(sv.state, 'unsupported', 'own data in the settings space is no damaged note'); assert.deepEqual(sv.actions, [], 'nothing is offered');
+  await refused(wf, () => told(() => v.clearReceipt()), 'note', /divided in a way that this page does not know/);
+  assert.ok(wf.b.equals(wide), 'the frame is byte for byte as it came');
   // a real interrupted installation is told apart by what the job left: cut inside the chain writes, the receipt is there, and both ways on stay
   const probe = new SimFlash(image); await install(probe, A, image); const at = probe.steps.findIndex(([, o]) => o === TABLE); assert.ok(at > 0);
   const g = new SimFlash(image); Object.assign(g, { left: at, torn: 0 }); await assert.rejects(install(g, A, image), Cut); Object.assign(g, { left: Infinity, steps: [] });

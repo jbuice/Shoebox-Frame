@@ -62,13 +62,16 @@ T['power lost inside the chain writes: the page never says that the frame starts
   }
 };
 T['a factory frame with a memory layout this page has never seen: it stops before the backup, and claims no file'] = async open => {
-  // The 1.6.1 regression (storage moved), and the 1.6.2 blocker of the same class: the unfamiliar layout keeps its OWN factory data in the very sector where a receipt would sit.
-  // Neither is told the story of an interrupted installation; both choices leave zero writes, identical flash, and no claim of a saved copy
-  for (const extra of [false, true]) {
+  // The 1.6.1 regression (storage moved), the 1.6.2 blocker of the same class (the unfamiliar layout keeps its OWN factory data in the very sector where a receipt would sit), and the 1.6.3 review's
+  // wider revision (the factory data sits in the settings space at 0x4C000, 16 KiB, first page populated, receipt sector blank).
+  // None is told the story of an interrupted installation; both choices leave zero writes, identical flash, and no claim of a saved copy
+  for (const extra of ['moved', 'receipt', 'settings']) {
     const image = stockImage();
-    table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ...(extra ? [['fdata', 1, 0x40, 0x4F000, 0x1000]] : []),
-      ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], extra ? ['storage', 1, 6, 0x350000, 0x1CB0000] : ['storage', 1, 6, 0x360000, 0xCA0000]]).copy(image, 0x8000);
-    if (extra) { image.fill(0x5A, 0x4F000, 0x4F000 + 64); image.write('its own factory data', 0x4F008, 'latin1'); }
+    table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000],
+      ...(extra === 'receipt' ? [['fdata', 1, 0x40, 0x4F000, 0x1000]] : extra === 'settings' ? [['fdata', 1, 0x40, 0x4C000, 0x4000]] : []),
+      ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], extra === 'moved' ? ['storage', 1, 6, 0x360000, 0xCA0000] : ['storage', 1, 6, 0x350000, 0x1CB0000]]).copy(image, 0x8000);
+    if (extra === 'receipt') { image.fill(0x5A, 0x4F000, 0x4F000 + 64); image.write('its own factory data', 0x4F008, 'latin1'); }
+    if (extra === 'settings') { image.fill(0x3C, 0x4C000, 0x4C000 + 256); image.write('its own factory data', 0x4C008, 'latin1'); }
     const f = new Unit(A, image), w = await open([f]), s = await w.follow('unsupported');
     has(s, /memory layout of this frame is not supported/i, 'named for what it is'); has(s, /Nothing was written, and no backup was saved/, 'the truth');
     check(!/not complete|unfinished|in your files|saved copy|is in your copy|damaged note|[Rr]emove the note/i.test(s.title + '. ' + s.text), 'no unfinished installation, no damaged note and no file is claimed: ' + s.text.slice(0, 260));
