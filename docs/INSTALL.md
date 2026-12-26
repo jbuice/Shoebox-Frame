@@ -117,13 +117,14 @@ computer switched on, with its lid open. Normally that takes a few minutes, and 
 | What the page was doing | How your frame is then | What to do |
 |---|---|---|
 | Reading the frame, or saving the copy | As before. Nothing has been written to it. | Plug it in again. If you have closed the window before the copy was saved, the page reads the frame once more. |
-| Installing Shoebox | The original software is still there, and it is what starts. | Plug it in again. The page goes on. After more than five minutes it asks you first, because you may have put new pictures on the frame meanwhile. If you have closed the window, it asks for your copy once more. |
+| Installing Shoebox | The original software is still there, and it is what starts. One exception: at the very end the page replaces the small program that starts the frame with Shoebox's own. While these few seconds last — the page says when — the frame cannot start by itself, and if the cable comes out just then it stays dark. It is not broken. | Plug it in again. The page goes on. If the frame stayed dark: hold its button down, plug it in, open this page, and let it repair the frame — that works whatever is on it, because what answers then is built into the chip. After more than five minutes the page asks you first, because you may have put new pictures on the frame meanwhile. If you have closed the window, it asks for your copy once more. |
 | Updating Shoebox | It starts with the Shoebox that it had, or with the new one. The photos are still there. | Plug it in again, and look at what the page says. |
 | Putting Shoebox on the frame once more, without your copy | The original software is there as it was, and it is what starts. Your photos are only in the file that you have saved right before. | Plug it in again. As long as the window is open, the page goes on where it was. After more than five minutes it begins this anew, with its questions. |
 | Bringing the original software back | It starts with Shoebox, but without your photos, or with the original software. If nothing worked on it before either, perhaps nothing starts. All of the original software is still in your copy. | Plug it in again, and let the page finish. After more than five minutes it asks you first. If you have closed the window, it asks for your copy once more. You can repeat that as often as necessary. |
 
 The reason: the memory of the frame has two halves for software. The page writes into the half that is not in use (only on a frame that does nothing any more it may have to begin with the other one), and the frame changes over only when
-all of it is there and checked. What talks to this page when nothing else starts is built into the chip, and cannot be changed or broken.
+all of it is there and checked. The small start program is replaced last of all, when everything else is already in place and checked, so the moment in which the frame cannot start by itself is as short as it can be. And what talks to
+this page when nothing else starts is built into the chip, and cannot be changed or broken: that is why the repair works even then.
 
 The page says "The frame was unplugged" and goes on by itself as soon as it sees the frame again. (Was the frame away for more than five minutes? Then the page asks you once more before it replaces anything.) Have you closed the window in the meantime? Open `install.html` again and
 begin at the first screen: the page finds out from the frame itself how far it got.
@@ -272,11 +273,13 @@ The page says what has happened, what is still there, and what to do next. The b
 
 | What you see | What to do |
 |---|---|
-| "This frame is a little different from the ones we know" | Stopping is the safe choice. See [Known limits](#known-limits). |
+| "This frame is a little different from the ones we know" | Only before an update: the small program that starts the frame is one that nobody has tried with Shoebox yet, and an update does not change it. Stopping is the safe choice. (A first installation replaces that program with Shoebox's own, so there this question does not come. See [Known limits](#known-limits).) |
+| "This frame is locked" | Secure boot or encrypted memory is switched on in this frame, and Shoebox cannot be installed on such a frame. Nothing was changed. No PICPAK seen so far is locked; if yours is, ask for help where you got the page. |
+| "The memory of this frame is too small" | Shoebox needs 16 MB, and this frame has less. Nothing was changed. Every PICPAK seen so far has more. |
 | "The frame cannot read its photos just now", or "The frame cannot read its settings just now" | The page changes nothing then. Connect the frame on the photo page: it says what helps. |
 | "The frame could not be made ready", or "The screen of the frame could not be made ready" | Before the page writes anything it makes sure of two things: that the frame would start again by itself if the cable came out, and that its screen stays at rest meanwhile. One of them did not work, so nothing was changed. Unplug the frame, plug it in again, with another cable if you have one, and press its button once. Then try again. If it happens again, ask for help. Does the page say above that the frame is perhaps still waiting for it? Then the button does nothing: plug the frame in again without pressing it. |
 | "Perhaps the frame is still waiting for this page, and then its button does nothing" | The page had your frame, and does not know whether it has started since. The frame is not broken, but waiting costs battery, so do not leave it like that: plug it in, and connect it as before. As soon as the page has found it, you can go on, or click "Stop here, and let the frame start again". If you close the window before that, the browser may ask whether you really want to. |
-| "The start program of this frame does not fit" | The frame starts with another small program than the one in your copy, or with one that nobody has tried yet. The page never replaces it, so it stops here. Ask for help. |
+| "The start program of this frame does not fit" | Before an update: the frame starts with a small program that nobody has tried with Shoebox yet, and an update does not change it. Install anew with this page instead: a first installation replaces that program with Shoebox's own. For that you need your copy. |
 | "Without your copy nothing can be done for this frame" | Shoebox can only be written anew next to the complete original software, and that is not on this frame any more. Look for your copy. |
 | "That did not work" | Something that the page has no words of its own for. Try again. If it happens once more, ask for help, and send the text under "For somebody who helps you" with your question. |
 | "Something was not written correctly" | Try again. If it happens several times, the memory of the frame may be worn out. Then stop, and ask for help. |
@@ -311,8 +314,13 @@ not the reason, and this page cannot help.
   takes the photos off the frame in any case, and the page says so before. So look closely, and take your time.
 - **If the writing without your copy is cut off,** the original software starts. Where it had its own pictures it then finds what is left of your photos. Nobody has tried on a real frame what it makes of them.
 - **A file that is replaced is empty.** The page cannot prevent that, see [The copy](#the-copy). Nor can it see what was in the file: it only knows its name.
-- **Frames that are a little different.** A small program in every frame starts all the others. The page never changes it, and knows one version of it, the one of the frame that we have. If yours has another
-  one, the page says so before it writes anything. Then nobody has tried yet whether the frame goes back by itself when Shoebox does not start, and you might need your copy to repair it.
+- **Which frames the page accepts.** Any PICPAK with the same chip (ESP32-C3) and at least 16 MB of memory, if the frame is not locked (secure boot or encrypted memory; no PICPAK seen so far is) and the page
+  could save and check the full copy first. Which factory version the frame came with no longer matters: during the first installation the page replaces the frame's small start program with Shoebox's own, and
+  your copy brings the original one back. A frame whose memory is divided in a way that this page has never seen is still refused. (Only an update still cares about a start program that nobody has tried: the
+  update does not change it, so the page asks first.)
+- **The short moment of the first installation.** The start program is replaced at the very end, when everything else is written and checked. During these few seconds the frame cannot start by itself, and the
+  page shows when they are. If the cable comes out exactly then, the frame stays dark, but nothing is lost: hold its button down, plug it in, open this page, and let it repair the frame. That works whatever is
+  on the frame, because what answers then is built into the chip, and cannot be changed or broken.
 - **The first moment with the original software.** When the page takes a frame into its loader, the frame waits for the page. With Shoebox 1.4 and later a clock in the chip runs already, and starts the frame again if the page does not come back. With the original software
   (and with Shoebox 1.2 and 1.3) it is not certain that the frame starts by itself until the page has set that clock and read it back. If the cable comes out, or the computer goes off, before that, the frame stays dark and waits until its battery
   is empty. How long that moment is depends on your computer. Nothing is lost by it: plug the frame in again right away, and open this page. It lets the frame start. The same if somebody has held the button down while the cable went in: only a page ends that.
@@ -331,6 +339,12 @@ not the reason, and this page cannot help.
 
 ## What was tested
 
+- **The 1.6.0 installation, with simulated frames only:** the first installation that writes Shoebox's own start program and table, starting from the saved
+  copies of both real frames that we have (factory V1.1.21 with the big division of the memory, factory V0.3.5 with the small one) and from two made-up ones;
+  the power cut at every write step of it — 124 moments for each, of which 28 fall into the short moment in which the frame cannot start by itself, and from
+  every one of those the repair, with the button held down while plugging in, brought Shoebox back; going back, byte for byte, for both; updates under both
+  start programs, which never touch them; and the checks for a locked or too small frame. Version 1.6.0 has not run on a real frame yet: the first real
+  installation, on the newer frame, comes after its review.
 - **With simulated frames:** all of the page, from the first screen to the last, by a simulated person who only does what is on the screen. That includes nearly every line of the tables above. The cable was pulled out, the battery taken
   away and the window closed at every screen, in the middle of the writing, and at random moments. Each time a newly opened page had to lead to a frame that works, and the original software had to be on the frame or in the file. The long series of these ran up to version 1.5.0; since then there is one test for each failure that really happens to people.
 - **In which browser:** all of that ran in Chromium on Linux. Nobody has tried this page by hand on Windows yet. That a file keeps what it had until all of the new one is written was measured in the same browser. That a file is empty as soon as somebody

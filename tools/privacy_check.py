@@ -8,7 +8,7 @@ import base64, fnmatch, getpass, glob, os, re, socket, subprocess, sys
 
 OWNERS = ["*BRIEF*.md"]                                                                # the owner's own documents, which name the test frame. Never part of a release
 PICTURES = ["docs/images/*.png", "docs/screenshots/*.png", "web/test/fixtures/*"]      # made by programs, of the free pictures named in THIRD_PARTY.md
-BINARY = ["fw/prebuilt/picpak_family.bin", "web/assets/heic.wasm", "web/assets/yunet.bin"]
+BINARY = ["fw/prebuilt/picpak_family.bin", "fw/prebuilt/bootloader.bin", "fw/prebuilt/partition-table.bin", "web/assets/heic.wasm", "web/assets/yunet.bin"]
 PAGES = ["web/picpak.html", "web/install.html"]                                        # with coded data in them
 AUTHORS = ["licenses/NOTICES.txt", "fw/main/font8x8.h"]                                # the addresses of authors that belong to their licences
 NEVER = ["test-frame.local", "backups/*", "owner-photos*", "review*", "chain*", "*.log"]
@@ -33,8 +33,11 @@ def main(folder, here):
     read = lambda f: open(os.path.join(folder, f), "rb").read()
     authors = {m[0] for f in files if f in AUTHORS for m in EMAIL.finditer(read(f).decode())}
 
+    # Since 1.6.0 the release carries Shoebox's own partition table, which is by shape "part of a flash image". Only that one exact content is waived,
+    # as the file and as the block coded into the pages; any other table-shaped bytes, wherever they are, stay a finding, and the addresses are looked for everywhere.
+    ours = read("fw/prebuilt/partition-table.bin") if "fw/prebuilt/partition-table.bin" in files else None
     def raw(b):
-        if FLASH.search(b) or len(b) >= 0x400000: yield "part of a flash image"
+        if (FLASH.search(b) and b != ours) or len(b) >= 0x400000: yield "part of a flash image"
         if unit and (bytes.fromhex(unit) in b or bytes.fromhex(unit)[::-1] in b): yield "the address of the test frame"
     def text(f, t):
         if any(not MADE_UP.fullmatch(re.sub("[:-]", "", m[1])) for p in ADDRESS for m in p.finditer(t)): yield "the address of a device"

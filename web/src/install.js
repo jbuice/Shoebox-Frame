@@ -10,7 +10,9 @@ import { FLASH_LIMIT, sha256 } from './stock.js';
 import { places } from './health.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], text = id => $('#' + id).textContent, sleep = ms => new Promise(r => setTimeout(r, ms)), plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const manifest = JSON.parse(text('fw-manifest')), pkg = { manifest, files: { [manifest.app.file]: Uint8Array.from(atob(text('fw-app').trim()), c => c.charCodeAt(0)) } };
+const un64 = id => Uint8Array.from(atob(text(id).trim()), c => c.charCodeAt(0)), manifest = JSON.parse(text('fw-manifest')), pkg = { manifest, files: { [manifest.app.file]: un64('fw-app') } };
+// Since 1.6.0 the package also brings our boot chain; only this page's Installer ever writes it (the photo page does not put these files into its pkg)
+for (const [k, id] of [['bootloader', 'fw-loader'], ['partition_table', 'fw-table']]) if (manifest[k]) pkg.files[manifest[k].file] = un64(id);
 const serial = navigator.serial, ours = p => { const i = p.getInfo(); return USB_FILTER.some(f => f.usbVendorId === i.usbVendorId && f.usbProductId === i.usbProductId); };
 /** The frames that are plugged in, as far as the browser has been allowed to show them. A file on the disk shares this permission with every other one, so there may be other things among them. */
 const ports = async () => (await serial.getPorts()).filter(ours);
@@ -316,7 +318,7 @@ async function findCopy() {
   const [why, hopeless, safe] = WHY[['empty', 'unknown'].includes(here.other) && task.job === 'update' ? 'odd' : task.gift ? 'gift' : task.job], file = begins(here.receipt?.sha256), broken = task.job === 'rescue' || ['going-back', 'unknown', 'unclear'].includes(here.state);
   while (!task.copy) {
     let f = await ask('need-copy', { title: task.wrong ? 'This is not the right file' : 'Show this page your copy of the original software', why: task.wrong || why, file });
-    if (f === 'lost') f = await ask(task.job === 'rescue' && can('repair') ? 'without' : 'no-copy', { why: hopeless || nowhere(), safe: broken ? '' : safe, start: begins(), reserve: here.loader.known ? 'If Shoebox does not start this time either, the frame goes back to its original software by itself.' : 'If Shoebox does not start this time either, perhaps the frame does not go back to its original software by itself, and without your copy this page cannot help then.' });
+    if (f === 'lost') f = await ask(task.job === 'rescue' && can('repair') ? 'without' : 'no-copy', { why: hopeless || nowhere(), safe: broken ? '' : safe, start: begins(), reserve: 'If Shoebox does not start this time either, the frame goes back to its original software by itself.' });
     if (f === 'done') { if (task.job === 'install') task.job = 'repair'; throw new Leave(); } if (f === 'repair') return false;      // without a copy it does not go on where it stopped
     task.wrong = ''; if (f.size !== FLASH_LIMIT) { task.wrong = `“${f.name}” is not a copy of a frame, or a part of it is missing: it has the wrong size.`; continue; }
     // If it is only in the cloud, reading it takes as long as the computer needs to fetch it, and nothing else on the page would show that
@@ -338,14 +340,15 @@ async function findCopy() {
 
 // ---------- the jobs ----------
 const sure = async (id, fill) => { while (!task.sure) task.sure = await ask(id, fill) === 'go'; task.later = false; };
-/** Nobody knows how this frame behaves if a new version does not start. */
+/** Nobody knows how this frame behaves if a new version does not start. Only an update next to a start program that is neither ours nor the tried factory one still asks this: a first installation and the repair
+ *  replace the frame's start program with Shoebox's own, so their way back no longer hangs on the old one. */
 const knownStart = async () => { if (!here.loader.known && !task.loader) { if (await ask('unknown-start') !== 'go') throw new Leave(); task.loader = true; } };
 const FIRST = 'The frame checks itself, and then it reports to this page. That takes up to a minute.';
 const DO = {
   async install() {
     step(1); if (here.state === 'original') await makeCopy(); else await findCopy();
-    step(2); await knownStart(); await sure('sure', { since: here.state === 'original' ? '' : 'What has come on the frame after your copy was saved, for example new pictures, is not in that copy.', reserve: here.loader.known ? 'If Shoebox does not start properly, the frame goes back to it by itself.' : 'If Shoebox does not start properly, perhaps the frame does not go back to it by itself. Then this page brings it back, with your copy.' }); const read = await keep(); if (frame.gone) throw GONE();
-    task.want = await onFrame('Installing Shoebox…', 'First this page compares the frame with your copy, then it writes Shoebox.' + read, 3, p => frame.install(task.copy.image, p, { loader: task.loader }));
+    step(2); await sure('sure', { since: here.state === 'original' ? '' : 'What has come on the frame after your copy was saved, for example new pictures, is not in that copy.', reserve: 'If Shoebox does not start properly, the frame goes back to the original software on it by itself.' }); const read = await keep(); if (frame.gone) throw GONE();
+    task.want = await onFrame('Installing Shoebox…', 'First this page compares the frame with your copy, then it writes Shoebox.' + read, 3, p => frame.install(task.copy.image, p));
     const info = await listen('Shoebox starts for the first time…', FIRST); if (info) await finished(info);
   },
   async update() {
@@ -362,10 +365,10 @@ const DO = {
   /** Shoebox once more into its own half, without the copy. The original software in the other half is not touched. What is lost by it the person has read before the yes (the screen "without"). And nothing is written over because of something that is
    *  only probably so: first the frame is started once more, and asked; then it has to be the same frame, as it was before; and then everything that is on it now goes into a file. Whoever is interrupted goes on where that was. */
   async repair() {
-    task.job = 'repair'; step(1); await knownStart(); if (!task.proven) return onceMore(); if (!task.now) await makeNow();
+    task.job = 'repair'; step(1); if (!task.proven) return onceMore(); if (!task.now) await makeNow();
     const read = await keep(), { now } = task; step(2); if (frame.gone) throw GONE(); const again = e => { throw e.code === 'not-now' ? new Stop('works', '') : e; };      // it has answered after all
     // Once the first of it is written the frame is not as in that file any more, and does not have to be: then this only goes on
-    task.want = await onFrame('Installing Shoebox…', 'This page writes Shoebox once more into its own half of the memory. The original software in the other half is not touched.' + read, 3, p => frame.repair(p, { dead: true, loader: task.loader, image: now.begun ? undefined : now.image }).catch(again).finally(() => { if (frame?.changed) now.begun = true; }));
+    task.want = await onFrame('Installing Shoebox…', 'This page writes Shoebox once more into its own half of the memory. The original software in the other half is not touched.' + read, 3, p => frame.repair(p, { dead: true, image: now.begun ? undefined : now.image }).catch(again).finally(() => { if (frame?.changed) now.begun = true; }));
     const info = await listen('Shoebox starts for the first time…', FIRST); if (info) return finished(info);
     if (task.tried) { task.over = true; nth('anew'); }      // it is there anew, and still nobody sees anything. To write it again and again would never end, so the person hears that, and decides
   },
@@ -376,8 +379,9 @@ const DO = {
     const info = await listen('Starting the frame…', 'Then this page asks it how it is.'); if (info && task.want) await finished(info);
   },
 };
-/** What a yes to the repair without the copy was good for: which half is ours next to the original one, and which start program and which note the frame has. Nothing of that changes while the frame starts, nor by the repair. */
-const spot = () => JSON.stringify([here.beside, here.loader.sha256, here.receipt?.sha256 ?? null]);
+/** What a yes to the repair without the copy was good for: which half is ours next to the original one, and which note the frame has. Nothing of that changes while the frame starts, nor by the repair. The start
+ *  program is not in it: the repair itself replaces it with Shoebox's own. */
+const spot = () => JSON.stringify([here.beside, here.receipt?.sha256 ?? null]);
 /** Does the frame really do nothing? It has just been said, but what follows cannot be undone. So it is started once more, and asked who it is. Whatever answers ends this, and so does anything that the person sees. What says itself that it has crashed again and
  *  again, by its answer or by its light, does not have to be looked at: that agrees with what the person has said. */
 async function onceMore() {
@@ -472,6 +476,8 @@ const TROUBLE = {
   busy: ['The frame is busy', '', 'Wait until its picture stands still, then try again. If that does not help, connect the frame on the photo page: it says what is wrong.'],
   old: ['This Shoebox is too old for an update', 'First the original software has to come back from your copy. After that you can put the new Shoebox on the frame.', 'The next screens show how.', 'Go on'],
   'not-a-frame': ['This is not a PICPAK frame', 'It is something else that has the same name in the list.', 'Unplug it, and plug in your frame.', 'Go on'],
+  locked: ['This frame is locked', '', '', 'Leave the frame as it is'],      // what installer.js says (secure boot or encrypted memory); nothing was changed
+  small: ['The memory of this frame is too small', '', '', 'Leave the frame as it is'],
   'wrong-frame': ['This is another frame', 'It is not the one that you began with, and every frame needs its own copy.', 'Unplug this one, and plug in the frame that you began with.', 'Go on'],
   backup: ['The frame has changed since the copy was made', 'The software on it has written something in the meantime. So the copy is no longer complete.', 'This page reads the frame once more, and you save the new copy.', 'Read the frame once more'],
   restore: ['The original software on the frame has changed', 'It is not where your copy has it. So first everything has to go back to how it is in your copy.', 'After that you can put Shoebox on the frame.', 'Go on'],
@@ -525,7 +531,7 @@ async function recover(e) {
   // What does not get better by trying needs another way out. In the end that one is recommended, unless the frame may not work before this is finished. And if only the memory does not read as it should, the frame may work
   // as well as ever: then leaving it is recommended, and not what would cost its photos
   const n = nth(odd ? 'odd' : code), half = task.changed && SAFE[task.job] === SAFE.restore; if (n > 2 && !half && ['unclear', 'other-half'].includes(code)) e = new Stop(code = 'unsure', '');
-  const rests = ['silent', 'not-now', 'unsure'].includes(code), [from, often] = rests ? [1, 9] : code === 'back' ? [1, e.info?.settings_places < 3 ? 1 : 2] : [2, 3], broken = odd || rests, out = n < from ? '' : broken ? 'It does not work: bring the original software back…' : 'Leave the frame as it is';
+  const rests = ['silent', 'not-now', 'unsure', 'locked', 'small'].includes(code), [from, often] = rests ? [1, 9] : code === 'back' ? [1, e.info?.settings_places < 3 ? 1 : 2] : [2, 3], broken = odd || rests, out = n < from ? '' : broken ? 'It does not work: bring the original software back…' : 'Leave the frame as it is';
   const other = await trouble(e, out, n >= often && (broken || !half)); if (code === 'back') task.want = null; if (['mute', 'works'].includes(code)) task.again = astray ? LOST() : PRESS;
   if (other ? !broken : rests) throw new Leave(); if (other || code === 'old') Object.assign(task, { tried: true, job: 'rescue', sure: false, want: null, way: 'hold', again: null }); if (code === 'restore') Object.assign(task, { job: 'restore', sure: false }); if (code === 'note') task.torn = true;
 }

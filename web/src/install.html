@@ -500,14 +500,16 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
   <ul>
     <li>The pictures that the frame shows now go away, and its phone app no longer works with it. <span data-fill="since"></span></li>
     <li>The original software stays on the frame for now, as a reserve. <span data-fill="reserve"></span></li>
+    <li>The small program that starts the frame is replaced with Shoebox's own. The original one is in your copy, and going back brings it back.</li>
     <li>It takes two to three minutes. Leave the frame plugged in until this page says that it is done.</li>
   </ul>
   <div class="go"><button data-say="go" class="primary big">Install Shoebox</button></div>
 </section>
 
+<!-- only before an update: a first installation replaces the start program with Shoebox's own, so only an update still relies on one that nobody has tried -->
 <section id="unknown-start" class="screen" hidden>
   <h2>This frame is a little different from the ones we know</h2>
-  <p>The small program that starts everything on your frame is one that this page has not met before. It is not changed, but nobody has tried yet whether it goes back to the software that is on the frame now by itself if the new one does not start.</p>
+  <p>The small program that starts everything on your frame is one that this page has not met before. An update does not change it, but nobody has tried yet whether it goes back to the software that is on the frame now by itself if the new one does not start.</p>
   <div class="go"><button data-say="done" class="primary big">Stop here</button><span class="hint">recommended: the frame stays as it is</span></div>
   <div class="other"><button data-say="go">Go on all the same</button></div>
 </section>

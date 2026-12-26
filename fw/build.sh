@@ -22,8 +22,12 @@ compare)
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
   for n in one two; do mkdir -p "$T/$n"; cp -r main CMakeLists.txt idf.sh partitions.csv sdkconfig.defaults version.txt "$T/$n/"; done
   k=0; for n in one two; do ( cd "$T/$n" && of 2 $k ./idf.sh build > log 2>&1 ) & k=$((k + 1)); done; wait
-  sha256sum "$T/one/build/picpak_family.bin" "$T/two/build/picpak_family.bin" prebuilt/picpak_family.bin | sed "s#$T/##"
-  cmp "$T/one/build/picpak_family.bin" "$T/two/build/picpak_family.bin" && cmp "$T/one/build/picpak_family.bin" prebuilt/picpak_family.bin && echo "two independent clean builds are identical to prebuilt/"; exit ;;
+  # since 1.6.0 prebuilt/ ships the boot chain too, so all three programs must reproduce
+  for f in picpak_family.bin bootloader/bootloader.bin partition_table/partition-table.bin; do
+    sha256sum "$T/one/build/$f" "$T/two/build/$f" "prebuilt/${f##*/}" | sed "s#$T/##"
+    cmp "$T/one/build/$f" "$T/two/build/$f" && cmp "$T/one/build/$f" "prebuilt/${f##*/}" || exit 1
+  done
+  echo "two independent clean builds are identical to prebuilt/"; exit ;;
 release) ;;
 *) echo "unknown: $1"; exit 1 ;;
 esac
@@ -37,14 +41,21 @@ python3 -I check_no_radio.py build/picpak_family.map build/picpak_family.elf bui
   elf_sha256="$(sha build/picpak_family.elf)" map_sha256="$(sha build/picpak_family.map)" idf="$PIN $PIN_COMMIT" compiler="$("$CC" --version | head -1)"
 rm -rf prebuilt && mkdir prebuilt
 cp build/picpak_family.bin build/link-audit.json prebuilt/
+# Since 1.6.0 a first installation writes these two to the frame as well (bootloader at 0x0, table at 0x8000); updates never do.
+cp build/bootloader/bootloader.bin build/partition_table/partition-table.bin prebuilt/
 python3 -I - <<'P'
 import hashlib, json
 app = open("prebuilt/picpak_family.bin", "rb").read()
+boot = open("prebuilt/bootloader.bin", "rb").read()
+table = open("prebuilt/partition-table.bin", "rb").read()
 json.dump({
     "name": "PICPAK family firmware", "version": open("version.txt").read().strip(), "chip": "esp32c3", "idf": "v5.5.7",
-    # the only file that is ever written; offsets and limits are constants in web/src/flasher.js, not taken from here
+    # the only file an update ever writes; its offsets and limits are constants in web/src/flasher.js, not taken from here
     "app": {"file": "picpak_family.bin", "sha256": hashlib.sha256(app).hexdigest(), "size": len(app),
             "build": app[0x20 + 144:][:32].hex()[:9]},        # as reported by INFO: start of the ELF checksum
+    # a first installation (since 1.6.0) also writes the boot chain; the page takes these offsets from here
+    "bootloader": {"file": "bootloader.bin", "sha256": hashlib.sha256(boot).hexdigest(), "size": len(boot), "offset": 0},
+    "partition_table": {"file": "partition-table.bin", "sha256": hashlib.sha256(table).hexdigest(), "size": len(table), "offset": 32768},
 }, open("prebuilt/manifest.json", "w"), indent=2)
 P
 (cd prebuilt && sha256sum *.bin *.json > SHA256SUMS && cat SHA256SUMS)

@@ -189,7 +189,8 @@ export class SimFrame {
         const [at, value, mask] = [u(0), u(1), u(2)], r = this.regs; if (at >= 0x60002000 && at < 0x60003000) return reply();   // the memory controller: needed to ask for the chip's size
         if ([SET, TIME, FEED, LOCK].includes(at)) this.dog.write(at, value); else if (at === 0x6000400C) r.out = (r.out ?? 0xFFFFFFFF) & ~value; else if (at === 0x60004024) r.enable = (r.enable ?? 0) | value; else if (at === 0x6000457C || at === 0x6000902C) r[at] = value; else this.regWrites++;
         if (mask !== 0xFFFFFFFF && at !== 0x600080F4) throw new Error('register written in part: ' + at.toString(16)); return reply(); }
-      case 0x14: return reply([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...le(this.chip === 'c3' ? 5 : 9, 4), 0, 0, 0, 0]);
+      // GET_SECURITY_INFO: flags, flash_crypt_cnt, key purposes, chip id, api version. `security` lets a test model fused frames; every real frame seen answers zeros (unlocked).
+      case 0x14: { const s = this.security || {}; return reply([...le(s.flags || 0, 4), s.crypt || 0, ...Array(7).fill(0), ...le(this.chip === 'c3' ? 5 : 9, 4), 0, 0, 0, 0]); }
       case 0x0D: case 0x0B: return reply();
       case 0x13: return reply(txt(createHash('md5').update(f.b.subarray(u(0), u(0) + u(1))).digest('hex')));
       case 0x0E: { const o = Buffer.alloc(64); f.b.copy(o, 0, u(0), u(0) + u(1)); return reply([...o]); }

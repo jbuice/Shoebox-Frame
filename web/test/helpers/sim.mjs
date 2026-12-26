@@ -27,7 +27,10 @@ export function table(rows) {
   const t = Buffer.concat(rows.map(([name, type, sub, o, n]) => { const r = Buffer.alloc(32); r.set([0xAA, 0x50, type, sub]); u32(o).copy(r, 4); u32(n).copy(r, 8); r.write(name, 12); return r; }));
   const m = Buffer.alloc(32, 0xFF); m.set([0xEB, 0xEB]); md5(t).copy(m, 16); return Buffer.concat([t, m, Buffer.alloc(0xC00 - t.length - 32, 0xFF)]);
 }
-export const STOCK_TABLE = table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 6, 0x350000, 0x1CB0000]]);
+const CORE = [['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE]];
+export const STOCK_TABLE = table([...CORE, ['storage', 1, 6, 0x350000, 0x1CB0000]]);
+/** The second factory variant (the brand-new frame): same core, `storage` of 0xC00000. */
+export const NEW_TABLE = table([...CORE, ['storage', 1, 6, 0x350000, 0xC00000]]);
 export function record(seq, state) { return Buffer.concat([u32(seq), Buffer.alloc(20, 0xFF), u32(state), u32(idfcrc(u32(seq)))]); }
 /** Settings area with the frame's own address under phy/cal_mac, like the original writes it when its radio is on for the first time. mac: null = it has never been. */
 export function nvs(mac) {
@@ -38,13 +41,16 @@ export function nvs(mac) {
   entry(1, 4, 0x42, 2, 0, 'cal_mac', Buffer.concat([Buffer.from([6, 0, 0xFF, 0xFF]), u32(idfcrc(m))])); m.copy(page, 64 + 64);
   return Buffer.concat([page, Buffer.alloc(0x3F000, 0xFF)]);
 }
-/** Its start program, as it fills the area before the table. */
+/** Its start program, as it fills the area before the table; the second variant came with another build (LOADER2). */
 export const LOADER = Buffer.alloc(0x8000, 0xFF); program('', '', 16000, 7).copy(LOADER);
-/** 16 MiB of made-up original software. `active`: which half it runs from. `other`: is there one in the other half too, or its version. mac: null = it has never written down whose it is. */
-export function stockImage({ mac = MAC, active = 0, other = true, size = 60000 } = {}) {
-  const f = Buffer.alloc(LIMIT, 0xFF); LOADER.copy(f); STOCK_TABLE.copy(f, 0x8000); nvs(mac).copy(f, 0x9000);
-  const seq = 3 - active; record(seq, 2).copy(f, 0x49000 + ((seq + 1) % 2) * S); if (other) record(seq - 1, 2).copy(f, 0x49000 + (seq % 2) * S);
-  program('PicPak', 'V9.9.' + active, size, 11).copy(f, SLOTS[active]); if (other) program('PicPak', other === true ? 'V9.9.' + (1 - active) : other, size - 10000, 12).copy(f, SLOTS[1 - active]);
+export const LOADER2 = Buffer.alloc(0x8000, 0xFF); program('', '', 17000, 13).copy(LOADER2);
+/** 16 MiB of made-up original software. `active`: which half it runs from. `other`: is there one in the other half too, or its version. mac: null = it has never written down whose it is.
+ *  variant 'new': the second factory variant, like the brand-new frame of round 6 — another start program, `storage` of 0xC00000, the factory app V0.3.5 only in the first half, blank start records. */
+export function stockImage({ mac = MAC, active = 0, other = true, size = 60000, variant = '' } = {}) {
+  const neu = variant === 'new'; if (neu) { active = 0; other = false; }
+  const f = Buffer.alloc(LIMIT, 0xFF); (neu ? LOADER2 : LOADER).copy(f); (neu ? NEW_TABLE : STOCK_TABLE).copy(f, 0x8000); nvs(mac).copy(f, 0x9000);
+  const seq = 3 - active; if (!neu) { record(seq, 2).copy(f, 0x49000 + ((seq + 1) % 2) * S); if (other) record(seq - 1, 2).copy(f, 0x49000 + (seq % 2) * S); }
+  program('PicPak', neu ? 'V0.3.5' : 'V9.9.' + active, size, neu ? 14 : 11).copy(f, SLOTS[active]); if (other) program('PicPak', other === true ? 'V9.9.' + (1 - active) : other, size - 10000, 12).copy(f, SLOTS[1 - active]);
   program('', '', 9000, 5).copy(f, 0x350000); program('', '', 9000, 6).copy(f, 0xF00000);      // some photos
   return f;
 }

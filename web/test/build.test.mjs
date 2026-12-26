@@ -51,7 +51,7 @@ test('both pages bring the program that the manifest names, the licences, and th
 test('the photo page contains nothing of the installer, and the installer nothing of the photo page', () => {
   const times = (page, w) => page.split(w).length - 1;
   // Names and texts of installer.js. All of them have to be in the installer page: otherwise this list is out of date
-  for (const w of ['KNOWN_LOADERS', 'copyName', 'nvsValue', 'verifyCopy', 'makeReceipt', 'readReceipt', '_belongs', '_matches', '_back', 'sameStart', 'clearReceipt', 'situation(', 'backup(', 'restore(', 'rescue(', 'PPR1', 'cal_mac', 'picpak-original-', 'receiptDamaged', 'firstSettings', 'lived', 'f2d1da4ca3351d4ffb64afa8b04a263da30f67a81f0f5826bccbef03699a4c48']) {
+  for (const w of ['KNOWN_LOADERS', 'copyName', 'nvsValue', 'verifyCopy', 'makeReceipt', 'readReceipt', '_belongs', '_matches', '_back', 'no boot chain', 'clearReceipt', 'situation(', 'backup(', 'restore(', 'rescue(', 'PPR1', 'cal_mac', 'picpak-original-', 'receiptDamaged', 'firstSettings', 'lived', 'f2d1da4ca3351d4ffb64afa8b04a263da30f67a81f0f5826bccbef03699a4c48']) {
     assert.equal(times(photo, w), 0, `${w} is in the photo page`); assert.ok(times(install, w) > 0, `${w} is not in the installer page any more`);
   }
   for (const w of ['id="heic-wasm"', 'id="face-weights"', 'id="worker-js"']) assert.deepEqual([times(photo, w), times(install, w)], [1, 0], w);

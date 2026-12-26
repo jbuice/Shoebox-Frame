@@ -3,6 +3,8 @@
 # Everything that can be tested without a frame, in a few minutes: tests/all.sh
 # It needs ESP-IDF, Node.js with the packages of web/, and Playwright (docs/OWNER_GUIDE.md, "Building it"). The pages have to be built: node web/build.mjs
 cd "$(dirname "$0")/.." || exit 1
+# Where the owner's saved frame copies lie beside the repository, the installer tests also run against the real images; everywhere else they skip (web/test/installer.test.mjs).
+[ -d backups ] && export PICPAK_STOCK_IMAGES="$(ls "$PWD"/backups/*/stock_backup_1.bin 2>/dev/null | paste -sd: -)"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; pids=() names=() rc=0
 go() { local n=$1; shift; "$@" > "$T/$n" 2>&1 & pids+=($!); names+=("$n"); }
 go firmware  bash fw/test/run.sh

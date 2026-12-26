@@ -7,8 +7,12 @@ import { crc32 } from './protocol.js';
 export const FLASH_LIMIT = 0x1000000, SECTOR = 0x1000, TABLE = 0x8000, TABLE_LEN = 0xC00, NVS = 0x9000, NVS_SIZE = 0x40000,
   OTADATA = 0x49000, PHY = 0x4B000, CFG = 0x4C000, CFG_SIZE = 0x3000, RECEIPT = 0x4F000, SLOTS = [0x50000, 0x1D0000], SLOT_SIZE = 0x180000, PHOTOS = 0x350000;
 export const OUR_PROJECT = 'picpak_family', STOCK_PROJECT = 'PicPak';
-/** How the original software divides it. No other division is known here, and nobody ever writes this table. */
-const LAYOUT = JSON.stringify([['nvs', 1, 2, NVS, NVS_SIZE], ['otadata', 1, 0, OTADATA, 0x2000], ['phy_init', 1, 1, PHY, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 6, PHOTOS, 0x1CB0000]]);
+/** The core of every division that is understood here: five rows byte for byte, and a 'storage' data row at PHOTOS whose size and subtype are the only things that may differ. Both factory variants seen differ only in the
+ *  size (0x1CB0000 on the test frame, 0xC00000 on the new one) and mark it 6; our own table (fw/partitions.csv) has 0xCB0000, which ends exactly at 16 MiB, and marks it 'fat' (0x81). Anything else is not understood and
+ *  is refused (fail closed). */
+const CORE = JSON.stringify([['nvs', 1, 2, NVS, NVS_SIZE], ['otadata', 1, 0, OTADATA, 0x2000], ['phy_init', 1, 1, PHY, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE]]);
+const store = ([name, type, sub, at]) => name === 'storage' && type === 1 && (sub === 6 || sub === 0x81) && at === PHOTOS;
+export const OUR_STORAGE = 0xCB0000;
 export const view = b => new DataView(b.buffer, b.byteOffset, b.byteLength), str = b => new TextDecoder().decode(b).replace(/\0[^]*$/, '');
 export const blank = n => new Uint8Array(n).fill(0xFF), isBlank = b => b.every(v => v === 0xFF), hex = b => Array.from(b, v => v.toString(16).padStart(2, '0')).join('');
 export const sha256 = async b => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', b)));
@@ -23,8 +27,11 @@ export function parseTable(b) {
   }
   return null;
 }
-/** Is this the partition table of the original software? */
-export const knownLayout = tableArea => JSON.stringify(parseTable(tableArea)) === LAYOUT;
+const core = rows => (rows?.length === 6 && JSON.stringify(rows.slice(0, 5)) === CORE && store(rows[5]) ? rows : null);
+/** The rows of a partition table whose core is understood (see CORE), or null. */
+export const coreLayout = tableArea => core(parseTable(tableArea));
+/** Is this exactly our own table? Takes the rows from coreLayout, or the raw table area. */
+export const ourLayout = t => core(Array.isArray(t) ? t : parseTable(t))?.[5][4] === OUR_STORAGE;
 
 /** Check an ESP32-C3 program or loader like the chip does: segments, checksum, SHA-256. -> { size, project, version, build } or null */
 export async function imageInfo(b) {

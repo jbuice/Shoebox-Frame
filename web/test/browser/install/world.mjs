@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { at, check, log, openPage } from '../common.mjs';
 import { Person } from './person.mjs';
 import { SimFrame, installed, plugIn, receipt } from '../../helpers/frame.mjs';
-import { Cut, LIST, LIST_SIZE, SLOTS, SLOT_SIZE, SimFlash, buildOf, outcome, program, stockImage, traces, validProgram } from '../../helpers/sim.mjs';
+import { Cut, LIST, LIST_SIZE, SLOTS, SLOT_SIZE, SimFlash, buildOf, outcome, program, stockImage, table, traces, validProgram } from '../../helpers/sim.mjs';
 export const A = '02:00:00:00:00:01', B = '02:00:00:00:00:02', sha = b => createHash('sha256').update(b).digest('hex'), nameOf = (mac, copy) => `picpak-original-${mac.replace(/:/g, '')}-${sha(copy).slice(0, 16)}.bin`;
 export { program, stockImage };
 /** What runs on a frame with this memory, in the end? */
@@ -75,14 +75,19 @@ export function withShoebox(copy, { mac = A, photos = 3, image, both, ...more } 
 }
 
 /** The page as it is built, with a small made-up Shoebox in it. fw: its version; with "dead" in its name it does not work. The start program of the simulated frames takes the place of the one that the page
- *  knows; strange: it does not, so the page has never met it. */
+ *  knows; strange: it does not, so the page has never met it. Since 1.6.0 the package also carries the boot chain that a first installation writes: a made-up one here, with OUR table (fw/partitions.csv). */
 const built = mkdtempSync(join(os.tmpdir(), 'picpak-page-')), REAL = 'f2d1da4ca3351d4ffb64afa8b04a263da30f67a81f0f5826bccbef03699a4c48'; process.on('exit', () => rmSync(built, { recursive: true, force: true }));
+export const PKG_LOADER = program('', '', 16000, 77), PKG_TABLE = table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 0x81, 0x350000, 0xCB0000]]);
+/** 0x0 to 0x9000 as a first installation leaves it: each part padded with 0xFF to its whole region. */
+export const CHAIN = Buffer.concat([PKG_LOADER, Buffer.alloc(0x8000 - PKG_LOADER.length, 0xFF), PKG_TABLE, Buffer.alloc(0x1000 - PKG_TABLE.length, 0xFF)]);
 export function pageWith({ fw = '1.5.0', size = 40000, strange = false } = {}) {
   const file = join(built, `install_${fw.replace(/\W/g, '_')}${strange ? '_strange' : ''}.html`); if (existsSync(file)) return file;
   if (!existsSync(join(built, 'install.html'))) execFileSync(process.execPath, [at('../../build.mjs'), built, 'install']);
-  const app = program('picpak_family', fw, size, 9), manifest = { version: fw.replace(/ .*/, ''), app: { file: 'picpak_family.bin', sha256: sha(app), size: app.length, build: app.subarray(176, 208).toString('hex').slice(0, 9) } };
+  const app = program('picpak_family', fw, size, 9), manifest = { version: fw.replace(/ .*/, ''), app: { file: 'picpak_family.bin', sha256: sha(app), size: app.length, build: app.subarray(176, 208).toString('hex').slice(0, 9) },
+    bootloader: { file: 'bootloader.bin', sha256: sha(PKG_LOADER), size: PKG_LOADER.length, offset: 0 }, partition_table: { file: 'partition-table.bin', sha256: sha(PKG_TABLE), size: PKG_TABLE.length, offset: 0x8000 } };
   const put = (html, id, s) => html.replace(new RegExp(`(<script type="text/plain" id="${id}">)[^<]*`), (_, a) => a + s), hash = t => `'sha256-${createHash('sha256').update(t).digest('base64')}'`;
-  let html = put(put(readFileSync(join(built, 'install.html'), 'utf8'), 'fw-manifest', JSON.stringify(manifest)), 'fw-app', app.toString('base64')); const [, script] = html.match(/<script>([^]*)<\/script>\s*<\/body>/), known = script.replace(REAL, sha(stockImage().subarray(0, 0x8000)));
+  let html = put(put(put(put(readFileSync(join(built, 'install.html'), 'utf8'), 'fw-manifest', JSON.stringify(manifest)), 'fw-app', app.toString('base64')), 'fw-loader', PKG_LOADER.toString('base64')), 'fw-table', PKG_TABLE.toString('base64'));
+  const [, script] = html.match(/<script>([^]*)<\/script>\s*<\/body>/), known = script.replace(REAL, sha(stockImage().subarray(0, 0x8000)));
   if (known === script || !html.includes(hash(script))) throw new Error('the start program that the page knows is not in it any more'); if (!strange) html = html.split(script).join(known).replace(hash(script), hash(known)); writeFileSync(file, html); return file;
 }
 
@@ -122,15 +127,18 @@ export class World extends Person {
   /** The one exception from the rule that no picture is interrupted (docs/DESIGN.md, rule 5): the original software, after a press on the screen "once", so long after its port has appeared, and so often until the page stops. A reset takes a moment on its
    *  way to a simulated frame, and longer on a busy computer. -> what was wrong this time, or '' */
   lets(ms) { const way = this.screens.filter(id => !['looking', 'pick', 'two'].includes(id)).at(-1); this.cut++; return way !== 'once' ? `the original, from the screen "${way}"` : ms > ONCE.ms + 500 ? `the original, ${Math.round(ms)} ms after its port has appeared` : this.cut > ONCE.often ? `the original, ${this.cut} times` : ''; }
-  /** Looks at every step in the memory of a frame before it happens, and knows nothing of the rules of the page: never the start program or the table, never another frame than the one that this is about; once something
-   *  works on it, something works at every moment, should the power fail right then; and the original goes only if all of it is in a file that is really there. The same for the first step on a frame that is still as in
-   *  the copy, and for its own settings and pictures, which only going back writes: that comes from the copy. Only the place of our list of photos may be made empty without it: what the original had there has been gone
-   *  since that list came. And no list of ours is touched before a screen has said that the photos go. */
+  /** Looks at every step in the memory of a frame before it happens, and knows nothing of the rules of the page: the start program and the table only while the original software is safe — complete in one half, or all of
+   *  it in a file that is really there (since 1.6.0 install, repair and going back write that chain); never another frame than the one that this is about; once something works on it, something works at every moment,
+   *  should the power fail right then — except inside those chain writes themselves (below 0x9000), the one window, whose way out is the chip's ROM mode and this page; and the original goes only if all of it is in a
+   *  file that is really there. The same for the first step on a frame that is still as in the copy, and for its own settings and pictures, which only going back writes: that comes from the copy. Only the place of our
+   *  list of photos may be made empty without it: what the original had there has been gone since that list came. And no list of ours is touched before a screen has said that the photos go. */
   guard(f, copy) {
     f.lets = ms => this.lets(ms);
     f.flash.watch = (what, at, remains) => {
-      const bad = t => f.harm.push(`${t} (step ${f.flash.steps.length}, ${what} at 0x${at.toString(16)})`), ok = !!outcome(f.flash, f.mac).at(-1)?.works; if (at < 0x9000) bad('its start program or its table is written to'); if (f !== this.frames[0]) bad('written to a frame that nobody has chosen');
-      if (f.worked && !ok) bad('nothing on it would start now'); f.worked ||= ok; const slot = SLOTS.find(o => at >= o && at < o + SLOT_SIZE), now = Date.now();
+      const bad = t => f.harm.push(`${t} (step ${f.flash.steps.length}, ${what} at 0x${at.toString(16)})`), ok = !!outcome(f.flash, f.mac).at(-1)?.works;
+      const kept = () => SLOTS.some(o => validProgram(f.flash.b.subarray(o, o + SLOT_SIZE))?.project === 'PicPak') || (!!copy && this.saved(copy));
+      if (at < 0x9000 && !kept()) bad('its start program or its table is written to, and the original software is not safe'); if (f !== this.frames[0]) bad('written to a frame that nobody has chosen');
+      if (f.worked && !ok && at >= 0x9000) bad('nothing on it would start now'); f.worked ||= ok; const slot = SLOTS.find(o => at >= o && at < o + SLOT_SIZE), now = Date.now();
       const b = f.flash.b.subarray(at, at + 4096), empty = x => x.every(y => y === 0xFF), list = copy && at >= 0x350000 && at < 0x360000 && (what === 'erase' || empty(remains().at(-1))) && (empty(b) || !b.equals(copy.subarray(at, at + 4096)));
       if (copy && !list && now - (f.looked || 0) > 1000 && (at < 0x49000 || at >= 0x350000 || (f.flash.steps.length === 1 && f.flash.b.equals(copy)))) { f.looked = now; if (!this.saved(copy)) bad('it is written to, and there is no file with the original'); }
       if (copy && slot && what === 'erase' && f.flash.b.toString('latin1', slot + 80, slot + 86) === 'PicPak' && !this.saved(copy)) bad('the original goes, and there is no file with it');

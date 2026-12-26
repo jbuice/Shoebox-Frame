@@ -3,9 +3,9 @@ import nodetest from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32 as zcrc } from 'node:zlib';
 import { crc32, buildFrame, FrameParser, FrameClient, FrameRefused, NoAnswer, MAX_PAYLOAD, clipText, localTime } from '../src/protocol.js';
-import { otaRecord, otaRecords, parseTable, knownLayout, imageInfo, NEW, VALID } from '../src/stock.js';
+import { otaRecord, otaRecords, parseTable, coreLayout, ourLayout, imageInfo, NEW, VALID } from '../src/stock.js';
 import { verifyCopy, nvsValue, makeReceipt, readReceipt } from '../src/installer.js';
-import { stockImage, record, STOCK_TABLE, nvs, program, MAC, SLOTS } from './helpers/sim.mjs';
+import { stockImage, record, NEW_TABLE, STOCK_TABLE, nvs, program, table, MAC, SLOTS } from './helpers/sim.mjs';
 import { infoOf } from './helpers/frame.mjs';
 import { timeless } from './helpers/clock.mjs';
 import { md5 } from '../src/md5.js';
@@ -136,10 +136,20 @@ test('update records: the bytes the original software itself wrote, and the rule
   assert.deepEqual(Buffer.from(otaRecord(77, NEW).subarray(0, 32)), record(77, 0));
 });
 
-test('partition table: only the known one, intact', () => {
-  const t = new Uint8Array(STOCK_TABLE); assert.equal(knownLayout(t), true); assert.equal(parseTable(t).length, 6);
-  for (let i = 0; i < 0xC0 + 64; i++) { const b = t.slice(); b[i] ^= 4; assert.equal(knownLayout(b), false, 'byte ' + i); }
-  assert.equal(knownLayout(new Uint8Array(0xC00).fill(0xFF)), false); assert.equal(knownLayout(t.subarray(0, 0xC0)), false);
+test('partition table: both factory variants and our own are understood, intact, and anything else fails closed', () => {
+  const CORE = [['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], 0x180000], ['ota_1', 0, 0x11, SLOTS[1], 0x180000]];
+  const OURS = table([...CORE, ['storage', 1, 0x81, 0x350000, 0xCB0000]]);
+  // the one fact that matters: both factory variants pass coreLayout, only our own table passes ourLayout — and ourLayout takes the rows or the raw area
+  for (const [t, core, ours] of [[STOCK_TABLE, true, false], [NEW_TABLE, true, false], [OURS, true, true]]) {
+    const b = new Uint8Array(t); assert.equal(!!coreLayout(b), core); assert.equal(ourLayout(b), ours); assert.equal(ourLayout(coreLayout(b)), ours);
+  }
+  assert.equal(parseTable(new Uint8Array(STOCK_TABLE)).length, 6);
+  const t = new Uint8Array(OURS); for (let i = 0; i < 0xC0 + 64; i++) { const b = t.slice(); b[i] ^= 4; assert.equal(coreLayout(b), null, 'byte ' + i); assert.equal(ourLayout(b), false, 'byte ' + i); }
+  for (const bad of [table(CORE), table([...CORE, ['storage', 1, 6, 0x350000, 0xCB0000], ['extra', 1, 6, 0xF80000, 0x1000]]), table([...CORE, ['storage', 1, 0x82, 0x350000, 0xCB0000]]), table([...CORE, ['storage', 0, 6, 0x350000, 0xCB0000]]),
+    table([...CORE, ['storage', 1, 6, 0x360000, 0xCB0000]]), table([['nvs', 1, 2, 0xA000, 0x40000], ...CORE.slice(1), ['storage', 1, 6, 0x350000, 0xCB0000]]), table([...[...CORE].reverse(), ['storage', 1, 6, 0x350000, 0xCB0000]])])
+    assert.equal(coreLayout(new Uint8Array(bad)), null, 'five rows, seven rows, a wrong row and alien offsets are not understood');
+  assert.equal(ourLayout(new Uint8Array(table([...CORE, ['storage', 1, 6, 0x350000, 0xC00000]]))), false, 'a factory storage size is not ours');
+  assert.equal(coreLayout(new Uint8Array(0xC00).fill(0xFF)), null); assert.equal(coreLayout(new Uint8Array(STOCK_TABLE).subarray(0, 0xC0)), null); assert.equal(ourLayout(new Uint8Array(0xC00).fill(0xFF)), false);
 });
 
 test('programs are checked like the chip does it', async () => {
@@ -148,7 +158,9 @@ test('programs are checked like the chip does it', async () => {
 });
 
 test('B1 a saved copy: complete, startable, and of this very frame', async () => {
-  const img = stockImage(), ok = await verifyCopy(img, MAC); assert.deepEqual(ok, { mac: MAC, sha256: createHash('sha256').update(img).digest('hex'), slot: 0, size: ok.size, version: 'V9.9.0' }); const no = async (b, kind, re, mac = MAC) => assert.rejects(verifyCopy(b, mac), e => e.code === 'copy' && e.kind === kind && re.test(e.message));
+  // since 1.6.0 the facts carry the chain the frame came with, for the receipt: the sha256 of its start program region and the rows of its table
+  const img = stockImage(), ok = await verifyCopy(img, MAC); assert.deepEqual(ok, { mac: MAC, sha256: createHash('sha256').update(img).digest('hex'), slot: 0, size: ok.size, version: 'V9.9.0',
+    loader: createHash('sha256').update(img.subarray(0, 0x8000)).digest('hex'), table: parseTable(new Uint8Array(STOCK_TABLE)) }); const no = async (b, kind, re, mac = MAC) => assert.rejects(verifyCopy(b, mac), e => e.code === 'copy' && e.kind === kind && re.test(e.message));
   await no(img, 'other-frame', /another frame/, '02:00:00:00:00:09'); await no(img.subarray(1), 'damaged', /wrong size/); await no(new Uint8Array(0x1000000).fill(0xFF), 'damaged', /start program/);
   const twist = (...spots) => { const b = Buffer.from(img); for (const [o, n] of spots) b.fill(0, o, o + n); return b; };
   await no(twist([200, 1]), 'damaged', /start program/); await no(twist([0x8000, 3]), 'damaged', /layout/); await no(twist([0x9000, 0x40000]), 'damaged', /settings are damaged/); await no(twist([SLOTS[0] + 30000, 50], [SLOTS[1] + 30000, 50]), 'damaged', /missing or damaged/);

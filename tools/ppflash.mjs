@@ -21,7 +21,7 @@ The program on the frame is asked first: it has to hold still, and to say whethe
   --stay             hold the frame in the loader at the end
   --vouched          nothing on the frame says any more which copy belongs to it, and you are sure that it is this one. Or its note names another copy of this frame, and that file is lost:
                      then an older one will do, for restore-stock and rescue only
-  --untried-loader   go on although nobody has tried our software with the start program of this frame yet
+  --untried-loader   update only: go on although nobody has tried our software with the start program of this frame yet (install and repair replace it with ours)
 "install" and "update" end when the program is written, checked and selected. That it works only the frame can say: tools/picpak.py info, or bootlog.
 There is no command that writes or erases an arbitrary area. Only the frame that
 test-frame.local names is ever opened (ttycheck.py): its USB serial number is checked on the open port, and its address (MAC) is read from the chip before every write.`;
@@ -40,11 +40,14 @@ const [stay, still, dead, vouched, loader] = ['stay', 'still', 'dead', 'vouched'
 const COMMANDS = { info: [0], read: [3], backup: [1], compare: [1], install: [1], update: [0, 1], 'restore-stock': [1], rescue: [1], repair: [0], 'clear-receipt': [0], bootlog: [0, 1], run: [0] };
 if (!COMMANDS[cmd]?.includes(args.length) || args.some(x => x.startsWith('--')) || (cmd !== 'repair' && dead !== (cmd === 'rescue'))) { say(HELP); process.exit(2); }
 
-const manifest = JSON.parse(readFileSync(at('../fw/prebuilt/manifest.json'))), app = new Uint8Array(readFileSync(at('../fw/prebuilt/' + manifest.app.file)));
-if (createHash('sha256').update(app).digest('hex') !== manifest.app.sha256) throw new Error('REFUSED: fw/prebuilt does not match its manifest');
+const manifest = JSON.parse(readFileSync(at('../fw/prebuilt/manifest.json'))), named = k => { const b = new Uint8Array(readFileSync(at('../fw/prebuilt/' + manifest[k].file)));
+  if (createHash('sha256').update(b).digest('hex') !== manifest[k].sha256) throw new Error('REFUSED: fw/prebuilt does not match its manifest: ' + manifest[k].file); return b; };
+const app = named('app'), files = { [manifest.app.file]: app };
+// Since 1.6.0 the package carries our boot chain too; install and repair refuse to begin without it (installer.js)
+for (const k of ['bootloader', 'partition_table']) if (manifest[k]) files[manifest[k].file] = named(k);
 const padded = new Uint8Array(app.length + 4096).fill(0xFF); padded.set(app); const info = await imageInfo(padded);
 if (info?.project !== 'picpak_family') throw new Error('REFUSED: not a program of ours');
-let f; const port = new BridgePort(), seen = still && clock(), make = () => (f = new Installer(port, { manifest: { ...manifest, version: info.version }, files: { [manifest.app.file]: app } }, t => process.env.VERBOSE && say('  ', t.trim()))), t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1) + ' s'; make();
+let f; const port = new BridgePort(), seen = still && clock(), make = () => (f = new Installer(port, { manifest: { ...manifest, version: info.version }, files }, t => process.env.VERBOSE && say('  ', t.trim()))), t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1) + ' s'; make();
 let shown = 0; const now_and_then = text => { if (Date.now() - shown > 10000) { shown = Date.now(); say('  ' + text); } }, progress = p => { if (p === 1) shown = 0; now_and_then(`${(100 * p).toFixed(0)} %  ${secs()}`); }, copy = () => (args[0] ? new Uint8Array(readFileSync(args[0])) : undefined);
 
 const listen = () => { let text = ''; port.tap = b => { text += b.toString('latin1'); }; return () => { port.tap = null; say('---- start-up log\n' + text.replace(/[^\x20-\x7e\n]/g, '').replace(/\n+/g, '\n').trim() + '\n----'); }; };
@@ -71,9 +74,9 @@ const JOBS = {
   async read() { writeFileSync(args[2], await f.read(Number(args[0]), Number(args[1]), progress), { flag: 'wx', mode: 0o600 }); },
   async backup() { const b = await f.backup(progress); writeFileSync(args[0], b, { flag: 'wx', mode: 0o600 }); say('sha256', createHash('sha256').update(b).digest('hex'), secs()); },
   async compare() { const b = copy(), diff = []; for (let o = 0; o < FLASH_LIMIT; o += 65536) if (await f.sum(o, 65536) !== md5(b.subarray(o, o + 65536))) diff.push('0x' + o.toString(16)); say(diff.length ? 'DIFFERENT in the 64 KiB blocks ' + diff.join(' ') : 'IDENTICAL, all 16 MiB', secs()); if (diff.length) failed = 1; },
-  install: async () => written(await f.install(copy(), progress, { loader })), update: async () => written(await f.update(progress, copy(), { loader })),
+  install: async () => written(await f.install(copy(), progress)), update: async () => written(await f.update(progress, copy(), { loader })),
   'restore-stock': async () => back(await f.restore(copy(), progress, { vouched })), rescue: async () => back(await f.rescue(copy(), progress, { dead, vouched })),
-  repair: async () => written(await f.repair(progress, { dead, loader })),
+  repair: async () => written(await f.repair(progress, { dead })),
   'clear-receipt': async () => { await f.clearReceipt(); say('written: the damaged note is gone, nothing else was touched'); }, async run() {},
 }, written = next => say(`written, checked and selected: ${info.version} ${next.build} in half ${next.slot}. At its next start the frame tries it once. Whether it works only the frame can say (tools/picpak.py info, or bootlog)`);
 const names = l => l.map(o => '0x' + o.toString(16)).join(' '), back = ({ worn, left }) => { say(`written and compared: the memory is the same as the copy, byte for byte${worn.length + left.length ? ', except where it is worn out' : ''}`);

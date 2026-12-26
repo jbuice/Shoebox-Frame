@@ -1,6 +1,6 @@
-# Used only for building: it gives the app the geometry of the ORIGINAL partition table, limited to the first 16 MiB of the
-# chip. Its last partition goes on up to 32 MiB; nothing of ours touches that part. It is never written to a frame. The original loader and table stay in place, so installing our
-# software is an ordinary update into the unused program slot (docs/DEVELOPER.md, "Installation").
+# Shoebox's own partition table. Since 1.6.0 a first installation writes this very table to every frame, at 0x8000:
+# one fixed layout for every frame, whatever the factory put there. Everything lies inside the first 16 MiB, the part
+# every full backup covers. Updates and the photo page never touch the table; only a first installation writes it.
 # Name,     Type, SubType, Offset,   Size
 nvs,        data, nvs,     0x9000,   0x40000
 otadata,    data, ota,     0x49000,  0x2000

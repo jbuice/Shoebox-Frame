@@ -14,13 +14,15 @@ const noStubs = { name: 'no-stubs', setup(b) { b.onLoad({ filter: /stubFlasher\.
 // The names of files outside these two folders would get into the page. So they count from here, wherever this is started, and also where node_modules is a link.
 const bundle = async f => (await build({ entryPoints: [at(f)], bundle: true, write: false, absWorkingDir: at('.'), preserveSymlinks: true, format: 'iife', target: 'chrome110', minifyWhitespace: true, minifySyntax: true, legalComments: 'none', charset: 'utf8', plugins: [noStubs] })).outputFiles[0].text;
 
-const manifest = JSON.parse(text(FW + 'manifest.json')), app = readFileSync(at(FW + manifest.app.file));
-if (sha(app) !== manifest.app.sha256) throw new Error('firmware file does not match its manifest: ' + manifest.app.file);
+const manifest = JSON.parse(text(FW + 'manifest.json')), named = k => { const b = readFileSync(at(FW + manifest[k].file)); if (sha(b) !== manifest[k].sha256) throw new Error('firmware file does not match its manifest: ' + manifest[k].file); return b; };
+const app = named('app');
+// The boot chain of 1.6.0, checked like the app. Both pages carry it, but only the installer puts these files into its pkg (install.js); the photo page cannot write below NVS anyway (flasher.js).
+const loaderBin = manifest.bootloader && named('bootloader'), tableBin = manifest.partition_table && named('partition_table');
 const licences = [text('../LICENSE'), text('../THIRD_PARTY.md'), text('../licenses/NOTICES.txt'), text('../licenses/Apache-2.0.txt'), text('../licenses/MPL-2.0.txt')].join('\n\n' + '-'.repeat(60) + '\n\n');
 
 const safe = s => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--'), block = (id, s) => `<script type="text/plain" id="${id}">${s}</script>`, b64 = b => b.toString('base64');
 /** What both pages bring along: the program for the frame, the licences, and the files under the Mozilla Public License, exactly as compiled into that program (MPL 2.0, section 3.2) */
-const both = [block('fw-manifest', JSON.stringify(manifest)), block('fw-app', b64(app)), block('licence-text', licences.replace(/<\/script/gi, '')),
+const both = [block('fw-manifest', JSON.stringify(manifest)), block('fw-app', b64(app)), ...(loaderBin ? [block('fw-loader', b64(loaderBin))] : []), ...(tableBin ? [block('fw-table', b64(tableBin))] : []), block('licence-text', licences.replace(/<\/script/gi, '')),
   ...['c', 'h'].map(x => { const t = text('../fw/main/epd.' + x); if (/<\/script|<!--/i.test(t)) throw new Error('cannot embed epd.' + x); return block('src-epd-' + x, t); })];
 
 /** Only this one script may run, and there is no way to load or send anything. run, rest: what else the page needs for itself. */

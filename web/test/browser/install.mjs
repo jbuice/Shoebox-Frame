@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { at, check, watchRing } from './common.mjs';
-import { A, B, Unit, begun, dead, fresh, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
+import { A, B, CHAIN, Unit, begun, dead, fresh, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 260)}`);
 /** Somebody who has the frame with Shoebox already, and what the first screens need for that */
@@ -16,7 +16,7 @@ const steps = w => w.frame.flash.steps.length, same = (w, n, what = 'nothing was
 T['install, from the first screen to the last'] = async open => {
   const copy = stockImage(), w = await open([fresh()], { copy }), s = await w.follow('ready');
   check(whole(w, copy) === 2 && new Set(w.files().map(f => basename(f))).size === 2, 'the copy is on the disk and on the stick, under two names: ' + w.files().map(f => basename(f)).join(', ')); check(w.runs().startsWith('shoebox') && w.frame.app?.info.update === 'confirmed', 'Shoebox runs and stays'); has(s, /Shoebox 1\.5\.0 is running/, 'the page says what the frame has said');
-  check(w.frame.flash.b.subarray(0, 0x49000).equals(copy.subarray(0, 0x49000)), 'start program, table and settings of the original are untouched'); check(w.frame.flash.b.subarray(0x50000, 0x1D0000).equals(copy.subarray(0x50000, 0x1D0000)), 'and the original is still there, as the reserve');
+  check(w.frame.flash.b.subarray(0, 0x9000).equals(CHAIN), 'the boot chain is Shoebox\'s own now, exactly the one of the package'); check(w.frame.flash.b.subarray(0x9000, 0x49000).equals(copy.subarray(0x9000, 0x49000)), 'the settings of the original are untouched'); check(w.frame.flash.b.subarray(0x50000, 0x1D0000).equals(copy.subarray(0x50000, 0x1D0000)), 'and the original is still there, as the reserve');
   const { asked, locks, kept } = await w.page.evaluate(() => ({ asked: window.__asked, locks: window.__locks, kept: Object.entries(localStorage).join() })); check(asked >= 4 && locks === 0, `the computer was kept awake for each piece of work (${asked}), and not longer`); check(/^picpak\.copies\.picpak-original-020000000001-[0-9a-f]{16},2$/.test(kept), 'the browser keeps how many files were named for this copy, and nothing else: ' + kept);
   await w.page.close({ runBeforeUnload: true }); await sleep(600); check(!w.dialogs && w.page.isClosed(), 'the page can be closed without a question');
   check(w.order(['welcome', 'held', '(list of ports)', 'looking', 'original', 'why', 'work', 'save', '(where to save)', 'work', 'second', '(where to save)', 'work', 'sure', 'work', 'installed', 'gift', 'ready']), 'one step after the other: ' + w.path.join(', '));

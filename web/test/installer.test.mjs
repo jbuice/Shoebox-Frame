@@ -5,33 +5,41 @@ import nodetest from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { registerHooks } from 'node:module';
-import { receipt } from './helpers/frame.mjs';
+import { SimFrame, SimPort, ourImage, receipt } from './helpers/frame.mjs';
 import { CFG, Cut, DEAD, LIST, MAC, NOTE, S, SLOTS, SLOT_SIZE, SimFlash, USUAL, flasherOn as plain, inForce as known, listOf, noteOf, logOf, oldRecord, outcome, program, prove, record, run, says, settingsRecord, start, stockImage, table, validProgram, writeList } from './helpers/sim.mjs';
 // The page's own MD5 is tested in protocol.test.mjs. Here it would take most of the time, like the sums of copies: those of a constant() one, which no test changes, are kept as long as it is.
 registerHooks({ load: (url, ctx, next) => url.endsWith('/src/md5.js') ? { format: 'module', shortCircuit: true, source: `import { createHash } from 'node:crypto'; const sum = b => createHash('md5').update(b).digest('hex');
   export const md5 = b => { const kept = globalThis.CONSTANT.get(b.buffer), k = b.byteOffset + ' ' + b.length; if (!kept) return sum(b); if (!kept.has(k)) kept.set(k, sum(b)); return kept.get(k); };` } : next(url, ctx) });
 globalThis.CONSTANT = new WeakMap(); let models = []; const constant = image => { globalThis.CONSTANT.set(image.buffer, new Map()); models = [image, ...models.slice(-1)]; return image; }, digest = crypto.subtle.digest.bind(crypto.subtle);      // the latest one, and PRISTINE
 crypto.subtle.digest = (how, b) => { const kept = b.length === 1 << 24 && globalThis.CONSTANT.get(b.buffer); return kept ? kept.sha ??= digest(how, b) : digest(how, b); };
-const { md5 } = await import('../src/md5.js'), { Stop } = await import('../src/protocol.js'), { Flasher } = await import('../src/flasher.js'), { Installer, KNOWN_LOADERS, copyName, makeReceipt, readReceipt } = await import('../src/installer.js'), { makeNote } = await import('../src/note.js');
+const { md5 } = await import('../src/md5.js'), { Stop } = await import('../src/protocol.js'), { Flasher } = await import('../src/flasher.js'), { Installer, KNOWN_LOADERS, copyName, makeReceipt, readReceipt, verifyCopy } = await import('../src/installer.js'), { makeNote } = await import('../src/note.js');
 // SHARD=2/6 runs every sixth test, starting with the second (test/run.sh runs all parts at the same time).
 const [part, parts] = (process.env.SHARD || '0/1').split('/').map(Number); let count = 0;
 const test = (name, f) => { if (count++ % parts === part) nodetest(name, f); };
 
-const RECORDS = [0x49000, 0x4A000], RECEIPT = 0x4F000, LOW = LIST, ORIGINAL = 'PicPakV9.9.0', quiet = () => {}, name = p => (p ? p.project + p.version : 'nothing');
-const pkg = (version, fill, size = 40000) => ({ manifest: { version, app: { file: 'app' } }, files: { app: new Uint8Array(program('picpak_family', version, size, fill)) } });
+const RECORDS = [0x49000, 0x4A000], RECEIPT = 0x4F000, TABLE = 0x8000, LOW = LIST, ORIGINAL = 'PicPakV9.9.0', quiet = () => {}, name = p => (p ? p.project + p.version : 'nothing');
+/** A release as both pages carry it since 1.6.0: the app, and our own boot chain — a start program that is no app, and OUR table (`storage` of 0xCB0000, marked 'fat'). */
+const OUR_TABLE = table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 0x81, 0x350000, 0xCB0000]]);
+const pkg = (version, fill, size = 40000) => ({ manifest: { version, app: { file: 'app' }, bootloader: { file: 'loader', offset: 0 }, partition_table: { file: 'table', offset: TABLE } },
+  files: { app: new Uint8Array(program('picpak_family', version, size, fill)), loader: new Uint8Array(program('', '', 16000, 77)), table: new Uint8Array(OUR_TABLE) } });
+/** The same without the chain, as every release before 1.6.0 was. */
+const bare = p => ({ manifest: { version: p.manifest.version, app: p.manifest.app }, files: { app: p.files.app } });
+/** 0x0 to 0x9000 as a job that writes the chain of the package `p` must leave it: each part padded with 0xFF to the whole region it is written as (flasher.js, fresh). */
+const pad = (b, n) => { const out = Buffer.alloc(n, 0xFF); Buffer.from(b).copy(out); return out; }, CHAIN = p => Buffer.concat([pad(p.files.loader, TABLE), pad(p.files.table, S)]);
 const A = pkg('1.5.1', 21), B = pkg('1.5.2', 22), C = pkg('1.5.3', 23), BAD = pkg('1.5.9 ' + DEAD, 24, 16000), OURS = 'picpak_family';
 KNOWN_LOADERS.add(createHash('sha256').update(stockImage().subarray(0, 0x8000)).digest('hex'));
 
 // ---------- the jobs, as the pages do them ----------
 /** Where the flash is the same as a constant copy, byte for byte, its sum is the same too: comparing is ten times as fast as calculating. */
-async function on(flash, p = A, { Class = Installer, running = says(flash) } = {}) {
-  const f = await plain(Class, flash, p, { running: running ?? null }), { sum } = f;
+async function on(flash, p = A, { Class = Installer, mac = MAC, running = says(flash, mac) } = {}) {
+  const f = await plain(Class, flash, p, { mac, running: running ?? null }), { sum } = f;
   f.sum = async (o, n) => { const c = n >= S && models.find(c => c.subarray(o, o + n).equals(flash.b.subarray(o, o + n))); return c ? md5(c.subarray(o, o + n)) : sum(o, n); }; return f;
 }
 /** A cut, and what a check inside a job has found, come out of it as the cause of a Stop. */
 const real = e => (e.cause instanceof Cut || e.cause instanceof assert.AssertionError ? e.cause : e), told = async job => { try { return await job(); } catch (e) { throw real(e); } };
 const install = (f, p, image) => told(async () => (await on(f, p)).install(image, quiet)), update = (f, p, image) => told(async () => (await on(f, p)).update(quiet, image)), page = (f, p) => told(async () => (await on(f, p, { Class: Flasher })).update(quiet));
 const back = (f, image, how) => told(async () => (await on(f)).restore(image, quiet, how)), rescue = (f, image, how) => told(async () => (await on(f)).rescue(image, quiet, { dead: true, ...how }));
+const repair = (f, p = A, how) => told(async () => (await on(f, p)).repair(quiet, { dead: true, ...how }));
 /** Refused for this reason, and nothing was written. */
 async function refused(flash, job, code, words = /./) {
   const was = Buffer.from(flash.b); flash.steps = []; let e; try { await job(); } catch (x) { e = x; } assert.ok(e, `accepted, ${flash.steps.length} steps, instead of ${code}`); if (e instanceof assert.AssertionError) throw e;
@@ -51,8 +59,8 @@ function older(image, version, { both = false } = {}) {
 const inForce = f => known(f.b, outcome(f).at(-1).version)?.settings;
 
 // ---------- the power fails ----------
-/** Where everything counts that a cut can leave there. */
-const TELLS = [...RECORDS, ...SLOTS, ...SLOTS.map(o => o + NOTE), RECEIPT, CFG, CFG + S, CFG + 2 * S];
+/** Where everything counts that a cut can leave there. Since 1.6.0 the table sector and the start program region belong to it: four jobs write them. */
+const TELLS = [...RECORDS, ...SLOTS, ...SLOTS.map(o => o + NOTE), RECEIPT, CFG, CFG + S, CFG + 2 * S, TABLE, ...Array.from({ length: TABLE / S }, (_, i) => i * S)];
 /** Moments worth trying: everything small, and the beginning, middle and end of everything big. And the sixth sector: then a part of the list of photos is gone, so much that the rest proves nothing any more. */
 function moments(steps) {
   const pick = new Set(); let from = 0;
@@ -67,33 +75,52 @@ async function everyCutOf(before, job, each) {
   }
   return n;
 }
-/** After a cut the frame is started: `alive` says what may run then. The job is done again and must complete. */
-async function cutEverywhere(before, job, alive, complete) {
-  const once = new SimFlash(before.b); await job(once); await complete(once); const boot = Buffer.from(before.b.subarray(0, 0x9000));
-  return everyCutOf(before, job, async (f, when, last) => { await alive(f, when, last); assert.ok(f.b.subarray(0, 0x9000).equals(boot), when + ': loader or partition table touched'); await job(f).catch(e => { throw new Error(`${when}, and then the second try: ${e.message}`); }); await complete(f, when); });
+/** After a cut the frame is started: `alive` says what may run then. The job is done again and must complete.
+ *  Updates never write the boot chain: for them (and only them) the area 0x0 to 0x9000 stays byte for byte, whatever a cut leaves — that stays asserted. `chain`: the job writes the chain (install, repair, going back,
+ *  the rescue). Then a cut may leave a frame on which NOTHING starts — the brief's one window — and that is held to its contract: it happens only where something started before, only at a step inside the chain
+ *  (below NVS, 0x9000), the same job once more completes (below), and `dead(clone, when)`, if given, must take the ROM way back from exactly that state to a frame that works. -> { n, dark: how many cuts left nothing } */
+async function cutEverywhere(before, job, alive, complete, { chain = false, dead } = {}) {
+  const once = new SimFlash(before.b); await job(once); await complete(once); const boot = Buffer.from(before.b.subarray(0, 0x9000)), could = !!outcome(new SimFlash(before.b)).at(-1)?.works; let dark = 0;
+  const n = await everyCutOf(before, job, async (f, when, last) => {
+    if (!chain) assert.ok(f.b.subarray(0, 0x9000).equals(boot), when + ': loader or partition table touched');
+    else if (could && !outcome(f).at(-1)?.works) {
+      dark++; const at = parseInt(when.match(/at 0x([0-9a-f]+)/)[1], 16); assert.ok(at < 0x9000, when + ': nothing starts any more, and the cut is not inside the chain window');
+      if (dead) { const g = new SimFlash(f.b); await dead(g, when); }
+    }
+    await alive(f, when, last); await job(f).catch(e => { throw new Error(`${when}, and then the second try: ${e.message}`); }); await complete(f, when);
+  });
+  return { n, dark };
 }
 /** The frame is started, and one of these has to stay. */
 const stays = (f, names, when) => { const p = run(f); assert.ok(p?.works, when + ': nothing that works starts any more'); assert.ok(names.includes(name(p)), `${when}: ${name(p)} runs, not ${names.join(' or ')}`); return p; };
 
 for (const active of [0, 1]) test(`B3 first installation, cut at any moment (original in half ${active})`, async t => {
   const image = constant(stockImage({ active })), orig = 'PicPakV9.9.' + active, its = image.subarray(SLOTS[active], SLOTS[active] + SLOT_SIZE);
-  const n = await cutEverywhere({ b: image }, async f => { if (!says(f)) await install(f, A, image); }, (f, when, last) => { stays(f, [orig, ...last ? [OURS + '1.5.1'] : []], when); assert.ok(half(f, active).equals(its), when + ': original program touched'); },
-    f => { stays(f, [OURS + '1.5.1'], 'installed'); assert.deepEqual(logOf(f.b), { gen: 2, photos: 2, settings: USUAL }); assert.ok(half(f, active).equals(its)); }); t.diagnostic(`${n} moments`);
+  // Inside the chain window nothing may start (cutEverywhere holds that to its contract, and repairs); everywhere else the original runs, or ours — ours only complete, which run() proves, and only
+  // once the final record can choose it (its torn remains count, so `last` alone does not name those moments)
+  const { n, dark } = await cutEverywhere({ b: image }, async f => { if (!says(f)) await install(f, A, image); },
+    (f, when) => { assert.ok(half(f, active).equals(its), when + ': original program touched'); const p = run(f); if (p) assert.ok(p.works && [orig, OURS + '1.5.1'].includes(name(p)), `${when}: ${name(p)} runs`); },
+    // After a cut at the final record a torn remain can say "confirmed", and ours runs without its trial (stock.js: the state proves nothing): then the first list waits for the first photo, and gen stays 1
+    (f, when) => { stays(f, [OURS + '1.5.1'], 'installed'); const now = logOf(f.b); if (when) assert.deepEqual(now.settings, USUAL); else assert.deepEqual(now, { gen: 2, photos: 2, settings: USUAL }); assert.ok(half(f, active).equals(its)); assert.ok(f.b.subarray(0, 0x9000).equals(CHAIN(A)), 'the chain is exactly the one of the package'); },
+    { chain: true, dead: async (g, when) => { await repair(g); stays(g, [OURS + '1.5.1'], when + ', then the ROM way back without the copy (repair)'); } });
+  t.diagnostic(`${n} moments, ${dark} leave nothing that starts (all inside the chain window, each repaired from ROM mode)`);
 });
 for (const updated of [false, true]) test(`B3 update, cut at any moment (${updated ? 'the second one, on the photo page' : 'the first one, which replaces the original'})`, async t => {
   const image = constant(stockImage()), before = await ours(image, { updated }), v = updated ? B : A, next = updated ? C : B, old = OURS + v.manifest.version, slot = says(before).slot, good = Buffer.from(half(before, slot)), now = logOf(before.b);
-  const n = await cutEverywhere(before, f => (updated ? page(f, next) : update(f, next, image)), (f, when, last) => { stays(f, [old, ...last ? [OURS + next.manifest.version] : []], when); assert.ok(half(f, slot).equals(good), when + ': the working program was touched'); assert.deepEqual(logOf(f.b), now, when); },
+  const { n } = await cutEverywhere(before, f => (updated ? page(f, next) : update(f, next, image)), (f, when, last) => { stays(f, [old, ...last ? [OURS + next.manifest.version] : []], when); assert.ok(half(f, slot).equals(good), when + ': the working program was touched'); assert.deepEqual(logOf(f.b), now, when); },
     f => { stays(f, [OURS + next.manifest.version], 'updated'); assert.deepEqual(logOf(f.b), now); }); t.diagnostic(`${n} moments`);
 });
 for (const [version, both] of ['1.2.0', '1.3.0', '1.4.0'].flatMap(v => [[v, false], [v, true]])) test(`B3 update from ${version}, ${both ? 'on the photo page' : 'with the original still there'}, cut at any moment: its settings stay in force`, async t => {
   const image = constant(stockImage()), before = older(image, version, { both }), good = Buffer.from(half(before, 1)); assert.deepEqual(inForce(before), MINE);
-  const n = await cutEverywhere(before, f => (both ? page(f, B) : update(f, B, image)), (f, when, last) => { stays(f, [OURS + version, ...last ? [OURS + '1.5.2'] : []], when); assert.deepEqual(inForce(f), MINE, when); assert.ok(half(f, 1).equals(good) || last, when); assert.ok(listOf(f.b) >= 17); },
+  const { n } = await cutEverywhere(before, f => (both ? page(f, B) : update(f, B, image)), (f, when, last) => { stays(f, [OURS + version, ...last ? [OURS + '1.5.2'] : []], when); assert.deepEqual(inForce(f), MINE, when); assert.ok(half(f, 1).equals(good) || last, when); assert.ok(listOf(f.b) >= 17); },
     f => { stays(f, [OURS + '1.5.2'], 'updated'); assert.deepEqual(inForce(f), MINE); assert.equal(says(f).settings_gen, logOf(f.b).gen); }); t.diagnostic(`${n} moments`);
 });
 for (const [what, opts, updated] of [['after one installation', {}, false], ['after an update', {}, true], ['original ran from the second half', { active: 1 }, false], ['original ran from the second half, after an update', { active: 1 }, true], ['only one original program', { other: false }, true]])
   test(`B3 going back, cut at any moment: ${what}`, async t => {
     const image = constant(stockImage(opts)), before = await ours(image, { updated }); program('', '', 30000, 9).copy(before.b, 0x400000);     // a photo of ours
-    const n = await cutEverywhere(before, f => back(f, image), (f, when) => stays(f, [OURS + (updated ? '1.5.2' : '1.5.1'), 'PicPakV9.9.' + (opts.active || 0)], when), (f, when) => assert.ok(f.b.equals(image), `${when}: not byte for byte the copy`)); t.diagnostic(`${n} moments`);
+    // The way back writes the copy's chain since 1.6.0: inside that window nothing starts (held to its contract above), and going back once more from there is the rescue the brief names
+    const { n, dark } = await cutEverywhere(before, f => back(f, image), (f, when) => { const p = run(f); if (p) assert.ok(p.works && [OURS + (updated ? '1.5.2' : '1.5.1'), 'PicPakV9.9.' + (opts.active || 0)].includes(name(p)), `${when}: ${name(p)} runs`); },
+      (f, when) => assert.ok(f.b.equals(image), `${when}: not byte for byte the copy`), { chain: true }); t.diagnostic(`${n} moments, ${dark} inside the chain window`);
   });
 /** Is there a complete program that works, in one of the halves? The loader need not start it. */
 const healthy = f => SLOTS.some(o => { const p = validProgram(f.b.subarray(o, o + SLOT_SIZE)); return p && !p.version.includes(DEAD); });
@@ -104,16 +131,23 @@ const LOST = { 'the start record names a version that never worked': f => { whol
 for (const [what, change] of Object.entries(LOST)) for (const opts of [{}, { active: 1 }]) test(`M1 rescue, cut at any moment: ${what} (original in half ${opts.active || 0})`, async t => {
   const image = constant(stockImage(opts)), before = await ours(image, { updated: true }), orig = 'PicPakV9.9.' + (opts.active || 0); change(before); assert.ok(!outcome(before).at(-1)?.works); const one = healthy(before);
   assert.equal((await refused(before, () => back(before, image), 'silent')).why, 'Nobody can say whether the program on this frame works: it has not said so itself.'); await refused(before, async () => (await on(before)).rescue(image, quiet), 'silent'); await refused(before, () => page(before, C), 'silent');
-  let came = 0; const n = await cutEverywhere(before, f => rescue(f, image), (f, when) => { assert.ok(!one || healthy(f), when + ': no program that works is left'); const p = run(f); if (p) { assert.ok((p.works || p.safe) && [orig, OURS + '1.5.1', OURS + '1.5.2'].includes(name(p)), `${when}: ${name(p)}`); came += p.project === OURS; } }, (f, when) => assert.ok(f.b.equals(image), `${when}: not byte for byte the copy`));
+  let came = 0; const { n } = await cutEverywhere(before, f => rescue(f, image), (f, when) => { assert.ok(!one || healthy(f), when + ': no program that works is left'); const p = run(f); if (p) { assert.ok((p.works || p.safe) && [orig, OURS + '1.5.1', OURS + '1.5.2'].includes(name(p)), `${when}: ${name(p)}`); came += p.project === OURS; } }, (f, when) => assert.ok(f.b.equals(image), `${when}: not byte for byte the copy`), { chain: true });
   t.diagnostic(`${n} moments, after ${came} of them an older version ran again`); assert.equal(came > 0, one);
 });
 test('B3 a version that does not prove itself gives way to the one before, also one of ours that is sound but finds no complete note', async () => {
   const image = constant(stockImage()), first = new SimFlash(image); await install(first, BAD, image); assert.equal(name(start(first)), OURS + BAD.manifest.version); stays(first, [ORIGINAL], 'failed first installation');
   const f = await ours(image); await update(f, BAD, image); stays(f, [OURS + '1.5.1'], 'failed update'); await page(f, B); const g = new SimFlash(f.b); g.b[SLOTS[0] + NOTE + 40] ^= 1; stays(g, [OURS + '1.5.1'], 'one bit of its note is wrong'); stays(f, [OURS + '1.5.2'], 'the same with its note');
 });
-test('B3 only the program of a release is used: a loader and a table that come with it are ignored', async () => {
-  const image = constant(stockImage()), more = { bootloader: { file: 'other', offset: 0 }, partition_table: { file: 'other', offset: 0x8000 } }, P = { manifest: { ...A.manifest, ...more }, files: { ...A.files, other: new Uint8Array(program('', '', 18000, 8)) } };
-  const f = new SimFlash(image); await install(f, P, image); stays(f, [OURS + '1.5.1'], 'installed'); assert.ok(f.b.subarray(0, 0x9000).equals(image.subarray(0, 0x9000)) && !f.steps.some(s => s[1] < 0x9000));
+test('B3 a first installation writes exactly the chain of its release; without one install and repair refuse before any write, and only the update does not need one', async () => {
+  const image = constant(stockImage()), f = new SimFlash(image); await install(f, A, image); stays(f, [OURS + '1.5.1'], 'installed');
+  assert.ok(f.b.subarray(0, 0x9000).equals(CHAIN(A)), 'the chain on the frame is the one of the package, each part padded with 0xFF to its region');
+  assert.ok(f.steps.some(s => s[1] === TABLE) && f.steps.some(s => s[1] === 0), 'table sector and start program were written');
+  // the internal safety path: a 1.6.0 package that has lost its chain must not begin an install or a repair — refused in the doorway, nothing written
+  const g = new SimFlash(image); await refused(g, () => install(g, bare(A), image), 'internal', /no boot chain/);
+  const h = await ours(image); await refused(h, () => repair(h, bare(A)), 'internal', /no boot chain/);
+  // an update needs no chain, and never writes one: a page from before 1.6.0 still updates a 1.5.x frame (the factory chain, which it knows)
+  const u = new SimFlash(ourImage(MAC)); receipt(MAC, image).copy(u.b, RECEIPT); u.steps = [];
+  await update(u, bare(C), image); stays(u, [OURS + '1.5.3'], 'updated without a chain'); assert.ok(!u.steps.some(s => s[1] < 0x9000), 'and nothing below the settings was touched');
 });
 test('the note of a new version is complete before the version can start, and says what the one before has said', async () => {
   const image = constant(stockImage()), jobs = [[new SimFlash(image), (f, p) => install(f, p, image)], [await ours(image), (f, p) => update(f, p, image)], [await ours(image, { updated: true }), page], [older(image, '1.3.0', { both: true }), page], [older(image, '1.2.0'), (f, p) => update(f, p, image)]];
@@ -141,14 +175,20 @@ test('R1 the saved copy must be the same as all 16 MiB of the frame, and the rec
   // Shoebox runs already, and has said so
   const o = await ours(image); await refused(o, () => install(o, A, image), 'not-now', /update/);
 });
-test('R1 going back never writes the loader or the table, and asks for the receipt', async () => {
-  const image = constant(stockImage()), f = new SimFlash(image), other = Buffer.from(image); program('', '', 16000, 8).copy(other);       // the review's case: no receipt, another sound loader
-  await refused(f, () => back(f, other), 'loader', /start program/); await back(f, image); assert.equal(f.steps.length, 0, 'already the original'); f.b[LOW + 200] ^= 1; await refused(f, () => back(f, image), 'not-now', /original software already/);
+test('R1 going back writes the chain of the copy back, byte for byte, and asks for the receipt', async () => {
+  const image = constant(stockImage()), f = new SimFlash(image);
+  await back(f, image); assert.equal(f.steps.length, 0, 'already the original, chain included'); f.b[LOW + 200] ^= 1; await refused(f, () => back(f, image), 'not-now', /original software already/);
   // no receipt any more. The original is still there, and the copy names this frame: that is enough. After an update a person has to answer for the copy
   const g = await ours(image); g.b.fill(0xFF, RECEIPT, RECEIPT + S); await back(g, image); assert.ok(g.b.equals(image)); const u = await ours(image, { updated: true }); u.b.fill(0xFF, RECEIPT, RECEIPT + S); await refused(u, () => back(u, image), 'vouch', /which copy belongs/);
   const v = await ours(image, { updated: true }); v.b.fill(0xFF, RECEIPT, RECEIPT + S); await back(v, image, { vouched: true }); assert.ok(v.b.equals(image));
-  const h = await ours(image); program('', '', 16000, 8).copy(h.b); for (const how of [undefined, { vouched: true }]) await refused(h, () => back(h, image, how), 'loader', /start program/); const t = await ours(image); table([['nvs', 1, 2, 0x9000, 0x40000]]).copy(t.b, 0x8000); await refused(t, () => back(t, image), 'loader');
-  const k = await ours(image, { updated: true }); await back(k, image); assert.ok(k.b.equals(image) && !k.steps.some(s => s[1] < 0x9000));
+  // since 1.6.0 the frame's chain is ours after an installation: going back puts the factory one of the copy there again (the old 'loader' refusals of the review are gone with the variant gate)
+  const k = await ours(image, { updated: true }); assert.ok(!k.b.subarray(0, 0x9000).equals(image.subarray(0, 0x9000)), 'ours is on it');
+  await back(k, image); assert.ok(k.b.equals(image), 'byte for byte the copy, chain included'); assert.ok(k.steps.some(s => s[1] < 0x9000), 'the chain was written back');
+  // a copy whose own chain area is damaged is no copy at all (verifyCopy fails closed), and nothing is written
+  const d = await ours(image); for (const [o, what] of [[5000, /start program is damaged/], [0x8020, /layout/]]) assert.equal((await refused(d, () => back(d, flip(image, o)), 'copy', what)).kind, 'damaged');
+  // a frame whose chain was half worn away (an alien start program, or a table that is not understood) is still taken back: the copy's chain is written too, first when nothing could start
+  const h = await ours(image); program('', '', 16000, 8).copy(h.b); await back(h, image); assert.ok(h.b.equals(image), 'an alien start program goes');
+  const t = await ours(image); table([['nvs', 1, 2, 0x9000, 0x40000]]).copy(t.b, 0x8000); await back(t, image); assert.ok(t.b.equals(image), 'an alien table goes');
 });
 test('B1 going back and the rescue only with the right copy', async () => {
   const image = constant(stockImage()), f = await ours(image), d = await ours(image, { updated: true }); LOST['nothing that works is left'](d);
@@ -158,6 +198,64 @@ test('B1 going back and the rescue only with the right copy', async () => {
 });
 test('B1 no installation without a fitting copy', async () => {
   const image = constant(stockImage()), f = new SimFlash(image); for (const bad of [new Uint8Array(0), stockImage({ mac: '02:00:00:00:00:02' }), stockImage({ active: 1 })]) await refused(f, () => install(f, A, bad), 'copy'); await assert.rejects(install(f, A, undefined)); assert.ok(f.b.equals(image));
+});
+
+// ---------- round 6: every variant gets the same Shoebox ----------
+for (const variant of ['', 'new']) test(`B3 the whole life on the ${variant ? 'second factory variant (V0.3.5, storage 0xC00000)' : 'first factory variant (V9.9.x, storage 0x1CB0000)'}: install, run, update, back to factory`, async () => {
+  const image = constant(stockImage({ variant })), facts = await verifyCopy(image, MAC); assert.equal(facts.version, variant ? 'V0.3.5' : 'V9.9.0');
+  const f = new SimFlash(image); await install(f, A, image); assert.ok(f.b.subarray(0, 0x9000).equals(CHAIN(A)), 'after the install the chain is exactly the package one');
+  stays(f, [OURS + '1.5.1'], 'installed'); await update(f, B, image); stays(f, [OURS + '1.5.2'], 'updated');
+  await back(f, image); assert.ok(f.b.equals(image), 'byte for byte back, chain and table included');
+});
+test('M1 ROM rescue: a frame cut in the middle of the chain writes starts nothing, and comes back both ways', async () => {
+  const image = constant(stockImage()), probe = new SimFlash(image); await install(probe, A, image);
+  const at = probe.steps.findIndex(([, o]) => o === TABLE); assert.ok(at > 0, 'the chain window exists');
+  const cut = async () => { const f = new SimFlash(image); Object.assign(f, { left: at, torn: 0 }); await assert.rejects(install(f, A, image), Cut); Object.assign(f, { left: Infinity, steps: [] }); assert.equal(run(f), null, 'nothing starts: the ROM download mode is the only way in'); return f; };
+  const f = await cut(); await repair(f); stays(f, [OURS + '1.5.1'], 'repaired without the copy, chain first');      // what the page's repair does when nothing answers but the ROM
+  const g = await cut(); await rescue(g, image); assert.ok(g.b.equals(image), 'byte for byte the factory copy');     // and the way back with the copy
+});
+test('R2 the capability gate: locked frames and small memories are turned away in the doorway, nothing is written or changed', async () => {
+  // the honest level: the gate lives in _enter, so a real open() runs against the simulated ROM (frame.mjs answers command 0x14)
+  const image = constant(stockImage());
+  const gate = async change => {
+    const f = new SimFrame(MAC, new SimFlash(image)); Object.assign(f, { loader: true, strapped: true }); change?.(f);
+    const x = new Installer(new SimPort(f), A, () => {}), e = await x.open({}).then(() => null, e => e); if (!e) await x.leave();
+    assert.ok(!f.touched && f.flash.b.equals(image), 'written although refused'); return e;
+  };
+  assert.equal(await gate(), null, 'an unlocked ESP32-C3 with 32 MB passes');
+  for (const [what, security] of [['secure boot', { flags: 1 }], ['secure download mode', { flags: 4 }], ['flash encryption', { crypt: 1 }], ['flash encryption, three bits set', { crypt: 7 }]])
+    assert.equal((await gate(f => { f.security = security; }))?.code, 'locked', what);
+  assert.equal(await gate(f => { f.security = { crypt: 3 }; }), null, 'an even count of encryption bits means switched off again');
+  assert.equal((await gate(f => { const r = f.register.bind(f); f.register = a => (a === 0x60002058 ? 0x001720C2 : r(a)); }))?.code, 'small', 'an 8 MB flash id');
+  assert.equal((await gate(f => { f.chip = 's3'; }))?.code, 'not-a-frame', 'another chip');
+});
+test('R3 updates stay chain-free under both chains: ours after a first install, and the factory one of a 1.5.x frame', async () => {
+  const image = constant(stockImage()), f = await ours(image), mine = Buffer.from(f.b.subarray(0, 0x9000));
+  assert.ok(!mine.equals(image.subarray(0, 0x9000)), 'a first installation replaced the chain');
+  await update(f, B, image); run(f); await page(f, C); run(f); stays(f, [OURS + '1.5.3'], 'updated twice under our chain');
+  assert.ok(f.b.subarray(0, 0x9000).equals(mine) && !f.steps.some(s => s[1] < 0x9000), 'no update touched the chain');
+  const g = new SimFlash(ourImage(MAC)); receipt(MAC, image).copy(g.b, RECEIPT); g.steps = [];      // installed by 1.5.x: the factory chain stays, nobody force-migrates it
+  await update(g, B, image); run(g); await page(g, C); run(g); stays(g, [OURS + '1.5.3'], 'updated twice under the factory chain');
+  assert.ok(g.b.subarray(0, 0x9000).equals(image.subarray(0, 0x9000)) && !g.steps.some(s => s[1] < 0x9000));
+});
+test('B3 the real factory images, when PICPAK_STOCK_IMAGES names them: install, boot, a cut inside the chain window with repair, and the way back', async t => {
+  const { readFileSync, existsSync } = await import('node:fs'), paths = (process.env.PICPAK_STOCK_IMAGES || '').split(':').filter(Boolean);
+  if (!paths.length) return t.diagnostic('PICPAK_STOCK_IMAGES is not set: skipped (colon-separated paths to the verified backup images run it)');
+  for (const p of paths) {
+    if (!existsSync(p)) { t.diagnostic('one named image is not there: skipped'); continue; }
+    const image = constant(Buffer.from(readFileSync(p))), facts = await verifyCopy(image);      // capability-side sanity: a complete, startable copy of an original
+    const tag = `factory ${facts.version}, storage 0x${facts.table[5][4].toString(16)}`, mac = facts.mac ?? MAC;      // named only by what it is — never the owner's address or path
+    const f = new SimFlash(image), x = await on(f, A, { mac }); await told(() => x.install(image, quiet));
+    assert.ok(f.b.subarray(0, 0x9000).equals(CHAIN(A)), tag + ': the chain is the package one');
+    const p1 = run(f, mac); assert.ok(p1?.works && name(p1) === OURS + '1.5.1', tag + ': Shoebox boots in the sim');
+    const at = f.steps.findIndex(([, o]) => o === TABLE); assert.ok(at > 0, tag + ': the chain was written');
+    const g = new SimFlash(image); Object.assign(g, { left: at, torn: 0 });
+    await assert.rejects(told(async () => (await on(g, A, { mac })).install(image, quiet)), Cut); Object.assign(g, { left: Infinity, steps: [] });
+    assert.equal(run(g, mac), null, tag + ': nothing starts inside the window');
+    await told(async () => (await on(g, A, { mac })).repair(quiet, { dead: true })); const p2 = run(g, mac); assert.ok(p2?.works && name(p2) === OURS + '1.5.1', tag + ': repair from ROM mode brings Shoebox back');
+    const y = await on(f, A, { mac }); await told(() => y.restore(image, quiet)); assert.ok(f.b.equals(image), tag + ': byte for byte back');
+    t.diagnostic(`${tag}: install, boot, window cut with repair, and the way back all pass`);
+  }
 });
 
 // ---------- another frame at the port, and wrong readings ----------

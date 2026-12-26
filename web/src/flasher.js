@@ -8,7 +8,9 @@
 //    that half. So a start record is only ever changed while its half is empty, and it does not matter what a power cut leaves of it;
 //  * the other half is only written to if a program of ours is there, positively, or if an installer has given it up for one. The original software is never that;
 //  * nothing but a program of ours, its note and its start record is ever written by this class;
-//  * the original loader (0x0) and partition table (0x8000) are never written, by no job at all, and there is no way to erase the whole chip;
+//  * this class never writes below the settings area (NVS, 0x9000): the photo page cannot touch the start program (0x0) or the partition table (0x8000), its jobs' zones never reach them, and there is no way to erase the
+//    whole chip. Only the installer (installer.js) writes that boot chain, inside zones that its install, repair and going-back jobs name, under the rules at the top of that file;
+//  * a frame whose fuses say secure boot, flash encryption or secure download mode is never written at all (the gate in _enter): nothing on such a frame could be checked, read back or run;
 //  * each job may only write the areas it names, nothing at or above 16 MiB, and asks the chip for its address (MAC) again on the same connection before every single write;
 //  * every write is checked with an MD5 sum calculated by the chip itself, and in the end the loader has to choose, by its own rules, what was meant;
 //  * a frame is only taken into its loader while it is held, or while a person's word that its picture stands still is fresh. That is looked at right before the reset, not before something that may take long, and
@@ -24,7 +26,7 @@ import { md5 } from './md5.js';
 import { HOLDS, Stop } from './protocol.js';
 import { clock } from './approach.js';
 import { NOTE, isNote, makeNote, oldSettings, settingsIn } from './note.js';
-import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, OTADATA, CFG, CFG_SIZE, SLOTS, SLOT_SIZE, OUR_PROJECT, STOCK_PROJECT, NEW, PENDING, VALID, LAST, blank, isBlank, knownLayout, imageInfo, nameOf, otaRecord, otaRecords, otaSectors, chosen } from './stock.js';
+import { FLASH_LIMIT, SECTOR, TABLE, TABLE_LEN, OTADATA, CFG, CFG_SIZE, SLOTS, SLOT_SIZE, OUR_PROJECT, STOCK_PROJECT, NEW, PENDING, VALID, LAST, blank, isBlank, coreLayout, ourLayout, imageInfo, nameOf, otaRecord, otaRecords, otaSectors, chosen, sha256 } from './stock.js';
 
 const M = 1 << 20, sleep = ms => new Promise(r => setTimeout(r, ms));
 const failed = () => new Stop('write', 'The check after writing failed.', 'Please try again.');
@@ -43,6 +45,15 @@ const DOG = { set: 0x60008090, time: 0x60008094, feed: 0x600080A4, lock: 0x60008
 /** rtc_cntl_reg.h l.2163: bit 0 (RTC_CNTL_FORCE_DOWNLOAD_BOOT) sends the chip into its loader at every reset over the lines. ESP-IDF sets it itself for that (components/esp_system/port/usb_console.c:260), and nothing of ours ever does. Before a frame
  *  is told to start it is cleared, as esptool does (targets/esp32s3.py, hard_reset). */
 const BOOT = 0x600080F4;
+/** What the fuses of the chip rule out, asked with the ROM's own question (GET_SECURITY_INFO, command 0x14) before anything else is done to a frame. Where the pinned ESP-IDF v5.5.7's esptool (4.14.0, tools/python_env
+ *  site-packages) says what the answer means:
+ *  esptool/loader.py  l.1072 get_security_info; l.1076-1084 and l.1123 the 20 bytes of the answer: 32-bit flags, 1 byte flash_crypt_cnt, 7 bytes key purposes, 32-bit chip_id, 32-bit api_version;
+ *                     l.1094-1105 the flag bits, "taken from the ROM code", "same across all targets": SECURE_BOOT_EN is bit 0, SECURE_DOWNLOAD_ENABLE is bit 2
+ *  esptool/cmds.py    l.1512-1516 (print_security_info): flash encryption is on when flash_crypt_cnt has an odd number of set bits
+ *  With secure boot the chip starts nothing that is not signed with a key nobody here has, so neither Shoebox nor a restored original would ever run. With flash encryption what is written plain is gibberish to the frame,
+ *  and the copy would be gibberish to everyone. In secure download mode the ROM answers no read, so no copy could ever be saved or checked. None of this can be worked around, and such a frame is refused before any write.
+ *  (A frame whose download mode is disabled by fuse never reaches this page at all: its ROM does not answer.) */
+const LOCKED = () => new Stop('locked', 'This frame is locked: secure boot or encrypted memory is switched on, and Shoebox cannot be installed on such a frame.', 'Nothing was changed.');
 /** So many seconds the programs since 1.4 give themselves: their own watchdog runs already when they are taken into the loader, and the reset does not touch it. And so long (ms) a person's word is good: the picture stands still. */
 const OWN = 720, WORD = 60000;
 
@@ -150,14 +161,17 @@ export class Flasher {
     l.applyDetectedChip(await l.identifyChip());
     const other = why => { throw new Stop('not-a-frame', `This is not a PICPAK frame (${why}).`, 'Unplug it, and connect the frame.'); };
     if (l.chip.CHIP_NAME !== 'ESP32-C3') other(l.chip.CHIP_NAME);
-    // The very first thing, before its address is read: from here on the frame starts by itself if nobody comes back to it, whatever goes wrong next. With 1.4 and newer its own watchdog has run all the time. The original software, 1.2 and 1.3 have
+    const si = await l.getSecurityInfo(false), ones = n => { let k = 0; for (; n; n &= n - 1) k++; return k; };      // the capability gate: see LOCKED above
+    if (si.parsedFlags.SECURE_BOOT_EN || ones(si.flashCryptCnt) % 2 || si.parsedFlags.SECURE_DOWNLOAD_ENABLE) throw LOCKED();
+    // Before its address is read: from here on the frame starts by itself if nobody comes back to it, whatever goes wrong next. With 1.4 and newer its own watchdog has run all the time. The original software, 1.2 and 1.3 have
     // none until this page has read it back: if the cable comes out before that, such a frame waits until it is plugged in again and a page finds it, or until its battery is empty, and its button does nothing meanwhile. How long that takes depends on the
     // computer, so nobody is told a number. A tab in the background would make it longer: see front()
     await this._leash();
     const mac = this.seen = await this.readMac(); this.met?.(mac); if ([expect, running?.mac].some(m => m && m !== mac)) throw new Stop('wrong-frame', `This is another frame (${mac}) than the one chosen before (${expect || running.mac}).`, 'Unplug it, and connect the right one.');
     l.FLASH_WRITE_SIZE = l.chip.FLASH_WRITE_SIZE;   // 1 KiB blocks for the ROM loader
-    await l.flashSpiAttach(0); const size = await l.readFlashId() >>> 16 & 0xFF; if (size < 24 || size > 26) other('its memory is too small');
-    await this._size(); this.layout = await this.find(async () => knownLayout(await this.read(TABLE, TABLE_LEN))); if (this.layout) await this._quiet();
+    await l.flashSpiAttach(0); const size = await l.readFlashId() >>> 16 & 0xFF; if (size > 26) other('its memory makes no sense');      // a chip that does not answer reads as 0xFF, and none of these frames has more than 64 MB
+    if (size < 24) throw new Stop('small', 'The memory of this frame is smaller than Shoebox needs (16 MB).', 'Shoebox cannot work on it.');      // larger memories are fine: only the first 16 MiB are ever used
+    await this._size(); this.layout = await this.find(async () => coreLayout(await this.read(TABLE, TABLE_LEN))); if (this.layout) await this._quiet();
     this.mac = mac; this.running = running;         // from here on it is known to be the right device
   }
   /** The way into the loader, as esptool-js goes it (UsbJtagSerialReset). DTR without RTS says that the loader is wanted, and RTS without DTR is the reset. Whatever the frame or a person has allowed is only used while it holds. That is looked at
@@ -254,9 +268,9 @@ export class Flasher {
   /** Are these bytes there? No sum is ever kept, the chip calculates it each time. */
   like(at, bytes) { return this.find(async () => await this.sum(at, bytes.length) === md5(bytes)); }
 
-  /** Does the memory answer at all just now? Its partition table is never blank, and nobody writes to it. While a chip does not answer, whatever it is told to erase or to write is lost, too, without any error. So that an area is blank now is only
-   *  believed after this. */
-  answers() { return this.find(async () => knownLayout(await this.read(TABLE, TABLE_LEN))); }
+  /** Does the memory answer at all just now? Some understood partition table is always there — ours or a factory one — except inside the installer's own chain writes, and those write whole, never blank, sectors and so never
+   *  come through here. While a chip does not answer, whatever it is told to erase or to write is lost, too, without any error. So that an area is blank now is only believed after this. */
+  answers() { return this.find(async () => coreLayout(await this.read(TABLE, TABLE_LEN))); }
 
   /** Read flash, checked with the chip's own MD5 sum. */
   async read(offset, size, progress) {
@@ -370,10 +384,20 @@ export class Flasher {
     const next = await this.point(now, state); await this.write(at, app.subarray(0, SECTOR));
     if (!await this.like(at, app) || (note && !await this.like(at + NOTE, note))) throw failed(); return this.chooses(next);
   }
-  /** The program that this page brings along: complete, and ours. */
+  /** The program that this page brings along: complete, and ours. Since 1.6.0 the package may also carry our boot chain; it is checked here, each part padded with 0xFF to the whole region it is written and compared as.
+   *  The photo page never gets these files into pkg (its build does not put them there), never needs them, and its jobs could not write them anyway: see the rules above. loaderSha: of the padded start program, for
+   *  "this chain is ours already" (installer.js). */
   async fresh() {
     const app = this.pkg.files[this.pkg.manifest.app.file], room = blank(SLOT_SIZE); if (!(app?.length > SECTOR) || app.length > NOTE) throw new Error('Internal safety check: wrong program size.');
-    room.set(app); const p = await imageInfo(room); if (p?.project !== OUR_PROJECT) throw new Error('Internal safety check: this is not a program of ours.'); return { app, build: p.build, version: p.version };
+    room.set(app); const p = await imageInfo(room); if (p?.project !== OUR_PROJECT) throw new Error('Internal safety check: this is not a program of ours.');
+    const out = { app, build: p.build, version: p.version }, { bootloader, partition_table } = this.pkg.manifest, rawL = bootloader && this.pkg.files[bootloader.file], rawT = partition_table && this.pkg.files[partition_table.file];
+    if (!rawL || !rawT) return out;
+    if (bootloader.offset !== 0 || !rawL.length || rawL.length > TABLE) throw new Error('Internal safety check: wrong start program size.');
+    const loader = blank(TABLE); loader.set(rawL); const i = await imageInfo(loader); if (!i || i.project !== '') throw new Error('Internal safety check: this is not a start program.');
+    if (partition_table.offset !== TABLE || !rawT.length || rawT.length > TABLE_LEN) throw new Error('Internal safety check: wrong table size.');
+    const area = blank(TABLE_LEN); area.set(rawT); if (!ourLayout(area)) throw new Error('Internal safety check: this is not our table.');
+    const table = blank(SECTOR); table.set(rawT);
+    return { ...out, loader, table, loaderSha: this.loaderSha ??= await sha256(loader) };
   }
   /** What the note of the new version has to say: what the present one has said last. The new version keeps itself only if it finds everything at least as new (DESIGN, section 4). */
   async carry(r) {
