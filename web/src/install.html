@@ -239,7 +239,8 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
 <section id="torn" class="screen" hidden>
   <h2>Something small has to be tidied up first</h2>
   <p class="good">The original software is still on the frame.</p>
-  <p>An earlier installation was cut off in its very first moment, or going back in its very last. It has left half a note on the frame. This page removes that note, and nothing else. After that you can begin anew.</p>
+  <p>An earlier installation was cut off in its very first moment, or going back in its very last. It has left half a note on the frame.</p>
+  <p>This page first reads everything on the frame into a file, which you save — nothing is removed before that file has been read back and checked. Then it removes that note, and nothing else. After that you can begin anew.</p>
   <div class="go"><button data-say="clearReceipt" class="primary big">Remove the note</button></div>
   <div class="other"><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
 </section>
@@ -529,7 +530,7 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
   <p data-fill="own"></p>
   <ul>
     <li>What is on the frame now is replaced, also its photos.</li>
-    <li>Then everything that is in the copy is written to the frame again and compared, byte for byte. Only a worn-out place in the memory for its pictures can refuse its bytes: if that happens, this page says so at the end.</li>
+    <li>Then everything that is in the copy is written to the frame again and compared, byte for byte. Only a worn-out place in the memory can stand in the way: one in the memory for its pictures can refuse its bytes, and one can keep something small of Shoebox — its settings or its note — from being erased. If either happens, this page says so at the end; the original software uses none of those places.</li>
     <li>It takes about 4 minutes.</li>
   </ul>
   <div class="go"><button data-say="go" class="primary big">Bring the original software back</button></div>
@@ -563,6 +564,21 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
   </ul>
   <div class="go"><button data-say="done" class="primary big">Skip this, I keep the frame</button></div>
   <div class="other"><p>You can also do it another day, with this page.</p><button data-say="update">It is for someone else: do this step now</button></div>
+</section>
+
+<!-- Shoebox answered, but reported that it cannot read its photo memory or its settings: then the frame is not called ready, and the step for a new owner is not offered (install.js, finished) -->
+<section id="unwell-done" class="screen" hidden>
+  <h2>Shoebox runs, but the frame is not ready yet</h2>
+  <p class="good" data-fill="good"></p>
+  <p class="notice bad" data-fill="bad"></p>
+  <p>While the frame cannot read that, this page does not call it ready, and leaves out the step for a new owner. Most of the time this puts it right:</p>
+  <ol class="steps">
+    <li><b>Open the photo page picpak.html.</b> You got it from the same place as this page.</li>
+    <li><b>Connect the frame there.</b> The photo page says what is wrong with it, and what helps.</li>
+    <li><b>Then open this page again</b> if the frame is for someone else: the step for the new owner can follow then.</li>
+  </ol>
+  <div class="go"><a href="picpak.html" class="button primary big">Open the photo page</a></div>
+  <div class="other"><button data-say="over">Begin again, or connect another frame</button></div>
 </section>
 
 <section id="ready" class="screen" hidden>

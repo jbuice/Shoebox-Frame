@@ -216,7 +216,7 @@ const FETCHES = 'Is it only in your cloud folder? Then your computer fetches it 
  *  read, and to be all of the copy, or nothing is written. One that can be read and is something else stops everything, too, until the person has said what to do about it. One that is not there now does not: whoever has a single socket had to take the stick
  *  out for the frame, and the frame out for the stick. -> which ones were read just now, for the person; '' if there is no copy that matters */
 async function keep() {
-  const c = task.job === 'repair' ? task.now : task.copy, picker = !!window.showSaveFilePicker; let bad = '';
+  const c = ['repair', 'clearReceipt'].includes(task.job) ? task.now : task.copy, picker = !!window.showSaveFilePicker; let bad = '';
   while (c) {
     while (!c.done) {
       if (c.doubt.length) { bad = await doubtful(c); continue; }
@@ -375,7 +375,11 @@ const DO = {
     const info = await listen('Shoebox starts for the first time…', FIRST); if (info) return finished(info);
     if (task.tried) { task.over = true; nth('anew'); }      // it is there anew, and still nobody sees anything. To write it again and again would never end, so the person hears that, and decides
   },
-  async clearReceipt() { await onFrame('Removing the note…', 'That takes a few seconds.', 0, () => frame.clearReceipt()); task.job = ''; here = null; },
+  /** Even a torn note only goes after everything on the frame is in a file that was read back: the same rule as for every other write. */
+  async clearReceipt() {
+    if (!task.now) await makeNow(); const read = await keep(); if (frame.gone) throw GONE();
+    await onFrame('Removing the note…', 'First this page compares the frame with the saved file, then it removes the note.' + read, 1, p => frame.clearReceipt(task.now.image, p)); task.job = ''; here = null;
+  },
   /** Shoebox is there and would start, but it has not said that it works. So it is started, and asked. A frame that has not said anything is not listened to for a minute: perhaps it cannot talk. */
   async start() {
     if (task.job === 'start') task.job = ''; if (here.state === 'unclear' && !here.running) { await letGo(); task.again = PRESS; return; }
@@ -411,9 +415,12 @@ function flaws({ worn, left }, before = false) {      // before: that was compar
 async function finished(info) {
   const { job, mac, copy, gift, now } = task; step(9); if (!info) { await ask('restored', flaws(task.end, task.later)); await ask('bye', { title: 'That is all', about: 'Thank you for trying Shoebox.', end: 'You can unplug the frame and close this page.' }); }
   const fine = info.store !== 'error' && info.settings_ok !== false, but = places(info), photos = info.photos > 1 ? `its ${info.photos} photos are there` : info.photos ? 'its photo is there' : but ? '' : 'everything is in order';
-  const good = `The frame has said so itself: Shoebox ${info.fw} is running${fine && photos ? `, and ${photos}` : ''}.`, bad = fine ? but : 'But it cannot read its photos or its settings just now. The photo page says what helps.';
-  if (job === 'install') { await ask('installed', { good, bad, greets: fine ? 'Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.' : '' }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, before: 'Shoebox is on your frame, and it works. Only the step for a new owner was not done. You can do it on another day, with this page.', times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
-  await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'update' ? 'The update is done' : 'Your frame is ready', good: good + (gift ? ' Later updates need only the photo page.' : ''), bad, copy: gift ? 'Your copy belongs to this frame,' : job === 'repair' ? 'Go on looking for your copy' : 'Keep your copy',
+  const good = `The frame has said so itself: Shoebox ${info.fw} is running${fine && photos ? `, and ${photos}` : ''}.`;
+  // "Your frame is ready" and the step for a new owner are offered in this function alone, and only below this line: a frame that reports that it cannot read its photos or its settings is not called
+  // ready and gets no further step, whatever else it says. Its screen says what is wrong, and what to do about it
+  if (!fine) { await ask('unwell-done', { good, bad: info.store === 'error' ? 'But it cannot read its photo memory just now.' : 'But it cannot read its settings just now.' }); throw new Leave(true); }
+  if (job === 'install') { await ask('installed', { good, bad: but, greets: 'Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.' }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, before: 'Shoebox is on your frame, and it works. Only the step for a new owner was not done. You can do it on another day, with this page.', times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
+  await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'update' ? 'The update is done' : 'Your frame is ready', good: good + (gift ? ' Later updates need only the photo page.' : ''), bad: but, copy: gift ? 'Your copy belongs to this frame,' : job === 'repair' ? 'Go on looking for your copy' : 'Keep your copy',
     keep: gift ? `and now the original software is nowhere else. So give it to the new owner, or keep it for them. ${those(copy.files)} But it is private: the pictures that were on the frame before Shoebox are in it, and the password of your Wi-Fi if the frame knew it.`
       : job === 'repair' ? `of the original software. Only with it can everything become again as it was. Its name begins with ${begins()}.${now ? ` And keep ${called(now.files)}: in it is what was on the frame before. It is private, too.` : ''}`
       : `of the original software in two safe places.${copy ? ` ${those(copy.files)}` : ''}` });
@@ -501,6 +508,7 @@ const TROUBLE = {
   guard: ['The frame could not be made ready', '', ''],
   panel: ['The screen of the frame could not be made ready', '', ''],
   'no-repair': ['Without your copy nothing can be done for this frame', '', ''],
+  'no-backup': ['Nothing was changed on this frame', 'Before this page writes or removes anything, everything on the frame has to be saved in a file and checked — or a complete note of an earlier installation has to be on the frame. Neither is so.', 'Begin again from the start: then this page saves the copy first.', 'Begin again'],
   internal: ['That did not work', '', ''],
   write: ['Something was not written correctly', 'This page reads everything again that it writes, and this time it was not the same.', 'Try again. If it happens several times, the memory of the frame may be worn out: then stop, and ask for help.'],
 };

@@ -154,7 +154,7 @@ After the first update the frame holds two versions of Shoebox. From then on the
 
 ## Going back to the original software
 
-You need the copy that you saved before Shoebox came on the frame. **All photos that are on the frame now go away.** Afterwards everything that is in the copy has been written to the frame again and compared, byte for byte. The one exception is a worn-out place in the memory for its pictures, which cannot take its bytes any more: the page names such places at the end, and the original software starts without them.
+You need the copy that you saved before Shoebox came on the frame. **All photos that are on the frame now go away.** Afterwards everything that is in the copy has been written to the frame again and compared, byte for byte. The one exception is a worn-out place in the memory: one in the memory for its pictures cannot take its bytes any more, and one can keep something small of Shoebox — its settings or its note — from being erased. The page names either at the end; the original software starts without those places and does not use them.
 
 1. Open `install.html`, and click "Update it, or go back to the original software".
 2. "Connect your frame": plug it in, press its button once, click "Find my frame".
@@ -224,7 +224,7 @@ The page says what has happened, what is still there, and what to do next. The b
 | "Your frame has a newer Shoebox than this page" | You have opened an old page. Get the newest one, and use that. |
 | "Shoebox is on your frame, but it cannot be updated now" | The page says why. Usually the photo page can help: it says what is wrong with the photos. Come back afterwards. |
 | "Shoebox does not start on your frame" | The page brings the original software back from your copy. After that Shoebox can be installed anew. |
-| "Something small has to be tidied up first" | Half a note is left from an installation that was cut off in its very first moment, or from going back, cut off in its very last. Click "Remove the note". Nothing else is changed. |
+| "Something small has to be tidied up first" | Half a note is left from an installation that was cut off in its very first moment, or from going back, cut off in its very last. Click "Remove the note". The page first reads everything on the frame into a file, which you save and it checks — nothing on a frame is changed before a full copy of it is saved, not even this — and then removes the note, nothing else. |
 | "The note on this frame is damaged" | The note says which copy belongs to the frame. Click "Put everything back from my copy". After that you can begin anew. If the frame works and you want nothing else, you can also leave it as it is. And if the page has told you, at the end of going back, that something of Shoebox could not be erased, this is what was left over: leave it as it is. |
 | "This page does not know the software on this frame" | If the frame works, click "Leave the frame as it is". If it does not, the page brings the original software back from your copy. Is there no button for that? Then begin again, and click "Repair it" on the first screen. If the page says then that it cannot help this frame, something else than Shoebox or the original software has changed its memory: ask for help where you got the page. |
 | "Put Shoebox on the frame once more, without your copy?" | Shoebox does not start any more, and you have said that you cannot find your copy. The page says what you lose if it writes Shoebox anew. Better look for your copy once more: click "Leave the frame as it is, and look for my copy". More about it [above](#going-back-to-the-original-software). |
@@ -281,6 +281,7 @@ The page says what has happened, what is still there, and what to do next. The b
 | "Perhaps the frame is still waiting for this page, and then its button does nothing" | The page had your frame, and does not know whether it has started since. The frame is not broken, but waiting costs battery, so do not leave it like that: plug it in, and connect it as before. As soon as the page has found it, you can go on, or click "Stop here, and let the frame start again". If you close the window before that, the browser may ask whether you really want to. |
 | "The start program of this frame does not fit" | Before an update: the frame starts with a small program that nobody has tried with Shoebox yet, and an update does not change it. Install anew with this page instead: a first installation replaces that program with Shoebox's own. For that you need your copy. |
 | "Without your copy nothing can be done for this frame" | Shoebox can only be written anew next to the complete original software, and that is not on this frame any more. Look for your copy. |
+| "Nothing was changed on this frame" | The page was about to write or remove something before a full copy of the frame was saved and checked, and its last gate stopped that. This should never come up by itself. Begin again from the start: the page then saves the copy first. |
 | "That did not work" | Something that the page has no words of its own for. Try again. If it happens once more, ask for help, and send the text under "For somebody who helps you" with your question. |
 | "Something was not written correctly" | Try again. If it happens several times, the memory of the frame may be worn out. Then stop, and ask for help. |
 | "Something about this frame does not fit together" | Perhaps that is only the connection. Unplug the frame, plug it in again with another cable or into another USB socket, press its button once, and wait a minute. Then look again. If it stays like this and the frame works, leave it as it is. If it does nothing any more, the page can bring the original software back from your copy. |
@@ -334,8 +335,9 @@ not the reason, and this page cannot help.
 - **Old photo pages.** A `picpak.html` from before version 1.4 does not notice that a frame has a newer version, and offers its old one as an update. Do not click on that: photos that you have deleted can come back, your settings
   can be lost, and if the original software is still on the frame it is written over without asking for your copy. So delete old pages.
 - **The page cannot see whether the original software works.** That one does not talk to a computer. So after going back you have to look at the frame yourself.
-- **"Your frame is ready" needs a live answer, not a healthy memory.** The last screen goes by what the frame says about itself. If the frame answers but reports that it cannot read its photos or its settings
-  just now, the page still calls the frame ready and shows that report as a warning beside it, instead of leading to a recovery step. Read the warning: the photo page says what helps.
+- **"Your frame is ready" goes by what the frame says about itself.** Since 1.6.3, a frame that answers but reports that it cannot read its photos or its settings is not called ready, and the step for a new
+  owner is not offered: the page says what is wrong and leads to the photo page, which says what helps. What remains is the limit itself: the page cannot see past the frame's answer, so a frame that reports
+  itself healthy is taken at its word.
 - **An installation that was begun long ago.** If the original software has updated itself twice since then, no copy fits any more. The frame works, but this page cannot install Shoebox on it.
 - **One moment that nobody can protect.** At the first start of a new version the frame itself notes that it tries it. If all power fails within these hundredths of a second (the cable pulled out *and* the battery
   empty), it can happen that the frame does not go back by itself; a note torn just then can even read as if the new version were already confirmed, so that it stays without having proven itself. Both have been seen
@@ -351,7 +353,12 @@ not the reason, and this page cannot help.
   of the memory and the small one of V0.3.5) go through install, update and byte-for-byte going back once each, as synthetic images. The saved copies of the
   two real frames run only on the machine that has them beside the repository (`PICPAK_STOCK_IMAGES`): install, one cut inside the chain window with the
   repair, and the way back, one selected cut per image. Without them that test prints `skipped` in its diagnostics, and such a run must not be credited with
-  them, whatever the test counter says. Updates never touch the start programs, and the checks for a locked or too small frame ran as before. Since 1.6.1 the
+  them, whatever the test counter says. Updates never touch the start programs, and the checks for a locked or too small frame ran as before.
+  Since 1.6.3 two invariants are held in one place each and tested on both levels: nothing is written or erased on a frame — no note removal, no record fix-up —
+  before a full copy of the frame is saved and verified, unless a complete receipt on the frame proves a real interrupted installation (the one gate in the
+  installer's write path; a simulated frame whose unfamiliar layout keeps its own data in the receipt sector is refused with nothing changed); and "Your frame
+  is ready" and the step for a new owner are offered only when the frame reports healthy storage and settings (otherwise a screen says what is wrong and leads
+  to the photo page — one browser story each). Since 1.6.1 the
   browser story also cuts the power once in the table write and once in the start-program write, reads on the screen that the frame may not start, and takes
   both ways out — finishing the installation, and bringing everything back byte for byte. Versions 1.6.x have not run on a real frame yet: the first real
   installation, on the newer frame, comes after review.

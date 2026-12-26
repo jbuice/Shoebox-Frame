@@ -62,15 +62,41 @@ T['power lost inside the chain writes: the page never says that the frame starts
   }
 };
 T['a factory frame with a memory layout this page has never seen: it stops before the backup, and claims no file'] = async open => {
-  // The 1.6.1 regression: an untouched frame with a valid but unfamiliar table (storage moved) was told the story of an interrupted installation, with a safety copy that never existed
-  const image = stockImage();
-  table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 6, 0x360000, 0xCA0000]]).copy(image, 0x8000);
-  const f = new Unit(A, image), w = await open([f]), s = await w.follow('unsupported');
-  has(s, /memory layout of this frame is not supported/i, 'named for what it is'); has(s, /Nothing was written, and no backup was saved/, 'the truth');
-  check(!/not complete|unfinished|in your files|saved copy|is in your copy/i.test(s.title + '. ' + s.text), 'no unfinished installation and no file is claimed: ' + s.text.slice(0, 260));
-  check(f.flash.steps.length === 0 && f.flash.b.equals(image), 'nothing was written');
-  const bye = await w.follow('bye'); has(bye, /Nothing was changed/, 'stopping says so too'); check(!/your files|your copy/.test(bye.text), 'and claims no file: ' + bye.text.slice(0, 260));
-  check(w.runs() === 'original', 'the original still starts: ' + w.runs());
+  // The 1.6.1 regression (storage moved), and the 1.6.2 blocker of the same class: the unfamiliar layout keeps its OWN factory data in the very sector where a receipt would sit.
+  // Neither is told the story of an interrupted installation; both choices leave zero writes, identical flash, and no claim of a saved copy
+  for (const extra of [false, true]) {
+    const image = stockImage();
+    table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ...(extra ? [['fdata', 1, 0x40, 0x4F000, 0x1000]] : []),
+      ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], extra ? ['storage', 1, 6, 0x350000, 0x1CB0000] : ['storage', 1, 6, 0x360000, 0xCA0000]]).copy(image, 0x8000);
+    if (extra) { image.fill(0x5A, 0x4F000, 0x4F000 + 64); image.write('its own factory data', 0x4F008, 'latin1'); }
+    const f = new Unit(A, image), w = await open([f]), s = await w.follow('unsupported');
+    has(s, /memory layout of this frame is not supported/i, 'named for what it is'); has(s, /Nothing was written, and no backup was saved/, 'the truth');
+    check(!/not complete|unfinished|in your files|saved copy|is in your copy|damaged note|[Rr]emove the note/i.test(s.title + '. ' + s.text), 'no unfinished installation, no damaged note and no file is claimed: ' + s.text.slice(0, 260));
+    check(f.flash.steps.length === 0 && f.flash.b.equals(image), 'nothing was written');
+    const bye = await w.follow('bye'); has(bye, /Nothing was changed/, 'stopping says so too'); check(!/your files|your copy/.test(bye.text), 'and claims no file: ' + bye.text.slice(0, 260));
+    check(w.runs() === 'original', 'the original still starts: ' + w.runs());
+  }
+};
+T['a torn note: everything on the frame goes into a checked file first, only then the note is removed'] = async open => {
+  // Invariant of this round: no write and no erase, not even of half a note, before a full copy of the frame is saved and verified. The story takes the recommended way to the end: note removed, Shoebox installed
+  const copy = stockImage(), f = begun(copy); f.flash.b.fill(0xFF, 0x4F000 + 100, 0x50000);      // the receipt write was cut off
+  const before = Buffer.from(f.flash.b), w = await open([f], { copy }); let firstWrite = null;
+  const { watch } = f.flash; f.flash.watch = (what, at, remains) => { watch?.(what, at, remains); firstWrite ??= w.files().some(p => { try { return readFileSync(p).equals(before); } catch { return false; } }); };
+  const s = await w.follow('torn'); has(s, /first reads everything on the frame into a file.*read back and checked.*removes that note, and nothing else/, 'the screen says the order');
+  await w.follow('ready'); check(firstWrite === true, 'before the first write, a file held everything that was on the frame');
+  check(w.files().some(p => /picpak-before-repair-/.test(p) && readFileSync(p).equals(before)), 'and that file is still there, complete');
+  check(w.runs().startsWith('shoebox'), 'Shoebox runs in the end: ' + w.runs());
+};
+T['the frame reports a storage or settings error after the install: not called ready, no step for a new owner, the photo page is the way on'] = async open => {
+  // Invariant of this round (the 1.6.2 review, H3): Gift and Ready only when the frame reports healthy storage and settings; otherwise the page says what is wrong and what to do
+  for (const [says, what] of [[{ store: 'error' }, /cannot read its photo memory just now/], [{ settings_ok: false }, /cannot read its settings just now/]]) {
+    const copy = stockImage(), f = fresh(); f.says = says; const w = await open([f], { copy });
+    const s = await w.follow('unwell-done');
+    has(s, /Shoebox 1\.5\.0 is running/, 'what the frame has said'); has(s, what, 'what is wrong'); has(s, /photo page.*says what is wrong with it, and what helps/, 'and what to do');
+    check(!/is ready|ready for its new owner/i.test(s.title + '. ' + s.text), 'the frame is not called ready: ' + s.title);
+    check(!w.path.includes('gift') && !w.path.includes('ready') && !w.path.includes('installed'), 'no ready screen and no step for a new owner: ' + w.path.join(', '));
+    check(w.runs().startsWith('shoebox'), 'Shoebox runs all the same');
+  }
 };
 T['power lost inside the chain writes of going back: the held button is asked for, with no single-press hint'] = async open => {
   const copy = stockImage(), f = withShoebox(copy), w = await open([f], mine(copy)); CHAIN.copy(f.flash.b, 0);      // installed by 1.6.x: the chain is Shoebox's own, so going back has to write the factory one

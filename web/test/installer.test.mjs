@@ -12,7 +12,7 @@ registerHooks({ load: (url, ctx, next) => url.endsWith('/src/md5.js') ? { format
   export const md5 = b => { const kept = globalThis.CONSTANT.get(b.buffer), k = b.byteOffset + ' ' + b.length; if (!kept) return sum(b); if (!kept.has(k)) kept.set(k, sum(b)); return kept.get(k); };` } : next(url, ctx) });
 globalThis.CONSTANT = new WeakMap(); let models = []; const constant = image => { globalThis.CONSTANT.set(image.buffer, new Map()); models = [image, ...models.slice(-1)]; return image; }, digest = crypto.subtle.digest.bind(crypto.subtle);      // the latest one, and PRISTINE
 crypto.subtle.digest = (how, b) => { const kept = b.length === 1 << 24 && globalThis.CONSTANT.get(b.buffer); return kept ? kept.sha ??= digest(how, b) : digest(how, b); };
-const { md5 } = await import('../src/md5.js'), { Stop } = await import('../src/protocol.js'), { Flasher } = await import('../src/flasher.js'), { Installer, KNOWN_LOADERS, copyName, makeReceipt, readReceipt, verifyCopy } = await import('../src/installer.js'), { makeNote } = await import('../src/note.js'), { coreLayout } = await import('../src/stock.js');
+const { md5 } = await import('../src/md5.js'), { Stop } = await import('../src/protocol.js'), { Flasher } = await import('../src/flasher.js'), { Installer, KNOWN_LOADERS, copyName, makeReceipt, readReceipt, verifyCopy } = await import('../src/installer.js'), { makeNote } = await import('../src/note.js'), { coreLayout, isBlank } = await import('../src/stock.js');
 // SHARD=2/6 runs every sixth test, starting with the second (test/run.sh runs all parts at the same time).
 const [part, parts] = (process.env.SHARD || '0/1').split('/').map(Number); let count = 0;
 const test = (name, f) => { if (count++ % parts === part) nodetest(name, f); };
@@ -100,8 +100,9 @@ for (const active of [0, 1]) test(`B3 first installation, cut at any moment (ori
   // once the final record can choose it (its torn remains count, so `last` alone does not name those moments)
   const { n, dark } = await cutEverywhere({ b: image }, async f => { if (!says(f)) await install(f, A, image); },
     (f, when) => { assert.ok(half(f, active).equals(its), when + ': original program touched'); const p = run(f); if (p) assert.ok(p.works && [orig, OURS + '1.5.1'].includes(name(p)), `${when}: ${name(p)} runs`); },
-    // After a cut at the final record a torn remain can say "confirmed", and ours runs without its trial (stock.js: the state proves nothing): then the first list waits for the first photo, and gen stays 1
-    (f, when) => { stays(f, [OURS + '1.5.1'], 'installed'); const now = logOf(f.b); if (when) assert.deepEqual(now.settings, USUAL); else assert.deepEqual(now, { gen: 2, photos: 2, settings: USUAL }); assert.ok(half(f, active).equals(its)); assert.ok(f.b.subarray(0, 0x9000).equals(CHAIN(A)), 'the chain is exactly the one of the package'); },
+    // After a cut at the final record a torn remain can say "confirmed", and ours runs without its trial (stock.js: the state proves nothing): then the first list waits for the first photo, and gen stays 1.
+    // So on cut runs exactly two pairs of generations may come out: settings 2 with list 1 (the trial ran), or settings 1 with no list yet (it did not) — and nothing else
+    (f, when) => { stays(f, [OURS + '1.5.1'], 'installed'); const now = logOf(f.b); if (when) { assert.deepEqual(now.settings, USUAL); assert.ok((now.gen === 2 && listOf(f.b) === 1) || (now.gen === 1 && !listOf(f.b)), `${when}: settings generation ${now.gen}, list ${listOf(f.b)}`); } else assert.deepEqual(now, { gen: 2, photos: 2, settings: USUAL }); assert.ok(half(f, active).equals(its)); assert.ok(f.b.subarray(0, 0x9000).equals(CHAIN(A)), 'the chain is exactly the one of the package'); },
     { chain: true, dead: async (g, when) => { await repair(g); stays(g, [OURS + '1.5.1'], when + ', then the ROM way back without the copy (repair)'); } });
   t.diagnostic(`${n} moments, ${dark} leave nothing that starts (all inside the chain window, each repaired from ROM mode)`);
 });
@@ -224,12 +225,39 @@ test('R1 an unfamiliar layout on an untouched frame: unsupported, nothing offere
   assert.equal(s.state, 'unsupported', 'not an interrupted installation'); assert.deepEqual(s.actions, [], 'nothing is offered'); assert.equal(f.steps.length, 0, 'something was erased'); assert.ok(f.b.equals(moved), 'something was written');
   // and asked all the same (the page never does), install refuses in the doorway: a copy of such a frame is nothing that this page understands
   assert.equal((await refused(f, () => told(() => x.install(Buffer.from(moved), quiet)), 'copy')).kind, 'damaged');
+  // The 1.6.2 blocker, the same class: the unfamiliar layout keeps its OWN factory data in the very sector where a receipt would sit. That is no damaged note, no story of an
+  // interrupted installation is told, and neither choice removes a byte (the gate in write() stops even a clearReceipt that is forced through)
+  const alien = Buffer.from(image);
+  table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['fdata', 1, 0x40, RECEIPT, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 6, 0x350000, 0x1CB0000]]).copy(alien, TABLE);
+  alien.fill(0x5A, RECEIPT, RECEIPT + 64); alien.write('its own factory data', RECEIPT + 8, 'latin1');
+  const af = new SimFlash(alien), z = await on(af); z.layout = coreLayout(alien.subarray(TABLE, TABLE + 0xC00)); assert.equal(z.layout, null, 'the seven-row table is not understood');
+  const sa = await told(() => z.situation());
+  assert.equal(sa.state, 'unsupported', 'own data at the receipt address is no damaged note'); assert.deepEqual(sa.actions, [], 'nothing is offered');
+  await refused(af, () => told(() => z.clearReceipt()), 'note', /divided in a way that this page does not know/);
+  assert.equal((await refused(af, () => told(() => z.install(Buffer.from(alien), quiet)), 'copy')).kind, 'damaged');
+  assert.ok(af.b.equals(alien), 'the frame is byte for byte as it came');
   // a real interrupted installation is told apart by what the job left: cut inside the chain writes, the receipt is there, and both ways on stay
   const probe = new SimFlash(image); await install(probe, A, image); const at = probe.steps.findIndex(([, o]) => o === TABLE); assert.ok(at > 0);
   const g = new SimFlash(image); Object.assign(g, { left: at, torn: 0 }); await assert.rejects(install(g, A, image), Cut); Object.assign(g, { left: Infinity, steps: [] });
   const y = await on(g); y.layout = coreLayout(g.b.subarray(TABLE, TABLE + 0xC00)); const sg = await told(() => y.situation());
   assert.notEqual(sg.state, 'unsupported'); assert.ok(sg.receipt, 'the receipt is there'); assert.equal(sg.boots, false);
   assert.ok(sg.actions.includes('install') && sg.actions.includes('restore'), 'both ways on stay: ' + sg.actions.join(' '));
+});
+test('R1 the one write gate: nothing is written or erased before a verified full copy of the frame, or a complete receipt that names it', async () => {
+  const image = constant(stockImage());
+  // the first act of an installation, cut off: half a receipt on the frame. Removing it now needs the whole frame in a checked file first — without one, nothing is touched
+  const g = new SimFlash(image); g.left = 1; await assert.rejects(install(g, A, image), Cut); g.left = Infinity; g.b.fill(0xFF, RECEIPT + 100, RECEIPT + S); g.steps = [];
+  const x = await on(g); await refused(g, () => told(() => x.clearReceipt()), 'no-backup', /no checked copy/);
+  const file = Buffer.from(await x.backup(quiet));      // what the page saves and reads back from the file
+  await told(() => x.clearReceipt(file)); assert.ok(isBlank(g.b.subarray(RECEIPT, RECEIPT + S)), 'the note is gone'); assert.ok(g.b.equals(image), 'and nothing else changed');
+  // the same over a new connection (another day): the file has to be compared with the frame in full, and one that does not match stops everything
+  const h = new SimFlash(image); h.left = 1; await assert.rejects(install(h, A, image), Cut); h.left = Infinity; h.b.fill(0xFF, RECEIPT + 100, RECEIPT + S); h.steps = [];
+  const copy2 = Buffer.from(h.b), stale = flip(copy2, 0x700000);
+  assert.equal((await refused(h, async () => told(async () => (await on(h)).clearReceipt(stale)), 'copy', /not as it was when this copy was made/)).first, 'backup');
+  await told(async () => (await on(h)).clearReceipt(copy2)); assert.ok(h.b.equals(image), 'with the matching file the note goes, and nothing else');
+  // a frame that holds Shoebox in both halves but no complete receipt: even an update stops in the gate, before its first write
+  const u = new SimFlash(ourImage(MAC, { both: true })); u.b.fill(0xFF, RECEIPT, RECEIPT + S);
+  await refused(u, () => update(u, B), 'no-backup', /no complete note/);
 });
 test('R2 the capability gate: locked frames and small memories are turned away in the doorway, nothing is written or changed', async () => {
   // the honest level: the gate lives in _enter, so a real open() runs against the simulated ROM (frame.mjs answers command 0x14)

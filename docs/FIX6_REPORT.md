@@ -67,9 +67,11 @@ completed in-between state boots: all core offsets are identical, verified again
 at the end is one record write (corrected 1.6.1: a record torn by a cut need **not** be ignored — the loader accepts a
 stable state, and a torn write can read as a confirmed selector, so the new version can stand without having proven
 itself; the tests allow exactly that outcome. Whichever half such a record points at holds a complete program, the
-factory half stays beside it, and the selector is never taken as proof of successful bring-up: setup counts as done
-only when the frame itself answers healthy with usable storage. The torn-selector regression keeps its generation and
-list observations).
+factory half stays beside it, and the selector is never taken as proof of successful bring-up: setup waits for the
+frame's own answer. (Corrected 1.6.3: until 1.6.2 the ready screen still accepted an answer that reported unreadable
+storage or settings, and only warned — the 1.6.2 review caught this. Now such an answer leads to the photo page, and
+the frame is not called ready. The torn-selector regression now asserts the two generation pairs on cut runs:
+settings 2 with list 1, or settings 1 with no list yet.)
 
 **The window is the writing of the table sector and the start-program region: 36 KiB (0x9000 bytes) of addresses —
 an extent, not a time limit** (corrected 1.6.1). At the measured write speed of the app (7 s for 1.5 MiB, compressed
