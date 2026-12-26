@@ -59,6 +59,11 @@ test('the photo page contains nothing of the installer, and the installer nothin
 
 test('nothing big has got into the pages', () => { for (const [k, most] of [[0, 1700], [1, 1000]]) { const kb = Buffer.byteLength(both[k]) / 1024; assert.ok(kb < most, `${NAMES[k]} has ${kb.toFixed(0)} KB`); } });
 
+test('the two tracked pages are what the sources give now, byte for byte', () => {
+  // A fresh build that only agrees with itself does not catch a stale web/picpak.html or web/install.html (the release gate stopped on exactly that once). So the tracked files are compared here, where every ordinary run sees it.
+  both.forEach((page, k) => { const tracked = readFileSync(ROOT + 'web/' + NAMES[k], 'utf8'); assert.equal(sha(tracked), sha(page), `web/${NAMES[k]} is not what the sources give: node web/build.mjs`); });
+});
+
 
 // ---- docs/INSTALL.md. The steps in it are compared with what a person sees, in this order, in browser/install.mjs ----
 const src = f => readFileSync(ROOT + 'web/src/' + f, 'utf8'), flat = s => s.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(), bare = s => s.replace(/[.,:]$/, '');

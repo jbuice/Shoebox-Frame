@@ -47,6 +47,19 @@ T['back to the original, from the own copy'] = async open => {
 T['nothing starts any more: the repair'] = async open => {
   const copy = stockImage(), f = dead(copy), w = await open([f], mine(copy)), s = await w.follow('dead'); has(s, /can be repaired.*photos that you have put on the frame go away/, 'what the person reads'); await w.follow('restored'); back(f, copy); await w.follow('bye');
 };
+T['power lost inside the chain writes: the page never says that the frame starts, and both ways lead back'] = async open => {
+  // One cut in the table erase, one in the start-program erase: the only moments in which nothing on the frame can start. The person reconnects with the button held, opens the page anew, and takes one of the two ways out
+  for (const [place, exit] of [[0x8000, 'install'], [0x0, 'restore']]) {
+    const copy = stockImage(), f = fresh(), w = await open([f], { copy }); let fell = false;
+    const { watch } = f.flash; f.flash.watch = (what, at, remains) => { watch?.(what, at, remains); if (!fell && what === 'erase' && at === place) { fell = true; f.flash.left = 0; } }; f.cut = () => f.dies();
+    const lost = await w.follow('again'); check(fell && w.runs() === 'nothing', `the cut fell at 0x${place.toString(16)}, and nothing starts (${w.runs()})`);
+    has(lost, /button held down.*may not start by itself.*keep it pressed/, 'what helps is said, not a press of the button');
+    await w.reopens(); const s = await w.follow('begun');
+    has(s, /may not start by itself.*hold the round button down.*saved copy/, 'the truth, and the way out'); check(!/it is what starts on the frame/.test(s.text), 'the old claim is gone: ' + s.text.slice(0, 200));
+    if (exit === 'install') { await w.follow('ready'); check(w.runs().startsWith('shoebox'), 'Shoebox runs: ' + w.runs()); check(w.frame.flash.b.subarray(0, 0x9000).equals(CHAIN), 'the chain is complete and ours'); }
+    else { await w.follow('restored', { other: { begun: 'Bring everything back' } }); back(f, copy); await w.follow('bye'); }
+  }
+};
 // ---- the way to the frame ----
 /** What the page asks a frame whose program runs, from now on: [so many questions for the loader in the chip, so many for a program of ours]. The first ones take time that this way does not have, and are left out if enter() is told since when the port is there (came). */
 const asked = f => { const n = [0, 0], { handle } = f; f.handle = function (b) { if (!this.loader) n[b[0] === 0xC0 ? 0 : 1]++; return handle.call(this, b); }; return n; };

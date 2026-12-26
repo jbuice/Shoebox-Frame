@@ -39,8 +39,11 @@ sha() { sha256sum "$1" | cut -d' ' -f1; }
 "${CC%gcc}nm" build/picpak_family.elf > build/symbols.txt
 python3 -I check_no_radio.py build/picpak_family.map build/picpak_family.elf build/picpak_family.bin libraries.txt build/link-audit.json app_sha256="$(sha build/picpak_family.bin)" \
   elf_sha256="$(sha build/picpak_family.elf)" map_sha256="$(sha build/picpak_family.map)" idf="$PIN $PIN_COMMIT" compiler="$("$CC" --version | head -1)"
+# Since 1.6.0 a first installation also writes the second-stage loader, so it gets the same audit, against its own reviewed list
+python3 -I check_no_radio.py --loader build/bootloader/bootloader.map build/bootloader/bootloader.elf build/bootloader/bootloader.bin loader-libraries.txt build/loader-link-audit.json \
+  loader_sha256="$(sha build/bootloader/bootloader.bin)" elf_sha256="$(sha build/bootloader/bootloader.elf)" map_sha256="$(sha build/bootloader/bootloader.map)" idf="$PIN $PIN_COMMIT" compiler="$("$CC" --version | head -1)"
 rm -rf prebuilt && mkdir prebuilt
-cp build/picpak_family.bin build/link-audit.json prebuilt/
+cp build/picpak_family.bin build/link-audit.json build/loader-link-audit.json prebuilt/
 # Since 1.6.0 a first installation writes these two to the frame as well (bootloader at 0x0, table at 0x8000); updates never do.
 cp build/bootloader/bootloader.bin build/partition_table/partition-table.bin prebuilt/
 python3 -I - <<'P'

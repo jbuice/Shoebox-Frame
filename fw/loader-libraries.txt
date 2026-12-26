@@ -1,0 +1,12 @@
+# The libraries that may have code or data in the second-stage start program (the loader that a first installation writes since 1.6.0),
+# reviewed by hand; check_no_radio.py --loader wants exactly these. libmain.a is ESP-IDF's own bootloader main component (not fw/main),
+# the rest is chip support, image format, flash and logging. No radio or network part.
+libbootloader_support.a
+libesp_bootloader_format.a
+libesp_hw_support.a
+libesp_rom.a
+libhal.a
+liblog.a
+libmain.a
+libriscv.a
+libsoc.a

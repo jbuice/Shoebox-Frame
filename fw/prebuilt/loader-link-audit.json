@@ -1,0 +1,19 @@
+{
+ "loader_sha256": "82472c0f168ef115d4554b74e9d50d6d50338955d1aab04be1ce3eb8f67fed01",
+ "elf_sha256": "e0e198d2b70a5d4dff1ed8c25a04d101f42e868de45f776872a1a4ea4f462aa6",
+ "map_sha256": "d4f0371d9ae2efb8fc7c0d5e63c21717d536681cb12dbb8d435ea8bc3c547305",
+ "idf": "v5.5.7 90072eb93770b5edeea9fe97456a240fc71645fd",
+ "compiler": "riscv32-esp-elf-gcc (crosstool-NG esp-14.4.0_20261030) 14.4.0",
+ "radio_or_network_libraries": [],
+ "libraries": {
+  "libbootloader_support.a": 18889,
+  "libesp_bootloader_format.a": 80,
+  "libesp_hw_support.a": 2651,
+  "libesp_rom.a": 202,
+  "libhal.a": 1448,
+  "liblog.a": 38,
+  "libmain.a": 183,
+  "libriscv.a": 14,
+  "libsoc.a": 40
+ }
+}

@@ -7,8 +7,9 @@ black/white/red/yellow), and two web pages that are one file each: `install.html
 sends photos to it over USB, from Chrome or Edge (Web Serial). **No phone, no app, no account, no Wi-Fi, no
 Bluetooth.** The program on the frame has no code for a radio or a network, so nothing in it can phone home.
 
-> **⚠️ Early release.** Version 1.5.2 passed its independent review ("GO", 25 December 2026) and has been tested on
-> one real frame so far. Battery life compared with the original software has not been measured yet. There is no
+> **⚠️ Early release.** Version 1.6.0 passed its independent review ("go with fixes", 26 December 2026); version
+> 1.6.1 carries out those fixes. Versions 1.6.x have run on simulated frames only so far; 1.5.x has been tested on
+> one real frame. Battery life compared with the original software has not been measured yet. There is no
 > published release yet: if you try it, follow [INSTALL.md](docs/INSTALL.md) exactly and always keep a full copy of
 > your frame's original software, in two places.
 
@@ -131,14 +132,17 @@ browser or the computer stops, the frame is full, a photo is odd or huge, a part
   out before that, the frame stays dark and waits until its battery is empty. Nothing is lost: plug it in again right
   away, not only the next day, and open the page. It lets the frame start.
 - **The short moment of a first installation.** The page replaces the frame's small start program with Shoebox's own,
-  at the very end, when everything else is written and checked. While these 36 KB are written, a second or two, the frame
-  cannot start by itself; the page says when. If the cable comes out exactly then, the frame stays dark. Nothing is lost:
-  hold its button down, plug it in, open `install.html`, and let the page repair it. That works whatever is on the frame,
-  because the loader that answers then is built into the chip.
-- **Which frames the page accepts.** Any PICPAK with the same chip (ESP32-C3) and at least 16 MB of memory, as long as
-  the frame is not locked (secure boot or encrypted memory switched on; no PICPAK seen so far is) and the page could save
-  and check the full copy first. The factory version and its start program no longer matter. A frame whose memory is
-  divided in a way never seen before is still refused.
+  at the very end, when everything else is written and checked. These 36 KB are the only such place; how long they take
+  is an estimate (usually a second or two; a slow or interrupted connection can stretch it), and the page says when it
+  happens. If the cable comes out exactly then, the frame stays dark, and it stays dark until this is finished. Nothing
+  is lost: reconnect right away with the round button held down while you plug it in, open `install.html` again, and go
+  on with this frame's saved copy — install Shoebox, or bring everything back. What answers then is built into the chip.
+- **Which frames the page accepts.** A PICPAK with the same chip (ESP32-C3), at least 16 MB of memory, and a memory
+  divided like the two factory layouts we have seen or compatibly with them (the page checks the first rows of the
+  frame's own table; a layout it cannot recognize is refused), as long as the frame is not locked (secure boot or
+  encrypted memory switched on; no PICPAK seen so far is) and the page could save and check the full copy first. Which
+  factory version and start program such a frame came with no longer matters. A frame whose USB download interface is
+  switched off never answers at all; the page then cannot see it, or say why.
 - **Without your copy of the original software there is no way back.** Keep it in two places.
 - **Tried on one real frame only**, with the original software V1.1.21, and in Chrome on Linux. Nobody has tried the
   pages by hand on Windows or on a Mac yet. The full copy of a second, newer frame (V0.3.5, with a different start
@@ -147,11 +151,22 @@ browser or the computer stops, the frame is full, a photo is odd or huge, a part
 More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-limits).
 
 ## Versions
-- `v1.6.0`: every PICPAK variant can take Shoebox. A first installation now writes Shoebox's own start program and its own
-  division of the memory (one fixed layout for every frame, everything inside the first 16 MB), right after the checked
-  copy and the rest, so the way back no longer depends on which factory version a frame came with. The page refuses a
-  frame only for what it can check: wrong chip, locked (secure boot or encrypted memory), memory smaller than 16 MB, or
-  no saved and verified copy. Going back restores the whole copy, start program and division included. Updates are
+- `v1.6.1`: the fixes of the 1.6.0 review, nothing else.
+  - The installer never again reports that the original software "is what starts on the frame" when the frame's start
+    program or table is not complete: it says instead that the frame may not start, to keep it connected, and how to go
+    on with this frame's saved copy (reconnect with the button held, reopen `install.html`). The moment in which the
+    start program is written is now named on the screen, and the two ways out of a cut there are regression-tested.
+  - The two tracked pages are rebuilt from these sources (they carried a stale provenance line), and an ordinary test
+    run now compares them with a fresh build, as `tools/release.sh` does.
+  - The second-stage start program gets the same automated radio/network link audit as the application, against its own
+    reviewed library list, and its link inventory is part of the notice review.
+  - Documents promise only what the tests showed; see "Known limits".
+- `v1.6.0`: both factory variants we have, and compatible layouts, can take Shoebox. A first installation now writes Shoebox's
+  own start program and its own division of the memory (one fixed layout, everything inside the first 16 MB), right after the
+  checked copy and the rest, so the way back no longer depends on which factory version a frame came with. The page refuses a
+  frame for what it can check: wrong chip, locked (secure boot or encrypted memory), memory smaller than 16 MB, an unrecognized
+  division of the memory, or no saved and verified copy. Going back restores the whole copy, start program and division
+  included, verified byte for byte except for small worn-out places, which the page lists. Updates are
   unchanged and never touch the start program; frames installed with 1.5.x keep working and updating as they are.
 - `v1.5.2`: three small fixes after the final review. The program on the frame does the same as in 1.5.1.
   - Both pages: "Do not unplug the frame" stands above the ring that shows the progress, and is seen without scrolling in a

@@ -111,3 +111,26 @@ dc0013352d0af4bcbf4aa4d24df1eb7a6845ddcbad81b5210dbdf0443e60b35e  web/picpak.htm
 3de2fe0bcc09d1746c9e516bb1d7992a19f4762ccdc7fd7ec615c7517e2d91be  web/install.html
 ```
 **Still open:** the test frame has 1.5.1, and the short check has not run with 1.5.2. The rest of "Still open" above has not changed: the step without the cable, the battery with a meter, both pages by hand on Windows, and the part "Overlay" of the publishing script. README.md still says "Not ready to install yet"; that this goes is your decision.
+
+# Last small round: version 1.6.1 (2026-12-26)
+The independent review of 1.6.0 said "go with fixes" and named five new findings, H1 to H5, and one correction of the recovery instructions. Exactly these, nothing else. No frame was touched: simulated frames and the ordinary suite only.
+
+| | Finding | Now |
+|---|---|---|
+| H1 | After a power cut inside the boot-chain writes, the wizard still said that the original software "is what starts on the frame" — on a frame on which nothing could boot | The installer now distinguishes a present factory half from a verified boot chain (an understood table and a startable program at 0). When the chain is not complete, the screen for an unfinished frame says instead that the frame may not start by itself, to keep it connected, and how to go on: Install or Restore, with this frame's saved copy; if disconnected, hold the button while plugging in and reopen `install.html`. Both actions stay. Stopping in that state gets the same warning, never "whenever you like", and the unplugged screen asks for the button to be held. The moment in which the table and the start program are written is now named on the screen. Two new single-cut browser checks — one cut in the table write, one in the start-program write — assert the truthful text and both exits: the finished installation, and the byte-for-byte way back |
+| H2 | `tools/release.sh` stopped in a clean clone: both tracked pages carried the 1.5.2 provenance line in their notices | Both pages are rebuilt from the sources in this same change, and an ordinary test run now compares the tracked pages with a fresh build (`web/test/build.test.mjs`). `tools/release.sh` ran green on the final commit of this round |
+| H3 | The power-cut and rollback claims went beyond the tests: a selector record torn at the final flip can read as confirmed, and the 36 KiB window is an address extent, not a time limit | The claims are corrected in place in FIX6_REPORT (marked "corrected 1.6.1"), INSTALL.md and README: the torn note is not promised to be ignored, the note is nowhere taken as proof of successful bring-up (the frame has to answer healthy, with usable storage), and the one-to-two seconds are an estimate |
+| H4 | "Every PICPAK" and an unconditional byte-perfect restore promised more than was shown | The documents now say: both tested factory layouts and compatible ones; a frame with a disabled USB download interface never answers at all (unreachable, not an explicit refusal); going back is verified byte for byte except for listed worn-out places, and boot-chain sectors are never excused that way. The stale comment in `fw/main/board.h` tells the new truth |
+| H5 | The automated radio/network audit covered the application; the loader, newly shipped since 1.6.0, was only inspected by hand | `check_no_radio.py --loader` runs the same audit against the loader's own reviewed library list (`fw/loader-libraries.txt`) in every build; its link inventory goes to `fw/prebuilt/loader-link-audit.json` and into the notice review (NOTICES.txt now names the loader and its libraries) |
+
+- **Recovery instructions corrected** as the review's note for you says: if setup stops, reconnect promptly with the button held, reopen `install.html`, and use that frame's saved file to finish or restore — INSTALL.md's unplug table and Known limits, and README, say exactly that; no document sends anybody to the copyless repair for this any more.
+- **The program on the frame** does the same as in 1.6.0; only the version number and a corrected comment in `board.h` are new, and with them the build number and the checksums.
+- **Tests:** `tests/all.sh`: ALL TESTS PASSED, with the two new chain-cut browser stories, the tracked-pages comparison, both link audits in the build, and two more clean builds that give the same program, loader and table.
+- **Pictures:** retaken where the version or a text shows; the others came out byte for byte as before.
+
+```
+d7dbf4d85e820333f8e42c9024ec2a8d7b94f133d52f253f22cd1f41e66161cf  fw/prebuilt/picpak_family.bin   (build c30fb0fc2, version 1.6.1)
+17866da593c846516d337fc5680452e946f27ed6eb969b9237b4bada07c2ffec  web/picpak.html
+cba7557a2f67bd2de717f832eb2b45dada86033ce50397fadc18f81022a6b4b5  web/install.html
+```
+**Still open, unchanged:** the first real installation of 1.6.x (supervised, on the new frame, after this review round); the short check on the test frame; the step without the cable; the battery with a meter (R9); both pages by hand on Windows; the Overlay part of the publishing script. README.md still carries the early-release warning, and nothing has been published; `tools/release.sh` ran green on this commit, so `dist/` holds the reviewable bundle, unpublished.

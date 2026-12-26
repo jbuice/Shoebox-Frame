@@ -103,7 +103,9 @@ export class Installer extends Flasher {
     // The start program comes first in every look. If it was known before and is not any more, nothing that is read just now means anything: no job has written it between two looks. known: it has been seen to bring the
     // original back by itself when ours does not work — the factory one of the test frame, or our own
     let sum; const mine = (await this.fresh()).loaderSha, known = await this.find(async () => { sum = await sha256(await this.read(0, TABLE)); return KNOWN_LOADERS.has(sum) || sum === mine; });
-    const facts = { mac: this.mac, loader: { known, sha256: sum }, receipt: null, receiptDamaged: false, fixable: false, running: null, refused: null, newest: false, other: null, beside: null, photoPage: false }, is = (state, actions, more) => ({ state, actions, ...facts, ...more });
+    const facts = { mac: this.mac, loader: { known, sha256: sum }, boots: false, receipt: null, receiptDamaged: false, fixable: false, running: null, refused: null, newest: false, other: null, beside: null, photoPage: false }, is = (state, actions, more) => ({ state, actions, ...facts, ...more });
+    // A half that is complete is not a frame that starts: only an understood table and a startable program at 0 are. A cut inside the chain writes takes exactly that away, and every screen that says what starts has to go by this
+    facts.boots = !await this.broken();
     await this.paper(); const { receipt, receiptDamaged } = this, area = await this.records(), cfg = await this.read(CFG, CFG_SIZE), half = [await this.holds(0), await this.holds(1)]; Object.assign(facts, { receipt, receiptDamaged });
     // A table that is not understood no longer ends the look by itself: the receipt, the settings, the records and both halves are at fixed places, and a frame that was cut off inside the chain writes is exactly one whose
     // table cannot be read. Whatever is found leads below to actions that end in a frame that starts: repair without the copy, going back or the rescue with it. Only a frame with an alien table AND nothing of ours AND no
@@ -212,9 +214,10 @@ export class Installer extends Flasher {
    *  same), ours with our table of course, so every completed in-between state starts. And write() skips byte for byte what is there already, so a repeated install opens the window only when the chain really differs. */
   async chain(ours, progress = () => {}) {
     if (!ours.loader || !ours.table) throw new Error('Internal safety check: the package has no boot chain.');
+    progress(0, 'chain');      // before the first erase: from this word on the page knows that a cut leaves a frame that cannot start
     this.zones = [[TABLE, SECTOR], [0, TABLE]];
-    await this.write(TABLE, ours.table, p => progress(p * 0.2)); if (!await this.like(TABLE, ours.table)) throw failed();
-    await this.write(0, ours.loader, p => progress(0.2 + p * 0.8)); if (!await this.like(0, ours.loader)) throw failed();
+    await this.write(TABLE, ours.table, p => progress(p * 0.2, 'chain')); if (!await this.like(TABLE, ours.table)) throw failed();
+    await this.write(0, ours.loader, p => progress(0.2 + p * 0.8, 'chain')); if (!await this.like(0, ours.loader)) throw failed();
     this.layout = coreLayout(ours.table.subarray(0, TABLE_LEN));
   }
 
@@ -251,7 +254,7 @@ export class Installer extends Flasher {
     const slot = 1 - now.slot, home = SLOTS[slot]; this.allow(now);
     await this.write(home + NOTE, note); await this.write(home, ours.app, p => progress(0.93 + p * 0.04, 'write'));
     if (!await this.like(home, ours.app) || !await this.like(home + NOTE, note)) throw failed();
-    await this.chain(ours, p => progress(0.97 + p * 0.02, 'write'));
+    await this.chain(ours, (p, what) => progress(0.97 + p * 0.02, what));
     // Only now the flip: the loader tries ours once, and the original stays behind it, exactly as before 1.6.0
     this.allow(now); const next = await this.point(now, NEW);
     if (next.slot !== slot || !await this.like(home, ours.app.subarray(0, SECTOR)) || !await this.like(home + NOTE, note)) throw failed();

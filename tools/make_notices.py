@@ -78,6 +78,8 @@ HEIFER = "https://github.com/HarpeLm/Heifer. The packages declare \"MIT OR Apach
 CRATES = {"heifer": None, "heifer-hevc-dec": None, "heifer-isobmff": None, "thiserror": "LICENSE-MIT", "picpak-heic": ""}
 NOT_LINKED = {"heifer-hevc-enc": "encoder, not reachable from our wrapper and removed by the linker; listed for completeness"}
 BUILD_ONLY = {"thiserror-impl", "proc-macro2", "quote", "syn", "unicode-ident"}    # run inside the compiler only
+# What may be linked in the second-stage start program (fw/loader-libraries.txt): ESP-IDF only, its bootloader "main" included
+LOADER_IDF = {"bootloader_support", "esp_bootloader_format", "esp_hw_support", "esp_rom", "hal", "log", "main", "riscv", "soc"}
 
 
 def main():
@@ -86,10 +88,19 @@ def main():
     known = {l for _, ls, _ in FIRMWARE for l in ls}
     if libs - known:
         sys.exit("libraries without a component: %s" % sorted(libs - known))
-    out = ["THIRD PARTY NOTICES\nMade by tools/make_notices.py from the linked parts of firmware %s... and the contents of the page." % audit["app_sha256"][:16]]
+    # The second-stage start program that a first installation writes (since 1.6.0) has its own link audit; everything in it is ESP-IDF
+    # (its "main" is ESP-IDF's bootloader subproject, not fw/main), so it falls under the Apache License 2.0 text at the end
+    loader = json.load(open(ROOT + "/fw/prebuilt/loader-link-audit.json"))
+    loader_libs = {re.sub(r"^lib|\.a$", "", k) for k in loader["libraries"]}
+    if loader_libs - LOADER_IDF:
+        sys.exit("loader libraries without a component: %s" % sorted(loader_libs - LOADER_IDF))
+    out = ["THIRD PARTY NOTICES\nMade by tools/make_notices.py from the linked parts of firmware %s..., of its start program %s... and the contents of the page."
+           % (audit["app_sha256"][:16], loader["loader_sha256"][:16])]
     out.append("== PART 1: FIRMWARE ==")
     for name, ls, texts in FIRMWARE:
         out.append("\n\n".join([name + "\n(linked: " + ", ".join(l for l in ls if l in libs) + ")"] + texts))
+    out.append("Second-stage start program (ESP-IDF v5.5.7 bootloader, written to a frame by a first installation), Copyright (c) 2015-2026 "
+               "Espressif Systems (Shanghai) CO LTD. Apache License 2.0, full text at the end.\n(linked: " + ", ".join(sorted(loader_libs)) + ")")
     out.append("== PART 2: PAGE ==")
     lock = json.load(open(ROOT + "/web/package-lock.json"))["packages"]
     inside = {k.split("node_modules/")[-1]: v["version"] for k, v in lock.items() if k and not re.search(r"esbuild", k)}

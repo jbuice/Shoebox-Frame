@@ -1,4 +1,7 @@
-# Fix round 6 report: every PICPAK variant gets the same Shoebox (version 1.6.0)
+# Fix round 6 report: both factory variants get the same Shoebox (version 1.6.0)
+
+*(Amended in 1.6.1: the review of 1.6.0 found three claims below that went beyond what the tests show. They are corrected
+in place and marked "corrected 1.6.1". The work described is otherwise unchanged.)*
 
 J.T.'s decision of 2026-12-26 ("the install procedure is putting the frame in diagnostic mode… Yes, go") carried out:
 a first installation now writes the whole boot chain, and the variant gate is gone. All suites green (`tests/all.sh`:
@@ -19,8 +22,11 @@ the review.
 2. **Capability gate — DONE.** Before any write a frame is refused only for: not an ESP32-C3 (`not-a-frame`); secure
    boot, flash encryption or secure download mode (`locked`, read with the ROM's own GET_SECURITY_INFO, bits cited
    from the pinned esptool in the code); memory under 16 MB (`small`); or no saved and verified full copy (the
-   unchanged backup rule). The known-layout and known-loader refusals are deleted; both factory variants pass
-   (`coreLayout`: five fixed rows, storage size free). The backup receipt now records the factory app version, the
+   unchanged backup rule). The known-loader refusal and the factory-version allow-list are deleted; both factory variants
+   pass, and so does a changed storage length (`coreLayout`: five fixed rows, storage size free) — a moved partition or a
+   new project identifier is still refused, which is a safety stop, not a defect (corrected 1.6.1: this is "both tested
+   layouts and compatible ones", not literally every PICPAK; and a frame whose secure download interface is disabled
+   never answers the page at all — that case is unreachable, not an explicit refusal). The backup receipt now records the factory app version, the
    sha256 of the factory start-program region and the parsed table rows; old receipts stay valid. Evidence:
    `installer.test.mjs` R2 (gate exercised through a real `open()` → `_enter` against the simulated ROM, nothing
    written on refusal), receipt fields asserted, both real backups accepted.
@@ -28,7 +34,8 @@ the review.
    (chain-first when broken, otherwise after the halves and records), and the final check compares all 16 MiB from
    offset 0. The old "the start program is never replaced here" refusal is deleted. Evidence: the inverted R1 test;
    byte-for-byte equality asserted after going back from every cut moment, for both synthetic variants and both real
-   images.
+   images (corrected 1.6.1: on a frame whose memory still takes every write — worn-out picture sectors are retried,
+   listed and excepted from the comparison, and the page says so; boot-chain sectors are never excused that way).
 4. **Updates unchanged, both chains — DONE.** `update()` and the photo page never write below 0x9000 — the tests keep
    that assertion with teeth on every update path (56 cut moments each, boot area byte-equal throughout). Trial and
    rollback run the same under our bootloader and the factory one (same ESP-IDF start-record rules); R3 proves updates
@@ -36,10 +43,13 @@ the review.
    by updates; only a repair rebuilds the chain (written in the code as intended behaviour).
 5. **Tests — DONE, simulator only (no serial port this round).** First install simulated from BOTH real backup images
    (via `PICPAK_STOCK_IMAGES`, which `tests/all.sh` sets where `backups/` lies beside the repository; everywhere else
-   the test skips and every suite stays green) and from two synthetic factory variants, always on. Power cut at every
-   write step of the first install: 124 cut moments per variant, 28 of them leave nothing bootable — every one inside
-   the chain window (< 0x9000) — and from each of the 28 the repair (ROM mode, no copy) brought Shoebox back, and the
-   re-run install completed; one regression per step via the existing cut machinery (no new harness). ROM rescue both
+   the test skips — the runner reports that as skipped, not as passed — and every suite stays green) and from two
+   synthetic factory variants, always on. Power cut at every write step of the first install: 124 cut moments per
+   variant, 28 of them leave nothing bootable — every one inside the chain window (< 0x9000) — and from each of the 28
+   the repair (ROM mode, no copy) brought Shoebox back, and the re-run install completed; one regression per step via
+   the existing cut machinery (no new harness). (Corrected 1.6.1: these moments run against the simulated flash with
+   one boot-record algorithm standing in for either real loader's machine code, and the active half is switched as a
+   separate variant — they are deliberately chosen model tests, not 124 independent cuts replayed on each real backup.) ROM rescue both
    ways (repair without copy; rescue with it → byte-for-byte factory). Going back for both images and both variants,
    byte-for-byte. The real images are identified in test output only by factory version and storage size, never by
    address.
@@ -54,11 +64,18 @@ Order on a first installation: **receipt · settle factory record · settings + 
 table · start program · record flip.** Up to the table write, and again from the completed start-program write on, the
 frame starts the factory software by itself wherever a cut falls (our table under the factory loader and every other
 completed in-between state boots: all core offsets are identical, verified against both real factory chains). The flip
-at the end is one record write; a torn record is ignored by the loader and the factory record still stands.
+at the end is one record write (corrected 1.6.1: a record torn by a cut need **not** be ignored — the loader accepts a
+stable state, and a torn write can read as a confirmed selector, so the new version can stand without having proven
+itself; the tests allow exactly that outcome. Whichever half such a record points at holds a complete program, the
+factory half stays beside it, and the selector is never taken as proof of successful bring-up: setup counts as done
+only when the frame itself answers healthy with usable storage. The torn-selector regression keeps its generation and
+list observations).
 
-**The window is the writing of the table sector and the start-program region: 36 KiB (0x9000 bytes), nothing more,
-ever.** At the measured write speed of the app (7 s for 1.5 MiB, compressed transfer) that is about one to two
-seconds; the page shows the moment. The simulator cut power at all 28 distinct moments inside it, with every torn
+**The window is the writing of the table sector and the start-program region: 36 KiB (0x9000 bytes) of addresses —
+an extent, not a time limit** (corrected 1.6.1). At the measured write speed of the app (7 s for 1.5 MiB, compressed
+transfer) that is an estimated one to two seconds; setup, erase, checksums, scheduling, pauses and a lost connection
+are not proportional to size, so no elapsed-time ceiling is claimed, and a frame cut there stays dark until it is
+repaired. The page shows the moment. The simulator cut power at all 28 distinct moments inside it, with every torn
 remain the flash model produces; nothing boots then, and every one of the 28 states was brought back without the copy
 (button held while plugging in → repair writes the chain first), and byte-for-byte with it. Repeated installs, repairs
 and going back open the window only when the chain really differs: every write skips what is already there, checked by

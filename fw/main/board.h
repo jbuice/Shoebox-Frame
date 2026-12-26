@@ -19,7 +19,8 @@
 #define EPD_H 300
 #define FRAME_BYTES (EPD_W * EPD_H / 4)   // 2 bits per pixel = 30,000
 
-// Flash. We run under the original partition table and loader, which are never written. The original software leaves a gap
+// Flash. The app itself never writes the partition table or the loader; since 1.6.0 the installer page does, on a first
+// installation (Shoebox's own chain) and on the way back (the copy's). The original software leaves a gap
 // at 0x4C000; its photo area begins where ours does and is limited here to the part of the chip that really exists.
 #define CFG_OFFSET    0x4C000u
 #define CFG_SIZE      0x3000u            // settings. The sector after it holds the installer's receipt

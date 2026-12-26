@@ -139,9 +139,10 @@ test('B3 a version that does not prove itself gives way to the one before, also 
   const f = await ours(image); await update(f, BAD, image); stays(f, [OURS + '1.5.1'], 'failed update'); await page(f, B); const g = new SimFlash(f.b); g.b[SLOTS[0] + NOTE + 40] ^= 1; stays(g, [OURS + '1.5.1'], 'one bit of its note is wrong'); stays(f, [OURS + '1.5.2'], 'the same with its note');
 });
 test('B3 a first installation writes exactly the chain of its release; without one install and repair refuse before any write, and only the update does not need one', async () => {
-  const image = constant(stockImage()), f = new SimFlash(image); await install(f, A, image); stays(f, [OURS + '1.5.1'], 'installed');
+  const image = constant(stockImage()), f = new SimFlash(image), whats = new Set(); await told(async () => (await on(f)).install(image, (p, what) => whats.add(what))); stays(f, [OURS + '1.5.1'], 'installed');
   assert.ok(f.b.subarray(0, 0x9000).equals(CHAIN(A)), 'the chain on the frame is the one of the package, each part padded with 0xFF to its region');
   assert.ok(f.steps.some(s => s[1] === TABLE) && f.steps.some(s => s[1] === 0), 'table sector and start program were written');
+  assert.ok(whats.has('chain'), 'the chain writes announce themselves to the page: ' + [...whats]);      // the page shows the moment in which a cut leaves a frame that cannot start
   // the internal safety path: a 1.6.0 package that has lost its chain must not begin an install or a repair — refused in the doorway, nothing written
   const g = new SimFlash(image); await refused(g, () => install(g, bare(A), image), 'internal', /no boot chain/);
   const h = await ours(image); await refused(h, () => repair(h, bare(A)), 'internal', /no boot chain/);

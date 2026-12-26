@@ -1,5 +1,5 @@
 THIRD PARTY NOTICES
-Made by tools/make_notices.py from the linked parts of firmware 68e4f04cab81930f... and the contents of the page.
+Made by tools/make_notices.py from the linked parts of firmware d7dbf4d85e820333..., of its start program 82472c0f168ef115... and the contents of the page.
 
 ------------------------------------------------------------
 
@@ -1403,6 +1403,11 @@ The availability of this Exception does not imply any general presumption that t
 
 PICPAK family firmware: MIT, except epd.c and epd.h (Mozilla Public License 2.0; their source text is in the page).
 (linked: main)
+
+------------------------------------------------------------
+
+Second-stage start program (ESP-IDF v5.5.7 bootloader, written to a frame by a first installation), Copyright (c) 2015-2026 Espressif Systems (Shanghai) CO LTD. Apache License 2.0, full text at the end.
+(linked: bootloader_support, esp_bootloader_format, esp_hw_support, esp_rom, hal, log, main, riscv, soc)
 
 ------------------------------------------------------------
 

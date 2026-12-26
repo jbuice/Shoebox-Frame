@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Is there radio or network code in the firmware? check_no_radio.py MAP ELF BIN LIBRARIES.txt [AUDIT.json KEY=VALUE..]
+"""Is there radio or network code in the firmware? check_no_radio.py [--loader] MAP ELF BIN LIBRARIES.txt [AUDIT.json KEY=VALUE..]
 
 MAP: the linker's map file, ELF: the linked program, BIN: the program for the frame, LIBRARIES.txt: the reviewed list of libraries.
+--loader: the three files are the second-stage start program that a first installation writes (since 1.6.0), not the application. Same
+  checks against its own reviewed list (loader-libraries.txt), with three differences owed to its build: its image description carries
+  no checksum of the ELF file (the byte comparison of every segment still ties BIN to ELF); its anchor is the ROM's entry call_start_cpu0,
+  not app_main; and its map has no end marker of ours, so completeness of the reference table is only checked against the ELF's symbols.
  - BIN is complete: read as the chip's loader does it, with its checksum and its SHA-256, and not one byte more or less
  - the three files belong together: every byte of BIN is the byte at the same address of ELF, or a zero between two parts, and nothing of ELF is missing;
    every section of ELF is in MAP with the same address and size and is filled by the parts listed there; every global symbol of ELF is in MAP's table of
@@ -40,13 +44,14 @@ def segments(b):
         fail("the program for the frame is cut off or damaged")
     return out
 
-def same_bytes(image, program, contents):
+def same_bytes(image, program, contents, loader=False):
     """image is made from this ELF file, and from nothing else"""
     parts, missing = segments(image), {name: len(b) for name, (_, b) in contents.items()}
-    first = parts[0][1]                                                  # begins with the description of the program, which carries the checksum of the ELF file
-    if first[0x90:0xB0] != hashlib.sha256(program).digest():
-        fail("the program for the frame was not made from this ELF file")
-    parts[0] = parts[0][0], first[:0x90] + bytes(32) + first[0xB0:]
+    if not loader:                                                       # the app begins with the description of the program, which carries the checksum of the ELF file; the loader's description has none
+        first = parts[0][1]
+        if first[0x90:0xB0] != hashlib.sha256(program).digest():
+            fail("the program for the frame was not made from this ELF file")
+        parts[0] = parts[0][0], first[:0x90] + bytes(32) + first[0xB0:]
     for at, data in parts:
         rest = bytearray(data)
         for name, (a, b) in contents.items():
@@ -114,7 +119,7 @@ def linked(text, loaded):
 # IDF's clock switches for all peripherals define these themselves; they only set clock gates.
 CLOCKS = re.compile(r"^(phy|coex|wifi_bt_common)_module_\w+$"), re.compile(r"libesp_hw_support\.a\(periph_ctrl\.c\.obj\)$")
 
-def references(text):
+def references(text, loader=False):
     """{symbol: [files]} from the cross reference table"""
     i = text.find("\nCross Reference Table\n")
     if i < 0:
@@ -126,16 +131,21 @@ def references(text):
             name = p.pop(0)
         if name and p:
             out.setdefault(name, []).append(p[-1])
-    if name != END[0] or len(out.get(name, [])) != 1 or not END[1].search(out[name][0]):
+    if not loader and (name != END[0] or len(out.get(name, [])) != 1 or not END[1].search(out[name][0])):
         fail("the end of the map is missing")
+    if loader and not out:
+        fail("the cross reference table is empty")
     return out
 
-def check(map_text, program, image, reviewed):
+def check(map_text, program, image, reviewed, loader=False):
     loaded, contents, symbols = elf(program)
-    same_bytes(image, program, contents)
+    same_bytes(image, program, contents, loader)
     sizes = linked(map_text, loaded)
     names = {s[0] for s in symbols}
-    if "libmain.a" not in sizes or sum(sizes.values()) < 50000 or len(names) < 500 or "app_main" not in names:
+    if loader:
+        if "libbootloader_support.a" not in sizes or sum(sizes.values()) < 8000 or len(names) < 100 or "call_start_cpu0" not in names:
+            fail("this is not the second-stage loader (%d libraries, %d bytes, %d names)" % (len(sizes), sum(sizes.values()), len(names)))
+    elif "libmain.a" not in sizes or sum(sizes.values()) < 50000 or len(names) < 500 or "app_main" not in names:
         fail("this is not our firmware (%d libraries, %d bytes, %d names)" % (len(sizes), sum(sizes.values()), len(names)))
     bad = sorted(a for a in sizes if LIBS.search(a))
     if bad:
@@ -149,7 +159,7 @@ def check(map_text, program, image, reviewed):
     bad = sorted({n for n, _, where in symbols if where != 0xFFF1 and radio(n)})
     if bad:
         fail("%d radio or network functions linked: %s" % (len(bad), ", ".join(bad[:5])))
-    refs = references(map_text)
+    refs = references(map_text, loader)
     lost = sorted({n for n, outside, where in symbols if outside and 0 < where < 0xFF00 and not n.startswith("_Z")} - set(refs))     # the map writes C++ names out in full
     if lost:
         fail("the table of references is not complete: %d names are missing, for example %s" % (len(lost), ", ".join(lost[:3])))
@@ -159,13 +169,17 @@ def check(map_text, program, image, reviewed):
     return sizes, names
 
 def main(a):
+    loader = bool(a) and a[0] == "--loader"
+    if loader:
+        a = a[1:]
     if len(a) < 4:
         sys.exit(__doc__)
     try:
-        sizes, names = check(open(a[0]).read(), open(a[1], "rb").read(), open(a[2], "rb").read(), open(a[3]).read())
+        sizes, names = check(open(a[0]).read(), open(a[1], "rb").read(), open(a[2], "rb").read(), open(a[3]).read(), loader)
     except (OSError, UnicodeDecodeError) as e:
         fail(str(e))
-    print("no radio or network code: exactly the %d reviewed libraries, %d bytes, %d symbols looked at" % (len(sizes), sum(sizes.values()), len(names)))
+    print("no radio or network code in the %s: exactly the %d reviewed libraries, %d bytes, %d symbols looked at"
+          % ("loader" if loader else "app", len(sizes), sum(sizes.values()), len(names)))
     if len(a) > 4:
         audit = dict(x.split("=", 1) for x in a[5:])
         audit["radio_or_network_libraries"] = []
