@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { at, check, watchRing } from './common.mjs';
 import { A, B, CHAIN, Unit, begun, dead, fresh, nameOf, program, run, stockImage, withShoebox } from './install/world.mjs';
+import { SLOTS, SLOT_SIZE, table } from '../helpers/sim.mjs';
 
 const T = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), has = (s, re, what) => check(re.test(s.title + '. ' + s.text), `${what}: ${s.title}. ${s.text.slice(0, 260)}`);
 /** Somebody who has the frame with Shoebox already, and what the first screens need for that */
@@ -60,6 +61,28 @@ T['power lost inside the chain writes: the page never says that the frame starts
     else { await w.follow('restored', { other: { begun: 'Bring everything back' } }); back(f, copy); await w.follow('bye'); }
   }
 };
+T['a factory frame with a memory layout this page has never seen: it stops before the backup, and claims no file'] = async open => {
+  // The 1.6.1 regression: an untouched frame with a valid but unfamiliar table (storage moved) was told the story of an interrupted installation, with a safety copy that never existed
+  const image = stockImage();
+  table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 6, 0x360000, 0xCA0000]]).copy(image, 0x8000);
+  const f = new Unit(A, image), w = await open([f]), s = await w.follow('unsupported');
+  has(s, /memory layout of this frame is not supported/i, 'named for what it is'); has(s, /Nothing was written, and no backup was saved/, 'the truth');
+  check(!/not complete|unfinished|in your files|saved copy|is in your copy/i.test(s.title + '. ' + s.text), 'no unfinished installation and no file is claimed: ' + s.text.slice(0, 260));
+  check(f.flash.steps.length === 0 && f.flash.b.equals(image), 'nothing was written');
+  const bye = await w.follow('bye'); has(bye, /Nothing was changed/, 'stopping says so too'); check(!/your files|your copy/.test(bye.text), 'and claims no file: ' + bye.text.slice(0, 260));
+  check(w.runs() === 'original', 'the original still starts: ' + w.runs());
+};
+T['power lost inside the chain writes of going back: the held button is asked for, with no single-press hint'] = async open => {
+  const copy = stockImage(), f = withShoebox(copy), w = await open([f], mine(copy)); CHAIN.copy(f.flash.b, 0);      // installed by 1.6.x: the chain is Shoebox's own, so going back has to write the factory one
+  let fell = false; const { watch } = f.flash;
+  f.flash.watch = (what, at, remains) => { watch?.(what, at, remains); if (!fell && what === 'erase' && at === 0x8000) { fell = true; f.flash.left = 0; } }; f.cut = () => f.dies();
+  const lost = await w.follow('again', { other: { ...OWNER, newest: 'Bring the original' } });
+  check(fell && w.runs() === 'nothing', `the cut fell in the table write, and nothing starts (${w.runs()})`);
+  has(lost, /button held down.*may not start by itself.*keep it pressed/, 'the page heard of the chain write, and asks for the held button');
+  check(!/press the round button on the frame once|but sleeps/.test(lost.text), 'no single-press or sleep hint beside it: ' + lost.text.slice(0, 300));
+  await w.reopens(); await w.follow('going-back'); await w.follow('restored'); back(f, copy); await w.follow('bye');
+};
+
 // ---- the way to the frame ----
 /** What the page asks a frame whose program runs, from now on: [so many questions for the loader in the chip, so many for a program of ours]. The first ones take time that this way does not have, and are left out if enter() is told since when the port is there (came). */
 const asked = f => { const n = [0, 0], { handle } = f; f.handle = function (b) { if (!this.loader) n[b[0] === 0xC0 ? 0 : 1]++; return handle.call(this, b); }; return n; };

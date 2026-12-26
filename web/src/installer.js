@@ -108,9 +108,10 @@ export class Installer extends Flasher {
     facts.boots = !await this.broken();
     await this.paper(); const { receipt, receiptDamaged } = this, area = await this.records(), cfg = await this.read(CFG, CFG_SIZE), half = [await this.holds(0), await this.holds(1)]; Object.assign(facts, { receipt, receiptDamaged });
     // A table that is not understood no longer ends the look by itself: the receipt, the settings, the records and both halves are at fixed places, and a frame that was cut off inside the chain writes is exactly one whose
-    // table cannot be read. Whatever is found leads below to actions that end in a frame that starts: repair without the copy, going back or the rescue with it. Only a frame with an alien table AND nothing of ours AND no
-    // half that calls itself the original is left alone (fail closed, the one rule kept from the old gate): its memory is divided in a way never seen, and nothing here knows where it may write
-    if (!this.layout && !receipt && !receiptDamaged && isBlank(cfg) && !half.some(h => h === 'shoebox' || h === 'original')) return is('unknown', []);
+    // table cannot be read. Whatever is found leads below to actions that end in a frame that starts: repair without the copy, going back or the rescue with it. But every cut-off job leaves something of ours behind
+    // (install and going back keep the receipt until the very end, the repair writes its note first): an alien table and NOTHING of ours is no interrupted installation. Such a frame is left alone (fail closed): its
+    // memory is divided in a way never seen, nothing here knows where it may write, and nothing was written or saved. With an original of its own that is 'unsupported'; with nothing recognizable at all, 'unknown'
+    if (!this.layout && !receipt && !receiptDamaged && isBlank(cfg) && !half.includes('shoebox')) return is(half.includes('original') ? 'unsupported' : 'unknown', []);
     const r = this.running; let now; if (r) try { now = await this.proven(); } catch (e) { if (!['silent', 'unclear'].includes(e.code)) throw e; }
     // On a frame that nobody has touched the original does what it wants with its other half. Everywhere else it counts what is complete
     const touched = receipt || receiptDamaged || !isBlank(cfg) || half.includes('shoebox'), first = chosen(area)?.slot ?? 0, slot = now ? now.slot : touched || half[first] !== 'original' ? (await this.starts())?.slot : first;
@@ -334,9 +335,14 @@ export class Installer extends Flasher {
     const rest = [[NVS, NVS_SIZE], [PHY, SLOTS[0] - PHY], [PHOTOS, FLASH_LIMIT - PHOTOS]], total = FLASH_LIMIT - NVS + SLOT_SIZE, worn = this.worn = [], left = []; let done = 0;
     const shown = n => p => progress(0.88 * Math.min(1, (done + p * n) / total), 'write'), put = async (o, data) => { await this.write(o, data, shown(data.length)); done += data.length; };
     const move = async () => { this.allow(now, ...rest); now = await this.load(now, app, VALID, shown(SLOT_SIZE)); this.allow(now, ...rest); done += SLOT_SIZE; };
-    // The copy's whole boot chain comes back too, byte for byte, the table sector first, then the start program: every completed in-between state starts, ours and the factory chains share every core offset. write() skips
-    // what is there already, so where the chain never left (a frame installed by 1.5.x, or an untouched one) nothing below NVS is written. No spread(): a chain that cannot be written is a frame that cannot start, not wear
-    const back = async () => { this.zones = [[TABLE, SECTOR], [0, TABLE]]; await this.write(TABLE, part(TABLE, SECTOR)); await this.write(0, part(0, TABLE)); this.layout = coreLayout(image.subarray(TABLE, TABLE + TABLE_LEN)); };
+    // The copy's whole boot chain comes back too, byte for byte, the table sector first, then the start program: every completed in-between state starts, ours and the factory chains share every core offset. Where the
+    // chain never left (a frame installed by 1.5.x, or an untouched one) nothing below NVS is written — and nothing is announced. Where it differs the page hears 'chain' before the first erase, exactly as in chain():
+    // from that word on it knows that a cut leaves a frame that cannot start, and its screens ask for the held button. No spread(): a chain that cannot be written is a frame that cannot start, not wear
+    const back = async () => {
+      if (await this.like(TABLE, part(TABLE, SECTOR)) && await this.like(0, part(0, TABLE))) { this.layout = coreLayout(image.subarray(TABLE, TABLE + TABLE_LEN)); return; }
+      progress(0.88 * Math.min(1, done / total), 'chain'); this.zones = [[TABLE, SECTOR], [0, TABLE]];
+      await this.write(TABLE, part(TABLE, SECTOR)); await this.write(0, part(0, TABLE)); this.layout = coreLayout(image.subarray(TABLE, TABLE + TABLE_LEN));
+    };
     await this.quietly();
     // If the chain is broken (a cut inside the chain writes), the copy's chain goes FIRST, and the frame is startable again as early as possible; otherwise it waits until everything that it starts is in place
     if (await this.broken()) await back();

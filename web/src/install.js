@@ -111,8 +111,10 @@ const WAITS = 'Perhaps the frame is still waiting for this page, and then its bu
   ANYHOW = `${WAITS} So do not leave it like that: plug it in, and connect it as before. ${FOUND}you can go on, or click “Stop here, and let the frame start again”.`;
 /** Say how to connect the frame. held: so often this page has asked for its button to be held down before; anew: it is there, but only one that comes from now on counts. -> its port, from the browser's own list or because the page knows it and it has just appeared; null: none was chosen */
 async function reach(way, held, anew) {
-  // One that still waits is there as soon as the cable is in, and its button does nothing. So the button only helps if it is not there although the cable is
-  const more = !astray ? { slow: 'Then press the round button on the frame once.' } : { slow: 'Look whether the cable sits firmly at both ends. If it does, the frame does not wait any more, but sleeps: press the round button on it once.', stop: `Do you want to stop here? ${WAITS} So plug it in all the same. ${LETS}` };
+  // One that still waits is there as soon as the cable is in, and its button does nothing. So the button only helps if it is not there although the cable is.
+  // While the frame may not start by itself (task.risky: the boot chain is not known to be complete) a press of its button may do nothing, and "it sleeps" would be a guess: the held button is the one hint that always helps
+  const more = task?.risky ? { slow: 'Unplug the frame, hold its round button down, and plug the cable in while you press. Keep the button down while you count to three.' }
+    : !astray ? { slow: 'Then press the round button on the frame once.' } : { slow: 'Look whether the cable sits firmly at both ends. If it does, the frame does not wait any more, but sleeps: press the round button on it once.', stop: `Do you want to stop here? ${WAITS} So plug it in all the same. ${LETS}` };
   const port = await ask(way, way === 'again' ? { ...task.again, ...more } : { missed: MISSED(held) }, { port: anew ? 'new' : true }); if (port !== 'find') return port; show('pick');
   try { return await serial.requestPort({ filters: USB_FILTER }); } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
 }
@@ -348,7 +350,7 @@ const FIRST = 'The frame checks itself, and then it reports to this page. That t
 const DO = {
   async install() {
     step(1); if (here.state === 'original') await makeCopy(); else await findCopy();
-    step(2); await sure('sure', { since: here.state === 'original' ? '' : 'What has come on the frame after your copy was saved, for example new pictures, is not in that copy.', reserve: 'If Shoebox does not start properly, the frame goes back to the original software on it by itself.' }); const read = await keep(); if (frame.gone) throw GONE();
+    step(2); await sure('sure', { since: here.state === 'original' ? '' : 'What has come on the frame after your copy was saved, for example new pictures, is not in that copy.', reserve: 'If Shoebox does not start properly, the frame is built to go back to the original software on it by itself; and should even that not happen, this page can bring it back with your copy.' }); const read = await keep(); if (frame.gone) throw GONE();
     task.want = await onFrame('Installing Shoebox…', 'First this page compares the frame with your copy, then it writes Shoebox.' + read, 3, p => frame.install(task.copy.image, p)); task.risky = false;
     const info = await listen('Shoebox starts for the first time…', FIRST); if (info) await finished(info);
   },
@@ -439,7 +441,9 @@ const PRESS = { title: 'Press the button on the frame once', what: 'Then this pa
 /** Connect the frame, ask it where it stands, and do what the person wants of what is possible. Whatever goes wrong ends this with an error, and the next visit goes on from there. */
 async function visit() {
   if (!frame) { step(0, task.job || (task.way === 'held' && !task.nothing ? 'install' : '')); frame = await connect(); slept = false; astray = null; Object.assign(task, { mac: frame.mac, again: null }); if (longAway()) Object.assign(task, { sure: false, later: true }); inHand(); }
-  if (!here) { if ($('#looking').hidden) show('looking'); here = await frame.situation({ tried: task.tried || task.nothing }); task.risky = here.boots === false; note(`found: ${here.state}, other half: ${here.other}, boots: ${here.boots}, possible: ${here.actions.join(' ')}`); }
+  // boots === false makes the visit risky only where this page has a way on (actions): on a frame that it does not understand and has never touched ('unsupported', 'unknown') it offers nothing, changed nothing,
+  // and must not claim an unfinished installation or a saved copy
+  if (!here) { if ($('#looking').hidden) show('looking'); here = await frame.situation({ tried: task.tried || task.nothing }); task.risky = here.boots === false && here.actions.length > 0; note(`found: ${here.state}, other half: ${here.other}, boots: ${here.boots}, possible: ${here.actions.join(' ')}`); }
   const { state, running } = here, { want } = task; if (state === 'shoebox') task.tried = task.nothing = false;
   // In the middle of going back the frame is no longer what it has said before, and in the end all of the original is there. So this goes on: it writes only what is still missing, compares, and then the person hears that it is done
   // (If all of it was written and compared already, and the original software was used since, it is done.)

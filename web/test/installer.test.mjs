@@ -12,7 +12,7 @@ registerHooks({ load: (url, ctx, next) => url.endsWith('/src/md5.js') ? { format
   export const md5 = b => { const kept = globalThis.CONSTANT.get(b.buffer), k = b.byteOffset + ' ' + b.length; if (!kept) return sum(b); if (!kept.has(k)) kept.set(k, sum(b)); return kept.get(k); };` } : next(url, ctx) });
 globalThis.CONSTANT = new WeakMap(); let models = []; const constant = image => { globalThis.CONSTANT.set(image.buffer, new Map()); models = [image, ...models.slice(-1)]; return image; }, digest = crypto.subtle.digest.bind(crypto.subtle);      // the latest one, and PRISTINE
 crypto.subtle.digest = (how, b) => { const kept = b.length === 1 << 24 && globalThis.CONSTANT.get(b.buffer); return kept ? kept.sha ??= digest(how, b) : digest(how, b); };
-const { md5 } = await import('../src/md5.js'), { Stop } = await import('../src/protocol.js'), { Flasher } = await import('../src/flasher.js'), { Installer, KNOWN_LOADERS, copyName, makeReceipt, readReceipt, verifyCopy } = await import('../src/installer.js'), { makeNote } = await import('../src/note.js');
+const { md5 } = await import('../src/md5.js'), { Stop } = await import('../src/protocol.js'), { Flasher } = await import('../src/flasher.js'), { Installer, KNOWN_LOADERS, copyName, makeReceipt, readReceipt, verifyCopy } = await import('../src/installer.js'), { makeNote } = await import('../src/note.js'), { coreLayout } = await import('../src/stock.js');
 // SHARD=2/6 runs every sixth test, starting with the second (test/run.sh runs all parts at the same time).
 const [part, parts] = (process.env.SHARD || '0/1').split('/').map(Number); let count = 0;
 const test = (name, f) => { if (count++ % parts === part) nodetest(name, f); };
@@ -214,6 +214,22 @@ test('M1 ROM rescue: a frame cut in the middle of the chain writes starts nothin
   const cut = async () => { const f = new SimFlash(image); Object.assign(f, { left: at, torn: 0 }); await assert.rejects(install(f, A, image), Cut); Object.assign(f, { left: Infinity, steps: [] }); assert.equal(run(f), null, 'nothing starts: the ROM download mode is the only way in'); return f; };
   const f = await cut(); await repair(f); stays(f, [OURS + '1.5.1'], 'repaired without the copy, chain first');      // what the page's repair does when nothing answers but the ROM
   const g = await cut(); await rescue(g, image); assert.ok(g.b.equals(image), 'byte for byte the factory copy');     // and the way back with the copy
+});
+test('R1 an unfamiliar layout on an untouched frame: unsupported, nothing offered, nothing written; an interrupted installation keeps its recovery', async () => {
+  // The 1.6.1 regression: a valid but unfamiliar table (storage moved) on a frame that nobody has touched was told the story of an interrupted installation, with a safety copy that never existed
+  const image = constant(stockImage()), moved = Buffer.from(image);
+  table([['nvs', 1, 2, 0x9000, 0x40000], ['otadata', 1, 0, 0x49000, 0x2000], ['phy_init', 1, 1, 0x4B000, 0x1000], ['ota_0', 0, 0x10, SLOTS[0], SLOT_SIZE], ['ota_1', 0, 0x11, SLOTS[1], SLOT_SIZE], ['storage', 1, 6, 0x360000, 0xCA0000]]).copy(moved, TABLE);
+  const f = new SimFlash(moved), x = await on(f); x.layout = coreLayout(moved.subarray(TABLE, TABLE + 0xC00));      // as open() leaves it (flasher.js): the harness fakes `layout: true`, this table gives null
+  assert.equal(x.layout, null, 'the moved table is not understood'); const s = await told(() => x.situation());
+  assert.equal(s.state, 'unsupported', 'not an interrupted installation'); assert.deepEqual(s.actions, [], 'nothing is offered'); assert.equal(f.steps.length, 0, 'something was erased'); assert.ok(f.b.equals(moved), 'something was written');
+  // and asked all the same (the page never does), install refuses in the doorway: a copy of such a frame is nothing that this page understands
+  assert.equal((await refused(f, () => told(() => x.install(Buffer.from(moved), quiet)), 'copy')).kind, 'damaged');
+  // a real interrupted installation is told apart by what the job left: cut inside the chain writes, the receipt is there, and both ways on stay
+  const probe = new SimFlash(image); await install(probe, A, image); const at = probe.steps.findIndex(([, o]) => o === TABLE); assert.ok(at > 0);
+  const g = new SimFlash(image); Object.assign(g, { left: at, torn: 0 }); await assert.rejects(install(g, A, image), Cut); Object.assign(g, { left: Infinity, steps: [] });
+  const y = await on(g); y.layout = coreLayout(g.b.subarray(TABLE, TABLE + 0xC00)); const sg = await told(() => y.situation());
+  assert.notEqual(sg.state, 'unsupported'); assert.ok(sg.receipt, 'the receipt is there'); assert.equal(sg.boots, false);
+  assert.ok(sg.actions.includes('install') && sg.actions.includes('restore'), 'both ways on stay: ' + sg.actions.join(' '));
 });
 test('R2 the capability gate: locked frames and small memories are turned away in the doorway, nothing is written or changed', async () => {
   // the honest level: the gate lives in _enter, so a real open() runs against the simulated ROM (frame.mjs answers command 0x14)

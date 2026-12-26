@@ -329,6 +329,14 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
   <div class="go"><button data-say="rescue" class="primary big">Repair the frame</button><span class="hint">takes about 4 minutes</span></div>
 </section>
 
+<!-- an untouched frame whose table is valid but divided in a way never seen (installer.js, _look): nothing here knows where it may write, so nothing is offered, and no copy is made (fail closed) -->
+<section id="unsupported" class="screen" hidden>
+  <h2>The memory layout of this frame is not supported</h2>
+  <p>The frame seems to have its original software, but its memory is divided in a way that this page has never seen. So this page cannot know where it may write, and it does not go on: Shoebox cannot come on this frame, and no copy of it is made here.</p>
+  <p class="good">Nothing was written, and no backup was saved. The frame is as it was.</p>
+  <div class="go"><button data-say="done" class="primary big">Leave the frame as it is</button></div>
+</section>
+
 <section id="unknown" class="screen" hidden>
   <h2>This page does not know the software on this frame</h2>
   <p>It is neither the original software nor Shoebox, or something about it does not fit together. If the frame works, it is best to leave it alone.</p>
@@ -521,7 +529,7 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
   <p data-fill="own"></p>
   <ul>
     <li>What is on the frame now is replaced, also its photos.</li>
-    <li>Then everything that is in the copy is on the frame again, exactly as it was when the copy was made.</li>
+    <li>Then everything that is in the copy is written to the frame again and compared, byte for byte. Only a worn-out place in the memory for its pictures can refuse its bytes: if that happens, this page says so at the end.</li>
     <li>It takes about 4 minutes.</li>
   </ul>
   <div class="go"><button data-say="go" class="primary big">Bring the original software back</button></div>

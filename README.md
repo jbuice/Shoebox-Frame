@@ -7,8 +7,8 @@ black/white/red/yellow), and two web pages that are one file each: `install.html
 sends photos to it over USB, from Chrome or Edge (Web Serial). **No phone, no app, no account, no Wi-Fi, no
 Bluetooth.** The program on the frame has no code for a radio or a network, so nothing in it can phone home.
 
-> **⚠️ Early release.** Version 1.6.0 passed its independent review ("go with fixes", 26 December 2026); version
-> 1.6.1 carries out those fixes. Versions 1.6.x have run on simulated frames only so far; 1.5.x has been tested on
+> **⚠️ Early release.** Version 1.6.0 passed its independent review ("go with fixes", 26 December 2026); versions
+> 1.6.1 and 1.6.2 carry out those fixes and the review's follow-up findings. Versions 1.6.x have run on simulated frames only so far; 1.5.x has been tested on
 > one real frame. Battery life compared with the original software has not been measured yet. There is no
 > published release yet: if you try it, follow [INSTALL.md](docs/INSTALL.md) exactly and always keep a full copy of
 > your frame's original software, in two places.
@@ -151,6 +151,15 @@ browser or the computer stops, the frame is full, a photo is odd or huge, a part
 More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-limits).
 
 ## Versions
+- `v1.6.2`: what the review of 1.6.1 found still open, nothing else.
+  - An untouched frame whose memory is divided in a way the installer has never seen is now turned away before the
+    backup step, with the truth: nothing was written, and no backup was saved. It is never again told the story of an
+    interrupted installation, or of a safety copy that does not exist. A frame with a really interrupted installation
+    (its receipt is on it) keeps its recovery as before.
+  - A power cut inside the boot-chain writes of *going back* now gets the same held-button reconnect screen as one
+    during an installation; the single-press hint is left out while the frame may not start by itself.
+  - Document and screen texts qualified where the review found them too broad (restore promise, automatic fallback,
+    test coverage of the power-cut sweep, which build runs the link audits).
 - `v1.6.1`: the fixes of the 1.6.0 review, nothing else.
   - The installer never again reports that the original software "is what starts on the frame" when the frame's start
     program or table is not complete: it says instead that the frame may not start, to keep it connected, and how to go

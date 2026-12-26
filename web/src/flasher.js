@@ -372,8 +372,9 @@ export class Flasher {
   allow(now, ...more) { this.zones = [[SLOTS[1 - now.slot], SLOT_SIZE], [OTADATA + (1 - now.sector) * SECTOR, SECTOR], ...more]; }
   /** Read both start records back: by its own rules the loader now has to go by the one that is meant. -> that one */
   async chooses(want) { const now = await this.find(async () => { const now = chosen(await this.records()); return now && Object.keys(want).every(k => now[k] === want[k]) && now; }); if (!now) throw failed(); return now; }
-  /** Let the loader go by a new record, for the half that is not the proven one. The record in use stays until the new one is complete. One that was cut off can look right and have any state. So this is only
-   *  done while nothing can start in the half that it names. */
+  /** Let the loader go by a new record, for the half that is not the proven one. The record in use stays until the new one is complete. One that was cut off can look right and have any state. So load() calls
+   *  this only while nothing can start in the half that it names — but not every caller does: a first installation (installer.js, _first) points at a half whose program is already complete, on purpose, so that
+   *  the flip is the last word. A record torn at that flip can read as confirmed; the frame still has to prove itself (stock.js: the state of a record is never taken as proof). */
   async point(now, state) { const sector = 1 - now.sector, seq = now.seq + 1; await this.write(OTADATA + sector * SECTOR, otaRecord(seq, state)); return this.chooses({ sector, seq, state, slot: 1 - now.slot }); }
   /** A program into the half that is not the proven one. The note comes first: from then on it says that an installer has given this half up, wherever the power fails. Then the first sector goes, and it
    *  comes last: in between that half has nothing that can start, so the loader passes over it, whatever the record says. Only that last write lets the program in, and then its note and its record

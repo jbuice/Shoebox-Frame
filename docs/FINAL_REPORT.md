@@ -125,7 +125,7 @@ The independent review of 1.6.0 said "go with fixes" and named five new findings
 
 - **Recovery instructions corrected** as the review's note for you says: if setup stops, reconnect promptly with the button held, reopen `install.html`, and use that frame's saved file to finish or restore — INSTALL.md's unplug table and Known limits, and README, say exactly that; no document sends anybody to the copyless repair for this any more.
 - **The program on the frame** does the same as in 1.6.0; only the version number and a corrected comment in `board.h` are new, and with them the build number and the checksums.
-- **Tests:** `tests/all.sh`: ALL TESTS PASSED, with the two new chain-cut browser stories, the tracked-pages comparison, both link audits in the build, and two more clean builds that give the same program, loader and table.
+- **Tests:** `tests/all.sh`: ALL TESTS PASSED, with the two new chain-cut browser stories, the tracked-pages comparison, and two more clean builds that give the same program, loader and table. (The suite's compare build stops before the link audits; both audits run in the full `bash fw/build.sh`, which produced the committed binaries — corrected 1.6.2.)
 - **Pictures:** retaken where the version or a text shows; the others came out byte for byte as before.
 
 ```
@@ -134,3 +134,25 @@ d7dbf4d85e820333f8e42c9024ec2a8d7b94f133d52f253f22cd1f41e66161cf  fw/prebuilt/pi
 cba7557a2f67bd2de717f832eb2b45dada86033ce50397fadc18f81022a6b4b5  web/install.html
 ```
 **Still open, unchanged:** the first real installation of 1.6.x (supervised, on the new frame, after this review round); the short check on the test frame; the step without the cable; the battery with a meter (R9); both pages by hand on Windows; the Overlay part of the publishing script. README.md still carries the early-release warning, and nothing has been published; `tools/release.sh` ran green on this commit, so `dist/` holds the reviewable bundle, unpublished.
+
+# Last fix round: version 1.6.2 (2026-12-26)
+The review of 1.6.1 (`review_fix6b/out/ASTRA_REVIEW.md`) said "go with fixes": H2 and H5 closed, and it named what was still open in H1, H3 and H4. Exactly that, nothing else. No frame was touched: simulated frames and the ordinary suite only.
+
+| | Still open | Now |
+|---|---|---|
+| H1 / H4 regression | An untouched simulated factory frame with a valid but unfamiliar partition table (storage moved) was told the story of an interrupted installation: "Stop here" claimed the start program was incomplete and that a saved copy was in the owner's files — zero files, zero writes | `situation()` tells the two apart by what every cut-off job really leaves behind (install and going back keep the receipt until the very end, the repair writes its note first): an alien table with nothing of ours is the new fail-closed state `unsupported`. Its screen says the layout is not supported, that nothing was written and no backup was saved, offers nothing, and never claims a file; stopping says "Nothing was changed". A frame with a really interrupted installation, its receipt on it, keeps install, restore and repair exactly as before. One focused unit test and one browser story assert both sides |
+| H1, return to factory | A power cut at either chain erase during *going back* produced a generic reconnect screen with a single-press hint, not the held-button instruction: the direct chain-write path in `restore`/`rescue` never told the page | The direct path now announces `'chain'` before its first erase, exactly as a first installation does — and only when the chain really differs, so a 1.5.x frame whose chain never left is not alarmed. The reconnect screen then asks for the held button, and while the frame may not start by itself the conflicting "press the button once / it sleeps" hint is left out. A new browser story cuts the table write of going back and asserts the screen, then finishes byte for byte |
+| H3 docs | The timing/coverage claims: the 124-moment power-cut sweep was credited to the real saved copies; the optional real-image test says "skipped" while Node counts a pass; the automatic-fallback promise and a comment at the final record flip were too broad | INSTALL.md's "What was tested" now says what runs where: the sampled sweep per synthetic active half, the real images only where `PICPAK_STOCK_IMAGES` names them, one selected cut each, and that a run without them must not be credited with them. The "goes back by itself" line before installation is qualified ("is built to go back… should even that not happen, this page can bring it back with your copy"), and the comment at `point()` in flasher.js now tells the truth: a first installation points at an already complete half, and a record torn at that flip is never taken as proof |
+| H4 docs | The unconditional byte-perfect restore promise stood on the confirmation screen and in INSTALL.md's introduction to going back | Both now say: written back and compared byte for byte, with worn-out places in the picture memory as the one named exception, reported at the end |
+| H5 note | FINAL_REPORT described the suite alone as running both link audits; the suite's compare build stops before them | Corrected in place: both audits run in the full `bash fw/build.sh`, which produced the committed binaries |
+
+- **The program on the frame** does the same as in 1.6.1; only the version number is new, and with it the build number and the checksums.
+- **Tests:** `tests/all.sh`: ALL TESTS PASSED, with the new unsupported-layout unit test and the two new browser stories (unsupported layout stops before the backup; chain cut during going back asks for the held button). The storage-error "Ready" screen the review notes under H3 (route storage/settings errors to a recovery screen, also on reconnect) is a UI-contract change beyond this round's scope and stays under Known limits.
+- **Pictures:** retaken where the version or a text shows (`sure`, `sure-back`, `ready` carry new text); `save` and `second` came out byte for byte as before.
+
+```
+de654d54bfb90f28e0bfe075322c922565aa0857f93b9b6252d748cfc5830342  fw/prebuilt/picpak_family.bin   (build de8dfe6b9, version 1.6.2)
+5e4f7427a1c246edc1fe038c7437a68e14dd372df475ae8f9fee3a8dd27f10ff  web/picpak.html
+a1453f67a7fe11d5a0a00d4943498bab75d48bc822b535dad52847ffaedf6244  web/install.html
+```
+**Still open, unchanged:** the first real installation of 1.6.x (supervised, on the new frame); the short check on the test frame; the step without the cable; the battery with a meter (R9); both pages by hand on Windows; the Overlay part of the publishing script; the recovery screen for storage/settings errors on the ready step. README.md still carries the early-release warning, and nothing has been published.

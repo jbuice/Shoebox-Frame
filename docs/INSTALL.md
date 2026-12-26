@@ -154,7 +154,7 @@ After the first update the frame holds two versions of Shoebox. From then on the
 
 ## Going back to the original software
 
-You need the copy that you saved before Shoebox came on the frame. **All photos that are on the frame now go away.** Afterwards everything that is in the copy is on the frame again, exactly as it was on that day.
+You need the copy that you saved before Shoebox came on the frame. **All photos that are on the frame now go away.** Afterwards everything that is in the copy has been written to the frame again and compared, byte for byte. The one exception is a worn-out place in the memory for its pictures, which cannot take its bytes any more: the page names such places at the end, and the original software starts without them.
 
 1. Open `install.html`, and click "Update it, or go back to the original software".
 2. "Connect your frame": plug it in, press its button once, click "Find my frame".
@@ -334,6 +334,8 @@ not the reason, and this page cannot help.
 - **Old photo pages.** A `picpak.html` from before version 1.4 does not notice that a frame has a newer version, and offers its old one as an update. Do not click on that: photos that you have deleted can come back, your settings
   can be lost, and if the original software is still on the frame it is written over without asking for your copy. So delete old pages.
 - **The page cannot see whether the original software works.** That one does not talk to a computer. So after going back you have to look at the frame yourself.
+- **"Your frame is ready" needs a live answer, not a healthy memory.** The last screen goes by what the frame says about itself. If the frame answers but reports that it cannot read its photos or its settings
+  just now, the page still calls the frame ready and shows that report as a warning beside it, instead of leading to a recovery step. Read the warning: the photo page says what helps.
 - **An installation that was begun long ago.** If the original software has updated itself twice since then, no copy fits any more. The frame works, but this page cannot install Shoebox on it.
 - **One moment that nobody can protect.** At the first start of a new version the frame itself notes that it tries it. If all power fails within these hundredths of a second (the cable pulled out *and* the battery
   empty), it can happen that the frame does not go back by itself; a note torn just then can even read as if the new version were already confirmed, so that it stays without having proven itself. Both have been seen
@@ -342,13 +344,17 @@ not the reason, and this page cannot help.
 
 ## What was tested
 
-- **The 1.6.0 installation, with simulated frames only:** the first installation that writes Shoebox's own start program and table, starting from the saved
-  copies of both real frames that we have (factory V1.1.21 with the big division of the memory, factory V0.3.5 with the small one) and from two made-up ones;
-  the power cut at every write step of it — 124 moments for each, of which 28 fall into the short moment in which the frame cannot start by itself, and from
-  every one of those the repair, with the button held down while plugging in, brought Shoebox back; going back, byte for byte, for both; updates under both
-  start programs, which never touch them; and the checks for a locked or too small frame. Since 1.6.1 the browser story also cuts the power once in the table
-  write and once in the start-program write, reads on the screen that the frame may not start, and takes both ways out — finishing the installation, and
-  bringing everything back byte for byte. Versions 1.6.x have not run on a real frame yet: the first real installation, on the newer frame, comes after review.
+- **The 1.6.0 installation, with simulated frames only:** the first installation that writes Shoebox's own start program and table. The power-cut sweep runs
+  on a synthetic image of the first factory layout, once for each half that the original can run from: 124 sampled moments per half — every small write, and
+  the beginning, middle and end of each long stretch, not literally every write step — of which 28 fall into the short moment in which the frame cannot start
+  by itself, and from every one of those the repair, with the button held down while plugging in, brought Shoebox back. Both factory layouts (the big division
+  of the memory and the small one of V0.3.5) go through install, update and byte-for-byte going back once each, as synthetic images. The saved copies of the
+  two real frames run only on the machine that has them beside the repository (`PICPAK_STOCK_IMAGES`): install, one cut inside the chain window with the
+  repair, and the way back, one selected cut per image. Without them that test prints `skipped` in its diagnostics, and such a run must not be credited with
+  them, whatever the test counter says. Updates never touch the start programs, and the checks for a locked or too small frame ran as before. Since 1.6.1 the
+  browser story also cuts the power once in the table write and once in the start-program write, reads on the screen that the frame may not start, and takes
+  both ways out — finishing the installation, and bringing everything back byte for byte. Versions 1.6.x have not run on a real frame yet: the first real
+  installation, on the newer frame, comes after review.
 - **With simulated frames:** all of the page, from the first screen to the last, by a simulated person who only does what is on the screen. That includes nearly every line of the tables above. The cable was pulled out, the battery taken
   away and the window closed at every screen, in the middle of the writing, and at random moments. Each time a newly opened page had to lead to a frame that works, and the original software had to be on the frame or in the file. The long series of these ran up to version 1.5.0; since then there is one test for each failure that really happens to people.
 - **In which browser:** all of that ran in Chromium on Linux. Nobody has tried this page by hand on Windows yet. That a file keeps what it had until all of the new one is written was measured in the same browser. That a file is empty as soon as somebody
