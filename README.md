@@ -5,7 +5,7 @@
 Shoebox is open replacement firmware for the **PICPAK** 4.2" four-colour e-ink frame (Model PICPAK00, ESP32-C3, 400x300,
 black/white/red/yellow), and two web pages that are one file each: `install.html` puts it on a frame, `picpak.html`
 sends photos to it over USB, from Chrome or Edge (Web Serial). **No phone, no app, no account, no Wi-Fi, no
-Bluetooth.** The program on the frame has no code for a radio or a network, so nothing in it can phone home.
+Bluetooth.** The program on the frame has no code for a radio or a network, so nothing in it can phone home to China.
 
 > **⚠️ Early release.** 1.7.0 is the first published release: download `install.html` and `picpak.html` from
 > [Releases](https://github.com/jbuice/Shoebox-Frame/releases). It passed its independent review and the full test
