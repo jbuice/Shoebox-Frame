@@ -65,7 +65,7 @@ begins with `picpak-original`.
 ![Shoebox for your PICPAK frame](screenshots/install_01_welcome.png)
 
 Was the frame not found that way? The same screen then shows the second way — the button held down while the cable goes in — and goes on by itself as
-soon as it sees the frame. Perhaps the page asks you instead: "Please look at the frame: is its picture still changing?" The original software cannot talk
+soon as it sees the frame. If nothing happens, click "Connect my frame" and choose the frame. Perhaps the page asks you instead: "Please look at the frame: is its picture still changing?" The original software cannot talk
 to a computer, so the page needs your eyes there. Wait until nothing moves any more, and click "The picture stands still".
 
 **2. Back up.** The page reads the frame right away; that takes about 4 minutes and changes nothing on it. Then you see "Save the copy on this computer".

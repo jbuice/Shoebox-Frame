@@ -213,6 +213,9 @@ async function makeCopy() {
 /** 16 MiB that this page has in its memory, and that have to be in a file before anything is written. base: how the names of its files begin. files: those from which all of it was read back. doubt: [{ file, why }], those that should have it, and that could
  *  not be read or are something else: they stay as they are, and do not count. places: so many files it takes. n: so many names were given out. fails: so often a place has not taken it. read: what the person hears about it.
  *  bent: by its name something in the file has changed since it was saved. right, own: what the last question says about it, if it is not certainly the right one: what this page has seen, and what the person has to answer for */
+/** What the save screen says the file is for (Astra, 1.7.0 review): only the original copy is the way back; the snapshot before a repair is not. */
+const WAY = [{ wayhead: 'It is the only way back.', waytext: 'Without it nobody can ever bring the original software back to this frame, not even we.' },
+  { wayhead: 'Keep it for troubleshooting.', waytext: 'It shows the frame as it is now, before the repair. To bring the original software back, you need your original copy: the file whose name begins with picpak-original.' }];
 const whole = (image, sum, base, more) => ({ image, sum, base, files: [], doubt: [], places: 1, n: 0, fails: 0, tries: 0, done: false, ...more });
 /** Something that is in this page only: then it is not left without a question. */
 const unsaved = () => [task?.copy, task?.now].some(c => c && !c.files.length);
@@ -231,7 +234,7 @@ async function keep() {
     while (!c.done) {
       if (c.doubt.length) { bad = await doubtful(c); continue; }
       // If choosing a place has not worked twice, or if the browser cannot do it: by the downloads
-      const self = !picker || c.fails > 1, fill = { note: bad, read: c.read, file: c.files[0]?.name, place: picker ? 'Choose another place…' : '' };
+      const self = !picker || c.fails > 1, fill = { note: bad, read: c.read, file: c.files[0]?.name, place: picker ? 'Choose another place…' : '', ...WAY[c.snapshot ? 1 : 0] };
       const say = await ask('save' + (self ? '-self' : ''), fill, { alone: true }); if (say === 'place') c.fails = 0;
       bad = say === 'save' ? await (self ? download(c, named(c), fill) : saveAs(c, named(c))) : ''; given(c, c.n); c.done = c.files.length >= c.places;
     }
@@ -411,7 +414,7 @@ async function onceMore() {
 async function makeNow() {
   const image = await onFrame('Reading the frame…', 'Your photos, what is left of Shoebox and the original software go into a file, before anything is written.', 4, p => frame.backup(p)).catch(e => { if (e.code !== 'cable' || !task.times.cable || frame.gone) throw e; note(e.message); });
   if (!image) { await ask('unread'); throw new Leave(); } const sum = await sha256(image);
-  task.now = whole(image, sum, `picpak-before-repair-${mac12()}-${sum.slice(0, 16)}`, { places: 1, read: 'Before this page writes anything, this goes into a file: your photos, what is left of Shoebox, and the original software as it is now. This page cannot bring it back by itself, but somebody who helps you may need it one day.' });
+  task.now = whole(image, sum, `picpak-before-repair-${mac12()}-${sum.slice(0, 16)}`, { places: 1, snapshot: true, read: 'Before this page writes anything, this goes into a file: your photos, what is left of Shoebox, and the original software as it is now. This page cannot bring it back by itself, but somebody who helps you may need it one day.' });
 }
 /** What a memory with worn-out places has not taken on the way back (installer.js, spread). It is only said: there is nothing to decide, and nothing that would help */
 function flaws({ worn, left }, before = false) {      // before: that was compared before the frame was away for longer than SITTING. What its owner has put on it since is not in the copy
