@@ -44,23 +44,35 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
 <!-- Every screen has one heading, one thing to do, and at most one coloured button: the recommended next step. data-say is what install.js gets when a button is clicked. Buttons that are called
      like a job of installer.js (install, update, restore, rescue, clearReceipt) are only shown if installer.js says that this job is possible on the frame; the rescue takes the place of restore, it does the
      same for a frame that does nothing. data-fill: the gaps for its texts. first, second: two of them that install.js puts in the right order. -->
+<!-- The first screen is also the connect step: the simple way (plug in, press the button once) first, and the hold-the-button instructions only when the frame was not found or did not answer, on this same
+     screen (fill "hold"). install.js fills "simple" or "hold", never both. -->
 <section id="welcome" class="screen" hidden>
-  <h2>Shoebox for your PICPAK frame</h2>
-  <p class="tagline">Your photos. Your frame. No cloud.</p>
-  <p>Shoebox is free software for the PICPAK photo frame. With it you put your photos on the frame from a computer, over the cable: no phone, no app, no account, no internet.</p>
-  <p>This page takes you there step by step, and waits for you at every step. First of all it saves a copy of the software that is on your frame now. With this copy you can go back again.</p>
-  <h3>What you need</h3>
-  <ul>
-    <li><b>This computer,</b> with Windows 10 or later, and Google Chrome or Microsoft Edge. <span class="good">This browser is right.</span></li>
-    <li><b>The frame, charged.</b> If nobody has used it for a while, charge it for two hours first.</li>
-    <li><b>A USB cable that carries data.</b> Some cables can only charge. You will soon see whether yours is right.</li>
-    <li><b>Half an hour,</b> and a second place for the copy, for example a USB stick.</li>
-  </ul>
-  <div class="go"><button data-say="held" class="primary big">Put Shoebox on my frame</button></div>
-  <div class="other">
-    <p>Is Shoebox on your frame already? <button data-say="press-once">Update it, or go back to the original software</button></p>
-    <p>Does your frame do nothing any more? <button data-say="nothing">Repair it</button></p>
+  <h2 data-fill="title"></h2>
+  <p class="tagline" data-when="simple">Your photos. Your frame. No cloud.</p>
+  <p data-when="simple">Shoebox is free software for the PICPAK photo frame: you put your photos on it from this computer, over the cable — no phone, no app, no account, no internet. Before anything changes, this page saves a copy of the software that is on your frame now, so you can always go back.</p>
+  <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="The round button is at the bottom left of the frame, the socket for the cable in its lower edge."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
+  <p class="notice bad" role="alert" data-fill="missed"></p>
+  <ol class="steps" data-when="simple">
+    <li><b>Plug the frame into this computer</b> with a USB cable that carries data (some can only charge): straight into the computer, not into a hub or a screen.</li>
+    <li><b>Press the round button on the frame once.</b> The frame sleeps nearly all the time, and the button wakes it up.</li>
+    <li>Click <b>Connect my frame</b>.</li>
+  </ol>
+  <p class="hint" data-when="simple">Does the picture on the frame begin to change after the press? This page stops that in the middle, so that the frame does not fall asleep again. The picture can look half changed until the next one is drawn.</p>
+  <div data-when="hold">
+    <p>The frame was not found that way, so here is the second one. In this way it wakes up and waits for this page:</p>
+    <ol class="steps">
+      <li><b>Pull the cable</b> out of the frame.</li>
+      <li><b>Press the round button on the frame, and keep it pressed.</b></li>
+      <li><b>Plug the cable in</b> right away, while you go on pressing.</li>
+      <li><b>Count to three,</b> and let the button go.</li>
+    </ol>
+    <p><b>What goes wrong easily:</b> the cable is in before the button is down, or the button is let go before the cable is in. It is easier if somebody helps you, and plugs in the cable.</p>
+    <p>This page notices the frame and goes on by itself.</p>
+    <progress aria-label="Waiting for the frame"></progress>
   </div>
+  <div class="go"><button data-say="find" class="primary big">Connect my frame</button></div>
+  <p class="hint" data-when="simple">Only one frame at a time, please. If the photo page picpak.html is open, close it first. Leave this page in front and the computer awake until it has found the frame.</p>
+  <div class="other" data-when="simple"><p>Does your frame do nothing any more? <button data-say="nothing">Repair it</button></p></div>
 </section>
 
 <section id="nothing" class="screen" hidden>
@@ -84,33 +96,6 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
 </section>
 
 <!-- the way to the frame -->
-<section id="held" class="screen" hidden>
-  <h2>Connect your frame</h2>
-  <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="The round button is at the bottom left of the frame, the socket for the cable in its lower edge."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
-  <p>The frame sleeps nearly all the time. In this way it wakes up, and then it waits for this page:</p>
-  <ol class="steps">
-    <li><b>Pull the cable out</b> of the frame, if it is plugged in. Is the picture on it just changing? Then wait until it stands still.</li>
-    <li><b>Press the round button on the frame, and keep it pressed.</b></li>
-    <li><b>Plug the cable in</b> right away, while you go on pressing: into the frame, and straight into the computer, not into a hub or a screen.</li>
-    <li><b>Count to three,</b> and let the button go.</li>
-    <li>Click <b>Find my frame</b>.</li>
-  </ol>
-  <div class="go"><button data-say="find" class="primary big">Find my frame</button></div>
-  <p class="hint">Only one frame at a time, please.</p>
-</section>
-
-<section id="press-once" class="screen" hidden>
-  <h2>Connect your frame</h2>
-  <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="The round button is at the bottom left of the frame, the socket for the cable in its lower edge."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
-  <ol class="steps">
-    <li><b>Plug the frame into this computer</b> with the USB cable. Straight into the computer, not into a hub, a screen or a keyboard.</li>
-    <li><b>Press the round button on the frame once.</b> The frame sleeps nearly all the time, and only its button wakes it up.</li>
-    <li>Click <b>Find my frame</b>.</li>
-  </ol>
-  <div class="go"><button data-say="find" class="primary big">Find my frame</button></div>
-  <p class="hint">Only one frame at a time, please. If the photo page picpak.html is open, close it first. Leave this page in front and the computer awake until it has found the frame.</p>
-</section>
-
 <section id="again" class="screen" hidden>
   <h2 data-fill="title"></h2>
   <p data-fill="what"></p>
@@ -118,7 +103,7 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
   <p>As soon as this page sees the frame, it goes on by itself.</p>
   <progress aria-label="Waiting for the frame"></progress>
   <p><b>Nothing happens after ten seconds?</b> <span data-fill="slow"></span></p>
-  <div class="other">Still nothing? <button data-say="find">Find my frame</button></div>
+  <div class="other">Still nothing? <button data-say="find">Connect my frame</button></div>
   <p class="hint" data-fill="stop"></p>
 </section>
 
@@ -142,7 +127,7 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
   </ol>
   <p><b>Have you held the button down while the cable went in?</b> Then the frame may be waiting for this page now, and as long as it does that its button does nothing. It is not broken, but waiting costs battery. So do not leave it like that: plug it in with a cable that carries data. As soon as this page has found it, you can go on, or let it start again.</p>
   <p class="hint">Did no list open at all? Then this browser may not be allowed to use USB devices, as on some computers of a school or a company. Take another computer.</p>
-  <div class="go"><button data-say="find" class="primary big">Find my frame</button></div>
+  <div class="go"><button data-say="find" class="primary big">Connect my frame</button></div>
 </section>
 
 <section id="two" class="screen" hidden>
@@ -167,23 +152,6 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
   <div class="go"><button data-say="go" class="primary big">The picture stands still</button></div>
 </section>
 
-<section id="hold" class="screen" hidden>
-  <h2>Plug the frame in again, with its button held down</h2>
-  <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="Hold the round button at the bottom left of the frame down while you plug the cable in."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
-  <p data-fill="missed"></p>
-  <p>In this way the frame wakes up and waits for this page:</p>
-  <ol class="steps">
-    <li><b>Pull the cable</b> out of the frame.</li>
-    <li><b>Press the button on the frame, and keep it pressed.</b></li>
-    <li><b>Plug the cable in</b> right away, while you go on pressing.</li>
-    <li><b>Count to three,</b> and let the button go.</li>
-  </ol>
-  <p><b>What goes wrong easily:</b> the cable is in before the button is down, or the button is let go before the cable is in. It is easier if somebody helps you, and plugs in the cable.</p>
-  <p>This page notices it and goes on by itself.</p>
-  <progress aria-label="Waiting for the frame"></progress>
-  <div class="other">Has nothing happened after ten seconds? <button data-say="find">Find my frame</button></div>
-</section>
-
 <section id="once" class="screen" hidden>
   <h2>Now press the button on the frame once</h2>
   <div class="pic"><svg viewBox="0 0 260 250" role="img" aria-label="The round button is at the bottom left of the frame."><use href="#frame"/><use href="#cable"/><use href="#press"/></svg></div>
@@ -191,21 +159,21 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
   <ul>
     <li>With the press your frame wakes up, and <b>begins to change its picture.</b></li>
     <li>A moment later <b>this page stops that,</b> in the middle of the picture. It has to be so early: soon after that the original software switches the connection off.</li>
-    <li>So the picture can look half changed, until the next one is drawn. Nobody has measured whether that does the screen any harm. That is why this page does it only now.</li>
+    <li>So the picture can look half changed, until the next one is drawn. Nobody has measured whether that does the screen any harm. That is why this page does it only right after a press of yours.</li>
   </ul>
   <p>Leave the frame plugged in and this page in front, press its button <b>once</b>, and let it go at once. This page notices it and goes on by itself.</p>
   <p>Does the cable come out then? Plug it in again right away, and let this page start the frame. Do not leave it like that overnight.</p>
   <progress aria-label="Waiting for the frame"></progress>
-  <div class="other">Has nothing happened after ten seconds? <button data-say="find">Find my frame</button></div>
+  <div class="other">Has nothing happened after ten seconds? <button data-say="find">Connect my frame</button></div>
   <p class="hint">Would you rather not do that? Then try the way from before once more, with the button held down while the cable goes in. This page notices that, too.</p>
 </section>
 
-<!-- what is on this frame -->
+<!-- what is on this frame. Only for somebody who came because the frame does nothing, or after a repair that was tried: on the usual way this is a line of text on the screens that follow, not a screen of its own -->
 <section id="original" class="screen" hidden>
   <h2>Your frame has its original software</h2>
-  <p class="good">Good. That is how it should be before Shoebox comes on it.</p>
-  <p>Now comes the most important step: this page saves a copy of everything on the frame that Shoebox will ever change.</p>
-  <div class="go"><button data-say="install" class="primary big">Go on</button></div>
+  <p class="good">And that software is complete: there is a way on from here.</p>
+  <p>To put Shoebox on the frame, this page first saves a copy of everything on it that Shoebox will ever change. To write the original software anew instead, from your copy, take the other way below.</p>
+  <div class="go"><button data-say="install" class="primary big">Put Shoebox on the frame</button></div>
   <div class="other"><button data-say="rescue">It does nothing any more: bring the original software back…</button></div>
 </section>
 
@@ -348,22 +316,16 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
 </section>
 
 <!-- the copy -->
-<section id="why" class="screen" hidden>
-  <h2>First, a copy of the original software</h2>
-  <p>This page reads everything on the frame that Shoebox will ever change, and puts it into one file. Please remember four things about this file:</p>
+<section id="save" class="screen" hidden>
+  <h2>Save the copy on this computer</h2>
+  <p class="notice bad" role="alert" data-fill="note"></p>
+  <p><span data-fill="read"></span> Three things about this file:</p>
   <ul>
     <li><b>It is the only way back.</b> Without it nobody can ever bring the original software back to this frame, not even we.</li>
     <li><b>It belongs to this one frame.</b> If you have several frames, each of them needs its own file, in a folder of its own.</li>
     <li><b>It is private.</b> It holds what was on the frame: its pictures, its settings, and the password of your Wi-Fi if the frame knew it.</li>
-    <li><b>It belongs in two places:</b> on this computer, and on a USB stick or another computer. The next steps help you with that.</li>
   </ul>
-  <div class="go"><button data-say="read" class="primary big">Read the frame</button><span class="hint">takes about 4 minutes</span></div>
-</section>
-
-<section id="save" class="screen" hidden>
-  <h2>Save the copy on this computer</h2>
-  <p class="notice bad" role="alert" data-fill="note"></p>
-  <p><span data-fill="read"></span> Now click the button, choose a folder that you will find again, for example <b>Documents</b>, and click <b>Save</b> there.</p>
+  <p>Click the button, choose a folder that you will find again, for example <b>Documents</b>, and click <b>Save</b> there. This page then checks the saved copy by itself.</p>
   <p>Please leave the name of the file as it is, and do not click on another file in that window. Does the computer ask whether to replace a file? Then click <b>No</b>, and choose another folder, or put a number at the end of the name. After a Yes the old file is empty at once, and nobody can bring back what was in it.</p>
   <div class="go"><button data-say="save" class="primary big">Save the copy…</button></div>
 </section>
@@ -376,38 +338,14 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
   <div class="other"><button data-say="place" data-fill="place"></button></div>
 </section>
 
+<!-- Only when the browser has written the file without a handle (the downloads): then this page truly cannot read it back by itself, and that is said -->
 <section id="check" class="screen" hidden>
   <h2>Now show this page the saved file</h2>
   <p class="notice bad" role="alert" data-fill="note"></p>
   <p>Your browser has put the copy into your folder <b>Downloads</b>. Its name is <span class="file" data-fill="file"></span></p>
-  <p>This page has to open it once, to be sure that all of it has been saved.</p>
+  <p>This browser writes such a file without letting a page read it back by itself. So this page has to open it once, to be sure that all of it has been saved. This is the one time you choose the file.</p>
   <div class="go"><button data-say="choose" class="primary big">Choose this file…</button></div>
   <div class="other">Is it not there? <button data-say="save">Save it again</button> <button data-say="place" data-fill="place"></button></div>
-</section>
-
-<section id="second" class="screen" hidden>
-  <h2>Now a second copy, in another place</h2>
-  <p class="notice bad" role="alert" data-fill="note"></p>
-  <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
-  <p>But computers break. So plug in a <b>USB stick</b>, or another drive that you unplug afterwards, and save the file there, too. Do not take a cloud folder for it: the file is private, and perhaps the first copy is in that same cloud.</p>
-  <p>Does the computer ask whether to replace a file? Then click <b>No</b>, and choose another place, or put a number at the end of the name. After a Yes the old file is empty at once, and nobody can bring back what was in it.</p>
-  <p class="hint">Does your computer have only one USB socket? Then you may unplug the frame for this. Plug it in again within ten minutes.</p>
-  <div class="go"><button data-say="save" class="primary big">Save the second copy…</button></div>
-  <div class="other"><button data-say="done">I have put it in a second place myself</button></div>
-</section>
-
-<section id="second-self" class="screen" hidden>
-  <h2>Now a second copy, in another place</h2>
-  <p class="notice bad" role="alert" data-fill="note"></p>
-  <p class="good">The first copy is saved. This page has opened it again and compared all of it: it is complete.</p>
-  <p>But computers break. So please copy the file to a second place yourself:</p>
-  <ol class="steps">
-    <li>Plug in a <b>USB stick</b>.</li>
-    <li>Open <span data-fill="where"></span>, and click with the <b>right</b> mouse button on <span class="file" data-fill="file"></span></li>
-    <li>Choose <b>Send to</b> (in Windows 11 it is under <b>Show more options</b>), and then the USB stick.</li>
-  </ol>
-  <div class="go"><button data-say="done" class="primary big">I have done that</button></div>
-  <div class="other"><button data-say="place" data-fill="place"></button></div>
 </section>
 
 <section id="replaced" class="screen" hidden>
@@ -545,13 +483,16 @@ body { padding-bottom: 32px; } header { grid-template-columns: auto 1fr; } main,
   <p id="left" role="status"></p>
 </section>
 
-<!-- the end -->
-<section id="installed" class="screen" hidden>
+<!-- the end. One screen for a finished installation: only when the frame has said itself that it is healthy (install.js, finished) -->
+<section id="done" class="screen" hidden>
   <h2>Shoebox is on your frame</h2>
   <p class="good" data-fill="good"></p>
   <p class="notice bad" data-fill="bad"></p>
   <p data-fill="greets"></p>
-  <div class="go"><button data-say="go" class="primary big">Go on</button></div>
+  <p><b>Your copy is saved.</b> <span data-fill="saved"></span></p>
+  <p><b>Put photos on the frame</b> with the photo page <b>picpak.html</b>: you got it from the same place as this page. Keep this page, too: with it you can go back one day.</p>
+  <div class="go"><a href="picpak.html" class="button primary big">Open the photo page</a></div>
+  <div class="other"><p>Getting this frame ready as a gift? <button data-say="gift">One more step makes updates easier for the new owner…</button></p><button data-say="over">Connect another frame</button></div>
 </section>
 
 <section id="gift" class="screen" hidden>

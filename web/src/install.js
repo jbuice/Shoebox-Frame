@@ -25,7 +25,7 @@ let here = null;          // what installer.js has found on it. Not valid any mo
 let working = false;      // something is being read or written: not the moment to leave
 /** What the person has decided, until it is done or given up. way: the screen that says how to connect the frame. again: the same for a frame that was there before, { title, what, safe }. mac: the frame.
  *  job: a method of installer.js. want: what has to run now that all of it is written ('original', or { slot, build }), until the frame has said so. copy: the original software, read from this frame or
- *  chosen by the person; now: what is on the frame before a repair without that copy; see whole(). sure, read, loader, vouched, still: what the person has said yes to; agreed: to what is lost by that repair,
+ *  chosen by the person; now: what is on the frame before a repair without that copy; see whole(). sure, loader, vouched, still: what the person has said yes to; agreed: to what is lost by that repair,
  *  and how the frame was then. nothing: the person has come because the frame does nothing; tried: and has seen so after this page has started it; proven: and once more after having agreed.
  *  over: that repair was done, and has not helped. gift: a frame for somebody else; before: what was done for it already. torn: the note on the frame could not be read when a job needed it. changed: something was written to the frame. worn, end: what the frame did not take on its way back, see flaws(). wrong: why the last file was not
  *  the right one. times: how often has which trouble been there? later: the frame was away for longer than a yes is good for, see SITTING */
@@ -48,6 +48,7 @@ const can = job => !here || (here.actions.includes(job) && !(job === 'restore' &
 function show(id, fill = {}) {
   waiting = null; note('screen: ' + [id, fill.title].filter(Boolean).join(', ')); const s = $('#' + id);
   for (const e of s.querySelectorAll('[data-fill]')) { e.textContent = fill[e.dataset.fill] ?? ''; e.hidden = !e.textContent; }
+  for (const e of s.querySelectorAll('[data-when]')) e.hidden = !fill[e.dataset.when];      // whole parts of a screen that only one of its moods needs
   for (const b of s.querySelectorAll('[data-say]')) if (JOBS.includes(b.dataset.say)) b.hidden = !can(b.dataset.say);
   for (const x of $$('.screen')) x.hidden = x !== s; $('#leash').hidden = !frame || frame.gone || working; const w = $('#waits'); w.textContent = astray && !s.textContent.includes(WAITS) ? ANYHOW : ''; w.hidden = !w.textContent;
   const h = s.querySelector('h2'); h.tabIndex = -1; h.focus(); scrollTo(0, 0); document.title = h.textContent;
@@ -73,7 +74,7 @@ serial?.addEventListener('connect', e => { came.set(e.target, clock()); if (wait
 setInterval(async () => { const w = waiting; if (w?.port !== true) return; const [p] = await ports(); if (p && waiting === w) settle('yes', p); }, 1000);      // it may have come just before the screen did
 serial?.addEventListener('disconnect', e => { if (frame?.port !== e.target) return; frame.gone = true; $('#leash').hidden = true; if (!waiting?.alone) settle('no', GONE()); });
 
-const STEPS = { repair: ['Connect', 'Copy', 'Install', 'Done'], install: ['Connect', 'Copy', 'Install', 'Done'], update: ['Connect', 'Update', 'Done'], restore: ['Connect', 'Your copy', 'Go back', 'Done'] };
+const STEPS = { repair: ['Connect', 'Back up', 'Install', 'Done'], install: ['Connect', 'Back up', 'Install', 'Done'], update: ['Connect', 'Update', 'Done'], restore: ['Connect', 'Your copy', 'Go back', 'Done'] };
 function step(n, job = task?.job) {
   $('#steps').replaceChildren(...(STEPS[job === 'rescue' ? 'restore' : job] || []).map((t, i) => { const li = document.createElement('li'); li.textContent = t; if (i < n) li.className = 'done'; if (i === n) li.setAttribute('aria-current', 'step'); return li; }));
 }
@@ -109,14 +110,22 @@ async function only() { for (;;) { const p = await ports(); if (p.length < 2) re
 let astray = null, taking = null;
 const WAITS = 'Perhaps the frame is still waiting for this page, and then its button does nothing.', FOUND = 'As soon as this page has found it, ', LETS = FOUND + 'click “Stop here, and let the frame start again”.',
   ANYHOW = `${WAITS} So do not leave it like that: plug it in, and connect it as before. ${FOUND}you can go on, or click “Stop here, and let the frame start again”.`;
-/** Say how to connect the frame. held: so often this page has asked for its button to be held down before; anew: it is there, but only one that comes from now on counts. -> its port, from the browser's own list or because the page knows it and it has just appeared; null: none was chosen */
+/** Say how to connect the frame. The first screen and the hold-the-button second try are the same screen, 'welcome': the simple way first (plug in, press the button once), the held button only when the frame
+ *  was not found or did not answer. held: so often this page has asked for its button to be held down before; anew: it is there, but only one that comes from now on counts.
+ *  -> its port, from the browser's own list or because the page knows it and it has just appeared; null: none was chosen */
 async function reach(way, held, anew) {
   // One that still waits is there as soon as the cable is in, and its button does nothing. So the button only helps if it is not there although the cable is.
   // While the frame may not start by itself (task.risky: the boot chain is not known to be complete) a press of its button may do nothing, and "it sleeps" would be a guess: the held button is the one hint that always helps
   const more = task?.risky ? { slow: 'Unplug the frame, hold its round button down, and plug the cable in while you press. Keep the button down while you count to three.' }
     : !astray ? { slow: 'Then press the round button on the frame once.' } : { slow: 'Look whether the cable sits firmly at both ends. If it does, the frame does not wait any more, but sleeps: press the round button on it once.', stop: `Do you want to stop here? ${WAITS} So plug it in all the same. ${LETS}` };
-  const port = await ask(way, way === 'again' ? { ...task.again, ...more } : { missed: MISSED(held) }, { port: anew ? 'new' : true }); if (port !== 'find') return port; show('pick');
-  try { return await serial.requestPort({ filters: USB_FILTER }); } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
+  const fill = way === 'again' ? { ...task.again, ...more } : way === 'hold' ? { title: 'Plug the frame in again, with its button held down', hold: '1', missed: MISSED(held) }
+    : way === 'welcome' ? { title: 'Shoebox for your PICPAK frame', simple: '1' } : { missed: MISSED(held) };
+  const port = await ask(['welcome', 'hold'].includes(way) ? 'welcome' : way, fill, { port: way === 'welcome' || anew ? 'new' : true }); if (port !== 'find') return port;
+  if (way === 'welcome') { const p = await only(); if (p) return p; }      // a frame that is plugged in and was chosen before needs no window
+  show('pick');
+  // The browser tells this page nothing about a frame that was never chosen, so the press on the first screen cannot be seen here. But the original software switches its socket off a few seconds after
+  // a press: a frame that can still be chosen in the window has woken only just now, by the press that the first screen has asked for. So on that way the choice itself counts as the press.
+  try { const p = await serial.requestPort({ filters: USB_FILTER }); if (p && way === 'welcome' && !came.has(p)) came.set(p, clock()); return p; } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
 }
 /** Take the frame at this port in hand: it waits in its loader already, or Shoebox answers and lets itself be held, or a person has said that the picture on it stands still (still: a clock that runs since then).
  *  since: a clock that runs since the port has appeared, if that was right after a press of the button. Then a frame that says nothing is reset about one second after that (approach.js, SEEN), and one of ours is heard until then.
@@ -149,10 +158,12 @@ const MISSED = n => (n > 1 ? 'That has not worked this time either. Please try t
 async function connect() {
   let way = task.again ? 'again' : task.way, still = task.still ? clock() : null, anew = false, more = 2, n = 0, held = 0; task.still = false;
   for (;;) {
-    let port = anew ? null : await only(), word = still, since; still = null;
+    let port = anew || way === 'welcome' ? null : await only(), word = still, since; still = null;      // the first screen waits for a click, or for a frame that appears after a press: it never takes one by itself
     if (!port) {
-      if (way === WAYS[n]) n++; port = await reach(way, held, anew); anew = false; if (way === 'held' || way === 'hold') held++; if (!port) { way = 'none'; continue; }
-      since = (way === 'once' && came.get(port)) || undefined; word = since ? () => (since() < SOON ? 0 : Infinity) : null;
+      if (way === WAYS[n]) n++; port = await reach(way, held, anew); anew = false;
+      if (port === 'nothing') { const go = await ask('nothing').catch(() => ''); way = go ? 'hold' : 'welcome'; if (go) Object.assign(task, { way: 'hold', nothing: true }); continue; }
+      if (way === 'hold') held++; if (!port) { way = way === 'none' ? 'hold' : 'none'; continue; }      // not found: first the checklist, then the hold-the-button second try on the first screen
+      since = ((way === 'once' || way === 'welcome') && came.get(port)) || undefined; word = since ? () => (since() < SOON ? 0 : Infinity) : null;
     }
     try { return await take(port, word, since); } catch (e) {
       note(`${e.code}: ${e.message}`); if (e.waiting) { astray = { leash: e.leash }; task.again = LOST(); } if (e.again && !more--) throw new Stop('mute', '');
@@ -194,8 +205,7 @@ async function same(f, { image, sum }) {
  *  reads or writes there, so it stays as it is, and nothing here says that the copy is everything. */
 async function makeCopy() {
   if (!task.copy) {
-    if (!task.read) { await ask('why'); task.read = true; }
-    const image = await onFrame('Reading the frame…', 'Everything on it that Shoebox will ever change goes into the copy. In the end this page compares all of it with the frame once more.', 4, async p => { const b = await frame.backup(p); await frame.belongs(b); return b; }), sum = await sha256(image);
+    const image = await onFrame('Reading the frame…', 'Your frame has its original software. Everything on it that Shoebox will ever change goes into one copy — the way back, should you ever want it. Reading changes nothing on the frame. In the end this page compares all of it with the frame once more.', 4, async p => { const b = await frame.backup(p); await frame.belongs(b); return b; }), sum = await sha256(image);
     task.copy = whole(image, sum, begins(sum), { read: 'Everything for the copy has been read from the frame. So far it is only in this page.' });
   }
   await keep();
@@ -203,7 +213,7 @@ async function makeCopy() {
 /** 16 MiB that this page has in its memory, and that have to be in a file before anything is written. base: how the names of its files begin. files: those from which all of it was read back. doubt: [{ file, why }], those that should have it, and that could
  *  not be read or are something else: they stay as they are, and do not count. places: so many files it takes. n: so many names were given out. fails: so often a place has not taken it. read: what the person hears about it.
  *  bent: by its name something in the file has changed since it was saved. right, own: what the last question says about it, if it is not certainly the right one: what this page has seen, and what the person has to answer for */
-const whole = (image, sum, base, more) => ({ image, sum, base, files: [], doubt: [], places: 2, n: 0, fails: 0, tries: 0, done: false, ...more });
+const whole = (image, sum, base, more) => ({ image, sum, base, files: [], doubt: [], places: 1, n: 0, fails: 0, tries: 0, done: false, ...more });
 /** Something that is in this page only: then it is not left without a question. */
 const unsaved = () => [task?.copy, task?.now].some(c => c && !c.files.length);
 /** The name for the next file. So many this browser has given out for this copy already, also on another day: a new one is not to meet an older one. */
@@ -211,19 +221,19 @@ const given = (c, n) => { const key = 'picpak.copies.' + c.base; try { if (n) lo
 const called = l => l.map(f => `“${f.name}”`).join(' and '), those = l => `The file${l.length > 1 ? 's are' : ' is'} called ${called(l)}.`;
 /** Which of these files have all of the copy now? -> [those, { file, why, gone } for each of the others]. gone: it is not there, and nobody can say more about it */
 const reads = async (c, files) => { const good = [], odd = []; for (const file of files) { const is = await same(file, c); if (is) good.push(file); else odd.push({ file, why: same.why, gone: is === null }); } return [good, odd]; };
-const FETCHES = 'Is it only in your cloud folder? Then your computer fetches it first, and that can take some minutes.', OPENS = 'Opening your copy once more…', FIRST_SEEN = 'This page changes nothing on a frame before it has seen that its copy is there, and complete.';
-/** The copy has to be in two places; for one of them the person's word is enough. Each job calls this right before it writes, for from then on a file may be the only way back. Then every file that counts is opened again. At least one has to be
- *  read, and to be all of the copy, or nothing is written. One that can be read and is something else stops everything, too, until the person has said what to do about it. One that is not there now does not: whoever has a single socket had to take the stick
- *  out for the frame, and the frame out for the stick. -> which ones were read just now, for the person; '' if there is no copy that matters */
+const FETCHES = 'Is it only in your cloud folder? Then your computer fetches it first, and that can take some minutes.', OPENS = 'Checking the saved copy…', FIRST_SEEN = 'This page changes nothing on a frame before it has seen that its copy is there, and complete.';
+/** The copy has to be in a saved file (J.T., 2026-12-26: one, on this computer, is enough). Each job calls this right before it writes, for from then on that file may be the only way back. Then every file that counts is opened again.
+ *  At least one has to be read, and to be all of the copy, or nothing is written. One that can be read and is something else stops everything, too, until the person has said what to do about it. One that is not there now does not: whoever
+ *  has a single socket had to take the stick out for the frame, and the frame out for the stick. -> which ones were read just now, for the person; '' if there is no copy that matters */
 async function keep() {
   const c = ['repair', 'clearReceipt'].includes(task.job) ? task.now : task.copy, picker = !!window.showSaveFilePicker; let bad = '';
   while (c) {
     while (!c.done) {
       if (c.doubt.length) { bad = await doubtful(c); continue; }
-      // If choosing a place has not worked twice, or if the browser cannot do it: by the downloads, and the second one by hand
-      const self = !picker || c.fails > 1, fill = { note: bad, read: c.read, file: c.files[0]?.name, where: c.where || 'the folder where the first copy is', place: picker ? 'Choose another place…' : '' };
-      const say = await ask((c.files.length ? 'second' : 'save') + (self ? '-self' : ''), fill, { alone: true }); if (say === 'place') c.fails = 0;
-      bad = say === 'save' ? await (self ? download(c, named(c), fill) : saveAs(c, named(c))) : ''; given(c, c.n); c.done = say === 'done' || c.files.length >= c.places;
+      // If choosing a place has not worked twice, or if the browser cannot do it: by the downloads
+      const self = !picker || c.fails > 1, fill = { note: bad, read: c.read, file: c.files[0]?.name, place: picker ? 'Choose another place…' : '' };
+      const say = await ask('save' + (self ? '-self' : ''), fill, { alone: true }); if (say === 'place') c.fails = 0;
+      bad = say === 'save' ? await (self ? download(c, named(c), fill) : saveAs(c, named(c))) : ''; given(c, c.n); c.done = c.files.length >= c.places;
     }
     const [good, odd] = await work(OPENS, FIRST_SEEN, 0, () => reads(c, c.files)); if (good.length && odd.every(o => o.gone)) return ` Read just now${c.bent ? '' : ', and complete'}: ${called(good)}.`;
     Object.assign(c, { files: good, doubt: odd, done: false, was: true });
@@ -256,8 +266,8 @@ async function replaced(name, c, saved = false) {
   const mine = mac?.toUpperCase() === mac12(), only = mine && c === task.now && /original/i.test(kind);
   await ask('replaced', { title: !was ? 'Please leave the name of the file as it is' : !mine ? 'That was the copy of another frame' : only ? 'That was a copy of the original software' : 'That was an earlier copy of this frame', file: name,
     lost: (was ? '' : 'If you had a file with this name, it is empty now. ') + (saved ? '' : 'When somebody agrees to replace a file, the browser empties it at once, and this page has not written anything into it. ') + (was || saved ? 'What was in it before is gone now, and this page cannot bring it back.' : 'This page cannot bring back what was in it.'),
-    what: !was ? 'The copy needs the name that this page proposes: only then can you find it again later.' : !mine ? 'That other frame needs it for its own way back. So look for its second copy, for example on your USB stick, and put it in this place again. If that frame still has its original software, this page can also make a new copy of it later.'
-      : only ? 'It was the file that this page has asked you for. So look for its second copy, for example on your USB stick, before you go on. Sometimes a computer or a cloud keeps older versions of a file, too: ask somebody who knows about that.' : 'For the way back only the copy counts that you are saving now, so nothing is missing. You can delete that file.' }, { alone: true }); return true;
+    what: !was ? 'The copy needs the name that this page proposes: only then can you find it again later.' : !mine ? 'That other frame needs it for its own way back. So look whether you have another copy of it, for example on a USB stick, and put it in this place again. If that frame still has its original software, this page can also make a new copy of it later.'
+      : only ? 'It was the file that this page has asked you for. So look whether you have it in another place, for example on a USB stick, before you go on. Sometimes a computer or a cloud keeps older versions of a file, too: ask somebody who knows about that.' : 'For the way back only the copy counts that you are saving now, so nothing is missing. You can delete that file.' }, { alone: true }); return true;
 }
 /** Save the copy where the person wants it. It counts only after it was opened again from there, and compared. A file with something in it is not written to; that is only there if a browser does not empty it. What is written goes into a file of the browser's
  *  own first, and takes the place of the empty one in the very end: whatever fails before that changes nothing on the disk. -> '' or what the person has to know */
@@ -270,7 +280,7 @@ async function saveAs(c, name) {
     const full = await to.getFile().then(f => f.size > 0, e => { note(e.message); return null; });      // null: nobody can say what is there
     if (full) {
       if (!await same(to, c)) return `There is something in “${to.name}” already. So this page has written nothing there, and the file is as it was. Please click the button again, and leave the name as this page proposes it.`;
-      if (mine) return 'That is the file that you had already, and it is complete. But the second copy has to go to another place.'; c.files.push(to); c.fails = 0; return `This very copy was in “${to.name}” already, and it is complete. So this page has written nothing there.`;
+      if (mine) return 'That is the file that you had already, and it is complete.'; c.files.push(to); c.fails = 0; return `This very copy was in “${to.name}” already, and it is complete. So this page has written nothing there.`;
     }
     if (full === false) {
       if (!mine && await replaced(to.name, c)) return ''; c.files = c.files.filter(f => f !== mine);
@@ -278,16 +288,16 @@ async function saveAs(c, name) {
       if (there && !ok) { c.doubt = [{ file: to, why: same.why }]; return ''; }
     }
   }
-  if (ok) { c.files.push(to); c.fails = 0; return mine ? 'That is the file that you had already. This page has saved the copy in it once more, and it is complete. But the second one has to go to another place.' : ''; }
+  if (ok) { c.files.push(to); c.fails = 0; return mine ? 'That is the file that you had already. This page has saved the copy in it once more, and it is complete.' : ''; }
   return (mine ? 'That was the file that you had already. Your browser has emptied it when you chose it, and now it does not count any more. ' : '') + 'The copy could not be saved there. Perhaps there is not enough room, or the USB stick came out or is protected against writing. '
     + (to ? `If there is an empty file “${to.name}” there now, you can delete it: it is no copy. ` : '') + (++c.fails > 1 ? 'That was not the first time, so here is another way.' : 'Please choose another place.');
 }
-/** The other way: the file goes to the downloads, and the person shows it to this page. It is never the second copy: that would be on the same computer. */
+/** The other way: the file goes to the downloads, and the person shows it to this page. Only here the person has to choose the file once: the browser has written it without a handle, so this page truly cannot read it back by itself. */
 async function download(c, name, fill) {
   const get = () => { c.n++; const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([c.image])), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }; get();
   for (let bad = ''; ;) {
     const file = await ask('check', { ...fill, file: name, note: bad }, { alone: true }); if (file === 'save') { name = named(c); get(); bad = ''; continue; } if (file === 'place') { c.fails = 0; return ''; }
-    if (await same(file, c)) { if (!await replaced(file.name, c, true)) { c.files.push(file); c.where = 'your folder Downloads'; } return ''; }
+    if (await same(file, c)) { if (!await replaced(file.name, c, true)) c.files.push(file); return ''; }
     bad = same.why === 'other' ? 'That file is not the copy, or not all of it is there. Perhaps there is another one with the same name. Please go to your folder Downloads, and choose the one there, or save it again.' : `${called([file])}: ${matter(same.why)} Then choose it once more, or save it again.`;
   }
 }
@@ -419,11 +429,16 @@ async function finished(info) {
   // "Your frame is ready" and the step for a new owner are offered in this function alone, and only below this line: a frame that reports that it cannot read its photos or its settings is not called
   // ready and gets no further step, whatever else it says. Its screen says what is wrong, and what to do about it
   if (!fine) { await ask('unwell-done', { good, bad: info.store === 'error' ? 'But it cannot read its photo memory just now.' : 'But it cannot read its settings just now.' }); throw new Leave(true); }
-  if (job === 'install') { await ask('installed', { good, bad: but, greets: 'Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.' }); if (await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, before: 'Shoebox is on your frame, and it works. Only the step for a new owner was not done. You can do it on another day, with this page.', times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; } }
+  // The one screen at the end of an installation. It is only reached when the frame has reported healthy storage and settings (invariant B, the !fine gate above), and so is the small step for a gift
+  if (job === 'install') for (;;) {
+    const say = await ask('done', { good, bad: but, greets: 'Its screen flickers for about 20 seconds now, and then it shows a greeting. That is normal.',
+      saved: copy?.files.length ? `${those(copy.files)} It is the only way back to the original software, and it is private: the pictures from before Shoebox are in it, and the password of your Wi-Fi if the frame knew it. If you like, copy it to a USB stick as well one day — good to have, never a step you owe this page.` : '' });
+    if (say === 'gift' && await ask('gift') === 'update') { task = { mac, job: 'update', gift: true, before: 'Shoebox is on your frame, and it works. Only the step for a new owner was not done. You can do it on another day, with this page.', times: {}, again: { title: 'Press the button on the frame once', what: 'It has gone to sleep in the meantime.' } }; return; }
+  }
   await ask('ready', { title: gift ? 'The frame is ready for its new owner' : job === 'update' ? 'The update is done' : 'Your frame is ready', good: good + (gift ? ' Later updates need only the photo page.' : ''), bad: but, copy: gift ? 'Your copy belongs to this frame,' : job === 'repair' ? 'Go on looking for your copy' : 'Keep your copy',
     keep: gift ? `and now the original software is nowhere else. So give it to the new owner, or keep it for them. ${those(copy.files)} But it is private: the pictures that were on the frame before Shoebox are in it, and the password of your Wi-Fi if the frame knew it.`
       : job === 'repair' ? `of the original software. Only with it can everything become again as it was. Its name begins with ${begins()}.${now ? ` And keep ${called(now.files)}: in it is what was on the frame before. It is private, too.` : ''}`
-      : `of the original software in two safe places.${copy ? ` ${those(copy.files)}` : ''}` });
+      : `of the original software: it is the only way back.${copy ? ` ${those(copy.files)}` : ''}` });
 }
 
 /** Is version a newer than b? */
@@ -432,7 +447,10 @@ const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number
 const BOTH = { install: 'Put Shoebox on the frame', restore: 'Bring everything back as it was before Shoebox…', rescue: 'It does nothing any more: bring the original software back…' };
 /** What is on this frame, and what does the person want to do about it? -> a job */
 async function choose() {
-  const wants = task.nothing ? 'rescue' : task.way === 'press-once' ? 'restore' : 'install', [first, second] = Object.keys(BOTH).filter(can).sort((a, b) => (b === wants) - (a === wants));
+  // An untouched frame with its original software needs no question for the usual way: the backup begins (it changes nothing), and "Your frame has its original software" is a line on the screens that follow.
+  // Only somebody who has come because the frame does nothing keeps the screen with the choice: for them "it answers, and it is the original" is news.
+  if (here.state === 'original' && !task.nothing && !task.tried) { task.sure = false; return 'install'; }
+  const wants = task.nothing ? 'rescue' : 'install', [first, second] = Object.keys(BOTH).filter(can).sort((a, b) => (b === wants) - (a === wants));
   const { state, receipt, running, refused, other, fixable } = here, has = running?.version, brings = manifest.version;
   const id = state === 'gave-up' && task.times.back > 1 ? 'twice' : state === 'shoebox' ? (refused ? 'unwell' : newer(has, brings) ? 'newer' : here.newest || has === brings ? 'newest' : 'older') : { 'damaged-note': fixable ? 'torn' : 'no-note', silent: 'no-start' }[state] || state;
   // stuck: there is no button for a frame that does not work, so the person has to hear what else there is. Since 1.6.0 a cut inside the chain writes can leave the table unreadable, too; situation() sees that (boots) and leads to install or restore
@@ -447,7 +465,7 @@ async function choose() {
 const PRESS = { title: 'Press the button on the frame once', what: 'Then this page looks at it again.' }, nth = code => (task.times[code] = (task.times[code] || 0) + 1);
 /** Connect the frame, ask it where it stands, and do what the person wants of what is possible. Whatever goes wrong ends this with an error, and the next visit goes on from there. */
 async function visit() {
-  if (!frame) { step(0, task.job || (task.way === 'held' && !task.nothing ? 'install' : '')); frame = await connect(); slept = false; astray = null; Object.assign(task, { mac: frame.mac, again: null }); if (longAway()) Object.assign(task, { sure: false, later: true }); inHand(); }
+  if (!frame) { step(0, task.job || (task.nothing ? '' : 'install')); frame = await connect(); slept = false; astray = null; Object.assign(task, { mac: frame.mac, again: null }); if (longAway()) Object.assign(task, { sure: false, later: true }); inHand(); }
   // boots === false makes the visit risky only where this page has a way on (actions): on a frame that it does not understand and has never touched ('unsupported', 'unknown') it offers nothing, changed nothing,
   // and must not claim an unfinished installation or a saved copy. A saved file is a fact only where something shows one: the complete note on the frame (a copy was saved before it was written), or the
   // copy in this page's hand — never boot uncertainty by itself
@@ -576,8 +594,7 @@ LEFT.repair = 'Shoebox is not on the frame now. What starts there is its origina
 
 async function main() {
   for (;;) {
-    task = { times: {} }; step(-1, ''); task.way = await ask('welcome');
-    if (task.way === 'nothing') { if (!await ask('nothing').catch(() => '')) continue; Object.assign(task, { way: 'held', nothing: true }); }
+    task = { times: {}, way: 'welcome' }; step(-1, '');
     for (let e; task;) try { if (e) { const last = e; e = null; await recover(last); } else await visit(); } catch (x) { e = x; }
   }
 }

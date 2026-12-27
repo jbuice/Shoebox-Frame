@@ -197,3 +197,27 @@ ef70acf1b7440ef4f8c1058ecef49e85120fd83f6987ff7c7892022c28f0134d  web/picpak.htm
 77462411a9568e15becca06797f3448890f380786cf2408a768adc0538523cb6  web/install.html
 ```
 **Still open, unchanged:** the first real installation of 1.6.x (supervised, on the new frame); the short check on the test frame; the step without the cable; the battery with a meter (R9); both pages by hand on Windows; the Overlay part of the publishing script. README.md still carries the early-release warning, and nothing has been published.
+
+# Installer round: version 1.7.0 (2026-12-27)
+J.T. did the first real install himself (Windows laptop, new frame), found the flow "super clunky", and approved a new one (2026-12-26): **Connect → Back up → Install → Done**, four screens plus the browser's own port picker, and **one** saved copy on the local computer instead of two. This round carries that out in `install.html`/`install.js` and the words around them — the flow and the words, not the safety rules. `installer.js`, which holds the write gate, is untouched. Simulated frames and the ordinary suite only; no frame was touched. The full before/after (screens and clicks, what moved where, why the invariants still hold) is in [INSTALLER_REPORT.md](INSTALLER_REPORT.md).
+
+| | 1.6.4 | 1.7.0 |
+|---|---|---|
+| Screens that ask for something | 10, then "ready" | 4: Connect, Back up, Install, Done |
+| Clicks (page + browser windows) | 14 | 7 |
+| With the frame | the hold-the-button dance, first thing | plug in, one press (the hold way appears on the same first screen only if the frame is not found or not answering) |
+| Files to save | two, the second by hand | one, verified by the page itself through the same handle ("Checking the saved copy…") |
+
+- **What went where:** welcome and both connect screens became one screen with two moods; "your frame has its original software" became a line in the reading text (the screen stays for the repair way, where it is news); "Read the frame" starts by itself (reading changes nothing); the second-copy screens are gone, and the USB stick is optional advice on the Done screen and in INSTALL.md, never a step; "Shoebox is on your frame", the gift question and "ready" became one Done screen with "Open the photo page" and a small gift link. Every screen that was only a "Go on" click is gone.
+- **The one widened rule:** the simple way catches an original-software frame right after the person's press, as the old last-resort screen did — on a first visit the choice in the picker counts as the press, since that software's socket is only on for seconds after waking. DESIGN.md rule 5's exception now names the connect step, the first screen says before the press what can happen to the picture, and the test world holds the same bounds as before.
+- **Invariants:** A (nothing written or erased before a saved and verified full copy; the one gate in `Installer.write()`) and B (Ready/Gift only on the frame's own healthy answer; the one place in `finished()`) are unchanged in place and asserted by the same stories, rewritten for the new paths; every 1.6.x cut and refusal story is green against the new flow.
+- **The program on the frame** does the same as in 1.6.4; only the version number is new, and with it the build number and the checksums.
+- **Tests:** `tests/all.sh`: ALL TESTS PASSED. New stories: the four-screen happy path (exact order, no removed screen, the first screen was enough), the gift step from Done, the hold mood as second try; the saving, wrong-frame, foreign-chip and sleep stories were rewritten for one copy and the new first screen.
+- **Pictures:** retaken; `held`, `why`, `second` and `installed` are gone with their screens, `done` is new; README's grid and INSTALL.md (step by step rewritten to four steps) show the new set.
+
+```
+24d74f0ce1629c009fd1c80b8acc15ffa550d103f3b5521b457577e69cd3304c  fw/prebuilt/picpak_family.bin   (build 42f56ec9a, version 1.7.0)
+b9e8124711868f1de7ad6d32d843f87f2e27e0383189306d8179c54dcd711ccc  web/picpak.html
+d3a9ec96e01d8a8c6b17f9959a9ca60b0e2ebccbb2db070536d936501f46b53a  web/install.html
+```
+**Still open, unchanged:** the first real installation (supervised, on the new frame); the short check on the test frame; the step without the cable; the battery with a meter (R9); both pages by hand on Windows; the Overlay part of the publishing script. README.md still carries the early-release warning, and nothing has been published.

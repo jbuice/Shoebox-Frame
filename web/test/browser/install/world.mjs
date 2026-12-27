@@ -18,8 +18,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** The last way to a frame with the original software may interrupt its picture: at most so many ms after the port has appeared, and at most so often until the page stops. */
 const ONCE = { ms: 4000, often: 2 };
-/** The screens on which this page looks for a frame. */
-const LOOKS = ['held', 'press-once', 'again', 'pick', 'none', 'two', 'looking', 'still', 'hold', 'once'];
+/** The screens on which this page looks for a frame. Since 1.7.0 the first screen is also the connect step, and the hold-the-button way is the same screen in its second mood. */
+const LOOKS = ['welcome', 'again', 'pick', 'none', 'two', 'looking', 'still', 'once'];
 /** How long the original software draws after a press, and how long its socket works meanwhile. In reality 19 and some 5 seconds. */
 const DRAWS = 6500, SOCKET = 3500, OURS = 1200, RECEIPT = 0x4F000;
 /** A frame with a button, a cable and a battery. */
@@ -124,9 +124,9 @@ export class World extends Person {
   /** What a screen should have said, and did not. That fails at the end of the story, not in the middle of it: an older page says less, and has to get as far as the trouble that a story is about. */
   unsaid = [];
   shows(id) { this.screens.push(id); if (!LOOKS.includes(id)) this.cut = 0; }
-  /** The one exception from the rule that no picture is interrupted (docs/DESIGN.md, rule 5): the original software, after a press on the screen "once", so long after its port has appeared, and so often until the page stops. A reset takes a moment on its
-   *  way to a simulated frame, and longer on a busy computer. -> what was wrong this time, or '' */
-  lets(ms) { const way = this.screens.filter(id => !['looking', 'pick', 'two'].includes(id)).at(-1); this.cut++; return way !== 'once' ? `the original, from the screen "${way}"` : ms > ONCE.ms + 500 ? `the original, ${Math.round(ms)} ms after its port has appeared` : this.cut > ONCE.often ? `the original, ${this.cut} times` : ''; }
+  /** The one exception from the rule that no picture is interrupted (docs/DESIGN.md, rule 5): the original software, right after a press that the page has asked for — since 1.7.0 the connect step on the first screen, and the screen "once" —
+   *  so long after its port has appeared, and so often until the page stops. A reset takes a moment on its way to a simulated frame, and longer on a busy computer. -> what was wrong this time, or '' */
+  lets(ms) { const way = this.screens.filter(id => !['looking', 'pick', 'two'].includes(id)).at(-1); this.cut++; return !['once', 'welcome'].includes(way) ? `the original, from the screen "${way}"` : ms > (ONCE.ms + 500) * (this.fast || 1) ? `the original, ${Math.round(ms)} ms after its port has appeared` : this.cut > ONCE.often ? `the original, ${this.cut} times` : ''; }      // ms is scaled in a fast world, like every clock of the page
   /** Looks at every step in the memory of a frame before it happens, and knows nothing of the rules of the page: the start program and the table only while the original software is safe — complete in one half, or all of
    *  it in a file that is really there (since 1.6.0 install, repair and going back write that chain); never another frame than the one that this is about; once something works on it, something works at every moment,
    *  should the power fail right then — except inside those chain writes themselves (below 0x9000), the one window, whose way out is the chip's ROM mode and this page; and the original goes only if all of it is in a
@@ -165,12 +165,12 @@ export class World extends Person {
     if (/Unplug the frame, plug it in again, press its button once|Unplug it\. Plug it in again with another/.test(t)) { f.pull(); f.plug(); f.press(); await sleep(200); return true; }
     if (/keep it pressed/.test(t)) { await still(); if (f.cable) f.pull(); await sleep(200); f.plug({ button: true }); await sleep(300); return true; }
     if (/Plug the frame into this computer/.test(t)) { if (!f.cable) f.plug(); await sleep(100); if (!f.there) f.press(); await sleep(300); return true; }
-    if (/^Plug|plug the frame in again|Plug it in/i.test(t) && !f.cable && !['second', 'second-self', 'need-copy'].includes(id)) { f.plug(); return true; }
+    if (/^Plug|plug the frame in again|Plug it in/i.test(t) && !f.cable && id !== 'need-copy') { f.plug(); return true; }
     if (/press (the round|its|the) button/i.test(t) && !f.there && !f.loader) { if (!f.cable) f.plug(); f.press(); return true; } return false;
   }
   /** What has to be true of every screen: at most one recommended step, and exactly one where the person has to decide. And what it says about the frame. */
   async checks(s) {
-    const no = t => { throw new Error(`${s.id}: ${t}. "${s.title}. ${s.text.slice(0, 400)}"`); }, first = s.buttons.filter(b => b.first), alone = ['looking', 'work', 'pick', 'again', 'hold', 'once', 'bye', 'browser'], f = this.frame;
+    const no = t => { throw new Error(`${s.id}: ${t}. "${s.title}. ${s.text.slice(0, 400)}"`); }, first = s.buttons.filter(b => b.first), alone = ['looking', 'work', 'pick', 'again', 'once', 'bye', 'browser'], f = this.frame;
     if (first.length !== (alone.includes(s.id) ? 0 : 1)) no(`${first.length} recommended buttons (${first.map(b => b.text)})`); if (!s.focus) no('the heading does not have the focus'); if (/undefined|null|NaN|\[object/.test(s.title + s.text)) no('something is missing in its text'); if (!f) return;
     // The page holds the frame: then there is a button that lets it go, on every screen where somebody can stop to think. (On the first ones it has not looked for a frame yet: if one waits in its loader there, another page has left it so.)
     // If it says that it cannot reach the frame any more, it had it in its hands, and the watchdog has to be set, unless a test has spoiled that (loose). Whose cable comes out in the first moment has none, either; everywhere the page only says what
@@ -184,7 +184,7 @@ export class World extends Person {
     if (f.loader && f.met && !f.dog.seconds && !['looking', 'work', 'pick'].includes(s.id) && !/Perhaps the frame is still waiting for this page, and then its button does nothing\./.test(s.text)) this.unsaid.push(`${s.id}: the frame waits for good, and that is not said`);
     if (/quarter of an hour|(starts?|stops? waiting) by itself in|does not end by itself/.test(s.text)) no('it promises that waiting helps, or that it does not');
     // Told to start, one whose button was held when it was plugged in does so a moment later, by its watchdog
-    if (waits && f.cable && !f.pulled && !s.leash && !lost && !['welcome', 'nothing', 'held', 'press-once', 'hold', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
+    if (waits && f.cable && !f.pulled && !s.leash && !lost && !['welcome', 'nothing', 'once', 'none', 'still', 'two', 'again', 'pick', 'looking', 'work', 'starts', 'trouble'].includes(s.id)) no('no way to stop');
     const steps = f.flash.steps.length, p = outcome(f.flash, f.mac).at(-1), whole = o => validProgram(f.flash.b.subarray(o, o + SLOT_SIZE)); if (['welcome', 'gift'].includes(s.id)) { this.before = steps; this.had = p && { o: SLOTS[p.slot], sum: sha(f.flash.b.subarray(SLOTS[p.slot], SLOTS[p.slot] + SLOT_SIZE)) }; }
     if (s.id === 'welcome') this.told = false; if (/(photos|pictures)\b.{0,90}go away|also its photos/.test(s.text)) this.told = true;
     if (/Nothing was changed/.test(s.title + s.text) && steps !== this.before) no(`${steps - this.before} steps were written`); if (/[Nn]othing is lost/.test(s.text) && this.gone) no('the photos that were on the frame are gone'); if (/[Nn]othing is lost|original software is not lost/.test(s.text) && this.copy && !this.kept(this.copy)) no('the original is neither on the frame nor in a file');

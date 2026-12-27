@@ -8,10 +8,11 @@ sends photos to it over USB, from Chrome or Edge (Web Serial). **No phone, no ap
 Bluetooth.** The program on the frame has no code for a radio or a network, so nothing in it can phone home.
 
 > **⚠️ Early release.** Version 1.6.0 passed its independent review ("go with fixes", 26 December 2026); versions
-> 1.6.1 to 1.6.4 carry out those fixes and the reviews' follow-up findings. Versions 1.6.x have run on simulated frames only so far; 1.5.x has been tested on
+> 1.6.1 to 1.6.4 carry out those fixes and the reviews' follow-up findings, and 1.7.0 simplifies the installer's flow to four screens, as the owner asked.
+> Versions 1.6.x and 1.7.0 have run on simulated frames only so far; 1.5.x has been tested on
 > one real frame. Battery life compared with the original software has not been measured yet. There is no
 > published release yet: if you try it, follow [INSTALL.md](docs/INSTALL.md) exactly and always keep a full copy of
-> your frame's original software, in two places.
+> your frame's original software.
 
 ## Install
 You need a computer with Chrome or Edge, and a USB cable that carries data (some can only charge).
@@ -117,9 +118,9 @@ happened, what became of your photos, and what to do next. [docs/INSTALL.md](doc
 
 | | |
 |---|---|
-| ![What you need](docs/screenshots/install_01_welcome.png)<br>What you need, and one button. | ![Connect your frame](docs/screenshots/install_02_held.png)<br>How to connect the frame. |
-| ![The copy](docs/screenshots/install_06_why.png)<br>First of all: what the copy of the original software is, and why it belongs in two places. | ![Do not unplug the frame](docs/screenshots/install_07_work.png)<br>While the page is at work. |
-| ![Ready](docs/screenshots/install_13_ready.png)<br>Only when the frame has said itself that all is well. | ![Something went wrong](docs/screenshots/install_51_trouble_back.png)<br>One of the screens for when something went wrong. |
+| ![Connect](docs/screenshots/install_01_welcome.png)<br>One screen to connect: plug in, one press, one click. | ![Save the copy](docs/screenshots/install_08_save.png)<br>First of all: the copy of the original software, the only way back, saved and checked on this computer. |
+| ![Do not unplug the frame](docs/screenshots/install_07_work.png)<br>While the page is at work. | ![Done](docs/screenshots/install_11_done.png)<br>Done — only when the frame has said itself that all is well. |
+| ![Ready for a new owner](docs/screenshots/install_13_ready.png)<br>The optional step for a frame that is a gift. | ![Something went wrong](docs/screenshots/install_51_trouble_back.png)<br>One of the screens for when something went wrong. |
 
 ## Known limits
 Shoebox is made for one thing going wrong at a time, whenever that is: the battery dies, the cable comes out, the
@@ -143,7 +144,7 @@ browser or the computer stops, the frame is full, a photo is odd or huge, a part
   encrypted memory switched on; no PICPAK seen so far is) and the page could save and check the full copy first. Which
   factory version and start program such a frame came with no longer matters. A frame whose USB download interface is
   switched off never answers at all; the page then cannot see it, or say why.
-- **Without your copy of the original software there is no way back.** Keep it in two places.
+- **Without your copy of the original software there is no way back.** Keep it; a second place, for example a USB stick, cannot hurt.
 - **Tried on one real frame only**, with the original software V1.1.21, and in Chrome on Linux. Nobody has tried the
   pages by hand on Windows or on a Mac yet. The full copy of a second, newer frame (V0.3.5, with a different start
   program and a different division of its memory) has passed every simulated installation, rescue and way back.
@@ -151,6 +152,13 @@ browser or the computer stops, the frame is full, a photo is odd or huge, a part
 More of them, in the same plain words: [docs/INSTALL.md](docs/INSTALL.md#known-limits).
 
 ## Versions
+- `v1.7.0`: the installer flow J.T. asked for after the first real install: four screens — Connect, Back up, Install,
+  Done — plus the browser's own port picker. The first screen is the welcome and the connect step (plug in, press the
+  button once, one click; the hold-the-button way appears on the same screen only when the frame is not found or not
+  answering). One saved and checked copy on this computer is enough; the page verifies it by itself through the same
+  file handle, and a USB stick is optional advice on the Done screen, never a step. Every screen that was only a
+  "Go on" click is gone. The two installer invariants of 1.6.3, the capability gate and every recovery path are
+  unchanged. The program on the frame does the same as in 1.6.4; only the version number is new.
 - `v1.6.4`: the three items the 1.6.3 review left open, nothing else. A frame whose memory layout this page has never
   seen is rejected, never told the story of a damaged note — also when its factory data sits where Shoebox keeps its
   settings; a saved file is claimed only where one is known, never from boot uncertainty; the restore wording says

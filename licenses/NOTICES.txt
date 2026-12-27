@@ -1,5 +1,5 @@
 THIRD PARTY NOTICES
-Made by tools/make_notices.py from the linked parts of firmware 8ef4fae875139cfb..., of its start program 82472c0f168ef115... and the contents of the page.
+Made by tools/make_notices.py from the linked parts of firmware 24d74f0ce1629c00..., of its start program 82472c0f168ef115... and the contents of the page.
 
 ------------------------------------------------------------
 

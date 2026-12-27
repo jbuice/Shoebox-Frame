@@ -39,12 +39,12 @@ class Computer {
     this.proposed.push(name); const path = this.where(name); if (!path) throw err('AbortError', 'The user aborted a request.'); if (path === 'forbidden') throw err('NotAllowedError');
     if (!this.files.has(path) || !this.keeps) this.files.set(path, new Uint8Array()); this.denied.delete(path); return this.handle(path);
   }
-  proposed = []; where = name => (this.seen.at(-1).id === 'second' ? 'stick/' : 'documents/') + name;
+  proposed = []; where = name => 'documents/' + name;
   download(name) { let path = 'downloads/' + name; for (let i = 1; this.files.has(path); i++) path = 'downloads/' + name.replace('.bin', ` (${i}).bin`); this.files.set(path, clone(this.image)); return path; }
   /** The file that is chosen has the name that is on the screen. */
   picks({ file }) { return this.file('downloads/' + file); }
   /** Somebody who does what is recommended. If the page does not take a file, it is saved once more, as the page says. */
-  seen = []; answers = {}; does = { why: 'read', save: 'save', second: 'save', 'save-self': 'save', check: s => (s.note ? 'save' : this.picks(s)), 'second-self': 'done', doubt: 'first', replaced: 'go' };
+  seen = []; answers = {}; does = { save: 'save', 'save-self': 'save', check: s => (s.note ? 'save' : this.picks(s)), doubt: 'first', replaced: 'go' };
   /** The page with the frame that has this in its memory. -> its functions */
   opens(image, { mac = A, picker = true } = {}) {
     const t = this; this.image = image; this.task = { mac, times: {}, copy: null }; this.wrote = 0; this.seen = [];
@@ -66,29 +66,29 @@ class Computer {
 }
 const image = n => { const b = new Uint8Array(1024); for (let i = 0; i < b.length; i++) b[i] = i * n % 251; return b; }, ONE = image(7), TWO = image(11), nameOf = async (mac, b) => copyName({ mac, sha256: await sha256(b) }), HOLIDAY = Uint8Array.from('a letter to somebody', c => c.charCodeAt(0));
 
-test('the copy goes to two places, under two names, and both are read back', async () => {
-  const c = new Computer(); c.opens(ONE); await c.copies(); c.unharmed(); const name = await nameOf(A, ONE); assert.deepEqual(c.has(), ['documents/' + name, 'stick/' + name.replace('.bin', '-2.bin')]); assert.equal(c.tells(), 'why, save, second');
-  // the page once more, on another day: what is on the frame has not changed, and nothing meets the files from the first time
-  c.opens(ONE); await c.copies(); c.unharmed(); assert.equal(c.has().length, 4); assert.equal(new Set(c.proposed).size, 4, c.proposed.join());
+test('the copy goes into one file, saved and read back; the next day gets a name of its own', async () => {
+  const c = new Computer(); c.opens(ONE); await c.copies(); c.unharmed(); const name = await nameOf(A, ONE); assert.deepEqual(c.has(), ['documents/' + name]); assert.equal(c.tells(), 'save');
+  // the page once more, on another day: what is on the frame has not changed, and nothing meets the file from the first time
+  c.opens(ONE); await c.copies(); c.unharmed(); assert.equal(c.has().length, 2); assert.equal(new Set(c.proposed).size, 2, c.proposed.join());
 });
-// [what happens at which moment, what the person reads, what helps]. All of it once for the first copy and once for the second one
+// [what happens at which moment, what the person reads, what helps]
 const TROUBLE = {
   'the browser does not allow to read it again': [c => c.forbids(), 'after writing', /does not let this page open it/, null],
   'the stick is unplugged before it is read back': [c => { c.stick = false; }, 'after writing', /not there now.*plug the stick in again/, c => { c.stick = true; }],
   'another program has the file': [c => { c.locked = true; }, 'after writing', /cannot be read just now/, c => { c.locked = false; }],
 };
-for (const [what, [breaks, when, re, helps]] of Object.entries(TROUBLE)) for (const which of ['first', 'second']) test(`${what} (${which} copy): it stays where it is, and counts as soon as it was read`, async () => {
-  const c = new Computer(); c.opens(ONE); let n = which === 'first' ? 1 : 2; c.where = name => 'stick/' + name; c.happens = at => { if (at === when && c.saves === n) { breaks(c); n = 0; } if (at === 'screen doubt') helps?.(c); };
-  await c.copies(); c.unharmed(); c.says('doubt', re); assert.ok(c.seen.find(s => s.id === 'doubt').first === 'Read it once more'); assert.equal(c.has().length, 2, 'no other file was needed'); if (/allow/.test(what)) assert.ok(c.asked, 'the browser was asked for the permission');
+for (const [what, [breaks, when, re, helps]] of Object.entries(TROUBLE)) test(`${what}: it stays where it is, and counts as soon as it was read`, async () => {
+  const c = new Computer(); c.opens(ONE); let n = 1; c.where = name => 'stick/' + name; c.happens = at => { if (at === when && c.saves === n) { breaks(c); n = 0; } if (at === 'screen doubt') helps?.(c); };
+  await c.copies(); c.unharmed(); c.says('doubt', re); assert.ok(c.seen.find(s => s.id === 'doubt').first === 'Read it once more'); assert.equal(c.has().length, 1, 'no other file was needed'); if (/allow/.test(what)) assert.ok(c.asked, 'the browser was asked for the permission');
 });
 for (const [what, breaks] of Object.entries({ 'one byte of it is wrong': c => { c.flip = true; }, 'only half of it is there': c => { c.short = true; } })) test(`${what} after the writing: the file stays as it is, it does not count, and the copy goes into another one`, async () => {
   const c = new Computer(); c.opens(ONE); breaks(c); c.happens = at => { if (at === 'screen doubt') c.flip = c.short = false; }; await c.copies(); c.unharmed(); c.says('doubt', /not the same as the copy, or a part of it is missing/);
-  assert.equal(c.seen.find(s => s.id === 'doubt').first, 'Save the copy once more…', 'to read it once more does not help'); assert.equal(c.files.size, 3); assert.equal(c.has().length, 2); c.says('save', /does not count, but this page has left it as it is/, 1);
+  assert.equal(c.seen.find(s => s.id === 'doubt').first, 'Save the copy once more…', 'to read it once more does not help'); assert.equal(c.files.size, 2); assert.equal(c.has().length, 1); c.says('save', /does not count, but this page has left it as it is/, 1);
 });
-for (const which of ['first', 'second']) test(`the disk is full, or the stick comes out while it is written (${which} copy): nothing is deleted, and it can go somewhere else`, async () => {
+test('the disk is full, or the stick comes out while it is written: nothing is deleted, and it can go somewhere else', async () => {
   for (const breaks of [c => { c.full = true; }, c => { c.stick = false; }]) {
-    const c = new Computer(); c.opens(ONE); const n = which === 'first' ? 0 : 1; let done = false; c.where = name => 'stick/' + name; c.happens = at => { if (at === 'while writing' && c.saves === n && !done) { done = true; breaks(c); } else if (/^screen/.test(at)) { c.full = false; c.stick = true; } };
-    await c.copies(); c.unharmed(); assert.equal(c.has().length, 2); c.says(which === 'first' ? 'save' : 'second', /could not be saved there.*empty file.*you can delete it: it is no copy.*choose another place/, 1); assert.equal([...c.files.values()].filter(b => !b.length).length, 1, 'what the browser has made is still there');
+    const c = new Computer(); c.opens(ONE); let done = false; c.where = name => 'stick/' + name; c.happens = at => { if (at === 'while writing' && c.saves === 0 && !done) { done = true; breaks(c); } else if (/^screen/.test(at)) { c.full = false; c.stick = true; } };
+    await c.copies(); c.unharmed(); assert.equal(c.has().length, 1); c.says('save', /could not be saved there.*empty file.*you can delete it: it is no copy.*choose another place/, 1); assert.equal([...c.files.values()].filter(b => !b.length).length, 1, 'what the browser has made is still there');
   }
 });
 test('the browser cannot save: by the downloads. Another file, one that cannot be read and one with the name of another frame do not count, and each download has a name of its own', async () => {
@@ -96,9 +96,9 @@ test('the browser cannot save: by the downloads. Another file, one that cannot b
   c.answers.check = [() => c.file(wrong), () => { const f = c.file(c.has()[0]); c.files.set(c.has()[0], clone(ONE)); return f; }, 'save', () => c.file(his)]; await c.copies(); c.unharmed();
   c.says('check', /not the copy, or not all of it is there/, 1); c.says('check', /cannot be read just now.*choose it once more, or save it again/, 2); c.says('replaced', /copy of another frame/); assert.equal(c.files.get(wrong), c.files.get(wrong)); const down = [...c.files.keys()].filter(f => /^downloads/.test(f)); assert.equal(new Set(down).size, 3); assert.ok(down.every(f => !/\(/.test(f)), down.join());
 });
-test('right before something is written on the frame: files that are gone or have changed are asked about, not written over', async () => {
-  const start = async () => { const c = new Computer(); c.opens(ONE); await c.copies(); c.seen = []; return c; }; let c = await start(), [first, second] = c.has();
-  c.stick = false; assert.match(await c.page.keep(), /Read just now, and complete: “[^”]+”\.$/); c.ready(); assert.equal(c.tells(), '', 'a stick that is out is no reason to ask');
-  c = await start(); c.files.set(second, HOLIDAY); c.does.doubt = 'second'; c.happens = at => { if (at === 'screen doubt') c.files.set(second, clone(ONE)); }; await c.page.keep(); c.ready(); c.unharmed(); assert.equal(c.tells(), 'doubt', 'the person has put it right, and lets the page read it once more');
-  c = await start(); c.files.delete(first); c.files.set(second, HOLIDAY); await c.page.keep(); c.ready(); c.unharmed(); assert.deepEqual(c.files.get(second), HOLIDAY, 'it is something else now, and stays'); assert.equal(c.tells(), 'doubt, doubt, save, second'); assert.equal(c.has().length, 2);
+test('right before something is written on the frame: a file that is gone or has changed is asked about, not written over', async () => {
+  const start = async () => { const c = new Computer(); c.opens(ONE); await c.copies(); c.seen = []; return c; }; let c = await start(), [first] = c.has();
+  assert.match(await c.page.keep(), /Read just now, and complete: “[^”]+”\.$/); c.ready(); assert.equal(c.tells(), '', 'a file that is there is read once more, without a question');
+  c = await start(); [first] = c.has(); c.files.set(first, HOLIDAY); c.does.doubt = 'second'; c.happens = at => { if (at === 'screen doubt') c.files.set(first, clone(ONE)); }; await c.page.keep(); c.ready(); c.unharmed(); assert.equal(c.tells(), 'doubt', 'the person has put it right, and lets the page read it once more');
+  c = await start(); [first] = c.has(); c.files.set(first, HOLIDAY); await c.page.keep(); c.ready(); c.unharmed(); assert.deepEqual(c.files.get(first), HOLIDAY, 'it is something else now, and stays'); assert.equal(c.tells(), 'doubt, save'); assert.equal(c.has().length, 1);
 });

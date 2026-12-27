@@ -63,8 +63,8 @@ export class Person {
   }
   /** As in Chrome: a file that is chosen as the place for saving is there from this moment on, and empty, whatever was in it before. The page hears of it only after that. */
   async chooses(name) { const path = this.disk.forbidden ? 'forbidden' : await this.saves(name); if (path && path !== 'forbidden' && !(this.disk.keeps && existsSync(path))) writeFileSync(path, ''); return path; }
-  /** The window for saving. The first copy goes to the documents, the second one to the stick. -> null: closed without a choice; 'forbidden': no file can be made there */
-  async saves(name) { this.path.push('(where to save)'); return join(this.dir, (await this.see())?.id === 'second' ? 'Stick' : 'Documents', name); }
+  /** The window for saving. The copy goes to the documents. -> null: closed without a choice; 'forbidden': no file can be made there */
+  async saves(name) { this.path.push('(where to save)'); return join(this.dir, 'Documents', name); }
   /** The copy with the name that the page has said: in the downloads if it says that, otherwise wherever it is. */
   finds(text) { const down = this.files().filter(f => f.includes('/Downloads/') && text.includes(basename(f))).at(-1); if (down) return down; const [name] = text.match(/picpak-original-[0-9A-F]{12}(-[0-9a-f]{16})?/) || [], all = name ? this.files().filter(f => basename(f).startsWith(name)) : []; return (/folder Downloads/.test(text) && all.find(f => f.includes('/Downloads/'))) || all[0]; }
   async opens(chooser) { this.path.push('(which file)'); const f = this.picks.length ? this.picks.shift() : this.finds((await this.see()).text); if (f) await chooser.setFiles(f).catch(() => {}); }

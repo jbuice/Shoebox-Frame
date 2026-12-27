@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { A, World, fresh, nameOf, stockImage, withShoebox } from './world.mjs';
 const [, , dir, ...some] = process.argv, copy = stockImage(), mine = { copy, files: [[nameOf(A, copy), copy]] }, sleep = ms => new Promise(r => setTimeout(r, ms));
-const FILES = { welcome: '01_welcome', held: '02_held', why: '06_why', work: '07_work', save: '08_save', second: '09_second', sure: '10_sure', installed: '11_installed', ready: '13_ready', 'sure-back': '18_sure_back', trouble: '51_trouble_back' };
+const FILES = { welcome: '01_welcome', work: '07_work', save: '08_save', sure: '10_sure', done: '11_done', ready: '13_ready', 'sure-back': '18_sure_back', trouble: '51_trouble_back' };
 const left = new Set(some.length ? some : Object.keys(FILES)); let failed = 0;
 /** The same picture with 256 colours, as a PNG again: a third of the size. Rare shades at the edges of letters become the nearest one of the frequent shades. */
 function small(png) {
@@ -31,7 +31,8 @@ async function way(frame, end, { other, ...more }) {
     await w.follow(end, { other });
   } catch (e) { failed++; console.log(`FAILED on the way to ${end}: ${e.message.slice(0, 500)}`); } finally { await w.close(); }
 }
-await way(fresh(), 'ready', { copy, fw: { fw: '1.6.4' } });
-await way(withShoebox(copy), 'bye', { ...mine, other: { welcome: 'Update it', newest: 'Bring the original' } });
-await way(withShoebox(copy, { fw: '1.3.0', both: true }), 'trouble', { ...mine, other: { welcome: 'Update it' }, fw: { fw: '1.5.0 dead' }, fast: 6 });
+await way(fresh(), 'done', { copy, fw: { fw: '1.7.0' } });
+await way(fresh(), 'ready', { copy, fw: { fw: '1.7.0' }, other: { done: 'One more step', gift: 'It is for someone else: do this step now' } });
+await way(withShoebox(copy, { fw: '1.7.0' }), 'bye', { ...mine, fw: { fw: '1.7.0' }, other: { newest: 'Bring the original' } });
+await way(withShoebox(copy, { fw: '1.3.0', both: true }), 'trouble', { ...mine, fw: { fw: '1.7.0 dead' }, fast: 6 });
 if (left.size) console.log('NO PICTURE OF ' + [...left].join(', ')); process.exit(failed || left.size ? 1 : 0);
