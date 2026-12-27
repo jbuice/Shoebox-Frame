@@ -7,12 +7,10 @@ black/white/red/yellow), and two web pages that are one file each: `install.html
 sends photos to it over USB, from Chrome or Edge (Web Serial). **No phone, no app, no account, no Wi-Fi, no
 Bluetooth.** The program on the frame has no code for a radio or a network, so nothing in it can phone home.
 
-> **⚠️ Early release.** Version 1.6.0 passed its independent review ("go with fixes", 26 December 2026); versions
-> 1.6.1 to 1.6.4 carry out those fixes and the reviews' follow-up findings, and 1.7.0 simplifies the installer's flow to four screens, as the owner asked.
-> Versions 1.6.x and 1.7.0 have run on simulated frames only so far; 1.5.x has been tested on
-> one real frame. Battery life compared with the original software has not been measured yet. There is no
-> published release yet: if you try it, follow [INSTALL.md](docs/INSTALL.md) exactly and always keep a full copy of
-> your frame's original software.
+> **⚠️ Early release.** 1.7.0 is the first published release: download `install.html` and `picpak.html` from
+> [Releases](https://github.com/jbuice/Shoebox-Frame/releases). It passed its independent review and the full test
+> suite, and the installer has been used on a real frame. Battery life compared with the original software has not
+> been measured yet. Follow [INSTALL.md](docs/INSTALL.md) and keep the saved copy of your frame's original software.
 
 ## Install
 You need a computer with Chrome or Edge, and a USB cable that carries data (some can only charge).
